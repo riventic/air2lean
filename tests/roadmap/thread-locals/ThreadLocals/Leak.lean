@@ -130,12 +130,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
       Inv (upd (upd G 1 (.kid none rK)) 0 (.main true rP)) m' := by
   obtain ⟨hn, hsz⟩ := hi.pre _ hg
   obtain ⟨rfl, hth⟩ := fork_threads hf
-  have hcur : m'.current = 0 := by
-    have h := hf
-    rw [Proto.fork_run] at h
-    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨_, rfl⟩ := h
-    rfl
+  have hcur : m'.current = 0 := fork_current hf
   obtain ⟨rO, ho⟩ := hi.own
   have hown : ownOf G m 0 = rsum rP rK := by simp [ownOf, joinedB, hg, Gh.res]
   have ho' := FOwned.fork (ho.current 0) (by rw [hsz]; decide) hown hd hf
