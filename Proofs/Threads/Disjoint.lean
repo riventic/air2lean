@@ -388,7 +388,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto a b).init tgt g) (u : Th
     have hp : (ctxF c bc ac x v ⋆ flagF x bx ax 0) (ownOf G m u) := by
       rw [hown]; exact hcx
     have hja := joinedAll_of_main (spawner0 hi) hu
-    fsym [Functor.discard, map_const, Function.comp_apply,
+    fsym [Functor.discard, @map_const, Function.comp_apply,
       writeFlag_spec (xb := Enc.encode (0 : BitVec 32)) hcb hxb hc0 hac hx0 hax
         (ctxBytes_size x v) (enc_u32 0) (ctxBytes_flag x v) (ctxBytes_val x v),
       inv_kid_done, proto, Proto.QKid, joinedAll_of_threads]

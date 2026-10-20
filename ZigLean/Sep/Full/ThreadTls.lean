@@ -4,6 +4,8 @@ import ZigLean.Sep.Full.Init
 import ZigLean.Conc.Base.Tls
 import ZigLean.Sep.Full.AutoThread
 import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoWP
+import ZigLean.Conc.Tls
 
 /-!
 # Thread-local storage in the full-state thread logic
@@ -33,6 +35,14 @@ namespace Zig
 namespace Full
 
 open FAssn Conc Proto
+
+/-- Expose the general TLS lifetime wrapper to the protocol WP normal form. -/
+@[fsym_norm] theorem tlsThread_eq {Tgt : Type}
+    (inits : List (BlockId × Array Byte × Nat)) (body : ConcM Tgt Unit) :
+    ConcM.tlsThread inits body = (do
+      ConcM.liftMem (tlsEnter inits)
+      body
+      ConcM.liftMem tlsExit) := rfl
 
 /-! ## Instances -/
 
@@ -202,6 +212,14 @@ end Full
 
 namespace Conc
 namespace Proto
+
+/-- A normalized TLS-record lookup has no memory effect and returns its registered pointer. -/
+@[fsym] theorem WP.liftMem_tlsPtr {Tgt γ : Type} {P : Proto Tgt γ}
+    {m : Mem} {t : ThreadId} {G : ThreadId → γ} {n : Nat} {key b : BlockId}
+    {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop}
+    (hk : m.tlsInstance m.current key = some b) (h : Q ⟨some b, 0⟩ G m n) :
+    P.WP t (ConcM.liftMem (tlsPtr key) : ConcM Tgt Ptr) Q G m n :=
+  WP.liftMem_pure (tlsPtr_run hk) rfl h
 
 open Full
 
