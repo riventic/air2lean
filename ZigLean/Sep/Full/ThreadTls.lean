@@ -85,6 +85,21 @@ theorem tlsOwn_one {k : BlockId} {bs : Array Byte} {a : Nat} {l : List (BlockId 
     obtain ⟨_, _, -, -, -, h⟩ := h
     exact h.elim
 
+/-- The singleton instance list in assertion form, so its identity survives arbitrary frames. -/
+theorem tlsOwn_one_eq {k : BlockId} {bs : Array Byte} {a : Nat} {l : List (BlockId × BlockId)} :
+    tlsOwn [(k, bs, a)] l =
+      FAssn.ex (fun b => ⟪l = [(k, b)]⟫ ⋆ tlsInst b bs a) := by
+  funext r
+  apply propext
+  constructor
+  · intro h
+    obtain ⟨b, hl, hi⟩ := tlsOwn_one h
+    exact ⟨b, sep_lift.mpr ⟨hl, hi⟩⟩
+  · intro h
+    obtain ⟨b, h⟩ := h
+    obtain ⟨rfl, hi⟩ := sep_lift.mp h
+    exact sep_lift.mpr ⟨rfl, sep_emp.mpr hi⟩
+
 /-! ## Thread triples -/
 
 namespace FTTriple

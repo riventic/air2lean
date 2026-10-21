@@ -89,6 +89,12 @@ theorem Mem.tlsInstance_head {m : Mem} {t : ThreadId} {key b : BlockId}
     subst h
     simp [List.find?_cons]
 
+/-- A singleton record list identifies its instance using the list view carried by ownership. -/
+theorem Mem.tlsInstance_singleton {m : Mem} {t : ThreadId} {key b : BlockId}
+    (h : (m.tlsOf t).toList = [(key, b)]) : m.tlsInstance t key = some b := by
+  apply Mem.tlsInstance_head
+  rw [← Array.getElem?_toList, h]
+
 /-! ## `tlsPtr` -/
 
 theorem tlsPtr_run {m : Mem} {key b : BlockId} (h : m.tlsInstance m.current key = some b) :

@@ -240,7 +240,7 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP : Res}
   rw [e0, e1] at ho'
   obtain ⟨rec, hr, _, hm⟩ := Proto.join_eq hj
   refine ⟨c, rO, rsum rP rK, ho', sep_comm ⟨rP, rK, hd, rfl, rfl, hka⟩, ?_, ?_⟩
-  · rw [hm]; rfl
+  · rw [hm]
   · rw [hm]; simp [hsz]
 
 /-! ## Actual initialization: globals are the protocol frame, never recreated or discarded. -/
@@ -250,7 +250,8 @@ def startGlobals : List (Array Byte × Nat × BlockKind) :=
 
 theorem start_owned :
     FOwned plainOwn (initRes .fresh startGlobals) { mem0 .fresh with current := 0 } := by
-  have hs := Mem.init_fseq .fresh startGlobals (by decide)
+  have hs := Mem.init_fseq .fresh startGlobals
+    (by simp [Mem.GlobalsFit, startGlobals, LawfulEnc.size_encode_u32])
   have hh := (initRes_holds .fresh startGlobals (by simp [startGlobals])).1.swap
   have hh' : Holds (Mem.ofGlobals .fresh startGlobals)
       ⟨FHeap.empty, Know.none, Ghost.plain⟩ (initRes .fresh startGlobals) := by
@@ -258,7 +259,7 @@ theorem start_owned :
       hh.addPlain (Mem.noStack_of_stacks rfl) (fun L => by simp [initRes_ac, ACell.unit])
   have ho := FOwned.one hh' rfl rfl rfl hs.2.1 hs.2.2 (Mem.MsgCov.of_atomics rfl)
     (by intro v; rfl) (by intro v; simp [Res.NoCur, initRes_ac, ACell.unit])
-  simpa only [mem0, startGlobals, Mem.mainTls, plainOwn] using
+  simpa [mem0, startGlobals, Mem.mainTls, plainOwn] using
     (ho.setTls 0 #[(0, 0)]).current 0
 
 theorem start_facts :
@@ -284,11 +285,13 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
         have hK := hi.kids none r hgu
         simpa [ownOf, hj, hgu, Gh.res] using hK
       have hja := joinedAll_of_main hi.spawners (by decide : 0 < (1 : Nat))
+      have hinit : ∀ x ∈ tlsInit, 0 < x.2.2 ∧ 0 < x.2.1.size := by
+        simp [tlsInit, LawfulEnc.size_encode_u32]
       fsym [Functor.discard, @map_const, Function.comp_apply, leak_eq, tlsInit,
-        WP.liftMem_tlsEnter_fowned,
-        WP.liftMem_tlsExit_dead_fowned, tlsOwn_one,
-        Mem.tlsOf_setTls, Mem.tlsInstance_head, joinedB_setTls,
-        slot, KidA, tlsOwn, tlsInst, tlsDying, tlsDead,
+        WP.liftMem_tlsEnter_fowned hinit,
+        WP.liftMem_tlsExit_dead_fowned, tlsOwn_one_eq,
+        Mem.tlsOf_setTls, Mem.tlsInstance_singleton, joinedB_setTls,
+        slot, KidA, tlsInst, tlsDying, tlsDead,
         inv_kid_done, proto, Proto.QKid, joinedAll_of_threads]
 
 theorem mem0_threads : (mem0 .fresh).threads.size = 1 := by decide

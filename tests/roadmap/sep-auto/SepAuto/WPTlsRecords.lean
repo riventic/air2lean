@@ -39,3 +39,21 @@ example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
   trivial
 
 end SepAuto.WPTlsRecords
+
+namespace SepAuto.WPTlsRecords
+
+attribute [local irreducible] Proto.WP
+
+/-- Framed instance ownership supplies the registered ID; the same complete resource survives.
+This initial assertion is normalized explicitly. A preceding WP step normalizes its post
+through the existing `wpHyp` path; automatic normalization at WP entry is not asserted here. -/
+theorem lookup_owned_ids {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (key : BlockId) (bs : Array Byte) (a : Nat) (R : FAssn) (r : Res)
+    (hp : (R ⋆ tlsOwn [(key, bs, a)] (m.tlsOf m.current).toList) r) :
+    P.WP t (ConcM.liftMem (tlsPtr key))
+      (fun p G' m' _ => p.block = m.tlsInstance m.current key ∧ p.off = 0 ∧
+        G' = G ∧ m' = m ∧ (R ⋆ tlsOwn [(key, bs, a)] (m.tlsOf m.current).toList) r) G m n := by
+  rw [tlsOwn_one_eq] at hp
+  fsym [tlsOwn_one_eq, Mem.tlsInstance_singleton]
+
+end SepAuto.WPTlsRecords
