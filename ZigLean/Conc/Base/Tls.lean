@@ -93,7 +93,7 @@ theorem Mem.tlsInstance_head {m : Mem} {t : ThreadId} {key b : BlockId}
 theorem Mem.tlsInstance_singleton {m : Mem} {t : ThreadId} {key b : BlockId}
     (h : (m.tlsOf t).toList = [(key, b)]) : m.tlsInstance t key = some b := by
   apply Mem.tlsInstance_head
-  rw [← Array.getElem?_toList, h]
+  rw [← Array.getElem?_toList, h, List.getElem?_cons_zero]
 
 /-! ## `tlsPtr` -/
 
