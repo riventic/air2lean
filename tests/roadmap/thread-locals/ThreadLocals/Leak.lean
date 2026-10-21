@@ -290,7 +290,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
       fsym [Functor.discard, @map_const, Function.comp_apply, leak_eq, tlsInit,
         WP.liftMem_tlsEnter_fowned hinit,
         WP.liftMem_tlsExit_dead_fowned, tlsOwn_one_eq,
-        Mem.tlsOf_setTls, Mem.tlsInstance_singleton, joinedB_setTls,
+        Mem.tlsOf_setTls, Mem.tlsInstance_toList, joinedB_setTls,
         slot, KidA, tlsInst, tlsDying, tlsDead,
         inv_kid_done, proto, Proto.QKid, joinedAll_of_threads]
 

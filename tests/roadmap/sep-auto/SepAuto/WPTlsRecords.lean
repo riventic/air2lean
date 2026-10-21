@@ -54,6 +54,6 @@ theorem lookup_owned_ids {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : 
       (fun p G' m' _ => p.block = m.tlsInstance m.current key ∧ p.off = 0 ∧
         G' = G ∧ m' = m ∧ (R ⋆ tlsOwn [(key, bs, a)] (m.tlsOf m.current).toList) r) G m n := by
   rw [tlsOwn_one_eq] at hp
-  fsym [tlsOwn_one_eq, Mem.tlsInstance_singleton]
+  fsym [tlsOwn_one_eq, Mem.tlsInstance_toList]
 
 end SepAuto.WPTlsRecords
