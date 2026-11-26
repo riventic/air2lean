@@ -533,7 +533,7 @@ only: the library's providers are stated per atom). -/
 theorem ThreadLocal.slowCheck {P : FAssn} {k : Nat} : ThreadLocal P (slowCheck k) :=
   ThreadLocal.ite (fun _ => ThreadLocal.pure _) fun _ => ThreadLocal.throw _
 
-attribute [fsym_provider] ThreadLocal.slowCheck
+attribute [local fsym_provider] ThreadLocal.slowCheck
 
 /-- A check whose definition is a `let`: it has no locality lemma of its own, so its definition is
 unfolded, and the goal's command is then no application of a constant as written. -/
@@ -728,7 +728,7 @@ pointer-`try` lemmas over the whole precondition registered (here only; the libr
 per atom) that unification ran `fsym` out of heartbeats in the rule `FTriple.atomicLoadPtr`
 (`ArenaSpec.Entries`). The thread's own rule then applies. -/
 
-attribute [fsym_provider] ThreadLocal.loadDiscardBytes ThreadLocal.tryPayloadPtr
+attribute [local fsym_provider] ThreadLocal.loadDiscardBytes ThreadLocal.tryPayloadPtr
   ThreadLocal.finiteTryPayloadPtr ThreadLocal.errCodeAt ThreadLocal.finiteErrCodeAt
   ThreadLocal.errIsErrAt ThreadLocal.finiteErrIsErrAt
 
