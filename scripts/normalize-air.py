@@ -18,16 +18,6 @@ HASHED_NAME = re.compile(r"~air2lean-sha256-[0-9a-f]{64}\.json")
 IDENTITY_MARKER = re.compile(r"__(anon|func|enum|opaque|union|struct)_[0-9]+")
 # The root tables whose entries are named by a compiler identity (Air2Lean.Anon.identityTable).
 IDENTITY_TABLES = ("types", "globals")
-# Air2Lean.Anon.Scope: a record of the export table's `exports` (its `name` is the linker
-# symbol, not an identity) and its `function` object (whose `name` is one).
-EXPORT_RECORDS, EXPORT_FUNCTION = "exports", "function"
-
-
-def child_scope(root, table, key):
-    """Air2Lean.Anon.Scope.child: the scope of the value under `key`."""
-    if root:
-        return key if key in IDENTITY_TABLES or key == EXPORT_RECORDS else None
-    return EXPORT_FUNCTION if table == EXPORT_RECORDS and key == EXPORT_FUNCTION else None
 
 
 def storage_name(name, document):
@@ -53,8 +43,7 @@ def load_helpers():
 
 
 def normalize(value, root=True, table=None, checked_profile=None, actual=False, helpers=None):
-    """`table`: the scope of `value` (`child_scope`): the root table (`IDENTITY_TABLES`) whose
-    entry it is, an export record or its function, else None."""
+    """`table`: the root table (`IDENTITY_TABLES`) whose entry `value` is, else None."""
     if root and checked_profile is not None:
         helpers = helpers if helpers is not None else load_helpers()
         profile = helpers["profile_for_air"](value)
@@ -67,9 +56,8 @@ def normalize(value, root=True, table=None, checked_profile=None, actual=False, 
             value["schema"] = 11
 
     # Match Air2Lean.Anon.renameIdentities: only the root name, the name of a type or global
-    # entry (`Anon.identityTable`), the name of an export record's function (`Anon.Scope`) and
-    # function references are identities. Nested names and all other data remain observable,
-    # even when they contain compiler-looking markers.
+    # entry (`Anon.identityTable`) and function references are identities. Nested names and
+    # all other data remain observable, even when they contain compiler-looking markers.
     if isinstance(value, list):
         return [normalize(item, False, table) for item in value]
     if not isinstance(value, dict):
@@ -120,12 +108,11 @@ def normalize(value, root=True, table=None, checked_profile=None, actual=False, 
                              and entry.get("child") in opaque)}
                     if isinstance(entry, dict) else entry
                     for i, entry in enumerate(item)]
-        identity = key in ("func", "comptime_fn") or (
-            key == "name" and (root or table in IDENTITY_TABLES or table == EXPORT_FUNCTION))
+        identity = key in ("func", "comptime_fn") or (key == "name" and (root or table is not None))
         if identity:
             result[key] = IDENTITY_MARKER.sub(r"__\1_N", item) if isinstance(item, str) else item
         else:
-            result[key] = normalize(item, False, child_scope(root, table, key))
+            result[key] = normalize(item, False, key if root and key in IDENTITY_TABLES else None)
     return result
 
 

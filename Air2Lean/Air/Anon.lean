@@ -98,13 +98,15 @@ inductive Scope where
   | other
   deriving BEq
 
-/-- The scope of the value under key `k` of an object in scope `s`. The items of an array have
-the array's scope. -/
+/-- The scope of the value under key `k` of an object in scope `s`. -/
 def Scope.child (s : Scope) (k : String) : Scope :=
   match s with
   | .root => if identityTable k then .named else if k == "exports" then .exportRecord else .other
   | .exportRecord => if k == "function" then .named else .other
   | .named | .other => .other
+
+/-- The scope of the items of an array in scope `s`: the array's, but no item is the root. -/
+def Scope.item (s : Scope) : Scope := if s == .root then .other else s
 
 /-- The key `k` of an object in scope `s` holds a compiler identity: a function reference
 anywhere, and the `name` of the root object and of a `Scope.named` object. -/
@@ -115,11 +117,11 @@ def identityKey (s : Scope) (k : String) : Bool :=
 the same markers, but their spelling is observable (for example through `@tagName`). -/
 partial def identityNamesAux (acc : Array String) (j : Lean.Json) (s : Scope) : Array String :=
   match j with
-  | .arr vs => vs.foldl (fun acc v => identityNamesAux acc v (if s == .root then .other else s)) acc
+  | .arr vs => vs.foldl (fun acc v => identityNamesAux acc v s.item) acc
   | .obj fields => fields.foldl (init := acc) fun acc k v =>
     if identityKey s k then
       match v.getStr? with
-      | .ok s => acc.push s
+      | .ok name => acc.push name
       | .error _ => acc
     else identityNamesAux acc v (s.child k)
   | _ => acc
@@ -131,7 +133,7 @@ def identityNames (j : Lean.Json) : Array String :=
 /-- `j` with `f` applied to each compiler identity string (`identityNames`). -/
 partial def mapIdentities (f : String → String) (j : Lean.Json) (s : Scope := .root) : Lean.Json :=
   match j with
-  | .arr vs => .arr (vs.map fun v => mapIdentities f v (if s == .root then .other else s))
+  | .arr vs => .arr (vs.map fun v => mapIdentities f v s.item)
   | .obj fields => Lean.Json.mkObj (fields.foldl (init := []) fun acc k v =>
     let v := if identityKey s k then
         match v with
@@ -236,13 +238,14 @@ def renumberParsedChanged (texts : Array String) (parsed : Array (Option Lean.Js
             if !seen.contains j then
               seen := seen.insert j
               queue := queue.push j
-  for name in (table.map identityNames).getD #[] do
-    for n in anonInsts ("\"" ++ name) marker do
-      if !map.contains n then (map, count) := number keyed map count n
+  let tableInsts := ((table.map identityNames).getD #[]).flatMap fun name =>
+    anonInsts ("\"" ++ name) marker
+  for n in tableInsts do
+    if !map.contains n then (map, count) := number keyed map count n
   let changed := identities.map (!·.isEmpty)
   return (parsed.zipIdx.map fun (j, i) =>
     if changed[i]! then j.map (renameIdentities map marker ·) else j, changed,
-    table.map (renameIdentities map marker ·))
+    if tableInsts.isEmpty then table else table.map (renameIdentities map marker ·))
 where
   /-- The instance `n`, seen first: its key's digits, or the next number of its name. -/
   number (keyed map : Std.HashMap Inst String) (count : Std.HashMap String Nat) (n : Inst) :
@@ -268,7 +271,7 @@ def renumberAnon (texts : Array String) (marker : String := "__anon_") : Array S
   compressParsed texts (renumberParsed texts parsed marker keyed)
 
 private def renumberAllParsed (texts : Array String)
-    (initialParsed : Array (Option Lean.Json)) (initialTable : Option Lean.Json := none) :
+    (initialParsed : Array (Option Lean.Json)) (initialTable : Option Lean.Json) :
     Array String × Option Lean.Json := Id.run do
   let keyed := programInstanceKeys initialParsed
   let mut parsed := initialParsed
@@ -298,30 +301,30 @@ private def parseInstances (texts : Array String) : Array String × Array (Optio
     ((k.map (·.compress)).getD text, k)
   (pairs.map (·.1), pairs.map (·.2))
 
-/-- Internal pipeline result: original full names (module-qualified keys, `Identity.fileKey`)
-and all rewritten texts, sharing the initial parse. Names are captured before any identity
-marker is renumbered. -/
-def renumberAllWithNames (texts : Array String) : Array String × Array String :=
-  let (texts, parsed) := parseInstances texts
-  let names := parsed.map fun j => (j.map Identity.fileKey).getD ""
-  (names, (renumberAllParsed texts parsed).1)
-
-/-- `renumberAnon` for the generic instances, then for each kind of type without a name. -/
-def renumberAll (texts : Array String) : Array String :=
-  let (texts, parsed) := parseInstances texts
-  (renumberAllParsed texts parsed).1
-
-/-- `renumberAllWithNames`, and the text of the compilation's export table
-(`export-table.air2lean`), if any, with the function of each record renamed as the functions
-are (`Scope.exportRecord`): a record then names its function as the function's own file does.
-A table that is not JSON is returned as it is, for its parser to reject. -/
+/-- The pipeline: the original full names (module-qualified keys, `Identity.fileKey`, captured
+before any identity marker is renumbered), all rewritten texts, and the text of the
+compilation's export table (`export-table.air2lean`), if any, with the function of each record
+renamed as the functions are (`Scope.exportRecord`): a record then names its function as the
+function's own file does. A table that is not JSON is returned as it is, for its parser to
+reject. -/
 def renumberAllWithTable (texts : Array String) (table : Option String) :
     Array String × Array String × Option String :=
   let (texts, parsed) := parseInstances texts
   let names := parsed.map fun j => (j.map Identity.fileKey).getD ""
-  let tableJson := table.bind fun text => ((StrictJson.parse text).toOption.map funcInstances017)
+  let tableJson := (parseInstances table.toArray).2[0]?.join
   let (renamed, tableJson) := renumberAllParsed texts parsed tableJson
   (names, renamed, (tableJson.map (·.compress)).orElse fun _ => table)
+
+/-- Internal pipeline result: original full names (module-qualified keys, `Identity.fileKey`)
+and all rewritten texts, sharing the initial parse. Names are captured before any identity
+marker is renumbered. -/
+def renumberAllWithNames (texts : Array String) : Array String × Array String :=
+  let (names, renamed, _) := renumberAllWithTable texts none
+  (names, renamed)
+
+/-- `renumberAnon` for the generic instances, then for each kind of type without a name. -/
+def renumberAll (texts : Array String) : Array String :=
+  (renumberAllWithTable texts none).2.1
 
 /-- Parse the AIR files of one program as the CLI does: generic instances numbered first
 (`renumberAll`), so that a reference's `instance_key` names its instance. -/

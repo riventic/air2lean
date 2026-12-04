@@ -269,6 +269,16 @@ def main (args : List String) : IO Unit := do
     "an export record does not name its function as the function's file does"
   require ((Anon.renumberAllWithTable #[wrapFile.compress] (some "not JSON")).2.2 == some "not JSON")
     "a malformed export table was rewritten"
+  -- Zig 0.17.1 spells a generic instance `__func_`: file and record are read alike.
+  let funcFile := obj [("name", .str "generic__func_99"), ("zig_version", .str "0.17.1"), ("types", .arr #[])]
+  let funcTable := obj [("schema", num 12), ("zig_version", .str "0.17.1"),
+    ("exports", .arr #[exportRecord "sym" "generic__func_99"])]
+  let (_, _, some funcTableText) :=
+      Anon.renumberAllWithTable #[funcFile.compress] (some funcTable.compress)
+    | throw (IO.userError "renumbered export table: no table")
+  require ((Raw.parseExportTable funcTableText).toOption.map (·.records.map (·.function.map (·.1))) ==
+      some #[some (Identity.key (some "root") "generic__anon_1")])
+    "a 0.17.1 export record does not name its generic instance as the instance's file does"
   let inputs := #[identities.compress, enumNames.compress, "invalid JSON"]
   let individual := ["__anon_", "__struct_", "__enum_", "__union_", "__opaque_"].foldl
     (fun texts marker => Anon.renumberAnon texts marker) inputs
