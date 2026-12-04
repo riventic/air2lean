@@ -395,9 +395,8 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
                     entry.open_streams = 0
             for index in [i for i, e in running.items() if e.open_streams == 0]:
                 entry = running.pop(index)
-                entry.status = _status(entry.process.wait())
-                if entry.stopped is not None:
-                    entry.status = TIMEOUT_STATUS
+                status = _status(entry.process.wait())
+                entry.status = status if entry.stopped is None else TIMEOUT_STATUS
                 finished[index] = entry
                 reserved -= entry.job.mem_mib or 0
                 if sampler:

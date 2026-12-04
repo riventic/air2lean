@@ -144,12 +144,11 @@ def never_runs(path: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--jobs', type=int)
-    parser.add_argument('--timeout', type=float, default=TIMEOUT_SECONDS, metavar='SECONDS')
+    parser.add_argument('--timeout', type=lambda v: par.positive_int(v, '--timeout'), default=TIMEOUT_SECONDS,
+                        metavar='SECONDS')
     parser.add_argument('--only', action='append', default=[], metavar='TEXT')
     parser.add_argument('--list', action='store_true')
     args = parser.parse_args()
-    if not args.timeout > 0:
-        parser.error('--timeout must be a positive number of seconds')
     tests = [path for path in discover() if all(text in path for text in args.only)]
     # What this run passes each test it can execute.
     plan = {path: ['--self-test'] if OUTSIDE.get(path) == SELF_TEST else [] for path in tests
