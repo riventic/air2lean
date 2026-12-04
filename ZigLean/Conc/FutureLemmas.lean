@@ -256,7 +256,13 @@ theorem takeCancel_eq {m m' : Mem} {c : Except ErrName Unit}
 
 theorem eight_le_resultOff : 8 ≤ resultOff α := le_alignUp 8 _
 
-theorem size_optPtr : Enc.size (Option Ptr) = 8 := rfl
+theorem taskBytes_size (task : Option Ptr) : (taskBytes task).size = 8 :=
+  handleBytes_size _ (by decide)
+
+/-- The `any_future` word reads back as the task it was written for. -/
+theorem taskOfBytes_taskBytes (task : Option Ptr) : taskOfBytes (taskBytes task) = pure task := by
+  unfold taskOfBytes taskBytes
+  rw [handleOfBytes_handleBytes _ (by decide) (by decide)]; rfl
 
 theorem resultOff_add_le_size : resultOff α + Enc.size α ≤ size α := le_alignUp _ _
 
@@ -267,14 +273,14 @@ theorem extract_replicate (n o k : Nat) (h : o + k ≤ n) :
   · intro i _ _; simp
 
 theorem task_bytes (task : Option Ptr) :
-    (writeBytes (Array.replicate (size α) .undef) 0 (Enc.encode task)).size = size α ∧
-      (writeBytes (Array.replicate (size α) .undef) 0 (Enc.encode task)).extract 0 8 =
-        Enc.encode task := by
-  have h8 : (Enc.encode task).size = 8 := LawfulEnc.size_encode task
+    (writeBytes (Array.replicate (size α) .undef) 0 (taskBytes task)).size = size α ∧
+      (writeBytes (Array.replicate (size α) .undef) 0 (taskBytes task)).extract 0 8 =
+        taskBytes task := by
+  have h8 : (taskBytes task).size = 8 := taskBytes_size task
   have hS : 8 ≤ size α := by
     have := eight_le_resultOff (α := α); have := resultOff_add_le_size (α := α); omega
   refine ⟨by rw [writeBytes_size _ _ _ (by rw [h8]; simp; omega)]; simp, ?_⟩
-  have := extract_writeBytes (Array.replicate (size α) Byte.undef) 0 (Enc.encode task)
+  have := extract_writeBytes (Array.replicate (size α) Byte.undef) 0 (taskBytes task)
     (by rw [h8]; simp; omega)
   rwa [h8, Nat.zero_add] at this
 
@@ -284,20 +290,19 @@ theorem decode_pending (slot : Ptr) (hs : Enc.size α ≠ 0) :
     (Enc.decode (Enc.encode ({ task := some slot, result := none } : Future α)) :
       Result (Future α)) = pure { task := some slot, result := none } := by
   show (do
-    let task ← (Enc.decode ((bytes ({ task := some slot, result := none } : Future α)).extract 0 8) :
-      Result (Option Ptr))
+    let task ← taskOfBytes ((bytes ({ task := some slot, result := none } : Future α)).extract 0 8)
     let result ← decodeResult ((bytes ({ task := some slot, result := none } : Future α)).extract
       (resultOff α) (resultOff α + Enc.size α))
     pure ({ task, result } : Future α)) = _
   obtain ⟨hsz, hx⟩ := task_bytes (α := α) (some slot)
   have h8 := eight_le_resultOff (α := α)
   have hle := resultOff_add_le_size (α := α)
-  have hr : (writeBytes (Array.replicate (size α) .undef) 0 (Enc.encode (some slot))).extract
+  have hr : (writeBytes (Array.replicate (size α) .undef) 0 (taskBytes (some slot))).extract
       (resultOff α) (resultOff α + Enc.size α) = Array.replicate (Enc.size α) .undef := by
-    rw [extract_writeBytes_disjoint _ _ _ _ _ (by rw [LawfulEnc.size_encode, size_optPtr]; simp; omega)
-      (by simp; omega) (by rw [LawfulEnc.size_encode, size_optPtr]; omega)]
+    rw [extract_writeBytes_disjoint _ _ _ _ _ (by rw [taskBytes_size]; simp; omega)
+      (by simp; omega) (by rw [taskBytes_size]; omega)]
     exact extract_replicate _ _ _ hle
-  simp only [bytes, hx, hr, LawfulEnc.decode_encode, decodeResult]
+  simp only [bytes, hx, hr, taskOfBytes_taskBytes, decodeResult]
   have hall : (Array.replicate (Enc.size α) Byte.undef).all (· == .undef) = true := by
     rw [Array.all_eq_true]; intro i hi; simp
   simp only [bind, pure, ExceptT.bind, ExceptT.pure, ExceptT.mk, ExceptT.bindCont, hall, hs,
@@ -311,23 +316,22 @@ theorem decode_consumed {r : α} (hs : (Enc.encode r).size = Enc.size α)
     (Enc.decode (Enc.encode ({ task := none, result := some r } : Future α)) :
       Result (Future α)) = pure { task := none, result := some r } := by
   show (do
-    let task ← (Enc.decode ((bytes ({ task := none, result := some r } : Future α)).extract 0 8) :
-      Result (Option Ptr))
+    let task ← taskOfBytes ((bytes ({ task := none, result := some r } : Future α)).extract 0 8)
     let result ← decodeResult ((bytes ({ task := none, result := some r } : Future α)).extract
       (resultOff α) (resultOff α + Enc.size α))
     pure ({ task, result } : Future α)) = _
   obtain ⟨hsz, hx⟩ := task_bytes (α := α) none
   have h8 := eight_le_resultOff (α := α)
   have hle := resultOff_add_le_size (α := α)
-  have hn : (Enc.encode (none : Option Ptr)).size = 8 := LawfulEnc.size_encode _
+  have hn : (taskBytes none).size = 8 := taskBytes_size _
   have hw := extract_writeBytes (writeBytes (Array.replicate (size α) .undef) 0
-    (Enc.encode (none : Option Ptr))) (resultOff α) (Enc.encode r) (by rw [hsz, hs]; omega)
+    (taskBytes none)) (resultOff α) (Enc.encode r) (by rw [hsz, hs]; omega)
   have ht := extract_writeBytes_disjoint (writeBytes (Array.replicate (size α) .undef) 0
-    (Enc.encode (none : Option Ptr))) (resultOff α) (Enc.encode r) 0 8 (by rw [hsz, hs]; omega)
+    (taskBytes none)) (resultOff α) (Enc.encode r) 0 8 (by rw [hsz, hs]; omega)
     (by rw [hsz]; omega) (by rw [hs]; omega)
   rw [hs] at hw
   simp only [Nat.zero_add] at ht
-  simp only [bytes, ht, hx, hw, LawfulEnc.decode_encode, decodeResult, hdef, hd]
+  simp only [bytes, ht, hx, hw, taskOfBytes_taskBytes, decodeResult, hdef, hd]
   simp [bind, pure, ExceptT.bind, ExceptT.pure, ExceptT.mk, ExceptT.bindCont, Functor.map,
     ExceptT.map]
 
@@ -346,23 +350,22 @@ theorem decode_consumed_or {r : α} (hs : (Enc.encode r).size = Enc.size α)
         Result (Future α)) = (if Enc.size α ≠ 0 then pure { task := none, result := none }
           else pure { task := none, result := some r }) := by
       show (do
-        let task ← (Enc.decode ((bytes ({ task := none, result := some r } : Future α)).extract 0 8) :
-          Result (Option Ptr))
+        let task ← taskOfBytes ((bytes ({ task := none, result := some r } : Future α)).extract 0 8)
         let result ← decodeResult ((bytes ({ task := none, result := some r } : Future α)).extract
           (resultOff α) (resultOff α + Enc.size α))
         pure ({ task, result } : Future α)) = _
       obtain ⟨hsz, hx⟩ := task_bytes (α := α) none
       have h8 := eight_le_resultOff (α := α)
       have hle := resultOff_add_le_size (α := α)
-      have hn : (Enc.encode (none : Option Ptr)).size = 8 := LawfulEnc.size_encode _
+      have hn : (taskBytes none).size = 8 := taskBytes_size _
       have hw := extract_writeBytes (writeBytes (Array.replicate (size α) .undef) 0
-        (Enc.encode (none : Option Ptr))) (resultOff α) (Enc.encode r) (by rw [hsz, hs]; omega)
+        (taskBytes none)) (resultOff α) (Enc.encode r) (by rw [hsz, hs]; omega)
       have ht := extract_writeBytes_disjoint (writeBytes (Array.replicate (size α) .undef) 0
-        (Enc.encode (none : Option Ptr))) (resultOff α) (Enc.encode r) 0 8 (by rw [hsz, hs]; omega)
+        (taskBytes none)) (resultOff α) (Enc.encode r) 0 8 (by rw [hsz, hs]; omega)
         (by rw [hsz]; omega) (by rw [hs]; omega)
       rw [hs] at hw
       simp only [Nat.zero_add] at ht
-      simp only [bytes, ht, hx, hw, LawfulEnc.decode_encode, decodeResult, hdef, hd]
+      simp only [bytes, ht, hx, hw, taskOfBytes_taskBytes, decodeResult, hdef, hd]
       by_cases hz : Enc.size α = 0 <;> simp [hz, bind, pure, ExceptT.bind, ExceptT.pure,
         ExceptT.mk, ExceptT.bindCont, Functor.map, ExceptT.map]
     rw [e]
@@ -594,11 +597,11 @@ theorem cancel_consumed_wp {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {io : I
 /-- The bytes of a consumed future have the future's size. -/
 theorem consumed_size {r : α} (hs : (Enc.encode r).size = Enc.size α) :
     (Enc.encode ({ task := none, result := some r } : Future α)).size = Enc.size (Future α) := by
-  show (writeBytes (writeBytes (Array.replicate (Future.size α) .undef) 0 (Enc.encode (none : Option Ptr)))
+  show (writeBytes (writeBytes (Array.replicate (Future.size α) .undef) 0 (Future.taskBytes none))
     (Future.resultOff α) (Enc.encode r)).size = Future.size α
   have ht := (Future.task_bytes (α := α) none).1
   have hle : Future.resultOff α + (Enc.encode r).size ≤
-      (writeBytes (Array.replicate (Future.size α) .undef) 0 (Enc.encode (none : Option Ptr))).size := by
+      (writeBytes (Array.replicate (Future.size α) .undef) 0 (Future.taskBytes none)).size := by
     rw [ht, hs]; exact Future.resultOff_add_le_size
   rw [writeBytes_size _ _ _ hle, ht]
 
