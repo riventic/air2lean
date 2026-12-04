@@ -1730,12 +1730,10 @@ instructions between) does not guard this shift
 (`docs/architecture-audit/2026-11-26-shift-count-guard.md`). -/
 def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
   let real (insts : Array Inst) := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
-  let isCompare (i : Inst) : Bool := match i.op with
+  let isCompare (op : Op) : Bool := match op with
     | .cmp .lt x (.int _ k) => x == count && k == w
     | _ => false
-  let countBelowWidth (c : Val) : Bool := match c with
-    | .inst id => fc.allInsts.any fun i => i.id == id && isCompare i
-    | _ => false
+  let countBelowWidth (c : Val) : Bool := (fc.opOf? c).any isCompare
   let panics (insts : Array Inst) : Bool := match real insts with
     | #[⟨_, _, .call callee _⟩, ⟨_, _, .unreach⟩] =>
       panicMember? (fc.resolveCallee callee).2 == some "shiftRhsTooBig"
@@ -1745,12 +1743,10 @@ def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) 
       | #[⟨_, _, .condBr c _ els⟩] => countBelowWidth c && panics els
       | _ => false
     | _ => false
-  fc.bodies.any fun body => match body.findIdx? (·.id == shift) with
-    | some k =>
-      (body.extract 0 k).any check ||
-        -- The shift first (`>>`): nothing but the comparison is between it and the check.
-        (((real (body.extract (k + 1) body.size)).toList.dropWhile isCompare).head?.any check)
-    | none => false
+  fc.bodies.any fun body => (body.findIdx? (·.id == shift)).any fun k =>
+    (body.extract 0 k).any check ||
+      -- The shift first (`>>`): nothing but the comparison is between it and the check.
+      ((real (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any check
 
 /-- `v` is a volatile pointer (L13: a device access with `--device-contract`). -/
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=
