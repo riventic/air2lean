@@ -489,8 +489,8 @@ simulation at one value of it.
   nothing, then `execFunc p o (dropFunc D F f) args = execFunc p o f args`.
 * `Drop.execFunc_drop_le`: if `D` names, besides those, only instructions that are stuck in
   every environment that binds no ID of `D` (`Drop.stuckIn`: a `bitcast` of an integer constant
-  to a type that is no integer, which is Sema's placeholder; a pointer `bitcast`, field pointer
-  or item pointer of an instruction in `D`; a pointer to a slice's field), then
+  to a type that is no integer, which is Sema's placeholder; a pointer `bitcast`, field pointer,
+  item pointer or pointer arithmetic of an instruction in `D`; a pointer to a slice's field), then
   `execFunc p o f args ⊑ execFunc p o (dropFunc D F f) args` in `Zig.Result`'s order, whose
   bottom is `Sem.stuck`: wherever the function before the drop has a behaviour, the function
   after has the same (`Drop.execFunc_drop_eq`).
@@ -569,8 +569,9 @@ the function after returns (`CanonDrop.lanePtr_not_refined`). For an index insid
 function before is stuck at the lane pointer, whose exported type is a bit-pointer
 (`CanonDrop.lanePtr_in_range`); the theorem does not use that (`CanonDrop.lanePtrPlain_ub`: the
 same drop with a lane pointer type that `Sem` reads as a plain pointer, where the unread pointer
-has a value). The theorem is general: any pointer formation that nothing reads may go, and the
-rewrite's output is one instance (`CanonDrop.lanePtr_ub`). The same eager check made
+has a value; `CanonDrop.lanePtrAt_ub` is the instance for every type of the dropped pointer). The
+theorem is general: any pointer formation that nothing reads may go, and the rewrite's output is
+one instance (`CanonDrop.lanePtr_ub`). The same eager check made
 `itemReads` change `Sem.execFunc` when the `load` was not directly after its item pointer
 (`CanonDrop.itemReads_not_preserved`); the rewrite now folds only such an adjacent pair. On an
 adjacent pair it is still no equality: the function before forms the item pointer from its base

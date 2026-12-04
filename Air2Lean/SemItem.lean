@@ -1,4 +1,5 @@
 import Air2Lean.SemUb
+import ZigLean.Mem.Lemmas
 
 /-!
 # An item pointer and its `load` against the item read (`itemReads`)
@@ -80,6 +81,16 @@ theorem checkSentinelIndex_silent {n : Nat} (len i : BitVec n) :
   · exact Silent.pure _
   · exact Silent.illegal
 
+theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkCount f t k) := by
+  unfold checkCount
+  cases countOf? f t with
+  | none => exact Silent.pure _
+  | some ns =>
+    simp only
+    split
+    · exact checkSentinelIndex_silent _ _
+    · exact checkIndex_silent _ _
+
 /-- The base of an item pointer has no behaviour but an index past the count. -/
 theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
     Silent (itemBase f env v k) := by
@@ -91,28 +102,16 @@ theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
     split
     · exact Silent.bind (Silent.lift (sliceOperand_run f env v)) fun ⟨s, _⟩ =>
         Silent.bind (checkIndex_silent _ _) fun _ => Silent.pure _
-    · refine Silent.bind (Silent.lift (ptrOperand_run f env v)) fun ⟨q, _⟩ =>
-        Silent.bind ?_ fun _ => Silent.pure _
-      unfold checkCount
-      cases countOf? f t with
-      | none => exact Silent.pure _
-      | some ns =>
-        simp only
-        split
-        · exact checkSentinelIndex_silent _ _
-        · exact checkIndex_silent _ _
+    · exact Silent.bind (Silent.lift (ptrOperand_run f env v)) fun ⟨q, _⟩ =>
+        Silent.bind (checkCount_silent f t k) fun _ => Silent.pure _
 
 /-- `Zig.ptrProject` (`getelementptr inbounds`) is illegal or the projected pointer, and leaves
 the memory alone. -/
 theorem ptrProject_silent (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) : Silent (Zig.ptrProject q g) := by
   intro m
-  by_cases h : g q = q ∨ ((g q).block = q.block ∧ m.inBounds q ∧ m.inBounds (g q))
-  · have hrun : (Zig.ptrProject q g).run m = pure (g q, m) := by
-      simp only [Zig.ptrProject, StateT.run, h, ↓reduceIte]
-    exact .inr (.inr ⟨g q, by rw [hrun]; rfl⟩)
-  · have hrun : (Zig.ptrProject q g).run m = throw .illegal := by
-      simp only [Zig.ptrProject, StateT.run, h, ↓reduceIte]
-    exact .inr (.inl (by rw [hrun]; rfl))
+  rcases Zig.ptrProject_cases q g m with hrun | hrun
+  · exact .inr (.inr ⟨g q, by rw [hrun]; rfl⟩)
+  · exact .inr (.inl (by rw [hrun]; rfl))
 
 /-- A pointer formation: an item pointer, a field pointer, pointer arithmetic. `Sem` gives each
 the value `Zig.ptrProject` of its base, after the item pointer's index check. -/
@@ -156,14 +155,10 @@ theorem ptrProject_ub {β : Type} (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) (K : Z
   intro m
   show UbOut ((Zig.ptrProject q g >>= K).run m).run ((K (g q)).run m).run
   rw [StateT.run_bind]
-  by_cases h : g q = q ∨ ((g q).block = q.block ∧ m.inBounds q ∧ m.inBounds (g q))
-  · have hrun : (Zig.ptrProject q g).run m = pure (g q, m) := by
-      simp only [Zig.ptrProject, StateT.run, h, ↓reduceIte]
-    rw [hrun, pure_bind]
+  rcases Zig.ptrProject_cases q g m with hrun | hrun
+  · rw [hrun, pure_bind]
     exact UbOut.refl _
-  · have hrun : (Zig.ptrProject q g).run m = throw .illegal := by
-      simp only [Zig.ptrProject, StateT.run, h, ↓reduceIte]
-    rw [hrun]
+  · rw [hrun]
     exact .inr (.inl rfl)
 
 theorem itemLayout_eq (f : Func) {t : TyId} {size al : Nat} (a : Nat)

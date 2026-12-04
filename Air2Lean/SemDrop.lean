@@ -273,21 +273,15 @@ theorem Rl.stuck {r : Rel} (hr : r ≠ .eq) {α β : Type} (k : α → SM β) (y
 
 * a `bitcast` of an integer constant to a type that is no integer (Sema's placeholder for a
   comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no pointer operand);
-* a pointer `bitcast`, field pointer or item pointer of an instruction in `D` (its operand has no
-  value);
+* a pointer `bitcast`, field pointer, item pointer or pointer arithmetic of an instruction in `D`
+  (its operand has no value);
 * a pointer to a slice's field, which `Sem` does not interpret (`Sem.outside?`). -/
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
   | .bitcast _ (.int ..) => (intTy? f ty).isNone
-  | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _ => D p
+  | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
+  | .ptrAdd _ (.inst p) _ => D p
   | .sliceFieldPtr .. => true
   | _ => false
-
-/-- An operation that no rewrite of this module removes: it is no debug information, no
-instruction that can be `stuckIn`, and no pointer formation. -/
-def fixedOp (op : Op) : Bool :=
-  !isDebug op && !formation op && match op with
-    | .bitcast .. | .sliceFieldPtr .. => false
-    | _ => true
 
 /-- The obligation of an instruction that goes alone, with the body `post` after it in the
 rewritten function: admitted only for `≼`; it is a pointer formation (`Sem.formation`: its only
@@ -504,6 +498,13 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
       simp only [stuckIn] at h
       exact elemPtr_untyped f id ty idx (by simp only [operandTy, henv p h, Option.map_none])
     all_goals simp [stuckIn] at h
+  case ptrAdd sub base n =>
+    cases base
+    case inst p =>
+      simp only [stuckIn] at h
+      simp only [evalMem, ptrOperand_unbound f (henv p h)]
+      rfl
+    all_goals simp [stuckIn] at h
   all_goals simp [stuckIn] at h
 
 /-! ## What the obligation says -/
@@ -591,17 +592,14 @@ theorem okInst_dropped {id : InstId} {ty : TyId} {op : Op} (hD : D id = true)
   simp only [hD, ↓reduceIte, Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
   exact h
 
-/-- An instruction that no rewrite removes (`fixedOp`) is not dropped. -/
+/-- An instruction that is no debug information and is never `stuckIn` is not dropped. -/
 theorem okBody_live {id : InstId} {ty : TyId} {op : Op} {rest : List Inst}
-    (h : okBody r D F T f f' (⟨id, ty, op⟩ :: rest) = true) (hop : fixedOp op = true) :
-    D id ≠ true := by
+    (h : okBody r D F T f f' (⟨id, ty, op⟩ :: rest) = true) (hd : isDebug op = false)
+    (hs : ∀ D f ty, stuckIn D f ty op = false) : D id ≠ true := by
   intro hD
-  rcases okInst_dropped hD (okBody_cons h (fused_dropped hD)).1 with hd | ⟨_, hs⟩
-  · simp only [fixedOp, hd, Bool.not_true, Bool.false_and] at hop
-    cases hop
-  · cases op <;> first
-      | (simp [stuckIn] at hs; done)
-      | (simp [fixedOp, formation, isDebug] at hop; done)
+  rcases okInst_dropped hD (okBody_cons h (fused_dropped hD)).1 with h | ⟨_, h⟩
+  · exact Bool.noConfusion (hd.symm.trans h)
+  · exact Bool.noConfusion ((hs D f ty).symm.trans h)
 
 /-- A kept instruction has its static type, for `≼`. -/
 theorem okInst_ty {id : InstId} {ty : TyId} {op : Op} (hD : D id = false)
@@ -771,7 +769,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hv]
       exact ih.1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case4 =>
     intro i rest env index hop hv
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -781,7 +779,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hv]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case5 =>
     intro i rest env body hop ihb ihr
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -804,7 +802,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           exact Rl.refl _
       | rep t => exact Rl.refl _
       | ret v => exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case6 =>
     intro i rest env body hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -816,7 +814,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact ih henv hi.2
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case7 =>
     intro i rest env t v hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -826,7 +824,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case8 =>
     intro i rest env t hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -836,7 +834,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case9 =>
     intro i rest env v hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -846,7 +844,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case10 =>
     intro i rest env hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -856,7 +854,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case11 =>
     intro i rest env hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -866,7 +864,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case12 =>
     intro i rest env cv th el hop iht ihe
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -879,7 +877,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, operand_withBody]
       exact Rl.bind_right fun w => Rl.bind_right fun bv =>
         Rl.ite (iht.1 henv hi.2.1) (ihe.1 henv hi.2.2)
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case13 =>
     intro i rest env v cs el hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -894,7 +892,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       cases w
       case int s n x => exact ih s n x henv hi.2.1 hi.2.2
       all_goals exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case14 =>
     intro i rest env hop hr ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -908,7 +906,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hi.2, hr, ↓reduceIte]
       exact Rl.bind_right fun _ => ih.1 (henv.set hD hT _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case15 =>
     intro i rest env hop hr size snd align ha hl ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -923,7 +921,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, hi.2, hr, Bool.false_eq_true, ↓reduceIte,
         pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
       exact Rl.bind_right fun p => Rl.bind_right fun _ => (ih p).1 (henv.set hD hT _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case16 =>
     intro i rest env hop hr hne
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -939,7 +937,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rcases h1 : (pointee? c.func ty).bind (layoutOf c.func) with _ | ⟨size, snd⟩ <;>
         rcases h2 : ptrAlignOf c.func ty with _ | align <;> (try simp only [h1, h2]) <;>
         first | exact Rl.refl _ | exact absurd h2 fun h => hne _ _ _ h1 h
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case17 =>
     intro i rest env p hop ih
     refine ⟨fun henv hok => ?_, fun _ _ w => (ih w).1⟩
@@ -949,7 +947,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, tyOf_withBody]
       exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case18 =>
     intro i rest env p v hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -959,7 +957,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, cellVal_withBody]
       exact Rl.bind_right fun _ => ih.1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case19 =>
     intro i rest env name nr sp args hop e he
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -969,7 +967,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, he]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case20 =>
     intro i rest env name nr sp args hop hn ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -980,7 +978,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, hn]
       exact Rl.bind_right fun vs => Rl.bind_right fun v =>
         (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case21 =>
     intro i rest env n hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -1021,7 +1019,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       case errOk x => exact (ihr x).1 (henv.set hD hT _) hrest
       case errErr n => exact ihe.1 henv hi.2
       all_goals exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case24 =>
     intro i rest env k idx hop items hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -1035,7 +1033,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       cases hI : itemLayout c.func ty sa.2 with
       | none => exact Rl.refl _
       | some lay => exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case25 =>
     intro i rest env k idx hop hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -1045,7 +1043,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hv, evalMem_withBody]
       exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl)
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case26 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih
     refine ⟨fun henv hok => ?_, fun p hp => (h12 p hp).elim⟩

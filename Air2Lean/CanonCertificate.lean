@@ -55,8 +55,8 @@ def droppedIds (pre post : Func) : List InstId :=
 
 * folded with their `load`: the first `load` of one is an item read in `post`, of a slice
   (`true`) or through a pointer (`false`);
-* alone: any other pointer formation (`Sem.formation`) whose base does not go itself (one over a
-  base that goes has no value: it is left to the dropped set). -/
+* alone: any other pointer formation (`Sem.formation`), unless its base goes without a value
+  (the formation then has none either: it is left to the dropped set). -/
 def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.Fold :=
   let loadOf : Std.HashMap InstId InstId := pre.allInsts.foldl (fun m j => match j.op with
     | .load (.inst y) => m.insertIfNew y j.id
@@ -66,15 +66,20 @@ def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.F
     | .ptrElemVal .. => m.insertIfNew k.id false
     | _ => m) {}
   let goes : Std.HashSet InstId := .ofList gone
-  let baseGoes (op : Op) : Bool := match (Sem.opVals op).head? with
-    | some (.inst p) => goes.contains p
+  -- In body order (a base comes before its uses): what goes with a value (`folds`) and what goes
+  -- without one (`dead`). A formation over one that goes alone goes alone too; with this guess
+  -- whatever binds without a fold still binds.
+  let baseDead (dead : Std.HashSet InstId) (op : Op) : Bool := match (Sem.opVals op).head? with
+    | some (.inst p) => dead.contains p
     | _ => false
-  let alone : Std.HashSet InstId := pre.allInsts.foldl (fun s i =>
-    if Sem.formation i.op && !baseGoes i.op then s.insert i.id else s) {}
-  .ofList (gone.filterMap fun x =>
-    match loadOf[x]?.bind (reads[·]?) with
-    | some slice => some (x, .pair slice)
-    | none => if alone.contains x then some (x, .alone) else none)
+  (pre.allInsts.foldl (fun (folds, dead) i =>
+    if !goes.contains i.id then (folds, dead)
+    else match loadOf[i.id]?.bind (reads[·]?) with
+      | some slice => (folds.insert i.id (.pair slice), dead)
+      | none =>
+        if Sem.formation i.op && !baseDead dead i.op then (folds.insert i.id .alone, dead)
+        else (folds, dead.insert i.id))
+    (({}, {}) : Std.HashMap InstId Drop.Fold × Std.HashSet InstId)).1
 
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
