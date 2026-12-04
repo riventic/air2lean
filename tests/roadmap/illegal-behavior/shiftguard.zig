@@ -51,7 +51,28 @@ pub fn unsafeOnly(x: u24, c: u5) u24 {
     return x << c;
 }
 
+/// A vector `<<` with Sema's check of every lane before it. The guard is decided for a scalar
+/// shift only, so each lane also checks its own amount; the check panics first.
+pub fn vecShl(x: @Vector(4, u24), c: @Vector(4, u5)) @Vector(4, u24) {
+    return x << c;
+}
+
+/// A vector `>>`: Sema's check comes after the shift, so a lane with an amount out of range is
+/// `.illegal` in the model where the native program panics (an over-approximation).
+pub fn vecShr(x: @Vector(4, i24), c: @Vector(4, u5)) @Vector(4, i24) {
+    return x >> c;
+}
+
+/// A vector shift without the check.
+pub fn vecUnsafe(x: @Vector(4, u24), c: @Vector(4, u5)) @Vector(4, u24) {
+    @setRuntimeSafety(false);
+    return x << c;
+}
+
 comptime {
+    _ = &vecShl;
+    _ = &vecShr;
+    _ = &vecUnsafe;
     _ = &mixed;
     _ = &mixedShr;
     _ = &checkedFirst;

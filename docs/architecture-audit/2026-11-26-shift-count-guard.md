@@ -23,6 +23,47 @@ translation changes (`scripts/gen-integrity.py check`). `tests/roadmap/illegal-b
 shiftguard.zig` holds the counterexample below and its variants, exported by every supported
 version; `ShiftCases.lean` runs each translation.
 
+## The amount's type (2026-12-04)
+
+Class: SOUNDNESS for hand-made AIR only (Sema types every runtime shift amount as the unsigned
+`Log2Int` of the operand, so no Zig source gives these inputs). Status: **fixed**. Review
+finding of PR #923; confirmed with the translator of main `c464e6a58`.
+
+The checker had a rule for `shl_with_overflow` but none for `shl`, `shr`, `shl_exact`,
+`shr_exact` and `shl_sat`, so a shift amount of any integer type reached the emitter, which
+reads the amount as a natural number (`BitVec.toNat`) and assumes the `Log2Int` type twice:
+
+1. **A signed amount passes the guard.** `safe` of `shiftguard.zig` (`(x << c) >> c`, `x: u24`,
+   both shifts with Sema's check) with the amount type `u5` replaced by `i6` was accepted:
+
+   ```lean
+   def safe (p0 : BitVec 24) (p1 : BitVec 6) : Zig.Result (BitVec 24) := do
+       let i2 ← pure (Zig.lt true p1 (24 : BitVec 6))
+         let i8 ← pure (Zig.shl p0 p1)
+   ```
+
+   `safe x (-1)` passes the signed comparison `-1 < 24`, and `Zig.shl x (-1)` shifts by 63: a
+   value in the model, LLVM poison natively.
+2. **A wider amount of a power-of-two width needs no guard at all.** `unsafeOnly` (`x << c`,
+   no check) as a `u32` by a `u8` was accepted as `pure (Zig.shl p0 p1)`, because "the
+   `Log2Int` count of a power-of-two width is always in range": `unsafeOnly x 40` is a value in
+   the model, poison natively.
+
+Fix: one checker rule for every shift, shared with `shl_with_overflow`
+(`CheckCtx.checkShiftCount`): the amount is unsigned, has the operand's lane count and, except
+for `<<|`, exactly the `Log2Int` width; the result has the operand's type. Both inputs are
+rejected ("shift count must be an unsigned integer or integer vector", "shift count must have
+the unsigned Log2Int width and preserve vector length"). No committed translation changes
+(`scripts/gen-integrity.py check`). `tests/roadmap/illegal-behavior/shift_cli.py` holds both
+inputs and a late check (an instruction between `>>` and the check of its amount: the shift
+is then `Zig.shrChk`) for every supported version.
+
+A vector shift is never guarded: the rule matches a scalar comparison only, so each lane checks
+its own amount (`Zig.shlChk`/`Zig.shrChk` in `Zig.Vec.map2M`). For `<<` Sema's check of all
+lanes comes first and gives `.overflow`; for `>>` it follows the shift, so an amount out of
+range is `.illegal` in the model where the native program panics, a conservative
+over-approximation (`vecShl`, `vecShr`, `vecUnsafe` in `shiftguard.zig`).
+
 ## The fact
 
 A shift of an integer whose width is not a power of two is illegal behaviour when the amount

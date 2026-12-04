@@ -43,8 +43,28 @@ def cases : IO Unit := do
           (if cn ≥ 24 then .error .overflow else if dn < 24 then .ok (shl <<< dn)
             else .error .illegal)
 
+/-- Vector shifts: the guard is decided for a scalar shift only, so every lane checks its own
+amount. `<<` has Sema's check of all lanes before it, which gives `.overflow` first; `>>` has
+it after the shift, so an amount out of range is `.illegal` (over-approximating the panic), as
+without the check. -/
+def vectorCases : IO Unit := do
+  let vec {w : Nat} (f : Fin 4 → BitVec w) : Vec (BitVec w) 4 := ⟨Vector.ofFn f⟩
+  let xs : List Nat := [0x800001, 0xABCDEF, 0xFFFFFF, 1]
+  for cs in [[0, 1, 2, 3], [23, 0, 7, 16], [24, 0, 0, 0], [0, 0, 0, 24], [3, 31, 5, 30],
+      [23, 23, 23, 23], [31, 31, 31, 31]] do
+    let x : Vec (BitVec 24) 4 := vec fun i => BitVec.ofNat 24 xs[i.val]!
+    let c : Vec (BitVec 5) 4 := vec fun i => BitVec.ofNat 5 cs[i.val]!
+    let row := s!"{xs} by {cs}"
+    let inRange := cs.all (· < 24)
+    let shl : Vec (BitVec 24) 4 := vec fun i => x.lanes[i] <<< cs[i.val]!
+    let sar : Vec (BitVec 24) 4 := vec fun i => x.lanes[i].sshiftRight cs[i.val]!
+    check s!"vecShl {row}" (vecShl x c) (if inRange then .ok shl else .error .overflow)
+    check s!"vecShr {row}" (vecShr x c) (if inRange then .ok sar else .error .illegal)
+    check s!"vecUnsafe {row}" (vecUnsafe x c) (if inRange then .ok shl else .error .illegal)
+
 end ShiftCases
 
 def main : IO Unit := do
   ShiftCases.cases
+  ShiftCases.vectorCases
   IO.println "illegal-behavior shift guards passed"

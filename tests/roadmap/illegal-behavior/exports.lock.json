@@ -115,24 +115,36 @@
     "shift-air/0.14.1/shiftguard.otherCount.json": "50416c46ae60f0e7dcdb4d291df751ce0c672e4b85f6d187a3af9a9ebbba6815",
     "shift-air/0.14.1/shiftguard.safe.json": "9df94e641c5f9cdea1205c3ddebb8709d6bc10da644f7b4d1600dc19ddceade2",
     "shift-air/0.14.1/shiftguard.unsafeOnly.json": "76284a4cfabdf4637a921c52a832d63a25b57f5994784db8734f8a95cd5190a8",
+    "shift-air/0.14.1/shiftguard.vecShl.json": "76c78bc774e7e98e6f578cc0842ada9d4ea7b4ed4a28f247122d8f211050958f",
+    "shift-air/0.14.1/shiftguard.vecShr.json": "5a01ed361096005d55b62dc25b7ebd507f8048e3689baf83813faf34a385313d",
+    "shift-air/0.14.1/shiftguard.vecUnsafe.json": "f657d1c919eb614b44b7470231c638bc7392acd2e0f2196b5a5e7833ebb92477",
     "shift-air/0.15.2/shiftguard.checkedFirst.json": "d989e96601992f56873e7b579e506c92b98fede32968a09bf124cb664f8f6732",
     "shift-air/0.15.2/shiftguard.mixed.json": "5b3768ceb23aaf235436a6829a3c43703445e329c5abe3baf2bf15fa112bd45b",
     "shift-air/0.15.2/shiftguard.mixedShr.json": "ad364656acd336349a4c103ecceb4dab9de7672e8f4bf6019465f3615a1d466a",
     "shift-air/0.15.2/shiftguard.otherCount.json": "4ee9c29e004fecb3b509e9d2211cfeff23ea5a3a317615a904df9cc023d9b1b7",
     "shift-air/0.15.2/shiftguard.safe.json": "b469417f7b1d011d14e9f88cdbded2edc00e98ba72fd44b88646bb3c7a71baa0",
     "shift-air/0.15.2/shiftguard.unsafeOnly.json": "c2fcf01cebdec5177b3a3885e81c10b3603068f9775239b650dfc77aac941d07",
+    "shift-air/0.15.2/shiftguard.vecShl.json": "e8b5622d9a241f363099e51795d897afe0eeb53cf64fec983977111b5128de7e",
+    "shift-air/0.15.2/shiftguard.vecShr.json": "8db8b73dface753304cb41f364f7be38f3159f05b42748f79dd9ada6ce372f9e",
+    "shift-air/0.15.2/shiftguard.vecUnsafe.json": "2bd8e8c9464f110d3597468048abddec06f86e26b43423e6c70c39c02edc5f2d",
     "shift-air/0.16.0/shiftguard.checkedFirst.json": "c215ef46e60ebd9fcd8e46d695f66321c3712844f08b3085c2c86dc24abe49df",
     "shift-air/0.16.0/shiftguard.mixed.json": "32293bfc4ca90cc05b2aa74e0e6d0f5c8560d6d4f729f37b078baeff1195e189",
     "shift-air/0.16.0/shiftguard.mixedShr.json": "0fcc5f6e7e1dfbd67fbea5930757e540a14e003ed0233207ff216a465e7ff3c6",
     "shift-air/0.16.0/shiftguard.otherCount.json": "4ee1404b277b9f5fab040d3a636ab1962dc0ace0014c46023118b12f7125e0bb",
     "shift-air/0.16.0/shiftguard.safe.json": "357fe2c4b12e4f41fb8c2349456400e496cd3ebf7f9cb4a62d6ad3f7aaaa720e",
     "shift-air/0.16.0/shiftguard.unsafeOnly.json": "8d86af654eb3fc787703f47ff7da767882e17e011e209a2fc99bfdbc5e13ffba",
+    "shift-air/0.16.0/shiftguard.vecShl.json": "6232e4d1347119435f5f4855de6ad4f9d94aaecdcf16ebd28147a0bedf390e2a",
+    "shift-air/0.16.0/shiftguard.vecShr.json": "8a5b38db2f7665e88aa2751927a37eeebecd60e8b10b220e7502a2909485970e",
+    "shift-air/0.16.0/shiftguard.vecUnsafe.json": "7869f7d023570110ad76dab7f826f382edc5edbaaf956dcc5641532ad4d1cb7d",
     "shift-air/0.17.1/shiftguard.checkedFirst.json": "e27bc390c99352295d571285d8098684c821c70715b9058931c17f0d5f63743f",
     "shift-air/0.17.1/shiftguard.mixed.json": "8e0e23499f6c388c7c4fedd3daa71253d1b6e38ecba9744dbcaac4206b47d023",
     "shift-air/0.17.1/shiftguard.mixedShr.json": "92920733c692e0f959e2bbba45d2444e048e9ae8520440b29b4dfb8d17ea0c37",
     "shift-air/0.17.1/shiftguard.otherCount.json": "5ba08bc3e01ded2461d5c6b9283ab2b8b6362e3a65c60f85749ecb0bfda0b855",
     "shift-air/0.17.1/shiftguard.safe.json": "4317b4d6c277289f8b8a7fa12790469277bf57aead6cd421998bc865d764c543",
-    "shift-air/0.17.1/shiftguard.unsafeOnly.json": "2a4ba0c17761b05c8848cb6ed74e4be1a4d2d02faeb8d2d92f6e641c08e86bda"
+    "shift-air/0.17.1/shiftguard.unsafeOnly.json": "2a4ba0c17761b05c8848cb6ed74e4be1a4d2d02faeb8d2d92f6e641c08e86bda",
+    "shift-air/0.17.1/shiftguard.vecShl.json": "caff9bb47ec1d06b7f899a8c8db8d9e81ec2e7087541ea234de70f46bf8941a4",
+    "shift-air/0.17.1/shiftguard.vecShr.json": "8ffd703f1f5a26c0c36f3eaa15caaa15ff71456a95091c86eb5581a46d34213b",
+    "shift-air/0.17.1/shiftguard.vecUnsafe.json": "ca37eefc8819d836ead8ff2d413f762aa9d8d4c11a293f20a65ce934dc66cd68"
   },
   "compilers": {
     "0.14.1": "3086fbca57219075e9bcd4b54545bdf1c2e5c68874438240509996448bbdcd64",
@@ -148,6 +160,6 @@
     "ib.zig": "208560bb8463aad65653e9a91a3f0a21e5f3570237b0cc8fdfdbbab61c988702",
     "native.zig": "1d9194c90fb5a49ca6acaf8206d229cb8254103e839cd040373de17cfb7ffbb2",
     "probe.zig": "599b4b803d94136ad9111afddff6a6152049f7cf44850d476666ea0efbc3daec",
-    "shiftguard.zig": "e41a1e70497bc3fd2b0cd4879c922b0d76502c23a00d116076d9585bb0adc091"
+    "shiftguard.zig": "d4c2f95f9a15154e813db7c6be9f40bc0904394bb6232279e839e73a89acdf78"
   }
 }

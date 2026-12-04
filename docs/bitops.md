@@ -28,6 +28,14 @@ zero flag, including the compiler-folded u0 case. Native differential execution 
 those illegal inputs explicitly; model tests assert the illegal result. Ordinary lost-bit
 overflow returns a flag and does not raise an overflow panic.
 
+The checker applies the same count rule to every shift (`CheckCtx.checkShiftCount`): `<<`,
+`>>`, `@shlExact` and `@shrExact` take the unsigned `Log2Int` count with the operand's lane
+count, and the result has the operand's type; `<<|` takes an unsigned count of any width (Sema
+limits a wider one to the operand's type). The runtime reads a count as a natural number and
+relies on the `Log2Int` count of a power-of-two width being in range, so a signed or wider
+count is rejected, never translated (`docs/architecture-audit/2026-11-26-shift-count-guard.md`,
+"The amount's type").
+
 Integer vectors use these scalar definitions independently on each lane. Count results keep
 the input lane count, and shift overflow returns a pair of vectors (wrapped values and u1
 flags). Any invalid count in one lane makes the whole result `.illegal`. The checker validates
