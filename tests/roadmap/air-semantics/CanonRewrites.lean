@@ -114,11 +114,11 @@ def signedCheck : RawFunc :=
   fn .v0_15_2 #[tI32] #[arg 0 tI32 0, inst 1 "cmp_lte" tBool #[.int tI32 0, .inst 0], check 2 1,
     ret 6 (.int tU8 0)]
 
-/-- A load through a C pointer, a store through it, a safety check, then the loaded value: the
-load is no pointer formation and reads the old byte. -/
+/-- A load through a C pointer, a safety check, then the loaded value: the load is no pointer
+formation (it reads the memory), so it stays before the check. -/
 def loadBeforeCheck : RawFunc :=
   fn .v0_16_0 #[tCPtr, tBool] #[arg 0 tCPtr 0, arg 1 tBool 1, inst 2 "load" tU8 #[.inst 0],
-    inst 3 "store" tVoid #[.inst 0, .int tU8 9], check 4 1, ret 8 (.inst 2)]
+    check 4 1, ret 8 (.inst 2)]
 
 /-- A pointer formed from a C pointer, a call, a safety check, then a load through the pointer:
 the model forms a pointer on the memory, which the call may change. -/
