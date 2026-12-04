@@ -161,21 +161,34 @@ handle. It goes when the hand models go (§Retiring the hand models): a translat
 has the native record behind its handle.
 
 A handle type itself (`mem.Allocator` in the default allocator model, `Thread`, `Io`,
-`Io.Future(T)`) is one whole value in the model, without the native fields. A field of such a
-value (`a.ptr`, `io.vtable`, `f.result`, a literal `Allocator{ … }`) has no translation, so the
+`Io.Group`, `Io.Future(T)`) is one whole value in the model, without the native fields. A field
+of such a value (`a.ptr`, `io.vtable`, `g.state` of a copy, `f.result`, a literal
+`Allocator{ … }`) has no translation, so the
 checker rejects it (`valueFields?` in `Air2Lean/Check.lean`: only a struct, a union and a tuple
 have fields as values); before, it was accepted and the generated Lean did not compile. A field's
 address in memory (`&a.vtable`) is translated, and a load through it reads what the handle's
 decoder gives ([model handle bytes](model-handle-bytes.md)). Cases:
 [opaque pointers](../tests/roadmap/opaque-pointers/README.md#fields-of-a-std-model-handle).
 
-Open (a maintainer decision,
-[audit 2026-11-26](architecture-audit/2026-11-26-std-model-handles.md)): the boundary covers a
-typed use of the handle only. The bytes of a model-owned object are still readable: the fields
-of `Io.Group` (`token`, `state`) and the lock word of `Thread.Mutex.DarwinImpl` by name, and
-those and a future's record through a pointer cast, pointer arithmetic from a neighbouring
-field or an integer address. A theorem about a program that reads them is a theorem about the
-model's bytes, not the native ones.
+**Model-owned bytes.** The checker's boundary covers a typed use of a handle only; a pointer
+cast, pointer arithmetic from a neighbouring field or an integer address reaches the same bytes
+without naming the type. So the bytes that a hand model owns inside the program's memory are
+model handle bytes (`Byte.handle`, [model handle bytes](architecture-audit/model-handle-bytes.md);
+[audit 2026-11-26](architecture-audit/2026-11-26-std-model-handles.md), option E): only the
+handle's own decoder reads them, and every other view is `.unspecified`, never a value.
+
+- `Io.Group` is the handle type `Zig.IoGroup` (`Ty.ioGroup`): natively `Io.Threaded` stores its
+  record in `token` and uses `state`; the model keeps the tasks in `Mem.groups` and writes
+  neither. Its only constant is `Io.Group.init`. So `g.token.load(.monotonic) != null`,
+  `g.state` and `@as(*const [2]usize, @ptrCast(&g))[0]` translate and are `.unspecified`.
+- `Io.Future(T)`'s `any_future` word is the handle `.future task` (`Zig.Future.taskBytes`), not
+  the bytes of a pointer to the model's record, so the record's address is never a value of the
+  program.
+- Open: the lock word of `Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2, macOS; STD-06) is still the
+  model's integer (1 while held, natively the owner's thread port). The model's own ops work on
+  that integer, so it is no handle; it goes with the STD-06 decision (the row below).
+
+Cases: `tests/roadmap/opaque-pointers/group_handles.zig`, `future_handles.zig` (check.sh).
 
 ## Version qualification
 

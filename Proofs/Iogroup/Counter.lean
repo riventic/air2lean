@@ -117,10 +117,10 @@ def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
    (∃ i k, i ≤ k ∧ k ≤ 3 ∧ X 0 = .joins i k ∧ m.threads.size = k + 1 ∧ m.groups = #[] ∧
       ∀ u, joinedB m u = true ↔ 1 ≤ u ∧ u ≤ i))
 
-/-- The initial `Io.Group`. -/
-def group0 : Io_Group := { token := { raw := none }, state := 0 }
+/-- The initial `Io.Group` (the model handle `Zig.IoGroup`). -/
+def group0 : IoGroup := .init
 
-theorem enc_group : (Enc.encode group0).size = 16 := by decide +kernel
+theorem enc_group : (Enc.encode group0).size = 16 := LawfulEnc.size_encode group0
 
 /-- The immutable resource framed by the protocol: both extents and the group's bytes. -/
 def MainPart : FAssn :=
