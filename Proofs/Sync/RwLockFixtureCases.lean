@@ -109,6 +109,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     rintro _ G' m' _ ⟨-, hi'⟩
     exact kid_end (FAssn.Unshared.plain rp hplain) hi'
   | producer p => exact absurd hg.1 (by simp [wOf])
+  | producerAll p => exact absurd hg.1 (by simp [wOf])
   | work p => exact absurd hg.1 (by simp [wOf])
   | semWork p => exact absurd hg.1 (by simp [wOf])
 

@@ -69,6 +69,7 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
     let main ← match name with
       | "mutexCounter" => pure (Sync.mutexCounter {})
       | "handoff" => pure (Sync.handoff {})
+      | "handoffAll" => pure (Sync.handoffAll {})
       | "semaphoreCounter" => pure (Sync.semaphoreCounter {})
       | "rwLockRead" => pure (Sync.rwLockRead {})
       | "rwLockSnapshotPair" => pure (Sync.rwLockSnapshotPair {})

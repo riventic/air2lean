@@ -220,6 +220,7 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
 /-- The spawn targets of the program. -/
 inductive Tgt where
   | producer (a : Zig.Ptr)
+  | producerAll (a : Zig.Ptr)
   | work (a : Zig.Ptr)
   | writer (a : Zig.Ptr)
   | semWork (a : Zig.Ptr)
@@ -1356,6 +1357,120 @@ def handoff (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
 
 attribute [zig_run] handoff.loop24 handoff
 
+structure producerAllLocals where
+  deriving Inhabited
+
+inductive producerAllExit where
+  | ret
+
+-- air2lean-premises: {"IOM-01":[0]}
+def producerAll (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+    let i2 ← pure p0
+    let i3 ← Zig.load (Zig.Io) 8 i2
+    let _i4 ← Zig.callC (Io_Mutex_lockUncancelable i1 i3)
+    let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 32))
+    Zig.store (α := BitVec 32) 4 i5 (7 : BitVec 32)
+    let i7 ← Zig.callMC (Zig.ptrProject p0 (·.add 36))
+    Zig.store (α := Bool) 1 i7 true
+    let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+    let i10 ← pure p0
+    let i11 ← Zig.load (Zig.Io) 8 i10
+    let _i12 ← Zig.callC (Io_Mutex_unlock i9 i11)
+    let i13 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
+    let i14 ← pure p0
+    let i15 ← Zig.load (Zig.Io) 8 i14
+    let _i16 ← Zig.callC (Io_Condition_broadcast i13 i15)
+    let i17 ← Zig.callMC (Zig.ptrProject p0 (·.add 28))
+    let i18 ← pure p0
+    let i19 ← Zig.load (Zig.Io) 8 i18
+    let _i20 ← Zig.callC (Io_Event_set i17 i19)
+    pure .ret) : Zig.CM Tgt producerAllLocals producerAllExit).run' (default : producerAllLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] producerAll
+
+structure handoffAllLocals where
+  b : Zig.Ptr
+  deriving Inhabited
+
+inductive handoffAllExit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+  | br25
+  | br23
+  | rep24
+
+def handoffAll.again24 : handoffAllExit → Bool
+  | .rep24 => true
+  | _ => false
+
+def handoffAll.loop24 (p0 : Zig.Io) (i1 : Zig.Ptr) : Zig.CM Tgt handoffAllLocals handoffAllExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i26 ← Zig.callMC (Zig.ptrProject i1 (·.add 36))
+    let i27 ← Zig.load (Bool) 1 i26
+    let i28 ← pure (!i27)
+    if i28 then (do
+      let i30 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
+      let i31 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
+      let _i32 ← Zig.callC (Io_Condition_waitUncancelable i30 p0 i31)
+      pure .br25)
+    else (do
+      pure .br23)) : Zig.CM Tgt handoffAllLocals handoffAllExit) with
+  | .br25 => (do
+    pure .rep24)
+  | e => pure e
+
+-- air2lean-premises: {"IOM-01":[0]}
+def handoffAll (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
+  let s1 ← Zig.allocStack 40 8
+  let e ← ((do
+    let i1 ← pure (← get).b
+    let i2 ← pure i1
+    Zig.store (α := Zig.Io) 8 i2 p0
+    let i4 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
+    Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
+    Zig.store (α := Io_Condition) 4 i6 ({ state := ({ raw := (Zig.Packed.ofBits (0 : BitVec 32) : Io_Condition_State) } : atomic_Value_Io_Condition_State), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Io_Condition)
+    let i8 ← Zig.callMC (Zig.ptrProject i1 (·.add 36))
+    Zig.store (α := Bool) 1 i8 false
+    let i10 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
+    Zig.store (α := Io_Event) 4 i10 Io_Event.unset
+    let i12 ← Zig.callMC (Zig.ptrProject i1 (·.add 32))
+    Zig.store (α := BitVec 32) 4 i12 (0 : BitVec 32)
+    let i14 ← pure (i1)
+    let i15 ← Zig.spawnC (Tgt.producerAll i14)
+    match i15 with
+    | .error _ => (do
+      let i17 ← Zig.callRC (Zig.unwrapErr i15)
+      let i18 ← pure (i17)
+      let i19 ← pure ((.error i18) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i19))
+    | .ok v16 => (do
+      let i21 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
+      let _i22 ← Zig.callC (Io_Mutex_lockUncancelable i21 p0)
+      match ← ((do
+        Zig.loop (handoffAll.loop24 p0 i1) handoffAll.again24) : Zig.CM Tgt handoffAllLocals handoffAllExit) with
+      | .br23 => (do
+        let i36 ← Zig.callMC (Zig.ptrProject i1 (·.add 32))
+        let i37 ← Zig.load (BitVec 32) 4 i36
+        let i38 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
+        let _i39 ← Zig.callC (Io_Mutex_unlock i38 p0)
+        let i40 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
+        let _i41 ← Zig.callC (Io_Event_waitUncancelable i40 p0)
+        let _i42 ← Zig.joinC v16
+        let i43 ← pure ((.ok i37) : Except Zig.ErrName (BitVec 32))
+        pure (.ret i43))
+      | e => pure e)) : Zig.CM Tgt handoffAllLocals handoffAllExit).run' { (default : handoffAllLocals) with b := s1 }
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] handoffAll.loop24 handoffAll
+
 structure workLocals where
   local1 : BitVec 64
   deriving Inhabited
@@ -1719,6 +1834,7 @@ attribute [zig_run] semaphoreCounter
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .producer a => discard (producer a)
+  | .producerAll a => discard (producerAll a)
   | .work a => discard (work a)
   | .writer a => discard (writer a)
   | .semWork a => discard (semWork a)
