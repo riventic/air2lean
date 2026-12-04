@@ -20,10 +20,6 @@ Kernel-checked, for every program, call oracle and memory:
 These are statements about `Sem`, not native miscompilations: the compiler generates no code
 for either dropped instruction.
 
-For `Raw.itemReads` the file has the two boundaries (`itemReads_not_preserved`,
-`itemReads_adjacent_not_preserved`) and an instance of what does hold (`adj_step_ub`: the step of
-`Air2Lean/SemItem.lean` in the refinement that admits illegal behaviour before).
-
 `main` (`lean --run`) binds the actual output of `Raw.dropDeadAllocPlaceholders` to the
 refinement and checks that everything else stays unbound.
 -/
@@ -219,7 +215,7 @@ theorem itemReads_adjacent_not_preserved (prog : Prog) (o : Oracle) :
 (`Sem.UbM`, `Air2Lean/SemUb.lean`). Its hypotheses are static facts of the function's types.
 They hold on `adjBefore`, so the theorem is not vacuous: in every environment that binds `%0` at
 its type, the pair `%2`, `%3` is stuck, illegal, or the folded `%3` of `adjAfter`. The run of the
-finding above is an instance: illegal before, a value after. -/
+finding above is the illegal case (`adj_before`). -/
 
 /-- The pair of `adjBefore` against the item read of `adjAfter`, in every environment that binds
 the base at its type and on every memory. -/
@@ -229,11 +225,6 @@ theorem adj_step_ub (env : Env) (h : operandTy env (.inst 0) = some 10) :
       (evalMem adjBefore env ⟨3, 2, .ptrElemVal (.inst 0) (.inst 1)⟩) :=
   itemRead_ptr_ub adjBefore env 2 3 3 2 10 (.inst 0) (.inst 1) (size := 1) (a := 1) (al₁ := 1)
     (al₂ := 1) h rfl rfl rfl rfl rfl rfl
-
-/-- The two runs of the finding are related by `≼`: the function before the fold is illegal. -/
-theorem adj_ub (prog : Prog) (o : Oracle) :
-    UbR ((execFunc prog o adjBefore adjArgs).run adjMem) ((execFunc prog o adjAfter adjArgs).run adjMem) :=
-  .inr (.inl (adj_before prog o))
 
 /-! ## The native binding -/
 

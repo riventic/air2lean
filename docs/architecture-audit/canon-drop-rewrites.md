@@ -2,11 +2,8 @@
 
 Class: SOUNDNESS of the certificate chain (V02), found while proving the preservation theorems
 of the Canon rewrites that drop instructions (`Air2Lean/SemDrop.lean`). Status: finding 3 fixed
-(the rewrite's condition); findings 2 and 4 open: the refinement that both name as their first
-option is stated (`Air2Lean/SemUb.lean`), and for finding 4 its step is proved
-(`Air2Lean/SemItem.lean`), but no theorem about a function exists yet and the decision whether
-that refinement is enough is not taken; finding 1 is a limit of the statement, documented.
-Severity: latent (see "Reachability").
+(the rewrite's condition); findings 2 and 4 open (each has a "State" paragraph); finding 1 is a
+limit of the statement, documented. Severity: latent (see "Reachability").
 
 All four are kernel-checked in `tests/roadmap/air-semantics/CanonDrop.lean`, for every program
 and call oracle (1 to 3 for every start memory, 4 on one memory). They are statements about the
@@ -55,9 +52,9 @@ Options:
   docs/research/V01-V02.md stage 1 (`Zig.ptrProject` total, illegal on use). An unread pointer
   then has no behaviour to lose, and the drop is an equality.
 
-State: the first option's relation exists (`Sem.Ub`, written `≼`: stuck, `.illegal`, or the same
-outcome), with its loop lemma `Ub.loop` and the rule for a dropped step that is stuck or illegal
-on every memory (`Ub.absorb`). There is no theorem about this rewrite yet.
+State: the first option's relation and its loop lemma exist (`Air2Lean/SemUb.lean`,
+[docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before)).
+There is no theorem about this rewrite yet.
 
 ## 3. `itemReads`: a fold away from the pointer moves the index check (fixed)
 
@@ -126,16 +123,10 @@ paragraph before expects are the theorems' hypotheses, so they are now exact:
 * the base must be a pointer for `ptr_elem_val` and a slice for `slice_elem_val`
   (`f.plainSlice t = false` / `= true`).
 
-The other hypotheses: the environment binds the base at its type, the item pointer's type is a
-plain pointer, and its pointee has the size of the loaded type. `Raw.itemReads` checks none of
-these. They hold on the function above (`CanonDrop.adj_step_ub`, kernel-checked), so the
-theorems are not vacuous.
-
-Still open: the simulation that carries the step through a body to
-`execFunc f ≼ execFunc (itemReads f)`, a binding that checks the hypotheses and fails closed,
-and the decision whether `≼` is enough to take a rewrite off the `trusted-Canon` lines (a
-theorem about the canonical function then says nothing about illegal behaviour of the function
-before). Until then `itemReads` stays trusted.
+The full hypothesis list, the instance that shows it satisfiable and what is still open (the
+body simulation, a binding that checks the hypotheses, the decision whether `≼` is enough) are
+in [docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before).
+Until then `itemReads` stays trusted.
 
 ## Reachability
 
