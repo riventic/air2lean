@@ -652,7 +652,7 @@ CI: the step "AIR interpreter conformance on the differential corpus" of the ful
 ```sh
 AIR2LEAN_ZIG_VERSION=0.17.1 AIR2LEAN_OUT_DIR=$OUT scripts/check.sh
 python3 -B tests/roadmap/air-semantics/conformance.py --zig-version 0.17.1 --air-dir $OUT \
-    --diff-out "$(cat .lake/check-reports/0.17.1/build-tree)/tests/diff/out" \
+    --diff-out "$(cat .lake/check-reports/0.17.1/diff-tree)/tests/diff/out" \
     --diff-report tests/diff/out/report.json
 ```
 
