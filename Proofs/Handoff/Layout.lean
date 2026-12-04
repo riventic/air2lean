@@ -9,8 +9,8 @@ mutex, a condition (state and epoch), an event, `v` and `ready`. The versions di
 `Box`'s layout (0.16.0 has `io` first), in the mutex's contended value, and in the generated code
 of the sync objects (proved once per version against the contracts `MutexImpl`, `CondImpl`,
 `EventImpl`). `Layout` is the part of the layout that the protocol (`Proofs/Handoff/Protocol.lean`)
-reads; each version's walk (`Proofs/Sync/Handoff.lean`, `Proofs/Threadsync/Handoff.lean`) gives its
-own and checks the facts by `decide`.
+reads; each version's walk (`Proofs/Handoff/IoCode.lean`: `ioLo`; `Proofs/Threadsync/Handoff.lean`)
+gives its own and checks the facts by `decide`.
 -/
 
 namespace Zig
