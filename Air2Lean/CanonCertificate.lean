@@ -48,20 +48,20 @@ def renumberBound (pre canonical : Func) : Bool :=
 
 /-- The IDs of the instructions of `pre` that `post` does not have. -/
 def droppedIds (pre post : Func) : List InstId :=
-  let kept := post.allInsts.toList.map (·.id)
+  let kept : Std.HashSet InstId := post.allInsts.foldl (fun s i => s.insert i.id) {}
   (pre.allInsts.toList.map (·.id)).filter (!kept.contains ·)
 
-/-- Whether the instruction `x` of `pre` that `post` lacks is folded with its `load`: the `load` of
-`x` is an item read in `post`, of a slice (`true`) or through a pointer (`false`). -/
-def foldedAs (pre post : Func) (x : InstId) : Option Bool := do
-  let isLoad (j : Inst) : Bool := match j.op with
-    | .load (.inst y) => y == x
-    | _ => false
-  let j ← pre.allInsts.toList.find? isLoad
-  match (← post.allInsts.toList.find? (·.id == j.id)).op with
-  | .sliceElemVal .. => some true
-  | .ptrElemVal .. => some false
-  | _ => none
+/-- The instructions of `pre` that `post` lacks and that are folded with their `load`: the first
+`load` of one is an item read in `post`, of a slice (`true`) or through a pointer (`false`). -/
+def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Bool :=
+  let loadOf : Std.HashMap InstId InstId := pre.allInsts.foldl (fun m j => match j.op with
+    | .load (.inst y) => m.insertIfNew y j.id
+    | _ => m) {}
+  let reads : Std.HashMap InstId Bool := post.allInsts.foldl (fun m k => match k.op with
+    | .sliceElemVal .. => m.insertIfNew k.id true
+    | .ptrElemVal .. => m.insertIfNew k.id false
+    | _ => m) {}
+  .ofList (gone.filterMap fun x => do pure (x, ← reads[← loadOf[x]?]?))
 
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
@@ -79,8 +79,7 @@ only guesses: a wrong one fails the obligation or the final comparison. -/
 def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
   let gone := droppedIds pre post
   -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
-  let folds : Std.HashMap InstId Bool :=
-    if r == .ub then .ofList (gone.filterMap fun x => (foldedAs pre post x).map (x, ·)) else {}
+  let folds : Std.HashMap InstId Bool := if r == .ub then foldedIds pre post gone else {}
   let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
   let types : Std.HashMap InstId TyId := pre.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
   let D : InstId → Bool := dead.contains

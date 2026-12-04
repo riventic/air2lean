@@ -61,6 +61,17 @@ theorem stuck_bind {α β : Type} (k : α → Result β) : (stuck : Result α) >
 theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
     (StateT.lift (pure a : Result α) : MemM α) >>= K = K a := rfl
 
+theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
+    liftMem (x >>= k) = liftMem x >>= fun a => liftMem (k a) := by
+  apply StateT.ext; intro fr
+  simp only [liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+
+theorem liftMem_pure {α : Type} (a : α) : liftMem (pure a : MemM α) = pure a := by
+  apply StateT.ext; intro fr
+  simp only [liftMem, StateT.run_lift, StateT.run_pure, pure_bind]
+
+theorem liftR_pure_bind {α β : Type} (a : α) (K : α → SM β) : liftR (pure a : Result α) >>= K = K a := rfl
+
 /-- A result is stuck, a panic, or a value. -/
 theorem result_trichotomy {α : Type} (x : Result α) :
     x = stuck ∨ (∃ e, x = throw e) ∨ ∃ a, x = pure a := by
@@ -160,16 +171,6 @@ theorem of_throw {α : Type} {e : Zig.Error} {p : Result α} (h : UbR (throw e :
   · have h' : (some (.error e) : Option (Except Zig.Error α)) = p.run := h
     exact .inr (ExceptT.ext h'.symm)
 
-/-- A value is below only itself. -/
-theorem of_pure {α : Type} {a : α} {p : Result α} (h : UbR (pure a : Result α) p) : p = pure a := by
-  rcases h with h | h | h
-  · have h' : (some (.ok a) : Option (Except Zig.Error α)) = none := h
-    cases h'
-  · have h' : (some (.ok a) : Option (Except Zig.Error α)) = some (.error .illegal) := h
-    cases h'
-  · have h' : (some (.ok a) : Option (Except Zig.Error α)) = p.run := h
-    exact ExceptT.ext h'.symm
-
 /-- Two steps before against one step after, with related continuations: the rule of a rewrite
 that folds two instructions into one. The continuation before may use both values. -/
 theorem bind_pair {α β γ : Type} {e : Result α} {l : α → Result β} {p : Result β}
@@ -187,20 +188,7 @@ theorem bind_pair {α β γ : Type} {e : Result α} {l : α → Result β} {p : 
       exact .inr (.inr rfl)
   · subst he
     have h : UbR (l v) p := h
-    show UbR (l v >>= kb v) (p >>= ka)
-    rcases result_trichotomy (l v) with hl | ⟨err, hl⟩ | ⟨w, hl⟩
-    · rw [hl]
-      exact .inl rfl
-    · rw [hl] at h ⊢
-      rcases of_throw h with he | hp
-      · subst he
-        exact .inr (.inl rfl)
-      · subst hp
-        exact .inr (.inr rfl)
-    · rw [hl] at h ⊢
-      have hp := of_pure h
-      subst hp
-      exact hk v w
+    exact bind h (hk v)
 
 end UbR
 

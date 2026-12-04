@@ -587,17 +587,6 @@ theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) (tx : TyId) (p idx :
   refine bind_congr fun k => bind_congr fun base => ?_
   rcases (pointee? f tx).bind (layoutOf f) with _ | ⟨size, snd⟩ <;> cases f.plainPtr tx <;> rfl
 
-theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
-    liftMem (x >>= k) = liftMem x >>= fun a => liftMem (k a) := by
-  apply StateT.ext; intro fr
-  simp only [liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
-
-theorem liftMem_pure {α : Type} (a : α) : liftMem (pure a : MemM α) = pure a := by
-  apply StateT.ext; intro fr
-  simp only [liftMem, StateT.run_lift, StateT.run_pure, pure_bind]
-
-theorem liftR_pure_bind {α β : Type} (a : α) (K : α → SM β) : liftR (pure a : Result α) >>= K = K a := rfl
-
 section Sim
 variable {r : Rel} {D : InstId → Bool} {F : InstId → Option Bool} {T : InstId → Option TyId}
   (c : Ctx) (b : Array Inst)

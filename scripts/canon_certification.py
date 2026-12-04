@@ -41,8 +41,7 @@ GENERIC_ROOTS = {
     "Air2Lean.SemItem": frozenset(f"Air2Lean.Sem.{name}" for name in (
         "ptrProject_ub", "itemRead_ptr_ub", "itemRead_slice_ub")),
     # A body runs the same in environments that differ at an ID it does not name (`SemFree`).
-    "Air2Lean.SemFree": frozenset(f"Air2Lean.Sem.{name}" for name in (
-        "execBody_off", "execBody_unset")),
+    "Air2Lean.SemFree": frozenset({"Air2Lean.Sem.execBody_off"}),
 }
 MODULES = tuple(GENERIC_ROOTS)
 

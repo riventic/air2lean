@@ -388,11 +388,6 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       evalMem_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 
-/-- A body that does not name `x` runs the same without the binding of `x`. -/
-theorem execBody_unset {l : List Inst} (hf : freeBody x l = true) (env : Env) (t : TyId) (v : Value) :
-    execBody c l (env.set x t v) = execBody c l env :=
-  execBody_off c x l _ _ (EnvOff.unset x env t v) hf
-
 end Body
 
 end Air2Lean.Sem
