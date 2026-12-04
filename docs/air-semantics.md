@@ -290,7 +290,7 @@ ranking are decoding, not rewriting) and `≈` is:
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). What holds is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`: a pointer formation that nothing reads goes, over the silent step `Sem.evalMem_silent`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)); the rewrite stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
-| 7 `sinkPastChecks` | expected `≼`: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it. Not kernel-checked: there is no counterexample to an equality and no theorem yet | open; the rewrite stays trusted |
+| 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; the rewrite stays trusted ([audit](architecture-audit/canon-sink-rewrite.md)) |
 | 1 `forwardReadOnlyCopies` | memory extension up to placement | the raw function's copy is an extra block. A memory extension is not preserved by later allocations under ZigLean's placement ([§Locals](#locals)); this needs a "for every `σ` there is a `σ'`" statement with a prophecy placement, and stays future work |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
@@ -636,7 +636,55 @@ third relation. `CanonDrop.adj_ub` and `CanonDrop.slice_ub` are its kernel-check
 pointer pair and a slice pair: the obligation `Drop.dropOk .ub` holds for both, and the function
 before the fold is below the function after it for every program, oracle, argument list and
 memory. `CanonDrop.lanePtr_ub` is the instance on the output of `dropDeadRuntimeLanePtrs`.
-`sinkPastChecks` has no theorem in this relation yet.
+
+#### Moving a pointer formation later
+
+`sinkPastChecks` moves a pointer formation past the safety checks before its first use. Its
+theorem is in `Air2Lean/SemSink.lean`, in two parts.
+
+*The walk.* `Walk.func g f` applies a rewrite `g` of one instruction list at every suffix of
+every body of `f`, nested bodies first. `Walk.execFunc_walk` proves once that if `g` is `≼` on
+every list, in every context and environment, and keeps every list's register classification
+(`regBody`), then `execFunc f ≼ execFunc (Walk.func g f)`. It is the congruence of `≼` for the
+whole body structure (`execBody.induct`, loops by `Ub.loop`); a rewrite of this shape supplies
+only its step on one list.
+
+*The step.* `Sink.sinkHead S` moves the head of a list, if it is a pointer formation
+(`Sem.formation`) whose ID is in `S`, past the longest prefix of the rest that it may pass
+(`Sink.passable`): instructions that do not name it, do not bind one of its operands, and are
+debug information, a safety check (`Sem.checkBody`: one `cond_br` whose `then` body is one `br`
+and whose `else` body starts with `unreach`, `trap` or a call of a panic handler) or a quiet
+operation (`Sem.quiet`: a comparison, an integer or boolean operation, a pointer formation).
+Each of these leaves the frame and the memory alone (`Sem.Still`), and the formation is silent
+(`Sem.evalMem_silent`): where it has a value before those instructions it has the same value
+after them, and where it is illegal the list before is (`Sink.execBody_sinkHead`).
+
+`Sink.execFunc_sink` is the result, for every function, every set `S`, argument list, memory and
+oracle: `execFunc f ≼ execFunc (Sink.sinkFunc S f)`. It has no obligation, because an instruction
+that may not move stays where it is. The native binding `CanonCertificate.sinkBound pre post`
+guesses `S` (the instructions that come later in `post`) and compares `Sink.sinkFunc S pre` with
+`post`, every field; a move that the theorem does not cover fails the comparison.
+`tests/roadmap/air-semantics/CanonSink.lean` binds the actual output of `Raw.sinkPastChecks` on a
+C pointer's `ptr_add` and has the controls (a store, a load, an `alloc`, a loop, a call, a reader,
+a block that is no check, a moved `load`, an operand bound between: all rejected).
+
+Two kernel-checked boundaries, for every program (`CanonSink.lean`):
+
+* `CanonSink.sink_not_refined`: no refinement in `⊑`. With a base outside its block and a
+  failing check the function before is `.illegal` and the function after panics.
+* `CanonSink.call_not_ub`: past a call the move is not `≼` for every oracle. `Zig.ptrProject`
+  reads the base's block in the memory, an oracle is any memory step, and after one that takes
+  the block away the formation is illegal where it had a value before. `Raw.sinkPastChecks` asks
+  only for one safety check among the instructions it moves past, so it makes such a move; the
+  binding rejects it ([audit](architecture-audit/canon-sink-rewrite.md)).
+
+Not covered, and rejected by the binding: a moved pointer `bitcast` (the pass moves it; it is no
+`Sem.formation`), a debug instruction of the moved pointer between it and its use (the pass puts
+it after the pointer, `Sink.sinkHead` before), and a move past anything else that is not
+`passable`. In `Sem` today the formations that the pass moves are stuck (a C or `allowzero`
+pointer is no `Func.plainPtr`), so on the pass's output the function before is stuck where it
+reaches the formation; the theorem does not use that and holds for a plain base too
+(`CanonSink.sinkAt_ub`).
 
 ### How SEM-06 shrinks
 
@@ -793,9 +841,12 @@ causal controls on fabricated outcomes.
   alone, and on an adjacent pair with a base outside its block), the instances of the `itemReads`
   step and of the function theorem in `≼` (`adj_step_ub`, `adj_ub`, `slice_ub`, `lanePtr_ub`,
   `lanePtrPlain_ub`) and the causal controls of `dropBound`.
+* `tests/roadmap/air-semantics/CanonSink.lean`: the two boundaries of `sinkPastChecks` (no
+  refinement in `⊑`; past a call not `≼` for every oracle), the instance of the function theorem
+  (`sinkAt_ub`) and the causal controls of `sinkBound`.
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
-  `SemDrop`, `SemUb`, `SemItem` and `SemFree` with their theorem roots.
+  `SemDrop`, `SemUb`, `SemItem`, `SemFree` and `SemSink` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); ten one-operator mutations (arithmetic, a
