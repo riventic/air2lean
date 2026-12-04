@@ -312,12 +312,13 @@ SEM = {
                                           '    | .extended => some (Zig.intEncExt .little (!s) w)\n',
                                           'mem.int.padded.store.signed mem.int.padded.load.signed'),
     'int-padding-load-plain': one('  | some e => do pure (.int s w (← @Zig.load (BitVec w) e align p))\n',
-                                  '  | some _ => do pure (.int s w (← Zig.load (BitVec w) align p))\n',
+                                  '  | some _ => do pure (.int s w (← @Zig.load (BitVec w) Zig.instEncBitVec align p))\n',
                                   'mem.int.padded.load.signed'),
     'int-padding-store-plain': one('  | some e => @Zig.store (BitVec w) e align p x\n',
-                                   '  | some _ => Zig.store align p x\n', 'mem.int.padded.store.extended'),
+                                   '  | some _ => @Zig.store (BitVec w) Zig.instEncBitVec align p x\n',
+                                   'mem.int.padded.store.extended'),
     'int-padding-store-undef-unchecked': one('  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => StateT.lift stuck\n',
-                                             '  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => Zig.storeUndef (BitVec w) align p\n',
+                                             '  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => @Zig.storeUndef (BitVec w) Zig.instEncBitVec align p\n',
                                              'mem.int.padded.store.undef.unknown'),
 }
 
