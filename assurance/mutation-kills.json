@@ -2574,14 +2574,14 @@
         "kind": "check",
         "target": "tests/roadmap/shared-reclamation/Runtime.lean"
       },
-      "block_sha256": "cd86b82aa745df39dc164a29b08957a430a54c7183c7cf44eb39047117c075b6"
+      "block_sha256": "c4fada8270d202896826fca94cc3394524d1257a3d307d4f821e60c5a9b2baa4"
     },
     "tests/roadmap/shared-reclamation/Runtime.lean#stack-free-before-readers-joined": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/shared-reclamation/Runtime.lean"
       },
-      "block_sha256": "cd86b82aa745df39dc164a29b08957a430a54c7183c7cf44eb39047117c075b6"
+      "block_sha256": "c4fada8270d202896826fca94cc3394524d1257a3d307d4f821e60c5a9b2baa4"
     },
     "tests/roadmap/spawn-failure/qualify.py#no-failure": {
       "killed_by": {

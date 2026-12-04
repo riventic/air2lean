@@ -51,11 +51,18 @@ structure Slice where
 
 /-- A value that the model keeps as a handle where the target has data it does not translate:
 `std.mem.Allocator` and `std.Io` (two pointers: the implementation's state and its `vtable`)
-and `std.Thread` (a platform handle, `pthread_t` or a pointer; the model keeps its `ThreadId`). -/
+and `std.Thread` (a platform handle, `pthread_t` or a pointer; the model keeps its `ThreadId`).
+Also the objects that a hand-written std model owns inside the program's memory, where the
+native implementation writes its own record and the model writes none or another one
+(`docs/architecture-audit/2026-11-26-std-model-handles.md`): `std.Io.Group` (`token`, `state`;
+the model keeps the group's tasks in `Mem.groups`) and the `any_future` word of
+`std.Io.Future(T)` (the model keeps its runtime record, `none` once consumed). -/
 inductive ModelHandle where
   | allocator
   | io
   | thread (tid : Nat)
+  | ioGroup
+  | future (task : Option Ptr)
   deriving DecidableEq, Repr, Inhabited
 
 inductive Byte where
