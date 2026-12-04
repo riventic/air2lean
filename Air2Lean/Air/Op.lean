@@ -763,6 +763,10 @@ structure Inst where
 
 end
 
+/-- `insts` without its debug instructions (`dbg_stmt`, `dbg_var_*`), which do nothing. -/
+def withoutDebug (insts : Array Inst) : Array Inst :=
+  insts.filter fun i => !(i.op matches .line _ | .dbg ..)
+
 /-- A safety check as Sema emits it (`Sema.addSafetyCheck`): `ok` is the checked condition,
 `member` the default panic handler that runs when it is false (`panicMember?`), `call` that
 call's instruction. -/
@@ -776,14 +780,18 @@ whose false branch does nothing but call a default panic handler, marked `noretu
 `unreach`. Debug instructions do not count. Control reaches the instructions after the block
 only through the true branch.
 
-This is the one recognizer of the shape. A rule that translates an operation differently
-because a check covers it (`FCtx.shiftCountGuarded`, `exactFloatDivs`,
-`sentinelCheckedSlices`) asks it for the check and then only examines `ok`. -/
+A rule that translates an operation differently because a check covers it
+(`FCtx.shiftCountGuarded`, `exactDivisionChecks`, `sentinelCheckedSlices`) asks this
+recognizer for the check and then only examines `ok`. It is the shape of the checks those
+rules need (`shiftRhsTooBig`, `exactDivisionRemainder`, `sentinelMismatch`) and of most others;
+some handlers are called from other shapes (`unwrapError` after more instructions,
+`corruptSwitch` and `reachedUnreachable` from a `switch` or a plain branch), which this does
+not find. `Raw.checkCond?` (`Air2Lean/Air/Canon.lean`) is the rewrite pass's own, on raw
+instructions: it asks for the true branch and not for a handler. -/
 def Inst.safetyCheck? (i : Inst) : Option SafetyCheck :=
-  let real (insts : Array Inst) := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
   match i.op with
-  | .block body => match real body with
-    | #[⟨_, _, .condBr ok _ els⟩] => match real els with
+  | .block body => match withoutDebug body with
+    | #[⟨_, _, .condBr ok _ els⟩] => match withoutDebug els with
       | #[⟨call, _, .call (.func name true ..) _⟩, ⟨_, _, .unreach⟩] =>
         (panicMember? name).map fun member => { ok, member, call }
       | _ => none

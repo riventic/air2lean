@@ -916,34 +916,6 @@ structure FCtx where
   /-- The function has `noalias` parameters: each call opens a scope (`Zig.naEnter`). -/
   naScope : Bool := false
 
-/-- The `div_trunc`s that lower a float `@divExact` with safety on (`Sema.zirDivExact`):
-`r = div_trunc(a, b)`, `f = floor(r)`, `ok = cmp_eq(r, f)` (for a vector, `reduce(And)` of a
-`cmp_vector` `eq`), and a safety check of `ok` with the `exactDivisionRemainder` panic handler
-(`Inst.safetyCheck?`). Only a `floor` of a float reaches this shape, so `r` is a float
-division. That check only catches a NaN quotient, so the emitter lowers `r` with
-`Zig.Float.divExactTrunc`, which makes every other inexact quotient `.illegal`
-(`docs/illegal-behavior.md`). The checker rejects a call of that handler in any other shape
-(`CheckCtx.checkSafetyCall`), so no `@divExact` is translated without it. -/
-def exactFloatDivs (insts : Array Inst) : Array InstId := Id.run do
-  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
-  let opOf (v : Val) : Option Op := match v with
-    | .inst id => byId[id]?.map (·.op)
-    | _ => none
-  let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
-    | some (.floatRound .floor (.inst r')) => r' == r
-    | _ => false
-  -- The truncated quotient compared with its own floor.
-  let checked (cmp : Val) : Option InstId := match opOf cmp with
-    | some (.cmp .eq (.inst r) f) =>
-      match opOf (.inst r) with
-      | some (.div .divTrunc ..) => if isFloorOf f r then some r else none
-      | _ => none
-    | _ => none
-  return (safetyChecks "exactDivisionRemainder" insts).filterMap fun check =>
-    checked <| match opOf check.ok with
-      | some (.reduce .and v) => v
-      | _ => check.ok
-
 private def prepareSpawnFallbackMap (fallbacks : Array (String × EmittedCode)) :
     Std.HashMap String EmittedCode :=
   let empty : Std.HashMap String EmittedCode := {}
@@ -1722,17 +1694,15 @@ A check anywhere else in the function (another scope, another branch, later with
 instructions between) does not guard this shift
 (`docs/architecture-audit/2026-11-26-shift-count-guard.md`). -/
 def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
-  let real (insts : Array Inst) := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
   let isCompare (op : Op) : Bool := match op with
     | .cmp .lt x (.int _ k) => x == count && k == w
     | _ => false
-  let countBelowWidth (c : Val) : Bool := (fc.opOf? c).any isCompare
-  let check (i : Inst) : Bool := i.safetyCheck?.any fun check =>
-    check.member == "shiftRhsTooBig" && countBelowWidth check.ok
+  let guards (i : Inst) : Bool := i.safetyCheck?.any fun check =>
+    check.member == "shiftRhsTooBig" && (fc.opOf? check.ok).any isCompare
   fc.bodies.any fun body => (body.findIdx? (·.id == shift)).any fun k =>
-    (body.extract 0 k).any check ||
+    (body.extract 0 k).any guards ||
       -- The shift first (`>>`): nothing but the comparison is between it and the check.
-      ((real (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any check
+      ((withoutDebug (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any guards
 
 /-- `v` is a volatile pointer (L13: a device access with `--device-contract`). -/
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=

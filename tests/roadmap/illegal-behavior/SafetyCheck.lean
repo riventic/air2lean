@@ -7,7 +7,7 @@ open Air2Lean
 other shape is not, for the float `@divExact` (`exactFloatDivs`, rows 10 and 11), the sentinel
 slicing (`sentinelCheckedSlices`, row 24) and the shift count (row 14; its place in the
 instruction list is `ShiftCases.lean`'s). A call of the `exactDivisionRemainder` handler in
-another shape is rejected (`CheckCtx.checkSafetyCall`).
+another shape is rejected (`CheckCtx.checkExactDivisionCall`).
 
     lake env lean --run tests/roadmap/illegal-behavior/SafetyCheck.lean -/
 
@@ -57,23 +57,38 @@ def main : IO Unit := do
         s!"{what}: wrong condition, handler or call"
     | none => throw (IO.userError s!"safety check: {what}: not recognized")
   for (what, insts) in notChecks 10 (.inst 5) "shiftRhsTooBig" do
-    require ((flat insts).all fun i =>
-        (i.safetyCheck?.filter (·.member == "shiftRhsTooBig")).isNone)
+    require (safetyChecks "shiftRhsTooBig" (flat insts)).isEmpty
       s!"{what}: recognized as a `shiftRhsTooBig` check"
 
   -- Float `@divExact`: r = div_trunc(a, b), f = floor(r), ok = cmp_eq(r, f), the check of ok.
-  let division : Array Inst := #[⟨2, 0, .div .divTrunc (.inst 0) (.inst 1)⟩,
-    ⟨3, 0, .floatRound .floor (.inst 2)⟩, ⟨4, 0, .cmp .eq (.inst 2) (.inst 3)⟩]
+  -- Types: 0 = f64, 1 = u32, 2 = bool.
+  let quotient (ty : TyId) : Inst := ⟨2, ty, .div .divTrunc (.inst 0) (.inst 1)⟩
+  let floor : Inst := ⟨3, 0, .floatRound .floor (.inst 2)⟩
+  let division : Array Inst := #[quotient 0, floor, ⟨4, 2, .cmp .eq (.inst 2) (.inst 3)⟩]
   let exact := "exactDivisionRemainder"
   require (exactFloatDivs (flat (division.push (check 10 (.inst 4) exact))) == #[2])
     "the float `@divExact` is not found"
-  let cx : CheckCtx := { fnName := "probe.f", types := #[], layouts := #[], instTys := #[],
-                         places := #[] }
   let rejected (insts : Array Inst) : Bool :=
     let insts := flat insts
-    let cx := { cx with safetyCalls := safetyCheckCalls insts }
-    insts.any fun i => (cx.checkSafetyCall 0 i).toOption.isNone
+    let cx : CheckCtx := { fnName := "probe.f", types := #[.float 64, .int false 32, .bool],
+                           layouts := #[], instTys := insts.map fun i => (i.id, i.ty),
+                           places := #[], exactDivisionChecks := exactDivisionChecks insts }
+    insts.any fun i => (cx.checkExactDivisionCall 0 i).toOption.isNone
   require (!rejected (division.push (check 10 (.inst 4) exact))) "Sema's `@divExact` check is rejected"
+  -- An integer `@divExact`: rem = rem(a, b), ok = cmp_eq(rem, 0). Its check is all of it.
+  let integer : Array Inst := #[⟨2, 1, .div .rem (.inst 0) (.inst 1)⟩,
+    ⟨4, 2, .cmp .eq (.inst 2) (.int 1 0)⟩, check 10 (.inst 4) exact]
+  require ((exactFloatDivs (flat integer)).isEmpty && !rejected integer)
+    "the integer `@divExact` check is not accepted as it is"
+  -- A check of the handler that compares floats in any other way is not a known kind: the
+  -- division would be translated as an ordinary one.
+  for (what, condition) in #[
+      ("the floor on the left", (.cmp .eq (.inst 3) (.inst 2) : Op)),
+      ("a comparison with another value", .cmp .eq (.inst 2) (.inst 0)),
+      ("no comparison for equality", .cmp .le (.inst 2) (.inst 3))] do
+    let insts := #[quotient 0, floor, ⟨4, 2, condition⟩, check 10 (.inst 4) exact]
+    require ((exactFloatDivs (flat insts)).isEmpty && rejected insts)
+      s!"float `@divExact`, {what}: not rejected"
   for (what, insts) in notChecks 10 (.inst 4) exact do
     let insts := division ++ insts
     require ((exactFloatDivs (flat insts)).isEmpty) s!"{what}: found as a float `@divExact`"
