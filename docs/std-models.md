@@ -82,6 +82,16 @@ loop's code (`Slices.Reverse.loop`), the public translation and the case instant
 Atomics is not enrolled: its 0.15.2 `stackPush` differs and its proof is a hand walk
 (engine-ledger row `atomics-stack-case`).
 
+Floatconv is enrolled with its nine cases (0.17.1, 0.16.0 and 0.15.2 on Linux, macOS and
+aarch64-linux; the Linux exports are complete x86_64-linux exports in
+`tests/golden/<version>/floatconv/air-linux`). The Linux case modules have the public body;
+the macOS and aarch64-linux ones differ in `f80ToF64`. Its theorems are about `toByte` and
+`bits32`, and `Proofs/Floatconv/Conv.lean` states and proves them once over the code of the two
+functions (`Conv.ToByte`, `Conv.Bits32`), naming no translation. `Proofs/Floatconv/Proofs.lean`
+proves the two code facts for the public translation and `Proofs/Floatconv/ConvCases.lean` for
+each of the six cases with their own translation. Variants and Floatops are not enrolled
+(engine-ledger rows `variants-shape-case` and `floatops-linux-export`).
+
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated
 state type, encoder, locals, exits and functions supply code correspondence to the
