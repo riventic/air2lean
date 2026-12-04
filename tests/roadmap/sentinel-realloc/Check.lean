@@ -3,7 +3,9 @@ open Zig
 
 /-! Executable regressions for the `std` model's byte `realloc` under a sentinel client. Run with
 `lake env lean --run tests/roadmap/sentinel-realloc/Check.lean`; any failed assertion exits
-nonzero. -/
+nonzero. They cover what `check.sh`'s native comparison cannot reach: `TestAllocator`'s remap
+always fails, so the in-place and moved remap policies of the model run only here. They go with
+the policies (`docs/allocator-model.md`, removal plan, step 4). -/
 
 private def require (ok : Bool) (what : String) : IO Unit :=
   unless ok do throw (IO.userError s!"sentinel-realloc check failed: {what}")
@@ -17,7 +19,8 @@ private def illegal (f : MemM α) (m : Mem := {}) : Bool := match result f m wit
   | _ => false
 
 /-- `source.zig`'s `resize` over the model: `realloc` of the absorbed `len + 1`-byte buffer to
-`n + 1` bytes, then the sentinel at `n`. -/
+`n + 1` bytes, then the sentinel at `n`. Only for an `n` below `2 ^ 64 - 1`: the ReleaseSafe
+overflow panic of `n + 1` is the translated code's, not repeated here. -/
 private def resizeSentinel (s : Slice) (n : BitVec 64) : MemM (Except ErrName Slice) := do
   match ← Allocator.realloc {} ⟨s.ptr, s.len + 1⟩ (n + 1) with
   | .error e => pure (.error e)

@@ -20,9 +20,10 @@ The model is one allocator, with its state in `Mem`:
 * The default `remap` policy fails. Explicit byte policies permit in-place or moved success
   for whole alignment-1 byte blocks; `resize` and other item sizes keep their old behavior.
 * `realloc` (Zig 0.16.0, alignment-1 byte slices) tries that remap policy, then allocates,
-  copies and frees. The raw vtable calls (`rawAlloc`, `rawResize`, `rawRemap`, `rawFree` of
-  `std.mem.Allocator`) have no model here: they are translated code under `--allocator-model
-  translated`, and their contract is `FAllocSpec` (`docs/allocator-model.md`).
+  copies and frees. Zig's raw vtable calls (`std.mem.Allocator.rawAlloc`, `rawResize`,
+  `rawRemap`, `rawFree`; not the `rawAlloc` and `rawFree` below, which are this model's heap
+  steps) have no model here: they are translated code under `--allocator-model translated`,
+  and their contract is `FAllocSpec` (`docs/allocator-model.md`).
 * A free of a pointer that is not the start of a live heap block, or with a length other than
   the length of the block, throws `.illegal` (a double free, a use after free).
 
