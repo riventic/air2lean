@@ -890,7 +890,7 @@ and every other block are not passed: a pointer formation is checked against the
 after one of them it may no longer have the value it had before
 (docs/architecture-audit/canon-sink-rewrite.md). -/
 def sinkPassable (i : RawInst) : Bool :=
-  isDbgTag i.tag ||(checkCond? i).isSome ||
+  isDbgTag i.tag || (checkCond? i).isSome ||
   #["cmp_lt", "cmp_lte", "cmp_eq", "cmp_neq", "cmp_gte", "cmp_gt",
     "add", "add_safe", "add_wrap", "add_sat", "sub", "sub_safe", "sub_wrap", "sub_sat",
     "mul", "mul_safe", "mul_wrap", "mul_sat", "div_trunc", "div_floor", "div_exact", "div_ceil",
