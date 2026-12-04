@@ -1143,7 +1143,8 @@ jobs:
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
           # The drop theorems' kernel-checked boundaries and the controls of their native binding
-          # (it fails on a wrong outcome).
+          # (it fails on a wrong outcome). Its imports are built from the file itself.
+          python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/CanonDrop.lean
           lake env lean --run tests/roadmap/air-semantics/CanonDrop.lean
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
