@@ -205,7 +205,7 @@ SEM = {
     # Memory: loads and stores of blocks and register locals, fields, items.
     'store-dropped': one('    storeAs f env q a v\n    pure .void', '    pure .void',
                          'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step'])),
-    'store-undef-keeps-bytes': one('    | .int _ w => Zig.storeUndef (BitVec w) align p', '    | .int _ _ => pure ()',
+    'store-undef-keeps-bytes': one('    | .int s w => storeUndefInt f s w p align', '    | .int _ _ => pure ()',
                                    'mem.block.store.undef'),
     'load-address-off-by-one': one('    loadAs f i.ty q a\n  | .store p v', '    loadAs f i.ty (q.add 1) a\n  | .store p v',
                                    'mem.block mem.field.a', ('Pointers', ['addTo_step'])),
