@@ -1,0 +1,393 @@
+import Air2Lean.Renumber
+
+/-!
+# A body that does not name an instruction runs the same without its binding
+
+A rewrite that drops an instruction whose value nothing reads leaves the environment of the run
+after it without that instruction's binding. This module states once that the binding does not
+matter: if no operand of a body names `x` (`freeBody`), the body runs the same in two
+environments that agree off `x` (`execBody_off`), for every context, frame and memory. It is an
+equality of `Sem.execBody`.
+
+`freeBody` is decidable and conservative: a composite constant counts as naming `x`
+(`Sem.clearOf`).
+-/
+
+namespace Air2Lean.Sem
+
+open Zig
+
+/-! ## Bodies that do not name `x` -/
+
+/-- No operand that `op` evaluates names `x` (nested bodies and `switch_br` cases aside). -/
+def freeOp (x : InstId) (op : Op) : Bool := (opVals op).all (clearOf x)
+
+mutual
+
+/-- No operand of the body names `x`, nested bodies included. -/
+def freeBody (x : InstId) : List Inst → Bool
+  | [] => true
+  | i :: rest => freeInst x i && freeBody x rest
+termination_by l => (sizeOf l, 0)
+
+def freeInst (x : InstId) (i : Inst) : Bool :=
+  freeOp x i.op && match _h : i.op with
+    | .block b | .loop b | .«try» _ b => freeBody x b.toList
+    | .condBr _ t e => freeBody x t.toList && freeBody x e.toList
+    | .switchBr _ cs e => freeCases x cs.toList && freeBody x e.toList
+    | _ => true
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+def freeCases (x : InstId) : List SwitchCase → Bool
+  | [] => true
+  | sc :: more =>
+    sc.items.toList.all (clearOf x) && sc.ranges.toList.all (fun r => clearOf x r.1 && clearOf x r.2) &&
+      freeBody x sc.body.toList && freeCases x more
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+theorem freeBody_cons {x : InstId} {i : Inst} {rest : List Inst} (h : freeBody x (i :: rest) = true) :
+    freeInst x i = true ∧ freeBody x rest = true := by
+  simpa only [freeBody, Bool.and_eq_true] using h
+
+theorem freeInst_op {x : InstId} {i : Inst} (h : freeInst x i = true) : freeOp x i.op = true := by
+  unfold freeInst at h
+  simp only [Bool.and_eq_true] at h
+  exact h.1
+
+/-! ## Environments that agree off `x` -/
+
+/-- The environments agree at every instruction but `x`. -/
+def EnvOff (x : InstId) (env env' : Env) : Prop := ∀ d, d ≠ x → env d = env' d
+
+theorem EnvOff.set {x : InstId} {env env' : Env} (h : EnvOff x env env') (id : InstId) (t : TyId)
+    (v : Value) : EnvOff x (env.set id t v) (env'.set id t v) := by
+  intro d hd
+  simp only [Env.set]
+  split
+  · rfl
+  · exact h d hd
+
+/-- An environment and the same without the binding of `x`. -/
+theorem EnvOff.unset (x : InstId) (env : Env) (t : TyId) (v : Value) :
+    EnvOff x (env.set x t v) env := by
+  intro d hd
+  simp only [Env.set, hd, ↓reduceIte]
+
+section Off
+variable {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : Func)
+include h
+
+theorem operand_off {v : Val} (hv : clearOf x v = true) : operand f env v = operand f env' v := by
+  cases v <;> first
+    | rfl
+    | (simp only [clearOf, bne_iff_ne, ne_eq] at hv
+       simp only [operand, h _ hv])
+
+omit f in
+theorem operandTy_off {v : Val} (hv : clearOf x v = true) : operandTy env v = operandTy env' v := by
+  cases v <;> first
+    | rfl
+    | (simp only [clearOf, bne_iff_ne, ne_eq] at hv
+       simp only [operandTy, h _ hv])
+
+theorem cellVal_off {v : Val} (hv : clearOf x v = true) : cellVal f env v = cellVal f env' v := by
+  cases v <;> first
+    | rfl
+    | simp only [cellVal, operand_off h f hv]
+
+theorem storeAs_off {v : Val} (hv : clearOf x v = true) (p : Zig.Ptr) (a : Nat) :
+    storeAs f env p a v = storeAs f env' p a v := by
+  cases v <;> first
+    | rfl
+    | simp only [storeAs, operand_off h f hv]
+
+theorem errUnionOperand_off {v : Val} (hv : clearOf x v = true) :
+    errUnionOperand f env v = errUnionOperand f env' v := by
+  simp only [errUnionOperand, operand_off h f hv, operandTy_off h hv]
+
+theorem sliceOperand_off {v : Val} (hv : clearOf x v = true) :
+    sliceOperand f env v = sliceOperand f env' v := by
+  simp only [sliceOperand, operand_off h f hv, operandTy_off h hv]
+
+theorem indexOperand_off {v : Val} (hv : clearOf x v = true) :
+    indexOperand f env v = indexOperand f env' v := by
+  simp only [indexOperand, operand_off h f hv]
+
+/-- `evalMem` reads the environment only through its operands. -/
+theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = evalMem f env' i := by
+  obtain ⟨id, ty, op⟩ := i
+  simp only [freeOp] at hf
+  cases op
+  case store p v =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
+  all_goals
+    try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    first
+      | rfl
+      | simp only [evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase,
+          operand_off h f, operandTy_off h, hf]
+      | simp only [evalMem, evalPure]
+
+end Off
+
+theorem mapM_agree {m : Type → Type} [Monad m] [LawfulMonad m] {α β : Type} (g g' : α → m β) :
+    ∀ l : List α, (∀ a ∈ l, g a = g' a) → l.mapM g = l.mapM g'
+  | [], _ => by simp only [List.mapM_nil]
+  | a :: l, hl => by
+    rw [List.mapM_cons, List.mapM_cons, hl a (by simp),
+      mapM_agree g g' l fun b hb => hl b (by simp [hb])]
+
+theorem caseHit_off {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : Func) (s : Bool)
+    {w : Nat} (xv : BitVec w) (sc : SwitchCase) (hi : sc.items.toList.all (clearOf x) = true)
+    (hr : sc.ranges.toList.all (fun r => clearOf x r.1 && clearOf x r.2) = true) :
+    caseHit f env s xv sc = caseHit f env' s xv sc := by
+  simp only [caseHit]
+  congr 1
+  · apply mapM_agree
+    intro it hit
+    simp only [operand_off h f (List.all_eq_true.mp hi it hit)]
+  · funext items
+    congr 1
+    apply mapM_agree
+    intro r hrm
+    obtain ⟨lo, hi'⟩ := r
+    have hc := List.all_eq_true.mp hr _ hrm
+    simp only [Bool.and_eq_true] at hc
+    simp only [operand_off h f hc.1, operand_off h f hc.2]
+
+/-! ## The body -/
+
+section Body
+variable (c : Ctx) (x : InstId)
+
+/-- A body that does not name `x` runs the same in two environments that agree off `x`. -/
+theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l = true →
+    execBody c l env = execBody c l env' := by
+  apply execBody.induct c
+    (motive2 := fun i rest env => ∀ env', EnvOff x env env' → freeBody x (i :: rest) = true →
+      execInst c i rest env = execInst c i rest env')
+    (motive3 := fun s _ xv cs el env => ∀ env', EnvOff x env env' → freeCases x cs = true →
+      freeBody x el.toList = true → execSwitch c s xv cs el env = execSwitch c s xv cs el env')
+    (motive4 := fun id body env => ∀ env', EnvOff x env env' → freeBody x body.toList = true →
+      execLoop c id body env = execLoop c id body env')
+  case case1 => intro env env' _ _; simp only [execBody]
+  case case2 => intro i rest env ih env' h hf; simp only [execBody]; exact ih env' h hf
+  case case27 =>
+    intro s w xv el env ih env' h _ hel
+    simp only [execSwitch]
+    exact ih env' h hel
+  case case28 =>
+    intro s w xv sc more el env ihb ihm env' h hcs hel
+    simp only [freeCases, Bool.and_eq_true] at hcs
+    simp only [execSwitch, caseHit_off h c.func s xv sc hcs.1.1.1 hcs.1.1.2]
+    refine bind_congr fun hit => ?_
+    rw [ihb env' h hcs.1.2, ihm env' h hcs.2 hel]
+  case case29 =>
+    intro id body env ih env' h hf
+    simp only [execLoop]
+    rw [ih env' h hf]
+  case case3 =>
+    intro i rest env index hop v hv ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, hv]
+    exact ih _ (h.set _ _ _) (freeBody_cons hf).2
+  case case4 =>
+    intro i rest env index hop hv env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, hv]
+  case case5 =>
+    intro i rest env body hop ihb ihr env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    unfold freeInst at hi
+    simp only [Bool.and_eq_true] at hi
+    simp only [execInst]
+    rw [ihb env' h hi.2]
+    refine bind_congr fun e => ?_
+    cases e with
+    | br t v =>
+      by_cases ht : t = id
+      · subst ht
+        simp only [↓reduceIte]
+        exact ihr _ _ rfl _ (h.set _ _ _) hrest
+      · simp only [ht, ↓reduceIte]
+    | rep t => rfl
+    | ret v => rfl
+  case case6 =>
+    intro i rest env body hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    unfold freeInst at hi
+    simp only [Bool.and_eq_true] at hi
+    simp only [execInst]
+    exact ih env' h hi.2
+  case case7 =>
+    intro i rest env t v hop env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hv : clearOf x v = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using
+        freeInst_op (freeBody_cons hf).1
+    simp only [execInst, operand_off h c.func hv]
+  case case8 =>
+    intro i rest env t hop env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+  case case9 =>
+    intro i rest env v hop env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hv : clearOf x v = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using
+        freeInst_op (freeBody_cons hf).1
+    simp only [execInst, operand_off h c.func hv]
+  case case10 =>
+    intro i rest env hop env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+  case case11 =>
+    intro i rest env hop env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+  case case12 =>
+    intro i rest env cv th el hop iht ihe env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hv : clearOf x cv = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using freeInst_op hi
+    unfold freeInst at hi
+    simp only [Bool.and_eq_true] at hi
+    simp only [execInst, operand_off h c.func hv]
+    refine bind_congr fun w => bind_congr fun bv => ?_
+    rw [iht env' h hi.2.1, ihe env' h hi.2.2]
+  case case13 =>
+    intro i rest env v cs el hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hv : clearOf x v = true := by
+      have := freeInst_op hi
+      simp only [freeOp, opVals, List.all_cons, Bool.and_eq_true] at this
+      exact this.1
+    unfold freeInst at hi
+    simp only [Bool.and_eq_true] at hi
+    simp only [execInst, operand_off h c.func hv]
+    refine bind_congr fun w => ?_
+    cases w
+    case int s n xv => exact ih s n xv env' h hi.2.1 hi.2.2
+    all_goals rfl
+  case case14 =>
+    intro i rest env hop hr ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only at hr
+    simp only [execInst, hr, ↓reduceIte]
+    exact bind_congr fun _ => ih _ (h.set _ _ _) (freeBody_cons hf).2
+  case case15 =>
+    intro i rest env hop hr size snd align ha hl ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only at hr ha hl
+    simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, ha, hl]
+    exact bind_congr fun p => bind_congr fun _ => ih p _ (h.set _ _ _) (freeBody_cons hf).2
+  case case16 =>
+    intro i rest env hop hr hne env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only at hr
+    simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte]
+  case case17 =>
+    intro i rest env p hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hp : clearOf x p = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using freeInst_op hi
+    simp only [execInst, operand_off h c.func hp, evalMem_off h c.func ⟨id, ty, .load p⟩ (freeInst_op hi)]
+    exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
+  case case18 =>
+    intro i rest env p v hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hpv : clearOf x p = true ∧ clearOf x v = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using
+        freeInst_op hi
+    simp only [execInst, operand_off h c.func hpv.1, cellVal_off h c.func hpv.2,
+      evalMem_off h c.func ⟨id, ty, .store p v⟩ (freeInst_op hi)]
+    exact bind_congr fun _ => ih _ (h.set _ _ _) hrest
+  case case19 =>
+    intro i rest env name nr sp args hop e he env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, he]
+  case case20 =>
+    intro i rest env name nr sp args hop hn ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hargs : args.toList.all (clearOf x) = true := by
+      simpa only [freeOp, opVals] using freeInst_op hi
+    have hm := mapM_agree (operand c.func env) (operand c.func env') args.toList fun a ha =>
+      operand_off h c.func (List.all_eq_true.mp hargs a ha)
+    simp only [execInst, hn, hm]
+    exact bind_congr fun vs => bind_congr fun v => ih v _ (h.set _ _ _) hrest
+  case case21 =>
+    intro i rest env n hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+    exact ih env' h (freeBody_cons hf).2
+  case case22 =>
+    intro i rest env n v hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+    exact ih env' h (freeBody_cons hf).2
+  case case23 =>
+    intro i rest env v eb hop ihr ihe env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hv : clearOf x v = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using freeInst_op hi
+    unfold freeInst at hi
+    simp only [Bool.and_eq_true] at hi
+    simp only [execInst, errUnionOperand_off h c.func hv]
+    refine bind_congr fun w => ?_
+    cases w
+    case errOk xv => exact ihr xv _ (h.set _ _ _) hrest
+    case errErr n => exact ihe env' h hi.2
+    all_goals rfl
+  case case24 =>
+    intro i rest env k idx hop items hv ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hki : clearOf x (.inst k) = true ∧ clearOf x idx = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using
+        freeInst_op hi
+    simp only [execInst, hv, sliceOperand_off h c.func hki.1, indexOperand_off h c.func hki.2]
+    refine bind_congr fun sa => bind_congr fun j => ?_
+    cases hI : itemLayout c.func ty sa.2 with
+    | none => rfl
+    | some lay => exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
+  case case25 =>
+    intro i rest env k idx hop hv ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    simp only [execInst, hv, evalMem_off h c.func ⟨id, ty, .sliceElemVal (.inst k) idx⟩ (freeInst_op hi)]
+    exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
+  case case26 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih env' h hf
+    obtain ⟨id, ty, op⟩ := i
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18,
+      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18,
+      evalMem_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
+    exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
+
+end Body
+
+end Air2Lean.Sem
