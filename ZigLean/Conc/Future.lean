@@ -40,8 +40,9 @@ where `any_future` is, the result at `Future.resultOff`.
 
 namespace Zig
 
-/-- `std.Io.Future(T)`: `any_future: ?*AnyFuture` (the model's runtime record) and `result: T`,
-whose bytes are undefined (`none`) until the task has been consumed or ran eagerly. -/
+/-- `std.Io.Future(T)`: `any_future: ?*AnyFuture` (the model's runtime record, held in memory
+as a model handle: `Future.taskBytes`) and `result: T`, whose bytes are undefined (`none`) until
+the task has been consumed or ran eagerly. -/
 structure Future (α : Type) where
   task : Option Ptr
   result : Option α
@@ -60,9 +61,23 @@ def size : Nat := alignUp (resultOff α + Enc.size α) (align α)
 
 variable {α}
 
+/-- The 8 bytes of `any_future`: the model handle `.future task` (`Byte.handle`), not a pointer's
+bytes. Natively the word is `Io.Threaded`'s record or null (null also for a task that ran in the
+caller), so only the future's own decoder reads it: every other view of it (a cast of `&f`, a
+neighbouring field's pointer, an integer address) is `.unspecified`, and the address of the
+model's record is never a value of the program
+(`docs/architecture-audit/2026-11-26-std-model-handles.md`). -/
+def taskBytes (task : Option Ptr) : Array Byte := handleBytes (.future task) 8
+
+/-- The task of an `any_future` word: the word must be a future's own bytes (`taskBytes`). -/
+def taskOfBytes (bs : Array Byte) : Result (Option Ptr) := do
+  match ← handleOfBytes 8 bs with
+  | .future task => pure task
+  | _ => throw .unspecified
+
 /-- The bytes of a future: `any_future`, then the result if it is defined. -/
 def bytes (f : Future α) : Array Byte :=
-  let bs := writeBytes (Array.replicate (size α) .undef) 0 (Enc.encode f.task)
+  let bs := writeBytes (Array.replicate (size α) .undef) 0 (taskBytes f.task)
   match f.result with
   | some r => writeBytes bs (resultOff α) (Enc.encode r)
   | none => bs
@@ -76,7 +91,7 @@ instance instEnc : Enc (Future α) where
   align := align α
   encode := bytes
   decode bs := do
-    let task ← (Enc.decode (bs.extract 0 8) : Result (Option Ptr))
+    let task ← taskOfBytes (bs.extract 0 8)
     let result ← decodeResult (bs.extract (resultOff α) (resultOff α + Enc.size α))
     pure { task, result }
 

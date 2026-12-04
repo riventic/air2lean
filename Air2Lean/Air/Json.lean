@@ -231,6 +231,14 @@ def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) : Except String
     if name == "Io" then return .io
     -- A struct that is only behind a pointer can have no known fields (`no_fields`).
     if (← trueMarker j "no_fields") then return .other name
+    -- `Io.Group`: exactly `token` then `state` (Zig 0.16.0, 0.17.1). The model owns both
+    -- (`Ty.ioGroup`), so a std that grows the group is rejected here, not mis-modelled.
+    if name == "Io.Group" then
+      let fieldsJ ← (← j.getObjVal? "fields").getArr?
+      let names ← fieldsJ.mapM fun fj => do (← fj.getObjVal? "name").getStr?
+      unless names == #["token", "state"] do
+        throw s!"{name}: unexpected fields {names}"
+      return .ioGroup
     -- `Io.Future(T)`: exactly `any_future: ?*Io.AnyFuture` then `result: T` (Zig 0.16.0).
     if name.startsWith "Io.Future(" && name.endsWith ")" then
       let fieldsJ ← (← j.getObjVal? "fields").getArr?
@@ -499,6 +507,18 @@ def parsePackedLit (fnName : String) (types : Array Ty) (fields : Array (String 
     throw s!"{fnName}: packed constant {s} has {parts.length} fields, expected {fields.size}"
   pure acc
 
+/-- The `elems` of the constant `Io.Group.init`: `token` is an `atomic.Value(?*anyopaque)` whose
+`raw` is `null`, and `state` is `0`. -/
+def ioGroupInit (elems : Array Json) : Bool :=
+  let isNull (j : Json) := (j.getObjVal? "null").toOption == some (.bool true)
+  let isZero (j : Json) := (j.getObjVal? "val").toOption == some (.str "0")
+  let tokenNull (j : Json) := match (j.getObjVal? "elems").toOption with
+    | some (.arr #[raw]) => isNull raw
+    | _ => false
+  match elems with
+  | #[token, state] => tokenNull token && isZero state
+  | _ => false
+
 /-- A `Ref`: `{"inst": id}`, `{"ty", "val"}`, `{"ty", "undef": true}`, `{"ty", "func",
 "noreturn"}`, `{"ty", "err"}` (an error value, or an error-union constant in the error state —
 `ty`'s `k` disambiguates) / `{"ty", "payload"}` (an error-union constant in the ok state; nested
@@ -602,6 +622,13 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
       | other => throw s!"{fnName}: 'uval' constant of unexpected type {repr other}"
     else if let some elemsJ := optField j "elems" then
       let elemsJ ← elemsJ.getArr?
+      -- `Io.Group` is a model handle (`Ty.ioGroup`): its only constant is `Io.Group.init`
+      -- (`.{ .token = .init(null), .state = 0 }`), which the model's value stands for.
+      if ty == .ioGroup then
+        unless ioGroupInit elemsJ do
+          throw s!"{fnName}: a constant of `std.Io.Group` other than `Io.Group.init` is outside \
+            the subset (the group's fields are the model's, docs/std-models.md §Opaque std handles)"
+        return .agg tyId #[]
       let (count, fields) ← match ty with
         | .array n _ sentinel => pure (n + (if sentinel then 1 else 0), #[])
         | .vector n _ => pure (n, #[])
