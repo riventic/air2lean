@@ -21,9 +21,9 @@ it. It is the usual refinement of undefined behaviour; `⊑` and `=` both imply 
 
 The module has the relation at the three levels of `Sem` (`UbR` for `Zig.Result`, `UbM` for
 `Zig.MemM`, `Ub` for `Sem.SM`) and the rules a body simulation needs: reflexivity,
-transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), and the
-loop rule (`Ub.loop`), which is not an instance of the monotonicity of `Zig.loop` because
-`.illegal` is not the bottom of the order.
+transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), a silent
+step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule (`Ub.loop`), which is not
+an instance of the monotonicity of `Zig.loop` because `.illegal` is not the bottom of the order.
 
 These are statements about `Sem`, not program judgments or premises. A rewrite proved only up
 to `≼` stays on the `trusted-Canon` lines: whether `≼` is enough to take it off is not decided
@@ -229,6 +229,56 @@ theorem absorb {α β : Type} {x : MemM α}
   · left; rw [h]; rfl
   · right; left; rw [h]; rfl
 
+end UbM
+
+/-- A step whose only behaviour is illegal behaviour: on every memory it is stuck, illegal, or a
+value with the memory unchanged. Forming a pointer is one (`Zig.ptrProject`,
+`Sem.evalMem_silent`). -/
+def Silent {α : Type} (x : MemM α) : Prop :=
+  ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal) ∨
+    ∃ a, (x.run m).run = some (.ok (a, m))
+
+namespace Silent
+
+theorem lift {α : Type} {x : Result α} (h : x.run = none ∨ ∃ a, x.run = some (.ok a)) :
+    Silent (StateT.lift x : MemM α) := by
+  intro m
+  rw [StateT.run_lift, ExceptT.run_bind]
+  rcases h with h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; right; exact ⟨a, by rw [h]; rfl⟩
+
+theorem pure {α : Type} (a : α) : Silent (Pure.pure a : MemM α) :=
+  fun _ => .inr (.inr ⟨a, rfl⟩)
+
+theorem illegal {α : Type} : Silent (throw .illegal : MemM α) :=
+  fun _ => .inr (.inl rfl)
+
+theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Silent x) (hk : ∀ a, Silent (k a)) :
+    Silent (x >>= k) := by
+  intro m
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+  · rw [h]; exact hk a m
+
+end Silent
+
+namespace UbM
+
+/-- A silent step before, and none after: if every continuation of the step is below `y`, the
+step and its continuation are. The rule of a rewrite that drops an instruction nobody reads. -/
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → MemM β} {y : MemM β}
+    (hk : ∀ a, UbM (k a) y) : UbM (x >>= k) y := by
+  intro m
+  show UbOut ((x >>= k).run m).run (y.run m).run
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+  · rw [h]; exact hk a m
+
 /-- Two memory steps before against one after (`UbR.bind_pair`). -/
 theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
     {Kb : α → β → MemM γ} {Ka : β → MemM γ} (h : UbM (E >>= L) P)
@@ -284,6 +334,16 @@ theorem absorb {α β : Type} {x : MemM α}
   show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
   rw [StateT.run_bind, StateT.run_lift, bind_assoc]
   exact UbM.absorb hx _ _
+
+/-- A silent memory step before and none after, in a body (`UbM.silent`). -/
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → SM β} {y : SM β}
+    (hk : ∀ a, Ub (k a) y) : Ub (Sem.liftMem x >>= k) y := by
+  intro fr
+  show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
+  rw [StateT.run_bind, StateT.run_lift, bind_assoc]
+  refine UbM.silent hx fun a => ?_
+  rw [pure_bind]
+  exact hk a fr
 
 /-- Two memory steps before against one after, in a body (`UbM.bind_pair`). -/
 theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
