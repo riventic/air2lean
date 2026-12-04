@@ -16,6 +16,10 @@ report as an argument, start `lake`, or use build outputs when they find them. T
 they run today (their CI step, their fixture's check.sh under scripts/fixture-checks.sh, or the
 full `scripts/preflight.sh`). Those entered as `SELF_TEST` have an offline mode, `--self-test`,
 which is what runs here. An entry that names no test file is an error, so the table cannot go stale.
+So is an entry that nothing else runs (`unrun`): a workflow or a script must name the test's path,
+a shell script in its directory its file name, or a `unittest discover -s` its directory.
+tests/roadmap/profiles/test_cli.py was in no gate at all and had been red since the profile
+admission (2026-12).
 
 `--list` prints each test with where it stands (`gate`, `gate --self-test` or `outside: NEED`).
 `--only TEXT` keeps the tests whose path contains TEXT. Tests run in parallel (--jobs, else
@@ -128,8 +132,30 @@ def discover() -> list[str]:
     stale = sorted((set(EXTRA) | set(OUTSIDE)) - present)
     if stale:
         raise SystemExit('unit-tests: EXTRA or OUTSIDE names no test file: ' + ', '.join(stale))
+    nowhere = unrun()
+    if nowhere:
+        raise SystemExit('unit-tests: OUTSIDE names a test that no workflow, script or check script runs: '
+                         + ', '.join(nowhere))
     return sorted(path for path in present
                   if path in EXTRA or any(fnmatch.fnmatch(Path(path).name, pattern) for pattern in PATTERNS))
+
+
+def unrun() -> list[str]:
+    """The `OUTSIDE` tests that no workflow, script or shell script of their directory names."""
+    listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
+                             '.github/workflows', 'scripts', 'tests/**/*.sh'],
+                            cwd=ROOT, check=True, capture_output=True, text=True).stdout.split('\0')
+    this = Path(__file__).resolve()
+    texts = {path: (ROOT / path).read_text(encoding='utf-8', errors='replace') for path in listed
+             if path and (ROOT / path).is_file() and (ROOT / path).resolve() != this}
+
+    def runs(test: str) -> bool:
+        directory, name = test.rsplit('/', 1)
+        return any(test in text or f'discover -s {directory} ' in text + ' '
+                   or (path.startswith(directory + '/') and path.endswith('.sh') and name in text)
+                   for path, text in texts.items())
+
+    return sorted(test for test in OUTSIDE if not runs(test))
 
 
 def never_runs(path: str) -> bool:

@@ -970,7 +970,9 @@ gated without an edit. A test that cannot run there (it takes a built translator
 report as an argument, starts `lake`, or uses build outputs when it finds them) is entered in the
 script's `OUTSIDE` table with what it needs and stays where it runs: its CI step, its fixture's
 `check.sh` (`scripts/fixture-checks.sh`), or the full `scripts/preflight.sh`. Of those, the tests
-with an offline `--self-test` mode run in that mode. `scripts/unit-tests.py --list` prints where
+with an offline `--self-test` mode run in that mode. An `OUTSIDE` test that nothing runs is an error:
+a workflow or a script must name its path, a shell script in its directory its file name, or a
+`unittest discover -s` its directory. `scripts/unit-tests.py --list` prints where
 each test stands. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
 scripts, which likewise start no Lean and no compiler.
 
