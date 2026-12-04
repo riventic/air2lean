@@ -286,10 +286,10 @@ ranking are decoding, not rewriting) and `≈` is:
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | equality | needs the dropped condition's truth (`x ≤ x + y` after a checked add): a lemma per pattern, used by the normalization |
-| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)) | open; needs a decision on the relation or on the meaning of `ptr_elem_val`; the rewrite stays trusted |
+| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | the step is proved once (`Sem.itemRead_ptr_ub`, `Sem.itemRead_slice_ub`: the pair is stuck, illegal, or the item read); the simulation that carries it through a body is open, and so is the decision whether `≼` takes a rewrite off the trusted list; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk true` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk false`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
-| `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | open; needs a decision on the relation ([audit](architecture-audit/canon-drop-rewrites.md)) |
+| `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). The relation for it is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | open: the relation and its rules are stated (`Air2Lean/SemUb.lean`), no theorem about the rewrite yet; the rewrite stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
 | 1 `forwardReadOnlyCopies` | memory extension up to placement | the raw function's copy is an extra block. A memory extension is not preserved by later allocations under ZigLean's placement ([§Locals](#locals)); this needs a "for every `σ` there is a `σ'`" statement with a prophecy placement, and stays future work |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
@@ -526,6 +526,58 @@ adjacent pair it is still no equality: the function before forms the item pointe
 `ptr_elem_val` does not (`CanonDrop.itemReads_adjacent_not_preserved`). All are in
 [the audit report](architecture-audit/canon-drop-rewrites.md).
 
+#### The refinement that admits illegal behaviour before
+
+Three rewrites are neither an equality nor a refinement in `⊑`, because the function before the
+rewrite reaches illegal behaviour that the function after it does not reach, or reaches later:
+`dropDeadRuntimeLanePtrs` (the dropped pointer's index check), `itemReads` (the dropped pointer's
+formation) and `sinkPastChecks` (a formation moved past safety checks: illegal at the formation
+before, a panic at a check after). `Air2Lean/SemUb.lean` states the relation that holds for them
+once:
+
+```
+x ≼ y   iff   on every frame and memory, x is stuck, x is .illegal, or x and y have the same
+              outcome (value, error and memory)
+```
+
+at the three levels of `Sem` (`Sem.UbR` for `Zig.Result`, `Sem.UbM` for `Zig.MemM`, `Sem.Ub` for
+bodies). A run before the rewrite that is free of illegal behaviour and not stuck is the run
+after it; `=` and `⊑` both imply `≼` (`Ub.of_eq`, `Ub.of_le`). The module has the rules a body
+simulation needs: reflexivity, transitivity, `bind`, `if`, the lifts, a step that is stuck or
+illegal on every memory and so is below every computation whatever follows it (`UbM.absorb`,
+`Ub.absorb`: the instruction that a rewrite drops or moves), and the loop rule `Ub.loop`. The
+loop rule is proved by fixpoint induction with the relation's admissibility in its left argument
+(`Ub.admissible_left`); it is not an instance of the monotonicity of `Zig.loop`, because
+`.illegal` is not the bottom of the order.
+
+`≼` is weaker than `⊑` in one respect that matters for a claim: a theorem about the function
+after the rewrite says nothing about illegal behaviour of the function before it. Whether `≼`
+is enough to take a rewrite off a `trusted-Canon` line is a maintainer decision and is not taken
+here; every rewrite proved only up to `≼` stays trusted.
+
+`Air2Lean/SemItem.lean` has the step of `itemReads` in this relation, for every function,
+environment and memory:
+
+* `Sem.itemRead_ptr_ub`: `%x = ptr_elem_ptr(p, i)` then `load(%x)`, against `ptr_elem_val(p, i)`,
+  for a pointer base;
+* `Sem.itemRead_slice_ub`: `%x = slice_elem_ptr(s, i)` then `load(%x)`, against
+  `slice_elem_val(s, i)`;
+* `Sem.ptrProject_ub`: forming a pointer and continuing is below continuing with the projected
+  pointer (the formation only adds illegal behaviour), which both use.
+
+Their hypotheses are the step's side conditions, all static facts of the function's types: the
+environment binds the base at a type `t` that is a pointer (or a slice) with a known alignment
+`a`; the item pointer's type is a plain pointer whose pointee has the size of the loaded type;
+and the item pointer's alignment is `min a (the loaded type's ABI alignment)`, which is the
+alignment `ptr_elem_val` loads with (`Sem.itemLayout`). `Raw.itemReads` checks none of them, so
+a binding of the rewrite must check them and fail closed. They are satisfiable:
+`CanonDrop.adj_step_ub` is the theorem's instance on the function of the fourth boundary. The
+third pattern of the rewrite (`load` then `array_elem_val`) is outside `Sem` (array values).
+
+These are steps, not yet a theorem about a function: the simulation that carries a step through
+a body (`Drop.execBody_drop` with `≼` as a third mode, an environment-typing invariant for the
+first hypothesis, and a decidable per-function obligation for the others) is open.
+
 ### How SEM-06 shrinks
 
 [SEM-06](premises.md#sem-06) states that `Air2Lean.Sem` is the meaning of a decoded AIR
@@ -678,11 +730,11 @@ causal controls on fabricated outcomes.
 * `tests/roadmap/air-semantics/CanonDrop.lean` (`lake env lean --run`): the kernel-checked
   boundaries of the drop theorems (no equality for the dead placeholder, no refinement for the
   dead runtime lane pointer, `itemReads` with a `load` in a branch, which the rewrite now leaves
-  alone, and on an adjacent pair with a base outside its block) and the causal controls of
-  `dropBound`.
+  alone, and on an adjacent pair with a base outside its block), the instance of the `itemReads`
+  step in `≼` on that pair (`adj_step_ub`) and the causal controls of `dropBound`.
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
-  kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`
-  and `SemDrop` with their theorem roots.
+  kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
+  `SemDrop`, `SemUb` and `SemItem` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); ten one-operator mutations (arithmetic, a

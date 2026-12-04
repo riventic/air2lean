@@ -1,4 +1,5 @@
 import Air2Lean.CanonCertificate
+import Air2Lean.SemItem
 import Air2Lean.Air.Normalize
 
 /-!
@@ -18,6 +19,10 @@ Kernel-checked, for every program, call oracle and memory:
 
 These are statements about `Sem`, not native miscompilations: the compiler generates no code
 for either dropped instruction.
+
+For `Raw.itemReads` the file has the two boundaries (`itemReads_not_preserved`,
+`itemReads_adjacent_not_preserved`) and an instance of what does hold (`adj_step_ub`: the step of
+`Air2Lean/SemItem.lean` in the refinement that admits illegal behaviour before).
 
 `main` (`lean --run`) binds the actual output of `Raw.dropDeadAllocPlaceholders` to the
 refinement and checks that everything else stays unbound.
@@ -207,6 +212,28 @@ theorem itemReads_adjacent_not_preserved (prog : Prog) (o : Oracle) :
   have ha := adj_after prog o
   simp only [returns, ← h, adj_before prog o] at ha
   cases ha
+
+/-! ## What holds for the adjacent pair: the refinement that admits illegal behaviour before
+
+`Sem.itemRead_ptr_ub` (`Air2Lean/SemItem.lean`) states the fold's step in the relation `≼`
+(`Sem.UbM`, `Air2Lean/SemUb.lean`). Its hypotheses are static facts of the function's types.
+They hold on `adjBefore`, so the theorem is not vacuous: in every environment that binds `%0` at
+its type, the pair `%2`, `%3` is stuck, illegal, or the folded `%3` of `adjAfter`. The run of the
+finding above is an instance: illegal before, a value after. -/
+
+/-- The pair of `adjBefore` against the item read of `adjAfter`, in every environment that binds
+the base at its type and on every memory. -/
+theorem adj_step_ub (env : Env) (h : operandTy env (.inst 0) = some 10) :
+    UbM (evalMem adjBefore env ⟨2, 3, .elemPtr (.inst 0) (.inst 1)⟩ >>= fun v =>
+          evalMem adjBefore (env.set 2 3 v) ⟨3, 2, .load (.inst 2)⟩)
+      (evalMem adjBefore env ⟨3, 2, .ptrElemVal (.inst 0) (.inst 1)⟩) :=
+  itemRead_ptr_ub adjBefore env 2 3 3 2 10 (.inst 0) (.inst 1) (size := 1) (a := 1) (al₁ := 1)
+    (al₂ := 1) h rfl rfl rfl rfl rfl rfl
+
+/-- The two runs of the finding are related by `≼`: the function before the fold is illegal. -/
+theorem adj_ub (prog : Prog) (o : Oracle) :
+    UbR ((execFunc prog o adjBefore adjArgs).run adjMem) ((execFunc prog o adjAfter adjArgs).run adjMem) :=
+  .inr (.inl (adj_before prog o))
 
 /-! ## The native binding -/
 
