@@ -61,7 +61,7 @@ have the prefix `io-`:
 
 | Mutant | Change | Killed by |
 |---|---|---|
-| `broadcast-is-signal`, `io-broadcast-is-signal` | `signal` in place of `broadcast` | the client's proof: `threadsync`'s walk has the broadcast contract's rule only; `sync`'s code structure `allCode` states the contract's `broadcast` as the producer's wake-up, and its code equation fails |
+| `broadcast-is-signal`, `io-broadcast-is-signal` | `signal` in place of `broadcast` | the client's proof: `threadsync`'s walk has the broadcast contract's rule only; `sync`'s code structure `allCode` states the contract's `broadcast` as the producer's wake-up, so its code equation fails, and with it `handoffAll_spec` and `handoffAll_safe`, which are its results |
 | `broadcast-dropped`, `io-broadcast-dropped` | no wake-up | the client's proof (the walk, the code equation), and the kernel-computed run `handoffAll_completes` (a lost wake-up: the main thread is not woken) |
 
 Each client has one waiter, the main thread, so `broadcast-is-signal` is still a correct program
