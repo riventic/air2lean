@@ -123,10 +123,18 @@ paragraph before expects are the theorems' hypotheses, so they are now exact:
 * the base must be a pointer for `ptr_elem_val` and a slice for `slice_elem_val`
   (`f.plainSlice t = false` / `= true`).
 
-The full hypothesis list, the instance that shows it satisfiable and what is still open (the
-body simulation, a binding that checks the hypotheses, the decision whether `≼` is enough) are
-in [docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before).
-Until then `itemReads` stays trusted.
+The body simulation carries the step through a function: `Drop.execFunc_drop_ub`
+(`Air2Lean/SemDrop.lean`) says `execFunc f ≼ execFunc (R f)` for every function and every fold
+that meets the decidable obligation `Drop.dropOk .ub`, and the native binding
+`CanonCertificate.dropBound .ub` checks that obligation, the theorems' hypotheses included, and
+fails closed. For the function above and its slice form the obligation holds and the theorem is
+instantiated in the kernel (`CanonDrop.adj_ub`, `CanonDrop.slice_ub`). Not covered, and rejected
+by the binding: a pair with debug instructions between the pointer and its `load`, and the
+`load`/`array_elem_val` pattern.
+
+The details and what is still open (those two shapes, the decision whether `≼` is enough) are in
+[docs/air-semantics.md](../air-semantics.md#generic-drop-theorems-and-native-binding). Until
+that decision `itemReads` stays trusted.
 
 ## Reachability
 
