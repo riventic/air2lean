@@ -21,9 +21,9 @@ it. It is the usual refinement of undefined behaviour; `⊑` and `=` both imply 
 
 The module has the relation at the three levels of `Sem` (`UbR` for `Zig.Result`, `UbM` for
 `Zig.MemM`, `Ub` for `Sem.SM`) and the rules a body simulation needs: reflexivity,
-transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), and the
-loop rule (`Ub.loop`), which is not an instance of the monotonicity of `Zig.loop` because
-`.illegal` is not the bottom of the order.
+transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), a silent
+step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule (`Ub.loop`), which is not
+an instance of the monotonicity of `Zig.loop` because `.illegal` is not the bottom of the order.
 
 These are statements about `Sem`, not program judgments or premises. A rewrite proved only up
 to `≼` stays on the `trusted-Canon` lines: whether `≼` is enough to take it off is not decided

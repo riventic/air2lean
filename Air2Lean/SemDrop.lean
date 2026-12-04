@@ -9,8 +9,8 @@ Five Canon rewrites drop instructions from a body: the dead-code passes
 (`dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`), `forwardReadOnlyCopies`, `itemReads`
 and `dropTrueChecks`, each with the debug instructions that name a dropped one. This module
 states once what such a rewrite does to `Sem.execFunc`, for every function, every set `D` of
-dropped instruction IDs, every set `F` of folded item pointers, every argument list, the full
-memory and every call oracle, in three relations (`Rel`):
+dropped instruction IDs, every set `F` of instructions that go with a value (`Fold`), every
+argument list, the full memory and every call oracle, in three relations (`Rel`):
 
 * `execFunc_dropDebug`: dropping debug instructions (`line`, `dbg`) is an **equality**;
 * `execFunc_drop_le`: dropping, besides those, instructions that have no behaviour in `Sem`
@@ -19,22 +19,25 @@ memory and every call oracle, in three relations (`Rel`):
   drop has a behaviour, the function after it has the same one (`⊑`, `Zig.Result`'s order,
   whose bottom is `Sem.stuck`);
 * `execFunc_drop_ub`: folding, besides those, an item pointer and the `load` directly after it
-  into one item read (`Raw.itemReads`) is a **refinement that admits illegal behaviour before**
+  into one item read (`Raw.itemReads`), and dropping a pointer formation that nothing reads
+  (`Raw.dropDeadRuntimeLanePtrs`), is a **refinement that admits illegal behaviour before**
   (`≼`, `SemUb`): the function before is stuck, illegal, or has the outcome of the function
   after.
 
 The second is not an equality, and cannot be one: `Sem` gives the placeholder no meaning, so
 the function before the drop is stuck where it reaches one, and the function after is not. The
-third is not the second: the function before forms the item pointer (`Zig.ptrProject`, illegal
-for a base outside its block) and the function after does not
-(`tests/roadmap/air-semantics/CanonDrop.lean` has both boundaries).
+third is not the second: the function before forms the pointer (the index check of an item
+pointer, then `Zig.ptrProject`, illegal for a base outside its block) and the function after
+does not (`tests/roadmap/air-semantics/CanonDrop.lean` has the boundaries).
 
 The per-function obligation is the decidable `okBody`: every dropped instruction is debug
 information (or, for the refinements, `stuckIn`); every kept `alloc` is a register local after
 the rewrite exactly when it was one before (`Sem.regAlloc` reads the whole body, so a dropped
-use can change it); and every folded pair meets the side conditions of its step
+use can change it); every folded pair meets the side conditions of its step
 (`Sem.itemRead_ptr_ub`, `Sem.itemRead_slice_ub`: static facts of the function's types,
-`foldOk`), with nothing after the pair naming the pointer that goes (`Sem.freeBody`).
+`foldOk`); and an instruction that goes alone is a pointer formation (`Sem.formation`, a silent
+step: `Sem.evalMem_silent`), of any result type. Nothing after either names the pointer that
+goes (`Sem.freeBody`).
 `CanonCertificate.dropBound` evaluates it.
 
 These are compiler-correctness statements about `Sem`, not program judgments or premises.
@@ -1192,13 +1195,15 @@ theorem execFunc_drop_eq {D : InstId → Bool} {F : InstId → Option Fold} {T :
     (execFunc prog o (dropFunc D F f) args).run m = (execFunc prog o f args).run m :=
   (Result.eq_of_le (execFunc_drop_le prog o f args hok m) h).symm
 
-/-- **Folding an item pointer and its `load` refines a function's execution, up to illegal
-behaviour before** (V02, Canon `itemReads`): for every function, every rewrite that drops debug
-information and `stuckIn` instructions and folds item pointers with the `load` directly after
-them under the fold's static side conditions (`dropOk .ub`), every argument list, the full
-memory and every oracle, the function before is stuck, illegal, or has the outcome of the
-function after (`≼`). It is no refinement in `⊑`: the function before forms the item pointer,
-which is illegal for a base outside its block. -/
+/-- **Folding an item pointer and its `load`, and dropping a pointer formation that nothing
+reads, refine a function's execution up to illegal behaviour before** (V02, Canon `itemReads`
+and `dropDeadRuntimeLanePtrs`): for every function, every rewrite that drops debug information
+and `stuckIn` instructions, folds item pointers with the `load` directly after them under the
+fold's static side conditions, and drops pointer formations that nothing after them names
+(`dropOk .ub`), every argument list, the full memory and every oracle, the function before is
+stuck, illegal, or has the outcome of the function after (`≼`). It is no refinement in `⊑`: the
+function before forms the pointer, which is illegal for an index past the count and for a base
+outside its block. -/
 theorem execFunc_drop_ub {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}
     (prog : Prog) (o : Oracle) (f : Func) (args : List Value) (hok : dropOk .ub D F T f = true) :
     UbM (execFunc prog o f args) (execFunc prog o (dropFunc D F f) args) :=
