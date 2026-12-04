@@ -1,14 +1,121 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.15.2",
+ "target_endian": "little",
  "unchecked_ib": [
   "for_len"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "znver4",
+  "features": [
+   "64bit",
+   "adx",
+   "aes",
+   "allow_light_256_bit",
+   "avx",
+   "avx2",
+   "avx512bf16",
+   "avx512bitalg",
+   "avx512bw",
+   "avx512cd",
+   "avx512dq",
+   "avx512f",
+   "avx512ifma",
+   "avx512vbmi",
+   "avx512vbmi2",
+   "avx512vl",
+   "avx512vnni",
+   "avx512vpopcntdq",
+   "bmi",
+   "bmi2",
+   "branchfusion",
+   "clflushopt",
+   "clwb",
+   "clzero",
+   "cmov",
+   "crc32",
+   "cx16",
+   "cx8",
+   "evex512",
+   "f16c",
+   "fast_15bytenop",
+   "fast_bextr",
+   "fast_dpwssd",
+   "fast_imm16",
+   "fast_lzcnt",
+   "fast_movbe",
+   "fast_scalar_fsqrt",
+   "fast_scalar_shift_masks",
+   "fast_variable_perlane_shuffle",
+   "fast_vector_fsqrt",
+   "fma",
+   "fsgsbase",
+   "fsrm",
+   "fxsr",
+   "gfni",
+   "idivq_to_divl",
+   "invpcid",
+   "lzcnt",
+   "macrofusion",
+   "mmx",
+   "movbe",
+   "nopl",
+   "pclmul",
+   "pku",
+   "popcnt",
+   "prfchw",
+   "rdpid",
+   "rdrnd",
+   "rdseed",
+   "sahf",
+   "sbb_dep_breaking",
+   "sha",
+   "slow_shld",
+   "smap",
+   "smep",
+   "sse",
+   "sse2",
+   "sse3",
+   "sse4_1",
+   "sse4_2",
+   "sse4a",
+   "ssse3",
+   "vaes",
+   "vpclmulqdq",
+   "vzeroupper",
+   "wbnoinvd",
+   "x87",
+   "xsave",
+   "xsavec",
+   "xsaveopt",
+   "xsaves"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
  "name": "array_list.Aligned(u32,null).growCapacity",
+ "module": "std",
+ "src": {
+  "file": "array_list.zig",
+  "module": "std",
+  "decl_line": 1410
+ },
  "params": [
   0,
   0
  ],
+ "noalias": [],
  "ret": 0,
  "body": [
   {
@@ -27,7 +134,8 @@
    "id": 2,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 13
   },
   {
    "id": 3,
@@ -67,13 +175,15 @@
      "id": 10,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 3
+     "line": 3,
+     "column": 20
     },
     {
      "id": 12,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 4
+     "line": 4,
+     "column": 17
     },
     {
      "id": 13,
@@ -99,7 +209,8 @@
      "id": 15,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 4
+     "line": 4,
+     "column": 29
     },
     {
      "id": 16,
@@ -119,7 +230,8 @@
      "id": 17,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 4
+     "line": 4,
+     "column": 33
     },
     {
      "id": 18,
@@ -165,7 +277,8 @@
      "id": 21,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 5
+     "line": 5,
+     "column": 21
     },
     {
      "id": 22,
@@ -229,7 +342,8 @@
          "id": 27,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 6
+         "line": 6,
+         "column": 21
         },
         {
          "id": 28,
@@ -245,7 +359,8 @@
          "id": 29,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 6
+         "line": 6,
+         "column": 21
         },
         {
          "id": 30,
@@ -279,7 +394,8 @@
      "id": 33,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 7
+     "line": 7,
+     "column": 13
     },
     {
      "id": 34,
@@ -316,6 +432,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
