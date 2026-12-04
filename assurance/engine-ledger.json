@@ -48,10 +48,20 @@
    "title": "Remove transitional golden case-family enrollment markers",
    "status": "open",
    "requester": "Task23; coordinator decision 6258258831",
-   "progress": "Enroll complete golden families through existing retranslation cases; Threadsync and Sync use no per-case selector.",
+   "progress": "Enroll complete golden families through existing retranslation cases; Threadsync and Sync use no per-case selector. Option A (maintainer 2026-11-25, step A1): a version- or host-specific proof is one generic proof over a code structure with one instance per golden case. Sync is converted: `IoCondCode` (ZigLean/Sep/Full/IoCond.lean, both wait shapes of 0.16.0 and 0.17.1) with instances in Proofs/Sync/Cond.lean (public) and Proofs/Sync/CondCases.lean (every case), next to MutexCases; Sync has no when_defined. scripts/check.sh builds proofs with a case family's committed public module and runs the differential test in a tree with every new translation (`diff-tree`). Sync's client theorems hold for the 0.17.1 case through per-case walks over that case's contracts (Proofs/Sync/{Event,Handoff,SemCounter,RwLockFixture}Cases.lean), which the theorem inventory counts as the public theorems' 0.17.1 results: it derives each case theorem from the family's names (scripts/theorem-inventory.py `derived_case`: `<Family>.CaseContracts.V<v>.H_<host>.<rest>` in `<module>Cases`, same statement, that case's committed module), and the list names none. The Mailbox model client (Proofs/Sync/Mailbox/) is proved once over the translation's spawn targets and semaphore value, with one instance per translation (Proofs/Sync/Mailbox.lean public, Proofs/Sync/MailboxCases.lean for 0.17.1); no Sync client theorem is excluded for 0.17.1. Remaining when_defined users: Threadsync (Futex, Event, Cond, ThreadMutex, Variant: Linux and Darwin futex/mutex code) and Lists (Append).",
    "request": "Every supported golden family becomes an unconditional case family, built side by side with disjoint generated APIs.",
    "workaround_sites": ["examples/threadsync/all-cases", "examples/sync/all-cases"],
-   "deletion_plan": "When the last golden family is enrolled, remove every all-cases marker and the marker/history ratchet, derive all case families unconditionally from the full golden enumeration, and retire when_defined with its remaining users. Preserve complete output/import coverage and exact retranslation checks."
+   "deletion_plan": "When the last golden family is enrolled, remove every all-cases marker and the marker/history ratchet, derive all case families unconditionally from the full golden enumeration, and retire when_defined with its remaining users. Preserve complete output/import coverage and exact retranslation checks. scripts/check.sh's all-cases test then goes too: no public module is replaced where proofs build, and only the diff tree has the new translations. scripts/theorem-inventory.py's swap build of a case family's module without per-case theorems (`derived_case` returns None) goes with it: every listed theorem of a case family then has its case theorems."
+  },
+  {
+   "id": "case-walk-copies",
+   "title": "Per-case copies of the Sync event and client walks",
+   "status": "open",
+   "requester": "PR #838 (case-family step A1; land-prep review 2026-12-04, coordinator decision)",
+   "progress": "Mutex, Condition, Semaphore and RwLock are code structures with one instance per golden case (`IoMutexCode`, `IoCondCode`, `IoSemCode`, `IoRwLockCode`). `Io.Event` is not: Proofs/Sync/EventCases.lean repeats the walk of Proofs/Sync/Event.lean over the 0.17.1 case module. The clients that walk their own generated code are repeated the same way for that case: Proofs/Sync/HandoffCases.lean, SemCounterCases.lean and RwLockFixtureCases.lean follow Handoff.lean, SemCounter.lean and RwLockFixture.lean with the case's contracts. The statements are the public ones word for word (checked by scripts/theorem-inventory.py); only the proof text is duplicated.",
+   "request": "Each walk once: `Io.Event` as a code structure `IoEventCode` in ZigLean/Sep/Full with `impl : EventImpl`, as the other four primitives; a client that walks generated code stated once over its code shape and the contracts it uses, with one instance per translation, as the Mailbox model client already is (Proofs/Sync/Mailbox/Main.lean).",
+   "workaround_sites": ["Proofs/Sync/EventCases.lean", "Proofs/Sync/HandoffCases.lean", "Proofs/Sync/SemCounterCases.lean", "Proofs/Sync/RwLockFixtureCases.lean"],
+   "deletion_plan": "Add `IoEventCode` and make Proofs/Sync/Event.lean and the per-case `event` its instances; state the Handoff, SemCounter and RwLock fixture walks once over a code structure (or over `fsym` walks of an abstract shape, row `fsym-abstract-shape`) and reduce the four files to instances with the same theorem statements. No further case of Sync, and no other family, adds a copied walk."
   },
   {
    "id": "1",
@@ -1879,7 +1889,7 @@
    "title": "A thread with FEvent's waiter role stays in the event word's live set after its last access",
    "status": "open",
    "requester": "L11f review of PR646 (pass 2, cross-file angle)",
-   "progress": "open",
+   "progress": "PR908: the exit is proved generically in `FEvent` (`Inv.leave`: a thread at `out`/`sd` gets any ghost value there, also one without its waiter role, with the client's witness of each `waiting` write; `Inv.leaveTo`: the witness moves to a thread that may wait and covers it, e.g. one that joined it; `Live.ok_upd`: the word is fine for the smaller live set; `Inv.moveW` is the shared core of `Inv.move` and `Inv.leave`). In the scenario the order is: after the join, main takes the waiter role (`Inv.toOut`), then the worker gives its role up (`Inv.leaveTo`, with the join's clock order), then `Live.ok_upd`. No client uses it yet: the row stays open until the scenario's program is a proved fixture. Considered, not done: dropping `Inv.wby`/`Inv.hb` for `waiting` writes below an `is_set` write, which would make the exit need no witness; it changes the invariant and needs a check against the wait path's use of `hb`.",
    "request": "`FEvent.Live g := (wx g ∨ sx g) ∧ ¬ (ph g).Setting` takes the live set from the roles, and the invariant keeps the waiter role (`Inv.wx`, `Inv.wby`; `Inv.toOut` asks `E.wx (G t) → E.wx g`), so a waiter that returned to `out` stays live for good. Scenario: a worker waits and main sets; the worker returns and ends; main joins it and then reads the struct that holds the event with a plain read (or reinitializes it). The read's clock is main's after the join, not below the worker's, so `E.W.Ok m (Live ∘ G)` is false from then on although the program is race-free. WaitGroup (#640) is not affected: its only waiter is main, the reader. Needed: a way out of the live set for a thread that will not access the word again (a protocol-chosen exit, kept by `Inv.wby` through another witness of each `waiting` write), proved generically in `FEvent`.",
    "workaround_sites": [],
    "deletion_plan": "",
@@ -1989,9 +1999,11 @@
    "request": "Let `fsym` walk a code shape whose functions are given by unfolding equations (`lock_eq`, `body_eq`) and whose continuations are hypotheses with equations at their exits: rewrite the entry by the shape's equation, step through the normal form with the registered rules (the callee fields' contract rules, the protocol's op rules), and close a continuation step by its local equation, as it closes a generated `match` today.",
    "workaround_sites": [
     "ZigLean/Sep/Full/IoMutex.lean",
-    "ZigLean/Sep/Full/IoRwLock.lean"
+    "ZigLean/Sep/Full/IoRwLock.lean",
+    "ZigLean/Sep/Full/IoCond.lean",
+    "ZigLean/Sep/Full/IoSem.lean"
    ],
-   "deletion_plan": "Replace the term walks of `IoMutexCode` (`body_wp`, `lock_wp`, `unlock_wp`) and `IoRwLockCode` (`wp_frame`, `lock_wp`, `unlock_wp`, `body_wp`, `lockShared_wp`, `unlockShared_wp`) by `fsym` walks with the same statements, and delete the hand steps; with them goes `bodyOf`'s `addR` parameter once the walk's steps are proof steps that do not reduce the checked add against an open term (`kernel-proj-ctor`).",
+   "deletion_plan": "Replace the term walks of `IoMutexCode` (`body_wp`, `lock_wp`, `unlock_wp`), `IoRwLockCode` (`wp_frame`, `lock_wp`, `unlock_wp`, `body_wp`, `lockShared_wp`, `unlockShared_wp`), `IoCondCode` (`entry_wp`, the entry of `signal` and `broadcast`; `core_wp`, `wait_wp_unmetered`; the wait's loop bodies `inner_body` and `outer_body`, hand walks before this structure too, as `loop56_body`/`loop23_body` of Proofs/Sync/Cond.lean) and the continuation junctions of `IoSemCode` (`wait_wp`, `post_wp`: the `WP.bind`/`WP.mono` steps at `k` and `fin`) by `fsym` walks with the same statements, and delete the hand steps; with them goes `bodyOf`'s `addR` parameter once the walk's steps are proof steps that do not reduce the checked add against an open term (`kernel-proj-ctor`).",
    "note": "Not a weakening: the shapes' statements are the contracts' (`MutexImpl`, `RwLockImpl`); only the proof style is transitional."
   },
   {
