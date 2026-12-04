@@ -763,6 +763,38 @@ structure Inst where
 
 end
 
+/-- A safety check as Sema emits it (`Sema.addSafetyCheck`): `ok` is the checked condition,
+`member` the default panic handler that runs when it is false (`panicMember?`), `call` that
+call's instruction. -/
+structure SafetyCheck where
+  ok : Val
+  member : String
+  call : InstId
+
+/-- `i` is a Sema safety check: a block whose only instruction branches on a condition and
+whose false branch does nothing but call a default panic handler, marked `noreturn`, and end in
+`unreach`. Debug instructions do not count. Control reaches the instructions after the block
+only through the true branch.
+
+This is the one recognizer of the shape. A rule that translates an operation differently
+because a check covers it (`FCtx.shiftCountGuarded`, `exactFloatDivs`,
+`sentinelCheckedSlices`) asks it for the check and then only examines `ok`. -/
+def Inst.safetyCheck? (i : Inst) : Option SafetyCheck :=
+  let real (insts : Array Inst) := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
+  match i.op with
+  | .block body => match real body with
+    | #[⟨_, _, .condBr ok _ els⟩] => match real els with
+      | #[⟨call, _, .call (.func name true ..) _⟩, ⟨_, _, .unreach⟩] =>
+        (panicMember? name).map fun member => { ok, member, call }
+      | _ => none
+    | _ => none
+  | _ => none
+
+/-- The safety checks with the panic handler `member` among `insts` (a function's flat
+instruction list finds every one). -/
+def safetyChecks (member : String) (insts : Array Inst) : Array SafetyCheck :=
+  insts.filterMap fun i => i.safetyCheck?.filter (·.member == member)
+
 /-- A global that a pointer constant points into: a container-level `var` or `const` (`name`),
 or an unnamed constant such as a string literal. -/
 structure Global where

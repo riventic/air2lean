@@ -728,26 +728,23 @@ def ptrOrOptChild (types : Array Ty) (id : TyId) : Option TyId :=
   | _ => ptrChild types id
 
 /-- The `slice` results whose sentinel a Sema check compares (`slice_elem_val` or
-`ptr_elem_val` of the slice, in a `cmp_eq` whose `cond_br` calls `sentinelMismatch`). Only
-these sentinel slicings may lack an exported sentinel value: the check panics before the model
-needs one. -/
-def sentinelCheckedSlices (insts : Array Inst) : Array InstId := Id.run do
+`ptr_elem_val` of the slice, in the `cmp_eq` of a `sentinelMismatch` safety check,
+`Inst.safetyCheck?`). Only these sentinel slicings may lack an exported sentinel value: the
+check panics before the model needs one. -/
+def sentinelCheckedSlices (insts : Array Inst) : Array InstId :=
   let opOf (v : Val) : Option Op := match v with
     | .inst id => (insts.find? (·.id == id)).map (·.op)
     | _ => none
   let itemOf (v : Val) : Option InstId := match opOf v with
     | some (.sliceElemVal (.inst s) _) | some (.ptrElemVal (.inst s) _) => some s
     | _ => none
-  let mut out := #[]
-  for i in insts do
-    if let .condBr c _ elseBody := i.op then
-      let mismatch := elseBody.any fun j => match j.op with
-        | .call (.func name ..) _ => panicMember? name == some "sentinelMismatch"
-        | _ => false
-      if mismatch then
-        if let some (.cmp .eq a b) := opOf c then
-          for s in [itemOf a, itemOf b].filterMap id do out := out.push s
-  return out
+  (safetyChecks "sentinelMismatch" insts).flatMap fun check => match opOf check.ok with
+    | some (.cmp .eq a b) => #[itemOf a, itemOf b].filterMap id
+    | _ => #[]
+
+/-- The panic-handler calls that are the false branch of a safety check (`Inst.safetyCheck?`). -/
+def safetyCheckCalls (insts : Array Inst) : Array InstId :=
+  insts.filterMap fun i => i.safetyCheck?.map (·.call)
 
 structure CheckCtx where
   fnName : String
@@ -772,6 +769,8 @@ structure CheckCtx where
   device : Option DeviceContract := none
   /-- The sentinel slices that a Sema `sentinelMismatch` check reads (`sentinelCheckedSlices`). -/
   sentinelChecked : Array InstId := #[]
+  /-- The panic-handler calls of the function's safety checks (`safetyCheckCalls`). -/
+  safetyCalls : Array InstId := #[]
   /-- `Func.allocatorModel` (`--allocator-model`). -/
   allocatorModel : AllocatorModel := .std
   /-- `Func.errorTable`: the compilation's error numbering, if the exporter wrote one. -/
@@ -1498,6 +1497,16 @@ def CheckCtx.checkSentinelSlice (cx : CheckCtx) (line : Nat) (inst : Inst) : Exc
           exported sentinel value (only 8-bit integer sentinels on Zig 0.16.0 and later have \
           one); slice without the sentinel or keep runtime safety on"
 
+/-- A call of the `exactDivisionRemainder` panic handler must be the false branch of a safety
+check (`Inst.safetyCheck?`). The emitter finds a float `@divExact` by that check and makes its
+inexact quotients `.illegal` (`exactFloatDivs`); with the call in any other shape it would
+translate the division as an ordinary `div_trunc`, so the function is rejected. -/
+def CheckCtx.checkSafetyCall (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String Unit := do
+  if let .call (.func name ..) _ := inst.op then
+    if panicMember? name == some "exactDivisionRemainder" && !cx.safetyCalls.contains inst.id then
+      cx.fail line "a call of the `exactDivisionRemainder` panic handler outside a safety check \
+        (a block that only branches on the checked condition) is outside the subset"
+
 /-- Zig's bit counts return the smallest unsigned type able to represent the source width. -/
 def bitCountWidth (n : Nat) : Nat := if n == 0 then 0 else Nat.log2 n + 1
 
@@ -1539,6 +1548,7 @@ partial def checkInst (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String
   checkTy cx.fnName cx.types cx.layouts line inst.ty
   cx.checkBitPtrSource line inst.ty inst.op
   cx.checkSentinelSlice line inst
+  cx.checkSafetyCall line inst
   let line ← checkOp cx line inst.ty inst.op cx.tryErrorExits[inst.id]?
   -- Inline asm: A01's operand/effect-contract checks (in `checkOp`, with specific messages) come
   -- first, then the L13 allowlist.
@@ -3457,6 +3467,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
                          instTys := insts.map fun i => (i.id, i.ty), places, tryErrorExits,
                          localRoots, localPaths := localPlacePaths f.types f.layouts insts,
                          device, sentinelChecked := sentinelCheckedSlices insts,
+                         safetyCalls := safetyCheckCalls insts,
                          allocatorModel := f.allocatorModel, errorTable := f.errorTable }
   checkDispatchScopes cx f.body
   let _ ← checkInsts cx 0 f.body
@@ -5094,7 +5105,8 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     | _ =>
       if typeCheck.toOption.isSome && volatileCheck.toOption.isSome &&
           packedCheck.toOption.isSome && paddedCheck.toOption.isSome then
-        let opCheck := do cx.checkSentinelSlice line i; checkOp cx line i.ty i.op
+        let opCheck := do
+          cx.checkSentinelSlice line i; cx.checkSafetyCall line i; checkOp cx line i.ty i.op
         log := log.record (checkDiagnostic file f .instructionFailure anchor) opCheck
         -- L13: inline asm that passes A01's operand checks but is off the reviewed allowlist and
         -- not a declared device event has its own stable code.
@@ -5190,6 +5202,7 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     localPaths := localPlacePaths f.types f.layouts insts
     device
     sentinelChecked := sentinelCheckedSlices insts
+    safetyCalls := safetyCheckCalls insts
     allocatorModel := f.allocatorModel
     errorTable := f.errorTable }
   return { index, structureValid := true, log := (collectInstChecks file f cx f.body 0 log).2 }
