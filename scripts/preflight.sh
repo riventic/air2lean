@@ -34,7 +34,8 @@
 #   C front-end record                    tests/roadmap/c-frontend/check.sh --light
 #   generated modules                     gen-integrity.py check, after the full build
 #                                         (scripts/full-build.sh, which first checks the
-#                                         precompiled fsym libraries; skipped by --no-translator)
+#                                         precompiled fsym libraries; skipped by --no-translator);
+#                                         the gate's own tests (tests/roadmap/gen-integrity)
 #   generated loop invariants             gen-integrity.py invgen (the records' hashes), and
 #                                         invgen.py check after the full build (likewise)
 #
@@ -87,6 +88,7 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   check 'case family enrollment history' python3 -B scripts/gen-integrity.py enrollment
 fi
 check 'generated loop invariant records' python3 -B scripts/gen-integrity.py invgen
+check 'generated modules: gate regressions' python3 -B -m unittest discover -s tests/roadmap/gen-integrity -p 'test_*.py'
 check 'release compatibility metadata' python3 scripts/compat.py check
 check 'build-mode qualification records' python3 -B scripts/build-modes.py check
 # Q07: the committed upgrade record of the default Zig version (docs/coverage.md#upgrade-qualification);
