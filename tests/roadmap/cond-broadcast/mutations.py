@@ -33,27 +33,29 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 # A client: its committed translation, its proof module, the contract proofs of its sync objects
 # (they must build on every mutant), the translated names of the condition's broadcast and
 # signal, and the declaration that proves `producerAll` (`proof`: a walk, or the code structure
-# with the producer's code equation). The prefix names the client's mutants; the first client's
-# keep their bare names.
+# with the producer's code equation). `names` gives the client's name of each mutant of `MUTANTS`
+# (the names assurance/mutation-map.json designates).
 CLIENTS = [
-    {"prefix": "", "gen": "Proofs/Threadsync/Gen.lean", "client": "Proofs.Threadsync.Handoff",
+    {"gen": "Proofs/Threadsync/Gen.lean", "client": "Proofs.Threadsync.Handoff",
      "imports": ["Proofs.Threadsync.Cond", "Proofs.Threadsync.Event"],
      "broadcast": "Thread_Condition_broadcast", "signal": "Thread_Condition_signal",
-     "proof": "producerAll_spec"},
-    {"prefix": "io-", "gen": "Proofs/Sync/Gen.lean", "client": "Proofs.Sync.Handoff",
+     "proof": "producerAll_spec",
+     "names": {"is-signal": "broadcast-is-signal", "dropped": "broadcast-dropped"}},
+    {"gen": "Proofs/Sync/Gen.lean", "client": "Proofs.Sync.Handoff",
      "imports": ["Proofs.Sync.Cond", "Proofs.Sync.Event"],
      "broadcast": "Io_Condition_broadcast", "signal": "Io_Condition_signal",
-     "proof": "allCode"},
+     "proof": "allCode",
+     "names": {"is-signal": "io-broadcast-is-signal", "dropped": "io-broadcast-dropped"}},
 ]
 
-# name -> (what replaces the line of the broadcast `b` given the signal `s`, declarations of the
+# mutant -> (what replaces the line of the broadcast `b` given the signal `s`, declarations of the
 # client that must fail besides its `proof`).
 MUTANTS = {
     # `producerAll` signals instead of broadcasting.
-    "broadcast-is-signal": (lambda line, b, s: line.replace(b, s), []),
+    "is-signal": (lambda line, b, s: line.replace(b, s), []),
     # `producerAll` wakes no waiter: the proof fails, and so does the kernel-computed run of
     # `handoffAll_completes` (under its schedule the main thread sleeps and is never woken).
-    "broadcast-dropped": (lambda line, b, s: "", ["handoffAll_completes"]),
+    "dropped": (lambda line, b, s: "", ["handoffAll_completes"]),
 }
 # Lake prints a Lean error as `error: FILE:LINE:COL: message`; lean_mutant reads `FILE:LINE:COL: error`.
 LAKE_ERROR = re.compile(r"^error: (\S+?):(\d+):(\d+): ", re.M)
@@ -77,8 +79,8 @@ def mutants():
         if len(lines) != 1:
             raise SystemExit(
                 f"{client['gen']}: {len(lines)} calls of {client['broadcast']}, expected one")
-        for name, (change, broken) in MUTANTS.items():
-            name = client["prefix"] + name
+        for mutant, (change, broken) in MUTANTS.items():
+            name = client["names"][mutant]
             mutated = change(lines[0], client["broadcast"], client["signal"])
             yield client, name, edit(source, [(lines[0], mutated)], name), [client["proof"], *broken]
 
