@@ -1,4 +1,5 @@
 import Air2Lean.SemRewrite
+import Air2Lean.SemParts
 
 /-!
 # Dropping instructions preserves a function's execution
@@ -241,6 +242,7 @@ theorem operand_run (f : Func) (env : Env) (v : Val) :
     · right; exact ⟨g w, by rw [ExceptT.run_bind, h]; rfl⟩
   cases v <;> simp only [operand] <;> first
     | exact constVal_run f _
+    | exact constAgg_run _ _
     | exact .inl rfl
     | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact hmap _ _)
 

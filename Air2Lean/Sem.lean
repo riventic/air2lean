@@ -1,4 +1,5 @@
 import ZigLean.Mem
+import ZigLean.Endian
 import Air2Lean.Air.Op
 import Air2Lean.SemAttr
 import Air2Lean.Program
@@ -69,7 +70,30 @@ inductive Value where
   | errErr (name : String)
   /-- An error of an error set, by name. -/
   | errName (name : String)
+  /-- A struct, tuple or array is the list of its fields or items in order, `aggCons v₀ (aggCons
+  v₁ … aggNil)` (`Value.ofList`, `Value.items?`; an array with a sentinel has the sentinel as its
+  last item, as in the AIR). Its AIR type (`Env`) tells which. The list is part of this type, not
+  a `List Value`, so that `Value` is a plain inductive type: equality is decidable by `deriving`
+  and a proof goes by `induction`. -/
+  | aggNil
+  | aggCons (head tail : Value)
   deriving DecidableEq, Inhabited
+
+/-- The aggregate of the fields or items `vs`. -/
+def Value.ofList : List Value → Value
+  | [] => .aggNil
+  | v :: vs => .aggCons v (Value.ofList vs)
+
+/-- The fields or items of an aggregate; `none` for any other value. -/
+def Value.items? : Value → Option (List Value)
+  | .aggNil => some []
+  | .aggCons v t => (v :: ·) <$> t.items?
+  | _ => none
+
+theorem Value.items?_ofList (vs : List Value) : (Value.ofList vs).items? = some vs := by
+  induction vs with
+  | nil => rfl
+  | cons v vs ih => simp only [Value.ofList, Value.items?, ih, Option.map_eq_map, Option.map_some]
 
 /-- No behaviour: an ill-typed or out-of-fragment step. Distinct from every panic
 (`Zig.Error`): it is `Option`'s `none`, the bottom of `Zig.Result`'s order. -/
@@ -189,6 +213,56 @@ def constVal (f : Func) : Val → Result Value
   | .void => pure .void
   | _ => stuck
 
+/-- Is `t` a struct that is not `packed`, or a tuple: a type with fields (`struct_field_val`)? -/
+def structTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some (.struct _ layout _) => layout != "packed"
+  | some (.tuple _) => true
+  | _ => false
+
+/-- The number of fields or items of a value of an aggregate type, whose values are
+`Value.agg`: the fields of a struct (not `packed`) or tuple, the items of an array (its sentinel
+included). `none` for every other type (a `packed` struct is its backing integer, a vector is
+lane-wise: other stages). -/
+def aggCount? (f : Func) (t : TyId) : Option Nat :=
+  match f.types[t]? with
+  | some (.struct _ layout fields) => if layout != "packed" then some fields.size else none
+  | some (.tuple fields) => some fields.size
+  | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)
+  | _ => none
+
+/-- `f` without its body: its dialect, signature, type and layout tables. A definition by
+recursion on a constant or a type (`constAgg`, `encOf`) is applied to this, never to `f`: a
+recursive definition does not unfold on a variable, so only then are its values at two functions
+that differ in their bodies (a rewritten function, `Air2Lean/SemRewrite.lean`) equal by `rfl`. -/
+def _root_.Air2Lean.Func.noBody (f : Func) : Func := { f with body := #[] }
+
+mutual
+
+/-- A constant without an instruction reference: an integer, `bool`, `void`, an optional
+(`null` or a payload) and an array, struct or tuple of these (`Val.agg`, the items of an array
+with a sentinel include the sentinel). The type of each part is the constant's own. -/
+def constAgg (f : Func) : Val → Result Value
+  | .int t n => match tyOf f t with
+    | .int s w => pure (.int s w (litBV w n))
+    | _ => stuck
+  | .bool b => pure (.bool b)
+  | .void => pure .void
+  | .optNull t => if plainOpt f t then pure .optNone else stuck
+  | .optSome t v => if plainOpt f t then do pure (.optSome (← constAgg f v)) else stuck
+  | .agg t ⟨elems⟩ =>
+    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck
+  | _ => stuck
+termination_by structural v => v
+
+/-- The parts of an aggregate constant, in order. -/
+def constAggs (f : Func) : List Val → Result (List Value)
+  | [] => pure []
+  | e :: es => do pure ((← constAgg f e) :: (← constAggs f es))
+termination_by structural l => l
+
+end
+
 /-- An operand's value. -/
 def operand (f : Func) (env : Env) : Val → Result Value
   | .inst id => match env id with
@@ -200,6 +274,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constVal f v)) else stuck
+  | v@(.agg ..) => constAgg f.noBody v
   | _ => stuck
 
 /-- An operand's AIR type: an instruction's from the environment, a constant's own. -/
@@ -344,6 +419,20 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).sliceCastLenRemainder" => some .panic
   | _ => none
 
+/-- `struct_field_val`: field `idx` of a struct or tuple value. -/
+def Value.field : Nat → Value → Result Value
+  | 0, .aggCons v _ => pure v
+  | idx + 1, .aggCons _ t => t.field idx
+  | _, _ => stuck
+
+/-- `array_elem_val`: item `k` of an array value. An index at or past its items is illegal
+behaviour (`Zig.index`, the rule of `Zig.vindex`; Sema's bounds check is a separate
+instruction). -/
+def Value.item (k : BitVec 64) (v : Value) : Result Value :=
+  match v.items? with
+  | some vs => Zig.index vs.toArray k
+  | none => stuck
+
 /-- The value of one straight-line instruction (no control flow, memory or calls). -/
 def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   match i.op with
@@ -414,6 +503,14 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   | .bitcast _ a => match intTy? f i.ty with
     | some (s, w) => do pure (.int s w (← (← operand f env a).asInt w))
     | none => stuck
+  -- Aggregates as values: structs (not `packed`), tuples and arrays.
+  | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
+      (← operand f env a).field idx else stuck
+  | .aggregateInit elems => if aggCount? f i.ty == some elems.size then do
+      pure (.ofList (← elems.toList.mapM (operand f env))) else stuck
+  | .arrayElemVal a k => if (aggCount? f ((operandTy env a).getD 0)).isSome
+        && !structTy f ((operandTy env a).getD 0) then do
+      (← operand f env a).item (← (← operand f env k).asInt 64) else stuck
   | _ => stuck
 
 /-- Does the integer `x` select this `switch_br` case (an item equal, or inside a range)? -/
@@ -528,13 +625,195 @@ def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
 def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
   (← operand f env v).asInt 64
 
+/-- `v` holds no address of a register local (`Value.cell`), at any depth. Only `load` and `store`
+take such an address (`regUse`), so it is never part of another value. -/
+def Value.noCell : Value → Bool
+  | .cell _ => false
+  | .optSome v | .errOk v => v.noCell
+  | .aggCons v t => v.noCell && t.noCell
+  | _ => true
+
+/-- `v` is an aggregate of `n` fields or items. -/
+def Value.hasCount (n : Nat) (v : Value) : Bool := v.items?.map (·.length) == some n
+
+/-- Does `v` have the AIR type `t`? Only the fragment's parameter types (integers, `bool`,
+`void`, single and many pointers) have values here. -/
+def valOk (t : Ty) (v : Value) : Bool :=
+  match t, v with
+  | .int s w, .int s' w' _ => s == s' && w == w'
+  | .bool, .bool _ => true
+  | .void, .void => true
+  | .ptr size _ _, .ptr _ => size == "one" || size == "many"
+  | .ptr size _ _, .slice _ => size == "slice"
+  -- An aggregate by its shape (the field types are `valOkIn`'s): the contents of a register
+  -- local, which never hold a register's address.
+  | .struct _ layout fields, w => layout != "packed" && w.hasCount fields.size && w.noCell
+  | .tuple fields, w => w.hasCount fields.size && w.noCell
+  | .array len _ sentinel, w => w.hasCount (len + if sentinel then 1 else 0) && w.noCell
+  | _, _ => false
+
+/-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T`;
+`E!T` a `T` or an error of `E` (any name if `E` is `anyerror` or inferred). The fuel bounds the
+nesting (`argsOk`: two levels, `E!?T`); a deeper argument type is outside the fragment (stuck,
+like any out-of-fragment step). Fuel keeps the certificates' `argsOk` a simp normal form; a
+structural version leaves overlap side conditions. An aggregate holds a value of each field or
+item type. -/
+def valOkIn (f : Func) : Nat → TyId → Value → Bool
+  | 0, _, _ => false
+  | n + 1, t, v =>
+    match f.types[t]?, v with
+    | some (.optional c), .optNone => !(f.types[c]? matches some (.ptr ..))
+    | some (.optional c), .optSome w => !(f.types[c]? matches some (.ptr ..)) && valOkIn f n c w
+    | some (.errorUnion _ p), .errOk w => valOkIn f n p w
+    | some (.errorUnion s _), .errErr name => errIn f s name
+    | some (.errorSet _), .errName name => errIn f t name
+    | some (.struct _ layout fields), w =>
+      layout != "packed" && w.hasCount fields.size &&
+        (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x
+    | some (.tuple fields), w =>
+      w.hasCount fields.size && (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft x
+    | some (.array len c sentinel), w =>
+      w.hasCount (len + if sentinel then 1 else 0) && (w.items?.getD []).all fun x => valOkIn f n c x
+    | some ty, w => valOk ty w
+    | none, _ => false
+
+/-! ## Aggregates in memory
+
+The bytes of a value in memory are those of the generated code: a memory dictionary
+(`Zig.Enc`) of `Value`s for each AIR type, built from ZigLean's own dictionaries the way
+`Emit.lean` builds a named type's instance (`emitEnc`, `emitStorageEnc`): a scalar through its
+ZigLean instance, a struct as `Zig.Enc.fields` over the exporter's size and field offsets with
+`Zig.Enc.decodeAt` per field, an array as `Zig.Enc.vectorWith`, an optional as
+`Zig.Enc.optionWith`. A load and a store are then `Zig.load` and `Zig.store` at that dictionary,
+so padding, undefined bytes, pointer bytes read as integers (MM-11) and every access check are
+ZigLean's. No layout is restated here. -/
+
+/-- A dictionary of `Value`s from a ZigLean dictionary of the Lean type that the generated code
+gives the AIR type: `inj` wraps a decoded value, `proj` unwraps a value of the type (a value of
+another kind has no bytes: a store checks the type first, `storeAs`). -/
+@[instance_reducible] def encVia {α : Type} (e : Zig.Enc α) (inj : α → Value)
+    (proj : Value → Option α) : Zig.Enc Value where
+  size := e.size
+  align := e.align
+  encode v := match proj v with
+    | some a => e.encode a
+    | none => Array.replicate e.size .undef
+  decode bs := inj <$> e.decode bs
+
+/-- A struct or tuple of the exporter's `size` and alignment: each field at its offset through
+its dictionary, the rest (padding) undefined; a decode reads the fields in order (the generated
+`instance : Zig.Enc S`). -/
+@[instance_reducible] def structEnc (size align : Nat) (parts : List (Nat × Zig.Enc Value)) :
+    Zig.Enc Value where
+  size := size
+  align := align
+  encode v := match v.items? with
+    | some vs => Zig.Enc.fields size ((parts.zip vs).map fun (part, w) => (part.1, part.2.encode w))
+    | none => Array.replicate size .undef
+  decode bs := do pure (.ofList (← parts.mapM fun part => @Zig.Enc.decodeAt Value part.2 bs part.1))
+
+/-- `structEnc` from the exporter's layout of a type of `n` fields and the fields' dictionaries;
+`none` when a part is missing. -/
+def structEncOf (l : Option Layout) (n : Nat) (encs : Option (List (Zig.Enc Value))) :
+    Option (Zig.Enc Value) :=
+  match l, encs with
+  | some l, some encs =>
+    match l.size, l.align with
+    | some size, some align =>
+      if l.offsets.size == n then some (structEnc size align (l.offsets.toList.zip encs)) else none
+    | _, _ => none
+  | _, _ => none
+
+/-- An array of `n` items (`Vector T n`, the sentinel counted). -/
+@[instance_reducible] def arrayEnc (n : Nat) (e : Zig.Enc Value) : Zig.Enc Value :=
+  encVia (Zig.Enc.vectorWith n e) (fun v => .ofList v.toList) fun w =>
+    match w.items? with
+    | some vs => if h : vs.length = n then some ⟨vs.toArray, by simpa using h⟩ else none
+    | none => none
+
+/-- An optional whose payload is not a pointer (`Option T`). -/
+@[instance_reducible] def optEnc (e : Zig.Enc Value) : Zig.Enc Value :=
+  encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun
+    | .optNone => some none
+    | .optSome v => some (some v)
+    | _ => none
+
+/-- The dictionary of the integer type `uN`/`iN` (`Emit.lean`'s `intExtEnc`): an integer with
+padding bits is stored extended where the dialect does so (`Zig.intEncExt`, Zig 0.17.1), and has
+no dictionary where the backend's rule is unknown (`Check.lean` rejects it in memory). -/
+def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
+  if w == 8 * Zig.intSize w then some inferInstance
+  else match f.dialect.intPadding with
+    | .extended => some (Zig.intEncExt .little s w)
+    | .loose => some inferInstance
+    | .unknown => none
+
+/-- The memory dictionary of the AIR type `t`, or `none` for a type that has no value in memory
+here. The fuel bounds the nesting of the type. -/
+def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
+  | 0, _ => none
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.int s w) => (intEnc f s w).map fun e =>
+        encVia e (.int s w) fun
+          | .int _ w' x => if h : w' = w then some (x.cast h) else none
+          | _ => none
+    | some .bool => some (encVia (inferInstance : Zig.Enc Bool) .bool fun | .bool b => some b | _ => none)
+    | some .void => some (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun | .void => some () | _ => none)
+    | some (.ptr ..) =>
+      if f.plainPtr t then
+        some (encVia (inferInstance : Zig.Enc Zig.Ptr) .ptr fun | .ptr p => some p | _ => none)
+      else if f.plainSlice t then
+        some (encVia (inferInstance : Zig.Enc Zig.Slice) .slice fun | .slice s => some s | _ => none)
+      else none
+    | some (.optional c) =>
+      -- An optional error set shares the error code (`Zig.optionalErrorEnc`): not here.
+      if plainOpt f t && !(f.types[c]? matches some (.errorSet _)) then (encOf f n c).map optEnc else none
+    | some (.array len c sentinel) => (encOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then none
+      else structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft.2)
+    | some (.tuple fields) =>
+      structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft)
+    | _ => none
+
+/-- The memory dictionary of an aggregate type (`aggCount?`), an optional or a slice: the kinds
+that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are the
+little-endian ones with 64-bit pointers; another target has none. -/
+def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
+  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
+  else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t then
+    encOf f.noBody (f.types.size + 1) t
+  else none
+
+/-- Load an aggregate, optional or slice of the type `t` through its dictionary. -/
+def loadEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
+  match encFor f t with
+  | some e => @Zig.load Value e align p
+  | none => StateT.lift stuck
+
+/-- Make the bytes of an aggregate, optional or slice of the type `t` undefined. -/
+def storeUndefEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Unit :=
+  match encFor f t with
+  | some e => @Zig.storeUndef Value e align p
+  | none => StateT.lift stuck
+
+/-- Store the aggregate, optional or slice `w` of the type `t` through its dictionary. A value
+that is not of the type is stuck. -/
+def storeEnc (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (w : Value) : MemM Unit :=
+  match t.bind fun t => (encFor f t).map (t, ·) with
+  | some (t, e) =>
+    if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w
+    else StateT.lift stuck
+  | none => StateT.lift stuck
+
 /-- Load a value of the AIR type `t`. -/
 def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match tyOf f t with
   | .int s w => do pure (.int s w (← Zig.load (BitVec w) align p))
   | .bool => do pure (.bool (← Zig.load Bool align p))
-  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p)) else StateT.lift stuck
-  | _ => StateT.lift stuck
+  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p)) else loadEnc f t p align
+  | _ => loadEnc f t p align
 
 /-- Store the operand `v` (an integer, `bool` or pointer); `undefined` makes the bytes of its
 type undefined. -/
@@ -543,14 +822,15 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
   | .undef t => match tyOf f t with
     | .int _ w => Zig.storeUndef (BitVec w) align p
     | .bool => Zig.storeUndef Bool align p
-    | .ptr .. => if f.plainPtr t then Zig.storeUndef Zig.Ptr align p else StateT.lift stuck
-    | _ => StateT.lift stuck
+    | .ptr .. => if f.plainPtr t then Zig.storeUndef Zig.Ptr align p else storeUndefEnc f t p align
+    | _ => storeUndefEnc f t p align
   | v => do
     match ← StateT.lift (operand f env v) with
     | .int _ _ x => Zig.store align p x
     | .bool b => Zig.store align p b
     | .ptr q => Zig.store align p q
-    | _ => StateT.lift stuck
+    -- An aggregate, optional or slice of the operand's type.
+    | w => storeEnc f (operandTy env v) p align w
 
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalPure`), `load`, `store`, `struct_field_ptr`, a pointer
@@ -631,34 +911,6 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       | .ge => do pure (.bool (← Zig.ptrLe q p))
     | _ => StateT.lift (evalPure f env i)
   | _ => StateT.lift (evalPure f env i)
-
-/-- Does `v` have the AIR type `t`? Only the fragment's parameter types (integers, `bool`,
-`void`, single and many pointers) have values here. -/
-def valOk (t : Ty) (v : Value) : Bool :=
-  match t, v with
-  | .int s w, .int s' w' _ => s == s' && w == w'
-  | .bool, .bool _ => true
-  | .void, .void => true
-  | .ptr size _ _, .ptr _ => size == "one" || size == "many"
-  | .ptr size _ _, .slice _ => size == "slice"
-  | _, _ => false
-
-/-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T`;
-`E!T` a `T` or an error of `E` (any name if `E` is `anyerror` or inferred). The fuel bounds the
-nesting (`argsOk`: two levels, `E!?T`); a deeper argument type is outside the fragment (stuck,
-like any out-of-fragment step). Fuel keeps the certificates' `argsOk` a simp normal form; a
-structural version leaves overlap side conditions. -/
-def valOkIn (f : Func) : Nat → TyId → Value → Bool
-  | 0, _, _ => false
-  | n + 1, t, v =>
-    match f.types[t]?, v with
-    | some (.optional c), .optNone => !(f.types[c]? matches some (.ptr ..))
-    | some (.optional c), .optSome w => !(f.types[c]? matches some (.ptr ..)) && valOkIn f n c w
-    | some (.errorUnion _ p), .errOk w => valOkIn f n p w
-    | some (.errorUnion s _), .errErr name => errIn f s name
-    | some (.errorSet _), .errName name => errIn f t name
-    | some ty, w => valOk ty w
-    | none, _ => false
 
 /-! ## Register locals
 
@@ -881,7 +1133,8 @@ def outside? : Op → Option String
   | .wrapErrPayload .. | .wrapErr .. | .alloc | .fieldPtr .. | .load .. | .store ..
   | .sliceLen .. | .sliceElemVal .. | .ptrAdd .. | .elemPtr .. | .ptrElemVal .. | .slicePtr ..
   | .call .. | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr ..
-  | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg .. => none
+  | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
+  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. => none
   -- Floats (stage 5, `Zig.Float`, the FLT premises).
   | .divFloat .. => some "float division (stage 5)"
   | .sqrt .. => some "float square root (stage 5)"
@@ -903,8 +1156,6 @@ def outside? : Op → Option String
   | .withOverflow .. | .shlWithOverflow .. =>
     some "overflow builtins return a tuple, an aggregate (stage 4)"
   -- Aggregates, enums and unions (stage 4).
-  | .structFieldVal .. | .aggregateInit .. => some "aggregate values (stage 4)"
-  | .arrayElemVal .. => some "array values (stage 4)"
   | .retLoad .. => some "a result returned through the return pointer, an aggregate (stage 4)"
   | .unionTag .. | .unionInit .. | .setUnionTag .. => some "unions (stage 4)"
   | .isNamedEnum .. => some "enums (stage 4)"
@@ -959,44 +1210,64 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.errorUnion _ p) => kindReason f n p
     | some (.float _) => some "float values (stage 5)"
     | some (.vector ..) => some "vector values (stage 5)"
-    | some (.array ..) => some "array values (stage 4)"
-    | some (.struct ..) | some (.tuple _) => some "struct values (stage 4)"
+    | some (.array _ c _) => kindReason f n c
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then some "packed struct values (stage 4)"
+      else fields.toList.findSome? fun ft => kindReason f n ft.2
+    | some (.tuple fields) => fields.toList.findSome? (kindReason f n)
     | some (.enum ..) => some "enum values (stage 4)"
     | some (.union ..) => some "union values (stage 4)"
     | some .allocator | some .thread | some .io | some (.future _) =>
       some "std handles: allocator, thread, io, future (stage 6)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
+mutual
+
 /-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
 `store` only: `storeOk`). -/
-def constReason (storeOk : Bool) : Val → Option String
-  | .inst _ | .int .. | .bool _ | .void | .optNull _ | .optSome .. | .err .. | .errUnionErr ..
-  | .errUnionOk .. => none
-  | .undef _ => if storeOk then none else some "`undefined` operands (not staged)"
+def constReason (storeOk inAgg : Bool) : Val → Option String
+  | .int .. | .bool _ | .void | .optNull _ => none
+  -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction, error or
+  -- `undefined` inside.
+  | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
+  | .optSome _ v => if inAgg then constReason false true v else none
+  | .err .. | .errUnionErr .. | .errUnionOk .. =>
+    if inAgg then some "aggregate constants with an error or error-union part (stage 4)" else none
+  | .undef _ =>
+    if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
+    else if storeOk then none else some "`undefined` operands (not staged)"
   | .float .. => some "float values (stage 5)"
   | .func .. => some "function values: indirect calls (stage 6)"
   | .enumTag .. => some "enum values (stage 4)"
   | .unionVal .. => some "union values (stage 4)"
-  | .agg .. => some "aggregate constants (stage 4)"
+  | .agg _ ⟨elems⟩ => constReasons elems
   | .ptrConst .. => some "pointers to globals (stage 4)"
   | .ptrNull _ => some "null pointer constants (stage 4)"
   | .ptrOther .. => some "comptime pointers (not staged)"
   | .ptrInt .. => some "pointers from integers (not staged)"
   | .sliceConst .. => some "slice constants (stage 4)"
 
+/-- The first reason among the parts of an aggregate constant. -/
+def constReasons : List Val → Option String
+  | [] => none
+  | e :: es => (constReason false true e).orElse fun _ => constReasons es
+
+end
+
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
 without an arm has its `outside?` reason instead). -/
 def opVals : Op → List Val
   | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b | .cmp _ a b | .boolAnd a b
   | .boolOr a b | .sliceElemVal a b | .ptrAdd _ a b | .elemPtr a b | .ptrElemVal a b
-  | .store a b => [a, b]
+  | .store a b | .arrayElemVal a b => [a, b]
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
-  | .«try» a _ | .ret a => [a]
+  | .«try» a _ | .ret a | .structFieldVal a _ => [a]
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
+  | .aggregateInit elems => elems.toList
   | _ => []
 
 /-- An operand's AIR type by the type of each instruction (`operandTy` without an environment). -/
@@ -1005,13 +1276,18 @@ def valTy (tyOf : InstId → Option TyId) : Val → Option TyId
   | v => v.constTy?
 
 /-- Why a value of the type `t`, which has a `Value`, has no load or store: `loadAs` and
-`storeAs` read and write integers, `bool` and plain pointers. -/
+`storeAs` read and write integers, `bool` and plain pointers, and the types with a memory
+dictionary (`encFor`: aggregates, optionals and slices of parts that have one). -/
 def memReason (f : Func) (t : TyId) : Option String :=
   match f.types[t]? with
   | some (.int ..) | some .bool => none
-  | some (.ptr ..) => if f.plainPtr t then none else some "slices in memory (stage 4)"
-  | some (.optional _) => some "optionals in memory (stage 4)"
+  | some (.ptr ..) =>
+    if f.plainPtr t || (encFor f t).isSome then none else some "slices in memory (stage 4)"
+  | some (.optional _) => if (encFor f t).isSome then none else some "optionals in memory (stage 4)"
   | some (.errorUnion ..) | some (.errorSet _) => some "error unions and errors in memory (stage 4)"
+  | some (.struct ..) | some (.tuple _) | some (.array ..) =>
+    if (encFor f t).isSome then none
+    else some "aggregates in memory with a part that has no memory encoding (stage 4)"
   | _ => some "`void` in memory (not staged)"
 
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
@@ -1020,7 +1296,7 @@ switch selector, a cast, a field pointer. A type with a `kindReason` is reported
 `isAlloc`: the instruction of this id is an `alloc`; `tyOf`: the type of each instruction. -/
 def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst) :
     List String :=
-  let valued (t : TyId) : Bool := (kindReason f 4 t).isNone
+  let valued (t : TyId) : Bool := (kindReason f (f.types.size + 1) t).isNone
   let isInt (t : TyId) : Bool := (intTy? f t).isSome
   let cell : Val → Bool
     | .inst a => isAlloc a && regAlloc f a
@@ -1046,6 +1322,13 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       operand a (fun t => isInt t && isInt i.ty) "integer casts of values that are not integers (stage 4)"
   | .fieldPtr base idx => operand base (fun t => (f.fieldOffset? t idx).isSome)
       "fields of packed structs and unions (stage 4)"
+  -- A union and a `packed` struct have no value kind (`kindReason`); an error union's or a
+  -- slice's field is no `struct_field_val`.
+  | .structFieldVal a _ => operand a (structTy f) "a field of a value that is no struct (stage 4)"
+  | .arrayElemVal a _ => operand a (fun t => f.types[t]? matches some (.array ..))
+      "an item of a value that is no array (stage 4)"
+  | .aggregateInit _ => if valued i.ty && (aggCount? f i.ty).isNone
+      then ["an aggregate of a type that is no struct, tuple or array (stage 4)"] else []
   | _ => []
 
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs
@@ -1069,10 +1352,11 @@ def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option
     let vals := if panicCall then [] else opVals i.op
     let storeVal := match i.op with | .store _ v => some v | _ => none
     let ofVal (v : Val) : List String :=
-      match constReason (storeVal == some v) v with
+      match constReason (storeVal == some v) false v with
       | some r => [r]
-      | none => ((valTy tyOf v).bind (kindReason f 4)).toList
-    callee ++ ((kindReason f 4 i.ty).toList ++ vals.flatMap ofVal ++ shapeReasons f isAlloc tyOf i).eraseDups
+      | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
+    callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
+      ++ shapeReasons f isAlloc tyOf i).eraseDups
 
 /-- The exact prefixed body that `execLoop` invokes, also used by a certificate proving a
 single invocation. This does not add a function-entry tick to an extracted loop helper. -/

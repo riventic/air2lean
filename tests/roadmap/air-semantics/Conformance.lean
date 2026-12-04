@@ -126,6 +126,9 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
       else if (field j "len").isOk then throw "a slice argument for a pointer parameter"
       else do pure (.ptr (← ptrOf j))
     | some (.optional c) => if j.isNull then pure .optNone else do pure (.optSome (← argOf f n c j))
+    -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
+    | some (.struct _ _ fields) => do
+      pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the
@@ -210,7 +213,7 @@ def ptrStr (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat := none) :
 
 /-- A returned value of the AIR type `t` (`none`: a value without a rendering), and whether it
 holds a returned error. -/
-def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
+partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
   | _, .int s w v =>
     let n := if s then toString v.toInt else toString v.toNat
     some (if w ≥ 64 then "\"" ++ n ++ "\"" else n, false)
@@ -228,6 +231,15 @@ def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Boo
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
   | _, .errName _ | _, .cell _ => none
+  -- A struct is `{"<field>":<value>,…}` in field order (`common.zig`'s `renderPayload`); an
+  -- array or a tuple as a result has no rendering there.
+  | t, w => match f.types[t]?, w.items? with
+    | some (.struct _ _ fields), some vs =>
+      if fields.size != vs.length then none else do
+        let parts ← (fields.toList.zip vs).mapM fun ((name, ft), v) => do
+          pure ("\"" ++ name ++ "\":" ++ (← valueStr f m ft v).1)
+        pure ("{" ++ ",".intercalate parts ++ "}", false)
+    | _, _ => none
 
 /-- `Outcome.lean`'s kind of a model error. -/
 def errorKind : Zig.Error → String
