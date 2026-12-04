@@ -1500,9 +1500,8 @@ def CheckCtx.checkShiftCount (cx : CheckCtx) (line : Nat) (what : String) (a b :
   let some bty := cx.valTy? b | cx.fail line s!"{what} count has no known type"
   let some (alen, _, abits) := cx.intShape? aty
     | cx.fail line s!"{what} requires an integer or integer vector operand"
-  let some (blen, bsign, bbits) := cx.intShape? bty
+  let some (blen, false, bbits) := cx.intShape? bty
     | cx.fail line s!"{what} count must be an unsigned integer or integer vector"
-  if bsign then cx.fail line s!"{what} count must be an unsigned integer or integer vector"
   unless alen == blen && (!log2Width || bbits == bitCountWidth (abits - 1)) do
     cx.fail line s!"{what} count must have the unsigned Log2Int width and preserve vector length"
   pure (aty, alen)

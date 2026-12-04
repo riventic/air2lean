@@ -13,6 +13,8 @@ Each case edits a committed export of `shiftguard.zig` for every supported versi
   of 40, natively poison. Also `safe` with a `u8` count.
 * a late check: `mixedShr` with an instruction between its checked `>>` and the check of the
   count. The check does not guard that shift, which checks its count itself (`Zig.shrChk`).
+* `<<|`: `unsafeOnly` with `shl_sat`. A `u8` count is accepted (`Zig.shlSat`), an `i6` one is
+  rejected.
 
 Never builds or invokes compilers.
 """
@@ -62,6 +64,12 @@ def wide_count_power_of_two(doc):
     unsigned(doc, 24)["bits"] = 32
 
 
+def saturating(doc):
+    """The function's one `<<` as `<<|`."""
+    [shl] = [inst for inst in doc["body"] if inst["tag"] == "shl"]
+    shl["tag"] = "shl_sat"
+
+
 def late_check(doc):
     """A second `>>` between the function's checked one and the check of the count."""
     body = doc["body"]
@@ -103,6 +111,19 @@ def main():
             assert message in result.stderr, (version, edit.__name__, result.stderr)
             assert gen == "sentinel\n", "a rejected input replaced the output"
             checks += 1
+
+        # `<<|` takes an unsigned count of any width (`Zig.shlSat` saturates), never a signed one.
+        doc = load("unsafeOnly")
+        saturating(doc)
+        wide_count(doc)
+        result, gen = translate(binary, "unsafeOnly", doc)
+        assert result.returncode == 0 and "Zig.shlSat false " in gen, (version, result.stderr, gen)
+        doc = load("unsafeOnly")
+        saturating(doc)
+        signed_count(doc)
+        result, gen = translate(binary, "unsafeOnly", doc)
+        assert result.returncode == 1 and REJECTED[0][2] in result.stderr, (version, result.stderr)
+        checks += 2
 
         # `mixedShr`: the `>>` of the scope without safety checks its count, the other one is
         # guarded by the check that follows it.
