@@ -1,6 +1,7 @@
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
 import Air2Lean.SemDrop
+import Air2Lean.SemSink
 import Air2Lean.Memory
 
 /-!
@@ -104,6 +105,25 @@ def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
   let F : InstId → Option Drop.Fold := (folds[·]?)
   let T : InstId → Option TyId := (types[·]?)
   Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
+
+/-- The IDs of the instructions of `pre` that come later in `post`: after an instruction that
+they came before (`Func.allInsts` is the order of both). -/
+def sunkIds (pre post : Func) : Std.HashSet InstId :=
+  let place : Std.HashMap InstId Nat := (pre.allInsts.foldl
+    (fun (m, n) i => (m.insertIfNew i.id n, n + 1)) (({}, 0) : Std.HashMap InstId Nat × Nat)).1
+  -- `top`: the last place in `pre` of the instructions of `post` so far.
+  (post.allInsts.foldl (fun (sunk, top) i =>
+    match place[i.id]? with
+    | some n => if n < top then (sunk.insert i.id, top) else (sunk, n)
+    | none => (sunk, top)) (({}, 0) : Std.HashSet InstId × Nat)).1
+
+/-- Native binding evidence for `Sink.execFunc_sink` under TRU-02: `post` is the complete `pre`
+with the instructions that come later in it moved by `Sink.sinkFunc`. The theorem has no
+obligation: `Sink.sinkFunc` moves only a pointer formation, and only past instructions that it
+may pass, so a move that the theorem does not cover fails the comparison. The moved set is only
+a guess. -/
+def sinkBound (pre post : Func) : Bool :=
+  sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/
