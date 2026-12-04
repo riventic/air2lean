@@ -1993,7 +1993,7 @@
     "ZigLean/Sep/Full/IoCond.lean",
     "ZigLean/Sep/Full/IoSem.lean"
    ],
-   "deletion_plan": "Replace the term walks of `IoMutexCode` (`body_wp`, `lock_wp`, `unlock_wp`), `IoRwLockCode` (`wp_frame`, `lock_wp`, `unlock_wp`, `body_wp`, `lockShared_wp`, `unlockShared_wp`), `IoCondCode` (`entry_wp`, the entry of `signal` and `broadcast`; `core_wp`, `wait_wp_unmetered`) and the continuation junctions of `IoSemCode` (`wait_wp`, `post_wp`: the `WP.bind`/`WP.mono` steps at `k` and `fin`) by `fsym` walks with the same statements, and delete the hand steps; with them goes `bodyOf`'s `addR` parameter once the walk's steps are proof steps that do not reduce the checked add against an open term (`kernel-proj-ctor`).",
+   "deletion_plan": "Replace the term walks of `IoMutexCode` (`body_wp`, `lock_wp`, `unlock_wp`), `IoRwLockCode` (`wp_frame`, `lock_wp`, `unlock_wp`, `body_wp`, `lockShared_wp`, `unlockShared_wp`), `IoCondCode` (`entry_wp`, the entry of `signal` and `broadcast`; `core_wp`, `wait_wp_unmetered`; the wait's loop bodies `inner_body` and `outer_body`, hand walks before this structure too, as `loop56_body`/`loop23_body` of Proofs/Sync/Cond.lean) and the continuation junctions of `IoSemCode` (`wait_wp`, `post_wp`: the `WP.bind`/`WP.mono` steps at `k` and `fin`) by `fsym` walks with the same statements, and delete the hand steps; with them goes `bodyOf`'s `addR` parameter once the walk's steps are proof steps that do not reduce the checked add against an open term (`kernel-proj-ctor`).",
    "note": "Not a weakening: the shapes' statements are the contracts' (`MutexImpl`, `RwLockImpl`); only the proof style is transitional."
   },
   {

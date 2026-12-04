@@ -687,7 +687,7 @@ theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
       StateT.run_get, pure_bind, hps] at hi ⊢
     refine WP.bind (WP.callRC_ok (X.s_subW hb hs) ?_)
     dsimp only
-    try simp only [hps]
+    simp only [hps]
     refine WP.bind (WP.callRC_ok (X.s_subS hs) ?_)
     dsimp only
     refine WP.bind (FCond.wp_consumeAs hC X.s_dec (by rw [s_bits]; omega)
