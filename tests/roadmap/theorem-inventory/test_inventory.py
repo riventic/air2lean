@@ -1005,70 +1005,111 @@ class FixtureTests(unittest.TestCase):
         self.fx.save(inv)
         self.assertError('Demo.f_spec: excludes 0.14.1/linux, which is not a translation')
 
-    def case_fixture(self, statement='f x = x'):
-        """`Demo.f_spec`'s 0.15.2 Linux translation checked by a case theorem: the same statement
-        in a module that opens a retained 0.15.2 translation (a case family's golden case)."""
-        profile = {'profile': {'zig_version': '0.15.2', 'target_triple': 'x86_64-linux-musl'}}
-        (self.fx.root / 'Proofs/Demo/Case.lean').write_text(
-            f'{ti.PROFILE_PREFIX}{json.dumps(profile)}\nnamespace Demo.Case\ndef f (x : Nat) : Nat := x\n'
-            'end Demo.Case\n')
-        (self.fx.root / 'Proofs/Demo/CaseProofs.lean').write_text(
-            'import Proofs.Demo.Case\nnamespace Demo.Case\n'
-            f'theorem f_spec (x : Nat) : {statement} := rfl\nend Demo.Case\n')
-        inv = self.fx.load()
-        inv['theorems'][0]['cases'] = [{'zig': '0.15.2', 'target': 'linux', 'theorem': 'Demo.Case.f_spec'}]
-        inv['theorems'].append({'name': 'Demo.Case.f_spec', 'module': 'Proofs.Demo.CaseProofs',
-                                'example': 'demo', 'gen': 'Proofs/Demo/Case.lean',
-                                'scope': 'sequential', 'domain': 'every x'})
-        self.fx.save(inv)
-        return inv
+    CASE = 'Demo.CaseContracts.V0_15_2.H_6c696e7578'
+    CASE_GEN = 'Proofs/Demo/Gen/V0_15_2/H_6c696e7578/Gen.lean'
+    CASE_PROOFS = 'Proofs/Demo/ProofsCases.lean'
+
+    def case_fixture(self, statement='f x = x', theorems=('f_spec',), zig='0.15.2'):
+        """`demo` as a case family whose 0.15.2 Linux golden case is its own committed module, and
+        `Proofs.Demo.ProofsCases` with the case theorems of `Proofs.Demo.Proofs`: the same
+        statements in the case's namespace. Nothing of it is in the list."""
+        (self.fx.root / 'examples/demo/all-cases').write_text('')
+        profile = {'profile': {'zig_version': zig, 'target_triple': 'x86_64-linux-musl'}}
+        gen = self.fx.root / self.CASE_GEN
+        gen.parent.mkdir(parents=True, exist_ok=True)
+        gen.write_text(f'{ti.PROFILE_PREFIX}{json.dumps(profile)}\nnamespace Demo.Gen.V0_15_2.H_6c696e7578\n'
+                       'def f (x : Nat) : Nat := x + 0\nend Demo.Gen.V0_15_2.H_6c696e7578\n')
+        (self.fx.root / self.CASE_PROOFS).write_text(
+            f'import Proofs.Demo.Gen.V0_15_2.H_6c696e7578.Gen\nnamespace {self.CASE}\n'
+            + ''.join(f'theorem {name} (x : Nat) : {statement} := rfl\n' for name in theorems)
+            + f'end {self.CASE}\n')
 
     def test_case_theorem_checks_a_translation(self):
         self.case_fixture()
-        # The case theorem's own (committed) build is the result: no swap run for 0.15.2.
+        # The link is derived: the list names no case theorem. The case theorem's own
+        # (committed) build is the result: no swap run for 0.15.2.
+        self.assertNotIn('Cases', (self.fx.root / ti.LIST).read_text())
         self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root)), {
             'committed': {'zig': '0.16.0', 'target': 'linux', 'swaps': {},
-                          'modules': ['Proofs.Conc.Proofs', 'Proofs.Demo.CaseProofs', 'Proofs.Demo.Proofs']}})
-        self.assertError('Demo.f_spec: no current check result for 0.15.2/linux (case theorem Demo.Case.f_spec)')
+                          'modules': ['Proofs.Conc.Proofs', 'Proofs.Demo.Proofs', 'Proofs.Demo.ProofsCases']}})
+        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {self.CASE}.f_spec)')
         self.fx.record('committed', '0.16.0', *self.fx.guard('committed', ['lake', 'build', 'Proofs'], 'Build completed\n'))
         ti.check(self.fx.root, write=True)
         self.assertEqual(self.fx.errors(), [])
-        self.assertIn('0.15.2/linux: pass via `Demo.Case.f_spec`, run `committed`',
+        self.assertIn(f'0.15.2/linux: pass via `{self.CASE}.f_spec`, run `committed`',
                       (self.fx.root / ti.DOC).read_text())
-        # An edit of the case's translation makes both results stale.
-        gen = self.fx.root / 'Proofs/Demo/Case.lean'
+        # An edit of the case's translation makes the result stale.
+        gen = self.fx.root / self.CASE_GEN
         gen.write_text(gen.read_text() + '\n')
-        self.assertError('Demo.f_spec: no current check result for 0.15.2/linux (case theorem Demo.Case.f_spec)')
+        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {self.CASE}.f_spec)')
 
-    def test_case_theorem_needs_the_same_statement_translation_and_entry(self):
+    def test_missing_case_theorem(self):
+        # A module's listed theorems are per-case all or none: `g_spec` has no case theorem.
+        proofs = self.fx.root / 'Proofs/Demo/Proofs.lean'
+        proofs.write_text(proofs.read_text().replace(
+            'end Demo', 'theorem g_spec (x : Nat) : f x = x := rfl\nend Demo'))
+        inv = self.fx.load()
+        inv['theorems'].append({'name': 'Demo.g_spec', 'module': 'Proofs.Demo.Proofs', 'example': 'demo',
+                                'scope': 'sequential', 'domain': 'every x'})
+        self.fx.save(inv)
+        self.case_fixture()
+        missing = f'Demo.g_spec: 0.15.2/linux: no case theorem {self.CASE}.g_spec in {self.CASE_PROOFS}'
+        self.assertError(missing)
+        self.assertIn(missing, ti.check(self.fx.root, list_only=True))  # the list check (preflight) too
+        # A recorded swap build of the public module does not stand in for it.
+        self.fx.record_all()
+        self.assertError(missing)
+        # With both case theorems the module is checked per case; with none it is built against
+        # the 0.15.2 translation itself.
+        self.case_fixture(theorems=('f_spec', 'g_spec'))
+        self.assertEqual(ti.check(self.fx.root, list_only=True), [])
+        self.case_fixture(theorems=())
+        self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root))['0.15.2-linux'], {
+            'zig': '0.15.2', 'target': 'linux', 'swaps': {'demo': 'tests/golden/0.15.2/demo/Gen.lean'},
+            'modules': ['Proofs.Demo.Proofs']})
+
+    def test_case_theorem_needs_the_same_statement_and_translation(self):
         self.case_fixture(statement='f x = x + 0')
-        self.assertError("Demo.f_spec: 0.15.2/linux: case theorem Demo.Case.f_spec does not have this theorem's statement")
-        inv = self.case_fixture()
-        inv['theorems'][0]['cases'][0]['zig'] = '0.14.1'
-        self.fx.save(inv)
-        self.assertError('Demo.f_spec: covers 0.14.1/linux by a case theorem, which is not a translation')
-        inv['theorems'][0]['cases'] = [{'zig': '0.16.0', 'target': 'linux', 'theorem': 'Demo.Case.f_spec'}]
-        self.fx.save(inv)
-        self.assertError('Demo.f_spec: 0.16.0/linux: case theorem Demo.Case.f_spec is over 0.15.2/linux')
-        inv['theorems'][0]['cases'] = [{'zig': '0.15.2', 'target': 'linux', 'theorem': 'Demo.Case.f_spec'}]
+        self.assertError(f"Demo.f_spec: 0.15.2/linux: case theorem {self.CASE}.f_spec does not have this theorem's statement")
+        self.case_fixture(zig='0.16.0')
+        self.assertError(f'Demo.f_spec: 0.15.2/linux: case theorem {self.CASE}.f_spec: {self.CASE_GEN} is a '
+                         'translation for 0.16.0/linux')
+        self.case_fixture()
+        (self.fx.root / self.CASE_GEN).unlink()
+        self.assertError(f'Demo.f_spec: 0.15.2/linux: case theorem {self.CASE}.f_spec: ')
+        self.case_fixture()
+        inv = self.fx.load()
         inv['theorems'][0]['excluded'] = [{'zig': '0.15.2', 'target': 'linux', 'reason': 'x'}]
         self.fx.save(inv)
-        self.assertError('Demo.f_spec: both excludes 0.15.2/linux and covers it by a case theorem')
-        del inv['theorems'][0]['excluded']
-        inv['theorems'][-1]['scope'] = 'single-step'
-        self.fx.save(inv)
-        self.assertError('case theorem Demo.Case.f_spec has another example or scope')
-        del inv['theorems'][-1]['gen']
-        self.fx.save(inv)
-        self.assertError('case theorem Demo.Case.f_spec is not a listed theorem over a retained translation')
+        self.assertError('Demo.f_spec: excludes 0.15.2/linux, which its case theorem covers')
 
-    def test_case_theorem_must_not_import_the_public_translation(self):
-        # Its statement text could then name the public declarations, not the case's.
+    def test_hand_entered_case_link_rejected(self):
+        # One mechanism: neither a `cases` field nor a listed case theorem.
         self.case_fixture()
-        cases = self.fx.root / 'Proofs/Demo/CaseProofs.lean'
-        cases.write_text('import Proofs.Demo.Gen\n' + cases.read_text())
-        self.assertError('case theorem Demo.Case.f_spec: Proofs.Demo.CaseProofs imports the public '
+        inv = self.fx.load()
+        inv['theorems'][0]['cases'] = [{'zig': '0.15.2', 'target': 'linux', 'theorem': f'{self.CASE}.f_spec'}]
+        self.fx.save(inv)
+        self.assertError('Demo.f_spec: a case theorem is derived from its public theorem (`derived_case`); '
+                         'remove its `cases` field')
+        del inv['theorems'][0]['cases']
+        inv['theorems'].append({'name': f'{self.CASE}.f_spec', 'module': 'Proofs.Demo.ProofsCases',
+                                'example': 'demo', 'gen': self.CASE_GEN, 'scope': 'sequential',
+                                'domain': 'every x'})
+        self.fx.save(inv)
+        self.assertError(f'{self.CASE}.f_spec: a case theorem is derived from its public theorem '
+                         '(`derived_case`); remove the entry')
+
+    def test_case_theorem_imports_its_translation_and_not_the_public_one(self):
+        # Its statement text could otherwise name the public declarations, not the case's.
+        self.case_fixture()
+        cases = self.fx.root / self.CASE_PROOFS
+        text = cases.read_text()
+        cases.write_text('import Proofs.Demo.Gen\n' + text)
+        self.assertError(f'case theorem {self.CASE}.f_spec: Proofs.Demo.ProofsCases imports the public '
                          'translation Proofs.Demo.Gen')
+        cases.write_text(text.split('\n', 1)[1])
+        self.assertError(f'case theorem {self.CASE}.f_spec: Proofs.Demo.ProofsCases does not import '
+                         'Proofs.Demo.Gen.V0_15_2.H_6c696e7578.Gen')
 
     def test_narrow_theorem_labeled_all_schedules_in_docs(self):
         self.fx.record_all()

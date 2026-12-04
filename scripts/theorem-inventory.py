@@ -11,10 +11,13 @@ closed when they are missing. A theorem must be checked against
 the translation of every Zig version/target that its example supports (`translations`):
 `tests/golden/<v>/<ex>/Gen-<os>.lean`, else `tests/golden/<v>/<ex>/Gen.lean`, else the
 committed `Proofs/<Ex>/Gen.lean` (the rule of scripts/check.sh); a theorem whose entry names
-`gen` only against that retained translation (`retained`). An entry's `cases` names, per Zig
-version and target, the listed theorem that checks that translation instead (`case_result`: the
-same statement over a retained translation of a case family's golden case, whose own run is
-the result). A run result is current only
+`gen` only against that retained translation (`retained`). In a case family
+(`examples/<ex>/all-cases`), a theorem whose module `M` has per-case theorems in `M`Cases is
+checked against every translation but the committed public one by its case theorem, which is
+derived from the names alone and never listed (`derived_case`, `case_result`: the same
+statement over that golden case's own committed module, whose build is the result; a module's
+listed theorems are per-case all or none, and a missing case theorem is an error). A run
+result is current only
 while the translation file and every `Proofs` source the module imports have the hashes the
 run recorded.
 
@@ -617,38 +620,77 @@ def current_result(root: Path, inv: dict, thm: dict, tr: dict, decl_closure: lis
     return None
 
 
-def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: str, tr: dict, listed: dict,
+CASE_NAMESPACE = 'CaseContracts'
+
+
+@functools.lru_cache(maxsize=None)
+def _declared(path: Path, mtime_ns: int, size: int) -> frozenset[str]:
+    return frozenset(declarations(path.read_text()))
+
+
+def derived_case(root: Path, inv: dict, thm: dict, tr: dict) -> dict | None:
+    """The case theorem that checks translation `tr` of `thm`, by the names of the case family
+    (`examples/<ex>/all-cases`; scripts/gen-integrity.py `case_api`) alone: for `<Family>.<rest>`
+    in module `M`, the theorem `<Family>.CaseContracts.V<version>.H_<hex of the target>.<rest>`
+    of `M`Cases, over the golden case's own committed module
+    `Proofs/<Family>/Gen/V<version>/H_<hex>/Gen.lean`. None when `tr` is the committed public
+    translation (the theorem's own module checks it) or `M`Cases has the case theorem of no
+    listed theorem of `M` for this case (`M` is then built against `tr` itself, a swap build).
+    A module's listed theorems are per-case all or none: the case theorem this names may be
+    missing, which `case_result` reports."""
+    if (thm.get('gen') or tr['gen'].startswith('Proofs/')
+            or not (root / 'examples' / thm['example'] / 'all-cases').is_file()):
+        return None
+    module = thm['module'] + 'Cases'
+    source = root / module_path(module)
+    if not source.is_file():
+        return None
+    family = thm['example'].capitalize()
+    case = f'V{tr["zig"].replace(".", "_")}.H_{tr["target"].encode("ascii").hex()}'
+
+    def name(other: dict) -> str:
+        return f'{family}.{CASE_NAMESPACE}.{case}.{other["name"].removeprefix(family + ".")}'
+
+    info = source.stat()
+    declared = _declared(source, info.st_mtime_ns, info.st_size)
+    if not any(name(t) in declared for t in inv.get('theorems', [])
+               if t.get('module') == thm['module'] and t.get('example') == thm['example'] and t.get('name')):
+        return None
+    return {'name': name(thm), 'module': module, 'example': thm['example'], 'scope': thm['scope'],
+            'gen': f'Proofs/{family}/Gen/{case.replace(".", "/")}/Gen.lean'}
+
+
+def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: dict, tr: dict,
                 decl_cache: dict, runs: bool, prepared: dict, discovered: dict):
-    """A translation that a case theorem checks (`cases` in the entry): a listed theorem of the
-    same example and scope over a retained translation (`gen`) of that Zig version and target,
-    whose statement is this theorem's word for word (its module opens the case's namespace, so
-    the same text names that translation's declarations). Its current run is the result.
-    (problem or None, run id or None)"""
-    other = listed.get(case)
-    if other is None or not other.get('gen'):
-        return f'case theorem {case} is not a listed theorem over a retained translation (`gen`)', None
-    if other['example'] != thm['example'] or other['scope'] != thm['scope']:
-        return f'case theorem {case} has another example or scope', None
+    """A translation that a case theorem checks (`derived_case`): the theorem must exist, over
+    the committed module of exactly that Zig version and target, with this theorem's statement
+    word for word (its module opens the case's namespace, so the same text names that
+    translation's declarations) in a module that imports that translation and not the public
+    one. Its current run is the result. (problem or None, run id or None)"""
+    name, module = case['name'], case['module']
+    if module not in decl_cache:
+        decl_cache[module] = declarations((root / module_path(module)).read_text())
+    other_decl = decl_cache[module].get(name)
+    if other_decl is None:
+        return f'no case theorem {name} in {module_path(module)}', None
+    if other_decl['statement'].split() != decl['statement'].split():
+        return f'case theorem {name} does not have this theorem\'s statement', None
     try:
-        own = retained(root, other['gen'])
+        own = retained(root, case['gen'])
+        mods = discover_modules(root, [module], {}, discovered)
     except (Error, OSError, KeyError, ValueError) as error:
-        return str(error), None
+        return f'case theorem {name}: {error}', None
     if (own['zig'], own['target']) != (tr['zig'], tr['target']):
-        return f'case theorem {case} is over {own["zig"]}/{own["target"]}', None
-    other_decl = decl_cache.get(other['module'], {}).get(case)
-    if other_decl is None or other_decl['statement'].split() != decl['statement'].split():
-        return f'case theorem {case} does not have this theorem\'s statement', None
-    try:
-        mods = discover_modules(root, [other['module']], {}, discovered)
-    except Error as error:
-        return str(error), None
+        return f'case theorem {name}: {case["gen"]} is a translation for {own["zig"]}/{own["target"]}', None
+    if gen_key(case) not in mods:
+        return f'case theorem {name}: {module} does not import {gen_key(case)}', None
     public = gen_module(thm['example'])
     if public in mods:
         # The same text could then name the public translation's declarations.
-        return f'case theorem {case}: {other["module"]} imports the public translation {public}', None
+        return f'case theorem {name}: {module} imports the public translation {public}', None
     if not runs:
         return None, None
-    return None, current_result(root, inv, other, own, mods, prepared, discovered)
+    return None, current_result(root, inv, case, own, mods, prepared, discovered)
 
 
 def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[str]]:
@@ -670,6 +712,11 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
         missing = [k for k in ('name', 'module', 'example', 'scope', 'domain') if not thm.get(k)]
         if missing:
             errors.append(f'{name}: missing {", ".join(missing)}')
+            continue
+        if 'cases' in thm or f'.{CASE_NAMESPACE}.' in name:
+            # One mechanism: a hand-kept link could name another theorem than the derived one.
+            errors.append(f'{name}: a case theorem is derived from its public theorem (`derived_case`); '
+                          + ('remove its `cases` field' if 'cases' in thm else 'remove the entry'))
             continue
         key = (name, thm['module'])
         if key in names:
@@ -701,9 +748,6 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
         if imported not in mods:
             errors.append(f'{name}: {thm["module"]} does not import {imported}')
         excluded = {(e['zig'], e['target']): e['reason'] for e in thm.get('excluded', [])}
-        cases = {(c['zig'], c['target']): c['theorem'] for c in thm.get('cases', [])}
-        for zig, target in sorted(excluded.keys() & cases.keys()):
-            errors.append(f'{name}: both excludes {zig}/{target} and covers it by a case theorem')
         checks = []
         try:
             required = theorem_translations(root, thm)
@@ -712,18 +756,21 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
             continue
         for tr in required:
             label = f'{tr["zig"]}/{tr["target"]}'
+            case = derived_case(root, inv, thm, tr)
             if (tr['zig'], tr['target']) in excluded:
+                if case is not None:
+                    errors.append(f'{name}: excludes {label}, which its case theorem covers')
                 checks.append({**tr, 'excluded': excluded.pop((tr['zig'], tr['target']))})
                 continue
-            if (tr['zig'], tr['target']) in cases:
-                case = cases.pop((tr['zig'], tr['target']))
-                problem, run = case_result(root, inv, thm, decl, case, tr, listed, decl_cache,
+            if case is not None:
+                problem, run = case_result(root, inv, thm, decl, case, tr, decl_cache,
                                            runs, prepared, discovered)
                 if problem:
                     errors.append(f'{name}: {label}: {problem}')
                 elif runs and run is None:
-                    errors.append(f'{name}: no current check result for {label} (case theorem {case})')
-                checks.append({**tr, 'case': case, 'run': run})
+                    errors.append(f'{name}: no current check result for {label} '
+                                  f'(case theorem {case["name"]})')
+                checks.append({**tr, 'case': case['name'], 'run': run})
                 continue
             run = current_result(root, inv, thm, tr, mods, prepared, discovered) if runs else None
             if runs and run is None:
@@ -732,9 +779,6 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
         for zig, target in excluded:
             errors.append(f'{name}: excludes {zig}/{target}, which is not a translation of '
                           f'{thm["example"]}')
-        for zig, target in cases:
-            errors.append(f'{name}: covers {zig}/{target} by a case theorem, which is not a '
-                          f'translation of {thm["example"]}')
         rows.append({**thm, 'checks': checks})
     return rows, errors
 
@@ -779,6 +823,10 @@ def claim_errors(root: Path, inv: dict) -> list[str]:
 def listing_errors(root: Path, inv: dict) -> list[str]:
     """Every theorem of a proved-examples table is in the inventory."""
     listed = {(t['name'].rsplit('.', 1)[-1], t['module']) for t in inv.get('theorems', [])}
+    # A listed theorem's case theorems (`derived_case`) are in the inventory through it.
+    listed |= {(t['name'].rsplit('.', 1)[-1], case['module']) for t in inv.get('theorems', [])
+               if not t.get('gen') for tr in translations(root, t['example'])
+               if (case := derived_case(root, inv, t, tr))}
     errors = []
     for doc, heading, default in LISTINGS:
         text = (root / doc).read_text()
@@ -882,10 +930,12 @@ def plan(root: Path, inv: dict) -> dict[str, dict]:
     committed: set[str] = set()
     swapped: dict[tuple[str, str], dict] = {}
     for thm in inv.get('theorems', []):
-        # An excluded translation has no run; one a case theorem checks has the case's run.
-        skipped = {(e['zig'], e['target']) for e in [*thm.get('excluded', []), *thm.get('cases', [])]}
+        excluded = {(e['zig'], e['target']) for e in thm.get('excluded', [])}
         for tr in theorem_translations(root, thm):
-            if (tr['zig'], tr['target']) in skipped:
+            if (tr['zig'], tr['target']) in excluded:
+                continue
+            if case := derived_case(root, inv, thm, tr):
+                committed.add(case['module'])  # The case theorem's own build is the result.
                 continue
             if tr['gen'].startswith('Proofs/'):
                 committed.add(thm['module'])
