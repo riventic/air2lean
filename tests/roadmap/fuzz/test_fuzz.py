@@ -712,7 +712,9 @@ class ZigGenerator(unittest.TestCase):
         # Operands of an operation with illegal behaviour are runtime values, whatever they are in the source.
         self.assertIn("var tb2: i7 = @as(i7, 0); _ = &tb2;", source)
         self.assertIn("if (tb2 == 0 or (ta2 == -64 and tb2 == -1)) ta2 else @divTrunc(ta2, tb2)", source)
-        self.assertIn("if (ta3 != ta3 or !(@trunc(ta3) >= ", source)
+        # A float operation too: Sema would fold it on comptime-known operands.
+        self.assertIn("var ta3: i7 = x1; _ = &ta3; break :blk3 @as(f32, @floatFromInt(ta3));", source)
+        self.assertIn("if (ta4 != ta4 or !(@trunc(ta4) >= ", source)
         self.assertIn("var fuzz_fba: std.heap.FixedBufferAllocator", source)
         self.assertIn("const hp4 = fuzz_fba.allocator().alloc(i7, 2) catch return @as(u32, 7);", source)
         # The buffer's alignment is its type's, and `entry` gives the allocator its bytes at run time.
@@ -740,6 +742,39 @@ class ZigGenerator(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             zig_gen.write_case(plain, tmp)
             self.assertEqual(json.loads((Path(tmp) / "expected.json").read_text())["translate_args"], [])
+
+    def test_ext_control_program_and_seeded_bugs(self):
+        program = zig_gen.control_program()
+        self.assertEqual(zig_gen.evaluate(program), [
+            {"ok": 4294967286}, {"ok": 20}, {"panic": "integerOverflow"}, {"panic": "outOfBounds"},
+            {"panic": "outOfBounds"}, {"ok": 15}, {"panic": "integerOutOfBounds"}, {"panic": "outOfBounds"}])
+        # The shapes the translator emits (docs/fuzzing.md); a bug rewrites every use and nothing else.
+        gen = ("let i3 ← Zig.add false p0 (1 : BitVec 32)\n"
+               "let i5 ← Zig.intCast false true 32 i24\n"
+               "let i6 ← Zig.intCast false false 64 i24 (safe := false)\n"
+               "let i7 ← Zig.callM (Zig.checkIndex (3 : BitVec 64) i6 >>= fun _ => Zig.load (BitVec 32) 4 (i2.elem 4 i6))\n"
+               "let i8 ← pure (Zig.lt false i6 i7)\nlet i9 ← Zig.divTrunc true i1 i2\nlet i10 ← pure (Zig.Float.add i3 i4)\n")
+        seeded = {name: zig_gen.seed_bug(gen, name) for name in zig_gen.CONTROL_BUGS}
+        self.assertEqual(len(set(seeded.values()) - {gen}), len(zig_gen.CONTROL_BUGS))
+        self.assertIn("Zig.sub false p0", seeded["add-is-sub"])
+        self.assertNotIn("Zig.Float.sub", seeded["add-is-sub"])
+        self.assertIn("Zig.intCast false true 32 i24 (safe := false)\n", seeded["intcast-unchecked"])
+        self.assertEqual(seeded["intcast-unchecked"].count("(safe := false)"), 2)
+        self.assertIn("Zig.checkIndex (3 : BitVec 64) i6 >>= fun _ => Zig.load (BitVec 32) 4 (i2.elem 4 (i6 + 1))", seeded["elem-off-by-one"])
+        with self.assertRaises(ValueError):    # a control that seeds nothing would pass for no reason
+            zig_gen.seed_bug("let i1 ← pure p0\n", "add-is-sub")
+        self.assertEqual(zig_gen.recorded({"expected_failure": None}), "pass")
+        self.assertEqual(zig_gen.recorded({"expected_failure": {"stage": "translate", "signature": "error: x"}}),
+                         "translate [error: x]")
+
+    def test_committed_program_reproducers_are_well_formed(self):
+        for case in sorted((HERE / "regressions").glob("zig-*")):
+            program = json.loads((case / "program.json").read_text())
+            self.assertIsNone(zig_gen.typecheck_error(program), case.name)
+            meta = json.loads((case / "case.json").read_text())
+            self.assertEqual((meta["profile"], meta["seed"]), (program.get("profile", "core"), program["seed"]), case.name)
+            self.assertIn(meta["classification"], ("translator", "model", "upstream-zig", "generator"), case.name)
+            zig_gen.recorded(meta)
 
     def test_ext_outcomes_are_compared_by_kind(self):
         expected = [{"ok": 5}, {"panic": "divideByZero"}, {"panic": "shiftRhsTooBig"}, {"ok": 1, "nan": True}]

@@ -4,6 +4,7 @@
   zig_gen.py light [--seeds N] [--start S]   # generate + typecheck + evaluate; no tools
   zig_gen.py emit SEED OUT_DIR               # write fuzz_s<SEED>.zig, program.json, expected.json
   zig_gen.py lean-checks SEED GEN.lean OUT   # append #guard value checks to a translated file
+  zig_gen.py control [OUT_DIR]               # the ext negative control: its seeded model bugs, or its case
   zig_gen.py shrink PROGRAM.json --command 'CMD {dir}' OUT_DIR
                                              # reduce a failing program (command exit != 0)
 
@@ -23,6 +24,7 @@ import copy
 import json
 from pathlib import Path
 import random
+import re
 import shlex
 import subprocess
 import sys
@@ -2062,15 +2064,17 @@ class Renderer:
             return f"{pair}.sum()" if e[2] == "sum" else f"{pair}.flip().a"
         if tag in ("grep", "gscale"):
             return f"{tag}({e[1]}, {e[2]}, {self.expr(e[3])})"
-        if tag == "fbin":
-            return f"({self.expr(e[2])} {e[1]} {self.expr(e[3])})"
-        if tag == "fun":
-            inner = self.expr(e[2])
-            return f"(-{inner})" if e[1] == "neg" else f"@{e[1]}({inner})"
+        # Float operations run at run time too: on literals Sema would fold them, and the comparison
+        # would be of Zig's comptime arithmetic with the reference, not of the model with native code.
+        if tag in ("fbin", "fun"):
+            fmt = infer_type(e, self.var_types.get, self.shape)
+            if tag == "fbin":
+                return self.runtime([(fmt, self.expr(e[2])), (fmt, self.expr(e[3]))], lambda x, y: f"{x} {e[1]} {y}")
+            return self.runtime([(fmt, self.expr(e[2]))], lambda x: f"-{x}" if e[1] == "neg" else f"@{e[1]}({x})")
         if tag == "i2f":
-            return f"@as({e[2]}, @floatFromInt({self.expr(e[3])}))"
+            return self.runtime([(e[1], self.expr(e[3]))], lambda x: f"@as({e[2]}, @floatFromInt({x}))")
         if tag == "fconv":
-            return f"@as({e[2]}, @floatCast({self.expr(e[3])}))"
+            return self.runtime([(e[1], self.expr(e[3]))], lambda x: f"@as({e[2]}, @floatCast({x}))")
         if tag == "f2i":
             _, fmt, ty, inner, guarded = e
             signed = ty[0] == "i"
@@ -2708,6 +2712,23 @@ def cmd_emit(args):
     return 0
 
 
+def cmd_case(args):
+    print(write_case(json.loads(Path(args.program).read_text()), args.out))
+    return 0
+
+
+def recorded(case):
+    """What a committed reproducer (regressions/zig-*/case.json) must do in `check.sh --regressions`:
+    `pass` once fixed, else the failing stage and its normalized first error."""
+    failure = case["expected_failure"]
+    return f"{failure['stage']} [{failure['signature']}]" if failure else "pass"
+
+
+def cmd_recorded(args):
+    print(recorded(json.loads(Path(args.case).read_text())))
+    return 0
+
+
 def lean_checks(gen_text, namespace, expected):
     """#guard lines comparing the translated `entry` with the reference results."""
     memory = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM" in gen_text
@@ -2736,7 +2757,72 @@ def lean_checks(gen_text, namespace, expected):
 def cmd_lean_checks(args):
     case = json.loads(Path(args.expected).read_text())
     text = Path(args.gen).read_text()
+    if args.seed_bug:
+        text = seed_bug(text, args.seed_bug)
     Path(args.out).write_text(text + lean_checks(text, args.namespace, case["expected"]))
+    return 0
+
+
+# --- negative control of the ext comparison ----------------------------------------------
+
+# Seeded model bugs: each rewrites, in a translated file, every use of one operation of the model
+# (ZigLean) into a wrong one of the same type. name -> (pattern, replacement, what goes wrong).
+CONTROL_BUGS = {
+    "add-is-sub": (r"\bZig\.add\b", "Zig.sub", "checked addition subtracts"),
+    "divtrunc-is-divfloor": (r"\bZig\.divTrunc\b", "Zig.divFloor", "@divTrunc rounds down"),
+    "lt-is-le": (r"\bZig\.lt\b", "Zig.le", "< also holds for equal operands"),
+    "intcast-unchecked": (r"(\bZig\.intCast (?:true|false) (?:true|false) \d+ \w+\b)(?! \(safe)", r"\1 (safe := false)",
+                          "@intCast has no safety check"),
+    # Not `Zig.checkIndex`: Sema's own bounds check precedes it in the AIR, so dropping it changes nothing.
+    "elem-off-by-one": (r"\.elem (\d+) (\w+)\b", r".elem \1 (\2 + 1)", "a run-time element address is the next element's"),
+    "float-add-is-sub": (r"\bZig\.Float\.add\b", "Zig.Float.sub", "float addition subtracts"),
+}
+
+
+def control_program():
+    """A fixed ext program in which every operation of `CONTROL_BUGS` decides the outcome of some
+    input before any other check fires, so each seeded bug changes an outcome line."""
+    lit, var = (lambda ty, v: ["lit", ty, v]), (lambda name: ["var", name])
+    as_u32 = lambda name: ["conv", "bitcast", "i32", "u32", var(name)]  # noqa: E731
+    body = [
+        ["let", "x1", "u32", ["gcall", "gsel", "u32", [["cmp", "<", var("p0"), var("p1")], lit("u32", 1), lit("u32", 2)]]],
+        ["let", "x2", "i32", ["div", "divTrunc", "i32",
+                              ["bin", "-%", ["conv", "bitcast", "u32", "i32", var("p1")], lit("i32", 4)],
+                              lit("i32", 3), False]],
+        ["let", "x3", "u32", ["arith", "+", "u32", var("p0"), lit("u32", 1)]],
+        ["let", "x4", "i32", ["conv", "intcast", "u32", "i32", var("p0")]],
+        ["let_array", "ar5", [lit("u32", 10), lit("u32", 0), lit("u32", 30)]],
+        ["arr_set", "ar5", lit("u32", 1), "=", lit("u32", 20)],   # a stored-to array lives in memory
+        ["let", "x6", "u32", ["uindex", "ar5", var("p0")]],
+        ["let", "x7", "u32", ["f2i", "f32", "u32",
+                              ["fbin", "+", ["i2f", "u32", "f32", var("p1")], lit("f32", 0x3F000000)], True]],
+    ]
+    ret = var("x1")
+    for term in (as_u32("x2"), var("x3"), as_u32("x4"), var("x6"), var("x7")):
+        ret = ["bin", "^", ret, term]
+    program = {"seed": 0, "globals": [], "profile": "ext",
+               "funcs": [{"name": "work", "params": [["p0", "u32"], ["p1", "u32"]], "err": False, "body": body, "ret": ret}],
+               "types": {"ints": ["i7", "u9", "i33"], "floats": ["f32"], "elem": "u32", "len": 3,
+                         "fields": {"x": "i7", "y": "u9"}, "opt": "u9"}}
+    error = typecheck_error(program)
+    assert error is None, error
+    return program
+
+
+def seed_bug(gen_text, name):
+    """The translated file with the seeded model bug `name`; it must change the file."""
+    pattern, replacement, _ = CONTROL_BUGS[name]
+    mutated, count = re.subn(pattern, replacement, gen_text)
+    if not count:
+        raise ValueError(f"seeded bug {name}: the translated file does not use the operation")
+    return mutated
+
+
+def cmd_control(args):
+    if args.out:
+        print(write_case(control_program(), args.out))
+    else:
+        print("\n".join(CONTROL_BUGS))
     return 0
 
 
@@ -2794,7 +2880,7 @@ def cmd_shrink(args):
         return 1
     reduced = shrink(program, fails, budget=args.budget)
     write_case(reduced, args.out)
-    print(f"shrunk {size(program)} -> {size(reduced)} bytes of AST: {args.out}")
+    print(f"shrunk {size(program)[0]} -> {size(reduced)[0]} bytes of AST: {args.out}")
     return 0
 
 
@@ -2814,6 +2900,14 @@ def main(argv=None):
     checks.add_argument("gen")
     checks.add_argument("namespace")
     checks.add_argument("out")
+    checks.add_argument("--seed-bug", choices=sorted(CONTROL_BUGS), help="rewrite the translation first (control)")
+    case = sub.add_parser("case", help="write the case files of a program AST (a committed or shrunk program.json)")
+    case.add_argument("program")
+    case.add_argument("out")
+    recorded_ = sub.add_parser("recorded", help="the recorded result of a committed reproducer's case.json")
+    recorded_.add_argument("case")
+    control = sub.add_parser("control", help="list the seeded model bugs, or write the control case to OUT_DIR")
+    control.add_argument("out", nargs="?")
     shrink_ = sub.add_parser("shrink")
     shrink_.add_argument("program")
     shrink_.add_argument("--command", required=True, help="shell command; {dir} is the case directory")
@@ -2824,7 +2918,8 @@ def main(argv=None):
     verify_.add_argument("expected")
     verify_.add_argument("output")
     args = parser.parse_args(argv)
-    return {"light": cmd_light, "emit": cmd_emit, "lean-checks": cmd_lean_checks,
+    return {"light": cmd_light, "emit": cmd_emit, "lean-checks": cmd_lean_checks, "control": cmd_control,
+            "case": cmd_case, "recorded": cmd_recorded,
             "shrink": cmd_shrink, "verify": cmd_verify}[args.command_name](args)
 
 

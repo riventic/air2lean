@@ -137,8 +137,52 @@ case "${1:-}" in
     done
     exit "$failed"
     ;;
+  --control)
+    [ "$#" -ge 2 ] || { echo 'usage: check.sh --control OUT_DIR' >&2; exit 2; }
+    : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
+    mkdir -p "$2"
+    dir=$(cd -- "$2" && pwd)/control
+    rm -rf "$dir"
+    python3 "$here/zig_gen.py" control "$dir" >/dev/null
+    stage=$(first_failure "$dir")
+    [ -z "$stage" ] || { echo "control: the unchanged program fails at $stage (logs in $dir)"; exit 1; }
+    echo 'control: the unchanged translation agrees with native on every input'
+    missed=0
+    # Each seeded model bug must still elaborate (it is a wrong model, not a broken file) and must
+    # change an outcome line, which `verify` then reports.
+    while IFS= read -r bug; do
+      python3 "$here/zig_gen.py" lean-checks "$dir/expected.json" "$dir/Gen.lean" Fuzze0 "$dir/Check-$bug.lean" \
+        --seed-bug "$bug" >"$dir/$bug.log" 2>&1 && lake env lean "$dir/Check-$bug.lean" >"$dir/$bug.out" 2>>"$dir/$bug.log" \
+        || { echo "control $bug: the seeded bug could not be applied (logs in $dir)"; missed=1; continue; }
+      if python3 "$here/zig_gen.py" verify lean "$dir/expected.json" "$dir/$bug.out" >>"$dir/$bug.log" 2>&1; then
+        echo "control $bug: NOT caught"; missed=1
+      else
+        echo "control $bug: caught [$(grep -m1 '^error: ' "$dir/$bug.log")]"
+      fi
+    done < <(python3 "$here/zig_gen.py" control)
+    exit "$missed"
+    ;;
+  --regressions)
+    [ "$#" -ge 2 ] || { echo 'usage: check.sh --regressions OUT_DIR' >&2; exit 2; }
+    : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
+    mkdir -p "$2"
+    out=$(cd -- "$2" && pwd) failed=0
+    # A committed generated-program reproducer records the stage it fails at (none once fixed) and
+    # the normalized error; a different result means the record is stale or the bug is back.
+    for case in "$here"/regressions/zig-*/; do
+      [ -f "$case/program.json" ] || continue
+      name=$(basename "$case") dir="$out/$(basename "$case")"
+      rm -rf "$dir"
+      python3 "$here/zig_gen.py" case "$case/program.json" "$dir" >/dev/null
+      want=$(python3 "$here/zig_gen.py" recorded "$case/case.json")
+      stage=$(first_failure "$dir")
+      got="${stage:-pass}${stage:+ [$(signature "$dir" "$stage")]}"
+      if [ "$got" = "$want" ]; then echo "$name: $got (as recorded)"; else echo "$name: $got, recorded: $want"; failed=1; fi
+    done
+    exit "$failed"
+    ;;
   *)
-    echo 'usage: check.sh --light [SEEDS]|--air BINARY [SEEDS] [SAVE_DIR] [ZIG_VERSION]|--heavy OUT_DIR [START] [COUNT] [PROFILE]|--reproduces CASE_DIR STAGE' >&2
+    echo 'usage: check.sh --light [SEEDS]|--air BINARY [SEEDS] [SAVE_DIR] [ZIG_VERSION]|--heavy OUT_DIR [START] [COUNT] [PROFILE]|--control OUT_DIR|--regressions OUT_DIR|--reproduces CASE_DIR STAGE' >&2
     exit 2
     ;;
 esac

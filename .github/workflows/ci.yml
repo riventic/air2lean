@@ -1546,6 +1546,12 @@ jobs:
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 core
           # The wide profile (u16/u64/i64, arrays, slices, optionals, structs) is a separate seed space.
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 wide
+          # The ext profile (illegal behaviour, floats, generics, allocation) has its own bounded set:
+          # seeds 0-2, the negative control (every seeded model bug is caught) and the committed
+          # generated-program reproducers.
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 ext
+          tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
+          tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
 
       # L12: explicit `ExternInit` external initial state, generated-client proofs and
       # rejection of every absent/partly undefined global initializer. Hand-written AIR only.
