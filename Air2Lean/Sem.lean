@@ -928,6 +928,152 @@ def outside? : Op → Option String
   | .asm .. => some "inline assembly: its meaning is the A01 effect contract (not staged)"
   | .retAddr => some "`@returnAddress`: the return-address oracle `Zig.returnAddress` (not staged)"
 
+/-! ## Coverage: why an instruction is outside the fragment
+
+An arm interprets its constructor for some value kinds only. `unsupported` gives, for one
+instruction of a function, every reason for which its arm is stuck whatever the values are: the
+constructor has no arm (`outside?`), a type or constant has no `Value` (`kindReason`,
+`constReason`), a memory access is of a kind that `loadAs`/`storeAs` do not take (`memReason`), or
+an arm takes only some operand kinds (`shapeReasons`). It is stated here, next to the arms and
+over their own predicates (`plainOpt`, `intTy?`, `Func.plainPtr`, `Func.fieldOffset?`,
+`regAlloc`, `panicOf?`), so an arm and its reasons change together; the conformance run
+(tests/roadmap/air-semantics/Conformance.lean) reads it and reports a function that has no reason
+and is stuck all the same. The stages in the reasons are those of docs/research/V01-V02.md. The
+decision is by type, not by path. -/
+
+/-- Why a value of the type `t` has no `Value`, or `none`. A pointer is a value whatever it
+points to. The fuel bounds the nesting, as in `valOkIn`. -/
+def kindReason (f : Func) : Nat → TyId → Option String
+  | 0, _ => some "a type nested deeper than optionals and error unions go"
+  | n + 1, t =>
+    match f.types[t]? with
+    | none => some "a type id outside the type table"
+    | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
+    | some (.ptr size ..) =>
+      if f.plainPtr t || f.plainSlice t then none
+      else if size == "c" then some "C pointers (not staged)"
+      else some "volatile, allowzero, bit-packed or sentinel-terminated pointers (not staged)"
+    | some (.optional c) =>
+      if f.types[c]? matches some (.ptr ..) then some "pointer optionals (stage 4)"
+      else kindReason f n c
+    | some (.errorUnion _ p) => kindReason f n p
+    | some (.float _) => some "float values (stage 5)"
+    | some (.vector ..) => some "vector values (stage 5)"
+    | some (.array ..) => some "array values (stage 4)"
+    | some (.struct ..) | some (.tuple _) => some "struct values (stage 4)"
+    | some (.enum ..) => some "enum values (stage 4)"
+    | some (.union ..) => some "union values (stage 4)"
+    | some .allocator | some .thread | some .io | some (.future _) =>
+      some "std handles: allocator, thread, io, future (stage 6)"
+    | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
+
+/-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
+`store` only: `storeOk`). -/
+def constReason (storeOk : Bool) : Val → Option String
+  | .inst _ | .int .. | .bool _ | .void | .optNull _ | .optSome .. | .err .. | .errUnionErr ..
+  | .errUnionOk .. => none
+  | .undef _ => if storeOk then none else some "`undefined` operands (not staged)"
+  | .float .. => some "float values (stage 5)"
+  | .func .. => some "function values: indirect calls (stage 6)"
+  | .enumTag .. => some "enum values (stage 4)"
+  | .unionVal .. => some "union values (stage 4)"
+  | .agg .. => some "aggregate constants (stage 4)"
+  | .ptrConst .. => some "pointers to globals (stage 4)"
+  | .ptrNull _ => some "null pointer constants (stage 4)"
+  | .ptrOther .. => some "comptime pointers (not staged)"
+  | .ptrInt .. => some "pointers from integers (not staged)"
+  | .sliceConst .. => some "slice constants (stage 4)"
+
+/-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
+without an arm has its `outside?` reason instead). -/
+def opVals : Op → List Val
+  | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b | .cmp _ a b | .boolAnd a b
+  | .boolOr a b | .sliceElemVal a b | .ptrAdd _ a b | .elemPtr a b | .ptrElemVal a b
+  | .store a b => [a, b]
+  | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
+  | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
+  | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
+  | .«try» a _ | .ret a => [a]
+  | .switchBr v cases _ =>
+    v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
+  | .call _ args => args.toList
+  | _ => []
+
+/-- An operand's AIR type by the type of each instruction (`operandTy` without an environment). -/
+def valTy (tyOf : InstId → Option TyId) : Val → Option TyId
+  | .inst x => tyOf x
+  | v => v.constTy?
+
+/-- Why a value of the type `t`, which has a `Value`, has no load or store: `loadAs` and
+`storeAs` read and write integers, `bool` and plain pointers. -/
+def memReason (f : Func) (t : TyId) : Option String :=
+  match f.types[t]? with
+  | some (.int ..) | some .bool => none
+  | some (.ptr ..) => if f.plainPtr t then none else some "slices in memory (stage 4)"
+  | some (.optional _) => some "optionals in memory (stage 4)"
+  | some (.errorUnion ..) | some (.errorSet _) => some "error unions and errors in memory (stage 4)"
+  | _ => some "`void` in memory (not staged)"
+
+/-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
+that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
+switch selector, a cast, a field pointer. A type with a `kindReason` is reported by that.
+`isAlloc`: the instruction of this id is an `alloc`; `tyOf`: the type of each instruction. -/
+def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst) :
+    List String :=
+  let valued (t : TyId) : Bool := (kindReason f 4 t).isNone
+  let isInt (t : TyId) : Bool := (intTy? f t).isSome
+  let cell : Val → Bool
+    | .inst a => isAlloc a && regAlloc f a
+    | _ => false
+  let mem (t : Option TyId) : List String :=
+    (t.bind fun t => if valued t then memReason f t else none).toList
+  -- `ok t` of the operand's type, when it has a value kind.
+  let operand (v : Val) (ok : TyId → Bool) (reason : String) : List String :=
+    match valTy tyOf v with
+    | some t => if !valued t || ok t then [] else [reason]
+    | none => []
+  match i.op with
+  | .load p => if cell p then [] else mem (some i.ty)
+  | .store p v => if cell p then [] else mem (valTy tyOf v)
+  | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
+  | .cmp _ a _ => operand a (fun t => isInt t || f.types[t]? matches some .bool || f.plainPtr t)
+      "comparisons of slices, optionals and errors (stage 4)"
+  | .switchBr v .. => operand v isInt "a switch on a `bool` or an error (stage 4)"
+  | .bitcast _ a => if !valued i.ty then [] else
+      operand a (fun t => (isInt t && isInt i.ty) || (f.plainPtr t && f.plainPtr i.ty))
+        "casts other than integer to integer and pointer to pointer (stage 4)"
+  | .intCast _ a | .trunc a => if !valued i.ty then [] else
+      operand a (fun t => isInt t && isInt i.ty) "integer casts of values that are not integers (stage 4)"
+  | .fieldPtr base idx => operand base (fun t => (f.fieldOffset? t idx).isSome)
+      "fields of packed structs and unions (stage 4)"
+  | _ => []
+
+/-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs
+for the kinds of its operands. `isAlloc`, `tyOf`: as in `shapeReasons`. `callOk`: a direct call
+to this name has a meaning (a function of the program). -/
+def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option TyId)
+    (callOk : String → Bool) (i : Inst) : List String :=
+  match outside? i.op with
+  | some reason => [reason]
+  | none =>
+    let panicCall := match i.op with
+      | .call (.func callee ..) _ => (panicOf? callee).isSome
+      | _ => false
+    let callee : List String := match i.op with
+      | .call (.func callee ..) _ =>
+        if panicCall || callOk callee then []
+        else ["a function outside the program (an external or std model, stage 6)"]
+      | .call .. => ["indirect calls (stage 6)"]
+      | _ => []
+    -- A call to a panic handler evaluates no argument.
+    let vals := if panicCall then [] else opVals i.op
+    let storeVal := match i.op with | .store _ v => some v | _ => none
+    let ofVal (v : Val) : List String :=
+      match constReason (storeVal == some v) v with
+      | some r => [r]
+      | none => ((valTy tyOf v).bind (kindReason f 4)).toList
+    callee ++ ((kindReason f 4 i.ty).toList ++ vals.flatMap ofVal ++ shapeReasons f isAlloc tyOf i).eraseDups
+
 /-- The exact prefixed body that `execLoop` invokes, also used by a certificate proving a
 single invocation. This does not add a function-entry tick to an extracted loop helper. -/
 def execIteration (c : Ctx) (body : List Inst) (env : Env) : SM Exit :=

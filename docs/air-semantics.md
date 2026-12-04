@@ -609,7 +609,10 @@ outcomes. Each one is a potential soundness finding: an interpreter bug (`Sem.le
 model bug, or an upstream difference.
 
 A function runs only when every instruction that it and its callees reach has an arm for the value
-kinds it uses. `Conformance.lean` decides that from the AIR before running: `Sem.outside?` for
+kinds it uses. The interpreter owns that decision: `Sem.unsupported` (`Air2Lean/Sem.lean`
+§Coverage, next to the arms and over their own predicates) gives the reasons of one instruction
+from the AIR alone, and `Conformance.lean` only collects them over the function and its callees,
+with `Sem.kindReason` of the parameter and result types. The reasons are `Sem.outside?` for
 the instruction kind, the types of the instruction and its operands for the value kind (a struct,
 an enum, a float, a vector, …), and the shapes that an arm takes only in part (a load or store of
 an optional or a slice outside a register local, a cast between an integer and a pointer, a field
@@ -652,7 +655,7 @@ CI: the step "AIR interpreter conformance on the differential corpus" of the ful
 ```sh
 AIR2LEAN_ZIG_VERSION=0.17.1 AIR2LEAN_OUT_DIR=$OUT scripts/check.sh
 python3 -B tests/roadmap/air-semantics/conformance.py --zig-version 0.17.1 --air-dir $OUT \
-    --diff-out "$(cat .lake/check-reports/0.17.1/build-tree)/tests/diff/out" \
+    --diff-out "$(cat .lake/check-reports/0.17.1/diff-tree)/tests/diff/out" \
     --diff-report tests/diff/out/report.json
 ```
 
