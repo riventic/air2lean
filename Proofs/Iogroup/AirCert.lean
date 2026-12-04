@@ -68944,41 +68944,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 12)))
 (@_root_.List.toArray
 @_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.agg
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 13)
-(@_root_.instOfNatNat
-(nat_lit 13)))
-(@_root_.List.toArray
-@_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.optNull
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 14)
-(@_root_.instOfNatNat
-(nat_lit 14))))
 (@_root_.List.nil
-@_root_.Air2Lean.Val))))
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.int
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 0)
-(@_root_.instOfNat
-(nat_lit 0))))
-(@_root_.List.nil
-@_root_.Air2Lean.Val)))))))
+@_root_.Air2Lean.Val)))))
 (@_root_.List.cons
 @_root_.Air2Lean.Inst
 (@_root_.Air2Lean.Inst.mk
@@ -70046,43 +70013,7 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 12))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.struct
-"Io.Group"
-"auto"
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"token"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 13)
-(@_root_.instOfNatNat
-(nat_lit 13))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"state"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15))))
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))))
+@_root_.Air2Lean.Ty.ioGroup
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -85933,41 +85864,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 12)))
 (@_root_.List.toArray
 @_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.agg
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 13)
-(@_root_.instOfNatNat
-(nat_lit 13)))
-(@_root_.List.toArray
-@_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.optNull
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 14)
-(@_root_.instOfNatNat
-(nat_lit 14))))
 (@_root_.List.nil
-@_root_.Air2Lean.Val))))
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.int
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 0)
-(@_root_.instOfNat
-(nat_lit 0))))
-(@_root_.List.nil
-@_root_.Air2Lean.Val)))))))
+@_root_.Air2Lean.Val)))))
 (@_root_.List.cons
 @_root_.Air2Lean.Inst
 (@_root_.Air2Lean.Inst.mk
@@ -86977,43 +86875,7 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 12))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.struct
-"Io.Group"
-"auto"
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"token"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 13)
-(@_root_.instOfNatNat
-(nat_lit 13))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"state"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15))))
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))))
+@_root_.Air2Lean.Ty.ioGroup
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct

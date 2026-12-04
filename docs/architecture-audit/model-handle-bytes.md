@@ -53,6 +53,11 @@ reads a handle byte (`byteBits`, `Byte.defBits` and the pointer decoders fall th
 - bytes that are not one handle's own (integers, another handle, a pointer) read as a handle are
   `.unspecified`: no invented allocator, `Io` or thread.
 
+Since 2026-12-04 the same byte kind holds the objects that a hand model owns inside the
+program's memory: `.ioGroup` (16 bytes, `std.Io.Group`) and `.future task` (8 bytes, the
+`any_future` word of `std.Io.Future(T)`); see
+[2026-11-26-std-model-handles.md](2026-11-26-std-model-handles.md) §Resolution.
+
 This replaces the earlier fail-closed attempt (a translator check rejecting pointer casts of these
 types), which a cast through `*anyopaque` or `@ptrFromInt` bypassed. The decoder rule covers every
 path to the bytes, including those.
