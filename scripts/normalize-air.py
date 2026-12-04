@@ -44,7 +44,6 @@ def load_helpers():
 
 def normalize(value, root=True, table=None, checked_profile=None, actual=False, helpers=None):
     """`table`: the root table (`IDENTITY_TABLES`) whose entry `value` is, else None."""
-    type_entry = table == "types"
     if root and checked_profile is not None:
         helpers = helpers if helpers is not None else load_helpers()
         profile = helpers["profile_for_air"](value)
@@ -79,8 +78,8 @@ def normalize(value, root=True, table=None, checked_profile=None, actual=False, 
         # lane pointer") is the same AIR as a golden that predates the field. A lane number or
         # "runtime" stays observable. Likewise a pointer's `"address_space": "generic"`; any
         # other address space stays observable.
-        if type_entry and ((key == "vector_index" and item is None) or
-                           (key == "address_space" and item == "generic")):
+        if table == "types" and ((key == "vector_index" and item is None) or
+                                 (key == "address_space" and item == "generic")):
             continue
         # Source provenance (I05): the declaration site (`src`, at the root and on
         # `dbg_inline_block`) and a `dbg_stmt` column locate diagnostics only. They are not

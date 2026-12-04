@@ -80,6 +80,11 @@ def fnName (text : String) : String :=
 function's name, which a reference spells under `func`, so both are renamed alike. -/
 def identityTable (key : String) : Bool := key == "types" || key == "globals"
 
+/-- The key `k` of an object holds a compiler identity: a function reference anywhere, and the
+`name` of the file's root object and of an entry of an `identityTable`. -/
+def identityKey (root tableEntry : Bool) (k : String) : Bool :=
+  k == "func" || k == "comptime_fn" || (k == "name" && (root || tableEntry))
+
 /-- Only compiler identities are renamed. Field/error names and asm/string data can contain
 the same markers, but their spelling is observable (for example through `@tagName`). -/
 partial def identityNamesAux (acc : Array String) (j : Lean.Json) (root : Bool)
@@ -87,9 +92,7 @@ partial def identityNamesAux (acc : Array String) (j : Lean.Json) (root : Bool)
   match j with
   | .arr vs => vs.foldl (fun acc v => identityNamesAux acc v false tableEntry) acc
   | .obj fields => fields.foldl (init := acc) fun acc k v =>
-    let isIdentity := k == "func" || k == "comptime_fn" ||
-      (k == "name" && (root || tableEntry))
-    if isIdentity then
+    if identityKey root tableEntry k then
       match v.getStr? with
       | .ok s => acc.push s
       | .error _ => acc
@@ -107,9 +110,7 @@ partial def mapIdentities (f : String → String) (j : Lean.Json) (root : Bool :
   match j with
   | .arr vs => .arr (vs.map fun v => mapIdentities f v false tableEntry)
   | .obj fields => Lean.Json.mkObj (fields.foldl (init := []) fun acc k v =>
-    let isIdentity := k == "func" || k == "comptime_fn" ||
-      (k == "name" && (root || tableEntry))
-    let v := if isIdentity then
+    let v := if identityKey root tableEntry k then
         match v with
         | .str s => .str (f s)
         | v => v

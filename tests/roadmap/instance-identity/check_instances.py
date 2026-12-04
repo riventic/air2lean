@@ -139,15 +139,14 @@ def main():
             if definition_of.setdefault(lean_name, lean[lean_name]) != lean[lean_name]:
                 fail(f"{name}: Lean definition {lean_name} differs from another program's")
 
-    # A program in another source order translates to the same Lean (up to its namespace and
-    # its file's name in the function table's comments): names and definition order follow the
-    # keys, not the compiler's numbers.
+    # A program in another source order translates to the same Lean (up to its file's name, in
+    # the namespace and in the function table's comments): names and definition order follow
+    # the keys, not the compiler's numbers.
     for name in names:
         reordered = name + "_reordered"
         if reordered in programs:
             ours = (work / f"{name}.lean").read_text()
-            theirs = ((work / f"{reordered}.lean").read_text().replace(f"P_{reordered}", f"P_{name}")
-                      .replace(f": {reordered}.", f": {name}."))
+            theirs = (work / f"{reordered}.lean").read_text().replace(reordered, name)
             if ours != theirs:
                 fail(f"{reordered}.zig translates differently from {name}.zig")
 
