@@ -11,10 +11,12 @@ one. A mutant that still builds, or fails elsewhere, aborts the run: a survivor 
 a rejected mutant reports its kill. `--self-test` checks every anchor.
 
 Each client has one waiter (the main thread), so `broadcast-is-signal` is a program that is still
-correct: its kill is that the client's proof has no rule for a `signal` there (it is proved from
-`CondImpl.broadcast_wp` alone), not a wrong result. `broadcast-dropped` is a wrong program (a
-lost wake-up: the main thread can wait for good), which the proof and the kernel-computed run
-`handoffAll_completes` both reject.
+correct: its kill is that the client's proof has no `signal` there, not a wrong result.
+`threadsync`'s walk `producerAll_spec` has no rule for one (it is proved from
+`CondImpl.broadcast_wp` alone); `sync`'s `handoffAll` has no walk of its own but the code
+structure `allCode`, whose producer equation states the contract's `broadcast` as the wake-up.
+`broadcast-dropped` is a wrong program (a lost wake-up: the main thread can wait for good), which
+the proof and the kernel-computed run `handoffAll_completes` both reject.
 """
 from pathlib import Path
 import re
@@ -29,25 +31,29 @@ from lean_mutant import edit, error_decls  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 # A client: its committed translation, its proof module, the contract proofs of its sync objects
-# (they must build on every mutant) and the translated names of the condition's broadcast and
-# signal. The prefix names the client's mutants; the first client's keep their bare names.
+# (they must build on every mutant), the translated names of the condition's broadcast and
+# signal, and the declaration that proves `producerAll` (`proof`: a walk, or the code structure
+# with the producer's code equation). The prefix names the client's mutants; the first client's
+# keep their bare names.
 CLIENTS = [
     {"prefix": "", "gen": "Proofs/Threadsync/Gen.lean", "client": "Proofs.Threadsync.Handoff",
      "imports": ["Proofs.Threadsync.Cond", "Proofs.Threadsync.Event"],
-     "broadcast": "Thread_Condition_broadcast", "signal": "Thread_Condition_signal"},
+     "broadcast": "Thread_Condition_broadcast", "signal": "Thread_Condition_signal",
+     "proof": "producerAll_spec"},
     {"prefix": "io-", "gen": "Proofs/Sync/Gen.lean", "client": "Proofs.Sync.Handoff",
      "imports": ["Proofs.Sync.Cond", "Proofs.Sync.Event"],
-     "broadcast": "Io_Condition_broadcast", "signal": "Io_Condition_signal"},
+     "broadcast": "Io_Condition_broadcast", "signal": "Io_Condition_signal",
+     "proof": "allCode"},
 ]
 
-# name -> (what replaces the line of the broadcast `b` given the signal `s`, theorems of the
-# client that must fail).
+# name -> (what replaces the line of the broadcast `b` given the signal `s`, declarations of the
+# client that must fail besides its `proof`).
 MUTANTS = {
     # `producerAll` signals instead of broadcasting.
-    "broadcast-is-signal": (lambda line, b, s: line.replace(b, s), ["producerAll_spec"]),
+    "broadcast-is-signal": (lambda line, b, s: line.replace(b, s), []),
     # `producerAll` wakes no waiter: the proof fails, and so does the kernel-computed run of
     # `handoffAll_completes` (under its schedule the main thread sleeps and is never woken).
-    "broadcast-dropped": (lambda line, b, s: "", ["producerAll_spec", "handoffAll_completes"]),
+    "broadcast-dropped": (lambda line, b, s: "", ["handoffAll_completes"]),
 }
 # Lake prints a Lean error as `error: FILE:LINE:COL: message`; lean_mutant reads `FILE:LINE:COL: error`.
 LAKE_ERROR = re.compile(r"^error: (\S+?):(\d+):(\d+): ", re.M)
@@ -60,7 +66,7 @@ def lake(tree, targets):
 
 
 def mutants():
-    """(client, name, mutated translation, theorems that must fail) of every mutant."""
+    """(client, name, mutated translation, declarations that must fail) of every mutant."""
     for client in CLIENTS:
         source = (ROOT / client["gen"]).read_text(encoding="utf-8")
         # The one call of the broadcast in the translation (only `producerAll` calls it); the
@@ -74,7 +80,7 @@ def mutants():
         for name, (change, broken) in MUTANTS.items():
             name = client["prefix"] + name
             mutated = change(lines[0], client["broadcast"], client["signal"])
-            yield client, name, edit(source, [(lines[0], mutated)], name), broken
+            yield client, name, edit(source, [(lines[0], mutated)], name), [client["proof"], *broken]
 
 
 def run(work):

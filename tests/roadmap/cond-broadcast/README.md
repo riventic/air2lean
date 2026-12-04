@@ -30,10 +30,11 @@ translator rejects 0.14.1 (`the callee 'math.cast…' has no AIR file and no mod
 `check.sh` requires that rejection. `examples/threadsync`, the proved implementation, is
 0.15.2-only.
 
-## The client
+## The clients
 
-`examples/threadsync` has `handoffAll` (Zig 0.15.2): the hand-off whose producer, `producerAll`,
-calls `Thread.Condition.broadcast`. Its proof uses only the contracts:
+`examples/threadsync` (Zig 0.15.2) and `examples/sync` (0.16.0, 0.17.1) each have `handoffAll`:
+the hand-off whose producer, `producerAll`, calls the condition's broadcast
+(`Thread.Condition.broadcast`, `Io.Condition.broadcast`). The proofs use only the contracts:
 
 - `Handoff.wp_broadcast` (`Proofs/Handoff/Ops.lean`), once for every layout and every
   `CondImpl`: the producer's broadcast step from `CondImpl.broadcast_wp`. The post with
@@ -42,18 +43,28 @@ calls `Thread.Condition.broadcast`. Its proof uses only the contracts:
 - `Threadsync.HO.handoffAll_spec` (every completed run returns 7) and `handoffAll_safe` (no data
   race, no deadlock, no panic, under every schedule) in `Proofs/Threadsync/Handoff.lean`: the
   walk of the generated code with `Threadsync.threadMutex`, `threadCond` and `resetEvent`.
-- The differential test runs it natively and in the model (`tests/diff/threadsync`).
+- `IoHandoffCode.run_spec` and `run_safe` (`Proofs/Handoff/IoCode.lean`): the `Io` hand-off as a
+  code structure, proved once for every translation and every `MutexImpl`, `CondImpl` and
+  `EventImpl` (the walks use the contracts' rules and never unfold an implementation; the
+  producer's wake-up is the contract's `signal` or `broadcast`). `Sync.Handoff.handoffAll_spec`
+  and `handoffAll_safe` (`Proofs/Sync/Handoff.lean`) are these results at the public
+  translation's instance `allCode` (`Sync.ioMutex`, `ioCond`, `ioEvent`), and
+  `Proofs/Sync/HandoffCases.lean` has the same statements at the Zig 0.17.1 case's instance: an
+  instance is a translation's names and code equations, no proof about the protocol.
+- The differential test runs both natively and in the model (`tests/diff/threadsync`,
+  `tests/diff/sync`).
 
-`mutations.py` holds the client's designated mutants. Each is one change of `producerAll` in
-the committed translation, built in a check tree where the sync objects' contract proofs must
-still build and the named theorems of the client must fail (no other):
+`mutations.py` holds the clients' designated mutants. Each is one change of `producerAll` in a
+client's committed translation, built in a check tree where the sync objects' contract proofs
+must still build and the named declarations of the client must fail (no other). `sync`'s mutants
+have the prefix `io-`:
 
 | Mutant | Change | Killed by |
 |---|---|---|
-| `broadcast-is-signal` | `signal` in place of `broadcast` | the client's proof: it has the broadcast contract's rule only |
-| `broadcast-dropped` | no wake-up | the client's proof, and the kernel-computed run `handoffAll_completes` (a lost wake-up: the main thread is not woken) |
+| `broadcast-is-signal`, `io-broadcast-is-signal` | `signal` in place of `broadcast` | the client's proof: `threadsync`'s walk has the broadcast contract's rule only; `sync`'s code structure `allCode` states the contract's `broadcast` as the producer's wake-up, and its code equation fails |
+| `broadcast-dropped`, `io-broadcast-dropped` | no wake-up | the client's proof (the walk, the code equation), and the kernel-computed run `handoffAll_completes` (a lost wake-up: the main thread is not woken) |
 
-The client has one waiter, the main thread, so `broadcast-is-signal` is still a correct program
+Each client has one waiter, the main thread, so `broadcast-is-signal` is still a correct program
 and the differential run does not tell it from the original. A client with two or more waiters,
 where the signal leaves a waiter asleep, is open (register C14).
 
@@ -63,6 +74,8 @@ bash tests/roadmap/cond-broadcast/check.sh
 bash tests/roadmap/cond-broadcast/check.sh --export    # needs the patched compilers
 ```
 
-Scope: the client is 0.15.2's `Thread.Condition`; no client calls `Io.Condition.broadcast`
-(0.16.0, 0.17.1) yet. Timeouts and cancellation (`Io.Condition.wait`, `waitTimeout`) stay outside
-the contract (register C14).
+Scope: `sync`'s client has an instance per translation whose `Io.Event` has a contract
+(`EventImpl`): the public 0.16.0 one and the 0.17.1 Linux case. The 0.16.0 Linux and Darwin
+golden cases have `Io.Mutex` and `Io.Condition` contracts but no `Io.Event` one yet (engine
+ledger, `case-walk-copies`: `IoEventCode`); their instances need only that. Timeouts and
+cancellation (`Io.Condition.wait`, `waitTimeout`) stay outside the contract (register C14).

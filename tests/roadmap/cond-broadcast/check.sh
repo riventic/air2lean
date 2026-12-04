@@ -78,7 +78,8 @@ done
 echo 'condition broadcast gate passed: 0.15.2, 0.16.0 and 0.17.1 translate to the proved broadcast; 0.14.1 is rejected'
 # The clients: `threadsync.handoffAll` (0.15.2) calls `Thread.Condition.broadcast` and
 # `sync.handoffAll` (0.16.0; 0.17.1 through its case theorems) `Io.Condition.broadcast`; each is
-# proved from the condition contract (`CondImpl.broadcast_wp`). Their mutants are each built in a
+# proved from the condition contract (`CondImpl.broadcast_wp`), `sync`'s once for every
+# translation and implementation (`Proofs/Handoff/IoCode.lean`). Their mutants are each built in a
 # check tree and rejected in the client's proof. Lake's own search path only (as the check trees).
 python3 -B "$here/mutations.py" --self-test
 env -u LEAN_PATH lake build Proofs.Threadsync.Handoff Proofs.Sync.Handoff Proofs.Sync.HandoffCases
