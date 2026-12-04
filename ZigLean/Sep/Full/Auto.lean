@@ -4428,6 +4428,140 @@ def planRanges (st : St) (qats : Array Expr) : TacticM St := do
     unless done do trace[fsym] "ranges: no atom of the state covers {a}"
   return st
 
+/-! ### Sum laws (`@[fsym_plan]`)
+
+A sum law `X … (a + b) … = X … a … ⋆ X … b …` (`SumLaw`: `credits_add`, `spent_add`) lets the
+planner count the atoms of `X`: for an atom `X n` of the postcondition that the state does not hold
+as stated, the state's atoms of `X` (with the same other arguments) are joined into one `X c` (the
+law backwards), and `X n` is split off it (the law forwards), `X c ⟶ X n ⋆ X r`. The rest `r` is
+`c` without the addends of `n` when they are among `c`'s (numerals as one sum), else `c - n` when
+the arithmetic solver proves `n ≤ c`. So a call's credits come out of the credits held, and the
+receipts of several calls are one sum. -/
+
+/-- `x` with its count replaced by `n`. -/
+def SumLaw.withCount (law : SumLaw) (x n : Expr) : Expr :=
+  mkAppN x.getAppFn (x.getAppArgs.set! law.arg n)
+
+/-- The count of `x`, an atom of the law's head. -/
+def SumLaw.count? (law : SumLaw) (x : Expr) : Option Expr :=
+  if x.isAppOf law.head && law.arg < x.getAppNumArgs then some (x.getArg! law.arg) else none
+
+/-- The law's instance `X (a + b) = X a ⋆ X b` for the atom `x`'s other arguments, with its left
+side; the hypotheses are proved by the arithmetic solver. -/
+def SumLaw.inst (law : SumLaw) (x a b : Expr) : TacticM (Option (Expr × Expr)) := do
+  let lem ← mkConstWithFreshMVarLevels law.decl
+  let (args, _, ty) ← forallMetaTelescopeReducing (← inferType lem)
+  let some (_, l, r) := ty.eq? | return none
+  let (whole, parts) := if law.symm then (r, l) else (l, r)
+  unless ← withReducible (isDefEq parts (mkSep (law.withCount x a) (law.withCount x b))) do return none
+  for y in args do
+    if (← y.mvarId!.isAssigned) then continue
+    let yty ← instantiateMVars (← inferType y)
+    unless ← isProp yty do return none
+    let some h ← proveArith yty (quick := true) | return none
+    y.mvarId!.assign h
+  let h ← instantiateMVars (mkAppN lem args)
+  if h.hasExprMVar then return none
+  return some (← instantiateMVars whole, ← if law.symm then mkEqSymm h else pure h)
+
+/-- The addends of a sum of natural numbers: its terms that are no numerals, and the sum of its
+numerals. -/
+partial def natAddends (e : Expr) : Array Expr × Nat :=
+  match e.nat? with
+  | some k => (#[], k)
+  | none =>
+    if e.isAppOfArity ``HAdd.hAdd 6 then
+      let (xs, k) := natAddends (e.getArg! 4)
+      let (ys, l) := natAddends (e.getArg! 5)
+      (xs ++ ys, k + l)
+    else (#[e], 0)
+
+/-- `c - n` by the addends, when those of `n` are among those of `c`: `(a + f x + 3) - (f x + 1)`
+is `a + 2`. -/
+def natRest? (c n : Expr) : Option Expr := Id.run do
+  let (cs, k) := natAddends c
+  let (ns, l) := natAddends n
+  if l > k then return none
+  let mut rest := cs
+  for a in ns do
+    let some i := rest.idxOf? a | return none
+    rest := rest.eraseIdx! i
+  if k > l || rest.isEmpty then rest := rest.push (mkNatLit (k - l))
+  return some (rest[1:].foldl mkNatAdd rest[0]!)
+
+/-- The state atom at `i`, an atom `X c` of the law's head, restated at the equal count `n`
+(`e : c = n`): the new atom is the state's first. -/
+def St.recount (st : St) (law : SumLaw) (i : Nat) (n e : Expr) : TacticM St := do
+  let x := st.ats[i]!
+  let motive ← withLocalDeclD `z (mkConst ``Nat) fun z => mkLambdaFVars #[z] (law.withCount x z)
+  st.step #[i] #[law.withCount x n] (← mkAppM ``atom_eq #[← mkCongrArg motive e])
+
+/-- `X n` split off the state atom `X c` at `i`: `X n` is then the state's first atom, before the
+rest `X r` (none when `c = n`). -/
+def splitCount (law : SumLaw) (st : St) (i : Nat) (n : Expr) : TacticM (Option St) := do
+  let x := st.ats[i]!
+  let some c := law.count? x | return none
+  -- the rest by the addends, else by the facts
+  let rest? ← match natRest? c n with
+    | some r => pure (some r)
+    | none =>
+      if (← proveArith (← mkEq c n) (quick := true)).isSome then pure (some (mkNatLit 0))
+      else if (← proveArith (mkNatLE n c) (quick := true)).isSome then pure (some (mkNatSub c n))
+      else pure none
+  let some r := rest? | return none
+  if r.nat? == some 0 then
+    let some e ← proveArith (← mkEq c n) (quick := true) | return none
+    return some (← st.recount law i n e)
+  let some (whole, h) ← law.inst x n r | return none
+  let some sum := law.count? whole | return none
+  let some e ← proveArith (← mkEq c sum) (quick := true) | return none
+  let st ← st.recount law i sum e
+  return some (← st.step #[0] #[law.withCount x n, law.withCount x r] (← mkAppM ``atom_eq #[h]))
+
+/-- **The sum planner**: each determined atom of the postcondition whose head has a sum law, and
+that the state does not hold as stated, is split off the join of the state's atoms of that head
+(with its other arguments) that no such atom takes. -/
+def planSums (st : St) (qats : Array Expr) : TacticM St := do
+  let laws := fsymSumExt.getState (← getEnv)
+  if laws.isEmpty then return st
+  let mut st := st
+  for law in laws do
+    -- the state's atoms that the postcondition's atoms take, one each; `wants`: those it lacks
+    let mut taken : Array Expr := #[]
+    let mut wants : Array Expr := #[]
+    for a in qats do
+      let a ← instantiateMVars a
+      if a.hasExprMVar || (law.count? a).isNone then continue
+      if taken.count a < st.ats.count a then taken := taken.push a else wants := wants.push a
+    for a in wants do
+      let some n := law.count? a | continue
+      let st0 := st
+      let s0 ← saveState
+      try
+        -- the state's atoms of `a`'s other arguments that no atom of the postcondition takes
+        let free (st : St) : Array Nat := Id.run do
+          let mut left := taken
+          let mut out := #[]
+          for i in [0:st.ats.size] do
+            let x := st.ats[i]!
+            if let some j := left.idxOf? x then left := left.eraseIdx! j
+            else if (law.count? x).isSome && law.withCount x n == a then out := out.push i
+          return out
+        while (free st).size > 1 do
+          let (i, j) := ((free st)[0]!, (free st)[1]!)
+          let (x, y) := (st.ats[i]!, st.ats[j]!)
+          let some (whole, h) ← law.inst x (law.count? x).get! (law.count? y).get! | throwError "join"
+          st ← st.step #[i, j] #[whole] (← mkAppM ``atom_eq #[← mkEqSymm h])
+        let some i := (free st)[0]? | throwError "the state holds none"
+        let some st' ← splitCount law st i n | throwError "{st.ats[i]!} does not hold it"
+        st := st'
+        taken := taken.push a
+      catch ex =>
+        trace[fsym] "sums ({law.decl}): {a}: {ex.toMessageData}"
+        st := st0
+        s0.restore
+  return st
+
 def regionArgs? (e : Expr) : Option (Array Expr) :=
   if e.isAppOfArity ``Zig.Full.FAssn.up 1 && e.appArg!.isAppOfArity ``Zig.regionIn 6 then
     some e.appArg!.getAppArgs else none
@@ -5525,6 +5659,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
     trace[fsym] "plan: shares done"
     -- range laws (`@[fsym_plan]`)
     st ← planRanges st qats
+    st ← planSums st qats
     -- authorities with a determined fraction: the block's untagged shares go back
     for a in qats do
       let a ← instantiateMVars a
