@@ -1026,38 +1026,95 @@ theorem Inv.signalled_iff {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) :
     omega
   unfold Signalled; rw [← hval]; exact hv
 
+/-- **Only a registration raises the waiters without a signal** (`waiters - signals`): from
+state write `k` to a later write `k + d` with no registration between them (`waiters` does not
+rise from a write to the next), `waiters` is not higher, and `waiters - signals` is not either
+(`steps`: a post lowers it, a consume keeps it). -/
+theorem Inv.unserved_le {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) {k : Nat} :
+    ∀ d, k + d < (C.S.hist m).size →
+    (∀ p, k ≤ p → p < k + d → wOf (C.S.hist m)[p + 1]! ≤ wOf (C.S.hist m)[p]!) →
+    wOf (C.S.hist m)[k + d]! ≤ wOf (C.S.hist m)[k]! ∧
+      wOf (C.S.hist m)[k + d]! + sOf (C.S.hist m)[k]! ≤
+        wOf (C.S.hist m)[k]! + sOf (C.S.hist m)[k + d]! := by
+  intro d
+  induction d with
+  | zero => intro _ _; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+  | succ d ih =>
+    intro hd hnr
+    have hst := hI.steps (k + d) (by omega)
+    have hn := hnr (k + d) (by omega) (by omega)
+    obtain ⟨h1, h2⟩ := ih (by omega) fun p hp hp' => hnr p hp (by omega)
+    unfold SStep at hst
+    rw [show k + (d + 1) = k + d + 1 by omega]
+    omega
+
+/-- **A signal or a broadcast with any number of waiters**: if a state write `jr` happened before
+the call (`hseen`) and the client's invariant has no registration after it (`hnr`: `waiters` does
+not rise from a write at or after `jr` to the next; the history fact the client keeps in its rest
+`U`), then at the return the waiters without a signal (`waiters - signals` of the newest state)
+are none after a `broadcast` (`all`), and fewer than the waiters at `jr` after a `signal`. The
+write `k` of the history post is at or after `jr` (its floor); it is served, or a post
+(`signals ≥ 1` of at most `waiters jr`), and from it on nothing raises `waiters - signals`
+(`Inv.unserved_le`): a woken waiter's consume lowers both counts. `SigPost.sated` is the
+broadcast's case and `SigPost.one` the signal's with one waiter. -/
+theorem SigPost.unserved {G : ThreadId → γ} {h : Array Word.Entry} {c : VClock} {all : Bool}
+    {m : Mem} {jr : Nat} (hp : C.SigPost h c all m) (hI : C.Inv L G m) (hjr : jr < h.size)
+    (hseen : VClock.le h[jr]!.clock c = true)
+    (hnr : ∀ p, jr ≤ p → p + 1 < (C.S.hist m).size →
+      wOf (C.S.hist m)[p + 1]! ≤ wOf (C.S.hist m)[p]!) :
+    wOf (C.lastS m) ≤ sOf (C.lastS m) + (if all then 0 else wOf (C.S.hist m)[jr]! - 1) := by
+  obtain ⟨-, k, hk, hfl, hs⟩ := hp
+  have hjk : jr ≤ k := hfl jr hjr hseen
+  have hpos := hI.spos
+  obtain ⟨hwk, -⟩ := hI.unserved_le (k := jr) (k - jr) (by omega)
+    fun p h1 h2 => hnr p h1 (by omega)
+  rw [show jr + (k - jr) = k by omega] at hwk
+  obtain ⟨-, hul⟩ := hI.unserved_le (k := k) ((C.S.hist m).size - 1 - k) (by omega)
+    fun p h1 h2 => hnr p (by omega) (by omega)
+  rw [show k + ((C.S.hist m).size - 1 - k) = (C.S.hist m).size - 1 by omega] at hul
+  have hsk := (hI.sv k hk).2
+  show wOf (C.S.hist m)[(C.S.hist m).size - 1]! ≤ sOf (C.S.hist m)[(C.S.hist m).size - 1]! + _
+  rcases hs with hs | ⟨ha, h0, hlt⟩
+  · unfold Served at hs
+    exact Nat.le_trans (by omega) (Nat.le_add_right _ _)
+  · subst ha
+    show _ ≤ _ + (wOf (C.S.hist m)[jr]! - 1)
+    omega
+
+/-- **A broadcast with any number of waiters**: if a state write `jr` happened before the call
+and no waiter registers after it (`SigPost.unserved`), then at the return every registered waiter
+has its signal: the newest state has `signals = waiters`. Without a later registration a later
+state has it too (`Inv.unserved_le`). -/
+theorem SigPost.sated {G : ThreadId → γ} {h : Array Word.Entry} {c : VClock} {m : Mem} {jr : Nat}
+    (hp : C.SigPost h c true m) (hI : C.Inv L G m) (hjr : jr < h.size)
+    (hseen : VClock.le h[jr]!.clock c = true)
+    (hnr : ∀ p, jr ≤ p → p + 1 < (C.S.hist m).size →
+      wOf (C.S.hist m)[p + 1]! ≤ wOf (C.S.hist m)[p]!) :
+    C.Sated m := by
+  have hu : wOf (C.lastS m) ≤ sOf (C.lastS m) + 0 := hp.unserved hI hjr hseen hnr
+  have hsw := (hI.sv ((C.S.hist m).size - 1) (by have := hI.spos; omega)).2
+  show sOf (C.S.hist m)[(C.S.hist m).size - 1]! = wOf (C.S.hist m)[(C.S.hist m).size - 1]!
+  change wOf (C.S.hist m)[(C.S.hist m).size - 1]! ≤
+    sOf (C.S.hist m)[(C.S.hist m).size - 1]! + 0 at hu
+  omega
+
 /-- **A signal with one waiter** (maintainer decision 6625654179): if a waiter's
 registration `jr` happened before the call (`hseen`) and the client's invariant has one waiter
 from it on (`hw1`: every state write from `jr` has `waiters = 1`; the singleton fact the client
-keeps in its rest `U`), the newest state is `(1, 1)`: the waiter is signalled. From `jr` on only
-posts are possible (`steps`), so `signals` only rises from the write `k` of the history post. -/
+keeps in its rest `U`), the newest state is `(1, 1)`: the waiter is signalled. The instance of
+`SigPost.unserved` with one waiter at `jr`: fewer than one waiter is without a signal. -/
 theorem SigPost.one {G : ThreadId → γ} {h : Array Word.Entry} {c : VClock} {m : Mem} {jr : Nat}
     (hp : C.SigPost h c false m) (hI : C.Inv L G m) (hjr : jr < h.size)
     (hseen : VClock.le h[jr]!.clock c = true)
     (hw1 : ∀ p, jr ≤ p → p < (C.S.hist m).size → wOf (C.S.hist m)[p]! = 1) :
     C.Signalled m := by
-  obtain ⟨-, k, hk, hfl, hs⟩ := hp
-  have hjk : jr ≤ k := hfl jr hjr hseen
-  have hk1 : 1 ≤ sOf (C.S.hist m)[k]! := by
-    rcases hs with hs | ⟨-, -, hlt⟩
-    · unfold Served at hs; have := hw1 k hjk hk; omega
-    · omega
-  have hup : ∀ d, k + d < (C.S.hist m).size → 1 ≤ sOf (C.S.hist m)[k + d]! := by
-    intro d
-    induction d with
-    | zero => intro _; exact hk1
-    | succ d ih =>
-      intro hd
-      have hst := hI.steps (k + d) (by omega)
-      have e1 := hw1 (k + d) (by omega) (by omega)
-      have e2 := hw1 (k + d + 1) (by omega) hd
-      have := ih (by omega)
-      unfold SStep at hst
-      rw [show k + (d + 1) = k + d + 1 by omega]
-      omega
   have hpos := hI.spos
-  have hlast := hup ((C.S.hist m).size - 1 - k) (by omega)
-  rw [show k + ((C.S.hist m).size - 1 - k) = (C.S.hist m).size - 1 by omega] at hlast
+  have hsz := hp.1.size_le
+  have hu : wOf (C.S.hist m)[(C.S.hist m).size - 1]! ≤
+      sOf (C.S.hist m)[(C.S.hist m).size - 1]! + (wOf (C.S.hist m)[jr]! - 1) :=
+    hp.unserved hI hjr hseen fun p h1 h2 => by
+      rw [hw1 p h1 (by omega), hw1 (p + 1) (by omega) h2]; exact Nat.le_refl _
+  have hj := hw1 jr (Nat.le_refl _) (by omega)
   have hw := hw1 ((C.S.hist m).size - 1) (by omega) (by omega)
   have hsw := (hI.sv ((C.S.hist m).size - 1) (by omega)).2
   exact hI.signalled_iff.mpr ⟨hw, by show sOf (C.S.hist m)[(C.S.hist m).size - 1]! = 1; omega⟩
@@ -1866,7 +1923,9 @@ contended value `c`) and counts no turns. Any number of threads may wait, signal
 - `broadcast_wp`: as `signal_wp` (same callers, caller parts and unmetered fragment), with the
   history post `all = true`: the write `k` at or after the call's floor is served (`waiters ≤
   signals`), never only a post. Every registered waiter whose registration happened before the
-  call has its signal. std's broadcast posts `waiters - signals` and wakes as many (`PostOk`,
+  call has its signal: a client with any number of waiters none of which registers after a write
+  the call saw reads `signals = waiters` at the return from it (`FCond.SigPost.sated`; for a
+  `signal`, fewer waiters without a signal than waiters, `FCond.SigPost.unserved`). std's broadcast posts `waiters - signals` and wakes as many (`PostOk`,
   `Inv.wake`); `Io.Condition.broadcast` (0.16.0, 0.17.1), `Thread.Condition.broadcast`
   (`FutexImpl.wake(.all)`, 0.15.2).
 
