@@ -224,6 +224,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -4977,6 +4978,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -5992,6 +5994,7 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
     "ZigLean.Sep.Full.AllocSpec",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -6934,6 +6937,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -7072,6 +7076,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -7224,6 +7229,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -10045,6 +10051,7 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
     "ZigLean.Sep.Full.AllocSpec",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"

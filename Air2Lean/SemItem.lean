@@ -1,4 +1,3 @@
-import Air2Lean.SemDrop
 import Air2Lean.SemUb
 
 /-!
@@ -14,10 +13,10 @@ illegal behaviour before (`UbM`, `SemUb`). It is not an equality: the pair forms
 The hypotheses are the step's side conditions, all static facts of the function's types: the
 base is a pointer (not a slice), the item pointer's type is a plain pointer whose pointee has the
 size of the loaded type, and its alignment is the item's behind the base (`Sem.itemLayout`).
-`Raw.itemReads` checks none of them, so a binding of the rewrite must.
+`Raw.itemReads` checks none of them, so the binding of the rewrite does (`Drop.foldOk`).
 
-This is the per-pattern part; the body simulation that carries it through a function is not in
-this module.
+This is the per-pattern part; the body simulation that carries it through a function is
+`Drop.execFunc_drop_ub` (`SemDrop`).
 -/
 
 namespace Air2Lean.Sem
@@ -29,7 +28,7 @@ theorem ptrOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
     (ht : operandTy env v = some t) (ha : ptrAlignOf f t = some a) :
     ptrOperand f env v = stuck ∨ ∃ q, ptrOperand f env v = pure (q, a) := by
   simp only [ptrOperand, ht, ha]
-  rcases result_cases (Drop.operand_run f env v) with h | ⟨w, h⟩
+  rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
   · left; rw [h, stuck_bind]
   · rw [h, pure_bind]
     cases f.plainPtr t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
@@ -89,7 +88,7 @@ theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (
       (evalMem f env ⟨u, tu, .ptrElemVal p idx⟩) := by
   simp only [evalMem, itemBase, ht, hslice, hsz, hp, Bool.false_eq_true, ↓reduceIte,
     Option.getD_some, bind_assoc, pure_bind]
-  rcases result_cases (Drop.indexOperand_run f env idx) with hk | ⟨k, hk⟩
+  rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
     exact UbM.absorb (fun _ => .inl rfl) _ _
   · rcases ptrOperand_cases f env p ht ha with hq | ⟨q, hq⟩
@@ -105,7 +104,7 @@ theorem sliceOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
     (ht : operandTy env v = some t) (ha : ptrAlignOf f t = some a) :
     sliceOperand f env v = stuck ∨ ∃ s, sliceOperand f env v = pure (s, a) := by
   simp only [sliceOperand, ht, ha]
-  rcases result_cases (Drop.operand_run f env v) with h | ⟨w, h⟩
+  rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
   · left; rw [h, stuck_bind]
   · rw [h, pure_bind]
     cases f.plainSlice t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
@@ -121,7 +120,7 @@ theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId)
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .sliceElemVal s idx⟩) := by
   simp only [evalMem, itemBase, ht, hslice, hsz, hp, ↓reduceIte, bind_assoc, pure_bind]
-  rcases result_cases (Drop.indexOperand_run f env idx) with hk | ⟨k, hk⟩
+  rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
     exact UbM.absorb (fun _ => .inl rfl) _ _
   · rcases sliceOperand_cases f env s ht ha with hq | ⟨q, hq⟩

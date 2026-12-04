@@ -48,19 +48,44 @@ def renumberBound (pre canonical : Func) : Bool :=
 
 /-- The IDs of the instructions of `pre` that `post` does not have. -/
 def droppedIds (pre post : Func) : List InstId :=
-  let kept := post.allInsts.toList.map (·.id)
+  let kept : Std.HashSet InstId := post.allInsts.foldl (fun s i => s.insert i.id) {}
   (pre.allInsts.toList.map (·.id)).filter (!kept.contains ·)
 
-/-- Native binding evidence for the drop theorems of `SemDrop` under TRU-02: `post` is the
-complete `pre` without the instructions it no longer has (`sameFunction`, every field), and the
-drop meets its obligation (`Drop.dropOk`): with `strict`, only debug information goes
-(`Drop.execFunc_dropDebug`, an equality); without, also instructions that have no behaviour in
-`Sem` (`Drop.execFunc_drop_le`, a refinement). The dropped set is only a guess: a wrong one fails
-the final comparison. -/
-def dropBound (strict : Bool) (pre post : Func) : Bool :=
-  let dead := droppedIds pre post
-  let D : InstId → Bool := fun id => dead.contains id
-  Drop.dropOk strict D pre && sameFunction (Drop.dropFunc D pre) post
+/-- The instructions of `pre` that `post` lacks and that are folded with their `load`: the first
+`load` of one is an item read in `post`, of a slice (`true`) or through a pointer (`false`). -/
+def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Bool :=
+  let loadOf : Std.HashMap InstId InstId := pre.allInsts.foldl (fun m j => match j.op with
+    | .load (.inst y) => m.insertIfNew y j.id
+    | _ => m) {}
+  let reads : Std.HashMap InstId Bool := post.allInsts.foldl (fun m k => match k.op with
+    | .sliceElemVal .. => m.insertIfNew k.id true
+    | .ptrElemVal .. => m.insertIfNew k.id false
+    | _ => m) {}
+  .ofList (gone.filterMap fun x => do pure (x, ← reads[← loadOf[x]?]?))
+
+/-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
+complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
+obligation (`Drop.dropOk`) for the relation `r`:
+
+* `.eq`: only debug information goes (`Drop.execFunc_dropDebug`, an equality);
+* `.le`: also instructions that have no behaviour in `Sem` (`Drop.execFunc_drop_le`, the
+  refinement `⊑`);
+* `.ub`: also item pointers folded with the `load` directly after them, under the fold's static
+  side conditions (`Drop.execFunc_drop_ub`, the relation `≼` that admits illegal behaviour
+  before).
+
+The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
+only guesses: a wrong one fails the obligation or the final comparison. -/
+def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
+  let gone := droppedIds pre post
+  -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
+  let folds : Std.HashMap InstId Bool := if r == .ub then foldedIds pre post gone else {}
+  let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
+  let types : Std.HashMap InstId TyId := pre.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
+  let D : InstId → Bool := dead.contains
+  let F : InstId → Option Bool := (folds[·]?)
+  let T : InstId → Option TyId := (types[·]?)
+  Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/
