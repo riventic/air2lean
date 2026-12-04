@@ -28,17 +28,20 @@ GENERIC_ROOTS = {
         "execFunc_prog", "tickPolicy_map", "run_map", "runOn_map")),
     "Air2Lean.RenumberProgram": frozenset(f"Air2Lean.Renumber.{name}" for name in (
         "tickPolicy_renumber", "run_renumber", "runOn_renumber")),
-    # Dropping instructions (`SemDrop`): the equality for debug information and the refinement
-    # for instructions without behaviour.
+    # Dropping and folding instructions (`SemDrop`): the equality for debug information, the
+    # refinement for instructions without behaviour, and `≼` for a folded item read.
     "Air2Lean.SemDrop": frozenset(f"Air2Lean.Drop.{name}" for name in (
-        "execFunc_dropDebug", "execFunc_drop_le", "execFunc_drop_eq")),
+        "execFunc_dropDebug", "execFunc_drop_le", "execFunc_drop_eq", "execFunc_drop_ub",
+        "execFunc_drop_ub_eq")),
     # The refinement that admits illegal behaviour before (`SemUb`): the rules a body
     # simulation uses, and the step of `itemReads` in it (`SemItem`).
     "Air2Lean.SemUb": frozenset(f"Air2Lean.Sem.{name}" for name in (
-        "UbR.of_le", "UbM.absorb", "Ub.trans", "Ub.of_le", "Ub.bind", "Ub.ite", "Ub.liftMem",
-        "Ub.absorb", "Ub.loop")),
+        "UbR.of_le", "UbM.absorb", "Ub.trans", "Ub.of_le", "Ub.bind", "Ub.bind_pair", "Ub.ite",
+        "Ub.liftMem", "Ub.absorb", "Ub.loop")),
     "Air2Lean.SemItem": frozenset(f"Air2Lean.Sem.{name}" for name in (
         "ptrProject_ub", "itemRead_ptr_ub", "itemRead_slice_ub")),
+    # A body runs the same in environments that differ at an ID it does not name (`SemFree`).
+    "Air2Lean.SemFree": frozenset({"Air2Lean.Sem.execBody_off"}),
 }
 MODULES = tuple(GENERIC_ROOTS)
 
