@@ -32,6 +32,13 @@ GENERIC_ROOTS = {
     # for instructions without behaviour.
     "Air2Lean.SemDrop": frozenset(f"Air2Lean.Drop.{name}" for name in (
         "execFunc_dropDebug", "execFunc_drop_le", "execFunc_drop_eq")),
+    # The refinement that admits illegal behaviour before (`SemUb`): the rules a body
+    # simulation uses, and the step of `itemReads` in it (`SemItem`).
+    "Air2Lean.SemUb": frozenset(f"Air2Lean.Sem.{name}" for name in (
+        "UbR.of_le", "UbM.absorb", "Ub.trans", "Ub.of_le", "Ub.bind", "Ub.ite", "Ub.liftMem",
+        "Ub.absorb", "Ub.loop")),
+    "Air2Lean.SemItem": frozenset(f"Air2Lean.Sem.{name}" for name in (
+        "ptrProject_ub", "itemRead_ptr_ub", "itemRead_slice_ub")),
 }
 MODULES = tuple(GENERIC_ROOTS)
 
