@@ -75,10 +75,15 @@ supported version, so one translation (and the proofs over it) serves all versio
    the check; the model's checked formation (`Zig.ptrProject`) is `.illegal` at once. The pass
    moves a pointer formation (`ptr_add`, `ptr_sub`, `ptr_elem_ptr`, a struct field pointer, a
    pointer `bitcast`) from a C/allowzero base past the safety checks (`checkCond?`) that come
-   before its first use in its body, to just before that use; chains (`ptr_add` then `bitcast`)
-   move together. A pointer formation has no effect but its `.illegal`, and a check does not read
-   it, so a run that passes the checks is unchanged. The same holds for every base (`s[a..b]`
-   with `a` past the allocation panics natively); the pass is limited to nullable bases until
+   before its first use in its body, towards that use; chains (`ptr_add` then `bitcast`)
+   move together. It moves only past instructions that leave the memory alone (`sinkPassable`:
+   the checks, their comparisons and other operations that only compute a value, debug
+   information) and stops before the first other one (a call, a `load`, a store, an `alloc`,
+   another block): a formation is checked against the memory, so after one of those it need not
+   have the value it had before. A pointer formation has no effect but its `.illegal`, and a
+   check does not read it, so a run that passes the checks is unchanged. The same holds for
+   every base (`s[a..b]` with `a` past the allocation panics natively); the pass is limited to
+   nullable bases until
    the committed proofs that walk the current order (`Proofs/Slices` `subZ_start`/`subZ_oob`,
    `Proofs/Atomics/Stack`) are re-walked.
 8. `renumber`. Instruction IDs name generated definitions (`<fn>.loop<id>`, `.br<id>`), and the
@@ -878,6 +883,24 @@ def nullableFormation (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst) :
 def deepUses (i : RawInst) : Array InstId :=
   (flatten #[i]).flatMap fun j => j.uses ++ j.args.flatMap valRefs
 
+/-- `sinkPastChecks` (module doc): an instruction that a pointer formation may be moved past. It
+leaves the memory alone: debug information, a safety check, or an operation that only computes
+a value from its operands (the raw tags of `Sem.quiet`). A call, a `load`, a store, an `alloc`
+and every other block are not passed: a pointer formation is checked against the memory, and
+after one of them it may no longer have the value it had before
+(docs/architecture-audit/canon-sink-rewrite.md). -/
+def sinkPassable (i : RawInst) : Bool :=
+  isDbgTag i.tag || (checkCond? i).isSome ||
+  #["cmp_lt", "cmp_lte", "cmp_eq", "cmp_neq", "cmp_gte", "cmp_gt",
+    "add", "add_safe", "add_wrap", "add_sat", "sub", "sub_safe", "sub_wrap", "sub_sat",
+    "mul", "mul_safe", "mul_wrap", "mul_sat", "div_trunc", "div_floor", "div_exact", "div_ceil",
+    "rem", "mod", "min", "max", "bit_and", "bit_or", "xor", "not", "bool_and", "bool_or",
+    "intcast", "intcast_safe", "trunc", "is_null", "is_non_null", "optional_payload",
+    "wrap_optional", "is_err", "is_non_err", "unwrap_errunion_payload", "unwrap_errunion_err",
+    "wrap_errunion_payload", "wrap_errunion_err", "ptr_add", "ptr_sub", "ptr_elem_ptr",
+    "slice_elem_ptr", "struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
+    "struct_field_ptr_index_2", "struct_field_ptr_index_3"].contains i.tag
+
 /-- `sinkPastChecks` (module doc), in `body` and its nested bodies. -/
 partial def sinkBody (movable : RawInst → Bool) (body : Array RawInst) : Array RawInst := Id.run do
   let sink := sinkBody movable
@@ -890,11 +913,12 @@ partial def sinkBody (movable : RawInst → Bool) (body : Array RawInst) : Array
     -- Debug instructions do not use a value; those of `id` move with it.
     let usesId (j : RawInst) := !isDbgTag j.tag && (deepUses j).contains id
     let some q := (b.extract (p + 1) b.size).findIdx? usesId | continue
-    let between := b.extract (p + 1) (p + 1 + q)
+    -- Up to the first use, and no further than the instructions that it may pass.
+    let between := (b.extract (p + 1) (p + 1 + q)).takeWhile sinkPassable
     unless between.any (checkCond? · |>.isSome) do continue
     let dbg := between.filter fun j => isDbgTag j.tag && j.uses.contains id
     let rest := between.filter fun j => !(isDbgTag j.tag && j.uses.contains id)
-    b := b.extract 0 p ++ rest ++ #[moved] ++ dbg ++ b.extract (p + 1 + q) b.size
+    b := b.extract 0 p ++ rest ++ #[moved] ++ dbg ++ b.extract (p + 1 + between.size) b.size
   return b
 
 /-- `sinkPastChecks` (module doc). -/
