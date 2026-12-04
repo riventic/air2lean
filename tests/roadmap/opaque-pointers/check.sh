@@ -140,5 +140,58 @@ for version in 0.17.1 0.16.0; do
   pick "$work/io-fields-$version-std" "$from" io_fields vtableAddr resultAddr
   compiles "$work/IoFields-$version.lean" "$work/io-fields-$version-std" --prefix io_fields.
 done
+# The bytes of a model-owned object (group_handles.zig, future_handles.zig; the rows of
+# docs/architecture-audit/2026-11-26-std-model-handles.md): an `Io.Group` and the `any_future`
+# word of an `Io.Future` are model handles. Every row is either rejected or, over every schedule
+# and environment choice of the model, `.unspecified`/`.illegal`: never a value. The controls
+# (the API only) keep their native results.
+runs() { # runs OUT NAMESPACE PREFIX TAIL-FILE... -- TRANSLATOR-ARGS...: translate, append, run
+  local out=$1 namespace=$2 prefix=$3 tails=()
+  shift 3
+  while [ "$1" != -- ]; do tails+=("$1"); shift; done
+  shift
+  "$translator" "$@" -o "$out" --namespace "$namespace" --prefix "$prefix" --profile abi64-le-v1
+  cat "$here/RunnerHandles.lean" "${tails[@]}" >> "$out"
+  "${lean_cmd[@]}" --run "$out"
+}
+group_common=(hasToken tokenInt stateWord castWords asBytes viaInt sibling siblingInt control
+  controlNested controlPass task run)
+printf 'def main : IO Unit := do\n  groupRows\n  IO.println "group handle rows: 8 unreadable, 3 controls"\n' \
+  > "$work/group-main.lean"
+for version in 0.17.1 0.16.0; do
+  from=$here/air-group/$version
+  for spec in "copyField|(\`std.Io.Group\`), $no_fields" \
+      'otherConstant|a constant of `std.Io.Group` other than `Io.Group.init` is outside the subset'; do
+    name=${spec%%|*} expected=${spec#*|}
+    pick "$work/group-$version-$name" "$from" group_handles "$name" task
+    for model in std translated; do
+      rejected "$version: Io.Group $name ($model)" "$expected" "$work/group-$version-$name" \
+        --profile abi64-le-v1 --allocator-model "$model"
+    done
+  done
+  # The recovery of a typed pointer from `*anyopaque` needs the translated allocator model.
+  for name in peekGroup viaOpaque; do
+    pick "$work/group-$version-$name" "$from" group_handles "$name" task
+    rejected "$version: Io.Group $name (std)" \
+      'a pointer cast has unresolved or cyclic symbolic storage provenance' \
+      "$work/group-$version-$name" --profile abi64-le-v1
+  done
+  pick "$work/group-$version-std" "$from" group_handles "${group_common[@]}"
+  runs "$work/Group-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
+    "$work/group-main.lean" -- "$work/group-$version-std"
+  pick "$work/group-$version-translated" "$from" group_handles "${group_common[@]}" peekGroup viaOpaque
+  runs "$work/GroupTranslated-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
+    "$here/RunnerGroupTranslated.lean" -- "$work/group-$version-translated" --allocator-model translated
+done
+for model in std translated; do
+  runs "$work/Future-$model.lean" FutureHandles future_handles. "$here/RunnerFuture.lean" -- \
+    "$here/air-future/0.16.0" --allocator-model "$model"
+  # `Io.async` is not qualified for 0.17.1: every use of a future is rejected there.
+  for name in futBytes futPending futRecord futSibling control controlNested; do
+    pick "$work/future-0.17.1-$name" "$here/air-future/0.17.1" future_handles "$name" square
+    rejected "0.17.1: Io.Future $name ($model)" 'Io.async qualified Zig 0.16.0' \
+      "$work/future-0.17.1-$name" --profile abi64-le-v1 --allocator-model "$model"
+  done
+done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 13 compiler rejections per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 13 compiler rejections per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 6 rejections, 18 unreadable rows and 6 controls per version) and Io.Future (0.16.0, both allocator models: 8 unreadable rows and 4 controls; 0.17.1: 12 rejections), and the negatives per version"

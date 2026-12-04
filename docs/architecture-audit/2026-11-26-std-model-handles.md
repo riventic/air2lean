@@ -1,8 +1,89 @@
 # Private state of the hand-written std models is readable by the program (2026-11-26)
 
-Class: SOUNDNESS. Status: **open, a maintainer decision** (§Decision). Lane `std-handles`;
-found by the probes of PR #886 (`Io.AnyFuture`), confirmed on main `c07988d74` and again on
-`26e195789`. No translator or model change is made by the PR that adds this note.
+Class: SOUNDNESS. Status: **`Io.Group` and `Io.Future` fixed by option E** (§Resolution, lane
+`std-handles-fix`, 2026-12-04); **`Thread.Mutex.DarwinImpl` open** (§Resolution, a maintainer
+decision); the re-initialized group (§Related finding) open. Lane `std-handles` found it with
+the probes of PR #886 (`Io.AnyFuture`) and confirmed it on main `c07988d74` and again on
+`26e195789`. The sections up to §Decision describe the state before the fix.
+
+## Resolution
+
+Coordinator decision 2026-12-04 (CLAUDE.md "Soundness first"): option E.
+
+- **`Io.Group`** is a model handle type: `Ty.ioGroup` (`Air2Lean/Air/Op.lean`; `parseTy` in
+  `Air2Lean/Air/Json.lean` specializes the std struct `Io.Group` with exactly the fields `token`,
+  `state`), the model's `Zig.IoGroup` (`ZigLean/Conc/Call.lean`) with the 16 bytes
+  `Byte.handle .ioGroup i`. Its only constant is `Io.Group.init` (`Zig.IoGroup.init`); any other
+  constant of the type is rejected. The group ops stay keyed by the group's address.
+- **`Io.Future(T)`**: the `any_future` word is the 8 bytes `Byte.handle (.future task) i`
+  (`Zig.Future.taskBytes`, `taskOfBytes`; `ZigLean/Conc/Future.lean`) instead of the bytes of the
+  pointer to the model's record. `result` stays `T`.
+- **The rule** is the decoder's, as for `Allocator`, `Io` and `Thread`
+  ([model-handle-bytes.md](model-handle-bytes.md)): only the handle's own decoder reads a handle
+  byte. A field of the handle's *value* has no translation and is rejected by the checker
+  (`valueFields?`, PR #910, which covers the new type). Every other view (a field's address and a
+  load, an atomic load, a pointer cast, `*anyopaque`, a neighbouring field's pointer, an integer
+  address) is `.unspecified` at run time on every path.
+- **No premise, no statement change.** STD-08 and STD-09 stay. The generated code of the
+  `Io.Group` clients loses the structs `Io_Group` and `atomic_Value___anyopaque`
+  (`Proofs/Iogroup/Gen.lean`, `tests/roadmap/spawn-failure/SpawnFailure/Gen.lean`,
+  `tests/roadmap/thread-tuples/ThreadTuples/Gen.lean`); their proofs store `Zig.IoGroup.init`
+  where they stored the zero struct, with unchanged theorem statements. The lemmas about a
+  future's bytes (`ZigLean/Conc/FutureLemmas.lean`: `decode_pending`, `decode_consumed`,
+  `decode_consumed_or`, `consumed_size`) keep their statements.
+
+Per row of §Audit, after the fix (std / translated allocator model; 0.17.1 and 0.16.0 agree;
+R = rejected with a diagnostic, U = translated, and `.unspecified` in every run of the model):
+
+| Row | Before | After |
+|---|---|---|
+| `Io.Group`: (b) null test of `token` | A / A, `false` | U / U |
+| (c) integer of `token` | A / A, 0 | U / U |
+| (a) dereference of `token` | R / A, the null-unwrap panic | R (cast provenance) / U |
+| `state` | A / A, 0 | U / U |
+| field of a copy | A / A, 0 | R / R (`valueFields?`) |
+| pointer cast of the group | R / A, 0 | U / U |
+| through `*anyopaque` | R / A, 0 | R (cast provenance) / U |
+| bytes | R / A, 0 | U / U |
+| through the address | A / A, 0 | U / U |
+| sibling field, pointer arithmetic | A / A, 0 | U / U |
+| sibling field, address | A / A, 0 | U / U |
+| a constant other than `Io.Group.init` (new row) | A / A | R / R |
+| `Io.Future` (0.16.0): `any_future`, typed | R / R | R / R |
+| `any_future`, bytes (value and null test) | A / A, the record's address | U / U |
+| the record (`futRecord`) | A / A, the task's result | U / U |
+| sibling field | A / A, the record's address | U / U |
+| `result` before `await` | A / A, the load fails | unchanged |
+| `Io.Future` (0.17.1) | R / R (`Io.async` is not qualified) | R / R |
+| `Thread.Mutex.DarwinImpl` (0.15.2, 0.14.1, macOS), all three rows | A / A, 1 | **unchanged: open** |
+
+The pointer cast and the bytes of a group translate in the default allocator model now: the
+group holds no pointer to an opaque type any more, so the cast-provenance rule does not apply,
+and the load is `.unspecified`.
+
+Checks: `tests/roadmap/opaque-pointers/check.sh` (`group_handles.zig`, `future_handles.zig`:
+every row above in both allocator models, the rejections by their diagnostics and the U rows by
+a search of every schedule and environment choice of the model, which must end `.unspecified`
+or `.illegal` and never with a value; the controls keep their native results);
+`tests/review/Memory.lean` (`handleTests`); `tests/roadmap/enc-exactness/EncExactness/Rows.lean`
+(`row_group_*`, `row_future_*`, kernel-checked).
+
+**`Thread.Mutex.DarwinImpl` stays open.** The handle mechanism is not the same mechanism there:
+the lock word is not written once and then left alone, it is the `u32` that the model's own ops
+work on (`Zig.osUnfairLockC`: an atomic `cmpxchg` 0 → 1, a futex wait that compares the word, the
+holder ghost `ALoc.holder` that reads "the first write that is not 0"), and
+`Proofs/Threadsync/ThreadMutex.lean` (macOS half), `wp_casD`, `wp_waitD` and `wp_xchgRel` are
+proved about that integer. Handle bytes there are a new hand model of `os_unfair_lock`, not a
+restriction of the present one. No static rule is sound (option D below). The fail-closed rule
+that remains is STD-06's interim direction, the rejection of the three `DarwinImpl` rows, which
+ends the macOS translation of `threadsync` for 0.15.2 (`tests/golden/0.15.2/threadsync/Gen-darwin.lean`,
+`Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`, CI's "Build threadsync proofs (macOS
+translation)") and narrows the domain of `Threadsync.MutexCounter.mutexCounter_spec`/`_safe`,
+`Threadsync.WG.waitGroup_*` and `Threadsync.HO.handoff*_*` from "Linux `FutexImpl` and macOS
+`DarwinImpl` translations" to Linux. That is a change of published theorem domains, so it is the
+maintainer's (docs/std-models.md, STD-06 row); the alternative is engine-ledger row
+`s6-futex-hand-rows` step F (the OSL-01 OS rows), where the lock word is the OS's and gets handle
+bytes with the new rows.
 
 ## The fact
 

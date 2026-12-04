@@ -477,8 +477,8 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   (`tests/roadmap/spawn-failure`, `tests/roadmap/thread-tuples`).
 * **Spawn failure** (`Full/ThreadSpawn.lean`; the resource-free rules are in `SpawnLemmas.lean`):
   the frame of a failed spawn keeps `FOwned` unchanged (`WP.spawnFailureRetains_fowned`). A
-  struct store whose encoding is not `LawfulEnc` (an `Io.Group`) is `FTTriple.storeAt'`
-  (`Full/Local.lean`).
+  store that needs only the size of the value's encoding (the `Io.Group` handle,
+  `Zig.IoGroup.init`) is `FTTriple.storeAt'` (`Full/Local.lean`).
 * **Detach** (`Conc/Detach.lean`, off the legacy layer): `not_bytesAt_granted` for
   `up (bytesAt …)` in a part (`FOwned`); a detach keeps the parts by `FOwned.setThread` (a
   `keep`, `Full/ThreadOwned.lean`).

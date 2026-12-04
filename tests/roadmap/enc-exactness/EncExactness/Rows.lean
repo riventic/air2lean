@@ -1,6 +1,7 @@
 import ZigLean.EndianLemmas
 import ZigLean.Mem.Alloc
 import ZigLean.Conc.Call
+import ZigLean.Conc.Future
 
 /-! One regression row per value kind of the memory model (`docs/architecture-audit/enc-exactness.md`
 §Regression rows): each kind's encoding reads back exactly (`decode ∘ encode`), and the bits the
@@ -153,6 +154,31 @@ thread. -/
 theorem row_thread_int : view (BitVec 64) (7 : ThreadId) = some (.error .unspecified) := by
   decide +kernel
 theorem row_int_thread : view ThreadId (7 : BitVec 64) = some (.error .unspecified) := by
+  decide +kernel
+/-- An `Io.Group` (`token` and `state` on the target, written by `Io.Threaded` and not by the
+model) is no pointer and no integer, and zero bytes are no group
+(`docs/architecture-audit/2026-11-26-std-model-handles.md`). -/
+theorem row_group_exact : dec IoGroup (Enc.encode IoGroup.init) = some (.ok {}) := by
+  decide +kernel
+theorem row_group_token : view (Option Ptr) IoGroup.init = some (.error .unspecified) := by
+  decide +kernel
+theorem row_group_int : view (BitVec 64) IoGroup.init = some (.error .unspecified) := by
+  decide +kernel
+theorem row_zero_group : view IoGroup (0 : BitVec 128) = some (.error .unspecified) := by
+  decide +kernel
+/-- The `any_future` word of an `Io.Future` (the model's record, natively `Io.Threaded`'s or
+null) is no pointer and no integer, pending or consumed. -/
+theorem row_future_pending_ptr :
+    view (Option Ptr) ({ task := some ⟨some 3, 0⟩, result := none } : Future (BitVec 32)) =
+      some (.error .unspecified) := by
+  decide +kernel
+theorem row_future_pending_int :
+    view (BitVec 64) ({ task := some ⟨some 3, 0⟩, result := none } : Future (BitVec 32)) =
+      some (.error .unspecified) := by
+  decide +kernel
+theorem row_future_consumed_int :
+    view (BitVec 64) ({ task := none, result := some 9 } : Future (BitVec 32)) =
+      some (.error .unspecified) := by
   decide +kernel
 
 end EncRows
