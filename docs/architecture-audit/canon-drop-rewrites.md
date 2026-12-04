@@ -2,8 +2,8 @@
 
 Class: SOUNDNESS of the certificate chain (V02), found while proving the preservation theorems
 of the Canon rewrites that drop instructions (`Air2Lean/SemDrop.lean`). Status: finding 3 fixed
-(the rewrite's condition); findings 2 and 4 open (they need a decision); finding 1 is a limit of
-the statement, documented. Severity: latent (see "Reachability").
+(the rewrite's condition); findings 2 and 4 open (each has a "State" paragraph); finding 1 is a
+limit of the statement, documented. Severity: latent (see "Reachability").
 
 All four are kernel-checked in `tests/roadmap/air-semantics/CanonDrop.lean`, for every program
 and call oracle (1 to 3 for every start memory, 4 on one memory). They are statements about the
@@ -51,6 +51,10 @@ Options:
 * make the index check of an item pointer lazy in `Sem`, with the pointer poison of
   docs/research/V01-V02.md stage 1 (`Zig.ptrProject` total, illegal on use). An unread pointer
   then has no behaviour to lose, and the drop is an equality.
+
+State: the first option's relation and its loop lemma exist (`Air2Lean/SemUb.lean`,
+[docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before)).
+There is no theorem about this rewrite yet.
 
 ## 3. `itemReads`: a fold away from the pointer moves the index check (fixed)
 
@@ -107,6 +111,30 @@ stage 1, with which the out-of-block base is illegal only when used, here by the
 sides; or a meaning of `ptr_elem_val` in `Sem` that forms the item pointer first
 (`Zig.ptrProject`, then the load), which is a change of what SEM-06 trusts and of the generated
 code it must agree with.
+
+State: the first option is stated and its step is proved. `Sem.itemRead_ptr_ub` and
+`Sem.itemRead_slice_ub` (`Air2Lean/SemItem.lean`) say, for every function, environment and
+memory, that the pair before the fold is stuck, `.illegal`, or the item read after it (`≼`,
+`Air2Lean/SemUb.lean`); the run above is the `.illegal` case. Both differences that the
+paragraph before expects are the theorems' hypotheses, so they are now exact:
+
+* the item pointer's alignment must be `min a al`, with `a` the base pointer's alignment and
+  `al` the loaded type's ABI alignment (what `Sem.itemLayout` loads with after the fold);
+* the base must be a pointer for `ptr_elem_val` and a slice for `slice_elem_val`
+  (`f.plainSlice t = false` / `= true`).
+
+The body simulation carries the step through a function: `Drop.execFunc_drop_ub`
+(`Air2Lean/SemDrop.lean`) says `execFunc f ≼ execFunc (R f)` for every function and every fold
+that meets the decidable obligation `Drop.dropOk .ub`, and the native binding
+`CanonCertificate.dropBound .ub` checks that obligation, the theorems' hypotheses included, and
+fails closed. For the function above and its slice form the obligation holds and the theorem is
+instantiated in the kernel (`CanonDrop.adj_ub`, `CanonDrop.slice_ub`). Not covered, and rejected
+by the binding: a pair with debug instructions between the pointer and its `load`, and the
+`load`/`array_elem_val` pattern.
+
+The details and what is still open (those two shapes, the decision whether `≼` is enough) are in
+[docs/air-semantics.md](../air-semantics.md#generic-drop-theorems-and-native-binding). Until
+that decision `itemReads` stays trusted.
 
 ## Reachability
 
