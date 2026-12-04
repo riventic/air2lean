@@ -1,0 +1,195 @@
+import Air2Lean.Sem
+
+/-!
+# Refinement that admits illegal behaviour before
+
+Three Canon rewrites are neither an equality nor a refinement in `Zig.Result`'s order (`⊑`,
+whose bottom is `Sem.stuck`), because the function before the rewrite reaches illegal behaviour
+that the function after it does not reach, or reaches later
+(docs/architecture-audit/canon-drop-rewrites.md):
+
+* `dropDeadRuntimeLanePtrs` drops an unread item pointer whose index check is `.illegal`;
+* `itemReads` folds an item pointer and its `load`, and with the pointer its formation
+  (`Zig.ptrProject`: `.illegal` for a base outside its block);
+* `sinkPastChecks` moves a pointer formation past safety checks, so a run that is `.illegal`
+  at the formation before the rewrite panics at a check after it.
+
+The relation that holds for them is stated here once: `x ≼ y` when, on every frame and memory,
+`x` is stuck, `x` is `.illegal`, or `x` and `y` have the same outcome (value, error and memory).
+A run before the rewrite that is free of illegal behaviour and is not stuck is the run after
+it. It is the usual refinement of undefined behaviour; `⊑` and `=` both imply it.
+
+The module has the relation at the three levels of `Sem` (`UbR` for `Zig.Result`, `UbM` for
+`Zig.MemM`, `Ub` for `Sem.SM`) and the rules a body simulation needs: reflexivity,
+transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), and the
+loop rule (`Ub.loop`), which is not an instance of the monotonicity of `Zig.loop` because
+`.illegal` is not the bottom of the order.
+
+These are statements about `Sem`, not program judgments or premises. A rewrite proved only up
+to `≼` stays on the `trusted-Canon` lines: whether `≼` is enough to take it off is not decided
+here.
+-/
+
+namespace Air2Lean.Sem
+
+open Zig Lean.Order
+
+/-- The outcome `r` is stuck, is illegal behaviour, or is the outcome `r'`. -/
+def UbOut {α : Type} (r r' : Option (Except Zig.Error α)) : Prop :=
+  r = none ∨ r = some (.error .illegal) ∨ r = r'
+
+/-- `x ≼ y` for results. -/
+def UbR {α : Type} (x y : Result α) : Prop := UbOut x.run y.run
+
+/-- `x ≼ y` for computations over the memory: on every memory. -/
+def UbM {α : Type} (x y : MemM α) : Prop := ∀ m, UbR (x.run m) (y.run m)
+
+/-- `x ≼ y` for bodies: on every frame and memory. -/
+def Ub {α : Type} (x y : SM α) : Prop := ∀ fr, UbM (x.run fr) (y.run fr)
+
+namespace UbOut
+
+theorem refl {α : Type} (r : Option (Except Zig.Error α)) : UbOut r r := .inr (.inr rfl)
+
+theorem trans {α : Type} {r₁ r₂ r₃ : Option (Except Zig.Error α)} (h₁ : UbOut r₁ r₂)
+    (h₂ : UbOut r₂ r₃) : UbOut r₁ r₃ := by
+  rcases h₁ with h | h | h
+  · exact .inl h
+  · exact .inr (.inl h)
+  · rw [h]; exact h₂
+
+end UbOut
+
+namespace UbR
+
+theorem refl {α : Type} (x : Result α) : UbR x x := UbOut.refl _
+
+theorem trans {α : Type} {x y z : Result α} (h₁ : UbR x y) (h₂ : UbR y z) : UbR x z :=
+  UbOut.trans h₁ h₂
+
+/-- The order of `Zig.Result` implies the relation. -/
+theorem of_le {α : Type} {x y : Result α} (h : x ⊑ y) : UbR x y := by
+  have h : FlatOrder.rel (b := (none : Option (Except Zig.Error α))) x.run y.run := h
+  cases h with
+  | bot => exact .inl rfl
+  | refl => exact UbOut.refl _
+
+theorem bind {α β : Type} {x y : Result α} {k₁ k₂ : α → Result β} (hx : UbR x y)
+    (hk : ∀ a, UbR (k₁ a) (k₂ a)) : UbR (x >>= k₁) (y >>= k₂) := by
+  unfold UbR at hx hk ⊢
+  rw [ExceptT.run_bind, ExceptT.run_bind]
+  rcases hx with h | h | h
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+  · rw [h]
+    cases y.run with
+    | none => exact .inl rfl
+    | some r =>
+      cases r with
+      | error e => exact UbOut.refl _
+      | ok a => exact hk a
+
+end UbR
+
+namespace UbM
+
+theorem refl {α : Type} (x : MemM α) : UbM x x := fun _ => UbR.refl _
+
+theorem trans {α : Type} {x y z : MemM α} (h₁ : UbM x y) (h₂ : UbM y z) : UbM x z :=
+  fun m => UbR.trans (h₁ m) (h₂ m)
+
+theorem of_le {α : Type} {x y : MemM α} (h : x ⊑ y) : UbM x y := fun m => UbR.of_le (h m)
+
+theorem bind {α β : Type} {x y : MemM α} {k₁ k₂ : α → MemM β} (hx : UbM x y)
+    (hk : ∀ a, UbM (k₁ a) (k₂ a)) : UbM (x >>= k₁) (y >>= k₂) := by
+  intro m
+  rw [StateT.run_bind, StateT.run_bind]
+  exact UbR.bind (hx m) fun am => hk am.1 am.2
+
+theorem bind_right {α β : Type} {x : MemM α} {k₁ k₂ : α → MemM β} (hk : ∀ a, UbM (k₁ a) (k₂ a)) :
+    UbM (x >>= k₁) (x >>= k₂) :=
+  bind (refl x) hk
+
+theorem lift {α : Type} {x y : Result α} (h : UbR x y) :
+    UbM (StateT.lift x : MemM α) (StateT.lift y) := by
+  intro m
+  rw [StateT.run_lift, StateT.run_lift]
+  exact UbR.bind h fun _ => UbR.refl _
+
+/-- A step that is stuck or illegal on every memory is below every computation, whatever
+follows it: the instruction that a rewrite drops or moves. -/
+theorem absorb {α β : Type} {x : MemM α}
+    (hx : ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal)) (k : α → MemM β)
+    (y : MemM β) : UbM (x >>= k) y := by
+  intro m
+  show UbOut ((x >>= k).run m).run (y.run m).run
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+
+end UbM
+
+namespace Ub
+
+theorem refl {α : Type} (x : SM α) : Ub x x := fun _ => UbM.refl _
+
+theorem trans {α : Type} {x y z : SM α} (h₁ : Ub x y) (h₂ : Ub y z) : Ub x z :=
+  fun fr => UbM.trans (h₁ fr) (h₂ fr)
+
+theorem of_eq {α : Type} {x y : SM α} (h : x = y) : Ub x y := h ▸ refl x
+
+theorem of_le {α : Type} {x y : SM α} (h : x ⊑ y) : Ub x y := fun fr => UbM.of_le (h fr)
+
+theorem bind {α β : Type} {x y : SM α} {k₁ k₂ : α → SM β} (hx : Ub x y)
+    (hk : ∀ a, Ub (k₁ a) (k₂ a)) : Ub (x >>= k₁) (y >>= k₂) := by
+  intro fr
+  rw [StateT.run_bind, StateT.run_bind]
+  exact UbM.bind (hx fr) fun afr => hk afr.1 afr.2
+
+theorem bind_right {α β : Type} {x : SM α} {k₁ k₂ : α → SM β} (hk : ∀ a, Ub (k₁ a) (k₂ a)) :
+    Ub (x >>= k₁) (x >>= k₂) :=
+  bind (refl x) hk
+
+theorem ite {α : Type} {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : SM α} (h₁ : Ub x₁ y₁)
+    (h₂ : Ub x₂ y₂) : Ub (if c then x₁ else x₂) (if c then y₁ else y₂) := by
+  by_cases hc : c
+  · simp only [hc, ↓reduceIte]; exact h₁
+  · simp only [hc, ↓reduceIte]; exact h₂
+
+theorem liftMem {α : Type} {x y : MemM α} (h : UbM x y) : Ub (liftMem x) (liftMem y) := by
+  intro fr
+  show UbM ((StateT.lift x : SM α).run fr) ((StateT.lift y : SM α).run fr)
+  rw [StateT.run_lift, StateT.run_lift]
+  exact UbM.bind h fun _ => UbM.refl _
+
+/-- A memory step that is stuck or illegal on every memory, in a body (`UbM.absorb`). -/
+theorem absorb {α β : Type} {x : MemM α}
+    (hx : ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal)) (k : α → SM β)
+    (y : SM β) : Ub (Sem.liftMem x >>= k) y := by
+  intro fr
+  show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
+  rw [StateT.run_bind, StateT.run_lift, bind_assoc]
+  exact UbM.absorb hx _ _
+
+/-- The relation is admissible in its left argument: the motive of `Ub.loop`. -/
+theorem admissible_left {α : Type} (y : SM α) : admissible (fun x : SM α => Ub x y) := by
+  apply admissible_pi; intro fr
+  apply admissible_apply (fun fr (v : MemM (α × Frame)) => UbM v (y.run fr)) fr
+  apply admissible_pi; intro m
+  apply admissible_apply (fun m (r : Result ((α × Frame) × Mem)) => UbR r ((y.run fr).run m)) m
+  apply admissible_flatOrder (b := (none : Option (Except Zig.Error ((α × Frame) × Mem))))
+  exact .inl rfl
+
+/-- Loops of related bodies are related. -/
+theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Ub x y) :
+    Ub (Zig.loop x again) (Zig.loop y again) := by
+  apply Zig.loop.fixpoint_induct x again (motive := fun v => Ub v (Zig.loop y again))
+  · exact admissible_left _
+  · intro l hl
+    rw [Zig.loop.eq_1 y again]
+    exact bind h fun e => ite hl (refl _)
+
+end Ub
+
+end Air2Lean.Sem
