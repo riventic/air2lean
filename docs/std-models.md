@@ -95,13 +95,10 @@ contract coverage remain open. The
 generation/debug-ID evidence does not establish those later obligations or native
 behavior, and a report/profile hash does not authenticate a producer invocation.
 
-Asm's three Linux (x86_64) cases are 0.17.1, 0.16.0 and 0.15.2. Each version-local AIR
-directory holds a complete actual export with its own full profile; the shared historical
-AIR and the public `Asm` module are unchanged. The three case modules have the public
-module's body (only the profile record and the namespace differ), so the family needs no
-per-case instance: `Proofs.Asm.Cases` imports and builds every case, and the proofs over the
-public module (`Proofs/Asm/Proofs.lean`, `Proofs/Asm/Effects.lean`) are unchanged. Per-case
-theorems for them remain open (engine-ledger #case-family-enrollment).
+Asm is enrolled like the enroll-only families above, with its three Linux (x86_64) cases
+(0.17.1, 0.16.0 and 0.15.2): its three case modules differ from the public module only in
+the namespace and the profile record, so its theorems stay stated and proved once, over the
+public module.
 
 A std function that an example calls is one of these:
 
