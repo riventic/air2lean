@@ -10,8 +10,8 @@ translation named. `ToByte f` says that `f` is `@intFromFloat` of an `f32` to `u
 safety check; `Bits32 f` says that `f` is `@bitCast` of an `f32` to `u32`
 (`docs/floats.md` §Semantics). A translation proves the two facts about its own `toByte` and
 `bits32` (`Proofs/Floatconv/Proofs.lean` for the public translation,
-`Proofs/Floatconv/ConvCases.lean` for each golden case with its own translation) and gets every
-theorem here. Local helper lemmas are named to move into a general `ZigLean/Float/Lemmas.lean`
+`Proofs/Floatconv/ConvCases.lean` for each golden case with its own translation) and gets all of
+them. Local helper lemmas are named to move into a general `ZigLean/Float/Lemmas.lean`
 later.
 -/
 
