@@ -53,52 +53,28 @@ def rotPushSteps (C : Nat) : List α → Nat
 def rotateSteps (C : Nat) (xs : List α) : Nat :=
   S.popSteps C xs + rotPushSteps S C xs
 
-/-- The queue after a rotation with the receipts of its `push`, as the walk leaves it: the `pop`
-decides the case, so the `push`'s receipts are in the case that pushes. -/
-def RotatedPaid (h : H) (C : Nat) : List α → FAssn
-  | [] => S.Rep h C []
-  | x :: xs => S.Rep h C (xs ++ [x]) ⋆ spent (S.pushSteps C xs x)
-
-/-- A rotation's statement with the `push`'s credits and receipts by case is the statement with
-`rotateSteps` credits and as many receipts. -/
-theorem rotated_of_paid {β : Type} {c : MemM β} (h : H) (C : Nat) (xs : List α)
-    (ht : FTotalTriple (S.Rep h C xs ⋆ (credits (S.popSteps C xs) ⋆ credits (rotPushSteps S C xs)))
-      c (fun _ => RotatedPaid S h C xs ⋆ spent (S.popSteps C xs))) :
-    FTotalTriple (S.Rep h C xs ⋆ credits (rotateSteps S C xs)) c
-      (fun _ => Rotated S h C xs ⋆ spent (rotateSteps S C xs)) := by
-  refine ht.conseq (fun _ hp => ?_) fun _ _ hq => ?_
-  · rwa [rotateSteps, credits_add] at hp
-  · cases xs with
-    | nil => simpa only [RotatedPaid, Rotated, rotateSteps, rotPushSteps, Nat.add_zero] using hq
-    | cons x xs =>
-      simp only [RotatedPaid, Rotated, rotateSteps, rotPushSteps, spent_add] at hq ⊢
-      rwa [show (S.Rep h C (xs ++ [x]) ⋆ (spent (S.popSteps C (x :: xs)) ⋆
-          spent (S.pushSteps C xs x))) = ((S.Rep h C (xs ++ [x]) ⋆ spent (S.pushSteps C xs x)) ⋆
-          spent (S.popSteps C (x :: xs))) by ac_rfl]
-
 end Rotate
 
 variable (S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count)
 
 /-- **`rotate`** moves the front item to the back, for every queue implementation over the
 generated operations, in exactly the steps of its `pop` and its `push` (`rotateSteps`). Its
-`push` cannot fail: the `pop` left room. -/
+`push` cannot fail: the `pop` left room. The `pop` and the `push` take their credits from the
+`rotateSteps` held, and their receipts are that sum (`fsym`'s sum laws). -/
 theorem rotate_spec (q : Ptr) (C : Nat) (xs : List (BitVec 32)) :
     FTotalTriple (S.Rep q C xs ⋆ credits (rotateSteps S C xs)) (rotate q)
-      (fun _ => Rotated S q C xs ⋆ spent (rotateSteps S C xs)) :=
-  rotated_of_paid S q C xs (by
-    unfold rotate
-    fsym [S.push_spec, S.pop_spec])
+      (fun _ => Rotated S q C xs ⋆ spent (rotateSteps S C xs)) := by
+  unfold rotate rotateSteps
+  fsym [S.push_spec, S.pop_spec]
 
 /-- **`rotateShift`**, the same program over the operations of `Shift`, for every queue
 implementation over them. -/
 theorem rotateShift_spec (S : QueueImpl Ptr (BitVec 16) Shift_push Shift_pop Shift_count)
     (q : Ptr) (C : Nat) (xs : List (BitVec 16)) :
     FTotalTriple (S.Rep q C xs ⋆ credits (rotateSteps S C xs)) (rotateShift q)
-      (fun _ => Rotated S q C xs ⋆ spent (rotateSteps S C xs)) :=
-  rotated_of_paid S q C xs (by
-    unfold rotateShift
-    fsym [S.push_spec, S.pop_spec])
+      (fun _ => Rotated S q C xs ⋆ spent (rotateSteps S C xs)) := by
+  unfold rotateShift rotateSteps
+  fsym [S.push_spec, S.pop_spec]
 
 /-! ## Client 2: `pushAll`, with its step count -/
 
@@ -134,8 +110,10 @@ theorem pushed_all_upd {k : Nat} (hk : ys.length ≤ k) :
     exact h
 
 /-! The step count below is exact for every implementation whose `push` runs no step
-(`QueueImpl.PushStepFree`): the loop's invariant would otherwise hold the credits of the pushes
-left, and `fsym` does not split a `credits` atom at a call (engine ledger #T1). -/
+(`QueueImpl.PushStepFree`). For a `push` that runs steps the loop's invariant holds the credits
+of the pushes left, which `fsym` now splits off at the call (sum laws, as in `rotate_spec`); that
+statement, with the declared counts of the pushes in the bound, is not made yet (engine ledger
+#T1, deletion plan). -/
 
 section Counted
 
