@@ -58,16 +58,13 @@ version-gate retirement remain open.
 
 Errors, Floats, Options, Pointers and Recursion are enrolled the same way, each with
 its four Linux cases (0.17.1, 0.16.0, 0.15.2 and 0.14.1): 20 complete x86_64-linux
-exports, one full profile per version-local AIR directory, and an unconditional
-`Proofs.<Family>.Cases` aggregate per family. Every one of these 20 case modules has
-the body of its family's public module: they differ only in the namespace and the
-profile record, and no `tests/golden/<version>/<family>/Gen*.lean` exists. The
-families' theorems are therefore stated and proved once, over the public module, and
-hold for every version because `scripts/check.sh` (in CI) requires each version's fresh
-translation to equal that module (the theorem inventory names it as the translation of
-all four versions, so it derives no case theorem). No per-case proof is added. A case
-whose translation starts to differ gets its own committed translation and then needs
-per-case instances of a generic proof in the same change, as Sync has.
+exports. Each of the 20 case modules differs from its family's public module only in
+the namespace and the profile record, so the families' theorems stay stated and proved
+once, over the public module: `scripts/check.sh` with `AIR2LEAN_CI=1` fails when a
+version's fresh translation is not that module, and the theorem inventory names it as
+the translation of all four versions and derives no case theorem. A case whose
+translation starts to differ needs per-case instances of a generic proof in the same
+change, as Sync has.
 
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated
