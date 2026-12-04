@@ -36399,7 +36399,7 @@
       "zig-patch/versions.toml": "aa9ef5de949910ece9140aa430575da48d4c018b54e283022ce154a152883d56"
     },
     "translation": {
-      "Air2Lean/Air/Anon.lean": "d92327cff8e2596b841f8ffeebc414e37562c31af086e476cf1f1dcbf56bc783",
+      "Air2Lean/Air/Anon.lean": "ba76a0a6e6391bda918d7cba1d73bc7b26e1ac5e17c6f091c19374c213aea021",
       "Air2Lean/Air/Canon.lean": "1c49f390b3622045f904120209330b378d41ab278df85530fab86352c619705d",
       "Air2Lean/Air/Compat.lean": "cf6b09aebd7f8b0baa6aaf078c0ac384075341cb2ac3b57154370496fdac55f7",
       "Air2Lean/Air/Dialect.lean": "2a57710be9a2def3bd25866473eb772864b6114c0a60b6747b1ed1e29c2d6b62",
