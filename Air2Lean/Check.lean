@@ -731,26 +731,64 @@ def ptrOrOptChild (types : Array Ty) (id : TyId) : Option TyId :=
   | _ => ptrChild types id
 
 /-- The `slice` results whose sentinel a Sema check compares (`slice_elem_val` or
-`ptr_elem_val` of the slice, in a `cmp_eq` whose `cond_br` calls `sentinelMismatch`). Only
-these sentinel slicings may lack an exported sentinel value: the check panics before the model
-needs one. -/
-def sentinelCheckedSlices (insts : Array Inst) : Array InstId := Id.run do
+`ptr_elem_val` of the slice, in the `cmp_eq` of a `sentinelMismatch` safety check,
+`Inst.safetyCheck?`). Only these sentinel slicings may lack an exported sentinel value: the
+check panics before the model needs one. -/
+def sentinelCheckedSlices (insts : Array Inst) : Array InstId :=
   let opOf (v : Val) : Option Op := match v with
     | .inst id => (insts.find? (·.id == id)).map (·.op)
     | _ => none
   let itemOf (v : Val) : Option InstId := match opOf v with
     | some (.sliceElemVal (.inst s) _) | some (.ptrElemVal (.inst s) _) => some s
     | _ => none
-  let mut out := #[]
-  for i in insts do
-    if let .condBr c _ elseBody := i.op then
-      let mismatch := elseBody.any fun j => match j.op with
-        | .call (.func name ..) _ => panicMember? name == some "sentinelMismatch"
-        | _ => false
-      if mismatch then
-        if let some (.cmp .eq a b) := opOf c then
-          for s in [itemOf a, itemOf b].filterMap id do out := out.push s
-  return out
+  (safetyChecks "sentinelMismatch" insts).flatMap fun check => match opOf check.ok with
+    | some (.cmp .eq a b) => #[itemOf a, itemOf b].filterMap id
+    | _ => #[]
+
+/-- What the condition of an `exactDivisionRemainder` safety check compares
+(`Sema.zirDivExact`). -/
+inductive ExactDivisionCheck where
+  /-- `r == floor(r)` of the `div_trunc` `r`: a float `@divExact`. Only a `floor` of a float
+  reaches this shape, so `r` is a float division. -/
+  | float (quotient : InstId)
+  /-- Any other `cmp_eq`, of `a` with something. An integer `@divExact` compares its `rem` with
+  zero, and its check is all there is to it. -/
+  | compare (a : Val)
+  /-- Not a comparison for equality. -/
+  | unknown
+
+/-- The `exactDivisionRemainder` safety checks of a function (`Inst.safetyCheck?`), each as
+its handler call and what its condition compares: `ok = cmp_eq(…)`, for a vector the
+`reduce(And)` of a `cmp_vector` `eq`. -/
+def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionCheck) :=
+  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
+  let opOf (v : Val) : Option Op := match v with
+    | .inst id => byId[id]?.map (·.op)
+    | _ => none
+  let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
+    | some (.floatRound .floor (.inst r')) => r' == r
+    | _ => false
+  let kind (cmp : Val) : ExactDivisionCheck := match opOf cmp with
+    | some (.cmp .eq a f) => match a, opOf a with
+      -- The truncated quotient compared with its own floor.
+      | .inst r, some (.div .divTrunc ..) => if isFloorOf f r then .float r else .compare a
+      | _, _ => .compare a
+    | _ => .unknown
+  (safetyChecks "exactDivisionRemainder" insts).map fun check =>
+    (check.call, kind <| match opOf check.ok with
+      | some (.reduce .and v) => v
+      | _ => check.ok)
+
+/-- The `div_trunc`s that lower a float `@divExact` with safety on (`exactDivisionChecks`).
+Their check only catches a NaN quotient, so the emitter lowers each with
+`Zig.Float.divExactTrunc`, which makes every other inexact quotient `.illegal`
+(`docs/illegal-behavior.md`). The checker rejects a call of the handler that is not a check
+of a known kind (`CheckCtx.checkExactDivisionCall`), so no float `@divExact` is translated
+without it. -/
+def exactFloatDivs (insts : Array Inst) : Array InstId :=
+  (exactDivisionChecks insts).filterMap fun
+    | (_, .float r) => some r
+    | _ => none
 
 structure CheckCtx where
   fnName : String
@@ -775,6 +813,8 @@ structure CheckCtx where
   device : Option DeviceContract := none
   /-- The sentinel slices that a Sema `sentinelMismatch` check reads (`sentinelCheckedSlices`). -/
   sentinelChecked : Array InstId := #[]
+  /-- The function's `exactDivisionRemainder` safety checks (`exactDivisionChecks`). -/
+  exactDivisionChecks : Array (InstId × ExactDivisionCheck) := #[]
   /-- `Func.allocatorModel` (`--allocator-model`). -/
   allocatorModel : AllocatorModel := .std
   /-- `Func.errorTable`: the compilation's error numbering, if the exporter wrote one. -/
@@ -1502,6 +1542,31 @@ def CheckCtx.checkSentinelSlice (cx : CheckCtx) (line : Nat) (inst : Inst) : Exc
           exported sentinel value (only 8-bit integer sentinels on Zig 0.16.0 and later have \
           one); slice without the sentinel or keep runtime safety on"
 
+/-- A call of the `exactDivisionRemainder` panic handler must be the false branch of a safety
+check (`Inst.safetyCheck?`) of a known kind (`exactDivisionChecks`): the float one, or a
+comparison of integers. The emitter finds a float `@divExact` by its check and makes its
+inexact quotients `.illegal` (`exactFloatDivs`); with the call in any other shape, or under
+another comparison of floats, it would translate the division as an ordinary `div_trunc`, so
+the function is rejected. -/
+def CheckCtx.checkExactDivisionCall (cx : CheckCtx) (line : Nat) (inst : Inst) :
+    Except String Unit := do
+  let .call (.func name ..) _ := inst.op | pure ()
+  unless panicMember? name == some "exactDivisionRemainder" do return
+  let kind : Option ExactDivisionCheck :=
+    (cx.exactDivisionChecks.find? (·.1 == inst.id)).map (·.2)
+  match kind with
+  | some (.float _) => pure ()
+  | some (.compare a) =>
+    unless ((cx.valTy? a).bind cx.intShape?).isSome do
+      cx.fail line "the `exactDivisionRemainder` safety check compares neither a float quotient \
+        with its floor nor integers, which is outside the subset"
+  | some .unknown =>
+    cx.fail line "the `exactDivisionRemainder` safety check does not compare for equality, \
+      which is outside the subset"
+  | none =>
+    cx.fail line "a call of the `exactDivisionRemainder` panic handler outside a safety check \
+      (a block that only branches on the checked condition) is outside the subset"
+
 /-- Zig's bit counts return the smallest unsigned type able to represent the source width. -/
 def bitCountWidth (n : Nat) : Nat := if n == 0 then 0 else Nat.log2 n + 1
 
@@ -1543,6 +1608,7 @@ partial def checkInst (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String
   checkTy cx.fnName cx.types cx.layouts line inst.ty
   cx.checkBitPtrSource line inst.ty inst.op
   cx.checkSentinelSlice line inst
+  cx.checkExactDivisionCall line inst
   let line ← checkOp cx line inst.ty inst.op cx.tryErrorExits[inst.id]?
   -- Inline asm: A01's operand/effect-contract checks (in `checkOp`, with specific messages) come
   -- first, then the L13 allowlist.
@@ -3461,6 +3527,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
                          instTys := insts.map fun i => (i.id, i.ty), places, tryErrorExits,
                          localRoots, localPaths := localPlacePaths f.types f.layouts insts,
                          device, sentinelChecked := sentinelCheckedSlices insts,
+                         exactDivisionChecks := exactDivisionChecks insts,
                          allocatorModel := f.allocatorModel, errorTable := f.errorTable }
   checkDispatchScopes cx f.body
   let _ ← checkInsts cx 0 f.body
@@ -5101,7 +5168,8 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     | _ =>
       if typeCheck.toOption.isSome && volatileCheck.toOption.isSome &&
           packedCheck.toOption.isSome && paddedCheck.toOption.isSome then
-        let opCheck := do cx.checkSentinelSlice line i; checkOp cx line i.ty i.op
+        let opCheck := do
+          cx.checkSentinelSlice line i; cx.checkExactDivisionCall line i; checkOp cx line i.ty i.op
         log := log.record (checkDiagnostic file f .instructionFailure anchor) opCheck
         -- L13: inline asm that passes A01's operand checks but is off the reviewed allowlist and
         -- not a declared device event has its own stable code.
@@ -5197,6 +5265,7 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     localPaths := localPlacePaths f.types f.layouts insts
     device
     sentinelChecked := sentinelCheckedSlices insts
+    exactDivisionChecks := exactDivisionChecks insts
     allocatorModel := f.allocatorModel
     errorTable := f.errorTable }
   return { index, structureValid := true, log := (collectInstChecks file f cx f.body 0 log).2 }

@@ -72,6 +72,27 @@ or IB that Sema does not check. Rows marked **fixed** changed on this branch.
 | 30 | A `noreturn` function returns | `noreturnReturned` | *rejected* (handler outside the table) | — |
 | 31 | `@ptrCast` of a slice whose length does not divide | `sliceCastLenRemainder` | *rejected* | — |
 
+### Safety checks
+
+A safety check is translated as the code it is: a branch whose false side throws the handler's
+error. Three rules also translate the checked operation differently because the check covers
+it, and all three ask one recognizer for the check (`Inst.safetyCheck?`,
+`Air2Lean/Air/Op.lean`): a block whose only instruction is a `cond_br` on the condition, and
+whose false branch does nothing but call a default panic handler, marked `noreturn`, and end
+in `unreach` (debug instructions do not count). This is the shape of these three checks on
+every supported version; each rule then examines only the condition.
+
+| Rule | Condition | With the check | Without it |
+| --- | --- | --- | --- |
+| Shift count (row 14, `FCtx.shiftCountGuarded`) | `count < width`, the check before the shift or right after it | the shift is total | the shift checks its count, `.illegal` |
+| Float `@divExact` (row 11, `exactFloatDivs`) | `r == floor(r)` of a `div_trunc` `r` (through `reduce(And)` for a vector) | `Zig.Float.divExactTrunc`: an inexact quotient is `.illegal` | a check that compares integers (an integer `@divExact`: `rem == 0`) is all of its translation. Anything else is *rejected* (`CheckCtx.checkExactDivisionCall`): a call of `exactDivisionRemainder` that is not a check's, and a check that compares floats in another way, so no float `@divExact` is translated as an ordinary `div_trunc` |
+| Sentinel slicing (row 24, `sentinelCheckedSlices`) | `item == sentinel` of an item of the slice | no `Zig.checkSentinelByte` of the model's own; a sentinel without an exported value is accepted | the model's own check, or *rejected* without an exported value |
+
+`tests/roadmap/illegal-behavior/SafetyCheck.lean` checks the shape and each shape near it (a
+handler not marked `noreturn`, another instruction in the block or in the false branch, a
+branch without its own block, another callee) for the three rules, and the kinds of an
+`exactDivisionRemainder` check (float, integer, and float comparisons that are rejected).
+
 ## IB that ReleaseSafe does not check
 
 | # | Illegal behaviour | Model |
