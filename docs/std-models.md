@@ -70,6 +70,18 @@ Vectors is enrolled the same way with its three Linux cases (0.17.1, 0.16.0 and 
 under the same rule: its three case modules differ from the public module only in the
 namespace and the profile record.
 
+Slices and Threads are enrolled with their three Linux cases (0.17.1, 0.16.0 and 0.15.2;
+complete x86_64-linux exports in `tests/golden/<version>/slices/air` and, because Threads'
+AIR differs per host OS, `tests/golden/<version>/threads/air-linux`). The Threads case modules
+have the public body. Slices' 0.15.2 case has its own `sentinelArr`
+(`tests/golden/0.15.2/slices/Gen.lean`), so `Proofs/Slices/SepCases.lean` proves the theorems
+of `Proofs/Slices/Sep.lean` over that case's module, with the same statements:
+`Proofs/Slices/Reverse.lean` states the `reverse` loop's invariant and proof once over the
+loop's code (`Slices.Reverse.loop`), the public translation and the case instantiate it, and
+`fsym` walks each translation's own code. The theorem inventory derives the case theorems.
+Atomics is not enrolled: its 0.15.2 `stackPush` differs and its proof is a hand walk
+(engine-ledger row `atomics-stack-case`).
+
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated
 state type, encoder, locals, exits and functions supply code correspondence to the
