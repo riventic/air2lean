@@ -375,42 +375,42 @@
       "module": "Proofs.Sync.Handoff",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "`handoff` with 0.16.0 `Io.Mutex`, `Io.Condition` and `Io.Event`, for every `io`: every completed run returns 7; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
+      "domain": "`handoff` with the translated `Io.Mutex`, `Io.Condition` and `Io.Event` (0.16.0; 0.17.1 through its case theorem), for every `io`: every completed run returns 7; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
     },
     {
       "name": "Sync.Handoff.handoff_safe",
       "module": "Proofs.Sync.Handoff",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "`handoff` with 0.16.0 `Io.Mutex`, `Io.Condition` and `Io.Event`, for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
+      "domain": "`handoff` with the translated `Io.Mutex`, `Io.Condition` and `Io.Event` (0.16.0; 0.17.1 through its case theorem), for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
     },
     {
       "name": "Sync.SemCounter.semaphoreCounter_spec",
       "module": "Proofs.Sync.SemCounter",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "`semaphoreCounter` with 0.16.0 `Io.Semaphore`, `Io.Mutex` and `Io.Condition`, for every `io`: every completed run returns 4; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
+      "domain": "`semaphoreCounter` with the translated `Io.Semaphore`, `Io.Mutex` and `Io.Condition` (0.16.0; 0.17.1 through its case theorem), for every `io`: every completed run returns 4; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
     },
     {
       "name": "Sync.SemCounter.semaphoreCounter_safe",
       "module": "Proofs.Sync.SemCounter",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "`semaphoreCounter` with 0.16.0 `Io.Semaphore`, `Io.Mutex` and `Io.Condition`, for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
+      "domain": "`semaphoreCounter` with the translated `Io.Semaphore`, `Io.Mutex` and `Io.Condition` (0.16.0; 0.17.1 through its case theorem), for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
     },
     {
       "name": "Sync.RwLockRead.rwLockRead_spec",
       "module": "Proofs.Sync.RwLockFixture",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "`rwLockRead` with 0.16.0 `Io.RwLock` (its `Io.Mutex` and `Io.Semaphore`), for every `io`; the fixed client: main reader and one writer adding 1 twice: every completed run returns 2, 12 or 22; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
+      "domain": "`rwLockRead` with the translated `Io.RwLock` (its `Io.Mutex` and `Io.Semaphore`; 0.16.0, and 0.17.1 through its case theorem), for every `io`; the fixed client: main reader and one writer adding 1 twice: every completed run returns 2, 12 or 22; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
     },
     {
       "name": "Sync.RwLockRead.rwLockRead_safe",
       "module": "Proofs.Sync.RwLockFixture",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "`rwLockRead` with 0.16.0 `Io.RwLock` (its `Io.Mutex` and `Io.Semaphore`), for every `io`; the fixed client: main reader and one writer adding 1 twice: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
+      "domain": "`rwLockRead` with the translated `Io.RwLock` (its `Io.Mutex` and `Io.Semaphore`; 0.16.0, and 0.17.1 through its case theorem), for every `io`; the fixed client: main reader and one writer adding 1 twice: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
     },
     {
       "name": "Sync.RwLockSnapshotPair.snapshotPair_spec",
@@ -566,14 +566,14 @@
       "module": "Proofs.Sync.Mailbox",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "the Lean model producer/consumer `mailMain` (not a Zig export; C14) with the translated 0.16.0 `Io.Semaphore` wait (condition-variable loop with predicate recheck) and post, for every `io`: one producer, one consumer, one two-field message moved by ownership transfer; proved against the semaphore contract `SemImpl` only (for every implementation; instance `Sync.ioSem`): every completed run returns 34; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
+      "domain": "the Lean model producer/consumer `mailMain` (not a Zig export; C14) with the translated `Io.Semaphore` (0.16.0; 0.17.1 through its case theorem) wait (condition-variable loop with predicate recheck) and post, for every `io`: one producer, one consumer, one two-field message moved by ownership transfer; proved against the semaphore contract `SemImpl` only (for every implementation; instance `Sync.ioSem`): every completed run returns 34; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
     },
     {
       "name": "Sync.Mailbox.mailbox_safe",
       "module": "Proofs.Sync.Mailbox",
       "example": "sync",
       "scope": "all-schedules",
-      "domain": "the Lean model producer/consumer `mailMain` (not a Zig export; C14) with the translated 0.16.0 `Io.Semaphore` wait (condition-variable loop with predicate recheck) and post, for every `io`: one producer, one consumer, one two-field message moved by ownership transfer; proved against the semaphore contract `SemImpl` only (for every implementation; instance `Sync.ioSem`): for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, lifetime or other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
+      "domain": "the Lean model producer/consumer `mailMain` (not a Zig export; C14) with the translated `Io.Semaphore` (0.16.0; 0.17.1 through its case theorem) wait (condition-variable loop with predicate recheck) and post, for every `io`: one producer, one consumer, one two-field message moved by ownership transfer; proved against the semaphore contract `SemImpl` only (for every implementation; instance `Sync.ioSem`): for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, lifetime or other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
     }
   ],
   "runs": {
@@ -597,11 +597,15 @@
         "Proofs.Pointers.Sep",
         "Proofs.Slices.Sep",
         "Proofs.Sync.Handoff",
+        "Proofs.Sync.HandoffCases",
         "Proofs.Sync.Mailbox",
+        "Proofs.Sync.MailboxCases",
         "Proofs.Sync.Mutex",
         "Proofs.Sync.Proofs",
         "Proofs.Sync.RwLockFixture",
+        "Proofs.Sync.RwLockFixtureCases",
         "Proofs.Sync.SemCounter",
+        "Proofs.Sync.SemCounterCases",
         "Proofs.Sync.SnapshotCache",
         "Proofs.Threads.Counter",
         "Proofs.Threads.Disjoint",
@@ -619,16 +623,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:01:44.117106+00:00",
-      "elapsed_seconds": 0.278,
+      "started_utc": "2026-12-04T20:05:42.144542+00:00",
+      "elapsed_seconds": 0.308,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "dac028d76f61fd9b2fb42e8212059c268f6f01c30b961a27debfca2f08fc48b1",
+      "log_sha256": "c2641d9e030b7436bbba2cd8512a78b75c5187ae6c181223e7e86e708e3ce6e3",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MessagePassing",
@@ -666,22 +670,32 @@
         "Proofs.SemCounter.Start",
         "Proofs.SemCounter.Steps",
         "Proofs.Slices.Sep",
+        "Proofs.Sync.Cases",
         "Proofs.Sync.Cond",
+        "Proofs.Sync.CondCases",
         "Proofs.Sync.Event",
+        "Proofs.Sync.EventCases",
         "Proofs.Sync.Handoff",
+        "Proofs.Sync.HandoffCases",
         "Proofs.Sync.IoMutex",
         "Proofs.Sync.IoRwLock",
         "Proofs.Sync.IoSemaphore",
         "Proofs.Sync.Mailbox",
         "Proofs.Sync.Mailbox.Code",
+        "Proofs.Sync.Mailbox.Main",
         "Proofs.Sync.Mailbox.Protocol",
         "Proofs.Sync.Mailbox.Start",
         "Proofs.Sync.Mailbox.Steps",
+        "Proofs.Sync.MailboxCases",
         "Proofs.Sync.Mutex",
-        "Proofs.Sync.NestedMutex",
+        "Proofs.Sync.MutexCases",
         "Proofs.Sync.Proofs",
+        "Proofs.Sync.RwLockCases",
         "Proofs.Sync.RwLockFixture",
+        "Proofs.Sync.RwLockFixtureCases",
+        "Proofs.Sync.SemCases",
         "Proofs.Sync.SemCounter",
+        "Proofs.Sync.SemCounterCases",
         "Proofs.Sync.SnapshotCache",
         "Proofs.Threads.Counter",
         "Proofs.Threads.Disjoint",
@@ -708,6 +722,18 @@
         "Proofs.Lists.Open": {
           "path": "Proofs/Lists/Open.lean",
           "sha256": "126151e1fee8f1c79d3bccfe3d95f545a77e7d4dcd4e47df33ad7f5dc9652329"
+        },
+        "Proofs.Sync.Gen.V0_16_0.H_64617277696e.Gen": {
+          "path": "Proofs/Sync/Gen/V0_16_0/H_64617277696e/Gen.lean",
+          "sha256": "2fb9158cdac9d77099a9335f8d20c8b011d769918e921445fb5146dee2472f32"
+        },
+        "Proofs.Sync.Gen.V0_16_0.H_6c696e7578.Gen": {
+          "path": "Proofs/Sync/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "sha256": "cbb847c6d56a6ab510d2582c352ea8a28c6c115cf4fb3d0ee1a8b822b2f43813"
+        },
+        "Proofs.Sync.Gen.V0_17_1.H_6c696e7578.Gen": {
+          "path": "Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean",
+          "sha256": "a54832dbd2f3e285ef8291f75a0eae34823a50f21ecd047a075f9edb8121934a"
         },
         "atomics": {
           "path": "Proofs/Atomics/Gen.lean",
@@ -781,22 +807,32 @@
         "Proofs.SemCounter.Start": "69bef86fd30356e42c5523c314b4f7222f79c5a6029cae9c59a8ee5da53cb84a",
         "Proofs.SemCounter.Steps": "179b899ce0ed0278b5921ff69392d95636c6bd6f96c34aa9d7551ea6061537be",
         "Proofs.Slices.Sep": "8be2acf664ad5c7b941b46915e2924154250ae7b9df5a90ef8ec14e5587a5113",
-        "Proofs.Sync.Cond": "d4b9d58fd999ed95564a2df13e4f04075a7c6c43b5d2dd3a5fec9ef59b925bed",
+        "Proofs.Sync.Cases": "3e40d6c91fbe510443bf600258dc7463c442bc8d2b69c7c0af0d0cc408f29cb3",
+        "Proofs.Sync.Cond": "35e897b2af84e613f73bc68ef99002a034b17641caf507321597f6535b40ee99",
+        "Proofs.Sync.CondCases": "845bd156f59f2c0089d4b2c975a782c48582c6384c181eb7309f14d70202b290",
         "Proofs.Sync.Event": "edadc636e9f7947cc194a46367ef8a8ed24a436541ed4c6748fbcad2ba71067f",
+        "Proofs.Sync.EventCases": "7fc62085ac1aaaffee89ba03a5357a6ebc181cefe4d4e30f72e6674537638920",
         "Proofs.Sync.Handoff": "a4ed3871cbada318b42ea8d040901251e1737cbee44498a7f6f767bf2fc9533b",
+        "Proofs.Sync.HandoffCases": "6978867943271d1668c5486924b8df81024440f1b0fda53dfcd6dda82ae0bcd0",
         "Proofs.Sync.IoMutex": "ef4fa4a641cbb48cb27f98a1563cf162f422eef956bc668316328d1744068e12",
         "Proofs.Sync.IoRwLock": "bda83c9663ed1070652c685d8e7a8191aa724ec3266df0b72c255472602bba1e",
-        "Proofs.Sync.IoSemaphore": "9e489d2ac974e47e417a4c0499afee37f4fef593373e4dddd0dfd00648995b06",
-        "Proofs.Sync.Mailbox": "5d73850688d7d5d8bb2ff5984179cb0da7e3f9cc60f5f4a9863e844924f074fe",
-        "Proofs.Sync.Mailbox.Code": "88b29b3878cf6ffa8767b03898c3dbddd307241dc732ff483132ac65fb02a8a3",
-        "Proofs.Sync.Mailbox.Protocol": "fc447456a37082c1d40af7ad98a8426f5866dfced408da6e055d4de4d44f53dc",
-        "Proofs.Sync.Mailbox.Start": "28aeadfdb4c65330b5342f0d849f9c2c3078520dc396265e206e6e488f0188e3",
-        "Proofs.Sync.Mailbox.Steps": "76b87962028d6b82d98ddf3ea9bf200cc3cf5287cd0f232132a5d1a79dbf848b",
+        "Proofs.Sync.IoSemaphore": "cab1226501f766fd073eda2e5b49238d0fa8174fb27838205a212064d5f06335",
+        "Proofs.Sync.Mailbox": "71ebee5949044487a07685aae6dbc50c94d8d5af6c2b55b39c9d321affbfa55a",
+        "Proofs.Sync.Mailbox.Code": "195bf8fc5bdde75f97120519d7e6e31af16f9799068dddd70e26514c064a19c9",
+        "Proofs.Sync.Mailbox.Main": "040312c71824fdf571cde2c571628813af96d9a4276e0f0548b6b4c49d214821",
+        "Proofs.Sync.Mailbox.Protocol": "59849a389ccd7d1f2f34d318ee14fef28be8604cfbdad046781f860593f8cef7",
+        "Proofs.Sync.Mailbox.Start": "3c5aa35c83f11243d1588a9c4cc3bf34fd3f2637ea992683a684ba94629fbf8b",
+        "Proofs.Sync.Mailbox.Steps": "942e44ec2e5d777dfe0fa728dc71a7df7fee755a5699f27a68724e8c90e370f2",
+        "Proofs.Sync.MailboxCases": "0ee98d49acfb3a95c8a36840caef012c43b326a527c82185fc4fe979a150ae08",
         "Proofs.Sync.Mutex": "bbf37f3d3466ce668771b8e2ec5b0907bcd282a354d834f7fb3cb9cc6b90472f",
-        "Proofs.Sync.NestedMutex": "34238ef1c267474bebcb6aeebd5d77f5972cd2026f0487e46462c3ef94fcc83a",
-        "Proofs.Sync.Proofs": "83b2c4dc5b3f3103445066c80c6e3d34b21a4f9a285bd35f69fd4609a07f95da",
+        "Proofs.Sync.MutexCases": "431db9aeb0880b5a0f1e30f3ca0e8c6c9ce9b2718cb8a50388436a249e431d81",
+        "Proofs.Sync.Proofs": "848cb4c64b38bdf33ca7aa0c9eef899ad53e382cb541fb43dd4621d324857adf",
+        "Proofs.Sync.RwLockCases": "46113a2e5a9ed9d1b7362c16f5cb48c550b6d7b13e23ecfbbb61b8b2401bd75c",
         "Proofs.Sync.RwLockFixture": "b81d2542025e64cd84cb4cb59182b74a24ec6d7c8eae2b825e0756ebb7f66977",
+        "Proofs.Sync.RwLockFixtureCases": "623d6976701e4e2cca11d55060d4fcf5b06fa97b1d1ce4149e2bf4bd29f30d10",
+        "Proofs.Sync.SemCases": "4efb4e23daaf5d1602bfed77e7828f2598007a490e0df8d7fb8298aa063a0fc7",
         "Proofs.Sync.SemCounter": "5dcce55bf2c6545ab09a4d9370816a1341d1ed816c5bb54a15c5bd58b404ec2a",
+        "Proofs.Sync.SemCounterCases": "7b205bdc9531b410fc8fe4b1d903c6c8be869665a80a6f3ab52faad27517a20c",
         "Proofs.Sync.SnapshotCache": "d762798f729acab27471b18cb40e9ff990daba38ba8b2bd377314ecee6831e4c",
         "Proofs.Threads.Counter": "208333065bca2ad4395c9b0e6d944f2c861cea5157a0c09783b0ebbd7d265c72",
         "Proofs.Threads.Disjoint": "19a192ed63ee44288f9776ef329516130eef08c27b2a3b2af8640ad858be8506",
@@ -842,16 +878,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:01:46.875751+00:00",
-      "elapsed_seconds": 13.786,
+      "started_utc": "2026-12-04T20:05:46.854438+00:00",
+      "elapsed_seconds": 11.045,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "e4a02fb0a96f5fb1d9730e4ce2e6883654951a45e8fb615ceeaf18b9af19ba36",
+      "log_sha256": "0d42156225842d5f5a086f5212674a6a1557f0e6e6753d347ce825c4d0ba2561",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -888,16 +924,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:02:01.124883+00:00",
-      "elapsed_seconds": 12.475,
+      "started_utc": "2026-12-04T20:05:58.526996+00:00",
+      "elapsed_seconds": 13.94,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "a684d7db836a9c50c94a61bd1ae880213a10e8495117873347c74dec4b05f6b6",
+      "log_sha256": "ca900694fc54bf01e3a08dbbc30016e78f358133d479a8e0800daf1a4e2e41bd",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -939,16 +975,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:02:14.007654+00:00",
-      "elapsed_seconds": 115.546,
+      "started_utc": "2026-12-04T20:06:13.015129+00:00",
+      "elapsed_seconds": 155.808,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "f714dd5b889485f044ba6a39a4ad4d7d3b1db905a5ee69bfececfcc06b4cb3c4",
+      "log_sha256": "394f0fbfc7cbf1c8164a5a1a699796771fcf9a27f8066cfd9aa2ae831d66e2cf",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1047,16 +1083,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:04:10.234271+00:00",
-      "elapsed_seconds": 35.652,
+      "started_utc": "2026-12-04T20:08:49.616979+00:00",
+      "elapsed_seconds": 43.724,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "6194c43814057c94fb492cc8bb9978bb644de672faa6bf5e423f8299e62c853f",
+      "log_sha256": "6fa15885143f897ff5ff2729d1961b181cd898bbac4c7604d30e5d7b8c591314",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MessagePassing",
@@ -1126,16 +1162,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:04:46.653513+00:00",
-      "elapsed_seconds": 115.304,
+      "started_utc": "2026-12-04T20:09:34.137694+00:00",
+      "elapsed_seconds": 155.683,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "f091e8a13091a5d216852b3c4ae41a54223111afe9fffd6abf6528f084c3df60",
+      "log_sha256": "f9ac7336bb7d07a8ae62292534e46d074d80fde5ca3586fca1d3996ff8759682",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1220,16 +1256,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:06:42.597367+00:00",
-      "elapsed_seconds": 10.411,
+      "started_utc": "2026-12-04T20:12:10.672478+00:00",
+      "elapsed_seconds": 12.84,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "1c6dd9d7cc9aa41391cac70c101a0f44016ccc0f150b08da520a5750af02d00b",
+      "log_sha256": "5639fe1a4d6a171569e0fec017419f4315dad95e3c8536b49258bcf3e6403cf8",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1266,16 +1302,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:06:53.419575+00:00",
-      "elapsed_seconds": 11.075,
+      "started_utc": "2026-12-04T20:12:24.059003+00:00",
+      "elapsed_seconds": 12.902,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "e9c9a7c82bb1fb3071fb27ac3418d0b86f77aba05e8d7b8e07b34415fb04a90f",
+      "log_sha256": "47b6835451f1b4c7b9b38441cab0225792c8f6e114b0f37d4f352b5b9a40be20",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1312,16 +1348,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:07:04.903814+00:00",
-      "elapsed_seconds": 9.719,
+      "started_utc": "2026-12-04T20:12:37.514614+00:00",
+      "elapsed_seconds": 11.548,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "1ba54aa04e782dc2068890bf097b99a7f4fc253d983134d490ebbe3c935daecc",
+      "log_sha256": "ce0a4a52983df463be6c20cd2f2dfd5cb477988150889819b4158301e6e73005",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1351,12 +1387,8 @@
         "sync=tests/golden/0.17.1/sync/Gen.lean",
         "--",
         "Proofs.Floatops.Proofs",
-        "Proofs.Sync.Handoff",
-        "Proofs.Sync.Mailbox",
         "Proofs.Sync.Mutex",
         "Proofs.Sync.Proofs",
-        "Proofs.Sync.RwLockFixture",
-        "Proofs.Sync.SemCounter",
         "Proofs.Sync.SnapshotCache"
       ],
       "producer": {
@@ -1367,52 +1399,23 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:07:15.031074+00:00",
-      "elapsed_seconds": 155.255,
+      "started_utc": "2026-12-04T20:12:49.609601+00:00",
+      "elapsed_seconds": 44.098,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "a7700f45f6a7809e474cfda0e7d328bae4115acca8e8ff1cbcb0f37f9078f999",
+      "log_sha256": "46c8fba211cb791b5e85649ecf2aa2010f2110e4bad7fca7dbe5b7be7237b6dd",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
-        "Proofs.Handoff.Layout",
-        "Proofs.Handoff.Ops",
-        "Proofs.Handoff.Protocol",
-        "Proofs.Handoff.Start",
-        "Proofs.Handoff.Steps",
         "Proofs.MutexCounter.Protocol",
-        "Proofs.RwRead.Ops",
-        "Proofs.RwRead.Protocol",
-        "Proofs.RwRead.Start",
-        "Proofs.RwRead.Stop",
-        "Proofs.RwRead.Threads",
-        "Proofs.RwRead.Walks",
-        "Proofs.SemCounter.Mem",
-        "Proofs.SemCounter.Ops",
-        "Proofs.SemCounter.Protocol",
-        "Proofs.SemCounter.Start",
-        "Proofs.SemCounter.Steps",
-        "Proofs.Sync.Cond",
-        "Proofs.Sync.Event",
-        "Proofs.Sync.Handoff",
         "Proofs.Sync.IoMutex",
-        "Proofs.Sync.IoRwLock",
-        "Proofs.Sync.IoSemaphore",
-        "Proofs.Sync.Mailbox",
-        "Proofs.Sync.Mailbox.Code",
-        "Proofs.Sync.Mailbox.Protocol",
-        "Proofs.Sync.Mailbox.Start",
-        "Proofs.Sync.Mailbox.Steps",
         "Proofs.Sync.Mutex",
-        "Proofs.Sync.NestedMutex",
         "Proofs.Sync.Proofs",
-        "Proofs.Sync.RwLockFixture",
-        "Proofs.Sync.SemCounter",
         "Proofs.Sync.SnapshotCache"
       ],
       "gens": {
@@ -1427,39 +1430,10 @@
       },
       "sources": {
         "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0",
-        "Proofs.Handoff.Layout": "577ad6b7afbc28d91254c7a0bda179cb59b13a116ba35c838a51bd35dcc01a4e",
-        "Proofs.Handoff.Ops": "ac2797f9e1a3367c1a2f2018377903d76ed73d3bc251f95a2f0861a42447bfd6",
-        "Proofs.Handoff.Protocol": "e0c3721f2aea2fa87c41c131790ae4cc35d73d1b666f610ec28b828b29e29073",
-        "Proofs.Handoff.Start": "4f0365d733499392e1448e9162057438b94aaad43603b5eb6e9b4dbbc0db646e",
-        "Proofs.Handoff.Steps": "b2a30a97706f3b1b26ed4c4e06676669afd1f6a40844370e64b3c2cf12729bd9",
         "Proofs.MutexCounter.Protocol": "aa663c17f0103b9321c8ec3fb256781efea155fb73aeb4712b69e5a8bf904f61",
-        "Proofs.RwRead.Ops": "ee66b13d42c72dffcc021d8129bbcd6d681732cccbed70354621d7bf3a34d69a",
-        "Proofs.RwRead.Protocol": "23801a36dfc598045d41a96c08010903a95f65f26a4ea04c49e8b9d0ebc6ab90",
-        "Proofs.RwRead.Start": "e1cd75978719654746c4859419f0c746a09f086fe4183e10e8d2eee73e8d4b1b",
-        "Proofs.RwRead.Stop": "27604ae038239737e13b08edb1f0a5636596f7ad27329c5044ef0c947d19a4ed",
-        "Proofs.RwRead.Threads": "7c1d4394904d35b88624f110eae5139a39fd88a64a0dd5b539558e924337a34c",
-        "Proofs.RwRead.Walks": "618c0970cb94f57ad70e24dbcca7a365f70ddb7e73973438a88f6b5454f8a11b",
-        "Proofs.SemCounter.Mem": "948d08d94feabc7e6d27411111fee6e1a9edbfe9a96cf419523cee425673d95f",
-        "Proofs.SemCounter.Ops": "915cff7f1545cb09ae95453586502fae007078697ec25a442b6ae6e96de20d4f",
-        "Proofs.SemCounter.Protocol": "cd91eacd809f0ea0c7be8561740ce6fa2a2d5b98c9b253bf1fc255357775ffd1",
-        "Proofs.SemCounter.Start": "69bef86fd30356e42c5523c314b4f7222f79c5a6029cae9c59a8ee5da53cb84a",
-        "Proofs.SemCounter.Steps": "179b899ce0ed0278b5921ff69392d95636c6bd6f96c34aa9d7551ea6061537be",
-        "Proofs.Sync.Cond": "d4b9d58fd999ed95564a2df13e4f04075a7c6c43b5d2dd3a5fec9ef59b925bed",
-        "Proofs.Sync.Event": "edadc636e9f7947cc194a46367ef8a8ed24a436541ed4c6748fbcad2ba71067f",
-        "Proofs.Sync.Handoff": "a4ed3871cbada318b42ea8d040901251e1737cbee44498a7f6f767bf2fc9533b",
         "Proofs.Sync.IoMutex": "ef4fa4a641cbb48cb27f98a1563cf162f422eef956bc668316328d1744068e12",
-        "Proofs.Sync.IoRwLock": "bda83c9663ed1070652c685d8e7a8191aa724ec3266df0b72c255472602bba1e",
-        "Proofs.Sync.IoSemaphore": "9e489d2ac974e47e417a4c0499afee37f4fef593373e4dddd0dfd00648995b06",
-        "Proofs.Sync.Mailbox": "5d73850688d7d5d8bb2ff5984179cb0da7e3f9cc60f5f4a9863e844924f074fe",
-        "Proofs.Sync.Mailbox.Code": "88b29b3878cf6ffa8767b03898c3dbddd307241dc732ff483132ac65fb02a8a3",
-        "Proofs.Sync.Mailbox.Protocol": "fc447456a37082c1d40af7ad98a8426f5866dfced408da6e055d4de4d44f53dc",
-        "Proofs.Sync.Mailbox.Start": "28aeadfdb4c65330b5342f0d849f9c2c3078520dc396265e206e6e488f0188e3",
-        "Proofs.Sync.Mailbox.Steps": "76b87962028d6b82d98ddf3ea9bf200cc3cf5287cd0f232132a5d1a79dbf848b",
         "Proofs.Sync.Mutex": "bbf37f3d3466ce668771b8e2ec5b0907bcd282a354d834f7fb3cb9cc6b90472f",
-        "Proofs.Sync.NestedMutex": "34238ef1c267474bebcb6aeebd5d77f5972cd2026f0487e46462c3ef94fcc83a",
-        "Proofs.Sync.Proofs": "83b2c4dc5b3f3103445066c80c6e3d34b21a4f9a285bd35f69fd4609a07f95da",
-        "Proofs.Sync.RwLockFixture": "b81d2542025e64cd84cb4cb59182b74a24ec6d7c8eae2b825e0756ebb7f66977",
-        "Proofs.Sync.SemCounter": "5dcce55bf2c6545ab09a4d9370816a1341d1ed816c5bb54a15c5bd58b404ec2a",
+        "Proofs.Sync.Proofs": "848cb4c64b38bdf33ca7aa0c9eef899ad53e382cb541fb43dd4621d324857adf",
         "Proofs.Sync.SnapshotCache": "d762798f729acab27471b18cb40e9ff990daba38ba8b2bd377314ecee6831e4c"
       }
     },
@@ -1485,16 +1459,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e1b14d361b9ea8690878de0a651d5190bc2f8938",
+        "head": "f289cbcdace591f1cbd2533c52e4d6c43d2b4be6",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-04T20:09:51.046081+00:00",
-      "elapsed_seconds": 9.408,
+      "started_utc": "2026-12-04T20:13:34.692351+00:00",
+      "elapsed_seconds": 11.795,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "f8993c1dbc4880dde54eeabfbc47b8f8ee12242bd257809034cd52650d8d9e04",
+      "log_sha256": "901d5087044330a318f81fba09caa2e18730b1d4007961ecd92cd5c0e0a84c1f",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
