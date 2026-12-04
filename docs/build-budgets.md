@@ -55,14 +55,16 @@ and fixture unit holds slots of its own, charged its measured need, only while i
   lane jobs: on the remote host (2026-11-05) a full build's 6-slot part was the head while three
   lane jobs waited and 86% of the memory was free. A guard counts in line only while it is in
   its turn and alive (it refreshes its entry; one not refreshed for 3 s is passed over), so one
-  behind a ticket, too large beside the elastic bases, or stopped holds up nobody. Ticket holders
+  behind a ticket, too large beside the elastic bases, or stopped holds up nobody. A guard that
+  only running workloads keep from leading ahead of the lifelines (No deadlock, below) stays in
+  line: lifelines pass it, later normal guards do not. Ticket holders
   keep their own order (drain tickets below), and guards of older checkouts still race.
 - Backfill: a head that holds all the free slots and waits for running workloads to free the
   rest leaves the machine partly idle. On the remote build host (2026-11-03), 11-slot heads
   waited up to 20 minutes while 18 GB were unused. So a head short of its slots holds only a
   reservation: ceil(weight x waited / `--backfill-ramp`) slots, where `waited` counts from when
-  it became the head. The ramp is 900 s by default, and after it the head holds every slot it
-  needs. The head publishes in `<lock>.d/heads/`, flock-held, the part of its reservation that
+  it first became the head (a head that gave the queue to a ticket goes on from there). The
+  ramp is 900 s by default, and after it the head holds every slot it needs. The head publishes in `<lock>.d/heads/`, flock-held, the part of its reservation that
   it does not hold yet (`unmet`) and the slots it still lacks (`need`). A normal guard waiting
   behind the head, with no drain ticket queued, may run ahead in what is left.
   - It must take all its slots at once.
@@ -233,11 +235,28 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   ticket (which waits for every running workload, the elastic one too). The lifeline reserves,
   it does not drain. Behind no drain ticket, the first lifeline leads the normal lane as its
   queue head. The exceptions are normal guards that began to wait before it and whose weight
-  fits beside the elastic bases: such a guard can be admitted while every elastic workload
-  waits, so it keeps or takes the head first. Every other normal head gives the queue back to the
-  lifeline. Normal guards backfill beside the lifeline's reservation as beside any head (Backfill
-  above). So a lifeline waits for finitely many heads, each admitted in bounded time, and a
-  large normal guard is not sent back by every later lifeline. Each elastic workload always has a
+  fits beside the slots that stay held while every elastic workload waits (`Admission.pinned`):
+  all that other guards hold, less the slots of the running parts (each names them in
+  `<lock>.d/leaves/`), so the elastic bases and the other running workloads. Such a guard is
+  admitted once the running parts end, so it keeps or takes the head first. Every other normal
+  head gives the queue and every slot it collected back to the lifeline. The invariant: no
+  waiting normal guard keeps a slot from a queued lifeline unless the end of running parts alone admits
+  it. Counting only the bases was not enough: on the dev Mac (2026-12-04, 35 slots) a running
+  9-slot workload and two elastic bases of 9 left 8 slots; a 9-slot head past its ramp held
+  those 8 and waited for the ninth, which only the running workload's end (a `--timeout` of
+  12000 s) could free, while both full builds' parts waited behind it with their lifelines
+  queued: for 15 minutes no Lean process ran beside 74% of the memory free. A guard that only
+  running workloads keep out stays in line among the normal guards, keeps its ramp and keeps
+  its reservation published in `heads/` (none of it held, `Admission.lend`), so only lifelines
+  pass it or run in the slots it gave back: no normal guard backfills there that could not
+  beside it as the head. It leads again as soon as the running workloads leave it room. Normal
+  guards backfill beside the lifeline's reservation as beside any head (Backfill
+  above). So a lifeline waits for finitely many heads, each admitted once running parts end,
+  and a large normal guard is not sent back for good by later lifelines. A guard of a checkout
+  before this rule still holds the queue as before (it waits for the running workload). A part
+  of such a checkout names no slots: while one runs, a new head leads as before this rule
+  (beside the bases), and it counts what stays held again once that part has ended. Each
+  elastic workload always has a
   part running or coming up, and that part finds 11000 MiB that no base holds once its ramp has
   passed and the running workloads, backfilled ones included, end. Its ticket is kept out of
   `<lock>.d/merge/` because guards of older checkouts read every ticket there as a drain ticket.
