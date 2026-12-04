@@ -5,4 +5,4 @@ def main : IO Unit := do
   groupRows
   unreadable "dereference of token" (GroupHandles.peekGroup ⟨⟩)
   unreadable "through *anyopaque" (GroupHandles.viaOpaque ⟨⟩)
-  IO.println "group handle rows (translated allocator model): 10 unreadable, 3 controls"
+  IO.println "group handle rows (translated allocator model): 10 unreadable, 4 controls"

@@ -170,7 +170,18 @@ pub fn controlPass(io: Io) u32 {
     return out;
 }
 
+var shared: Io.Group = .init;
+
+// Control: a group that is a global (`Io.Group.init` as a global's initializer).
+pub fn controlGlobal(io: Io) u32 {
+    var out: u32 = 0;
+    shared.async(io, task, .{&out});
+    shared.await(io) catch {};
+    return out;
+}
+
 comptime {
+    _ = &controlGlobal;
     _ = &hasToken;
     _ = &tokenInt;
     _ = &peekGroup;

@@ -18,3 +18,4 @@ def groupRows : IO Unit := do
   always "control" GroupHandles.dispatch m0 (GroupHandles.control ⟨⟩) 7
   always "controlNested" GroupHandles.dispatch m0 (GroupHandles.controlNested ⟨⟩) 10
   always "controlPass" GroupHandles.dispatch m0 (GroupHandles.controlPass ⟨⟩) 7
+  always "controlGlobal" GroupHandles.dispatch m0 (GroupHandles.controlGlobal ⟨⟩) 7

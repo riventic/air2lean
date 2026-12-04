@@ -152,7 +152,7 @@
    "column": 12
   },
   {
-   "id": 14,
+   "id": 12,
    "tag": "aggregate_init",
    "ty": 10,
    "args": [
@@ -162,19 +162,19 @@
    ]
   },
   {
-   "id": 16,
+   "id": 14,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 4,
    "column": 12
   },
   {
-   "id": 17,
+   "id": 15,
    "tag": "call",
    "ty": 2,
    "callee": {
     "ty": 11,
-    "func": "Io.Group.async__anon_613",
+    "func": "Io.Group.async__anon_599",
     "module": "std",
     "instance_key": "47afb4949615f490d97c9c19765f029ccc9adb091deae6185b7319678139ccee",
     "noreturn": false,
@@ -189,7 +189,24 @@
      "inst": 0
     },
     {
-     "inst": 14
+     "inst": 12
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 5,
+   "column": 16
+  },
+  {
+   "id": 17,
+   "tag": "struct_field_ptr_index_0",
+   "ty": 12,
+   "args": [
+    {
+     "inst": 6
     }
    ]
   },
@@ -198,15 +215,15 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 5,
-   "column": 16
+   "column": 27
   },
   {
    "id": 19,
-   "tag": "struct_field_ptr_index_0",
-   "ty": 12,
+   "tag": "bitcast",
+   "ty": 13,
    "args": [
     {
-     "inst": 6
+     "inst": 17
     }
    ]
   },
@@ -219,23 +236,6 @@
   },
   {
    "id": 21,
-   "tag": "bitcast",
-   "ty": 13,
-   "args": [
-    {
-     "inst": 19
-    }
-   ]
-  },
-  {
-   "id": 22,
-   "tag": "dbg_stmt",
-   "ty": 2,
-   "line": 5,
-   "column": 27
-  },
-  {
-   "id": 23,
    "tag": "dbg_inline_block",
    "ty": 8,
    "src": {
@@ -245,18 +245,18 @@
    },
    "body": [
     {
-     "id": 24,
+     "id": 22,
      "tag": "dbg_arg_inline",
      "ty": 2,
      "args": [
       {
-       "inst": 21
+       "inst": 19
       }
      ],
      "name": "self"
     },
     {
-     "id": 25,
+     "id": 23,
      "tag": "dbg_arg_inline",
      "ty": 2,
      "args": [
@@ -268,27 +268,44 @@
      "name": "order"
     },
     {
-     "id": 26,
+     "id": 24,
      "tag": "alloc",
      "ty": 15
     },
     {
-     "id": 27,
+     "id": 25,
      "tag": "store_safe",
      "ty": 2,
      "args": [
       {
-       "inst": 26
+       "inst": 24
       },
       {
-       "inst": 21
+       "inst": 19
       }
      ]
     },
     {
-     "id": 28,
+     "id": 26,
      "tag": "bitcast",
      "ty": 16,
+     "args": [
+      {
+       "inst": 24
+      }
+     ]
+    },
+    {
+     "id": 27,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 2,
+     "column": 40
+    },
+    {
+     "id": 28,
+     "tag": "load",
+     "ty": 13,
      "args": [
       {
        "inst": 26
@@ -297,15 +314,8 @@
     },
     {
      "id": 29,
-     "tag": "dbg_stmt",
-     "ty": 2,
-     "line": 2,
-     "column": 40
-    },
-    {
-     "id": 30,
-     "tag": "load",
-     "ty": 13,
+     "tag": "struct_field_ptr_index_0",
+     "ty": 17,
      "args": [
       {
        "inst": 28
@@ -313,88 +323,78 @@
      ]
     },
     {
-     "id": 31,
-     "tag": "struct_field_ptr_index_0",
-     "ty": 17,
-     "args": [
-      {
-       "inst": 30
-      }
-     ]
-    },
-    {
-     "id": 32,
+     "id": 30,
      "tag": "atomic_load",
      "ty": 8,
      "args": [
       {
-       "inst": 31
+       "inst": 29
       }
      ],
      "order": "monotonic"
     },
     {
-     "id": 33,
+     "id": 31,
      "tag": "dbg_stmt",
      "ty": 2,
      "line": 2,
      "column": 13
     },
     {
-     "id": 34,
+     "id": 32,
      "tag": "br",
      "ty": 18,
-     "target": 23,
+     "target": 21,
      "args": [
       {
-       "inst": 32
+       "inst": 30
       }
      ]
     }
    ]
   },
   {
-   "id": 35,
+   "id": 33,
    "tag": "is_non_null",
    "ty": 1,
    "args": [
     {
-     "inst": 23
+     "inst": 21
     }
    ]
   },
   {
-   "id": 36,
+   "id": 34,
    "tag": "dbg_var_val",
    "ty": 2,
    "args": [
     {
-     "inst": 35
+     "inst": 33
     }
    ],
    "name": "p"
   },
   {
-   "id": 37,
+   "id": 35,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 6,
    "column": 5
   },
   {
-   "id": 38,
+   "id": 36,
    "tag": "block",
    "ty": 2,
    "body": [
     {
-     "id": 39,
+     "id": 37,
      "tag": "dbg_stmt",
      "ty": 2,
      "line": 6,
      "column": 12
     },
     {
-     "id": 40,
+     "id": 38,
      "tag": "call",
      "ty": 19,
      "callee": {
@@ -413,30 +413,30 @@
      ]
     },
     {
-     "id": 41,
+     "id": 39,
      "tag": "is_non_err",
      "ty": 1,
      "args": [
       {
-       "inst": 40
+       "inst": 38
       }
      ]
     },
     {
-     "id": 45,
+     "id": 43,
      "tag": "cond_br",
      "ty": 18,
      "args": [
       {
-       "inst": 41
+       "inst": 39
       }
      ],
      "then": [
       {
-       "id": 42,
+       "id": 40,
        "tag": "br",
        "ty": 18,
-       "target": 38,
+       "target": 36,
        "args": [
         {
          "ty": 2,
@@ -447,20 +447,20 @@
      ],
      "else": [
       {
-       "id": 43,
+       "id": 41,
        "tag": "unwrap_errunion_err",
        "ty": 21,
        "args": [
         {
-         "inst": 40
+         "inst": 38
         }
        ]
       },
       {
-       "id": 44,
+       "id": 42,
        "tag": "br",
        "ty": 18,
-       "target": 38,
+       "target": 36,
        "args": [
         {
          "ty": 2,
@@ -473,19 +473,19 @@
    ]
   },
   {
-   "id": 46,
+   "id": 44,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 7,
    "column": 5
   },
   {
-   "id": 47,
+   "id": 45,
    "tag": "ret_safe",
    "ty": 18,
    "args": [
     {
-     "inst": 35
+     "inst": 33
     }
    ]
   }
@@ -2742,7 +2742,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_1055"
+   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_1040"
   },
   {
    "k": "other",
@@ -2758,15 +2758,15 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1104) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1089) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1104) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1089) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1104, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1089, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
   },
   {
    "k": "other",
@@ -2846,11 +2846,11 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_1104) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_1089) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1104, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1089, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -2918,7 +2918,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_1104) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_1089) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",

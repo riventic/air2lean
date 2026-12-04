@@ -152,7 +152,7 @@
    "column": 12
   },
   {
-   "id": 13,
+   "id": 12,
    "tag": "aggregate_init",
    "ty": 10,
    "args": [
@@ -162,14 +162,14 @@
    ]
   },
   {
-   "id": 15,
+   "id": 14,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 4,
    "column": 12
   },
   {
-   "id": 16,
+   "id": 15,
    "tag": "call",
    "ty": 2,
    "callee": {
@@ -189,19 +189,19 @@
      "inst": 0
     },
     {
-     "inst": 13
+     "inst": 12
     }
    ]
   },
   {
-   "id": 17,
+   "id": 16,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 5,
    "column": 16
   },
   {
-   "id": 18,
+   "id": 17,
    "tag": "struct_field_ptr_index_0",
    "ty": 12,
    "args": [
@@ -211,31 +211,31 @@
    ]
   },
   {
-   "id": 19,
+   "id": 18,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 5,
    "column": 27
   },
   {
-   "id": 20,
+   "id": 19,
    "tag": "ptr_cast",
    "ty": 13,
    "args": [
     {
-     "inst": 18
+     "inst": 17
     }
    ]
   },
   {
-   "id": 21,
+   "id": 20,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 5,
    "column": 27
   },
   {
-   "id": 22,
+   "id": 21,
    "tag": "dbg_inline_block",
    "ty": 8,
    "src": {
@@ -245,18 +245,18 @@
    },
    "body": [
     {
-     "id": 23,
+     "id": 22,
      "tag": "dbg_arg_inline",
      "ty": 2,
      "args": [
       {
-       "inst": 20
+       "inst": 19
       }
      ],
      "name": "self"
     },
     {
-     "id": 24,
+     "id": 23,
      "tag": "dbg_arg_inline",
      "ty": 2,
      "args": [
@@ -268,133 +268,133 @@
      "name": "order"
     },
     {
-     "id": 25,
+     "id": 24,
      "tag": "alloc",
      "ty": 15
     },
     {
-     "id": 26,
+     "id": 25,
      "tag": "store_safe",
      "ty": 2,
      "args": [
       {
-       "inst": 25
+       "inst": 24
       },
       {
-       "inst": 20
+       "inst": 19
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "tag": "ptr_cast",
+     "ty": 16,
+     "args": [
+      {
+       "inst": 24
       }
      ]
     },
     {
      "id": 27,
-     "tag": "ptr_cast",
-     "ty": 16,
-     "args": [
-      {
-       "inst": 25
-      }
-     ]
-    },
-    {
-     "id": 28,
      "tag": "dbg_stmt",
      "ty": 2,
      "line": 2,
      "column": 40
     },
     {
-     "id": 29,
+     "id": 28,
      "tag": "load",
      "ty": 13,
      "args": [
       {
-       "inst": 27
+       "inst": 26
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "tag": "struct_field_ptr_index_0",
+     "ty": 17,
+     "args": [
+      {
+       "inst": 28
       }
      ]
     },
     {
      "id": 30,
-     "tag": "struct_field_ptr_index_0",
-     "ty": 17,
-     "args": [
-      {
-       "inst": 29
-      }
-     ]
-    },
-    {
-     "id": 31,
      "tag": "atomic_load",
      "ty": 8,
      "args": [
       {
-       "inst": 30
+       "inst": 29
       }
      ],
      "order": "monotonic"
     },
     {
-     "id": 32,
+     "id": 31,
      "tag": "dbg_stmt",
      "ty": 2,
      "line": 2,
      "column": 13
     },
     {
-     "id": 33,
+     "id": 32,
      "tag": "br",
      "ty": 18,
-     "target": 22,
+     "target": 21,
      "args": [
       {
-       "inst": 31
+       "inst": 30
       }
      ]
     }
    ]
   },
   {
-   "id": 34,
+   "id": 33,
    "tag": "is_non_null",
    "ty": 1,
    "args": [
     {
-     "inst": 22
+     "inst": 21
     }
    ]
   },
   {
-   "id": 35,
+   "id": 34,
    "tag": "dbg_var_val",
    "ty": 2,
    "args": [
     {
-     "inst": 34
+     "inst": 33
     }
    ],
    "name": "p"
   },
   {
-   "id": 36,
+   "id": 35,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 6,
    "column": 5
   },
   {
-   "id": 37,
+   "id": 36,
    "tag": "block",
    "ty": 2,
    "body": [
     {
-     "id": 38,
+     "id": 37,
      "tag": "dbg_stmt",
      "ty": 2,
      "line": 6,
      "column": 12
     },
     {
-     "id": 39,
+     "id": 38,
      "tag": "call",
      "ty": 19,
      "callee": {
@@ -413,30 +413,30 @@
      ]
     },
     {
-     "id": 40,
+     "id": 39,
      "tag": "is_non_err",
      "ty": 1,
      "args": [
       {
-       "inst": 39
+       "inst": 38
       }
      ]
     },
     {
-     "id": 44,
+     "id": 43,
      "tag": "cond_br",
      "ty": 18,
      "args": [
       {
-       "inst": 40
+       "inst": 39
       }
      ],
      "then": [
       {
-       "id": 41,
+       "id": 40,
        "tag": "br",
        "ty": 18,
-       "target": 37,
+       "target": 36,
        "args": [
         {
          "ty": 2,
@@ -447,20 +447,20 @@
      ],
      "else": [
       {
-       "id": 42,
+       "id": 41,
        "tag": "unwrap_errunion_err",
        "ty": 21,
        "args": [
         {
-         "inst": 39
+         "inst": 38
         }
        ]
       },
       {
-       "id": 43,
+       "id": 42,
        "tag": "br",
        "ty": 18,
-       "target": 37,
+       "target": 36,
        "args": [
         {
          "ty": 2,
@@ -473,19 +473,19 @@
    ]
   },
   {
-   "id": 45,
+   "id": 44,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 7,
    "column": 5
   },
   {
-   "id": 46,
+   "id": 45,
    "tag": "ret_safe",
    "ty": 18,
    "args": [
     {
-     "inst": 34
+     "inst": 33
     }
    ]
   }

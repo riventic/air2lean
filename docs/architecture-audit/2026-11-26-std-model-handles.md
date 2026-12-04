@@ -89,8 +89,10 @@ pub fn lockSibling() u32 {
 
 Model: `Zig.osUnfairLockC` is an acquire `cmpxchg` 0 → 1 of the word, the reader holds the
 lock (no race), so the load reads 1 in every run, and a theorem "`lockSibling` returns 1" is
-provable. Native: `os_unfair_lock` keeps the owner's thread port in the word while held (and
-waiter bits under contention; the SDK promises no encoding, OSL-01), so the result is not 1.
+provable. Native (not run; from the SDK's `os/lock.h` and the libplatform source that OSL-01
+cites): `os_unfair_lock` keeps the owner's thread port in the word while held, with waiter bits
+under contention, and the SDK promises no encoding. So the native result is the port, and 1
+only by coincidence.
 
 Why E does not apply as it stands: a group's bytes are written once (`.init`) and never read by
 the model, so making them a handle changes no op. The lock word is the `u32` that the model's
@@ -346,7 +348,30 @@ Alternatives, if E is not wanted:
 
 ## Related finding: a group re-initialized with pending tasks
 
-Found while probing; not a read of private state, so E does not fix it.
+Found while probing; not a read of private state, so E does not fix it. Open; lane
+`std-handles-fix` has it as a separate PR (it is a change of the model, not a checker rule).
+
+The same class, found by the review of the E fix (2026-12-04): **any write into a group's
+bytes**. The group ops never load the group, so the model does not see what the program wrote:
+
+```zig
+pub fn clobber(io: Io) u32 {            // not probed; follows from groupAsyncC/groupAwaitC
+    var out: u32 = 0;
+    var g: Io.Group = .init;
+    g.token.store(@ptrFromInt(8), .monotonic);   // or `g.state = 5`, or a store through a
+    g.async(io, task, .{&out});                  // neighbouring field's pointer
+    g.await(io) catch {};
+    return out;
+}
+```
+
+Model: the task is recorded under the group's address and joined; the result is 7 with no
+error. Native: `Io.Threaded` takes address 8 for its record. `Io.Future` does not have this
+gap (`awaitC`/`cancelC` load the future, and foreign bytes do not decode). One mechanism closes
+this and the re-initialization below: each group op reads the group's handle (so foreign bytes
+are `.unspecified`), and the handle says whether tasks are pending (so a store of `.init` over
+a busy group is seen by the next op). Both change what the hand model does and the block
+invariants of every group client.
 
 ```zig
 fn atask(out: *u32) void { @atomicStore(u32, out, 7, .seq_cst); }

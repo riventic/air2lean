@@ -155,9 +155,7 @@ runs() { # runs OUT NAMESPACE PREFIX TAIL-FILE... -- TRANSLATOR-ARGS...: transla
   "${lean_cmd[@]}" --run "$out"
 }
 group_common=(hasToken tokenInt stateWord castWords asBytes viaInt sibling siblingInt control
-  controlNested controlPass task run)
-printf 'def main : IO Unit := do\n  groupRows\n  IO.println "group handle rows: 8 unreadable, 3 controls"\n' \
-  > "$work/group-main.lean"
+  controlNested controlPass controlGlobal task run)
 for version in 0.17.1 0.16.0; do
   from=$here/air-group/$version
   for spec in "copyField|(\`std.Io.Group\`), $no_fields" \
@@ -178,7 +176,7 @@ for version in 0.17.1 0.16.0; do
   done
   pick "$work/group-$version-std" "$from" group_handles "${group_common[@]}"
   runs "$work/Group-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
-    "$work/group-main.lean" -- "$work/group-$version-std"
+    "$here/RunnerGroupStd.lean" -- "$work/group-$version-std"
   pick "$work/group-$version-translated" "$from" group_handles "${group_common[@]}" peekGroup viaOpaque
   runs "$work/GroupTranslated-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
     "$here/RunnerGroupTranslated.lean" -- "$work/group-$version-translated" --allocator-model translated
@@ -194,4 +192,4 @@ for model in std translated; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 13 compiler rejections per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 6 rejections, 18 unreadable rows and 6 controls per version) and Io.Future (0.16.0, both allocator models: 8 unreadable rows and 4 controls; 0.17.1: 12 rejections), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 13 compiler rejections per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 6 rejections, 18 unreadable rows and 8 controls per version) and Io.Future (0.16.0, both allocator models: 8 unreadable rows and 4 controls; 0.17.1: 12 rejections), and the negatives per version"
