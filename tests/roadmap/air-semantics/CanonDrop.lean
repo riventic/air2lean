@@ -15,7 +15,8 @@ Kernel-checked, for every program, call oracle and memory:
 * `lanePtr_not_refined`: dropping a dead runtime lane pointer (`Raw.dropDeadRuntimeLanePtrs`) is
   not even that refinement. `Sem` checks the index of an item pointer against the vector's
   count where the pointer is formed, so the function before the drop is `.illegal` for an index
-  past the count, and the function after returns. No drop theorem covers this rewrite.
+  past the count, and the function after returns. What holds is `≼` (`lanePtr_ub`, an instance
+  of `Drop.execFunc_drop_ub`).
 
 * `adj_ub`, `slice_ub`: what holds for `Raw.itemReads` on a pointer pair and on a slice pair is
   `≼` (`Drop.execFunc_drop_ub`), whose obligation `Drop.dropOk .ub` is satisfiable.
@@ -120,6 +121,21 @@ theorem lanePtr_not_refined (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Pt
   have heq := Result.eq_of_le hle fun hs => by rw [hs] at hb; cases hb
   rw [heq, hm'] at hb
   cases hb
+
+/-- The static types of `lanePtr`'s instructions. -/
+def lanePtrTy : InstId → Option TyId := fun id => #[7, 4, 8, 1][id]?
+
+theorem lanePtr_ok : Drop.dropOk .ub dropTwo noFold lanePtrTy lanePtr = true := by
+  simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.fused, Drop.isDebug, Drop.goneIn, Drop.stuckIn,
+    Drop.deadIn, lanePtr, fn, dropTwo, noFold, lanePtrTy, Func.plainPtr, types, layouts, ptrLayout]
+
+/-- What holds for the dead lane pointer is `≼`: the function before the drop is stuck, illegal,
+or has the outcome of the function after, for every program, oracle, argument list and
+memory. -/
+theorem lanePtr_ub (prog : Prog) (o : Oracle) (args : List Value) :
+    UbM (execFunc prog o lanePtr args)
+      (execFunc prog o (Drop.dropFunc dropTwo noFold lanePtr) args) :=
+  Drop.execFunc_drop_ub prog o lanePtr args lanePtr_ok
 
 /-! ## `itemReads` folds only a `load` directly after its item pointer
 
@@ -380,8 +396,14 @@ def main : IO Unit := do
     (CanonCertificate.dropBound .le escaping
       { escaping with body := escaping.body.filter fun i => i.id == 0 || i.id == 3 })
   let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadRuntimeLanePtrs rawLanePtr)
-  expect "dead runtime lane pointer stays unbound" false (CanonCertificate.dropBound .le pre post)
-  expect "dead runtime lane pointer stays unbound for ≼" false (CanonCertificate.dropBound .ub pre post)
+  expect "dead runtime lane pointer not bound to the refinement" false
+    (CanonCertificate.dropBound .le pre post)
+  expect "dead runtime lane pointer bound to ≼" true (CanonCertificate.dropBound .ub pre post)
+  -- Only an item pointer whose type is outside `Sem` goes: a dead plain item pointer stays.
+  let plain : Func := fn #[10, 4] #[⟨0, 10, .arg 0⟩, ⟨1, 4, .arg 1⟩,
+    ⟨2, 3, .elemPtr (.inst 0) (.inst 1)⟩, ⟨3, 1, .ret .void⟩]
+  expect "dropped plain item pointer rejected" false
+    (CanonCertificate.dropBound .ub plain { plain with body := plain.body.filter (·.id != 2) })
   -- `itemReads` leaves a `load` that is not directly after its item pointer
   -- (`itemReads_not_preserved` is why), and still folds an adjacent pair: the kernel-checked
   -- pair of the open finding (`itemReads_adjacent_not_preserved`) is its input and its output.

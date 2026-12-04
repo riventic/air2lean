@@ -33,6 +33,69 @@ theorem ptrOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
   · rw [h, pure_bind]
     cases f.plainPtr t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
+/-- A pointer operand never panics. -/
+theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
+    (ptrOperand f env v).run = none ∨ ∃ r, (ptrOperand f env v).run = some (.ok r) := by
+  simp only [ptrOperand]
+  cases operandTy env v with
+  | none => exact .inl rfl
+  | some t =>
+    simp only
+    rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
+    · left; rw [h, stuck_bind]; rfl
+    · rw [h, pure_bind]
+      cases f.plainPtr t <;> cases ptrAlignOf f t <;> cases w <;>
+        first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+/-- A slice operand never panics. -/
+theorem sliceOperand_run (f : Func) (env : Env) (v : Val) :
+    (sliceOperand f env v).run = none ∨ ∃ r, (sliceOperand f env v).run = some (.ok r) := by
+  simp only [sliceOperand]
+  cases operandTy env v with
+  | none => exact .inl rfl
+  | some t =>
+    simp only
+    rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
+    · left; rw [h, stuck_bind]; rfl
+    · rw [h, pure_bind]
+      cases f.plainSlice t <;> cases ptrAlignOf f t <;> cases w <;>
+        first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+theorem checkIndex_quiet {n : Nat} (len i : BitVec n) : Quiet (Zig.checkIndex len i) := by
+  unfold Zig.checkIndex
+  split
+  · exact Quiet.pure _
+  · exact Quiet.illegal
+
+theorem checkSentinelIndex_quiet {n : Nat} (len i : BitVec n) :
+    Quiet (Zig.checkSentinelIndex len i) := by
+  unfold Zig.checkSentinelIndex
+  split
+  · exact Quiet.pure _
+  · exact Quiet.illegal
+
+/-- The base of an item pointer panics only by illegal behaviour (an index past the count). -/
+theorem itemBase_quiet (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
+    Quiet (itemBase f env v k) := by
+  unfold itemBase
+  cases operandTy env v with
+  | none => exact Quiet.lift (.inl rfl)
+  | some t =>
+    simp only
+    split
+    · exact Quiet.bind (Quiet.lift (sliceOperand_run f env v)) fun ⟨s, _⟩ =>
+        Quiet.bind (checkIndex_quiet _ _) fun _ => Quiet.pure _
+    · refine Quiet.bind (Quiet.lift (ptrOperand_run f env v)) fun ⟨q, _⟩ =>
+        Quiet.bind ?_ fun _ => Quiet.pure _
+      unfold checkCount
+      cases countOf? f t with
+      | none => exact Quiet.pure _
+      | some ns =>
+        simp only
+        split
+        · exact checkSentinelIndex_quiet _ _
+        · exact checkIndex_quiet _ _
+
 /-- Forming a pointer and continuing is below continuing with the projected pointer: the
 formation only adds illegal behaviour. -/
 theorem ptrProject_ub {β : Type} (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) (K : Zig.Ptr → MemM β) :

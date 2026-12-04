@@ -229,6 +229,54 @@ theorem absorb {α β : Type} {x : MemM α}
   · left; rw [h]; rfl
   · right; left; rw [h]; rfl
 
+end UbM
+
+/-- A step with no panic but illegal behaviour: on every memory it is stuck, illegal or a
+value. -/
+def Quiet {α : Type} (x : MemM α) : Prop :=
+  ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal) ∨
+    ∃ r, (x.run m).run = some (.ok r)
+
+namespace Quiet
+
+theorem lift {α : Type} {x : Result α} (h : x.run = none ∨ ∃ a, x.run = some (.ok a)) :
+    Quiet (StateT.lift x : MemM α) := by
+  intro m
+  rw [StateT.run_lift, ExceptT.run_bind]
+  rcases h with h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; right; exact ⟨(a, m), by rw [h]; rfl⟩
+
+theorem pure {α : Type} (a : α) : Quiet (Pure.pure a : MemM α) :=
+  fun m => .inr (.inr ⟨(a, m), rfl⟩)
+
+theorem illegal {α : Type} : Quiet (throw .illegal : MemM α) :=
+  fun _ => .inr (.inl rfl)
+
+theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Quiet x) (hk : ∀ a, Quiet (k a)) :
+    Quiet (x >>= k) := by
+  intro m
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h | ⟨r, h⟩
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+  · rw [h]; exact hk r.1 r.2
+
+/-- A quiet step followed by a stuck one is stuck or illegal on every memory: what
+`UbM.absorb` asks of a step. -/
+theorem then_stuck {α β : Type} {x : MemM α} (hx : Quiet x) (m : Zig.Mem) :
+    ((x >>= fun _ => (StateT.lift stuck : MemM β)).run m).run = none ∨
+      ((x >>= fun _ => (StateT.lift stuck : MemM β)).run m).run = some (.error .illegal) := by
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h | ⟨r, h⟩
+  · left; rw [h]; rfl
+  · right; rw [h]; rfl
+  · left; rw [h]; rfl
+
+end Quiet
+
+namespace UbM
+
 /-- Two memory steps before against one after (`UbR.bind_pair`). -/
 theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
     {Kb : α → β → MemM γ} {Ka : β → MemM γ} (h : UbM (E >>= L) P)
