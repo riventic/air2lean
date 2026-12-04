@@ -41,6 +41,22 @@
       "cwd": "repo"
     },
     {
+      "out": "air-group/{version}",
+      "source": "group_handles.zig",
+      "filter": "group_handles.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-future/{version}",
+      "source": "future_handles.zig",
+      "filter": "future_handles.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
       "out": "air-reject/{version}",
       "source": "reject.zig",
       "filter": "reject.",
