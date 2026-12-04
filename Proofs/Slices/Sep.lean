@@ -1,5 +1,6 @@
 import Proofs.Slices.Gen
 import Proofs.Slices.Reverse
+import ZigLean.Sep.Full.Cost
 
 /-!
 # Separation-logic proofs about `examples/slices/slices.zig`

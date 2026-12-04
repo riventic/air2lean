@@ -1,13 +1,12 @@
 import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Cost
 
 /-!
 # The `reverse` loop of `examples/slices/slices.zig`, for every translation
 
 The parts of the Slices proofs that name no translation. `counter` is the global of `bump`, which
-a start memory owns (`counter_first`). `Slices.Reverse.loop` is the proof of the in-place reverse loop, stated once over the loop's code:
-its locals `L` with the two indices `i` and `j`, its body, and its exits `rep` (again) and `brk`
-(done). A translation gives two facts about its own body, each a walk by `fsym`: an iteration with
+a start memory owns (`counter_first`). `Slices.Reverse.loop` is the proof of the in-place reverse
+loop, stated once over the loop's code: its locals `L` with the two indices `i` and `j`, its
+body, and its exits `rep` (again) and `brk` (done). A translation gives two facts about its own body, each a walk by `fsym`: an iteration with
 `i < j` swaps the two items and moves the indices (`Swaps`), and the other iteration exits
 (`Exits`). `Proofs/Slices/Sep.lean` (the public translation) and `Proofs/Slices/SepCases.lean`
 (each golden case with its own translation) are the instances.
