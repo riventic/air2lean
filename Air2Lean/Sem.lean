@@ -1,4 +1,5 @@
 import ZigLean.Mem
+import ZigLean.Endian
 import Air2Lean.Air.Op
 import Air2Lean.SemAttr
 import Air2Lean.Program
@@ -528,10 +529,41 @@ def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
 def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
   (← operand f env v).asInt 64
 
+/-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
+generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
+instance. One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
+the dialect does so (`Zig.intEncExt`; `Dialect.intPadding`: LLVM from Zig 0.17.0, the self-hosted
+x86_64 backend), with unspecified padding where it does not, and has no dictionary where the
+backend's rule is unknown (`Check.lean` rejects such an integer in memory; fail closed). -/
+def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
+  if w == 8 * Zig.intSize w then some Zig.instEncBitVec
+  else match f.dialect.intPadding with
+    | .extended => some (Zig.intEncExt .little s w)
+    | .loose => some Zig.instEncBitVec
+    | .unknown => none
+
+/-- Load an integer `uN`/`iN` through its dictionary (`intEnc`). -/
+def loadInt (f : Func) (s : Bool) (w : Nat) (p : Zig.Ptr) (align : Nat) : MemM Value :=
+  match intEnc f s w with
+  | some e => do pure (.int s w (← @Zig.load (BitVec w) e align p))
+  | none => StateT.lift stuck
+
+/-- Make the bytes of an integer `uN`/`iN` undefined. -/
+def storeUndefInt (f : Func) (s : Bool) (w : Nat) (p : Zig.Ptr) (align : Nat) : MemM Unit :=
+  match intEnc f s w with
+  | some e => @Zig.storeUndef (BitVec w) e align p
+  | none => StateT.lift stuck
+
+/-- Store an integer `uN`/`iN` through its dictionary (`intEnc`). -/
+def storeInt (f : Func) (s : Bool) {w : Nat} (x : BitVec w) (p : Zig.Ptr) (align : Nat) : MemM Unit :=
+  match intEnc f s w with
+  | some e => @Zig.store (BitVec w) e align p x
+  | none => StateT.lift stuck
+
 /-- Load a value of the AIR type `t`. -/
 def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match tyOf f t with
-  | .int s w => do pure (.int s w (← Zig.load (BitVec w) align p))
+  | .int s w => loadInt f s w p align
   | .bool => do pure (.bool (← Zig.load Bool align p))
   | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p)) else StateT.lift stuck
   | _ => StateT.lift stuck
@@ -541,13 +573,13 @@ type undefined. -/
 def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM Unit :=
   match v with
   | .undef t => match tyOf f t with
-    | .int _ w => Zig.storeUndef (BitVec w) align p
+    | .int s w => storeUndefInt f s w p align
     | .bool => Zig.storeUndef Bool align p
     | .ptr .. => if f.plainPtr t then Zig.storeUndef Zig.Ptr align p else StateT.lift stuck
     | _ => StateT.lift stuck
   | v => do
     match ← StateT.lift (operand f env v) with
-    | .int _ _ x => Zig.store align p x
+    | .int s _ x => storeInt f s x p align
     | .bool b => Zig.store align p b
     | .ptr q => Zig.store align p q
     | _ => StateT.lift stuck
@@ -1005,10 +1037,13 @@ def valTy (tyOf : InstId → Option TyId) : Val → Option TyId
   | v => v.constTy?
 
 /-- Why a value of the type `t`, which has a `Value`, has no load or store: `loadAs` and
-`storeAs` read and write integers, `bool` and plain pointers. -/
+`storeAs` read and write integers (through `intEnc`), `bool` and plain pointers. -/
 def memReason (f : Func) (t : TyId) : Option String :=
   match f.types[t]? with
-  | some (.int ..) | some .bool => none
+  | some (.int s w) =>
+    if (intEnc f s w).isSome then none
+    else some "an integer with padding bits in memory, at a backend whose rule is unknown (not staged)"
+  | some .bool => none
   | some (.ptr ..) => if f.plainPtr t then none else some "slices in memory (stage 4)"
   | some (.optional _) => some "optionals in memory (stage 4)"
   | some (.errorUnion ..) | some (.errorSet _) => some "error unions and errors in memory (stage 4)"
@@ -2036,7 +2071,9 @@ theorem ptrProject_elem_size_zero (p : Zig.Ptr) (k : BitVec 64) :
 theorem natCast_ofNat (n : Nat) : ((no_index (OfNat.ofNat n : Nat)) : Int) = (OfNat.ofNat n : Int) := rfl
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs Func.fieldOffset? pointee? ptrAlignOf layoutOf
+  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc
+  Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
+  Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
   Val.constTy? Value.toPtr ptrProject_add_zero Zig.callM Zig.callR Zig.tick
   Bool.true_or Bool.or_true Bool.not_false Bool.not_true Bool.false_and Bool.and_false
   Option.map_some Option.map_none Option.bind_some Option.bind_none Option.pure_def

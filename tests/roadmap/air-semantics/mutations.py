@@ -298,6 +298,27 @@ SEM = {
                                  ('Vectors', ['callee_0'])),
     'panic-unreachable-as-panic': panic('reachedUnreachable', 'unreachable', 'panic', 'call.panic.unreachable'),
     'panic-null-as-illegal': panic('unwrapNull', 'panic', 'illegal', 'call.panic.null'),
+    # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
+    'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt .little s w)\n',
+                                         '    | .extended => some Zig.instEncBitVec\n',
+                                         'mem.int.padded.store.extended mem.int.padded.load.signed'),
+    'int-padding-loose-as-extended': one('    | .loose => some Zig.instEncBitVec\n',
+                                         '    | .loose => some (Zig.intEncExt .little s w)\n',
+                                         'mem.int.padded.store.loose mem.int.padded.load.loose'),
+    'int-padding-unknown-as-loose': one(
+        '    | .unknown => none\n', '    | .unknown => some Zig.instEncBitVec\n',
+        'mem.int.padded.store.unknown mem.int.padded.store.undef.unknown mem.int.padded.load.unknown'),
+    'int-padding-signedness-flipped': one('    | .extended => some (Zig.intEncExt .little s w)\n',
+                                          '    | .extended => some (Zig.intEncExt .little (!s) w)\n',
+                                          'mem.int.padded.store.signed mem.int.padded.load.signed'),
+    'int-padding-load-plain': one('  | some e => do pure (.int s w (← @Zig.load (BitVec w) e align p))\n',
+                                  '  | some _ => do pure (.int s w (← Zig.load (BitVec w) align p))\n',
+                                  'mem.int.padded.load.signed'),
+    'int-padding-store-plain': one('  | some e => @Zig.store (BitVec w) e align p x\n',
+                                   '  | some _ => Zig.store align p x\n', 'mem.int.padded.store.extended'),
+    'int-padding-store-undef-unchecked': one('  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => StateT.lift stuck\n',
+                                             '  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => Zig.storeUndef (BitVec w) align p\n',
+                                             'mem.int.padded.store.undef.unknown'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
@@ -396,6 +417,15 @@ def create(tree, work):
         shutil.copy(tree / olean(source), Path(work) / f'{tree.name}-{Path(source).stem}.olean')
 
 
+def restore(saved, output):
+    """Put the SAVED build output back as OUTPUT by replacing the file: an output that no mutant
+    rebuilt is still the tree's read-only link into the shared build cache (docs/build-cache.md),
+    which cannot be written in place."""
+    fresh = output.with_name(output.name + '.restore')
+    shutil.copy(saved, fresh)
+    os.replace(fresh, output)
+
+
 def kill(tree, work, name):
     """Apply the mutant NAME in TREE; exits unless each of its checks rejects it."""
     group, mutant = MUTANTS[name]
@@ -420,7 +450,7 @@ def kill(tree, work, name):
         # The next mutant of this tree starts from the unmutated sources and their outputs.
         for compiled in COMPILED:
             shutil.copy(ROOT / compiled, tree / compiled)
-            shutil.copy(Path(work) / f'{tree.name}-{Path(compiled).stem}.olean', tree / olean(compiled))
+            restore(Path(work) / f'{tree.name}-{Path(compiled).stem}.olean', tree / olean(compiled))
     # This file both defines the mutant and is the CI check that kills it.
     log_kill(SELF, name, SELF)
     print(f'{name}: killed by {killers}', flush=True)
