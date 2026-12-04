@@ -228,6 +228,23 @@ def main (args : List String) : IO Unit := do
   let j ← match Json.parse ren with | .ok j => pure j | .error e => throw (IO.userError e)
   require ((j.getObjValAs? String "name").toOption == some "generic__anon_1") "function identity not renamed"
   require ((j.getObjValAs? String "source").toOption == some "generic__anon_99") "asm text renamed"
+  -- A global that holds a function has the function's name: both are renamed alike, and a
+  -- `name` inside its initial value (not an identity) is not.
+  let wrapName := "user__struct_7.wrap"
+  let fnGlobal := obj [("name", .str "user"), ("types", .arr #[]),
+    ("globals", .arr #[obj [("name", .str wrapName),
+      ("init", obj [("func", .str wrapName), ("name", .str wrapName)])]])]
+  let .ok #[g] := (Json.parse (Anon.renumberAll #[fnGlobal.compress])[0]!).bind
+      (·.getObjValAs? (Array Json) "globals")
+    | throw (IO.userError "renumbered function global: no globals table")
+  let .ok init := g.getObjVal? "init"
+    | throw (IO.userError "renumbered function global: no initial value")
+  let renamed := some "user__struct_1.wrap"
+  require ((g.getObjValAs? String "name").toOption == renamed &&
+      (init.getObjValAs? String "func").toOption == renamed)
+    "a function global's name is not renamed with its function"
+  require ((init.getObjValAs? String "name").toOption == some wrapName)
+    "a name inside a global's initial value was renamed"
   let inputs := #[identities.compress, enumNames.compress, "invalid JSON"]
   let individual := ["__anon_", "__struct_", "__enum_", "__union_", "__opaque_"].foldl
     (fun texts marker => Anon.renumberAnon texts marker) inputs

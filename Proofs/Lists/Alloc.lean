@@ -126,6 +126,8 @@ variable [Ext]
 
 variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
 
+-- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
+set_option maxRecDepth 20000 in
 /-- `create`: its result slot is a stack local, so it runs in the plain mode (`plain`, #328). -/
 theorem create_spec (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
@@ -149,6 +151,7 @@ attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
+set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
 theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
@@ -156,6 +159,7 @@ theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitV
       (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) := by
   fsym [create_spec ctx vtp fns I e φ hfit h]
 
+set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1000000 in
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
 the fee back, for every allocator that meets the contract. -/
