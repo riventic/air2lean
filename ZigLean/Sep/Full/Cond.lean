@@ -1026,33 +1026,12 @@ theorem Inv.signalled_iff {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) :
     omega
   unfold Signalled; rw [← hval]; exact hv
 
-/-- **Only a registration raises the waiters without a signal** (`waiters - signals`): from
-state write `k` to a later write `k + d` with no registration between them (`waiters` does not
-rise from a write to the next), `waiters` is not higher, and `waiters - signals` is not either
-(`steps`: a post lowers it, a consume keeps it). -/
-theorem Inv.unserved_le {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) {k : Nat} :
-    ∀ d, k + d < (C.S.hist m).size →
-    (∀ p, k ≤ p → p < k + d → wOf (C.S.hist m)[p + 1]! ≤ wOf (C.S.hist m)[p]!) →
-    wOf (C.S.hist m)[k + d]! ≤ wOf (C.S.hist m)[k]! ∧
-      wOf (C.S.hist m)[k + d]! + sOf (C.S.hist m)[k]! ≤
-        wOf (C.S.hist m)[k]! + sOf (C.S.hist m)[k + d]! := by
-  intro d
-  induction d with
-  | zero => intro _ _; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
-  | succ d ih =>
-    intro hd hnr
-    have hst := hI.steps (k + d) (by omega)
-    have hn := hnr (k + d) (by omega) (by omega)
-    obtain ⟨h1, h2⟩ := ih (by omega) fun p hp hp' => hnr p hp (by omega)
-    unfold SStep at hst
-    rw [show k + (d + 1) = k + d + 1 by omega]
-    omega
-
 /-- **A signal or a broadcast with any number of waiters**: if a state write `jr` happened before
 the call (`hseen`) and the client's invariant has no registration after it (`hnr`: `waiters` does
 not rise from a write at or after `jr` to the next; the history fact the client keeps in its rest
 `U`), then at the return the waiters without a signal (`waiters - signals` of the newest state)
-are none after a `broadcast` (`all`), and fewer than the waiters at `jr` after a `signal`. The
+are none after a `broadcast` (`all`), and after a `signal` at most the waiters at `jr` less one
+(none if there was none). The
 write `k` of the history post is at or after `jr` (its floor); it is served, or a post
 (`signals ≥ 1` of at most `waiters jr`), and from it on nothing raises `waiters - signals`
 (`Inv.unserved_le`): a woken waiter's consume lowers both counts. `SigPost.sated` is the
@@ -1091,11 +1070,10 @@ theorem SigPost.sated {G : ThreadId → γ} {h : Array Word.Entry} {c : VClock} 
     (hnr : ∀ p, jr ≤ p → p + 1 < (C.S.hist m).size →
       wOf (C.S.hist m)[p + 1]! ≤ wOf (C.S.hist m)[p]!) :
     C.Sated m := by
-  have hu : wOf (C.lastS m) ≤ sOf (C.lastS m) + 0 := hp.unserved hI hjr hseen hnr
+  have hu : wOf (C.S.hist m)[(C.S.hist m).size - 1]! ≤
+      sOf (C.S.hist m)[(C.S.hist m).size - 1]! + 0 := hp.unserved hI hjr hseen hnr
   have hsw := (hI.sv ((C.S.hist m).size - 1) (by have := hI.spos; omega)).2
   show sOf (C.S.hist m)[(C.S.hist m).size - 1]! = wOf (C.S.hist m)[(C.S.hist m).size - 1]!
-  change wOf (C.S.hist m)[(C.S.hist m).size - 1]! ≤
-    sOf (C.S.hist m)[(C.S.hist m).size - 1]! + 0 at hu
   omega
 
 /-- **A signal with one waiter** (maintainer decision 6625654179): if a waiter's
@@ -1925,8 +1903,9 @@ contended value `c`) and counts no turns. Any number of threads may wait, signal
   signals`), never only a post. Every registered waiter whose registration happened before the
   call has its signal: a client with any number of waiters none of which registers after a write
   the call saw reads `signals = waiters` at the return from it (`FCond.SigPost.sated`; for a
-  `signal`, fewer waiters without a signal than waiters, `FCond.SigPost.unserved`). std's broadcast posts `waiters - signals` and wakes as many (`PostOk`,
-  `Inv.wake`); `Io.Condition.broadcast` (0.16.0, 0.17.1), `Thread.Condition.broadcast`
+  `signal`, at most the waiters at that write less one are without a signal,
+  `FCond.SigPost.unserved`). std's broadcast posts `waiters - signals` and wakes as many
+  (`PostOk`, `Inv.wake`); `Io.Condition.broadcast` (0.16.0, 0.17.1), `Thread.Condition.broadcast`
   (`FutexImpl.wake(.all)`, 0.15.2).
 
 The primary fields (`wait_wp_resource`, `signal_wp_resource`, `broadcast_wp_resource`) state
