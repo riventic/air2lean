@@ -1,6 +1,5 @@
 import Proofs.Handoff.Ops
 import ZigLean.Sep.Full.AutoWP
-import ZigLean.Sep.Full.LockSteps
 
 /-!
 # The `Io` hand-off, once for every translation and every implementation
@@ -139,8 +138,10 @@ def mainOf [Enc μM] [Enc μC] [Enc μE] (sw : Ptr → Tgt) (zM : μM) (zC : μC
 
 end IoHandoffCode
 
-/-- The `Io` hand-off's code in a program's generated code (module doc). -/
-structure IoHandoffCode (Tgt : Type) where
+/-- The `Box`'s sync objects in a translation: the contracts of the functions the code calls and
+the values `main` stores into the `Box`. A translation gives them once, for each of its hand-off
+programs. -/
+structure IoBoxObjs (Tgt : Type) where
   /-- The sync objects the code calls; the mutex's contended value is the layout's. -/
   M : MutexImpl Tgt
   C : CondImpl Tgt
@@ -160,17 +161,20 @@ structure IoHandoffCode (Tgt : Type) where
   zM_bytes : Enc.encode zM = Enc.encode (0 : BitVec 32)
   zC_bytes : Enc.encode zC = Enc.encode (0 : BitVec 64)
   zE_bytes : Enc.encode zE = Enc.encode (0 : BitVec 32)
+
+/-- The `Io` hand-off's code in a program's generated code (module doc). -/
+structure IoHandoffCode (Tgt : Type) extends IoBoxObjs Tgt where
   /-- The producer's spawn target and its reader. -/
   sw : Ptr → Tgt
   prodOf : Tgt → Option Ptr
-  hsw : ∀ p, prodOf (sw p) = some p
+  hsw : ∀ p, prodOf (sw p) = some p := by intros; rfl
   /-- The producer: its locals and exit, the generated match on its exit, its wake-up. -/
   σp : Type
   [inhp : Inhabited σp]
   Ep : Type
   pret : Ep
   pfin : Ep → ConcM Tgt Unit
-  pfin_ret : pfin pret = pure ()
+  pfin_ret : pfin pret = pure () := by rfl
   wake : Ptr → Io → ConcM Tgt Unit
   hwake : wake = C.signal ∨ wake = C.broadcast
   producer : Ptr → ConcM Tgt Unit
@@ -184,7 +188,7 @@ structure IoHandoffCode (Tgt : Type) where
   σ : Type
   init : Ptr → σ
   bOf : σ → Ptr
-  b_init : ∀ p, bOf (init p) = p
+  b_init : ∀ p, bOf (init p) = p := by intros; rfl
   E : Type
   ret : Except ErrName (BitVec 32) → E
   stop : E
@@ -197,18 +201,18 @@ structure IoHandoffCode (Tgt : Type) where
   body_eq : ∀ io p, body io p = IoHandoffCode.bodyOf C.wait rep stop io p
   /-- The generated match after the loop: at the loop's end, the tail. -/
   k : Io → Ptr → ThreadId → E → CM Tgt σ E
-  k_stop : ∀ io p tid, k io p tid stop = IoHandoffCode.tailOf M.unlock Ev.wait ret io p tid
+  k_stop : ∀ io p tid, k io p tid stop = IoHandoffCode.tailOf M.unlock Ev.wait ret io p tid := by
+    intros; rfl
   /-- The generated match on `main`'s exit. -/
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
-  fin_ret : ∀ v, fin (ret v) = pure v
+  fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
   main : Io → ConcM Tgt (Except ErrName (BitVec 32))
   main_eq : ∀ io, main io =
     IoHandoffCode.mainOf sw zM zC zE M.lock body again ret k fin init bOf io
 
 namespace IoHandoffCode
 
-attribute [instance] IoHandoffCode.encM IoHandoffCode.encC IoHandoffCode.encE
-  IoHandoffCode.inhp
+attribute [instance] IoBoxObjs.encM IoBoxObjs.encC IoBoxObjs.encE IoHandoffCode.inhp
 
 -- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
 attribute [local irreducible] Proto.WP

@@ -21,8 +21,8 @@ namespace Sync.CaseContracts.V0_17_1.H_6c696e7578.Handoff
 
 open Sync.Gen.V0_17_1.H_6c696e7578
 
-/-- `handoff`'s generated code in the Zig 0.17.1 translation (as `Sync.Handoff.code`). -/
-def code : IoHandoffCode Tgt where
+/-- The `Box`'s sync objects in the Zig 0.17.1 translation (as `Sync.Handoff.objs`). -/
+def objs : IoBoxObjs Tgt where
   M := mutex
   C := cond
   Ev := event
@@ -38,17 +38,19 @@ def code : IoHandoffCode Tgt where
   zM_bytes := by decide +kernel
   zC_bytes := by decide +kernel
   zE_bytes := by decide +kernel
+
+/-- `handoff`'s generated code in the Zig 0.17.1 translation (as `Sync.Handoff.code`). -/
+def code : IoHandoffCode Tgt where
+  toIoBoxObjs := objs
   sw := Tgt.producer
   prodOf
     | .producer p => some p
     | _ => none
-  hsw _ := rfl
   σp := producerLocals
   Ep := producerExit
   pret := .ret
   pfin
     | .ret => pure ()
-  pfin_ret := rfl
   wake := cond.signal
   hwake := .inl rfl
   producer := producer
@@ -58,7 +60,6 @@ def code : IoHandoffCode Tgt where
   σ := handoffLocals
   init p := { (default : handoffLocals) with b := p }
   bOf s := s.b
-  b_init _ := rfl
   E := handoffExit
   ret := .ret
   stop := .br23
@@ -70,43 +71,25 @@ def code : IoHandoffCode Tgt where
   k io p tid
     | .br23 => IoHandoffCode.tailOf mutex.unlock event.wait .ret io p tid
     | e => pure e
-  k_stop _ _ _ := rfl
   fin
     | .ret v => pure v
     | _ => throw .panic
-  fin_ret _ := rfl
   main := handoff
   main_eq _ := by
     simp only [handoff, IoHandoffCode.mainOf, IoHandoffCode.tailOf, pure_bind]; rfl
 
 /-- `handoffAll`'s generated code in the Zig 0.17.1 translation (as `Sync.Handoff.allCode`). -/
 def allCode : IoHandoffCode Tgt where
-  M := mutex
-  C := cond
-  Ev := event
-  hM := rfl
-  hC := rfl
-  μM := Io_Mutex
-  μC := Io_Condition
-  μE := Io_Event
-  zM := { state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) }
-  zC := { state := ({ raw := (Zig.Packed.ofBits (0 : BitVec 32) : Io_Condition_State) } :
-      atomic_Value_Io_Condition_State), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) }
-  zE := Io_Event.unset
-  zM_bytes := by decide +kernel
-  zC_bytes := by decide +kernel
-  zE_bytes := by decide +kernel
+  toIoBoxObjs := objs
   sw := Tgt.producerAll
   prodOf
     | .producerAll p => some p
     | _ => none
-  hsw _ := rfl
   σp := producerAllLocals
   Ep := producerAllExit
   pret := .ret
   pfin
     | .ret => pure ()
-  pfin_ret := rfl
   wake := cond.broadcast
   hwake := .inr rfl
   producer := producerAll
@@ -116,7 +99,6 @@ def allCode : IoHandoffCode Tgt where
   σ := handoffAllLocals
   init p := { (default : handoffAllLocals) with b := p }
   bOf s := s.b
-  b_init _ := rfl
   E := handoffAllExit
   ret := .ret
   stop := .br23
@@ -128,11 +110,9 @@ def allCode : IoHandoffCode Tgt where
   k io p tid
     | .br23 => IoHandoffCode.tailOf mutex.unlock event.wait .ret io p tid
     | e => pure e
-  k_stop _ _ _ := rfl
   fin
     | .ret v => pure v
     | _ => throw .panic
-  fin_ret _ := rfl
   main := handoffAll
   main_eq _ := by
     simp only [handoffAll, IoHandoffCode.mainOf, IoHandoffCode.tailOf, pure_bind]; rfl

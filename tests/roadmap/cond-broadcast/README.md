@@ -10,7 +10,7 @@ condition's code, outside or holding the mutex, returns with its caller part and
 `FCond.SigPost … true`: the state write it read or wrote at or after every write that happened
 before its call is served (`waiters ≤ signals`), so every waiter registered before the call has
 its signal. Every implementation proves it: `Sync.ioCond` (`Proofs/Sync/Cond.lean`,
-`Io.Condition.broadcast`, which `examples/sync` references) and `Threadsync.threadCond`
+`Io.Condition.broadcast`, which `examples/sync`'s `producerAll` calls) and `Threadsync.threadCond`
 (`Proofs/Threadsync/Cond.lean`, `Thread.Condition.broadcast`, referenced by
 `examples/threadsync`).
 
