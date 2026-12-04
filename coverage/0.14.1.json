@@ -24711,7 +24711,7 @@
     },
     "translation": {
       "Air2Lean/Air/Anon.lean": "d92327cff8e2596b841f8ffeebc414e37562c31af086e476cf1f1dcbf56bc783",
-      "Air2Lean/Air/Canon.lean": "2f705493cfa6b06c2dbaf0ac99bba83e9fbdea7db91ff2a2ac2a741d5368d6fe",
+      "Air2Lean/Air/Canon.lean": "1c49f390b3622045f904120209330b378d41ab278df85530fab86352c619705d",
       "Air2Lean/Air/Compat.lean": "cf6b09aebd7f8b0baa6aaf078c0ac384075341cb2ac3b57154370496fdac55f7",
       "Air2Lean/Air/Dialect.lean": "2a57710be9a2def3bd25866473eb772864b6114c0a60b6747b1ed1e29c2d6b62",
       "Air2Lean/Air/Effects.lean": "dce9c45d0d286bab399b6f7b9223d235172b553b0e76d28e8f8938e6db919356",

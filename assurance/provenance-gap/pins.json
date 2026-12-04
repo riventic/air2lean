@@ -1,5 +1,5 @@
 {
-  "manifest_sha256": "2faea8c5e7f8765e65a903f8b3f58f1b3b4d93185676bfef38aed4e831be1b70",
+  "manifest_sha256": "c9979cea65af2197b025714f444eb90802a2e44f222063ab12931f19360ef20c",
   "native_binary_sha256": "fb0b69e77d0aa3880ec7118ddca9ce2aa76e530d6538dd2ee2b410f395f206ca",
   "native_sha256": "f3f4f5a11056780c0ff95da7c44b0d0ac996e767b49e34a2583fc68199deccb5",
   "note": "Reviewer pins for assurance/provenance-gap/manifest.json (scripts/provenance-evidence.py). Update only with a regenerated, reviewed manifest.",
