@@ -85,6 +85,14 @@ contract coverage remain open. The
 generation/debug-ID evidence does not establish those later obligations or native
 behavior, and a report/profile hash does not authenticate a producer invocation.
 
+Vectors' three Linux (x86_64) cases are 0.17.1, 0.16.0 and 0.15.2. Each version-local AIR
+directory holds a complete actual export with its own full profile; the shared historical
+AIR and the public `Vectors` module are unchanged. The three case modules have the public
+module's body (only the profile record and the namespace differ), so the family needs no
+per-case instance: `Proofs.Vectors.Cases` imports and builds every case, and the proofs over
+the public module (`Proofs/Vectors/Proofs.lean`, `Proofs/Vectors/CheckedAdd.lean`) are
+unchanged. Per-case theorems for them remain open (engine-ledger #case-family-enrollment).
+
 A std function that an example calls is one of these:
 
 | Kind | How | Where |
