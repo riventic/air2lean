@@ -192,40 +192,53 @@ def SumLaw.ofDecl (decl : Name) : MetaM (Except MessageData SumLaw) := do
       return .error "the count is not a natural number"
     return .ok { decl, head, arg := i, symm }
 
-/-- The range laws (`@[fsym_plan]`), in declaration order: the planner's declared table. -/
-initialize fsymPlanExt : SimpleScopedEnvExtension RangeLaw (Array RangeLaw) ←
+/-- A law that the planner plans a head's atoms by (`@[fsym_plan]`). -/
+inductive PlanLaw where
+  | range (law : RangeLaw)
+  | sum (law : SumLaw)
+  deriving Inhabited
+
+def PlanLaw.head : PlanLaw → Name
+  | .range l => l.head
+  | .sum l => l.head
+
+/-- The law's theorem and its kind, for a message. -/
+def PlanLaw.describe : PlanLaw → MessageData
+  | .range l => m!"the range law {l.decl}"
+  | .sum l => m!"the sum law {l.decl}"
+
+/-- The laws (`@[fsym_plan]`), in declaration order: the planner's declared table. A head has
+one law (its atoms are planned in one way). -/
+initialize fsymPlanExt : SimpleScopedEnvExtension PlanLaw (Array PlanLaw) ←
   registerSimpleScopedEnvExtension {
     addEntry := fun s n => s.push n
     initial := #[]
   }
 
-/-- The sum laws (`@[fsym_plan]`), in declaration order: the planner's declared table. -/
-initialize fsymSumExt : SimpleScopedEnvExtension SumLaw (Array SumLaw) ←
-  registerSimpleScopedEnvExtension {
-    addEntry := fun s n => s.push n
-    initial := #[]
-  }
+/-- The range laws, in declaration order. -/
+def rangeLaws (env : Environment) : Array RangeLaw :=
+  (fsymPlanExt.getState env).filterMap fun | .range l => some l | _ => none
+
+/-- The sum laws, in declaration order. -/
+def sumLaws (env : Environment) : Array SumLaw :=
+  (fsymPlanExt.getState env).filterMap fun | .sum l => some l | _ => none
 
 initialize registerBuiltinAttribute {
   name := `fsym_plan
   descr := "a range law `X lo m ⋆ X m hi = X lo hi` or a sum law `X (a + b) = X a ⋆ X b` that the \
     full-state symbolic executor `fsym` plans by"
   add := fun decl _ kind => do
-    let env ← getEnv
-    -- (a head has one law: its atoms are planned in one way)
-    let once (head : Name) : AttrM Unit := do
-      if let some l := (fsymPlanExt.getState env).find? (·.head == head) then
-        throwError "@[fsym_plan] {decl}: `{head}` already has the range law {l.decl}"
-      if let some l := (fsymSumExt.getState env).find? (·.head == head) then
-        throwError "@[fsym_plan] {decl}: `{head}` already has the sum law {l.decl}"
-    match ← (RangeLaw.ofDecl decl).run' {} {} with
-    | .ok law => once law.head; fsymPlanExt.add law kind
-    | .error noRange =>
-      match ← (SumLaw.ofDecl decl).run' {} {} with
-      | .ok law => once law.head; fsymSumExt.add law kind
-      | .error noSum =>
-        throwError "@[fsym_plan] {decl}: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` \
-          ({noRange}) or a sum law `X … (a + b) … = X … a … ⋆ X … b …` ({noSum})"
+    let law ← match ← (RangeLaw.ofDecl decl).run' {} {} with
+      | .ok law => pure (PlanLaw.range law)
+      | .error noRange =>
+        match ← (SumLaw.ofDecl decl).run' {} {} with
+        | .ok law => pure (PlanLaw.sum law)
+        | .error noSum =>
+          throwError "@[fsym_plan] {decl}: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` \
+            ({noRange}) or a sum law `X … (a + b) … = X … a … ⋆ X … b …` ({noSum})"
+    if let some l := (fsymPlanExt.getState (← getEnv)).find? (·.head == law.head) then
+      throwError "@[fsym_plan] {decl}: `{law.head}` already has {l.describe}"
+    fsymPlanExt.add law kind
 }
 
 /-- The drop lemmas (`@[fsym_drop]`: `EUpd (X ⋆ R) R`), in declaration order. -/
@@ -410,8 +423,7 @@ def loopInvOf (env : Environment) (body : Name) (mode : LoopMode := .plain) :
 /-- `c` is an `@[fsym_atom]` or the head of a range law or a sum law (planned by its law, never
 unfolded). -/
 def isFsymAtom (env : Environment) (c : Name) : Bool :=
-  (fsymAtomExt.getState env).contains c || (fsymPlanExt.getState env).any (·.head == c) ||
-    (fsymSumExt.getState env).any (·.head == c)
+  (fsymAtomExt.getState env).contains c || (fsymPlanExt.getState env).any (·.head == c)
 
 /-- A constant of the library or of Lean (not generated code, not the user's). The simprocs ask
 this for every application, so it indexes `env.header.modules` directly: `moduleNames` would
