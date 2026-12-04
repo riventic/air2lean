@@ -24,11 +24,17 @@ private partial def allOutcomes {Tgt α : Type} (dispatch : Tgt → ConcM Tgt Un
 
 private def cap : Nat := 4000
 
+/-- Every outcome of `x`; the search must finish below `cap` runs. -/
+private def outcomes {Tgt α : Type} (what : String) (dispatch : Tgt → ConcM Tgt Unit) (m0 : Mem)
+    (x : ConcM Tgt α) : IO (Array (Option (Except Error α))) := do
+  let rs := allOutcomes dispatch 400 cap x m0
+  require (!rs.isEmpty && rs.size < cap) s!"{what}: {rs.size} runs (the search did not finish)"
+  pure rs
+
 /-- No run of `x` gives a value: each ends with `.unspecified` or `.illegal`. -/
 private def noValue {Tgt α : Type} (what : String) (dispatch : Tgt → ConcM Tgt Unit) (m0 : Mem)
     (x : ConcM Tgt α) : IO Unit := do
-  let rs := allOutcomes dispatch 400 cap x m0
-  require (!rs.isEmpty && rs.size < cap) s!"{what}: {rs.size} runs (the search did not finish)"
+  let rs ← outcomes what dispatch m0 x
   require (rs.all fun r => r matches some (.error .unspecified) | some (.error .illegal))
     s!"{what}: a run of the model gave a value or another outcome for the handle's bytes"
   require (rs.any (· matches some (.error .unspecified))) s!"{what}: no run was .unspecified"
@@ -36,7 +42,6 @@ private def noValue {Tgt α : Type} (what : String) (dispatch : Tgt → ConcM Tg
 /-- Every run of `x` gives `v`. -/
 private def always {Tgt α : Type} [BEq α] (what : String) (dispatch : Tgt → ConcM Tgt Unit)
     (m0 : Mem) (x : ConcM Tgt α) (v : α) : IO Unit := do
-  let rs := allOutcomes dispatch 400 cap x m0
-  require (!rs.isEmpty && rs.size < cap) s!"{what}: {rs.size} runs (the search did not finish)"
+  let rs ← outcomes what dispatch m0 x
   require (rs.all fun r => match r with | some (.ok a) => a == v | _ => false)
     s!"{what}: a control did not give its native result"

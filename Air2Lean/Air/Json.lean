@@ -229,8 +229,9 @@ def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) : Except String
     if name == "mem.Allocator" && allocatorModel == .std then return .allocator
     if name == "Thread" then return .thread
     if name == "Io" then return .io
-    -- The model owns the whole group, whatever its fields are (`Ty.ioGroup`); `Check.lean`'s
-    -- `modelLayout` compares its size with the exporter's.
+    -- The model owns the whole group (`Ty.ioGroup`): the type is taken by its name, and its
+    -- size by `Check.lean`'s `modelLayout`. Its one constant, `Io.Group.init`, is recognised by
+    -- the shape of the 0.16.0/0.17.1 fields (`ioGroupInit`); any other constant is rejected.
     if name == "Io.Group" then return .ioGroup
     -- A struct that is only behind a pointer can have no known fields (`no_fields`).
     if (← trueMarker j "no_fields") then return .other name
@@ -505,9 +506,9 @@ def parsePackedLit (fnName : String) (types : Array Ty) (fields : Array (String 
 /-- The `elems` of the constant `Io.Group.init`: `token` is an `atomic.Value(?*anyopaque)` whose
 `raw` is `null`, and `state` is `0`. -/
 def ioGroupInit (elems : Array Json) : Bool :=
-  let isNull (j : Json) := (j.getObjVal? "null").toOption == some (.bool true)
-  let isZero (j : Json) := (j.getObjVal? "val").toOption == some (.str "0")
-  let tokenNull (j : Json) := match (j.getObjVal? "elems").toOption with
+  let isNull (j : Json) := optField j "null" == some (.bool true)
+  let isZero (j : Json) := optField j "val" == some (.str "0")
+  let tokenNull (j : Json) := match optField j "elems" with
     | some (.arr #[raw]) => isNull raw
     | _ => false
   match elems with

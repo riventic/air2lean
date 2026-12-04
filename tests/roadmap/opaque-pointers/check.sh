@@ -184,9 +184,11 @@ done
 for model in std translated; do
   runs "$work/Future-$model.lean" FutureHandles future_handles. "$here/RunnerFuture.lean" -- \
     "$here/air-future/0.16.0" --allocator-model "$model"
-  # `Io.async` is not qualified for 0.17.1: every use of a future is rejected there.
-  for name in futBytes futPending futRecord futSibling control controlNested; do
-    pick "$work/future-0.17.1-$name" "$here/air-future/0.17.1" future_handles "$name" square
+done
+# `Io.async` is not qualified for 0.17.1: every use of a future is rejected there.
+for name in futBytes futPending futRecord futSibling control controlNested; do
+  pick "$work/future-0.17.1-$name" "$here/air-future/0.17.1" future_handles "$name" square
+  for model in std translated; do
     rejected "0.17.1: Io.Future $name ($model)" 'Io.async qualified Zig 0.16.0' \
       "$work/future-0.17.1-$name" --profile abi64-le-v1 --allocator-model "$model"
   done
