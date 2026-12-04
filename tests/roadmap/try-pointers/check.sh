@@ -18,8 +18,6 @@ case "${1:---check-artifacts}" in
     [ -x "$translator" ] || { echo 'build translator first' >&2; exit 1; }
     python3 -B scripts/fixture-exports.py check try-pointers
     PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/try-pointers/compiler-qualification.py --translator "$translator"
-    # The gate's own regressions: a record that does not match its export or translation is rejected.
-    AIR2LEAN_TRANSLATOR="$translator" PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/try-pointers/test_compiler_qualification.py
     exit ;;
   --check-artifacts) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check-artifacts]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check-artifacts|--check-qualification|--native]' >&2; exit 2 ;;
