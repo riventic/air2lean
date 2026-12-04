@@ -24,18 +24,6 @@ namespace Air2Lean.Sem
 
 open Zig
 
-/-- A result that never panics is stuck or a value. -/
-theorem result_cases {α : Type} {x : Result α} (h : x.run = none ∨ ∃ a, x.run = some (.ok a)) :
-    x = stuck ∨ ∃ a, x = pure a := by
-  rcases h with h | ⟨a, h⟩
-  · exact .inl (ExceptT.ext h)
-  · exact .inr ⟨a, ExceptT.ext h⟩
-
-theorem stuck_bind {α β : Type} (k : α → Result β) : (stuck : Result α) >>= k = stuck := rfl
-
-theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
-    (StateT.lift (pure a : Result α) : MemM α) >>= K = K a := rfl
-
 /-- A pointer operand of a type with alignment `a` is stuck or a pointer with that alignment. -/
 theorem ptrOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
     (ht : operandTy env v = some t) (ha : ptrAlignOf f t = some a) :
@@ -78,6 +66,17 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
   simp only [evalMem, hop]
   rfl
 
+/-- Forming the item pointer from `q` and loading through it, against the load from the item's
+address: the tail of both patterns. -/
+theorem itemLoad_ub (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.Ptr)
+    (g : Zig.Ptr → Zig.Ptr) {a : Nat} (hp : f.plainPtr tx = true) (hax : ptrAlignOf f tx = some a) :
+    UbM (Zig.ptrProject q g >>= fun q' =>
+          evalMem f (env.set x tx (.ptr q')) ⟨u, tu, .load (.inst x)⟩)
+      (loadAs f tu (g q) a) := by
+  refine UbM.trans (ptrProject_ub q g _) ?_
+  rw [load_set f env x u tx tu _ hp hax]
+  exact UbM.refl _
+
 /-- `%x = ptr_elem_ptr(p, idx)` then `load(%x)`, against `ptr_elem_val(p, idx)`, for a pointer
 base: the pair is stuck, illegal, or the item read. -/
 theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (p idx : Val)
@@ -99,11 +98,7 @@ theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (
       exact UbM.absorb (fun _ => .inl rfl) _ _
     · rw [hk, hq]
       simp only [lift_pure_bind, itemLayout_eq f a hlay]
-      refine UbM.bind_right fun _ => ?_
-      refine UbM.trans (ptrProject_ub q _ _) ?_
-      show UbM (evalMem f (env.set x tx (.ptr (q.elem size k))) ⟨u, tu, .load (.inst x)⟩) _
-      rw [load_set f env x u tx tu _ hp hax]
-      exact UbM.refl _
+      exact UbM.bind_right fun _ => itemLoad_ub f env x u tx tu q _ hp hax
 
 /-- A slice operand of a type with alignment `a` is stuck or a slice with that alignment. -/
 theorem sliceOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
@@ -135,10 +130,6 @@ theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId)
       exact UbM.absorb (fun _ => .inl rfl) _ _
     · rw [hk, hq]
       simp only [lift_pure_bind, itemLayout_eq f a hlay]
-      refine UbM.bind_right fun _ => ?_
-      refine UbM.trans (ptrProject_ub q.ptr _ _) ?_
-      show UbM (evalMem f (env.set x tx (.ptr (q.ptr.elem size k))) ⟨u, tu, .load (.inst x)⟩) _
-      rw [load_set f env x u tx tu _ hp hax]
-      exact UbM.refl _
+      exact UbM.bind_right fun _ => itemLoad_ub f env x u tx tu q.ptr _ hp hax
 
 end Air2Lean.Sem

@@ -47,6 +47,22 @@ def UbM {α : Type} (x y : MemM α) : Prop := ∀ m, UbR (x.run m) (y.run m)
 /-- `x ≼ y` for bodies: on every frame and memory. -/
 def Ub {α : Type} (x y : SM α) : Prop := ∀ fr, UbM (x.run fr) (y.run fr)
 
+/-! ## Results that never panic -/
+
+/-- A result that never panics is stuck or a value. -/
+theorem result_cases {α : Type} {x : Result α} (h : x.run = none ∨ ∃ a, x.run = some (.ok a)) :
+    x = stuck ∨ ∃ a, x = pure a := by
+  rcases h with h | ⟨a, h⟩
+  · exact .inl (ExceptT.ext h)
+  · exact .inr ⟨a, ExceptT.ext h⟩
+
+theorem stuck_bind {α β : Type} (k : α → Result β) : (stuck : Result α) >>= k = stuck := rfl
+
+theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
+    (StateT.lift (pure a : Result α) : MemM α) >>= K = K a := rfl
+
+/-! ## The relation's rules -/
+
 namespace UbOut
 
 theorem refl {α : Type} (r : Option (Except Zig.Error α)) : UbOut r r := .inr (.inr rfl)
