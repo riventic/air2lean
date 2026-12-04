@@ -225,7 +225,7 @@ private def handleTests : IO Unit := do
   let consumed : Future (BitVec 32) := { task := none, result := some 9 }
   check "a pending future reads back"
     ((value (stored (β := Future (BitVec 32)) pending 0)).map (·.map (·.task)))
-    (some (.ok (some ⟨some 3, 0⟩)))
+    (some (.ok (some (⟨some 3, 0⟩ : Ptr))))
   check "a consumed future reads back"
     ((value (stored (β := Future (BitVec 32)) consumed 0)).map (·.map fun f => (f.task, f.result)))
     (some (.ok (none, some 9)))

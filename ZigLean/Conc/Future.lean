@@ -46,7 +46,7 @@ the task has been consumed or ran eagerly. -/
 structure Future (α : Type) where
   task : Option Ptr
   result : Option α
-  deriving Repr, Inhabited
+  deriving Repr, Inhabited, DecidableEq
 
 namespace Future
 

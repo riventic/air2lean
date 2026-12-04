@@ -68,7 +68,7 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.struct ..) | some (.tuple _) => some "struct values (stage 4)"
     | some (.enum ..) => some "enum values (stage 4)"
     | some (.union ..) => some "union values (stage 4)"
-    | some .allocator | some .thread | some .io | some (.future _) =>
+    | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
       some "std handles: allocator, thread, io, future (stage 6)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 

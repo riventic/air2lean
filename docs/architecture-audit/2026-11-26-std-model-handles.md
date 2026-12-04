@@ -11,9 +11,10 @@ the probes of PR #886 (`Io.AnyFuture`) and confirmed it on main `c07988d74` and 
 Coordinator decision 2026-12-04 (CLAUDE.md "Soundness first"): option E.
 
 - **`Io.Group`** is a model handle type: `Ty.ioGroup` (`Air2Lean/Air/Op.lean`; `parseTy` in
-  `Air2Lean/Air/Json.lean` specializes the std struct `Io.Group` with exactly the fields `token`,
-  `state`), the model's `Zig.IoGroup` (`ZigLean/Conc/Call.lean`) with the 16 bytes
-  `Byte.handle .ioGroup i`. Its only constant is `Io.Group.init` (`Zig.IoGroup.init`); any other
+  `Air2Lean/Air/Json.lean` specializes the std struct `Io.Group`, whatever its fields are; the
+  checker's `modelLayout` gives it 16 bytes and alignment 8, as it does for `Io`), the model's
+  `Zig.IoGroup` (`ZigLean/Conc/Call.lean`) with the 16 bytes `Byte.handle .ioGroup i`. Its only
+  constant is `Io.Group.init` (`Zig.IoGroup.init`); any other
   constant of the type is rejected. The group ops stay keyed by the group's address.
 - **`Io.Future(T)`**: the `any_future` word is the 8 bytes `Byte.handle (.future task) i`
   (`Zig.Future.taskBytes`, `taskOfBytes`; `ZigLean/Conc/Future.lean`) instead of the bytes of the
@@ -68,22 +69,65 @@ or `.illegal` and never with a value; the controls keep their native results);
 `tests/review/Memory.lean` (`handleTests`); `tests/roadmap/enc-exactness/EncExactness/Rows.lean`
 (`row_group_*`, `row_future_*`, kernel-checked).
 
-**`Thread.Mutex.DarwinImpl` stays open.** The handle mechanism is not the same mechanism there:
-the lock word is not written once and then left alone, it is the `u32` that the model's own ops
-work on (`Zig.osUnfairLockC`: an atomic `cmpxchg` 0 → 1, a futex wait that compares the word, the
-holder ghost `ALoc.holder` that reads "the first write that is not 0"), and
-`Proofs/Threadsync/ThreadMutex.lean` (macOS half), `wp_casD`, `wp_waitD` and `wp_xchgRel` are
-proved about that integer. Handle bytes there are a new hand model of `os_unfair_lock`, not a
-restriction of the present one. No static rule is sound (option D below). The fail-closed rule
-that remains is STD-06's interim direction, the rejection of the three `DarwinImpl` rows, which
-ends the macOS translation of `threadsync` for 0.15.2 (`tests/golden/0.15.2/threadsync/Gen-darwin.lean`,
-`Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`, CI's "Build threadsync proofs (macOS
-translation)") and narrows the domain of `Threadsync.MutexCounter.mutexCounter_spec`/`_safe`,
-`Threadsync.WG.waitGroup_*` and `Threadsync.HO.handoff*_*` from "Linux `FutexImpl` and macOS
-`DarwinImpl` translations" to Linux. That is a change of published theorem domains, so it is the
-maintainer's (docs/std-models.md, STD-06 row); the alternative is engine-ledger row
-`s6-futex-hand-rows` step F (the OSL-01 OS rows), where the lock word is the OS's and gets handle
-bytes with the new rows.
+### Open: `Thread.Mutex.DarwinImpl` (a maintainer decision)
+
+Counterexample (0.15.2 and 0.14.1, aarch64-macos, `ReleaseSafe`; accepted in both allocator
+models; the probes `mtx.zig`, `mtx2.zig` of §Evidence):
+
+```zig
+const Box = struct { n: u32, m: std.Thread.Mutex };
+
+pub fn lockSibling() u32 {
+    var b: Box = .{ .n = 5, .m = .{} };
+    b.m.lock();
+    const p: [*]u32 = @ptrCast(&b.n);
+    const w = p[1];                     // also: @as(*const u32, @ptrCast(&b.m)).*
+    b.m.unlock();
+    return w;
+}
+```
+
+Model: `Zig.osUnfairLockC` is an acquire `cmpxchg` 0 → 1 of the word, the reader holds the
+lock (no race), so the load reads 1 in every run, and a theorem "`lockSibling` returns 1" is
+provable. Native: `os_unfair_lock` keeps the owner's thread port in the word while held (and
+waiter bits under contention; the SDK promises no encoding, OSL-01), so the result is not 1.
+
+Why E does not apply as it stands: a group's bytes are written once (`.init`) and never read by
+the model, so making them a handle changes no op. The lock word is the `u32` that the model's
+own ops work on: an atomic `cmpxchg` and `xchg` on `BitVec 32`, a futex wait whose kernel compare
+reads the word as a `u32` (`Zig.threadFutexWaitC`), and the holder ghost `ALoc.holder` ("the
+first write that is not 0"). `Proofs/Threadsync/ThreadMutex.lean` (macOS half) and the rules
+`wp_casD`, `wp_waitD`, `wp_xchgRel` (`ZigLean/Sep/Full/LockRules.lean`) are proved about that
+integer. Handle bytes for the held state mean new lock ops over a non-integer word: a new hand
+model of `os_unfair_lock`, which the lane rules forbid. No static rule is sound (option D).
+
+Two ways to close it, each sufficient alone:
+
+1. **Reject the three STD-06 rows** (`Thread.Mutex.DarwinImpl.lock`, `unlock`, `tryLock` become
+   `.rejected` rows in `Air2Lean/StdModels.lean`; the interim direction recorded for STD-06 in
+   docs/std-models.md). Cost: `Thread.Mutex` stops translating for macOS targets on 0.14.1 and
+   0.15.2, and with it the macOS translation of `threadsync`
+   (`tests/golden/0.15.2/threadsync/Gen-darwin.lean`,
+   `Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`, CI's "Build threadsync proofs (macOS
+   translation)", the macOS side of the `threadsync` differential test, the cross-target
+   tutorial). The published domain of `Threadsync.MutexCounter.mutexCounter_spec`/`_safe`,
+   `Threadsync.WG.waitGroup_spec`/`_safe` and `Threadsync.HO.handoff_spec`/`_safe`,
+   `handoffAll_spec`/`_safe` (`assurance/theorem-list.json`: "Linux `FutexImpl` and macOS
+   `DarwinImpl` translations") shrinks to the Linux translations; the Lean statements do not
+   change. `Zig.osUnfair*C`, `wp_casD`, `wp_waitD`, `wp_xchgRel`, the `when_defined
+   Thread_Mutex_DarwinImpl` blocks and premise STD-06 are then deleted (engine-ledger row
+   `s6-futex-hand-rows`, step F, without its replacement). Small, and sound at once.
+2. **The translated `os_unfair_lock` path under OSL-01** (engine-ledger row
+   `s6-futex-hand-rows`, step F as written): the `DarwinImpl` wrappers are translated and
+   `os_unfair_lock_lock`/`unlock`/`trylock` are OS rows whose contract is OSL-01. OSL-01 already
+   says that the four bytes are opaque unless the lock is free ("no literal `0`/`1` held value is
+   promised"), so the OS row's word is handle bytes while held and the read above is
+   `.unspecified`. Cost: the OS rows, the instance relation of OSL-01, and the macOS half of
+   `Proofs/Threadsync/ThreadMutex.lean` proved again against them; macOS `threadsync` and every
+   published domain stay. This is the end state; it is the larger piece of work.
+
+Until one of them lands, a theorem about a program that reads a held `DarwinImpl` lock word
+(macOS, 0.14.1/0.15.2) is a theorem about the model's 1.
 
 ## The fact
 
