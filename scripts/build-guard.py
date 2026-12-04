@@ -17,8 +17,9 @@ Admission (the lock `--lock`, default AIR2LEAN_BUILD_LOCK or ~/.cache/air2lean/b
   exclusively, so it still runs alone.
 - Fairness: acquirers queue on `<lock>.d/queue`; the one holding it (the head) collects its slots
   while later ones wait behind it, so a large workload is not starved by small ones.
-- Backfill: short of its slots, the head keeps only a reservation, ceil(weight x waited as the
-  head / --backfill-ramp) slots (default 900 s; all of them from then on), and publishes in
+- Backfill: short of its slots, the head keeps only a reservation, ceil(weight x waited since
+  it first was the head / --backfill-ramp) slots (default 900 s; all of them from then on; a
+  head that gave the queue to a ticket goes on from there), and publishes in
   `<lock>.d/heads/` (flock-held) the part of it that it does not hold yet and the slots it still
   lacks. A normal guard waiting behind it, with no drain ticket queued, may run ahead in what is
   left: it takes all its slots at once, only when the head's unmet reservation is free besides
@@ -86,8 +87,13 @@ Admission (the lock `--lock`, default AIR2LEAN_BUILD_LOCK or ~/.cache/air2lean/b
   tickets, which wait for no running workload, and ahead of every exclusive one, which waits for
   the elastic workload. Behind no drain ticket the first lifeline leads the normal lane as its
   queue head, except for the normal guards that began to wait before it and fit beside the
-  elastic bases (`Admission.my_turn`): those are admitted while every elastic workload waits, so
-  each comes first once. Normal guards backfill beside its reservation as beside any head. A
+  slots that stay held while every elastic workload waits (`Admission.my_turn`, `pinned`: all
+  that other guards hold but the running parts', so the bases and the other running workloads):
+  those are admitted once the running parts end, so each comes first once. A normal guard that
+  the running workloads keep out gives the queue and every slot it collected to the lifelines
+  and keeps its place among the normal guards (`leads`), so only lifelines pass it. The
+  invariant: no waiting guard keeps a slot from a queued lifeline unless the end of running
+  parts alone admits it. Normal guards backfill beside its reservation as beside any head. A
   lifeline whose turn it is mirrors its ticket in `merge/` while a guard of an older checkout
   may keep the queue from it (`Admission.mirror_lifeline`). So every elastic workload
   progresses: some part of it runs, or its lifeline comes up and finds PROCESS_MIB that no base
@@ -891,6 +897,11 @@ class Admission:
         self.ticket = None
         self.mirror = None  # (entry name, handle) of a lifeline's ticket mirrored in `merge/`
         self.holds_queue = False  # while it collects as the queue head
+        self.head_since = None  # when it first was the queue head: its reservation grows from then
+        self.slot_handles = None  # its handles on the slot files (`slot_files`)
+        self.held = []  # those it holds while it collects as the queue head
+        self.next_probe = 0.0
+        self.pinned_slots = 0  # `pinned`, as of the last probe
         self.heads = self.directory / "heads"
         self.head = None  # (entry name, handle, content) while this guard is the waiting queue head
         self.waiters = self.directory / "waiting"
@@ -1101,23 +1112,61 @@ class Admission:
         bases = [entry.get("slots") for entry in held_entries(self.elastic).values()]
         return sum(bases) if all(type(base) is int and base >= 0 for base in bases) else None
 
+    def slot_files(self):
+        """This guard's handles on the slot files of its capacity, opened once, held until release."""
+        if self.slot_handles is None:
+            self.slot_handles = [self.open("slot-%03d" % i) for i in range(self.capacity)]
+        return self.slot_handles
+
+    def pinned(self):
+        """The slots that stay held while every elastic workload waits for its lifeline: those
+        other guards hold now (the elastic bases, the running workloads, what a queue head has
+        collected), less those of the running parts of elastic workloads (`publish_leaf`), which
+        end on their own. While a part runs that names no slots (a guard of an older checkout),
+        none counts as staying held beyond the bases `leads` checks: the rule those guards have,
+        until that part ends. Slots are probed (locked and released at once, as `free_mib` does)
+        at most once per ATTEMPT_EVERY: a guard that misses a slot meanwhile tries again."""
+        if time.monotonic() >= self.next_probe:
+            self.next_probe = time.monotonic() + ATTEMPT_EVERY
+            others = 0
+            for handle in self.slot_files():
+                if handle in self.held:
+                    continue
+                if try_flock(handle, fcntl.LOCK_EX):
+                    fcntl.flock(handle, fcntl.LOCK_UN)
+                else:
+                    others += 1
+            parts = [entry.get("slots") for entry in held_entries(self.leaves).values()]
+            known = all(type(slots) is int and slots >= 0 for slots in parts)
+            self.pinned_slots = max(0, others - sum(parts)) if known else 0
+        return self.pinned_slots
+
+    def leads(self, queued=None):
+        """Whether this normal guard's place is ahead of the queued lifelines (no drain ticket
+        queued): it began to wait before each of them, and its weight fits beside the elastic
+        bases. Such a guard stays in line (`line_up`) also while the lifelines lead (`my_turn`)."""
+        queued = self.queued_tickets() if queued is None else queued
+        return bool(self.waiting) and all(is_lifeline(name) and self.waiting[0] < name for name in queued) \
+            and (bases := self.elastic_bases()) is not None and self.weight + bases <= self.capacity
+
     def my_turn(self):
         """Whether this guard may hold the queue now. Ticket holders go in arrival order and ahead
         of normal guards. A lifeline reserves, it does not drain: behind no drain ticket a normal
         guard holds the queue (as its head, `backfill` beside it stays open) only ahead of the
-        lifelines queued after it began to wait, and only if it can be admitted while every elastic
-        workload waits for its lifeline (its weight fits beside their bases); else the first
-        lifeline leads the normal lane. So a lifeline waits for finitely many heads, each admitted
-        in bounded time, and a large normal guard is not sent back by every later lifeline."""
+        lifelines queued after it began to wait (`leads`), and only while it is admitted once
+        the running parts of the elastic workloads end, every elastic workload waiting for its
+        lifeline: its weight fits beside the slots that stay held then (`pinned`). Else the first
+        lifeline leads the normal lane, in the slots this guard gives back. So a lifeline waits
+        for finitely many heads, each admitted once parts end (no head waits for another running
+        workload while a lifeline is queued), and a large normal guard is not sent back for good
+        by later lifelines: it keeps its place in line and its ramp (`head_since`), and leads again
+        as soon as the running workloads leave it room."""
         queued = self.queued_tickets()
         if not queued:
             return True
         if self.ticket:
             return queued[0] == self.ticket
-        if not all(map(is_lifeline, queued)):  # a drain ticket
-            return False
-        return bool(self.waiting) and all(self.waiting[0] < name for name in queued) \
-            and (bases := self.elastic_bases()) is not None and self.weight + bases <= self.capacity
+        return self.leads(queued) and self.weight + self.pinned() <= self.capacity
 
     def reservation(self, waited):
         """Slots the waiting queue head keeps after `waited` seconds: a share of its weight that
@@ -1207,8 +1256,8 @@ class Admission:
         """While this sub-admission runs: its pid, so the enclosing guards leave its subtree out
         of their sums (it holds and enforces its own charge)."""
         self.leaf_entry = entry_name()
-        publish_entry(self.leaves, self.leaf_entry, {"pid": os.getpid(), "elastic": self.enclosing["elastic"]["id"]},
-                      self.open)
+        publish_entry(self.leaves, self.leaf_entry, {"pid": os.getpid(), "elastic": self.enclosing["elastic"]["id"],
+                                                     "slots": self.weight}, self.open)
 
     def backfill(self, main, slots, register):
         """Whether this normal guard, waiting behind the queue head, ran ahead of it: it takes
@@ -1301,14 +1350,16 @@ class Admission:
     def line_up(self, turn):
         """Keep this normal guard's place in line while it waits in the queue loop: an entry in
         `<lock>.d/queued/` named for when it entered the loop, its mtime refreshed while it is in
-        its turn or held up only by drain tickets, which hold up every normal guard alike
-        (`first_in_line`). A ticket holder has none (its ticket orders it)."""
+        its turn, held up only by drain tickets, which hold up every normal guard alike, or
+        ahead of the lifelines (`leads`) but kept out by running workloads: then lifelines pass
+        it, no later normal guard does (`first_in_line`). A ticket holder has none (its ticket
+        orders it)."""
         if self.ticket:
             self.leave_line()
             return
         name = self.in_line[0] if self.in_line else entry_name()
         path = self.lined_up / name
-        fresh = turn or bool(self.drain_tickets())
+        fresh = turn or bool(self.drain_tickets()) or self.leads()
         if self.in_line is None or not path.exists():  # new, or removed under it: its place again
             if self.in_line:
                 self.in_line[1].close()
@@ -1330,8 +1381,8 @@ class Admission:
         in that order, not by whoever polls the free queue lock first: the parts of an elastic
         workload, several waiting at any time and each followed by the next, won that race again
         and again (remote host, 2026-11-05: three lane jobs waited behind a full build's parts
-        with 86% of the memory free). A guard that is not in its turn (`my_turn`: behind a ticket,
-        or too large beside the elastic bases while a lifeline waits), or stopped while alive,
+        with 86% of the memory free). A guard that has no place ahead of the queued tickets
+        (`line_up`: behind a lifeline, or too large beside the elastic bases), or stopped while alive,
         stops refreshing and holds up nobody: it falls back to the race. Freshness is measured
         against its own entry, just refreshed (`line_up`): one clock, the file system's."""
         mine = self.in_line[0]
@@ -1435,7 +1486,7 @@ class Admission:
         # registers (the queue head and backfilling guards admit outside each other's queue lock).
         queue, main, register = self.open("queue"), self.open(None), self.open("register")
         # An exclusive guard collects `<lock>` itself instead of slots: nothing else runs then.
-        slots = [] if self.a.exclusive else [self.open("slot-%03d" % i) for i in range(self.capacity)]
+        slots = [] if self.a.exclusive else self.slot_files()
         self.take_lifeline()
         # Its workspace too only at once, with everything else. A sub-admission that takes its
         # workload's lifeline meanwhile queues with a lifeline ticket instead (below).
@@ -1466,7 +1517,8 @@ class Admission:
                     return None
                 if refused := wait():
                     return refused
-            head_since = time.monotonic()  # its reservation grows with its wait as the head
+            if self.head_since is None:  # its reservation grows from its first time as the head
+                self.head_since = time.monotonic()
             self.hold_queue(True)  # older guards may backfill beside it again
             if not self.a.exclusive and (refused := take(main, fcntl.LOCK_SH)):
                 return refused
@@ -1474,7 +1526,7 @@ class Admission:
             # with its wait) and publishes the part it lacks, which backfilling guards leave free.
             # An exclusive head keeps the queue and its ticket until the running workloads end
             # (the drain): no other guard is admitted meanwhile.
-            free, held = list(slots), []
+            free, held = list(slots), self.held
             while self.my_turn():
                 if self.a.exclusive:
                     admitted = try_flock(main, fcntl.LOCK_EX)
@@ -1496,7 +1548,7 @@ class Admission:
                         if not admitted:
                             continue  # collect the declared slots
                     else:
-                        keep = self.reservation(time.monotonic() - head_since)
+                        keep = self.reservation(time.monotonic() - self.head_since)
                         while len(held) > keep:
                             handle = held.pop()
                             fcntl.flock(handle, fcntl.LOCK_UN)
@@ -1515,6 +1567,7 @@ class Admission:
             self.clear_head()
             for handle in (main, queue, *slots):
                 fcntl.flock(handle, fcntl.LOCK_UN)
+            held.clear()
             self.hold_queue(False)
 
     def release(self):
@@ -1527,10 +1580,10 @@ class Admission:
                                 (self.directory / "lifeline", self.elastic_entry)):
             if name:  # an elastic guard's lifeline: its parts have ended with its workload
                 (directory / name).unlink(missing_ok=True)
-        self.leaf_entry = self.elastic_entry = self.lifeline_handle = None
+        self.leaf_entry = self.elastic_entry = self.lifeline_handle = self.slot_handles = None
         for handle in self.handles:
             handle.close()
-        self.handles = []
+        self.handles, self.held = [], []
 
     def grant(self):
         """What a guard nested in this workload may inherit (INHERIT, `inherited`), and, in an

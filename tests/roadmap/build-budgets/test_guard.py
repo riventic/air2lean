@@ -465,6 +465,12 @@ fixture_pause()
             time.sleep(0.01)
         self.assertIn(text, path.read_text())
 
+    def wait_for(self, condition):
+        deadline = time.monotonic() + 8
+        while not condition() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(condition())
+
     def start_waiter(self, name, order, *options, cwd=None):
         """A guard (in its own worktree unless cwd is given) that records `name` in `order` once
         admitted. Returns when it waits for admission, with its stderr file (the waiting line
@@ -1345,9 +1351,9 @@ os._exit(0)
 
     # Elastic workloads and their sub-admissions (build-guard.py module docstring).
 
-    def sub_args(self, source, *options, report=None):
+    def sub_args(self, source, *options, report=None, cwd=None):
         """A sub-admission guard of `source` (its stdout passes through); its report if given."""
-        args = [sys.executable, str(GUARD), "--cwd", str(self.root), "--lock", str(self.root / "shared.lock"),
+        args = [sys.executable, str(GUARD), "--cwd", str(cwd or self.root), "--lock", str(self.root / "shared.lock"),
                 "--sub-admission", "--timeout", "5", "--interval", "0.02", "--grace", "0.1", *options]
         return args + (["--report", str(report)] if report else []) + ["--", sys.executable, "-c", source]
 
@@ -1564,6 +1570,75 @@ os._exit(0)
         self.assertEqual(elastic.returncode, 0, log.read_text())
         self.finish(late)
         self.assertEqual(order.read_text().split(), ["lifeline", "late"])
+
+    def test_a_head_that_running_workloads_keep_out_gives_its_slots_to_the_lifelines(self):
+        # The dev Mac, 2026-12-04, 35 slots: a running workload (9) and two elastic bases (9 each)
+        # left 8; a normal head (9) past its ramp held those 8 and waited for the ninth, which only
+        # the running workload's end could free, while both elastic workloads' parts waited for
+        # slots with their lifelines queued behind it: nothing ran for 15 minutes beside 74% of
+        # the memory free.
+        budget, order, go = ("--mem-budget-mib", "35840"), self.root / "order", self.root / "go"
+        running, _ = self.start_holder(*budget, "--rss-mib", "9216", "--timeout", "25", cwd=self.worktree("running"))
+        builds = []
+        for name in ("build-1", "build-2"):
+            part = self.sub_args(f'open({str(order)!r}, "a").write({name!r} + "\\n")',
+                                 "--charge-mib", "2048", "--rss-mib", "2048", "--lock-wait", "20",
+                                 cwd=self.worktree(name))
+            source = ("import pathlib, subprocess, sys, time\n"
+                      f"while not pathlib.Path({str(go)!r}).exists(): time.sleep(0.01)\n"
+                      f"sys.exit(subprocess.run({part!r}).returncode)")
+            args, _, log = self.command(source, "--elastic", *budget, "--rss-mib", "9216", "--timeout", "25",
+                                        "--lock-wait", "5", cwd=self.worktree(name))
+            build = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.addCleanup(self.cleanup_process, build)
+            builds.append((build, log))
+        directory = self.tickets.parent
+        self.wait_for(lambda: len(guard.held_entries(directory / "elastic")) == 2)
+        # The head reserves all its slots at once (past its ramp): it holds the 8 free ones.
+        head, _ = self.start_waiter("head", order, *budget, "--rss-mib", "9216", "--backfill-ramp", "0")
+        self.wait_for(lambda: [entry.get("need") for entry in guard.held_entries(directory / "heads").values()] == [1])
+        go.touch()
+        # Both workloads' parts run in the slots the head cannot use, while it still waits.
+        self.wait_for(lambda: order.exists() and sorted(order.read_text().split()) == ["build-1", "build-2"])
+        self.assertIsNone(running.poll())
+        self.assertIsNone(head.poll())
+        for build, log in builds:
+            build.communicate(timeout=12)
+            self.assertEqual(build.returncode, 0, log.read_text())
+        running.send_signal(signal.SIGTERM)
+        running.communicate(timeout=12)
+        self.finish(head)
+        self.assertEqual(order.read_text().split()[-1], "head")
+
+    def test_a_normal_guard_leads_ahead_of_lifelines_only_beside_what_stays_held(self):
+        # 13 slots, a running workload holds 8: a guard of 6 that waited before the lifeline is
+        # not admitted before that workload ends, so the lifeline leads ...
+        self.start_holder(*ELASTIC_BUDGET, "--rss-mib", "8192", cwd=self.worktree("running"))
+        large, small = self.lock_admission(rss="6144"), self.lock_admission(rss="1024")
+        for guard_ in (large, small):
+            guard_.publish_waiting()
+        lifeline = self.part()
+        self.assertTrue(self.take(lifeline))
+        self.assertEqual((large.pinned(), large.my_turn(), small.my_turn()), (8, False, True))
+        # ... and the guard keeps its place in line: only lifelines pass it, no later normal guard.
+        large.line_up(large.my_turn())
+        self.assertFalse(small.takes_queue(small.open("queue")))
+        # Slots that running parts of elastic workloads hold come free while every elastic
+        # workload waits: 2 of the 8 are a part's, so the guard is admitted when it ends and leads.
+        leaf = lambda content: guard.publish_entry(large.leaves, guard.entry_name(), content, lambda path: path.open("a"))
+        with leaf({"pid": os.getpid(), "elastic": "elastic-2", "slots": 2}):
+            large.next_probe = 0
+            self.assertEqual((large.pinned(), large.my_turn()), (6, True))
+        # While a part of an older checkout runs (it names no slots), the guard leads as it did
+        # before this rule (beside the bases): it is not sent back for slots that may come free.
+        with leaf({"pid": os.getpid(), "elastic": "elastic-2"}):
+            large.next_probe = 0
+            self.assertEqual((large.pinned(), large.my_turn()), (0, True))
+        large.next_probe = 0
+        self.assertFalse(large.my_turn())
+        # Without a queued lifeline the order is the normal guards' alone.
+        lifeline.release()
+        self.assertTrue(large.my_turn())
 
     def test_the_elastic_plan_nests_and_falls_back_to_one_plain_admission(self):
         lock = self.root / "shared.lock"
