@@ -28,7 +28,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Sync.Mailbox
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/Handoff.lean`).
+-- Unification must not unfold `WP` into the program (as in `Proofs/Handoff/IoCode.lean`).
 attribute [local irreducible] Proto.WP
 
 /-- `main`'s post: the result. -/

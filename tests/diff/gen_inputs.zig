@@ -2985,5 +2985,5 @@ fn genAtomics() !void {
 
 /// sync: the `std.Io` argument only; 20 runs of each function.
 fn genSync() !void {
-    try genNoArgs("tests/diff/sync/inputs", .{ "mutexCounter", "handoff", "semaphoreCounter", "rwLockRead" });
+    try genNoArgs("tests/diff/sync/inputs", .{ "mutexCounter", "handoff", "handoffAll", "semaphoreCounter", "rwLockRead" });
 }
