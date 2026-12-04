@@ -1485,27 +1485,6 @@ def CheckCtx.intShape? (cx : CheckCtx) (t : TyId) : Option (Option Nat × Bool �
     | _ => none
   | _ => none
 
-/-- Zig's bit counts return the smallest unsigned type able to represent the source width. -/
-def bitCountWidth (n : Nat) : Nat := if n == 0 then 0 else Nat.log2 n + 1
-
-/-- The operands of a shift (`what` names it in the message): `a` is an integer or a vector of
-integers, and the count `b` is unsigned with `a`'s vector length and, with `log2Width`, of
-exactly the `Log2Int` width of `a`'s lanes. The emitter reads the count as a natural number
-(`BitVec.toNat`) and relies on the `Log2Int` count of a power-of-two width being in range
-(`Zig.shiftCountOk`), so a signed or wider count would be a value in the model where the native
-shift is poison. Gives `a`'s type and its vector length. -/
-def CheckCtx.checkShiftCount (cx : CheckCtx) (line : Nat) (what : String) (a b : Val)
-    (log2Width : Bool := true) : Except String (TyId × Option Nat) := do
-  let some aty := cx.valTy? a | cx.fail line s!"{what} operand has no known type"
-  let some bty := cx.valTy? b | cx.fail line s!"{what} count has no known type"
-  let some (alen, _, abits) := cx.intShape? aty
-    | cx.fail line s!"{what} requires an integer or integer vector operand"
-  let some (blen, false, bbits) := cx.intShape? bty
-    | cx.fail line s!"{what} count must be an unsigned integer or integer vector"
-  unless alen == blen && (!log2Width || bbits == bitCountWidth (abits - 1)) do
-    cx.fail line s!"{what} count must have the unsigned Log2Int width and preserve vector length"
-  pure (aty, alen)
-
 /-- Sentinel slicing (a `slice` of a type with a sentinel) needs the sentinel value for its own
 check (`Zig.checkSentinelByte`), which the export records only for an 8-bit integer item on
 Zig 0.16.0 and later. Without it, only a Sema `sentinelMismatch` check can stand in
@@ -1518,6 +1497,44 @@ def CheckCtx.checkSentinelSlice (cx : CheckCtx) (line : Nat) (inst : Inst) : Exc
         throw s!"{cx.fnName}: near line {line}: sentinel slicing without a safety check needs the \
           exported sentinel value (only 8-bit integer sentinels on Zig 0.16.0 and later have \
           one); slice without the sentinel or keep runtime safety on"
+
+/-- Zig's bit counts return the smallest unsigned type able to represent the source width. -/
+def bitCountWidth (n : Nat) : Nat := if n == 0 then 0 else Nat.log2 n + 1
+
+/-- The operands of a shift (`what` names it in the message): `a` is an integer or a vector of
+integers, and the count `b` is an integer with `a`'s vector length whose bits, read as a
+natural number (`BitVec.toNat`, as the emitter reads them), are the count.
+
+* Every shift but `<<|`: the count is unsigned and of exactly the `Log2Int` width of `a`'s
+  lanes, as Sema types it. The emitter relies on the `Log2Int` count of a power-of-two width
+  being in range (`Zig.shiftCountOk`), so a signed or wider count would be a value in the model
+  where the native shift is poison.
+* `<<|` (`saturating`), which is defined for every count: an unsigned count of any width (Zig
+  0.15 and later pass a wider one on), or a constant that is not negative (Zig 0.14.1 gives a
+  comptime-known count the operand's type, signed or not). Zig 0.14.1 also compiles a signed
+  count that is not a constant; a negative one is not the natural number the model would read,
+  so it is rejected (later versions reject the source).
+
+Gives `a`'s type and its vector length. -/
+def CheckCtx.checkShiftCount (cx : CheckCtx) (line : Nat) (what : String) (a b : Val)
+    (saturating : Bool := false) : Except String (TyId × Option Nat) := do
+  let some aty := cx.valTy? a | cx.fail line s!"{what} operand has no known type"
+  let some bty := cx.valTy? b | cx.fail line s!"{what} count has no known type"
+  let some (alen, _, abits) := cx.intShape? aty
+    | cx.fail line s!"{what} requires an integer or integer vector operand"
+  let some (blen, bsign, bbits) := cx.intShape? bty
+    | cx.fail line s!"{what} count must be an unsigned integer or integer vector"
+  if saturating then
+    let constant := match b with | .int _ k => decide (k ≥ 0) | _ => false
+    unless !bsign || constant do
+      cx.fail line s!"{what}: a signed `<<|` count that is not a constant (Zig 0.14.1) is \
+        outside the subset; use an unsigned count"
+    unless alen == blen do cx.fail line s!"{what} count must preserve vector length"
+  else
+    if bsign then cx.fail line s!"{what} count must be an unsigned integer or integer vector"
+    unless alen == blen && bbits == bitCountWidth (abits - 1) do
+      cx.fail line s!"{what} count must have the unsigned Log2Int width and preserve vector length"
+  pure (aty, alen)
 
 /-- The union and field names of field `idx` of the union `uty` if that field is `noreturn`
 (`uninhabitedTy`): a variant that is never active. -/
@@ -1628,9 +1645,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       cx.fail line "shift-overflow flag must be u1 with the operand vector length"
     pure line
   | .shift op a b =>
-    -- `<<|` takes an unsigned count of any width (Sema limits a wider one to the operand's
-    -- type); every other shift takes the `Log2Int` count.
-    let (aty, _) ← cx.checkShiftCount line "shift" a b (log2Width := op != .shlSat)
+    let (aty, _) ← cx.checkShiftCount line "shift" a b (saturating := op == .shlSat)
     unless aty == ty do
       cx.fail line "shift result must preserve the operand type"
     pure line

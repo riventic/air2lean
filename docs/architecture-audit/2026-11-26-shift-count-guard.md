@@ -25,8 +25,9 @@ version; `ShiftCases.lean` runs each translation.
 
 ## The amount's type (2026-12-04)
 
-Class: SOUNDNESS for hand-made AIR only (Sema types every runtime shift amount as the unsigned
-`Log2Int` of the operand, so no Zig source gives these inputs). Status: **fixed**. Review
+Class: SOUNDNESS; inputs 1 and 2 for hand-made AIR only (Sema types the amount of every shift
+but `<<|` as the unsigned `Log2Int` of the operand), input 3 for Zig 0.14.1 source. Status:
+**fixed**. Review
 finding of PR #923; confirmed with the translator of main `c464e6a58`.
 
 The checker had a rule for `shl_with_overflow` but none for `shl`, `shr`, `shl_exact`,
@@ -49,14 +50,30 @@ reads the amount as a natural number (`BitVec.toNat`) and assumes the `Log2Int` 
    `Log2Int` count of a power-of-two width is always in range": `unsafeOnly x 40` is a value in
    the model, poison natively.
 
+3. **`<<|` by a signed amount, Zig 0.14.1 source.** Zig 0.14.1 compiles
+   `fn f(x: i8, c: i8) i8 { return x <<| c; }` to `shl_sat(i8, i8)` (0.15.2 and later reject
+   it: "shift by signed type"). It was accepted as `pure (Zig.shlSat true p0 p1)`, which reads
+   `c = -1` as a shift by 255 and saturates. Whatever the native program does with a negative
+   amount, it is not a shift by 255; this one is not hand-made.
+
 Fix: one checker rule for every shift, shared with `shl_with_overflow`
-(`CheckCtx.checkShiftCount`): the amount is unsigned, has the operand's lane count and, except
-for `<<|`, exactly the `Log2Int` width; the result has the operand's type. Both inputs are
-rejected ("shift count must be an unsigned integer or integer vector", "shift count must have
-the unsigned Log2Int width and preserve vector length"). No committed translation changes
-(`scripts/gen-integrity.py check`). `tests/roadmap/illegal-behavior/shift_cli.py` holds both
+(`CheckCtx.checkShiftCount`): the amount is an integer with the operand's lane count whose bits
+read as a natural number are the amount, and the result has the operand's type. For every
+shift but `<<|` that is the unsigned `Log2Int` type. For `<<|`, which is defined for every
+amount, it is an unsigned type of any width, or a constant that is not negative (0.14.1 gives a
+comptime-known amount the operand's type: `x <<| 3` of an `i32` is `shl_sat(i32, i32)`). The
+three inputs are rejected ("shift count must be an unsigned integer or integer vector", "shift
+count must have the unsigned Log2Int width and preserve vector length", "a signed `<<|` count
+that is not a constant (Zig 0.14.1) is outside the subset"). No committed translation changes
+(`scripts/gen-integrity.py check`). `tests/roadmap/illegal-behavior/shift_cli.py` holds the
 inputs and a late check (an instruction between `>>` and the check of its amount: the shift
-is then `Zig.shrChk`) for every supported version.
+is then `Zig.shrChk`) for every supported version; `satConst` and `satWide` of `shiftguard.zig`
+are `<<|` by a constant and by a wider amount, exported by every version.
+
+Not changed: for a width that is not a power of two, Zig 0.14.1 emits its shift-amount check
+for `<<|` as well, so `u24 <<| 24` panics there and is `.overflow` in the model, as the AIR
+says; with a comptime-known amount that check compares two `comptime_int` constants, which the
+translator rejects ("constant of unsupported type comptime_int").
 
 A vector shift is never guarded: the rule matches a scalar comparison only, so each lane checks
 its own amount (`Zig.shlChk`/`Zig.shrChk` in `Zig.Vec.map2M`). For `<<` Sema's check of all

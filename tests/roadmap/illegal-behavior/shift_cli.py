@@ -13,8 +13,8 @@ Each case edits a committed export of `shiftguard.zig` for every supported versi
   of 40, natively poison. Also `safe` with a `u8` count.
 * a late check: `mixedShr` with an instruction between its checked `>>` and the check of the
   count. The check does not guard that shift, which checks its count itself (`Zig.shrChk`).
-* `<<|`: `unsafeOnly` with `shl_sat`. A `u8` count is accepted (`Zig.shlSat`), an `i6` one is
-  rejected.
+* `<<|`: `unsafeOnly` with `shl_sat`. A `u8` count is accepted (`Zig.shlSat`); an `i6` one that
+  is not a constant is rejected (Zig 0.14.1 compiles such source; the model would read -1 as 63).
 
 Never builds or invokes compilers.
 """
@@ -58,9 +58,8 @@ def wide_count(doc):
     unsigned(doc, 5)["bits"] = 8
 
 
-def wide_count_power_of_two(doc):
-    """`u32` by `u8`: no check guards a shift of a power-of-two width."""
-    unsigned(doc, 5)["bits"] = 8
+def operand_u32(doc):
+    """No check guards a shift of a power-of-two width."""
     unsigned(doc, 24)["bits"] = 32
 
 
@@ -87,55 +86,60 @@ def ids(insts):
             yield from ids(inst.get(key, []))
 
 
-REJECTED = [
-    ("safe", signed_count, "shift count must be an unsigned integer or integer vector"),
-    ("safe", wide_count, "shift count must have the unsigned Log2Int width"),
-    ("unsafeOnly", wide_count_power_of_two, "shift count must have the unsigned Log2Int width"),
+SIGNED = "shift count must be an unsigned integer or integer vector"
+WIDTH = "shift count must have the unsigned Log2Int width"
+
+# (function, edits, rejection message or None, a text of the accepted translation).
+CASES = [
+    ("safe", [signed_count], SIGNED, None),
+    ("safe", [wide_count], WIDTH, None),
+    ("unsafeOnly", [wide_count, operand_u32], WIDTH, None),
+    # `<<|` takes an unsigned count of any width (`Zig.shlSat` saturates). A signed one that is
+    # not a constant is what Zig 0.14.1 gives for `x <<| c` with a signed `c` (later versions
+    # reject that source): a negative count is not the natural number the model reads.
+    ("unsafeOnly", [saturating, wide_count], None, "Zig.shlSat false "),
+    ("unsafeOnly", [saturating, signed_count], "a signed `<<|` count that is not a constant", None),
 ]
+
+
+def shr_ops(gen):
+    """How many `>>` check their count themselves, and how many are total."""
+    return gen.count("Zig.shrChk "), gen.count("Zig.shr ")
 
 
 def main():
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else HERE.parents[2] / ".lake/build/bin/air2lean")
     checks = 0
     for version in VERSIONS:
-        def load(name):
-            return json.loads((HERE / "shift-air" / version / f"shiftguard.{name}.json").read_text())
-
-        for name, edit, message in REJECTED:
-            doc = load(name)
-            result, gen = translate(binary, name, doc)
+        # Each committed export translates: a rejection below is the edit's.
+        base, gens = {}, {}
+        for name in ("safe", "unsafeOnly", "mixedShr"):
+            base[name] = json.loads((HERE / "shift-air" / version / f"shiftguard.{name}.json").read_text())
+            result, gens[name] = translate(binary, name, base[name])
             assert result.returncode == 0, (version, name, result.stderr)
-            edit(doc)
-            result, gen = translate(binary, name, doc)
-            assert result.returncode == 1, (version, edit.__name__, result.returncode, gen)
-            assert message in result.stderr, (version, edit.__name__, result.stderr)
-            assert gen == "sentinel\n", "a rejected input replaced the output"
-            checks += 1
 
-        # `<<|` takes an unsigned count of any width (`Zig.shlSat` saturates), never a signed one.
-        doc = load("unsafeOnly")
-        saturating(doc)
-        wide_count(doc)
-        result, gen = translate(binary, "unsafeOnly", doc)
-        assert result.returncode == 0 and "Zig.shlSat false " in gen, (version, result.stderr, gen)
-        doc = load("unsafeOnly")
-        saturating(doc)
-        signed_count(doc)
-        result, gen = translate(binary, "unsafeOnly", doc)
-        assert result.returncode == 1 and REJECTED[0][2] in result.stderr, (version, result.stderr)
-        checks += 2
+        for name, edits, message, accepted in CASES:
+            doc = copy.deepcopy(base[name])
+            for edit in edits:
+                edit(doc)
+            case = (version, name, [edit.__name__ for edit in edits])
+            result, gen = translate(binary, name, doc)
+            if message is None:
+                assert result.returncode == 0 and accepted in gen, (case, result.stderr, gen)
+            else:
+                assert result.returncode == 1 and message in result.stderr, (case, result.stderr)
+                assert gen == "sentinel\n", "a rejected input replaced the output"
+            checks += 1
 
         # `mixedShr`: the `>>` of the scope without safety checks its count, the other one is
         # guarded by the check that follows it.
-        doc = load("mixedShr")
-        result, gen = translate(binary, "mixedShr", doc)
-        assert result.returncode == 0, (version, result.stderr)
-        assert (gen.count("Zig.shrChk "), gen.count("Zig.shr ")) == (1, 1), (version, gen)
+        assert shr_ops(gens["mixedShr"]) == (1, 1), (version, gens["mixedShr"])
+        doc = copy.deepcopy(base["mixedShr"])
         late_check(doc)
         result, gen = translate(binary, "mixedShr", doc)
         assert result.returncode == 0, (version, result.stderr)
         # Only the inserted `>>` is next to the check now.
-        assert (gen.count("Zig.shrChk "), gen.count("Zig.shr ")) == (2, 1), (version, gen)
+        assert shr_ops(gen) == (2, 1), (version, gen)
         assert gen.rindex("Zig.shrChk ") < gen.index("Zig.shr "), (version, gen)
         checks += 2
     print(f"shift CLI regression: {checks} checks passed")

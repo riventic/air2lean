@@ -69,7 +69,24 @@ pub fn vecUnsafe(x: @Vector(4, u24), c: @Vector(4, u5)) @Vector(4, u24) {
     return x << c;
 }
 
+/// `<<|` by a comptime-known count. Zig 0.14.1 gives the count the operand's type (`i32`
+/// here); later versions the smallest unsigned type that holds it. (A power-of-two width: for
+/// another one Zig 0.14.1 also emits a comparison of two `comptime_int` constants, which the
+/// translator rejects.)
+pub fn satConst(x: i32) i32 {
+    return x <<| 3;
+}
+
+/// `<<|` by a count wider than the operand: Zig 0.14.1 limits it to the operand's type first,
+/// later versions pass it on. Every count is defined (no check, no illegal behaviour; for a
+/// width that is not a power of two Zig 0.14.1 adds its shift-amount check and panics).
+pub fn satWide(x: u16, c: u32) u16 {
+    return x <<| c;
+}
+
 comptime {
+    _ = &satConst;
+    _ = &satWide;
     _ = &vecShl;
     _ = &vecShr;
     _ = &vecUnsafe;

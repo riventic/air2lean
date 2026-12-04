@@ -30,11 +30,15 @@ overflow returns a flag and does not raise an overflow panic.
 
 The checker applies the same count rule to every shift (`CheckCtx.checkShiftCount`): `<<`,
 `>>`, `@shlExact` and `@shrExact` take the unsigned `Log2Int` count with the operand's lane
-count, and the result has the operand's type; `<<|` takes an unsigned count of any width (Sema
-limits a wider one to the operand's type). The runtime reads a count as a natural number and
+count, and the result has the operand's type. The runtime reads a count as a natural number and
 relies on the `Log2Int` count of a power-of-two width being in range, so a signed or wider
 count is rejected, never translated (`docs/architecture-audit/2026-11-26-shift-count-guard.md`,
-"The amount's type").
+"The amount's type"). `<<|` is defined for every count and takes an unsigned count of any width
+(Zig 0.15 and later pass a wider one on; 0.14.1 limits it to the operand's type first) or a
+constant that is not negative (0.14.1 gives a comptime-known count the operand's type, signed
+or not). Zig 0.14.1 also compiles `x <<| c` with a signed `c` that is not a constant, which
+later versions reject; the translator rejects it, since the runtime would read a negative count
+as a large one.
 
 Integer vectors use these scalar definitions independently on each lane. Count results keep
 the input lane count, and shift overflow returns a pair of vectors (wrapped values and u1

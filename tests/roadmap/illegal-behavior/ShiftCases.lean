@@ -62,9 +62,27 @@ def vectorCases : IO Unit := do
     check s!"vecShr {row}" (vecShr x c) (if inRange then .ok sar else .error .illegal)
     check s!"vecUnsafe {row}" (vecUnsafe x c) (if inRange then .ok shl else .error .illegal)
 
+/-- `<<|` is defined for every count: the product, clamped to the operand's range. The count's
+type differs by version (`satConst`: the operand's signed type on 0.14.1; `satWide`: limited to
+the operand's type on 0.14.1, the `u32` itself later); the values do not. Both widths are powers
+of two: for another one Zig 0.14.1 adds its shift-amount check to `<<|`. -/
+def saturatingCases : IO Unit := do
+  for xn in [0, 1, 0x0FFFFFFF, 0x10000000, 0x7FFFFFFF, 0x80000000, 0xF0000000, 0xFFFFFFFF] do
+    let product : Int := (BitVec.ofNat 32 xn).toInt * 8
+    let clamped : Int :=
+      if product < -(2 ^ 31) then -(2 ^ 31) else if product > 2 ^ 31 - 1 then 2 ^ 31 - 1 else product
+    check s!"satConst {xn}" (satConst (BitVec.ofNat 32 xn)) (.ok (BitVec.ofInt 32 clamped))
+  for xn in [0, 1, 0x0FFF, 0x1000, 0x7FFF, 0x8000, 0xFFFF] do
+    for cn in [0, 1, 4, 15, 16, 31, 32, 255, 256, 0x10001, 0xFFFFFFFF] do
+      -- A count of 16 or more shifts every set bit out.
+      let product := xn * 2 ^ (if cn < 16 then cn else 16)
+      check s!"satWide {xn} by {cn}" (satWide (BitVec.ofNat 16 xn) (BitVec.ofNat 32 cn))
+        (.ok (BitVec.ofNat 16 (if product > 0xFFFF then 0xFFFF else product)))
+
 end ShiftCases
 
 def main : IO Unit := do
   ShiftCases.cases
   ShiftCases.vectorCases
+  ShiftCases.saturatingCases
   IO.println "illegal-behavior shift guards passed"
