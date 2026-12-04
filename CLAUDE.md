@@ -27,8 +27,8 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
 - **Invariants are generated, not hand-written (P09).** Humans state the specification; an
   untrusted generator produces invariants, loop invariants, measures and bounds, and `fsym` and the
   kernel check them. A hand-written invariant is debt the generator removes. Hint producers are
-  local solvers only (Z3/Spacer, Eldarica): they run offline, their results are committed as
-  hints, and no repository code is sent to an external AI service (maintainer, 2026-10-15).
+  offline local solvers only; no repository code goes to an external AI service
+  ([docs/invariant-synthesis.md](docs/invariant-synthesis.md), decision 4).
 - **One mechanism over special cases.** When something fails, fix the underlying model, translator
   rule or proof rule. Do not add per-case exceptions, premises or allow-lists.
 - **Soundness first.** A soundness finding outranks new features. Every finding needs a concrete
@@ -39,19 +39,19 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
 - **No weakened statements.** Do not weaken a theorem or a spec (`AllocSpec`, `FAllocSpec`, the
   sync specs) to make a proof go through. Report the exact obstruction, with a kernel-checked
   counterexample where possible.
-- **Take the long-term decision yourself.** Decide technical choices by these rules without
-  waiting; ask the maintainer only for what this file reserves to them (a framework, statement or
-  premise change, a side track) and before outward-facing actions.
+- **Decide yourself.** Apply these rules without waiting. Ask the maintainer only for what this
+  file reserves to them (a framework, statement or premise change, a side track) and before
+  outward-facing actions.
 
 - **Zig 0.17 first, older versions still supported.** New features, std translations, targets and
   proofs target Zig 0.17 first. Solve gaps in older versions too. An older version may be left
   partially supported only when supporting it would weaken support for another version. Then it
   rejects the construct with a clear diagnostic and is never mis-modelled.
-- **One release per minor line: the newest patch.** air2lean supports Zig 0.14, 0.15, 0.16 and
-  0.17, each only at its newest patch release (`ZigVersion.all` in `Air2Lean/Air/Dialect.lean`).
-  A new patch release replaces the old one everywhere (registry, pins, compiler patch, goldens,
-  coverage), as 0.17.1 replaced 0.17.0; notes that date a language change ("introduced in
-  0.17.0") stay. The translator is shared; a version only selects its deltas.
+- **One release per minor line: the newest patch.** Each minor line in `ZigVersion.all`
+  (`Air2Lean/Air/Dialect.lean`) is supported only at its newest patch release. A new patch
+  release replaces the old one everywhere (registry, pins, compiler patch, goldens, coverage);
+  notes that date a language change stay. The translator is shared; a version only selects its
+  deltas.
 
 ## One proof framework
 
@@ -89,8 +89,8 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
 - **Scope agents to the framework, not just to a requirement.** Every task brief names the
   framework rules above. "Make requirement X complete" never licenses new machinery.
 - **Few branches, short-lived.** A branch merges or is closed; no stacked chains of PRs on unmerged
-  branches. Right after a merge, without asking, delete the branch and remove its clean worktree
-  (a dirty one goes to its owner first); archive the handoff in `~/.cache/air2lean/handoffs/archive/`.
+  branches. Right after a merge (Workflow, step 5), without asking, remove its clean worktree (a
+  dirty one goes to its owner first) and archive its handoff.
 - **Before merging, check the diff for new judgments, tactics or legacy-layer additions.**
 - **Fresh agents over long ones.** Retire an agent at a phase end or once its context passes 400k
   tokens; a fresh agent continues from its handoff file. Resume an agent only for a small
@@ -153,10 +153,9 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   3. Run the PR's own unit tests and the check scripts of the fixtures it changes.
   4. Run `scripts/no-sorry.sh`, `scripts/proof-framework.py` and `scripts/preflight.sh
      --no-translator`.
-  5. Merge it at once (`gh pr merge <N> --admin --merge`, a merge commit, never a squash), one PR
-     at a time, then delete its branch: `… && git push origin --delete <branch>` (`&&`, never `;`:
-     a failed merge plus a deleted branch closes the PR; `--delete-branch` is refused under the
-     merge queue).
+  5. Merge it at once, one PR at a time, and delete its branch:
+     `gh pr merge <N> --admin --merge && git push origin --delete <branch>` (never a squash; `&&`,
+     never `;`, because a failed merge plus a deleted branch closes the PR).
 
   If main moves meanwhile, do not re-gate: merge main again, rebuild the touched modules, and
   merge. `scripts/regen.sh --pr`, the full preflight and full build, the full fixture checks and
@@ -171,12 +170,11 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   inventories, theorem inventory, premise index, provenance manifests, pins and receipts). CI produces them on the
   merged tree and publishes them on the `generated` branch (docs/ci.md#whole-tree-generated-files);
   `scripts/generated.py materialize` (or `fetch`/`regen`) puts them in a checkout.
-- Run heavy builds through `scripts/build-guard.py`. Regenerate the other generated files (theorem
-  inventory, goldens, `Gen.lean`) rather than hand-merging them.
-- **Lean stays inside its memory budget.** Never run `lean`, `lake env lean` or `lake build`
-  outside build-guard, and keep a run at `--rss-mib 12000` or less: the machines are shared. Do not
-  kernel-evaluate a large module (`decide` over a whole std allocator); check small concrete values
-  or a symbolic counterexample instead.
+- **Every Lean run goes through `scripts/build-guard.py`** (`lake build`, `lake env lean`, a
+  fixture check script), within its memory cap: the machines are shared. Do not kernel-evaluate a
+  large module (`decide` over a whole std allocator); check small concrete values or a symbolic
+  counterexample instead. Regenerate the other generated files (theorem inventory, goldens,
+  `Gen.lean`) rather than hand-merging them.
 - After merging `main`, run `scripts/regen.sh`: it regenerates every generated file in order
   (`--pr` skips the whole-tree files). Do not write private regeneration scripts; fix or extend
   `scripts/regen.py` instead.
