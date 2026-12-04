@@ -27,6 +27,9 @@ import sys
 # Zig 0.17.1 names a generic instance `<fn>__func_<n>` (Air2Lean/Air/Anon.lean `funcInstances017`).
 INSTANCE = re.compile(r"(.*)__(?:anon|func)_([0-9]+)\Z")
 KEY = re.compile(r"[0-9a-f]{64}\Z")
+# A function of a type without a name (`a.wrapped__struct_<n>.wrap`): a helper, not a program
+# function.
+UNNAMED_TYPE = re.compile(r"__(?:struct|enum|union|opaque)_[0-9]+\.")
 NORMALIZE = runpy.run_path(str(Path(__file__).resolve().parents[3] / "scripts" / "normalize-air.py"))["normalize"]
 
 
@@ -92,7 +95,7 @@ def program(work, name):
             if keys_by_name.setdefault(own, key) != key:
                 fail(f"{name}: {own} and a reference to it have different keys")
             instances[own] = (key, fingerprint(document))
-        elif own.startswith(name + "."):
+        elif own.startswith(name + ".") and not UNNAMED_TYPE.search(own):
             callees = [r for r in refs if INSTANCE.match(r["func"])]
             if len(callees) != 1:
                 fail(f"{name}: {own} calls {len(callees)} generic instances, not one")
@@ -136,13 +139,14 @@ def main():
             if definition_of.setdefault(lean_name, lean[lean_name]) != lean[lean_name]:
                 fail(f"{name}: Lean definition {lean_name} differs from another program's")
 
-    # A program in another source order translates to the same Lean (up to its namespace):
-    # names and definition order follow the keys, not the compiler's numbers.
+    # A program in another source order translates to the same Lean (up to its file's name, in
+    # the namespace and in the function table's comments): names and definition order follow
+    # the keys, not the compiler's numbers.
     for name in names:
         reordered = name + "_reordered"
         if reordered in programs:
             ours = (work / f"{name}.lean").read_text()
-            theirs = (work / f"{reordered}.lean").read_text().replace(f"P_{reordered}", f"P_{name}")
+            theirs = (work / f"{reordered}.lean").read_text().replace(reordered, name)
             if ours != theirs:
                 fail(f"{reordered}.zig translates differently from {name}.zig")
 

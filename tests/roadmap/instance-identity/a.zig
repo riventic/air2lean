@@ -51,8 +51,25 @@ pub fn widenU16(x: u16) u64 {
 pub fn dupeBytes(a: std.mem.Allocator, s: []const u8) ![]u8 {
     return a.dupe(u8, s);
 }
+// The function of a type without a name (`<f>__struct_<n>.wrap`), passed as a pointer.
+pub fn wrapped(x: u32) u32 {
+    return lib.call(u32, (struct {
+        fn wrap(a: u32) u32 {
+            return a +% 6;
+        }
+    }).wrap, x);
+}
+pub fn wrappedC(x: u32) u32 {
+    return lib.callC(u32, (struct {
+        fn wrap(a: u32) callconv(.c) u32 {
+            return a +% 7;
+        }
+    }).wrap, x);
+}
 
 comptime {
+    _ = &wrapped;
+    _ = &wrappedC;
     _ = &scaleU32By3;
     _ = &scaleU32By5;
     _ = &scaleU8By3;
