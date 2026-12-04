@@ -66,6 +66,10 @@ the translation of all four versions and derives no case theorem. A case whose
 translation starts to differ needs per-case instances of a generic proof in the same
 change, as Sync has.
 
+Vectors is enrolled the same way with its three Linux cases (0.17.1, 0.16.0 and 0.15.2),
+under the same rule: its three case modules differ from the public module only in the
+namespace and the profile record.
+
 Slices and Threads are enrolled with their three Linux cases (0.17.1, 0.16.0 and 0.15.2;
 complete x86_64-linux exports in `tests/golden/<version>/slices/air` and, because Threads'
 AIR differs per host OS, `tests/golden/<version>/threads/air-linux`). The Threads case modules
