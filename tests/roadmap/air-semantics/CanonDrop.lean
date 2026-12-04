@@ -17,6 +17,9 @@ Kernel-checked, for every program, call oracle and memory:
   count where the pointer is formed, so the function before the drop is `.illegal` for an index
   past the count, and the function after returns. No drop theorem covers this rewrite.
 
+* `adj_ub`, `slice_ub`: what holds for `Raw.itemReads` on a pointer pair and on a slice pair is
+  `≼` (`Drop.execFunc_drop_ub`), whose obligation `Drop.dropOk .ub` is satisfiable.
+
 These are statements about `Sem`, not native miscompilations: the compiler generates no code
 for either dropped instruction.
 
@@ -400,6 +403,13 @@ def main : IO Unit := do
   let (preW, postW) ← IO.ofExcept (decoded Raw.itemReads wide)
   expect "load of another size than the pointee rejected" false
     (CanonCertificate.dropBound .ub preW postW)
+  -- `Raw.itemReads` skips debug instructions between the pointer and its `load`; the binding
+  -- folds only neighbours and rejects that pair (not covered by the theorem yet).
+  let spaced : Raw.RawFunc := { rawAdj with body := rawAdj.body.insertIdx! 3
+    { inst 5 "dbg_stmt" 0 with line := some 7 } }
+  let (preS, postS) ← IO.ofExcept (decoded Raw.itemReads spaced)
+  expect "pair with a debug line between stays unbound" false
+    (CanonCertificate.dropBound .ub preS postS)
   -- A later reader of the folded pointer (not `Raw.itemReads`' output) is rejected.
   let again : Inst := ⟨5, 2, .load (.inst 2)⟩
   expect "later reader of the folded pointer rejected" false
