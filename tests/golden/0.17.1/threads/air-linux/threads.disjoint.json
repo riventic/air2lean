@@ -1,34 +1,99 @@
 {
  "schema": 12,
  "zig_version": "0.17.1",
+ "target_endian": "little",
  "unchecked_ib": [
   "for_len"
  ],
- "target_endian": "little",
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...7.2-gnu.2.31",
+  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
   "zig_version": "0.17.1",
   "backend": "stage2_llvm",
-  "cpu": "x86_64",
+  "cpu": "znver4",
   "features": [
    "64bit",
+   "adx",
+   "aes",
+   "allow_light_256_bit",
+   "avx",
+   "avx2",
+   "avx512bf16",
+   "avx512bitalg",
+   "avx512bw",
+   "avx512cd",
+   "avx512dq",
+   "avx512f",
+   "avx512ifma",
+   "avx512vbmi",
+   "avx512vbmi2",
+   "avx512vl",
+   "avx512vnni",
+   "avx512vpopcntdq",
+   "bmi",
+   "bmi2",
+   "branchfusion",
+   "clflushopt",
+   "clwb",
+   "clzero",
    "cmov",
+   "crc32",
+   "cx16",
    "cx8",
+   "f16c",
+   "fast_15bytenop",
+   "fast_bextr",
+   "fast_dpwssd",
+   "fast_imm16",
+   "fast_lzcnt",
+   "fast_movbe",
+   "fast_scalar_fsqrt",
+   "fast_scalar_shift_masks",
+   "fast_variable_perlane_shuffle",
+   "fast_vector_fsqrt",
+   "fma",
+   "fsgsbase",
+   "fsrm",
    "fxsr",
+   "gfni",
    "idivq_to_divl",
+   "invpcid",
+   "lzcnt",
    "macrofusion",
    "mmx",
+   "movbe",
    "nopl",
-   "slow_3ops_lea",
-   "slow_incdec",
+   "pclmul",
+   "pku",
+   "popcnt",
+   "prfchw",
+   "rdpid",
+   "rdrnd",
+   "rdseed",
+   "sahf",
+   "sbb_dep_breaking",
+   "sha",
+   "smap",
+   "smep",
    "sse",
    "sse2",
+   "sse3",
+   "sse4_1",
+   "sse4_2",
+   "sse4a",
+   "ssse3",
+   "vaes",
+   "vpclmulqdq",
    "vzeroupper",
-   "x87"
+   "wbnoinvd",
+   "x87",
+   "xsave",
+   "xsavec",
+   "xsaveopt",
+   "xsaves"
   ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
@@ -39,6 +104,11 @@
  },
  "name": "threads.disjoint",
  "module": "root",
+ "src": {
+  "file": "threads.zig",
+  "module": "threads",
+  "decl_line": 65
+ },
  "params": [
   0,
   0
@@ -62,7 +132,8 @@
    "id": 2,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 2
+   "line": 2,
+   "column": 5
   },
   {
    "id": 3,
@@ -98,7 +169,8 @@
    "id": 6,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 3
+   "line": 3,
+   "column": 5
   },
   {
    "id": 7,
@@ -134,7 +206,8 @@
    "id": 10,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 4
+   "line": 4,
+   "column": 5
   },
   {
    "id": 11,
@@ -202,7 +275,8 @@
    "id": 17,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 5
+   "line": 5,
+   "column": 5
   },
   {
    "id": 18,
@@ -270,7 +344,8 @@
    "id": 24,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 6
+   "line": 6,
+   "column": 32
   },
   {
    "id": 26,
@@ -286,7 +361,8 @@
    "id": 28,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 6
+   "line": 6,
+   "column": 32
   },
   {
    "id": 29,
@@ -294,8 +370,9 @@
    "ty": 7,
    "callee": {
     "ty": 8,
-    "func": "Thread.spawn__func_667",
+    "func": "Thread.spawn__func_673",
     "module": "std",
+    "instance_key": "38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f",
     "noreturn": false,
     "comptime_fn": "threads.writeFlag",
     "comptime_fn_module": "root"
@@ -343,7 +420,8 @@
      "id": 31,
      "tag": "dbg_stmt",
      "ty": 2,
-     "line": 6
+     "line": 6,
+     "column": 16
     },
     {
      "id": 32,
@@ -420,7 +498,8 @@
    "id": 40,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 8
+   "line": 8,
+   "column": 32
   },
   {
    "id": 42,
@@ -436,7 +515,8 @@
    "id": 44,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 8
+   "line": 8,
+   "column": 32
   },
   {
    "id": 45,
@@ -444,8 +524,9 @@
    "ty": 7,
    "callee": {
     "ty": 8,
-    "func": "Thread.spawn__func_667",
+    "func": "Thread.spawn__func_673",
     "module": "std",
+    "instance_key": "38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f",
     "noreturn": false,
     "comptime_fn": "threads.writeFlag",
     "comptime_fn_module": "root"
@@ -493,7 +574,8 @@
      "id": 47,
      "tag": "dbg_stmt",
      "ty": 2,
-     "line": 7
+     "line": 7,
+     "column": 21
     },
     {
      "id": 48,
@@ -509,7 +591,8 @@
      "id": 49,
      "tag": "dbg_stmt",
      "ty": 2,
-     "line": 7
+     "line": 7,
+     "column": 21
     },
     {
      "id": 50,
@@ -531,7 +614,8 @@
      "id": 51,
      "tag": "dbg_stmt",
      "ty": 2,
-     "line": 8
+     "line": 8,
+     "column": 16
     },
     {
      "id": 52,
@@ -608,7 +692,8 @@
    "id": 60,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 9
+   "line": 9,
+   "column": 12
   },
   {
    "id": 61,
@@ -624,7 +709,8 @@
    "id": 62,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 9
+   "line": 9,
+   "column": 12
   },
   {
    "id": 63,
@@ -646,7 +732,8 @@
    "id": 64,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 10
+   "line": 10,
+   "column": 12
   },
   {
    "id": 65,
@@ -662,7 +749,8 @@
    "id": 66,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 10
+   "line": 10,
+   "column": 12
   },
   {
    "id": 67,
@@ -684,7 +772,8 @@
    "id": 68,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 11
+   "line": 11,
+   "column": 5
   },
   {
    "id": 69,
@@ -723,7 +812,8 @@
    "id": 72,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 11
+   "line": 11,
+   "column": 5
   },
   {
    "id": 73,
@@ -1152,7 +1242,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_7)",
+   "name": "atomic.Value(Thread.Completion__enum_1)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1219,7 +1309,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_7",
+   "name": "Thread.Completion__enum_1",
    "module": "std",
    "tag": 41,
    "exhaustive": true,
