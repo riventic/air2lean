@@ -58,7 +58,7 @@ FIRST_CONTRACTS = {
 # struct fields; its row of scripts/gen-integrity.py FIXTURES) under the module names of the
 # first, and the invariants generated from it: the targets of the first translation, at the same
 # paths below the variant's root. The hand-written files (specifications, proofs) exist once and
-# are checked against every variant unchanged (tests/roadmap/loop-tactics/variants.sh).
+# are checked against every variant unchanged (tests/roadmap/loop-tactics/check-variants.sh).
 VARIANTS = {
     'tests/roadmap/loop-tactics/nested': ('tests/roadmap/loop-tactics/nested/variants',
                                           ['0.17.1', '0.15.2', '0.14.1']),
@@ -79,12 +79,12 @@ PARTIAL = {
 }
 
 
-def variants(first=FIRST):
+def variants():
     """`(variant root, path of the first translation's target, the variant's target)` for each
-    target of `first` and each variant of its root that has it."""
+    target of `FIRST` and each variant of its root that has it."""
     return [(f'{directory}/{name}', path,
              (f'{directory}/{name}/{Path(path).relative_to(root).as_posix()}', f'{directory}/{name}', module, namespace))
-            for path, root, module, namespace in first
+            for path, root, module, namespace in FIRST
             for directory, names in [VARIANTS.get(root, ('', []))] for name in names
             if path in PARTIAL.get(f'{directory}/{name}', [path])]
 
