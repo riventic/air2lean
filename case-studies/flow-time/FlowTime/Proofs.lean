@@ -14,22 +14,6 @@ namespace FlowTime
 def timestampSpec {n : Nat} (a b : BitVec n) : Zig.Result (Except Zig.ErrName (BitVec n)) :=
   pure (if 2 ^ n - 1 ≤ a.toNat + b.toNat then .error "TimeOverflow" else .ok (a + b))
 
-/-- Under no machine overflow, equality with the reserved pattern is exactly equality
-of the mathematical sum with the reserved maximum. -/
-theorem reserved_iff {n : Nat} (a b : BitVec n)
-    (h : a.toNat + b.toNat < 2 ^ n) :
-    a + b = BitVec.ofNat n (2 ^ n - 1) ↔ a.toNat + b.toNat = 2 ^ n - 1 := by
-  have hp : 0 < 2 ^ n := Nat.two_pow_pos n
-  have hm : 2 ^ n - 1 < 2 ^ n := by omega
-  constructor
-  · intro he
-    have he' := congrArg BitVec.toNat he
-    simpa [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h,
-      Nat.mod_eq_of_lt hm] using he'
-  · intro he
-    apply BitVec.eq_of_toNat_eq
-    simp [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hm, he]
-
 /-- The contract is the width-generic closed form of the library (`Zig.addBelowMaxOpt`,
 `ZigLean/Mem/WidthLemmas.lean`): `none` is `error.TimeOverflow`. -/
 theorem timestampSpec_eq {n : Nat} (a b : BitVec n) :
