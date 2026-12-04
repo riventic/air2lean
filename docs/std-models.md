@@ -68,7 +68,8 @@ change, as Sync has.
 
 Vectors is enrolled the same way with its three Linux cases (0.17.1, 0.16.0 and 0.15.2),
 under the same rule: its three case modules differ from the public module only in the
-namespace and the profile record.
+namespace and the profile record. So is Iogroup with its two Linux cases (0.17.1 and 0.16.0):
+the theorems of `Proofs/Iogroup/Counter.lean` stay proved once, over the public module.
 
 Slices and Threads are enrolled with their three Linux cases (0.17.1, 0.16.0 and 0.15.2;
 complete x86_64-linux exports in `tests/golden/<version>/slices/air` and, because Threads'
