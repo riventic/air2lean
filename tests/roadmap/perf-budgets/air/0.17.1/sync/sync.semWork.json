@@ -42,7 +42,7 @@
  "src": {
   "file": "sync.zig",
   "module": "sync",
-  "decl_line": 68
+  "decl_line": 91
  },
  "params": [
   0
