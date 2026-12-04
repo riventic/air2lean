@@ -1523,6 +1523,16 @@
           "name": "broadcast-dropped",
           "path": "tests/roadmap/cond-broadcast/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "io-broadcast-is-signal",
+          "path": "tests/roadmap/cond-broadcast/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "io-broadcast-dropped",
+          "path": "tests/roadmap/cond-broadcast/mutations.py",
+          "category": "other"
         }
       ]
     },

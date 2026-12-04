@@ -93,6 +93,15 @@ proves the two code facts for the public translation and `Proofs/Floatconv/ConvC
 each of the six cases with their own translation. Variants and Floatops are not enrolled
 (engine-ledger rows `variants-shape-case` and `floatops-linux-export`).
 
+Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complete x86_64-linux
+exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from
+the public module `Proofs/Lists/Gen.lean` (the 0.16.0 translation over the `std` heap model),
+and no proof is stated over it: the Lists proofs are over the open-allocator translation
+`Proofs/Lists/Open.lean`, which is not a golden case, so `Proofs/Lists/Append.lean` keeps its
+`when_defined` blocks (engine-ledger row `lists-open-cases`). Layout is not enrolled
+(row `layout-types-case`), and Threadsync, though enrolled, has no per-case proofs yet
+(row `threadsync-code-cases`).
+
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated
 state type, encoder, locals, exits and functions supply code correspondence to the

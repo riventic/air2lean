@@ -59,6 +59,29 @@ pub fn handoff(io: Io) !u32 {
     return v;
 }
 
+fn producerAll(b: *Box) void {
+    b.m.lockUncancelable(b.io);
+    b.v = 7;
+    b.ready = true;
+    b.m.unlock(b.io);
+    b.c.broadcast(b.io);
+    b.done.set(b.io);
+}
+
+/// The hand-off with `Io.Condition.broadcast` in place of `signal`: the producer wakes every
+/// waiter, here the main thread. Always 7.
+pub fn handoffAll(io: Io) !u32 {
+    var b: Box = .{ .io = io };
+    const t = try std.Thread.spawn(.{}, producerAll, .{&b});
+    b.m.lockUncancelable(io);
+    while (!b.ready) b.c.waitUncancelable(io, &b.m);
+    const v = b.v;
+    b.m.unlock(io);
+    b.done.waitUncancelable(io);
+    t.join();
+    return v;
+}
+
 const SemCounter = struct {
     io: Io,
     s: Io.Semaphore = .{ .permits = 1 },
@@ -128,10 +151,8 @@ pub fn rwLockSnapshotPair(io: Io) !u32 {
 comptime {
     _ = &mutexCounter;
     _ = &handoff;
+    _ = &handoffAll;
     _ = &semaphoreCounter;
     _ = &rwLockRead;
     _ = &rwLockSnapshotPair;
-    // `Io.Condition.broadcast` for the condition contract (`CondImpl.broadcast_wp`,
-    // `Proofs/Sync/Cond.lean`); no client here calls it.
-    _ = &Io.Condition.broadcast;
 }
