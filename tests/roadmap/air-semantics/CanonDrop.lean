@@ -290,6 +290,14 @@ def main : IO Unit := do
   let (pre, post) ← IO.ofExcept (decoded Raw.itemReads rawAdj)
   expect "itemReads adjacent counterexample is the rewrite's input and output" true
     (CanonCertificate.sameFunction pre adjBefore && CanonCertificate.sameFunction post adjAfter)
+  -- The same two for a slice's item pointer (the rewrite's other pointer pattern).
+  let sliced (f : Raw.RawFunc) : Raw.RawFunc := { f with body := f.body.map fun i =>
+    if i.tag == "ptr_elem_ptr" then { i with tag := "slice_elem_ptr" } else i }
+  expect "itemReads leaves a slice item's load in a branch" true
+    (Raw.itemReads (sliced rawItem) == sliced rawItem)
+  expect "itemReads folds a slice item's load directly after the pointer" true
+    ((Raw.itemReads (sliced rawAdj)).body == rawAdj.body.extract 0 2 ++
+      #[inst 3 "slice_elem_val" 2 #[.inst 0, .inst 1], inst 4 "ret" 1 #[.inst 3]])
   -- A `load` between its item pointer and an `array_elem_val` of it is folded once, with the
   -- pointer: no operand names an instruction that is gone.
   let head := rawAdj.body.extract 0 2
