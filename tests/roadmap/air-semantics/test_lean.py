@@ -315,7 +315,8 @@ def main():
     if args.native_binding_only:
         check_native_binding()
         return
-    # Audit regressions for the placement and same-arbitrary-oracle boundaries.
+    # Audit regressions for the placement and same-arbitrary-oracle boundaries, and for an integer
+    # with padding bits in memory.
     for name in ('PlacementCounterexample', 'RenumberOracle', 'PaddedInt'):
         result = lean(ROOT / f'tests/roadmap/air-semantics/{name}.lean')
         assert result.returncode == 0, result.stdout + result.stderr
