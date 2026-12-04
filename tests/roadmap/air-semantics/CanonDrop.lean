@@ -1,4 +1,5 @@
 import Air2Lean.CanonCertificate
+import Air2Lean.SemItem
 import Air2Lean.Air.Normalize
 
 /-!
@@ -207,6 +208,23 @@ theorem itemReads_adjacent_not_preserved (prog : Prog) (o : Oracle) :
   have ha := adj_after prog o
   simp only [returns, ← h, adj_before prog o] at ha
   cases ha
+
+/-! ## What holds for the adjacent pair: the refinement that admits illegal behaviour before
+
+`Sem.itemRead_ptr_ub` (`Air2Lean/SemItem.lean`) states the fold's step in the relation `≼`
+(`Sem.UbM`, `Air2Lean/SemUb.lean`). Its hypotheses are static facts of the function's types.
+They hold on `adjBefore`, so the theorem is not vacuous: in every environment that binds `%0` at
+its type, the pair `%2`, `%3` is stuck, illegal, or the folded `%3` of `adjAfter`. The run of the
+finding above is the illegal case (`adj_before`). -/
+
+/-- The pair of `adjBefore` against the item read of `adjAfter`, in every environment that binds
+the base at its type and on every memory. -/
+theorem adj_step_ub (env : Env) (h : operandTy env (.inst 0) = some 10) :
+    UbM (evalMem adjBefore env ⟨2, 3, .elemPtr (.inst 0) (.inst 1)⟩ >>= fun v =>
+          evalMem adjBefore (env.set 2 3 v) ⟨3, 2, .load (.inst 2)⟩)
+      (evalMem adjBefore env ⟨3, 2, .ptrElemVal (.inst 0) (.inst 1)⟩) :=
+  itemRead_ptr_ub adjBefore env 2 3 3 2 10 (.inst 0) (.inst 1) (size := 1) (a := 1) (al₁ := 1)
+    (al₂ := 1) h rfl rfl rfl rfl rfl rfl
 
 /-! ## The native binding -/
 
