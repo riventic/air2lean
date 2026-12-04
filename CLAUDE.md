@@ -153,9 +153,9 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   3. Run the PR's own unit tests and the check scripts of the fixtures it changes.
   4. Run `scripts/no-sorry.sh`, `scripts/proof-framework.py` and `scripts/preflight.sh
      --no-translator`.
-  5. Merge it at once, one PR at a time, and delete its branch:
-     `gh pr merge <N> --admin --merge && git push origin --delete <branch>` (never a squash; `&&`,
-     never `;`, because a failed merge plus a deleted branch closes the PR).
+  5. Merge it at once with `gh pr merge <N> --admin --merge` (never a squash), one PR at a time.
+     GitHub deletes the remote branch on merge; delete the local branch only after the merge
+     succeeded.
 
   If main moves meanwhile, do not re-gate: merge main again, rebuild the touched modules, and
   merge. `scripts/regen.sh --pr`, the full preflight and full build, the full fixture checks and
