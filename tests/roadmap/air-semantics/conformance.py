@@ -37,7 +37,7 @@ The whole corpus (the heavy run; under scripts/build-guard.py on a shared machin
 
     AIR2LEAN_ZIG_VERSION=V AIR2LEAN_OUT_DIR=OUT scripts/check.sh
     python3 -B tests/roadmap/air-semantics/conformance.py --zig-version V --air-dir OUT \\
-        --diff-out "$(cat .lake/check-reports/V/build-tree)/tests/diff/out" \\
+        --diff-out "$(cat .lake/check-reports/V/diff-tree)/tests/diff/out" \\
         --diff-report tests/diff/out/report.json
 
 A bounded run: `AIR2LEAN_EXAMPLES="basic recursion" scripts/diff.sh`, then this script with

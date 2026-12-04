@@ -15,10 +15,11 @@ For each example of the manifest this decodes the example's AIR files as the tra
 (`tests/diff/<ex>/inputs/<fn>.jsonl`) either runs `Sem.run` on every input line or records why
 the function is outside the interpreter's coverage:
 
-* an instruction whose constructor has no arm (`Sem.outside?`, with its reason and stage);
-* an instruction, parameter, result or constant of a value kind that has no `Sem.Value`
-  (`kindReason`, `constReason`);
-* a call that is not a direct call to a function of the program or to a panic handler.
+* an instruction that `Sem.unsupported` gives a reason for: its constructor has no arm, or its
+  arm does not take the value kinds of its type and operands, or it is a call that is not a
+  direct call to a function of the program or to a panic handler (the interpreter owns these
+  reasons, `Air2Lean/Sem.lean` §Coverage);
+* a parameter or result of a value kind that has no `Sem.Value` (`Sem.kindReason`).
 
 The reasons cover the function and every function it can reach by direct calls. Nothing is
 dropped: a function without a reason runs on every input, and a run that is stuck all the same
@@ -46,150 +47,20 @@ namespace Conformance
 
 /-! ## Coverage -/
 
-/-- Why a value of the type `t` has no `Sem.Value`, or `none`. A pointer is a value whatever it
-points to. -/
-def kindReason (f : Func) : Nat → TyId → Option String
-  | 0, _ => some "a type nested deeper than optionals and error unions go"
-  | n + 1, t =>
-    match f.types[t]? with
-    | none => some "a type id outside the type table"
-    | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
-    | some (.ptr size ..) =>
-      if f.plainPtr t || f.plainSlice t then none
-      else if size == "c" then some "C pointers (not staged)"
-      else some "volatile, allowzero, bit-packed or sentinel-terminated pointers (not staged)"
-    | some (.optional c) =>
-      if f.types[c]? matches some (.ptr ..) then some "pointer optionals (stage 4)"
-      else kindReason f n c
-    | some (.errorUnion _ p) => kindReason f n p
-    | some (.float _) => some "float values (stage 5)"
-    | some (.vector ..) => some "vector values (stage 5)"
-    | some (.array ..) => some "array values (stage 4)"
-    | some (.struct ..) | some (.tuple _) => some "struct values (stage 4)"
-    | some (.enum ..) => some "enum values (stage 4)"
-    | some (.union ..) => some "union values (stage 4)"
-    | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
-      some "std handles: allocator, thread, io, future (stage 6)"
-    | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
-
-/-- Why `Sem.operand` has no value for the constant `v`, or `none` (`undefined` is the value of
-a `store` only: `storeOk`). -/
-def constReason (storeOk : Bool) : Val → Option String
-  | .inst _ | .int .. | .bool _ | .void | .optNull _ | .optSome .. | .err .. | .errUnionErr ..
-  | .errUnionOk .. => none
-  | .undef _ => if storeOk then none else some "`undefined` operands (not staged)"
-  | .float .. => some "float values (stage 5)"
-  | .func .. => some "function values: indirect calls (stage 6)"
-  | .enumTag .. => some "enum values (stage 4)"
-  | .unionVal .. => some "union values (stage 4)"
-  | .agg .. => some "aggregate constants (stage 4)"
-  | .ptrConst .. => some "pointers to globals (stage 4)"
-  | .ptrNull _ => some "null pointer constants (stage 4)"
-  | .ptrOther .. => some "comptime pointers (not staged)"
-  | .ptrInt .. => some "pointers from integers (not staged)"
-  | .sliceConst .. => some "slice constants (stage 4)"
-
-/-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
-without an arm has its `Sem.outside?` reason instead). -/
-def opVals : Op → List Val
-  | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b | .cmp _ a b | .boolAnd a b
-  | .boolOr a b | .sliceElemVal a b | .ptrAdd _ a b | .elemPtr a b | .ptrElemVal a b
-  | .store a b => [a, b]
-  | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
-  | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
-  | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
-  | .«try» a _ | .ret a => [a]
-  | .switchBr v cases _ =>
-    v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
-  | .call _ args => args.toList
-  | _ => []
-
-/-- The type of an operand: an instruction's (`tyOf`) or a constant's. -/
-def valTy (tyOf : InstId → Option TyId) : Val → Option TyId
-  | .inst x => tyOf x
-  | v => v.constTy?
-
-/-- Why a value of the type `t`, which has a `Sem.Value`, has no load or store: `loadAs` and
-`storeAs` read and write integers, `bool` and plain pointers. -/
-def memReason (f : Func) (t : TyId) : Option String :=
-  match f.types[t]? with
-  | some (.int ..) | some .bool => none
-  | some (.ptr ..) => if f.plainPtr t then none else some "slices in memory (stage 4)"
-  | some (.optional _) => some "optionals in memory (stage 4)"
-  | some (.errorUnion ..) | some (.errorSet _) => some "error unions and errors in memory (stage 4)"
-  | _ => some "`void` in memory (not staged)"
-
-/-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
-that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
-switch selector, a cast, a field pointer. A type with a `kindReason` is reported by that. `all`:
-every instruction of `f`. -/
-def shapeReasons (f : Func) (all : Array Inst) (tyOf : InstId → Option TyId) (i : Inst) :
-    List String :=
-  let tyOfVal := valTy tyOf
-  let valued (t : TyId) : Bool := (kindReason f 4 t).isNone
-  let isInt (t : TyId) : Bool := (intTy? f t).isSome
-  let cell : Val → Bool
-    | .inst a => all.any (fun j => j.id == a && j.op matches .alloc) && regAlloc f a
-    | _ => false
-  let mem (t : Option TyId) : List String :=
-    (t.bind fun t => if valued t then memReason f t else none).toList
-  -- `ok t` of the operand's type, when it has a value kind.
-  let operand (v : Val) (ok : TyId → Bool) (reason : String) : List String :=
-    match tyOfVal v with
-    | some t => if !valued t || ok t then [] else [reason]
-    | none => []
-  match i.op with
-  | .load p => if cell p then [] else mem (some i.ty)
-  | .store p v => if cell p then [] else mem (tyOfVal v)
-  | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
-  | .cmp _ a _ => operand a (fun t => isInt t || f.types[t]? matches some .bool || f.plainPtr t)
-      "comparisons of slices, optionals and errors (stage 4)"
-  | .switchBr v .. => operand v isInt "a switch on a `bool` or an error (stage 4)"
-  | .bitcast _ a => if !valued i.ty then [] else
-      operand a (fun t => (isInt t && isInt i.ty) || (f.plainPtr t && f.plainPtr i.ty))
-        "casts other than integer to integer and pointer to pointer (stage 4)"
-  | .intCast _ a | .trunc a => if !valued i.ty then [] else
-      operand a (fun t => isInt t && isInt i.ty) "integer casts of values that are not integers (stage 4)"
-  | .fieldPtr base idx => operand base (fun t => (f.fieldOffset? t idx).isSome)
-      "fields of packed structs and unions (stage 4)"
-  | _ => []
-
-/-- The reasons that keep one instruction of `f` outside the coverage, each as
-`<constructor>: <reason>`. `all`: every instruction of `f`, `tyOf`: the type of each. `callOk`: a
-direct call to this name runs (a function of the program). -/
-def instReasons (f : Func) (all : Array Inst) (tyOf : InstId → Option TyId)
-    (callOk : String → Bool) (i : Inst) : List String :=
-  let name := i.op.ctorName
-  match outside? i.op with
-  | some reason => [s!"{name}: {reason}"]
-  | none =>
-    let panicCall := match i.op with
-      | .call (.func callee ..) _ => (panicOf? callee).isSome
-      | _ => false
-    let callee : List String := match i.op with
-      | .call (.func callee ..) _ =>
-        if panicCall || callOk callee then []
-        else ["call: a function outside the program (an external or std model, stage 6)"]
-      | .call .. => ["call: indirect calls (stage 6)"]
-      | _ => []
-    -- A call to a panic handler evaluates no argument.
-    let vals := if panicCall then [] else opVals i.op
-    let storeVal := match i.op with | .store _ v => some v | _ => none
-    let ofVal (v : Val) : List String :=
-      match constReason (storeVal == some v) v with
-      | some r => [r]
-      | none => ((valTy tyOf v).bind (kindReason f 4)).toList
-    callee ++ (((kindReason f 4 i.ty).toList ++ vals.flatMap ofVal ++ shapeReasons f all tyOf i).eraseDups.map
-      fun r => s!"{name}: {r}")
-
 /-- Every instruction of `f`, nested bodies included. -/
 def insts (f : Func) : Array Inst := Certificate.allInsts f.body
 
-/-- The reasons of `f` alone: its parameter and result types, then its instructions. -/
+/-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` at the depth of
+`argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. -/
 def funcReasons (p : Program) (f : Func) : List String :=
   let all := insts f
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
+  let allocs : Std.HashSet InstId :=
+    all.foldl (fun s i => if i.op matches .alloc then s.insert i.id else s) {}
   let tyOf (x : InstId) : Option TyId := types[x]?
+  let instReasons (i : Inst) : List String :=
+    (unsupported f allocs.contains tyOf (fun n => (p.lookup n).isSome) i).map
+      (s!"{i.op.ctorName}: {·}")
   let params := f.params.toList.filterMap fun t => (kindReason f 3 t).map (s!"parameter: {·}")
   -- An error set as the result, or inside an optional result, has no rendering (`valueStr`).
   let isErrorSet (t : TyId) : Bool := f.types[t]? matches some (.errorSet _)
@@ -198,7 +69,7 @@ def funcReasons (p : Program) (f : Func) : List String :=
     | _ => false)
   let ret := if bare then ["result: harness: a bare error has no rendering"]
     else ((kindReason f 3 f.ret).map (s!"result: {·}")).toList
-  params ++ ret ++ all.toList.flatMap (instReasons f all tyOf fun n => (p.lookup n).isSome)
+  params ++ ret ++ all.toList.flatMap instReasons
 
 /-- The functions of `p` that `f` reaches by direct calls, `f` first. -/
 def reach (p : Program) (f : Func) : Array Func := Id.run do
