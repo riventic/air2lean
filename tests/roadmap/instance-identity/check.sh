@@ -27,3 +27,27 @@ for p in $programs; do
     { cat "$work/$p.translate.log" >&2; fail "translation of $p.zig failed"; }
 done
 python3 "$fixture/check_instances.py" "$work" $programs
+
+# exported.zig: a symbol that `@export` defines for the function of a type without a name. With
+# an export table (Zig 0.17.1) the record is renumbered with the function and the call through
+# the symbol binds to it; without one (older compilers) the call stays unbound.
+mkdir -p "$work/exported"
+(cd "$fixture" && ZIG_AIR_JSON_DIR="$work/exported" ZIG_AIR_JSON_FILTER="exported." "$zig_air" \
+  build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
+  --cache-dir "$work/cache-exported" --global-cache-dir "$work/global-cache" exported.zig) 2> "$work/exported.log" ||
+  { cat "$work/exported.log" >&2; fail "export of exported.zig failed"; }
+status=0
+"$translator" "$work/exported" -o "$work/exported.lean" --namespace P_exported --prefix exported. \
+  2> "$work/exported.translate.log" || status=$?
+if [ -f "$work/exported/export-table.air2lean" ]; then
+  grep -q '"name": "exported\.comptime__struct_[0-9]*\.impl"' "$work/exported/export-table.air2lean" ||
+    fail "the export table does not name the function of the unnamed type"
+  [ "$status" = 0 ] || { cat "$work/exported.translate.log" >&2; fail "translation of exported.zig failed"; }
+  grep -q 'Zig\.call (comptime__struct_1_impl p0)' "$work/exported.lean" ||
+    fail "the call through the exported symbol is not bound to the renumbered function"
+else
+  [ "$status" != 0 ] && grep -q "CALLEE_EXTERN_UNBOUND: extern function 'instance_identity_impl' has no definition" \
+    "$work/exported.translate.log" ||
+    { cat "$work/exported.translate.log" >&2; fail "without an export table the call must stay unbound"; }
+fi
+echo "instance identity: exported symbol of an unnamed type passed"
