@@ -16,6 +16,8 @@ HASHED_NAME = re.compile(r"~air2lean-sha256-[0-9a-f]{64}\.json")
 
 
 IDENTITY_MARKER = re.compile(r"__(anon|func|enum|opaque|union|struct)_[0-9]+")
+# The root tables whose entries are named by a compiler identity (Air2Lean.Anon.identityTable).
+IDENTITY_TABLES = ("types", "globals")
 
 
 def storage_name(name, document):
@@ -40,7 +42,9 @@ def load_helpers():
     return runpy.run_path(str(Path(__file__).with_name("normalize-generated.py")))
 
 
-def normalize(value, root=True, type_entry=False, checked_profile=None, actual=False, helpers=None):
+def normalize(value, root=True, table=None, checked_profile=None, actual=False, helpers=None):
+    """`table`: the root table (`IDENTITY_TABLES`) whose entry `value` is, else None."""
+    type_entry = table == "types"
     if root and checked_profile is not None:
         helpers = helpers if helpers is not None else load_helpers()
         profile = helpers["profile_for_air"](value)
@@ -52,11 +56,11 @@ def normalize(value, root=True, type_entry=False, checked_profile=None, actual=F
             value = {k: v for k, v in value.items() if k != "profile"}
             value["schema"] = 11
 
-    # Match Air2Lean.Anon.renameIdentities: only the root/type-entry name and
-    # function references are identities. Nested names and all other data remain
-    # observable, even when they contain compiler-looking markers.
+    # Match Air2Lean.Anon.renameIdentities: only the root name, the name of a type or global
+    # entry (`Anon.identityTable`) and function references are identities. Nested names and
+    # all other data remain observable, even when they contain compiler-looking markers.
     if isinstance(value, list):
-        return [normalize(item, False, type_entry) for item in value]
+        return [normalize(item, False, table) for item in value]
     if not isinstance(value, dict):
         return value
     result = {}
@@ -105,11 +109,11 @@ def normalize(value, root=True, type_entry=False, checked_profile=None, actual=F
                              and entry.get("child") in opaque)}
                     if isinstance(entry, dict) else entry
                     for i, entry in enumerate(item)]
-        identity = key in ("func", "comptime_fn") or (key == "name" and (root or type_entry))
+        identity = key in ("func", "comptime_fn") or (key == "name" and (root or table is not None))
         if identity:
             result[key] = IDENTITY_MARKER.sub(r"__\1_N", item) if isinstance(item, str) else item
         else:
-            result[key] = normalize(item, False, root and key == "types")
+            result[key] = normalize(item, False, key if root and key in IDENTITY_TABLES else None)
     return result
 
 

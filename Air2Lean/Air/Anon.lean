@@ -75,40 +75,45 @@ def rename (map : Std.HashMap Inst String) (s : String) (marker : String := "__a
 def fnName (text : String) : String :=
   ((StrictJson.parse text).toOption.bind fun j => (j.getObjValAs? String "name").toOption).getD ""
 
+/-- The file's tables whose entries are named by a compiler identity (`docs/air-json.md`
+§Identity): the `name` of a type and of a global. A global that holds a function has that
+function's name, which a reference spells under `func`, so both are renamed alike. -/
+def identityTable (key : String) : Bool := key == "types" || key == "globals"
+
 /-- Only compiler identities are renamed. Field/error names and asm/string data can contain
 the same markers, but their spelling is observable (for example through `@tagName`). -/
 partial def identityNamesAux (acc : Array String) (j : Lean.Json) (root : Bool)
-    (typeEntry : Bool) : Array String :=
+    (tableEntry : Bool) : Array String :=
   match j with
-  | .arr vs => vs.foldl (fun acc v => identityNamesAux acc v false typeEntry) acc
+  | .arr vs => vs.foldl (fun acc v => identityNamesAux acc v false tableEntry) acc
   | .obj fields => fields.foldl (init := acc) fun acc k v =>
     let isIdentity := k == "func" || k == "comptime_fn" ||
-      (k == "name" && (root || typeEntry))
+      (k == "name" && (root || tableEntry))
     if isIdentity then
       match v.getStr? with
       | .ok s => acc.push s
       | .error _ => acc
-    else identityNamesAux acc v false (root && k == "types")
+    else identityNamesAux acc v false (root && identityTable k)
   | _ => acc
 
 /-- The strings under compiler-identity keys, in document order. -/
-def identityNames (j : Lean.Json) (root : Bool := true) (typeEntry : Bool := false) :
+def identityNames (j : Lean.Json) (root : Bool := true) (tableEntry : Bool := false) :
     Array String :=
-  identityNamesAux #[] j root typeEntry
+  identityNamesAux #[] j root tableEntry
 
 /-- `j` with `f` applied to each compiler identity string (`identityNames`). -/
 partial def mapIdentities (f : String → String) (j : Lean.Json) (root : Bool := true)
-    (typeEntry : Bool := false) : Lean.Json :=
+    (tableEntry : Bool := false) : Lean.Json :=
   match j with
-  | .arr vs => .arr (vs.map fun v => mapIdentities f v false typeEntry)
+  | .arr vs => .arr (vs.map fun v => mapIdentities f v false tableEntry)
   | .obj fields => Lean.Json.mkObj (fields.foldl (init := []) fun acc k v =>
     let isIdentity := k == "func" || k == "comptime_fn" ||
-      (k == "name" && (root || typeEntry))
+      (k == "name" && (root || tableEntry))
     let v := if isIdentity then
         match v with
         | .str s => .str (f s)
         | v => v
-      else mapIdentities f v false (root && k == "types")
+      else mapIdentities f v false (root && identityTable k)
     (k, v) :: acc)
   | j => j
 

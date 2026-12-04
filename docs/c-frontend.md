@@ -277,7 +277,7 @@ generated headline: {"lean_ok": 30}
 | int_promotion | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_ctype | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_stdio | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×1, PROGRAM_FAILURE×1 | EXT-VARIADIC |
-| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_BLOCKED×4, CALLEE_EXTERN_UNBOUND×7, CONSTANT_FAILURE×2, INSTRUCTION_FAILURE×1, PREREQUISITE_SKIPPED×1, PROGRAM_FAILURE×9, STRUCTURE_FAILURE×1 | NATIVE-DIVERGENCE |
+| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_BLOCKED×4, CALLEE_EXTERN_UNBOUND×7, CONSTANT_FAILURE×2, INSTRUCTION_FAILURE×1, PROGRAM_FAILURE×9 | NATIVE-DIVERGENCE |
 | libc_string | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×4, PROGRAM_FAILURE×5 | – |
 | linked_list | ok | ok | ok | ok | ok | checked | ok | – | – |
 | loops | ok | ok | ok | ok | ok | checked | ok | – | – |
@@ -330,9 +330,7 @@ Rejection histogram (files whose diagnostics contain the code):
 | CALLEE_EXTERN_UNBOUND | 9 |
 | CONSTANT_FAILURE | 2 |
 | INSTRUCTION_FAILURE | 4 |
-| PREREQUISITE_SKIPPED | 1 |
 | PROGRAM_FAILURE | 9 |
-| STRUCTURE_FAILURE | 1 |
 
 Outcome by C construct family:
 
@@ -386,7 +384,7 @@ blocked (alone or with other gaps). G1, G3, G5, G6 and G9 of the 0.16.0 baseline
 
 | # | gap | translate-c Zig shape | rejected by | files | size | depends on |
 |---|---|---|---|---|---|---|
-| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `CALLEE_EXTERN_UNBOUND` for `memcpy`, `memset`, `memcmp`, `strlen`: `compiler_rt` is another compilation, in ReleaseFast ([build-modes.md](build-modes.md)); (c) `lib/c/malloc.zig` reaches code outside the subset (§libc boundary); (d) `qsort`'s definition fails normalization ("global initializer"); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) M: programs of two build profiles; (c) L; (d) S | libc boundary; Q07, M01–M03, L09 |
+| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `CALLEE_EXTERN_UNBOUND` for `memcpy`, `memset`, `memcmp`, `strlen`: `compiler_rt` is another compilation, in ReleaseFast ([build-modes.md](build-modes.md)); (c) `lib/c/malloc.zig` reaches code outside the subset (§libc boundary); (d) `qsort`'s comparator is a function pointer, which the C-ABI conversion does not convert (its definition passes the checker); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) M: programs of two build profiles; (c) L; (d) S | libc boundary; Q07, M01–M03, L09 |
 | G4 | **negative `[*c]` index** | `p[@bitCast(@as(isize, @intCast(-1)))]` = index 2⁶⁴−1 | accepted, but the model's `p.elem 4 (2^64-1)` is past the block, so `entry` is `.illegal` while native Zig and C are defined (conservative, not unsound) | 1 (`ptr_arith`) | M: a signed (two's-complement) item offset for `[*c]`/many-item `ptr_elem_*`/`ptr_add` in the memory model, not a plain wrap modulo 2⁶⁴ (that would make index 2⁶² of a 4-byte item the same place as item 0, which the compiler's in-bounds pointer arithmetic does not promise) | L05 |
 | G7 | **translate-c refusals** | `goto`/labels; bitfields; variadic definitions; case labels inside nested statements | gates `TC-GOTO`, `TC-BITFIELD`, `TC-VARIADIC-DEF`, `TC-COMPLEX-SWITCH` | 6 | goto: forward-only Aro patch M, general L (§goto); bitfields M–L (C ABI storage units as packed host integers); variadic definitions L; Duff M | upstream Aro translate-c or a pinned patch (joins the trusted base); L03, L08, L14 |
 | G8 | **translate-c semantic divergences** | `(a > b) - (a < b)` → `@intFromBool(a > b) - @intFromBool(a < b)` (`u1` arithmetic); `setjmp`/`longjmp` as plain calls | gates `NATIVE-DIVERGENCE`, `LIBC-SETJMP` | 3 | S: upstream promotion fix | upstream translate-c |
@@ -508,7 +506,15 @@ the rejected pairs (`test_cli.py`).
 The remaining corpus symbols stay rejected for three reasons. Each is a translator or model rule,
 not harness work:
 
-1. **Definitions outside the subset.** `qsort`'s definition fails normalization. (`strchr`
+1. **A function pointer parameter.** `qsort`'s comparator is typed differently by translate-c's
+   declaration and Zig's definition, and the C-ABI conversion does not convert a function
+   pointer (its signature would have to be converted at the indirect call), so the call stays
+   `CALLEE_EXTERN_UNBOUND`. `qsort`'s definition itself passes the checker: it passes
+   `(struct { fn wrap … }).wrap` to `qsort_r`, a pointer whose global is named as that function
+   (`c.stdlib.qsort__struct_<n>.wrap`), and the translator renumbers a global's name with the
+   function's (`Anon.identityTable`; before, the two names differed after renumbering and the
+   definition was rejected as "global function initializer must be its named constant function
+   block"; `tests/roadmap/instance-identity` has the shape for every Zig version). (`strchr`
    translates: its `std.mem.findScalarPos` loads 16-byte blocks as arrays and coerces them to
    vectors, Zig 0.17.1's `array_to_vector`, which the translator models lane-wise for every lane
    type, `tests/roadmap/zig017/tovec`. `libc_string` is now rejected only for reason 2.)
@@ -538,7 +544,7 @@ not harness work:
 | `strcmp` | `libc_string` | **bound** (EXT-07, C-ABI conversion) | `lib/c/string.zig` | the file is rejected for the other symbols; `strings_loops` passes with equivalent hand-written C loops |
 | `strchr` | `libc_string` | bound (EXT-07, C-ABI conversion); its definition is rejected (1) | `lib/c/string.zig` | |
 | `memcpy`, `memset`, `memcmp`, `strlen` | `libc_string` | rejected: `CALLEE_EXTERN_UNBOUND` (2) | `lib/compiler_rt.zig`, `lib/compiler_rt/memcpy.zig` | |
-| `qsort` | `libc_stdlib` | rejected: its definition fails normalization (1) | `lib/c/stdlib.zig` | the comparator is a function pointer, which the C-ABI conversion does not convert; G8 in the caller |
+| `qsort` | `libc_stdlib` | rejected: `CALLEE_EXTERN_UNBOUND` (1) | `lib/c/stdlib.zig` | the comparator is a function pointer, which the C-ABI conversion does not convert; G8 in the caller |
 | `malloc`, `calloc`, `realloc`, `free` | `libc_stdlib`, `malloc_vec` | bound (EXT-07, C-ABI conversion); their definitions are rejected (3) | `lib/c/malloc.zig` | |
 | `snprintf` | `libc_stdio` | gate `EXT-VARIADIC` | musl C (`src/stdio/snprintf.c`, `vfprintf.c`) | variadic, large, locale-dependent: a trusted base contract over a byte buffer first; translating it waits for variadic definitions (G7) |
 | `setjmp`, `longjmp` | `setjmp_longjmp` | gate `LIBC-SETJMP` | musl assembly (`src/setjmp/x86_64/`) | not supported: no `returns_twice` in Zig; measured divergence |
