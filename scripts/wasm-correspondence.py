@@ -298,7 +298,10 @@ def node_version() -> str:
 
 
 def record(zig: str, which: str, relation: dict) -> tuple[Path, dict]:
-    target = {'wasm32': WASM, 'native': native_target()}.get(which, which)
+    target = WASM if which == 'wasm32' else native_target() if which == 'native' else which
+    # `build` compiles a native library for the host: a native target is observed on its own host.
+    if not is_wasm(target) and target != (host := native_target()):
+        raise ValueError(f'{target} is observed on its own host only (--target native), not on {host}')
     version = zig_version(zig)
     if target not in relation['matrix'].get(version, []):
         raise ValueError(f'{target} is not declared for Zig {version} in the relation matrix')

@@ -68,6 +68,13 @@ class Relation(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'the pinned runtime'):
             wc.record('zig', 'wasm32-wasi', self.relation)
 
+    def test_native_target_is_recorded_on_its_own_host_only(self):
+        # A host library observed on aarch64-macos is not a record of x86_64-linux.
+        with mock.patch.object(wc, 'zig_version', lambda zig: '0.17.1'), \
+                mock.patch.object(wc, 'native_target', lambda: 'aarch64-macos'), \
+                self.assertRaisesRegex(ValueError, 'on its own host only'):
+            wc.record('zig', 'x86_64-linux', self.relation)
+
     def test_exported_and_observed_module_graphs_agree(self):
         """The AIR exports (exports.json) and the observed builds (relation.json) compile the
         same source with the same named modules."""
