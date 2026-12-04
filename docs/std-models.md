@@ -95,6 +95,11 @@ contract coverage remain open. The
 generation/debug-ID evidence does not establish those later obligations or native
 behavior, and a report/profile hash does not authenticate a producer invocation.
 
+Asm is enrolled like the enroll-only families above, with its three Linux (x86_64) cases
+(0.17.1, 0.16.0 and 0.15.2): its three case modules differ from the public module only in
+the namespace and the profile record, so its theorems stay stated and proved once, over the
+public module.
+
 A std function that an example calls is one of these:
 
 | Kind | How | Where |
