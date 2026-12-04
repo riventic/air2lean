@@ -601,12 +601,14 @@ class Gen:
             if name == "grep":
                 return ["grep", ty, rng.randint(0, 3), self.expr(ty, sub)]
             return ["gscale", ty, rng.randint(0, min(5, int_range(ty)[1])), self.expr(ty, sub)]
+        # A float is observed only through these two, so its expression gets depth of its own:
+        # at the integer expression's remaining depth it would nearly always be a literal.
         if kind == "f2i":
             fmt = rng.choice(self.floats)
-            return ["f2i", fmt, ty, self.float_expr(fmt, sub), rng.random() < 0.6]
+            return ["f2i", fmt, ty, self.float_expr(fmt, max(sub, 2)), rng.random() < 0.6]
         if kind == "fbits":
             fmt = rng.choice([f for f in self.floats if softfloat.width(f) == bits(ty)])
-            return ["fbits", fmt, self.float_expr(fmt, sub)]
+            return ["fbits", fmt, self.float_expr(fmt, max(sub, 2))]
         f = rng.choice(self.callable(True))
         return [kind, f["name"], [self.expr(t, sub) for _, t in f["params"]]]
 

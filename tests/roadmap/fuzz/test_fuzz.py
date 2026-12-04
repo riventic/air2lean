@@ -453,8 +453,7 @@ class ZigGenerator(unittest.TestCase):
             seen |= zig_gen.features(program)
             if seed < 40:
                 self.assertEqual(zig_gen.render(program), zig_gen.render(json.loads(json.dumps(program))))
-            if seed < 100:
-                kinds |= {outcome.get("panic", "ok") for outcome in zig_gen.evaluate(program)}
+            kinds |= {outcome.get("panic", "ok") for outcome in zig_gen.evaluate(program)}
         self.assertEqual(seen, set(zig_gen.EXT_FEATURES))
         # Every safety check of the families is reached, and so are inputs without illegal behaviour.
         self.assertEqual(kinds, {"ok", "divideByZero", "exactDivisionRemainder", "integerOverflow", "shiftRhsTooBig",
