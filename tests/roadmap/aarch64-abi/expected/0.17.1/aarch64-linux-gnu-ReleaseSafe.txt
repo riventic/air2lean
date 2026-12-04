@@ -80,6 +80,12 @@ fop f128 of(f64.tiny) 3bcd0000000000000000000000000000
 fop f128 of(u128.max) 407f0000000000000000000000000000
 fop f128 u64(1e19) 8ac7230489e80000
 fop f128 isnan(0/0) true
+fma f16 c290 c47c 0ffe 4b5b
+fma f16 bf80 74e8 154e f899
+fma f16 ee40 b848 0643 6ab1
+fma f16 3e00 3c01 8001 3e01
+fma f32 3f800001 3f7fffff 28000001 3f800001
+fma f64 3ff0000000000001 3fefffffffffffff bff0000000000000 3c9ffffffffffffe
 atomic u8 1 1 pad00 fe true ff ff 01 5a 5a
 atomic u8 1 1 padff fe true ff ff 01 5a 5a
 atomic u16 2 2 pad00 fffe true ffff ffff 0001 005a 005a
@@ -217,6 +223,85 @@ atomic_ext f64 8 8 3ff8000000000000 400e000000000000 bff0000000000000 bff8000000
 litmus mp_release_acquire violations 0 rounds 100000
 litmus sb_seq_cst both_zero 0 unset 0 rounds 100000
 litmus counters u8 64 u24 200000 u128 200000 cas_u64 200000 per_thread 50000
+futex wait_private_mismatch -11
+futex wait_private_mismatch_timed -11
+futex wait_private_timeout -110
+futex wait_private_timeout_zero -110
+futex wait_private_bad_nsec -22
+futex wait_private_neg_nsec -22
+futex wait_private_neg_sec -22
+futex wait_private_bad_nsec_mismatch -22
+futex wait_private_bad_nsec_unaligned -22
+futex wait_private_bad_nsec_kernel -22
+futex wait_private_unaligned -22
+futex wait_private_unaligned2 -22
+futex wait_private_unaligned_kernel -22
+futex wait_private_kernel -14
+futex wait_private_kernel_top -14
+futex wait_private_tagged -14
+futex wait_private_high -14
+futex wait_private_null -14
+futex wake_private_none 0
+futex wake_private_none_val0 0
+futex wake_private_none_max 0
+futex wake_private_unaligned -22
+futex wake_private_unaligned_kernel -22
+futex wake_private_kernel -14
+futex wake_private_kernel_top -14
+futex wake_private_tagged -14
+futex wake_private_high -14
+futex wake_private_null 0
+futex wait_shared_mismatch -11
+futex wait_shared_mismatch_timed -11
+futex wait_shared_timeout -110
+futex wait_shared_timeout_zero -110
+futex wait_shared_bad_nsec -22
+futex wait_shared_neg_nsec -22
+futex wait_shared_neg_sec -22
+futex wait_shared_bad_nsec_mismatch -22
+futex wait_shared_bad_nsec_unaligned -22
+futex wait_shared_bad_nsec_kernel -22
+futex wait_shared_unaligned -22
+futex wait_shared_unaligned2 -22
+futex wait_shared_unaligned_kernel -22
+futex wait_shared_kernel -14
+futex wait_shared_kernel_top -14
+futex wait_shared_tagged -14
+futex wait_shared_high -14
+futex wait_shared_null -14
+futex wake_shared_none 0
+futex wake_shared_none_val0 0
+futex wake_shared_none_max 0
+futex wake_shared_unaligned -22
+futex wake_shared_unaligned_kernel -22
+futex wake_shared_kernel -14
+futex wake_shared_kernel_top -14
+futex wake_shared_tagged -14
+futex wake_shared_high -14
+futex wake_shared_null -14
+futex wake1_private_val1 1/0
+futex wake1_private_val2 1/0
+futex wake1_private_val0 1/0
+futex wake1_private_val7fffffff 1/0
+futex wake1_private_valffffffff 1/0
+futex wake1_shared_val1 1/0
+futex wake1_shared_val2 1/0
+futex wake1_shared_val0 1/0
+futex wake1_shared_val7fffffff 1/0
+futex wake1_shared_valffffffff 1/0
+futex wake1_private_timed_val1 1/0
+futex wake1_private_timed_val2 1/0
+futex wake1_private_timed_val0 1/0
+futex wake1_private_timed_val7fffffff 1/0
+futex wake1_private_timed_valffffffff 1/0
+futex wake3_private_val1 1,1,1/0,0,0
+futex wake3_private_val0 1,1,1/0,0,0
+futex wake3_private_valffffffff 1,1,1/0,0,0
+futex wake3_private_val2 sum=3,above=0/0,0,0
+futex wake3_private_val7fffffff sum=3,above=0/0,0,0
+futex domain_shared_waiter 0,1/0
+futex domain_private_waiter 0,1/0
+futex mutex 4x20000=80000
 vector u9x4 8 8 ff 01 fc 0f 00 -- -- --
 lane u9x4 2 ff 01 a8 0a 00 -- -- --
 load u9x4 3 1
@@ -290,3 +375,10 @@ f80atomic rmw_Max llvm Broken_module_found,_compilation_aborted!
 f80atomic rmw_Min llvm Broken_module_found,_compilation_aborted!
 f80atomic cmpxchg_strong zig expected_bool,_integer,_enum,_packed_struct,_or_pointer_type;_found_'f80'
 f80atomic cmpxchg_weak zig expected_bool,_integer,_enum,_packed_struct,_or_pointer_type;_found_'f80'
+cpu generic+fullfp16 feature fullfp16 1
+cpu generic+fullfp16 same 303 of 304
+cpu generic+lse+rcpc feature lse 1
+cpu generic+lse+rcpc feature rcpc 1
+cpu generic+lse+rcpc same 302 of 304
+cpu generic+outline_atomics feature outline_atomics 1
+cpu generic+outline_atomics same 303 of 304

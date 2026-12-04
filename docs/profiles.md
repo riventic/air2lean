@@ -289,7 +289,10 @@ records a bounded candidate for T04/T05/T06.
 - `c_longdouble`;
 - L09 vector layouts;
 - atomic widths, alignment and results, the 128-bit atomic limit, every `@atomicRmw`
-  operation, the accepted orderings, `bool`/enum/pointer/float cells, and threaded litmus tests.
+  operation, the accepted orderings, `bool`/enum/pointer/float cells, and threaded litmus tests;
+- the kernel's futex calls (`FUTEX_WAIT`/`FUTEX_WAKE` on Linux, `__ulock_*` on macOS): return
+  codes, the order of the checks, wake limits and key domains, each checked against the outcomes
+  of the OS rows by `tests/roadmap/aarch64-abi/Futex.lean` ([aarch64-abi.md](aarch64-abi.md#futex)).
 
 The output must equal that profile's versioned expected file
 (`tests/roadmap/aarch64-abi/expected/<zig>/`, Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1). A wrong host or an unrecorded Zig version
@@ -304,9 +307,10 @@ The translator accepts both profiles (`Target.qualified`, `Air2Lean/Air/Dialect.
 its own row: pointer width, byte order, `c_longdouble` (aarch64-linux `f128`, aarch64-macos
 `f64`), float rules (premise MTH-04, [floats.md](floats.md#targets)) and the widest atomic (128
 bits). Both fail closed outside the probes: a Zig version without an expected file is a profile
-error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu` and a CPU
-with `fullfp16` (whose `f16` `@mulAdd` is fused,
-unlike `generic`'s) are profile errors. The declared divergences are outside the
+error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu`, and on
+both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`). An `f16` `@mulAdd`
+follows the profile's `fullfp16` feature and Zig version (`Dialect.f16MulAdd`,
+[aarch64-abi.md](aarch64-abi.md#muladd-and-other-cpus)). The declared divergences are outside the
 translation: a noncanonical `f80` operand is `.unspecified` (`softF80Chk`), the pre-0.16.0 `@sqrt`
 is the `f64`-precision helper, and `cmpxchg` and `.Max`/`.Min` on a padded width are rejected
 (`PADDED_ATOMIC`).
@@ -342,6 +346,7 @@ big-endian subset, the translator rejects (fails closed):
 | A packed struct with a float field | Its memory image with undetermined bits (`Zig.Packed.encodeOf`) is little endian only |
 | `packed union` | Its fields sit at the low bits, the end of its bytes, at big endian |
 | Vectors of `bool`, pointer or non-byte-multiple lanes | Bit-packed lane order is unqualified at big endian |
+| A lane pointer (`vector_index`): from Zig 0.17.1 on every `&v[i]`, so a single lane of a vector in memory that is read, written or initialized (`v[i]`, `v[i] = x`, `.{ a, b }` of runtime values) | Not a byte-order rule: lane pointers are admitted for the lane probe's targets only, none of them big-endian ([vector-proofs.md](vector-proofs.md), Scope) |
 | `f80` | Software format on s390x, unqualified |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |

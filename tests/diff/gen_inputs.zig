@@ -141,7 +141,7 @@ pub fn main() !void {
     try genClaim();
     try genAtomics();
     try genSync();
-    try genNoArgs("tests/diff/threadsync/inputs", .{ "mutexCounter", "handoff", "waitGroup" });
+    try genNoArgs("tests/diff/threadsync/inputs", .{ "mutexCounter", "handoff", "handoffAll", "waitGroup" });
     try genNoArgs("tests/diff/iogroup/inputs", .{ "groupCounter", "groupConcurrent" });
     // The fitness generator runs last, so every earlier input stays the same.
     try genFitness(rng);
@@ -833,6 +833,28 @@ fn genFloatOp(rng: std.Random, comptime T: type, comptime name: []const u8) !voi
         }
     }
     try writeTieRows(writer, T);
+    try writeMulAddRows(writer, T);
+}
+
+/// `@mulAdd` operands whose result depends on where the rounding happens, appended like the tie
+/// rows (no random draw). `f16`: an `f16` multiply-add and one done in `f32` and rounded to `f16`
+/// differ by an ulp, which is how the targets and Zig versions differ (docs/floats.md §Targets;
+/// the `fma` rows of tests/roadmap/aarch64-abi). `f32` and `f64`: a multiply-add differs from the
+/// rounded product plus the addend. Random operands and the edge pairs never hit these.
+fn writeMulAddRows(writer: anytype, comptime T: type) !void {
+    const B = compat.Bits(T);
+    const rows: []const [3]B = switch (T) {
+        f16 => &.{
+            .{ 0xc290, 0xc47c, 0x0ffe }, .{ 0xbf80, 0x74e8, 0x154e },
+            .{ 0xee40, 0xb848, 0x0643 }, .{ 0x3e00, 0x3c01, 0x8001 },
+        },
+        f32 => &.{.{ 0x3f800001, 0x3f7fffff, 0x28000001 }},
+        f64 => &.{.{ 0x3ff0000000000001, 0x3fefffffffffffff, 0xbff0000000000000 }},
+        else => &.{},
+    };
+    for (rows) |r| {
+        try writeFloatOpLine(writer, T, 4, @bitCast(r[0]), @bitCast(r[1]), @bitCast(r[2]));
+    }
 }
 
 /// Exact round-half-even ties, appended after the 7,800 rows (no random draw, so every other
@@ -1760,6 +1782,9 @@ fn writeFailAt(writer: anytype, rng: std.Random, i: usize, max: usize) !void {
 /// object with a failure oracle and a live-byte budget (M03, docs/allocation-policy.md).
 const policy_lines = 40;
 
+/// The lines of `sumRange` under the model's default policy, with requests above 1 MiB.
+const large_lines = 6;
+
 /// The generator of one function's policy lines: its own stream, so the `N` lines of every
 /// function stay the same.
 fn policyPrng(comptime name: []const u8) std.Random.DefaultPrng {
@@ -1835,6 +1860,21 @@ fn genLists(rng: std.Random) !void {
             try writer.writeAll("{\"bufs\":[],\"args\":[");
             try writePolicy(writer, policy_rng, 1, 160);
             try writer.print(",{d}]}}\n", .{policy_rng.uintAtMost(usize, 40)});
+        }
+        // Under the model's default policy (`"max_bytes": null`: no cap), requests above the
+        // harness's 1 MiB cap succeed: a buffer of 1 MiB + 4 bytes up to 4 MiB, written and read
+        // item by item (M03). An overflow of `4 * n` still fails, before any request. A request
+        // the host cannot hold is not an input: the model represents every allocated byte.
+        var large_prng = policyPrng("large sumRange");
+        const large_rng = large_prng.random();
+        for (0..large_lines) |k| {
+            const n: usize = if (k == 0)
+                (1 << 18) + 1
+            else if (k + 1 == large_lines)
+                1 << 62
+            else
+                large_rng.intRangeAtMost(usize, (1 << 18) + 2, 1 << 20);
+            try writer.print("{{\"bufs\":[],\"args\":[{{\"max_bytes\":null}},{d}]}}\n", .{n});
         }
     }
     // dupe(xs: []const u8), evens(xs: []const u32), listSum(xs: []const u32): the allocation that

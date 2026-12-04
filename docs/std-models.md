@@ -97,6 +97,42 @@ types (`mem.Allocator`, `Thread`, `Io`) only std types: the translator looks the
 module-qualified key ([AIR JSON §Identity](air-json.md#identity)). A user `Thread.zig` with a
 `spawn` is user code (`root:Thread.spawn`), never the `Thread.spawn` model.
 
+### Opaque std handles
+
+A hand-written model keeps its own record behind the handle that the std type shows:
+`Io.Future(T).any_future: ?*Io.AnyFuture` is the record of `Zig.Future`
+(`ZigLean/Conc/Future.lean`), and `Thread`'s `pthread_t` is not translated at all. A program
+that used such a handle outside the model's own operations (`f.any_future != null`, a cast of it
+to `*u64` and a load) would observe the model's bytes, not the native ones.
+
+So an opaque type that the standard library declares is outside the subset in every use, also
+behind a single-item pointer: the entry's `module` is `std` (`Identity.stdDeclared`,
+`Ty.opaque`'s `std`; `opaqueTy` in `Air2Lean/Air/Op.lean`). No list of names decides it. The
+primitive `anyopaque` and an opaque type declared in any other module are admitted
+([opaque pointers](../tests/roadmap/opaque-pointers/README.md)). The type may stand in a type
+table, as the field of a modelled std type; only a use of it is rejected.
+
+This is a conservative boundary: it also rejects a std opaque type that no model uses as a
+handle. It goes when the hand models go (§Retiring the hand models): a translated `Io.Future`
+has the native record behind its handle.
+
+A handle type itself (`mem.Allocator` in the default allocator model, `Thread`, `Io`,
+`Io.Future(T)`) is one whole value in the model, without the native fields. A field of such a
+value (`a.ptr`, `io.vtable`, `f.result`, a literal `Allocator{ … }`) has no translation, so the
+checker rejects it (`valueFields?` in `Air2Lean/Check.lean`: only a struct, a union and a tuple
+have fields as values); before, it was accepted and the generated Lean did not compile. A field's
+address in memory (`&a.vtable`) is translated, and a load through it reads what the handle's
+decoder gives ([model handle bytes](model-handle-bytes.md)). Cases:
+[opaque pointers](../tests/roadmap/opaque-pointers/README.md#fields-of-a-std-model-handle).
+
+Open (a maintainer decision,
+[audit 2026-11-26](architecture-audit/2026-11-26-std-model-handles.md)): the boundary covers a
+typed use of the handle only. The bytes of a model-owned object are still readable: the fields
+of `Io.Group` (`token`, `state`) and the lock word of `Thread.Mutex.DarwinImpl` by name, and
+those and a future's record through a pointer cast, pointer arithmetic from a neighbouring
+field or an integer address. A theorem about a program that reads them is a theorem about the
+model's bytes, not the native ones.
+
 ## Version qualification
 
 Every modelled row of `stdModels` lists the Zig versions it is qualified for, each with the
@@ -474,4 +510,4 @@ The table above was first written against 0.17.0's std. The 0.17.1 hashes were r
 
 `sync`: 0.17.1's `Io.Condition.wait` (which `sync` does not call) goes through `waitTimeout`, `Io.Timeout.toDeadline` and the rejected `Io.futexWaitTimeout`, and `waitUncancelable` no longer calls `waitInner`. `examples/sync/filter-0.17.1` therefore names only `Io.Condition.signal`, `Io.Condition.broadcast` (which `sync` references for the condition contract, `CondImpl.broadcast_wp`) and `Io.Condition.waitUncancelable` (0.16.0 keeps the `Io.Condition.` prefix, `filter-0.16.0`), and the AIR goldens are per version (`tests/golden/0.16.0/sync`, `tests/golden/0.17.1/sync`). The 0.17.1 translation (`tests/golden/0.17.1/sync/Gen.lean`) inlines the uncancelable loops into `Io_Condition_waitUncancelable` (`loop22`, `loop45`). `IoCondCode` (`ZigLean/Sep/Full/IoCond.lean`) states `Io.Condition`'s code once for both shapes (`WaitShape`: the wait calls its core `waitInner(…, true)`, or is the core) and its `broadcast`, and proves `CondImpl` once; `Proofs/Sync/Cond.lean` instantiates it for the public translation (`Sync.ioCond`, which `Proofs/Sync/Handoff.lean` uses) and `Proofs/Sync/CondCases.lean` for each golden case of the `sync` case family (0.16.0 Linux and Darwin, 0.17.1 Linux), with that case's mutex (`Proofs/Sync/MutexCases.lean`). No proof file is gated by version: `scripts/check.sh` keeps a case family's public module in the tree where the proofs are built, and the differential test runs on the 0.17.1 translation in its own tree.
 
-`mem.Allocator.dupeZ` (translated from its AIR for `lists`) is gone in 0.17.0; `examples/lists` calls `dupeSentinel(u8, xs, 0)` there. 0.17.1's `ArrayListUnmanaged` has a new `pointer_stability: debug.SafetyLock` field (8 more bytes in ReleaseSafe) whose methods `examples/lists/filter-0.17.1` translates; the AIR goldens are per version (`tests/golden/{0.15.2,0.16.0,0.17.1}/lists`, since 0.17.0 has no `dupeZ` instance to inherit). `Proofs/Lists/Append.lean` (`append` for every allocator, over the open-allocator translation `Proofs/Lists/Open.lean`, which is 0.17.1's; `tests/roadmap/interfaces/check.sh` translates the other versions) describes the header value `hdrVal` per translation (`when_defined`: `items`, `capacity` and an unlocked `pointer_stability` in 0.17.0, whose `ensureTotalCapacityPrecise` steps through `assertUnlocked`; `items` and `capacity` before) and the capacity a full list grows to per translation (`growTo`: 0.15.2's `growCapacity(current, minimum)` loops from the capacity, `growFrom`, `growCapacity_run`, and one round reaches every `append`'s minimum, the `@[fsym]` rule `growCapacity_step`; 0.16.0 and later compute it from the new length). `append_spec` has one statement for every version and builds, with `Proofs.Lists.{Linked,Alloc,Bounded}`, against the 0.15.2, 0.16.0 and 0.17.1 translations (`tests/roadmap/interfaces/check.sh`, in check trees). `threadsync` stays 0.15.2-only (`examples/threadsync/zig-versions`): it exercises 0.15.2's `std.Thread.Mutex`, `Thread.Condition` and `Thread.WaitGroup`, which 0.16.0 already removed (0.17.1 has none of them either); the `Io` primitives that replace them are covered by `sync`. New 0.17.1 std pieces are not modelled: `Io.Semaphore.waitTimeout` (a clock, like `Io.futexWaitTimeout`), `std.heap.SafeAllocator` and `std.heap.BufferFirstAllocator` (allocator implementations behind the `Allocator` vtable). The fallible spawn and `Io.Group` policies (`checkFallibleSpawnCalls`, `Air2Lean/Check.lean`) also accept 0.17.1: `Thread.spawn` and `SpawnConfig` are unchanged, and `Io.Threaded`'s `groupAsync`/`groupConcurrent`/`groupAwait`/`groupCancel` differ only by the `mutexLock` → `mutexLockUncancelable` rename (0.16.0's `mutexLock` was already uncancelable) and `@intFromEnum` → `@backingInt`.
+`mem.Allocator.dupeZ` (translated from its AIR for `lists`) is gone in 0.17.0; `examples/lists` calls `dupeSentinel(u8, xs, 0)` there. 0.17.1's `ArrayListUnmanaged` has a new `pointer_stability: debug.SafetyLock` field (8 more bytes in ReleaseSafe) whose methods `examples/lists/filter-0.17.1` translates; the AIR goldens are per version (`tests/golden/{0.15.2,0.16.0,0.17.1}/lists`, since 0.17.0 has no `dupeZ` instance to inherit). `Proofs/Lists/Append.lean` (`append` for every allocator, over the open-allocator translation `Proofs/Lists/Open.lean`, which is 0.17.1's; `tests/roadmap/interfaces/check.sh` translates the other versions) describes the header value `hdrVal` per translation (`when_defined`: `items`, `capacity` and an unlocked `pointer_stability` in 0.17.0, whose `ensureTotalCapacityPrecise` steps through `assertUnlocked`; `items` and `capacity` before) and the capacity a full list grows to per translation (`growTo`: 0.15.2's `growCapacity(current, minimum)` loops from the capacity, `growFrom`, `growCapacity_run`, and one round reaches every `append`'s minimum, the `@[fsym]` rule `growCapacity_step`; 0.16.0 and later compute it from the new length). `append_spec` has one statement for every version and builds, with `Proofs.Lists.{Linked,Alloc,Bounded,Policy}`, against the 0.15.2, 0.16.0 and 0.17.1 translations (`tests/roadmap/interfaces/check.sh`, in check trees; 0.14.1: `Linked` and `Bounded` only, [interfaces.md](interfaces.md#the-list-proofs-over-older-zig-versions)). `threadsync` stays 0.15.2-only (`examples/threadsync/zig-versions`): it exercises 0.15.2's `std.Thread.Mutex`, `Thread.Condition` and `Thread.WaitGroup`, which 0.16.0 already removed (0.17.1 has none of them either); the `Io` primitives that replace them are covered by `sync`. New 0.17.1 std pieces are not modelled: `Io.Semaphore.waitTimeout` (a clock, like `Io.futexWaitTimeout`), `std.heap.SafeAllocator` and `std.heap.BufferFirstAllocator` (allocator implementations behind the `Allocator` vtable). The fallible spawn and `Io.Group` policies (`checkFallibleSpawnCalls`, `Air2Lean/Check.lean`) also accept 0.17.1: `Thread.spawn` and `SpawnConfig` are unchanged, and `Io.Threaded`'s `groupAsync`/`groupConcurrent`/`groupAwait`/`groupCancel` differ only by the `mutexLock` → `mutexLockUncancelable` rename (0.16.0's `mutexLock` was already uncancelable) and `@intFromEnum` → `@backingInt`.

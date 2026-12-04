@@ -658,7 +658,13 @@ A thread's own stack block (`main` before its spawn: the allocation, field point
 byte offsets of the block's bytes, `FTotalTriple.storeBytesAt`) is walked segment by segment;
 the size of a closed array (a struct's encoding whose `Enc` is not `LawfulEnc`) is a literal for
 the arithmetic (`reduceClosedSize`, evaluated by the kernel), and a closed side goal that `decide`
-does not evaluate is `decide +kernel`.
+does not evaluate is `decide +kernel`. Over imported constants only, the kernel makes that check
+in the imports' environment (`importEnvFor?`, `kernelDecides?`), which does not wait for the
+file's earlier theorems, and the goal takes `decide`'s proof `of_decide_eq_true inst rfl` itself;
+the kernel checks it again with the theorem, so a wrong answer there can only fail the theorem.
+These two kernel calls (`Kernel.isDefEq`, `Kernel.whnf`) run without the heartbeat limit and
+without the cancel token: a closed fact whose evaluation is very long is given up only when the
+kernel returns, where `decide +kernel` stopped at `maxHeartbeats`.
 
 The protocol's start at the spawn is walked too, so a `main` is one `fsym` call from its start
 facts (`FOwned.start0_facts`: the parts, the plain mode, one thread, no atomic location, no
@@ -736,8 +742,12 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    bits (`packedValRoundTrip`: `Packed.ofBits (Packed.toBits v) = v`) and those bits are valid
    (`packedValidToBits`); `Packed.mask v = allOnes` by definition for a type without a float field,
    else by a hypothesis or the discharger. The per-type round trips of the
-   proofs are these rewrites (`Proofs/Layout/Proofs.lean`, `Proofs/Threads/Proofs.lean`). A packed
-   union field or a vector field gets no law (fail closed; ledger #packed-lawful-split). Regression:
+   proofs are these rewrites (`Proofs/Layout/Proofs.lean`, `Proofs/Threads/Proofs.lean`). Each
+   direction is derived on its own (`LawfulPackedBits` for `packedRoundTrip`, `LawfulPackedVal`
+   for the other two; ledger #packed-lawful-split, closed): a packed union, and a struct with a
+   packed-union field, has the bits direction only (the value direction fails closed); an array
+   or vector, and a struct with such a field next to fields of any other kind, has each
+   direction its lanes and fields have. Regression:
    `tests/roadmap/sep-auto/SepAuto/Packed.lean`;
 2. normalizes the target the same way;
 3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`), masks of

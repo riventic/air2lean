@@ -2,11 +2,12 @@
 # `--allocator-model translated` (P1): std.heap.page_allocator and FixedBufferAllocator clients
 # translated from their real AIR down to `posix.mmap`/`munmap`/`mremap` (ZigLean/Os/Mmap.lean).
 # P4b: resize/remap/free proved against the full-state FAllocSpec (PageSpec.lean,
-# PageSpecMacos.lean), the whole vtable with alloc for every alignment (PageAlloc.lean), the
+# PageSpecMacos.lean), the whole vtable with alloc for alignments up to a page (PageAlloc.lean for
+# x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
 # obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), a
-# mutant (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean); the
-# memory-safety tutorial's refuted clients over the page allocator (ListsPage.lean). Every Lean
-# file is a module of the fixture's library AllocTranslated (tests/roadmap/lakefile.toml), built
+# mutant (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
+# x86_64-linux, PageThreadMacos.lean for aarch64-macos); the memory-safety tutorial's refuted
+# clients over the page allocator (ListsPage.lean). Every Lean file is a module of the fixture's library AllocTranslated (tests/roadmap/lakefile.toml), built
 # by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py). Needs
 # a built translator; runs no compiler. The AIR of both programs is exports.json's export, pinned
 # by exports.lock.json (scripts/fixture-exports.py), of Zig 0.17.1 and 0.16.0: the retained
@@ -20,6 +21,11 @@
 # expected.txt (16 KiB pages, recorded on aarch64-macos) or expected-linux.txt (4 KiB pages,
 # recorded on x86_64-linux): the output depends on the page size only, not on the OS. So the
 # model and the native run of one target are compared with the same file.
+# M03: with AIR2LEAN_NATIVE_ZIG also the requests above 1 MiB (`page_large`): the model's lines
+# come from the compiled runner `alloc-translated-large` (AllocTranslated/Large.lean; Lean's
+# interpreter does not run them), which links the float library's archive that the stock Zig
+# builds (scripts/diff.sh --build-only). It is built and run in check trees, one per Zig version
+# (the checkout gets no archive and no executable), and compared with the same two files.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -57,7 +63,13 @@ for name in KernelBytes.start_admissible KernelBytes.push_succeeds ListsPage.con
     PageAlloc.fallocSpec PageAlloc.fallocSpec.creation PageAlloc.fallocSpec.creation_input_at \
     PageAlloc.fallocSpec.creation_admission PageThread.cAllocSpec.creation \
     PageAlloc.alloc_run PageSpec.free_spec PageSpec.resize_spec PageSpec.remap_spec \
-    PageSpecMacos.free_spec PageSpecMacos.resize_spec PageSpecMacos.remap_spec; do
+    PageSpecMacos.free_spec PageSpecMacos.free_dead_spec PageSpecMacos.resize_spec \
+    PageSpecMacos.remap_spec PageAllocMacos.alloc_ct PageAllocMacos.fallocSpec \
+    PageAllocMacos.fallocSpec.creation PageAllocMacos.fallocSpec.creation_input_at \
+    PageAllocMacos.fallocSpec.creation_admission PageThreadMacos.fthread_alloc \
+    PageThreadMacos.fthread_free PageThreadMacos.fthread_resize PageThreadMacos.fthread_remap \
+    PageThreadMacos.cAllocSpec PageThreadMacos.cAllocSpec.creation PageTok.hintAligned_iff \
+    PageTok.HintKn_linux_eq; do
   theorems+=(--declaration "AllocTranslated.$name")
 done
 prove() {  # prove LINES: build, audit and run the library of the current tree; LINES: output dir
@@ -65,12 +77,12 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   # translated PageAllocator cannot satisfy AllocSpec, docs/alloc-page.md: PageObstruction.lean),
   # resize/remap/free against the full-state FAllocSpec (PageSpec.lean for x86_64-linux,
   # PageSpecMacos.lean for aarch64-macos: the invariant PageTok.lean and `fsym`), PageAlloc,
-  # PageThread, PageCreation, ListsPage and KernelBytes.
+  # PageAllocMacos, PageThread, PageThreadMacos, PageCreation, ListsPage and KernelBytes.
   python3 -B scripts/fixtures.py build AllocTranslated
   # Axioms from the built environment. A mutant whose shrink leaks the cut pages fails PageSpec
   # (mutant.sh).
   python3 -B scripts/fixtures.py audit PageObstruction PageTok PageSpec PageSpecMacos PageAlloc \
-    PageThread PageCreation ListsPage KernelBytes "${theorems[@]}"
+    PageAllocMacos PageThread PageThreadMacos PageCreation ListsPage KernelBytes "${theorems[@]}"
   # M02: the model's growth lines against the files the native runs are compared with.
   python3 -B scripts/fixtures.py run "$1" AllocTranslated.Eval:AllocTranslated.Eval.growLinux \
     AllocTranslated.Eval:AllocTranslated.Eval.growMacos \
@@ -108,5 +120,27 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
     *) echo "alloc-translated: no native expectation for $page_size-byte pages" >&2; exit 1 ;;
   esac
   diff "$expected" "$work/native.txt"
+  # M03: the model's `page_large` lines. The archive is the one tests/diff's executables link
+  # (the harness of one example is built with it and not used).
+  AIR2LEAN_ZIG="$AIR2LEAN_NATIVE_ZIG" AIR2LEAN_EXAMPLES=basic bash scripts/diff.sh --build-only "$work/diff-native"
+  large() {  # large TREE: the compiled runner over TREE's translations against the expected files
+    local runner=$1/tests/roadmap/.lake/build/bin/alloc-translated-large os file
+    mkdir -p "$1/tests/diff/out/libm"
+    cp "$work/diff-native/air2lean_libm.a" "$1/tests/diff/out/libm/air2lean_libm.a"
+    (cd "$1" && python3 -B scripts/fixtures.py build alloc-translated-large)
+    for os in linux macos; do
+      case "$os" in linux) file=$here/expected-linux.txt ;; macos) file=$here/expected.txt ;; esac
+      diff <(grep '^page_large' "$file") <("$runner" "$os")
+      # Under the old fixed cap (the differential harness's policy) every request is denied: the
+      # line above depends on the default policy having no cap.
+      [ "$("$runner" "$os" capped)" = 'page_large ok 0 0' ]
+    done
+  }
+  tree_retained=$repo_root/.lake/check-tree/alloc-translated-0.17.1
+  python3 -B scripts/check-tree.py create "$tree_retained"
+  large "$tree_retained"
+  large "$tree"
+  # The designated mutant: a model with the old cap in its default policy fails these lines.
+  bash "$here/mutant-cap.sh" "$work/diff-native/air2lean_libm.a"
 fi
 echo "alloc-translated: ok"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Semantic mutants of the retained E02 translations (`Callbacks/Gen.lean`, `Callbacks/Async.lean`),
-of A01's `asm-effects/AsmEnv/Gen.lean` and of M04's `interfaces/Interfaces/Sentinel.lean`.
+of A01's `asm-effects/AsmEnv/Gen.lean` and of M04's `interfaces/Interfaces/{Sentinel,Wide,Grow}.lean`.
 
 `generate ROOT OUT` writes, per mutant of the fixture ROOT (`callbacks`, `asm-env`, `sentinel`), a mutated
 copy of its module under `OUT/<name>/<Module path>` and prints `name:<Module path>:<Proofs path>`.
@@ -58,6 +58,60 @@ MUTANTS = {
             [("def mem_Allocator_allocWithOptionsRetAddr__", "Zig.ptrProject v15.ptr (·.elem 1 p1))",
               "Zig.ptrProject v15.ptr (·.elem 1 0))")],
             {"make_spec"}, set()),
+        # The same path for item types wider than a byte (`Interfaces/Wide.lean`: one copy of the
+        # wrappers per item type) under `WideSpec`, where bytes and items differ.
+        # `allocWithSizeAndAlignment` of `u32` asks for one byte per item instead of four.
+        "wide-alloc-bytes-are-item-count": ("Interfaces/Wide.lean", "Interfaces/WideSpec.lean",
+            [("def mem_Allocator_allocWithSizeAndAlignment__anon_7f4b76fbd810",
+              "math_mul__anon_44faaf286c79 (4 : BitVec 64) p1", "math_mul__anon_44faaf286c79 (1 : BitVec 64) p1")],
+            {"make32_spec"}, {"realloc32_spec"}),
+        # `allocBytesAligned` of `u32` asks the allocator for alignment 1 instead of 4.
+        "wide-alloc-alignment-is-one": ("Interfaces/Wide.lean", "Interfaces/WideSpec.lean",
+            [("def mem_Allocator_allocBytesAligned__anon_c9141768de1a",
+              "mem_Alignment.«4» p2", "mem_Alignment.«1» p2")],
+            {"make32_spec"}, {"realloc32_spec"}),
+        # The `u32` sentinel is stored at byte `n` instead of item `n` (byte `4 * n`).
+        "wide-sentinel-at-byte-n": ("Interfaces/Wide.lean", "Interfaces/WideSpec.lean",
+            [("def mem_Allocator_allocWithOptionsRetAddr__anon_e27387733d94",
+              "Zig.ptrProject v16.ptr (·.elem 4 p1))", "Zig.ptrProject v16.ptr (·.elem 1 p1))")],
+            {"make32_spec"}, set()),
+        # `free` of a `[:0]u64` gives back `len + 1` bytes instead of `(len + 1) * 8`.
+        "wide-free-bytes-are-item-count": ("Interfaces/Wide.lean", "Interfaces/WideSpec.lean",
+            [("def mem_Allocator_free__anon_dddca57af15b",
+              "let i5 ← Zig.mul false i4 (8 : BitVec 64) (safe := false)", "let i5 ← pure i4")],
+            {"release64_spec"}, set()),
+        # `reallocAdvanced` of `u16` asks for one byte per item instead of two.
+        "wide-realloc-bytes-are-item-count": ("Interfaces/Wide.lean", "Interfaces/WideSpec.lean",
+            [("def mem_Allocator_reallocAdvanced__anon_37f73f8446a2",
+              "math_mul__anon_44faaf286c79 (2 : BitVec 64) p2", "math_mul__anon_44faaf286c79 (1 : BitVec 64) p2")],
+            {"realloc16_spec"}, set()),
+        # Growth of the sentinel slice itself (`Interfaces/Grow.lean`) under `GrowSpec`:
+        # `mem.absorbSentinel` of a `[:0]u8` returns `len` items instead of `len + 1`, so `realloc`,
+        # `remap`, `resize` and `free` hand the allocator one byte less than the grant (what the std
+        # of Zig 0.15.2 and 0.14.1 does).
+        "grow-absorb-omits-sentinel": ("Interfaces/Grow.lean", "Interfaces/GrowSpec.lean",
+            [("def mem_absorbSentinel__anon_2445b0d558b2",
+              "    let i7 ← Zig.add false i6 (1 : BitVec 64)\n", "    let i7 ← pure i6\n")],
+            {"free8_spec", "realloc8_spec", "move8_grant", "fit8_grant"}, set()),
+        # The failure path of the `u8` `realloc` (`Interfaces/Sentinel.lean`): when the new
+        # allocation fails, the old buffer is made undefined before `error.OutOfMemory` returns
+        # (std: "memory shouldn't be modified on realloc failure").
+        "sentinel-realloc-failure-clobbers-old": ("Interfaces/Sentinel.lean", "Interfaces/SentinelSpec.lean",
+            [("def mem_Allocator_reallocAdvanced__anon_0df1ef68623e",
+              "                  pure (.ret (.error \"OutOfMemory\" : Except Zig.ErrName (Zig.Slice)))))\n",
+              "                  Zig.callMC (Zig.memset (α := BitVec 8) 1 i34.ptr i34.len none)\n"
+              "                  pure (.ret (.error \"OutOfMemory\" : Except Zig.ErrName (Zig.Slice)))))\n")],
+            {"realloc_spec"}, set()),
+        # The `u8` `realloc` path: a moved buffer is not copied (`@memcpy` dropped).
+        "sentinel-realloc-move-omits-copy": ("Interfaces/Sentinel.lean", "Interfaces/SentinelSpec.lean",
+            [("def mem_Allocator_reallocAdvanced__anon_0df1ef68623e",
+              "                    Zig.callMC (Zig.memcpy 1 1 1 i83.ptr i104 i83.len i95.len)\n", "")],
+            {"realloc_spec"}, set()),
+        # The raw entry points (`Interfaces/Raw.lean`) under `RawSpec`: `rawFree` is called at
+        # alignment 1 for a grant at alignment 4, outside the contract's precondition.
+        "raw-free-alignment-is-one": ("Interfaces/Raw.lean", "Interfaces/RawSpec.lean",
+            [("def give ", "p1 mem_Alignment.«4» i2", "p1 mem_Alignment.«1» i2")],
+            {"give_spec"}, set()),
     },
 }
 ROOTS = {"callbacks": ROADMAP / "callbacks", "asm-env": ROADMAP / "asm-effects", "sentinel": ROADMAP / "interfaces"}

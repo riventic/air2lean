@@ -1,6 +1,6 @@
 # Open interfaces (EXT-05)
 
-Calls through an interface value that the caller passes in (docs/interfaces.md). Five programs:
+Calls through an interface value that the caller passes in (docs/interfaces.md). Six programs:
 
 - `lists`: `examples/lists/lists.zig` (`push`, `reverse`, `freeAll`, `sum`, `evens`), whose
   `std.mem.Allocator` parameter can be any allocator;
@@ -13,7 +13,18 @@ Calls through an interface value that the caller passes in (docs/interfaces.md).
   `registry-callbacks-0.17.1.json` (that fixture's 0.17.1 registry plus the entry; `check.sh`
   checks the models agree) merged in: a bare callback type opened;
 - `sentinel`: M04's `tests/roadmap/sentinel-realloc/source.zig` (`make`, `append`, `resize`,
-  `release` of a `[:0]u8`), whose `std.mem.Allocator` parameter can be any allocator.
+  `release` of a `[:0]u8`), whose `std.mem.Allocator` parameter can be any allocator;
+- `wide` (`wide.zig`): the same four operations on a `[:0]T` of an item type wider than a byte
+  (`Buf(T)` at `u16`, `u32` and `u64`): `(len + 1) * @sizeOf(T)` bytes at `@alignOf(T)`;
+- `kinds` (`kinds.zig`): the same four operations for other item kinds, `Buf(T, A, z)` at a
+  non-zero sentinel (`[:0xff]u8`), an optional pointer item (`[:null]?*u8`), a float item
+  (`[:0]f32`) and an over-aligned slice (`[:0]align(16) u16`, made by `allocWithOptions`), and
+  `copy`, a sentinel copy of a slice (`dupeSentinel`, `dupeZ` before Zig 0.17);
+- `grow` (`grow.zig`): growth of the sentinel slice itself, `Buf(T)` at `u8` and `u32`: `append`
+  and `resize` (`realloc` of the `[:0]T`), `move` (`remap`) and `fit` (the in-place `resize`).
+  Zig 0.16.0 rejects these calls at compile time, so `grow` has no 0.16.0 export;
+- `raw` (`raw.zig`): the lower-level entry points as a client calls them: `rawAlloc`,
+  `rawResize`, `rawRemap` and `rawFree` at alignment 4, and the in-place `resize` of a `[]u32`.
 
 `registry-alloc.json` opens `mem.Allocator.VTable` and `registry-random.json` opens `Random`
 (the `interfaces` array of docs/external-models.md, premise EXT-05). `air/<version>/<program>`
@@ -24,7 +35,8 @@ sources, the exporter and every file (`scripts/fixture-exports.py`,
 
 `check.sh` translates every program on every version, elaborates each translation, keeps the
 0.17.1 translations byte for byte (`lists` as `Proofs/Lists/Open.lean`, the program of the
-list proofs; the others as `Interfaces/{Mix,Rnd,Callbacks,Sentinel}.lean`), and runs `test_cli.py`:
+list proofs; the others as `Interfaces/{Mix,Rnd,Callbacks,Sentinel,Wide,Kinds,Grow,Raw}.lean`), and runs
+`test_cli.py`:
 an unused entry, a type opened twice, a struct without function-pointer fields, a non-EXT-05
 premise and `--proof-api` are rejected; without the registry every call keeps the closed
 `.illegal` arm. It then checks the proofs over the 0.17.1 translations (`fsym`, only the
@@ -52,6 +64,46 @@ standard axioms):
   allocator, from `CAllocSpec` of the environment's allocator (`CVTable.env`), through the
   generated `allocSentinel`, `realloc`/`reallocAdvanced` and `free` wrappers: a sentinel buffer
   of `len` items is a grant of `len + 1` bytes with the sentinel last, on success and on
-  `error.OutOfMemory` (M04). It is also checked over the 0.16.0, 0.15.2 and 0.14.1 translations.
+  `error.OutOfMemory` (M04). It is also checked over the 0.16.0, 0.15.2 and 0.14.1 translations;
+- `WideSpec.lean`: the same for `wide` (`make16_spec` … `release64_spec`). Also checked over the
+  0.16.0, 0.15.2 and 0.14.1 translations;
+- `KindsSpec.lean`: the same for the four item kinds of `kinds` (`makeFf_spec` …
+  `releaseOver_spec`: the sentinels `0xff`, `null` and `+0.0`, and the grant at alignment 16),
+  and `copy_spec`: the copy's grant holds the source's bytes and the sentinel after them. Also
+  checked over the 0.16.0, 0.15.2 and 0.14.1 translations. A float has no `LawfulEnc` instance
+  (a NaN's bytes are undefined), so its walk takes the value-wise region rules of
+  `ZigLean/Sep/Full/RegionEnc.lean`; the sentinel `+0.0` reads back because it is not a NaN;
+- `GrowSpec.lean`: growth of the sentinel slice itself (`grow`), over the 0.17.1 translation:
+  `append{8,32}_grant` and `resize{8,32}_grant` (`realloc`, a nonempty slice), `move{8,32}_grant`
+  (`remap`: the new grant with the sentinel, or `null` and the old grant) and `fit{8,32}_grant`
+  (the in-place `resize`, the contract's `resize` entry: `true` and the grant at the same
+  pointer, or `false` and the old grant). `realloc{8,32}_empty` state a leak of Zig 0.17's std:
+  `realloc` of an empty sentinel slice allocates anew and leaves the old one-item grant
+  (`docs/upstream/realloc-empty-sentinel-leak.md`). The std of Zig 0.15.2 and 0.14.1 hands the
+  allocator `len * sz` bytes of the `(len + 1) * sz`-byte grant, which is outside `CAllocSpec`:
+  `check.sh` pins that the proofs stop at that precondition on both;
+- `RawSpec.lean`: the raw entry points of `raw` (`take_spec`, `fit_spec`, `move_spec`,
+  `give_spec`, `refit_spec`): the contract's preconditions (`0 < len`, the grant at the call's
+  alignment and at its own length) are the client's premises, and its postconditions the
+  client's. Also checked over the 0.16.0, 0.15.2 and 0.14.1 translations. `RawNeg.lean` is the
+  negative check: the same statements without one precondition each, which `check.sh` requires
+  to fail where that precondition is asked for.
+
+The sentinel statements are generic (`ZigLean/Sep/Full/SentinelBuf.lean`): `made`, `appended`
+and `resized` are stated once for every item size `sz`, log2 alignment `k` and sentinel bytes (a
+buffer of `len` items is a grant of `(len + 1) * sz` bytes at alignment `2 ^ k`, the sentinel
+item last), and `append_grant` and `resize_grant` are proved once from the shape of an instance's
+code (`appendedAt`, `resizedAt`: the reallocated grant with the item and the sentinel written at
+their byte offsets) and the size of its encoding. `SentinelSpec` is the instance `sz = 1`,
+`k = 0`; `WideSpec` has `u16`, `u32` and `u64`; `KindsSpec` has `sz = 1, k = 0` with the sentinel
+`0xff`, `sz = 8, k = 3` (`?*u8`, `null`), `sz = 4, k = 2` (`f32`) and `sz = 2, k = 4`
+(`align(16) u16`). An instance supplies the walk of its own copy of the generated code and the
+size of its encoding, nothing else. `copy_grant` is the same for a sentinel copy, and
+`move_grant` and `fit_grant` for `remap` and the in-place `resize` of a sentinel slice (`moved`,
+`fitted`; instances in `GrowSpec`).
+
+`check.sh` also runs the designated mutants of the translated allocator wrappers
+(`tests/roadmap/callbacks/mutants.py`, root `sentinel`): the unchanged `SentinelSpec` and
+`WideSpec` reject each one.
 
 Re-export (needs the patched compilers): `scripts/fixture-exports.py export interfaces`.
