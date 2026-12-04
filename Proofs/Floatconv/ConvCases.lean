@@ -4,10 +4,12 @@ import Proofs.Floatconv.Conv
 /-!
 # The Floatconv conversion code of each golden case with its own translation
 
-The macOS and aarch64-linux cases have their own translation (`f80ToF64` follows the aarch64
-float rules, `docs/floats.md` §Targets). Each case's `toByte` and `bits32` have the code that
-`Proofs/Floatconv/Conv.lean` states (`Conv.ToByte`, `Conv.Bits32`), so every theorem there holds
-for the case: `Conv.toByte_ok toByte_code …`. The Linux cases have the public module's body.
+Six of the nine golden cases have their own translation: macOS and aarch64-linux, for 0.17.1,
+0.16.0 and 0.15.2 (`f80ToF64` follows the aarch64 float rules, `docs/floats.md` §Targets). Each
+one's `toByte` and `bits32` have the code that `Proofs/Floatconv/Conv.lean` states
+(`Conv.ToByte`, `Conv.Bits32`), so every theorem there holds for the case:
+`Conv.toByte_ok toByte_code …`. The three x86_64-linux cases have the public module's body, which
+`Proofs/Floatconv/Proofs.lean` covers.
 -/
 
 namespace Floatconv.CaseContracts.V0_17_1.H_64617277696e

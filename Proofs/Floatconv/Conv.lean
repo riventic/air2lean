@@ -1,6 +1,5 @@
 import ZigLean
 import ZigLean.Float.Allowed
-import ZigLean.Float.RoundTrip
 
 /-!
 # The conversions of `examples/floatconv/floatconv.zig`, for every translation
