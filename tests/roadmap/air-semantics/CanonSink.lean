@@ -258,6 +258,15 @@ def main : IO Unit := do
   -- A block that is no safety check: its `else` body returns.
   past "formation past a block that is no check rejected" false
     #[⟨10, 0, .block #[⟨11, 1, .condBr (.inst 4) #[⟨12, 1, .br 10 .void⟩] #[⟨13, 1, .ret (.inst 0)⟩]⟩]⟩]
+  -- A safety check whose `else` body calls a panic handler, as Sema emits it; a call of
+  -- anything else there makes the block no check.
+  let checkBy (callee : String) : Inst := ⟨5, 0, .block #[⟨6, 1, .condBr (.inst 4) #[⟨7, 1, .br 5 .void⟩]
+    #[⟨8, 1, .call (.func callee true) #[.inst 1, .inst 1]⟩, ⟨11, 1, .unreach⟩]⟩]⟩
+  let pastBy (callee : String) : Bool :=
+    CanonCertificate.sinkBound (body #[form, checkBy callee, ret]) (body #[checkBy callee, form, ret])
+  expect "formation past a check that calls a panic handler bound" true
+    (pastBy "debug.FullPanic((function 'defaultPanic')).outOfBounds")
+  expect "formation past a block that calls another function rejected" false (pastBy "canon.g")
   -- Only a pointer formation moves.
   expect "load moved past a check rejected" false
     (CanonCertificate.sinkBound (body #[⟨2, 2, .load (.inst 0)⟩, check, ⟨9, 1, .ret (.inst 2)⟩])

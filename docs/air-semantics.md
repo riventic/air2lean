@@ -654,7 +654,8 @@ only its step on one list.
 (`Sink.passable`): instructions that do not name it, do not bind one of its operands, and are
 debug information, a safety check (`Sem.checkBody`: one `cond_br` whose `then` body is one `br`
 and whose `else` body starts with `unreach`, `trap` or a call of a panic handler) or a quiet
-operation (`Sem.quiet`: a comparison, an integer or boolean operation, a pointer formation).
+operation (`Sem.quiet`: a comparison, an integer, boolean, optional or error-union operation, a
+pointer formation).
 Each of these leaves the frame and the memory alone (`Sem.Still`), and the formation is silent
 (`Sem.evalMem_silent`): where it has a value before those instructions it has the same value
 after them, and where it is illegal the list before is (`Sink.execBody_sinkHead`).
@@ -680,8 +681,10 @@ Two kernel-checked boundaries, for every program (`CanonSink.lean`):
 
 Not covered, and rejected by the binding: a moved pointer `bitcast` (the pass moves it; it is no
 `Sem.formation`), a debug instruction of the moved pointer between it and its use (the pass puts
-it after the pointer, `Sink.sinkHead` before), and a move past anything else that is not
-`passable`. In `Sem` today the formations that the pass moves are stuck (a C or `allowzero`
+it after the pointer, `Sink.sinkHead` before), a safety check that `Raw.checkCond?` accepts and
+`Sem.checkBody` does not (its `else` body ends in `unreach` but starts with something other than
+a panic, or calls a panic handler outside `Sem.panicOf?`), and a move past anything else that is
+not `passable`. In `Sem` today the formations that the pass moves are stuck (a C or `allowzero`
 pointer is no `Func.plainPtr`), so on the pass's output the function before is stuck where it
 reaches the formation; the theorem does not use that and holds for a plain base too
 (`CanonSink.sinkAt_ub`).

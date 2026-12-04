@@ -171,10 +171,11 @@ theorem evalMem_cmp_still (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : 
   · exact StillM.lift _
 
 /-- An operation that leaves the memory alone and binds its value: a pointer formation, a
-comparison, an integer or boolean operation. -/
+comparison, an integer, boolean, optional or error-union operation. -/
 def quiet : Op → Bool
   | .cmp .. | .arith .. | .div .. | .minMax .. | .bit .. | .not .. | .boolAnd .. | .boolOr ..
-  | .intCast .. | .trunc .. => true
+  | .intCast .. | .trunc .. | .isNull .. | .isNonNull .. | .optPayload .. | .wrapOptional ..
+  | .isErr .. | .isNonErr .. | .errPayload .. | .errCode .. | .wrapErr .. | .wrapErrPayload .. => true
   | op => formation op
 
 theorem quiet_of_formation {op : Op} (h : formation op = true) : quiet op = true := by
@@ -220,8 +221,7 @@ theorem execBody_panicHead (c : Ctx) {l : List Inst} (env : Env) (h : panicHead 
   rcases l with _ | ⟨⟨id, ty, op⟩, rest⟩
   · simp [panicHead] at h
   · cases op <;> try (simp [panicHead] at h; done)
-    case unreach => simp only [execBody, execInst]; exact Still.liftR _
-    case trap => simp only [execBody, execInst]; exact Still.liftR _
+    case unreach | trap => simp only [execBody, execInst]; exact Still.liftR _
     case call cv args =>
       cases cv <;> try (simp [panicHead] at h; done)
       case func name nr sp =>
@@ -339,13 +339,7 @@ termination_by l => (sizeOf l, 0)
 theorem regInst_inst (i : Inst) : regInst a (inst g i) = regInst a i := by
   obtain ⟨id, ty, op⟩ := i
   cases op
-  case block b =>
-    simp only [inst]; unfold regInst; dsimp only
-    rw [regBody_body b.toList]; rfl
-  case loop b =>
-    simp only [inst]; unfold regInst; dsimp only
-    rw [regBody_body b.toList]; rfl
-  case «try» v b =>
+  case block b | loop b | «try» _ b =>
     simp only [inst]; unfold regInst; dsimp only
     rw [regBody_body b.toList]; rfl
   case condBr v t e =>
@@ -358,8 +352,7 @@ theorem regInst_inst (i : Inst) : regInst a (inst g i) = regInst a i := by
       ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) cs.toList
     simp only [regUse]
     exact congrArg (fun z => (clearOf a v && z) && (regCases a cs.toList && regBody a e.toList)) h
-  case loopSwitchBr v cs e => simp only [inst]; unfold regInst; rfl
-  case tryPtr v b => simp only [inst]; unfold regInst; rfl
+  case loopSwitchBr | tryPtr => simp only [inst]; unfold regInst; rfl
   all_goals simp only [inst]
 termination_by (sizeOf i, 1)
 decreasing_by
@@ -466,25 +459,15 @@ theorem execBody_walk
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, operand_withBody]
     exact Ub.refl _
-  case case8 =>
-    intro i rest env t hop
-    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+  case case8 | case10 | case11 =>
+    intro i rest env; intros
+    obtain ⟨id, ty, op⟩ := i; simp only at *; subst_vars
     simp only [inst, execInst]
     exact Ub.refl _
   case case9 =>
     intro i rest env v hop
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, operand_withBody]
-    exact Ub.refl _
-  case case10 =>
-    intro i rest env hop
-    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only [inst, execInst]
-    exact Ub.refl _
-  case case11 =>
-    intro i rest env hop
-    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only [inst, execInst]
     exact Ub.refl _
   case case12 =>
     intro i rest env cv th el hop iht ihe
@@ -588,10 +571,7 @@ theorem execBody_walk
         | exact (h18 _ _ rfl).elim
         | (simp only [inst, execInst, wctx, evalMem_withBody]
            exact Ub.bind_right ih)
-    case loopSwitchBr v cs el =>
-      simp only [inst, execInst, wctx, evalMem_withBody]
-      exact Ub.bind (Ub.refl _) ih
-    case tryPtr v eb =>
+    case loopSwitchBr | tryPtr =>
       simp only [inst, execInst, wctx, evalMem_withBody]
       exact Ub.bind (Ub.refl _) ih
     all_goals first
@@ -662,7 +642,8 @@ def passOp : Op → Bool
 /-- The instruction `x` with the operation `xop` may be moved past `j`: `j` does not name `x`,
 is not `x`, does not bind an operand of `xop`, and leaves the frame and the memory alone. -/
 def passable (x : InstId) (xop : Op) (j : Inst) : Bool :=
-  freeInst x j && j.id != x && freeOp j.id xop && passOp j.op
+  -- The walk of `j`'s nested bodies comes last.
+  passOp j.op && j.id != x && freeOp j.id xop && freeInst x j
 
 /-- The head of `l`, if it is a pointer formation in `S`, moved past the longest prefix of the
 rest that it may pass. -/
@@ -716,7 +697,7 @@ theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} (hx : for
     have hB' : ∀ j' ∈ B, passable x xop j' = true := fun j' h' => hB j' (List.mem_cons_of_mem _ h')
     obtain ⟨jid, jty, jop⟩ := j
     simp only [passable, Bool.and_eq_true, bne_iff_ne, ne_eq] at hj
-    obtain ⟨⟨⟨hfree, hne⟩, hxfree⟩, hpass⟩ := hj
+    obtain ⟨⟨⟨hpass, hne⟩, hxfree⟩, hfree⟩ := hj
     have hset : ∀ w, ((evalMem c.func (env.set jid jty w) ⟨x, tx, xop⟩).run m).run =
         some (.ok (v, m)) := fun w => by
       rw [evalMem_off (EnvOff.unset jid env jty w) c.func ⟨x, tx, xop⟩ hxfree]; exact hv
