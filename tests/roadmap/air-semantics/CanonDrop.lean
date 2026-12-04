@@ -399,14 +399,15 @@ def main : IO Unit := do
     (CanonCertificate.dropBound .ub pre (read post (.ptrElemVal (.inst 0) (.int 4 0))))
   -- `Raw.itemReads` does not compare the loaded type with the pointee: a `load` of another size
   -- is folded by the rewrite and rejected by the binding.
-  let wide : Raw.RawFunc := { rawAdj with body := rawAdj.body.modify 3 fun i => { i with ty := some 4 } }
+  let wide : Raw.RawFunc :=
+    { rawAdj with body := rawAdj.body.modify 3 fun i => { i with ty := some 4 } }
   let (preW, postW) ← IO.ofExcept (decoded Raw.itemReads wide)
   expect "load of another size than the pointee rejected" false
     (CanonCertificate.dropBound .ub preW postW)
   -- `Raw.itemReads` skips debug instructions between the pointer and its `load`; the binding
   -- folds only neighbours and rejects that pair (not covered by the theorem yet).
-  let spaced : Raw.RawFunc := { rawAdj with body := rawAdj.body.insertIdx! 3
-    { inst 5 "dbg_stmt" 0 with line := some 7 } }
+  let stmt : Raw.RawInst := { inst 5 "dbg_stmt" 0 with line := some 7 }
+  let spaced : Raw.RawFunc := { rawAdj with body := rawAdj.body.insertIdx! 3 stmt }
   let (preS, postS) ← IO.ofExcept (decoded Raw.itemReads spaced)
   expect "pair with a debug line between stays unbound" false
     (CanonCertificate.dropBound .ub preS postS)

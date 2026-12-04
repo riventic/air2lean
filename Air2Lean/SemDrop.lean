@@ -665,7 +665,7 @@ abbrev Next (r : Rel) (D : InstId → Bool) (F : InstId → Option Bool) (T : In
     (c : Ctx) (b : Array Inst) (i : Inst) (rest : List Inst) (env : Env) : Prop :=
   ∀ p, i.op = .load p → ∀ w, Stmt r D F T c b rest (env.set i.id i.ty w)
 
-theorem execBody_drop_next (hview : ∀ k, c.view k = none) : ∀ l env,
+theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l env,
     Stmt r D F T c b l env ∧ ∀ i rest, l = i :: rest → Next r D F T c b i rest env := by
   apply execBody.induct c
     (motive2 := fun i rest env =>
@@ -1028,7 +1028,7 @@ theorem execBody_drop_next (hview : ∀ k, c.view k = none) : ∀ l env,
         have henv₂ : ∀ v w, Inv .ub D T ((env.set id ty v).set jid jty w) := fun v w =>
           (henv.set hD (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v).set
             hDj (by simp only [hTu, beq_self_eq_true, Bool.or_true]) w
-        exact execInst_fold c b hview (henv.envT rfl) hfold hfree fun v w =>
+        exact execInst_fold c b (hview rfl) (henv.envT rfl) hfold hfree fun v w =>
           (ih v).2 _ _ rfl (.inst id) rfl w (henv₂ v w) hrest2
       | none =>
         obtain ⟨hi, hrest⟩ := okBody_cons hok (by simp only [fused, hD, hF, Bool.false_eq_true, ↓reduceIte])
@@ -1073,7 +1073,7 @@ theorem execBody_drop_next (hview : ∀ k, c.view k = none) : ∀ l env,
 
 /-- The body before the rewrite and the body after it, in the same environment and frame, in
 the relation `r`. -/
-theorem execBody_drop (hview : ∀ k, c.view k = none) (l : List Inst) (env : Env)
+theorem execBody_drop (hview : r = .ub → ∀ k, c.view k = none) (l : List Inst) (env : Env)
     (henv : Inv r D T env) (hok : okBody r D F T c.func (c.func.withBody b) l = true) :
     Rl r (execBody c l env) (execBody (dctx c b) (dropBody D F l) env) :=
   (execBody_drop_next c b hview l env).1 henv hok
@@ -1088,7 +1088,7 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Boo
     (hok : dropOk r D F T f = true) :
     RlM r (execFunc prog o f args) (execFunc prog o (dropFunc D F f) args) := by
   have hs := (execBody_drop (r := r) (D := D) (F := F) (T := T) ⟨prog, f, args, o, fun _ => none⟩
-    (dropBody D F f.body.toList).toArray (fun _ => rfl) f.body.toList (fun _ => none)
+    (dropBody D F f.body.toList).toArray (fun _ _ => rfl) f.body.toList (fun _ => none)
     ⟨fun _ _ => rfl, fun _ _ _ _ h => by cases h⟩ hok).run {}
   simp only [execFunc, argsOk_withBody, show (dropFunc D F f).params = f.params from rfl,
     show (dropFunc D F f).name = f.name from rfl]

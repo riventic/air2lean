@@ -78,10 +78,14 @@ The dropped set, the folded set and the type table (each instruction's own type 
 only guesses: a wrong one fails the obligation or the final comparison. -/
 def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
   let gone := droppedIds pre post
-  let F : InstId → Option Bool := fun id =>
-    if r == .ub && gone.contains id then foldedAs pre post id else none
-  let D : InstId → Bool := fun id => gone.contains id && (F id).isNone
-  let T : InstId → Option TyId := fun id => (pre.allInsts.toList.find? (·.id == id)).map (·.ty)
+  -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
+  let folds : Std.HashMap InstId Bool :=
+    if r == .ub then .ofList (gone.filterMap fun x => (foldedAs pre post x).map (x, ·)) else {}
+  let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
+  let types : Std.HashMap InstId TyId := pre.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
+  let D : InstId → Bool := dead.contains
+  let F : InstId → Option Bool := (folds[·]?)
+  let T : InstId → Option TyId := (types[·]?)
   Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
