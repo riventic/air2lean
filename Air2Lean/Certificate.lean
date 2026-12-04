@@ -58,6 +58,7 @@ def printTy : Ty → String
   | .allocator => ".allocator"
   | .thread => ".thread"
   | .io => ".io"
+  | .ioGroup => ".ioGroup"
   | .future r => s!"(.future {r})"
   | .opaque n std => s!"(.opaque {str n} {std})"
   | .other n => s!"(.other {str n})"
