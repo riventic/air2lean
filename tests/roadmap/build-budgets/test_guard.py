@@ -114,11 +114,14 @@ def fixture_pause():
         self.assertTrue(report.is_file(), result.stderr)
         return result, json.loads(report.read_text()), log
 
-    def wait_file(self, path):
-        deadline = time.monotonic() + 5
-        while not path.exists() and time.monotonic() < deadline:
+    def wait_for(self, condition, message=None):
+        deadline = time.monotonic() + 8
+        while not condition() and time.monotonic() < deadline:
             time.sleep(0.01)
-        self.assertTrue(path.exists(), str(path))
+        self.assertTrue(condition(), message)
+
+    def wait_file(self, path):
+        self.wait_for(path.exists, str(path))
 
     def live(self, pid):
         return pid in guard.processes()  # zombie descendants have already stopped
@@ -460,16 +463,7 @@ fixture_pause()
         self.assertEqual(code, 0)
 
     def wait_text(self, path, text):
-        deadline = time.monotonic() + 5
-        while text not in path.read_text() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertIn(text, path.read_text())
-
-    def wait_for(self, condition):
-        deadline = time.monotonic() + 8
-        while not condition() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        self.assertTrue(condition())
+        self.wait_for(lambda: text in path.read_text(), f"no {text!r} in {path}")
 
     def start_waiter(self, name, order, *options, cwd=None):
         """A guard (in its own worktree unless cwd is given) that records `name` in `order` once
@@ -1623,6 +1617,13 @@ os._exit(0)
         # ... and the guard keeps its place in line: only lifelines pass it, no later normal guard.
         large.line_up(large.my_turn())
         self.assertFalse(small.takes_queue(small.open("queue")))
+        # Having been the head (past its ramp), it keeps its reservation published without the
+        # queue: no normal guard backfills in the slots it gave back to the lifeline.
+        large.head_since = time.monotonic() - guard.BACKFILL_RAMP
+        self.assertFalse(large.takes_queue(large.open("queue")))
+        self.assertEqual(guard.head_reservations(large.heads), [(6, 6)])
+        self.assertEqual(guard.head_reservations(large.heads, but=large.head[0]), [])
+        self.assertFalse(any(entry["lifeline_aware"] for entry in guard.held_entries(large.heads).values()))
         # Slots that running parts of elastic workloads hold come free while every elastic
         # workload waits: 2 of the 8 are a part's, so the guard is admitted when it ends and leads.
         leaf = lambda content: guard.publish_entry(large.leaves, guard.entry_name(), content, lambda path: path.open("a"))
