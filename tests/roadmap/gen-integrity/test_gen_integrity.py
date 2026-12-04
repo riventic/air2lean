@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Generated-module integrity gate: synthetic fail-closed fixtures and, when the translator is
-built, the real repository (every committed generated module is a fresh translation)."""
+"""Generated-module integrity gate: synthetic fail-closed fixtures with a stub translator. The
+real repository is checked by `scripts/gen-integrity.py check` itself (CI, scripts/preflight.sh)."""
 import contextlib
 import hashlib
 import importlib.util
@@ -49,9 +49,13 @@ def air(name, version="0.16.0", schema=11):
 
 
 def profile(version, target="x86_64-linux-gnu"):
+    """A toy profile that `profile_for_air` accepts: the features are the ones it requires of the
+    architecture, read from its own table."""
+    arch = target.split("-", 1)[0]
     return dict(name="abi64-le-v1", zig_version=version, target_triple=target,
                 pointer_bits=64, endian="little", abi=target.rsplit("-", 1)[1],
-                backend="stage2_llvm", cpu=target.split("-", 1)[0], features=[],
+                backend="stage2_llvm", cpu=arch,
+                features=list(gi.generated_helpers()["REQUIRED_FEATURES"].get(arch, ())),
                 build_mode="ReleaseSafe", float_mode="per-instruction", error_set_bits=16,
                 error_layout="type-table", error_tracing=False, export_stage="analyzed-air")
 
@@ -697,14 +701,6 @@ class InvgenRecordTests(unittest.TestCase):
         self.tracked = self.tracked + ["Fx/Fx/Other.lean", "Fx/Fx/Deleted.lean"]
         error, = self.errors()
         self.assertIn("Fx/Fx/Other.lean: an air2lean-invgen record that is not a target", error)
-
-
-@unittest.skipUnless(os.access(ROOT / ".lake/build/bin/air2lean", os.X_OK), "translator not built")
-class RepositoryTests(unittest.TestCase):
-    def test_every_committed_generated_module_is_fresh(self):
-        result = subprocess.run([sys.executable, "-B", str(ROOT / "scripts/gen-integrity.py"), "check"],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

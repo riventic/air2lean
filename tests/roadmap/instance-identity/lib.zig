@@ -49,3 +49,13 @@ pub fn bounded(comptime p: *const u32, x: u32) u32 {
 pub fn widen(x: anytype) u64 {
     return x;
 }
+
+/// A function pointer at run time: the caller's constant is a global named as its function.
+pub fn call(comptime T: type, f: *const fn (T) T, x: T) T {
+    return f(x);
+}
+
+/// The same for the C calling convention (the shape of `lib/c/stdlib.zig`'s `qsort`).
+pub fn callC(comptime T: type, f: *const fn (T) callconv(.c) T, x: T) T {
+    return f(x);
+}
