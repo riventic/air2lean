@@ -990,7 +990,7 @@ walks over the arena's state), #58, #59, #61 (arena planning), #62 (struct owner
    parameters are hand-stated. A creation triple with an `FAdmit` companion is mandatory for every
    instance, including an arena creation theorem that does not exist today.
 3. **Register status: `open`** (no new `planned` status).
-4. **External hint producers: open.** Whether LLMs or CHC solvers (Z3/Spacer, Eldarica) may produce
-   hints, and what source may be sent to an external service, is not decided. Until it is, the
-   generator uses no external producer; the acceptance targets need none.
+4. **Hint producers: local solvers only.** CHC solvers such as Z3/Spacer and Eldarica may produce
+   hints. They run offline, never in CI, and their results are committed as hints. No external
+   AI service is used: no repository source is sent out. The acceptance targets need no producer.
 5. **Generator home: the `Air2Lean` package**, a Lean executable importing `ZigLean.Sep.Full.Auto`.
