@@ -51,16 +51,38 @@ def droppedIds (pre post : Func) : List InstId :=
   let kept := post.allInsts.toList.map (·.id)
   (pre.allInsts.toList.map (·.id)).filter (!kept.contains ·)
 
-/-- Native binding evidence for the drop theorems of `SemDrop` under TRU-02: `post` is the
-complete `pre` without the instructions it no longer has (`sameFunction`, every field), and the
-drop meets its obligation (`Drop.dropOk`): with `strict`, only debug information goes
-(`Drop.execFunc_dropDebug`, an equality); without, also instructions that have no behaviour in
-`Sem` (`Drop.execFunc_drop_le`, a refinement). The dropped set is only a guess: a wrong one fails
-the final comparison. -/
-def dropBound (strict : Bool) (pre post : Func) : Bool :=
-  let dead := droppedIds pre post
-  let D : InstId → Bool := fun id => dead.contains id
-  Drop.dropOk strict D pre && sameFunction (Drop.dropFunc D pre) post
+/-- Whether the instruction `x` of `pre` that `post` lacks is folded with its `load`: the `load` of
+`x` is an item read in `post`, of a slice (`true`) or through a pointer (`false`). -/
+def foldedAs (pre post : Func) (x : InstId) : Option Bool := do
+  let isLoad (j : Inst) : Bool := match j.op with
+    | .load (.inst y) => y == x
+    | _ => false
+  let j ← pre.allInsts.toList.find? isLoad
+  match (← post.allInsts.toList.find? (·.id == j.id)).op with
+  | .sliceElemVal .. => some true
+  | .ptrElemVal .. => some false
+  | _ => none
+
+/-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
+complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
+obligation (`Drop.dropOk`) for the relation `r`:
+
+* `.eq`: only debug information goes (`Drop.execFunc_dropDebug`, an equality);
+* `.le`: also instructions that have no behaviour in `Sem` (`Drop.execFunc_drop_le`, the
+  refinement `⊑`);
+* `.ub`: also item pointers folded with the `load` directly after them, under the fold's static
+  side conditions (`Drop.execFunc_drop_ub`, the relation `≼` that admits illegal behaviour
+  before).
+
+The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
+only guesses: a wrong one fails the obligation or the final comparison. -/
+def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
+  let gone := droppedIds pre post
+  let F : InstId → Option Bool := fun id =>
+    if r == .ub && gone.contains id then foldedAs pre post id else none
+  let D : InstId → Bool := fun id => gone.contains id && (F id).isNone
+  let T : InstId → Option TyId := fun id => (pre.allInsts.toList.find? (·.id == id)).map (·.ty)
+  Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/
