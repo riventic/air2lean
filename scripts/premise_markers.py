@@ -71,12 +71,26 @@ class GeneratedMarkers:
     def __init__(self, root: Path, *, source_files: dict[str, str] | None = None):
         self.root, self.errors, self.by_module = root, [], {}
         self.source_files = source_files
+        self.translations: dict[str, bool] = {}
+
+    def generated(self, module: str) -> bool:
+        """Whether `module` is a translation (`is_translation` of its source). A module without
+        a source in the repository (compiled at gate time) is one when it is named `Gen`."""
+        if module not in self.translations:
+            # A declaration without a module (a kernel primitive) has no source.
+            path = module_path(self.root, module, source_files=self.source_files) if module else None
+            if path is not None and path.is_file():
+                with path.open(encoding="utf-8", errors="replace") as stream:
+                    self.translations[module] = is_translation(path.name, stream.readline())
+            else:
+                self.translations[module] = module.split(".")[-1] == "Gen"
+        return self.translations[module]
 
     def of(self, module: str, name: str) -> dict:
         if module not in self.by_module:
             path = module_path(self.root, module, source_files=self.source_files)
             named, errors = definitions(path.read_text(), str(path.relative_to(self.root))) \
-                if path.is_file() else ({}, [])
+                if self.generated(module) and path.is_file() else ({}, [])
             self.errors += errors
             self.by_module[module] = named
         return self.by_module[module].get(name, {})
@@ -93,13 +107,19 @@ AUDIT_FIXTURES = "tests/roadmap/architecture-audit/"
 ASSUMED_RE = re.compile(r"^(axiom|opaque)\s+([^\s(:{\[⦃]+)")
 
 
+def is_translation(name: str, first_line: str) -> bool:
+    """A file that is, or presents itself as, translator output: named `Gen.lean`/`Gen-<os>.lean`,
+    or its first line is an `-- air2lean-profile:` record. Whatever a theorem derives from one
+    carries the translation's premises (scripts/premises.py: translator, profile, admissions,
+    caller-obligation markers), under any file name and in any directory."""
+    return bool(GEN_NAME.fullmatch(name) or first_line.startswith(PROFILE_PREFIX))
+
+
 def is_generated(rel: str, first_line: str) -> bool:
-    """A generated module: a file named `Gen.lean`/`Gen-<os>.lean` or whose first line is an
-    `-- air2lean-profile:` record, outside the architecture-audit fixtures. scripts/gen-integrity.py
-    requires every tracked one to equal fresh translator output, so its declarations are the
-    translator's."""
-    return (not rel.startswith(AUDIT_FIXTURES)
-            and bool(GEN_NAME.fullmatch(Path(rel).name) or first_line.startswith(PROFILE_PREFIX)))
+    """A generated module: a translation (`is_translation`) outside the architecture-audit
+    fixtures. scripts/gen-integrity.py requires every tracked one to equal fresh translator
+    output, so its declarations are the translator's."""
+    return not rel.startswith(AUDIT_FIXTURES) and is_translation(Path(rel).name, first_line)
 
 
 class GeneratedModule:
@@ -149,7 +169,7 @@ def caller_obligations(report: dict, root: Path) -> dict[str, list[str]]:
     for name, node in nodes.items():
         for dep in node["dependencies"]:
             reverse.setdefault(dep, set()).add(name)
-        if node["module"].split(".")[-1] == "Gen":
+        if generated.generated(node["module"]):
             pending += [(name, p) for p in generated.of(node["module"], node.get("user_name", name))]
     if generated.errors:
         raise ValueError("; ".join(generated.errors))

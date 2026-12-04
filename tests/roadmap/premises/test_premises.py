@@ -436,6 +436,53 @@ class FixtureTests(unittest.TestCase):
         self.assertIn("PRF-03", entries["fresh_spec"]["premises"])
         self.assertIn("TRU-02", entries["fresh_spec"]["premises"])
 
+    def renamed_translation(self):
+        """The translation as `Proofs/Asm/Open.lean`: a profile record, not the name `Gen.lean`."""
+        self.fixture.files["Proofs/Asm/Open.lean"] = PROFILE + textwrap.dedent(
+            self.fixture.files.pop("Proofs/Asm/Gen.lean"))
+        proofs = self.fixture.files["Proofs/Asm/Proofs.lean"]
+        self.fixture.files["Proofs/Asm/Proofs.lean"] = proofs.replace("Proofs.Asm.Gen", "Proofs.Asm.Open")
+
+    def test_translation_under_any_name(self):
+        """docs/architecture-audit/premise-translation-names.md: a translation is known by its
+        profile record; its premises and markers do not depend on the file being `Gen.lean`."""
+        self.renamed_translation()
+        open_ = self.fixture.files["Proofs/Asm/Open.lean"]
+        self.fixture.files["Proofs/Asm/Open.lean"] = open_.replace(
+            "def wrap", '-- air2lean-premises: {"ALC-09":[0]}\ndef wrap', 1)
+        entries = self.written()
+        self.assertEqual(entries["plain_spec"]["premises"], ["PRF-02", "SEM-01", "TRU-01", "TRU-02"])
+        self.assertEqual(entries["plain_spec"]["via"]["TRU-02"],
+                         ["generated Proofs/Asm/Open.lean (profile abi64-le-v1, float ieee)"])
+        self.assertLessEqual({"PRF-02", "TRU-02", "ALC-09"}, set(entries["wrap_spec"]["premises"]))
+        self.assertEqual(entries["pure_fact"]["premises"], ["TRU-01"])
+
+    def test_marker_outside_a_translation_fails(self):
+        self.fixture.files["Proofs/Asm/Hand.lean"] = """\
+            -- air2lean-premises: {"ALC-09":[0]}
+            def hand (x : Nat) : Nat := x
+            """
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual([e for e in errors if "Hand.lean" in e],
+                         ["Proofs/Asm/Hand.lean: air2lean-premises marker outside a generated module "
+                          "(Gen.lean or an air2lean-profile record on the first line)"])
+
+    def test_runtime_module_imports_only_runtime_modules(self):
+        """A theorem over a runtime module lists that module's mapping only, so a translation
+        below a runtime module would be a premise nobody lists."""
+        self.fixture.files["ZigLean/Sched.lean"] = """\
+            import ZigLean.Basic
+            import Proofs.Asm.Gen
+            import Fresh.Gen
+            namespace Zig.Sched
+            def run (n : Nat) : Nat := n
+            end Zig.Sched
+            """
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual([e for e in errors if "imports" in e],
+                         ["runtime module ZigLean.Sched imports Proofs.Asm.Gen, which is not a runtime module",
+                          "runtime module ZigLean.Sched imports Fresh.Gen, which is not a runtime module"])
+
     def marked(self, marker='{"ALC-09":[0]}', before="def wrap"):
         gen = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
         self.fixture.files["Proofs/Asm/Gen.lean"] = gen.replace(
@@ -1288,6 +1335,21 @@ class CompiledTests(unittest.TestCase):
         self.assertEqual(result["status"], "pass")
         self.assertIn("IOM-01", result["theorems"][0]["premises"])
 
+    def test_compiled_translation_under_any_name(self):
+        """The compiled derivation knows a translation by its profile record too."""
+        root = self.fixture.root
+        gen = root / "Proofs/Asm/Gen.lean"
+        (root / "Proofs/Asm/Open.lean").write_text(
+            PROFILE + gen.read_text().replace("def wrap", '-- air2lean-premises: {"IOM-01":[0]}\ndef wrap'))
+        gen.unlink()
+        report = self.report()
+        for node in report["nodes"]:
+            if node["module"] == "Proofs.Asm.Gen":
+                node["module"] = "Proofs.Asm.Open"
+        result = premises.compiled(report, root, self.config, None)
+        self.assertLessEqual({"PRF-02", "TRU-02", "IOM-01"}, set(result["theorems"][0]["premises"]))
+        self.assertEqual(markers.caller_obligations(report, root), {"wrap_spec": ["IOM-01"]})
+
     def test_compiled_misplaced_marker_fails(self):
         gen = self.fixture.root / "Proofs/Asm/Gen.lean"
         gen.write_text(gen.read_text().replace("opaque airAsm_17", '-- air2lean-premises: {"ALC-09":[0]}\nopaque airAsm_17'))
@@ -1324,7 +1386,8 @@ class CompiledTests(unittest.TestCase):
 class RepositoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.errors, entries = premises.check(ROOT)
+        cls.repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
+        cls.errors, entries = premises.check(ROOT, repo=cls.repo)
         cls.entries = {(e["file"], e["theorem"]): e for e in entries}
         cls.catalog, cls.reports, _ = premises.load_catalog(ROOT / "docs/premises.md")
 
@@ -1382,10 +1445,20 @@ class RepositoryTests(unittest.TestCase):
     def test_kernel_reviewed_gaps_are_indexed(self):
         """Premises that the compiled graph showed and the source index once missed."""
         # Field notation on `hC : L.Fits (C.prim L) P U ok` (`hC.lph`, `L.ph_set`) reaches the lock
-        # contract and the translation. (`Sync.gR_lph`, where the gap was found, is now the library's
-        # `IoCondCode.gR_lph`, which the index does not cover; this is its `Threadsync` twin.)
+        # contract and the translation: the `Threadsync` twin of `Sync.gR_lph`, where the gap was found.
         self.assertLessEqual({"PRF-01", "SEM-03", "ORD-01", "TRU-02"},
                              set(self.premises_of("Proofs/Threadsync/Cond.lean", "Threadsync.gRD_lph")))
+        # `Sync.gR_lph` itself is now the library's `IoCondCode.gR_lph`, stated once over the code
+        # structure `IoCondCode` (ZigLean/Sep/Full/IoCond.lean). A runtime module has no row: it
+        # stands for its premise mapping, which holds the lock and memory premises and no
+        # translation. The translation enters with the instance (`Sync.ioCond`, Proofs/Sync/Cond.lean),
+        # so every client of the instance lists it.
+        (moved,) = [d for d in self.repo.table["Zig.Full.IoCondCode.gR_lph"] if d.kind == "theorem"]
+        library = set(premises.derive(self.repo, moved))
+        self.assertLessEqual({"SEM-03", "ORD-01", "THR-05"}, library)
+        self.assertFalse({p for p in library if p.startswith("PRF-")} | ({"TRU-02", "TRU-03"} & library), library)
+        self.assertLessEqual({"PRF-02", "SEM-03", "ORD-01", "TRU-02"},
+                             set(self.premises_of("Proofs/Sync/Handoff.lean", "Sync.Handoff.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
         self.assertIn("ORD-01", self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.

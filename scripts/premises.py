@@ -22,8 +22,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
-from premise_markers import (GeneratedMarkers, generated_module, markers as premise_markers,  # noqa: E402
-                             module_path as generated_path)
+from premise_markers import (GeneratedMarkers, generated_module, is_translation,  # noqa: E402
+                             markers as premise_markers, module_path as generated_path)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path("assurance/premises.json")
@@ -389,7 +389,8 @@ class LeanFile:
 
     @property
     def generated(self) -> bool:
-        return self.path.name == "Gen.lean"
+        """A translation by its own record, not by where it is or what it is called."""
+        return is_translation(self.path.name, self.header)
 
 
 def module_name(rel: Path) -> str:
@@ -608,6 +609,11 @@ def load_repository(root: Path, config: dict) -> Repository:
         errors += lean.errors
         errors += [f"{rel}: air2lean-premises marker names {p}, not a generated_markers premise"
                    for d in lean.decls for p in d.markers if p not in config["generated_markers"]]
+        # Only a translation's premises reach the theorems over it (`derive`); a marker elsewhere
+        # would be read as a caller obligation of code that carries no translation premise.
+        if not lean.generated and any(d.markers for d in lean.decls):
+            errors.append(f"{rel}: air2lean-premises marker outside a generated module "
+                          "(Gen.lean or an air2lean-profile record on the first line)")
         for module in lean.imports:
             target = resolve_import(module, lean, root, config["import_roots"])
             if target is not None:
@@ -991,6 +997,14 @@ def runtime_errors(repo: Repository) -> list[str]:
     for module, lean in sorted(runtime.items()):
         if any(d.name for d in lean.decls) and module not in mapping:
             errors.append(f"runtime module {module} has declarations but no premise mapping")
+        # A runtime module stands for its premise mapping alone (`derive` does not look inside
+        # it), so what it imports must be runtime too: a translation or a proof module below it
+        # would bring premises that no theorem over it lists.
+        outside = [d.module for d in lean.resolved_imports if not d.runtime]
+        outside += [m for m in lean.imports if m in repo.config["generated_imports"]] if lean.gate_generated else []
+        errors += [f"runtime module {module} imports {m}, which is not a runtime module" for m in outside]
+        if lean.generated:
+            errors.append(f"runtime module {module} is a generated module")
     for module in sorted(mapping):
         if module not in runtime:
             errors.append(f"runtime_modules names missing module {module}")
@@ -1141,7 +1155,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             if node["kind"] == "axiom" and name not in STANDARD_AXIOMS:
                 for premise in config["source_axiom"]:
                     via.setdefault(premise, []).append(f"axiom {name}")
-            if module.split(".")[-1] == "Gen":
+            if markers.generated(module):
                 generated.add(module)
                 apply_markers(via, user(name), markers.of(module, user(name)))
             pending.extend(node["dependencies"])
