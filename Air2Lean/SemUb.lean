@@ -231,51 +231,53 @@ theorem absorb {α β : Type} {x : MemM α}
 
 end UbM
 
-/-- A step with no panic but illegal behaviour: on every memory it is stuck, illegal or a
-value. -/
-def Quiet {α : Type} (x : MemM α) : Prop :=
+/-- A step whose only behaviour is illegal behaviour: on every memory it is stuck, illegal, or a
+value with the memory unchanged. Forming a pointer is one (`Zig.ptrProject`,
+`Sem.evalMem_silent`). -/
+def Silent {α : Type} (x : MemM α) : Prop :=
   ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal) ∨
-    ∃ r, (x.run m).run = some (.ok r)
+    ∃ a, (x.run m).run = some (.ok (a, m))
 
-namespace Quiet
+namespace Silent
 
 theorem lift {α : Type} {x : Result α} (h : x.run = none ∨ ∃ a, x.run = some (.ok a)) :
-    Quiet (StateT.lift x : MemM α) := by
+    Silent (StateT.lift x : MemM α) := by
   intro m
   rw [StateT.run_lift, ExceptT.run_bind]
   rcases h with h | ⟨a, h⟩
   · left; rw [h]; rfl
-  · right; right; exact ⟨(a, m), by rw [h]; rfl⟩
+  · right; right; exact ⟨a, by rw [h]; rfl⟩
 
-theorem pure {α : Type} (a : α) : Quiet (Pure.pure a : MemM α) :=
-  fun m => .inr (.inr ⟨(a, m), rfl⟩)
+theorem pure {α : Type} (a : α) : Silent (Pure.pure a : MemM α) :=
+  fun _ => .inr (.inr ⟨a, rfl⟩)
 
-theorem illegal {α : Type} : Quiet (throw .illegal : MemM α) :=
+theorem illegal {α : Type} : Silent (throw .illegal : MemM α) :=
   fun _ => .inr (.inl rfl)
 
-theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Quiet x) (hk : ∀ a, Quiet (k a)) :
-    Quiet (x >>= k) := by
+theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Silent x) (hk : ∀ a, Silent (k a)) :
+    Silent (x >>= k) := by
   intro m
   rw [StateT.run_bind, ExceptT.run_bind]
-  rcases hx m with h | h | ⟨r, h⟩
+  rcases hx m with h | h | ⟨a, h⟩
   · left; rw [h]; rfl
   · right; left; rw [h]; rfl
-  · rw [h]; exact hk r.1 r.2
+  · rw [h]; exact hk a m
 
-/-- A quiet step followed by a stuck one is stuck or illegal on every memory: what
-`UbM.absorb` asks of a step. -/
-theorem then_stuck {α β : Type} {x : MemM α} (hx : Quiet x) (m : Zig.Mem) :
-    ((x >>= fun _ => (StateT.lift stuck : MemM β)).run m).run = none ∨
-      ((x >>= fun _ => (StateT.lift stuck : MemM β)).run m).run = some (.error .illegal) := by
-  rw [StateT.run_bind, ExceptT.run_bind]
-  rcases hx m with h | h | ⟨r, h⟩
-  · left; rw [h]; rfl
-  · right; rw [h]; rfl
-  · left; rw [h]; rfl
-
-end Quiet
+end Silent
 
 namespace UbM
+
+/-- A silent step before, and none after: if every continuation of the step is below `y`, the
+step and its continuation are. The rule of a rewrite that drops an instruction nobody reads. -/
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → MemM β} {y : MemM β}
+    (hk : ∀ a, UbM (k a) y) : UbM (x >>= k) y := by
+  intro m
+  show UbOut ((x >>= k).run m).run (y.run m).run
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+  · rw [h]; exact hk a m
 
 /-- Two memory steps before against one after (`UbR.bind_pair`). -/
 theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
@@ -332,6 +334,16 @@ theorem absorb {α β : Type} {x : MemM α}
   show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
   rw [StateT.run_bind, StateT.run_lift, bind_assoc]
   exact UbM.absorb hx _ _
+
+/-- A silent memory step before and none after, in a body (`UbM.silent`). -/
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → SM β} {y : SM β}
+    (hk : ∀ a, Ub (k a) y) : Ub (Sem.liftMem x >>= k) y := by
+  intro fr
+  show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
+  rw [StateT.run_bind, StateT.run_lift, bind_assoc]
+  refine UbM.silent hx fun a => ?_
+  rw [pure_bind]
+  exact hk a fr
 
 /-- Two memory steps before against one after, in a body (`UbM.bind_pair`). -/
 theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}

@@ -51,9 +51,13 @@ def droppedIds (pre post : Func) : List InstId :=
   let kept : Std.HashSet InstId := post.allInsts.foldl (fun s i => s.insert i.id) {}
   (pre.allInsts.toList.map (·.id)).filter (!kept.contains ·)
 
-/-- The instructions of `pre` that `post` lacks and that are folded with their `load`: the first
-`load` of one is an item read in `post`, of a slice (`true`) or through a pointer (`false`). -/
-def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Bool :=
+/-- The instructions of `pre` that `post` lacks and that go with a value (`Drop.Fold`):
+
+* folded with their `load`: the first `load` of one is an item read in `post`, of a slice
+  (`true`) or through a pointer (`false`);
+* alone: any other pointer formation (`Sem.formation`) whose base does not go itself (one over a
+  base that goes has no value: it is left to the dropped set). -/
+def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.Fold :=
   let loadOf : Std.HashMap InstId InstId := pre.allInsts.foldl (fun m j => match j.op with
     | .load (.inst y) => m.insertIfNew y j.id
     | _ => m) {}
@@ -61,7 +65,16 @@ def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Bool :
     | .sliceElemVal .. => m.insertIfNew k.id true
     | .ptrElemVal .. => m.insertIfNew k.id false
     | _ => m) {}
-  .ofList (gone.filterMap fun x => do pure (x, ← reads[← loadOf[x]?]?))
+  let goes : Std.HashSet InstId := .ofList gone
+  let baseGoes (op : Op) : Bool := match (Sem.opVals op).head? with
+    | some (.inst p) => goes.contains p
+    | _ => false
+  let alone : Std.HashSet InstId := pre.allInsts.foldl (fun s i =>
+    if Sem.formation i.op && !baseGoes i.op then s.insert i.id else s) {}
+  .ofList (gone.filterMap fun x =>
+    match loadOf[x]?.bind (reads[·]?) with
+    | some slice => some (x, .pair slice)
+    | none => if alone.contains x then some (x, .alone) else none)
 
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
@@ -71,19 +84,19 @@ obligation (`Drop.dropOk`) for the relation `r`:
 * `.le`: also instructions that have no behaviour in `Sem` (`Drop.execFunc_drop_le`, the
   refinement `⊑`);
 * `.ub`: also item pointers folded with the `load` directly after them, under the fold's static
-  side conditions (`Drop.execFunc_drop_ub`, the relation `≼` that admits illegal behaviour
-  before).
+  side conditions, and pointer formations that nothing reads (`Drop.execFunc_drop_ub`, the
+  relation `≼` that admits illegal behaviour before).
 
 The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
 only guesses: a wrong one fails the obligation or the final comparison. -/
 def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
   let gone := droppedIds pre post
   -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
-  let folds : Std.HashMap InstId Bool := if r == .ub then foldedIds pre post gone else {}
+  let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
   let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
   let types : Std.HashMap InstId TyId := pre.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
   let D : InstId → Bool := dead.contains
-  let F : InstId → Option Bool := (folds[·]?)
+  let F : InstId → Option Drop.Fold := (folds[·]?)
   let T : InstId → Option TyId := (types[·]?)
   Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
 
