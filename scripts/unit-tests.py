@@ -14,8 +14,8 @@ gate merges (CLAUDE.md, Workflow): a test that only CI ran stayed red on main un
 `OUTSIDE` names the tests this run cannot execute: they take a built translator, a compiler or a
 report as an argument, start `lake`, or use build outputs when they find them. They stay where
 they run today (their CI step, their fixture's check.sh under scripts/fixture-checks.sh, or the
-full `scripts/preflight.sh`). Those in `SELF_TEST` have an offline mode, `--self-test`, which is
-what runs here. An entry that names no test file is an error, so the table cannot go stale.
+full `scripts/preflight.sh`). Those entered as `SELF_TEST` have an offline mode, `--self-test`,
+which is what runs here. An entry that names no test file is an error, so the table cannot go stale.
 
 `--list` prints each test with where it stands (`gate`, `gate --self-test` or `outside: NEED`).
 `--only TEXT` keeps the tests whose path contains TEXT. Tests run in parallel (--jobs, else
@@ -26,11 +26,13 @@ Exit status: 0 when every test passed, else 1 after each failure's last lines.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import fnmatch
+import io
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 
 import par
@@ -47,17 +49,17 @@ EXTRA = (
     'tests/usability/workflow.py',
 )
 MAX_JOBS = 8
-TIMEOUT_SECONDS = 900
 TAIL_LINES = 40
 
 ARGUMENT = 'takes a built translator, a compiler or a report as argument'
+SELF_TEST = 'takes a built translator as argument; its offline --self-test runs here'
 LAKE = 'starts lake'
 BUILT = 'uses build outputs or a compiler when it finds them'
 OUTSIDE = {
     'tests/roadmap/aarch64-abi/test_cpu.py': LAKE,
-    'tests/roadmap/aarch64-abi/test_float_atomics.py': ARGUMENT,
+    'tests/roadmap/aarch64-abi/test_float_atomics.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_futex.py': LAKE,
-    'tests/roadmap/aarch64-abi/test_mul_add.py': ARGUMENT,
+    'tests/roadmap/aarch64-abi/test_mul_add.py': SELF_TEST,
     'tests/roadmap/air-semantics/test_cli.py': ARGUMENT,
     'tests/roadmap/air-semantics/test_lean.py': ARGUMENT,
     'tests/roadmap/alloc-arena/test_cli.py': ARGUMENT,
@@ -79,7 +81,7 @@ OUTSIDE = {
     'tests/roadmap/counterexamples/test_real_export.py': BUILT,
     'tests/roadmap/counterexamples/test_row.py': BUILT,
     'tests/roadmap/diagnostics-complete/test_cli.py': ARGUMENT,
-    'tests/roadmap/diagnostics/test_cli.py': ARGUMENT,
+    'tests/roadmap/diagnostics/test_cli.py': SELF_TEST,
     'tests/roadmap/emitter-placeholders/test_cli.py': ARGUMENT,
     'tests/roadmap/error-tracing/test_cli.py': ARGUMENT,
     'tests/roadmap/export-names/test_order_cli.py': ARGUMENT,
@@ -93,14 +95,14 @@ OUTSIDE = {
     'tests/roadmap/lang-long-tail/test_cli.py': ARGUMENT,
     'tests/roadmap/models/test_cli.py': ARGUMENT,
     'tests/roadmap/modular-output/test_cli.py': ARGUMENT,
-    'tests/roadmap/mul-add-lowering/test_cli.py': ARGUMENT,
+    'tests/roadmap/mul-add-lowering/test_cli.py': SELF_TEST,
     'tests/roadmap/noreturn-variants/test_cli.py': ARGUMENT,
-    'tests/roadmap/op-effects/test_op_table.py': ARGUMENT,
+    'tests/roadmap/op-effects/test_op_table.py': SELF_TEST,
     'tests/roadmap/outcome-accounting/test_native.py': ARGUMENT,
     'tests/roadmap/outcome-accounting/test_parent_oom.py': ARGUMENT,
     'tests/roadmap/outcome-accounting/test_report.py': LAKE,
     'tests/roadmap/packed-fields/test_cli.py': ARGUMENT,
-    'tests/roadmap/padded-atomics/test_cli.py': ARGUMENT,
+    'tests/roadmap/padded-atomics/test_cli.py': SELF_TEST,
     'tests/roadmap/pointer-width/test_cli.py': ARGUMENT,
     'tests/roadmap/profiles/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_cli.py': ARGUMENT,
@@ -112,19 +114,10 @@ OUTSIDE = {
     'tests/roadmap/undef-operands/test_cli.py': ARGUMENT,
     'tests/roadmap/union-bases/test_cli.py': ARGUMENT,
     'tests/roadmap/vector-layouts/test_lane_reads.py': ARGUMENT,
-    'tests/roadmap/volatile-effects/test_cli.py': ARGUMENT,
+    'tests/roadmap/volatile-effects/test_cli.py': SELF_TEST,
     'tests/roadmap/weak-ordering/test_weak.py': LAKE,
     'tests/roadmap/zig017/test_cli.py': ARGUMENT,
 }
-SELF_TEST = frozenset({
-    'tests/roadmap/aarch64-abi/test_float_atomics.py',
-    'tests/roadmap/aarch64-abi/test_mul_add.py',
-    'tests/roadmap/diagnostics/test_cli.py',
-    'tests/roadmap/mul-add-lowering/test_cli.py',
-    'tests/roadmap/op-effects/test_op_table.py',
-    'tests/roadmap/padded-atomics/test_cli.py',
-    'tests/roadmap/volatile-effects/test_cli.py',
-})
 
 
 def discover() -> list[str]:
@@ -132,31 +125,17 @@ def discover() -> list[str]:
     listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'tests'],
                             cwd=ROOT, check=True, capture_output=True, text=True).stdout.split('\0')
     present = {path for path in listed if path and (ROOT / path).is_file()}
-    stale = sorted((set(EXTRA) | set(OUTSIDE) | SELF_TEST) - present) + sorted(SELF_TEST - set(OUTSIDE))
+    stale = sorted((set(EXTRA) | set(OUTSIDE)) - present)
     if stale:
-        raise SystemExit('unit-tests: EXTRA, OUTSIDE or SELF_TEST names no test file (or SELF_TEST one not in '
-                         'OUTSIDE): ' + ', '.join(stale))
+        raise SystemExit('unit-tests: EXTRA or OUTSIDE names no test file: ' + ', '.join(stale))
     return sorted(path for path in present
                   if path in EXTRA or any(fnmatch.fnmatch(Path(path).name, pattern) for pattern in PATTERNS))
 
 
-def arguments(path: str) -> list[str] | None:
-    """What this run passes the test, or None when it cannot run it."""
-    if path in SELF_TEST:
-        return ['--self-test']
-    return None if path in OUTSIDE else []
-
-
-def run_test(path: str) -> tuple[str, bool, float, str]:
-    start = time.monotonic()
-    try:
-        done = subprocess.run([sys.executable, '-B', path, *arguments(path)], cwd=ROOT, text=True, errors='replace',
-                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              timeout=TIMEOUT_SECONDS)
-        ok, output = done.returncode == 0, done.stdout
-    except subprocess.TimeoutExpired as expired:
-        ok, output = False, '%s\ntimed out after %d s' % (expired.stdout or '', TIMEOUT_SECONDS)
-    return path, ok, time.monotonic() - start, output
+def never_runs(path: str) -> bool:
+    """Run as a script, such a file passes without running one case (`unittest discover` did run them)."""
+    text = (ROOT / path).read_text(encoding='utf-8', errors='replace')
+    return 'TestCase' in text and '__main__' not in text
 
 
 def main() -> int:
@@ -166,25 +145,38 @@ def main() -> int:
     parser.add_argument('--list', action='store_true')
     args = parser.parse_args()
     tests = [path for path in discover() if all(text in path for text in args.only)]
+    # What this run passes each test it can execute.
+    plan = {path: ['--self-test'] if OUTSIDE.get(path) == SELF_TEST else [] for path in tests
+            if OUTSIDE.get(path) in (None, SELF_TEST)}
     if args.list:
         for path in tests:
-            print('%s\t%s' % (path, 'outside: ' + OUTSIDE[path] if arguments(path) is None
-                              else ' '.join(['gate', *arguments(path)])))
+            print('%s\t%s' % (path, ' '.join(['gate', *plan[path]]) if path in plan else 'outside: ' + OUTSIDE[path]))
         return 0
-    selected = [path for path in tests if arguments(path) is not None]
-    if not selected:
+    if not plan:
         raise SystemExit('unit-tests: no test selected')
     start = time.monotonic()
-    with ThreadPoolExecutor(min(par.workers(args.jobs, count=len(selected)), MAX_JOBS)) as pool:
-        results = list(pool.map(run_test, selected))
-    failed = [result for result in results if not result[1]]
-    for path, _, seconds, output in failed:
-        print('== FAILED %s (%.0f s); its last lines:' % (path, seconds))
-        print('\n'.join(output.splitlines()[-TAIL_LINES:]))
+    # scripts/par.py: each test in a process group of its own, all of them stopped on an interrupt.
+    jobs = [par.Job(path.replace('/', '__'), [sys.executable, '-B', path, *argv], cwd=str(ROOT),
+                    env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))  # the tests' own Python children
+            for path, argv in plan.items()]
+    with tempfile.TemporaryDirectory(prefix='air2lean-unit-tests.') as logs:
+        sink = io.BytesIO()
+        statuses = par.run(jobs, min(par.workers(args.jobs, count=len(jobs)), MAX_JOBS), out=sink, err=sink,
+                           log_dir=Path(logs))
+        failed = []
+        for path, job, status in zip(plan, jobs, statuses):
+            log = Path(logs, job.name + '.log')
+            output = log.read_text(errors='replace') if log.exists() else ''
+            if never_runs(path):
+                status, output = 1, 'defines test cases but has no `__main__` entry that runs them'
+            if status != 0:
+                failed.append(path)
+                print('== FAILED %s (exit %s); its last lines:' % (path, status))
+                print('\n'.join(output.splitlines()[-TAIL_LINES:]))
     print('unit-tests: %d of %d test files passed in %.0f s (%d need a build: --list)' % (
-        len(selected) - len(failed), len(selected), time.monotonic() - start, len(tests) - len(selected)))
+        len(plan) - len(failed), len(plan), time.monotonic() - start, len(tests) - len(plan)))
     if failed:
-        print('unit-tests: failed: ' + ' '.join(result[0] for result in failed), file=sys.stderr)
+        print('unit-tests: failed: ' + ' '.join(failed), file=sys.stderr)
     return 1 if failed else 0
 
 
