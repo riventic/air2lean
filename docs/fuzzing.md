@@ -233,6 +233,38 @@ The wide profile found no new translator bug in this range; its value is regress
 wide integers, array/slice/optional/struct lowering and element/field pointer aliasing. Larger ranges
 remain a manual command (`AIR2LEAN_FUZZ_HEAVY_MAX` caps one invocation at 50 by default).
 
+## Heavy differential run, `ext` profile
+
+Branch `claude/q01-fuzz` at e9f643f6a (the generator of this change), Lean v4.34.0, stock and
+patched compilers of each version, `check.sh --heavy OUT START COUNT ext` under `build-guard.py`
+(Mac) or `arc-run.sh` (p0). The native stage runs on the host named; the translation is always of
+the x86_64-linux export. Each seed is compared on eight inputs.
+
+| Zig | Native host | Seeds | Result |
+|---|---|---|---|
+| 0.17.1 | aarch64-macos | 0-59 (60) | all pass the native, translation and Lean stages |
+| 0.16.0 | aarch64-macos | 0-39 (40) | all pass |
+| 0.17.1 | x86_64-linux | 100-159 (60) | 59 pass; seed 127 fails at translation (below) |
+| 0.16.0 | x86_64-linux | 100-139 (40) | 39 pass; seed 127 fails the same way |
+
+An earlier generator revision (f50efada1, fewer error functions) passed 0.17.1 seeds 0-99 and
+0.16.0 seeds 0-39 on aarch64-macos and 0.17.1 seeds 100-179 on x86_64-linux; the native stage
+alone passed seeds 0-79 on both versions.
+
+About half of the outcomes are values and half are panics; every safety check of the table above
+occurs (`check.sh --light` prints the counts for seeds 0-299). Controls: an expected panic replaced
+by a value, and by another check's panic, is rejected by both the native and the Lean comparison.
+
+No input gave a value or a check in the model that differs from the native one. One seed is not
+translated, and two harness bugs were fixed before the runs above:
+
+| Seed | Symptom | Triage |
+|---|---|---|
+| 3 (first generator) | native: two `alloc(i121, 2)` fit the 64-byte buffer; model under `mem0 .fresh`: the second is out of memory (`ok 75` for `ok 2654435760`) | GENERATOR: the buffer was `var fuzz_buf: [64]u8 align(16)`. The AIR export does not record a declared alignment, so the model's block has the type's alignment 1 and the fresh placement puts it at an address that is not a multiple of 16; the allocator then pads. The model is not wrong: a theorem holds for every placement, the native one among them, but one `#eval` shows one placement. The buffer is now a `[4]u128`. A program whose behaviour depends on a declared `align(N)` of a global can therefore not be compared by evaluation; recording the declared alignment in the export would close that gap. |
+| every seed without an allocation | `scripts/translate.sh`: `unexpected argument:` | HARNESS: `check.sh` passed an empty argument for an empty `translate_args` list. |
+
+Larger ranges are a manual command; CI does not run the heavy `ext` stage.
+
 ## Limits
 
 The JSON oracle detects crashes, placeholders and inconsistent diagnostics. It does not
