@@ -136,7 +136,6 @@ class _Running:
     status: int | None = None
     started: float = field(default_factory=time.monotonic)
     stopped: float | None = None  # when the job passed its timeout and its group got SIGTERM
-    killed: bool = False          # the group got SIGKILL and its pipes are closed
 
 
 class Interrupted(Exception):
@@ -378,7 +377,7 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
             now = time.monotonic()
             for index, entry in running.items():
                 limit = entry.job.timeout_s
-                if limit is None or entry.killed:
+                if limit is None or entry.open_streams == 0:  # no limit, or it has just ended
                     continue
                 if entry.stopped is None and now - entry.started >= limit:
                     entry.stopped = now
@@ -387,8 +386,8 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
                 elif entry.stopped is not None and now - entry.stopped >= GRACE_SECONDS:
                     # A descendant in a session of its own survives the group and may hold the
                     # pipes open: stop reading, so the job ends here.
-                    entry.killed = True
                     signal_group(entry, signal.SIGKILL)
+                    entry.process.kill()  # also when the group could not be signalled: `wait` must return
                     for pipe in (entry.process.stdout, entry.process.stderr):
                         if not pipe.closed:
                             selector.unregister(pipe)

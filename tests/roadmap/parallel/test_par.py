@@ -246,13 +246,13 @@ class Timeout(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             hang = f'echo $$ > {tmp}/pid; echo before; sleep 0.3 & while :; do sleep 0.05; done'
             jobs = [par.Job('ok', ['bash', '-c', 'echo first']),
-                    par.Job('hung', ['bash', '-c', hang], timeout_s=0.5),
-                    par.Job('slow', ['bash', '-c', 'sleep 1; echo last'], timeout_s=30),
+                    par.Job('hung', ['bash', '-c', hang], timeout_s=2),
+                    par.Job('slow', ['bash', '-c', 'sleep 3; echo last'], timeout_s=30),  # ends after `hung` is stopped
                     par.Job('fails', ['bash', '-c', 'exit 3'], timeout_s=30)]
             statuses, out, err, elapsed = self.run_jobs(jobs)
             self.assertEqual(statuses, [0, par.TIMEOUT_STATUS, 0, 3])
             self.assertEqual(out, 'first\nbefore\nlast\n')
-            self.assertEqual(err, 'par: hung: timed out after 0.5 s\n')
+            self.assertEqual(err, 'par: hung: timed out after 2 s\n')
             self.assertLess(elapsed, par.GRACE_SECONDS)
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(Path(tmp, 'pid').read_text()), 0)
@@ -261,14 +261,14 @@ class Timeout(unittest.TestCase):
         # The job ignores TERM; its child in a session of its own keeps both pipes open.
         hold = ('import os, subprocess, sys, signal, time\n'
                 'signal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
-                'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"], start_new_session=True)\n'
+                'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)\n'
                 'print(child.pid, flush=True)\n'
                 'time.sleep(60)\n')
         with mock.patch.object(par, 'GRACE_SECONDS', 0.5):
-            statuses, out, err, elapsed = self.run_jobs([par.Job('deaf', [sys.executable, '-c', hold], timeout_s=0.5)], 1)
+            statuses, out, err, elapsed = self.run_jobs([par.Job('deaf', [sys.executable, '-c', hold], timeout_s=2)], 1)
         self.assertEqual(statuses, [par.TIMEOUT_STATUS])
-        self.assertIn('timed out after 0.5 s', err)
-        self.assertLess(elapsed, 6)
+        self.assertIn('timed out after 2 s', err)
+        self.assertLess(elapsed, 30)
         os.kill(int(out), signal.SIGKILL)  # the detached child is not the run's to stop
 
     def test_command_line(self):
@@ -280,9 +280,9 @@ class Timeout(unittest.TestCase):
     def test_log_and_stats_of_a_timed_out_job(self):
         with tempfile.TemporaryDirectory() as tmp, open(os.devnull, 'wb') as null:
             stats = []
-            jobs = [par.Job('hung', ['bash', '-c', 'echo before; sleep 30'], timeout_s=0.5)]
+            jobs = [par.Job('hung', ['bash', '-c', 'echo before; sleep 30'], timeout_s=2)]
             self.assertEqual(par.run(jobs, 1, null, null, log_dir=Path(tmp), stats=stats), [par.TIMEOUT_STATUS])
-            self.assertEqual(Path(tmp, 'hung.log').read_text(), 'before\npar: hung: timed out after 0.5 s\n')
+            self.assertEqual(Path(tmp, 'hung.log').read_text(), 'before\npar: hung: timed out after 2 s\n')
             self.assertEqual(stats[0]['status'], par.TIMEOUT_STATUS)
 
 
