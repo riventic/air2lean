@@ -56,6 +56,16 @@ every input with empty resources. Other Basic functional contracts,
 profile-plus-Gen contract receipts, their wrong-version negative control and
 version-gate retirement remain open.
 
+Errors, Floats, Options, Pointers and Recursion are enrolled the same way, each with
+its four Linux cases (0.17.1, 0.16.0, 0.15.2 and 0.14.1): 20 complete x86_64-linux
+exports. Each of the 20 case modules differs from its family's public module only in
+the namespace and the profile record, so the families' theorems stay stated and proved
+once, over the public module: `scripts/check.sh` with `AIR2LEAN_CI=1` fails when a
+version's fresh translation is not that module, and the theorem inventory names it as
+the translation of all four versions and derives no case theorem. A case whose
+translation starts to differ needs per-case instances of a generic proof in the same
+change, as Sync has.
+
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated
 state type, encoder, locals, exits and functions supply code correspondence to the
