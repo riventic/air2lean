@@ -284,7 +284,8 @@ make_tree() {  # make_tree DEFAULT-DIR REPLACEMENT-ARGS...: the tree path (the c
   shift
   if [ "$#" -eq 0 ]; then printf '%s\n' "$repo_root"; return; fi
   echo "== check tree $dir: this translation in place of committed modules ($*) ==" >&2
-  python3 "$repo_root/scripts/check-tree.py" create "$dir" "$@" >&2
+  # A command substitution does not inherit `set -e`: a failed create must not leave an older tree in use.
+  python3 "$repo_root/scripts/check-tree.py" create "$dir" "$@" >&2 || return 1
   (cd -- "$dir" && pwd)
 }
 check_tree=${AIR2LEAN_CHECK_TREE:-$repo_root/.lake/check-tree/$zig_version}

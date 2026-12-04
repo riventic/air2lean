@@ -2473,7 +2473,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_conformance.py
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
-            --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/build-tree')/tests/diff/out" \
+            --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \
             --diff-report tests/diff/out/report.json
 
       # T06: correspondence beyond the committed inputs (docs/build-modes.md §Fresh inputs): the

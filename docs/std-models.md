@@ -75,8 +75,11 @@ and semaphore. With it Sync's
 version-gated proof is retired: the public `Proofs/Sync/Cond.lean` is the public
 translation's instance, and `scripts/check.sh` builds a case family's proofs against its
 committed public module (its other cases are their own modules with per-case instances). The
-Sync clients that walk their own code (`Handoff`, `IoSemaphore` and its users) are checked
-against the public translation and reach the other cases only through the contracts; other
+Sync clients that walk their own code (`Handoff`, `SemCounter`, the `RwLock` fixtures) are checked
+against the public translation and, for the 0.17.1 case, by per-case walks with the same
+statements over that case's contracts (`Proofs/Sync/{Event,Handoff,SemCounter,RwLockFixture}Cases.lean`);
+the `Mailbox` model client is proved once and instantiated per translation
+(`Proofs/Sync/MailboxCases.lean`). Other
 families, full-profile plus Gen receipt matching, the wrong-version receipt control and
 contract coverage remain open. The
 generation/debug-ID evidence does not establish those later obligations or native
