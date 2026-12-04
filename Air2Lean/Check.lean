@@ -332,9 +332,35 @@ def errCodeLayout (layouts : Array Layout) (id : TyId) (errBits : Nat) : Bool :=
   (layouts[id]?.map fun l => l.size == some (Zig.errCodeSize errBits) &&
     l.align == some (Zig.errCodeAlign errBits)).getD false
 
+/-- What keeps the exporter's layout of an `extern` struct from being a C layout, if anything.
+`fields`: the offset and the size of each field in declaration order; `size`, `align`: the
+struct's. In a C layout the fields are in declaration order, each at its predecessor's end
+rounded up to the field's alignment, and the size is the last end rounded up to the struct's
+alignment, which is the largest field alignment. A field's alignment is its type's or an
+explicit `align(N)`, which the AIR file does not state, so the offset must be the round-up to
+*some* power of two not above the struct's alignment. -/
+def externLayoutError? (fields : Array (Nat × Nat)) (size align : Nat) : Option String := Id.run do
+  unless align != 0 && align &&& (align - 1) == 0 do
+    return some s!"its alignment {align} is not a power of two"
+  -- The powers of two up to `align`.
+  let aligns := (List.range (align.log2 + 1)).map (2 ^ ·)
+  let mut stop := 0
+  for (off, fieldSize) in fields do
+    unless aligns.any (Zig.alignUp stop · == off) do
+      return some s!"a field at offset {off} follows the end {stop} of the field before it; in a \
+        C layout it is at that end rounded up to a power-of-two field alignment of at most the \
+        struct's {align}"
+    stop := off + fieldSize
+  unless size == Zig.alignUp stop align do
+    return some s!"its size {size} is not the end {stop} of its last field rounded up to its \
+      alignment {align}"
+  return none
+
 /-- The size and alignment that the memory model (`ZigLean/Mem/Enc.lean`) gives the type `id`,
 or an error naming what the model cannot encode yet. A struct and an enum take the exporter's
-values: their encodings are generated from the exporter's offsets. -/
+values: their encodings are generated from the exporter's offsets. A field of a struct or of an
+untagged union must then have the layout the model gives its type, and an `extern` struct or
+union the C layout (`externLayoutError?`). -/
 partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (errBits : Nat := 16) : Except String (Nat × Nat) := do
   let exported : Except String (Nat × Nat) :=
@@ -343,6 +369,19 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     | _ => throw s!"type {id} has no layout in the AIR file"
   -- The pointer size of the profile (`Layout.ptrBytes`, `Zig.PtrWidth.bytes`).
   let pb := (layouts[id]?.map (·.ptrBytes)).getD 8
+  -- The layout of a field of the container `owner`: the model's, which must be the exporter's
+  -- layout of the field's type. The container's encoding is generated from the exporter's
+  -- offsets and holds each field's *model* encoding there, and no access compares a field type
+  -- that the program never loads on its own (`checkMemTy` compares the accessed type only).
+  let field (owner : String) (t : TyId) : Except String (Nat × Nat) := do
+    let (s, a) ← modelLayout types layouts t errBits
+    match layouts[t]? with
+    | some { size := some s', align := some a', .. } =>
+      unless s == s' && a == a' do
+        throw s!"the memory model gives type {t}, a field of {owner}, size {s} and alignment \
+          {a}, the compiler {s'} and {a'}"
+      pure (s, a)
+    | _ => throw s!"type {t}, a field of {owner}, has no layout in the AIR file"
   match types[id]? with
   | some (.int _ bits) => pure (Zig.intSize bits, Zig.intAlign bits)
   | some .bool => pure (1, 1)
@@ -412,11 +451,16 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
         than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector \
         of these"
       return (Zig.intSize bits, Zig.intAlign bits)
-    for (_, fty) in fields do
-      let _ ← modelLayout types layouts fty errBits
-    if (layouts[id]?.map (·.offsets.size)).getD 0 != fields.size then
+    let fieldLayouts ← fields.mapM fun (_, fty) => field s!"struct '{name}'" fty
+    let offsets := (layouts[id]?.map (·.offsets)).getD #[]
+    if offsets.size != fields.size then
       throw s!"struct '{name}' has no field offsets in the AIR file"
-    exported
+    let (size, align) ← exported
+    -- An `extern` struct has the C layout; an `auto` one is the compiler's choice.
+    if layout == "extern" then
+      if let some e := externLayoutError? (offsets.zip (fieldLayouts.map (·.1))) size align then
+        throw s!"the compiler's layout of `extern` struct '{name}' is not a C layout: {e}"
+    pure (size, align)
   | some (.errorUnion set payload) =>
     -- `Zig.errUnionOffsetsW`: the error code is the profile's `error_set_bits` integer.
     unless errCodeLayout layouts set errBits do
@@ -458,9 +502,15 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some (.union name layout none fields) =>
     unless layout == "extern" || layout == "packed" do
       throw s!"union '{name}' ({layout}) without a tag"
-    for (_, fty) in fields do
-      let _ ← modelLayout types layouts fty errBits
-    exported
+    let fieldLayouts ← fields.mapM fun (_, fty) => field s!"union '{name}'" fty
+    let (size, align) ← exported
+    -- An `extern` union is its largest field rounded up to its alignment (a struct of one
+    -- field at offset 0, for each field).
+    if layout == "extern" then
+      let largest := fieldLayouts.foldl (Nat.max · ·.1) 0
+      if let some e := externLayoutError? #[(0, largest)] size align then
+        throw s!"the compiler's layout of `extern` union '{name}' is not a C layout: {e}"
+    pure (size, align)
   | some t => throw s!"{repr t}"
   | none => throw s!"unknown type id {id}"
 
@@ -1042,6 +1092,93 @@ def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except
       compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
       fact; pass --assume-no-libc for a program linked without libc (docs/floats.md §Targets)"
 
+/-- How a `@mulAdd` on `f16`, `f32` or `f64` is computed (`docs/floats.md` §Targets). -/
+inductive MulAddLowering where
+  /-- The CPU's multiply-add instruction on `bits`-bit floats: one rounding. -/
+  | instruction (bits : Nat)
+  /-- compiler_rt's routine on `bits`-bit floats (`fmaf`, `fma`). -/
+  | routine (bits : Nat)
+  /-- `f16` only: an `f32` multiply-add of the extended operands, rounded to `f16`
+  (`F16MulAdd.viaF32`: LLVM's widening up to Zig 0.16.0, and `__fmah`). -/
+  | f16ThroughF32
+  /-- `f16` only: an `f64` multiplication and an `f64` addition (`F16MulAdd.viaF64MulAdd`). -/
+  | f16MulThenAdd
+  deriving BEq
+
+def MulAddLowering.describe : MulAddLowering → String
+  | .instruction bits => s!"the CPU's f{bits} multiply-add instruction"
+  | .routine bits => s!"compiler_rt's f{bits} routine"
+  | .f16ThroughF32 => "an f32 multiply-add rounded to f16"
+  | .f16MulThenAdd => "an f64 multiplication and addition rounded to f16"
+
+/-- An `F16MulAdd` as a lowering; `instruction64`: its `f64` multiply-add is an instruction. -/
+def MulAddLowering.ofF16 (instruction64 : Bool) : F16MulAdd → MulAddLowering
+  | .fused => .instruction 16
+  | .viaF32 => .f16ThroughF32
+  | .viaF64 _ => if instruction64 then .instruction 64 else .routine 64
+  | .viaF64MulAdd => .f16MulThenAdd
+
+/-- The profile's CPU has a multiply-add instruction on `bits`-bit floats, and its backend
+computes a `@mulAdd` with it: aarch64 `fmadd` (`f16`: with `fullfp16`), x86_64 `vfmadd…` with
+`fma` or `fma4` (`f16`: `avx512fp16`), s390x `maebr`/`madbr`. -/
+def Dialect.mulAddInstruction (d : Dialect) (bits : Nat) : Bool :=
+  let has := d.features.contains
+  match d.arch, bits with
+  | "aarch64", 16 => has "fullfp16"
+  | "x86_64", 16 => has "avx512fp16"
+  | "aarch64", 32 | "aarch64", 64 | "s390x", 32 | "s390x", 64 => true
+  | "x86_64", 32 | "x86_64", 64 => has "fma" || has "fma4"
+  | _, _ => false
+
+/-- The lowering that the translation of a `bits`-bit `@mulAdd` states (`FCtx.mulAddExpr`):
+the instruction on aarch64 and the routine elsewhere; an `f16` as `Dialect.f16MulAdd` says. -/
+def Dialect.mulAddModel (d : Dialect) (bits : Nat) : MulAddLowering :=
+  let aarch64 := d.floatRules == .aarch64
+  if bits != 16 then (if aarch64 then .instruction bits else .routine bits)
+  else .ofF16 (aarch64 || d.f16MulAdd == .viaF64 (libcall := false)) d.f16MulAdd
+
+/-- The lowering of a `bits`-bit `@mulAdd` by the profile's backend for its CPU, read from the
+profile's features, backend and target; `none` when it is not known. An `f16` without an `f16`
+instruction: `__fmah` on the self-hosted x86_64 backend; through `f32` up to Zig 0.16.0; from
+0.17.1 the LLVM backend's lowering for the target (`Target.f16MulAdd017`), whose `f64`
+multiply-add is the CPU's instruction if it has one; no other backend's is recorded. A legacy
+profile names no backend and no target: it is the reference target with the LLVM backend
+(`docs/profiles.md`), as `Dialect.f16MulAdd` reads it. -/
+def Dialect.mulAddLowering? (d : Dialect) (bits : Nat) : Option MulAddLowering :=
+  if d.mulAddInstruction bits then some (.instruction bits)
+  else if bits != 16 then some (.routine bits)
+  else if d.backend == "stage2_x86_64" || !d.version.f16MulAddThroughF64 then some .f16ThroughF32
+  else if d.backend == BuildProfile.unverified then some (.routine 64)
+  else if d.backend != Target.llvmBackend then none
+  else d.target?.map fun t => .ofF16 (d.mulAddInstruction 64) t.f16MulAdd017
+
+/-- A `@mulAdd` on `f16`, `f32` or `f64` (or a vector of them) is translated as one lowering
+(`Dialect.mulAddModel`), which must be the one of the profile's backend and CPU
+(`Dialect.mulAddLowering?`). Otherwise it is outside the subset: an x86_64 CPU with `fma`
+(or `avx512fp16` for `f16`) and s390x compute it with an instruction where the model states
+compiler_rt's routine, and a backend whose `f16` lowering is not recorded may differ from the
+LLVM one. The check does not depend on `--float-semantics`: in `ieee` mode an instruction and
+the routine of the same width are the same function in the model, so rejecting them there is a
+conservative over-approximation. `f80` and `f128` are compiler_rt's routines on every target. -/
+def CheckCtx.checkMulAdd (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let .mulAdd a _ _ := op | return
+  let some d := cx.dialect | return
+  let some aty := cx.valTy? a | return
+  let elem := match cx.types[aty]? with
+    | some (.vector _ c) => cx.types[c]?
+    | other => other
+  let some (.float bits) := elem | return
+  unless [16, 32, 64].contains bits do return
+  let model := d.mulAddModel bits
+  let lowering := d.mulAddLowering? bits
+  unless lowering == some model do
+    let native := match lowering with
+      | some l => s!"this profile (backend '{d.backend}', CPU features of {d.arch}) computes it \
+        with {l.describe}"
+      | none => s!"the lowering of backend '{d.backend}' is not recorded"
+    cx.fail line s!"`@mulAdd` on f{bits} is outside the subset for this profile: the model \
+      states {model.describe}, and {native} (docs/floats.md §Targets)"
+
 /-- An access to the items of `ptr` (a slice, many-pointer or array pointer): the item type must be
 one the model encodes. -/
 def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String Unit := do
@@ -1416,6 +1553,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkPaddedAtomic line op
   cx.checkStage2Backend line op
   cx.checkLongDoubleCall line op
+  cx.checkMulAdd line op
   cx.checkNoreturnVariant line ty op
   match op with
   | .arith _ mode _ _ =>

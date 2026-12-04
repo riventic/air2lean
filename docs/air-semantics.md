@@ -286,7 +286,7 @@ ranking are decoding, not rewriting) and `≈` is:
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | equality | needs the dropped condition's truth (`x ≤ x + y` after a checked add): a lemma per pattern, used by the normalization |
-| 2 `itemReads` | not preserved as implemented: it folds a `load` anywhere after its item pointer, which moves the pointer's index check past whatever runs between; equality is the expected statement (not proved) once the rewrite requires the `load` directly after the pointer ([kernel-checked counterexample](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)) | `ptr_elem_ptr` + `load` vs `ptr_elem_val`: one lemma over `Zig.ptrProject`/`Zig.load` |
+| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)) | open; needs a decision on the relation or on the meaning of `ptr_elem_val`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk true` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk false`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | open; needs a decision on the relation ([audit](architecture-audit/canon-drop-rewrites.md)) |
@@ -518,9 +518,12 @@ rewrite off the `trusted-Canon` line.
 `dropDeadRuntimeLanePtrs` is not covered. The dropped `ptr_elem_ptr` reads a live vector
 pointer, and `Sem` checks its index against the vector's count where the pointer is formed
 (`Sem.checkCount`): for an index past the count the function before the drop is `.illegal` and
-the function after returns (`CanonDrop.lanePtr_not_refined`). The same eager check makes
-`itemReads` change `Sem.execFunc` when the `load` is not directly after its item pointer
-(`CanonDrop.itemReads_not_preserved`). Both are in
+the function after returns (`CanonDrop.lanePtr_not_refined`). The same eager check made
+`itemReads` change `Sem.execFunc` when the `load` was not directly after its item pointer
+(`CanonDrop.itemReads_not_preserved`); the rewrite now folds only such an adjacent pair. On an
+adjacent pair it is still no equality: the function before forms the item pointer from its base
+(`Zig.ptrProject`, illegal behaviour for a base outside its block), and the folded
+`ptr_elem_val` does not (`CanonDrop.itemReads_adjacent_not_preserved`). All are in
 [the audit report](architecture-audit/canon-drop-rewrites.md).
 
 ### How SEM-06 shrinks
@@ -584,6 +587,83 @@ The slices example has no committed certificate (its golden AIR mixes Zig versio
 `sumZ` (a loop over a many-pointer with register locals) and `sumSlice` (a pure function's slice)
 in `test_lean.py`.
 
+### Conformance on the differential corpus
+
+A certificate proves that the emitted model refines the interpreter; nothing in it says that the
+interpreter is the semantics of the AIR. `tests/roadmap/air-semantics/conformance.py` (V01 stage 7)
+tests that on the differential corpus (`tests/diff/<ex>/inputs/<fn>.jsonl`,
+[differential-testing.md](differential-testing.md)). For every corpus function, the compiled
+`Conformance.lean` runs `Sem.run` on the function's freshly exported AIR (the patched compiler's
+export for the Zig version, never a golden of another version) with every corpus input, from the
+empty memory plus the input's buffers. Each outcome is compared three ways:
+
+* with the generated model's outcome (`scripts/diff.sh`'s Lean side): the two must be the same
+  value, buffer bytes (undefined bytes included) and returned error, or the same `Zig.Error`;
+* with the native outcome, by `scripts/diff-report.py`'s classifier: the interpreter must match
+  it as the model does (a value, returned-error, panic or trap match, or the model's own pinned
+  `.illegal`/`.unspecified` input of `unspecified.txt`, where the interpreter must give that
+  error too).
+
+Anything else is a disagreement and fails the run with the function, the input line and the three
+outcomes. Each one is a potential soundness finding: an interpreter bug (`Sem.lean`), an emitter or
+model bug, or an upstream difference.
+
+A function runs only when every instruction that it and its callees reach has an arm for the value
+kinds it uses. The interpreter owns that decision: `Sem.unsupported` (`Air2Lean/Sem.lean`
+§Coverage, next to the arms and over their own predicates) gives the reasons of one instruction
+from the AIR alone, and `Conformance.lean` only collects them over the function and its callees,
+with `Sem.kindReason` of the parameter and result types. The reasons are `Sem.outside?` for
+the instruction kind, the types of the instruction and its operands for the value kind (a struct,
+an enum, a float, a vector, …), and the shapes that an arm takes only in part (a load or store of
+an optional or a slice outside a register local, a cast between an integer and a pointer, a field
+of a packed struct, a call out of the program). The decision does not follow paths:
+`layout.ptrFromAddr` is outside for its `@ptrFromInt`, although every corpus input panics before
+it. Every function outside is counted under each of its reasons, and the table is printed; a
+function that passes the classifier and is stuck on an input fails the run (a reason is missing).
+The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
+coverage changes only with a reviewed `--update`.
+
+State (aarch64-macos; the corpus has 181 functions in 17 examples at both versions; `asm` runs
+only on x86_64, `threadsync` is not built with these versions):
+
+| Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
+|---|---|---|---|---|---|---|---|---|
+| 0.17.1 | 33 of 181 | 9900 | 8362 | 446 | 1090 | 2 | 0 | 0 |
+| 0.16.0 | 34 of 181 | 10200 | 8662 | 446 | 1090 | 2 | 0 | 0 |
+
+The 33 functions: `basic` (6), `errors` (3), `layout` (3), `options` (3), `pointers` (6),
+`recursion` (4), `slices` (6), `vectors` (2); Zig 0.16.0 also runs `layout.laneSet`. No
+disagreement was found. As an end-to-end control, an interpreter with `is_non_null` negated gives
+600 disagreements on `options.findOr` and `options.firstIndexPlusOne`. The 148 functions outside (0.17.1), by the stage of
+[research/V01-V02.md](research/V01-V02.md) that removes a reason (a function counts under each of
+its reasons):
+
+| Stage | Functions | Largest reasons (functions) |
+|---|---|---|
+| 4 (aggregates, enums, unions, globals) | 95 | struct values 29, aggregate values 29, casts other than integer to integer and pointer to pointer 28, enum values 26, aggregate constants 23, fields of packed structs and unions 22, union values 13, a result through the return pointer 11, slicing 7, bulk memory 6 |
+| 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
+| 6 (atomics, threads, externals) | 29 | a call out of the program 26, std handles 23, atomics 12, indirect calls 2 |
+| not staged | 19 | volatile, allowzero, bit-packed or sentinel-terminated pointers 16, integer shifts 4 |
+
+The run prints the full table (161 rows of `<instruction kind>: <reason>` with the functions that
+only this reason keeps out, and the instruction count).
+
+Commands. The whole corpus is the heavy run (the differential run of `scripts/check.sh` first;
+CI: the step "AIR interpreter conformance on the differential corpus" of the full golden rows of
+0.17.1 and 0.16.0):
+
+```sh
+AIR2LEAN_ZIG_VERSION=0.17.1 AIR2LEAN_OUT_DIR=$OUT scripts/check.sh
+python3 -B tests/roadmap/air-semantics/conformance.py --zig-version 0.17.1 --air-dir $OUT \
+    --diff-out "$(cat .lake/check-reports/0.17.1/diff-tree)/tests/diff/out" \
+    --diff-report tests/diff/out/report.json
+```
+
+The bounded run takes some examples (`AIR2LEAN_EXAMPLES="basic recursion" scripts/diff.sh`, then
+`conformance.py --examples "basic recursion"`), and `conformance.py --coverage-only` checks the
+classification and the pin without a native side. `test_conformance.py` holds the comparison's
+causal controls on fabricated outcomes.
+
 ### Checks (CI step "AIR semantics certificates")
 
 * `tests/roadmap/air-semantics/test_cli.py`: the certificate flag leaves `Gen.lean`
@@ -597,10 +677,12 @@ in `test_lean.py`.
   collapsed ID, a changed operand or changed metadata does not).
 * `tests/roadmap/air-semantics/CanonDrop.lean` (`lake env lean --run`): the kernel-checked
   boundaries of the drop theorems (no equality for the dead placeholder, no refinement for the
-  dead runtime lane pointer, `itemReads` with a `load` in a branch) and the causal controls of
+  dead runtime lane pointer, `itemReads` with a `load` in a branch, which the rewrite now leaves
+  alone, and on an adjacent pair with a base outside its block) and the causal controls of
   `dropBound`.
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
-  kernel replay of the generic modules `CanonSem` and `Renumber` with their theorem roots.
+  kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`
+  and `SemDrop` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); ten one-operator mutations (arithmetic, a
@@ -619,6 +701,8 @@ in `test_lean.py`.
   or lane pointer, a load that is no pointer formation, an integer `bit_and`, an `arg` behind a
   `void` parameter, a call that takes the error return trace); the mutant that drops that
   condition must fail it. These are negative tests of the rewrites, not preservation theorems.
+* `tests/roadmap/air-semantics/conformance.py` (CI step "AIR interpreter conformance on the
+  differential corpus"; §Conformance above) and its controls `test_conformance.py`.
 * The coverage lint: `Sem.outside?` classifies every `Op` constructor (no wildcard arm), and
   `tests/roadmap/op-effects/test_op_table.py` checks it against the interpreter (see its
   docstring).

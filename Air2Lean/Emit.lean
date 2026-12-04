@@ -900,6 +900,8 @@ structure FCtx where
   exactFloatDivs : Array InstId := #[]
   /-- The sentinel slicings that a Sema check compares (`sentinelCheckedSlices`). -/
   sentinelChecked : Array InstId := #[]
+  /-- The instruction list of the body and of each nested body (`bodyLists`). -/
+  bodies : Array (Array Inst) := #[]
   /-- This function is in a recursive call group (`callGroups`): its call depth is not bounded
   by the call graph, so a function that uses memory charges its frame to the stack budget
   (`Zig.enterFrame`, MM-5). -/
@@ -1077,18 +1079,39 @@ def FCtx.fmaRtSuffix (fc : FCtx) : String :=
 
 /-- The profile targets aarch64 (`Dialect.floatRules`, `docs/floats.md` §Targets): `f80` is
 soft-float (`Zig.Float.softF80Chk`, and in `compiler-rt` mode `__divxf3`), and `@mulAdd` on
-`f32`/`f64` (`f16` with `fullfp16`: `fusedMulAdd`) is the fused instruction. A legacy profile and
-the other targets keep the reference x86_64 rules. -/
-def FCtx.aarch64Floats (fc : FCtx) : Bool := fc.dialect.floatRules matches .aarch64 _
+`f32`/`f64` is the fused instruction (`mulAddExpr`). A legacy profile and the other targets keep
+the reference x86_64 rules. -/
+def FCtx.aarch64Floats (fc : FCtx) : Bool := fc.dialect.floatRules == .aarch64
 
-/-- `@mulAdd` on a `fmt`-bit float is the fused instruction: aarch64 `f32`/`f64`, and `f16` when
-the baseline CPU has `fullfp16` (aarch64-macos). aarch64-linux's `generic` CPU promotes an `f16`
-`@mulAdd` to `f32` like x86_64, so the reference rule applies (`Float.fma`'s `f16` case). `f80` and
-`f128` are compiler_rt on every target; `fmaFused` and `fmaRtFused` delegate them. -/
-def FCtx.fusedMulAdd (fc : FCtx) (fmt : Nat) : Bool :=
-  match fc.dialect.floatRules with
-  | .aarch64 fusedF16 => fmt != 16 || fusedF16
-  | .reference => false
+/-- `@mulAdd` on `fmt`-bit floats `a`, `b`, `c` (terms), as a `Result` term (`docs/floats.md`
+§Targets):
+
+* aarch64 `f32`/`f64`, and `f16` on a CPU with `fullfp16`: the fused instruction
+  (`fmaFused`/`fmaRtFused`, which delegate `f80`/`f128` to compiler_rt as on every target);
+* the reference rule (`fmaChk`/`fmaRtChk`, whose `f16` case rounds through `f32`): the other
+  targets, and an `f16` whose multiply-add is done in `f32` (`F16MulAdd.viaF32`);
+* an `f16` done in `f64` (`F16MulAdd.viaF64`, `viaF64MulAdd`; Zig 0.17.1): the `f64` op of the
+  target on the extended operands (exact), rounded to `f16`.
+
+Group C's guard (`…Chk`) applies in both modes; on aarch64 the `f80` operands are guarded by
+`softF80Chk` instead. -/
+def FCtx.mulAddExpr (fc : FCtx) (fmt : Nat) (a b c : String) : String :=
+  let aarch64 := fc.aarch64Floats
+  let fused := s!"pure (Zig.Float.fma{fc.fmaRtSuffix}Fused {a} {b} {c})"
+  let reference := s!"Zig.Float.fma{fc.fmaRtSuffix}Chk {a} {b} {c}"
+  let wide (x : String) := s!"(Zig.Float.conv .f64 {x})"
+  if fmt != 16 then (if aarch64 then fused else reference) else
+  match fc.dialect.f16MulAdd with
+  | .fused => fused
+  | .viaF32 => reference
+  | .viaF64 libcall =>
+    if aarch64 then
+      s!"pure (Zig.Float.conv .f16 (Zig.Float.fma{fc.fmaRtSuffix}Fused {wide a} {wide b} {wide c}))"
+    else
+      let rt := if libcall then fc.fmaRtSuffix else ""
+      s!"Zig.Float.conv .f16 <$> Zig.Float.fma{rt}Chk {wide a} {wide b} {wide c}"
+  | .viaF64MulAdd =>
+    s!"pure (Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul {wide a} {wide b}) {wide c}))"
 
 /-- Is `v` an `f80` or a vector of `f80`? -/
 def FCtx.isF80Val (fc : FCtx) (v : Val) : Bool :=
@@ -1692,16 +1715,38 @@ def FCtx.nullableVal (fc : FCtx) (v : Val) : Bool :=
 /-- `t` is an ordinary optional single/many pointer (`?*T`, `?[*]T`), `Option Zig.Ptr`. -/
 def FCtx.isOptScalarPtr (fc : FCtx) (t : Ty) : Bool := optScalarPtr fc.types t
 
-/-- `count` is checked by Sema's shift-amount safety check against the width `w`: the function
-calls the `shiftRhsTooBig` panic handler and compares exactly this count `< w`. -/
-def FCtx.shiftCountGuarded (fc : FCtx) (count : Val) (w : Nat) : Bool :=
-  let insts := fc.allInsts
-  insts.any (fun i => match i.op with
-      | .call callee _ => panicMember? (fc.resolveCallee callee).2 == some "shiftRhsTooBig"
-      | _ => false) &&
-    insts.any fun i => match i.op with
-      | .cmp .lt c (.int _ k) => c == count && k == w
+/-- Sema's shift-amount safety check of this shift's own `count` against the width `w` guards
+the shift instruction `shift`. The check is a block whose only instruction branches on
+`count < w` and whose false branch does nothing but call the `shiftRhsTooBig` panic handler.
+It guards the shift in two places of the shift's own instruction list:
+
+* before it (`<<`): control reaches the instructions after the block only through its true
+  branch, so the shift runs with `count < w`;
+* right after it, with only the comparison between (`>>`): the out-of-range result is LLVM
+  poison that nothing uses before the panic.
+
+A check anywhere else in the function (another scope, another branch, later with other
+instructions between) does not guard this shift
+(`docs/architecture-audit/2026-11-26-shift-count-guard.md`). -/
+def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
+  let real (insts : Array Inst) := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
+  let isCompare (op : Op) : Bool := match op with
+    | .cmp .lt x (.int _ k) => x == count && k == w
+    | _ => false
+  let countBelowWidth (c : Val) : Bool := (fc.opOf? c).any isCompare
+  let panics (insts : Array Inst) : Bool := match real insts with
+    | #[⟨_, _, .call callee _⟩, ⟨_, _, .unreach⟩] =>
+      panicMember? (fc.resolveCallee callee).2 == some "shiftRhsTooBig"
+    | _ => false
+  let check (i : Inst) : Bool := match i.op with
+    | .block body => match real body with
+      | #[⟨_, _, .condBr c _ els⟩] => countBelowWidth c && panics els
       | _ => false
+    | _ => false
+  fc.bodies.any fun body => (body.findIdx? (·.id == shift)).any fun k =>
+    (body.extract 0 k).any check ||
+      -- The shift first (`>>`): nothing but the comparison is between it and the check.
+      ((real (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any check
 
 /-- `v` is a volatile pointer (L13: a device access with `--device-contract`). -/
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=
@@ -2690,12 +2735,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .shift op a b =>
     let sgn := if fc.valSigned a then "true" else "false"
     -- The count of a width that is not a power of two can reach the width: illegal behaviour
-    -- that only a safety check (`shiftRhsTooBig`) catches (`Zig.shiftCountOk`). Under that
-    -- check (`fc.shiftCountGuarded`) Sema may emit the shift before it: the out-of-range result
-    -- is LLVM poison that is never used, and the panic follows, so the shift itself is total.
+    -- that only a safety check (`shiftRhsTooBig`) catches (`Zig.shiftCountOk`). A shift
+    -- that runs only after that check of its own count has passed (`fc.shiftCountGuarded`) is
+    -- total; every other one checks its count itself (`Zig.shlChk`, `Zig.shrChk`).
     let countChecked := match fc.valTy a, b with
       | .int _ w, .int _ k => k < w || k == 0
-      | .int _ w, _ => w &&& (w - 1) == 0 || fc.shiftCountGuarded b w  -- a power of two (or `u0`)
+      | .int _ w, _ => w &&& (w - 1) == 0 || fc.shiftCountGuarded inst.id b w  -- a power of two (or `u0`)
       | _, _ => true
     let expr := match op with
       | .shl => if countChecked then s!"pure (Zig.shl {rv a} {rv b})" else s!"Zig.shlChk {rv a} {rv b}"
@@ -2820,6 +2865,33 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let srcPtr := fc.isPtr a
     let dstPtr := fc.isPtrTy inst.ty
     let isInt (t : Ty) : Bool := match t with | .int .. => true | _ => false
+    -- `@alignCast`: a cast between pointer types (optional or not, slices too) to a stricter
+    -- alignment checks the operand's address itself (`Zig.checkAlign`), whatever else the cast
+    -- does (unwrap, wrap, null conversion); null passes, as in Zig. In a safe build the AIR
+    -- tests the address before the cast, so this check then never fails. A place has no
+    -- address in the model.
+    let alignCheck? : Option String :=
+      -- A pointer type or an optional pointer type: (optional, slice).
+      let ptrLike (t : Ty) : Option (Bool × Bool) := match t with
+        | .ptr size .. => some (false, size == "slice")
+        | .optional c => match fc.tyOfId c with
+          | .ptr size .. => some (true, size == "slice")
+          | _ => none
+        | _ => none
+      let align := fc.ptrAlignOf inst.ty
+      match ptrLike (fc.valTy a), ptrLike (fc.tyOfId inst.ty) with
+      | some (optional, slice), some _ =>
+        if fc.isPlace a || fc.isBytePlace a ||
+            align ≤ ((fc.valTyId? a).map fc.ptrAlignOf).getD 1 then none
+        else
+          let item := if slice then ".ptr" else ""
+          some (if optional then s!"({rv a}).forM (fun p => Zig.checkAlign {align} p{item})"
+            else s!"Zig.checkAlign {align} {rv a}{item}")
+      | _, _ => none
+    -- `conv` after the alignment check, if the cast has one.
+    let aligned (conv : String) : String := match alignCheck? with
+      | some check => s!"(do {fc.callMName} ({check}); {conv})"
+      | none => conv
     if srcPtr && isInt (fc.tyOfId inst.ty) then
       -- `@intFromPtr`.
       let expr := if fc.ptrBits == 64 || fc.tyBits inst.ty != fc.ptrBits then
@@ -2835,17 +2907,17 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindLet fc env inst.id expr; (env, some l)
     else if srcPtr && fc.nullableVal a && fc.isOptScalarPtr (fc.tyOfId inst.ty) then
       -- A C/allowzero pointer to `?*T`: address zero is the explicit `none`.
-      let (env, l) := bindLet fc env inst.id s!"{fc.callMName} (Zig.ptrToOptional {rv a})"
+      let (env, l) := bindLet fc env inst.id (aligned s!"{fc.callMName} (Zig.ptrToOptional {rv a})")
       (env, some l)
     else if dstPtr && nullablePtrTy fc.types fc.layouts inst.ty && fc.isOptScalarPtr (fc.valTy a) then
       -- `?*T` to a C/allowzero pointer: `none` is address zero.
-      let (env, l) := bindLet fc env inst.id s!"pure (Zig.ptrOfOptional {rv a})"
+      let (env, l) := bindLet fc env inst.id (aligned s!"pure (Zig.ptrOfOptional {rv a})")
       (env, some l)
     else
     let srcOptPtr := (fc.valTyId? a).any (optSinglePtrTy fc.types fc.layouts)
     if srcOptPtr && dstPtr then
       -- `?*T` → `*U`: unwrap, null throws (`ZigLean/Mem/Repr.lean`).
-      let (env, l) := bindLet fc env inst.id s!"Zig.optPtrUnwrap {rv a}"
+      let (env, l) := bindLet fc env inst.id (aligned s!"Zig.optPtrUnwrap {rv a}")
       (env, some l)
     else if srcOptPtr && isInt (fc.tyOfId inst.ty) then
       -- `@intFromPtr` of `?*T`: null is 0.
@@ -2857,7 +2929,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindLet fc env inst.id expr; (env, some l)
     else if srcPtr && dstPtr && fc.nullableVal a &&
         !(nullablePtrTy fc.types fc.layouts inst.ty) then
-      let (env, l) := bindLet fc env inst.id s!"{fc.callMName} (Zig.ptrRequireNonNull {rv a})"
+      let (env, l) := bindLet fc env inst.id (aligned s!"{fc.callMName} (Zig.ptrRequireNonNull {rv a})")
       (env, some l)
     else
     -- `@errorCast` to a set that lacks some source error checks its error itself.
@@ -2873,12 +2945,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let expr :=
       if srcFloat && !dstFloat then s!"Zig.Float.toBits? {rv a}"
       else if !srcFloat && dstFloat then s!"pure ((Zig.Float.ofBits {rv a}) : {fc.emitTyOf inst.ty})"
-      else if srcPtr && dstPtr && fc.isMemPtr a && fc.ptrAlignOf inst.ty > fc.ptrAlign a then
-        -- `@alignCast` to a stricter alignment checks its pointer itself (`Zig.checkAlign`); a
-        -- slice checks its item pointer.
-        let p := if fc.isSlice a then s!"{rv a}.ptr" else rv a
-        s!"{fc.callMName} (Zig.checkAlign {fc.ptrAlignOf inst.ty} {p} >>= fun _ => pure {rv a})"
-      else s!"pure ({rv a})"
+      else match alignCheck? with
+        -- The cast is the operand itself (`*T` → `*U`, `?*T` → `?*U`, slices, `*T` → `?*U`).
+        | some check => s!"{fc.callMName} ({check} >>= fun _ => pure {rv a})"
+        | none => s!"pure ({rv a})"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .floatRound op a =>
     -- Only f80's legacy extension changes rounding; vector lanes carry their scalar type here.
@@ -2905,12 +2975,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | .exp2 => ".exp2" | .log => ".log" | .log2 => ".log2" | .log10 => ".log10"
     let (env, l) := bindLet fc env inst.id s!"pure (Zig.Float.libm {opName} {rv a})"; (env, some l)
   | .mulAdd a b c =>
-    -- Group C's guard applies in both modes; group B's dispatch picks `fma` vs `fmaRt` under it.
-    -- aarch64: a fused instruction; its f80 operands are guarded by `softF80Chk` instead.
     let fmt := match fc.valTy a with | .float n => n | _ => 0
-    let expr := if fc.fusedMulAdd fmt then s!"pure (Zig.Float.fma{fc.fmaRtSuffix}Fused {rv a} {rv b} {rv c})"
-      else s!"Zig.Float.fma{fc.fmaRtSuffix}Chk {rv a} {rv b} {rv c}"
-    let (env, l) := bindLet fc env inst.id expr; (env, some l)
+    let (env, l) := bindLet fc env inst.id (fc.mulAddExpr fmt (rv a) (rv b) (rv c)); (env, some l)
   | .floatConv a =>
     let fmt := fc.floatFmtTerm inst.ty
     let (env, l) := bindLet fc env inst.id s!"Zig.Float.conv{fc.rtSuffix}Chk {fmt} {rv a}"
@@ -4027,7 +4093,8 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
       abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, rawFuncs,
       rawRet := rawFuncs.contains f.name,
-      exactFloatDivs := exactFloatDivs allInsts, sentinelChecked := sentinelCheckedSlices allInsts }
+      exactFloatDivs := exactFloatDivs allInsts, sentinelChecked := sentinelCheckedSlices allInsts,
+      bodies := bodyLists f.body }
   let fc := { fc with places := fc.computePlaces, bytePlaces := fc.computeBytePlaces }
   { fc with rawInsts := fc.computeRawInsts fc.rawRet }
 
