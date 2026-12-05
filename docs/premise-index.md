@@ -5,22 +5,22 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-6805 theorems in 448 files.
+6846 theorems in 451 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 724 | Legacy 64-bit little-endian reference model |
-| [PRF-02](premises.md#prf-02) | 920 | Recorded `abi64-le-v1` schema-12 profile |
+| [PRF-02](premises.md#prf-02) | 954 | Recorded `abi64-le-v1` schema-12 profile |
 | [PRF-03](premises.md#prf-03) | 65 | Gate-time generated module |
-| [PRF-04](premises.md#prf-04) | 1021 | Parameterized pointer width |
+| [PRF-04](premises.md#prf-04) | 1068 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 26 | Recorded `abi64-be-v1` big-endian profile |
-| [ALC-01](premises.md#alc-01) | 5067 | Single modelled allocator |
-| [ALC-02](premises.md#alc-02) | 3111 | Allocation failure and request-cap policy |
-| [ALC-03](premises.md#alc-03) | 5067 | Byte remap policy |
-| [ALC-04](premises.md#alc-04) | 3242 | Byte sentinel allocation |
-| [ALC-05](premises.md#alc-05) | 3242 | Byte realloc and sentinel reallocation |
-| [ALC-06](premises.md#alc-06) | 3062 | Raw allocator interface contracts |
-| [ALC-08](premises.md#alc-08) | 5006 | Address reuse and provenance recovery |
+| [ALC-01](premises.md#alc-01) | 5114 | Single modelled allocator |
+| [ALC-02](premises.md#alc-02) | 3158 | Allocation failure and request-cap policy |
+| [ALC-03](premises.md#alc-03) | 5114 | Byte remap policy |
+| [ALC-04](premises.md#alc-04) | 3289 | Byte sentinel allocation |
+| [ALC-05](premises.md#alc-05) | 3289 | Byte realloc and sentinel reallocation |
+| [ALC-06](premises.md#alc-06) | 3109 | Raw allocator interface contracts |
+| [ALC-08](premises.md#alc-08) | 5053 | Address reuse and provenance recovery |
 | [ALC-09](premises.md#alc-09) | 22 | Caller-supplied `Allocator` behaves as the std model |
 | [ALC-10](premises.md#alc-10) | 3274 | Thread-safe allocator in concurrent code |
 | [IOM-01](premises.md#iom-01) | 149 | Caller-supplied `Io` behaves as the std model |
@@ -36,14 +36,14 @@ premise was derived. This index covers the committed generated modules.
 | [THR-10](premises.md#thr-10) | 3432 | Detached threads and explicit handle transfer |
 | [THR-11](premises.md#thr-11) | 26 | `Io.Future` tasks and cancelation (0.16.0) |
 | [THR-12](premises.md#thr-12) | 524 | A gone event setter is not joined while it sets |
-| [ORD-01](premises.md#ord-01) | 5115 | RC11 approximation for atomics |
-| [ORD-02](premises.md#ord-02) | 5115 | No load buffering in compiled code |
-| [ORD-03](premises.md#ord-03) | 5115 | `seq_cst` treated as `acq_rel` |
+| [ORD-01](premises.md#ord-01) | 5162 | RC11 approximation for atomics |
+| [ORD-02](premises.md#ord-02) | 5162 | No load buffering in compiled code |
+| [ORD-03](premises.md#ord-03) | 5162 | `seq_cst` treated as `acq_rel` |
 | [ORD-04](premises.md#ord-04) | 3432 | Weak CAS spurious failure |
 | [ORD-05](premises.md#ord-05) | 2600 | Pointer atomics keep provenance and compare identities |
-| [ORD-06](premises.md#ord-06) | 5125 | Memory-model adequacy of the compiled code |
+| [ORD-06](premises.md#ord-06) | 5172 | Memory-model adequacy of the compiled code |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
-| [MTH-01](premises.md#mth-01) | 4868 | Executable IEEE-754 float model |
+| [MTH-01](premises.md#mth-01) | 4915 | Executable IEEE-754 float model |
 | [MTH-02](premises.md#mth-02) | 260 | Opaque libm transcendentals |
 | [MTH-03](premises.md#mth-03) | 31 | Version-specific compiler-rt float semantics |
 | [MTH-04](premises.md#mth-04) | 127 | aarch64 float lowering |
@@ -56,31 +56,31 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-06](premises.md#asm-06) | 18 | Memory-region asm accesses only its declared regions |
 | [ASM-07](premises.md#asm-07) | 83 | The x86_64 instruction model matches the CPU and the compiled block |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 5602 | Zig value and safety semantics |
-| [SEM-02](premises.md#sem-02) | 5090 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 5551 | Loops and triples are partial correctness |
+| [SEM-01](premises.md#sem-01) | 5642 | Zig value and safety semantics |
+| [SEM-02](premises.md#sem-02) | 5137 | Byte-level block memory model |
+| [SEM-03](premises.md#sem-03) | 5591 | Loops and triples are partial correctness |
 | [SEM-04](premises.md#sem-04) | 2654 | Total-correctness statements |
 | [SEM-05](premises.md#sem-05) | 2793 | Model step and allocation counts are not time or memory measurements |
 | [SEM-06](premises.md#sem-06) | 134 | Canonical AIR fragment semantics |
-| [SEM-07](premises.md#sem-07) | 5090 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 5546 | The native stack holds every call chain |
-| [STK-02](premises.md#stk-02) | 5006 | Stack reserves lie in address space the native run never maps |
+| [SEM-07](premises.md#sem-07) | 5137 | Block addresses are the environment's placement |
+| [STK-01](premises.md#stk-01) | 5586 | The native stack holds every call chain |
+| [STK-02](premises.md#stk-02) | 5053 | Stack reserves lie in address space the native run never maps |
 | [EXT-01](premises.md#ext-01) | 1663 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
 | [EXT-03](premises.md#ext-03) | 11 | Extern functions at their linker identity |
 | [EXT-04](premises.md#ext-04) | 1663 | Registry models in concurrent programs |
 | [EXT-05](premises.md#ext-05) | 3299 | Environment implementations of open interfaces |
-| [EXT-06](premises.md#ext-06) | 5006 | External static storage is not written during the run |
+| [EXT-06](premises.md#ext-06) | 5053 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 0 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 6805 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 1721 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 1721 | Backend lowering and native execution |
+| [TRU-01](premises.md#tru-01) | 6846 | Lean kernel and standard axioms |
+| [TRU-02](premises.md#tru-02) | 1755 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 1755 | Backend lowering and native execution |
 | [TRU-04](premises.md#tru-04) | 266 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
-| [DEV-01](premises.md#dev-01) | 5006 | Declared device: trace and read oracle |
+| [DEV-01](premises.md#dev-01) | 5053 | Declared device: trace and read oracle |
 | [ENV-01](premises.md#env-01) | 33 | Selected handle read/write/close contract |
-| [ENV-02](premises.md#env-02) | 5019 | Distinct monotonic and wall clock observations |
+| [ENV-02](premises.md#env-02) | 5066 | Distinct monotonic and wall clock observations |
 | [ENV-03](premises.md#env-03) | 26 | Linux raw read/write/close are the bound models |
 | [OSF-01](premises.md#osf-01) | 2003 | Futex wait (`futex_4arg` WAIT, `__ulock_wait2`, `__ulock_wait`) |
 | [OSF-02](premises.md#osf-02) | 2003 | Futex wake (`futex_3arg` WAKE, `__ulock_wake`) |
@@ -94,7 +94,7 @@ premise was derived. This index covers the committed generated modules.
 | [OST-02](premises.md#ost-02) | 1982 | Thread exit, join and detach |
 | [OST-03](premises.md#ost-03) | 2004 | Thread ids, process id and CPU count |
 | [OSY-01](premises.md#osy-01) | 1982 | Yield |
-| [STD-01](premises.md#std-01) | 5067 | Hand model of the `std.mem.Allocator` wrappers |
+| [STD-01](premises.md#std-01) | 5114 | Hand model of the `std.mem.Allocator` wrappers |
 | [STD-02](premises.md#std-02) | 3432 | Hand model of `Thread.spawn` and `Thread.join` |
 | [STD-03](premises.md#std-03) | 3432 | Hand model of `Thread.detach` |
 | [STD-05](premises.md#std-05) | 3625 | Hand model of the std futex interface |
@@ -2792,19 +2792,19 @@ File premises: PRF-01, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 
 ## `case-studies/flow-time/FlowTime/Proofs.lean`
 
-File premises: PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
+File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01
 
 | Theorem | Premises |
 |---|---|
-| `FlowTime.reserved_iff` | TRU-01 |
-| `FlowTime.timestamp32_body` | PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
-| `FlowTime.timestamp64_body` | PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
-| `FlowTime.timestampSpec_exact` | SEM-01, SEM-03, STK-01, TRU-01 |
+| `FlowTime.timestampSpec_eq` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `FlowTime.timestamp32_body` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `FlowTime.timestamp64_body` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `FlowTime.timestampSpec_exact` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
 | `FlowTime.timestampSpec_error_iff` | SEM-01, SEM-03, STK-01, TRU-01 |
-| `FlowTime.timestamp32_exact` | PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
-| `FlowTime.timestamp64_exact` | PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
-| `FlowTime.timestamp32_error_iff` | PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
-| `FlowTime.timestamp64_error_iff` | PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `FlowTime.timestamp32_exact` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `FlowTime.timestamp64_exact` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `FlowTime.timestamp32_error_iff` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `FlowTime.timestamp64_error_iff` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
 
 ## `tests/roadmap/aarch64-abi/Model.lean`
 
@@ -9856,6 +9856,68 @@ File premises: PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 | `DeviceEffectsProofs.statusTwice_ne_merged` | TRU-01 |
 | `DeviceEffectsProofs.clearStatus_trace` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
 | `DeviceEffectsProofs.sendThenStatus_trace` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+
+## `tests/roadmap/wasm-correspondence/WasmCorrespondence/Contracts.lean`
+
+File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01
+
+| Theorem | Premises |
+|---|---|
+| `WasmCorrespondence.timeAdd_exact` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.timeAdd_none` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.eventBefore_irrefl` | TRU-01 |
+| `WasmCorrespondence.eventBefore_asymm` | TRU-01 |
+| `WasmCorrespondence.Kernels.Meets.exact_agree` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.Kernels.Meets.usize_bits_eq_iff` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.Kernels.Meets.time_add64_exact` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+
+## `tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_16_0/Proofs.lean`
+
+File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01
+
+| Theorem | Premises |
+|---|---|
+| `WasmCorrespondence.V0_16_0.Proofs.meets` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add32_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add32_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add32_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add32_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add64_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add64_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add64_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_time_add64_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_event_before_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_event_before_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_event_before_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.des_event_before_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.usize_bits_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.usize_bits_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.usize_bits_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_16_0.Proofs.usize_bits_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+
+## `tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean`
+
+File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01
+
+| Theorem | Premises |
+|---|---|
+| `WasmCorrespondence.V0_17_1.Proofs.meets` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add32_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add32_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add32_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add32_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add64_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add64_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add64_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_time_add64_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_event_before_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_event_before_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_event_before_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.des_event_before_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.usize_bits_x64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.usize_bits_a64` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.usize_bits_wasm32` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+| `WasmCorrespondence.V0_17_1.Proofs.usize_bits_wasi` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
 
 ## `tests/roadmap/weak-cas/Messages.lean`
 
