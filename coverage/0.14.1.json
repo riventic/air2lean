@@ -5306,6 +5306,7 @@
           "Proofs/Variants/AirCert.lean",
           "Proofs/Variants/Proofs.lean",
           "Proofs/Vectors/AirCert.lean",
+          "Proofs/Vectors/Cases.lean",
           "Proofs/Vectors/Proofs.lean"
         ]
       },
@@ -6369,7 +6370,10 @@
           "Proofs/Threadsync/WaitGroup/Start.lean",
           "Proofs/Threadsync/WaitGroup/Task.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -13123,7 +13127,10 @@
           "Proofs/Threadsync/WaitGroup/Start.lean",
           "Proofs/Threadsync/WaitGroup/Task.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -15171,7 +15178,10 @@
           "Proofs/Threadsync/WaitGroup/Read.lean",
           "Proofs/Threadsync/WaitGroup/Task.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -15320,7 +15330,10 @@
           "Proofs/Threadsync/Gen/V0_15_2/H_6c696e75782d61617263683634/Gen.lean",
           "Proofs/Variants/Gen.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -16392,7 +16405,10 @@
           "Proofs/Threadsync/Gen/V0_15_2/H_6c696e75782d61617263683634/Gen.lean",
           "Proofs/Variants/Gen.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -16624,7 +16640,10 @@
           "Proofs/Threadsync/WaitGroup/Start.lean",
           "Proofs/Threadsync/WaitGroup/Task.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -17192,7 +17211,10 @@
           "Proofs/Threadsync/WaitGroup/Start.lean",
           "Proofs/Threadsync/WaitGroup/Task.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -17758,7 +17780,10 @@
           "Proofs/Threadsync/Gen/V0_15_2/H_6c696e75782d61617263683634/Gen.lean",
           "Proofs/Variants/Gen.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -17871,7 +17896,10 @@
           "Proofs/Threadsync/Gen/V0_15_2/H_6c696e75782d61617263683634/Gen.lean",
           "Proofs/Variants/Gen.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -17954,7 +17982,10 @@
           "Proofs/Lists/Gen.lean",
           "Proofs/Slices/Gen.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -21579,6 +21610,9 @@
           "Proofs/Layout/Gen.lean",
           "Proofs/Vectors/AirCert.lean",
           "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean",
           "Proofs/Vectors/Proofs.lean"
         ]
       },
@@ -21695,6 +21729,9 @@
         "paths": [
           "Proofs/Vectors/AirCert.lean",
           "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean",
           "Proofs/Vectors/Proofs.lean"
         ]
       },
@@ -21822,6 +21859,9 @@
           "Proofs/Layout/Gen.lean",
           "Proofs/Vectors/AirCert.lean",
           "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean",
           "Proofs/Vectors/Proofs.lean"
         ]
       },
@@ -23619,7 +23659,10 @@
           "Proofs/Threadsync/WaitGroup/Read.lean",
           "Proofs/Threadsync/WaitGroup/Task.lean",
           "Proofs/Vectors/AirCert.lean",
-          "Proofs/Vectors/Gen.lean"
+          "Proofs/Vectors/Gen.lean",
+          "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean",
+          "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean"
         ]
       },
       "rejection": null,
@@ -25408,7 +25451,11 @@
       "Proofs/Variants/Gen.lean": "248f7301ad856c6ec0d60c2da435bdb2acc02dd04b3d30f1ea80f811c74ad2f9",
       "Proofs/Variants/Proofs.lean": "ae6e50199262841e1b5087dda0b3c0e8fedd42a1f5287da06fb9e1af117bd05b",
       "Proofs/Vectors/AirCert.lean": "c324d926ca7b9d197afa36340c8833372c5a9b2639c1d0865df7b0e77ff13b8d",
+      "Proofs/Vectors/Cases.lean": "09f2fdbd83fab1cdb12e7903ff5632062b1932616fb740848750dc095a46f9ad",
       "Proofs/Vectors/CheckedAdd.lean": "803b849c0a331341bf5e1a164fb07858dfdc8baee2c8c32a219645591425a3fa",
+      "Proofs/Vectors/Gen/V0_15_2/H_6c696e7578/Gen.lean": "e0a603e79cd044ffc3da6fbd5da3aa8d415b91113a010bdc0e51432b8a6478bc",
+      "Proofs/Vectors/Gen/V0_16_0/H_6c696e7578/Gen.lean": "50025359d9d45abd04377e992b18a0926210b2ef799e75e5a522ae8e8531c5b0",
+      "Proofs/Vectors/Gen/V0_17_1/H_6c696e7578/Gen.lean": "0e38d12febda62fd167e68923553132f704c20ac69de850225aeda02d02ad990",
       "Proofs/Vectors/Gen.lean": "8fd3e073502a696e2677e92326c6e25dd3130974ee90eb224bccd7169113b7ac",
       "Proofs/Vectors/Proofs.lean": "36534835f81002d8e748074aeba2b6fb4d2ecb3a1366a761ef7dc87344861b7b"
     },
@@ -26048,7 +26095,37 @@
       "tests/golden/0.15.2/threadsync/air-linux-aarch64/time.Timer.read.json": "a90740481194081e138dada6b2382799b4dfbe125774638e28968310c9510418",
       "tests/golden/0.15.2/threadsync/air-linux-aarch64/time.Timer.sample.json": "88217f61130d54ce58b716143703b0c085396e28665714c8318f59981dfd4d6e",
       "tests/golden/0.15.2/threadsync/air-linux-aarch64/time.Timer.start.json": "3f0f5a28a5ca40456c331e662e72f962f715128f42a9bb137d133622c416f580",
-      "tests/golden/0.15.2/vectors/air/vectors.vOverflow.json": "cc5da266d176f4bc7409b46750be528eb6a42b14a6f41a32ef30614ec297ff70",
+      "tests/golden/0.15.2/vectors/air/vectors.addTo.json": "5fb96139e78023fbd056fe9b354692d9195af638c449457742501066bdfbd52d",
+      "tests/golden/0.15.2/vectors/air/vectors.andLanes.json": "731fe8de0289e3506ad7862d5b7241e5eb41a3db168c689f3d0322c3855927eb",
+      "tests/golden/0.15.2/vectors/air/vectors.checkedAdd.json": "78395065523d2d666dc34ef5240683463726c9ff8740bbf8c0ee0ebb122e4de2",
+      "tests/golden/0.15.2/vectors/air/vectors.fDot.json": "7e97d3c91f2f91a9f401e461e0f04fe7836f8a784e9c675538a6c5d031b88610",
+      "tests/golden/0.15.2/vectors/air/vectors.fMax.json": "72648a8f62444d6e4f0f2cb68cfaa1d2eeaee4c0dddcc77be4ea883350b1a3fe",
+      "tests/golden/0.15.2/vectors/air/vectors.fMin.json": "ebf230833b946c20e3bb9a8b9a5c8ef1df42b0f16f2dfda50a96c5afde17c9f9",
+      "tests/golden/0.15.2/vectors/air/vectors.interleave.json": "5c83da9a9a51f765ea5ab80b10ac02d2a7dcb2b9d08d21c02d58c651c3fe4394",
+      "tests/golden/0.15.2/vectors/air/vectors.maxLane.json": "734be04185e11ae8d81148e63735311a369f185d748760100e962369271d9a7e",
+      "tests/golden/0.15.2/vectors/air/vectors.minLane.json": "9fc1f778f460670eb85a6c58f48d97853faf09d5dd17d28c9c90fa64ee2b41c7",
+      "tests/golden/0.15.2/vectors/air/vectors.orLanes.json": "587ac8077345755cbe6603a632b8a20a0a3da92aa87edccc397cfc9f61312e5a",
+      "tests/golden/0.15.2/vectors/air/vectors.pick.json": "c61ece9e27bfe8e70b2b6101a5d502c50f2ce211c83e458ca3239345e9ccd682",
+      "tests/golden/0.15.2/vectors/air/vectors.reverse.json": "c037579f38c0e62da2e3da6178bbe5171ea966a953974c03d3a373173fc325cc",
+      "tests/golden/0.15.2/vectors/air/vectors.sMod.json": "e049e9460442410956bfeb09c556c32efbec613353e4afc9694e6d2bdf7584c6",
+      "tests/golden/0.15.2/vectors/air/vectors.sRem.json": "fdfefd9ed3be09b853b7c3d29756d9dd913fa3c21ec553d082a4e00162a840cc",
+      "tests/golden/0.15.2/vectors/air/vectors.satAdd.json": "17c44cc1614545070c392e3b7a3c25a47c4052c80aab3a77738b53cff6f52d5f",
+      "tests/golden/0.15.2/vectors/air/vectors.splatAdd.json": "3888283e3868959560bea3cf984185238939bc506bab16fb8d802cb8ce47ae1f",
+      "tests/golden/0.15.2/vectors/air/vectors.twiceInMem.json": "988f05e78daa1c47065ef6240baafecebc0fd826c2ba19d4c5543478733969f1",
+      "tests/golden/0.15.2/vectors/air/vectors.uDotWrap.json": "225b9719f245cdce4047d23b6b65cf548e25a681e19d61e92a470a61caea8259",
+      "tests/golden/0.15.2/vectors/air/vectors.uMinLane.json": "6e64b78834e9979fcefb39251aee105f6c185b622c83a0accabc420f25f79289",
+      "tests/golden/0.15.2/vectors/air/vectors.vAbs.json": "e06c7362c2abc1f678992e4f67bab7a9fc88b73d186b1c567de0187390a89e29",
+      "tests/golden/0.15.2/vectors/air/vectors.vBits.json": "6d10023ddb0956d391fa494431d20e05e258c6b9103c532d5f1e4ee1c33fe79d",
+      "tests/golden/0.15.2/vectors/air/vectors.vDiv.json": "2ec34c4fef36df33f0127fa9a2f49f6d55bff086455ceab2a94d22898d976eed",
+      "tests/golden/0.15.2/vectors/air/vectors.vLess.json": "c1b8f01060d18096d821ba6c040b3c897dcdb3c11f63bb282e36089696015e31",
+      "tests/golden/0.15.2/vectors/air/vectors.vMinMax.json": "6238d54907a6f6022d2ae43b7fc419bc68688db638e6aca684ce8ad8f768bd33",
+      "tests/golden/0.15.2/vectors/air/vectors.vMod.json": "dac9b1c996d2aecd69be3db774b0c4e02687f52e50ac4504f8256edf6660aff9",
+      "tests/golden/0.15.2/vectors/air/vectors.vNarrow.json": "6615af33cc8de553e609ce6217d51b04bbf87ef77a5021311847b5fefe566124",
+      "tests/golden/0.15.2/vectors/air/vectors.vNeg.json": "a60782acf0d2ef88d644d4c57cd60a14c8cf6e1d40c240956f887803ef2af086",
+      "tests/golden/0.15.2/vectors/air/vectors.vOverflow.json": "414814a69734206bd97a501be718fd7ae905b986d698be272d893728d3d3fa9c",
+      "tests/golden/0.15.2/vectors/air/vectors.vShift.json": "03eac78a276ff9aafe7bd8979ae855bb5b3adc8d605f14e860f11aff93cdd6ae",
+      "tests/golden/0.15.2/vectors/air/vectors.vToFloat.json": "f5168c9deee6273de14d74d4dd1f09aa66b58a8a14911ffb80fec2534a3e973c",
+      "tests/golden/0.15.2/vectors/air/vectors.xorLanes.json": "624fac11514b9ee5676a406e8e2ed19560f39bcc49d5b636d3767c4820242490",
       "tests/golden/0.16.0/asm/air/asm.bswap32.json": "8601f0d6e226f6fcceea99d969944e1818939b49aae5a86b7f0e6660bcdec5a8",
       "tests/golden/0.16.0/asm/air/asm.divmod.json": "ff750b70c47807bb533bf2a78eebb474673395412229cf3874a13c9789519bd1",
       "tests/golden/0.16.0/asm/air/asm.lzcnt64.json": "7489057c349a14f9e269b35a2db341a07eaf83ccf8dc92c5bba8f57f237df4b2",
@@ -26316,6 +26393,37 @@
       "tests/golden/0.16.0/variants/air/variants.area.json": "243530f9abe5f5579958d4cafeb3b7e31d84b93b35b91901d3dfdca8532ae681",
       "tests/golden/0.16.0/variants/air/variants.radius.json": "edd5f72c46296809380043b43927fe91dbd6bf3d0f750b2dd81f6e915ed05780",
       "tests/golden/0.16.0/variants/air/variants.scale.json": "4cf6987cddc76cf61524b57098df412d51fc26183a393ca2e09dc0d49e30ea82",
+      "tests/golden/0.16.0/vectors/air/vectors.addTo.json": "c435c639e68aa13a76df6be3ef682500bc06dcebea11465557b84b0fe6cb524a",
+      "tests/golden/0.16.0/vectors/air/vectors.andLanes.json": "e9eecf84c81da1f7c46d1ae828f50c36925ba47670319dbf4cd245380b8967ff",
+      "tests/golden/0.16.0/vectors/air/vectors.checkedAdd.json": "97cd292bc6202d8722e90346338f7b1a2da982d120bbdc364d214b66b72878aa",
+      "tests/golden/0.16.0/vectors/air/vectors.fDot.json": "ae939326081f6ed4fc7812f3a490bd33cb3210669f1ff68c4cb1ea4f6f9c0366",
+      "tests/golden/0.16.0/vectors/air/vectors.fMax.json": "ddac147f1fec0e3bdb50ec3842e44de5a08fac9e0cc00c9a255ebbe80acf999b",
+      "tests/golden/0.16.0/vectors/air/vectors.fMin.json": "0459e7bbc03b16799f2f1bd8e4c01b87d09a9a2770eb44593a2ea810d7c60f45",
+      "tests/golden/0.16.0/vectors/air/vectors.interleave.json": "5dc5a165aa9d8c35d04981b70d89153b619b727e936dd3cb5d1cfb7c6352b996",
+      "tests/golden/0.16.0/vectors/air/vectors.maxLane.json": "1ccce706fa1de2b5ac833c12b5104ee2e90dfaa9b296fee712517eec8d244d2c",
+      "tests/golden/0.16.0/vectors/air/vectors.minLane.json": "f743f181e2d14cda18cf09f52cbd8d05169e746ba78ea1d070049cce2734bc9e",
+      "tests/golden/0.16.0/vectors/air/vectors.orLanes.json": "2a4989cb4246eaeb5203b1f099c4275c8f501344a6916252f014532b71d10ad2",
+      "tests/golden/0.16.0/vectors/air/vectors.pick.json": "0f2b802d8be2a8a174ba7aeac9584288d3f57b48b8444c5e03c1038336bb9093",
+      "tests/golden/0.16.0/vectors/air/vectors.reverse.json": "ca4e244d443f8d8e09f1db5addce56eabfeaa892e69dbc4f2776f8bb91805002",
+      "tests/golden/0.16.0/vectors/air/vectors.sMod.json": "6c0252a61bf6be74b2afcd7ebc6ef648858189f2dd611fce92cba1ca91f2d601",
+      "tests/golden/0.16.0/vectors/air/vectors.sRem.json": "f8ea3095009034d424d12ff1fee2cb2b87ee5b37990142c501028ac75051bdc8",
+      "tests/golden/0.16.0/vectors/air/vectors.satAdd.json": "51bb5dd67dcce29b83d8279f612476f9c7029bd46667ff2bca11c07cb93c9f66",
+      "tests/golden/0.16.0/vectors/air/vectors.splatAdd.json": "1e57efa6aa42e112ada071158e14f504fb801c54a37e3d7470c02e2bc8cee8ae",
+      "tests/golden/0.16.0/vectors/air/vectors.twiceInMem.json": "fe9e468c12675a91f84baa923804e3b79b3229ea701e7de94fd7bc7bfa791c37",
+      "tests/golden/0.16.0/vectors/air/vectors.uDotWrap.json": "0d90ed083264ab267e4ce574fd6f864bfe7ccc1eb07497fd527c3c38b698c5a8",
+      "tests/golden/0.16.0/vectors/air/vectors.uMinLane.json": "9ff4a40832efad6e03636958e5329e9bb571767328bb44240c7d13df161f20ee",
+      "tests/golden/0.16.0/vectors/air/vectors.vAbs.json": "ca2b15aab2266744d66cc05026edee9a1811019ca89e2a7db7f0a5ce42975b3e",
+      "tests/golden/0.16.0/vectors/air/vectors.vBits.json": "3f84afd3fe36f3502d138755cb880e51778a7b63839560ef0049aebf9cfeb3e1",
+      "tests/golden/0.16.0/vectors/air/vectors.vDiv.json": "5ecefc1a57fb6f8d4d2393d6dace3a62069f39e06b4dfad1014c5b8ce6389e15",
+      "tests/golden/0.16.0/vectors/air/vectors.vLess.json": "d3376dcf15e1698fcd1f42c59132e090c6a6defda7c253acc83714bb6c1481c8",
+      "tests/golden/0.16.0/vectors/air/vectors.vMinMax.json": "7a9cd5adf7bc62a4a6670759f29c1f86e48c0b8458a0466deb3a3d6b0f7fe8ff",
+      "tests/golden/0.16.0/vectors/air/vectors.vMod.json": "88b6a0a70189c934e217b5b1825ff369f25ba1e9206e4ceaea329ea707eb4a78",
+      "tests/golden/0.16.0/vectors/air/vectors.vNarrow.json": "d45f667ff5490b97ad764f8978d6f59553d3fe14d718c2fd531dc0f9d9bdea35",
+      "tests/golden/0.16.0/vectors/air/vectors.vNeg.json": "0db3e0e82f1f15e183c0dd90ae5252d8d5658b05a2e27b7bb53eef882cf88510",
+      "tests/golden/0.16.0/vectors/air/vectors.vOverflow.json": "fab345c1a74f501d70a39af5cf48ebf712cc927bba8ed80802231f918e953580",
+      "tests/golden/0.16.0/vectors/air/vectors.vShift.json": "b705d20ebe00812a75cabe62385112050ce00a8a247fcd960cd3a6ac0da17e0a",
+      "tests/golden/0.16.0/vectors/air/vectors.vToFloat.json": "d9a0fd56c34165ba5ee7787e7e6c56faec8a71e9668d673500273df431c82fa3",
+      "tests/golden/0.16.0/vectors/air/vectors.xorLanes.json": "5812e55191f33c99276d6771689056f21bb3191319128c43069ff7299a9fdf6a",
       "tests/golden/0.17.1/asm/air/asm.bswap32.json": "99a92dedee30e498ad37e21e5db094ded7e80c5b50f273fce7e1ea1d82e162e4",
       "tests/golden/0.17.1/asm/air/asm.divmod.json": "c6e9ebca0ce752dd1a974243da31033433b40a01cf5e410a5627222224db68ca",
       "tests/golden/0.17.1/asm/air/asm.lzcnt64.json": "1f2e06251822096de0a95aee706388a04bcb2b27ca8c720dbf67ad81a5a55ea0",
@@ -26600,9 +26708,37 @@
       "tests/golden/0.17.1/variants/air/variants.radius.json": "d252444dd05086ba8139700332115c7594116fa14e142a9c0b25ef6d5ff43730",
       "tests/golden/0.17.1/variants/air/variants.scale.json": "67ce6781b6a037612274058e73ee1d2ab7646c7598b1b69ff44a135c03a8102f",
       "tests/golden/0.17.1/variants/air/variants.totalArea.json": "9c8913b393435713d83196d99411d9be9c3247031ee19eaba068178b31f03e99",
-      "tests/golden/0.17.1/vectors/air/vectors.vDiv.json": "fea5cbcabe78b58497ee9a0c4b26e1fda01eaa9f27d8a303a5af2168f036d0b5",
-      "tests/golden/0.17.1/vectors/air/vectors.vNarrow.json": "6480d4f75457e4f8e0385496848fb506995d2dbd2b7faa2048d051cbbebd74c8",
-      "tests/golden/0.17.1/vectors/air/vectors.vOverflow.json": "c7cfe2005192a53ab79cc283ffe5dde83d307e09bd55599119cf9e07b735ff9d",
+      "tests/golden/0.17.1/vectors/air/vectors.addTo.json": "2115db1155750aec9a7d60f62dd7370c3f0089faa2d2f72d4bbd6041fa4a016a",
+      "tests/golden/0.17.1/vectors/air/vectors.andLanes.json": "70ff526176810ad731253a0b87a1fdefac39fd3bf2080b9709acbbde82070b58",
+      "tests/golden/0.17.1/vectors/air/vectors.checkedAdd.json": "a5eab6612d996dcdf6cc1df588411aee36b8ae43e37d983c2623bc6ee4ecb40e",
+      "tests/golden/0.17.1/vectors/air/vectors.fDot.json": "bd91c8c74a30a8a9fbd0c86ddb7c24c093ded3b018cff34ac22b8b7ac9a19c40",
+      "tests/golden/0.17.1/vectors/air/vectors.fMax.json": "6e06a4f7a2b40ab9d36628558a1c172e50d144d7439da2f2a1a918dc41941e3b",
+      "tests/golden/0.17.1/vectors/air/vectors.fMin.json": "5864e9d32920caf29e0899b8be6ffab57c0f7daacb5f72830e80c6dafc396a37",
+      "tests/golden/0.17.1/vectors/air/vectors.interleave.json": "611518a76ecf84a268df34dda9302696c6a05c4aa76774927c36cedf7b80cad5",
+      "tests/golden/0.17.1/vectors/air/vectors.maxLane.json": "3a69b5d6040280726f7f6d1bb3fbca91627a8040c76722a07d1a365637270d99",
+      "tests/golden/0.17.1/vectors/air/vectors.minLane.json": "d94cc9f597110b257542d1c098a426fc1f3f01c509eadbdff78639bc3c33495d",
+      "tests/golden/0.17.1/vectors/air/vectors.orLanes.json": "ee4d66f327ca5a8e9bb80e1bed05a41831f373774b386bed8baf09ae2da34d65",
+      "tests/golden/0.17.1/vectors/air/vectors.pick.json": "fca086359ebcf0a15890c6e65eed0fa1a8b60a74d4879a45f94659985c6fde23",
+      "tests/golden/0.17.1/vectors/air/vectors.reverse.json": "c1a07d450dad657a3983131ef32511478bb505aa7ccc48405b173a9430ca9018",
+      "tests/golden/0.17.1/vectors/air/vectors.sMod.json": "cddfa84277b4bcfb473ec3bef4321d093613d5301fcea05b7226e97986ad4857",
+      "tests/golden/0.17.1/vectors/air/vectors.sRem.json": "40f4bf942f91f88dee85226e9e5ffff119124c0b93299e64d11f8f1891fcfafd",
+      "tests/golden/0.17.1/vectors/air/vectors.satAdd.json": "4e29e8c5017722cd85a69f18e7e82dea6d940aa7732a0b103d03431a779d0562",
+      "tests/golden/0.17.1/vectors/air/vectors.splatAdd.json": "762ba578ba5b0a8329b761cc72cc086fae4746d830136eef57b6dd6a467c0bf8",
+      "tests/golden/0.17.1/vectors/air/vectors.twiceInMem.json": "90a42cbb6c1dc8ee024d7f3a148627ef52a5b76d7cc6afd734948c7f84a1dad6",
+      "tests/golden/0.17.1/vectors/air/vectors.uDotWrap.json": "0af735360d51338688c9bc0acd98ce080e461374fc740474b179934d2e06a9d9",
+      "tests/golden/0.17.1/vectors/air/vectors.uMinLane.json": "1abaaef789638ad6a2f4ebedd2bc4fa15c84fb21f668a84a99d5b4ba9ee23d16",
+      "tests/golden/0.17.1/vectors/air/vectors.vAbs.json": "d56d19003ae31c1fbd3c584926c41588f63ad9acb8fb13c89b3a3a00f8655f0f",
+      "tests/golden/0.17.1/vectors/air/vectors.vBits.json": "e70d72f84ed11ccd821b442391dd64419a4fe7ccfdc10b3e18577d25128e228b",
+      "tests/golden/0.17.1/vectors/air/vectors.vDiv.json": "5def83d3cc94cafdb7bdae28312176369ebb88e0a30b892c594990ba6dc753a6",
+      "tests/golden/0.17.1/vectors/air/vectors.vLess.json": "ade291f098ec0199b30cc0b8aec39a821eee0149a23a92d59a6111ca92879cac",
+      "tests/golden/0.17.1/vectors/air/vectors.vMinMax.json": "d779ce582a334ea4f457bf9ee49e6faf7f30c49f2f22c4bdd5b0496d8f74dc7c",
+      "tests/golden/0.17.1/vectors/air/vectors.vMod.json": "2eb87d3b6cb07e029863e387bc0bd49fcdf1727365d5fd5571a1bdc03df2b8a7",
+      "tests/golden/0.17.1/vectors/air/vectors.vNarrow.json": "3ed6ac9ffc4e9110aa3dc3f10a396b1a62e756bd91e8af1f4a176d716397ba8e",
+      "tests/golden/0.17.1/vectors/air/vectors.vNeg.json": "d0fda420fb529ca9c121477000fb10091ba36ccd87de38fe7581c72aadaa946f",
+      "tests/golden/0.17.1/vectors/air/vectors.vOverflow.json": "ff0bdf798141053e54fcba3529d256ec82c180f960da45fc3f70737b81cdca6a",
+      "tests/golden/0.17.1/vectors/air/vectors.vShift.json": "b8e46d1efab79831f8f1eb425c90880d2e6660a259a6fb974392a78ad7833722",
+      "tests/golden/0.17.1/vectors/air/vectors.vToFloat.json": "7740bfca1ad9295374d408b6ae98caeabb934f5c2251b6b84cc076c474d9d4f4",
+      "tests/golden/0.17.1/vectors/air/vectors.xorLanes.json": "da6a0526761b458e8c0ffaab97a36c1859a868375e3319e5b433f5b415193f21",
       "tests/golden/asm/air/asm.bswap32.json": "8ab0d92a2ad93a63d5cec55782222c816b1db55f1696dd722b9390386955305e",
       "tests/golden/asm/air/asm.divmod.json": "4f95a68961ea4c7f92586e97c5396ff883ed5130fbc15fd6d5fdf5874a7dfdd5",
       "tests/golden/asm/air/asm.lzcnt64.json": "6e14ae9572636a1535ddb29d653345b2f6a1185d5524f4bc5697f9360425dade",
@@ -31655,7 +31791,7 @@
     "model-boundaries": {
       "Air2Lean/StdModels.lean": "e360db24aeae5754d85d14f22a2fd4830d82aa18dfe9fb6dfd6ba507446811e3",
       "Air2Lean/Memory.lean": "ca57170fe7eeebe377abadf294de07e6296ab4ac1833b350aa749ea844abe3c0",
-      "docs/std-models.md": "f7e9189d7b45a4d5624769daf86598bcf44286b46c66b49e7aa436be95a16a85"
+      "docs/std-models.md": "17e3d0d10661c9422e8e3366590cd423c06ab058c96018bd8e0a16317c6d82fb"
     }
   },
   "summary": {
