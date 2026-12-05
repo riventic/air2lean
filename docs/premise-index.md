@@ -5,12 +5,12 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-6865 theorems in 453 files.
+6888 theorems in 455 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
-| [PRF-01](premises.md#prf-01) | 723 | Legacy 64-bit little-endian reference model |
-| [PRF-02](premises.md#prf-02) | 962 | Recorded `abi64-le-v1` schema-12 profile |
+| [PRF-01](premises.md#prf-01) | 725 | Legacy 64-bit little-endian reference model |
+| [PRF-02](premises.md#prf-02) | 974 | Recorded `abi64-le-v1` schema-12 profile |
 | [PRF-03](premises.md#prf-03) | 65 | Gate-time generated module |
 | [PRF-04](premises.md#prf-04) | 1069 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 26 | Recorded `abi64-be-v1` big-endian profile |
@@ -43,10 +43,10 @@ premise was derived. This index covers the committed generated modules.
 | [ORD-05](premises.md#ord-05) | 2608 | Pointer atomics keep provenance and compare identities |
 | [ORD-06](premises.md#ord-06) | 5191 | Memory-model adequacy of the compiled code |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
-| [MTH-01](premises.md#mth-01) | 4933 | Executable IEEE-754 float model |
+| [MTH-01](premises.md#mth-01) | 4956 | Executable IEEE-754 float model |
 | [MTH-02](premises.md#mth-02) | 266 | Opaque libm transcendentals |
 | [MTH-03](premises.md#mth-03) | 31 | Version-specific compiler-rt float semantics |
-| [MTH-04](premises.md#mth-04) | 127 | aarch64 float lowering |
+| [MTH-04](premises.md#mth-04) | 141 | aarch64 float lowering |
 | [MTH-05](premises.md#mth-05) | 16 | Program linked without libc |
 | [ASM-01](premises.md#asm-01) | 6 | Assembly outside the instruction model is an opaque function |
 | [ASM-02](premises.md#asm-02) | 2 | Instruction behavior as an explicit hypothesis |
@@ -56,14 +56,14 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-06](premises.md#asm-06) | 18 | Memory-region asm accesses only its declared regions |
 | [ASM-07](premises.md#asm-07) | 83 | The x86_64 instruction model matches the CPU and the compiled block |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 5661 | Zig value and safety semantics |
+| [SEM-01](premises.md#sem-01) | 5684 | Zig value and safety semantics |
 | [SEM-02](premises.md#sem-02) | 5156 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 5610 | Loops and triples are partial correctness |
+| [SEM-03](premises.md#sem-03) | 5633 | Loops and triples are partial correctness |
 | [SEM-04](premises.md#sem-04) | 2664 | Total-correctness statements |
 | [SEM-05](premises.md#sem-05) | 2803 | Model step and allocation counts are not time or memory measurements |
 | [SEM-06](premises.md#sem-06) | 136 | Canonical AIR fragment semantics |
 | [SEM-07](premises.md#sem-07) | 5156 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 5605 | The native stack holds every call chain |
+| [STK-01](premises.md#stk-01) | 5628 | The native stack holds every call chain |
 | [STK-02](premises.md#stk-02) | 5072 | Stack reserves lie in address space the native run never maps |
 | [EXT-01](premises.md#ext-01) | 1671 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
@@ -72,9 +72,9 @@ premise was derived. This index covers the committed generated modules.
 | [EXT-05](premises.md#ext-05) | 3309 | Environment implementations of open interfaces |
 | [EXT-06](premises.md#ext-06) | 5072 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 0 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 6865 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 1762 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 1762 | Backend lowering and native execution |
+| [TRU-01](premises.md#tru-01) | 6888 | Lean kernel and standard axioms |
+| [TRU-02](premises.md#tru-02) | 1776 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 1776 | Backend lowering and native execution |
 | [TRU-04](premises.md#tru-04) | 272 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
@@ -689,13 +689,50 @@ File premises: PRF-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
 | `sumDigits_loop_step` | PRF-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
 | `sumDigits_spec` | PRF-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
 
+## `Proofs/Floatconv/Conv.lean`
+
+File premises: MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01
+
+| Theorem | Premises |
+|---|---|
+| `Zig.Float.toInt_of_isNaN` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.toByte_nan` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.bits32_nan` | MTH-01, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.bits32_ok` | MTH-01, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.toByte_ok` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.toByte_overflow_of_finite` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.toByte_overflow_of_inf` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.toByte_allowed` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.toByte_allowed_overflow` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `Floatconv.Conv.toByte_allowed_nan` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+
+## `Proofs/Floatconv/ConvCases.lean`
+
+File premises: PRF-02, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
+
+| Theorem | Premises |
+|---|---|
+| `Floatconv.CaseContracts.V0_17_1.H_64617277696e.toByte_code` | PRF-02, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_17_1.H_64617277696e.bits32_code` | PRF-02, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_17_1.H_6c696e75782d61617263683634.toByte_code` | PRF-02, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_17_1.H_6c696e75782d61617263683634.bits32_code` | PRF-02, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_16_0.H_64617277696e.toByte_code` | PRF-02, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_16_0.H_64617277696e.bits32_code` | PRF-02, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_16_0.H_6c696e75782d61617263683634.toByte_code` | PRF-02, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_16_0.H_6c696e75782d61617263683634.bits32_code` | PRF-02, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_15_2.H_64617277696e.toByte_code` | PRF-02, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_15_2.H_64617277696e.bits32_code` | PRF-02, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_15_2.H_6c696e75782d61617263683634.toByte_code` | PRF-02, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `Floatconv.CaseContracts.V0_15_2.H_6c696e75782d61617263683634.bits32_code` | PRF-02, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+
 ## `Proofs/Floatconv/Proofs.lean`
 
 File premises: PRF-01, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
 
 | Theorem | Premises |
 |---|---|
-| `Zig.Float.toInt_of_isNaN` | MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01 |
+| `toByte_code` | PRF-01, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `bits32_code` | PRF-01, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
 | `toByte_nan` | PRF-01, MTH-01, MTH-04, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
 | `bits32_nan` | PRF-01, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
 | `bits32_ok` | PRF-01, MTH-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
