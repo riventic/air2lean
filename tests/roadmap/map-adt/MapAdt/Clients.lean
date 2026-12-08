@@ -79,16 +79,16 @@ theorem swap_spec (hg : ∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) (Table.ca
     (ha : m a = some va) (hb : m b = some vb) :
     CTriple (R mp.ptr m) (swap mp a b)
       (fun r => ⟪r = true⟫ ⋆ R mp.ptr (FMap.put (FMap.put m a vb) b va)) := by
+  have ha' : m a ≠ none := by simp [ha]
   have hb' : FMap.put m a vb b ≠ none := FMap.put_ne_none a vb (by simp [hb])
-  fsym [Map_get_eq hg a m ha, Map_get_eq hg b m hb,
-    Map_put_present hp a vb m (by simp [ha]), Map_put_present hp b va (FMap.put m a vb) hb']
+  fsym [Map_get_eq hg, Map_put_present hp]
 
 set_option maxHeartbeats 2000000 in
 /-- **`swap` with the first key absent** returns `false` and changes nothing. -/
 theorem swap_absent_left (hg : ∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) (Table.callOr getTable getEnv mp.getFn))
     (m : BitVec 8 → Option (BitVec 32)) (a b : BitVec 8) (ha : m a = none) :
     CTriple (R mp.ptr m) (swap mp a b) (fun r => ⟪r = false⟫ ⋆ R mp.ptr m) := by
-  fsym [Map_get_eq hg a m ha]
+  fsym [Map_get_eq hg]
 
 set_option maxHeartbeats 2000000 in
 /-- **`swap` with the second key absent** returns `false` and changes nothing. -/
@@ -96,7 +96,7 @@ theorem swap_absent_right (hg : ∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) (
     (m : BitVec 8 → Option (BitVec 32)) (a b : BitVec 8) (va : BitVec 32) (ha : m a = some va)
     (hb : m b = none) :
     CTriple (R mp.ptr m) (swap mp a b) (fun r => ⟪r = false⟫ ⋆ R mp.ptr m) := by
-  fsym [Map_get_eq hg a m ha, Map_get_eq hg b m hb]
+  fsym [Map_get_eq hg]
 
 set_option maxHeartbeats 2000000 in
 /-- **`bump` of a present key** stores its value plus one (wrapping) and returns `true`. -/
@@ -105,7 +105,8 @@ theorem bump_present (hg : ∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) (Table
     (m : BitVec 8 → Option (BitVec 32)) (k : BitVec 8) (w : BitVec 32) (hk : m k = some w) :
     CTriple (R mp.ptr m) (bump mp k)
       (fun r => ⟪r = true⟫ ⋆ R mp.ptr (FMap.put m k (addWrap w 1))) := by
-  fsym [Map_get_eq hg k m hk, Map_put_present hp k (addWrap w 1) m (by simp [hk])]
+  have hk' : m k ≠ none := by simp [hk]
+  fsym [Map_get_eq hg, Map_put_present hp]
 
 set_option maxHeartbeats 2000000 in
 /-- **`bump` of an absent key** counts it as 0: it stores 1 and returns `true`, or fails for lack
@@ -115,7 +116,7 @@ theorem bump_absent (hg : ∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) (Table.
     (m : BitVec 8 → Option (BitVec 32)) (k : BitVec 8) (hk : m k = none) :
     CTriple (R mp.ptr m) (bump mp k)
       (fun r => if r then R mp.ptr (FMap.put m k (addWrap 0 1)) else ⟪m k = none⟫ ⋆ R mp.ptr m) := by
-  fsym [Map_get_eq hg k m hk, Map_put_spec hp]
+  fsym [Map_get_eq hg, Map_put_spec hp]
 
 end Clients
 

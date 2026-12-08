@@ -75,20 +75,27 @@ theorem bitsAbs_of_clear {mask : BitVec 64} {vals : List (BitVec 32)} {k : BitVe
     (hc : Zig.shr false mask s &&& 1#64 = 0#64)
     (hs : s.toNat = (BitVec.ofInt 6 (Zig.val false k)).toNat) (h64 : k.toNat < 64) :
     bitsAbs mask vals k = none := by
-  rw [Zig.shr, if_neg (by simp), toNat_shift h64 hs, bit_test] at hc
+  simp only [Zig.shr, Bool.false_eq_true, ↓reduceIte] at hc
+  rw [toNat_shift h64 hs, bit_test] at hc
   simp [bitsAbs, hc]
 
+/-- The value of a key whose bit is set. The bound of the read is the walk's (a proof about the
+read's index `i`), and the key's bound is the test of `get` as the walk states it. -/
 theorem bitsAbs_of_set {mask : BitVec 64} {vals : List (BitVec 32)} {k : BitVec 8} {s : BitVec 6}
-    (hc : ¬Zig.shr false mask s &&& 1#64 = 0#64)
-    (hs : s.toNat = (BitVec.ofInt 6 (Zig.val false k)).toNat) (h64 : k.toNat < 64)
-    (hl : k.toNat < vals.length) : bitsAbs mask vals k = some vals[k.toNat] := by
-  rw [Zig.shr, if_neg (by simp), toNat_shift h64 hs, bit_test] at hc
+    {i : Nat} (hc : ¬Zig.shr false mask s &&& 1#64 = 0#64)
+    (hs : s.toNat = (BitVec.ofInt 6 (Zig.val false k)).toNat) (hk : ¬Zig.ge false k 64#8 = true)
+    (hi : i = k.toNat) (hl : i < vals.length) : some vals[i] = bitsAbs mask vals k := by
+  subst hi
+  have h64 : k.toNat < 64 := by simp [ge_false] at hk; omega
+  simp only [Zig.shr, Bool.false_eq_true, ↓reduceIte] at hc
+  rw [toNat_shift h64 hs, bit_test] at hc
   simp [bitsAbs, h64, hc, List.getElem?_eq_getElem hl]
 
 theorem bitsAbs_set {mask : BitVec 64} {vals : List (BitVec 32)} {k : BitVec 8} {s : BitVec 6}
-    (v : BitVec 32) (hs : s.toNat = (BitVec.ofInt 6 (Zig.val false k)).toNat)
-    (h64 : k.toNat < 64) (hl : k.toNat < vals.length) :
-    bitsAbs (mask ||| Zig.shl 1#64 s) (vals.set k.toNat v) = FMap.put (bitsAbs mask vals) k v := by
+    {i : Nat} (v : BitVec 32) (hs : s.toNat = (BitVec.ofInt 6 (Zig.val false k)).toNat)
+    (hi : i = k.toNat) (h64 : k.toNat < 64) (hl : k.toNat < vals.length) :
+    bitsAbs (mask ||| Zig.shl 1#64 s) (vals.set i v) = FMap.put (bitsAbs mask vals) k v := by
+  subst hi
   rw [Zig.shl, toNat_shift h64 hs]
   funext j
   unfold bitsAbs FMap.put
@@ -105,23 +112,21 @@ theorem Bits.get_thread (self : Ptr) (k : BitVec 8) (m : BitVec 8 → Option (Bi
   unfold Bits_get
   fsym
   all_goals
-    simp_all only [ge_false, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    try simp only [ge_false, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at *
     first
     | exact (bitsAbs_of_ge64 (by omega)).symm
     | exact (bitsAbs_of_ge (by omega)).symm
-    | exact (bitsAbs_of_clear ‹_› ‹_› (by omega)).symm
-    | exact (bitsAbs_of_set ‹_› ‹_› (by omega) (by omega)).symm
-
+    | (apply Eq.symm; apply bitsAbs_of_clear <;> first | assumption | omega)
+    | (apply bitsAbs_of_set <;> assumption)
 theorem Bits.put_thread (self : Ptr) (k : BitVec 8) (v : BitVec 32) (m : BitVec 8 → Option (BitVec 32)) :
     FTTotalTriple (bits self m) (Bits_put self k v)
       (fun r => if r then bits self (FMap.put m k v) else ⟪m k = none⟫ ⋆ bits self m) := by
   unfold Bits_put
   fsym
   all_goals
-    simp_all only [ge_false, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    try simp only [ge_false, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at *
     first
     | exact bitsAbs_of_ge64 (by omega)
     | exact bitsAbs_of_ge (by omega)
-    | exact (bitsAbs_set v ‹_› (by omega) (by omega)).symm
-
+    | (apply Eq.symm; apply bitsAbs_set v <;> first | assumption | omega)
 end MapAdt
