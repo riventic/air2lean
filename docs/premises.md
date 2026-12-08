@@ -226,7 +226,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Statement: `remap` fails for nonzero-size items and changes nothing. The model has no
   successful remap: one that grows in place, moves or shrinks comes from an allocator's
   translated code (`--allocator-model translated`, [alloc-spec.md](alloc-spec.md)). `resize` is
-  outside the boundary.
+  outside the boundary. The premise goes with the std allocator model (ALC-01;
+  [allocator-model.md](allocator-model.md), removal plan, step 5).
 - Derived from: tokens `remap`, `Remap`.
 - Sources: [std-models.md](std-models.md#allocator-model).
 
@@ -245,7 +246,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Kind: environment.
 - Statement: `realloc(s, n)` of an alignment-1 nonsentinel `[]u8` (Zig 0.16.0) allocates `n`
   bytes, copies the retained prefix representation and poisons and frees the old block (its
-  remap fails, ALC-03); allocation failure leaves `s` intact.
+  remap fails, ALC-03); allocation failure leaves `s` intact. The premise goes with the std
+  allocator model, as ALC-03 does.
   Zig rejects a sentinel-typed `realloc`: a sentinel client reallocates the absorbed
   `len + 1`-byte buffer and stores the sentinel itself, in its own translated code.
 - Derived from: tokens `realloc`.

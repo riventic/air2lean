@@ -283,7 +283,7 @@ their AIR down to `posix.mmap`/`munmap`/`mremap` ([allocator-model.md](allocator
 |---|---|
 | Blocks | Each allocation is a new block of kind `.heap`, with undefined bytes. |
 | Failure | Allocation number `Mem.failAt` (from 0, counted in `Mem.allocs`), indices in `Mem.allocPolicy.failures`, requests above `Mem.allocPolicy.maxBytes`, requests the oracle `Mem.allocPolicy.fails` (attempt index, bytes) rejects, and requests that would exceed the live-heap `Mem.allocPolicy.budget` fail. The default has no failures and no fixed cap (`Zig.unboundedAllocBytes`); the differential harness selects the legacy 1 MiB cap (`AllocPolicy.harness`, `Zig.maxAllocBytes`) explicitly. The function returns `error.OutOfMemory`. An allocation of 0 bytes is no allocation: its pointer has no block (`Zig.zeroAllocPtr`). |
-| `remap` | Fails for nonzero-size items and changes nothing (premise [ALC-03](premises.md#alc-03)). The model has no successful remap (the selectable byte-remap policies are deleted): one that grows in place, moves or shrinks comes from an allocator's translated code ([alloc-spec.md](alloc-spec.md)). Length 0 frees the slice; nonempty zero-size items can change length without allocating. `resize` is outside the recognized allocator boundary. |
+| `remap` | Fails for nonzero-size items and changes nothing (premise [ALC-03](premises.md#alc-03)). The selectable byte-remap policies are deleted ([allocator-model.md](allocator-model.md), removal plan, step 4): a remap that grows in place, moves or shrinks comes from an allocator's translated code. Length 0 frees the slice; nonempty zero-size items can change length without allocating. `resize` is outside the recognized allocator boundary. |
 | Free | For a nonzero byte count, the pointer must be the start of a live `.heap` block and the length must cover the entire block. Anything else (a double free, a free of a global or of a stack block) throws `.illegal`. `free` records the std slice poison write before freeing, including sentinel bytes, so it races with an unjoined concurrent read. `destroy` uses raw free without that poison write. Zero-byte frees do nothing. |
 
 | Zig (`mem.Allocator.<fn>__anon_<n>`) | Lean |
@@ -328,12 +328,8 @@ part of the differential evidence; each result line has the number of live alloc
 
 The model has no successful `remap`, `resize` or in-place `realloc`. Growth in place, a moved
 block and the failure that keeps the old block are proved from allocator code under
-`--allocator-model translated`: for the page allocator and the fixed buffer
-(`PageSpec.remap_spec`, `resize_spec`, [alloc-page.md](alloc-page.md); `FBA.fallocSpec`), and
-for a client that grows a slice through any allocator that meets `CAllocSpec`
-(`Interfaces.GrowSpec`, `tests/roadmap/interfaces`). The selectable byte-remap policies of this model and their fixture
-(`tests/roadmap/resize-remap`) are deleted ([allocator-model.md](allocator-model.md), removal
-plan, step 4).
+`--allocator-model translated` ([alloc-spec.md](alloc-spec.md#retired-claims), the `Sep/Remap`
+row).
 
 ## Thread model
 

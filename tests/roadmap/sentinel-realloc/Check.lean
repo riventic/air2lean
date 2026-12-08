@@ -56,7 +56,7 @@ private def checkGrow (failures : List Nat := []) : IO Unit := do
       require (g.len == 4 && blk.live &&
         blk.bytes == #[.int 0x61, .int 0x62, .int 0, .undef, .int 0]) s!"{what}: grown bytes"
       -- The model's realloc never grows in place: a new block, and the old one freed.
-      require (!(g.ptr == s.ptr) && !((blockOf m s.ptr).map (·.live)).getD true)
+      require (g.ptr != s.ptr && !((blockOf m s.ptr).map (·.live)).getD true)
         s!"{what}: old block freed"
       -- Release of the whole buffer, including its sentinel, leaves only the frame.
       match result (Allocator.freeSentinel {} 1 g) m with

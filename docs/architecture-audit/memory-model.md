@@ -435,8 +435,8 @@ to a `const` global gets.
 `const` global a write kind throws `.illegal` before recording and a read records nothing; any
 other block records as before (`recordAccess`). So **no step ever records a write to a `const`
 global**: `storeBytes` and the atomic writes, RMWs and CAS writes check `Mem.accessW`; `free`,
-`poisonFree`, the owned allocators' frees and remaps and `remapByteBuffer` need a `.heap` or
-`.owned` block; `munmap`/`mremap` and a thread's stack need a `.mapped` block; claims and
+`poisonFree`, the owned allocators' frees and remaps and `remapByteBuffer` (both since deleted)
+need a `.heap` or `.owned` block; `munmap`/`mremap` and a thread's stack need a `.mapped` block; claims and
 write-kind loads now throw. The write claim is a conservative over-approximation: a model that
 declares a write but does not write would not fault natively. Atomic reads of a `const` global
 (`loadPrep`, `unorderedPrep`, the futex compare) still record an `.atomicRead` entry; it races

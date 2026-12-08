@@ -219,8 +219,8 @@ a sentinel reallocation (the client's `len + 1`-byte absorbed-buffer pattern ove
 recognized 0.16.0 byte `realloc`, `tests/roadmap/sentinel-realloc/source.zig`) asks for `n + 1`
 bytes and stores the sentinel at `n`; `freeSentinel` releases all `len + 1` bytes. The cap
 therefore applies to the request including the sentinel, and every attempt consumes one policy
-decision. `tests/roadmap/sentinel-realloc/Check.lean` runs these rules (every remap mode, failure
-traces, a payload-only `realloc`). The sentinel invariant itself is proved over the translated
+decision. `tests/roadmap/sentinel-realloc/Check.lean` runs these rules (a growth, a failing
+allocation, a payload-only `realloc`). The sentinel invariant itself is proved over the translated
 `std.mem.Allocator` wrappers for every allocator that meets `CAllocSpec`, not over this model:
 `Interfaces.SentinelSpec` (`tests/roadmap/interfaces`; [alloc-spec.md](alloc-spec.md#retired-claims)).
 

@@ -166,18 +166,14 @@ Steps, one PR each, in this order:
    last-allocation growth), so delete `AllocPolicy.byteRemap`, `ByteRemapMode`, the byte remap
    and sentinel realloc models and ALC-03/ALC-05; port `tests/roadmap/resize-remap` and
    `tests/roadmap/sentinel-realloc` to translated mode. Done for the policy variants, which no
-   theorem and no translated program used: `ByteRemapMode`, `AllocPolicy.byteRemap`,
-   `remapByteBuffer`, `remapBytes`, `Mem.growFree`, `Mem.afterByteRemap`, their run lemmas
-   (`remapByteBuffer_*`) and `ThreadLocal.remapByteBuffer` are deleted, with
-   `tests/roadmap/resize-remap` (a client of the model's in-place and moved success against a
-   hand-written native allocator). Its three outcomes are proved from code: in place, moved and
-   failed for the page allocator and the fixed buffer (`PageSpec.remap_spec`, `resize_spec`,
-   `FBA.fallocSpec`, natively `page_grow*` in `tests/roadmap/alloc-translated`), and for a
-   client of any allocator that meets `CAllocSpec` (`Interfaces.GrowSpec`); M02's designated
-   mutants mutate the translated `PageAllocator.realloc` (`alloc-translated/mutant.sh`). What is
-   left is what std-mode programs still call and goes with L4 in step 5: `Allocator.remap`,
-   which fails for nonzero-size items (ALC-03), and `Allocator.realloc`, which allocates,
-   copies and frees (ALC-05).
+   theorem and no translated program used: they are deleted with `remapByteBuffer`,
+   `remapBytes`, `Mem.growFree`, `Mem.afterByteRemap`, the run lemmas (`remapByteBuffer_*`),
+   `ThreadLocal.remapByteBuffer` and `tests/roadmap/resize-remap`. Growth in place, moved and
+   failed is proved from allocator code ([alloc-spec.md](alloc-spec.md#retired-claims), the
+   `Sep/Remap` row), and M02's designated mutants mutate the translated `PageAllocator.realloc`
+   (`alloc-translated/mutant.sh`). What is left is what std-mode programs still call and goes
+   with L4 in step 5: `Allocator.remap`, which fails for nonzero-size items (ALC-03), and
+   `Allocator.realloc`, which allocates, copies and frees (ALC-05).
 5. **The std allocator** (L4). Delete `Zig.Allocator`, `rawAlloc`/`rawFree`, the
    `mem.Allocator.*` std-model rows, `--allocator-model std` for allocators and ALC-01, ALC-02,
    ALC-04, ALC-09. Done ahead of the rest, as no translated program and no theorem reached
