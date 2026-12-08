@@ -305,9 +305,11 @@ SEM = {
         '  | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do',
         '  | .structFieldVal a idx => if true then do', 'agg.field.array'),
     'agg-init-count-unchecked': one(
-        '  | .aggregateInit elems => if aggCount? f i.ty == some elems.size then do',
-        '  | .aggregateInit elems => if (aggCount? f i.ty).isSome then do',
-        'agg.init.count agg.init.sentinel.count'),
+        '  | .aggregateInit elems => if initCount? f i.ty == some elems.size then do',
+        '  | .aggregateInit elems => if (initCount? f i.ty).isSome then do', 'agg.init.count'),
+    'agg-init-sentinel-as-item': one('  | some (.array _ _ true) => none\n',
+                                     '  | some (.array _ _ true) => aggCount? f t\n',
+                                     'agg.init.sentinel.items'),
     'agg-init-reversed': one('      pure (.ofList (← elems.toList.mapM (operand f env))) else stuck',
                              '      pure (.ofList (← elems.toList.reverse.mapM (operand f env))) else stuck',
                              'agg.init.struct agg.init.array'),
@@ -318,7 +320,7 @@ SEM = {
                                      'agg.item.bounds agg.item.sentinel.bounds'),
     'agg-count-sentinel-dropped': one(
         '  | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)\n',
-        '  | some (.array len _ _) => some len\n', 'agg.init.sentinel agg.const.sentinel'),
+        '  | some (.array len _ _) => some len\n', 'agg.const.sentinel'),
     'agg-const-count-unchecked': one(
         '    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck',
         '    if (aggCount? f t).isSome then do pure (.ofList (← constAggs f elems)) else stuck',

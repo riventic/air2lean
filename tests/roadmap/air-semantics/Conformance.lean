@@ -50,6 +50,17 @@ namespace Conformance
 /-- Every instruction of `f`, nested bodies included. -/
 def insts (f : Func) : Array Inst := Certificate.allInsts f.body
 
+/-- A result of the type `t` holds an array or a tuple, at any depth of optionals, error unions
+and struct fields: `valueStr` has no rendering for it (nor has `common.zig`'s `renderPayload`). -/
+def unrendered (f : Func) : Nat → TyId → Bool
+  | 0, _ => false
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.array ..) | some (.tuple _) => true
+    | some (.optional c) | some (.errorUnion _ c) => unrendered f n c
+    | some (.struct _ _ fields) => fields.any fun ft => unrendered f n ft.2
+    | _ => false
+
 /-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` at the depth of
 `argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. -/
 def funcReasons (p : Program) (f : Func) : List String :=
@@ -68,7 +79,10 @@ def funcReasons (p : Program) (f : Func) : List String :=
     | some (.optional c) => isErrorSet c
     | _ => false)
   let ret := if bare then ["result: harness: a bare error has no rendering"]
-    else ((kindReason f 3 f.ret).map (s!"result: {·}")).toList
+    else match kindReason f 3 f.ret with
+      | some r => [s!"result: {r}"]
+      | none => if unrendered f 3 f.ret then ["result: harness: an array or a tuple has no rendering"]
+        else []
   params ++ ret ++ all.toList.flatMap instReasons
 
 /-- The functions of `p` that `f` reaches by direct calls, `f` first. -/

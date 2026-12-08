@@ -72,7 +72,7 @@ inductive Value where
   | errName (name : String)
   /-- A struct, tuple or array is the list of its fields or items in order, `aggCons v₀ (aggCons
   v₁ … aggNil)` (`Value.ofList`, `Value.items?`; an array with a sentinel has the sentinel as its
-  last item, as in the AIR). Its AIR type (`Env`) tells which. The list is part of this type, not
+  last item, as an aggregate constant of the AIR and its bytes have). Its AIR type (`Env`) tells which. The list is part of this type, not
   a `List Value`, so that `Value` is a plain inductive type: equality is decidable by `deriving`
   and a proof goes by `induction`. -/
   | aggNil
@@ -221,7 +221,7 @@ def structTy (f : Func) (t : TyId) : Bool :=
   | _ => false
 
 /-- The number of fields or items of a value of an aggregate type, whose values are
-`Value.agg`: the fields of a struct (not `packed`) or tuple, the items of an array (its sentinel
+`Value.ofList`s: the fields of a struct (not `packed`) or tuple, the items of an array (its sentinel
 included). `none` for every other type (a `packed` struct is its backing integer, a vector is
 lane-wise: other stages). -/
 def aggCount? (f : Func) (t : TyId) : Option Nat :=
@@ -230,6 +230,15 @@ def aggCount? (f : Func) (t : TyId) : Option Nat :=
   | some (.tuple fields) => some fields.size
   | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)
   | _ => none
+
+/-- The number of operands of an `aggregate_init` of the type `t`: its fields or items. An array
+with a sentinel has none: the instruction has the items without the sentinel (the exporter
+writes `arrayLen` operands, `zig-patch/air-json/json.zig`), and the sentinel's value is not in
+the exported type. (An aggregate constant has the sentinel as its last part: `constAgg`.) -/
+def initCount? (f : Func) (t : TyId) : Option Nat :=
+  match f.types[t]? with
+  | some (.array _ _ true) => none
+  | _ => aggCount? f t
 
 /-- `f` without its body: its dialect, signature, type and layout tables. A definition by
 recursion on a constant or a type (`constAgg`, `encOf`) is applied to this, never to `f`: a
@@ -506,7 +515,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   -- Aggregates as values: structs (not `packed`), tuples and arrays.
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
       (← operand f env a).field idx else stuck
-  | .aggregateInit elems => if aggCount? f i.ty == some elems.size then do
+  | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
       pure (.ofList (← elems.toList.mapM (operand f env))) else stuck
   | .arrayElemVal a k => if (aggCount? f ((operandTy env a).getD 0)).isSome
         && !structTy f ((operandTy env a).getD 0) then do
@@ -636,8 +645,9 @@ def Value.noCell : Value → Bool
 /-- `v` is an aggregate of `n` fields or items. -/
 def Value.hasCount (n : Nat) (v : Value) : Bool := v.items?.map (·.length) == some n
 
-/-- Does `v` have the AIR type `t`? Only the fragment's parameter types (integers, `bool`,
-`void`, single and many pointers) have values here. -/
+/-- Does `v` have the AIR type `t`? Integers, `bool`, `void`, pointers and slices, and an
+aggregate by its shape; the payload types of optionals and error unions and the field and item
+types of aggregates are `valOkIn`'s. -/
 def valOk (t : Ty) (v : Value) : Bool :=
   match t, v with
   | .int s w, .int s' w' _ => s == s' && w == w'
@@ -836,8 +846,9 @@ def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p)) else loadEnc f t p align
   | _ => loadEnc f t p align
 
-/-- Store the operand `v` (an integer, `bool` or pointer); `undefined` makes the bytes of its
-type undefined. -/
+/-- Store the operand `v`: an integer, `bool` or pointer through its ZigLean dictionary, an
+aggregate, optional or slice through `encFor`'s; `undefined` makes the bytes of its type
+undefined. -/
 def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM Unit :=
   match v with
   | .undef t => match tyOf f t with
@@ -1242,6 +1253,12 @@ def kindReason (f : Func) : Nat → TyId → Option String
       some "std handles: allocator, thread, io, future (stage 6)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
+/-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or
+`none`: it takes an integer, `bool` or `void`. -/
+def payloadReason : Val → Option String
+  | .int .. | .bool _ | .void => none
+  | _ => some "optional and error-union constants with a payload that is no integer, `bool` or `void` (stage 4)"
+
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
@@ -1251,8 +1268,12 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
   -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction, error or
   -- `undefined` inside.
   | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
-  | .optSome _ v => if inAgg then constReason false true v else none
-  | .err .. | .errUnionErr .. | .errUnionOk .. =>
+  -- Outside an aggregate, the payload of an optional or error-union constant is `constVal`'s.
+  | .optSome _ v => if inAgg then constReason false true v else payloadReason v
+  | .errUnionOk _ v =>
+    if inAgg then some "aggregate constants with an error or error-union part (stage 4)"
+    else payloadReason v
+  | .err .. | .errUnionErr .. =>
     if inAgg then some "aggregate constants with an error or error-union part (stage 4)" else none
   | .undef _ =>
     if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
@@ -1351,8 +1372,9 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .structFieldVal a _ => operand a (structTy f) "a field of a value that is no struct (stage 4)"
   | .arrayElemVal a _ => operand a (fun t => f.types[t]? matches some (.array ..))
       "an item of a value that is no array (stage 4)"
-  | .aggregateInit _ => if valued i.ty && (aggCount? f i.ty).isNone
-      then ["an aggregate of a type that is no struct, tuple or array (stage 4)"] else []
+  | .aggregateInit _ => if valued i.ty && (initCount? f i.ty).isNone
+      then ["an aggregate of a type that is no struct, tuple or array without a sentinel (stage 4)"]
+      else []
   | _ => []
 
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs

@@ -517,11 +517,12 @@ def aggChecks : List Check := [
     [u8 7, u32 9] (pair 7 9),
   good "agg.init.array" (fn #[tU8, tU8] #[⟨2, tArr2, .aggregateInit #[.inst 0, .inst 1]⟩,
     ret 3 (.inst 2)]) [u8 3, u8 4] (two (u8 3) (u8 4)),
-  -- `[2:0]u8` has three items: the sentinel is one of the operands.
-  good "agg.init.sentinel" (fn #[tU8, tU8] #[⟨2, tArrZ, .aggregateInit #[.inst 0, .inst 1, cU8 0]⟩,
-    ret 3 (.inst 2)]) [u8 3, u8 4] (.ofList [u8 3, u8 4, u8 0]),
-  stuckOn "agg.init.sentinel.count" (fn #[tU8, tU8] #[⟨2, tArrZ, .aggregateInit #[.inst 0, .inst 1]⟩,
+  -- `[2:0]u8`: the instruction has the two items without the sentinel, whose value is not in the
+  -- exported type, so it has no meaning here; nor has one with the sentinel as an operand.
+  stuckOn "agg.init.sentinel" (fn #[tU8, tU8] #[⟨2, tArrZ, .aggregateInit #[.inst 0, .inst 1]⟩,
     ret 3 (.inst 2)]) [u8 3, u8 4],
+  stuckOn "agg.init.sentinel.items" (fn #[tU8, tU8] #[⟨2, tArrZ,
+    .aggregateInit #[.inst 0, .inst 1, cU8 0]⟩, ret 3 (.inst 2)]) [u8 3, u8 4],
   stuckOn "agg.init.count" (fn #[tU8] #[⟨1, tP, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
   stuckOn "agg.init.packed" (fn #[tU8] #[⟨1, tK, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
   good "agg.item.first" (un tArr2 tU8 (.arrayElemVal · (cIdx 0))) [two (u8 3) (u8 4)] (u8 3),
