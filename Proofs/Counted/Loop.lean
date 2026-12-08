@@ -166,21 +166,16 @@ def Post (t : ThreadId) (I : Nat → (ThreadId → γ) → Mem → Prop) (r : K.
     (G : ThreadId → γ) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.stop ∧ m.current = t ∧ ∃ k, I k G m ∧ k = 2
 
-/-- One run of the loop body keeps the invariant or ends the loop (`WP.loop`'s step, with no
-measure but the depth): what a client proves by its walk of the body with its protocol's
-rules. -/
-def BodyWP (P : Proto Tgt γ) (t : ThreadId) (I : Nat → (ThreadId → γ) → Mem → Prop) (p : Ptr) :
-    Prop :=
-  ∀ (s : K.σ) (G : ThreadId → γ) (m : Mem) (d : Nat), K.Inv t I s G m d →
-    P.WP t ((K.body p).run s) (fun r G' m' d' =>
-      if K.again r.1 then K.Inv t I r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
-      else K.Post t I r G' m' d') G m d
-
 /-- **The worker**, for every protocol and every client fact `I`: two runs of its loop, given
-one run of the loop body (`hbody`). -/
+one run of the loop body (`hbody`: `WP.loop`'s step with no measure but the depth, which a
+client proves by its walk of the body with its protocol's rules). -/
 theorem work_wp (P : Proto Tgt γ) (t : ThreadId) (I : Nat → (ThreadId → γ) → Mem → Prop)
-    (p : Ptr) (hbody : K.BodyWP P t I p)
+    (p : Ptr)
+    (hbody : ∀ (s : K.σ) (G : ThreadId → γ) (m : Mem) (d : Nat), K.Inv t I s G m d →
+      P.WP t ((K.body p).run s) (fun r G' m' d' =>
+        if K.again r.1 then K.Inv t I r.2 G' m' d' ∧
+          (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
+        else K.Post t I r G' m' d') G m d)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : I 0 G m) (hc : m.current = t) :
     P.WP t (K.work p) (fun _ G' m' _ => m'.current = t ∧ I 2 G' m') G m d := by
   rw [K.work_eq, workOf]

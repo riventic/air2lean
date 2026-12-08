@@ -137,9 +137,12 @@ def writerAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem)
 
 /-- One run of `writer`'s loop: `io`, `lockUncancelable`, the increment of `n`, `io`, `unlock`.
 Walked by `fsym` in its `WP` mode, with the protocol's steps and the lock's contract as rules. -/
-theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) :
-    K.W.BodyWP (proto K.wOf) t (K.writerAt rp t) cPtr := by
-  intro s G m d h
+theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : ThreadId → Gh)
+    (m : Mem) (d : Nat) (h : K.W.Inv t (K.writerAt rp t) s G m d) :
+    (proto K.wOf).WP t ((K.W.body cPtr).run s) (fun r G' m' d' =>
+      if K.W.again r.1 then K.W.Inv t (K.writerAt rp t) r.2 G' m' d' ∧
+        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
+      else K.W.Post t (K.writerAt rp t) r G' m' d') G m d := by
   obtain ⟨hc, k, (hi : (proto K.wOf).inv (upd G t (gO rp (.wr k))) m), hk, hle⟩ := h
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [wp_tickO (wOf := K.wOf) hp,
