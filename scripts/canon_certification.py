@@ -42,11 +42,16 @@ GENERIC_ROOTS = {
         "ptrProject_ub", "itemRead_ptr_ub", "itemRead_slice_ub", "evalMem_silent")),
     # A body runs the same in environments that differ at an ID it does not name (`SemFree`).
     "Air2Lean.SemFree": frozenset({"Air2Lean.Sem.execBody_off"}),
-    # A list rewrite in every body (`Walk`), and a pointer formation moved past instructions
-    # that leave the state alone (`Sink`), in `≼`.
+    # A list rewrite in every body (`Walk`), in each of the three relations, and a pointer
+    # formation moved past instructions that leave the state alone (`Sink`), in `≼`.
     "Air2Lean.SemSink": frozenset({
-        "Air2Lean.Walk.execFunc_walk", "Air2Lean.Sink.execBody_sinkHead",
-        "Air2Lean.Sink.execFunc_sink", "Air2Lean.Sink.execFunc_sink_eq"}),
+        "Air2Lean.Walk.execFunc_walk", "Air2Lean.Walk.keeps_of_reg",
+        "Air2Lean.Sink.execBody_sinkHead", "Air2Lean.Sink.execFunc_sink",
+        "Air2Lean.Sink.execFunc_sink_eq"}),
+    # A safety check of a true condition goes (`TrueCheck`): the step that every case of
+    # `dropTrueChecks` shares, and `0 <= x` in `⊑`.
+    "Air2Lean.SemCheck": frozenset(f"Air2Lean.TrueCheck.{name}" for name in (
+        "execBody_dropCheck", "evalMem_zeroLe", "execBody_zeroLeHead", "execFunc_zeroLe")),
 }
 MODULES = tuple(GENERIC_ROOTS)
 

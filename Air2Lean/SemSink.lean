@@ -116,6 +116,16 @@ theorem step {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α → SM β
   · right; right; rw [h]; rfl
   · rw [h]; exact hk a
 
+/-- A still step before two continuations that agree after it, on one frame and memory. -/
+theorem step_eq {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α → SM β} (fr : Frame)
+    (m : Zig.Mem) (hk : ∀ a, (((k₁ a).run fr).run m).run = (((k₂ a).run fr).run m).run) :
+    (((x >>= k₁).run fr).run m).run = (((x >>= k₂).run fr).run m).run := by
+  simp only [StateT.run_bind, ExceptT.run_bind]
+  rcases hx fr m with h | ⟨e, h⟩ | ⟨a, h⟩
+  · simp only [h]; rfl
+  · simp only [h]; rfl
+  · simp only [h]; exact hk a
+
 end Still
 
 /-- A silent memory step before, on one frame and memory: where it has a value, its continuation
@@ -374,206 +384,321 @@ end
 
 end Reg
 
+/-! ## The `alloc`s of a body
+
+A rewrite that drops an instruction can drop the use that kept an `alloc` in the memory
+(`Sem.regAlloc`). Only the `alloc`s that run read the classification, so that is all a rewrite
+has to keep (`keeps`): the classification of an ID that names no `alloc` may change. -/
+
+mutual
+
+/-- `P` holds of every `alloc` of the body, in every body that `execBody` runs. -/
+def allocsBody (P : InstId → Bool) : List Inst → Bool
+  | [] => true
+  | i :: rest => allocsInst P i && allocsBody P rest
+termination_by l => (sizeOf l, 0)
+
+def allocsInst (P : InstId → Bool) (i : Inst) : Bool :=
+  match _h : i.op with
+  | .alloc => P i.id
+  | .block b | .loop b | .«try» _ b => allocsBody P b.toList
+  | .condBr _ t e => allocsBody P t.toList && allocsBody P e.toList
+  | .switchBr _ cs e => allocsCases P cs.toList && allocsBody P e.toList
+  | _ => true
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+def allocsCases (P : InstId → Bool) : List SwitchCase → Bool
+  | [] => true
+  | sc :: more => allocsBody P sc.body.toList && allocsCases P more
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+section Allocs
+variable (P : InstId → Bool) (hP : ∀ a, P a = true)
+include hP
+
+-- `allocsCases_of_all` uses `hP` only through `allocsBody_of_all`, which the linter does not
+-- follow.
+set_option linter.unusedSectionVars false in
+mutual
+
+theorem allocsBody_of_all : ∀ l, allocsBody P l = true
+  | [] => by simp only [allocsBody]
+  | i :: rest => by
+    simp only [allocsBody, allocsInst_of_all i, allocsBody_of_all rest, Bool.and_self]
+termination_by l => (sizeOf l, 0)
+
+theorem allocsInst_of_all (i : Inst) : allocsInst P i = true := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op
+  case alloc => unfold allocsInst; dsimp only; exact hP id
+  case block b | loop b | «try» _ b =>
+    unfold allocsInst
+    exact allocsBody_of_all b.toList
+  case condBr v t e =>
+    unfold allocsInst
+    rw [allocsBody_of_all t.toList, allocsBody_of_all e.toList]; rfl
+  case switchBr v cs e =>
+    unfold allocsInst
+    rw [allocsCases_of_all cs.toList, allocsBody_of_all e.toList]; rfl
+  all_goals unfold allocsInst; rfl
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals omega
+
+theorem allocsCases_of_all : ∀ cs, allocsCases P cs = true
+  | [] => by simp only [allocsCases]
+  | sc :: more => by
+    simp only [allocsCases, allocsBody_of_all sc.body.toList, allocsCases_of_all more,
+      Bool.and_self]
+termination_by cs => (sizeOf cs, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+end Allocs
+
+/-- What a list rewrite of `f` has to keep: each `alloc` of `f` is a register local of the
+function after exactly when it is one of `f`. A rewrite that only moves instructions keeps every
+list's classification (`keeps_of_reg`); one that drops instructions is checked. -/
+def keeps (g : List Inst → List Inst) (f : Func) : Bool :=
+  allocsBody (fun a => regBody a (body g f.body.toList) == regBody a f.body.toList) f.body.toList
+
+theorem keeps_of_reg (g : List Inst → List Inst) (f : Func)
+    (hreg : ∀ a l, regBody a (g l) = regBody a l) : keeps g f = true :=
+  allocsBody_of_all _ (fun a => beq_iff_eq.mpr (regBody_body g a (hreg a) f.body.toList)) _
+
 /-! ## The simulation -/
 
 section Sim
-variable (c : Ctx) (b : Array Inst) (g : List Inst → List Inst)
+variable {r : Rel} (c : Ctx) (b : Array Inst) (g : List Inst → List Inst) (P : InstId → Bool)
 
 /-- `c` running the body `b`. -/
 abbrev wctx : Ctx := { c with func := c.func.withBody b }
 
-theorem ub_iteration {α : Type} {x y : SM α} (h : Ub x y) :
-    Ub (Sem.iteration c x) (Sem.iteration (wctx c b) y) := by
-  show Ub (Sem.iteration c x) (Sem.iteration c y)
+theorem rl_iteration {α : Type} {x y : SM α} (h : Rl r x y) :
+    Rl r (Sem.iteration c x) (Sem.iteration (wctx c b) y) := by
+  show Rl r (Sem.iteration c x) (Sem.iteration c y)
   by_cases ht : c.prog.ticked c.func.name = true
   · simp only [Sem.iteration, ht, ↓reduceIte]
-    exact Ub.bind_right fun _ => h
+    exact Rl.bind_right fun _ => h
   · simp only [Sem.iteration, ht, Bool.false_eq_true, ↓reduceIte]
     exact h
 
-/-- **The walk**: a body before and after a list rewrite that is below in `≼` on every list and
-keeps the register classification of the function's body. -/
+/-- **The walk**: a body before and after a list rewrite that is in the relation `r` (`=`, `⊑`
+or `≼`) on every list and keeps the register classification of the body's `alloc`s (`P`). -/
 theorem execBody_walk
-    (hg : ∀ l env, Ub (execBody (wctx c b) l env) (execBody (wctx c b) (g l) env))
-    (hreg : ∀ a, regAlloc (c.func.withBody b) a = regAlloc c.func a) :
-    ∀ l env, Ub (execBody c l env) (execBody (wctx c b) (body g l) env) := by
+    (hg : ∀ l env, Rl r (execBody (wctx c b) l env) (execBody (wctx c b) (g l) env))
+    (hreg : ∀ a, P a = true → regAlloc (c.func.withBody b) a = regAlloc c.func a) :
+    ∀ l env, allocsBody P l = true →
+      Rl r (execBody c l env) (execBody (wctx c b) (body g l) env) := by
   apply execBody.induct c
-    (motive2 := fun i rest env =>
-      Ub (execInst c i rest env) (execInst (wctx c b) (inst g i) (body g rest) env))
-    (motive3 := fun s _ x cs el env =>
-      Ub (execSwitch c s x cs el env)
+    (motive1 := fun l env => allocsBody P l = true →
+      Rl r (execBody c l env) (execBody (wctx c b) (body g l) env))
+    (motive2 := fun i rest env => allocsInst P i = true → allocsBody P rest = true →
+      Rl r (execInst c i rest env) (execInst (wctx c b) (inst g i) (body g rest) env))
+    (motive3 := fun s _ x cs el env => allocsCases P cs = true → allocsBody P el.toList = true →
+      Rl r (execSwitch c s x cs el env)
         (execSwitch (wctx c b) s x (cases g cs) (body g el.toList).toArray env))
-    (motive4 := fun id bd env =>
-      Ub (execLoop c id bd env) (execLoop (wctx c b) id (body g bd.toList).toArray env))
-  case case1 => intro env; simp only [body, execBody]; exact Ub.refl _
+    (motive4 := fun id bd env => allocsBody P bd.toList = true →
+      Rl r (execLoop c id bd env) (execLoop (wctx c b) id (body g bd.toList).toArray env))
+  case case1 => intro env _; simp only [body, execBody]; exact Rl.refl _
   case case2 =>
-    intro i rest env ih
+    intro i rest env ih hl
+    simp only [allocsBody, Bool.and_eq_true] at hl
     simp only [body, execBody]
-    refine Ub.trans ?_ (hg _ env)
+    refine Rl.trans ?_ (hg _ env)
     simp only [execBody]
-    exact ih
+    exact ih hl.1 hl.2
   case case27 =>
-    intro s w x el env ih
+    intro s w x el env ih _ hel
     simp only [cases, execSwitch]
-    exact ih
+    exact ih hel
   case case28 =>
-    intro s w x sc more el env ihb ihm
+    intro s w x sc more el env ihb ihm hcs hel
+    simp only [allocsCases, Bool.and_eq_true] at hcs
     simp only [cases, execSwitch, wctx, caseHit_withBody]
-    exact Ub.bind_right fun hit => Ub.ite ihb ihm
+    exact Rl.bind_right fun hit => Rl.ite (ihb hcs.1) (ihm hcs.2 hel)
   case case29 =>
-    intro id bd env ih
+    intro id bd env ih hbd
     simp only [execLoop]
-    exact Ub.loop _ (ub_iteration c b ih)
+    exact Rl.loop _ (rl_iteration c b (ih hbd))
   case case3 =>
-    intro i rest env index hop v hv ih
+    intro i rest env index hop v hv ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, hv]
-    exact ih
+    exact ih hrest
   case case4 =>
-    intro i rest env index hop hv
+    intro i rest env index hop hv _ _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, hv]
-    exact Ub.refl _
+    exact Rl.refl _
   case case5 =>
-    intro i rest env bd hop ihb ihr
+    intro i rest env bd hop ihb ihr hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [allocsInst] at hi
     simp only [inst, execInst]
-    refine Ub.bind ihb fun e => ?_
+    refine Rl.bind (ihb hi) fun e => ?_
     cases e with
     | br t v =>
       by_cases ht : t = id
       · subst ht
         simp only [↓reduceIte]
-        exact ihr _ _ rfl
+        exact ihr _ _ rfl hrest
       · simp only [ht, ↓reduceIte]
-        exact Ub.refl _
-    | rep t => exact Ub.refl _
-    | ret v => exact Ub.refl _
+        exact Rl.refl _
+    | rep t => exact Rl.refl _
+    | ret v => exact Rl.refl _
   case case6 =>
-    intro i rest env bd hop ih
+    intro i rest env bd hop ih hi _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [allocsInst] at hi
     simp only [inst, execInst]
-    exact ih
+    exact ih hi
   case case7 =>
-    intro i rest env t v hop
+    intro i rest env t v hop _ _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, operand_withBody]
-    exact Ub.refl _
+    exact Rl.refl _
   case case8 | case10 | case11 =>
     intro i rest env; intros
     obtain ⟨id, ty, op⟩ := i; simp only at *; subst_vars
     simp only [inst, execInst]
-    exact Ub.refl _
+    exact Rl.refl _
   case case9 =>
-    intro i rest env v hop
+    intro i rest env v hop _ _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, operand_withBody]
-    exact Ub.refl _
+    exact Rl.refl _
   case case12 =>
-    intro i rest env cv th el hop iht ihe
+    intro i rest env cv th el hop iht ihe hi _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [allocsInst, Bool.and_eq_true] at hi
     simp only [inst, execInst, wctx, operand_withBody]
-    exact Ub.bind_right fun w => Ub.bind_right fun bv => Ub.ite iht ihe
+    exact Rl.bind_right fun w => Rl.bind_right fun bv => Rl.ite (iht hi.1) (ihe hi.2)
   case case13 =>
-    intro i rest env v cs el hop ih
+    intro i rest env v cs el hop ih hi _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [allocsInst, Bool.and_eq_true] at hi
     simp only [inst, execInst, wctx, operand_withBody]
-    refine Ub.bind_right fun w => ?_
+    refine Rl.bind_right fun w => ?_
     cases w
-    case int s n x => exact ih s n x
-    all_goals exact Ub.refl _
+    case int s n x => exact ih s n x hi.1 hi.2
+    all_goals exact Rl.refl _
   case case14 =>
-    intro i rest env hop hr ih
+    intro i rest env hop hr ih hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr
-    simp only [inst, execInst, wctx, hreg, hr, ↓reduceIte]
-    exact Ub.bind_right fun _ => ih
+    simp only [allocsInst] at hi
+    simp only [inst, execInst, wctx, hreg _ hi, hr, ↓reduceIte]
+    exact Rl.bind_right fun _ => ih hrest
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih
+    intro i rest env hop hr size snd align ha hl ih hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr ha hl
-    simp only [inst, execInst, wctx, hreg, hr, Bool.false_eq_true, ↓reduceIte, pointee_withBody,
-      layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
-    exact Ub.bind_right fun p => Ub.bind_right fun _ => ih p
+    simp only [allocsInst] at hi
+    simp only [inst, execInst, wctx, hreg _ hi, hr, Bool.false_eq_true, ↓reduceIte,
+      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
+    exact Rl.bind_right fun p => Rl.bind_right fun _ => ih p hrest
   case case16 =>
-    intro i rest env hop hr hne
+    intro i rest env hop hr hne hi _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr hne
-    simp only [inst, execInst, wctx, hreg, hr, Bool.false_eq_true, ↓reduceIte, pointee_withBody,
-      layoutOf_withBody, ptrAlignOf_withBody]
+    simp only [allocsInst] at hi
+    simp only [inst, execInst, wctx, hreg _ hi, hr, Bool.false_eq_true, ↓reduceIte,
+      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
     rcases h1 : (pointee? c.func ty).bind (layoutOf c.func) with _ | ⟨size, snd⟩ <;>
       rcases h2 : ptrAlignOf c.func ty with _ | align <;> (try simp only [h1, h2]) <;>
-      first | exact Ub.refl _ | exact absurd h2 fun h => hne _ _ _ h1 h
+      first | exact Rl.refl _ | exact absurd h2 fun h => hne _ _ _ h1 h
   case case17 =>
-    intro i rest env p hop ih
+    intro i rest env p hop ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, tyOf_withBody]
-    exact Ub.bind_right fun v => ih v
+    exact Rl.bind_right fun v => ih v hrest
   case case18 =>
-    intro i rest env p v hop ih
+    intro i rest env p v hop ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, cellVal_withBody]
-    exact Ub.bind_right fun _ => ih
+    exact Rl.bind_right fun _ => ih hrest
   case case19 =>
-    intro i rest env name nr sp args hop e he
+    intro i rest env name nr sp args hop e he _ _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, he]
-    exact Ub.refl _
+    exact Rl.refl _
   case case20 =>
-    intro i rest env name nr sp args hop hn ih
+    intro i rest env name nr sp args hop hn ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, hn]
-    exact Ub.bind_right fun vs => Ub.bind_right fun v => ih v
+    exact Rl.bind_right fun vs => Rl.bind_right fun v => ih v hrest
   case case21 =>
-    intro i rest env n hop ih
+    intro i rest env n hop ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst]
-    exact ih
+    exact ih hrest
   case case22 =>
-    intro i rest env n v hop ih
+    intro i rest env n v hop ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst]
-    exact ih
+    exact ih hrest
   case case23 =>
-    intro i rest env v eb hop ihr ihe
+    intro i rest env v eb hop ihr ihe hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [allocsInst] at hi
     simp only [inst, execInst, wctx, errUnionOperand_withBody]
-    refine Ub.bind_right fun w => ?_
+    refine Rl.bind_right fun w => ?_
     cases w
-    case errOk x => exact ihr x
-    case errErr n => exact ihe
-    all_goals exact Ub.refl _
+    case errOk x => exact ihr x hrest
+    case errErr n => exact ihe hi
+    all_goals exact Rl.refl _
   case case24 =>
-    intro i rest env k idx hop items hv ih
+    intro i rest env k idx hop items hv ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, hv, sliceOperand_withBody, indexOperand_withBody,
       itemLayout_withBody]
-    refine Ub.bind_right fun sa => Ub.bind_right fun j => ?_
+    refine Rl.bind_right fun sa => Rl.bind_right fun j => ?_
     cases hI : itemLayout c.func ty sa.2 with
-    | none => exact Ub.refl _
-    | some lay => exact Ub.bind_right fun v => ih v
+    | none => exact Rl.refl _
+    | some lay => exact Rl.bind_right fun v => ih v hrest
   case case25 =>
-    intro i rest env k idx hop hv ih
+    intro i rest env k idx hop hv ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [inst, execInst, wctx, hv, evalMem_withBody]
-    exact Ub.bind_right fun v => ih v
+    exact Rl.bind_right fun v => ih v hrest
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih _ hrest
     obtain ⟨id, ty, op⟩ := i
     cases op
     case call cv args =>
       cases cv <;> first
         | exact (h14 _ _ _ _ rfl).elim
         | (simp only [inst, execInst, wctx, evalMem_withBody]
-           exact Ub.bind_right ih)
+           exact Rl.bind_right fun v => ih v hrest)
     case sliceElemVal sv idx =>
       cases sv <;> first
         | exact (h18 _ _ rfl).elim
         | (simp only [inst, execInst, wctx, evalMem_withBody]
-           exact Ub.bind_right ih)
+           exact Rl.bind_right fun v => ih v hrest)
     case loopSwitchBr | tryPtr =>
       simp only [inst, execInst, wctx, evalMem_withBody]
-      exact Ub.bind (Ub.refl _) ih
+      exact Rl.bind (Rl.refl _) fun v => ih v hrest
     all_goals first
       | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
       | exact (h4 _ _ rfl).elim | exact (h5 _ rfl).elim | exact (h6 _ rfl).elim | exact (h7 rfl).elim
@@ -581,27 +706,30 @@ theorem execBody_walk
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
       | (simp only [inst, execInst, wctx, evalMem_withBody]
-         exact Ub.bind_right ih)
+         exact Rl.bind_right fun v => ih v hrest)
 
 end Sim
 
-/-- **A list rewrite that is below in `≼` on every list is below on every function**: for every
-rewrite `g` of an instruction list that is `≼` on every list in every context and environment
-and keeps every list's register classification, every function, argument list, memory and
-oracle, the function before is stuck, illegal, or has the outcome of the function with `g`
-applied at every suffix of every body. -/
-theorem execFunc_walk (g : List Inst → List Inst)
-    (hg : ∀ (c : Ctx) l env, Ub (execBody c l env) (execBody c (g l) env))
-    (hreg : ∀ a l, regBody a (g l) = regBody a l)
-    (prog : Prog) (o : Oracle) (f : Func) (args : List Value) :
-    UbM (execFunc prog o f args) (execFunc prog o (func g f) args) := by
-  have hs := execBody_walk ⟨prog, f, args, o, fun _ => none⟩ (body g f.body.toList).toArray g
-    (hg _) (fun a => regBody_body g a (hreg a) f.body.toList) f.body.toList (fun _ => none) {}
+/-- **A list rewrite that is in a relation on every list is in it on every function**: for
+every relation `r` (`=`, `⊑` or `≼`), every function `f` and every rewrite `g` of an instruction
+list that is in `r` on every list, in every environment and every context that runs `f` with
+some body (the rewrite may read `f`'s types), and that keeps the register classification of
+`f`'s `alloc`s (`keeps`), every argument list, memory and oracle: the function before is in `r`
+to the function with `g` applied at every suffix of every body. -/
+theorem execFunc_walk {r : Rel} (g : List Inst → List Inst) (f : Func)
+    (hg : ∀ (c : Ctx), (∃ b, c.func = f.withBody b) → ∀ l env,
+      Rl r (execBody c l env) (execBody c (g l) env))
+    (hreg : keeps g f = true)
+    (prog : Prog) (o : Oracle) (args : List Value) :
+    RlM r (execFunc prog o f args) (execFunc prog o (func g f) args) := by
+  have hs := (execBody_walk ⟨prog, f, args, o, fun _ => none⟩ (body g f.body.toList).toArray g
+    (fun a => regBody a (body g f.body.toList) == regBody a f.body.toList)
+    (hg _ ⟨_, rfl⟩) (fun a h => beq_iff_eq.mp h) f.body.toList (fun _ => none) hreg).run {}
   simp only [execFunc, argsOk_withBody, show (func g f).params = f.params from rfl,
     show (func g f).name = f.name from rfl]
   by_cases h : argsOk f f.params.toList args = true
   · simp only [h, ↓reduceIte]
-    have hk : UbM
+    have hk : RlM r
         ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {} >>=
           fun (p : Exit × Frame) => (do
             p.2.blocks.forM Zig.free
@@ -615,14 +743,14 @@ theorem execFunc_walk (g : List Inst → List Inst)
             match p.1 with
             | .ret v => pure v
             | _ => StateT.lift stuck : MemM Value)) :=
-      UbM.bind hs fun _ => UbM.refl _
+      RlM.bind hs fun _ => RlM.refl _
     by_cases ht : prog.entryTicked f.name = true
     · simp only [ht, ↓reduceIte]
-      exact UbM.bind_right fun _ => hk
+      exact RlM.bind_right fun _ => hk
     · simp only [ht, Bool.false_eq_true, ↓reduceIte]
       exact hk
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    exact UbM.refl _
+    exact RlM.refl _
 
 end Air2Lean.Walk
 
@@ -781,7 +909,8 @@ the function before forms the pointer first, which is illegal for a base outside
 where the function after panics at the check. -/
 theorem execFunc_sink (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
     (args : List Value) : UbM (execFunc prog o f args) (execFunc prog o (sinkFunc S f) args) :=
-  Walk.execFunc_walk (sinkHead S) (execBody_sinkHead S) (regBody_sinkHead S) prog o f args
+  Walk.execFunc_walk (r := .ub) (sinkHead S) f (fun c _ => execBody_sinkHead S c)
+    (Walk.keeps_of_reg _ f (regBody_sinkHead S)) prog o args
 
 /-- Where the function before the move returns or panics on the memory `m` otherwise than by
 illegal behaviour, the function after has the same outcome. -/

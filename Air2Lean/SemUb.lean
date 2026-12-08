@@ -378,4 +378,129 @@ theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Ub x y) :
 
 end Ub
 
+/-! ## The three relations of a rewrite -/
+
+/-- How the run after a rewrite relates to the run before: equal (`eq`); every behaviour before
+is a behaviour after (`le`, the order `⊑` whose bottom is `Sem.stuck`); or that, with illegal
+behaviour before also admitted (`ub`, the relation `≼`). -/
+inductive Rel where
+  | eq
+  | le
+  | ub
+  deriving DecidableEq, Repr
+
+/-- The relation `r` on computations over the memory. -/
+def RlM (r : Rel) {α : Type} (x y : MemM α) : Prop :=
+  match r with
+  | .eq => x = y
+  | .le => x ⊑ y
+  | .ub => UbM x y
+
+/-- The relation `r` on bodies. -/
+def Rl (r : Rel) {α : Type} (x y : SM α) : Prop :=
+  match r with
+  | .eq => x = y
+  | .le => x ⊑ y
+  | .ub => Ub x y
+
+namespace RlM
+variable {r : Rel}
+
+theorem refl {α : Type} (x : MemM α) : RlM r x x := by
+  cases r
+  · exact rfl
+  · exact PartialOrder.rel_refl
+  · exact UbM.refl x
+
+theorem bind {α β : Type} {x y : MemM α} {k₁ k₂ : α → MemM β} (hx : RlM r x y)
+    (hk : ∀ a, RlM r (k₁ a) (k₂ a)) : RlM r (x >>= k₁) (y >>= k₂) := by
+  cases r
+  · have hx : x = y := hx
+    have hk : k₁ = k₂ := funext hk
+    rw [hx, hk]
+    exact rfl
+  · exact PartialOrder.rel_trans (MonoBind.bind_mono_left hx) (MonoBind.bind_mono_right hk)
+  · exact UbM.bind hx hk
+
+theorem bind_right {α β : Type} {x : MemM α} {k₁ k₂ : α → MemM β} (hk : ∀ a, RlM r (k₁ a) (k₂ a)) :
+    RlM r (x >>= k₁) (x >>= k₂) :=
+  bind (refl x) hk
+
+end RlM
+
+namespace Rl
+variable {r : Rel}
+
+theorem refl {α : Type} (x : SM α) : Rl r x x := by
+  cases r
+  · exact rfl
+  · exact PartialOrder.rel_refl
+  · exact Ub.refl x
+
+theorem trans {α : Type} {x y z : SM α} (h₁ : Rl r x y) (h₂ : Rl r y z) : Rl r x z := by
+  cases r
+  · exact Eq.trans h₁ h₂
+  · exact PartialOrder.rel_trans h₁ h₂
+  · exact Ub.trans h₁ h₂
+
+/-- An equality is every relation. -/
+theorem of_eq {α : Type} {x y : SM α} (h : x = y) : Rl r x y := h ▸ refl x
+
+/-- A refinement in `⊑` is every relation but the equality. -/
+theorem of_le (hr : r ≠ .eq) {α : Type} {x y : SM α} (h : x ⊑ y) : Rl r x y := by
+  cases r
+  · exact absurd rfl hr
+  · exact h
+  · exact Ub.of_le h
+
+theorem bind {α β : Type} {x y : SM α} {k₁ k₂ : α → SM β} (hx : Rl r x y)
+    (hk : ∀ a, Rl r (k₁ a) (k₂ a)) : Rl r (x >>= k₁) (y >>= k₂) := by
+  cases r
+  · have hx : x = y := hx
+    have hk : k₁ = k₂ := funext hk
+    rw [hx, hk]
+    exact rfl
+  · exact PartialOrder.rel_trans (MonoBind.bind_mono_left hx) (MonoBind.bind_mono_right hk)
+  · exact Ub.bind hx hk
+
+theorem bind_right {α β : Type} {x : SM α} {k₁ k₂ : α → SM β} (hk : ∀ a, Rl r (k₁ a) (k₂ a)) :
+    Rl r (x >>= k₁) (x >>= k₂) :=
+  bind (refl x) hk
+
+theorem ite {α : Type} {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : SM α} (h₁ : Rl r x₁ y₁)
+    (h₂ : Rl r x₂ y₂) : Rl r (if c then x₁ else x₂) (if c then y₁ else y₂) := by
+  by_cases hc : c
+  · simp only [hc, ↓reduceIte]; exact h₁
+  · simp only [hc, ↓reduceIte]; exact h₂
+
+theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Rl r x y) :
+    Rl r (Zig.loop x again) (Zig.loop y again) := by
+  cases r
+  · have h : x = y := h
+    rw [h]
+    exact rfl
+  · exact Zig.monotone_loopMM (fun x => x) again (fun _ _ h => h) x y h
+  · exact Ub.loop again h
+
+/-- A frame's run of related bodies. -/
+theorem run {α : Type} {x y : SM α} (h : Rl r x y) (fr : Frame) : RlM r (x.run fr) (y.run fr) := by
+  cases r
+  · have h : x = y := h
+    rw [h]
+    exact rfl
+  · exact h fr
+  · exact h fr
+
+end Rl
+
+/-- A stuck step is below every computation. -/
+theorem stuck_le {α β : Type} (k : α → SM β) (y : SM β) :
+    liftMem (StateT.lift (stuck : Result α)) >>= k ⊑ y :=
+  fun _ _ => FlatOrder.rel.bot
+
+/-- A stuck step is related to every computation by a refinement. -/
+theorem Rl.stuck {r : Rel} (hr : r ≠ .eq) {α β : Type} (k : α → SM β) (y : SM β) :
+    Rl r (liftMem (StateT.lift (stuck : Result α)) >>= k) y :=
+  Rl.of_le hr (stuck_le k y)
+
 end Air2Lean.Sem
