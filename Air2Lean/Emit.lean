@@ -817,11 +817,19 @@ structure DeclGroup where
 code generator spends time quadratic in the number of effectful statements of one definition
 (its first `simp` pass), and its elaborator recurses once per nested `do` block: `weight` bounds
 the first (`stmtWeight`), `depth` the second. The defaults are measured against Lean's default
-`maxHeartbeats` and `maxRecDepth` with the costliest statement kind; every function below them is
-emitted whole. -/
+`maxHeartbeats` (200000) and `maxRecDepth` (512), with margin below the smallest failing shape:
+in `Zig.M`/`Zig.MM` a chain of 128 loads (weight 256) fails, 112 (224) passes; in `Zig.CM`, whose
+binds cost less, nested ifs of weight about 345 pass and 690 fail; a nesting depth of about 104
+passes and 112 fails. Every committed translation is within them (largest weights 107 in `MM`,
+459 in `CM`, depth 97) and so is emitted whole. -/
 structure SplitBound where
-  weight : Nat := 96
-  depth : Nat := 32
+  /-- The weight bound in `Zig.M` and `Zig.MM`. -/
+  weight : Nat := 200
+  /-- The weight bound in `Zig.CM`. -/
+  concWeight : Nat := 480
+  /-- The nesting bound: no statement is deeper (`EmittedCode.depth`), since a child at this
+  depth is split off. -/
+  depth : Nat := 97
   deriving Inhabited, Repr
 
 structure FCtx where
@@ -3719,19 +3727,19 @@ within the bound, and the total size is linear in the function's. -/
 that is neither a `let` nor a `pure` result is one, and `let x ← pure e` binds none of its own. -/
 def stmtWeight (text : String) : Nat :=
   (text.splitOn "\n").foldl (init := 0) fun w line =>
-    let l := line.trimLeft
+    let l := String.ofList (line.toList.dropWhile (· == ' '))
     let binds := (l.splitOn "←").length - 1
     let pureLet := l.startsWith "let " && ((l.splitOn "← ").getD 1 "").startsWith "pure "
     let head := if l.isEmpty || l.startsWith "let " || l.startsWith "pure " then 0 else 1
     w + binds + head - (if pureLet then 1 else 0)
 
-/-- A statement of `own` effects over the code `children`, each nested in its own `do` block
-when its flag is set. -/
+/-- A statement of `own` effects over the code `children`: its continuation, or lists nested
+in their own `do` block when the flag is set. Its depth is one more than its deepest child's. -/
 def EmittedCode.node (code : String) (own : Nat) (children : Array (EmittedCode × Bool)) :
     EmittedCode :=
   { EmittedCode.combine code (children.map (·.1)) with
     weight := children.foldl (fun w (c, _) => w + c.weight) own
-    depth := children.foldl (fun d (c, nested) => max d (c.depth + if nested then 1 else 0)) 0 }
+    depth := 1 + children.foldl (fun d (c, nested) => max d (c.depth + if nested then 1 else 0)) 0 }
 
 /-- The parameters `(name, type)` of the definition split off from `insts`: the values it reads
 from before it (`freeVarIds`), under the names the caller's code `env` gives them, ordered as
@@ -3757,6 +3765,7 @@ structure Cut where
   tail : Option Nat := none
   insts : Array Inst
   extra : Array (String × String) := #[]
+  deriving Inhabited
 
 /-- The cut of a statement list, `none` for an empty one. -/
 def Cut.ofList (insts : List Inst) : Option Cut :=
@@ -3791,29 +3800,37 @@ structure Child where
   env : Array (InstId × String)
   code : EmittedCode
   nested : Bool := true
+  deriving Inhabited
 
 def Child.depth (c : Child) : Nat := c.code.depth + if c.nested then 1 else 0
+
+/-- The weight bound of this function's monad (`SplitBound`). -/
+def FCtx.weightBound (fc : FCtx) : Nat :=
+  if fc.conc then fc.split.concWeight else fc.split.weight
 
 /-- The code of one statement's nested lists after splitting off the heaviest of them (the
 deepest, if only the depth is exceeded) until the statement, of `own` effects, fits
 `fc.split`. A list that cannot be cut, is opaque, or is already one call stays. -/
 partial def FCtx.fitChildren (fc : FCtx) (own : Nat) (children : Array Child) :
     Array EmittedCode :=
-  let overWeight := children.foldl (· + ·.code.weight) own > fc.split.weight
-  let overDepth := children.any (·.depth > fc.split.depth)
+  let overWeight := children.foldl (· + ·.code.weight) own > fc.weightBound
+  let overDepth := children.any (·.depth ≥ fc.split.depth)
   if !overWeight && !overDepth then children.map (·.code) else
   let key (c : Child) := if overWeight then c.code.weight else c.depth
   let cuttable (c : Child) := c.cut.isSome && c.code.refs.isSome &&
-    (c.code.weight > 1 || c.code.depth > 0) && (overWeight || c.depth > fc.split.depth)
+    (c.code.weight > 1 || c.code.depth > 0) && (overWeight || c.depth ≥ fc.split.depth)
   let best := (List.range children.size).foldl (init := none) fun best k =>
     if !cuttable children[k]! then best
     else match best with
       | some b => if key children[k]! > key children[b]! then some k else best
       | none => some k
-  match best, (best.bind (children[·]?)) with
-  | some k, some c@{ cut := some cut, .. } =>
-    fc.fitChildren own (children.set! k { c with code := fc.cutPart c.env cut c.code })
-  | _, _ => children.map (·.code)
+  match best with
+  | some k =>
+    let c := children[k]!
+    match c.cut with
+    | some cut => fc.fitChildren own (children.set! k { c with code := fc.cutPart c.env cut c.code })
+    | none => children.map (·.code)
+  | none => children.map (·.code)
 
 mutual
 

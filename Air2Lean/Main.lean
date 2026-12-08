@@ -562,7 +562,7 @@ private def run (args : List String) : IO UInt32 := do
                 | some c => "-- air2lean-device: " ++ c.report.compress ++ "\n")
             let ((src, parts), emitNs) ← timed fun _ =>
               let parts := emitProgramParts program a.prefix_ a.floatSemantics a.spawnSemantics
-                a.proofApi device (a.splitWeight.elim {} fun weight => { weight })
+                a.proofApi device (a.splitWeight.elim {} fun weight => { weight, concWeight := weight })
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames
             times := { times with emit := emitNs }
