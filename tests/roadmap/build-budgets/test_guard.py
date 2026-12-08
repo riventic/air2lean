@@ -1745,8 +1745,8 @@ os._exit(0)
         toolchain = self.fake_toolchain()
         (toolchain / "bin" / "lean").write_text(
             f"#!{sys.executable}\nimport os, sys, time\n"
-            "block = os.urandom(1 << 20) * int(open(sys.argv[1]).read())\n"
             "marker = sys.argv[1] + '.ran'; again = os.path.exists(marker); open(marker, 'w').close()\n"
+            "block = os.urandom(1 << 20) * int(open(sys.argv[1]).read())\n"
             "time.sleep(0.5 if again else 30 if len(block) > 1 << 30 else 3)\n")
         rows = [100] * 18 + [800, 9000]
         (self.root / peaks.TABLE).parent.mkdir()
