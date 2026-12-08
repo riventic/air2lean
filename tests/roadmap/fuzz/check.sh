@@ -70,7 +70,8 @@ native_ext() {
 }
 
 # A failure's normalized first error (paths, function names and numbers removed), so shrinking
-# keeps the same failure rather than any failure at the same stage.
+# keeps the same failure rather than any failure at the same stage. Which pass of Lean's code
+# generator runs out of budget depends on the definition's size, so the pass name is removed too.
 signature() {
   local dir=$1 stage=$2
   # translate.sh ends with its own "error: ..." line; the cause is the line before it.
@@ -80,7 +81,7 @@ signature() {
                    || grep -E -B1 -m1 '^error: ' "$dir/translate.log" | head -1 ;;
       *) grep -E -m1 'error' "$dir/lean.log" ;;
     esac || true; } \
-    | sed -E 's#^.*\.(json|zig|lean)(:[0-9]+)*: ##; s#fuzz_[swe][0-9]+\.[A-Za-z0-9_]+: ##; s#fuzz_[swe][0-9]+#S#g; s#[0-9]+#N#g'
+    | sed -E 's#^.*\.(json|zig|lean)(:[0-9]+)*: ##; s#fuzz_[swe][0-9]+\.[A-Za-z0-9_]+: ##; s#fuzz_[swe][0-9]+#S#g; s#[0-9]+#N#g; s#«LCNF [A-Za-z]+»#«LCNF»#'
 }
 
 case "${1:-}" in

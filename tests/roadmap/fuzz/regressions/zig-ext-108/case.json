@@ -6,6 +6,6 @@
  "summary": "The translated `work` (about 1750 lines of Lean for one 190-line Zig function) exceeds Lean's code-generator budget under the default maxHeartbeats when scripts/translate.sh elaborates Gen.lean, so the translation is rejected. Fail closed: no value is produced, nothing is mis-modelled. The same file elaborates with -DmaxHeartbeats=400000. The failure is a size threshold, so shrinking stops near the threshold (150 probes: 6945 -> 6301 bytes of AST).",
  "expected_failure": {
   "stage": "translate",
-  "signature": "error: (deterministic) timeout at `«LCNF simp»`, maximum number of heartbeats (N) has been reached"
+  "signature": "error: (deterministic) timeout at `«LCNF»`, maximum number of heartbeats (N) has been reached"
  }
 }

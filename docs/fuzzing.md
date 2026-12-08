@@ -271,35 +271,36 @@ remain a manual command (`AIR2LEAN_FUZZ_HEAVY_MAX` caps one invocation at 50 by 
 
 ## Heavy differential run, `ext` profile
 
-Branch `claude/q01-fuzz` at e9f643f6a (the generator of this change), Lean v4.34.0, stock and
-patched compilers of each version, `check.sh --heavy OUT START COUNT ext` under `build-guard.py`
-(Mac) or `arc-run.sh` (p0). The native stage runs on the host named; the translation is always of
-the x86_64-linux export. Each seed is compared on eight inputs.
+Branch `claude/q01-fuzz` at b974b8c78 (the generator of this change), Lean v4.34.0, stock and
+patched compilers of each version, `check.sh --heavy OUT START COUNT ext` under `build-guard.py` on
+the Mac with `AIR2LEAN_FUZZ_X86_IMAGE=debian:12`. Every seed's native stage ran twice, on
+aarch64-macos and, built for x86_64-linux, in the `linux/amd64` container; the translation is
+always of the x86_64-linux export. Each seed is compared on eight inputs.
 
-| Zig | Native host | Seeds | Result |
+| Zig | Native hosts | Seeds | Result |
 |---|---|---|---|
-| 0.17.1 | aarch64-macos | 0-59 (60) | all pass the native, translation and Lean stages |
-| 0.16.0 | aarch64-macos | 0-39 (40) | all pass |
-| 0.17.1 | x86_64-linux | 100-159 (60) | 59 pass; seed 127 fails at translation (below) |
-| 0.16.0 | x86_64-linux | 100-139 (40) | 39 pass; seed 127 fails the same way |
+| 0.17.1 | aarch64-macos, x86_64-linux | 0-99 (100) | all pass the native, translation and Lean stages |
+| 0.16.0 | aarch64-macos, x86_64-linux | 0-99 (100) | all pass |
+| 0.17.1 | aarch64-macos, x86_64-linux | 100-199 (100) | 98 pass; seeds 108 and 140 are not translated (below) |
 
-An earlier generator revision (f50efada1, fewer error functions) passed 0.17.1 seeds 0-99 and
-0.16.0 seeds 0-39 on aarch64-macos and 0.17.1 seeds 100-179 on x86_64-linux; the native stage
-alone passed seeds 0-79 on both versions.
+Runs of earlier generator revisions (up to e9f643f6a) do not count for these seeds: the seed space
+changed when float operations became run-time operations.
 
-About half of the outcomes are values and half are panics; every safety check of the table above
-occurs (`check.sh --light` prints the counts for seeds 0-299). Controls: an expected panic replaced
-by a value, and by another check's panic, is rejected by both the native and the Lean comparison.
+Of the 800 outcomes of 0.17.1 seeds 0-99, 371 are values and 429 are panics; every safety check of
+the table above occurs in seeds 0-299 (`check.sh --light` prints the counts). `check.sh --control`
+passed on both versions: all six seeded model bugs are caught.
 
-No input gave a value or a check in the model that differs from the native one. One seed is not
-translated, and two harness bugs were fixed before the runs above:
+No input gave a value or a check in the model that differs from the native one, on either host.
+Three programs are not translated, and two harness bugs were fixed before the runs above:
 
 | Seed | Symptom | Triage |
 |---|---|---|
+| 108, 140 (0.17.1), 127 (generator e9f643f6a, 0.17.1 and 0.16.0) | `scripts/translate.sh` step 4: `(deterministic) timeout at «LCNF simp»` (or `«LCNF compiler»`, `«LCNF check»`), `maximum number of heartbeats (200000) has been reached` in `def work`, then `entry` depends on a noncomputable `work` | TRANSLATOR, fail closed, not a mismatch: one generated function of about 190 lines of Zig becomes one definition of 1000-1750 lines, and Lean's code generator exceeds the default budget. Nothing is mis-modelled: the translation is rejected. Seed 127's file elaborated with `-DmaxHeartbeats=400000` (not with 220000) and then agreed with native code on all eight inputs. Kept as `regressions/zig-ext-108`, `zig-ext-140` and `zig-ext-127-old` with the failure recorded; a size threshold does not shrink far (150 probes took seed 108 from 6945 to 6301 bytes of AST). The fix belongs to the emitter (smaller definitions, or a budget set in the generated file); when it lands, `check.sh --regressions` reports the three records as stale and they become `"expected_failure": null`. |
 | 3 (first generator) | native: two `alloc(i121, 2)` fit the 64-byte buffer; model under `mem0 .fresh`: the second is out of memory (`ok 75` for `ok 2654435760`) | GENERATOR: the buffer was `var fuzz_buf: [64]u8 align(16)`. The AIR export does not record a declared alignment, so the model's block has the type's alignment 1 and the fresh placement puts it at an address that is not a multiple of 16; the allocator then pads. The model is not wrong: a theorem holds for every placement, the native one among them, but one `#eval` shows one placement. The buffer is now a `[4]u128`. A program whose behaviour depends on a declared `align(N)` of a global can therefore not be compared by evaluation; recording the declared alignment in the export would close that gap. |
 | every seed without an allocation | `scripts/translate.sh`: `unexpected argument:` | HARNESS: `check.sh` passed an empty argument for an empty `translate_args` list. |
 
-Larger ranges are a manual command; CI does not run the heavy `ext` stage.
+Larger ranges are a manual command; CI runs `ext` seeds 0-2, the control and the committed
+reproducers.
 
 ## Limits
 

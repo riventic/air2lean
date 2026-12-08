@@ -1,0 +1,11 @@
+{
+ "profile": "ext",
+ "seed": 140,
+ "found": "check.sh --heavy, Zig 0.17.1, ext seeds 100-199 (docs/fuzzing.md)",
+ "classification": "translator",
+ "summary": "Known fail-closed rejection, the same limit as zig-ext-108: the translated `work` exceeds Lean's code-generator budget under the default maxHeartbeats when scripts/translate.sh elaborates Gen.lean. No value is produced and nothing is mis-modelled. Not shrunk: the program is the generated one.",
+ "expected_failure": {
+  "stage": "translate",
+  "signature": "error: (deterministic) timeout at `«LCNF»`, maximum number of heartbeats (N) has been reached"
+ }
+}
