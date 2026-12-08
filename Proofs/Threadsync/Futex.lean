@@ -47,8 +47,9 @@ def linuxWake : LinuxWakeCode Tgt where
   fault := os_linux_E__enum_1.FAULT
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
-  op := Zig.Packed.toBits ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true,
-    realtime := false, _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
+  op := Zig.Packed.toBits
+    ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true, realtime := false,
+       _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
   σi := Thread_Futex_LinuxImpl_wakeLocals
   Ei := Thread_Futex_LinuxImpl_wakeExit
   imid := .br9
@@ -61,7 +62,7 @@ def linuxWake : LinuxWakeCode Tgt where
     | _ => throw .panic
   impl := Thread_Futex_LinuxImpl_wake
   impl_eq _ _ := by
-    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; rfl
+    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; exact rfl
   σ := Thread_Futex_wakeLocals
   E := Thread_Futex_wakeExit
   ret := .ret
@@ -70,7 +71,7 @@ def linuxWake : LinuxWakeCode Tgt where
     | _ => throw .panic
   wake := Thread_Futex_wake
   wake_eq _ _ := by
-    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, bind_assoc, Norm.ite_bind]; rfl
+    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, Norm.ite_bind]; exact rfl
 
 /-- **`Thread.Futex.wake(p, c)`** (Linux, `c ≠ 0`) at a live word `p`: the OS wake of up to
 `wakeLimit v` waiters at `p`'s private key, where `v = min(c, maxInt(i32))`; it returns after a
@@ -191,7 +192,7 @@ theorem wake_body {t : ThreadId} {p : Ptr} {all : Bool} {I D : (ThreadId → γ)
         {m' : Mem} {n' : Nat}, Q' y G' m' n' →
       P.WP t (ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) x)) :
         ConcM Tgt (BitVec 32)) Q' G' m' n' :=
-    fun x y hx _ _ _ _ hq => WP.liftMem_pure (by rw [hx]; rfl) rfl hq
+    fun x y hx _ _ _ _ hq => WP.liftMem_pure (by rw [hx]; exact rfl) rfl hq
   have henum : ∀ (x : c_darwin_E)
       {Q' : c_darwin_E → (ThreadId → γ) → Mem → Nat → Prop} {G' : ThreadId → γ}
         {m' : Mem} {n' : Nat}, Q' x G' m' n' →

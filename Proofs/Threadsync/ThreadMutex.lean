@@ -63,10 +63,10 @@ def mutexCode : ThreadMutexCode Tgt where
     first
     | exact .inl fun _ => by
         simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
-        rfl
+        exact rfl
     | exact .inr fun _ => by
         simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
-        rfl
+        exact rfl
   σs := Thread_Mutex_FutexImpl_lockSlowLocals
   Es := Thread_Mutex_FutexImpl_lockSlowExit
   sret := .ret
@@ -77,7 +77,6 @@ def mutexCode : ThreadMutexCode Tgt where
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
       pure_bind, Norm.ite_bind]
-    rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -88,33 +87,31 @@ def mutexCode : ThreadMutexCode Tgt where
   lockSlow_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow, ThreadMutexCode.slowOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   F := { σ := Thread_Mutex_FutexImpl_lockLocals, E := Thread_Mutex_FutexImpl_lockExit, ret := .ret,
          fin := fun | .ret => pure () | _ => throw .panic }
   futexLock := Thread_Mutex_FutexImpl_lock
   futexLock_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lock, ThreadMutexCode.futexLockOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   FL := { σ := Thread_Mutex_lockLocals, E := Thread_Mutex_lockExit, ret := .ret,
           fin := fun | .ret => pure () }
   lock := Thread_Mutex_lock
   lock_eq _ := by
-    simp only [Thread_Mutex_lock, ThreadMutexCode.wrapOf, bind_assoc, pure_bind]
-    rfl
+    simp only [Thread_Mutex_lock, ThreadMutexCode.wrapOf, pure_bind]
   FU := { σ := Thread_Mutex_FutexImpl_unlockLocals, E := Thread_Mutex_FutexImpl_unlockExit,
           ret := .ret, fin := fun | .ret => pure () | _ => throw .panic }
   futexUnlock := Thread_Mutex_FutexImpl_unlock
   futexUnlock_eq _ := by
     simp only [Thread_Mutex_FutexImpl_unlock, ThreadMutexCode.futexUnlockOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   FV := { σ := Thread_Mutex_unlockLocals, E := Thread_Mutex_unlockExit, ret := .ret,
           fin := fun | .ret => pure () }
   unlock := Thread_Mutex_unlock
   unlock_eq _ := by
-    simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, bind_assoc, pure_bind]
-    rfl
+    simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
 /-- `lock` (Linux) by thread `t` at `out` (`g`), at an entry place of the primitive, whose part
 pays the loop's ticks from its unmetered fragment: it holds the mutex, with a resource `rL`

@@ -137,7 +137,7 @@ theorem fields_whole {N : Nat} {cs : Array Byte} (hs : cs.size = N) :
   rw [writeBytes_getElem? _ 0 cs hle i]
   by_cases hi : i < cs.size
   · simp [hi]
-  · simp only [Nat.zero_le, true_and, Nat.zero_add, hi, ↓reduceIte, Nat.sub_zero]
+  · simp only [Nat.zero_le, true_and, Nat.zero_add, hi, ↓reduceIte]
     rw [Array.getElem?_eq_none (by simp; omega), Array.getElem?_eq_none (by omega)]
 
 /-! ## Stores over parts -/

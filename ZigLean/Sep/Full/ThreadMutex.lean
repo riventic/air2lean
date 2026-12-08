@@ -98,10 +98,10 @@ def slowOf [Inhabited σ] (body : Ptr → CM Tgt σ E) (again : E → Bool) (k :
   fin e
 
 /-- `FutexImpl.lock` in normal form: `tryLock`, and `lockSlow` if it failed. -/
-def futexLockOf [Inhabited σ] (try : Ptr → ConcM Tgt Bool) (slow : Ptr → ConcM Tgt Unit)
+def futexLockOf [Inhabited σ] (tryL : Ptr → ConcM Tgt Bool) (slow : Ptr → ConcM Tgt Unit)
     (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
-      let b ← callC (try p)
+      let b ← callC (tryL p)
       if !b then do
         let _ ← callC (slow p)
         pure ret

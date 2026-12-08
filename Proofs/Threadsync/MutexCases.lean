@@ -35,8 +35,9 @@ def linuxWake : LinuxWakeCode Tgt where
   fault := os_linux_E__enum_1.FAULT
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
-  op := Zig.Packed.toBits ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true,
-    realtime := false, _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
+  op := Zig.Packed.toBits
+    ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true, realtime := false,
+       _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
   σi := Thread_Futex_LinuxImpl_wakeLocals
   Ei := Thread_Futex_LinuxImpl_wakeExit
   imid := .br9
@@ -49,7 +50,7 @@ def linuxWake : LinuxWakeCode Tgt where
     | _ => throw .panic
   impl := Thread_Futex_LinuxImpl_wake
   impl_eq _ _ := by
-    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; rfl
+    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; exact rfl
   σ := Thread_Futex_wakeLocals
   E := Thread_Futex_wakeExit
   ret := .ret
@@ -58,7 +59,7 @@ def linuxWake : LinuxWakeCode Tgt where
     | _ => throw .panic
   wake := Thread_Futex_wake
   wake_eq _ _ := by
-    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, bind_assoc, Norm.ite_bind]; rfl
+    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, Norm.ite_bind]; exact rfl
 
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: an acquire `or(1)`). -/
 def mutexCode : ThreadMutexCode Tgt where
@@ -80,7 +81,7 @@ def mutexCode : ThreadMutexCode Tgt where
   tryLock := Thread_Mutex_FutexImpl_tryLock
   tryLock_eq := .inl fun _ => by
     simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
-    rfl
+    exact rfl
   σs := Thread_Mutex_FutexImpl_lockSlowLocals
   Es := Thread_Mutex_FutexImpl_lockSlowExit
   sret := .ret
@@ -91,7 +92,6 @@ def mutexCode : ThreadMutexCode Tgt where
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
       pure_bind, Norm.ite_bind]
-    rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -102,33 +102,31 @@ def mutexCode : ThreadMutexCode Tgt where
   lockSlow_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow, ThreadMutexCode.slowOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   F := { σ := Thread_Mutex_FutexImpl_lockLocals, E := Thread_Mutex_FutexImpl_lockExit, ret := .ret,
          fin := fun | .ret => pure () | _ => throw .panic }
   futexLock := Thread_Mutex_FutexImpl_lock
   futexLock_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lock, ThreadMutexCode.futexLockOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   FL := { σ := Thread_Mutex_lockLocals, E := Thread_Mutex_lockExit, ret := .ret,
           fin := fun | .ret => pure () }
   lock := Thread_Mutex_lock
   lock_eq _ := by
-    simp only [Thread_Mutex_lock, ThreadMutexCode.wrapOf, bind_assoc, pure_bind]
-    rfl
+    simp only [Thread_Mutex_lock, ThreadMutexCode.wrapOf, pure_bind]
   FU := { σ := Thread_Mutex_FutexImpl_unlockLocals, E := Thread_Mutex_FutexImpl_unlockExit,
           ret := .ret, fin := fun | .ret => pure () | _ => throw .panic }
   futexUnlock := Thread_Mutex_FutexImpl_unlock
   futexUnlock_eq _ := by
     simp only [Thread_Mutex_FutexImpl_unlock, ThreadMutexCode.futexUnlockOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   FV := { σ := Thread_Mutex_unlockLocals, E := Thread_Mutex_unlockExit, ret := .ret,
           fin := fun | .ret => pure () }
   unlock := Thread_Mutex_unlock
   unlock_eq _ := by
-    simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, bind_assoc, pure_bind]
-    rfl
+    simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
@@ -154,8 +152,9 @@ def linuxWake : LinuxWakeCode Tgt where
   fault := os_linux_E__enum_1.FAULT
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
-  op := Zig.Packed.toBits ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true,
-    realtime := false, _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
+  op := Zig.Packed.toBits
+    ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true, realtime := false,
+       _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
   σi := Thread_Futex_LinuxImpl_wakeLocals
   Ei := Thread_Futex_LinuxImpl_wakeExit
   imid := .br9
@@ -168,7 +167,7 @@ def linuxWake : LinuxWakeCode Tgt where
     | _ => throw .panic
   impl := Thread_Futex_LinuxImpl_wake
   impl_eq _ _ := by
-    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; rfl
+    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; exact rfl
   σ := Thread_Futex_wakeLocals
   E := Thread_Futex_wakeExit
   ret := .ret
@@ -177,7 +176,7 @@ def linuxWake : LinuxWakeCode Tgt where
     | _ => throw .panic
   wake := Thread_Futex_wake
   wake_eq _ _ := by
-    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, bind_assoc, Norm.ite_bind]; rfl
+    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, Norm.ite_bind]; exact rfl
 
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: a weak acquire `cmpxchg 0 → 1`). -/
 def mutexCode : ThreadMutexCode Tgt where
@@ -199,7 +198,7 @@ def mutexCode : ThreadMutexCode Tgt where
   tryLock := Thread_Mutex_FutexImpl_tryLock
   tryLock_eq := .inr fun _ => by
     simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
-    rfl
+    exact rfl
   σs := Thread_Mutex_FutexImpl_lockSlowLocals
   Es := Thread_Mutex_FutexImpl_lockSlowExit
   sret := .ret
@@ -210,7 +209,6 @@ def mutexCode : ThreadMutexCode Tgt where
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
       pure_bind, Norm.ite_bind]
-    rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -221,33 +219,31 @@ def mutexCode : ThreadMutexCode Tgt where
   lockSlow_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow, ThreadMutexCode.slowOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   F := { σ := Thread_Mutex_FutexImpl_lockLocals, E := Thread_Mutex_FutexImpl_lockExit, ret := .ret,
          fin := fun | .ret => pure () | _ => throw .panic }
   futexLock := Thread_Mutex_FutexImpl_lock
   futexLock_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lock, ThreadMutexCode.futexLockOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   FL := { σ := Thread_Mutex_lockLocals, E := Thread_Mutex_lockExit, ret := .ret,
           fin := fun | .ret => pure () }
   lock := Thread_Mutex_lock
   lock_eq _ := by
-    simp only [Thread_Mutex_lock, ThreadMutexCode.wrapOf, bind_assoc, pure_bind]
-    rfl
+    simp only [Thread_Mutex_lock, ThreadMutexCode.wrapOf, pure_bind]
   FU := { σ := Thread_Mutex_FutexImpl_unlockLocals, E := Thread_Mutex_FutexImpl_unlockExit,
           ret := .ret, fin := fun | .ret => pure () | _ => throw .panic }
   futexUnlock := Thread_Mutex_FutexImpl_unlock
   futexUnlock_eq _ := by
     simp only [Thread_Mutex_FutexImpl_unlock, ThreadMutexCode.futexUnlockOf, bind_assoc, pure_bind,
       Norm.ite_bind]
-    rfl
+    exact rfl
   FV := { σ := Thread_Mutex_unlockLocals, E := Thread_Mutex_unlockExit, ret := .ret,
           fin := fun | .ret => pure () }
   unlock := Thread_Mutex_unlock
   unlock_eq _ := by
-    simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, bind_assoc, pure_bind]
-    rfl
+    simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl

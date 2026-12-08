@@ -119,7 +119,7 @@ theorem lt_count {j : Nat} (hj : j ≤ 2 ^ 31 - 1) :
 
 /-- `@min(max_waiters, maxInt(i32))` as a number. -/
 theorem min_toNat (c : BitVec 32) :
-    (Zig.min false (2147483647 : BitVec 32) c).toNat = min c.toNat (2 ^ 31 - 1) := by
+    (Zig.min false (2147483647 : BitVec 32) c).toNat = Min.min c.toNat (2 ^ 31 - 1) := by
   have h2 : (2147483647 : BitVec 32).toNat = 2147483647 := rfl
   show (if (2147483647 : BitVec 32).ule c = true then (2147483647 : BitVec 32) else c).toNat = _
   by_cases hle : (2147483647 : BitVec 32).ule c = true
@@ -136,7 +136,7 @@ wake of `j ≤ 2^31 − 1` threads. -/
 theorem wake_wp (hcost : P.cost = none) {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
     {p : Ptr} {c : BitVec 32} (hc : c ≠ 0) (hword : m.wordAt p = true)
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ v : BitVec 32, v.toNat = min c.toNat (2 ^ 31 - 1) →
+    (h : ∀ v : BitVec 32, v.toNat = Min.min c.toNat (2 ^ 31 - 1) →
       P.WP t (Os.futexWake p false (some (Os.Linux.wakeLimit v)) false : ConcM Tgt (Option Nat))
         (fun r G' m' d' => ∃ j, r = some j ∧ j ≤ 2 ^ 31 - 1 ∧ Q () G' m' d') G m n) :
     P.WP t (K.wake p c) Q G m n := by
@@ -146,7 +146,7 @@ theorem wake_wp (hcost : P.cost = none) {t : ThreadId} {G : ThreadId → γ} {m 
   -- the two casts of the count (`u32` to `u31` to `u32`) keep its value
   have h31 : Zig.intCast false false 31 M false = pure (BitVec.ofNat 31 M.toNat) :=
     Zig.intCast_unsigned_of_lt (by rw [hM]; omega)
-  have hv : ((BitVec.ofNat 31 M.toNat).setWidth 32).toNat = min c.toNat (2 ^ 31 - 1) := by
+  have hv : ((BitVec.ofNat 31 M.toNat).setWidth 32).toNat = Min.min c.toNat (2 ^ 31 - 1) := by
     rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, hM]; omega
   have hcast1 : ∀ {Q' : BitVec 31 → (ThreadId → γ) → Mem → Nat → Prop} {G' : ThreadId → γ}
       {m' : Mem} {n' : Nat}, Q' (BitVec.ofNat 31 M.toNat) G' m' n' →
