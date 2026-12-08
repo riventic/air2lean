@@ -232,9 +232,11 @@ host bytes, so two threads that write different lanes of one vector through lane
 the model (`.illegal`): a conservative over-approximation where the backend stores only the lane.
 
 Scope. The lane layout is LLVM's (LangRef: a vector of non-byte lanes is laid out as its
-bit-cast integer, lane 0 in the low bits on little-endian targets); the translator admits it
-only where the probe runs natively (`Target.lanePtrProbe`): an LLVM-backend profile on x86_64-linux,
-aarch64-macos or aarch64-linux (the `load`/`pad` rows of its T04 files, [aarch64-abi.md](aarch64-abi.md)).
+bit-cast integer, lane 0 in the low bits on little-endian targets and in the high bits on
+big-endian ones); the translator admits it only where the probe runs natively
+(`Target.lanePtrProbe`): an LLVM-backend profile on x86_64-linux, aarch64-macos or aarch64-linux
+(the `load`/`pad` rows of its T04 files, [aarch64-abi.md](aarch64-abi.md)), s390x-linux or
+mips64-linux (`tests/roadmap/big-endian/vector_lanes.zig`, [profiles.md](profiles.md#byte-order-big-endian)).
 Other LLVM targets, the self-hosted x86_64 and C backends, legacy schema-11 files, runtime lane
 pointers that are read (0.14.1/0.15.2) stay rejected. An `undefined` store through a lane pointer is rejected (a packed field takes `Zig.storeUndefBits`; a lane has no such store).
 

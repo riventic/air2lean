@@ -4,8 +4,8 @@
 Accepts the real s390x-linux export as the big-endian model profile `abi64-be-v1` (and only
 with the `Zig.BigEndian` instances and `.big` bit-pointer accesses), keeps x86_64 on
 `abi64-le-v1` without them, rejects contradictory endian metadata, and rejects every real
-s390x export of `reject.zig` with its reason (`vecLanes` from Zig 0.17.1 on: its 0.16.0 export
-has no lane pointer and translates). A rejection leaves the previous output intact.
+s390x export of `reject.zig` with its reason (`wideVec` from Zig 0.17.1 on: its 0.16.0 export
+has the model's alignment and translates). A rejection leaves the previous output intact.
 Never builds or runs a compiler.
 """
 import copy
@@ -154,19 +154,36 @@ def check_version(binary, version):
     run(binary, bad, error="a `packed union` with a field narrower than the union is outside",
         prefix="packed_bits.")
     checks += 1
+    # Vectors in memory (`vector_lanes.zig`): lane accesses at `.big`, lane 0 at the integer's
+    # high bits; the little-endian translation unchanged.
+    lanes_big = load(version, "vector_lanes/s390x-linux")
+    text = run(binary, lanes_big, prefix="vector_lanes.")
+    for op in ("Zig.loadLaneOf .big (BitVec 9) 5 2 9 ", "Zig.storeLaneOf .big (α := BitVec 9) 5 2 18 ",
+               "Zig.loadLaneOf .big (Bool) 1 1 1 "):
+        assert op in text, op
+    assert "Zig.loadLane (" not in text and "Zig.storeLane (" not in text
+    text = run(binary, load(version, "vector_lanes/x86_64-linux"), prefix="vector_lanes.")
+    assert "Of .big" not in text and "Zig.loadLane (BitVec 9) 5 2 18 " in text
+    checks += 2
+    # A vector of `f80` lanes stays rejected at big endian (`f80` has a version-dependent
+    # big-endian layout): `vector_lanes.u9Lane` with its lane type made `f80`.
+    name = "vector_lanes.u9Lane.json"
+    bad = one(lanes_big, name)
+    u9 = next(i for i, t in enumerate(bad[name]["types"]) if t.get("k") == "int" and t.get("bits") == 9)
+    bad[name]["types"][u9] = {"k": "float", "bits": 80, "abi_size": 16, "abi_align": 8}
+    run(binary, bad, error="a vector of `f80` lanes is outside the qualified big-endian model",
+        prefix="vector_lanes.")
+    checks += 1
     # Real s390x exports outside the qualified big-endian model (`reject.zig`).
     rejects = load(version, "s390x-reject")
     for name, error in [
         ("reject.atomicU12.json", "an atomic op on a 12-bit integer representation"),
         ("reject.f80Add.json", "`f80` is outside the qualified big-endian model"),
-        ("reject.boolLanes.json", "a vector of `bool` or pointer lanes is outside"),
-        ("reject.nibbleLanes.json", "a vector of non-byte-multiple lanes is outside"),
         ("reject.u128Bytes.json", "the memory model gives type"),
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         # Translated on 0.16.0 (`reject.zig`).
-        ("reject.vecLanes.json", None if version == "0.16.0" else
-         "a pointer to a vector lane (vector_index) is outside the subset"),
+        ("reject.wideVec.json", None if version == "0.16.0" else "the memory model gives type"),
     ]:
         run(binary, one(rejects, name), error=error, prefix="reject.")
         checks += 1

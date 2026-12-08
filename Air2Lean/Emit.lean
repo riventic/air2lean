@@ -1892,7 +1892,7 @@ def FCtx.loadMem (fc : FCtx) (ptr : Val) (p : String) : String :=
   match fc.valTyId? ptr with
   | some t =>
     if fc.hostSize t != 0 then
-      let f := if fc.laneBitPtr t then "Zig.loadLane" else fc.bitsFn "loadBits"
+      let f := fc.bitsFn (if fc.laneBitPtr t then "loadLane" else "loadBits")
       s!"{f} ({fc.pointeeTy ptr}) {fc.hostSize t} {fc.ptrAlign ptr} \
         {fc.bitOffset t} {p}"
     else fc.pointeeStorageExpr ptr s!"Zig.load ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {p}"
@@ -3369,8 +3369,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           | none => (env, some <| .act (placeholder "a store of a partly undefined value"))
         else
         if host != 0 then
-          let f := if ptrTy?.any fc.laneBitPtr then "Zig.storeLane"
-            else fc.bitsFn "storeBits"
+          let f := fc.bitsFn (if ptrTy?.any fc.laneBitPtr then "storeLane" else "storeBits")
           (env, some <| .act s!"{f} (α := {ty}) {host} {align} {bitOff} {rv ptr} {rv v}")
         else
           -- A constant with a NaN: its bytes, with the NaN constants' exact bits.
@@ -3542,11 +3541,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .errorName a =>
     let (env, l) := bindAct fc env inst.id (fc.liftR s!"errorNameOf {rv a}"); (env, some l)
   | .vectorStoreElem vptr idx v =>
-    -- `v[i] = x` with a runtime index (0.14.1/0.15.2, L09): the lane store at bit `i * w`.
+    -- `v[i] = x` with a runtime index (0.14.1/0.15.2, L09): the lane store at bit `i * w`
+    -- (`(n - 1 - i) * w` at big endian, `Zig.storeLaneAtOf`).
     match (fc.valTyId? vptr).bind (ptrChild fc.types) |>.bind (fc.types[·]?) with
     | some (.vector n e) =>
       match (fc.types[e]?).bind laneBits? with
-      | some w => (env, some <| .act s!"Zig.storeLaneAt (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
+      | some w => (env, some <| .act s!"{fc.bitsFn "storeLaneAt"} (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
           {fc.ptrAlign vptr} {rv vptr} {rv idx} {rv v}")
       | none => (env, some <| .act (placeholder "a vector_store_elem lane without a bit width"))
     | _ => (env, some <| .act (placeholder "a vector_store_elem through a non-vector pointer"))

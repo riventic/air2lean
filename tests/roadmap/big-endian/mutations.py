@@ -11,7 +11,10 @@ Each mutant is well-typed Lean that changes only the byte order of a layout:
   `setFieldBytes_orders_0_17`, `externToBytes_orders_0_17`) fails on it;
 * `BigEndian/PackedBits/V0_17_1/S390x/Gen.lean` (`packed_bits.zig`): a packed union read, or its
   bits, at the little-endian order, or a packed struct with a float field encoded at it.
-  `BigEndian.PackedBits.V0_17_1.Proofs` (`union_s390x`, `struct_s390x`, `nested_s390x`) fails.
+  `BigEndian.PackedBits.V0_17_1.Proofs` (`union_s390x`, `struct_s390x`, `nested_s390x`) fails;
+* `BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean` (`vector_lanes.zig`): a lane load or store
+  through a lane pointer at the little-endian order, or a lane at its little-endian bit offset
+  (lane `i` at `i * w`). `BigEndian.VectorLanes.V0_17_1.Proofs` (`lanes_s390x`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -28,7 +31,9 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 LIBRARY = "BigEndian"
 GEN = "BigEndian/V0_17_1/S390x/Gen.lean"
 PACKED = "BigEndian/PackedBits/V0_17_1/S390x/Gen.lean"
-PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs"}
+LANES = "BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean"
+PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
+          LANES: "BigEndian.VectorLanes.V0_17_1.Proofs"}
 
 # name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
@@ -45,6 +50,13 @@ MUTANTS = {
     "packed-float-struct-little-order": (
         PACKED, "instance : Zig.Enc S where\n  size := 4\n  align := 4\n  encode v := Zig.Packed.encodeOf .big v",
         "instance : Zig.Enc S where\n  size := 4\n  align := 4\n  encode v := Zig.Packed.encodeOf .little v"),
+    "vector-lane-load-little-order": (
+        LANES, "Zig.loadLaneOf .big (BitVec 9) 5 2 9 i3", "Zig.loadLaneOf .little (BitVec 9) 5 2 9 i3"),
+    "vector-lane-store-little-order": (
+        LANES, "Zig.storeLaneOf .big (α := BitVec 9) 5 2 18 i4 p1",
+        "Zig.storeLaneOf .little (α := BitVec 9) 5 2 18 i4 p1"),
+    "vector-lane-bit-little-offset": (
+        LANES, "Zig.loadLaneOf .big (BitVec 12) 5 2 24 i3", "Zig.loadLaneOf .big (BitVec 12) 5 2 0 i3"),
 }
 
 
