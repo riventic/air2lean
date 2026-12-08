@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+from functools import cached_property
 import json
 import os
 from pathlib import Path
@@ -387,7 +388,7 @@ class LeanFile:
     def runtime(self) -> bool:
         return is_runtime(self.module)
 
-    @property
+    @cached_property
     def generated(self) -> bool:
         """A translation by its own record, not by where it is or what it is called."""
         return is_translation(self.path.name, self.header)
@@ -1000,9 +1001,10 @@ def runtime_errors(repo: Repository) -> list[str]:
         # A runtime module stands for its premise mapping alone (`derive` does not look inside
         # it), so what it imports must be runtime too: a translation or a proof module below it
         # would bring premises that no theorem over it lists.
-        outside = [d.module for d in lean.resolved_imports if not d.runtime]
-        outside += [m for m in lean.imports if m in repo.config["generated_imports"]] if lean.gate_generated else []
-        errors += [f"runtime module {module} imports {m}, which is not a runtime module" for m in outside]
+        errors += [f"runtime module {module} imports {d.module}, which is not a runtime module"
+                   for d in lean.resolved_imports if not d.runtime]
+        if lean.gate_generated:
+            errors.append(f"runtime module {module} imports a gate-time generated module")
         if lean.generated:
             errors.append(f"runtime module {module} is a generated module")
     for module in sorted(mapping):

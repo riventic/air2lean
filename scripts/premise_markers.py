@@ -111,8 +111,10 @@ def is_translation(name: str, first_line: str) -> bool:
     """A file that is, or presents itself as, translator output: named `Gen.lean`/`Gen-<os>.lean`,
     or its first line is an `-- air2lean-profile:` record. Whatever a theorem derives from one
     carries the translation's premises (scripts/premises.py: translator, profile, admissions,
-    caller-obligation markers), under any file name and in any directory."""
-    return bool(GEN_NAME.fullmatch(name) or first_line.startswith(PROFILE_PREFIX))
+    caller-obligation markers), under any file name and in any directory. The record counts
+    with or without the space after its colon: scripts/premises.py reads it either way
+    (`profile_header`)."""
+    return bool(GEN_NAME.fullmatch(name) or first_line.startswith(PROFILE_PREFIX.rstrip()))
 
 
 def is_generated(rel: str, first_line: str) -> bool:

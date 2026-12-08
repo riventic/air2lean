@@ -456,6 +456,10 @@ class FixtureTests(unittest.TestCase):
                          ["generated Proofs/Asm/Open.lean (profile abi64-le-v1, float ieee)"])
         self.assertLessEqual({"PRF-02", "TRU-02", "ALC-09"}, set(entries["wrap_spec"]["premises"]))
         self.assertEqual(entries["pure_fact"]["premises"], ["TRU-01"])
+        # The index reads a record with or without the space after the colon (`profile_header`),
+        # and so does the recognition.
+        self.assertTrue(markers.is_translation("Open.lean", PROFILE.replace("profile: ", "profile:", 1)))
+        self.assertFalse(markers.is_translation("Open.lean", "-- a hand-written module\n"))
 
     def test_marker_outside_a_translation_fails(self):
         self.fixture.files["Proofs/Asm/Hand.lean"] = """\
@@ -481,7 +485,7 @@ class FixtureTests(unittest.TestCase):
         errors, _ = self.fixture.check(write=True)
         self.assertEqual([e for e in errors if "imports" in e],
                          ["runtime module ZigLean.Sched imports Proofs.Asm.Gen, which is not a runtime module",
-                          "runtime module ZigLean.Sched imports Fresh.Gen, which is not a runtime module"])
+                          "runtime module ZigLean.Sched imports a gate-time generated module"])
 
     def marked(self, marker='{"ALC-09":[0]}', before="def wrap"):
         gen = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
@@ -1456,7 +1460,8 @@ class RepositoryTests(unittest.TestCase):
         (moved,) = [d for d in self.repo.table["Zig.Full.IoCondCode.gR_lph"] if d.kind == "theorem"]
         library = set(premises.derive(self.repo, moved))
         self.assertLessEqual({"SEM-03", "ORD-01", "THR-05"}, library)
-        self.assertFalse({p for p in library if p.startswith("PRF-")} | ({"TRU-02", "TRU-03"} & library), library)
+        config = self.repo.config
+        self.assertFalse(library & {*config["profiles"].values(), *config["generated_premises"]}, library)
         self.assertLessEqual({"PRF-02", "SEM-03", "ORD-01", "TRU-02"},
                              set(self.premises_of("Proofs/Sync/Handoff.lean", "Sync.Handoff.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
