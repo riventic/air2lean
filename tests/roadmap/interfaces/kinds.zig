@@ -6,7 +6,7 @@ const builtin = @import("builtin");
 /// item (`[:null]?*u8`), a float item (`[:0]f32`) and an over-aligned slice
 /// (`[:0]align(16) u16`, through `allocWithOptions`); and the integer-like items without padding
 /// bits that `wide.zig` does not cover: signed integers of 8 to 128 bits, `u128`, `bool` and an
-/// exhaustive `enum(u8)`, each with a sentinel other than the zero bytes where the type has one.
+/// exhaustive `enum(u8)`; the signed and enum items have a sentinel other than the zero bytes.
 /// As in `wide.zig`, `append` and `resize`
 /// reallocate the absorbed `len + 1`-item buffer and store the sentinel at the new length.
 /// `A` is the slice's alignment in bytes: `@alignOf(T)`, or more.

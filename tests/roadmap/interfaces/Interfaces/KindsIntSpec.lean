@@ -16,8 +16,8 @@ import ZigLean.Sep.Full.Slice
 
 `tests/roadmap/interfaces/kinds.zig` also keeps a `[:z]T` for the integer-like item types whose
 every bit is a value bit and that `Interfaces/SentinelSpec.lean` (`u8`) and
-`Interfaces/WideSpec.lean` (`u16`, `u32`, `u64`) do not cover, each at its natural alignment and
-with a sentinel other than the zero bytes where the type has one:
+`Interfaces/WideSpec.lean` (`u16`, `u32`, `u64`) do not cover, each at its natural alignment
+(the signed and enum items with a sentinel other than the zero bytes):
 
 * signed integers of every byte width: `S8` (`[:-1]i8`), `S16` (`[:minInt]i16`),
   `S32` (`[:minInt]i32`), `S64` (`[:maxInt]i64`), `S128` (`[:-1]i128`, alignment 16);
