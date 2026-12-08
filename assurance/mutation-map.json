@@ -3778,6 +3778,16 @@
           "category": "other"
         },
         {
+          "name": "true-check-ptr-past-call",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-check-ptr-epoch-at-check",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "sink-any-nullable-operand",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

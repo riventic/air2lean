@@ -49,10 +49,25 @@ supported version, so one translation (and the proofs over it) serves all versio
    pointer's bounds check is not moved past anything that could end the run first.
 3. `dropTrueChecks`. For `s[a..b]`, 0.15.2 checks `a <= b` a second time, after the check
    that panics when it is false, and for `s[0..b]` it checks `0 <= b`; 0.16.0 does neither. The
-   pass drops a safety check (`checkCond?`) that is always true, and its comparison: a comparison
-   with the same tag and operands as an earlier check in the same body, `0 <= x`, or `x <= x + y`
-   after the `add` (it does not wrap), for unsigned `x` and `y`. For `s[a..][0..n]`, 0.15.2
-   checks `a <= a + n`.
+   pass drops a safety check (`checkCond?`) that is always true, and its comparison: `0 <= x`,
+   `x <= x + y` after the `add` (it does not wrap), for unsigned `x` and `y`, or a comparison
+   with the same tag and operands as an earlier check's comparison in the same body. For
+   `s[a..][0..n]`, 0.15.2 checks `a <= a + n`. A duplicate of integers has the value of the
+   first wherever it is: its operands are instruction IDs and constants, and `Sem` compares
+   integers without reading the state. A duplicate of pointers is dropped only if both
+   comparisons are in this body with nothing but `sinkPassable` instructions between the two
+   COMPARISONS (where the checks are does not matter: in `cmp; call; check` the comparison ran
+   before the call). `Sem` compares pointers by their addresses (`Zig.ptrAddr`), which it reads
+   from one component of the state, the memory (the blocks' addresses); a pointer's block and
+   offset are its value, bound once in the environment; the call oracle is asked only at a call.
+   A `sinkPassable` instruction leaves the memory unchanged where the run goes on
+   (`Sem.evalMem_still` for the operations of `sinkPassTags`, which
+   `tests/roadmap/air-semantics/CanonSink.lean` decodes to `Sem.quiet`; a debug instruction does
+   nothing; a check's `else` body ends the run), so the two comparisons read one memory, for
+   every oracle. Past any other instruction (a call, a load, a store, an `alloc`, a block) a
+   pointer comparison is not taken to repeat: a call's oracle may move a block
+   (`CanonCheck.dup_not_ub`, `order_not_ub`; docs/architecture-audit/canon-true-checks.md
+   finding 3).
 4. `argRanks`. An `arg`'s `param` is the source index of the parameter, and it counts the
    `comptime` parameters of a generic instance (`dupeSentinel(allocator, comptime T, m)` reads
    `m` as `param 2`). The pass ranks these indices against runtime parameter slots that have
@@ -504,7 +519,8 @@ def sinkPassTags : Array String := #[
 
 /-- An instruction that leaves the memory alone: debug information, a safety check, or an
 operation of `sinkPassTags`. `sinkPastChecks` moves a pointer formation only past these, and
-`dropTrueChecks` keeps an earlier check's comparison only past these (module doc;
+`dropTrueChecks` takes a pointer comparison to repeat an earlier one only if nothing else lies
+between the two comparisons (module doc;
 docs/architecture-audit/canon-sink-rewrite.md, canon-true-checks.md). Where `sinkPastChecks`
 does not move a formation, the model is `.illegal` at it where the native program panics at the
 check: a conservative over-approximation. -/
