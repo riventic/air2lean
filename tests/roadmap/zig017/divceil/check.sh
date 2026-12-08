@@ -2,7 +2,8 @@
 # Zig 0.17.1 `@divCeil` gate (`support:tags:div_ceil`, qualification/0.17.1.json).
 #   check.sh [--check]      check the committed AIR's lock (../exports.json; scripts/fixture-exports.py
 #                           verify|export zig017 re-exports it), translate it, compare with the
-#                           committed DivCeil/Gen.lean,
+#                           committed DivCeil/Gen.lean, elaborate DivCeil/Proof.lean (the
+#                           generated functions' total triples, walked by fsym),
 #                           run it on inputs.txt and compare every line with the stock Zig 0.17.1
 #                           build (AIR2LEAN_ZIG_NATIVE) of native.zig; for the inputs that reach a
 #                           safety check, run the native call alone and require Zig's panic message
@@ -29,6 +30,9 @@ mkdir -p "$work/DivCeil"
 tail -n +2 "$work/DivCeil/Gen.lean" | cmp - "$dir/DivCeil/Gen.lean"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 lake env lean -R "$work" -o "$work/DivCeil/Gen.olean" "$work/DivCeil/Gen.lean"
+# Every generated function proved total with its exact result by `fsym` alone (P03), and two
+# mutants rejected.
+lake env lean -R "$dir" "$dir/DivCeil/Proof.lean"
 lake env lean -R "$dir" --run "$dir/DivCeil/Runtime.lean" "$dir/inputs.txt" > "$work/lean.txt"
 "$AIR2LEAN_ZIG_NATIVE" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe --dep divceil -Mroot="$dir/native.zig" \
   -Mdivceil="$dir/divceil.zig" -femit-bin="$work/native" --cache-dir "$work/zig-cache"
