@@ -19,8 +19,8 @@ when that turn happens, and `State.pick` is the thread the oracle picks there.
 depth taken from `F`, so the trace depends on `F`. `WeakFair` asks for one window per thread and
 turn that serves every fuel: `∀ t i, ∃ J, ∀ F`, if `t` is ready at every turn `i … J` of the
 `F`-run, it is picked at one of them. On runs that agree on their common turns this is the
-infinite-trace statement (take `J` the first turn from `i` on at which `t` is not ready or is
-picked). The two other readings fail:
+infinite-trace statement (an argument, not a theorem here: take `J` the first turn from `i` on
+at which `t` is not ready or is picked). The two other readings fail:
 
 - `∀ F, ∃ J` (a window per fuel) holds for every oracle (`perFuel_vacuous`: past the end of a
   finite run nothing is ready), so it would admit `IdleLoop.Client.favorWorker`, which starves
@@ -259,16 +259,16 @@ theorem stateAt_succ {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {o : Nat �
     | inr r => rw [hn] at h; cases h
 
 /-- The state before the first turn: `main` waits at its spawn. -/
+def spinStart (n : Nat) : State Unit Unit :=
+  { main := .paused ⟨n, .spawn (), fun _ m' => spin n m'⟩, kids := #[],
+    mem := { ({} : Mem) with current := 0 }, step := 0, trace := #[] }
+
 theorem start_spin (n : Nat) :
-    start (spinMain : ConcM Unit Unit) {} (n + 1) =
-      some { main := .paused ⟨n, .spawn (), fun _ m' => spin n m'⟩, kids := #[],
-             mem := { ({} : Mem) with current := 0 }, step := 0, trace := #[] } := rfl
+    start (spinMain : ConcM Unit Unit) {} (n + 1) = some (spinStart n) := rfl
 
 /-- After the first turn both threads spin. -/
 theorem stateAt_one (o : Nat → Nat) (n : Nat) :
-    ∃ M tr, stateAt spinEnv spinDispatch o (n + 2)
-      { main := .paused ⟨n + 1, .spawn (), fun _ m' => spin (n + 1) m'⟩, kids := #[],
-        mem := { ({} : Mem) with current := 0 }, step := 0, trace := #[] } 1 =
+    ∃ M tr, stateAt spinEnv spinDispatch o (n + 2) (spinStart (n + 1)) 1 =
       some (n + 1, spinState n (n + 1) M 1 tr) := by
   refine ⟨{ ({} : Mem) with
       current := 0
@@ -276,11 +276,9 @@ theorem stateAt_one (o : Nat → Nat) (n : Nat) :
         (VClock.bump ((({} : Mem).clocks)[0]!) 0))
       threads := ({} : Mem).threads.push { spawner := 0, joined := false, gated := false } },
     #[1], ?_⟩
-  have hr : State.ready (α := Unit)
-      { main := .paused ⟨n + 1, .spawn (), fun _ m' => spin (n + 1) m'⟩, kids := #[],
-        mem := { ({} : Mem) with current := 0 }, step := 0, trace := #[] } = #[0] := rfl
+  have hr : (spinStart (n + 1)).ready = #[0] := rfl
   simp only [stateAt, next, hr]
-  simp [State.choose, turnTrace, State.spawnOutcome, State.onMem, Thread.fork, Thread.forkWith,
+  simp [spinStart, State.choose, turnTrace, State.spawnOutcome, State.onMem, Thread.fork, Thread.forkWith,
     settle, spin, spinState, Nat.mod_one]
   all_goals rfl
 
@@ -300,8 +298,7 @@ theorem turnState_spin (o : Nat → Nat) {F j : Nat} (hj : 1 ≤ j) (hF : j < F)
 theorem turnState_spin_zero (o : Nat → Nat) (n : Nat) :
     ∃ s, turnState spinEnv spinDispatch o (spinMain : ConcM Unit Unit) {} (n + 1) 0 = some s ∧
       s.ready = #[0] ∧ s.pick o = some 0 :=
-  ⟨{ main := .paused ⟨n, .spawn (), fun _ m' => spin n m'⟩, kids := #[],
-     mem := { ({} : Mem) with current := 0 }, step := 0, trace := #[] }, rfl, rfl, by
+  ⟨spinStart n, rfl, rfl, by
     show (#[0] : Array ThreadId)[o 0 % 1]? = some 0
     rw [Nat.mod_one]; rfl⟩
 

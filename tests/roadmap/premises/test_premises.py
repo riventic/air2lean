@@ -563,10 +563,17 @@ class FixtureTests(unittest.TestCase):
             theorem coop : EventuallyReturnsUnder Coop 1 := fun _ _ => rfl
             theorem inline : EventuallyReturnsUnder (fun o => o 0 = 0) 1 := fun _ _ => rfl
             theorem named : EventuallyReturnsUnder (Fair := Coop) 1 := fun _ _ => rfl
+            theorem pinned (Fair : (Nat → Nat) → Prop) (h : Fair = fun o => o 0 = 0) :
+                EventuallyReturnsUnder Fair 1 := fun _ _ => rfl
+            theorem elsewhere (h : WeakFair 0 id) : EventuallyReturnsUnder Coop 1 := fun _ _ => rfl
             """
         errors, _ = self.fixture.check(write=True)
         fairness = sorted(e for e in errors if "without a fairness premise" in e)
         self.assertEqual(fairness, [
+            "Proofs/Fair/Proofs.lean:10: pinned states EventuallyReturnsUnder under Fair without a "
+            "fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:12: elsewhere states EventuallyReturnsUnder under Coop without a "
+            "fairness premise (SCH-01)",
             "Proofs/Fair/Proofs.lean:7: coop states EventuallyReturnsUnder under Coop without a "
             "fairness premise (SCH-01)",
             "Proofs/Fair/Proofs.lean:8: inline states EventuallyReturnsUnder under fun o => o 0 = 0 "

@@ -371,7 +371,7 @@ theorem cooperative_not_weakFair :
   fun h => Zig.Sched.zero_not_weakFair (h _ zero_cooperative)
 
 /-- Weak fairness does not give `Cooperative`: round robin is weakly fair for the two spinning
-threads and takes option 1 infinitely often. -/
+threads and is not eventually `0`. -/
 theorem weakFair_not_cooperative :
     ∃ o, Zig.Sched.WeakFair Zig.Sched.spinEnv Zig.Sched.spinDispatch
       (Zig.Sched.spinMain : ConcM Unit Unit) {} o ∧ ¬ Cooperative o :=
