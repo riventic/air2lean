@@ -313,8 +313,9 @@ SEM = {
     'agg-init-reversed': one('      pure (.ofList (← elems.toList.mapM (operand f env))) else stuck',
                              '      pure (.ofList (← elems.toList.reverse.mapM (operand f env))) else stuck',
                              'agg.init.struct agg.init.array'),
-    'agg-item-struct-guard-dropped': one('        && !structTy f ((operandTy env a).getD 0) then do',
-                                         '        && true then do', 'agg.item.struct'),
+    'agg-item-struct-guard-dropped': one(
+        '  | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do',
+        '  | .arrayElemVal a k => if true then do', 'agg.item.struct'),
     'agg-item-bounds-unchecked': one('  | some vs => Zig.index vs.toArray k\n',
                                      '  | some vs => pure (vs.toArray.getD k.toNat .void)\n',
                                      'agg.item.bounds agg.item.sentinel.bounds'),
@@ -345,8 +346,8 @@ SEM = {
     'agg-store-undef-noop': one('  | some e => @Zig.storeUndef Value e align p\n', '  | some _ => pure ()\n',
                                 'mem.agg.store.undef'),
     'agg-store-type-unchecked': one(
-        '    if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
-        '    if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
+        '      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
+        '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
     'agg-endian-guard-dropped': one('  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n',
                                     '  if f.dialect.ptrBytes != 8 then none\n', 'mem.agg.bigendian'),
     'opt-dec-some-as-none': one(

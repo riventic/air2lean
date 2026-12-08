@@ -134,6 +134,12 @@ theorem decodes_encVia {α : Type} {P : Value → Prop} {Q : α → Prop} {e : Z
   obtain ⟨a, ha, rfl⟩ := Result.map_ok_inv hv
   exact hinj a (he bs a ha)
 
+/-- `decodes_encVia` for an injection whose every value has `P`. -/
+theorem decodes_encVia_of {α : Type} {P : Value → Prop} (e : Zig.Enc α) (inj : α → Value)
+    (proj : Value → Option α) (hinj : ∀ a, P (inj a)) :
+    ∀ bs v, ((encVia e inj proj).decode bs).run = some (.ok v) → P v :=
+  decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) inj proj fun a _ => hinj a
+
 /-- A decoded optional holds a payload that its payload dictionary decodes. -/
 theorem decodes_optionWith {α : Type} {P : α → Prop} {e : Zig.Enc α}
     (he : ∀ bs a, (e.decode bs).run = some (.ok a) → P a) :
@@ -329,17 +335,17 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
     rw [encOf] at he
     split at he
     · obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he
-      exact decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) _ _ fun a _ => h.int _ _ a
+      exact decodes_encVia_of _ _ _ (h.int _ _)
     · cases he
-      exact decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) _ _ fun a _ => h.bool a
+      exact decodes_encVia_of _ _ _ h.bool
     · cases he
-      exact decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) _ _ fun _ _ => h.void
+      exact decodes_encVia_of _ _ _ fun _ => h.void
     · split at he
       · cases he
-        exact decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) _ _ fun a _ => hp a
+        exact decodes_encVia_of _ _ _ hp
       · split at he
         · cases he
-          exact decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) _ _ fun a _ => hs a
+          exact decodes_encVia_of _ _ _ hs
         · cases he
     · split at he
       · simp at he

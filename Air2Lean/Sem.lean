@@ -220,6 +220,9 @@ def structTy (f : Func) (t : TyId) : Bool :=
   | some (.tuple _) => true
   | _ => false
 
+/-- Is `t` an array: a type with items (`array_elem_val`)? -/
+def arrayTy (f : Func) (t : TyId) : Bool := f.types[t]? matches some (.array ..)
+
 /-- The number of fields or items of a value of an aggregate type, whose values are
 `Value.ofList`s: the fields of a struct (not `packed`) or tuple, the items of an array (its sentinel
 included). `none` for every other type (a `packed` struct is its backing integer, a vector is
@@ -517,8 +520,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       (← operand f env a).field idx else stuck
   | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
       pure (.ofList (← elems.toList.mapM (operand f env))) else stuck
-  | .arrayElemVal a k => if (aggCount? f ((operandTy env a).getD 0)).isSome
-        && !structTy f ((operandTy env a).getD 0) then do
+  | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do
       (← operand f env a).item (← (← operand f env k).asInt 64) else stuck
   | _ => stuck
 
@@ -832,10 +834,12 @@ def storeUndefEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Unit 
 /-- Store the aggregate, optional or slice `w` of the type `t` through its dictionary. A value
 that is not of the type is stuck. -/
 def storeEnc (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (w : Value) : MemM Unit :=
-  match t.bind fun t => (encFor f t).map (t, ·) with
-  | some (t, e) =>
-    if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w
-    else StateT.lift stuck
+  match t with
+  | some t => match encFor f t with
+    | some e =>
+      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w
+      else StateT.lift stuck
+    | none => StateT.lift stuck
   | none => StateT.lift stuck
 
 /-- Load a value of the AIR type `t`. -/
@@ -1370,8 +1374,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   -- A union and a `packed` struct have no value kind (`kindReason`); an error union's or a
   -- slice's field is no `struct_field_val`.
   | .structFieldVal a _ => operand a (structTy f) "a field of a value that is no struct (stage 4)"
-  | .arrayElemVal a _ => operand a (fun t => f.types[t]? matches some (.array ..))
-      "an item of a value that is no array (stage 4)"
+  | .arrayElemVal a _ => operand a (arrayTy f) "an item of a value that is no array (stage 4)"
   | .aggregateInit _ => if valued i.ty && (initCount? f i.ty).isNone
       then ["an aggregate of a type that is no struct, tuple or array without a sentinel (stage 4)"]
       else []
