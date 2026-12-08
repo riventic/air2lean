@@ -2325,6 +2325,21 @@ jobs:
             lake env lean --run tests/roadmap/aarch64-abi/Futex.lean "$triple" "${files[@]}"
           done
 
+      # The recorded `lower` rows of every version, profile and CPU (the instructions of every
+      # atomic operation and ordering) against the ARMv8 mapping of the orderings, the weakened
+      # rows that must fail and the designated mutants of the check
+      # (docs/aarch64-abi.md#lowering-of-atomics).
+      - name: aarch64 lowering of atomics against the ARMv8 mapping (T04)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            files=(tests/roadmap/aarch64-abi/expected/*/"$triple"-ReleaseSafe.txt)
+            [ "${#files[@]}" -eq 4 ]
+            lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean "$triple" "${files[@]}"
+          done
+          python3 tests/roadmap/aarch64-abi/test_lowering.py -v Check.test_designated_mutants_are_killed
+
       - name: aarch64 ABI profile proofs (T04, 0.16.0)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         env:

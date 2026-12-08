@@ -59,6 +59,7 @@ outcome is a model outcome. No load-buffering outcome was observed.
 ## Limits
 
 The tests check the outcome sets of these shapes, not instruction-level ordering strength (which
-fence or barrier the compiler emits), futex or mutex behaviour, atomics wider than 32 bits, or
+fence or barrier the compiler emits; the `lower` rows check that:
+[aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)), futex or mutex behaviour, atomics wider than 32 bits, or
 non-baseline CPU features. A shape that was not observed proves nothing about the hardware; the
 model is checked to allow at least what was observed.

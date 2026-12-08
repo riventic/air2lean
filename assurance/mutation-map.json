@@ -120,13 +120,25 @@
         {
           "path": "tests/roadmap/weak-ordering/test_weak.py",
           "anchor": "def test_load_buffering_is_a_rejected_shape"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "def test_weakened_rows_fail"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "def test_helpers_are_checked_as_their_names_say"
         }
       ],
       "mutants": [
         {"name": "abi-probe-layout-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "layout"},
         {"name": "abi-probe-pointer-width-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "layout"},
         {"name": "abi-probe-features-unordered", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "abi-probe-pair-version-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
+        {"name": "abi-probe-pair-version-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "lowering-acquire-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-release-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-retry-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"}
       ]
     },
     "T05": {
