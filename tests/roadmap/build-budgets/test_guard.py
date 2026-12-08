@@ -1386,6 +1386,31 @@ os._exit(0)
         source = "import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner
         return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer)
 
+    @unittest.expectedFailure  # known race in `run` (PR body); remove this mark when the roots are read consistently with the table
+    def test_a_sub_admission_that_ends_between_the_process_table_and_the_leaf_roots_is_not_charged_to_the_enclosing_guard(self):
+        # The enclosing guard reads the process table, then the leaf roots (`run`, `outside_leaves`).
+        # A part that stops its Lean at its charge and unregisters (`release`) in between leaves the
+        # table showing its 320 MiB process and the roots without its guard: the enclosing guard
+        # (limit ELASTIC_BASE_MIB) counts them as its own and stops with rss_limit (125), killing
+        # the build. Injected: the entry goes right after the first table that shows the block.
+        leaves = self.root / "shared.lock.d" / "leaves"
+        unregistered = []
+        real = guard.processes
+        def processes_then_unregister(*args, **kwargs):
+            rows = real(*args, **kwargs)
+            # Only once the part is registered (other processes of the host may be large too).
+            if not unregistered and leaves.is_dir() and any(row["rss_kib"] > 300 * 1024 for row in rows.values()):
+                unregistered.extend(entry.unlink() or entry.name for entry in leaves.iterdir())
+            return rows
+        source = ("import os, time; block = os.urandom(1 << 20) * 320; time.sleep(3)")
+        inner = self.sub_args(source, "--charge-mib", "2048", "--rss-mib", "11000")
+        args, _, _ = self.command("import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner,
+                                  "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "20")
+        with mock.patch.object(guard, "processes", processes_then_unregister):
+            outer = guard.run(guard.parse_args(args[2:]))
+        self.assertTrue(unregistered, "the injection never ran: no table showed the block")
+        self.assertEqual((outer["outcome"], outer["exit_code"]), ("success", 0), json.dumps(outer["budget"]))
+
     def test_a_sub_admission_holds_its_own_slots_outside_the_enclosing_sum(self):
         # It allocates 320 MiB inside an elastic guard limited to ELASTIC_BASE_MIB: the enclosing
         # guard leaves it out of its sum, and the free slots show the base (1) and the charge (2) held.
@@ -1762,8 +1787,12 @@ os._exit(0)
         args, report_path, log = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                               "--timeout", "30", "--lean-processes", str(toolchain))
         result = subprocess.run(args, capture_output=True, text=True, timeout=40)
-        self.assertEqual(result.returncode, 0, log.read_text() + result.stderr)
         parts = {path.name.split(".")[0]: json.loads(path.read_text()) for path in reports.iterdir()}
+        outer = json.loads(report_path.read_text()) if report_path.is_file() else None
+        # A failure shows what every guard saw (the outer's own outcome, each part's outcome and stopped run).
+        self.assertEqual(result.returncode, 0, json.dumps(
+            {"outer": outer and {key: outer.get(key) for key in ("outcome", "exit_code", "peak_sampled_rss_kib", "budget")},
+             "parts": parts}, indent=1) + log.read_text() + result.stderr)
         charge = math.ceil(guard.CHARGE_MARGIN * 800)
         small, big = parts["Small"], parts["Big"]
         self.assertEqual((small["outcome"], small["admission"]["charge_mib"]), ("success", charge))

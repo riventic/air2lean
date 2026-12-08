@@ -26,6 +26,7 @@ import Proofs.Pointers.Sep
 import Proofs.Recursion.Proofs
 import Proofs.Slices.Proofs
 import Proofs.Slices.Sep
+import Proofs.Sync.Gate
 import Proofs.Sync.Handoff
 import Proofs.Sync.Mailbox
 import Proofs.Sync.Mutex
