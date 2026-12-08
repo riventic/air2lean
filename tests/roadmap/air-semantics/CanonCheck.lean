@@ -85,9 +85,10 @@ def dropped : InstId → Bool := fun i => i == 4 || i == 5
 theorem zeroAt_drops (t : TyId) :
     TrueCheck.zeroLeFunc dropped (zeroBeforeAt t) = zeroAfterAt t := by
   simp [TrueCheck.zeroLeFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, TrueCheck.zeroLeHead,
-    TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, quiet, checkBody, panicHead,
+    TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, quiet, formation, checkBody,
+    panicHead,
     freeBody, freeInst, freeOp, opVals, clearOf, tyOf, zeroBeforeAt, zeroAfterAt, check, fn, types,
-    dropped]
+    dropped, List.dropWhile, List.takeWhile]
 
 theorem zeroAt_keeps (t : TyId) :
     Walk.keeps (TrueCheck.zeroLeHead (zeroBeforeAt t) dropped) (zeroBeforeAt t) = true := by

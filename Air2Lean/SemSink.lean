@@ -11,9 +11,10 @@ before its first use. This file proves the semantics of that move against `Air2L
 parts that do not know each other.
 
 * **The walk** (`Walk`): a rewrite `g` of one instruction list, applied at every suffix of every
-  body of a function, nested bodies first. If `g` is below in `≼` on every list in every context
-  and environment, and keeps the register classification of every list, then the function before
-  is `≼` the function after (`Walk.execFunc_walk`). It is the congruence of `≼` for the whole
+  body of a function, nested bodies first. For each of the three relations `r` (`Sem.Rel`: `=`,
+  `⊑`, `≼`): if `g` is in `r` on every list in every environment, and keeps the register
+  classification of the function's `alloc`s (`Walk.keeps`), then the function before is in `r` to
+  the function after (`Walk.execFunc_walk`). It is the congruence of the relation for the whole
   body structure, proved once: a rewrite supplies only its list-level step.
 * **The sink** (`Sink`): `sinkHead` moves the head of a list, if it is a pointer formation in the
   given set, past the longest prefix of the rest that it may pass (`passable`): instructions

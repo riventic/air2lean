@@ -1146,6 +1146,9 @@ jobs:
           # (it fails on a wrong outcome). Its imports are built from the file itself.
           python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/CanonDrop.lean
           lake env lean --run tests/roadmap/air-semantics/CanonDrop.lean
+          # The same for the true-check theorem.
+          python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/CanonCheck.lean
+          lake env lean --run tests/roadmap/air-semantics/CanonCheck.lean
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed

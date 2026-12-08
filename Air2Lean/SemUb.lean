@@ -443,10 +443,7 @@ theorem trans {α : Type} {x y z : SM α} (h₁ : Rl r x y) (h₂ : Rl r y z) : 
   · exact PartialOrder.rel_trans h₁ h₂
   · exact Ub.trans h₁ h₂
 
-/-- An equality is every relation. -/
-theorem of_eq {α : Type} {x y : SM α} (h : x = y) : Rl r x y := h ▸ refl x
-
-/-- A refinement in `⊑` is every relation but the equality. -/
+/-- A refinement in `⊑` is in every relation but the equality. -/
 theorem of_le (hr : r ≠ .eq) {α : Type} {x y : SM α} (h : x ⊑ y) : Rl r x y := by
   cases r
   · exact absurd rfl hr

@@ -144,8 +144,8 @@ theorem asInt_cases (w : Nat) (v : Value) : v.asInt w = stuck ∨ ∃ k, v.asInt
   cases v
   case int s w' x =>
     by_cases h : w' = w
-    · exact .inr ⟨x.cast h, dif_pos h⟩
-    · exact .inl (dif_neg h)
+    · exact .inr ⟨x.cast h, dite_eq_left h⟩
+    · exact .inl (dite_eq_right h)
   all_goals exact .inl rfl
 
 /-- An operand never panics: it has a value or is stuck (`operand_run`, as an equation). -/
