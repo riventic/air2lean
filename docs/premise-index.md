@@ -5,13 +5,13 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-6937 theorems in 459 files.
+6939 theorems in 460 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 713 | Legacy 64-bit little-endian reference model |
 | [PRF-02](premises.md#prf-02) | 941 | Recorded `abi64-le-v1` schema-12 profile |
-| [PRF-03](premises.md#prf-03) | 65 | Gate-time generated module |
+| [PRF-03](premises.md#prf-03) | 67 | Gate-time generated module |
 | [PRF-04](premises.md#prf-04) | 1219 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 26 | Recorded `abi64-be-v1` big-endian profile |
 | [ALC-01](premises.md#alc-01) | 5182 | Single modelled allocator |
@@ -55,14 +55,14 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-06](premises.md#asm-06) | 18 | Memory-region asm accesses only its declared regions |
 | [ASM-07](premises.md#asm-07) | 83 | The x86_64 instruction model matches the CPU and the compiled block |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 5733 | Zig value and safety semantics |
+| [SEM-01](premises.md#sem-01) | 5735 | Zig value and safety semantics |
 | [SEM-02](premises.md#sem-02) | 5205 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 5682 | Loops and triples are partial correctness |
+| [SEM-03](premises.md#sem-03) | 5684 | Loops and triples are partial correctness |
 | [SEM-04](premises.md#sem-04) | 2697 | Total-correctness statements |
 | [SEM-05](premises.md#sem-05) | 2836 | Model step and allocation counts are not time or memory measurements |
 | [SEM-06](premises.md#sem-06) | 154 | Canonical AIR fragment semantics |
 | [SEM-07](premises.md#sem-07) | 5205 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 5677 | The native stack holds every call chain |
+| [STK-01](premises.md#stk-01) | 5679 | The native stack holds every call chain |
 | [STK-02](premises.md#stk-02) | 5121 | Stack reserves lie in address space the native run never maps |
 | [EXT-01](premises.md#ext-01) | 1697 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
@@ -71,9 +71,9 @@ premise was derived. This index covers the committed generated modules.
 | [EXT-05](premises.md#ext-05) | 3352 | Environment implementations of open interfaces |
 | [EXT-06](premises.md#ext-06) | 5121 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 0 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 6937 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 1731 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 1731 | Backend lowering and native execution |
+| [TRU-01](premises.md#tru-01) | 6939 | Lean kernel and standard axioms |
+| [TRU-02](premises.md#tru-02) | 1733 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 1733 | Backend lowering and native execution |
 | [TRU-04](premises.md#tru-04) | 294 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
@@ -4359,6 +4359,15 @@ File premises: SEM-01, SEM-03, STK-01, TRU-01
 | `DispatchProof.terminates` | SEM-01, SEM-03, STK-01, TRU-01 |
 | `example@L55` | TRU-01 |
 | `example@L56` | TRU-01 |
+
+## `tests/roadmap/emit-large/Agree.lean`
+
+File premises: PRF-03, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
+
+| Theorem | Premises |
+|---|---|
+| `EmitLargeChecks.small_whole` | PRF-03, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `EmitLargeChecks.small_split` | PRF-03, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
 
 ## `tests/roadmap/enc-exactness/EncExactness/Rows.lean`
 
