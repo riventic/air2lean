@@ -569,9 +569,13 @@ def nested_matches(frame, v, native_line, model_line, bases):
     if 'ok' not in native or 'ok' not in model: return native_matches(native_line, model_line)
     sizes = frame.region_bytes(v)
     raw = native_bufs(native.get('bufs'), sizes)
-    if model.pop('ptrs', None) != relocate(frame, v, raw, bases): return False
+    targets = relocate(frame, v, raw, bases)
+    if model.pop('ptrs', None) != targets: return False
+    # Only a word that points into the buffers on both sides is compared as a place; any other word (a place outside
+    # them, an integer, undefined bytes) keeps its bytes, which then must agree as bytes.
     words = {}
-    for r, o in frame.pointers(v): words.setdefault(r, []).append(o)
+    for (r, o), t in zip(frame.pointers(v), targets):
+        if t is not None: words.setdefault(r, []).append(o)
     mbufs = model.get('bufs')
     if not (isinstance(mbufs, list) and len(mbufs) == len(raw) and all(isinstance(b, str) for b in mbufs)): return False
     model_tokens = [MODEL_TOKEN.findall(b) for b in mbufs]

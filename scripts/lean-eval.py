@@ -1321,7 +1321,8 @@ def frame_of(function, params, lengths):
         slots.append(slot)
         # The places its item holds (`p0_items` for the field `items` of the item of `p0`; `p0_at` for a `*[]T`).
         parent, child = len(slots) - 1, slot.place.child
-        held = [Slot(slot.param, (), '', f'{slot.name}_at', child)] if isinstance(child, Place) else slots_of(child, slot.param, (), '', slot.name)
+        if child.has_place(): pointer_offsets(child)      # its stored places must be relocatable: rejected here, not mid-search
+        held =[Slot(slot.param, (), '', f'{slot.name}_at', child)] if isinstance(child, Place) else slots_of(child, slot.param, (), '', slot.name)
         for s in held: add(Slot(s.param, s.path, s.lean, s.name, s.place, None, parent))
 
     for k, (name, t) in enumerate(params):

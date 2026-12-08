@@ -437,6 +437,14 @@ class Kinds(unittest.TestCase):
                           ('p1_at', '', 2, 'one'), ('p2', 'p2', None, 'slice')])
         self.assertEqual(EVAL.depth(frame.slots[0].place.child), 1)
         self.assertEqual(EVAL.pointer_offsets(frame.slots[0].place.child), [0])        # W: its slice's pointer word
+        # A holder whose stored places cannot be relocated (no field offsets, a 32-bit pointer) is rejected at once.
+        for t21 in [dict(KINDS_TYPES[21], fields=[dict(name='buf', ty=14), dict(name='n', ty=0)]), None]:
+            types = list(KINDS_TYPES)
+            if t21: types[21] = t21
+            else: types[14] = dict(KINDS_TYPES[14], abi_size=8)
+            with self.subTest(types=t21):
+                with self.assertRaises(EVAL.Unsupported):
+                    EVAL.signature(KINDS_GEN, 'nq', dict(params=[26, 25, 14], ret=7, types=types, name='k.nq'))
         rows, _ = EVAL.inputs(sig.types, 300, 5)
         shared = set()
         for (v,) in rows:
@@ -493,7 +501,10 @@ class Kinds(unittest.TestCase):
         self.assertTrue(CX.nested_matches(sig.frame, v, native, json.dumps(model), bases))
         for other in [dict(model, ptrs=[[1, 2], [3, 0]]),                              # the model's place points elsewhere
                       dict(model, bufs=model['bufs'][:1] + ['070909'] + model['bufs'][2:]),   # a byte differs
-                      dict(model, ptrs=[[1, 1]])]:                                    # one stored place fewer
+                      dict(model, ptrs=[[1, 1]]),                                     # one stored place fewer
+                      dict(model, ptrs=[[1, 1], None])]:                              # outside on both sides: its bytes differ
+            if other['ptrs'] == [[1, 1], None]:
+                native = json.dumps({'ok': None, 'bufs': [bytes(b).hex() for b in raw[:2] + [word(0x9000)] + raw[3:]]})
             with self.subTest(model=other):
                 self.assertFalse(CX.nested_matches(sig.frame, v, native, json.dumps(other), bases))
 
