@@ -209,11 +209,13 @@
   "manifest_sha256": "3018dbcb56f828e856b810ec565237c60907a06d3f97358d5a2d45dd857d78fb",
   "schema": 1,
   "sources_sha256": {
+    "../pointer-width/atomics.zig": "68105a967d05da6aa6ccde88b8b7dc359279edf9f7415319ad077824101468a1",
+    "../pointer-width/atomics_native.zig": "0202feabd86bd8d3e3acb2a8fd939b41821cc65b75652c5e3f2e4578d6c7223e",
     "../pointer-width/c_ints.zig": "72a8f58c410898bf5dda1909ad210b7554f0459e12bc4bf284d0bcb68709dd43",
     "../pointer-width/layouts.zig": "a9a5ae7483f404676be7c45fbf9611ed21adeb9222878302b39356948702559a",
     "../pointer-width/names.zig": "e537458fdfb7004a767a4774008242c7e8e19fe5f4c1921e031cd6bbc6b8eab6",
     "../pointer-width/pointer_width.zig": "c159b677b1c4b1f29da4a45e1cb4254b6fada56952c1181cee71df70fc0823ee",
-    "../pointer-width/reject.zig": "45427fb0bedcf1233750a62fc4d5da2a907dc4e8f050a547f63d672527f29d2f",
+    "../pointer-width/reject.zig": "e5094f54429617b565e2a51b6e05becb9ef6b4fff2cbba669befb4a89e79984f",
     "kernels.zig": "30fc82378520e60bb106073cdcf78ba67905a5a967684ff291a2b8a8803d262d"
   }
 }

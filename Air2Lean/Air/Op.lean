@@ -302,6 +302,11 @@ structure Layout where
   `normalize` rewrote to the bit-pointer into the vector's integer (`lanePtrLayout`).
   Set by `normalize`, never by the exporter; other backends lay out lanes differently. -/
   packedLanes : Bool := false
+  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend without
+  AVX (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it
+  is padded to 16 bytes (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
+  vector is bit-packed (`x86BoolVecSize`). Set by `normalize`, never by the exporter. -/
+  stridedLanes : Bool := false
   /-- The profile's pointer size in bytes (`Zig.PtrWidth.bytes`): the model's size of a pointer,
   slice, `usize` and allocator in `modelLayout`. Set by `normalize` from the profile, never by the
   exporter, as `packedLanes`. -/

@@ -764,7 +764,7 @@ inductive intToVectorExit where
 
 def intToVector (p0 : BitVec 256) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Option (Zig.Vec (BitVec 32) 4)) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.optionRepr ((inferInstance : Zig.Enc (Zig.Vec (BitVec 32) 4)))); Zig.reprCast (Vector (Option (Zig.Vec (BitVec 32) 4)) 1) (p0 : BitVec 256))
+    let i1 ← (letI : Zig.Enc (Vector (Option (Zig.Vec (BitVec 32) 4)) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.optionRepr (@Zig.Vec.stridedEnc (BitVec 32) ((inferInstance : Zig.Enc (BitVec 32))) 4 16)); Zig.reprCast (Vector (Option (Zig.Vec (BitVec 32) 4)) 1) (p0 : BitVec 256))
     match ← ((do
       let i3 ← Zig.call (Zig.vindex i1 (0 : BitVec 64))
       let i4 ← pure ((i3).isSome)

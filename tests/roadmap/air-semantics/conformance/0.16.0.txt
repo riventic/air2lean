@@ -13,6 +13,7 @@ layout.asConst
 layout.dropConst
 layout.floatBits
 layout.laneSet
+layout.useRec
 options.find
 options.findOr
 options.firstIndexPlusOne

@@ -222,7 +222,8 @@ def localize(root, example, function, failure, ctor, air_dir=None):
         for path in sorted(air_dir.glob('*.json')):
             doc = REPORT.decode(CLI.read_bytes(path).decode('utf-8'))
             if isinstance(doc, dict) and isinstance(doc.get('name'), str): docs[doc['name']] = (path, doc)
-    name = next((n for n in docs if n.rpartition('.')[2] == function and n.startswith(example + '.')), None) or \
+    # The function of the example (`queue.Ring.push` for the Lean `Ring_push`), else one of another module.
+    name = next((n for n in docs if n.startswith(example + '.') and EVAL.mangle(example + '.', n) == function), None) or \
         next((n for n in docs if n.rpartition('.')[2] == function), None)
     out = dict(function=name, air_dir=str(air_dir.relative_to(root)) if air_dir.is_relative_to(root) else str(air_dir),
                localization='candidate_sites' if failure in SITE_FAILURES else 'function_only',
@@ -320,8 +321,12 @@ def shown(root, path):
 
 def air_path(root, example, function, air_dir=None):
     """The function's exported AIR document (its type table resolves the value kinds), or None."""
-    path = (Path(air_dir) if air_dir else root/'tests/golden'/example/'air')/f'{example}.{function}.json'
-    return path if path.is_file() else None
+    folder = Path(air_dir) if air_dir else root/'tests/golden'/example/'air'
+    path = folder/f'{example}.{function}.json'
+    if path.is_file(): return path
+    # A declaration inside a type: `queue.Ring.push.json` is the Lean `Ring_push`.
+    found = [p for p in sorted(folder.glob(f'{example}.*.json')) if EVAL.mangle(f'{example}.', p.name[:-len('.json')]) == function]
+    return found[0] if len(found) == 1 else None
 
 
 def read_signature(gen, function, air, lengths=None):
@@ -430,16 +435,28 @@ pub fn main() !void {{
 ZIG_IDENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
 
 
-def native_request(root, source, function):
-    """A Zig-side replay request for the `export fn`/`pub fn` `function` of `source`. Raises EVAL.Unsupported."""
+def zig_path(path):
+    """Whether `path` is a declaration path of identifiers (`Ring.push`)."""
+    return isinstance(path, str) and all(ZIG_IDENT.fullmatch(p) for p in path.split('.'))
+
+
+def native_request(root, source, function, path=None):
+    """A Zig-side replay request for the `export fn`/`pub fn` `function` of `source`, or for the `pub fn` at the
+    declaration path `path` (`Ring.push`, a function inside a type: the Lean `Ring_push`). Raises EVAL.Unsupported."""
     source = Path(source)
     source = source if source.is_absolute() else root/source
     if not source.is_file() or not ZIG_IDENT.fullmatch(function): raise EVAL.Unsupported(f'no Zig function {function} in {source}')
     text = source.read_text()
+    out = dict(source=shown(root, source), source_sha256=EVAL.sha256(source), function=function)
+    if path is not None and '.' in path:
+        # Zig resolves the path itself (`target.Ring.push`); a missing or private declaration fails the native build.
+        if not zig_path(path) or not re.search(r'^\s*pub\s+fn\s+' + re.escape(path.split('.')[-1]) + r'\s*\(', text, re.M):
+            raise EVAL.Unsupported(f'no `pub fn` {path} in {source}')
+        return dict(out, decl='pub', path=path)
     exported = re.search(r'^\s*export\s+fn\s+' + re.escape(function) + r'\s*\(', text, re.M)
     public = re.search(r'^\s*pub\s+fn\s+' + re.escape(function) + r'\s*\(', text, re.M)
     if bool(exported) == bool(public): raise EVAL.Unsupported(f'{function} is not exactly one `export fn` or `pub fn` of {source}')
-    return dict(source=shown(root, source), source_sha256=EVAL.sha256(source), function=function, decl='export' if exported else 'pub')
+    return dict(out, decl='export' if exported else 'pub')
 
 
 def harness_text(request, sig, args):
@@ -453,7 +470,9 @@ def harness_text(request, sig, args):
         ref, params = function, ', '.join(f'p{k}: {t.extern()}' for k, (_, t) in enumerate(sig.params))
         decl = f'extern fn {function}({params}) {sig.ret.extern()};'
     else:
-        ref, decl = 'target.' + function, ''
+        path = request.get('path', function)
+        if not zig_path(path): raise EVAL.Unsupported(f'malformed declaration path {path!r}')
+        ref, decl = 'target.' + path, ''
     quote = str(sig.wide).lower()
     if sig.frame is None:
         values = 'const args: Args = .{ ' + ', '.join(t.zig(v) for t, v in zip(sig.types, args)) + ' };'
@@ -502,8 +521,22 @@ def native_confirm(root, request, lean, zig, model_line, timeout):
         out = temp/'tests/diff/out/zig/target'/f"{request['function']}.jsonl"
         lines = out.read_text().splitlines() if ran.returncode == 0 and out.is_file() else []
     if len(lines) != 1: return dict(status='error', zig_version=version, detail=f'native harness exit {ran.returncode}: {len(lines)} output lines')
-    same = native_matches(lines[0], model_line)
-    return dict(status='verified' if same else 'not_reproduced', zig_version=version, observed=dict(line=lines[0]), model_line=model_line)
+    observed = dict(line=lines[0])
+    if sig.frame and sig.frame.nested:
+        # Where the harness put each buffer: the places stored in them are compared relocated.
+        bases = {int(r): int(a) for r, a in BUFFER_BASE.findall(ran.stderr)}
+        if sorted(bases) != list(range(len(args[0]['bufs']))): return dict(status='error', zig_version=version, detail='the harness did not report its buffers')
+        observed['bases'] = [bases[r] for r in range(len(bases))]
+        try: same = nested_matches(sig.frame, args[0], lines[0], model_line, observed['bases'])
+        except EVAL.Mismatch: same = False
+    else: same = native_matches(lines[0], model_line)
+    return dict(status='verified' if same else 'not_reproduced', zig_version=version, observed=observed, model_line=model_line)
+
+
+# `std.debug.print` of the harness of a frame with places stored in memory: the address of each input buffer.
+BUFFER_BASE = re.compile(r'^A2LBUF (\d+) (\d+)$', re.M)
+# One byte of a model buffer (`A2LEval.byteStr`): a pointer fragment, a partly defined byte or a (partly) known byte.
+MODEL_TOKEN = re.compile(r'pp|\([0-9a-f]{2}:[0-9a-f]{2}\)|[0-9a-f?]{2}')
 
 
 def native_bufs(bufs, sizes):
@@ -514,7 +547,50 @@ def native_bufs(bufs, sizes):
     return [list(bytes.fromhex(b)) for b in bufs]
 
 
-def native_postcondition(root, lean, native_line, timeout, runner=None):
+def relocate(frame, v, raw, bases):
+    """Where each place stored in the native buffers `raw` (bytes after the call) points: `[buffer, offset]` in the
+    input buffers (at `bases`), or None for an address outside them. The order is `frame.pointers(v)`."""
+    sizes, out = frame.region_bytes(v), []
+    for r, o in frame.pointers(v):
+        addr = int.from_bytes(bytes(raw[r][o:o + 8]), 'little')
+        inside = [b for b, base in enumerate(bases) if base <= addr < base + sizes[b]]
+        ends = [b for b, base in enumerate(bases) if addr == base + sizes[b]]   # one past the end (an empty slice)
+        hit = inside or (ends if len(ends) == 1 else [])
+        out.append([hit[0], addr - bases[hit[0]]] if hit else None)
+    return out
+
+
+def without_pointers(tokens, words):
+    """A buffer's bytes (a list of tokens) without the pointer words at the byte offsets `words`."""
+    drop = {o + k for o in words for k in range(8)}
+    return ''.join(t for i, t in enumerate(tokens) if i not in drop)
+
+
+def nested_matches(frame, v, native_line, model_line, bases):
+    """The differential comparison of a frame whose buffers hold places: every stored place points to the same place
+    on both sides (the native address relocated into the input buffers), and the rest agrees as for any outcome."""
+    native, model = REPORT.decode(native_line), REPORT.decode(model_line)
+    if not (isinstance(native, dict) and isinstance(model, dict)): return False
+    if 'ok' not in native or 'ok' not in model: return native_matches(native_line, model_line)
+    sizes = frame.region_bytes(v)
+    raw = native_bufs(native.get('bufs'), sizes)
+    targets = relocate(frame, v, raw, bases)
+    if model.pop('ptrs', None) != targets: return False
+    # Only a word that points into the buffers on both sides is compared as a place; any other word (a place outside
+    # them, an integer, undefined bytes) keeps its bytes, which then must agree as bytes.
+    words = {}
+    for (r, o), t in zip(frame.pointers(v), targets):
+        if t is not None: words.setdefault(r, []).append(o)
+    mbufs = model.get('bufs')
+    if not (isinstance(mbufs, list) and len(mbufs) == len(raw) and all(isinstance(b, str) for b in mbufs)): return False
+    model_tokens = [MODEL_TOKEN.findall(b) for b in mbufs]
+    if any(''.join(t) != b for t, b in zip(model_tokens, mbufs)): return False
+    native['bufs'] = [without_pointers([f'{x:02x}' for x in bs], words.get(r, [])) for r, bs in enumerate(raw)]
+    model['bufs'] = [without_pointers(t, words.get(r, [])) for r, t in enumerate(model_tokens)]
+    return native_matches(json.dumps(native), json.dumps(model))
+
+
+def native_postcondition(root, lean, native_line, timeout, runner=None, bases=None):
     """Decide the request's postcondition on the outcome the native program returned: the line is read as a
     value of the result type (or as the `Zig.Error` of its panic kind) and bound to `r` in a fresh Lean
     process, which does not call the model. `status`: violated, holds, undecided, timeout or error."""
@@ -526,6 +602,12 @@ def native_postcondition(root, lean, native_line, timeout, runner=None):
         if isinstance(native, dict) and list(native) == keys:
             given = ('ok', sig.ret.parse(native['ok'], sig.wide))
             if sig.frame: given += (native_bufs(native['bufs'], sig.frame.region_bytes(args[0])),)
+            if sig.frame and sig.frame.nested:
+                # The places stored in the buffers, relocated: one outside the input buffers has no model value.
+                targets = relocate(sig.frame, args[0], given[2], bases) if isinstance(bases, list) else None
+                if targets is None or None in targets:
+                    return dict(status='undecided', detail='a place stored in the native buffers points outside them')
+                given += (targets,)
         elif isinstance(native, dict) and REPORT.PANICS.get(native.get('fail')) in EVAL.ERRORS: given = ('error', REPORT.PANICS[native['fail']])
         else: return dict(status='undecided', detail=f'the native outcome {native_line} is no outcome of the model')
     except EVAL.Mismatch as error: return dict(status='undecided', detail=f'the native outcome is no value of the result type: {error}')
@@ -549,7 +631,8 @@ def confirm(root, replay, timeout, zig=None, runner=None):
     if outcome['status'] != 'verified': return dict(outcome, zig_native=dict(native, status='not_run'))
     result = native_confirm(root, native['request'], request, zig or default_zig(), outcome['observed']['line'], timeout)
     if result['status'] == 'verified' and request.get('spec') is not None:
-        post = result['postcondition'] = native_postcondition(root, request, result['observed']['line'], timeout, runner)
+        post = result['postcondition'] = native_postcondition(root, request, result['observed']['line'], timeout, runner,
+                                                              result['observed'].get('bases'))
         if post['status'] != ('violated' if request['expected']['violation'] else 'holds'):
             result['status'] = post['status'] if post['status'] in ('timeout', 'error') else 'not_reproduced'
     status = {'verified': 'verified', 'not_reproduced': 'not_reproduced', 'timeout': 'timeout'}.get(result['status'], 'error')
@@ -560,7 +643,10 @@ def with_native(root, info, zig_source, function):
     """Attach the Zig-side replay request of `zig_source` to a lean_sequential block."""
     if zig_source is None: return info
     try:
-        request = native_request(root, zig_source, function)
+        air = info['request'].get('air')
+        name = REPORT.decode(CLI.read_bytes(root/air).decode('utf-8')).get('name') if air else None
+        prefix = EVAL.translation_prefix(name, function)
+        request = native_request(root, zig_source, function, name[len(prefix):] if prefix else None)
         _, _, sig, args = request_signature(root, info['request'])
         harness_text(request, sig, args)                  # an `export fn` takes C-ABI kinds only
     except EVAL.Unsupported as error: raise Invalid(f'{zig_source}: {error}') from None
