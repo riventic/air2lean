@@ -36,8 +36,9 @@ theorem Enc.tupleLast_ignores {α : Type} {size align off o n : Nat} (enc : Enc 
     (h : off + enc.size ≤ size) (hd : o + n ≤ off ∨ off + enc.size ≤ o) :
     (Enc.tupleLast size align off enc).Ignores o n := by
   intro bs x hs hx hb
+  have hs' : bs.size = size := hs
   subst hx
-  exact decodeAt_writeBytes_disjoint enc (by simp only [Enc.tupleLast] at hs; omega) hb hd
+  exact decodeAt_writeBytes_disjoint enc (by omega) hb hd
 
 /-- A field before `rest` reads only its own bytes and what `rest` reads. -/
 theorem Enc.tupleCons_ignores {α β : Type} {off o n : Nat} (enc : Enc α) (rest : Enc β)
@@ -55,45 +56,47 @@ theorem Enc.tupleCons_ignores {α β : Type} {off o n : Nat} (enc : Enc α) (res
 /-- The last field of a tuple: lawful when the field is and lies inside the tuple. -/
 theorem Enc.tupleLast_lawful {α : Type} {size align off : Nat} (enc : Enc α)
     [hl : @LawfulEnc α enc] (h : off + enc.size ≤ size) :
-    @LawfulEnc α (Enc.tupleLast size align off enc) where
-  size_encode v := by
-    have hv := @LawfulEnc.size_encode α enc hl v
-    show (Enc.fields size [(off, enc.encode v)]).size = size
-    simp only [Enc.fields, List.foldl_cons, List.foldl_nil]
-    rw [writeBytes_size _ _ _ (by simp only [Array.size_replicate]; exact hv ▸ h)]
-    simp
-  decode_encode v := by
-    have hv := @LawfulEnc.size_encode α enc hl v
-    show @Enc.decodeAt _ enc (Enc.fields size [(off, enc.encode v)]) off = pure v
-    simp only [Enc.fields, List.foldl_cons, List.foldl_nil, Enc.decodeAt]
-    have hx := extract_writeBytes (Array.replicate size Byte.undef) off (enc.encode v)
-      (by simp only [Array.size_replicate]; exact hv ▸ h)
-    rw [hv] at hx
-    rw [hx]
-    exact @LawfulEnc.decode_encode α enc hl v
+    @LawfulEnc α (Enc.tupleLast size align off enc) :=
+  @LawfulEnc.mk α (Enc.tupleLast size align off enc)
+    (fun v => by
+      have hv := @LawfulEnc.size_encode α enc hl v
+      show (Enc.fields size [(off, enc.encode v)]).size = size
+      simp only [Enc.fields, List.foldl_cons, List.foldl_nil]
+      rw [writeBytes_size _ _ _ (by simp only [Array.size_replicate]; omega)]
+      simp)
+    (fun v => by
+      have hv := @LawfulEnc.size_encode α enc hl v
+      show @Enc.decodeAt _ enc (Enc.fields size [(off, enc.encode v)]) off = pure v
+      simp only [Enc.fields, List.foldl_cons, List.foldl_nil, Enc.decodeAt]
+      have hx := extract_writeBytes (Array.replicate size Byte.undef) off (enc.encode v)
+        (by simp only [Array.size_replicate]; omega)
+      rw [hv] at hx
+      rw [hx]
+      exact @LawfulEnc.decode_encode α enc hl v)
 
 /-- A field before `rest`: lawful when both are, the field lies inside the tuple and `rest` does
 not read its bytes (`Enc.tupleCons_ignores`, `Enc.tupleLast_ignores`). -/
 theorem Enc.tupleCons_lawful {α β : Type} {off : Nat} (enc : Enc α) (rest : Enc β)
     [ha : @LawfulEnc α enc] [hb : @LawfulEnc β rest] (h : off + enc.size ≤ rest.size)
     (hr : rest.Ignores off enc.size) :
-    @LawfulEnc (α × β) (Enc.tupleCons off enc rest) where
-  size_encode p := by
-    have hv := @LawfulEnc.size_encode α enc ha p.1
-    have hw := @LawfulEnc.size_encode β rest hb p.2
-    show (writeBytes (rest.encode p.2) off (enc.encode p.1)).size = rest.size
-    rw [writeBytes_size _ _ _ (by omega), hw]
-  decode_encode p := by
-    have hv := @LawfulEnc.size_encode α enc ha p.1
-    have hw := @LawfulEnc.size_encode β rest hb p.2
-    show (do pure ((← @Enc.decodeAt _ enc (writeBytes (rest.encode p.2) off (enc.encode p.1)) off),
-      (← rest.decode (writeBytes (rest.encode p.2) off (enc.encode p.1)))) : Result (α × β)) =
-      pure p
-    have hx := extract_writeBytes (rest.encode p.2) off (enc.encode p.1) (by omega)
-    rw [hv] at hx
-    rw [hr _ _ hw hv (by omega), @LawfulEnc.decode_encode β rest hb p.2]
-    simp only [Enc.decodeAt, hx, @LawfulEnc.decode_encode α enc ha p.1]
-    rfl
+    @LawfulEnc (α × β) (Enc.tupleCons off enc rest) :=
+  @LawfulEnc.mk (α × β) (Enc.tupleCons off enc rest)
+    (fun p => by
+      have hv := @LawfulEnc.size_encode α enc ha p.1
+      have hw := @LawfulEnc.size_encode β rest hb p.2
+      show (writeBytes (rest.encode p.2) off (enc.encode p.1)).size = rest.size
+      rw [writeBytes_size _ _ _ (by omega), hw])
+    (fun p => by
+      have hv := @LawfulEnc.size_encode α enc ha p.1
+      have hw := @LawfulEnc.size_encode β rest hb p.2
+      show (do pure ((← @Enc.decodeAt _ enc (writeBytes (rest.encode p.2) off (enc.encode p.1)) off),
+        (← rest.decode (writeBytes (rest.encode p.2) off (enc.encode p.1)))) : Result (α × β)) =
+        pure p
+      have hx := extract_writeBytes (rest.encode p.2) off (enc.encode p.1) (by omega)
+      rw [hv] at hx
+      rw [hr _ _ hw hv (by omega), @LawfulEnc.decode_encode β rest hb p.2]
+      simp only [Enc.decodeAt, hx, @LawfulEnc.decode_encode α enc ha p.1]
+      rfl)
 
 /-! ## A concrete case -/
 
