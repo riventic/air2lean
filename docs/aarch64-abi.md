@@ -322,7 +322,8 @@ Two of these differ from THR-06's contract, which models the word as `0` or `1`
 (`osUnfairLockC`'s `cmpxchg` 0 → 1; `Proofs/Threadsync/Variant.lean`, `mutexC = 1`): natively a
 held word is the owner's port name, also `port&~1` while a thread blocks. A translated 0.15.2
 program that reads the word (`m.lock(); return m.impl.oul._os_unfair_lock_opaque;`) returns 1
-in the model and the port name natively. That is a soundness finding against THR-06, reported
+in the model and the port name natively. That is a soundness finding against THR-06
+([audit note](architecture-audit/2026-12-08-os-unfair-lock-word.md)), reported
 for the maintainer's decision on those rows; nothing here changes the contract. The `-EDOM`
 rows are the known gap of a `COMPARE_AND_WAIT` ulock at a `Thread.Mutex` word (STD-06,
 [audit S6 finding 4](architecture-audit/soundness-2026-10-14.md)), now observed natively.
