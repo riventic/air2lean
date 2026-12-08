@@ -668,6 +668,11 @@ backend):
   disjunction are split before either is walked, and each may substitute the same local by a
   value of its own: each branch is walked with the substitutions of its own branch
   (`eachBranch`; regression `SepAuto.WP` `sibling_values`).
+* **An unreachable case** (an `∃` the walk would pick a witness for, a goal `False`, a panic) is
+  closed by `refute`: Lean's `contradiction` with the hypotheses read up to reducible unfolding
+  (`False` and empty types, `p` and `¬p`, `a ≠ a`, two constructors, a closed fact `decide`
+  refutes). A fact behind a user definition (`U32At m 0 0 0`, decoded bytes of a symbolic memory)
+  is not evaluated; a clash it hides is the arithmetic's or a rule's (`refute_reducible`).
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
