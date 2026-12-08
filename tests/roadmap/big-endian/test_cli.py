@@ -136,7 +136,7 @@ def check_version(binary, version):
     # ops at `.big`, the little-endian translation unchanged.
     packed_big = load(version, "packed_bits/s390x-linux")
     text = run(binary, packed_big, prefix="packed_bits.")
-    for op in ("Zig.PackedU.getOf .big 16", "Zig.PackedU.initOf .big 16", "Zig.PackedU.bitsAt .big 16",
+    for op in ("Zig.PackedU.getOf .big 16", "Zig.PackedU.setOf .big 16", "Zig.PackedU.bitsAt .big 16",
                "Zig.PackedU.maskAt .big 16", "Zig.intBytesOf .big", "Zig.Packed.encodeOf .big"):
         assert op in text, op
     assert "Zig.PackedU.get (" not in text and "Zig.Packed.encodeOf .little" not in text

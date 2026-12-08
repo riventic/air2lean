@@ -349,4 +349,14 @@ theorem intEncOf_little_u32 :
 theorem intEncOf_big_u12 :
     (intEncOf .big 12).encode 0xABC#12 = #[.part 4 0xA#8, .int 0xBC#8] := by decide +kernel
 
+/-- `union_init` of a 16-bit packed union with `0x1234` is `12 34` at big endian, and its field
+reads back; a write of `0xABCD` through another 16-bit field replaces both bytes. -/
+theorem PackedU.initOf_big_u16 :
+    (PackedU.initOf .big 16 2 0x1234#16).toArray = #[.int 0x12, .int 0x34] ∧
+    (PackedU.getOf .big 16 (BitVec 16) (PackedU.initOf .big 16 2 0x1234#16)).run =
+      some (.ok 0x1234#16) ∧
+    (PackedU.setOf .big 16 (PackedU.initOf .big 16 2 0x1234#16) 0xABCD#16).toArray =
+      #[.int 0xAB, .int 0xCD] := by
+  decide +kernel
+
 end Zig

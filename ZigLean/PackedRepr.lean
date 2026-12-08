@@ -76,9 +76,10 @@ def PackedU.maskOf (w : Nat) (bs : Array Byte) : BitVec w :=
 A packed union of `w` bits is its backing `uw` in memory: at `.big` its `(w + 7) / 8` value
 bytes come most significant first, then padding, as for an integer (`ZigLean/Endian.lean`).
 Every field has the union's width (Zig 0.16 on; `checkBigEndian` rejects a narrower field at
-`.big`). `PackedU.leBytes o w` puts the bytes in little-endian order and is its own inverse, so
-each op here is the little-endian one of `ZigLean/Union.lean` conjugated by it (`…_little`: the
-same op at `.little`). Generated code for a big-endian profile calls these at `.big`. -/
+`.big`). `PackedU.leBytes o w` puts the bytes in little-endian order and is its own inverse
+(`ZigLean/EndianLemmas.lean`), so each op here is the little-endian one of `ZigLean/Union.lean`
+conjugated by it. Generated code calls these only for a big-endian profile, at `.big`; a
+little-endian profile keeps the ops of `ZigLean/Union.lean`. -/
 
 /-- The bytes `bs` of a `w`-bit packed union stored at order `o`, in little-endian order: at
 `.big` the `(w + 7) / 8` value bytes reversed, the padding after them unchanged. -/
