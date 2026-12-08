@@ -481,7 +481,10 @@ end Allocs
 function after exactly when it is one of `f`. A rewrite that only moves instructions keeps every
 list's classification (`keeps_of_reg`); one that drops instructions is checked. -/
 def keeps (g : List Inst → List Inst) (f : Func) : Bool :=
-  allocsBody (fun a => regBody a (body g f.body.toList) == regBody a f.body.toList) f.body.toList
+  -- The two bodies, once: not once for each `alloc`.
+  let before := f.body.toList
+  let after := body g before
+  allocsBody (fun a => regBody a after == regBody a before) before
 
 theorem keeps_of_reg (g : List Inst → List Inst) (f : Func)
     (hreg : ∀ a l, regBody a (g l) = regBody a l) : keeps g f = true :=
@@ -494,15 +497,6 @@ variable {r : Rel} (c : Ctx) (b : Array Inst) (g : List Inst → List Inst) (P :
 
 /-- `c` running the body `b`. -/
 abbrev wctx : Ctx := { c with func := c.func.withBody b }
-
-theorem rl_iteration {α : Type} {x y : SM α} (h : Rl r x y) :
-    Rl r (Sem.iteration c x) (Sem.iteration (wctx c b) y) := by
-  show Rl r (Sem.iteration c x) (Sem.iteration c y)
-  by_cases ht : c.prog.ticked c.func.name = true
-  · simp only [Sem.iteration, ht, ↓reduceIte]
-    exact Rl.bind_right fun _ => h
-  · simp only [Sem.iteration, ht, Bool.false_eq_true, ↓reduceIte]
-    exact h
 
 /-- **The walk**: a body before and after a list rewrite that is in the relation `r` (`=`, `⊑`
 or `≼`) on every list and keeps the register classification of the body's `alloc`s (`P`). -/
@@ -541,7 +535,7 @@ theorem execBody_walk
   case case29 =>
     intro id bd env ih hbd
     simp only [execLoop]
-    exact Rl.loop _ (rl_iteration c b (ih hbd))
+    exact Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (ih hbd))
   case case3 =>
     intro i rest env index hop v hv ih _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop

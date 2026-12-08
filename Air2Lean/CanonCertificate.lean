@@ -126,14 +126,19 @@ a guess. -/
 def sinkBound (pre post : Func) : Bool :=
   sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
 
-/-- Native binding evidence for `TrueCheck.execFunc_zeroLe` under TRU-02: `post` is the complete
-`pre` without the comparisons `0 <= x` and their checks among the instructions that `post` lacks
-(`TrueCheck.zeroLeFunc` drops nothing else), and each `alloc` of `pre` keeps its register
-classification (`Walk.keeps`, the theorem's obligation). The dropped set is only a guess. -/
-def zeroLeBound (pre post : Func) : Bool :=
+/-- Native binding evidence for `TrueCheck.execFunc_trueCheck` under TRU-02, for a test `T` of
+operations that are always true (`TrueCheck.AlwaysTrue`, the theorem's premise): `post` is the
+complete `pre` without the instructions whose operation is in `T`, and their checks, among the
+instructions that `post` lacks (`TrueCheck.trueFunc` drops nothing else), and each `alloc` of
+`pre` keeps its register classification (`Walk.keeps`, the theorem's obligation). The dropped
+set is only a guess. -/
+def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
   let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
-  Walk.keeps (TrueCheck.zeroLeHead pre gone.contains) pre &&
-    sameFunction (TrueCheck.zeroLeFunc gone.contains pre) post
+  let g := TrueCheck.trueHead T gone.contains
+  Walk.keeps g pre && sameFunction (Walk.func g pre) post
+
+/-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
+def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/

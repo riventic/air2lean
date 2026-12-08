@@ -62,7 +62,10 @@ Options:
 
 State: neither is taken. The theorem does not cover this case, and the native binding
 `CanonCertificate.zeroLeBound` rejects it (a control in `CanonCheck.lean`, on the rewrite's
-actual output).
+actual output). The first option is the one that removes the cause. It adds no premise and
+changes no statement, but it is work in `Sem.lean`, so it is that lane's to schedule. With it
+the case still needs the walk of finding 3: the comparison is true only after the `add` ran
+without overflow.
 
 ## 3. A duplicate pointer comparison after a call: not `≼` for every oracle
 
@@ -88,16 +91,18 @@ Options:
 * The rewrite drops a duplicate only where the theorem can hold for every oracle: the operands
   are integers, or only instructions that leave the memory alone lie between the two checks.
   This changes the rewrite, so it needs the comparison of every committed AIR directory's
-  translation before and after (`scripts/gen-integrity.py check` does not see every Canon
-  rewrite: [canon-sink-rewrite.md](canon-sink-rewrite.md)).
+  translation before and after (`scripts/gen-integrity.py check` alone is not enough: it also
+  passes with `sinkPastChecks` disabled).
 * The theorem restricts the oracle to steps that keep every block's address (what a Zig function
   does). This is a new contract on oracles, like `Oracle.CellFree`: a maintainer decision.
 
-State: neither is taken in this change. The duplicate case has no theorem yet (for integer
-operands it needs the walk with an environment invariant: the fact "this comparison is true" is
-established by a value and has to be carried past every instruction between the two checks), and
-the binding rejects every duplicate drop (a control in `CanonCheck.lean`, on the rewrite's actual
-output). The first option is the fail-closed one and is the next step.
+State: neither is taken in this change. The duplicate case has no theorem yet, and the binding
+rejects every duplicate drop (a control in `CanonCheck.lean`, on the rewrite's actual output).
+The first option is the fail-closed one and is the next step, taken only if no committed
+translation changes (otherwise the affected functions are listed and reported). The theorem for what the rewrite then still drops is one
+mechanism for this finding and for finding 2: a walk with an environment invariant, since the
+fact "this comparison is true" is established by a value and has to be carried past every
+instruction between where it is established and the dropped check.
 
 ## Reachability
 

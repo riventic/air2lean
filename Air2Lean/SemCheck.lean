@@ -5,20 +5,25 @@ import Air2Lean.SemSink
 
 Canon's `dropTrueChecks` drops a safety check and its comparison when the comparison is always
 true: `0 <= x` with an unsigned constant, a comparison that an earlier check of the same body
-already made, and `x <= x + y` after the `add`. This file proves the part that all three share
-and the first of them against `Air2Lean.Sem`.
+already made, and `x <= x + y` after the `add`. This file proves against `Air2Lean.Sem` the part
+that all three share, the rewrite for a comparison that is true in every environment, and
+`0 <= x` as its instance.
 
 * **The check** (`execBody_dropCheck`): where the condition `x` is bound to `true`, the body
   that runs instructions that leave the state alone (`between`), then the check of `x`
-  (`checkOf`: `cond_br(x) { br(i, void) } else { … }`), then a rest that names neither `x` nor
-  the check, has on every frame and memory the run of the body without the check, in the
-  environment without `x`. An equality of runs: the `else` body does not run.
-* **`0 <= x`** (`zeroLeHead`, `execFunc_zeroLe`): a comparison `0 <= x` whose constant has an
-  unsigned integer type is stuck or `true` (`evalMem_zeroLe`), so dropping it and its check is a
-  refinement in `⊑`: wherever the function before has a behaviour, the function after has the
-  same. It is no equality: the comparison is stuck for an `x` that is no integer of the
-  constant's width, and the rewrite reads only the constant's type
-  (`tests/roadmap/air-semantics/CanonCheck.lean`).
+  (`checkOf`), then a rest that names neither `x` nor the check, has on every frame and memory
+  the run of the body without the check, in the environment without `x`. An equality of runs:
+  the `else` body does not run.
+* **A comparison that is true in every environment** (`AlwaysTrue`, `trueHead`,
+  `execFunc_trueCheck`): an operation that is stuck or `true` wherever it runs goes with its
+  check, and the function after has every behaviour of the function before (`⊑`).
+* **`0 <= x`** (`zeroLe`, `execFunc_zeroLe`): a comparison `0 <= x` whose constant has an
+  unsigned integer type is such an operation (`evalMem_zeroLe`). The refinement is no equality:
+  the comparison is stuck for an `x` that is no integer of the constant's width, and the rewrite
+  reads only the constant's type (`tests/roadmap/air-semantics/CanonCheck.lean`).
+
+The other two cases are true only after what ran before them, not in every environment; they
+have no theorem yet (docs/architecture-audit/canon-true-checks.md).
 
 The rewrite is a list rewrite for `Walk` (`SemSink`). Unlike a move, a drop removes uses, and a
 use can be what keeps an `alloc` in the memory (`Sem.regAlloc`): the function theorem has that
@@ -47,10 +52,6 @@ def checkOf (x i : InstId) : List Inst → Bool
 and the memory alone, is not `x` and does not read it. -/
 def between (x : InstId) (j : Inst) : Bool :=
   Sink.passOp j.op && j.id != x && freeInst x j
-
-theorem operand_set (f : Func) (env : Env) (x : InstId) (t : TyId) (v : Value) :
-    operand f (env.set x t v) (.inst x) = pure v := by
-  simp only [operand, Env.set, ↓reduceIte]
 
 /-- The check of a condition that is `true` leaves its block with `void`. -/
 theorem execBody_checkOf (c : Ctx) {x i : InstId} {bd : List Inst} (h : checkOf x i bd = true)
@@ -129,6 +130,96 @@ theorem execBody_dropCheck (c : Ctx) (x : InstId) (tx : TyId) (i : InstId) (ti :
       rw [Sink.set_comm env hne]
       exact ih hQ' _ fr m
 
+/-! ## A comparison that is true in every environment -/
+
+/-- The operation `op` is quiet and, in every environment and on every memory of `f`, stuck or
+`true` with the memory unchanged. -/
+def AlwaysTrue (f : Func) (op : Op) : Prop :=
+  quiet op = true ∧ ∀ (env : Env) (x : InstId) (tx : TyId) (m : Zig.Mem),
+    ((evalMem f env ⟨x, tx, op⟩).run m).run = none ∨
+      ((evalMem f env ⟨x, tx, op⟩).run m).run = some (.ok (.bool true, m))
+
+theorem AlwaysTrue.withBody {f : Func} {op : Op} (h : AlwaysTrue f op) (b : Array Inst) :
+    AlwaysTrue (f.withBody b) op :=
+  ⟨h.1, fun env x tx m => by rw [evalMem_withBody]; exact h.2 env x tx m⟩
+
+/-- The head of `l`, if it is in `S`, its operation is in `T`, it is followed, after
+instructions that may stand between, by its check in `S`, and nothing after the check names
+either: `l` without the two. -/
+def trueHead (T : Op → Bool) (S : InstId → Bool) : List Inst → List Inst
+  | [] => []
+  | h :: r =>
+    if S h.id && T h.op then
+      match r.dropWhile (between h.id) with
+      | ⟨i, _, .block bd⟩ :: R =>
+        if S i && checkOf h.id i bd.toList && freeBody h.id R && freeBody i R
+        then r.takeWhile (between h.id) ++ R else h :: r
+      | _ => h :: r
+    else h :: r
+
+/-- `f` without each instruction in `S` whose operation is in `T` and its check (`trueHead`), in
+every body. -/
+abbrev trueFunc (T : Op → Bool) (S : InstId → Bool) (f : Func) : Func :=
+  Walk.func (trueHead T S) f
+
+/-- **Dropping a comparison that is always true and its check**: the list before is stuck or
+has the run of the list after, in every environment. -/
+theorem execBody_trueHead (T : Op → Bool) (S : InstId → Bool) (c : Ctx)
+    (hT : ∀ op, T op = true → AlwaysTrue c.func op) (l : List Inst) (env : Env) :
+    execBody c l env ⊑ execBody c (trueHead T S l) env := by
+  rcases l with _ | ⟨⟨x, tx, xop⟩, r⟩
+  · exact PartialOrder.rel_refl
+  · simp only [trueHead]
+    by_cases hhead : (S x && T xop) = true
+    · simp only [hhead, ↓reduceIte]
+      simp only [Bool.and_eq_true] at hhead
+      obtain ⟨hq, htrue⟩ := hT xop hhead.2
+      split
+      · next i ti bd R hdrop =>
+        split
+        · next hcond =>
+          simp only [Bool.and_eq_true] at hcond
+          obtain ⟨⟨⟨_, hck⟩, hfx⟩, hfi⟩ := hcond
+          have hr : r = r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R := by
+            rw [← hdrop, List.takeWhile_append_dropWhile]
+          intro fr m
+          show FlatOrder.rel (b := (none : Option (Except Zig.Error ((Exit × Frame) × Zig.Mem))))
+            (((execBody c (⟨x, tx, xop⟩ :: r) env).run fr).run m).run
+            (((execBody c (r.takeWhile (between x) ++ R) env).run fr).run m).run
+          rw [show execBody c (⟨x, tx, xop⟩ :: r) env = execBody c (⟨x, tx, xop⟩ ::
+            (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)) env from by rw [← hr]]
+          simp only [execBody]
+          rw [execInst_quiet c x tx _ env hq, liftMem_bind_run, StateT.run_bind, ExceptT.run_bind]
+          rcases htrue env x tx m with he | he
+          · rw [he]
+            exact FlatOrder.rel.bot
+          · rw [he]
+            show FlatOrder.rel (b := (none : Option (Except Zig.Error ((Exit × Frame) × Zig.Mem))))
+              (((execBody c (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)
+                (env.set x tx (.bool true))).run fr).run m).run _
+            rw [execBody_dropCheck c x tx i ti hck hfx hfi _
+              (List.all_eq_true.mp List.all_takeWhile) env fr m]
+            exact FlatOrder.rel.refl
+        · exact PartialOrder.rel_refl
+      · exact PartialOrder.rel_refl
+    · simp only [hhead, Bool.false_eq_true, ↓reduceIte]
+      exact PartialOrder.rel_refl
+
+/-- **Dropping comparisons that are always true refines a function's execution**: for every
+function `f`, every test `T` of operations that are stuck or `true` in every environment of `f`
+(`AlwaysTrue`), every set `S` of instruction IDs whose drop keeps the register classification of
+`f`'s `alloc`s (`Walk.keeps`, a check of `f`), every argument list, the full memory and every
+oracle, the function without the instructions in `S` whose operation is in `T`, and their
+checks, has every behaviour of `f`. -/
+theorem execFunc_trueCheck (T : Op → Bool) (S : InstId → Bool) (prog : Prog) (o : Oracle)
+    (f : Func) (hT : ∀ op, T op = true → AlwaysTrue f op)
+    (hreg : Walk.keeps (trueHead T S) f = true) (args : List Value) :
+    execFunc prog o f args ⊑ execFunc prog o (trueFunc T S f) args :=
+  Walk.execFunc_walk (r := .le) (trueHead T S) f
+    (fun c hc l env => execBody_trueHead T S c
+      (fun op h => by obtain ⟨b, hb⟩ := hc; rw [hb]; exact (hT op h).withBody b) l env)
+    hreg prog o args
+
 /-! ## `0 <= x` -/
 
 /-- `0 <= x` whose constant has an unsigned integer type of `f`. -/
@@ -138,22 +229,6 @@ def zeroLe (f : Func) : Op → Bool
       | .int false _ => true
       | _ => false)
   | _ => false
-
-/-- An integer view never panics: it has a value or is stuck. -/
-theorem asInt_cases (w : Nat) (v : Value) : v.asInt w = stuck ∨ ∃ k, v.asInt w = pure k := by
-  cases v
-  case int s w' x =>
-    by_cases h : w' = w
-    · exact .inr ⟨x.cast h, dite_eq_left h⟩
-    · exact .inl (dite_eq_right h)
-  all_goals exact .inl rfl
-
-/-- An operand never panics: it has a value or is stuck (`operand_run`, as an equation). -/
-theorem operand_cases (f : Func) (env : Env) (v : Val) :
-    operand f env v = stuck ∨ ∃ w, operand f env v = pure w := by
-  rcases operand_run f env v with h | ⟨w, h⟩
-  · exact .inl (ExceptT.ext h)
-  · exact .inr ⟨w, ExceptT.ext h⟩
 
 /-- No unsigned integer is below 0. -/
 theorem zero_le (w : Nat) (k : BitVec w) : cmpFn .le false (litBV w 0) k = true := by
@@ -178,7 +253,7 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
         have hop : operand f env (.int t 0) = pure (.int false w (litBV w 0)) := by
           simp only [operand, constVal, hty]
         simp only [evalMem, hop, lift_pure_bind, evalPure, pure_bind]
-        rcases operand_cases f env b with hb | ⟨v, hb⟩
+        rcases result_cases (operand_run f env b) with hb | ⟨v, hb⟩
         · rw [hb]
           exact .inl rfl
         · rw [hb, pure_bind]
@@ -188,73 +263,19 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
           · rw [hv, pure_bind, zero_le]
             exact .inr rfl
 
-/-- The head of `l`, if it is a comparison `0 <= x` in `S` that is followed, after instructions
-that may stand between, by its check in `S`, and nothing after the check names either: `l`
-without the two. -/
-def zeroLeHead (f : Func) (S : InstId → Bool) : List Inst → List Inst
-  | [] => []
-  | h :: r =>
-    match r.dropWhile (between h.id) with
-    | ⟨i, _, .block bd⟩ :: R =>
-      if S h.id && S i && zeroLe f h.op && checkOf h.id i bd.toList && freeBody h.id R &&
-          freeBody i R
-      then r.takeWhile (between h.id) ++ R else h :: r
-    | _ => h :: r
+theorem zeroLe_true {f : Func} {op : Op} (h : zeroLe f op = true) : AlwaysTrue f op :=
+  ⟨by cases op <;> first | rfl | (simp [zeroLe] at h; done),
+    fun env x tx m => evalMem_zeroLe f env x tx h m⟩
 
-/-- `f` without each comparison `0 <= x` in `S` and its check (`zeroLeHead`), in every body. -/
-abbrev zeroLeFunc (S : InstId → Bool) (f : Func) : Func := Walk.func (zeroLeHead f S) f
-
-/-- **Dropping `0 <= x` and its check**: the list before is stuck or has the run of the list
-after, in every environment and every context that runs `f`'s types. -/
-theorem execBody_zeroLeHead (f : Func) (S : InstId → Bool) (c : Ctx)
-    (hc : ∃ b, c.func = f.withBody b) (l : List Inst) (env : Env) :
-    execBody c l env ⊑ execBody c (zeroLeHead f S l) env := by
-  obtain ⟨b, hb⟩ := hc
-  rcases l with _ | ⟨⟨x, tx, xop⟩, r⟩
-  · exact PartialOrder.rel_refl
-  · simp only [zeroLeHead]
-    split
-    · next i ti bd R hdrop =>
-      split
-      · next hcond =>
-        simp only [Bool.and_eq_true] at hcond
-        obtain ⟨⟨⟨⟨⟨_, _⟩, hz⟩, hck⟩, hfx⟩, hfi⟩ := hcond
-        have hq : quiet xop = true := by
-          cases xop <;> first | rfl | (simp [zeroLe] at hz; done)
-        have hr : r = r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R := by
-          rw [← hdrop, List.takeWhile_append_dropWhile]
-        intro fr m
-        show FlatOrder.rel (b := (none : Option (Except Zig.Error ((Exit × Frame) × Zig.Mem))))
-          (((execBody c (⟨x, tx, xop⟩ :: r) env).run fr).run m).run
-          (((execBody c (r.takeWhile (between x) ++ R) env).run fr).run m).run
-        rw [show execBody c (⟨x, tx, xop⟩ :: r) env = execBody c (⟨x, tx, xop⟩ ::
-          (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)) env from by rw [← hr]]
-        simp only [execBody]
-        rw [execInst_quiet c x tx _ env hq, liftMem_bind_run, StateT.run_bind, ExceptT.run_bind]
-        have hz' : zeroLe c.func xop = true := by rw [hb]; exact hz
-        rcases evalMem_zeroLe c.func env x tx hz' m with he | he
-        · rw [he]
-          exact FlatOrder.rel.bot
-        · rw [he]
-          show FlatOrder.rel (b := (none : Option (Except Zig.Error ((Exit × Frame) × Zig.Mem))))
-            (((execBody c (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)
-              (env.set x tx (.bool true))).run fr).run m).run _
-          rw [execBody_dropCheck c x tx i ti hck hfx hfi _
-            (List.all_eq_true.mp List.all_takeWhile) env fr m]
-          exact FlatOrder.rel.refl
-      · exact PartialOrder.rel_refl
-    · exact PartialOrder.rel_refl
+/-- `f` without each comparison `0 <= x` in `S` and its check, in every body. -/
+abbrev zeroLeFunc (S : InstId → Bool) (f : Func) : Func := trueFunc (zeroLe f) S f
 
 /-- **Dropping `0 <= x` checks refines a function's execution** (V02, Canon `dropTrueChecks`,
-the case of an unsigned constant 0): for every function `f`, every set `S` of instruction IDs
-whose drop keeps the register classification of `f`'s `alloc`s (`Walk.keeps`, a check of `f`),
-every argument list, the full memory and every oracle, the function without the comparisons
-`0 <= x` in `S` and their checks has every behaviour of `f`. It is no equality: `f` is stuck at
-a comparison whose `x` is no integer of the constant's width. -/
+the case of an unsigned constant 0): the instance of `execFunc_trueCheck` for `zeroLe`. It is no
+equality: `f` is stuck at a comparison whose `x` is no integer of the constant's width. -/
 theorem execFunc_zeroLe (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
-    (hreg : Walk.keeps (zeroLeHead f S) f = true) (args : List Value) :
+    (hreg : Walk.keeps (trueHead (zeroLe f) S) f = true) (args : List Value) :
     execFunc prog o f args ⊑ execFunc prog o (zeroLeFunc S f) args :=
-  Walk.execFunc_walk (r := .le) (zeroLeHead f S) f
-    (fun c hc l env => execBody_zeroLeHead f S c hc l env) hreg prog o args
+  execFunc_trueCheck (zeroLe f) S prog o f (fun _ h => zeroLe_true h) hreg args
 
 end Air2Lean.TrueCheck

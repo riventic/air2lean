@@ -65,10 +65,23 @@ theorem outcome_ub {α : Type} {x y : Zig.MemM α} (h : UbM x y) (m : Zig.Mem) :
   · exact .inr (.inl (by simp only [outcome, h]))
   · exact .inr (.inr (by simp only [outcome, h]))
 
-/-- Two live blocks of one defined byte, the first at the lower address. -/
-def mem : Zig.Mem :=
-  { blocks := #[{ bytes := #[.int 7], align := 1, kind := .heap, live := true, addr := 4096 },
+/-- A function that fails a check where another returns is not `≼` it (so no refinement and no
+equality either). -/
+theorem not_ub {α : Type} {x y : Zig.MemM α} (m : Zig.Mem)
+    (hx : outcome x m = some (some .unreachable)) (hy : outcome y m = some none) : ¬ UbM x y := by
+  intro h
+  rcases outcome_ub h m with h | h | h
+  · rw [hx] at h; cases h
+  · rw [hx] at h; cases h
+  · rw [hx, hy] at h; cases h
+
+/-- Two live blocks of one defined byte: the first at `addr`, the second at 8192. -/
+def memAt (addr : Nat) : Zig.Mem :=
+  { blocks := #[{ bytes := #[.int 7], align := 1, kind := .heap, live := true, addr },
                 { bytes := #[.int 7], align := 1, kind := .heap, live := true, addr := 8192 }] }
+
+/-- The first block at the lower address. -/
+def mem : Zig.Mem := memAt 4096
 
 /-! ## `0 <= x`: a refinement, no equality -/
 
@@ -84,14 +97,15 @@ def dropped : InstId → Bool := fun i => i == 4 || i == 5
 
 theorem zeroAt_drops (t : TyId) :
     TrueCheck.zeroLeFunc dropped (zeroBeforeAt t) = zeroAfterAt t := by
-  simp [TrueCheck.zeroLeFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, TrueCheck.zeroLeHead,
-    TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, quiet, formation, checkBody,
+  simp [TrueCheck.zeroLeFunc, TrueCheck.trueFunc, Walk.func, Walk.body, Walk.inst, Func.withBody,
+    TrueCheck.trueHead, TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, quiet, formation, checkBody,
     panicHead,
     freeBody, freeInst, freeOp, opVals, clearOf, tyOf, zeroBeforeAt, zeroAfterAt, check, fn, types,
     dropped]
 
 theorem zeroAt_keeps (t : TyId) :
-    Walk.keeps (TrueCheck.zeroLeHead (zeroBeforeAt t) dropped) (zeroBeforeAt t) = true := by
+    Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped) (zeroBeforeAt t) =
+      true := by
   simp [Walk.keeps, Walk.allocsBody, Walk.allocsInst, zeroBeforeAt, check, fn]
 
 open Lean.Order in
@@ -152,13 +166,8 @@ theorem add_after (prog : Prog) (o : Oracle) :
 /-- Dropping `x <= x + y` is not `≼` in `Sem` (so no refinement and no equality either): the
 function before fails the check and the function after returns. -/
 theorem add_not_ub (prog : Prog) (o : Oracle) :
-    ¬ UbM (execFunc prog o (addBeforeAt 6) addArgs) (execFunc prog o (addAfterAt 6) addArgs) := by
-  intro h
-  have hb := add_before prog o
-  rcases outcome_ub h mem with h | h | h
-  · rw [hb] at h; cases h
-  · rw [hb] at h; cases h
-  · rw [hb, add_after prog o] at h; cases h
+    ¬ UbM (execFunc prog o (addBeforeAt 6) addArgs) (execFunc prog o (addAfterAt 6) addArgs) :=
+  not_ub mem (add_before prog o) (add_after prog o)
 
 /-! ## A duplicate pointer comparison after a call: not `≼` for every oracle -/
 
@@ -175,9 +184,7 @@ def dupAfter : Func :=
 
 /-- An oracle whose every call leaves the first block of `mem` above the second. -/
 def swap : Oracle := fun _ _ => do
-  set ({ blocks := #[{ bytes := #[.int 7], align := 1, kind := .heap, live := true, addr := 16384 },
-                     { bytes := #[.int 7], align := 1, kind := .heap, live := true, addr := 8192 }] } :
-    Zig.Mem)
+  set (memAt 16384)
   pure .void
 
 /-- The starts of the two blocks. -/
@@ -198,13 +205,8 @@ theorem dup_after (prog : Prog) :
 /-- Dropping a duplicate pointer comparison after a call is not `≼` for every oracle: the
 function before fails the second check, and the function after returns. -/
 theorem dup_not_ub (prog : Prog) :
-    ¬ UbM (execFunc prog swap dupBefore dupArgs) (execFunc prog swap dupAfter dupArgs) := by
-  intro h
-  have hb := dup_before prog
-  rcases outcome_ub h mem with h | h | h
-  · rw [hb] at h; cases h
-  · rw [hb] at h; cases h
-  · rw [hb, dup_after prog] at h; cases h
+    ¬ UbM (execFunc prog swap dupBefore dupArgs) (execFunc prog swap dupAfter dupArgs) :=
+  not_ub mem (dup_before prog) (dup_after prog)
 
 /-! ## The native binding -/
 
@@ -308,9 +310,16 @@ def main : IO Unit := do
     (check 5 10)
   drop "0 <= x with a later reader rejected" false zero #[] (check 5 4)
     #[⟨10, 5, .not (.inst 4)⟩, ret]
+  drop "0 <= x with a later reader of the check rejected" false zero #[] (check 5 4)
+    #[⟨10, 5, .not (.inst 5)⟩, ret]
   -- A block whose `then` body does not leave it with `void` is no check of the condition.
-  drop "block that is no check rejected" false zero #[]
-    ⟨5, 0, .block #[⟨6, 1, .condBr (.inst 4) #[⟨7, 1, .ret (.inst 0)⟩] #[⟨8, 1, .unreach⟩]⟩]⟩
+  let blockThen (th : Inst) : Inst :=
+    ⟨5, 0, .block #[⟨6, 1, .condBr (.inst 4) #[th] #[⟨8, 1, .unreach⟩]⟩]⟩
+  drop "block whose then body returns rejected" false zero #[] (blockThen ⟨7, 1, .ret (.inst 0)⟩)
+  drop "block whose then body leaves another block rejected" false zero #[]
+    (blockThen ⟨7, 1, .br 20 .void⟩)
+  drop "block whose then body leaves it with a value rejected" false zero #[]
+    (blockThen ⟨7, 1, .br 5 (.inst 0)⟩)
   -- Dropping the only other use of an `alloc` would make it a register local.
   expect "drop that changes an alloc's classification rejected" false
     (CanonCertificate.zeroLeBound

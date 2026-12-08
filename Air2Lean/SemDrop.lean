@@ -524,15 +524,6 @@ end OkLemmas
 /-- `c` running the body `b`. -/
 abbrev dctx (c : Ctx) (b : Array Inst) : Ctx := { c with func := c.func.withBody b }
 
-theorem Rl.iteration {r : Rel} (c : Ctx) (b : Array Inst) {α : Type} {x y : SM α}
-    (h : Rl r x y) : Rl r (iteration c x) (iteration (dctx c b) y) := by
-  show Rl r (Sem.iteration c x) (Sem.iteration c y)
-  by_cases ht : c.prog.ticked c.func.name = true
-  · simp only [Sem.iteration, ht, ↓reduceIte]
-    exact Rl.bind_right fun _ => h
-  · simp only [Sem.iteration, ht, Bool.false_eq_true, ↓reduceIte]
-    exact h
-
 /-- The item pointer that `elem_ptr` forms. -/
 def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := do
   let k ← StateT.lift (indexOperand f env idx)
@@ -650,7 +641,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
   case case29 =>
     intro id body env ih henv hok
     simp only [execLoop]
-    exact Rl.loop _ (Rl.iteration c b (ih.1 henv hok))
+    exact Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (ih.1 henv hok))
   case case3 =>
     intro i rest env index hop v hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩

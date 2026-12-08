@@ -48,10 +48,12 @@ GENERIC_ROOTS = {
         "Air2Lean.Walk.execFunc_walk", "Air2Lean.Walk.keeps_of_reg",
         "Air2Lean.Sink.execBody_sinkHead", "Air2Lean.Sink.execFunc_sink",
         "Air2Lean.Sink.execFunc_sink_eq"}),
-    # A safety check of a true condition goes (`TrueCheck`): the step that every case of
-    # `dropTrueChecks` shares, and `0 <= x` in `⊑`.
+    # A safety check of a true condition goes (`TrueCheck`): the step for a condition bound to
+    # `true`, the rewrite for a comparison that is true in every environment (`⊑`), and its
+    # instance `0 <= x`. The other two cases of `dropTrueChecks` have no theorem.
     "Air2Lean.SemCheck": frozenset(f"Air2Lean.TrueCheck.{name}" for name in (
-        "execBody_dropCheck", "evalMem_zeroLe", "execBody_zeroLeHead", "execFunc_zeroLe")),
+        "execBody_dropCheck", "execBody_trueHead", "execFunc_trueCheck", "evalMem_zeroLe",
+        "execFunc_zeroLe")),
 }
 MODULES = tuple(GENERIC_ROOTS)
 

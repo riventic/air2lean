@@ -285,7 +285,7 @@ ranking are decoding, not rewriting) and `≈` is:
 | 0 `versionTags`, 4 `argRanks` | part of `decode` | — |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
-| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`). No equality: the rewrite reads the constant's type, and for an `x` that is no integer of that width the function before is stuck. `x <= x + y` and a duplicate comparison: no relation in `Sem` today, the first for want of a value typing, the second for pointer operands after a call ([kernel-checked](../tests/roadmap/air-semantics/CanonCheck.lean), [below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem (`TrueCheck.execFunc_zeroLe`, over the walk `Walk.execFunc_walk` and the step that every case shares, `TrueCheck.execBody_dropCheck`) plus the native obligation and comparison `CanonCertificate.zeroLeBound`; the rewrite stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
+| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. `x <= x + y` and a duplicate comparison: no theorem, and none of the three relations holds for every value and oracle ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`; the rewrite stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
@@ -710,38 +710,39 @@ it), the instructions `Q` leave the frame and the memory alone and do not read `
 (`TrueCheck.between`), and `R` names neither `x` nor the check. Each case of the rewrite then
 has to supply only that its comparison is `true`.
 
-*`0 <= x`.* A comparison `0 <= x` whose constant has an unsigned integer type is stuck or `true`
-and leaves the memory alone (`TrueCheck.evalMem_zeroLe`). `TrueCheck.zeroLeHead f S` is the list
-rewrite for the walk: the head, if it is such a comparison in `S` followed by its check in `S`,
-goes with the check. `TrueCheck.execFunc_zeroLe` is the result, for every function `f`, every set
-`S` with `Walk.keeps`, argument list, memory and oracle:
-`execFunc f ⊑ execFunc (TrueCheck.zeroLeFunc S f)`. The native binding
-`CanonCertificate.zeroLeBound pre post` guesses `S` (the instructions that `post` lacks), runs
-`Walk.keeps` and compares `TrueCheck.zeroLeFunc S pre` with `post`, every field.
+*A comparison that is true in every environment.* `TrueCheck.AlwaysTrue f op`: the operation is
+quiet and, in every environment and on every memory of `f`, stuck or `true` with the memory
+unchanged. `TrueCheck.trueHead T S` is the list rewrite for the walk, for a test `T` of
+operations: the head, if it is in `S` with an operation in `T` and is followed by its check in
+`S`, goes with the check. `TrueCheck.execFunc_trueCheck` is the result, for every function `f`,
+every `T` whose operations are `AlwaysTrue` in `f`, every set `S` with `Walk.keeps`, argument
+list, memory and oracle: `execFunc f ⊑ execFunc (TrueCheck.trueFunc T S f)`.
+
+*`0 <= x`* is the instance that `dropTrueChecks` has: a comparison `0 <= x` whose constant has an
+unsigned integer type (`TrueCheck.zeroLe`) is stuck or `true` and leaves the memory alone
+(`TrueCheck.evalMem_zeroLe`), so `TrueCheck.execFunc_zeroLe` follows. The native binding `CanonCertificate.zeroLeBound pre post` (`trueCheckBound` at `zeroLe`) guesses `S`
+(the instructions that `post` lacks), runs `Walk.keeps` and compares
+`TrueCheck.zeroLeFunc S pre` with `post`, every field.
 `tests/roadmap/air-semantics/CanonCheck.lean` binds the actual output of `Raw.dropTrueChecks` for
 `0 <= x` and has the controls (a signed constant, another constant, another comparison, a load or
-a call before the check, a check of another condition, a later reader, a block that is no check,
-a drop that changes an `alloc`'s classification: all rejected).
+a call before the check, a check of another condition, a later reader of the comparison or of
+the check, a block that is no check, a drop that changes an `alloc`'s classification: all
+rejected).
 
-Three kernel-checked boundaries, for every program (`CanonCheck.lean`,
-[audit](architecture-audit/canon-true-checks.md)):
+Three kernel-checked boundaries, for every program (`CanonCheck.lean`; the functions, the reasons
+and the options are in the [audit note](architecture-audit/canon-true-checks.md)):
 
-* `CanonCheck.zero_not_eq`: `0 <= x` is no equality. The rewrite reads the constant's type; for an
-  `x` of another type the function before is stuck at the comparison and the function after
-  returns.
-* `CanonCheck.add_not_ub`: `x <= x + y` is not `≼`. The rewrite reads the type of the `add`, and
-  `Sem`'s comparison takes its signedness from the value of `x`: for a signed `x` under an
-  unsigned `add` the function before fails the check and the function after returns. `Sem` has no
-  value typing that excludes this; with one the drop is an equality.
+* `CanonCheck.zero_not_eq`: `0 <= x` is no equality (an `x` of another type than the constant's:
+  stuck before, a return after).
+* `CanonCheck.add_not_ub`: `x <= x + y` is not `≼` (a signed `x` under an unsigned `add`: a failed
+  check before, a return after). `Sem` has no value typing that excludes this.
 * `CanonCheck.dup_not_ub`: a duplicate comparison of two pointers after a call is not `≼` for
-  every oracle. `Sem` compares the addresses of the pointers' blocks in the memory at that
-  point, and after an oracle step that moves a block the second comparison is false where the
-  first was true. `Raw.dropTrueChecks` keeps an earlier check's comparison to the end of the body.
+  every oracle (one that moves a block: a failed check before, a return after).
 
-Not covered, and rejected by the binding: `x <= x + y`; every duplicate (for integer operands it
-is an equality, and its proof needs a walk that carries the fact "this comparison is true" past
-the instructions between the two checks); a `0 <= x` whose comparison and check are separated by
-an instruction that is not `TrueCheck.between`.
+Not covered, and rejected by the binding: `x <= x + y`, every duplicate, and a `0 <= x` whose
+comparison and check are separated by an instruction that is not `TrueCheck.between`. The first
+two are true only after what ran before them: their proof needs a walk that carries a fact about
+bound values past the instructions between.
 
 ### How SEM-06 shrinks
 

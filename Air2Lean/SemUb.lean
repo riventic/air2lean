@@ -25,6 +25,10 @@ transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.abs
 step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule (`Ub.loop`), which is not
 an instance of the monotonicity of `Zig.loop` because `.illegal` is not the bottom of the order.
 
+A rewrite's theorem is in one of three relations: `=`, `⊑` or `≼`. `Rel` names them, and `RlM`
+and `Rl` are the relation at `Zig.MemM` and `Sem.SM` with the rules that all three share, so
+that a simulation over the body structure is proved once for the three (`Drop`, `Walk`).
+
 These are statements about `Sem`, not program judgments or premises. A rewrite proved only up
 to `≼` stays on the `trusted-Canon` lines: whether `≼` is enough to take it off is not decided
 here.
@@ -103,6 +107,15 @@ theorem operand_run (f : Func) (env : Env) (v : Val) :
     | exact constVal_run f _
     | exact .inl rfl
     | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact hmap _ _)
+
+/-- An integer view never panics: it has a value or is stuck. -/
+theorem asInt_cases (w : Nat) (v : Value) : v.asInt w = stuck ∨ ∃ k, v.asInt w = pure k := by
+  cases v
+  case int s w' x =>
+    by_cases h : w' = w
+    · exact .inr ⟨x.cast h, dite_eq_left h⟩
+    · exact .inl (dite_eq_right h)
+  all_goals exact .inl rfl
 
 theorem indexOperand_run (f : Func) (env : Env) (v : Val) :
     (indexOperand f env v).run = none ∨ ∃ k, (indexOperand f env v).run = some (.ok k) := by
@@ -478,6 +491,16 @@ theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Rl r x y) :
     exact rfl
   · exact Zig.monotone_loopMM (fun x => x) again (fun _ _ h => h) x y h
   · exact Ub.loop again h
+
+/-- One loop iteration of related bodies, in two contexts with one program and one function
+name: the tick policy reads nothing else of a context. -/
+theorem iteration (c c' : Ctx) (hp : c'.prog = c.prog) (hn : c'.func.name = c.func.name)
+    {α : Type} {x y : SM α} (h : Rl r x y) : Rl r (Sem.iteration c x) (Sem.iteration c' y) := by
+  by_cases ht : c.prog.ticked c.func.name = true
+  · simp only [Sem.iteration, hp, hn, ht, ↓reduceIte]
+    exact bind_right fun _ => h
+  · simp only [Sem.iteration, hp, hn, ht, Bool.false_eq_true, ↓reduceIte]
+    exact h
 
 /-- A frame's run of related bodies. -/
 theorem run {α : Type} {x y : SM α} (h : Rl r x y) (fr : Frame) : RlM r (x.run fr) (y.run fr) := by
