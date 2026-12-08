@@ -4,8 +4,9 @@
 # <out>/<zig version>/. Runs only the supplied compiler, with -fno-emit-bin.
 #   usage: export.sh <patched zig> <out> [<fixture>.zig | <path>/<file>.zig]
 set -euo pipefail
-zig=${1:?usage: export.sh <patched zig> <out> [<fixture>.zig]}
-out=${2:?usage: export.sh <patched zig> <out> [<fixture>.zig]}
+usage='usage: export.sh <patched zig> <out> [<fixture>.zig | <path>/<file>.zig]'
+zig=${1:?$usage}
+out=${2:?$usage}
 source=${3:-loops.zig}
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 case $source in */*) ;; *) source=$here/$source ;; esac

@@ -174,6 +174,15 @@ def places(lengths=(('p3', 'p4'),)):
     return EVAL.signature(KINDS_GEN, 'pl', PLACES_AIR, dict(lengths) if lengths is not None else None)
 
 
+def held():
+    """`nq (p0 : *W) (p1 : *const *P) (p2 : []u8)` (W holds a slice) and one input frame of it."""
+    sig = EVAL.signature(KINDS_GEN, 'nq', kinds_air([26, 25, 14], 7, 'k.nq'))
+    v = sig.parse_args({'bufs': [{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 2}, 'n': 3}]}, {'items': [7, 8, 9]},
+                                 {'items': [{'buf': 3, 'off': 0}]}, {'items': [{'x': 1, 'at': None}]}],
+                        'args': [{'buf': 0, 'off': 0}, {'buf': 2, 'off': 0}, {'buf': 1, 'off': 0, 'len': 3}]})[0]
+    return sig, v
+
+
 class Kinds(unittest.TestCase):
     """The type model of scripts/lean-eval.py, without Lean: resolution, the value codecs and the diagnostics."""
 
@@ -429,7 +438,7 @@ class Kinds(unittest.TestCase):
     def test_places_held_in_memory(self):
         """A `*T` whose item holds places (a struct holding a slice, a `*const *P`): the places its item holds are
         slots of the frame, chosen with their own item type, read through the item, and relocated on the native side."""
-        sig = EVAL.signature(KINDS_GEN, 'nq', kinds_air([26, 25, 14], 7, 'k.nq'))
+        sig, v = held()
         frame = sig.frame
         self.assertTrue(frame.nested)
         self.assertEqual([(s.name, s.lean, s.parent, s.place.form) for s in frame.slots],
@@ -447,16 +456,13 @@ class Kinds(unittest.TestCase):
                     EVAL.signature(KINDS_GEN, 'nq', dict(params=[26, 25, 14], ret=7, types=types, name='k.nq'))
         rows, _ = EVAL.inputs(sig.types, 300, 5)
         shared = set()
-        for (v,) in rows:
-            self.assertEqual(sig.parse_args(json.loads(json.dumps(v))), [v])           # every candidate is a memory row
-            w, buf, p2 = (frame.window(v, frame.slots[k]) for k in (0, 1, 4))
-            self.assertEqual(len(v['bufs'][w[0]]['items']), 1)                         # an item holding places: alone in its buffer
+        for (row,) in rows:
+            self.assertEqual(sig.parse_args(json.loads(json.dumps(row))), [row])       # every candidate is a memory row
+            w, buf, p2 = (frame.window(row, frame.slots[k]) for k in (0, 1, 4))
+            self.assertEqual(len(row['bufs'][w[0]]['items']), 1)                       # an item holding places: alone in its buffer
             shared.add(buf[0] == p2[0])
-            self.assertEqual([r for r, _ in frame.pointers(v)], [w[0], frame.window(v, frame.slots[2])[0]])
+            self.assertEqual([r for r, _ in frame.pointers(row)], [w[0], frame.window(row, frame.slots[2])[0]])
         self.assertEqual(shared, {True, False})                                       # p0.buf and p2 (both u8) may share a buffer
-        v = sig.parse_args({'bufs': [{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 2}, 'n': 3}]}, {'items': [7, 8, 9]},
-                                     {'items': [{'buf': 3, 'off': 0}]}, {'items': [{'x': 1, 'at': None}]}],
-                            'args': [{'buf': 0, 'off': 0}, {'buf': 2, 'off': 0}, {'buf': 1, 'off': 0, 'len': 3}]})[0]
         self.assertEqual(frame.window(v, frame.slots[1]), (1, 1, 2))
         self.assertEqual(frame.pointers(v), [(0, 0), (2, 0)])
         self.assertEqual(frame.flat(v)[-5:], [2, 0, 0, 2, 0])                         # the stored places, after the arguments
@@ -486,10 +492,7 @@ class Kinds(unittest.TestCase):
         self.assertIn(',2,1,1,3,0"', given)
 
     def test_native_places_are_relocated(self):
-        sig = EVAL.signature(KINDS_GEN, 'nq', kinds_air([26, 25, 14], 7, 'k.nq'))
-        v = sig.parse_args({'bufs': [{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 2}, 'n': 3}]}, {'items': [7, 8, 9]},
-                                     {'items': [{'buf': 3, 'off': 0}]}, {'items': [{'x': 1, 'at': None}]}],
-                            'args': [{'buf': 0, 'off': 0}, {'buf': 2, 'off': 0}, {'buf': 1, 'off': 0, 'len': 3}]})[0]
+        sig, v = held()
         bases = [0x1000, 0x2000, 0x3000, 0x4000]
         word = lambda a: list(a.to_bytes(8, 'little'))
         raw = [word(0x2001) + [2] + [0] * 7 + [3] + [0] * 7, [7, 8, 9], word(0x4000), [1, 0, 0, 0]]
@@ -501,12 +504,12 @@ class Kinds(unittest.TestCase):
         self.assertTrue(CX.nested_matches(sig.frame, v, native, json.dumps(model), bases))
         for other in [dict(model, ptrs=[[1, 2], [3, 0]]),                              # the model's place points elsewhere
                       dict(model, bufs=model['bufs'][:1] + ['070909'] + model['bufs'][2:]),   # a byte differs
-                      dict(model, ptrs=[[1, 1]]),                                     # one stored place fewer
-                      dict(model, ptrs=[[1, 1], None])]:                              # outside on both sides: its bytes differ
-            if other['ptrs'] == [[1, 1], None]:
-                native = json.dumps({'ok': None, 'bufs': [bytes(b).hex() for b in raw[:2] + [word(0x9000)] + raw[3:]]})
+                      dict(model, ptrs=[[1, 1]])]:                                    # one stored place fewer
             with self.subTest(model=other):
                 self.assertFalse(CX.nested_matches(sig.frame, v, native, json.dumps(other), bases))
+        # A word outside the buffers on both sides is compared as bytes: a model pointer never equals the native bytes.
+        outside = json.dumps({'ok': None, 'bufs': [bytes(b).hex() for b in raw[:2] + [word(0x9000)] + raw[3:]]})
+        self.assertFalse(CX.nested_matches(sig.frame, v, outside, json.dumps(dict(model, ptrs=[[1, 1], None])), bases))
 
     def test_many_pointers_with_one_count_share_it(self):
         u8 = EVAL.Int(8, False)
@@ -930,6 +933,18 @@ SHAPE_ARGS = {'magnitude': dict(pre='p0.isNaN = false'), 'double': dict(lengths=
               'clear': dict(pre='p0.used.toNat ≤ p0_data.size')}
 
 
+def export_and_translate(source, out, namespace):
+    """Export the Zig file `source` with the patched compiler into `out/air/<version>` and translate it to
+    `out/Gen.lean` (prefix: the file's name); the AIR directory."""
+    subprocess.run(['bash', str(FIXTURE/'export.sh'), ZIG_AIR, str(out/'air'), str(source)], check=True, capture_output=True,
+                   text=True, timeout=600)
+    (air,) = (out/'air').iterdir()
+    result = subprocess.run([str(AIR2LEAN), str(air), '-o', str(out/'Gen.lean'), '--namespace', namespace,
+                             '--prefix', Path(source).stem + '.'], capture_output=True, text=True, cwd=ROOT)
+    assert result.returncode == 0, result.stderr
+    return air
+
+
 @unittest.skipUnless(ZIG_AIR and ZIG_NATIVE and AIR2LEAN.is_file(), 'needs AIR2LEAN_ZIG_AIR, AIR2LEAN_ZIG_NATIVE and a built air2lean')
 class Shapes(unittest.TestCase):
     """native/shapes.zig end to end: exported by the patched compiler, translated, searched, minimized, and
@@ -938,12 +953,7 @@ class Shapes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(); cls.dir = Path(cls.temp.name)
-        subprocess.run(['bash', str(FIXTURE/'export.sh'), ZIG_AIR, str(cls.dir/'air'), 'shapes.zig'], check=True, capture_output=True,
-                       text=True, timeout=600)
-        (cls.air,) = (cls.dir/'air').iterdir()
-        result = subprocess.run([str(AIR2LEAN), str(cls.air), '-o', str(cls.dir/'Gen.lean'), '--namespace', 'Shapes', '--prefix', 'shapes.'],
-                                capture_output=True, text=True, cwd=ROOT)
-        assert result.returncode == 0, result.stderr
+        cls.air = export_and_translate(FIXTURE/'shapes.zig', cls.dir, 'Shapes')
 
     @classmethod
     def tearDownClass(cls):
@@ -1069,13 +1079,7 @@ class Queue(unittest.TestCase):
             text = QUEUE.read_text()
             assert not old or text.count(old) == 1, (name, old)
             src.write_text(text.replace(old, new) if old else text)
-            subprocess.run(['bash', str(FIXTURE/'export.sh'), ZIG_AIR, str(src.parent/'air'), str(src)], check=True, capture_output=True,
-                           text=True, timeout=600)
-            (air,) = (src.parent/'air').iterdir()
-            result = subprocess.run([str(AIR2LEAN), str(air), '-o', str(src.parent/'Gen.lean'), '--namespace', 'QueueAdt', '--prefix', 'queue.'],
-                                    capture_output=True, text=True, cwd=ROOT)
-            assert result.returncode == 0, result.stderr
-            cls.built[name] = (src, air)
+            cls.built[name] = (src, export_and_translate(src, src.parent, 'QueueAdt'))
 
     @classmethod
     def tearDownClass(cls):
