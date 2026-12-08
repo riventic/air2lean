@@ -167,6 +167,10 @@ def printLayout (l : Layout) : String :=
   s!"\{ size := {opt toString l.size}, align := {opt toString l.align}, " ++
   s!"offsets := {arr toString l.offsets}, ptrAlign := {opt toString l.ptrAlign}, " ++
   s!"sentinel := {bool l.sentinel}, sentinelByte := {opt toString l.sentinelByte}, " ++
+  -- Printed only when present: `none` is the field's default.
+  (match l.sentinelValue with
+   | some v => s!"sentinelValue := some {printVal v}, "
+   | none => "") ++
   s!"isVolatile := {bool l.isVolatile}, allowzero := {bool l.allowzero}, " ++
   s!"hostSize := {l.hostSize}, bitOffset := {l.bitOffset}, packedLanes := {bool l.packedLanes}, " ++
   s!"vectorIndex := {opt toString l.vectorIndex}, runtimeLane := {bool l.runtimeLane}, " ++
