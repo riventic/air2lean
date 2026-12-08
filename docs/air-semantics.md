@@ -849,22 +849,23 @@ function that passes the classifier and is stuck on an input fails the run (a re
 The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
 coverage changes only with a reviewed `--update`.
 
-State (aarch64-macos; the corpus has 182 functions in 17 examples at both versions; `asm` runs
+State (aarch64-macos; the corpus has 183 functions in 17 examples at both versions; `asm` runs
 only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
-| 0.17.1 | 40 of 182 | 12000 | 9910 | 446 | 1642 | 2 | 0 | 0 |
-| 0.16.0 | 41 of 182 | 12300 | 10210 | 446 | 1642 | 2 | 0 | 0 |
+| 0.17.1 | 41 of 183 | 12300 | 10210 | 446 | 1642 | 2 | 0 | 0 |
+| 0.16.0 | 42 of 183 | 12600 | 10510 | 446 | 1642 | 2 | 0 | 0 |
 
-The 40 functions: `basic` (8), `errors` (3), `layout` (3), `options` (3), `pointers` (8),
+The 41 functions: `basic` (8), `errors` (3), `layout` (4), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `vectors` (2); Zig 0.16.0 also runs `layout.laneSet`. Aggregates as
 values added seven of them: `basic.weightedTardiness` and `basic.totalWeightedTardiness` (a struct
 argument, and a slice of structs), `pointers.copyJob` and `pointers.setOpt` (a struct and an
 optional in memory), `slices.factorial`, `slices.localArr` and `slices.sentinelArr` (array
-locals and constants). `ret_load` (a result through the return pointer) has an arm, but no corpus
-function runs it yet: each of the 11 functions with one is kept outside by another reason (a
-union, an enum or a std handle), so this arm is not compared three ways on the corpus. No
+locals and constants). `layout.useRec` calls `layout.mkRec`, which returns a `struct { a: u32, b: u8 }`
+through the return pointer (`ret_ptr`, two field stores, `ret_load` at every supported Zig version), so
+the `ret_load` arm is compared three ways on 300 inputs per version; each of the 11 other corpus
+functions with a `ret_load` is kept outside by another reason (a union, an enum or a std handle). No
 disagreement was found. As an end-to-end control, an interpreter with
 `is_non_null` negated gives 600 disagreements on `options.findOr` and
 `options.firstIndexPlusOne`. The 142 functions outside (0.17.1), by the stage of
