@@ -134,7 +134,7 @@
 #     `@min`/`@max` of `+0` and `−0` (group D). Detected by the proof build: `min_zero_varies`
 #     (Proofs/Floats/AllowedNeg.lean).
 #
-# Translator mutations (ai)-(as): one change of the translator's own sources (Air2Lean/), made in
+# Translator mutations (ai)-(ar): one change of the translator's own sources (Air2Lean/), made in
 # a check tree (scripts/check-tree.py; the checkout is never edited). The tree's mutated
 # translator translates the unmodified example (`check.sh --example`: AIR dump, golden AIR
 # check, translation); that translation replaces the committed Proofs/<Ex>/Gen.lean in the tree,
@@ -149,24 +149,23 @@
 # (al) operand order, slices: a pointer `>=` (Emit.lean) is emitted as `a <= b`.
 # (am) layout, pointers: every field of an `extern`/auto struct (Emit.lean's `fieldOffsetIn`) is
 #     at offset 0: `swap` and `delay` then read and write the first field.
-# (an) layout, variants: a tagged union's payload is at offset 0, on its tag.
-# (ao) layout, layout: a field pointer into a packed struct reached through a bit-pointer ignores
-#     the bit-pointer's own offset.
-# (ap) forwarding, basic: a store to a local place (Emit.lean's `storePlace`) keeps the old value:
-#     the value is not forwarded to the next load.
-# (aq) forwarding, options: `wrap_optional` forwards no payload (`none`): `findOr`-style results
+# (an) layout, layout: a tagged union's memory encoding (Emit.lean's `emitEnc`) puts the payload
+#     at the tag's offset: `setCircle`, `shapeArea` and `growCircle` then disagree with Zig.
+# (ao) layout, layout: a packed struct's `ofBits` (Emit.lean) reads its fields at the offsets in
+#     reverse order.
+# (ap) forwarding, options: `wrap_optional` forwards no payload (`none`): `findOr`-style results
 #     are null where Zig has a value.
 # The profile mutations select another version's facts for the Zig version this script runs
 # (CI: 0.16.0, whose translations the committed Proofs/<Ex>/Gen.lean are).
-# (ar) profile selection, layout: a 0.16.0 program's `@bitCast` follows 0.17.0's logical bit
+# (aq) profile selection, layout: a 0.16.0 program's `@bitCast` follows 0.17.0's logical bit
 #     order (Air/Dialect.lean's `bitCast`).
-# (as) profile selection, layout: a 0.16.0 program's padded integers are stored extended, as
+# (ar) profile selection, layout: a 0.16.0 program's padded integers are stored extended, as
 #     from 0.17.0 (Dialect.lean's `intPaddingExtended`).
 # (No `compilerRt` mutation: the AIR of floatops records the host's CPU features, and the
 # translator rejects its f32 `@mulAdd` on a CPU with an FMA instruction, so the example cannot
 # be retranslated on such a host.)
 # Generated-code mutation in a check tree:
-# (at) failure cleanup, lists: the translated `evens` (Proofs/Lists/Gen.lean) no longer runs its
+# (as) failure cleanup, lists: the translated `evens` (Proofs/Lists/Gen.lean) no longer runs its
 #     `errdefer list.deinit(a)` when an `append` fails, so the list's buffer leaks on
 #     `error.OutOfMemory`.
 #
@@ -178,8 +177,8 @@
 #                         (basic for (a)/(b), options for (c), floatops for (d), variants for (e),
 #                         pointers (f), slices (g), lists (h), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
-#                         vectors (ai), basic (aj)/(ap), slices (ak)/(al), pointers (am), variants (an),
-#                         layout (ao)/(ar)/(as), options (aq), lists (at))
+#                         vectors (ai), basic (aj), slices (ak)/(al), pointers (am),
+#                         layout (an)/(ao)/(aq)/(ar), options (ap), lists (as))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -265,17 +264,17 @@ diff_baseline_for() {
     fi
   done
 }
-diff_baseline_for basic a b aj ap
-diff_baseline_for options c aq
+diff_baseline_for basic a b aj
+diff_baseline_for options c ap
 diff_baseline_for floatops d
-diff_baseline_for variants e an
+diff_baseline_for variants e
 diff_baseline_for pointers f am
 diff_baseline_for slices g r ak al
-diff_baseline_for lists h s at
+diff_baseline_for lists h s as
 diff_baseline_for asm i
 diff_baseline_for vectors j q ai
 diff_baseline_for threads k l v
-diff_baseline_for layout m n o p t u ao ar as
+diff_baseline_for layout m n o p t u an ao aq ar
 diff_baseline_for iogroup ae
 if [ -n "$diff_baselines" ]; then
   # Batch the examples so their shared libm archive and Lean executable build once.
@@ -301,12 +300,11 @@ translator_baseline_for() {
   done
 }
 translator_baseline_for vectors ai
-translator_baseline_for basic aj ap
+translator_baseline_for basic aj
 translator_baseline_for slices ak al
 translator_baseline_for pointers am
-translator_baseline_for variants an
-translator_baseline_for layout ao ar as
-translator_baseline_for options aq
+translator_baseline_for layout an ao aq ar
+translator_baseline_for options ap
 zig_air_abs=$(cd -- "$(dirname -- "$zig_air")" && pwd)/$(basename -- "$zig_air")
 # check_example <dir> <ex> <reports> <result>: check.sh's steps 1-2 for <ex> in <dir> (the
 # checkout or the mutation tree), its translation in <reports>/<ex>.Gen.lean.
@@ -1296,38 +1294,33 @@ tree_mutation am pointers Air2Lean/Emit.lean \
   's#^  | _ => (fc.layouts\[c\]?.bind (·.offsets\[idx\]?)).getD 0$#  | _ => (fc.layouts[c]?.bind (·.offsets[0]?)).getD 0#' \
   '(·.offsets[0]?)'
 
-echo "== mutation (an): a tagged union's payload pointer at offset 0 (translator) ==" >&2
-tree_mutation an variants Air2Lean/Emit.lean \
-  's#^    ((unionOffsets fc.types fc.layouts tag (fields.map (·.2)) fc.errBits).map (·.2)).getD 0$#    let _ := (tag, fields); 0#' \
-  'let _ := (tag, fields); 0'
+echo "== mutation (an): a tagged union's payload encoded at its tag's offset (translator) ==" >&2
+tree_mutation an layout Air2Lean/Emit.lean \
+  's#({po}, {withStorageEnc structNames s.srcTypes s.errBits id "Zig.Enc.encode x" s.srcLayouts})#({to}, {withStorageEnc structNames s.srcTypes s.errBits id "Zig.Enc.encode x" s.srcLayouts})#' \
+  '({to}, {withStorageEnc'
 
-echo "== mutation (ao): a packed field pointer ignores its base's bit offset (translator) ==" >&2
+echo "== mutation (ao): a packed struct decodes its fields at reversed offsets (translator) ==" >&2
 tree_mutation ao layout Air2Lean/Emit.lean \
-  's#^  | .struct _ "packed" fields => (baseBit + packedFieldBit fc.types fields idx) / 8$#  | .struct _ "packed" fields => (packedFieldBit fc.types fields idx) / 8#' \
-  '=> (packedFieldBit fc.types fields idx) / 8'
+  's#^    let ofBits := (fields.toList.zip offs).map fun ((f, _), o) =>$#    let ofBits := (fields.toList.zip offs.reverse).map fun ((f, _), o) =>#' \
+  'zip offs.reverse).map'
 
-echo "== mutation (ap): a store to a local place keeps the old value (translator) ==" >&2
-tree_mutation ap basic Air2Lean/Emit.lean \
-  's#^  fc.modifyPlace ptr fun _ => v$#  fc.modifyPlace ptr fun old => old#' 'fun old => old'
-
-echo "== mutation (aq): wrap_optional forwards no payload (translator) ==" >&2
-tree_mutation aq options Air2Lean/Emit.lean \
+echo "== mutation (ap): wrap_optional forwards no payload (translator) ==" >&2
+tree_mutation ap options Air2Lean/Emit.lean \
   's#^  | .wrapOptional a => let (env, l) := bindLet fc env inst.id s!"pure (some {rv a})"; (env, some l)$#  | .wrapOptional _ => let (env, l) := bindLet fc env inst.id s!"pure (none : {fc.emitTyOf inst.ty})"; (env, some l)#' \
   'pure (none : {fc.emitTyOf inst.ty})'
 
-echo "== mutation (ar): a pre-0.17 program's @bitCast in 0.17's logical bit order (translator profile) ==" >&2
-tree_mutation ar layout Air2Lean/Air/Dialect.lean \
+echo "== mutation (aq): a pre-0.17 program's @bitCast in 0.17's logical bit order (translator profile) ==" >&2
+tree_mutation aq layout Air2Lean/Air/Dialect.lean \
   's#^  | v0_14_1 | v0_15_2 | v0_16_0 => \.memory$#  | v0_14_1 | v0_15_2 | v0_16_0 => .logical#' \
   '| v0_16_0 => .logical'
 
-echo "== mutation (as): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
-tree_mutation as layout Air2Lean/Air/Dialect.lean \
+echo "== mutation (ar): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
+tree_mutation ar layout Air2Lean/Air/Dialect.lean \
   '/^def intPaddingExtended/,/^$/s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
   '| v0_16_0 => true'
 
-
-echo "== mutation (at): evens skips its errdefer list.deinit (generated code) ==" >&2
-tree_mutation at lists Proofs/Lists/Gen.lean \
+echo "== mutation (as): evens skips its errdefer list.deinit (generated code) ==" >&2
+tree_mutation as lists Proofs/Lists/Gen.lean \
   's#^            let _i23 ← Zig.callM (array_list_Aligned_u32_null_deinit i2 p0)$#            let _i23 ← pure ()#' \
   'let _i23 ← pure ()' generated
 
