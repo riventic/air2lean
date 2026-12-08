@@ -6,7 +6,7 @@
 //! struct holding the vector (a `@ptrCast` of a vector pointer itself is illegal behaviour in the
 //! model), and each vector is coerced from an array and stored whole (a vector initializer stores
 //! lane by lane through lane pointers, which are outside the subset at this stride).
-//! `strided_mem_main.zig` prints the results natively; `StridedMem/Checks.lean` checks the same
+//! `strided_mem_main.zig` prints the results natively; `StridedChecks.lean` checks the same
 //! results on the translation of every version.
 
 /// Bytes `bytes[0..n]` as a little-endian integer.

@@ -151,7 +151,7 @@ padding at this stride is rejected (`reprBitSize`: its image is not the lanes' b
 `bool` lanes keep it. `tests/roadmap/vector-layouts/strided_mem.zig` (`u9`, `i9`, `i24`, a
 16-byte `u8` pair, eight `u32`, `f80`, seventy `bool`, bytes loaded as `u24` lanes, a vector
 struct field and an array of vectors) printed `strided-mem-x86_64-linux.txt` with the stock
-compilers of 0.14.1–0.17.1 in Debug and ReleaseSafe, and `StridedMem/Checks.lean` checks the
+compilers of 0.14.1–0.17.1 in Debug and ReleaseSafe, and `StridedChecks.lean` checks the
 same results on the translation of each version's export (`strided.sh`). Not covered: lane
 pointers `&v[i]` and runtime-index lane stores into such a vector (rejected unless a lane of
 whole power-of-two bytes up to 0.16.0, a plain element pointer at the lane's cell), so also a

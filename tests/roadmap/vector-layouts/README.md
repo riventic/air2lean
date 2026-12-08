@@ -59,7 +59,7 @@ the AIR that the patched compilers of 0.14.1–0.17.1 exported from it (`scripts
 <version>` with `-ODebug -fno-error-tracing -fno-llvm -fno-lld -target x86_64-linux
 -mcpu=baseline`, filter `strided_mem.`),
 `strided_mem_main.zig` prints its results natively (`strided-mem-x86_64-linux.txt`: the stock
-compilers of the four versions, Debug and ReleaseSafe, all identical), and `StridedMem/Checks.lean`
+compilers of the four versions, Debug and ReleaseSafe, all identical), and `StridedChecks.lean`
 (`strided_mem_checks.py`) checks those results as kernel-checked runs of each version's
 translation. `strided.sh` runs both comparisons; `--native` also rebuilds and reruns both
 programs with the stock compilers that are set.

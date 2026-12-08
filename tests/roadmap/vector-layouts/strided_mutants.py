@@ -3,8 +3,8 @@
 
 `WORK/VERSION/StridedMem/Gen.lean` is a translation of `air-strided/VERSION` (`strided.sh`
 writes it). Each mutant changes one rule of its emitted storage encodings, elaborates the module
-again and runs `StridedMem/Checks.lean`, the native results, against it. A mutant is killed only
-when the mutated module elaborates and `Checks.lean` fails; a mutation that matches nothing or a
+again and runs `StridedChecks.lean`, the native results, against it. A mutant is killed only
+when the mutated module elaborates and `StridedChecks.lean` fails; a mutation that matches nothing or a
 module that no longer elaborates is an error, never a kill. Run from the repository root with the
 translator's Lean libraries built.
 """
@@ -53,11 +53,11 @@ def main():
             built = lean("-R", str(work), "-o", str(gen.with_suffix(".olean")), str(gen), env=env)
             if built.returncode != 0:
                 raise SystemExit(f"strided_mutants: {name} does not elaborate:\n{built.stdout}{built.stderr}")
-            checked = lean("-R", str(HERE), str(HERE / "StridedMem" / "Checks.lean"), env=env)
+            checked = lean("-R", str(HERE), str(HERE / "StridedChecks.lean"), env=env)
             if checked.returncode == 0:
                 raise SystemExit(f"strided_mutants: {name} survived")
-            if "Checks.lean" not in checked.stdout + checked.stderr:
-                raise SystemExit(f"strided_mutants: {name} failed outside Checks.lean:\n{checked.stdout}{checked.stderr}")
+            if "StridedChecks.lean" not in checked.stdout + checked.stderr:
+                raise SystemExit(f"strided_mutants: {name} failed outside StridedChecks.lean:\n{checked.stdout}{checked.stderr}")
             killed.append(name)
             print(f"strided_mutants: {name} killed")
     finally:

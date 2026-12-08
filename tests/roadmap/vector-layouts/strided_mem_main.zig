@@ -1,5 +1,5 @@
 //! The native side of `strided_mem.zig`: prints its functions' results for the inputs that
-//! `StridedMem/Checks.lean` checks on the translations (`strided_mem_checks.py`). Built with the
+//! `StridedChecks.lean` checks on the translations (`strided_mem_checks.py`). Built with the
 //! self-hosted x86_64 backend (`strided.sh --native`); the output must equal
 //! `strided-mem-x86_64-linux.txt`.
 const std = @import("std");

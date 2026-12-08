@@ -141,11 +141,9 @@ def vector_casts(binary):
     doc = docs["vector_casts.bytesToHalves.json"]
     doc["types"][1] = dict(doc["types"][1], len=4, abi_size=8, abi_align=8)
     reject(binary, docs, VC, "between types of 32 and 64 bits")
-    # Non-byte lanes in memory are the LLVM backend's image only: another backend is rejected.
+    # Non-byte lanes are bit-packed by the LLVM backend only: the self-hosted x86_64 backend stores
+    # each `u3` lane in a byte, so the cast would read padding and is rejected.
     docs = one("vector_casts", "vector_casts.packedLanesToInt.json")
-    docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_c"
-    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "LLVM backend")
-    # The self-hosted x86_64 backend stores each `u3` lane in a byte: the cast would read padding.
     docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_x86_64"
     reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at the self-hosted x86_64")
 

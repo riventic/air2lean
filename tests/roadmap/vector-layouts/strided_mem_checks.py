@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write StridedMem/Checks.lean: the results that `strided_mem_main.zig` printed natively
+"""Write StridedChecks.lean: the results that `strided_mem_main.zig` printed natively
 (`strided-mem-x86_64-linux.txt`, the self-hosted x86_64 backend), as kernel-checked runs of the
 functions translated from `strided_mem.zig`'s AIR. `--check` compares with the committed file."""
 import sys
@@ -7,7 +7,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OBSERVED = HERE / "strided-mem-x86_64-linux.txt"
-OUT = HERE / "StridedMem" / "Checks.lean"
+# Outside `StridedMem/`: Lean resolves `StridedMem.Gen` in the first search-path entry that has a
+# `StridedMem` directory, so the gate's compiled checks must not create one.
+OUT = HERE / "StridedChecks.lean"
 
 # Each function's parameter widths and signedness, in order, and its result width.
 SIGNATURES = {
@@ -65,7 +67,6 @@ def main():
         return
     if sys.argv[1:]:
         raise SystemExit("usage: strided_mem_checks.py [--check]")
-    OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(text)
 
 

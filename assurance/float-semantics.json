@@ -4920,7 +4920,7 @@
       ],
       "correspondence": "model"
     },
-    "tests/roadmap/vector-layouts/StridedMem/Checks.lean": {
+    "tests/roadmap/vector-layouts/StridedChecks.lean": {
       "labels": [
         "ieee"
       ],

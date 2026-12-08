@@ -6,7 +6,7 @@
 # The model's lines (ModelStrided.lean) equal the recorded probe output
 # (stage2-x86_64-linux.txt). The committed AIR of strided_mem.zig (air-strided/<version>, the
 # self-hosted x86_64 backend) translates for every version, and the translated functions give the
-# recorded native results (strided-mem-x86_64-linux.txt, StridedMem/Checks.lean), which the
+# recorded native results (strided-mem-x86_64-linux.txt, StridedChecks.lean), which the
 # designated mutants of strided_mutants.py fail. `--native` also
 # builds probe_strided.zig and strided_mem_main.zig with the self-hosted x86_64 backend of each
 # stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for example
@@ -33,7 +33,7 @@ for version in "${versions[@]}"; do
   LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$work/$version" \
     -o "$work/$version/StridedMem/Gen.olean" "$work/$version/StridedMem/Gen.lean"
   # Compiled and audited (axioms, sorry, kernel replay) against this version's translation.
-  python3 -B scripts/theorem_universe.py gate "$here/StridedMem/Checks.lean" --root "$here" \
+  python3 -B scripts/theorem_universe.py gate "$here/StridedChecks.lean" --root "$here" \
     --lean-path "$work/$version" --output-dir "$work/universe/$version" \
     --replay-cache "$work/replay-cache.json"
 done
