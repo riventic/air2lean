@@ -28,6 +28,12 @@ spec.loader.exec_module(guard)
 # 13 slots: one elastic base of up to 2 slots leaves the 11 of one PROCESS_MIB sub-admission.
 ELASTIC_BUDGET = ("--mem-budget-mib", "13312")
 
+# The memory limit of an elastic guard in these tests: well above what its own interpreter and a
+# starting sub-admission's guard (about 60 MiB together) occupy before the sub-admission publishes
+# its pid (`outside_leaves`), which a loaded host stretches, and below the 320 MiB blocks the
+# sub-admissions hold.
+ELASTIC_BASE_MIB = "160"
+
 # Longer than the coordinator's 12-second timeout and bounded PID waits. Tests
 # assert removal before this deadline; expiry only protects a broken harness.
 FIXTURE_LIFETIME = 30
@@ -293,6 +299,22 @@ fixture_pause()
         self.assertTrue(progress.hung(rows, {2}, 7, 209))
         self.assertEqual([guard.cpu_seconds(text) for text in ("0:01.50", "01:02:03", "2-00:00:01")],
                          [1.5, 3723.0, 172801.0])
+
+    def test_a_group_of_zombies_is_not_a_guard_error(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in: the workload
+        # ended between the sample and the signal (guard_error in 4 of 25 loaded runs, 2026-12-08).
+        for error in (ProcessLookupError, PermissionError):
+            with mock.patch.object(guard.os, "killpg", side_effect=error):
+                guard.signal_groups({os.getpgrp() + 1}, signal.SIGTERM)
+
+    def test_the_ancestors_are_read_through_a_failed_ps(self):
+        # One failed ps must not refuse a sub-admission ("the enclosing guard could not be
+        # confirmed", seen under load): it is retried like the monitoring loop's samples.
+        rows = {os.getpid(): {"parent": 4242}, 4242: {"parent": 1}}
+        for failure in (subprocess.CalledProcessError(1, "ps"), RuntimeError("unrecognized ps process row")):
+            with mock.patch.object(guard, "processes", side_effect=[failure, rows]) as ps:
+                self.assertEqual(guard.ancestors(), {os.getpid(), 4242, 1})
+            self.assertEqual(ps.call_count, 2)
 
     def test_sampled_memory_limit_without_large_allocations(self):
         result, report, _ = self.run_guard("import time; time.sleep(2)", "--rss-mib", "1")
@@ -1010,8 +1032,10 @@ os.execv({real!r}, ["ps"] + sys.argv[1:])
 
     def test_one_slow_ps_sample_does_not_abort_the_build(self):
         bin_dir, counter = self.fake_ps(1)
-        report = self.run_with_ps(bin_dir, "import time; time.sleep(0.5)",
-                                  "--ps-timeout", "0.3", "--sample-stale", "10")
+        # A real ps on a loaded host takes well over 0.3 s (a second failed sample, 2026-12-08):
+        # the timeout leaves it seconds, and the workload outlives the hung first call.
+        report = self.run_with_ps(bin_dir, "import time; time.sleep(5)",
+                                  "--ps-timeout", "2", "--sample-stale", "30", "--timeout", "20")
         self.assertEqual((report["exit_code"], report["outcome"]), (0, "success"))
         self.assertEqual(report["failed_samples"], 1)
         self.assertGreater(report["samples"], 0)
@@ -1363,18 +1387,18 @@ os._exit(0)
         return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer)
 
     def test_a_sub_admission_holds_its_own_slots_outside_the_enclosing_sum(self):
-        # It allocates 96 MiB inside an elastic guard limited to 64: the enclosing guard leaves it
-        # out of its sum, and the free slots show the base (1) and the charge (2) held.
+        # It allocates 320 MiB inside an elastic guard limited to ELASTIC_BASE_MIB: the enclosing
+        # guard leaves it out of its sum, and the free slots show the base (1) and the charge (2) held.
         source = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('g', %r); "
                   "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g); "
-                  "block = bytearray(96 << 20); import time; time.sleep(0.5); "
+                  "block = bytearray(320 << 20); import time; time.sleep(0.5); "
                   "print('free', g.free_mib(g.Path(%r), 13312)); print('hello')") % (str(GUARD), str(self.root / "shared.lock"))
         # Its declared bound is far above its charge: it is no overcommitted workload (no excess).
         inner = self.sub_args(source, "--charge-mib", "2048", "--rss-mib", "11000")
-        result, report, log = self.in_elastic(inner, "--rss-mib", "64")
+        result, report, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB)
         self.assertEqual((result.returncode, report["outcome"]), (0, "success"), log.read_text())
         self.assertIn("free 10240\nhello\n", log.read_text())  # base 1 + charge 2 of 13 slots
-        self.assertLess(report["peak_sampled_rss_kib"], 64 * 1024)
+        self.assertLess(report["peak_sampled_rss_kib"], int(ELASTIC_BASE_MIB) * 1024)
         self.assertTrue(json.loads(report["environment_overrides"][guard.INHERIT])["elastic"]["id"])
 
     def test_a_sub_admissions_compilers_count_against_its_own_jobs(self):
@@ -1384,23 +1408,23 @@ os._exit(0)
                   "[p.wait() for p in ps]")
         inner = self.sub_args(source, "--charge-mib", "64", "--rss-mib", "64", "--jobs", "2",
                               "--zig-name", "sleep")
-        result, report, log = self.in_elastic(inner, "--rss-mib", "64", "--zig-name", "sleep")
+        result, report, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB, "--zig-name", "sleep")
         self.assertEqual((result.returncode, report["outcome"]), (0, "success"), log.read_text())
 
     def test_a_sub_admission_over_its_charge_runs_again_at_its_declared_bound(self):
         count, report = self.root / "count", self.root / "inner.json"
         source = (f"import pathlib, time; p = pathlib.Path({str(count)!r}); n = len(p.read_text()) + 1 "
                   f"if p.exists() else 1; p.write_text('x' * n); print('run', n); "
-                  "block = bytearray(80 << 20); time.sleep(0.5)")
-        inner = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "400", report=report)
-        result, outer, log = self.in_elastic(inner, "--rss-mib", "64")
-        self.assertEqual(result.returncode, 0, log.read_text())
+                  "block = bytearray(320 << 20); time.sleep(0.5)")
+        inner = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800", report=report)
+        result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB)
+        self.assertEqual(result.returncode, 0, log.read_text() + json.dumps(outer))
         evidence = json.loads(report.read_text())
-        self.assertEqual(evidence["outcome"], "success")
-        self.assertEqual(evidence["budget"]["limit_mib"], 400)
+        self.assertEqual((evidence["outcome"], evidence.get("error")), ("success", None))
+        self.assertEqual(evidence["budget"]["limit_mib"], 800)
         self.assertEqual(evidence["stopped_run"]["admission"]["weight"], 1)
         self.assertEqual(evidence["admission"]["weight"], 1)
-        self.assertGreater(evidence["peak_process_rss_kib"], 80 * 1024)  # the kernel's mark
+        self.assertGreater(evidence["peak_process_rss_kib"], 320 * 1024)  # the kernel's mark
         self.assertIn("over its charge of 40 MiB", log.read_text())
         # The stopped run's stdout is dropped: the workload's output is that of its last run.
         self.assertNotIn("run 1", log.read_text())
@@ -1689,7 +1713,7 @@ os._exit(0)
         # In one, each elaboration is a sub-admission, and its peak is measured.
         (self.root / "Foo.lean").write_text("def x := 1\n")
         source = "import os, subprocess, sys; sys.exit(subprocess.run([os.environ['LEAN'], 'Foo.lean']).returncode)"
-        result, report, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", "64",
+        result, report, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                              "--lean-processes", str(toolchain))
         self.assertEqual(result.returncode, 0, log.read_text())
         self.assertEqual(log.read_text(), "real Foo.lean\n")
@@ -1702,7 +1726,7 @@ os._exit(0)
         reports = self.root / "lean-reports"
         reports.mkdir()
         os.environ["AIR2LEAN_LEAN_REPORTS"] = str(reports)
-        result, _, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", "64",
+        result, _, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                         "--lean-processes", str(toolchain))
         self.assertEqual(result.returncode, 0, log.read_text())
         [part] = [json.loads(path.read_text()) for path in reports.iterdir()]
@@ -1730,7 +1754,7 @@ os._exit(0)
         os.environ["AIR2LEAN_LEAN_REPORTS"] = str(reports)
         source = ("import os, subprocess, sys; sys.exit(max(subprocess.run([os.environ['LEAN'], m]).returncode "
                   "for m in ('Small.lean', 'Big.lean')))")
-        args, report_path, log = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", "64",
+        args, report_path, log = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                               "--timeout", "30", "--lean-processes", str(toolchain))
         result = subprocess.run(args, capture_output=True, text=True, timeout=40)
         self.assertEqual(result.returncode, 0, log.read_text() + result.stderr)
