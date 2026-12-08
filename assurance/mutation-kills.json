@@ -1247,12 +1247,26 @@
       },
       "block_sha256": "2d60e207b32063f04845f338288f8c7e698ec67f638643de6a5aa4f95a830103"
     },
+    "tests/roadmap/alloc-translated/mutant.sh#page-remap-failure-unmaps-old": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-translated/check.sh"
+      },
+      "block_sha256": "d3bb90cb8857c0f94a6fac48cc37fb2340a5abb8d25c0edef07523ffde201e55"
+    },
+    "tests/roadmap/alloc-translated/mutant.sh#page-remap-keeps-old-length": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-translated/check.sh"
+      },
+      "block_sha256": "d3bb90cb8857c0f94a6fac48cc37fb2340a5abb8d25c0edef07523ffde201e55"
+    },
     "tests/roadmap/alloc-translated/mutant.sh#page-shrink-tail-kept-mapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-translated/check.sh"
       },
-      "block_sha256": "0bf8012638babaaeb532e7716def13148b84fecaa45a278402ea13290c6dd4aa"
+      "block_sha256": "d3bb90cb8857c0f94a6fac48cc37fb2340a5abb8d25c0edef07523ffde201e55"
     },
     "tests/roadmap/allocation-policy/mutations.py#budget-ignores-live-bytes": {
       "killed_by": {
