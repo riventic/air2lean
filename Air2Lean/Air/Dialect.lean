@@ -393,11 +393,16 @@ alignment of a larger vector grows; no probe covers that, so it stays outside th
 def stridedVectorLanes (d : Dialect) : Bool :=
   d.backend == "stage2_x86_64" && !d.features.contains "avx"
 
+/-- The profile's version and target have native lane-pointer evidence
+(`ZigVersion.lanePtrEvidence`, `Target.lanePtrProbe`). -/
+def lanePtrProbed (d : Dialect) : Bool :=
+  d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
+
 /-- `normalize` makes a comptime lane pointer into a bit-packed vector a bit-pointer into the
 vector's integer (`lanePtrLayout`): LLVM's layout, checked natively only on the targets with
 `Target.lanePtrProbe` and only for the versions with `ZigVersion.lanePtrEvidence`. -/
 def lanePtrBitPtrs (d : Dialect) : Bool :=
-  d.packedVectorLanes && d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
+  d.packedVectorLanes && d.lanePtrProbed
 
 /-- `normalize` makes a comptime lane pointer into an element-stride vector
 (`stridedVectorLanes`) the vector's address with the lane's cell at byte `i * @sizeOf(T)` for an
@@ -409,7 +414,7 @@ Checked natively only on the targets with `Target.lanePtrProbe`
 (`tests/roadmap/vector-layouts/strided_lanes.zig` on x86_64-linux) and only for the versions with
 `ZigVersion.lanePtrEvidence`. -/
 def laneStridePtrs (d : Dialect) : Bool :=
-  d.stridedVectorLanes && d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
+  d.stridedVectorLanes && d.lanePtrProbed
 
 /-- The targets of `Target.lanePtrProbe`, for diagnostics. -/
 def lanePtrTargets : List String :=

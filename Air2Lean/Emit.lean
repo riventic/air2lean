@@ -3579,8 +3579,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
             {Nat.gcd (fc.ptrAlign vptr) size} {rv vptr} {rv idx} {rv v}"
           (env, some <| .act (fc.storageExpr e store))
         else
-        (env, some <| .act s!"Zig.storeLaneAt (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
-          {fc.ptrAlign vptr} {rv vptr} {rv idx} {rv v}")
+          (env, some <| .act s!"Zig.storeLaneAt (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
+            {fc.ptrAlign vptr} {rv vptr} {rv idx} {rv v}")
       | none => (env, some <| .act (placeholder "a vector_store_elem lane without a bit width"))
     | _ => (env, some <| .act (placeholder "a vector_store_elem through a non-vector pointer"))
   | .errorsLenLe a =>

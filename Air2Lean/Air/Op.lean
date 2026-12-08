@@ -325,14 +325,10 @@ an access reads or writes the lane `T` at byte `vectorIndex * @sizeOf(T)`. -/
 def Layout.laneStridePtr (l : Layout) : Bool :=
   l.vectorIndex.isSome && l.stridedLanes
 
-/-- The pointer type `ty` is a `Layout.laneStridePtr` (false without a layout). -/
-def laneStridePtrTy (layouts : Array Layout) (ty : TyId) : Bool :=
-  (layouts[ty]?.map (·.laneStridePtr)).getD false
-
 /-- A lane pointer type whose lane is the vector's address plus the lane's place (a
 `laneBitPtr` or a `laneStridePtr`): `&v[i]` is the vector pointer itself. -/
 def lanePtrTy (layouts : Array Layout) (ty : TyId) : Bool :=
-  laneBitPtrTy layouts ty || laneStridePtrTy layouts ty
+  layouts[ty]?.any fun l => l.laneBitPtr || l.laneStridePtr
 
 /-- The bit width of a lane that a lane pointer may address: an integer's or a float's bits (a
 float lane is its bits, `Zig.Packed (Float fmt)`), 1 for `bool`. -/
