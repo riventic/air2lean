@@ -288,7 +288,7 @@ ranking are decoding, not rewriting) and `≈` is:
 | 0 `versionTags`, 4 `argRanks` | part of `decode` | — |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
-| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. `x <= x + y` and a duplicate comparison: no theorem, and none of the three relations holds for every value and oracle ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`; the rewrite stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
+| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. `x <= x + y` and a duplicate comparison: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`; the rewrite stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
@@ -706,8 +706,27 @@ reaches the formation; the theorem does not use that and holds for a plain base 
 
 `dropTrueChecks` drops a safety check and its comparison where the comparison is always true:
 `0 <= x` with a constant of an unsigned type, `x <= x + y` after an `add` of an unsigned type,
-and a comparison with the tag and operands of an earlier check in the same body. Its theorems
-are in `Air2Lean/SemCheck.lean`.
+and a comparison with the tag and operands of an earlier check's comparison in the same body. Its
+theorems are in `Air2Lean/SemCheck.lean`.
+
+*Which duplicates it drops.* A duplicate of integers anywhere later in the body: `Sem` compares
+integers without reading the state, and the operands are instruction IDs and constants. A
+duplicate of pointers only if both comparisons are in that body and every instruction between
+the two comparisons is `Raw.sinkPassable`. This is why that is sound for every oracle: `Sem`
+compares two pointers by their addresses (`Zig.ptrAddr`), which it reads from the memory (each
+block's `addr`); the block and offset are the pointer value, bound once in the environment; the
+call oracle is asked only at a call. A `sinkPassable` instruction is debug information (no
+effect), a safety check (its `then` body leaves the block; its `else` body ends the run), or an
+operation of `Raw.sinkPassTags`, which decode to `Sem.quiet` (`CanonSink.lean` checks the tag
+list) and leave the memory unchanged where the run goes on (`Sem.evalMem_still`). So the two
+comparisons read one memory and have one value. The count of instructions that are not
+`sinkPassable` is taken at the comparisons, not at the checks: in `cmp; call; check; cmp; check`
+the first comparison ran before the call (`CanonCheck.order_not_ub`). `CanonCheck.lean` has one
+instance of each kind of `sinkPassable` instruction that its types allow between two pointer
+comparisons (`pass_holds`, `pass_fails`: before and after agree for the oracle `swap`) and the
+controls that the rewrite keeps a pointer duplicate past a call, load, store, `alloc`, pointer
+`bitcast`, block, inline block or `slice_len`, compared before one of them and checked after it,
+in another body than the first, and across or within a loop iteration past a call.
 
 *The shared step.* `TrueCheck.execBody_dropCheck`: in an environment that binds `x` to `true`,
 the list `Q ++ check :: R` runs, on every frame and memory, as `Q ++ R` runs in the environment
@@ -743,8 +762,10 @@ and the options are in the [audit note](architecture-audit/canon-true-checks.md)
   stuck before, a return after).
 * `CanonCheck.add_not_ub`: `x <= x + y` is not `≼` (a signed `x` under an unsigned `add`: a failed
   check before, a return after). `Sem` has no value typing that excludes this.
-* `CanonCheck.dup_not_ub`: a duplicate comparison of two pointers after a call is not `≼` for
-  every oracle (one that moves a block: a failed check before, a return after).
+* `CanonCheck.dup_not_ub`, `order_not_ub`: a duplicate comparison of two pointers after a call
+  (the call between the checks, or between the first comparison and its check) is not `≼` for
+  every oracle (one that moves a block: a failed check before, a return after). The rewrite made
+  these drops before and keeps both now.
 
 Not covered, and rejected by the binding: `x <= x + y`, every duplicate, and a `0 <= x` whose
 comparison and check are separated by an instruction that is not `TrueCheck.between`. The first
@@ -920,8 +941,8 @@ causal controls on fabricated outcomes.
   (`sinkAt_ub`) and the causal controls of `sinkBound`.
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
-  call not `≼`), the instance of the function theorem (`zero_le`) and the causal controls of
-  `zeroLeBound`.
+  call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
+  `zeroLeBound`, and the duplicates the rewrite still drops and keeps.
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
   `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink` and `SemCheck` with their theorem roots.
