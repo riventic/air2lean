@@ -167,17 +167,35 @@ def _collect(corpus):
     return tags, kinds, keys
 
 
+@functools.cache
+def _committed_vocabulary(version=None):
+    """(tags, kinds, keys) of every committed file `_committed_docs` draws from, the ones above
+    CORPUS_MAX_BYTES included: a tag that only a large export uses (`ceil`, `round`, `trunc_float`,
+    `div_floor`, the libm calls) is still drawn when a mutation retags an instruction."""
+    paths = sorted((ROOT / "tests/golden").rglob("*.json")) if version is None else _committed_air(version)
+    found = []
+    for path in paths:
+        try:
+            doc = json.loads(path.read_text())
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if version is None or (isinstance(doc, dict) and doc.get("zig_version") == version):
+            found.append(("", [doc]))
+    return _collect(found)
+
+
 def _vocabulary(corpus, version=None):
-    """(tags, kinds, keys, foreign_tags, other_versions). The first three are what CORPUS uses.
-    With VERSION, `foreign_tags` are the tags of the other supported versions' committed AIR that
-    VERSION's lacks (a renamed or removed tag, such as 0.16's `bitcast` in a 0.17 file, must be
-    rejected) and `other_versions` the other version labels; without VERSION both are empty."""
-    tags, kinds, keys = _collect(corpus)
+    """(tags, kinds, keys, foreign_tags, other_versions). The first three are what CORPUS and every
+    committed file of its version (`_committed_vocabulary`) use. With VERSION, `foreign_tags` are the
+    tags of the other supported versions' committed AIR that VERSION's lacks (a renamed or removed
+    tag, such as 0.16's `bitcast` in a 0.17 file, must be rejected) and `other_versions` the other
+    version labels; without VERSION both are empty."""
+    tags, kinds, keys = (a | b for a, b in zip(_collect(corpus), _committed_vocabulary(version)))
     foreign, others = set(), []
     if version is not None:
         others = [v for v in supported_versions() if v != version]
         for other in others:
-            foreign |= _collect(_committed_docs(other))[0]
+            foreign |= _committed_vocabulary(other)[0]
     return sorted(tags), sorted(kinds), sorted(keys), sorted(foreign - tags), others
 
 
@@ -203,8 +221,21 @@ def _structural(rng, doc, corpus, vocab):
     tags, kinds, keys, foreign, others = vocab
     tree = list(nodes(doc))
     path, node = rng.choice(tree)
-    # One version's corpus adds op 10, a version label of another supported version.
-    op = rng.randrange(11 if others else 10)
+    # Op 11 perturbs a number of the type table, the layouts or the source location: a well-formed
+    # file whose sizes, offsets, alignments, lanes or lines disagree with each other (the checker
+    # compares them with the model's encoding). One version's corpus adds op 10, a version label
+    # of another supported version.
+    op = rng.randrange(12)
+    if op == 11:
+        region = [(p, v) for p, v in tree if isinstance(v, int) and not isinstance(v, bool)
+                  and any(k in ("types", "layouts", "src") for k in p if isinstance(k, str))]
+        if region:
+            path, value = rng.choice(region)
+            new = rng.choice([value + 1, value - 1, value * 2, value // 2, 0, 1, value + 8, 2 ** 16 + value])
+            return _replace(doc, path, new), f"layout int {list(path)} {value}->{new}"
+        op = rng.randrange(10)
+    if op == 10 and not others:
+        op = rng.randrange(10)
     if op == 10:
         labels = [(p, v) for p, v in tree if p and p[-1] == "zig_version"]
         if labels:
