@@ -282,13 +282,17 @@ always of the x86_64-linux export. Each seed is compared on eight inputs.
 | 0.17.1 | aarch64-macos, x86_64-linux | 0-99 (100) | all pass the native, translation and Lean stages |
 | 0.16.0 | aarch64-macos, x86_64-linux | 0-99 (100) | all pass |
 | 0.17.1 | aarch64-macos, x86_64-linux | 100-199 (100) | 98 pass; seeds 108 and 140 are not translated (below) |
+| 0.16.0 | aarch64-macos, x86_64-linux | 100-199 (100) | 98 pass; seeds 108 and 140 are not translated (below); shrink budget 12 |
 
 Runs of earlier generator revisions (up to e9f643f6a) do not count for these seeds: the seed space
 changed when float operations became run-time operations.
 
 Of the 800 outcomes of 0.17.1 seeds 0-99, 371 are values and 429 are panics; every safety check of
 the table above occurs in seeds 0-299 (`check.sh --light` prints the counts). `check.sh --control`
-passed on both versions: all six seeded model bugs are caught.
+passed on both versions, again after merging `main` on 2026-12-08: all six seeded model bugs are caught.
+`check.sh --regressions` passes on both 0.17.1 and 0.16.0; the recorded signature of a
+heartbeat rejection names the pass as `PASS` because the pass that runs out differs by version
+(seed 127's program fails in `whnf` on 0.16.0 and in `«LCNF»` on 0.17.1).
 
 No input gave a value or a check in the model that differs from the native one, on either host.
 Three programs are not translated, and two harness bugs were fixed before the runs above:

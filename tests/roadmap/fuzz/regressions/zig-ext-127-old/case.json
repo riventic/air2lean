@@ -6,6 +6,6 @@
  "summary": "Known fail-closed rejection, the same limit as zig-ext-108: the translated `work` exceeds Lean's code-generator budget under the default maxHeartbeats when scripts/translate.sh elaborates Gen.lean. With the rendering of e9f643f6a the file failed at 220000 heartbeats and, with -DmaxHeartbeats=400000, elaborated and agreed with native code on all eight inputs.",
  "expected_failure": {
   "stage": "translate",
-  "signature": "error: (deterministic) timeout at `«LCNF»`, maximum number of heartbeats (N) has been reached"
+  "signature": "error: (deterministic) timeout at `PASS`, maximum number of heartbeats (N) has been reached"
  }
 }
