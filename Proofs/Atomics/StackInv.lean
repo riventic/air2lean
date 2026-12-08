@@ -32,8 +32,9 @@ schedule gives an error (`stackPush_safe`).
   joins, and its clock is then above both pushers' clocks (`JoinLe`). The head's messages are
   below their pusher's clock, so the acquire load after the joins reads the newest message.
 
-The end of `main` has two translations: 0.16.0 reads `next[k]` through a pointer into the
-`Stack` (`wp_rd`); 0.15.2 loads the whole `Stack` and indexes its `next` (`wp_whole`).
+The end of `main` has two translations: 0.16.0 and 0.17.1 read `next[k]` through a pointer into
+the `Stack` (`wp_rd`); 0.15.2 loads the whole `Stack` and indexes its `next` (`wp_whole`,
+`wp_vidx`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto
@@ -991,7 +992,6 @@ theorem cas_noErr {G : ThreadId → Gh} {m : Mem} {c u : Nat} {h : BitVec 32} (h
     have haM : M.accessW sPtr (intSize 32) 4 = pure (0, blk, 0) := hacc'
     exact MemM.noErr_of_run (casMarkWrite_run haM
       (noRace_head rfl hiM htM hact)) e he
-
 
 /-! ## A pusher's `PushCtx` -/
 
@@ -2069,6 +2069,8 @@ structure End (k : Nat) (m : Mem) : Prop where
   le : ∀ e ∈ m.footprint, VClock.le e.clock (m.clocks[0]!) = true
   joined : joinedAll 0 m
 
+/-- After its reads `main` is at its end, with its three blocks (`End (2 + 1)`: the form of
+`wp_free`'s premise for the last block, 2). -/
 theorem end_of_ld {G : ThreadId → Gh} {m : Mem} (hi : (proto pushOf).inv (upd G 0 .ld) m)
     (hc : m.current = 0) : End (2 + 1) m := by
   have hi' : Inv (upd G 0 .ld) m := hi

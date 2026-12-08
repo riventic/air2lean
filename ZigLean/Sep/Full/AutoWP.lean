@@ -11,11 +11,12 @@ import ZigLean.Sep.Full.ThreadOwned
 **One form for memory steps.** The walk sees a concurrent body in normal form: a memory step of
 generated code (`(callMC x).run s`, `(liftM x).run s`, `(callRC x).run s`, `liftR`) is
 `ConcM.liftMem x >>= fun a => pure (a, s)` (`fsym_norm`, `CNorm.run_*`), and a sequence of
-steps under one `callMC` is one `ConcM.liftMem` per step (`liftMem_bind`). So every rule for a memory step, of the library or of a
-protocol (`fsym [r]`), is stated on `ConcM.liftMem x` with a post over the step's value `a`; a
-rule stated on the step form (`WP.liftM_fowned`, `WP.callMC_ptrProject`, …: hand proofs) never
-applies. Stops (atomics, `sync`, `spawn`, `join`) keep their step form (`WP.spawnC`, the lock
-rules `wp_casOn`, …): their definitions are not unfolded in a `WP` walk.
+steps under one `callMC` is one `ConcM.liftMem` per step (`liftMem_bind`). So every rule for a
+memory step, of the library or of a protocol (`fsym [r]`), is stated on `ConcM.liftMem x` with a
+post over the step's value `a`; a rule stated on the step form (`WP.liftM_fowned`,
+`WP.callMC_ptrProject`, …: hand proofs) never applies. Stops (atomics, `sync`, `spawn`, `join`)
+keep their step form (`WP.spawnC`, the lock rules `wp_casOn`, …): their definitions are not
+unfolded in a `WP` walk.
 
 - **`MemM` segments** of a thread that owns its part (`FOwned`): `WP.liftMem_fowned` (a
   partial thread triple, for a protocol with `Proto.Partial`) and `WP.liftMem_fownedT` (a total
