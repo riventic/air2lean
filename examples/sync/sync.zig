@@ -191,6 +191,7 @@ comptime {
     _ = &mutexCounter;
     _ = &handoff;
     _ = &handoffAll;
+    _ = &gatePair;
     _ = &semaphoreCounter;
     _ = &rwLockRead;
     _ = &rwLockSnapshotPair;
