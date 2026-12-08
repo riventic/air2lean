@@ -420,6 +420,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
       cases hw; exact constVal_noPtr f v a ha
     · cases hw
   | int t n => exact constVal_noPtr f (.int t n) w hw
+  | enumTag t n => exact constVal_noPtr f (.enumTag t n) w hw
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
   | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw
@@ -507,6 +508,14 @@ theorem ofList_mapM_noPtr {f : Func} {V : InstId → Option (Array Value)} {args
   cases hr
   exact (noPtr_partWise.ofList vs).2 (Result.mapM_ok _ _ vs hvs fun a _ => operand_noPtr h a)
 
+/-- A cast to an enum gives its tag, an integer. -/
+theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
+    OkR (·.noPtr = true) (enumCast f t safe v) := by
+  intro w hw
+  unfold enumCast at hw
+  repeat' split at hw
+  all_goals first | (cases hw; rfl) | cases hw
+
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -514,6 +523,7 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
   repeat' (first
     | exact okR_stuck
     | exact okR_throw
+    | exact enumCast_noPtr _ _ _ _
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
     | exact ofList_mapM_noPtr h _
