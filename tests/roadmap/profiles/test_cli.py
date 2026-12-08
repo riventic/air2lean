@@ -10,6 +10,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 CURRENT = json.loads((HERE / "current.json").read_text())
 LEGACY = json.loads((HERE / "legacy.json").read_text())
+LEGACY_PROFILE = ["--profile", "legacy-abi64-le"]
 
 
 def run(binary, documents, extra=(), error=None, mode="ieee"):
@@ -42,7 +43,9 @@ def run(binary, documents, extra=(), error=None, mode="ieee"):
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
     run(binary, [CURRENT])
-    run(binary, [LEGACY])
+    # A schema-11 export records no profile: its ABI is an assumption the caller admits by name.
+    run(binary, [LEGACY], error="has no target profile")
+    run(binary, [LEGACY], LEGACY_PROFILE)
     versioned = copy.deepcopy(CURRENT)
     versioned["profile"]["target_triple"] = "x86_64-linux.4.19...6.1-gnu.2.28"
     run(binary, [versioned])
@@ -117,7 +120,10 @@ def main():
     run(binary, [CURRENT], ["--profile"], error="missing value")
     mixed_current = copy.deepcopy(CURRENT)
     mixed_current["name"] = "secondProfileFixture"
-    run(binary, [LEGACY, mixed_current], error="mixed AIR profiles")
+    # A schema-11 and a schema-12 export differ before their profiles are compared: only the
+    # newer one names its modules.
+    run(binary, [LEGACY, mixed_current], error="cannot be combined with AIR that names modules")
+    run(binary, [LEGACY, mixed_current], LEGACY_PROFILE, error="cannot be combined with AIR that names modules")
     for field, value in [("cpu", "haswell"), ("build_mode", "Debug"),
                          ("backend", "stage2_x86_64"), ("error_tracing", True),
                          ("features", ["sse2", "sse"])]:

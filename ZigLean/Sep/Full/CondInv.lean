@@ -1728,6 +1728,29 @@ theorem Inv.sated_push {G : ThreadId → γ} {m m' : Mem} {x : Word.Entry} (hI :
   unfold SStep at hst
   omega
 
+/-- **Only a registration raises the waiters without a signal** (`waiters - signals`): from
+state write `k` to a later write `k + d` with no registration between them (`waiters` does not
+rise from a write to the next), `waiters` is not higher, and `waiters - signals` is not either
+(`steps`: a post lowers it, a consume keeps it). `Inv.sated_push` is one such write after a sated
+one. -/
+theorem Inv.unserved_le {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) {k : Nat} :
+    ∀ d, k + d < (C.S.hist m).size →
+    (∀ p, k ≤ p → p < k + d → wOf (C.S.hist m)[p + 1]! ≤ wOf (C.S.hist m)[p]!) →
+    wOf (C.S.hist m)[k + d]! ≤ wOf (C.S.hist m)[k]! ∧
+      wOf (C.S.hist m)[k + d]! + sOf (C.S.hist m)[k]! ≤
+        wOf (C.S.hist m)[k]! + sOf (C.S.hist m)[k + d]! := by
+  intro d
+  induction d with
+  | zero => intro _ _; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+  | succ d ih =>
+    intro hd hnr
+    have hst := hI.steps (k + d) (by omega)
+    have hn := hnr (k + d) (by omega) (by omega)
+    obtain ⟨h1, h2⟩ := ih (by omega) fun p hp hp' => hnr p hp (by omega)
+    unfold SStep at hst
+    rw [show k + (d + 1) = k + d + 1 by omega]
+    omega
+
 /-- **A post** (`signal`'s or `broadcast`'s release `cmpxchg`) by `t`, out of the condition's
 code, outside or holding the mutex, that may signal: the state's new write `x` keeps `waiters`
 and raises `signals` by at most `n` up to `waiters`; `t` goes to `inc q n` with `q` the new
