@@ -220,7 +220,13 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   | .struct name _ _ | .enum name .. | .union name .. =>
     (structNames.find? (·.1 == name)).map (·.2) |>.getD name
   | .tuple fields =>
-    let parts := (fields.map (fun fid => emitTy structNames types types[fid]!)).toList
+    -- A field that is itself a tuple of two or more fields is one component: parenthesized.
+    let part (fid : TyId) : String :=
+      let s := emitTy structNames types types[fid]!
+      match types[fid]! with
+      | .tuple fs => if fs.size ≥ 2 then s!"({s})" else s
+      | _ => s
+    let parts := (fields.map part).toList
     if parts.isEmpty then "Unit" else String.intercalate " × " parts
   | .allocator => "Zig.Allocator"
   | .thread => "Zig.ThreadId"
@@ -296,6 +302,19 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   | some (.future r) =>
     (emitStorageEnc structNames types errBits r layouts).map fun enc =>
       s!"@Zig.Future.instEnc ({emitTy structNames types types[r]! (ptrBits := ptrBits)}) ({enc})"
+  | some (.tuple fields) => do
+    -- The exporter's layout, built from the last field (`Zig.Enc.tupleCons`); `Unit` (no
+    -- fields) has its own instance.
+    let l ← layouts[id]?
+    let (size, align) ← (do pure (← l.size, ← l.align) : Option (Nat × Nat))
+    let fieldsOffs := fields.zip l.offsets
+    let some (lastTy, lastOff) := fieldsOffs.back? | none
+    unless fieldsOffs.size == fields.size do none
+    let enc (t : TyId) : String := match emitStorageEnc structNames types errBits t layouts with
+      | some e => s!"({e})"
+      | none => s!"(inferInstance : Zig.Enc ({emitTy structNames types types[t]! (ptrBits := ptrBits)}))"
+    some <| fieldsOffs.pop.foldr (fun (t, o) rest => s!"Zig.Enc.tupleCons {o} {enc t} ({rest})")
+      s!"Zig.Enc.tupleLast {size} {align} {lastOff} {enc lastTy}"
   | _ => none
 
 /-- Bind a dictionary only around the storage operation that needs it. This preserves the
@@ -660,20 +679,22 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
       (if hasMask then [s!"  mask v := {String.intercalate " ||| " mask}"] else []))
   | _ => ""
 
-/-- The named types reachable from `id` through struct fields, optionals and arrays, that the
-memory model encodes (`modelLayout`). -/
+/-- The named types reachable from `id` through struct and tuple fields, optionals and arrays,
+that the memory model encodes (`modelLayout`; `tuples`: a representation cast's operand). -/
 partial def memNamed (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (acc : Array String)
-    (id : TyId) : Array String :=
-  if (modelLayout types layouts id errBits).toOption.isNone then acc else
+    (id : TyId) (tuples : Bool := false) : Array String :=
+  let recur (acc : Array String) (t : TyId) := memNamed types layouts errBits acc t tuples
+  if (modelLayout types layouts id errBits tuples).toOption.isNone then acc else
   match types[id]? with
   | some (.struct name _ fs) =>
-    if acc.contains name then acc else fs.foldl (fun a (_, t) => memNamed types layouts errBits a t) (acc.push name)
+    if acc.contains name then acc else fs.foldl (fun a (_, t) => recur a t) (acc.push name)
   | some (.enum name ..) => if acc.contains name then acc else acc.push name
   | some (.union name _ tag fs) =>
     if acc.contains name then acc
-    else (tag.toArray ++ fs.map (·.2)).foldl (memNamed types layouts errBits) (acc.push name)
-  | some (.optional c) | some (.array _ c _) => memNamed types layouts errBits acc c
-  | some (.errorUnion _ c) => memNamed types layouts errBits acc c
+    else (tag.toArray ++ fs.map (·.2)).foldl recur (acc.push name)
+  | some (.optional c) | some (.array _ c _) => recur acc c
+  | some (.errorUnion _ c) => recur acc c
+  | some (.tuple fs) => fs.foldl recur acc
   | _ => acc
 
 /-- The named types that get a `Zig.Enc` instance: those that a pointer of a function that uses
@@ -699,7 +720,7 @@ def encTypeNames (funcs : Array Func) (memFuncs : Array String) : Array String :
         | some s =>
           if reprCastApplies f.dialect.bitCast f.types s i.ty then
             memNamed f.types f.layouts f.errorSetBits
-              (memNamed f.types f.layouts f.errorSetBits acc s) i.ty
+              (memNamed f.types f.layouts f.errorSetBits acc s (tuples := true)) i.ty (tuples := true)
           else acc
         | none => acc
       | _ => acc
