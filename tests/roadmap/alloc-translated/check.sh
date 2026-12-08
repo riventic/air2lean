@@ -79,7 +79,8 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   # PageSpecMacos.lean for aarch64-macos: the invariant PageTok.lean and `fsym`), PageAlloc,
   # PageAllocMacos, PageThread, PageThreadMacos, PageCreation, ListsPage and KernelBytes.
   python3 -B scripts/fixtures.py build AllocTranslated
-  # Axioms from the built environment. A mutant whose shrink leaks the cut pages fails PageSpec
+  # Axioms from the built environment. The mutants of `realloc` (a shrink that leaks the cut
+  # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec
   # (mutant.sh).
   python3 -B scripts/fixtures.py audit PageObstruction PageTok PageSpec PageSpecMacos PageAlloc \
     PageAllocMacos PageThread PageThreadMacos PageCreation ListsPage KernelBytes "${theorems[@]}"
