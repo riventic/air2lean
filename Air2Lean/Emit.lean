@@ -751,15 +751,16 @@ inductive PathStep where
 
 /-- The identity of an executable declaration after loop extraction and body splitting.
 Original function identities remain separate from their generated Lean names. A `part` is the
-continuation of a statement list from instruction `id` on (`FCtx.cutPart`). -/
+continuation of a statement list from instruction `id` on, or of switch `id`'s cases from
+`tail` on (`FCtx.cutPart`). -/
 inductive DeclId where
   | function (source : String)
   | loop (source : String) (id : InstId)
-  | part (source : String) (id : InstId)
+  | part (source : String) (id : InstId) (tail : Option Nat)
   deriving BEq, DecidableEq, Hashable, Repr
 
 def DeclId.sourceName : DeclId → String
-  | .function source | .loop source _ | .part source _ => source
+  | .function source | .loop source _ | .part source _ _ => source
 
 /-- One actual lowered definition, including its source-bound signature and unwrapped body. -/
 structure EmittedDecl where
@@ -3748,53 +3749,71 @@ def FCtx.partCaptures (fc : FCtx) (env : Array (InstId × String)) (insts : Arra
   (caps.foldl (fun acc (_, name, ty) =>
     if acc.any (·.1 == name) then acc else acc.push (name, ty)) #[])
 
-/-- Split the statement list `insts`, lowered as `code` under `env`, off into its own
-definition `<fn>.part<id>`, `id` its first instruction. The caller runs it by name on its
-captured values (`partCaptures`, the names `code` already uses). It has a loop body's monad,
-`Locals` and `Exit` (`loopSignature`), so the state and every exit pass through unchanged.
-Opaque code (no reference graph) stays inline. -/
-def FCtx.cutPart (fc : FCtx) (env : Array (InstId × String)) (insts : List Inst)
-    (code : EmittedCode) : EmittedCode :=
-  match insts, code.refs with
-  | first :: _, some _ =>
-    let caps := fc.partCaptures env insts.toArray
-    let name := s!"{fc.fnName}.part{first.id}"
+/-- What a split-off definition is cut from: the statement list from instruction `id` on
+(`tail = none`), or the cases from `k` on of switch `id` (`tail = some k`); `insts` hold its
+free values, `extra` names further parameters (a switch's selector). -/
+structure Cut where
+  id : InstId
+  tail : Option Nat := none
+  insts : Array Inst
+  extra : Array (String × String) := #[]
+
+/-- The cut of a statement list, `none` for an empty one. -/
+def Cut.ofList (insts : List Inst) : Option Cut :=
+  insts.head?.map fun first => { id := first.id, insts := insts.toArray }
+
+/-- Split `code`, lowered under `env`, off into its own definition `<fn>.part<id>` (a switch
+tail: `<fn>.part<id>_<k>`). The caller runs it by name on its captured values (`partCaptures`,
+the names `code` already uses). It has a loop body's monad, `Locals` and `Exit`
+(`loopSignature`), so the state and every exit pass through unchanged. Opaque code (no
+reference graph) stays inline. -/
+def FCtx.cutPart (fc : FCtx) (env : Array (InstId × String)) (cut : Cut) (code : EmittedCode) :
+    EmittedCode :=
+  match code.refs with
+  | none => code
+  | some _ =>
+    let caps := cut.extra.foldl (init := fc.partCaptures env cut.insts) fun acc (n, ty) =>
+      if acc.any (·.1 == n) then acc else acc.push (n, ty)
+    let name := s!"{fc.fnName}.part{cut.id}" ++ (cut.tail.map (s!"_{·}")).getD ""
     let binders := String.join (caps.toList.map fun (n, ty) => s!"({n} : {ty}) ")
     let header := s!"def {name} {fc.extBinder}{binders}: {fc.monad} {fc.localsName} {fc.exitName} := "
-    let id := DeclId.part fc.sourceName first.id
+    let id := DeclId.part fc.sourceName cut.id cut.tail
     match (code.mapCode fun c => "do\n" ++ indent 2 c).declaration id name caps header with
     | .ok decl =>
       { EmittedCode.withRefs (String.intercalate " " (name :: caps.toList.map (·.1))) #[id] with
         weight := 1, parts := code.parts.push decl }
     | .error _ => code
-  | _, _ => code
 
-/-- The code of one statement's nested lists `(insts, env, code, nested)` after splitting off
-the heaviest of them (the deepest, if only the depth is exceeded) until the statement, of `own`
-effects, fits `fc.split`. A list that is empty, opaque, or already one call stays. -/
-partial def FCtx.fitChildren (fc : FCtx) (own : Nat)
-    (children : Array (List Inst × Array (InstId × String) × EmittedCode × Bool)) :
+/-- One nested list of a statement: its cut (`none`: it cannot be split off), the environment
+it is lowered under, its code, and whether it sits in its own `do` block. -/
+structure Child where
+  cut : Option Cut
+  env : Array (InstId × String)
+  code : EmittedCode
+  nested : Bool := true
+
+def Child.depth (c : Child) : Nat := c.code.depth + if c.nested then 1 else 0
+
+/-- The code of one statement's nested lists after splitting off the heaviest of them (the
+deepest, if only the depth is exceeded) until the statement, of `own` effects, fits
+`fc.split`. A list that cannot be cut, is opaque, or is already one call stays. -/
+partial def FCtx.fitChildren (fc : FCtx) (own : Nat) (children : Array Child) :
     Array EmittedCode :=
-  let codes := children.map (·.2.2.1)
-  let depthOf (c : List Inst × Array (InstId × String) × EmittedCode × Bool) :=
-    c.2.2.1.depth + if c.2.2.2 then 1 else 0
-  let overWeight := codes.foldl (· + ·.weight) own > fc.split.weight
-  let overDepth := children.any (depthOf · > fc.split.depth)
-  if !overWeight && !overDepth then codes else
-  let key (c : List Inst × Array (InstId × String) × EmittedCode × Bool) :=
-    if overWeight then c.2.2.1.weight else depthOf c
+  let overWeight := children.foldl (· + ·.code.weight) own > fc.split.weight
+  let overDepth := children.any (·.depth > fc.split.depth)
+  if !overWeight && !overDepth then children.map (·.code) else
+  let key (c : Child) := if overWeight then c.code.weight else c.depth
+  let cuttable (c : Child) := c.cut.isSome && c.code.refs.isSome &&
+    (c.code.weight > 1 || c.code.depth > 0) && (overWeight || c.depth > fc.split.depth)
   let best := (List.range children.size).foldl (init := none) fun best k =>
-    let (insts, _, c, _) := children[k]!
-    if insts.isEmpty || c.refs.isNone || (c.weight ≤ 1 && c.depth == 0) ||
-        (!overWeight && depthOf children[k]! ≤ fc.split.depth) then best
+    if !cuttable children[k]! then best
     else match best with
       | some b => if key children[k]! > key children[b]! then some k else best
       | none => some k
-  match best with
-  | none => codes
-  | some k =>
-    let (insts, env, c, nested) := children[k]!
-    fc.fitChildren own (children.set! k (insts, env, fc.cutPart env insts c, nested))
+  match best, (best.bind (children[·]?)) with
+  | some k, some c@{ cut := some cut, .. } =>
+    fc.fitChildren own (children.set! k { c with code := fc.cutPart c.env cut c.code })
+  | _, _ => children.map (·.code)
 
 mutual
 
@@ -3822,7 +3841,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         -- A nested loop can exit outward without a summary certificate. With no
         -- own-target branch there is no `br<id>` constructor or continuation to consume.
         if !(fc.branchTargetSet.getD {}).contains inst.id then
-          let inner := (fc.fitChildren 0 #[(body.toList, env, innerRaw, true)])[0]!
+          let inner := (fc.fitChildren 0 #[⟨Cut.ofList body.toList, env, innerRaw, true⟩])[0]!
           .node (fc.ascribedDo inner.code) 0 #[(inner, true)]
         else
           -- `_v<id>` if nothing reads the block's result (Lean's unused-variable linter).
@@ -3832,7 +3851,8 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
               let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
               (env.push (inst.id, vname), s!".br{inst.id} {vname}")
           let restStr := lowerStmts fc restEnv rest
-          let fitted := fc.fitChildren 1 #[(body.toList, env, innerRaw, true), (rest, restEnv, restStr, true)]
+          let fitted := fc.fitChildren 1
+            #[⟨Cut.ofList body.toList, env, innerRaw, true⟩, ⟨Cut.ofList rest, restEnv, restStr, true⟩]
           let (inner, restStr) := (fitted[0]!, fitted[1]!)
           .node s!"match ← {fc.ascribedDo inner.code} with\n| {pat} => {doBlock restStr.code}\n| e => pure e"
             1 #[(inner, true), (restStr, true)]
@@ -3863,7 +3883,8 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
         let restEnv := env.push (inst.id, vname)
         let restStr := lowerStmts fc restEnv rest
-        let fitted := fc.fitChildren 1 #[(errBody.toList, env, errStr, true), (rest, restEnv, restStr, true)]
+        let fitted := fc.fitChildren 1
+          #[⟨Cut.ofList errBody.toList, env, errStr, true⟩, ⟨Cut.ofList rest, restEnv, restStr, true⟩]
         let (errStr, restStr) := (fitted[0]!, fitted[1]!)
         .node s!"match {fc.resolveVal env v} with\n\
           | .error _ => {doBlock errStr.code}\n\
@@ -3887,7 +3908,8 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
           | _ => expr
         let expr := if mark.isEmpty then expr
           else s!"(do let r ← {expr}; {mark}; pure r)"
-        let fitted := fc.fitChildren 2 #[(errBody.toList, env, errStr, true), (rest, restEnv, restStr, true)]
+        let fitted := fc.fitChildren 2
+          #[⟨Cut.ofList errBody.toList, env, errStr, true⟩, ⟨Cut.ofList rest, restEnv, restStr, true⟩]
         let (errStr, restStr) := (fitted[0]!, fitted[1]!)
         .node s!"match ← {expr} with\n\
           | .error _ => {doBlock errStr.code}\n\
@@ -3895,7 +3917,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
       | _ =>
         let (env', lineOpt) := lowerSimple fc env inst
         let own := (lineOpt.map (stmtWeight ·.code)).getD 0 + if mark.isEmpty then 0 else 1
-        let restStr := (fc.fitChildren own #[(rest, env', lowerStmts fc env' rest, false)])[0]!
+        let restStr := (fc.fitChildren own #[⟨Cut.ofList rest, env', lowerStmts fc env' rest, false⟩])[0]!
         let restStr := if mark.isEmpty then restStr else restStr.mapCode fun s => s!"{mark}\n{s}"
         match lineOpt with
         | some line => .node s!"{line.code}\n{restStr.code}" own #[(line, false), (restStr, false)]
@@ -3939,18 +3961,19 @@ partial def lowerTerminator (fc : FCtx) (env : Array (InstId × String)) (inst :
   | .unreach => { EmittedCode.literal "throw .illegal" with weight := 1 }
   | .trap => { EmittedCode.literal "throw .panic" with weight := 1 }
   | .condBr c thenBody elseBody =>
-    let fitted := fc.fitChildren 1 #[(thenBody.toList, env, lowerStmts fc env thenBody.toList, true),
-      (elseBody.toList, env, lowerStmts fc env elseBody.toList, true)]
+    let fitted := fc.fitChildren 1
+      #[⟨Cut.ofList thenBody.toList, env, lowerStmts fc env thenBody.toList, true⟩,
+        ⟨Cut.ofList elseBody.toList, env, lowerStmts fc env elseBody.toList, true⟩]
     let (th, el) := (fitted[0]!, fitted[1]!)
     .node s!"if {rv c} then {doBlock th.code}\nelse {doBlock el.code}" 1 #[(th, true), (el, true)]
-  | .switchBr v cases elseBody => lowerSwitch fc env v (rv v) cases elseBody
+  | .switchBr v cases elseBody => lowerSwitch fc env inst.id v (rv v) cases elseBody
   | .call callee args =>
     let call := fc.lowerCall env inst callee args
     { call with weight := stmtWeight call.code }
   | _ => EmittedCode.literal (placeholder "a terminator of another kind")
 
 /-- Shared case selection, with loop-switch state supplied independently of SSA captures. -/
-partial def lowerSwitch (fc : FCtx) (env : Array (InstId × String)) (v : Val)
+partial def lowerSwitch (fc : FCtx) (env : Array (InstId × String)) (sw : InstId) (v : Val)
     (selector : String) (cases : Array SwitchCase) (elseBody : Array Inst) : EmittedCode :=
   match fc.valTy v with
   | .enum _ _ true fields =>
@@ -3964,17 +3987,19 @@ partial def lowerSwitch (fc : FCtx) (env : Array (InstId × String)) (v : Val)
     if cases.all (·.ranges.isEmpty) && fields.all (fun (f, _) => covered.contains (fm f)) &&
         (cases.zip caseNames).all (fun (c, ns) => c.items.size == ns.size) then
       let bodies := fc.fitChildren 1 (cases.map fun c =>
-        (c.body.toList, env, lowerStmts fc env c.body.toList, true))
+        ⟨Cut.ofList c.body.toList, env, lowerStmts fc env c.body.toList, true⟩)
       let arms := (bodies.zip caseNames).map fun (body, ns) =>
         let pats := String.intercalate " | " (ns.toList.map (s!".{·}"))
         s!"| {pats} => {doBlock body.code}"
       .node s!"match {selector} with\n{String.intercalate "\n" arms.toList}" 1 (bodies.map (·, true))
-    else lowerSwitchChain fc env v selector cases.toList elseBody
-  | _ => lowerSwitchChain fc env v selector cases.toList elseBody
+    else lowerSwitchChain fc env sw v selector 0 cases.toList elseBody
+  | _ => lowerSwitchChain fc env sw v selector 0 cases.toList elseBody
 
-/-- `switch_br` as a chain of `if`/`else if` (a `BitVec` value has no numeral match pattern). -/
-partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (v : Val)
-    (selector : String) (cases : List SwitchCase) (elseBody : Array Inst) : EmittedCode :=
+/-- `switch_br` as a chain of `if`/`else if` (a `BitVec` value has no numeral match pattern),
+from case `k` on. The cases after `k` can be split off as `<fn>.part<sw>_<k+1>`, which takes the
+selector as a parameter. -/
+partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (sw : InstId) (v : Val)
+    (selector : String) (k : Nat) (cases : List SwitchCase) (elseBody : Array Inst) : EmittedCode :=
   match cases with
   | [] => lowerStmts fc env elseBody.toList
   | c :: rest =>
@@ -3984,8 +4009,17 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (v : V
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList
     let cond := String.intercalate " || " (itemConds ++ rangeConds)
-    let fitted := fc.fitChildren 1 #[(c.body.toList, env, lowerStmts fc env c.body.toList, true),
-      ([], env, lowerSwitchChain fc env v selector rest elseBody, true)]
+    let tailCut : Option Cut := if rest.isEmpty then Cut.ofList elseBody.toList else
+      match (fc.valTyId? v).map fc.emitTyOf with
+      | some ty =>
+        if selector.all (fun ch => ch.isAlphanum || ch == '_') then
+          some { id := sw, tail := some (k + 1), extra := #[(selector, ty)],
+                 insts := #[{ id := sw, ty := 0, op := .switchBr v rest.toArray elseBody }] }
+        else none
+      | none => none
+    let fitted := fc.fitChildren 1
+      #[⟨Cut.ofList c.body.toList, env, lowerStmts fc env c.body.toList, true⟩,
+        ⟨tailCut, env, lowerSwitchChain fc env sw v selector (k + 1) rest elseBody, true⟩]
     let (th, el) := (fitted[0]!, fitted[1]!)
     .node s!"if {cond} then {doBlock th.code}\nelse {doBlock el.code}" 1 #[(th, true), (el, true)]
 
@@ -4013,7 +4047,7 @@ def lowerLoopBody (fc : FCtx) (loopInst : Inst) : EmittedCode :=
     (lowerStmts fc initEnv body.toList).mapCode fun code =>
       String.intercalate "\n" (["do"] ++ step ++ [indent 2 code])
   | .loopSwitchBr initial cases elseBody =>
-    (lowerSwitch fc initEnv initial "dispatchValue" cases elseBody).mapCode fun code =>
+    (lowerSwitch fc initEnv loopInst.id initial "dispatchValue" cases elseBody).mapCode fun code =>
       let branch := fc.ascribedDo code
       String.intercalate "\n"
         (["do"] ++ step ++ [
