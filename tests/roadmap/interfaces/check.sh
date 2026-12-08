@@ -169,13 +169,14 @@ want = {  # the open goal, or fsym's stop at the vtable call
 }
 assert status == "0" and not text.strip(), f"RawNeg.lean: Lean exit {status}, want a clean run\n{text}"
 assert set(want) == set(re.findall(r"^theorem (\S+)", source, re.M)), "RawNeg.lean: theorems"
-guards = dict((n, g) for g, n in re.findall(r"^/--\n(.*?)\n-/\n#guard_msgs in\ntheorem (\S+)", source, re.M | re.S))
+guards = {n: g for g, n in re.findall(r"^/--\n(.*?)\n-/\n#guard_msgs in\ntheorem (\S+)", source, re.M | re.S)}
 for name, expected in want.items():
     guard = guards.get(name)
     assert guard is not None, f"RawNeg.{name}: no `#guard_msgs` pins its output"
     assert expected in guard + "\n" and guard.count("error: ") == 1 and "error: unsolved goals\n" in guard, \
         f"RawNeg.{name}: the pinned output is not its precondition's obstruction:\n{guard}"
-    assert ("info: " in guard) == expected.startswith(stop), f"RawNeg.{name}: messages:\n{guard}"
+    # only the alignment cases stop at a call; the length cases print no stop message
+    assert ("info: " in guard) == (stop in expected), f"RawNeg.{name}: messages:\n{guard}"
 print(f"RawNeg: {len(want)} statements without a precondition fail at their obstruction")
 PY
 # M04: semantic mutants of the translated std allocator sentinel path (the retained 0.17.1
