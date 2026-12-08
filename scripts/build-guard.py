@@ -74,8 +74,17 @@ Admission (the lock `--lock`, default AIR2LEAN_BUILD_LOCK or ~/.cache/air2lean/b
   it with --sub-admission, charged --charge-mib (its measured need), which is also its limit and
   takes no excess (its declared bound is the retry's). A part over its charge is stopped and run again at
   its declared --rss-mib (at most PROCESS_MIB, 11000: under the 12 GiB per-process watchdog), so a
-  wrong measurement costs a retry, never the host. Enclosing guards leave a running part's
-  subtree out of their sums (its pid in `<lock>.d/leaves/`). With --lean-processes SYSROOT every
+  wrong measurement costs a retry, never the host. Enclosing guards leave a part's subtree out
+  of their sums. Its guard publishes a cover, its pid in `<lock>.d/leaf-covers/`, flock-held from
+  before its workload starts until the guard is done (across a run again, so its own process
+  between the two runs too), and a cover stays LEAF_GRACE (300 s) after the first read that finds
+  it no longer held (`leaf_roots`). An enclosing guard notes the time, reads the process table,
+  then reads the covers (and the parts' entries in `<lock>.d/leaves/`, all a part of a checkout
+  before covers publishes), and decides on that table only when all of this took at most
+  LEAF_GRACE. The invariant: a process is charged to the enclosing guard only if no leaf entry
+  covered it at any time between the two reads that bracket its table (the time before it, the
+  covers after it). A pid reused within LEAF_GRACE can only leave a process out, never charge
+  one. With --lean-processes SYSROOT every
   Lean elaboration of the workload is such a part, charged 1.3 x its module's measured peak
   (scripts/lean-peaks.py; a guess for a changed or new module), through a sysroot whose
   `bin/lean` runs it as `build-guard.py --lean-process` (`lean_processes_env`). Parts queue like any guard, so memory
@@ -719,6 +728,9 @@ KILLED = 128 + signal.SIGKILL  # exit code of a workload SIGKILLed from outside 
 PROCESS_MIB = 11000
 LEAF = "leaf"  # the ticket lane of a sub-admission that holds its elastic workload's lifeline
 PART_TIMEOUT = 28800  # a part's --timeout and --lock-wait: the full build's own --timeout
+# Seconds a part's cover stays once it is no longer held (`leaf_roots`); an enclosing guard
+# decides on a process table only when its sample took at most this long.
+LEAF_GRACE = 300
 
 
 def command_key(a, workspace):
@@ -888,7 +900,7 @@ class Admission:
     """The locks a workload holds while it runs (module docstring). flock locks end with their
     descriptors, also when the guard dies; lock files are never unlinked (waiters reuse them)."""
 
-    def __init__(self, a):
+    def __init__(self, a, cover=None):
         self.a = a
         self.directory = Path(str(a.lock) + ".d")
         self.capacity = max(1, int(a.mem_budget_mib // SLOT_MIB))
@@ -931,7 +943,9 @@ class Admission:
         # Elastic workloads: an --elastic guard's entry in `elastic/` (its base, for the bound), the
         # enclosing grant (the elastic admission of a sub-admission, the admission an inheriting
         # guard runs in), the lifeline a sub-admission may lock (held while its priority is LEAF)
-        # and its entry in `leaves/` while it runs.
+        # and its entry in `leaves/` while it runs. Its cover (`publish_cover`) is the caller's when
+        # it passes one that outlives this admission (`guarded`: across a run again), else its own.
+        self.cover, self.owns_cover = ([], True) if cover is None else (cover, False)
         self.elastic = self.directory / "elastic"
         self.elastic_entry = None
         self.enclosing = None
@@ -1292,7 +1306,10 @@ class Admission:
 
     def publish_leaf(self):
         """While this sub-admission runs: its pid, so the enclosing guards leave its subtree out
-        of their sums (it holds and enforces its own charge)."""
+        of their sums (it holds and enforces its own charge), in its cover (published once, it
+        outlives this entry: `leaf_roots`) and in `leaves/` (its slots and workload)."""
+        if not self.cover:
+            self.cover.append(publish_cover(self.directory))
         self.leaf_entry = entry_name()
         publish_entry(self.leaves, self.leaf_entry, {"pid": os.getpid(), "elastic": self.enclosing["elastic"]["id"],
                                                      "slots": self.weight}, self.open)
@@ -1624,9 +1641,11 @@ class Admission:
             if name:  # an elastic guard's lifeline: its parts have ended with its workload
                 (directory / name).unlink(missing_ok=True)
         self.leaf_entry = self.elastic_entry = self.lifeline_handle = self.slot_handles = self.probing = None
-        for handle in self.handles:
-            handle.close()
+        for handle in self.handles + (self.cover if self.owns_cover else []):
+            handle.close()  # its own cover after its leaf entry is gone (`leaf_roots`)
         self.handles, self.held = [], []
+        if self.owns_cover:
+            self.cover.clear()
 
     def grant(self):
         """What a guard nested in this workload may inherit (INHERIT, `inherited`), and, in an
@@ -1715,16 +1734,67 @@ def enclosing_elastic(lock):
     return grant, None
 
 
+def publish_cover(directory):
+    """A sub-admission's cover (`leaf_roots`): its pid in `<lock>.d/leaf-covers/`, flock-held
+    through the returned handle until its guard closes it."""
+    return publish_entry(directory / "leaf-covers", entry_name(), {"pid": os.getpid(), "ended": None},
+                         lambda path: path.open("a"))
+
+
 def leaf_roots(directory):
-    """The pids of the running sub-admissions of a lock (`Admission.publish_leaf`)."""
-    return {entry.get("pid") for entry in held_entries(directory / "leaves").values()}
+    """The pids whose subtrees an enclosing guard leaves out of its sum (`outside_leaves`): those
+    of the covers in `<lock>.d/leaf-covers/` and of the running parts in `<lock>.d/leaves/` (all
+    that a part of a checkout before covers publishes). A cover stays LEAF_GRACE seconds after
+    the first read that finds it no longer held: that read stamps the time (`ended`,
+    time.monotonic, which is host-wide) and a read after LEAF_GRACE removes it (also one stamped
+    more than LEAF_GRACE ahead, from before a reboot). So a read that ends within LEAF_GRACE of a
+    time when a cover was held still finds it (module docstring)."""
+    roots = {entry.get("pid") for entry in held_entries(directory / "leaves").values()}
+    covers = directory / "leaf-covers"
+    try:
+        names = sorted(name for name in os.listdir(covers) if not name.startswith("."))
+    except FileNotFoundError:
+        return roots
+    for name in names:
+        path = covers / name
+        try:
+            with path.open("rb") as handle:
+                held = not try_flock(handle, fcntl.LOCK_EX)
+                entry = json.loads(handle.read() or "{}")
+                if not isinstance(entry, dict):
+                    raise ValueError(name)
+                ended = entry.get("ended")
+                if not held and ended is None:  # stamped once it is no longer held, never before
+                    ended = entry["ended"] = time.monotonic()
+                    fd, temporary = tempfile.mkstemp(prefix=".", dir=covers)
+                    with os.fdopen(fd, "w") as out:
+                        out.write(json.dumps(entry))
+                    os.replace(temporary, path)
+        except FileNotFoundError:
+            continue
+        except ValueError:  # not a cover's shape: nothing to leave out (`held` is a dead guard's)
+            if not held:
+                path.unlink(missing_ok=True)
+            continue
+        if isinstance(ended, (int, float)) and abs(time.monotonic() - ended) > LEAF_GRACE:
+            path.unlink(missing_ok=True)
+        else:
+            roots.add(entry.get("pid"))
+    return roots
+
+
+def close_cover(cover):
+    """End a sub-admission's cover (`publish_cover`): it stays LEAF_GRACE more (`leaf_roots`)."""
+    while cover:
+        cover.pop().close()
 
 
 def outside_leaves(rows, owned, roots):
-    """The owned processes no running sub-admission covers: a sub-admission's guard and its
-    descendants are bounded by its own charge, so an enclosing guard leaves them out of its sum.
-    A sub-admission publishes its pid before it starts its workload and the roots are read after
-    the process table, so a process of a sub-admission is never counted twice."""
+    """The owned processes no sub-admission covers: a sub-admission's guard and its descendants
+    are bounded by its own charge, so an enclosing guard leaves them out of its sum (`roots`:
+    `leaf_roots`). A sub-admission publishes its cover before it starts its workload, holds it
+    until it has ended, and the roots are read after the process table, so a process of a
+    sub-admission is never counted twice."""
     children = {}
     for pid in owned:
         children.setdefault(rows[pid]["parent"], []).append(pid)
@@ -1737,9 +1807,10 @@ def outside_leaves(rows, owned, roots):
     return owned - covered
 
 
-def run(a, retry_of=None):
+def run(a, retry_of=None, cover=None):
     """One guarded run; `retry_of`: (report key, record) of the run before it that was stopped
-    (`guarded`): `preempted_run` by the backstop, `stopped_run` at a sub-admission's charge."""
+    (`guarded`): `preempted_run` by the backstop, `stopped_run` at a sub-admission's charge;
+    `cover`: the holder of a sub-admission's cover when it outlives the run (`guarded`)."""
     cancelled = [None]
     def cancel(sig, _frame):
         cancelled[0] = sig
@@ -1769,7 +1840,7 @@ def run(a, retry_of=None):
     try:
         names = {"zig", "zig-air", "zig-unlocked", *a.zig_name}
         command = sequential_command(a.command, names)
-        lock = Admission(a)
+        lock = Admission(a, cover)
         report["admission"] = lock.evidence()
         lock_start = time.monotonic()
         if a.sub_admission:
@@ -1780,7 +1851,7 @@ def run(a, retry_of=None):
                     grant, reason = None, "the enclosing --elastic admission names no budget"
                 else:
                     a.mem_budget_mib = grant["budget_mib"]
-                    lock = Admission(a)
+                    lock = Admission(a, cover)
                     report["admission"] = lock.evidence()
             lock.enclosing = grant
         else:
@@ -1876,13 +1947,19 @@ def run(a, retry_of=None):
                 elif now - build_start >= a.timeout:
                     reason, code = "timeout", 124
                 if now >= next_sample:
+                    window = time.monotonic()  # a cover held since then stays until window + LEAF_GRACE
                     rows = sampler.sample()
+                    # Only an elastic workload (or a guard inside one) has parts in its tree; each
+                    # part enforces its own limit and --jobs. Their roots are read after the table:
+                    # a table whose sample took longer than LEAF_GRACE is not decided on, since a
+                    # cover held during it may be gone (module docstring).
+                    roots = leaf_roots(lock.directory) if elastic_tree and rows is not None else None
+                    if roots is not None and time.monotonic() - window > LEAF_GRACE:
+                        rows = None
                     next_sample = time.monotonic() + a.interval
                     if rows is not None:
                         owned = tree.owned(rows)
-                        # Only an elastic workload (or a guard inside one) has parts in its tree;
-                        # each part enforces its own limit and --jobs.
-                        own = outside_leaves(rows, owned, leaf_roots(lock.directory)) if elastic_tree else owned
+                        own = outside_leaves(rows, owned, roots) if elastic_tree else owned
                         rss = sum(rows[pid]["rss_kib"] for pid in own)
                         report["samples"] += 1
                         report["peak_sampled_rss_kib"] = max(report["peak_sampled_rss_kib"], rss)
@@ -2098,25 +2175,30 @@ def guarded(a):
     """run(a), and once more holding its declared --rss-mib when it ran below that and ran out of
     memory: the backstop preempted it (an overcommitted workload, module docstring) or it outgrew
     its charge (a sub-admission). Within what is left of --lock-wait and --timeout, so the
-    caller's bounds still hold."""
-    report = run(a)
-    stopped = retries_at_declared(a, report)
-    if stopped or report["outcome"] == "preempted":
-        if not a.quiet:
-            why = (f"over its charge of {int(a.charge_mib)} MiB" if stopped else
-                   "preempted (memory low, the youngest overcommitted workload)")
-            print(f"build-guard: {why}; running it again at --rss-mib {int(a.rss_mib)}",
-                  file=sys.stderr, flush=True)
-        if stopped:
-            a.charge_mib = a.rss_mib
-        else:
-            a.no_overcommit = True
-        a.lock_wait = max(0.0, a.lock_wait - report.get("lock_wait_seconds", 0))
-        a.timeout = max(1.0, a.timeout - report.get("workload_seconds", 0))
-        first = {key: report.get(key) for key in (
-            "started_utc", "lock_wait_seconds", "workload_seconds", "peak_sampled_rss_kib", "admission")}
-        report = run(a, ("stopped_run" if stopped else "preempted_run", first))
-    return report
+    caller's bounds still hold. A sub-admission's cover is held from its first run's start to the
+    end of the last, so the enclosing guards also leave out its guard between the two."""
+    cover = []
+    try:
+        report = run(a, cover=cover)
+        stopped = retries_at_declared(a, report)
+        if stopped or report["outcome"] == "preempted":
+            if not a.quiet:
+                why = (f"over its charge of {int(a.charge_mib)} MiB" if stopped else
+                       "preempted (memory low, the youngest overcommitted workload)")
+                print(f"build-guard: {why}; running it again at --rss-mib {int(a.rss_mib)}",
+                      file=sys.stderr, flush=True)
+            if stopped:
+                a.charge_mib = a.rss_mib
+            else:
+                a.no_overcommit = True
+            a.lock_wait = max(0.0, a.lock_wait - report.get("lock_wait_seconds", 0))
+            a.timeout = max(1.0, a.timeout - report.get("workload_seconds", 0))
+            first = {key: report.get(key) for key in (
+                "started_utc", "lock_wait_seconds", "workload_seconds", "peak_sampled_rss_kib", "admission")}
+            report = run(a, ("stopped_run" if stopped else "preempted_run", first), cover)
+        return report
+    finally:
+        close_cover(cover)
 
 
 def main():
