@@ -115,6 +115,16 @@
    "deletion_plan": "Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing and PtrPublish as its instances when their walks move to `fsym`."
   },
   {
+   "id": "wp-module-step-rules",
+   "title": "WP walk: steps that depend on no protocol (`vindex`, the free of a block at `main`'s end, the pick of an atomic load) have no library rule",
+   "status": "open",
+   "requester": "lane atomics-stack (2026-12-08, PR #971; /simple, reuse and altitude)",
+   "progress": "Three steps of Proofs/Atomics/StackInv.lean are proved per module although their proofs use no fact of the protocol. (1) `wp_vidx`: `Zig.vindex` of a known vector; the thread backend has `@[fsym] vindex_step` (ZigLean/Sep/Full/AutoPrim.lean), the WP backend has no rule (this PR added `WP.liftMem_checkIndex` for the bounds check only). A rule `WP.liftMem_vindex (hlt : i.toNat < n) (h : Q a[i.toNat] G m n)` leaves the value `(nextOf st)[k]` of a loaded struct, which the walk must rewrite with the fact `nextOf st = #v[0, w1, w2]` of the load's rule; whether the walk rewrites with such a fact (its left side is no variable) is not tried. (2) `wp_free` with `End`: the free of `main`'s last stack block when every access happened before `main`; eight modules state their own (`wp_free` in Proofs/Handoff/Ops.lean, Proofs/MutexCounter/Protocol.lean, Proofs/Sync/SnapshotCache.lean, Proofs/Sync/Mailbox/Start.lean, Proofs/SemCounter/Start.lean, Proofs/Threadsync/WaitGroup/Start.lean, Proofs/RwRead/Stop.lean and here), most over `Mem.ClocksLe` (`ClocksLe.freeRaces`, ZigLean/Conc/Lemmas.lean), this one over its own `End.le`. (3) `wp_rload` and `wp_top` open with `simp only [atomicLoadC, StateT.run_bind]; refine WP.bind (WP.pickC …)`, the unfolding that `WP.cmpxchgWeakC` (ZigLean/Conc/WeakCas.lean) owns for the weak CAS; the same unfold is in Proofs/Threads/Counter.lean, ZigLean/Sep/Full/WordRules.lean and ZigLean/Sep/Full/LockRules.lean.",
+   "request": "`WP.liftMem_vindex` (`@[fsym]`, ZigLean/Sep/Full/AutoWP.lean) with the walk rewriting the value by the facts of the loaded struct; `WP.liftMem_free` for a live block that no access races with (`m.ClocksLe`), its continuation with `free_ok`'s facts; `WP.atomicLoadC` beside `WP.cmpxchgWeakC`, of the same shape.",
+   "workaround_sites": ["Proofs/Atomics/StackInv.lean"],
+   "deletion_plan": "Add the three library rules; delete `wp_vidx` and `wp_free` from Proofs/Atomics/StackInv.lean, state `End` over `Mem.ClocksLe` (or delete it), and open `wp_rload` and `wp_top` with `WP.atomicLoadC`. The other modules' `wp_free` move to the library rule in their own PRs."
+  },
+  {
    "id": "variants-shape-case",
    "title": "Variants cannot be a case family: its specs are equations over the module's own union type",
    "status": "open",

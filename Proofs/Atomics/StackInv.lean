@@ -1883,30 +1883,22 @@ theorem start_inv {m : Mem} {fs : List (Nat × Nat × Array Byte)} (hs : Start 3
 
 /-! ### `main`: spawns, joins, the reads -/
 
-/-- **The spawn of pusher 1** (a stop), at `pre`: thread 1 starts at `start 1`. -/
-theorem wp_spawn1 {σ : Type} {s : σ} {tgt : Tgt} {G : ThreadId → Gh} {m : Mem} {n : Nat}
-    (ht : pushOf tgt = some (cPtr 1)) (hi : (proto pushOf).inv (upd G 0 .pre) m)
+/-- The spawn of pusher `u` (a stop) at `main`'s ghost value `g`, by the fork step from `g` to
+`g'` (`hfork`: `inv_fork1`, `inv_fork2`): thread `u` starts at `start u`. -/
+theorem wp_spawnAt {σ : Type} {s : σ} {tgt : Tgt} {G : ThreadId → Gh} {m : Mem} {n : Nat}
+    {u : ThreadId} {g g' : Gh} (hinit : (proto pushOf).init tgt (.start u))
+    (hi : (proto pushOf).inv (upd G 0 g) m)
+    (hfork : ∀ {G₁ : ThreadId → Gh} {m₁ m₂ : Mem} {c : ThreadId}, Inv G₁ m₁ → G₁ 0 = g →
+      m₁.current = 0 → (Thread.fork.run m₁).run = some (.ok (c, m₂)) →
+      c = u ∧ m₂.current = 0 ∧ Inv (upd (upd G₁ u (.start u)) 0 g') m₂)
     {Q : Except ErrName ThreadId × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = 0 → (proto pushOf).inv (upd G₁ 0 .mid) m' →
-      Q (.ok 1, s) G₁ m' k) :
+    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = 0 → (proto pushOf).inv (upd G₁ 0 g') m' →
+      Q (.ok u, s) G₁ m' k) :
     (proto pushOf).WP 0 ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
-  refine WP.spawnC fun k hk => ⟨Gh.pre, hi, fun G₁ m₁ hg₁ hi₁ =>
-    ⟨Gh.start 1, by simp [proto, ht], fun child m₂ hf => ?_⟩⟩
+  refine WP.spawnC fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ =>
+    ⟨Gh.start u, hinit, fun child m₂ hf => ?_⟩⟩
   obtain ⟨rfl, hc₂, hi₂⟩ :=
-    inv_fork1 ((hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ 0) (.inl rfl)) hg₁ rfl hf
-  exact h k hk _ m₂ hc₂ hi₂
-
-/-- **The spawn of pusher 2** (a stop), at `mid`: thread 2 starts at `start 2`. -/
-theorem wp_spawn2 {σ : Type} {s : σ} {tgt : Tgt} {G : ThreadId → Gh} {m : Mem} {n : Nat}
-    (ht : pushOf tgt = some (cPtr 2)) (hi : (proto pushOf).inv (upd G 0 .mid) m)
-    {Q : Except ErrName ThreadId × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = 0 → (proto pushOf).inv (upd G₁ 0 .j1) m' →
-      Q (.ok 2, s) G₁ m' k) :
-    (proto pushOf).WP 0 ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
-  refine WP.spawnC fun k hk => ⟨Gh.mid, hi, fun G₁ m₁ hg₁ hi₁ =>
-    ⟨Gh.start 2, by simp [proto, ht, cPtr], fun child m₂ hf => ?_⟩⟩
-  obtain ⟨rfl, hc₂, hi₂⟩ :=
-    inv_fork2 ((hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ 0) (.inl rfl)) hg₁ rfl hf
+    hfork ((hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ 0) (.inl rfl)) hg₁ rfl hf
   exact h k hk _ m₂ hc₂ hi₂
 
 /-- `main`'s ghost value before and after its spawn of pusher `u`. -/
@@ -1931,9 +1923,9 @@ theorem wp_spawn {σ : Type} {s : σ} {tgt : Tgt} {G : ThreadId → Gh} {m : Mem
       (proto pushOf).inv (upd G₁ 0 (Gh.after u)) m' → Q (.ok u, s) G₁ m' k) :
     (proto pushOf).WP 0 ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
   by_cases h1 : u = 1
-  · subst h1; exact wp_spawn1 ht hi h
+  · subst h1; exact wp_spawnAt (by simp [proto, ht]) hi inv_fork1 h
   by_cases h2 : u = 2
-  · subst h2; exact wp_spawn2 ht hi h
+  · subst h2; exact wp_spawnAt (by simp [proto, ht, cPtr]) hi inv_fork2 h
   -- no other thread: `main`'s ghost value is never `none`
   have hn : Gh.before u = .none := by unfold Gh.before; split <;> first | rfl | contradiction
   have h0 := (hi : Inv _ m).thr
@@ -1975,6 +1967,10 @@ structure Nexts (m : Mem) (w1 w2 : BitVec 32) : Prop where
   n1 : NextAt m 1 w1
   n2 : NextAt m 2 w2
 
+theorem Nexts.congr {m m' : Mem} {w1 w2 : BitVec 32} (h : Nexts m w1 w2)
+    (hb : m'.blocks = m.blocks) : Nexts m' w1 w2 :=
+  ⟨nextAt_congr hb h.n1, nextAt_congr hb h.n2⟩
+
 /-- **`main`'s acquire load of the head** (a stop) after both joins: the top node, with the two
 `next` items: 2 over 1, or 1 over 2. -/
 theorem wp_top {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
@@ -2007,7 +2003,7 @@ theorem wp_rd {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32} {p
     (proto pushOf).WP 0 (ConcM.liftMem (load (BitVec 32) 4 (p.elem 4 (BitVec.ofNat 64 k))) :
       ConcM Tgt (BitVec 32)) Q G m n := by
   subst hp
-  have hk : k = 1 ∨ k = 2 := by simpa using hk
+  have hk : k = 1 ∨ k = 2 := by simpa only [Bool.or_eq_true, beq_iff_eq] using hk
   rw [show (sPtr.add 4).elem 4 (BitVec.ofNat 64 k) = ⟨some 0, ((4 + 4 * k : Nat) : Int)⟩ by
     rcases hk with rfl | rfl <;> rfl]
   have hg : upd G 0 Gh.ld 0 = .ld := upd_self _ _ _
@@ -2017,8 +2013,7 @@ theorem wp_rd {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32} {p
     · exact hn.n2
   refine WP.liftMem (fun e he => (rd_noErr hi hg hc hk hw e he).elim) fun v m' hl => ?_
   obtain ⟨rfl, rfl, hi'⟩ := step_rd hi hg hc hk hw hl
-  have hq := h (m.recordAt 0 (4 + 4 * k) (Enc.size (BitVec 32)) .read) hc hi'
-    ⟨nextAt_congr rfl hn.n1, nextAt_congr rfl hn.n2⟩
+  have hq := h (m.recordAt 0 (4 + 4 * k) (Enc.size (BitVec 32)) .read) hc hi' (hn.congr rfl)
   refine ⟨rfl, ?_⟩
   rcases hk with rfl | rfl
   · exact hq.1 rfl
@@ -2038,10 +2033,11 @@ theorem wp_whole {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
   refine WP.liftMem (fun e he => (whole_noErr hD hi hg hc hn0 hn.n1 hn.n2 e he).elim)
     fun st m' hl => ?_
   obtain ⟨hst, rfl, hi'⟩ := step_whole hD hi hg hc hn0 hn.n1 hn.n2 hl
-  exact ⟨rfl, h (m.recordAt 0 0 (Enc.size Stk) .read) st hc hi'
-    ⟨nextAt_congr rfl hn.n1, nextAt_congr rfl hn.n2⟩ hst⟩
+  exact ⟨rfl, h (m.recordAt 0 0 (Enc.size Stk) .read) st hc hi' (hn.congr rfl) hst⟩
 
-/-- **`main` reads `next[k]` of a loaded `Stack`** (`vindex`, with its bounds check). -/
+/-- **`main` reads `next[k]` of a loaded `Stack`** (`vindex`, with its bounds check). The step
+uses no fact of the protocol: a library rule for `vindex` is ledger #wp-module-step-rules (as
+for `wp_free` and the opening of `wp_rload` and `wp_top`). -/
 theorem wp_vidx {Stk : Type} {nextOf : Stk → Vector (BitVec 32) 3} {st : Stk} {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32}
     (hst : nextOf st = #v[0, w1, w2]) (hk : (k == 1 || k == 2) = true)
@@ -2049,7 +2045,7 @@ theorem wp_vidx {Stk : Type} {nextOf : Stk → Vector (BitVec 32) 3} {st : Stk} 
     (h : (k = 1 → Q w1 G m n) ∧ (k = 2 → Q w2 G m n)) :
     (proto pushOf).WP t (ConcM.liftMem (StateT.lift (vindex (nextOf st) (BitVec.ofNat 64 k)) :
       MemM (BitVec 32)) : ConcM Tgt (BitVec 32)) Q G m n := by
-  have hk : k = 1 ∨ k = 2 := by simpa using hk
+  have hk : k = 1 ∨ k = 2 := by simpa only [Bool.or_eq_true, beq_iff_eq] using hk
   rw [hst]
   rcases hk with rfl | rfl
   · exact WP.liftMem_pure (v := w1) (m' := m) rfl rfl (h.1 rfl)
