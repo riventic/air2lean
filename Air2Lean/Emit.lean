@@ -1200,6 +1200,11 @@ def FCtx.packedEqByBits (fc : FCtx) (v : Val) : Bool :=
     | _ => false
   | none => false
 
+/-- The `Zig.Result Bool` term of `a == b` (texts) for operands of `v`'s type, if it is compared
+by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
+def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
+  if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
+
 /-- The "block" of an unnamed constant that only debug information names (`collectGlobals`): it
 has none. A pointer constant to it is a placeholder (`FCtx.resolveVal`), so a use that
 `Op.effects` missed fails to compile instead of naming another block. -/
@@ -2821,14 +2826,13 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let eqFn := if addrPtr (fc.valTy a) || addrPtr (fc.valTy b) then some "Zig.ptrEqAddr"
       else if optAddrPtr (fc.valTy a) || optAddrPtr (fc.valTy b) then some "Zig.optPtrEqAddr"
       else none
-    let packedEq := fc.packedEqByBits a
     let expr := match ptrOrder, op, eqFn with
       | some e, _, _ => s!"{fc.callMName} ({e})"
       | none, .eq, some f => s!"{fc.callMName} ({f} {rv a} {rv b})"
       | none, .ne, some f => s!"{fc.callMName} (do pure (!(← {f} {rv a} {rv b})))"
-      | none, .eq, none => if packedEq then s!"Zig.Packed.eq? {rv a} {rv b}" else s!"pure ({expr})"
+      | none, .eq, none => (fc.packedEq? a (rv a) (rv b)).getD s!"pure ({expr})"
       | none, .ne, none =>
-        if packedEq then s!"(do pure (!(← Zig.Packed.eq? {rv a} {rv b})))" else s!"pure ({expr})"
+        ((fc.packedEq? a (rv a) (rv b)).map (s!"(do pure (!(← {·})))")).getD s!"pure ({expr})"
       | none, _, _ => s!"pure ({expr})"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .boolAnd a b => let (env, l) := bindLet fc env inst.id s!"pure ({rv a} && {rv b})"; (env, some l)
@@ -4037,9 +4041,8 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (sw : 
     -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`). Every
     -- item of the case is compared (the `←` are hoisted out of `||`): an `.unspecified` item makes
     -- the case `.unspecified` even after a matching one, an over-approximation.
-    let byBits := fc.packedEqByBits v
     let itemConds := (c.items.map fun it =>
-      if byBits then s!"(← Zig.Packed.eq? {selector} {rv it})" else s!"{selector} == {rv it}").toList
+      ((fc.packedEq? v selector (rv it)).map (s!"(← {·})")).getD s!"{selector} == {rv it}").toList
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList
     let cond := String.intercalate " || " (itemConds ++ rangeConds)
