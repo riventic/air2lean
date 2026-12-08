@@ -616,5 +616,60 @@ class Record(unittest.TestCase):
                 perf.main(["record", "--out", str(Path(temporary) / "m.json"), "--no-build"])
 
 
+class Stale(unittest.TestCase):
+    """`stale`: static, from the revision each baseline recorded (no measurement, no translator)."""
+
+    def budgets(self):
+        budgets = recorded_budgets()
+        for workload in budgets["workloads"]:
+            workload["budget"]["recorded"]["revision"] = "abc123def"
+            workload["proof_modules"] = [f"Proofs.{workload['id'].capitalize()}.Gen"]
+        return budgets
+
+    def test_inputs_are_air_reference_and_proof_modules(self):
+        workload = self.budgets()["workloads"][0]
+        self.assertEqual(perf.workload_inputs(workload),
+                         [AIR_DIRS["basic"], "Proofs/Basic/Gen.lean", "Proofs/Basic/Gen.lean"])
+
+    def test_only_workloads_with_changed_inputs_are_stale(self):
+        seen = []
+
+        def changed(revision, paths):
+            seen.append(revision)
+            return ["Proofs/Layout/Gen.lean"] if "Proofs/Layout/Gen.lean" in paths else []
+
+        self.assertEqual(perf.stale_workloads(self.budgets(), changed),
+                         {"layout": ("abc123def", ["Proofs/Layout/Gen.lean"])})
+        self.assertEqual(seen, ["abc123def", "abc123def"])
+
+    def test_a_pending_workload_has_no_revision_to_compare(self):
+        budgets = self.budgets()
+        budgets["workloads"][0]["budget"] = None
+        self.assertEqual(perf.stale_workloads(budgets, lambda r, p: ["x"]), {"layout": ("abc123def", ["x"])})
+
+    def test_command_prints_the_rebaseline_for_stale_workloads_and_can_fail(self):
+        budgets = self.budgets()
+        args = mock.Mock(fail_on_stale=False)
+        with mock.patch.object(perf, "git_changed", lambda r, p: ["a"] if p[1].endswith("Layout/Gen.lean") else []), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(perf.stale(args, budgets), 0)
+            args.fail_on_stale = True
+            self.assertEqual(perf.stale(args, budgets), 1)
+        text = out.getvalue()
+        self.assertIn("1 of 2 workloads", text)
+        self.assertIn("baseline --measurement M.json --workload layout\n", text)
+        self.assertNotIn("--workload basic", text)
+
+    def test_nothing_stale_is_success_without_commands(self):
+        args = mock.Mock(fail_on_stale=True)
+        with mock.patch.object(perf, "git_changed", lambda r, p: []), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(perf.stale(args, self.budgets()), 0)
+        self.assertNotIn("rebaseline", out.getvalue())
+
+    def test_an_unknown_revision_fails_closed(self):
+        with mock.patch.object(perf, "git", lambda *a: None), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(perf.stale(mock.Mock(fail_on_stale=False), self.budgets()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
