@@ -1030,8 +1030,10 @@ def FCtx.storageExpr (fc : FCtx) (tid : TyId) (expr : String) (reprOpt : Bool :=
 
 /-- `storageExpr` of `r`: under a dictionary binding it is no value `pure …`. -/
 def FCtx.storageRhs (fc : FCtx) (tid : TyId) (r : Rhs) (reprOpt : Bool := false) : Rhs :=
-  let code := fc.storageExpr tid r.code (reprOpt := reprOpt)
-  if code == r.code then r else .act code r.nested
+  match emitStorageEnc (ptrBits := fc.ptrBits) (intExt := fc.dialect.intExtOrder?) fc.structNames
+      fc.types fc.errBits tid fc.layouts (reprOpt := reprOpt) with
+  | none => r
+  | some _ => r.wrap (fc.storageExpr tid · (reprOpt := reprOpt))
 
 /-- The bytes `enc` of the constant `v` with the exact bits of each NaN constant in it written
 over its undefined bits (`nanConstParts`, `docs/floats.md` §NaN in memory); `none` if `v` has no
@@ -2518,18 +2520,19 @@ structure Line where
   bind? : Option (String × Rhs) := none
   deriving Inhabited
 
-/-- The statement `r`. -/
-def Line.stmt (r : Rhs) : Line := { code := r.code, weight := r.weight }
+/-- `let <name> ← <rhs>`. -/
+def Line.letOf (name : String) (rhs : Rhs) : Line :=
+  { code := s!"let {name} ← {rhs.code}", weight := rhs.weight, bind? := some (name, rhs) }
 
-/-- The statement `code`, an action. -/
-def Line.act (code : String) (nested : Nat := 0) : Line := .stmt (.act code nested)
+/-- The statement `code`, an action with `nested` binds in it. -/
+def Line.act (code : String) (nested : Nat := 0) : Line := { code, weight := (Rhs.act code nested).weight }
 
 /-- AIR can compute a value that nothing reads (`catch 0` still unwraps the error code). The
 effect stays; the `_` prefix stops Lean's unused-variable warning. -/
 def bindLet (fc : FCtx) (env : Array (InstId × String)) (id : InstId) (rhs : Rhs) :
     Array (InstId × String) × Line :=
   let name := if fc.isReferenced id then s!"i{id}" else s!"_i{id}"
-  (env.push (id, name), { code := s!"let {name} ← {rhs.code}", weight := rhs.weight, bind? := some (name, rhs) })
+  (env.push (id, name), .letOf name rhs)
 
 /-- `bindLet` of the value `e`. -/
 def bindVal (fc : FCtx) (env : Array (InstId × String)) (id : InstId) (e : String) (nested : Nat := 0) :
@@ -3571,7 +3574,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let rwReads : List Line := rwOuts.filterMap fun (o, k) => o.ref.map fun ptr =>
       let rhs := if fc.isMemPtr ptr then Rhs.act (fc.loadMem ptr (rv ptr))
         else let (place, binds) := fc.loadPlace ptr; .val s!"({place})" binds
-      { code := s!"let {rwName k} ← {rhs.code}", weight := rhs.weight }
+      Line.letOf (rwName k) rhs
     -- Operand `k` (AIR order) as a term: an output's old value, or an input.
     let operand (k : Nat) : String :=
       if k < outputs.size then rwName k else rv (inputs[k - outputs.size]!.ref.get!)
@@ -3633,7 +3636,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let n := outputs.size + writes.length
       let proj (k : Nat) : String :=
         t ++ tupleProjection n k
-      let bindT : Line := { code := s!"let {t} ← {guarded.code}", weight := guarded.weight }
+      let bindT := Line.letOf t guarded
       let first := match cond? with
         | some none =>
           if envRead || isaFaults then bindT else { code := s!"let {t} := {call}", weight := 0 }
@@ -3674,8 +3677,7 @@ def emitScalarGuarded (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       match fc.valTy v with | .vector .. => s!"({rv v}).lanes.toList" | _ => s!"[{rv v}]"
     let xs := if reads.all (fun v => match fc.valTy v with | .vector .. => false | _ => true)
       then s!"[{", ".intercalate (reads.toList.map rv)}]" else " ++ ".intercalate lanes
-    let rhs := rhs.wrap (s!"Zig.Float.softF80Chk {xs} ({·})")
-    (env', some { code := s!"let {name} ← {rhs.code}", weight := rhs.weight, bind? := some (name, rhs) })
+    (env', some (.letOf name (rhs.wrap (s!"Zig.Float.softF80Chk {xs} ({·})"))))
   | none => (env', line?)
 
 /-- A lane-wise op on vectors: its operands, and the same op with other operands. `arith`,
