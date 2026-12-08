@@ -259,7 +259,9 @@ def loopPost (u : ThreadId) (r : K.Ep × K.σp) (G : ThreadId → Gh) (m : Mem) 
   r.1 = K.pstop ∧ m.current = u ∧ (proto K.pushOf).inv (upd G u .done) m
 
 /-- **A repeat of a pusher's loop**: from the invariant to the next repeat (a failed `cmpxchg`,
-with fewer steps left) or to the loop's end (its node on the stack). -/
+with fewer steps left) or to the loop's end (its node on the stack). The statement is the step
+of `WP.loop` for the measure 0: every repeat passes a stop (the `cmpxchg`), so the steps left
+decrease and no measure is needed. -/
 theorem loop_body (u : ThreadId) (s : K.σp) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (h : K.loopInv u s G m d) :
     (proto K.pushOf).WP u ((K.pbody (cPtr u)).run s) (fun r G' m' d' =>
@@ -276,7 +278,7 @@ theorem loop_body (u : ThreadId) (s : K.σp) (G : ThreadId → Gh) (m : Mem) (d 
     K.pagain_rep, K.pagain_stop, loopInv, loopPost, Gh.pushing]
 
 /-- **A pusher**: from its start to its end, its node on the stack. -/
-theorem push_wp {u : ThreadId} (hu : u = 1 ∨ u = 2) (G : ThreadId → Gh) (m : Mem) (d : Nat)
+theorem push_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto K.pushOf).inv (upd G u (.start u)) m) (hc : m.current = u) :
     (proto K.pushOf).WP u (K.push (cPtr u)) (fun _ G' m' _ => m'.current = u ∧
       (proto K.pushOf).inv (upd G' u .done) m') G m d := by
@@ -292,9 +294,9 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.pushOf).init tgt g) (u :
     (hi : (proto K.pushOf).inv G m) :
     (proto K.pushOf).WP u (K.dispatch tgt) ((proto K.pushOf).QKid u) G
       { m with current := u } d := by
-  obtain ⟨hu12, hp, hi'⟩ := init_kid hg hgu hi
+  obtain ⟨hp, hi'⟩ := init_kid hg hgu hi
   rw [K.dispatch_eq tgt _ hp]
-  refine WP.map (WP.mono ?_ (K.push_wp hu12 G _ d hi' rfl))
+  refine WP.map (WP.mono ?_ (K.push_wp G _ d hi' rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid hu hi'
 

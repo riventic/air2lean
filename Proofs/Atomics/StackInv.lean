@@ -1759,7 +1759,7 @@ theorem qkid {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} (hu : 0 < 
 at `start u`. -/
 theorem init_kid {tgt : Tgt} {g : Gh} (hg : (proto pushOf).init tgt g) {u : ThreadId}
     {G : ThreadId → Gh} {m : Mem} (hgu : G u = g) (hi : (proto pushOf).inv G m) :
-    (u = 1 ∨ u = 2) ∧ pushOf tgt = some (cPtr u) ∧
+    pushOf tgt = some (cPtr u) ∧
       (proto pushOf).inv (upd G u (.start u)) { m with current := u } := by
   have hg' := hg
   simp only [proto] at hg'
@@ -1778,7 +1778,7 @@ theorem init_kid {tgt : Tgt} {g : Gh} (hg : (proto pushOf).init tgt g) {u : Thre
   have hnu : n = u := by
     rcases hk.2.2 with h | ⟨_, h⟩ | h <;> rw [hgu] at h <;> cases h; rfl
   subst hnu
-  refine ⟨hn, hp, ?_⟩
+  refine ⟨hp, ?_⟩
   rw [show Gh.start n = G n from hgu.symm, upd_same]
   exact (hi : Inv G m).grow (growsAt_current m n) (.inr ⟨hn, by rw [hgu]; intro hd; cases hd⟩)
 
