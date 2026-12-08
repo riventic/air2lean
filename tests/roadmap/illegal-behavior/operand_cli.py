@@ -46,6 +46,9 @@ def insts(body):
             yield from insts(inst.get(key, []))
 
 
+BOOL = {"k": "bool", "abi_size": 1, "abi_align": 1}
+
+
 def add_type(doc, ty):
     doc["types"].append(ty)
     return len(doc["types"]) - 1
@@ -120,14 +123,12 @@ def vector_eq_bool(doc):
     [inst] = [i for i in insts(doc["body"]) if i["tag"] == "cmp_vector"]
     inst["tag"] = "cmp_eq"
     del inst["op"]
-    [b] = [k for k, ty in enumerate(doc["types"]) if ty.get("k") == "bool" and k != doc["ret"]] or \
-        [add_type(doc, {"k": "bool", "abi_size": 1, "abi_align": 1})]
-    inst["ty"] = doc["ret"] = b
+    inst["ty"] = doc["ret"] = add_type(doc, dict(BOOL))
 
 
 def order_bools(doc):
     """`cmpLt` on two `bool`s."""
-    b = add_type(doc, {"k": "bool", "abi_size": 1, "abi_align": 1})
+    b = add_type(doc, dict(BOOL))
     doc["params"] = [b, b]
     for inst in insts(doc["body"]):
         if inst["tag"] == "arg":

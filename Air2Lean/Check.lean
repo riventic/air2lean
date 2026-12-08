@@ -1629,17 +1629,46 @@ def CheckCtx.operandTy? (cx : CheckCtx) (v : Val) : Option TyId :=
 def CheckCtx.sameTy (cx : CheckCtx) (x y : TyId) : Bool :=
   x == y || sameTyUpToIds cx.types cx.layouts x y
 
-/-- The operands `vs` of the op `what` have one type, which it gives. -/
-def CheckCtx.checkOperandsAgree (cx : CheckCtx) (line : Nat) (what : String) (vs : Array Val) :
+/-- The type of the operand `v` of the op `what`, or a diagnostic. -/
+def CheckCtx.knownOperandTy (cx : CheckCtx) (line : Nat) (what : String) (v : Val) :
+    Except String TyId :=
+  match cx.operandTy? v with
+  | some t => pure t
+  | none => cx.fail line s!"{what} operand has no known type"
+
+/-- The operand types `tys` (not empty) of the op `what` are one type, which it gives. -/
+def CheckCtx.checkTysAgree (cx : CheckCtx) (line : Nat) (what : String) (tys : Array TyId) :
     Except String TyId := do
-  let tys ← vs.mapM fun v => match cx.operandTy? v with
-    | some t => pure t
-    | none => cx.fail line s!"{what} operand has no known type"
   let some t := tys[0]? | cx.fail line s!"{what} has no operands"
   unless tys.all (cx.sameTy t) do
     cx.fail line s!"{what} operands of two types are outside the subset: Sema gives them one \
       type, whose signedness and format the translation reads"
   pure t
+
+/-- The operands `vs` of the op `what` have one type, which it gives. -/
+def CheckCtx.checkOperandsAgree (cx : CheckCtx) (line : Nat) (what : String) (vs : Array Val) :
+    Except String TyId := do
+  cx.checkTysAgree line what (← vs.mapM (cx.knownOperandTy line what))
+
+/-- The lane count of a vector type, `none` for any other type. -/
+def vectorLen? (types : Array Ty) (t : TyId) : Option Nat :=
+  match types[t]? with
+  | some (.vector n _) => some n
+  | _ => none
+
+/-- `t` is a float or a vector of floats. -/
+def floatLanes (types : Array Ty) (t : TyId) : Bool :=
+  match types[t]? with
+  | some (.float _) => true
+  | some (.vector _ c) => (types[c]? matches some (.float _))
+  | _ => false
+
+/-- `t` is `bool` for no lane count, a vector of `len` `bool`s otherwise. -/
+def boolLanes (types : Array Ty) (t : TyId) (len : Option Nat) : Bool :=
+  match types[t]?, len with
+  | some .bool, none => true
+  | some (.vector n c), some m => n == m && types[c]? == some .bool
+  | _, _ => false
 
 /-- The result of an overflow op on operands of type `aty`: the pair of `aty` and its overflow
 bit, a `u1` lane by lane. -/
@@ -1694,30 +1723,20 @@ def CheckCtx.checkOperandTypes (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op
   if let some (what, vs) := op.uniformOperands? then
     let t ← cx.checkOperandsAgree line what vs
     unless cx.sameTy t ty do cx.fail line s!"{what} result must have its operands' type"
-  let floatLanes (t : TyId) : Bool := match cx.types[t]? with
-    | some (.float _) => true
-    | some (.vector _ c) => (cx.types[c]? matches some (.float _))
-    | _ => false
-  let boolLanes (t : TyId) (len : Option Nat) : Bool := match cx.types[t]?, len with
-    | some .bool, none => true
-    | some (.vector n c), some m => n == m && cx.types[c]? == some .bool
-    | _, _ => false
-  let vectorLen (t : TyId) : Option Nat := match cx.types[t]? with
-    | some (.vector n _) => some n
-    | _ => none
   match op with
   | .neg _ =>
-    unless floatLanes ty do
+    unless floatLanes cx.types ty do
       cx.fail line "negation of an integer is outside the subset (Sema negates an integer as `0 - x`)"
   | .select pred _ _ =>
-    let some pty := cx.operandTy? pred | cx.fail line "@select predicate has no known type"
-    unless (vectorLen ty).isSome && boolLanes pty (vectorLen ty) do
+    let pty ← cx.knownOperandTy line "@select predicate" pred
+    let len := vectorLen? cx.types ty
+    unless len.isSome && boolLanes cx.types pty len do
       cx.fail line "@select predicate must be a bool vector of the operands' length"
   | .withOverflow _ a b =>
     let t ← cx.checkOperandsAgree line "overflow op" #[a, b]
     cx.checkOverflowPair line "overflow op" ty t
   | .abs a =>
-    let t ← cx.checkOperandsAgree line "@abs" #[a]
+    let t ← cx.knownOperandTy line "@abs" a
     match cx.intShape? t with
     | some (len, _, bits) =>
       unless cx.intShape? ty == some (len, false, bits) do
@@ -1726,7 +1745,7 @@ def CheckCtx.checkOperandTypes (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op
   | .trunc a =>
     -- `Air.zig` `trunc`: the same signedness and at most the operand's width. `Zig.trunc` of a
     -- wider result would zero-extend, a meaning `@truncate` does not have.
-    let t ← cx.checkOperandsAgree line "@truncate" #[a]
+    let t ← cx.knownOperandTy line "@truncate" a
     let ok := match cx.intShape? t, cx.intShape? ty with
       | some (alen, asign, abits), some (rlen, rsign, rbits) =>
         alen == rlen && asign == rsign && rbits ≤ abits
@@ -1735,17 +1754,17 @@ def CheckCtx.checkOperandTypes (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op
       cx.fail line "@truncate must give an integer of the operand's signedness and vector length \
         and at most its width"
   | .cmp cop a b =>
-    let some aty := cx.operandTy? a | cx.fail line "comparison operand has no known type"
-    let some bty := cx.operandTy? b | cx.fail line "comparison operand has no known type"
+    let aty ← cx.knownOperandTy line "comparison" a
+    let bty ← cx.knownOperandTy line "comparison" b
     -- Sema compares two error sets (`zirCmpEq`) and, in its own checks, two pointers of other
     -- types without coercing them: by error name and by address.
     let both (p : Ty → Bool) : Bool := (cx.types[aty]?.any p) && (cx.types[bty]?.any p)
     unless both (· matches .errorSet _) || both (· matches .ptr "one" .. | .ptr "many" .. | .ptr "c" ..) do
-      discard <| cx.checkOperandsAgree line "comparison" #[a, b]
+      discard <| cx.checkTysAgree line "comparison" #[aty, bty]
     unless selfComparable cx.types aty (cop == .eq || cop == .ne) do
       cx.fail line "a comparison of a type that Zig does not compare with this operator is \
         outside the subset"
-    unless boolLanes ty (vectorLen aty) do
+    unless boolLanes cx.types ty (vectorLen? cx.types aty) do
       cx.fail line "comparison result must be `bool`, lane by lane for vector operands"
   | _ => pure ()
 
