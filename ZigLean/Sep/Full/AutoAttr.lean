@@ -26,6 +26,9 @@ import Lean
   carves each range atom of `Q` out of a state atom of the same head that covers it, joining
   adjacent state atoms first when none does. The laws are data (a declared table checked when
   the attribute is added), not code `fsym` evaluates. A head with a law is an atom (never unfolded).
+  It also marks a **sum law** `X … (a + b) … = X … a … ⋆ X … b …` (counted atoms: `credits_add`,
+  `spent_add`): at the same point `fsym` joins the state's atoms of `X` and splits off each count
+  that `Q` names (the credits of a call from the credits held; the receipts of the calls as one sum).
 * `@[fsym_drop]` marks a **drop lemma** `EUpd (X ⋆ R) R`: an atom `X` of the state that the
   postcondition does not use is forgotten (knowledge, claims).
 * `@[fsym_view]` marks a **view lemma** `EUpd X Y`: the atom `X` seen as `Y` (an atomic word
@@ -127,42 +130,114 @@ structure RangeLaw where
   hi : Nat
   deriving Inhabited
 
+/-- A **sum law** (`@[fsym_plan]`): the theorem `decl` states
+`X … (a + b) … = X … a … ⋆ X … b …` (`symm`: the equation the other way round) for the assertion
+constant `head`, whose count, a natural number, is its argument at the position `arg`; its
+hypotheses are side goals (bounds). -/
+structure SumLaw where
+  decl : Name
+  head : Name
+  arg : Nat
+  symm : Bool
+  deriving Inhabited
+
 open Meta in
-/-- The range law of `decl`, or an error that says why its statement is not one. -/
-def RangeLaw.ofDecl (decl : Name) : MetaM RangeLaw := do
+/-- The range law of `decl`, or why its statement is not one. -/
+def RangeLaw.ofDecl (decl : Name) : MetaM (Except MessageData RangeLaw) := do
   let info ← getConstInfo decl
   forallTelescopeReducing info.type fun _ concl => do
-    let fail {α} (why : MessageData) : MetaM α :=
-      throwError "@[fsym_plan] {decl}: {why}; expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …`"
-    let some (_, lhs, c) := concl.eq? | fail "the conclusion is not an equation"
-    unless lhs.isAppOfArity `Zig.Full.FAssn.sep 2 do fail "the left side is not a separating conjunction"
+    let some (_, lhs, c) := concl.eq? | return .error "the conclusion is not an equation"
+    unless lhs.isAppOfArity `Zig.Full.FAssn.sep 2 do
+      return .error "the left side is not a separating conjunction"
     let a := lhs.appFn!.appArg!
     let b := lhs.appArg!
-    let some head := c.getAppFn.constName? | fail "the right side is not a constant application"
+    let some head := c.getAppFn.constName? | return .error "the right side is not a constant application"
     let n := c.getAppNumArgs
     unless a.isAppOfArity head n && b.isAppOfArity head n do
-      fail "the left side's atoms are not applications of the right side's constant"
+      return .error "the left side's atoms are not applications of the right side's constant"
     let (as, bs, cs) := (a.getAppArgs, b.getAppArgs, c.getAppArgs)
     let diff (xs : Array Expr) := (List.range n).filter fun i => xs[i]! != cs[i]!
-    let ([hi], [lo]) := (diff as, diff bs) | fail "the atoms differ from the right side in more than one bound"
+    let ([hi], [lo]) := (diff as, diff bs)
+      | return .error "the atoms differ from the right side in more than one bound"
     unless lo != hi && as[hi]! == bs[lo]! && as[hi]!.isFVar && cs[lo]!.isFVar && cs[hi]!.isFVar do
-      fail "the bounds are not variables `lo m hi` split at `m`"
-    return { decl, head, lo, hi }
+      return .error "the bounds are not variables `lo m hi` split at `m`"
+    return .ok { decl, head, lo, hi }
 
-/-- The range laws (`@[fsym_plan]`), in declaration order: the planner's declared table. -/
-initialize fsymPlanExt : SimpleScopedEnvExtension RangeLaw (Array RangeLaw) ←
+open Meta in
+/-- The sum law of `decl`, or why its statement is not one. -/
+def SumLaw.ofDecl (decl : Name) : MetaM (Except MessageData SumLaw) := do
+  let info ← getConstInfo decl
+  forallTelescopeReducing info.type fun _ concl => do
+    let some (_, l, r) := concl.eq? | return .error "the conclusion is not an equation"
+    let isSep (e : Expr) := e.isAppOfArity `Zig.Full.FAssn.sep 2
+    unless isSep l != isSep r do
+      return .error "not exactly one side is a separating conjunction"
+    let symm := isSep l
+    let (c, parts) := if symm then (r, l) else (l, r)
+    let (a, b) := (parts.appFn!.appArg!, parts.appArg!)
+    let some head := c.getAppFn.constName? | return .error "the sum's side is not a constant application"
+    let n := c.getAppNumArgs
+    unless a.isAppOfArity head n && b.isAppOfArity head n do
+      return .error "the conjunction's atoms are not applications of the other side's constant"
+    let (as, bs, cs) := (a.getAppArgs, b.getAppArgs, c.getAppArgs)
+    let diff (xs : Array Expr) := (List.range n).filter fun i => xs[i]! != cs[i]!
+    let ([i], [j]) := (diff as, diff bs)
+      | return .error "the atoms differ from the other side in more than one argument"
+    let s := cs[i]!
+    unless i == j && as[i]!.isFVar && bs[i]!.isFVar && as[i]! != bs[i]! &&
+        s.isAppOfArity ``HAdd.hAdd 6 && s.getArg! 4 == as[i]! && s.getArg! 5 == bs[i]! do
+      return .error "the count is not the sum `a + b` of the atoms' counts, two variables"
+    -- (a natural number: the planner decides `n ≤ c` and takes `c - n` for the rest)
+    unless (← whnfR (← inferType s)).isConstOf ``Nat do
+      return .error "the count is not a natural number"
+    return .ok { decl, head, arg := i, symm }
+
+/-- A law that the planner plans a head's atoms by (`@[fsym_plan]`). -/
+inductive PlanLaw where
+  | range (law : RangeLaw)
+  | sum (law : SumLaw)
+  deriving Inhabited
+
+def PlanLaw.head : PlanLaw → Name
+  | .range l => l.head
+  | .sum l => l.head
+
+/-- The law's theorem and its kind, for a message. -/
+def PlanLaw.describe : PlanLaw → MessageData
+  | .range l => m!"the range law {l.decl}"
+  | .sum l => m!"the sum law {l.decl}"
+
+/-- The laws (`@[fsym_plan]`), in declaration order: the planner's declared table. A head has
+one law (its atoms are planned in one way). -/
+initialize fsymPlanExt : SimpleScopedEnvExtension PlanLaw (Array PlanLaw) ←
   registerSimpleScopedEnvExtension {
     addEntry := fun s n => s.push n
     initial := #[]
   }
 
+/-- The range laws, in declaration order. -/
+def rangeLaws (env : Environment) : Array RangeLaw :=
+  (fsymPlanExt.getState env).filterMap fun | .range l => some l | _ => none
+
+/-- The sum laws, in declaration order. -/
+def sumLaws (env : Environment) : Array SumLaw :=
+  (fsymPlanExt.getState env).filterMap fun | .sum l => some l | _ => none
+
 initialize registerBuiltinAttribute {
   name := `fsym_plan
-  descr := "a range law `X lo m ⋆ X m hi = X lo hi` that the full-state symbolic executor `fsym` plans by"
+  descr := "a range law `X lo m ⋆ X m hi = X lo hi` or a sum law `X (a + b) = X a ⋆ X b` that the \
+    full-state symbolic executor `fsym` plans by"
   add := fun decl _ kind => do
-    let law ← (RangeLaw.ofDecl decl).run' {} {}
+    let law ← match ← (RangeLaw.ofDecl decl).run' {} {} with
+      | .ok law => pure (PlanLaw.range law)
+      | .error noRange =>
+        match ← (SumLaw.ofDecl decl).run' {} {} with
+        | .ok law => pure (PlanLaw.sum law)
+        | .error noSum =>
+          throwError "@[fsym_plan] {decl}: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` \
+            ({noRange}) or a sum law `X … (a + b) … = X … a … ⋆ X … b …` ({noSum})"
     if let some l := (fsymPlanExt.getState (← getEnv)).find? (·.head == law.head) then
-      throwError "@[fsym_plan] {decl}: `{law.head}` already has the range law {l.decl}"
+      throwError "@[fsym_plan] {decl}: `{law.head}` already has {l.describe}"
     fsymPlanExt.add law kind
 }
 
@@ -345,7 +420,8 @@ def loopInvOf (env : Environment) (body : Name) (mode : LoopMode := .plain) :
   let get (part : String) := s.find? (body, mode, part)
   (get "inv", get "meas", get "post")
 
-/-- `c` is an `@[fsym_atom]` or the head of a range law (planned by its law, never unfolded). -/
+/-- `c` is an `@[fsym_atom]` or the head of a range law or a sum law (planned by its law, never
+unfolded). -/
 def isFsymAtom (env : Environment) (c : Name) : Bool :=
   (fsymAtomExt.getState env).contains c || (fsymPlanExt.getState env).any (·.head == c)
 
