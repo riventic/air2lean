@@ -114,11 +114,12 @@ def tailValOf {Stk : Type} [Enc Stk] (nextOf : Stk → Vector (BitVec 32) 3)
     else throw .outOfBounds
   else throw .outOfBounds
 
-/-- After `main`'s end: its result is 210 or 120, and `main` is at its frees. -/
+/-- After `main`'s end: its result is 210 or 120, and `main` is at its frees with its three
+blocks (`End`, `end_of_ld`). -/
 def tailPost (pushOf : Tgt → Option Ptr) (ret : Except ErrName (BitVec 32) → E) (r : E × σ)
     (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   (r.1 = ret (.ok 210) ∨ r.1 = ret (.ok 120)) ∧ m.current = 0 ∧
-    (proto pushOf).inv (upd G 0 .ld) m
+    (proto pushOf).inv (upd G 0 .ld) m ∧ End (2 + 1) m
 
 /-- `main` in normal form: the three blocks (the `Stack`, the two `PushCtx`; the locals `init`
 hold their pointers, `sOf`, `c1Of`, `c2Of`), the stores of their fields (`avInit 0`: the head's
@@ -311,7 +312,8 @@ theorem tailPtrOf_wp (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current =
     (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
     (proto pushOf).WP 0 ((tailPtrOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
   rw [tailPtrOf]
-  fsym [wp_proj (pushOf := pushOf), wp_rd (pushOf := pushOf), tailPost]
+  fsym [wp_proj (pushOf := pushOf), wp_rd (pushOf := pushOf), end_of_ld (pushOf := pushOf),
+    tailPost]
 
 /-- **`main`'s end from the loaded `Stack`** (`tailValOf`), for a type that decodes as a `Stack`
 (`StackDec`). -/
@@ -320,7 +322,7 @@ theorem tailValOf_wp {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32)
     (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
     (proto pushOf).WP 0 ((tailValOf nextOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
   rw [tailValOf]
-  fsym [wp_whole (pushOf := pushOf) hD, tailPost]
+  fsym [wp_whole (pushOf := pushOf) hD, end_of_ld (pushOf := pushOf), tailPost]
 
 end Tail
 
@@ -344,8 +346,7 @@ theorem main_wp (σ₀ : Placement) (d : Nat) :
     wp_sstore (pushOf := K.pushOf) (α := K.AV), wp_sstore (pushOf := K.pushOf) (α := BitVec 32),
     wp_sstore (pushOf := K.pushOf) (α := Ptr), start_inv (pushOf := K.pushOf),
     wp_spawn (pushOf := K.pushOf), wp_join1 (pushOf := K.pushOf), wp_join2 (pushOf := K.pushOf),
-    wp_top (pushOf := K.pushOf), K.tail_wp, end_of_ld (pushOf := K.pushOf),
-    End.freeable, End.free,
+    wp_top (pushOf := K.pushOf), K.tail_wp, End.freeable, End.free,
     K.hsw, K.s_init, K.c1_init, K.c2_init, K.avInit_zero, K.av0_bytes, K.fin_ret, QM,
     Gh.before, Gh.after, tailPost]
 
