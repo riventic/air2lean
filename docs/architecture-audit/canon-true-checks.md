@@ -3,8 +3,9 @@
 Class: SOUNDNESS of the certificate chain (V02), found while proving the preservation theorem of
 the Canon rewrite that drops a safety check whose condition is always true
 (`Air2Lean/SemCheck.lean`). Status: finding 1 is a limit of the statement, proved up to `⊑`;
-findings 2 and 3 are open (the rewrite makes drops that no relation of `Sem` covers today, and
-the binding rejects them). Severity: latent (see "Reachability").
+finding 2 is open (the rewrite makes a drop that no relation of `Sem` covers today, and the
+binding rejects it); finding 3 is fixed fail-closed in the rewrite (a pointer duplicate is
+dropped only where both comparisons read one memory). Severity: latent (see "Reachability").
 
 All three are kernel-checked in `tests/roadmap/air-semantics/CanonCheck.lean`, for every program,
 on one memory. They are statements about the formal AIR semantics `Sem` (`Air2Lean/Sem.lean`).
@@ -96,13 +97,66 @@ Options:
 * The theorem restricts the oracle to steps that keep every block's address (what a Zig function
   does). This is a new contract on oracles, like `Oracle.CellFree`: a maintainer decision.
 
-State: neither is taken in this change. The duplicate case has no theorem yet, and the binding
-rejects every duplicate drop (a control in `CanonCheck.lean`, on the rewrite's actual output).
-The first option is the fail-closed one and is the next step, taken only if no committed
-translation changes (otherwise the affected functions are listed and reported). The theorem for what the rewrite then still drops is one
-mechanism for this finding and for finding 2: a walk with an environment invariant, since the
-fact "this comparison is true" is established by a value and has to be carried past every
-instruction between where it is established and the dropped check.
+State: fixed by the first option. The second is not taken: it would be a new contract.
+
+*The first attempt was wrong.* It dropped a comparison from the known ones at each instruction
+that is not `Raw.sinkPassable`, but a comparison became known at its CHECK. In
+
+```
+%4 = cmp_lt(%0, %1)                   // two pointers
+%2 = call g()
+%5 = block { cond_br(%4) { br(%5) } else { unreach } }
+%10 = cmp_lt(%0, %1)
+%11 = block { cond_br(%10) { br(%11) } else { unreach } }
+ret(%0)
+```
+
+nothing is known at the call, `%5` then makes `%4` known, and `%10` was dropped although `%4`
+compared before the call and `%10` after it. With the oracle `swap`, the function before fails
+`%11` and the function after returns (`CanonCheck.order_not_ub`, kernel-checked). It changed no
+committed translation, so the comparison of the 519 translations did not find it.
+
+*The rule now.* For each body the rewrite counts the instructions that are not `sinkPassable`
+before each instruction, and a known comparison keeps the count at its COMPARISON. A later
+comparison with the same tag and operands repeats it if the operands are integers, or if both
+comparisons are in this body with the same count: no instruction that is not `sinkPassable` lies
+between the two comparisons, wherever the checks are.
+
+*Why two such pointer comparisons agree in `Sem`, for every oracle.* A pointer `cmp_*` reads one
+component of the state: the memory, for the addresses of its operands' blocks (`Zig.ptrAddr`
+reads `blocks[b].addr`; `ptrEqAddr`, `ptrLt` and `ptrLe` compare those). Its operands are
+instruction IDs and constants, bound once in the environment, and a pointer value carries its
+block and offset (its provenance) itself. The call oracle is not asked by a comparison: `Sem`
+asks it only at a call. Each `sinkPassable` instruction leaves the memory unchanged where the run
+goes on: a debug instruction has no effect; a safety check's `then` body only leaves the block,
+and its `else` body ends the run; an operation of `Raw.sinkPassTags` decodes to `Sem.quiet`
+(`CanonSink.lean` checks the list against the decoder), and `Sem.evalMem_still` says that every
+quiet operation is stuck, an error, or a value with the memory unchanged. So the two comparisons
+compare on one memory and have one value.
+
+*Attempts to break it* (`CanonCheck.lean`, through the rewrite's actual output and `Sem`):
+- dropped, and before and after agree for the oracle `swap` where the check holds and where it
+  fails (`pass_holds`, `pass_fails`): a pointer duplicate with debug information, integer
+  arithmetic (`add`, `sub_wrap`, `mul`, `div_trunc`), `bit_and`, `xor`, `min`, `not`,
+  `bool_and`, `intcast`, `trunc`, another pointer comparison, `ptr_add`, `ptr_sub`,
+  `ptr_elem_ptr`, a check of another condition and `dbg_var_val` between the comparisons. The
+  optional, error-union and struct-field tags of `sinkPassTags` need types this file does not
+  have; they are covered by the general argument above. An integer duplicate past a call:
+  dropped, and before and after agree (`int_agree`);
+- kept: a pointer duplicate past a call, a load, a store, an `alloc`, a pointer `bitcast`, an
+  empty block, an inline block holding a call, or a `slice_len`, each between the two checks and
+  between the first comparison and its check; a duplicate in a nested block or a loop body after
+  the first in the enclosing body (the known comparisons are per body); in a loop, the second
+  check of an iteration past a call after the first, and the first check of the next iteration
+  after that call (one pass over the body never wraps around).
+
+No committed translation changes: the translations of all 519 committed AIR directories are the
+same before and after (`scripts/gen-integrity.py check` alone does not show this: it also
+passes with `sinkPastChecks` disabled). The theorem for what the rewrite still drops is one
+mechanism for the remaining duplicates and for finding 2: a walk with an environment invariant,
+since the fact "this comparison is true" is established by a value and has to be carried past
+every instruction between where it is established and the dropped check. Until then the binding
+rejects every duplicate drop.
 
 ## Reachability
 
