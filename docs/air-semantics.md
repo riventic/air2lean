@@ -679,8 +679,8 @@ Two kernel-checked boundaries, for every program (`CanonSink.lean`):
   reads the base's block in the memory, an oracle is any memory step, and after one that takes
   the block away the formation is illegal where it had a value before. So `Raw.sinkPastChecks`
   moves a formation only past instructions that leave the memory alone (`Raw.sinkPassable`:
-  debug information, safety checks and the raw tags of `Sem.quiet`) and stops before a call, a
-  `load`, a store, an `alloc` or another block; no committed translation changed with that
+  debug information, safety checks and the raw tags of `Sem.quiet`) and stops before anything
+  else (a call, a `load`, a store, an `alloc`, another block); no committed translation changed with that
   restriction, and the binding rejects such a move
   ([audit](architecture-audit/canon-sink-rewrite.md)).
 

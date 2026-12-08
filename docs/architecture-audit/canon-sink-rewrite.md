@@ -64,9 +64,21 @@ State: option 1 is taken (fail closed). `Raw.sinkBody` moves a formation towards
 only past `Raw.sinkPassable` instructions (debug information, safety checks, and the raw tags of
 `Sem.quiet`: comparisons, integer, boolean, optional and error-union operations, other
 formations) and stops before the first other one; it moves nothing if no check is among those it
-passes. `scripts/gen-integrity.py check` retranslates every committed generated module (322
-cases, all versions) with the restricted rewrite, and none changes: in the corpus only checks and
-their comparisons lie between a formation and its use. Option 2 is a new premise on call oracles,
+passes. The list is an allow-list: besides a call, a `load`, a store, an `alloc` and every other
+block, the formation also stops at a value-only instruction that is not on it (a pointer
+`bitcast`, `slice_len`, `slice_ptr`, a shift, an overflow-flag operation, a float operation).
+Where the rewrite does not fire, the model is `.illegal` at a formation where the native program
+panics at the check: a conservative over-approximation.
+
+No translation changed. `scripts/gen-integrity.py check` retranslates every committed generated
+module (322 cases, all versions) with the restricted rewrite, and none changes; that check does
+not see this rewrite (it also passes with the rewrite disabled), so every committed AIR directory
+(515) was translated with the translator before the change, with the restricted one and with the
+rewrite disabled: before and restricted agree on all of them (324 translate, 191 are rejected
+with the same message), and the disabled one differs on the four
+`tests/roadmap/null-pointers/air/<version>` directories, the only ones where the rewrite fires
+(their fixture, `tests/roadmap/null-pointers/check.sh`, runs the translated model). In the corpus
+only checks and their comparisons lie between a formation and its use. Option 2 is a new premise on call oracles,
 which is a maintainer decision; it was not needed, and it stays the way to let a formation pass
 a `load`, a store or a call if a translation ever needs that.
 
