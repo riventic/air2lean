@@ -240,11 +240,17 @@ fixture_pause()
         self.assertLess(time.monotonic() - started, FIXTURE_LIFETIME)
 
     def test_idle_limit_spares_a_workload_that_computes(self):
-        # 6 s of silent computing against a 3 s limit and a 1 s step: each window needs a third
-        # of a core, and Linux ps counts whole seconds.
-        source = "import time\nend = time.monotonic() + 6\nwhile time.monotonic() < end: pass"
-        result, report, _ = self.run_guard(source, "--idle-minutes", "0.05", "--timeout", "10")
-        self.assertEqual((result.returncode, report["outcome"]), (0, "success"), result.stderr)
+        # A 3 s limit has a 1 s step (Linux ps counts whole seconds): a real spinner needs a third
+        # of a core in every window, which a loaded host does not give (2026-12-08, load 17-30).
+        # So the workload only sleeps, and `ps` reports it one CPU second per wall second, as a
+        # spinner on a free core would: the test depends on the guard's rule, not on the host.
+        origin = time.monotonic()
+        args, report_path, _ = self.command("import time; time.sleep(5)", "--idle-minutes", "0.05",
+                                            "--timeout", "10")
+        with mock.patch.object(guard, "cpu_seconds", lambda _text: time.monotonic() - origin):
+            report = guard.guarded(guard.parse_args(args[2:]))
+        self.assertEqual((report["exit_code"], report["outcome"]), (0, "success"), report.get("error"))
+        self.assertEqual(json.loads(report_path.read_text())["outcome"], "success")
 
     def test_the_lock_wait_comes_from_the_option_the_environment_or_is_none(self):
         args = ["--cwd", str(self.root), "--report", "r", "--log", "l", "--", "true"]
