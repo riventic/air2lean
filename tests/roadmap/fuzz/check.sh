@@ -153,6 +153,9 @@ case "${1:-}" in
       if [ -z "$stage" ]; then echo "$profile seed $seed: ok"; continue; fi
       failed=1
       sig=$(signature "$case_dir" "$stage")
+      if [ "${AIR2LEAN_FUZZ_SHRINK_BUDGET:-150}" = 0 ]; then
+        echo "$profile seed $seed: $stage failed [$sig] (logs in $case_dir)"; continue
+      fi
       echo "$profile seed $seed: $stage failed [$sig]; shrinking (logs in $case_dir)"
       # A failure that does not reproduce (flaky) is reported, not fatal to the remaining seeds.
       # Every probe is a full pipeline run, so shrinking is capped (probes, not seconds).
@@ -164,6 +167,32 @@ case "${1:-}" in
       fi
     done
     exit "$failed"
+    ;;
+  --campaign)
+    # A larger heavy run of one Zig version: the version's stock and patched compilers
+    # (scripts/cas.py host-zig, scripts/zig-air.sh), seeds in chunks of the --heavy cap, a summary
+    # line per seed in OUT_DIR/summary.txt. Ends with the count of failing seeds; a failure does not
+    # stop the run. Wrap it in one scripts/build-guard.py like --heavy.
+    [ "$#" -ge 6 ] || { echo 'usage: check.sh --campaign OUT_DIR ZIG_VERSION PROFILE START COUNT' >&2; exit 2; }
+    out=$2 version=$3 profile=$4 start=$5 count=$6
+    case "$start$count" in *[!0-9]*) echo 'START and COUNT must be whole numbers' >&2; exit 2 ;; esac
+    AIR2LEAN_ZIG_NATIVE=$(python3 -B scripts/cas.py host-zig "$version" | tail -1)
+    AIR2LEAN_ZIG_AIR=$(scripts/zig-air.sh "$version" | tail -1)
+    # Failures are shrunk afterwards, one by one (`zig_gen.py shrink`): a campaign only records them.
+    export AIR2LEAN_ZIG_NATIVE AIR2LEAN_ZIG_AIR AIR2LEAN_FUZZ_SHRINK_BUDGET=${AIR2LEAN_FUZZ_SHRINK_BUDGET:-0} \
+      AIR2LEAN_FUZZ_ZIG_CACHE=${AIR2LEAN_FUZZ_ZIG_CACHE:-$out/zig-cache-$version}
+    chunk=${AIR2LEAN_FUZZ_HEAVY_MAX:-50}
+    mkdir -p "$out"
+    out=$(cd -- "$out" && pwd) summary="$out/summary-$version-$profile.txt"
+    echo "campaign: Zig $version $profile seeds $start-$((start + count - 1)) at $(git rev-parse HEAD)" | tee -a "$summary"
+    for ((first = start; first < start + count; first += chunk)); do
+      n=$((start + count - first)); [ "$n" -le "$chunk" ] || n=$chunk
+      bash "$here/check.sh" --heavy "$out/$version" "$first" "$n" "$profile" 2>&1 | tee -a "$summary" \
+        | grep -E '^[a-z]+ seed [0-9]+: ' || true
+    done
+    failed=$(grep -cE "^$profile seed [0-9]+: [a-z]+ failed" "$summary" || true)
+    echo "campaign done: Zig $version $profile: $failed failing seeds" | tee -a "$summary"
+    exit 0
     ;;
   --control)
     [ "$#" -ge 2 ] || { echo 'usage: check.sh --control OUT_DIR' >&2; exit 2; }
