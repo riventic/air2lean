@@ -45,6 +45,11 @@ run (the `aarch64-linux` job for all four versions, the `macos` job for its row'
 checks the fresh and the committed files; `test_weak.py` checks that a forbidden outcome, a
 missing or duplicated line and an unknown test fail.
 
+`--suite sc-order` selects C10's suite instead (`tests/roadmap/sc-order/sc.zig`, checked by
+`Sc.lean`; [C10](research/C10.md)); its targets include x86_64-linux, observed on a native
+x86_64 host or, marked `rosetta` in the file's `host`, in a `linux/amd64` container under Rosetta
+([rosetta.md](rosetta.md)). CI observes it on the `aarch64-linux` job for all four versions.
+
 Observed on these hosts: the store-buffering outcome `00` with relaxed ordering (both profiles),
 and on Apple silicon (aarch64-macos-none) also the weak message-passing outcome `10` and the
 IRIW outcome `1010` with relaxed loads (each reader's two loads are unordered); no weak outcome with
@@ -54,6 +59,7 @@ outcome is a model outcome. No load-buffering outcome was observed.
 ## Limits
 
 The tests check the outcome sets of these shapes, not instruction-level ordering strength (which
-fence or barrier the compiler emits), futex or mutex behaviour, atomics wider than 32 bits, or
+fence or barrier the compiler emits; the `lower` rows check that:
+[aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)), futex or mutex behaviour, atomics wider than 32 bits, or
 non-baseline CPU features. A shape that was not observed proves nothing about the hardware; the
 model is checked to allow at least what was observed.
