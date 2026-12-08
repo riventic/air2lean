@@ -24,7 +24,7 @@
 #   support and target matrices           support-matrix.py, target-matrix.py --strict
 #   premise index and theorem list        premises.py, tutorials.py lint, theorem-inventory.py check --list, no-sorry.sh
 #   one proof framework (only shrinks)    proof-framework.py (base: --base or CI's base branch)
-#   fsym engine ledger                    engine-ledger.py (rows and view; every "ledger #N"
+#   fsym engine ledger                    engine-ledger.py (rows, view, ROADMAP.md row count; every "ledger #N"
 #                                         citation names a row; a closed row is no workaround)
 #   AIR and trust                         validate-air.py, fixture-exports.py check, regen.py
 #                                         --check --only pins, trust-report.py,
@@ -110,7 +110,7 @@ check 'tutorial layout and premise lists' python3 -B scripts/tutorials.py lint
 check 'theorem list (scopes, claims, tables)' python3 -B scripts/theorem-inventory.py check --list
 check 'sorry/admit/native_decide and kernel escape hatches' scripts/no-sorry.sh
 check 'one proof framework: no new judgment, tactic or legacy-logic user' python3 -B scripts/proof-framework.py
-check 'fsym engine ledger: rows, view, citations' python3 -B scripts/engine-ledger.py check
+check 'fsym engine ledger: rows, view, row count, citations' python3 -B scripts/engine-ledger.py check
 check 'golden AIR export validation' python3 -B scripts/validate-air.py
 # No compiler: a change to zig-patch/, a fixture's source or its manifest makes its committed
 # export stale (regenerate: scripts/regen.sh --only exports,pins).
