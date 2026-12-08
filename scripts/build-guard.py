@@ -271,6 +271,11 @@ def signal_groups(groups, sig):
             os.killpg(group, sig)
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # macOS answers EPERM for a group that only zombies are left in (the workload ended
+            # between the sample and the signal). Not a failure: `stop_tree` checks that no
+            # process of the tree is left, and reports cleanup_failed if one is.
+            pass
 
 
 def signal_workload(child, tree, sig, ps_timeout=PS_TIMEOUT):
@@ -1660,7 +1665,9 @@ def read_grant():
 
 
 def ancestors(pid=None):
-    rows = processes()
+    # A failed ps is retried for SAMPLE_STALE seconds, as the monitoring loop does: one failure
+    # under load (a sub-admission refused with "ps failed", 2026-12-08) is not an answer.
+    rows = Sampler(PS_TIMEOUT, SAMPLE_STALE).require()
     pid, seen = (os.getpid() if pid is None else pid), set()
     while pid in rows and pid not in seen and pid > 1:
         seen.add(pid)
