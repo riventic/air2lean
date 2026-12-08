@@ -98,7 +98,7 @@ class Driver(unittest.TestCase):
                     self.assertEqual([l.split()[:5] for l in more],
                                      [['cpu', 'generic+outline_atomics', 'rmw', ty, op]
                                       for ty, op in (('u40', 'Max'), ('u40', 'Min'), ('i40', 'Max'), ('i40', 'Max'))] +
-                                     [['cpu', 'generic+outline_atomics', 'same', '299', 'of']], version)
+                                     [['cpu', 'generic+outline_atomics', 'same', '308', 'of']], version)
 
     def test_exact_file_matches(self):
         code, output = main('compare', '--target', 'aarch64-linux-gnu',
