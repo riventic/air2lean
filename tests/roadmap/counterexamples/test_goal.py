@@ -120,6 +120,12 @@ def pl (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : W) (p3 : Zig.Ptr) (p4 : BitVec 64) 
 def op (p0 : Option (Zig.Ptr)) : Zig.MemM (Unit) := do
   pure ()
 
+def nq (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Slice) : Zig.MemM (Unit) := do
+  pure ()
+
+def ns (p0 : Zig.Slice) : Zig.MemM (Unit) := do
+  pure ()
+
 def pr (p0 : Zig.Ptr) : Zig.Result (Unit) := do
   pure ()
 end K
@@ -139,18 +145,21 @@ KINDS_TYPES = [
     dict(k='optional', child=3),                                                            # 11
     dict(k='error_set', errors=['Bad', 'Worse']),                                           # 12
     dict(k='error_union', error=12, payload=11),                                            # 13
-    dict(k='ptr', size='slice', const=False, child=0, sentinel=False),                      # 14
+    dict(k='ptr', size='slice', const=False, child=0, sentinel=False, abi_size=16, abi_align=8),   # 14
     dict(k='union', name='k.Raw', layout='extern', fields=[dict(name='int', ty=0)]),        # 15
     dict(k='float', bits=32),                                                               # 16
     dict(k='bool'),                                                                         # 17
     dict(k='int', signed=False, bits=64),                                                   # 18
     dict(k='ptr', size='slice', const=True, child=0, sentinel=False),                       # 19
-    dict(k='ptr', size='one', const=False, child=3, sentinel=False),                        # 20
-    dict(k='struct', name='k.W', layout='auto', fields=[dict(name='buf', ty=14), dict(name='n', ty=0)]),  # 21
+    dict(k='ptr', size='one', const=False, child=3, sentinel=False, abi_size=8, abi_align=8),   # 20
+    dict(k='struct', name='k.W', layout='auto', fields=[dict(name='buf', ty=14, offset=0), dict(name='n', ty=0, offset=16)],
+         abi_size=24, abi_align=8),                                                         # 21
     dict(k='ptr', size='many', const=False, child=0, sentinel=False),                       # 22
     dict(k='vector', len=2, child=16),                                                      # 23
     dict(k='optional', child=20),                                                           # 24
-    dict(k='ptr', size='one', const=True, child=20, sentinel=False),                        # 25 (a pointer to a pointer)
+    dict(k='ptr', size='one', const=True, child=20, sentinel=False, abi_size=8),            # 25 (a pointer to a pointer)
+    dict(k='ptr', size='one', const=False, child=21, sentinel=False, abi_size=8),           # 26 (a pointer to a struct holding a slice)
+    dict(k='ptr', size='slice', const=False, child=21, sentinel=False, abi_size=16),        # 27 (a slice of them)
 ]
 
 
@@ -187,7 +196,7 @@ class Kinds(unittest.TestCase):
         for function, air, reason in [
                 ('op', kinds_air([24], 7, 'k.op'), 'inside an optional'),                    # ?*T
                 ('pr', kinds_air([20], 7), 'outside a Zig.MemM function'),
-                ('pl', kinds_air([25, 14, 21, 22, 18], 23, 'k.pl'), 'a place holding a ptr'),   # **T
+                ('ns', kinds_air([27], 7, 'k.ns'), 'a slice or [*]T of items holding places'),   # []W, W holding a slice
                 ('g', kinds_air([22], 7), 'a many pointer is not covered'),                 # the Lean and the AIR form differ
                 ('pl', kinds_air([20, 14, 21, 22, 18], 23), 'translation prefix is unknown'),   # a named item type needs it
                 ('h', kinds_air([15], 16), 'does not line up with the AIR union'),
@@ -354,7 +363,7 @@ class Kinds(unittest.TestCase):
                          [('p0', 'p0', 'one', None), ('p1', 'p1', 'slice', None), ('p2_buf', 'p2.buf', 'slice', None), ('p3', 'p3', 'many', 4)])
         self.assertEqual(frame.items, (self.p, EVAL.Int(8, False)))                   # the item type P, then u8
         self.assertEqual((frame.slots[0].place.item_size, frame.slots[1].place.item_size), (4, 1))
-        self.assertEqual(frame.slots[2].zig_type(), 'std.meta.Child(common.FieldType(common.FieldType(Args, 2), 0))')
+        self.assertEqual(frame.slots[2].zig_type(frame), 'std.meta.Child(common.FieldType(common.FieldType(Args, 2), 0))')
         for lengths, reason in [(None, 'needs its item count'), ({'p3': 'p9'}, 'needs its item count'), ({'p3': 'p0'}, 'is not an integer'),
                                 ({'p3': 'p4', 'p1': 'p4'}, 'names no [*]T parameter')]:
             with self.subTest(lengths=lengths):
@@ -416,6 +425,77 @@ class Kinds(unittest.TestCase):
         self.assertIn(dict(v, args=v['args'][:4] + [0]), below)                       # p3 one item shorter: p4 follows
         longer = dict(v, bufs=[v['bufs'][0], {'items': [1, 2, 3, 4]}])
         self.assertIn(v, frame.shrinks(longer))                                       # the item after every place goes
+
+    def test_places_held_in_memory(self):
+        """A `*T` whose item holds places (a struct holding a slice, a `*const *P`): the places its item holds are
+        slots of the frame, chosen with their own item type, read through the item, and relocated on the native side."""
+        sig = EVAL.signature(KINDS_GEN, 'nq', kinds_air([26, 25, 14], 7, 'k.nq'))
+        frame = sig.frame
+        self.assertTrue(frame.nested)
+        self.assertEqual([(s.name, s.lean, s.parent, s.place.form) for s in frame.slots],
+                         [('p0', 'p0', None, 'one'), ('p0_buf', '.buf', 0, 'slice'), ('p1', 'p1', None, 'one'),
+                          ('p1_at', '', 2, 'one'), ('p2', 'p2', None, 'slice')])
+        self.assertEqual(EVAL.depth(frame.slots[0].place.child), 1)
+        self.assertEqual(EVAL.pointer_offsets(frame.slots[0].place.child), [0])        # W: its slice's pointer word
+        rows, _ = EVAL.inputs(sig.types, 300, 5)
+        shared = set()
+        for (v,) in rows:
+            self.assertEqual(sig.parse_args(json.loads(json.dumps(v))), [v])           # every candidate is a memory row
+            w, buf, p2 = (frame.window(v, frame.slots[k]) for k in (0, 1, 4))
+            self.assertEqual(len(v['bufs'][w[0]]['items']), 1)                         # an item holding places: alone in its buffer
+            shared.add(buf[0] == p2[0])
+            self.assertEqual([r for r, _ in frame.pointers(v)], [w[0], frame.window(v, frame.slots[2])[0]])
+        self.assertEqual(shared, {True, False})                                       # p0.buf and p2 (both u8) may share a buffer
+        v = sig.parse_args({'bufs': [{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 2}, 'n': 3}]}, {'items': [7, 8, 9]},
+                                     {'items': [{'buf': 3, 'off': 0}]}, {'items': [{'x': 1, 'at': None}]}],
+                            'args': [{'buf': 0, 'off': 0}, {'buf': 2, 'off': 0}, {'buf': 1, 'off': 0, 'len': 3}]})[0]
+        self.assertEqual(frame.window(v, frame.slots[1]), (1, 1, 2))
+        self.assertEqual(frame.pointers(v), [(0, 0), (2, 0)])
+        self.assertEqual(frame.flat(v)[-5:], [2, 0, 0, 2, 0])                         # the stored places, after the arguments
+        self.assertIn(dict(v, bufs=[{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 1}, 'n': 3}]}] + v['bufs'][1:]), frame.shrinks(v))
+        for bad in [{'bufs': [[0] * 24, [7]], 'args': [{'buf': 0, 'off': 0}, {'buf': 0, 'off': 0}, {'buf': 1, 'off': 0, 'len': 1}]},  # bytes
+                    {'bufs': [{'items': [{'buf': {'buf': 5, 'off': 0, 'len': 0}, 'n': 0}]}, {'items': [{'buf': 2, 'off': 0}]},
+                              {'items': [{'x': 1, 'at': None}]}], 'args': [{'buf': 0, 'off': 0}, {'buf': 1, 'off': 0}, {'buf': 0, 'off': 0, 'len': 0}]}]:
+            with self.subTest(bad=bad):
+                with self.assertRaises(EVAL.Mismatch): sig.parse_args(bad)
+        # The harness makes a buffer after those its items point into, and reports where each buffer is.
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        pub = Path(temp.name)/'pub.zig'; pub.write_text('pub fn nq() void {}\n')
+        text = CX.harness_text(CX.native_request(pub.parent, pub, 'nq'), sig, [v])
+        self.assertLess(text.index('var reg1:'), text.index('var reg0:'))
+        self.assertLess(text.index('var reg3:'), text.index('var reg2:'))
+        self.assertIn('.{ .{ .@"buf" = @ptrCast(@alignCast(r1[1..3])), .@"n" = 3 } }', text)
+        self.assertIn('std.debug.print("A2LBUF 3 {d}\\n", .{@intFromPtr(r3.ptr)});', text)
+        self.assertIn('std.meta.Child(common.FieldType(std.meta.Child(common.FieldType(Args, 0)), 0))', text)   # p0.buf's item type
+        # The driver reads a held place through its holder's item, before and after the call.
+        driver = EVAL.driver('K', sig, [(v,)], spec="p0_buf' = p0_buf")
+        for part in ['(Zig.load (K.W) 1 p0 >>= fun h1 => List.toArray <$> A2LEval.items (α := BitVec 8) h1.buf.ptr h1.buf.len.toNat)',
+                     '(Zig.load (Zig.Ptr) 1 p1 >>= fun h3 => Zig.load (K.P) 1 h3)', 'A2LEval.positions np l',
+                     'A2LEval.obsMem r m1 nb ps', 'A2LEval.ptrsStr m n ps']:
+            self.assertIn(part, driver)
+        given = EVAL.driver('K', sig, [(v,)], spec='True', given=[('ok', None, [[0] * 24, [7, 8, 9], [0] * 8, [1, 0, 0, 0]], [[1, 1], [3, 0]])])
+        self.assertIn('A2LEval.patch (A2LEval.withBufs m0 A2LEval.G gbufs) (ps.zip gptrs)', given)
+        self.assertIn(',2,1,1,3,0"', given)
+
+    def test_native_places_are_relocated(self):
+        sig = EVAL.signature(KINDS_GEN, 'nq', kinds_air([26, 25, 14], 7, 'k.nq'))
+        v = sig.parse_args({'bufs': [{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 2}, 'n': 3}]}, {'items': [7, 8, 9]},
+                                     {'items': [{'buf': 3, 'off': 0}]}, {'items': [{'x': 1, 'at': None}]}],
+                            'args': [{'buf': 0, 'off': 0}, {'buf': 2, 'off': 0}, {'buf': 1, 'off': 0, 'len': 3}]})[0]
+        bases = [0x1000, 0x2000, 0x3000, 0x4000]
+        word = lambda a: list(a.to_bytes(8, 'little'))
+        raw = [word(0x2001) + [2] + [0] * 7 + [3] + [0] * 7, [7, 8, 9], word(0x4000), [1, 0, 0, 0]]
+        self.assertEqual(CX.relocate(sig.frame, v, raw, bases), [[1, 1], [3, 0]])
+        self.assertEqual(CX.relocate(sig.frame, v, [word(0x2003)] + raw[1:2] + [word(0x9000)] + raw[3:], bases), [[1, 3], None])  # one past the end; outside
+        native = json.dumps({'ok': None, 'bufs': [bytes(b).hex() for b in raw]})
+        pp = 'pp' * 8
+        model = {'ok': None, 'bufs': [pp + '02' + '00' * 7 + '03' + '00' * 7, '070809', pp, '01000000'], 'ptrs': [[1, 1], [3, 0]]}
+        self.assertTrue(CX.nested_matches(sig.frame, v, native, json.dumps(model), bases))
+        for other in [dict(model, ptrs=[[1, 2], [3, 0]]),                              # the model's place points elsewhere
+                      dict(model, bufs=model['bufs'][:1] + ['070909'] + model['bufs'][2:]),   # a byte differs
+                      dict(model, ptrs=[[1, 1]])]:                                    # one stored place fewer
+            with self.subTest(model=other):
+                self.assertFalse(CX.nested_matches(sig.frame, v, native, json.dumps(other), bases))
 
     def test_many_pointers_with_one_count_share_it(self):
         u8 = EVAL.Int(8, False)
