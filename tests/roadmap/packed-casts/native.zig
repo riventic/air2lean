@@ -28,6 +28,7 @@ fn Uint(comptime bits: u16) type {
         4 => u4,
         6 => u6,
         8 => u8,
+        12 => u12,
         16 => u16,
         18 => u18,
         24 => u24,
@@ -155,6 +156,12 @@ pub fn main() void {
         hex("tup_intToOptPairNull", ti.intToOptPair(0xBEEF << 64));
         hex("tup_holdersToInt", ti.holdersToInt(.{ .{ .t = .{ 1, 2 }, .c = 3 }, .{ .t = .{ 4, 5 }, .c = 6 } }));
         hex("tup_intToHolder", ti.intToHolder(0xCAFE << 64));
+        // Padded integer fields; their padding bits hold the extension, which every backend
+        // reads alike (`ModelTupleX64.lean` has the other bits).
+        hex("tup_trisToInt", ti.trisToInt(.{ .{ 0x123456, 0x78 }, .{ 0x9ABCDE, 0xF0 } }));
+        hex("tup_intToTri10", ti.intToTri10(0x0000_009A_0012_3456 << 64));
+        hex("tup_intToTri11", ti.intToTri11(0x0000_009A_0012_3456 << 64));
+        hex("tup_intToOdd10", ti.intToOdd10(0x005D_FABC_0000_0000));
     }
     if (logical) {
         hex("nestedToInt", l17.nestedToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));
