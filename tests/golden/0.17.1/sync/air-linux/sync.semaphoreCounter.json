@@ -42,7 +42,7 @@
  "src": {
   "file": "sync.zig",
   "module": "sync",
-  "decl_line": 77
+  "decl_line": 139
  },
  "params": [
   0
@@ -222,7 +222,7 @@
    "ty": 18,
    "callee": {
     "ty": 19,
-    "func": "Thread.spawn__func_666",
+    "func": "Thread.spawn__func_670",
     "module": "std",
     "instance_key": "3649a8600f52142742ce15ac86a37e9133d15081d850e6d2db6e6a40e56bc649",
     "noreturn": false,
