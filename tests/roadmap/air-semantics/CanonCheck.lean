@@ -88,7 +88,7 @@ theorem zeroAt_drops (t : TyId) :
     TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, quiet, formation, checkBody,
     panicHead,
     freeBody, freeInst, freeOp, opVals, clearOf, tyOf, zeroBeforeAt, zeroAfterAt, check, fn, types,
-    dropped, List.dropWhile, List.takeWhile]
+    dropped]
 
 theorem zeroAt_keeps (t : TyId) :
     Walk.keeps (TrueCheck.zeroLeHead (zeroBeforeAt t) dropped) (zeroBeforeAt t) = true := by
@@ -274,11 +274,11 @@ def main : IO Unit := do
   -- `Raw.dropTrueChecks` makes the two drops that the theorem does not cover (`add_not_ub`,
   -- `dup_not_ub`); the binding rejects both.
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawAdd)
-  expect "x <= x + y is the kernel-checked counterexample at u8" true
+  expect "x <= x + y dropped by the rewrite (the counterexample's function, at u8)" true
     (same pre (addBeforeAt 2) && same post (addAfterAt 2))
   expect "x <= x + y rejected" false (CanonCertificate.zeroLeBound pre post)
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawDup)
-  expect "duplicate pointer comparison after a call is the kernel-checked counterexample" true
+  expect "duplicate pointer comparison after a call dropped by the rewrite (the counterexample's function)" true
     (same pre dupBefore && same post dupAfter)
   expect "duplicate comparison rejected" false (CanonCertificate.zeroLeBound pre post)
   let body (is : Array Inst) : Func := fn #[2] 2 (#[⟨0, 2, .arg 0⟩] ++ is)
