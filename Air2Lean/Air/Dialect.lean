@@ -137,7 +137,9 @@ def bitCastAutoItems : ZigVersion → Bool
 
 /-- Comptime lane pointers into bit-packed vectors have native evidence
 (`tests/roadmap/vector-layouts`: `probe.zig` and `lanes.zig` with the stock compiler of each
-version), so `normalize` models them as bit-pointers. A new version starts without it. -/
+version), so `normalize` models them as bit-pointers; so do those into element-stride vectors of
+the self-hosted x86_64 backend (`strided_lanes.zig`, `Dialect.laneStridePtrs`). A new version
+starts without it. -/
 def lanePtrEvidence : ZigVersion → Bool
   | v0_14_1 | v0_15_2 | v0_16_0 | v0_17_1 => true
 
@@ -147,6 +149,14 @@ with AVX2 (Zig 0.14.1's `Type.abiAlignment`); later versions need only AVX
 def x86BoolVecAvx2 : ZigVersion → Bool
   | v0_14_1 => true
   | v0_15_2 | v0_16_0 | v0_17_1 => false
+
+/-- The self-hosted x86_64 backend compiles a runtime-index lane store (`vector_store_elem`) into
+an element-stride vector, at lane `i`'s cell (`tests/roadmap/vector-layouts/strided_runtime.zig`).
+0.14.1's backend stops at it ("TODO implement vector_store_elem"), so no binary has one, and
+0.16.0 and later reject a runtime vector index in Sema. A new version starts without it. -/
+def stridedStoreElem : ZigVersion → Bool
+  | v0_15_2 => true
+  | v0_14_1 | v0_16_0 | v0_17_1 => false
 
 /-- The versions with `lanePtrEvidence`, newest first. -/
 def lanePtrVersions : List ZigVersion := all.filter (·.lanePtrEvidence)
@@ -404,11 +414,28 @@ def x86VecBoolAvx (d : Dialect) : Bool :=
 vector of more than 256 lanes, is 64-byte aligned (`Zig.X86VecCpu.avx512f`). -/
 def x86VecAvx512f (d : Dialect) : Bool := d.features.contains "avx512f"
 
+/-- The profile's version and target have native lane-pointer evidence
+(`ZigVersion.lanePtrEvidence`, `Target.lanePtrProbe`). -/
+def lanePtrProbed (d : Dialect) : Bool :=
+  d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
+
 /-- `normalize` makes a comptime lane pointer into a bit-packed vector a bit-pointer into the
 vector's integer (`lanePtrLayout`): LLVM's layout, checked natively only on the targets with
 `Target.lanePtrProbe` and only for the versions with `ZigVersion.lanePtrEvidence`. -/
 def lanePtrBitPtrs (d : Dialect) : Bool :=
-  d.packedVectorLanes && d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
+  d.packedVectorLanes && d.lanePtrProbed
+
+/-- `normalize` makes a comptime lane pointer into an element-stride vector
+(`stridedVectorLanes`) the vector's address with the lane's cell at byte `i * @sizeOf(T)` for an
+integer or float lane (`laneStrideLayout`), and the bit-pointer of `lanePtrLayout` for a `bool`
+lane: the self-hosted x86_64 backend's `load` and `store` through `*align(a:0:n:i) T` add
+`i * @sizeOf(T)` to the vector's address and test or set bit `i` of a `bool` vector
+(`codegen/x86_64/CodeGen.zig` of every version; 0.14.1 takes another path only for COFF).
+Checked natively only on the targets with `Target.lanePtrProbe`
+(`tests/roadmap/vector-layouts/strided_lanes.zig` on x86_64-linux) and only for the versions with
+`ZigVersion.lanePtrEvidence`. -/
+def laneStridePtrs (d : Dialect) : Bool :=
+  d.stridedVectorLanes && d.lanePtrProbed
 
 /-- The targets of `Target.lanePtrProbe`, for diagnostics. -/
 def lanePtrTargets : List String :=

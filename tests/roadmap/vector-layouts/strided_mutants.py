@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Designated L09 mutants of the element-stride translation (`strided_mutants.py WORK VERSION`).
+"""Designated L09 mutants of the element-stride translations (`strided_mutants.py WORK`).
 
-`WORK/VERSION/StridedMem/Gen.lean` is a translation of `air-strided/VERSION` (`strided.sh`
-writes it). Each mutant changes one rule of its emitted storage encodings, elaborates the module
-again and runs `StridedChecks.lean`, the native results, against it. A mutant is killed only
-when the mutated module elaborates and `StridedChecks.lean` fails; a mutation that matches nothing or a
-module that no longer elaborates is an error, never a kill. Run from the repository root with the
-translator's Lean libraries built.
+`WORK/VERSION/NAMESPACE/Gen.lean` is a translation of a fixture's AIR (`strided.sh` writes it).
+Each mutant changes one rule of the emitted code (a storage encoding, a lane's cell), elaborates
+the module again and runs the fixture's checks file, the native results, against it. A mutant is
+killed only when the mutated module elaborates and the checks fail; a mutation that matches
+nothing or a module that no longer elaborates is an error, never a kill. Run from the repository
+root with the translator's Lean libraries built.
 """
 from pathlib import Path
 import os
@@ -19,13 +19,28 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
+# name: (namespace, version, checks file, pattern, replacement)
 MUTANTS = {
     # The LLVM backend's bit-packed layout instead of the element stride for `u9` lanes.
-    "stride_as_packed": (r"@Zig\.Vec\.stridedEnc \(BitVec 9\) \(Zig\.intEncExt \.little false 9\) 3 16",
+    "stride_as_packed": ("StridedMem", "0.17.1", "StridedChecks.lean",
+                         r"@Zig\.Vec\.stridedEnc \(BitVec 9\) \(Zig\.intEncExt \.little false 9\) 3 16",
                          "Zig.Vec.packedEnc 3 9 id id"),
     # A padded lane stored without its extension (LLVM ≤0.16's loose padding) at the stride.
-    "stride_lane_loose": (r"\(Zig\.intEncExt \.little true 24\) 2 16",
+    "stride_lane_loose": ("StridedMem", "0.17.1", "StridedChecks.lean",
+                          r"\(Zig\.intEncExt \.little true 24\) 2 16",
                           "(inferInstance : Zig.Enc (BitVec 24)) 2 16"),
+    # Every access through a lane pointer at the vector's address (the pointer's value), without
+    # the lane's cell offset `i * @sizeOf(T)`.
+    "lane_cell_base": ("StridedLanes", "0.17.1", "StridedLanesChecks.lean",
+                       r"\(([ip]\d+)\.add \d+\)", r"\1"),
+    # A `u24` lane's cell at its 3 bytes of bits (a tight stride) instead of its 4-byte ABI size.
+    "lane_cell_tight": ("StridedLanes", "0.17.1", "StridedLanesChecks.lean",
+                        r"\(α := BitVec 24\) 4 \(([ip]\d+)\.add (\d+)\)",
+                        lambda m: f"(α := BitVec 24) 1 ({m[1]}.add {int(m[2]) * 3 // 4})"),
+    # A runtime-index `u9` lane store at the bit-packed lane's bits instead of its cell.
+    "runtime_cell_packed": ("StridedRuntime", "0.15.2", "StridedRuntimeChecks.lean",
+                            r"\(letI : Zig\.Enc \(BitVec 9\) := [^;]*; Zig\.storeCellAt \(α := BitVec 9\) 4 2 2 ",
+                            "(Zig.storeLaneAt (α := BitVec 9) 4 5 2 "),
 }
 
 
@@ -35,17 +50,18 @@ def lean(*args, env):
 
 
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: strided_mutants.py WORK VERSION")
-    work = Path(sys.argv[1]).resolve() / sys.argv[2]
-    gen = work / "StridedMem" / "Gen.lean"
-    original = gen.read_text()
-    env = dict(os.environ)
-    env["LEAN_PATH"] = f"{work}:{ROOT / '.lake/build/lib/lean'}" + (
-        f":{os.environ['LEAN_PATH']}" if os.environ.get("LEAN_PATH") else "")
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: strided_mutants.py WORK")
+    work_root = Path(sys.argv[1]).resolve()
     killed = []
-    try:
-        for name, (pattern, replacement) in MUTANTS.items():
+    for name, (namespace, version, checks, pattern, replacement) in MUTANTS.items():
+        work = work_root / version
+        gen = work / namespace / "Gen.lean"
+        original = gen.read_text()
+        env = dict(os.environ)
+        env["LEAN_PATH"] = f"{work}:{ROOT / '.lake/build/lib/lean'}" + (
+            f":{os.environ['LEAN_PATH']}" if os.environ.get("LEAN_PATH") else "")
+        try:
             mutated, count = re.subn(pattern, replacement, original)
             if count == 0:
                 raise SystemExit(f"strided_mutants: {name} matches nothing in {gen}")
@@ -53,16 +69,16 @@ def main():
             built = lean("-R", str(work), "-o", str(gen.with_suffix(".olean")), str(gen), env=env)
             if built.returncode != 0:
                 raise SystemExit(f"strided_mutants: {name} does not elaborate:\n{built.stdout}{built.stderr}")
-            checked = lean("-R", str(HERE), str(HERE / "StridedChecks.lean"), env=env)
+            checked = lean("-R", str(HERE), str(HERE / checks), env=env)
             if checked.returncode == 0:
                 raise SystemExit(f"strided_mutants: {name} survived")
-            if "StridedChecks.lean" not in checked.stdout + checked.stderr:
-                raise SystemExit(f"strided_mutants: {name} failed outside StridedChecks.lean:\n{checked.stdout}{checked.stderr}")
+            if checks not in checked.stdout + checked.stderr:
+                raise SystemExit(f"strided_mutants: {name} failed outside {checks}:\n{checked.stdout}{checked.stderr}")
             killed.append(name)
             print(f"strided_mutants: {name} killed")
-    finally:
-        gen.write_text(original)
-        lean("-R", str(work), "-o", str(gen.with_suffix(".olean")), str(gen), env=env)
+        finally:
+            gen.write_text(original)
+            lean("-R", str(work), "-o", str(gen.with_suffix(".olean")), str(gen), env=env)
     log_kill("tests/roadmap/vector-layouts/strided_mutants.py", killed,
              "tests/roadmap/vector-layouts/strided.sh")
 
