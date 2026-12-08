@@ -320,14 +320,15 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   -- bit-packed at that backend's size (`Zig.Vec.x86BoolEnc`). `Check.lean`'s `modelLayout` gives
   -- the same size and alignment.
   | some (.vector n c) =>
-    if !(layouts[id]?.any (·.stridedLanes)) then none
+    let l := layouts[id]?.getD {}
+    if !l.stridedLanes then none
     else match types[c]? with
-      | some .bool => some s!"Zig.Vec.x86BoolEnc {n}"
+      | some .bool => some s!"Zig.Vec.x86BoolEnc {n} {Zig.x86BoolVecAlign l.x86VecCpu n}"
       | some (.int _ bits) | some (.float bits) =>
         let lane := emitTy structNames types types[c]! (ptrBits := ptrBits)
         let laneEnc := (emitStorageEnc structNames types errBits c layouts).getD
           s!"(inferInstance : Zig.Enc ({lane}))"
-        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign n (Zig.intSize bits)}"
+        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign l.x86VecCpu n (Zig.intSize bits)}"
       | _ => none
   | _ => none
 

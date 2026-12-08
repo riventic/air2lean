@@ -141,6 +141,13 @@ version), so `normalize` models them as bit-pointers. A new version starts witho
 def lanePtrEvidence : ZigVersion → Bool
   | v0_14_1 | v0_15_2 | v0_16_0 | v0_17_1 => true
 
+/-- The self-hosted x86_64 backend aligns a `bool` vector of more than 128 lanes to 32 bytes
+with AVX2 (Zig 0.14.1's `Type.abiAlignment`); later versions need only AVX
+(`tests/roadmap/vector-layouts/probe_strided.zig` at `sandybridge`, which has AVX but not AVX2). -/
+def x86BoolVecAvx2 : ZigVersion → Bool
+  | v0_14_1 => true
+  | v0_15_2 | v0_16_0 | v0_17_1 => false
+
 /-- The versions with `lanePtrEvidence`, newest first. -/
 def lanePtrVersions : List ZigVersion := all.filter (·.lanePtrEvidence)
 
@@ -375,13 +382,27 @@ def f16MulAdd (d : Dialect) : F16MulAdd :=
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
 def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend
 
-/-- The backend keeps integer and float lanes at their ABI stride and pads a vector to 16 bytes
-(`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`; a `bool` vector bit-packed,
-`x86BoolVecSize`): the self-hosted x86_64 backend at a CPU without AVX, the layout that
-`tests/roadmap/vector-layouts/probe_strided.zig` checks. With AVX (and AVX2, AVX-512) the
-alignment of a larger vector grows; no probe covers that, so it stays outside the subset. -/
+/-- The backend keeps integer and float lanes at their ABI stride and pads a vector to its
+alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`; a `bool` vector
+bit-packed, `x86BoolVecSize`), which the CPU's `avx`, `avx512f` (`x86VecAvx`, `x86VecAvx512f`) and
+the `bool` rule's feature (`x86VecBoolAvx`) set: the self-hosted x86_64 backend, the layout that
+`tests/roadmap/vector-layouts/probe_strided.zig` checks at the baseline CPU, `sandybridge` (AVX),
+`x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512). -/
 def stridedVectorLanes (d : Dialect) : Bool :=
-  d.backend == "stage2_x86_64" && !d.features.contains "avx"
+  d.backend == "stage2_x86_64"
+
+/-- The profile's CPU has AVX: an element-stride vector of more than 16 bytes is 32-byte
+aligned (`Zig.X86VecCpu.avx`). -/
+def x86VecAvx (d : Dialect) : Bool := d.features.contains "avx"
+
+/-- The profile's CPU has the feature of the `bool` vector rule: more than 128 lanes are 32-byte
+aligned (`Zig.X86VecCpu.boolAvx`; AVX2 in Zig 0.14.1, `ZigVersion.x86BoolVecAvx2`, else AVX). -/
+def x86VecBoolAvx (d : Dialect) : Bool :=
+  d.features.contains (if d.version.x86BoolVecAvx2 then "avx2" else "avx")
+
+/-- The profile's CPU has AVX-512F: an element-stride vector of more than 32 bytes, or a `bool`
+vector of more than 256 lanes, is 64-byte aligned (`Zig.X86VecCpu.avx512f`). -/
+def x86VecAvx512f (d : Dialect) : Bool := d.features.contains "avx512f"
 
 /-- `normalize` makes a comptime lane pointer into a bit-packed vector a bit-pointer into the
 vector's integer (`lanePtrLayout`): LLVM's layout, checked natively only on the targets with

@@ -3,12 +3,12 @@
 #
 #   strided.sh [--native]
 #
-# The model's lines (ModelStrided.lean) equal the recorded probe output
-# (stage2-x86_64-linux.txt). The committed AIR of strided_mem.zig (air-strided/<version>, the
+# The model's lines (ModelStrided.lean) equal the recorded probe outputs
+# (stage2-x86_64-linux*.txt: the baseline CPU and three AVX CPUs). The committed AIR of strided_mem.zig (air-strided/<version>, the
 # self-hosted x86_64 backend) translates for every version, and the translated functions give the
 # recorded native results (strided-mem-x86_64-linux.txt, StridedChecks.lean), which the
 # designated mutants of strided_mutants.py fail. `--native` also
-# builds probe_strided.zig and strided_mem_main.zig with the self-hosted x86_64 backend of each
+# builds probe_strided.zig (at each CPU) and strided_mem_main.zig with the self-hosted x86_64 backend of each
 # stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for example
 # AIR2LEAN_ZIG_NATIVE_0_16, or AIR2LEAN_ZIG_NATIVE for one compiler of any version), in Debug and
 # ReleaseSafe, runs them (an x86_64-linux host, or a linux/amd64 container) and requires the
@@ -20,7 +20,21 @@ here=tests/roadmap/vector-layouts
 python3 -B scripts/lean-deps.py --build "$here/ModelStrided.lean"
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
-"${lean_cmd[@]}" --run "$here/ModelStrided.lean" "$here/stage2-x86_64-linux.txt"
+# Each recorded probe output with its CPU's vector features (ModelStrided.lean's arguments):
+# the baseline CPU, sandybridge (AVX; Zig 0.14.1's `bool` rule needs AVX2), x86_64_v3 (AVX2) and
+# x86_64_v4 (AVX-512F).
+models=(
+  "stage2-x86_64-linux.txt"
+  "stage2-x86_64-linux-sandybridge.txt avx bool-avx"
+  "stage2-x86_64-linux-sandybridge-0.14.1.txt avx"
+  "stage2-x86_64-linux-x86_64_v3.txt avx bool-avx"
+  "stage2-x86_64-linux-x86_64_v4.txt avx bool-avx avx512f"
+)
+for model in "${models[@]}"; do
+  read -r observed features <<< "$model"
+  # shellcheck disable=SC2086 # the features are separate arguments
+  "${lean_cmd[@]}" --run "$here/ModelStrided.lean" "$here/$observed" $features
+done
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-vector-strided.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B "$here/strided_mem_checks.py" --check
@@ -57,6 +71,19 @@ if [ "${1:-}" = --native ]; then
           -femit-bin="$work/$src-$var-$mode"
         "$work/$src-$var-$mode" 2> "$work/$src-$var-$mode.txt"
         cmp "$work/$src-$var-$mode.txt" "$here/$expected.txt"
+      done
+      # The probe at the AVX CPUs (Zig 0.14.1's sandybridge output: its `bool` rule needs AVX2).
+      for cpu in sandybridge x86_64_v3 x86_64_v4; do
+        expected=stage2-x86_64-linux-$cpu
+        if [ "$cpu" = sandybridge ] && [ "$("$zig" version)" = 0.14.1 ]; then
+          expected=$expected-0.14.1
+        fi
+        # shellcheck disable=SC2086 # the Rosetta link flags (scripts/rosetta.sh) are whitespace-separated
+        "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -fno-llvm -fno-lld -O"$mode" \
+          -target x86_64-linux -mcpu="$cpu" "$here/probe_strided.zig" \
+          -femit-bin="$work/probe-$cpu-$var-$mode"
+        "$work/probe-$cpu-$var-$mode" 2> "$work/probe-$cpu-$var-$mode.txt"
+        cmp "$work/probe-$cpu-$var-$mode.txt" "$here/$expected.txt"
       done
       ran=1
     done

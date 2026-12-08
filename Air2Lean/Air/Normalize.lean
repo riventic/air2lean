@@ -555,7 +555,10 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
-    | some (.vector ..) => { l with packedLanes, stridedLanes }
+    | some (.vector ..) =>
+      { l with packedLanes, stridedLanes, x86Avx := stridedLanes && dialect.x86VecAvx,
+               x86BoolAvx := stridedLanes && dialect.x86VecBoolAvx,
+               x86Avx512f := stridedLanes && dialect.x86VecAvx512f }
     | some (.ptr "one" _ c) => if laneBitPtrs then lanePtrLayout raw.types c l else l
     | _ => l
   return { dialect, name := raw.name, params := raw.params, ret := raw.ret,

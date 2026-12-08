@@ -356,6 +356,10 @@ def externLayoutError? (fields : Array (Nat × Nat)) (size align : Nat) : Option
       alignment {align}"
   return none
 
+/-- The CPU features that set an element-stride vector's alignment (`Layout.x86Avx` …). -/
+def Layout.x86VecCpu (l : Layout) : Zig.X86VecCpu :=
+  { avx := l.x86Avx, boolAvx := l.x86BoolAvx, avx512f := l.x86Avx512f }
+
 /-- The size and alignment that the memory model (`ZigLean/Mem/Enc.lean`) gives the type `id`,
 or an error naming what the model cannot encode yet. A struct and an enum take the exporter's
 values: their encodings are generated from the exporter's offsets. A field of a struct or of an
@@ -435,12 +439,13 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     -- The vector memory images are qualified on the 64-bit LLVM targets only (L09).
     if pb != 8 then throw "a vector in memory is outside the 32-bit pointer model"
     let strided := layouts[id]?.any (·.stridedLanes)
+    let cpu := ((layouts[id]?).map (·.x86VecCpu)).getD {}
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
       let (s, _) ← modelLayout types layouts c errBits tuples
       if bits == 0 then throw "a vector of zero-bit lanes in memory is outside the subset"
       -- The self-hosted x86_64 backend: every lane at its ABI stride (`Zig.Vec.stridedEnc`).
-      if strided then return (Zig.x86VecSize len s, Zig.x86VecAlign len s)
+      if strided then return (Zig.x86VecSize cpu len s, Zig.x86VecAlign cpu len s)
       -- The size check compares the rest with the exporter's.
       if byteStridedLane types c then return (Zig.vecLayout len s, Zig.vecLayout len s)
       -- Non-byte (`u9`) or ABI-padded (`u24`, `u40`, `f80`) lanes: bit-packed (`Zig.Vec.packedEnc`),
@@ -451,7 +456,7 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
           encodes"
       pure (Zig.packedVecLayout len bits, Zig.packedVecLayout len bits)
     | some .bool =>
-      if strided then pure (Zig.x86BoolVecSize len, Zig.x86BoolVecAlign len)
+      if strided then pure (Zig.x86BoolVecSize cpu len, Zig.x86BoolVecAlign cpu len)
       else pure (Zig.boolVecLayout len, Zig.boolVecLayout len)
     | _ => throw "a vector of a type other than an integer, a float or `bool`"
   | some (.enum _ tag _ _) =>

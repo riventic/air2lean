@@ -4,8 +4,8 @@ open Air2Lean
 
 /-! L09 checker controls: a vector with non-byte (`u9`) or ABI-padded (`u24`, `f80`) lanes is a
 memory type only for an AIR file whose schema-12 profile names the LLVM backend, with the
-bit-packed size and alignment, or the self-hosted x86_64 backend without AVX, with the
-element-stride size and alignment (`x86VecSize`); byte-strided lanes keep their
+bit-packed size and alignment, or the self-hosted x86_64 backend, with the element-stride size
+and the alignment of the profile CPU's features (`x86VecSize`); byte-strided lanes keep their
 backend-independent layout elsewhere. A lane
 pointer (`vector_index`) into an integer, float or `bool` vector becomes a bit-pointer into the
 vector's integer only for an LLVM profile on a target with a vector-layouts probe
@@ -106,7 +106,7 @@ def main : IO Unit := do
     require ([1, 7, 9].all fun i => !accepts other i) s!"{backend}: a non-byte-lane vector is accepted"
     require (accepts other 4) s!"{backend}: the byte-lane u32x4 vector is rejected"
   IO.println "other non-LLVM and legacy profiles reject non-byte lanes, keep byte lanes"
-  -- The self-hosted x86_64 backend without AVX: every lane at its ABI stride
+  -- The self-hosted x86_64 backend at the baseline CPU: every lane at its ABI stride
   -- (`Vec.stridedEnc`), `bool` lanes bit-packed (`Vec.x86BoolEnc`).
   let x86 ← layoutsOf "stage2_x86_64" (layouts := x86Exported)
   require ([1, 4, 7, 9, 11, 14].all fun i => x86[i]!.stridedLanes && !x86[i]!.packedLanes)
@@ -125,12 +125,28 @@ def main : IO Unit := do
     "stage2_x86_64: a representation cast of padded lanes is accepted"
   require (reprBitSize types x86 4 == .ok 128 && reprBitSize types x86 14 == .ok 5)
     "stage2_x86_64: a representation cast of byte or bool lanes is rejected"
-  -- With AVX the alignment of a larger vector grows; no probe covers it: not element-stride, so
-  -- only the layouts equal to the LLVM ones remain.
-  let avx ← layoutsOf "stage2_x86_64" (layouts := x86Exported) (features := #["sse2", "avx"])
-  require ([1, 7].all fun i => !avx[i]!.stridedLanes && !accepts avx i)
-    "stage2_x86_64 with AVX: an element-stride vector is accepted"
-  IO.println "stage2_x86_64 element-stride vector layouts accepted at the baseline CPU only"
+  -- With AVX a vector of more than 16 bytes is 32-byte aligned (`x86VecAlign`): `f80x2` (32
+  -- bytes) as the AVX export gives it is accepted, the baseline export's alignment is not.
+  let avxExported := x86Exported.set! 7 {size := some 32, align := some 32}
+  let avx ← layoutsOf "stage2_x86_64" (layouts := avxExported) (features := #["sse2", "avx"])
+  require ([1, 4, 7, 9, 14].all fun i => avx[i]!.stridedLanes && avx[i]!.x86Avx && accepts avx i)
+    "stage2_x86_64 with AVX: an element-stride vector is rejected"
+  require (modelLayout types avx 7 == .ok (32, 32) && modelLayout types avx 1 == .ok (16, 16))
+    "stage2_x86_64 with AVX: f80x2 is not 32-byte aligned, or u9x4 is not 16"
+  let avxBaseline ← layoutsOf "stage2_x86_64" (layouts := x86Exported) (features := #["sse2", "avx"])
+  require (!accepts avxBaseline 7) "stage2_x86_64 with AVX: a 16-byte aligned f80x2 is accepted"
+  require (!x86[7]!.x86Avx && !x86[7]!.x86BoolAvx && !x86[7]!.x86Avx512f)
+    "stage2_x86_64 baseline: a vector carries an AVX feature"
+  -- The `bool` rule's feature: AVX2 in Zig 0.14.1, AVX later (`ZigVersion.x86BoolVecAvx2`).
+  for (version, features, boolAvx) in [(.v0_14_1, #["avx"], false), (.v0_14_1, #["avx", "avx2"], true),
+      (.v0_15_2, #["avx"], true), (.v0_17_1, #["avx"], true), (.v0_17_1, #[], false)] do
+    let l ← layoutsOf "stage2_x86_64" (layouts := avxExported) (version := version) (features := features)
+    require (l[14]!.x86BoolAvx == boolAvx) s!"{version} {features}: the bool rule's feature is not {boolAvx}"
+  let avx512 ← layoutsOf "stage2_x86_64" (layouts := avxExported)
+    (features := #["avx", "avx2", "avx512f"])
+  require (avx512[7]!.x86Avx512f && !avx[7]!.x86Avx512f && !llvm[7]!.x86Avx)
+    "stage2_x86_64: AVX-512F is not carried to the vector layouts, or another profile carries it"
+  IO.println "stage2_x86_64 element-stride vector layouts accepted at the CPU's alignment"
   -- A pointer to a lane: an item pointer for byte lanes only.
   require ((laneCx llvm 5).itemAccess 0 (.inst 0) |>.toOption.isSome) "u32 lane pointer rejected"
   require ((laneCx llvm 2).itemAccess 0 (.inst 0) |>.toOption.isNone) "u9 lane pointer accepted"
