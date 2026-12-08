@@ -4001,10 +4001,12 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (sw : 
   | c :: rest =>
     let sgn := if fc.valSigned v then "true" else "false"
     let rv := fc.resolveVal env
-    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`).
+    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`). Every
+    -- item of the case is compared (the `←` are hoisted out of `||`): an `.unspecified` item makes
+    -- the case `.unspecified` even after a matching one, an over-approximation.
+    let byBits := fc.packedEqByBits v
     let itemConds := (c.items.map fun it =>
-      if fc.packedEqByBits v then s!"(← Zig.Packed.eq? {selector} {rv it})"
-      else s!"{selector} == {rv it}").toList
+      if byBits then s!"(← Zig.Packed.eq? {selector} {rv it})" else s!"{selector} == {rv it}").toList
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList
     let cond := String.intercalate " || " (itemConds ++ rangeConds)

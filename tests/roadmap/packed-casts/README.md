@@ -98,6 +98,8 @@ wrong model of `expected/wrong.txt` must fail the comparison.
   unsupported type", so `packed_eq016.zig` compares runtime values); a `u0` field in a packed
   aggregate constant on 0.14.1 and 0.15.2 (exported as `undef`: "a store of a value with an
   `undefined` part").
-- **NaN bits through memory.** Up to 0.16, a NaN's bits stored to memory and read as an integer
-  are the model's canonical bits, the same as for any float in memory. This is pre-existing
-  behaviour of `Zig.Enc`, not changed here.
+- **NaN bits.** A NaN's bits are never the model's choice: stored to memory and read as an
+  integer, in a packed field, or compared through a packed `==` or `switch`, they are
+  `.unspecified` ([floats.md](../../../docs/floats.md#nan-in-memory)). A `switch` case with several
+  items compares all of them, so a NaN item makes the case `.unspecified` even after a matching
+  item (an over-approximation).
