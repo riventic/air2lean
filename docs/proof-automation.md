@@ -674,7 +674,9 @@ backend):
   value of its own: each branch is walked with the substitutions of its own branch
   (`eachBranch`; regression `SepAuto.WP` `sibling_values`). At entry the hypotheses are split in
   the context's order; one that splitting an earlier one renamed (a substitution reverts and
-  reintroduces the facts that mention its local) is split as its new local (`liveFVar?`;
+  reintroduces the facts that mention its local) is split as its new local (`liveFVar?`), and a
+  field of a local whose value a fact then fixes (`m.current = 1`, after `hc : m.current = u`
+  replaced `u`) is that value in the goal, as the local's would be (`fieldValues`;
   `entry_renamed_hyp`).
 
 ```lean
