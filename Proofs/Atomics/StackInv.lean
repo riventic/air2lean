@@ -1628,23 +1628,15 @@ theorem pusher_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {g : Gh}
     (hi : Inv (upd G u g) m) (hg : g.pushing u = true) (hc : m.current = u) :
     (u = 1 ∨ u = 2) ∧ Kid u (upd G u g u) ∧ upd G u g u ≠ .done ∧ m.current < m.threads.size ∧
       Act (upd G u g) m.current := by
-  have hu : u = 1 ∨ u = 2 := by
-    refine (thr_kid hi.thr ?_).1
+  obtain ⟨hu, hlt, hk⟩ := thr_kid hi.thr (u := u) (by
     rw [upd_self]
     cases g with
     | start v => exact .inr (.inl ⟨v, rfl⟩)
     | cas h => exact .inr (.inr ⟨h, rfl⟩)
-    | _ => cases hg
-  have hk : Kid u (upd G u g u) := by
-    rw [upd_self]
-    cases g with
-    | start v => exact .inl (by rw [show v = u by simpa [Gh.pushing] using hg])
-    | cas h => exact .inr (.inl ⟨h, rfl⟩)
-    | _ => cases hg
+    | _ => cases hg)
   have hnd : upd G u g u ≠ .done := by
     rw [upd_self]; rintro rfl; cases hg
-  exact ⟨hu, hk, hnd, by rw [hc]; exact kid_lt hi hk,
-    .inr ⟨by rw [hc]; exact hu, by rw [hc]; exact hnd⟩⟩
+  exact ⟨hu, hk, hnd, by rw [hc]; exact hlt, .inr ⟨by rw [hc]; exact hu, by rw [hc]; exact hnd⟩⟩
 
 /-- **A loop-body tick** of a thread that keeps the invariant. -/
 theorem wp_tick {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh}
@@ -1665,18 +1657,29 @@ theorem wp_proj {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
   obtain ⟨-, -, -, h0', h16'⟩ := InBlk.spec hfp
   exact WP.liftMem_pure (Inv.proj hi hb hpb h0 hfb h0' h16 h16') rfl h
 
+/-- Pusher `u` reads a field of its `PushCtx`: the bytes at offset `o` are those of `v₀` (`hq`).
+The rules of the two fields are `wp_ctxS` and `wp_ctxN`. -/
+theorem wp_ctx {T : Type} [Enc T] {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n o a : Nat}
+    {g : Gh} {v₀ : T} (hi : (proto pushOf).inv (upd G u g) m) (hg : g.pushing u = true)
+    (hc : m.current = u) (hfit : o + Enc.size T ≤ 16)
+    (hal : ∀ A : Nat, A % 8 = 0 → (A + o) % a = 0)
+    (hq : (Enc.decode (curBytes m u o (Enc.size T)) : Result T) = pure v₀)
+    {Q : T → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ m', m'.current = u → (proto pushOf).inv (upd G u g) m' → Q v₀ G m' n) :
+    (proto pushOf).WP u (ConcM.liftMem (load T a ⟨some u, (o : Int)⟩) : ConcM Tgt T) Q G m n := by
+  obtain ⟨hu, -, -, ht, hact⟩ := pusher_facts hi hg hc
+  refine WP.liftMem (fun e he => (ctx_noErr hi hu ht hfit hal hq e he).elim) fun q m₁ hl => ?_
+  obtain ⟨rfl, rfl, hi₁⟩ := step_ctx hi hu ht hact hfit hal hq hl
+  exact ⟨rfl, h _ hc hi₁⟩
+
 /-- **Pusher `u` reads `ctx.s`**: the `Stack`. -/
 theorem wp_ctxS {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh}
     (hi : (proto pushOf).inv (upd G u g) m) (hg : g.pushing u = true)
     (hc : m.current = u) {Q : Ptr → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m', m'.current = u → (proto pushOf).inv (upd G u g) m' → Q sPtr G m' n) :
-    (proto pushOf).WP u (ConcM.liftMem (load Ptr 8 (cPtr u)) : ConcM Tgt Ptr) Q G m n := by
-  obtain ⟨hu, -, -, ht, hact⟩ := pusher_facts hi hg hc
-  refine WP.liftMem (fun e he => (ctx_noErr (o := 0) hi hu ht (by decide) (fun A hA => by omega)
-    (ctxS_dec hi hu) e he).elim) fun q m₁ hl => ?_
-  obtain ⟨rfl, rfl, hi₁⟩ := step_ctx (o := 0) hi hu ht hact (by decide) (fun A hA => by omega)
-    (ctxS_dec hi hu) hl
-  exact ⟨rfl, h _ hc hi₁⟩
+    (proto pushOf).WP u (ConcM.liftMem (load Ptr 8 (cPtr u)) : ConcM Tgt Ptr) Q G m n :=
+  wp_ctx (o := 0) hi hg hc (by decide) (fun A hA => by omega)
+    (ctxS_dec hi (pusher_facts hi hg hc).1) h
 
 /-- **Pusher `u` reads `ctx.node`**: `u`. -/
 theorem wp_ctxN {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh}
@@ -1684,13 +1687,9 @@ theorem wp_ctxN {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
     (hc : m.current = u) {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m', m'.current = u → (proto pushOf).inv (upd G u g) m' → Q (BitVec.ofNat 32 u) G m' n) :
     (proto pushOf).WP u (ConcM.liftMem (load (BitVec 32) 4 ((cPtr u).add 8)) : ConcM Tgt (BitVec 32))
-      Q G m n := by
-  obtain ⟨hu, -, -, ht, hact⟩ := pusher_facts hi hg hc
-  refine WP.liftMem (fun e he => (ctx_noErr (o := 8) hi hu ht (by decide) (fun A hA => by omega)
-    (ctxN_dec hi hu) e he).elim) fun q m₁ hl => ?_
-  obtain ⟨rfl, rfl, hi₁⟩ := step_ctx (o := 8) hi hu ht hact (by decide) (fun A hA => by omega)
-    (ctxN_dec hi hu) hl
-  exact ⟨rfl, h _ hc hi₁⟩
+      Q G m n :=
+  wp_ctx (o := 8) hi hg hc (by decide) (fun A hA => by omega)
+    (ctxN_dec hi (pusher_facts hi hg hc).1) h
 
 /-- **Pusher `u` writes `next[u] := h`** (a plain write, through the item pointer `&next[i]`):
 it is at its `cmpxchg` that expects `h`. -/
@@ -1741,8 +1740,7 @@ theorem wp_cas {σ : Type} {s : σ} {u : ThreadId} {G : ThreadId → Gh} {m : Me
       CM Tgt σ (Option (BitVec 32))).run s) Q G m n := by
   have hu : u = 1 ∨ u = 2 :=
     (thr_kid (hi : Inv _ m).thr (by rw [upd_self]; exact .inr (.inr ⟨h, rfl⟩))).1
-  simp only [cmpxchgWeakC, StateT.run_bind]
-  refine WP.bind (WP.pickC fun k hk' => ⟨Gh.cas h, hi, fun G₁ m₁ hg₁ hi₁ c hcr => ?_⟩)
+  refine WP.cmpxchgWeakC fun k hk' => ⟨Gh.cas h, hi, fun G₁ m₁ hg₁ hi₁ c hcr => ?_⟩
   have hi₁' : Inv G₁ { m₁ with current := u } :=
     (hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ u) (.inr ⟨hu, by rw [hg₁]; intro hd; cases hd⟩)
   refine WP.callMC (fun e he => (cas_noErr hi₁' hu hg₁ rfl hcr e he).elim) fun r m₂ hr => ?_
@@ -1763,9 +1761,8 @@ theorem init_kid {tgt : Tgt} {g : Gh} (hg : (proto pushOf).init tgt g) {u : Thre
     {G : ThreadId → Gh} {m : Mem} (hgu : G u = g) (hi : (proto pushOf).inv G m) :
     (u = 1 ∨ u = 2) ∧ pushOf tgt = some (cPtr u) ∧
       (proto pushOf).inv (upd G u (.start u)) { m with current := u } := by
-  have hg' : (match pushOf tgt with
-      | some p => if p = cPtr 1 then some (Gh.start 1) else if p = cPtr 2 then some (.start 2) else none
-      | none => none) = some g := hg
+  have hg' := hg
+  simp only [proto] at hg'
   obtain ⟨n, hn, hp, rfl⟩ : ∃ n, (n = 1 ∨ n = 2) ∧ pushOf tgt = some (cPtr n) ∧ g = .start n := by
     cases hp : pushOf tgt with
     | none => rw [hp] at hg'; cases hg'
@@ -1832,13 +1829,12 @@ theorem wp_sstore {α : Type} [Enc α] {G : ThreadId → Gh} {m : Mem} {n k a : 
   have hal' : ∀ A : Nat, A % (if b = 0 then 4 else 8) = 0 → (A + p.off.toNat) % a = 0 := by
     intro A hA
     have e : (if p.block = some 0 then 4 else 8 : Nat) = if b = 0 then 4 else 8 := by
-      rw [hpb]; simp
+      rw [hpb]; simp only [Option.some.injEq]
     rw [e] at hal
     exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add
       (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal.1) (Nat.dvd_of_mod_eq_zero hA))
       (Nat.dvd_of_mod_eq_zero hal.2))
-  rw [show store a p v = store a ⟨some b, ((p.off.toNat : Nat) : Int)⟩ v from
-    congrArg (fun q => store a q v) hpe]
+  rw [hpe]
   refine WP.liftMem (fun e he => (solo_store_noErr hs.toSolo hblk hfit hal' e he).elim)
     fun _ m' hst => ?_
   obtain ⟨hs', hk, -, h1, h2⟩ := solo_store hs.toSolo hblk hfit hal' hst
@@ -1870,9 +1866,7 @@ theorem start_inv {m : Mem} {fs : List (Nat × Nat × Array Byte)} (hs : Start 3
     (h1s : (1, 0, Enc.encode sPtr) ∈ fs) (h1n : (1, 8, Enc.encode (1 : BitVec 32)) ∈ fs)
     (h2s : (2, 0, Enc.encode sPtr) ∈ fs) (h2n : (2, 8, Enc.encode (2 : BitVec 32)) ∈ fs) :
     (proto pushOf).inv (upd G0 0 .pre) m := by
-  have hG0 : upd G0 0 .pre = G0 := by
-    funext u; unfold upd G0; split <;> simp_all
-  rw [hG0]
+  rw [show upd G0 0 .pre = G0 from upd_same G0 0]
   have u32 : ∀ {b o : Nat} {v : BitVec 32}, (b, o, Enc.encode v) ∈ fs → U32At m b o v := fun hf => by
     have := (hs.flds _ hf).2
     simp only [size_encode_u32] at this
