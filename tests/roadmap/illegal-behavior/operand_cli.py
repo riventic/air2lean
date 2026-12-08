@@ -16,35 +16,13 @@ with one of another type, is rejected.
 Never builds or invokes compilers.
 """
 import copy
-import json
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
+
+import cli_common
+from cli_common import VERSIONS, insts
 
 HERE = Path(__file__).resolve().parent
-VERSIONS = ["0.17.1", "0.16.0", "0.15.2", "0.14.1"]
 ARGS = ["--namespace", "Operands", "--prefix", "operands."]
-
-
-def translate(binary, name, doc):
-    """The translator's result and output for the one function `doc`."""
-    with tempfile.TemporaryDirectory(prefix="air2lean-operand-cli-") as d:
-        air = Path(d) / "air"
-        air.mkdir()
-        (air / f"operands.{name}.json").write_text(json.dumps(doc))
-        out = Path(d) / "Gen.lean"
-        out.write_text("sentinel\n")
-        result = subprocess.run([str(binary), str(air), "-o", str(out), *ARGS], text=True,
-                                capture_output=True, check=False, timeout=60)
-        return result, out.read_text()
-
-
-def insts(body):
-    for inst in body:
-        yield inst
-        for key in ("body", "then", "else"):
-            yield from insts(inst.get(key, []))
 
 
 BOOL = {"k": "bool", "abi_size": 1, "abi_align": 1}
@@ -224,20 +202,15 @@ CASES = [
 
 
 def main():
-    binary = Path(sys.argv[1] if len(sys.argv) > 1 else HERE.parents[2] / ".lake/build/bin/air2lean")
+    translate = cli_common.translator(cli_common.default_binary(HERE), "operands", ARGS)
     checks = 0
     for version in VERSIONS:
         for name, edits, message, accepted in CASES:
-            doc = json.loads((HERE / "operand-air" / version / f"operands.{name}.json").read_text())
+            doc = cli_common.load(HERE, "operand-air", version, "operands", name)
             for edit in edits:
                 edit(doc)
-            case = (version, name, message or accepted)
-            result, gen = translate(binary, name, doc)
-            if message is None:
-                assert result.returncode == 0 and accepted in gen, (case, result.stderr, gen)
-            else:
-                assert result.returncode == 1 and message in result.stderr, (case, result.stderr)
-                assert gen == "sentinel\n", "a rejected input replaced the output"
+            cli_common.check_case(translate, name, (version, name, message or accepted), doc,
+                                  message, accepted)
             checks += 1
     print(f"operand CLI regression: {checks} checks passed")
 

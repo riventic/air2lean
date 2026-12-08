@@ -427,7 +427,7 @@ CI runs these tests before toolchain installation and saves their output under
 This supplies measurement/coordination infrastructure for Q06. The real-module
 workload suite, per-phase translator timing, baseline derivation and regression
 gate are in `docs/perf-budgets.md`; run that recorder once under this guard. Its
-budgets remain pending until a serial measurement is recorded and committed.
+budgets are recorded (36 workloads) and rebaselined by the procedure in that file.
 
 ## Parallel jobs
 
