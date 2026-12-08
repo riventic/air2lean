@@ -2,8 +2,8 @@
 
 Class: SOUNDNESS of the certificate chain (V02), found while proving the preservation theorems
 of the Canon rewrites that drop instructions (`Air2Lean/SemDrop.lean`). Status: finding 3 fixed
-(the rewrite's condition); findings 2 and 4 open (each has a "State" paragraph); finding 1 is a
-limit of the statement, documented. Severity: latent (see "Reachability").
+(the rewrite's condition); findings 2 and 4 are proved up to `≼` and open for the decision whether
+that is enough (each has a "State" paragraph); finding 1 is a limit of the statement, documented. Severity: latent (see "Reachability").
 
 All four are kernel-checked in `tests/roadmap/air-semantics/CanonDrop.lean`, for every program
 and call oracle (1 to 3 for every start memory, 4 on one memory). They are statements about the
@@ -37,10 +37,30 @@ ret void
 ```
 
 With `%1 = 9`, `Sem` is `.illegal` at `%2`: `Sem.itemBase` checks the index against the vector's
-count where the pointer is formed (`Sem.checkCount`), before it finds that the lane pointer type
-is outside the fragment. Without `%2` the function returns (`CanonDrop.lanePtr_not_refined`). A
+count where the pointer is formed (`Sem.checkCount`), before it looks at the lane pointer's own
+type. Without `%2` the function returns (`CanonDrop.lanePtr_not_refined`). A
 proof about the canonical function therefore does not show that the function before the rewrite
 is free of illegal behaviour in `Sem`.
+
+What `Sem` does at `%2` for an index inside the count depends on that type's `host_size`, not
+on its `vector_index` (correction, 2026-12-04; an earlier version of this note said that the
+lane pointer type is outside the fragment, without the condition):
+
+* as the compiler exports it (`host_size` is the vector length), the type is a bit-pointer, no
+  `Func.plainPtr`, and `%2` is stuck (`CanonDrop.lanePtr_in_range`);
+* a type entry marked `vector_index: "runtime"` with `host_size` 0 is a `Func.plainPtr` with a
+  pointee layout, and `%2` has a value: the function returns
+  (`CanonDrop.lanePtrPlain_ty`, `CanonDrop.lanePtrPlain_in_range`). `Func.plainPtr` reads
+  `host_size`, `volatile` and `allowzero`, and not `Layout.isLanePtr`. No committed export has
+  this shape (the 12 runtime lane pointer types under `tests/` all have a `host_size` of 2 to 5,
+  their vector's length), and `Check.lean` rejects a lane pointer that is read, so this is a gap
+  of `Sem`'s fragment test and not of a translation: `Sem` gives such a pointer the value of a
+  byte pointer to item `i`.
+  Excluding `isLanePtr` in `Func.plainPtr` closes it; that changes what SEM-06 trusts and is
+  left to the lane that owns `Sem`.
+
+A theorem about this rewrite must therefore not rest on the dropped instruction being stuck
+after its check. The one below does not.
 
 Options:
 
@@ -52,9 +72,17 @@ Options:
   docs/research/V01-V02.md stage 1 (`Zig.ptrProject` total, illegal on use). An unread pointer
   then has no behaviour to lose, and the drop is an equality.
 
-State: the first option's relation and its loop lemma exist (`Air2Lean/SemUb.lean`,
-[docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before)).
-There is no theorem about this rewrite yet.
+State: the first option is proved. `Drop.execFunc_drop_ub` (`Air2Lean/SemDrop.lean`) says
+`execFunc f ≼ execFunc (R f)` for every function and every drop of pointer formations (an item
+pointer, a field pointer, pointer arithmetic) that nothing after them names. Such a step is
+silent in `Sem` whatever its result type is (`Sem.evalMem_silent`: stuck, illegal, or a value
+with the memory unchanged), so the theorem covers both cases above. The native binding
+`CanonCertificate.dropBound .ub` checks the obligation and fails closed (a later reader, a
+reader in a nested body, an unread instruction that is no formation); on the function above the
+obligation holds and the theorem is instantiated in the kernel (`CanonDrop.lanePtr_ub`, and
+`CanonDrop.lanePtrPlain_ub` for the `host_size` 0 form). The rewrite stays trusted until it is
+decided whether `≼` is enough
+([docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before)).
 
 ## 3. `itemReads`: a fold away from the pointer moves the index check (fixed)
 

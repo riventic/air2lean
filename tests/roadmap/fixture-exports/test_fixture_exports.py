@@ -29,7 +29,12 @@ def document(name, calls=(), version=VERSION, **profile):
 
 class Synthetic(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix='fixture-exports-test.'))
+        # A repository of its own, `<top>/repo`, with the fixtures two levels down as in the real
+        # one: what lies outside it does not depend on where the temporary directory is.
+        self.top = Path(tempfile.mkdtemp(prefix='fixture-exports-test.'))
+        self.root = self.top / 'repo' / 'tests' / 'roadmap'
+        self.root.mkdir(parents=True)
+        (self.top / 'outside.zig').write_text('pub fn add(a: u32) u32 { return a; }\n')
         self.saved = fx.FIXTURES
         fx.FIXTURES = self.root
         self.here = self.root / 'demo'
@@ -43,7 +48,7 @@ class Synthetic(unittest.TestCase):
 
     def tearDown(self):
         fx.FIXTURES = self.saved
-        shutil.rmtree(self.root)
+        shutil.rmtree(self.top)
 
     def write_manifest(self, exports):
         (self.here / fx.MANIFEST).write_text(json.dumps({'exports': exports}))
@@ -121,7 +126,7 @@ class Synthetic(unittest.TestCase):
                {'exports': [dict(self.entry, closure=[])]},
                {'exports': [dict(self.entry, closure=['*'])]},
                {'exports': [dict(self.entry, stop=['debug.*'])]},
-               {'exports': [dict(self.entry, source='../../../../etc/passwd')]},
+               {'exports': [dict(self.entry, source='../../../../outside.zig')]},
                {'exports': [self.entry, dict(self.entry, out='air/{version}/inner')]},
                {'exports': [self.entry, dict(self.entry)]}]
         for data in bad:
