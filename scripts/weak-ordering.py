@@ -22,6 +22,7 @@ must be an outcome of the model's atomics. Exit 0: every outcome allowed; 1: an 
 does not allow (a soundness finding), or an error; 3: excluded (wrong host).
 """
 import argparse
+import importlib.util
 import os
 import platform
 from pathlib import Path
@@ -35,13 +36,22 @@ ROOT = Path(__file__).resolve().parent.parent
 SUITES = {'weak': (ROOT / 'tests/roadmap/weak-ordering/litmus.zig',
                    'tests/roadmap/weak-ordering/Litmus.lean'),
           'sc-order': (ROOT / 'tests/roadmap/sc-order/sc.zig', 'tests/roadmap/sc-order/Sc.lean')}
-# triple -> (platform.system(), the platform.machine() values of a native host)
-HOSTS = {'aarch64-linux-gnu': ('Linux', ('aarch64', 'arm64')),
-         'aarch64-linux-musl': ('Linux', ('aarch64', 'arm64')),
-         'aarch64-macos-none': ('Darwin', ('arm64',)),
-         'x86_64-linux-gnu': ('Linux', ('x86_64',)),
-         'x86_64-linux-musl': ('Linux', ('x86_64',))}
 EXCLUDED = 3
+
+
+def profiles():
+    spec = importlib.util.spec_from_file_location('aarch64_abi', ROOT / 'scripts/aarch64-abi.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.PROFILES
+
+
+# triple -> (platform.system(), the platform.machine() values of a native host, -mcpu): the
+# aarch64 profiles of scripts/aarch64-abi.py and the further Linux triples of the sc-order runs.
+HOSTS = {**profiles(),
+         'aarch64-linux-musl': ('Linux', ('aarch64', 'arm64'), 'baseline'),
+         'x86_64-linux-gnu': ('Linux', ('x86_64',), 'baseline'),
+         'x86_64-linux-musl': ('Linux', ('x86_64',), 'baseline')}
 
 
 def host_label():
@@ -63,7 +73,7 @@ def host_label():
 
 
 def observe(suite, zig, target, output):
-    system, machines = HOSTS[target]
+    system, machines, cpu = HOSTS[target]
     if platform.system() != system or platform.machine() not in machines:
         print(f'excluded: {target} runs only natively on {system}/{"|".join(machines)}, '
               f'not {platform.system()}/{platform.machine()}', file=sys.stderr)
@@ -76,7 +86,7 @@ def observe(suite, zig, target, output):
     with tempfile.TemporaryDirectory(prefix='air2lean-weak-') as tmp:
         binary = Path(tmp) / 'litmus'
         subprocess.run([zig, 'build-exe', '-fllvm', '-OReleaseSafe', '-target', target,
-                        '-mcpu=baseline', f'-femit-bin={binary}', *link, str(program)],
+                        f'-mcpu={cpu}', f'-femit-bin={binary}', *link, str(program)],
                        check=True, timeout=600)
         done = subprocess.run([str(binary)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               check=True, timeout=600)

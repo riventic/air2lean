@@ -243,9 +243,9 @@ def perms {α : Type} : List α → List (List α)
   | x :: xs => (perms xs).flatMap (insertions x)
 
 /-- RC11 consistency of the candidate execution `rf` (the write each read reads, by event index)
-and `mo` (per location, the writes in modification order, the initial write first). `sc`: also
-the SC axiom. -/
-def consistent (ev : Array Ev) (rf : Nat → Option Nat) (mo : List (List Nat)) (sc rsPoLoc : Bool) :
+and `mo` (per location, the writes in modification order, the initial write first). `rsPoLoc`: RC11's
+original release sequence. -/
+def consistent (ev : Array Ev) (rf : Nat → Option Nat) (mo : List (List Nat)) (rsPoLoc : Bool) :
     Bool :=
   let n := ev.size
   let e : Nat → Ev := fun a => ev[a]!
@@ -273,11 +273,11 @@ def consistent (ev : Array Ev) (rf : Nat → Option Nat) (mo : List (List Nat)) 
   let scb := fun a b => po.at a b || hb.at a b && sameLoc a b || moR.at a b || fr.at a b ||
     (List.range n).any fun c => poNl a c && (List.range n).any fun d => hb.at c d && poNl d b
   let psc := Rel.of n fun a b => isSc a && isSc b && scb a b
-  coherent && noThinAir && (!sc || psc.acyclic)
+  coherent && noThinAir && psc.acyclic
 
 /-- RC11's outcomes of `t`, as digit strings (registers, then the final x and y for a `final`
 test), sorted. -/
-def oracleWith (sc rsPoLoc : Bool) (t : Test) : List String :=
+def oracleWith (rsPoLoc : Bool) (t : Test) : List String :=
   let ev := events t
   let idxs := List.range ev.size
   let reads := idxs.filter fun a => !ev[a]!.write
@@ -289,7 +289,7 @@ def oracleWith (sc rsPoLoc : Bool) (t : Test) : List String :=
   let outs := rfs.flatMap fun picks =>
     let rf := fun b => (reads.zip picks).lookup b
     mos.filterMap fun mo =>
-      if !consistent ev rf mo sc rsPoLoc then none else
+      if !consistent ev rf mo rsPoLoc then none else
       let regs := reads.foldl (fun rs b => match rf b with
         | some w => rs.set! ev[b]!.arg ev[w]!.arg
         | none => rs) (Array.replicate t.regs 0)
@@ -297,7 +297,7 @@ def oracleWith (sc rsPoLoc : Bool) (t : Test) : List String :=
       some (digits (if t.final then regs ++ fin.toArray else regs))
   outs.eraseDups.mergeSort
 
-def oracle : Test → List String := oracleWith true false
+def oracle : Test → List String := oracleWith false
 
 /-- ORD-03 as a program transformation: every `seq_cst` access read as `acq_rel`. -/
 def weaken (t : Test) : Test :=
@@ -354,8 +354,14 @@ structure Row where
   rc11Weak : List String
 
 def rows : List Row := family.map fun t =>
-  { test := t, model := ((modelOutcomes t).toOption.getD []).mergeSort, rc11 := oracle t,
-    rc11Weak := oracle (weaken t) }
+  let rc11 := oracle t
+  { test := t, model := ((modelOutcomes t).toOption.getD []).mergeSort, rc11,
+    rc11Weak := if usesSc t then oracle (weaken t) else rc11 }
+
+-- Every load writes a register of its test (the outcome has a digit for each).
+#guard family.all fun t => t.threads.all (·.all fun
+  | .ld _ r _ => r < t.regs
+  | .st .. => true)
 
 /-- The model's outcomes that RC11 forbids, per test. -/
 def divergence : List (String × List String) := rows.filterMap fun r =>
@@ -379,7 +385,7 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
   ("2+2w sc_stores", ["11"]), ("rwc seq_cst", ["100"]), ("iriw seq_cst", ["1010"])]
 -- `mp+rs`: RC11's original release sequence forbids `20` (the acquire load read the relaxed
 -- same-thread store after the release store, then x = 0); C++20's, the model's, allows it.
-#guard let t := family.getLast!; !(oracleWith true true t).contains "20" && (oracle t).contains "20"
+#guard let t := family.getLast!; !(oracleWith true t).contains "20" && (oracle t).contains "20"
 
 def parseLine (line : String) : Option (String × List (String × Nat)) :=
   match line.trimAscii.toString.splitOn " " with

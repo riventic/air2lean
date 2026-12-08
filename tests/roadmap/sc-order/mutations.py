@@ -45,7 +45,7 @@ ORD03_EQUAL = "#guard rows.all fun r => r.model == r.rc11Weak"
 DIVERGENCE = "#guard divergence == "
 NOT_SC = "is not sequentially consistent"
 GUARD, ACCEPTS = "guard", "accepts"
-CONSISTENT = "  coherent && noThinAir && (!sc || psc.acyclic)"
+CONSISTENT = "  coherent && noThinAir && psc.acyclic"
 
 # name -> (the line that starts with this, what is appended to it ('' drops the line), the
 # message of the rejection).
@@ -71,7 +71,7 @@ MUTANTS = {
     # The RC11 oracle: the SC axiom, coherence and synchronization dropped; ORD-03's reading of
     # `seq_cst` as `acq_rel` made the identity.
     "rc11-sc-axiom-dropped": ([(CONSISTENT, "  coherent && noThinAir")], (GUARD, DIVERGENCE)),
-    "rc11-coherence-dropped": ([(CONSISTENT, "  noThinAir && (!sc || psc.acyclic)")], (GUARD, SOUND)),
+    "rc11-coherence-dropped": ([(CONSISTENT, "  noThinAir && psc.acyclic")], (GUARD, SOUND)),
     "rc11-release-acquire-dropped": ([("(e a).write && relOrd (e a).ord", "(e a).write && false")],
                                      (GUARD, NO_SC_EQUAL)),
     "ord03-reading-dropped": ([("then AtomicOrder.acqRel else o", "then AtomicOrder.seqCst else o")],
