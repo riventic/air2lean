@@ -68,12 +68,43 @@ and the generated Lean did not compile (`Invalid projection`).
 | `a.ptr`, `a.vtable`, `io.userdata`, `io.vtable`, `f.result` of a handle value (`struct_field_val`), also of a handle that is a field of another struct | `` `struct_field_val` of a value of type … (`std.mem.Allocator`), which has no fields in the model `` |
 | the same through a local that the model holds as a value (`var c = a; c.ptr`), and a literal built in one (`return .{ .ptr = p, .vtable = v }`) | the same for `struct_field_ptr` |
 | a literal as one `aggregate_init` (hand-made AIR; `Checker.lean`) | the same for `aggregate_init` |
-| `&a.vtable` of a handle in memory (`a: *Allocator`), `&t.impl`, `&io.vtable`, `&f.result` | translated: the field's address. A load through it reads what the handle's decoder gives ([model handle bytes](../../../docs/model-handle-bytes.md)) |
+| `&a.vtable` of a handle in memory (`a: *Allocator`), `&t.impl`, `&io.vtable`, `&f.result` | translated: the field's address. A load through it reads what the handle's decoder gives ([model handle bytes](../../../docs/architecture-audit/model-handle-bytes.md)) |
 | the other fields of a struct that holds a handle (`h.n`, `h.a` as a whole) | translated |
 | all of the above for `mem.Allocator` under `--allocator-model translated` | translated: there it is the ordinary struct |
 
 The rule is one predicate on the type (`valueFields?` in `Air2Lean/Check.lean`): a struct, a
 union and a tuple have fields as values, nothing else has. No list of handle names decides it.
+
+## Bytes of a model-owned object
+
+A hand-written std model owns two objects inside the program's memory whose native bytes are
+`Io.Threaded`'s: an `Io.Group` (`token`, `state`) and the `any_future` word of an
+`Io.Future(T)`. They are model handle bytes
+([audit](../../../docs/architecture-audit/2026-11-26-std-model-handles.md),
+[model handle bytes](../../../docs/architecture-audit/model-handle-bytes.md)), so the rule above
+covers `Io.Group` too, and every view that names no field of a value is `.unspecified` in the
+model. check.sh runs each row over every schedule and environment choice of the model
+(`RunnerHandles.lean`) and requires `.unspecified` or `.illegal`, never a value.
+
+| Use (`group_handles.zig`, 0.17.1 and 0.16.0) | Default allocator model | `--allocator-model translated` |
+|---|---|---|
+| `g.token.load(.monotonic) != null`, `@intFromPtr(g.token.load(…))`, `g.state` | `.unspecified` | `.unspecified` |
+| `@as(*u64, @ptrCast(@alignCast(g.token.load(…).?))).*` | rejected (cast provenance) | `.unspecified` |
+| `const g2 = g; g2.state` | rejected (no fields in the model) | rejected |
+| `@as(*const [2]usize, @ptrCast(&g))[0]`, the group's bytes, `@ptrFromInt(@intFromPtr(&g))` | `.unspecified` | `.unspecified` |
+| through `*anyopaque` | rejected (cast provenance) | `.unspecified` |
+| a neighbouring field's `[*]u64` (`p[1]`), a neighbouring field's address `+ 8` | `.unspecified` | `.unspecified` |
+| a constant other than `Io.Group.init` | rejected | rejected |
+| the API only, also in a user struct or passed on (controls) | the native result | the native result |
+
+| Use (`future_handles.zig`, 0.16.0) | Both allocator models |
+|---|---|
+| `@as(*const usize, @ptrCast(&f)).*`, its null test | `.unspecified` |
+| the record at that address `+ 8` | `.unspecified` |
+| a neighbouring field's `[*]u64` | `.unspecified` |
+| the API only, also in a user struct (controls) | the native result |
+
+On 0.17.1 `Io.async` is not qualified, so every function of `future_handles.zig` is rejected.
 
 ## Zig versions
 
@@ -98,6 +129,9 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | `std_handles.zig`, `air-std/<version>` | Uses of std's `Io.AnyFuture` (0.17.1, 0.16.0), all rejected |
 | `handle_fields.zig`, `air-fields/<version>` | Fields of `mem.Allocator` and `Thread` handles (all four versions): rejected as values, translated as addresses and under `--allocator-model translated` |
 | `io_fields.zig`, `air-io-fields/<version>` | Fields of `Io` and `Io.Future` handles (0.17.1, 0.16.0) |
+| `group_handles.zig`, `air-group/<version>` | The bytes of an `Io.Group` (0.17.1, 0.16.0) |
+| `future_handles.zig`, `air-future/<version>` | The bytes of an `Io.Future`'s `any_future` (0.16.0; 0.17.1 rejected) |
+| `RunnerHandles.lean`, `RunnerGroup.lean`, `RunnerGroupTranslated.lean`, `RunnerFuture.lean` | The model runs of those rows, appended to the fresh translations by check.sh |
 | `Runner.lean`, `RunnerRecover.lean` | The model's transcript of `main`, appended to the fresh translations |
 | `expected.txt` | The transcript: the native lines, and `model` lines for the two `@alignCast` panics that would end the native run |
 | `Checker.lean` | Checker controls on hand-built types and instructions: admitted types and casts in both allocator models, every rejection above |

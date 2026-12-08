@@ -66,8 +66,15 @@ inductive Ty where
   /-- `std.Io` (0.16.0): the model's `Zig.Io` (`ZigLean/Conc/Call.lean`). Its fields
   (`userdata`, the `vtable`) are not translated. -/
   | io
+  /-- `std.Io.Group` (0.16.0 on): the model's `Zig.IoGroup` (`ZigLean/Conc/Call.lean`). Its
+  fields (`token`, the implementation's record, and `state`) are not translated: the model keeps
+  the group's tasks outside the group, so the group's bytes are a model handle
+  (`docs/architecture-audit/2026-11-26-std-model-handles.md`). Its only constant is
+  `Io.Group.init`, a `Val.agg` without elements. -/
+  | ioGroup
   /-- `std.Io.Future(T)` (0.16.0): the model's `Zig.Future` (`ZigLean/Conc/Future.lean`) of the
-  result type `result`. Its `any_future` field (`?*Io.AnyFuture`) is the model's runtime record. -/
+  result type `result`. Its `any_future` field (`?*Io.AnyFuture`) is the model's runtime record,
+  held in memory as a model handle. -/
   | future (result : TyId)
   /-- An opaque type: the primitive `anyopaque` (`Ty.anyopaque`) or a declared `opaque {}`
   (`name` is its qualified name). It has no size, alignment or values: only a single-item
@@ -399,7 +406,8 @@ inductive Val where
   /-- A union constant: the active field's index and its payload. `ty`'s `k` is `union`. -/
   | unionVal (ty : TyId) (field : Nat) (payload : Val)
   /-- An array, struct or tuple constant: its items or fields. An array with a sentinel has the
-  sentinel as the last item. -/
+  sentinel as the last item. For `Ty.ioGroup` it has no elements and is `Io.Group.init`, the
+  type's only constant (`Json.lean`'s `parseVal` admits no other). -/
   | agg (ty : TyId) (elems : Array Val)
   /-- A pointer constant: byte `off` of the global with index `global` in `Func.globals`. -/
   | ptrConst (ty : TyId) (global : Nat) (off : Nat)

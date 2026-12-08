@@ -1143,7 +1143,8 @@ jobs:
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
           # The drop theorems' kernel-checked boundaries and the controls of their native binding
-          # (it fails on a wrong outcome).
+          # (it fails on a wrong outcome). Its imports are built from the file itself.
+          python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/CanonDrop.lean
           lake env lean --run tests/roadmap/air-semantics/CanonDrop.lean
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
@@ -1464,6 +1465,16 @@ jobs:
           # Retained AIR of one loop per counted shape, with generated invariants (P09).
           bash tests/roadmap/loop-tactics/counted/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Counted.log"
 
+      # P09 retranslation: the clients of the generated loop invariants, translated by the other
+      # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
+      - name: Retranslated loop-invariant clients
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/loop-tactics"
+          lake build air2lean
+          bash tests/roadmap/loop-tactics/check-variants.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Variants.log"
+
       # The proofs migrated to the full-state logic, and their strength logs (legacy statements on
       # every Mem.FSeqPlain memory; deleted with the legacy logic): every file of tests/roadmap/strength-log.
       - name: Migrated full-state proofs and their strength logs
@@ -1673,6 +1684,17 @@ jobs:
       - name: "`@mulAdd` per target, version and CPU"
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_mul_add.py "$PWD/.lake/build/bin/air2lean"
+
+      # A `@mulAdd` is admitted only where the profile's backend and CPU compute it as the model
+      # states (`CheckCtx.checkMulAdd`): the compiler exports of mul_add.zig for x86_64-linux at
+      # the baseline CPU, `haswell` (`fma`) and `sapphirerapids` (`avx512fp16`), every version.
+      - name: "`@mulAdd` lowering per CPU (x86_64 exports)"
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/mul-add-lowering/test_cli.py --self-test
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/mul-add-lowering/test_cli.py "$PWD/.lake/build/bin/air2lean"
+          python3 -B scripts/fixture-exports.py check mul-add-lowering
 
       # T06: the stage2_x86_64 rules (`CheckCtx.checkStage2Backend`) on the patched compilers'
       # self-hosted exports of the divergence reproducers: rejected there, accepted on LLVM.
@@ -1948,8 +1970,8 @@ jobs:
 
       # C14: std's condition broadcast of every supported version translates to the code that
       # the condition contract's implementations prove (`CondImpl.broadcast_wp`). The broadcast
-      # client (`threadsync.handoffAll`) is built with Lake, and its two mutants, each in a check
-      # tree, must fail in the client's proof.
+      # clients (`threadsync.handoffAll`, `sync.handoffAll`) are built with Lake, and the two
+      # mutants of each, each in a check tree, must fail in the client's proof.
       - name: Condition broadcast exports (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-broadcast/check.sh
@@ -2432,6 +2454,22 @@ jobs:
           python3 scripts/wasm-correspondence.py record --zig "$PWD/host-zig/zig" --target native --verify
           python3 scripts/wasm-correspondence.py record --zig "$PWD/host-zig/zig" --target wasm32 --verify
 
+      # T05: kernels.zig translated for x86_64-linux, aarch64-macos, wasm32-freestanding and
+      # wasm32-wasi by each exported Zig version; one contract, met by every translation.
+      - name: Native/WASM correspondence contracts (x86_64, aarch64, wasm32)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}
+          AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          lake build ZigLean Air2Lean air2lean ZigLean.Mem.WidthLemmas
+          bash tests/roadmap/wasm-correspondence/check.sh
+          # A fresh export equals the committed AIR, which check.sh translates to the retained
+          # Gen.lean files byte for byte.
+          python3 -B scripts/fixture-exports.py verify wasm-correspondence --version ${{ matrix.zig }}
+
       # T03: s390x and mips64 (big endian) and x86_64 translations of one source by every
       # exported Zig version, both-order proofs, the big-endian rejections, and the native
       # program of this row's version on s390x and mips64 under qemu-user and on the host.
@@ -2479,7 +2517,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_conformance.py
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
-            --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/build-tree')/tests/diff/out" \
+            --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \
             --diff-report tests/diff/out/report.json
 
       # T06: correspondence beyond the committed inputs (docs/build-modes.md §Fresh inputs): the
@@ -2572,7 +2610,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.full && matrix.zig == '0.15.2' || !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         run: |
           summary="$PWD/tests/diff/out/report.json"  # check.sh writes it in the checkout.
-          tree=$(cat .lake/check-reports/${{ matrix.zig }}/build-tree)  # The modules check.sh built.
+          tree=$(cat .lake/check-reports/${{ matrix.zig }}/diff-tree)  # Where check.sh's diff test ran.
           cd "$tree"
           python3 -I -B tests/roadmap/outcome-accounting/test_report.py
           python3 -I -B tests/roadmap/outcome-accounting/test_schedules.py
@@ -2941,19 +2979,21 @@ jobs:
           cd .lake/check-tree/0.15.2-linux-aarch64
           lake build Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Cond Proofs.Threadsync.Handoff Proofs.Threadsync.Mutex
 
-      # 0.17.1 translates `Io.Event` to the same code and names as 0.16.0 (tests/golden/0.17.1/
-      # sync/Gen.lean): `Sync.ioEvent : EventImpl` holds for that translation too. It inlines
-      # `Io.Condition.waitInner` into `waitUncancelable`: `Sync.ioCond : CondImpl` walks it in its
-      # 0.17.1 block (`when_defined`), which only this translation elaborates. `handoff`'s
-      # `main` and producer are the same code as 0.16.0's: `Proofs/Sync/Handoff.lean` holds too,
-      # and so does `Proofs/Sync/Mutex.lean` (`mutexCounter`'s `main` and `work`: the same code).
-      - name: Build sync event, condition, handoff and mutex proofs (0.17.1 translation)
+      # `sync` is a case family: its 0.17.1 translation is its own module
+      # (Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean), and its `Io.Mutex` and `Io.Condition`
+      # (which inlines `waitInner` into `waitUncancelable`) are per-case contract instances
+      # (Proofs/Sync/MutexCases.lean, Proofs/Sync/CondCases.lean) built with `Proofs`. 0.17.1
+      # translates `Io.Event` and `mutexCounter`'s `main` and `work` to the same code and names as
+      # 0.16.0: `Sync.ioEvent : EventImpl`, `Proofs/Sync/Mutex.lean` and the kernel runs of
+      # `Proofs/Sync/Proofs.lean`, which need no condition, hold for that translation too, built in
+      # a tree with it as the public module.
+      - name: Build sync event and mutex proofs (0.17.1 translation)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |
           python3 scripts/check-tree.py create .lake/check-tree/0.17.1-sync \
             --replace Proofs/Sync/Gen.lean=tests/golden/0.17.1/sync/Gen.lean
           cd .lake/check-tree/0.17.1-sync
-          lake build Proofs.Sync.Event Proofs.Sync.Cond Proofs.Sync.Handoff Proofs.Sync.Mutex
+          lake build Proofs.Sync.Event Proofs.Sync.Mutex Proofs.Sync.Proofs
 
       - name: Mutation check
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'mutation' && matrix.mutate }}
