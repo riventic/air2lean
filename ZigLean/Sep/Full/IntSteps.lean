@@ -27,11 +27,6 @@ open FAssn
 
 variable {w m : Nat} {P : FAssn}
 
-private theorem toNat_pos_of_ne {b : BitVec w} (h : b ≠ 0) : 0 < b.toNat := by
-  rcases Nat.eq_zero_or_pos b.toNat with e | e
-  · exact absurd (BitVec.eq_of_toNat_eq (by simpa using e)) h
-  · exact e
-
 -- The model's signed-overflow conditions (`minInt / -1`, `minInt % -1`) in values, so that the
 -- arithmetic solver proves the signed rules' premises from the generated guard
 -- (`a != minInt || b != -1`); a shift count's check in values.
@@ -81,7 +76,7 @@ private theorem divCeil_lt {a b : BitVec w} (hb : 0 < b.toNat) :
       (fun r => ⟪r.toNat = (a.toNat + b.toNat - 1) / b.toNat⟫ ⋆ P) := by
   have e : Zig.divCeil false a b = pure (BitVec.ofNat w ((a.toNat + b.toNat - 1) / b.toNat)) := by
     simp only [Zig.divCeil, h, Bool.false_eq_true, ↓reduceIte]
-  rw [e]; exact read_val (Zig.toNat_ofNat_of_lt (divCeil_lt (toNat_pos_of_ne h)))
+  rw [e]; exact read_val (Zig.toNat_ofNat_of_lt (divCeil_lt (BitVec.toNat_pos_of_ne_zero h)))
 
 /-- An unsigned negation, which only `0` survives (any other value overflows). -/
 @[fsym] theorem neg_step {a : BitVec w} {safe : Bool} (h : a.toNat = 0) :

@@ -129,14 +129,11 @@ their propositions, which `omega` decides (`(a % 2 == 1) = (b % 2 == 0)` from `a
 `decide … = true` and `= false` are already propositions (`decide_eq_true_eq`,
 `decide_eq_false_iff_not`). -/
 
-@[fsym_arith] theorem beq_eq_decide {α : Type _} [BEq α] [LawfulBEq α] [DecidableEq α] (a b : α) :
-    (a == b) = decide (a = b) := by
-  cases h : (a == b) <;> simp_all
+@[fsym_arith] theorem not_decide_eq (p : Prop) [Decidable p] : (!decide p) = decide (¬p) :=
+  decide_not.symm
 
-@[fsym_arith] theorem not_decide_eq (p : Prop) [Decidable p] : (!decide p) = decide (¬p) := by
-  by_cases hp : p <;> simp [hp]
-
-attribute [fsym_arith] decide_eq_decide
+-- An equivalence with a constant side (`a == a` reads as `True`) is the other side.
+attribute [fsym_arith] Bool.beq_eq_decide_eq decide_eq_decide iff_true true_iff iff_false false_iff
 
 /-! ## Range bounds -/
 

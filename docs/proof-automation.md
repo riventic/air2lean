@@ -832,8 +832,9 @@ the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
 
 A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
 become `decide`s, and an equation of two decisions the equivalence of their propositions
-(`beq_eq_decide`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`
-decides. A recursive step's `(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b` closes in the walk
+(`Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`
+decides; an equivalence with a constant side is the other side (`iff_true` and its three
+siblings). A recursive step's `(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b` closes in the walk
 (the parity group of `Proofs/Recursion/Proofs.lean`). Regression: `SepAuto/Arith.lean`,
 `BoolResults`.
 
