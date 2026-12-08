@@ -33,7 +33,9 @@ decoded AIR:
 
 | Piece | Definition |
 |---|---|
-| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local); `.optNone`/`.optSome v` (an optional whose payload is not a pointer), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error) |
+| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local); `.optNone`/`.optSome v` (an optional whose payload is not a pointer), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct that is not `packed`, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item) |
+| Aggregates | Constants (`constAgg`), `struct_field_val` (`Value.field`), `array_elem_val` (`Value.item`: an index past the items is illegal behaviour, as `Zig.vindex`), `aggregate_init`; an argument is checked against the field and item types (`valOkIn`) |
+| Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`. So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. A big-endian or 32-bit-pointer target has no dictionary (stuck) |
 | SSA environment | `Env : InstId → Option (TyId × Value)`: each value with its AIR type, so a memory access takes its alignment and pointee from the pointer operand's type, as AIR does |
 | Straight-line ops | `evalPure : Func → Env → Inst → Result Value` (arithmetic, comparisons, casts) and `evalMem : … → MemM Value` (loads, stores, field pointers, pointer casts and comparisons) |
 | Control flow | `execBody`/`execInst`/`execSwitch`/`execLoop : … → Zig.MM Frame Exit`, well-founded recursion over the nested bodies; `Exit` is `br target value`, `repeat target` or `ret value`; `loop` is `execLoop`, `Zig.loop` of the body |
@@ -833,37 +835,42 @@ from the AIR alone, and `Conformance.lean` only collects them over the function 
 with `Sem.kindReason` of the parameter and result types. The reasons are `Sem.outside?` for
 the instruction kind, the types of the instruction and its operands for the value kind (a struct,
 an enum, a float, a vector, …), and the shapes that an arm takes only in part (a load or store of
-an optional or a slice outside a register local, a cast between an integer and a pointer, a field
-of a packed struct, a call out of the program). The decision does not follow paths:
+an error union or of a value with a part that has no memory dictionary outside a register local,
+a cast between an integer and a pointer, a field of a packed struct, a call out of the
+program). The decision does not follow paths:
 `layout.ptrFromAddr` is outside for its `@ptrFromInt`, although every corpus input panics before
 it. Every function outside is counted under each of its reasons, and the table is printed; a
 function that passes the classifier and is stuck on an input fails the run (a reason is missing).
 The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
 coverage changes only with a reviewed `--update`.
 
-State (aarch64-macos; the corpus has 181 functions in 17 examples at both versions; `asm` runs
+State (aarch64-macos; the corpus has 182 functions in 17 examples at both versions; `asm` runs
 only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
-| 0.17.1 | 33 of 181 | 9900 | 8362 | 446 | 1090 | 2 | 0 | 0 |
-| 0.16.0 | 34 of 181 | 10200 | 8662 | 446 | 1090 | 2 | 0 | 0 |
+| 0.17.1 | 40 of 182 | 12000 | 9910 | 446 | 1642 | 2 | 0 | 0 |
+| 0.16.0 | 41 of 182 | 12300 | 10210 | 446 | 1642 | 2 | 0 | 0 |
 
-The 33 functions: `basic` (6), `errors` (3), `layout` (3), `options` (3), `pointers` (6),
-`recursion` (4), `slices` (6), `vectors` (2); Zig 0.16.0 also runs `layout.laneSet`. No
-disagreement was found. As an end-to-end control, an interpreter with `is_non_null` negated gives
-600 disagreements on `options.findOr` and `options.firstIndexPlusOne`. The 148 functions outside (0.17.1), by the stage of
+The 40 functions: `basic` (8), `errors` (3), `layout` (3), `options` (3), `pointers` (8),
+`recursion` (4), `slices` (9), `vectors` (2); Zig 0.16.0 also runs `layout.laneSet`. Aggregates as
+values added seven of them: `basic.weightedTardiness` and `basic.totalWeightedTardiness` (a struct
+argument, and a slice of structs), `pointers.copyJob` and `pointers.setOpt` (a struct and an
+optional in memory), `slices.factorial`, `slices.localArr` and `slices.sentinelArr` (array
+locals and constants). No disagreement was found. As an end-to-end control, an interpreter with
+`is_non_null` negated gives 600 disagreements on `options.findOr` and
+`options.firstIndexPlusOne`. The 142 functions outside (0.17.1), by the stage of
 [research/V01-V02.md](research/V01-V02.md) that removes a reason (a function counts under each of
 its reasons):
 
 | Stage | Functions | Largest reasons (functions) |
 |---|---|---|
-| 4 (aggregates, enums, unions, globals) | 95 | struct values 29, aggregate values 29, casts other than integer to integer and pointer to pointer 28, enum values 26, aggregate constants 23, fields of packed structs and unions 22, union values 13, a result through the return pointer 11, slicing 7, bulk memory 6 |
+| 4 (enums, unions, packed structs, globals) | 85 | enum values 29, casts other than integer to integer and pointer to pointer 29, fields of packed structs and unions 23, union values 13, packed struct values 12, a result through the return pointer 11, slicing 7, bulk memory 6, pointers to globals 5 |
 | 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
-| 6 (atomics, threads, externals) | 29 | a call out of the program 26, std handles 23, atomics 12, indirect calls 2 |
-| not staged | 19 | volatile, allowzero, bit-packed or sentinel-terminated pointers 16, integer shifts 4 |
+| 6 (atomics, threads, externals) | 30 | a call out of the program 27, std handles 24, atomics 13, indirect calls 2 |
+| not staged | 20 | volatile, allowzero, bit-packed or sentinel-terminated pointers 17, integer shifts 4 |
 
-The run prints the full table (161 rows of `<instruction kind>: <reason>` with the functions that
+The run prints the full table (155 rows of `<instruction kind>: <reason>` with the functions that
 only this reason keeps out, and the instruction count).
 
 Commands. The whole corpus is the heavy run (the differential run of `scripts/check.sh` first;

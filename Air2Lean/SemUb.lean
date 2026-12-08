@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemParts
 
 /-!
 # Refinement that admits illegal behaviour before
@@ -105,6 +105,7 @@ theorem operand_run (f : Func) (env : Env) (v : Val) :
     · right; exact ⟨g w, by rw [ExceptT.run_bind, h]; rfl⟩
   cases v <;> simp only [operand] <;> first
     | exact constVal_run f _
+    | exact constAgg_run _ _
     | exact .inl rfl
     | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact hmap _ _)
 

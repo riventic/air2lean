@@ -24,6 +24,7 @@ cmp "$work/Gen.lean" "$here/Gen.lean"
 python3 -B "$here/probes.py" "$repo_root/.lake/build/bin/air2lean"
 
 lake env lean --run "$here/Runtime.lean"
+lake env lean --run "$here/SafetyCheck.lean"
 lake env lean -R "$work" -o "$work/Gen.olean" "$work/Gen.lean"
 LEAN_PATH="$work:$(lake env printenv LEAN_PATH)" lake env lean -R "$work" --run "$here/Cases.lean"
 
