@@ -1207,6 +1207,27 @@
       ],
       "correspondence": "model"
     },
+    "StridedChecks::native_13_f80Image": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedChecks::native_14_f80Image": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedChecks::native_15_f80Image": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "Model::T04.linuxGnu_layouts": {
       "semantics": "ieee",
       "targets": [
