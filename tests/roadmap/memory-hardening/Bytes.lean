@@ -34,6 +34,17 @@ def outcome {α : Type} (x : MemM α) : Option (Except Error α) :=
 -- An access through it is illegal (no provenance).
 #guard outcome (do store 8 slot (BitVec.ofNat 64 targetAddr); let q ← load Ptr 8 slot; load (BitVec 8) 1 q) ==
   some (.error .illegal)
+-- Address 0 is no value of a non-`allowzero` pointer, and an address that is not a multiple of
+-- the pointer type's alignment none of an aligned one (`ptrOfIntBytes`, `@ptrFromInt`'s rule;
+-- docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md).
+#guard outcome (do store 8 slot (0 : BitVec 64); load Ptr 8 slot) == some (.error .illegal)
+#guard outcome (do store 8 slot (BitVec.ofNat 64 targetAddr); letI := ptrEncAligned 8; load Ptr 8 slot) ==
+  (if targetAddr % 8 = 0 then some (.ok ⟨none, targetAddr⟩) else some (.error .illegal))
+-- A C/allowzero pointer's zero bytes are its null; `?*T`'s are `none`.
+#guard outcome (do store 8 slot (0 : BitVec 64); letI := nullablePtrEnc; load Ptr 8 slot) == some (.ok Ptr.null)
+#guard outcome (do store 8 slot (0 : BitVec 64); load (Option Ptr) 8 slot) == some (.ok none)
+-- A pointer's own bytes read back at every alignment.
+#guard outcome (do store 8 slot target; letI := ptrEncAligned 8; load Ptr 8 slot) == some (.ok target)
 -- Undefined bytes stay undefined for both readings.
 #guard outcome (load (BitVec 64) 8 slot) == some (.error .unspecified)
 #guard outcome (load Ptr 8 slot) == some (.error .unspecified)

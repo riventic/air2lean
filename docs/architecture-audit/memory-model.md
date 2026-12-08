@@ -68,7 +68,7 @@ build for each fixed finding below.
 | MM-9 | fixed | address reuse is one case of the placement (ALC-08) |
 | MM-10 | fixed | the hand-written fixed buffer is deleted; the translated `FixedBufferAllocator` hands out sub-ranges of its buffer's block (`docs/allocator-model.md`, step 1) |
 | MM-12 | open | hardening (zero-length/address-zero projections) |
-| MM-11 | fixed | `decodeLoad`: pointer bytes read as integers give the address; integer bytes read as a pointer give a blockless pointer |
+| MM-11 | fixed; follow-up soundness fix 2026-12-08 | `decodeLoad`: pointer bytes read as integers give the address; integer bytes read as a pointer give a blockless pointer, `.illegal` at address 0 (non-`allowzero`) or a misaligned address ([2026-12-08-pointer-from-int-bytes.md](2026-12-08-pointer-from-int-bytes.md), `tests/roadmap/pointer-bytes`) |
 | MM-13 | fixed | a retag from another field leaves the payload undefined (`undef_f`) |
 | MM-14 | fixed | the race scan is skipped while only the main thread can run (`Mem.solo`) |
 | MM-16 | fixed | per-call `noalias` scopes over the footprint (`Zig.naEnter`/`naMark`/`naExit`), roots from `Air2Lean/Noalias.lean`; untrackable functions rejected (`tests/roadmap/noalias/check.sh`) |
@@ -340,6 +340,16 @@ integer bytes as the pointer to that address without a block (an access through 
 `.illegal`); resolving it to a live block like `ptrFromAddr` is left to the placement model
 (TODO in `ZigLean/Mem/Enc.lean`). Atomic loads, `readSlice` and byte locals keep the strict
 decode. Regression: `tests/roadmap/memory-hardening/Bytes.lean`.
+
+**Follow-up (2026-12-08, soundness):** that blockless pointer was a definite value for every
+address, also for address 0 of a non-`allowzero` type and for an address that is not a multiple
+of the pointer type's alignment, which native optimizing builds fold away (`nonnull`, `align A`;
+[2026-12-08-pointer-from-int-bytes.md](2026-12-08-pointer-from-int-bytes.md)). Now integer bytes
+read as a pointer follow `@ptrFromInt`'s rule (`Zig.addrIllegal`, shared with `Zig.checkAddr`):
+both cases are `.illegal`. The default `Enc Ptr` carries the null rule; the translator binds the
+storage dictionary of each pointer type of alignment above 1 (`ptrStorageEnc`), also inside
+aggregates, optionals, slices and atomic pointer ops. Regression `tests/roadmap/pointer-bytes`
+(kernel-checked on the translations of 0.14.1–0.17.1, wasm32, native controls, two mutants).
 
 ### MM-12. Zero-length accesses, address-zero projections (known: L05)
 
