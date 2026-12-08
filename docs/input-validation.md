@@ -55,7 +55,9 @@ catches two widths or kinds, but not two signednesses, so the checker
 division, `@min`/`@max`, bitwise, `bool_and`/`bool_or`, `not`, `neg`, `@mulAdd` and `@select` op
 and their result have one type; an overflow op's result is the pair of its operands' type and a
 `u1` (lane by lane; shared with `@shlWithOverflow`, whose count has the shift rule
-`checkShiftCount`); `@abs` of an integer gives the unsigned integer of its width; `neg` is of a
+`checkShiftCount`); `@abs` of an integer gives the unsigned integer of its width; `trunc` keeps
+the operand's signedness and lane count and gives at most its width (`Zig.trunc` of a wider
+result would zero-extend, which Lean accepts); `neg` is of a
 float (Sema negates an integer as `0 - x`); `@select`'s predicate is a `bool` vector of the
 operands' length; a comparison gives `bool`, lane by lane for vectors, compares a type that Zig
 compares with that operator (`Type.isSelfComparable`; ordering also of non-slice pointers, which

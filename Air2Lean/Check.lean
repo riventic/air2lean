@@ -1613,8 +1613,10 @@ reads the signedness, float format and vector length of that one type from one o
 the result (`fc.valSigned a`, `fc.isFloat a`). Lean's elaboration catches operands of two widths
 or kinds, but not of two signednesses: hand-made AIR with `cmp_lt(u8, i8)` would be translated
 as an unsigned comparison of a signed operand. So operands of two types are rejected; the only
-ones Sema emits are the comparisons of two error sets and of two pointers (`checkOperandTypes`).
-The shifts have their own rule (`checkShiftCount`). -/
+ones Sema emits are the comparisons of two error sets and of two pointers (`checkOperandTypes`,
+which also relates `trunc`'s result to its operand). The items of an `aggregate_init` of an array
+or vector agree with the item type (`checkOp`); the shifts have their own rule
+(`checkShiftCount`). -/
 
 /-- The type of an operand, also of a `bool` or `void` literal (which carries no type id). -/
 def CheckCtx.operandTy? (cx : CheckCtx) (v : Val) : Option TyId :=

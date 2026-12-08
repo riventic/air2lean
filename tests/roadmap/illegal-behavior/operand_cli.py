@@ -70,8 +70,7 @@ def retype_result(doc, tag, change):
 
 
 def flip_sign(ty):
-    if ty["k"] == "vector":
-        raise ValueError("flip a lane: flip_lane_sign")
+    """An integer type with the other signedness."""
     ty["signed"] = not ty["signed"]
     return ty
 
@@ -202,7 +201,7 @@ def main():
             doc = json.loads((HERE / "operand-air" / version / f"operands.{name}.json").read_text())
             for edit in edits:
                 edit(doc)
-            case = (version, name, [edit.__name__ for edit in edits])
+            case = (version, name, message or accepted)
             result, gen = translate(binary, name, doc)
             if message is None:
                 assert result.returncode == 0 and accepted in gen, (case, result.stderr, gen)
