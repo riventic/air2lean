@@ -166,7 +166,7 @@ old bytes framed and relabelled to the new size (`EUpd.relabel`). No rule lifts 
 
 `BlockKind` has the new kind `.mapped lo`; `Mem.access` and `Mem.heap` exclude offsets below
 `BlockKind.mappedLo`, which is 0 for every other kind. Lemmas that build a permission or an
-access from a block's offset 0 (`access_of`, `Mem.heap_split`, `alloc_run`, `Triple.alloc`,
-the byte-remap frame lemmas) take the fact `blk.kind.mappedLo = 0` (or `≤ off`), discharged
+access from a block's offset 0 (`access_of`, `Mem.heap_split`, `alloc_run`, `Triple.alloc`)
+take the fact `blk.kind.mappedLo = 0` (or `≤ off`), discharged
 automatically for every non-mapped kind. The lock and word invariants of `ZigLean/Conc`
 (`Lock.Inv.blk`, `Word.Ok.blk`) state it for their block.

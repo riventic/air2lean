@@ -9,8 +9,8 @@ stores the sentinel at the new length (`source.zig`). This change admits:
 
 * `mem.Allocator.realloc` (E04 table row, Zig 0.16.0 only) for alignment-1 nonsentinel `[]u8`,
   emitted as `Zig.Allocator.realloc a s n`. It mirrors `reallocAdvanced`: empty `s` allocates,
-  `n = 0` frees, otherwise the selected byte-remap policy is tried, then `n` bytes are
-  allocated, the `min` prefix representation is copied and the old block is poisoned and freed.
+  `n = 0` frees, otherwise `n` bytes are allocated, the `min` prefix representation is copied
+  and the old block is poisoned and freed (the model's remap fails, premise ALC-03).
   Other item types, alignments, sentinel-typed calls and other Zig versions are rejected.
 
 The `std` model has no sentinel reallocation of its own and no raw vtable interface: the
@@ -42,7 +42,7 @@ Local results on aarch64-macos (this branch):
 
 | Check | Result |
 |---|---|
-| `lake env lean --run tests/roadmap/sentinel-realloc/Check.lean` | 5 policy/failure grows, payload-only realloc |
+| `lake env lean --run tests/roadmap/sentinel-realloc/Check.lean` | grow, failed grow, payload-only realloc |
 | `lake env lean --run tests/roadmap/sentinel-realloc/Pipeline.lean` | 1 emission, 6 rejections |
 | generated translation (`Scenarios.lean` + `Runner.lean`) vs shipping Zig 0.16.0 `native.zig` ReleaseSafe | 9/9 identical rows |
 | direct `realloc` of `[:0]u8` under shipping Zig 0.16.0 | compile error, as expected |
@@ -57,8 +57,10 @@ AIR2LEAN_SENTINEL_ZIG_NATIVE=/abs/shipping-0.16.0/zig \
 bash tests/roadmap/sentinel-realloc/check.sh
 ```
 
-`TestAllocator` remap always fails,
-so the native comparison covers the allocate/copy/free path; in-place and moved remap are
-covered by `Check.lean` and the proofs. Sampled native agreement is correspondence evidence,
+`TestAllocator` remap always fails, as the model's does,
+so the native comparison covers the allocate/copy/free path, and `Check.lean` checks the memory
+after it (the grown byte is undefined, the old block is dead, a failed allocation changes
+nothing); in-place and moved growth are proved for every allocator (`Interfaces.SentinelSpec`,
+above). Sampled native agreement is correspondence evidence,
 not a preservation theorem. No other target, Zig version or element type is qualified; general
 (non-byte) realloc, `resize` recognition, allocator identity and address reuse remain out of scope.

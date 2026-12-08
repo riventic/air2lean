@@ -143,9 +143,8 @@ hash covers the whole file at `path`. `check` fails when a designated mutant has
 kill, the killing example, module or check does not exist (or the check is run by no workflow),
 the hash differs (the mutant's file was edited after its kill was recorded), or the ledger names
 a mutant that is no longer designated. A survivor can never be recorded. A mutant no CI check
-runs may carry `{"unrecorded": reason, block_sha256}` (for example the patch-only
-`tests/roadmap/resize-remap/mutations.py`): `check` lists it as a gap, and a `complete` row
-relying on it fails.
+runs may carry `{"unrecorded": reason, block_sha256}` (a script that only writes patches, for
+example): `check` lists it as a gap, and a `complete` row relying on it fails.
 
 Fixture runners report a kill only after their own classification: `scripts/mutation_kill_log.py`
 (`killed(path, names, check)` from Python, or `python3 -B scripts/mutation_kill_log.py --check

@@ -85,7 +85,7 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
 - Struct updates such as `{ m with current := c }` mention every `Mem` field, including
   `allocPolicy` and `failAt`, in the kernel term. These fields are inert data; the policy acts
   only through the allocator modules. ALC-02 and ALC-03 therefore come from those modules and
-  from policy-content tokens, not from the `Mem` fields or the `ByteRemapMode` type.
+  from policy-content tokens, not from the `Mem` fields.
 - The runtime model is layered, and `implies` records the layers: THR-01 implies SEM-02 (the
   scheduler runs over the block memory), and SEM-02 and SEM-03 imply SEM-01 (memory ops and
   loops return `Zig.Result`).
@@ -220,14 +220,16 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [allocation-policy.md](allocation-policy.md), [allocation-policy-report.json](allocation-policy-report.json).
 
 <a id="alc-03"></a>
-### ALC-03 — Byte remap policy
+### ALC-03 — Remap fails
 
 - Kind: environment.
-- Statement: `remap` fails for nonzero-size items under the default policy. An explicit
-  `Mem.allocPolicy.byteRemap` selects in-place or moved success for whole alignment-1 byte
-  buffers. `resize` is outside the boundary.
-- Derived from: tokens `remap`, `Remap` (not `ByteRemapMode`).
-- Sources: [std-models.md](std-models.md#allocator-model), `tests/roadmap/resize-remap`.
+- Statement: `remap` fails for nonzero-size items and changes nothing. The model has no
+  successful remap: one that grows in place, moves or shrinks comes from an allocator's
+  translated code (`--allocator-model translated`, [alloc-spec.md](alloc-spec.md)). `resize` is
+  outside the boundary. The premise goes with the std allocator model (ALC-01;
+  [allocator-model.md](allocator-model.md), removal plan, step 5).
+- Derived from: tokens `remap`, `Remap`.
+- Sources: [std-models.md](std-models.md#allocator-model).
 
 <a id="alc-04"></a>
 ### ALC-04 — Byte sentinel allocation
@@ -242,11 +244,12 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### ALC-05 — Byte realloc
 
 - Kind: environment.
-- Statement: `realloc(s, n)` of an alignment-1 nonsentinel `[]u8` (Zig 0.16.0) tries the
-  selected byte-remap policy, then allocates `n` bytes, copies the retained prefix
-  representation and poisons and frees the old block; allocation failure leaves `s` intact.
+- Statement: `realloc(s, n)` of an alignment-1 nonsentinel `[]u8` (Zig 0.16.0) allocates `n`
+  bytes, copies the retained prefix representation and poisons and frees the old block (its
+  remap fails, ALC-03); allocation failure leaves `s` intact.
   Zig rejects a sentinel-typed `realloc`: a sentinel client reallocates the absorbed
-  `len + 1`-byte buffer and stores the sentinel itself, in its own translated code.
+  `len + 1`-byte buffer and stores the sentinel itself, in its own translated code. The
+  premise goes with the std allocator model, as ALC-03 does.
 - Derived from: tokens `realloc`.
 - Sources: [std-models.md](std-models.md#allocator-model), [sentinel realloc README](../tests/roadmap/sentinel-realloc/README.md).
 
@@ -274,9 +277,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   proved for the single model allocator of ALC-01, not for the allocator a caller passes. A
   theorem about it holds for a caller only if that allocator behaves as the model: every
   successful allocation is a fresh block, disjoint from all memory the caller can see; failures
-  are `OutOfMemory` attempts of ALC-02; `remap` and `realloc` succeed only as ALC-03 and ALC-05
-  allow; a free ends exactly that block. `std.heap.page_allocator` (its in-place shrinking
-  `remap` of non-byte items, D-ALLOC-REMAP), a `FixedBufferAllocator` or arena over
+  are `OutOfMemory` attempts of ALC-02; `remap` fails (ALC-03) and `realloc` succeeds only as ALC-05
+  allows; a free ends exactly that block. `std.heap.page_allocator` (its `remap` that succeeds,
+  D-ALLOC-REMAP), a `FixedBufferAllocator` or arena over
   caller-visible memory (D-ALLOC-ALIAS), and user-written allocators are not covered.
   `tests/roadmap/model-inclusion` records which real std allocators stay within the model's
   outcomes for the allocator examples.
@@ -1048,7 +1051,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   the `alloc`'s pointer alignment for a stack block, and for a global its type's ABI alignment
   capped by the largest alignment of a pointer constant into it at an offset that alignment
   divides (the export does not record a global's own `align(N)`). Zero-size objects are not separated from other blocks. In-place
-  growth needs only that the grown range is clear of other live blocks (`Mem.growFree`).
+  growth (of a page mapping, OSM-01) needs only that the grown range is clear of other live
+  blocks (`Mem.mappingRoom`).
 - Derived from: `ZigLean.Mem.Basic`; implied by SEM-02.
 - Sources: [address-placement.md](address-placement.md),
   `tests/roadmap/architecture-audit/memory-model`.

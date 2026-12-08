@@ -52,7 +52,8 @@ Top divergences:
 6. Evidence gap. Every allocator differential and native gate runs against a *hand-written
    mirror* of the model (`tests/diff/common.zig` `TestAllocator`,
    `tests/roadmap/resize-remap/native.zig` `BoundedAllocator`), never against a real std
-   allocator. That is why 1 and 2 went unnoticed.
+   allocator. That is why 1 and 2 went unnoticed. (`BoundedAllocator` and its fixture are
+   deleted with the model's byte-remap policies.)
 
 ## Inventory
 
@@ -73,7 +74,7 @@ The translator selects a row by std name, or by an instance `<name>__anon_<n>`.
 | S05 | `mem.Allocator.allocSentinel` | `Zig.Allocator.allocSentinel` | 0.16.0 | 13-row native gate with `TestAllocator` | ALC-04 | Yes | B |
 | S06 | `mem.Allocator.free` | `free`, `freeSentinel` (`poisonFree`) | unqualified | Diff test against the mirror | ALC-01 | Yes | B |
 | S07 | `mem.Allocator.dupe` | `Zig.Allocator.dupe` | unqualified | Diff test against the mirror | ALC-01 | Yes | B |
-| S08 | `mem.Allocator.remap` | `Zig.Allocator.remap` (null for item size > 1; byte policies) | unqualified | 3-row gate against `BoundedAllocator` (a mirror) | ALC-03 | Yes. **Diverges** (D-ALLOC-REMAP) | B |
+| S08 | `mem.Allocator.remap` | `Zig.Allocator.remap` (null for every nonzero item size; the byte policies are deleted) | unqualified | none (the 3-row gate against the mirror `BoundedAllocator` went with the byte policies) | ALC-03 | Yes. **Diverges** (D-ALLOC-REMAP) | B |
 | S09 | `mem.Allocator.realloc` | `Zig.Allocator.realloc` | 0.16.0 | Gate with mirror allocators | ALC-05 | Yes | B |
 | S10–S11 | `Thread.spawn`, `Thread.join` | `spawnC`, `spawnWithPolicyC`, `joinC` | unqualified | Diff test (schedule search) against native threads | THR-01–03 | Yes | B (base A: `pthread_create`/`clone`, join futex) |
 | S12 | `Thread.yield` | `threadYieldC` | unqualified | Progress-hint gate | THR-07 | Yes | B (thin; base A: `sched_yield`) |
@@ -133,7 +134,7 @@ the B1 name-identity weakness.
 | X05 | `extern` globals → `ExternInit` fields | link-time environment | — | (environment) | A |
 | X06 | `ret_addr` → return-address oracle | `codex/alloc-translated-p1` only | — | — | C |
 | X07 | project registry `--model-registry` (`ModelRegistry.lean`) | binds **any** untranslated direct callee except built-in std names. Nothing stops a project, or the unmerged `codex/roadmap-io-boundary` (`registry/std15.json`, `std16.json`), from hand-modelling std functions. | proof or axiom per binding | EXT-01, EXT-02 | U, plus a policy hole (W4) |
-| X08 | `TestAllocator` (`tests/diff/common.zig:67`), `BoundedAllocator` (`resize-remap/native.zig`) | the "native" side of every allocator differential is a hand-written allocator that mirrors the model | — | — | evidence gap (W3) |
+| X08 | `TestAllocator` (`tests/diff/common.zig:67`); `BoundedAllocator` (`resize-remap/native.zig`) is deleted | the "native" side of every allocator differential is a hand-written allocator that mirrors the model | — | — | evidence gap (W3) |
 
 Additional class A items on unmerged branches: OSM-01 mmap (P1/P2), ENV-03 Linux
 `read`/`write`/`close`/errno (`codex/roadmap-io-boundary`), and device volatile/asm effects
@@ -153,7 +154,9 @@ X06 and the unmerged-branch items are excluded; X08 is evidence, not a pipeline 
 
 Run `bash tests/roadmap/architecture-audit/models/check.sh`. It needs the patched 0.16.0
 exporter and stock 0.16.0, and exits 0 while the divergences are present. It runs on macOS
-for native execution and exports AIR for `x86_64-linux`. Observed on 2026-10-08:
+for native execution and exports AIR for `x86_64-linux`. Observed on 2026-10-08 (the model then
+had the byte-remap modes `inPlace` and `move`, which are deleted; the runner now prints the
+`default` and `fail0` lines):
 
 ```
 --- model                                  --- native
@@ -168,7 +171,7 @@ handoffProbe=5 (or out of fuel)            handoffProbe(single_threaded)=hang (t
 | ID | Root | Model statement that is provable but false natively | Fixture |
 |---|---|---|---|
 | D-ALLOC-ALIAS | T01 + Z01: fresh disjoint block for every allocator | "`create` leaves every existing block unchanged" (frame and separation). False for FixedBufferAllocator, an arena over a buffer, or any user allocator over visible memory. | `alloc_probe.zig` `aliasProbe` |
-| D-ALLOC-REMAP | S08: `Allocator.remap` returns `none` when `size ≠ 1`, regardless of policy; byte remap also needs alignment 1 | "`remap` of a non-byte slice never succeeds". False for `page_allocator`, `c_allocator` and `smp_allocator` shrinks. | `remapProbe` |
+| D-ALLOC-REMAP | S08: `Allocator.remap` returns `none` for every nonzero item size, under every policy (since the byte-remap modes are deleted, for byte slices too) | "`remap` of a nonempty slice never succeeds". False for `page_allocator`, `c_allocator` and `smp_allocator` shrinks. | `remapProbe` |
 | D-IO-CANCEL | S15, S29: never cancels; `cancel = await` | "the task's `futexWait` never fails", "`cancelProbe` never returns 1" | `io_probe.zig` `cancelProbe` |
 | D-IO-INLINE | T03 + THR-02 default `available` | "the hand-off never deadlocks" (`run_safe`). False for an Io whose `async` runs inline (`global_single_threaded`, a saturated `async_limit`). `--spawn-policy fallible` includes the inline fallback, but it is opt-in. | `handoffProbe` |
 | D-IO-CONCURRENT | T03 + THR-02 default `available` | "`Group.concurrent` never fails". `global_single_threaded` returns `error.ConcurrencyUnavailable` (`examples/iogroup` `groupConcurrent`). Found by the step 0c gate; `--spawn-policy fallible` includes it. | `tests/roadmap/model-inclusion` |

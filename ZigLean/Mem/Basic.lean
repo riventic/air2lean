@@ -269,12 +269,6 @@ def maxAllocBytes : Nat := 1 <<< 20
 /-- No fixed model cap: every `usize` request (fewer than 2^64 bytes) passes the size check. -/
 def unboundedAllocBytes : Nat := 2 ^ 64
 
-/-- Explicit byte-remap environment. Default failure preserves the legacy allocator.
-Successful policies cover only nonempty, alignment-1 byte buffers. -/
-inductive ByteRemapMode where
-  | fail | inPlace | move
-  deriving DecidableEq, Repr, Inhabited
-
 /-- How `@ptrFromInt` recovers a provenance when more than one block's address range covers
 the address (`ptrFromAddr`): a freed block and a later block at its address (address reuse,
 `docs/address-reuse.md`), or one block's one-past-the-end address that starts the next block (two
@@ -308,7 +302,6 @@ the placement oracle (`Mem.place`) chooses the address of every block. -/
 structure AllocPolicy where
   maxBytes : Nat := unboundedAllocBytes
   failures : List Nat := []
-  byteRemap : ByteRemapMode := .fail
   /-- Arbitrary permitted failure decisions: `fails i n` fails attempt `i` of `n` bytes. -/
   fails : Nat → Nat → Bool := fun _ _ => false
   /-- Total live-heap bytes allowed after the request; `none` is unbounded. -/
@@ -322,7 +315,7 @@ structure AllocPolicy where
 /-- The oracles are functions, so they are shown opaquely. -/
 instance : Repr AllocPolicy where
   reprPrec p _ := f!"\{ maxBytes := {repr p.maxBytes}, failures := {repr p.failures}, " ++
-    f!"byteRemap := {repr p.byteRemap}, fails := <oracle>, budget := {repr p.budget}, " ++
+    f!"fails := <oracle>, budget := {repr p.budget}, " ++
     f!"provenance := {repr p.provenance}, os := <oracle> }"
 
 /-- The differential harness policy: the legacy 1 MiB request cap and no other failures. -/
@@ -775,7 +768,7 @@ def FootprintEntry.forgetFrom (b : BlockId) (S : Nat) (e : FootprintEntry) : Foo
   else e
 
 /-- **Revived bytes have no access history.** The offsets `≥ S` of block `b` are dead (past its
-end); a step that brings them to life (an in-place growth: `Os.mremap`, `remapByteBuffer`) first
+end); a step that brings them to life (an in-place growth: `Os.mremap`) first
 forgets every recorded access to them, so they start as the bytes of a new block do (natively the
 growth maps new pages or hands out memory the allocator owned). The accesses to offsets `< S` and
 to every other block stay. -/
@@ -795,8 +788,8 @@ def Mem.retireIdx (m : Mem) (b : BlockId) (o len : Nat) : Array Nat :=
 /-- **`m` without the atomic locations over the bytes `o..o+len` of block `b`**: they are
 removed with their messages, and the threads' views of the others re-indexed. A mixed-size
 atomic access retires the locations it overlaps (`retireAt`, `ZigLean/Mem/Thread.lean`), and a
-step that ends live bytes retires the locations over them (`Os.munmap`, `Mem.mremapShrunk`,
-`Mem.afterByteRemap`): bytes that come alive again later (a growth in place) start without an
+step that ends live bytes retires the locations over them (`Os.munmap`, `Mem.mremapShrunk`):
+bytes that come alive again later (a growth in place) start without an
 atomic location, as the bytes of a new block do, so no atomic read of them reads a message from
 before they ended. -/
 def Mem.retire (m : Mem) (b : BlockId) (o len : Nat) : Mem :=
@@ -992,7 +985,7 @@ def Mem.roomFor (m : Mem) (size align : Nat) : Bool :=
 /-! ## Stack regions (MM-18, `docs/architecture-audit/memory-model.md`)
 
 A thread with a stack budget `S` owns the reserve `[base, base + S)`, which every other placement
-avoids (`Mem.placeOk`, `Mem.top`, `Mem.growFree`, `Mem.mappingRoom`). Its stack blocks
+avoids (`Mem.placeOk`, `Mem.top`, `Mem.mappingRoom`). Its stack blocks
 (`alloc .stack`) and the frames of its recursive calls (`enterFrame`) are charged LIFO: a new entry
 charges `stackCharge size align` (`frameBase` for a frame) and overflows when the depth would pass
 `S`. The addresses stay the placement's (native code reorders and shares stack slots, MM-18 E1,

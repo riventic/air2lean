@@ -17,10 +17,11 @@ The model is one allocator, with its state in `Mem`:
   The default has no failures and no fixed cap; the differential harness selects its 1 MiB
   cap explicitly (`AllocPolicy.harness`). Policies are explicit environment parameters; they
   do not guarantee native allocation success.
-* The default `remap` policy fails. Explicit byte policies permit in-place or moved success
-  for whole alignment-1 byte blocks; `resize` and other item sizes keep their old behavior.
-* `realloc` (Zig 0.16.0, alignment-1 byte slices) tries that remap policy, then allocates,
-  copies and frees. Zig's raw vtable calls (`std.mem.Allocator.rawAlloc`, `rawResize`,
+* `remap` fails for nonzero-size items (premise ALC-03): this model has no successful remap.
+  One that grows in place, moves or shrinks comes from an allocator's translated code
+  (`--allocator-model translated`, `docs/alloc-spec.md`).
+* `realloc` (Zig 0.16.0, alignment-1 byte slices) allocates, copies and frees. Zig's raw
+  vtable calls (`std.mem.Allocator.rawAlloc`, `rawResize`,
   `rawRemap`, `rawFree`; not the `rawAlloc` and `rawFree` below, which are this model's heap
   steps) have no model here: they are translated code under `--allocator-model translated`,
   and their contract is `FAllocSpec` (`docs/allocator-model.md`).
@@ -147,56 +148,7 @@ def Allocator.dupe (a : Allocator) (size align srcAlign : Nat) (m : Slice) :
     pure (.ok s)
   | .error e => pure (.error e)
 
-/-- Resize byte representations: exact retained prefix, undefined grown suffix.
-This copies undefined/pointer-fragment bytes without decoding them. -/
-def remapBytes (bs : Array Byte) (n : Nat) : Array Byte :=
-  padTo n (bs.extract 0 n)
-
-/-- Block `b` (`blk`) can grow in place to `n` bytes: the grown range `[blk.addr, blk.addr + n)`
-stays below 2^64 and is disjoint from every other live block (`docs/address-placement.md`) and
-from every stack reserve (`Mem.reservesFree`, MM-18). The only constraint is disjointness, as for
-a new block (`Mem.placeOk`): whether the space is free follows from the placement of the other
-blocks, not from an allocation order. -/
-def Mem.growFree (m : Mem) (b : BlockId) (blk : Block) (n : Nat) : Bool :=
-  decide (blk.addr + n ≤ 2 ^ 64) &&
-    Nat.allTR m.blocks.size (fun j _ => j == b || m.blocks[j].clearOf blk.addr n) &&
-    m.reservesFree blk.addr n
-
-/-- The in-place byte resize transition; its caller validates whole-block ownership and
-that the grown range is free (`Mem.growFree`) before applying it. The offsets past the old end
-lose their access history (`Mem.forgetFrom`), and a shrink retires the atomic locations over the
-cut bytes (`Mem.retire`); the rest of the thread bookkeeping is retained. -/
-def Mem.afterByteRemap (m : Mem) (b : BlockId) (blk : Block) (n : Nat) : Mem :=
-  { (m.forgetFrom b blk.bytes.size).retire b n (blk.bytes.size - n) with
-    blocks := m.blocks.set! b { blk with bytes := remapBytes blk.bytes n } }
-
-/-- Selected successful remap of one whole live heap byte-buffer. Growth in place needs the
-grown range to be free of every other live block (`Mem.growFree`).
-A failed request preserves bytes, logical length and lifetime. -/
-def remapByteBuffer (s : Slice) (n : Nat) : MemM (Option Slice) := do
-  let m ← get
-  if m.allocPolicy.byteRemap = .fail then return none
-  let (b, blk, o) ← m.access s.ptr s.len.toNat 1
-  if blk.kind ≠ .heap ∨ o ≠ 0 ∨ blk.bytes.size ≠ s.len.toNat then throw .illegal
-  if blk.align ≠ 1 ∨ n = 0 ∨ m.allocPolicy.maxBytes < n then return none
-  match m.allocPolicy.byteRemap with
-  | .fail => return none
-  | .inPlace =>
-    if blk.bytes.size < n ∧ m.growFree b blk n ≠ true then return none
-    recordAccess b 0 blk.bytes.size .write
-    let current ← get
-    set (current.afterByteRemap b blk n)
-    return some ⟨s.ptr, BitVec.ofNat 64 n⟩
-  | .move =>
-    -- No room in the address space (O-H): the remap fails as out of memory.
-    if m.roomFor n 1 = false then return none
-    recordAccess b 0 (Nat.min blk.bytes.size n) .read
-    let p ← alloc .heap n 1
-    storeBytes p 1 (remapBytes blk.bytes n)
-    poisonFree s.ptr s.len.toNat
-    return some ⟨p, BitVec.ofNat 64 n⟩
-
-/-- `remap(s, n)`: default failure; selected byte policies permit bounded success.
+/-- `remap(s, n)`: fails for nonzero-size items and changes nothing (premise ALC-03).
 A new length of 0 frees `s`; nonempty zero-size items change length without bytes. -/
 def Allocator.remap (a : Allocator) (size : Nat) (s : Slice) (n : BitVec 64) :
     MemM (Option Slice) := do
@@ -204,28 +156,24 @@ def Allocator.remap (a : Allocator) (size : Nat) (s : Slice) (n : BitVec 64) :
     a.free size s
     return some ⟨s.ptr, 0⟩
   if s.len.toNat ≠ 0 ∧ size = 0 then return some ⟨s.ptr, n⟩
-  if size = 1 ∧ s.len.toNat ≠ 0 then return ← remapByteBuffer s n.toNat
   return none
 
 /-- Zig 0.16.0 `realloc(s, n)` of a nonsentinel alignment-1 byte slice (`reallocAdvanced`).
-An empty `s` allocates; `n = 0` frees. Otherwise it first tries the selected byte-remap
-policy, then allocates `n` bytes, copies the `min` prefix representation, poisons and frees
-the old block. Allocation failure leaves `s`, its bytes and its lifetime unchanged. -/
+An empty `s` allocates; `n = 0` frees. Otherwise it allocates `n` bytes (its remap fails,
+`Allocator.remap`), copies the `min` prefix representation, poisons and frees the old block.
+Allocation failure leaves `s`, its bytes and its lifetime unchanged. -/
 def Allocator.realloc (a : Allocator) (s : Slice) (n : BitVec 64) :
     MemM (Except ErrName Slice) := do
   if s.len.toNat = 0 then return ← a.alloc 1 1 n
   if n.toNat = 0 then
     a.free 1 s
     return .ok ⟨zeroAllocPtr 1, 0⟩
-  match ← remapByteBuffer s n.toNat with
-  | some r => return .ok r
-  | none =>
-    match ← rawAlloc n.toNat 1 with
-    | none => return .error "OutOfMemory"
-    | some p =>
-      let bs ← loadBytes s.ptr (Nat.min n.toNat s.len.toNat) 1
-      storeBytes p 1 bs
-      poisonFree s.ptr s.len.toNat
-      return .ok ⟨p, n⟩
+  match ← rawAlloc n.toNat 1 with
+  | none => return .error "OutOfMemory"
+  | some p =>
+    let bs ← loadBytes s.ptr (Nat.min n.toNat s.len.toNat) 1
+    storeBytes p 1 bs
+    poisonFree s.ptr s.len.toNat
+    return .ok ⟨p, n⟩
 
 end Zig

@@ -301,8 +301,8 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   bytes; the extent is ghost state, not linked to clocks: with the old model a footprint entry of
   thread 1 at offset `S` (its `munmap` of the old tail, concurrent with thread 0) made the post's
   ownership false. Fixed in the model (coordinator decision), not in the logic: a revival
-  forgets the recorded accesses to the revived offsets (`Mem.forgetFrom`, in `Mem.mremapGrown`
-  and `Mem.afterByteRemap`; an entry that starts past the old end gets the empty clock, one that
+  forgets the recorded accesses to the revived offsets (`Mem.forgetFrom`, in `Mem.mremapGrown`;
+  an entry that starts past the old end gets the empty clock, one that
   crosses it ends there), so they start with no access history, as the bytes of a new block do
   (natively the growth maps new pages). Every clock then owns the grown bytes
   (`Mem.OwnsC.forgotten`); regression `tests/roadmap/sep-full/RemapHistoryCX.lean` (the
@@ -315,12 +315,10 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   the live bytes `[lo, S)`: the move's write of them races with nothing,
   `Os.mremapLive_grow_of`; the move ends the block and pushes one, `FStepIn.kill`,
   `FStepIn.push`) with its provider form `mremapMove_of` (`OwnsPtr` of the live bytes, `BlockIs`
-  from the extent), and `ThreadLocal.remapByteBuffer` (`Full/Block`: a byte remap that does not
-  move, of a heap block that `P` owns whole). `fsym` makes the thread rules (`ofSeq` of the
+  from the extent). `fsym` makes the thread rules (`ofSeq` of the
   sequential rule and the provider; regressions `mremapGrow'`, `mremapMove'`, `mremapMoveC` in
   `tests/roadmap/sep-auto/SepAuto/Threads.lean`; no thread rule is stated). The atomic locations over ended bytes are retired (done, coordinator
-  ruling (b), model change): `Os.munmap`, `Mem.mremapShrunk` and a shrinking
-  `Mem.afterByteRemap` drop the locations that overlap the removed bytes, with their messages
+  ruling (b), model change): `Os.munmap` and `Mem.mremapShrunk` drop the locations that overlap the removed bytes, with their messages
   and the threads' views (`Mem.retire`, factored out of the mixed-size `retireAt`). Before,
   an atomic read of a revived byte could read a message from before the unmap: regression
   `tests/roadmap/sep-full/RetireCX.lean` (a relaxed load of a regrown zero byte read `5`; now

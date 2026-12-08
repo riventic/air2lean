@@ -2,15 +2,13 @@ import ZigLean.Mem.Alloc
 import ZigLean.Mem.Lemmas
 
 /-!
-# Facts about `rawAlloc` and `remapByteBuffer` (proof-only)
+# Facts about `rawAlloc` (proof-only)
 
 The failure decision of an allocation attempt (`Mem.allocDenied`) and `rawAlloc` unfolded into
 its three outcomes (`rawAlloc_eq`); the finite policy as a failure oracle (`AllocPolicy.asOracle`,
 M03: the same decision for every `usize` request, `allocDenied_asOracle`, `rawAlloc_asOracle`;
 `mapDenied_asOracle` in `ZigLean/Os/MmapRun.lean` for the page mappings of the translated
-allocators); the byte remap's runs branch by branch
-(`remapByteBuffer_default_run`, `_inPlace_throw`, `_inPlace_illegal`, `_inPlace_none`,
-`_inPlace_run`). The full-state rules (`ZigLean/Sep/Full/Block.lean`) use them. Proof-only: this module imports
+allocators). The full-state rules (`ZigLean/Sep/Full/Block.lean`) use them. Proof-only: this module imports
 `ZigLean.Mem.Lemmas`, so it stays out of the runtime umbrella.
 -/
 
@@ -43,7 +41,7 @@ theorem rawAlloc_eq (m : Mem) (n align : Nat) [Decidable (m.allocDenied n)] :
 /-! ## The finite policy as a failure oracle (M03) -/
 
 /-- A policy as a general failure oracle with no fixed cap or failure list: its cap and finite
-failure indices move into `fails`; the budget, remap mode and the oracle itself are kept. -/
+failure indices move into `fails`; the budget and the oracle itself are kept. -/
 def AllocPolicy.asOracle (P : AllocPolicy) : AllocPolicy :=
   { P with
     maxBytes := unboundedAllocBytes
@@ -92,72 +90,5 @@ theorem rawAlloc_asOracle (m : Mem) (n align : Nat) (hn : n < unboundedAllocByte
         alloc_run_eq (kind := .heap)
           ({ m with allocPolicy := m.allocPolicy.asOracle, allocs := m.allocs + 1 } : Mem) hr]
       rfl
-
-/-! ## `remapByteBuffer` (the byte remap of `Allocator.remap`), branch by branch -/
-
-/-- Default remap failure is an exact no-op on all memory, even before success validation.
-This preserves the old model's failure-only behavior, including its admitted call scope. -/
-theorem remapByteBuffer_default_run {m : Mem} (s : Slice) (n : Nat)
-    (hmode : m.allocPolicy.byteRemap = .fail) :
-    (remapByteBuffer s n).run m = pure (none, m) := by
-  simp [remapByteBuffer, hmode, zig_unfold]
-
-/-- In place, an access that fails fails the remap. -/
-theorem remapByteBuffer_inPlace_throw {m : Mem} {s : Slice} {n : Nat}
-    (hmode : m.allocPolicy.byteRemap = .inPlace) {e : Error}
-    (hacc : m.access s.ptr s.len.toNat 1 = throw e) :
-    (remapByteBuffer s n).run m = throw e := by
-  simp [remapByteBuffer, hmode, hacc, zig_unfold]
-
-/-- In place, a slice that is not a whole heap block is illegal. -/
-theorem remapByteBuffer_inPlace_illegal {m : Mem} {s : Slice} {n : Nat} {b : BlockId} {blk : Block}
-    {o : Nat} (hmode : m.allocPolicy.byteRemap = .inPlace)
-    (hacc : m.access s.ptr s.len.toNat 1 = pure (b, blk, o))
-    (hbad : blk.kind ≠ .heap ∨ o ≠ 0 ∨ blk.bytes.size ≠ s.len.toNat) :
-    (remapByteBuffer s n).run m = throw .illegal := by
-  simp [remapByteBuffer, hmode, hacc, hbad, zig_unfold]
-
-/-- In place, a request that the policy or the address space refuses returns `none` and leaves
-the memory as it is. -/
-theorem remapByteBuffer_inPlace_none {m : Mem} {s : Slice} {n : Nat} {b : BlockId} {blk : Block}
-    {o : Nat} (hmode : m.allocPolicy.byteRemap = .inPlace)
-    (hacc : m.access s.ptr s.len.toNat 1 = pure (b, blk, o))
-    (hok : ¬ (blk.kind ≠ .heap ∨ o ≠ 0 ∨ blk.bytes.size ≠ s.len.toNat))
-    (hnone : (blk.align ≠ 1 ∨ n = 0 ∨ m.allocPolicy.maxBytes < n) ∨
-      (blk.bytes.size < n ∧ m.growFree b blk n ≠ true)) :
-    (remapByteBuffer s n).run m = pure (none, m) := by
-  rcases hnone with h | h
-  · simp [remapByteBuffer, hmode, hacc, hok, h, zig_unfold]
-  · by_cases h' : blk.align ≠ 1 ∨ n = 0 ∨ m.allocPolicy.maxBytes < n
-    · simp [remapByteBuffer, hmode, hacc, hok, h', zig_unfold]
-    · simp [remapByteBuffer, hmode, hacc, hok, h', h, zig_unfold]
-
-/-- The actual in-place runtime branch, with explicit access/race/resource premises.
-No undefined byte is decoded, and no external frame assumption is hidden in the run fact. -/
-theorem remapByteBuffer_inPlace_run {m : Mem} {s : Slice} {b : BlockId} {blk : Block} {n : Nat}
-    (hmode : m.allocPolicy.byteRemap = .inPlace)
-    (hacc : m.access s.ptr s.len.toNat 1 = pure (b, blk, 0))
-    (hkind : blk.kind = .heap) (hsize : blk.bytes.size = s.len.toNat) (halign : blk.align = 1)
-    (hpos : n ≠ 0) (hcap : n ≤ m.allocPolicy.maxBytes)
-    (hlatest : blk.bytes.size < n → m.growFree b blk n = true)
-    (hrace : NoRace m b 0 blk.bytes.size .write) :
-    (remapByteBuffer s n).run m =
-      pure (some ⟨s.ptr, BitVec.ofNat 64 n⟩,
-        (m.recordAt b 0 blk.bytes.size .write).afterByteRemap b blk n) := by
-  have hr := recordAccess_run hrace
-  change (recordAccess b 0 blk.bytes.size .write).run m =
-    pure ((), m.recordAt b 0 blk.bytes.size .write) at hr
-  simp only [StateT.run] at hr
-  have hwhole : ¬ (blk.kind ≠ .heap ∨ blk.bytes.size ≠ s.len.toNat) := by
-    simp [hkind, hsize]
-  have haligned : ¬ (blk.align ≠ 1 ∨ n = 0 ∨ m.allocPolicy.maxBytes < n) := by
-    simp [halign, hpos, Nat.not_lt.mpr hcap]
-  have hgrowth : ¬ (blk.bytes.size < n ∧ m.growFree b blk n = false) := by
-    rintro ⟨hg, hf⟩
-    have ht := hlatest hg
-    rw [ht] at hf
-    cases hf
-  simp [remapByteBuffer, hmode, hacc, hwhole, haligned, hgrowth,
-    zig_unfold, hr, ExceptT.bindCont, set, StateT.set, MonadStateOf.set]
 
 end Zig

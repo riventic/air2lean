@@ -952,7 +952,7 @@ theorem StackAuth.alloc {m : Mem} {G : KCell} {t S D size align : Nat}
 stay; a live block of the new memory was live before at the same place (or is clear of every
 reserve), and a new block is clear of every reserve. Stores, loads and `free` meet these
 premises (`StackAuth.keep_shape`, `StackAuth.free`). `mmap`/`munmap`/`mremap` should meet them
-too (they place and resize blocks clear of every reserve: `Mem.placeOk`, `Mem.growFree`); that is
+too (they place and resize blocks clear of every reserve: `Mem.placeOk`, `Mem.mappingRoom`); that is
 proved per primitive at the wiring step. The thread primitives change stack states and are not
 covered. -/
 theorem StackAuth.keep {m m' : Mem} {c : KCell} (h : StackAuth m c) (hst : m'.stacks = m.stacks)

@@ -1565,10 +1565,6 @@
       ],
       "negative_tests": [
         {
-          "path": "tests/roadmap/resize-remap/Check.lean",
-          "anchor": "failed remap changed bytes, capacity or lifetime"
-        },
-        {
           "path": "tests/roadmap/alloc-translated/expected-linux.txt",
           "anchor": "page_grow_stale remap fault realloc fault"
         },
@@ -1587,34 +1583,9 @@
           "name": "page-remap-keeps-old-length",
           "path": "tests/roadmap/alloc-translated/mutant.sh",
           "category": "layout"
-        },
-        {
-          "name": "failure-mutates-old",
-          "path": "tests/roadmap/resize-remap/mutations.py",
-          "category": "failure-cleanup"
-        },
-        {
-          "name": "in-place-wrong-length",
-          "path": "tests/roadmap/resize-remap/mutations.py",
-          "category": "layout"
-        },
-        {
-          "name": "in-place-frame-overlap",
-          "path": "tests/roadmap/resize-remap/mutations.py",
-          "category": "layout"
-        },
-        {
-          "name": "copy-lost-prefix-and-defined-suffix",
-          "path": "tests/roadmap/resize-remap/mutations.py",
-          "category": "forwarding"
-        },
-        {
-          "name": "moved-old-stays-live",
-          "path": "tests/roadmap/resize-remap/mutations.py",
-          "category": "other"
         }
       ],
-      "note": "The page-* mutants mutate the translated PageAllocator's realloc (alloc-translated/AllocTranslated/PageLinux.lean) and are rejected by the unchanged PageSpec.remap_spec: a failed mremap that unmaps the old mapping, and an mremap asked for the old page count. Their negative tests are the native lines of the translated allocator: the old address of a moved block faults, and a growth the kernel refuses returns the old block (4 bytes). The resize-remap entries test the hand-written byte remap policy of the std model, which is to be deleted (docs/allocator-model.md, step 4); they go with it."
+      "note": "The page-* mutants mutate the translated PageAllocator's realloc (alloc-translated/AllocTranslated/PageLinux.lean) and are rejected by the unchanged PageSpec.remap_spec: a failed mremap that unmaps the old mapping, and an mremap asked for the old page count. Their negative tests are the native lines of the translated allocator: the old address of a moved block faults, and a growth the kernel refuses returns the old block (4 bytes). The hand-written byte remap policy of the std model and its patch-only mutants (tests/roadmap/resize-remap) are deleted (docs/allocator-model.md, step 4)."
     },
     "M03": {
       "categories": [
