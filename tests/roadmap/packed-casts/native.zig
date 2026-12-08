@@ -19,10 +19,15 @@ const memory = builtin.zig_version.minor <= 16;
 const sa = if (memory) @import("sentinel_arrays.zig") else struct {};
 const vc = @import("void_casts.zig");
 const v17 = if (logical) @import("void017.zig") else struct {};
+const pe = @import("packed_eq.zig");
+/// `==` on packed unions and `switch` on packed structs exist from 0.16 on.
+const eq016 = builtin.zig_version.minor >= 16;
+const pe16 = if (eq016) @import("packed_eq016.zig") else struct {};
 
 /// `uN` of `bits` bits, for the widths here (`std.meta.Int` is gone in 0.17).
 fn Uint(comptime bits: u16) type {
     return switch (bits) {
+        1 => u1,
         2 => u2,
         4 => u4,
         6 => u6,
@@ -62,6 +67,13 @@ fn hexs(name: []const u8, a: anytype) void {
 
 fn vec(comptime n: usize, T: type, v: @Vector(n, T)) [n]T {
     return v;
+}
+
+/// `v` as a runtime value: LLVM must not fold `x / x` of a known `x` (its folded NaN has other
+/// bits than the hardware's).
+fn rt(comptime T: type, v: T) T {
+    var x = v;
+    return @as(*volatile T, &x).*;
 }
 
 pub fn main() void {
@@ -171,5 +183,23 @@ pub fn main() void {
         v17.emptyToVoid(.{});
         line("emptyToVoid", "void", .{});
         hex("voidToVoids", v17.voidToVoids({}));
+    }
+    // `==` and `switch` on packed values (L08). A NaN operand (`x / x` of a runtime `x = 0`):
+    // the model's line is `unspecified`.
+    const zero = rt(f32, 0.0);
+    hex("eqFloat", @intFromBool(pe.eqFloat(rt(f32, 1.5))));
+    hex("eqZeros", @intFromBool(pe.eqZeros(zero)));
+    hex("eqNan", @intFromBool(pe.eqNan(zero)));
+    hex("neNan", @intFromBool(pe.neNan(zero)));
+    hex("eqUnionNegNan", @intFromBool(pe.eqUnionNegNan(zero)));
+    hex("eqUnionViews", @intFromBool(pe.eqUnionViews(rt(u32, 0x3F80_0000))));
+    hex("eqInt", @intFromBool(pe.eqInt(@bitCast(rt(u16, 0x9A5C)), @bitCast(@as(u16, 0x9A5C)))));
+    hex("eqIntNe", @intFromBool(pe.eqInt(@bitCast(rt(u16, 0x9A5C)), @bitCast(@as(u16, 0x1A5C)))));
+    if (eq016) {
+        hex("u_eqUnionNegNan", @intFromBool(pe16.eqUnionNegNan(zero)));
+        hex("u_eqUnionViews", @intFromBool(pe16.eqUnionViews(rt(u32, 0x3F80_0000), rt(f32, 1.0))));
+        hex("u_eqPadding", @intFromBool(pe16.eqPadding(rt(u12, 0x123))));
+        hex("u_switchNan", pe16.switchNan(zero));
+        hex("u_switchFloat", pe16.switchFloat(rt(f32, 2.5)));
     }
 }

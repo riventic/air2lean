@@ -16,10 +16,11 @@ pub fn eqUnionNegNan(x: f32) bool {
     return a == b;
 }
 
-/// Two views with the same bits.
-pub fn eqUnionViews(x: u32) bool {
+/// Two views with the same bits. (Both runtime values: a packed-union constant operand is
+/// rejected, README.md §Scope.)
+pub fn eqUnionViews(x: u32, y: f32) bool {
     const a: U = .{ .i = x };
-    const b: U = .{ .h = 1.0 };
+    const b: U = .{ .h = y };
     return a == b;
 }
 
@@ -36,7 +37,7 @@ pub fn eqPadding(x: u12) bool {
 pub fn switchNan(x: f32) u8 {
     const r: F = .{ .f = x / x, .a = 1 };
     return switch (r) {
-        .{ .f = @bitCast(@as(u32, 0x7fc00000)), .a = 1 } => 1,
+        .{ .f = @as(f32, @bitCast(@as(u32, 0x7fc00000))), .a = 1 } => 1,
         else => 0,
     };
 }

@@ -42,13 +42,14 @@
  "src": {
   "file": "packed_eq016.zig",
   "module": "packed_eq016",
-  "decl_line": 20
+  "decl_line": 21
  },
  "params": [
-  0
+  0,
+  1
  ],
  "noalias": [],
- "ret": 1,
+ "ret": 2,
  "body": [
   {
    "id": 0,
@@ -58,33 +59,39 @@
   },
   {
    "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 3,
    "line": 2,
    "column": 5
   },
   {
-   "id": 2,
+   "id": 3,
    "tag": "alloc",
-   "ty": 3
+   "ty": 4
   },
   {
-   "id": 3,
+   "id": 4,
    "tag": "struct_field_ptr_index_0",
-   "ty": 4,
+   "ty": 5,
    "args": [
     {
-     "inst": 2
+     "inst": 3
     }
    ]
   },
   {
-   "id": 4,
+   "id": 5,
    "tag": "store_safe",
-   "ty": 2,
+   "ty": 3,
    "args": [
     {
-     "inst": 3
+     "inst": 4
     },
     {
      "inst": 0
@@ -92,143 +99,150 @@
    ]
   },
   {
-   "id": 5,
+   "id": 6,
    "tag": "ptr_cast",
-   "ty": 5,
+   "ty": 6,
    "args": [
     {
-     "inst": 2
+     "inst": 3
     }
    ]
   },
   {
-   "id": 6,
+   "id": 7,
    "tag": "dbg_var_ptr",
-   "ty": 2,
+   "ty": 3,
    "args": [
     {
-     "inst": 5
+     "inst": 6
     }
    ],
    "name": "a"
   },
   {
-   "id": 7,
+   "id": 8,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 3,
    "line": 3,
    "column": 5
   },
   {
-   "id": 8,
-   "tag": "ptr_from_int",
-   "ty": 3,
-   "args": [
-    {
-     "ty": 6,
-     "val": "0"
-    }
-   ]
+   "id": 9,
+   "tag": "alloc",
+   "ty": 4
   },
   {
-   "id": 9,
+   "id": 10,
    "tag": "struct_field_ptr_index_1",
    "ty": 7,
    "args": [
     {
-     "inst": 8
-    }
-   ]
-  },
-  {
-   "id": 10,
-   "tag": "ptr_from_int",
-   "ty": 3,
-   "args": [
-    {
-     "ty": 6,
-     "val": "0"
+     "inst": 9
     }
    ]
   },
   {
    "id": 11,
-   "tag": "dbg_var_ptr",
-   "ty": 2,
+   "tag": "store_safe",
+   "ty": 3,
    "args": [
     {
-     "ty": 5,
-     "ptr": {
-      "global": 0,
-      "off": 0
-     }
+     "inst": 10
+    },
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "tag": "ptr_cast",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 9
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "tag": "dbg_var_ptr",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 12
     }
    ],
    "name": "b"
   },
   {
-   "id": 12,
+   "id": 14,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 3,
    "line": 4,
    "column": 5
   },
   {
-   "id": 13,
+   "id": 15,
    "tag": "load",
    "ty": 8,
    "args": [
     {
-     "inst": 5
+     "inst": 6
     }
    ]
   },
   {
-   "id": 14,
-   "tag": "cmp_eq",
-   "ty": 1,
+   "id": 16,
+   "tag": "load",
+   "ty": 8,
    "args": [
     {
-     "inst": 13
-    },
-    {
-     "ty": 8,
-     "val": "@bitCast(@as(u32, 1065353216))"
+     "inst": 12
     }
    ]
   },
   {
-   "id": 15,
-   "tag": "dbg_stmt",
+   "id": 17,
+   "tag": "cmp_eq",
    "ty": 2,
+   "args": [
+    {
+     "inst": 15
+    },
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "tag": "dbg_stmt",
+   "ty": 3,
    "line": 4,
    "column": 5
   },
   {
-   "id": 16,
+   "id": 19,
    "tag": "ret_safe",
    "ty": 9,
    "args": [
     {
-     "inst": 14
+     "inst": 17
     }
    ]
-  }
- ],
- "globals": [
-  {
-   "ty": 8,
-   "const": true,
-   "init": {
-    "ty": 8,
-    "val": "@bitCast(@as(u32, 1065353216))"
-   }
   }
  ],
  "types": [
   {
    "k": "int",
    "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "float",
    "bits": 32,
    "abi_size": 4,
    "abi_align": 4
@@ -286,17 +300,10 @@
    "abi_align": 8
   },
   {
-   "k": "int",
-   "signed": false,
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 10,
+   "child": 1,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -318,7 +325,7 @@
     },
     {
      "name": "h",
-     "ty": 10
+     "ty": 1
     }
    ],
    "abi_size": 4,
@@ -326,12 +333,6 @@
   },
   {
    "k": "noreturn"
-  },
-  {
-   "k": "float",
-   "bits": 32,
-   "abi_size": 4,
-   "abi_align": 4
   }
  ]
 }
