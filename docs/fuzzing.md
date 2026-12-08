@@ -15,6 +15,12 @@ keys, damage strings and nest deeply. Textual mutations truncate, cut, insert JS
 punctuation or invalid UTF-8, add a BOM, duplicate keys, inflate exponents and append
 garbage. Some cases add a second corpus file.
 
+The retag and key vocabulary comes from every committed file the corpus draws from, the ones above
+16 KiB included, so a tag that only large exports use (`ceil`, `round`, `trunc_float`, `div_floor`,
+the libm calls) is drawn too. One more structural mutation perturbs a number under `types`, `layouts`
+or `src` (±1, doubled, halved, 0, 1, +8, +2^16): a well-formed file whose sizes, offsets, alignments,
+lanes or source lines disagree with each other or with the model's encoding.
+
 `--zig-version V` selects one version's seed set instead of the mixed corpus: the three in-file
 seeds as V's schema-12 export (with the profile of one of V's committed exports, `module`
 fields, a typed callee and the full pointer type), plus V's committed compiler AIR only: the
@@ -174,6 +180,39 @@ What `ext` leaves out, and why:
   `std.Thread` rows are also qualified for Zig 0.14.1-0.16.0 only, so a 0.17 program is rejected.
   Generated concurrent programs belong to that harness, not to this one.
 
+`--profile lang` extends `ext` (same harness, inputs and illegal-behaviour rules; its own seed space)
+with the remaining language families the translator accepts. Its program also draws a packed
+struct's two narrow integer fields, a vector's length (2-6) and lane type, a tuple's item types, a
+matrix's shape (up to 3x3 of the element type), a bare union's field types and a sentinel array's
+length; globals may be `u8`, `u16`, `u64` or `i64` too.
+
+| Feature | Constructs |
+|---|---|
+| `packed` | `packed struct { a, b: bool, c }` locals, field reads and writes, field pointers (bit pointers) stored through, `@bitCast` to and from the backing integer |
+| `vector` | `@Vector(N, T)` locals, wrapping lane arithmetic, `@splat`, lane reads and writes, `@reduce` (`Add`, `Mul`, `Min`, `Max`, `And`, `Or`, `Xor`), comparisons reduced with `And`/`Or` |
+| `tuple` | `struct { T0, T1 }` locals, item reads, writes and item pointers |
+| `enum` | `enum(u8) { a, b, c, d = 9 }` locals, `@enumFromInt` guarded or not (`invalidEnumValue`), `@intFromEnum`, exhaustive switches with multi-tag prongs |
+| `errset` | `error{ Fuzz, Other }`: `return error.Other`, `catch \|err\| switch (err)`, error-union locals read with `if (eu) \|v\| … else \|err\| switch`, `try` relays the error by name |
+| `recursion` | a generic recursive `rec(T, n, x)`, mutually recursive `even`/`odd`, an error-returning recursive `rdown` with `try` |
+| `multidim` | `[R][C]T` locals, element reads and writes, row pointers, a nested `for` over a copy |
+| `labels` | `continue`, `break :label`/`continue :label` of an enclosing `while`, labelled blocks left by `break :label` (their defers run), labelled block expressions |
+| `bitops` | `@popCount`, `@clz`, `@ctz`, `@bitReverse`, `@byteSwap`, `+\|`, `-\|`, `*\|`, `<<\|`, `@min`, `@max`, `@abs` |
+| `overflow` | `@addWithOverflow`, `@subWithOverflow`, `@mulWithOverflow`: the wrapped result or the bit |
+| `optptr` | `?*T` locals from `if (c) &x else null`, `if (p) \|q\|` with stores through `q`, `p.?.*` (`unwrapNull`) |
+| `bare_union` | `union { a: A, b: B }` locals re-assigned whole; reading a field panics unless it is active (`inactiveUnionField`) |
+| `memcpy` | `@memcpy` between ranges of arrays, of one array too (`memcpyAlias` when they overlap), `@memset` |
+| `fnptr` | `(if (c) &f else &g)(args)` over generated functions of one signature |
+| `sentinel` | `[N:0]u8` locals, reads of the sentinel position, `a[0..hi :0]` (`sentinelMismatch`) |
+| `arena` | `std.heap.ArenaAllocator` over its own fixed buffer, freed by `deinit` (the allocation does not fail) |
+| `atomic` | `@atomicRmw` (all nine ops), `@atomicLoad`, `@atomicStore`, `@cmpxchgStrong` with every ordering Zig accepts, on locals and globals of 8 to 64 bits |
+| `switch_items` | switches on `u8` with item lists and ranges, and on enums |
+
+An atomic op makes the translated function concurrent (`Zig.ConcM`). Its `entry` runs under the
+scheduler (`Zig.Sched.run`) with two schedule oracles; the program has one thread, so both must give
+the same outcome (`FUZZ`/`FUZZALT` lines), and that outcome is compared as for any other entry.
+`for` over the matrix is rendered over an explicit copy, so that the loop's view of a matrix the
+body writes does not depend on how a version lowers `for` over an array value.
+
 The profiles share these parts:
 
 - `typecheck` states the generator's invariants: lexical scope, types, no shadowing,
@@ -204,7 +243,14 @@ python3 scripts/build-guard.py --cwd "$PWD" --report /tmp/q01.json --log /tmp/q0
 tests/roadmap/fuzz/check.sh --heavy OUT_DIR START COUNT ext   # same environment; also for the two below
 tests/roadmap/fuzz/check.sh --control OUT_DIR                  # ext: every seeded model bug is caught
 tests/roadmap/fuzz/check.sh --regressions OUT_DIR              # committed generated-program reproducers
+tests/roadmap/fuzz/check.sh --native OUT_DIR START COUNT lang  # native stage only (AIR2LEAN_ZIG_NATIVE)
+python3 scripts/build-guard.py --cwd "$PWD" --report R.json --log R.log --rss-mib 12000 --timeout 86400 -- \
+  bash tests/roadmap/fuzz/check.sh --campaign OUT_DIR 0.16.0 lang 0 250   # a version's compilers, chunked
 ```
+
+`--campaign` looks up the version's stock and patched compilers (`scripts/cas.py host-zig`,
+`scripts/zig-air.sh`), runs `--heavy` in chunks of the cap without shrinking, and writes
+`OUT_DIR/summary-<version>-<profile>.txt`; failing seeds are shrunk afterwards one by one.
 
 `--light` runs `test_fuzz.py`, which uses synthetic oracles to check generator
 determinism, oracle classification, shrinker 1-minimality and the reference semantics, and
