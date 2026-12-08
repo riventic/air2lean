@@ -1334,9 +1334,29 @@
           "name": "missing-test-accepted",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "rc11-sc-axiom-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rc11-coherence-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rc11-release-acquire-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "ord03-reading-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracle of the sequentially consistent outcomes and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
+      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracles (the sequentially consistent interleavings and the axiomatic RC11 oracle with ORD-03's reading of `seq_cst` as `acq_rel`) and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
     },
     "C11": {
       "categories": [
