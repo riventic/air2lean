@@ -92,8 +92,9 @@ wrong model of `expected/wrong.txt` must fail the comparison.
   byte. The self-hosted x86_64 backend reads it as part of the value: a `?u24` made from the
   bytes `56 34 12 77` compares unequal to `0x123456` in a 0.15.2 Debug x86_64 build. The model
   of its export (`opt_items_x64`, `Zig.intEncExt`) says `.unspecified` there.
-- **Not modelled** (fail closed): on a big-endian target, packed unions, packed structs with a
-  float or union field and byte pointers into a packed struct (`checkBigEndian`); a packed-union
+- **Not modelled** (fail closed): on a big-endian target, a packed union with a field narrower
+  than the union (up to 0.15.2) and a byte pointer into a packed struct (`checkBigEndian`; this
+  fixture is little endian only, `tests/roadmap/big-endian` has the big-endian rows); a packed-union
   constant operand on 0.16+ (the export writes it as `@bitCast(@as(uN, k))`: "constant of
   unsupported type", so `packed_eq016.zig` compares runtime values); a `u0` field in a packed
   aggregate constant on 0.14.1 and 0.15.2 (exported as `undef`: "a store of a value with an

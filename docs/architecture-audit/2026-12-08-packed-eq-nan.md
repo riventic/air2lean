@@ -57,7 +57,9 @@ union). `Packed.eq?_of_mask` reduces it to the bits comparison when both masks a
 translator emits it for `cmp_eq`/`cmp_neq` and for `switch` items whenever the operand's type is a
 packed struct or packed union that can carry undetermined bits (`packedHasMask`); a packed type
 without float or union fields keeps the structural comparison, which equals the bits comparison
-there (its `toBits` is injective on valid values). `+0 == -0` of such a struct is `false` in the
+there (its `toBits` is injective on valid values). `toBits?` reads a packed union at the
+profile's byte order (`Zig.PackedU.bitsAt`, T03), so the comparison holds at big endian too; this
+PR's native rows are little endian only. `+0 == -0` of such a struct is `false` in the
 model and natively (bits, not floats); `wrong.txt`'s `eqZeros: 0x1` (a field-wise float reading)
 is killed.
 
