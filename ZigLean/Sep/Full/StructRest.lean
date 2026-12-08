@@ -1,0 +1,201 @@
+import ZigLean.Sep.Full.Mutex
+import ZigLean.Sep.Full.Word
+import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Conc.Share
+
+/-!
+# A client's struct on the stack, with sync words in the protocol's rest
+
+A client program of the sync objects (`handoff`, `gatePair`, …) keeps its shared struct in
+block 0, a stack block of `main`: an `io` prefix (0.16.0 and 0.17.1 `std.Io`; length 0 when there
+is none), the sync objects' words and the data their mutex owns. The protocol's rest holds the
+bytes of `io` (read-shared) and the struct's full extent, which pins the block for every thread's
+step, and the cells of the futex words that no thread owns (a condition's state and epoch, an
+event's word), as the memory's cells (`cellsAt`).
+
+`StructLo` is that layout: the size and alignment, the length of `io`, and the bytes `W` of the
+words in the rest. This module states once, for every such layout and every lock `L` in block 0,
+the facts each client protocol needs about its rest: `Rest.split` (one word's cells and the
+others), `Rest.step` (after a step at one word), `Rest.congr`, `blk_of` (the extent in the rest
+pins the block), `cells_same` (a step that keeps the rest keeps the words' cells) and
+`BlkOk.lstep` (a step of the lock's code keeps the block).
+
+`Proofs/Gate/Protocol.lean` is its first client. The protocols of `handoff`
+(`Proofs/Handoff/Protocol.lean`), `mutexCounter` and the other fixture clients still carry their
+own copies of these definitions and lemmas (engine-ledger row `struct-rest-copies`).
+-/
+
+namespace Zig
+namespace Full
+
+open Conc FAssn
+
+/-- Two resources with the same heap, knowledge and ghost part are equal. -/
+theorem Res.eq_of {a b : Res} (hh : a.heap = b.heap) (hk : a.know = b.know) (hg : a.gh = b.gh) :
+    a = b := by
+  cases a; cases b; simp only at hh hk hg; subst hh hk hg; rfl
+
+/-- A client's struct in block 0 on the stack (module doc): its size and alignment, the length
+of the `io` prefix, and the bytes `W` of the futex words in the protocol's rest, which lie in the
+struct. -/
+structure StructLo where
+  size : Nat
+  align : Nat
+  io : Nat
+  W : Zig.Loc → Prop
+  [dec : DecidablePred W]
+  w_in : ∀ l, W l → l.1 = 0 ∧ l.2 < size
+
+attribute [instance] StructLo.dec
+
+/-- The struct (block 0). -/
+def sPtr : Ptr := ⟨some 0, 0⟩
+
+namespace StructLo
+
+variable (S : StructLo)
+
+/-- The accesses to the bytes of `io` (`0 .. io` of the struct; a zero-length access touches
+none). -/
+def IoR (e : FootprintEntry) : Prop := e.block = 0 ∧ 0 < e.len ∧ e.off < S.io
+
+/-- The bytes of `io` and the struct's full extent, in the protocol's rest. The extent pins the
+block (its size and kind) for every thread's step, so the cells of the words in the rest are the
+memory's at every stop (`Rest`, `cells_same`). -/
+def IoRest (r : Res) : Prop :=
+  ∃ A bs, A % S.align = 0 ∧ bs.size = S.io ∧
+    (S.io = Enc.size Io → Enc.decode bs = pure (⟨⟩ : Io)) ∧
+    (up (bytesAt sPtr A S.size .stack bs) ⋆ bext 0 S.size .stack) r
+
+/-- The protocol's rest `rX`: the cells of the words `W`, and `io`. -/
+def Rest (rX : Res) (m : Mem) : Prop :=
+  ∃ rIO, S.IoRest rIO ∧ (∀ l, S.W l → rIO.heap l = none) ∧ rX = rsum (cellsAt S.W m) rIO
+
+/-- Block 0 is the live struct, `size` bytes on the stack. -/
+def BlkOk (m : Mem) : Prop :=
+  ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = S.size ∧ blk.kind = .stack
+
+variable {S}
+
+/-- **A word of those in the rest**: its cells and the others. -/
+theorem Rest.split {rX : Res} {m : Mem} {V : Word 32 4} (hV : ∀ l, V.In l → S.W l)
+    (h : S.Rest rX m) : ∃ rY, rX = rsum (V.cellsR m) rY ∧ ∀ l, V.In l → rY.heap l = none := by
+  obtain ⟨rIO, -, hIO, rfl⟩ := h
+  refine ⟨rsum (cellsAt (fun l => S.W l ∧ ¬ V.In l) m) rIO, Res.eq_of ?_ ?_ ?_, fun l hl => ?_⟩
+  · funext l
+    simp only [FHeap.union_apply, Word.cellsR]
+    by_cases hw : V.In l
+    · rw [cellsAt_of hw, cellsAt_of (hV l hw), cellsAt_none (fun h => h.2 hw), hIO l (hV l hw)]
+      simp
+    · rw [cellsAt_none hw]
+      by_cases hb : S.W l
+      · rw [cellsAt_of hb, cellsAt_of (W := fun l => S.W l ∧ ¬ V.In l) ⟨hb, hw⟩]; simp
+      · rw [cellsAt_none hb, cellsAt_none (W := fun l => S.W l ∧ ¬ V.In l) (fun h => hb h.1)]
+        simp
+  · simp [cellsAt, Word.cellsR, Know.none_union]
+  · simp [cellsAt, Word.cellsR]
+  · simp only [FHeap.union_apply]
+    rw [cellsAt_none (W := fun l => S.W l ∧ ¬ V.In l) (fun h => h.2 hl), hIO l (hV l hl)]; rfl
+
+/-- After a step that changes only the bytes of the word `V` among those in the rest (the others'
+cells stay), the rest has `V`'s new cells. -/
+theorem Rest.step {rX rY : Res} {m m' : Mem} {V : Word 32 4} (hV : ∀ l, V.In l → S.W l)
+    (h : S.Rest rX m) (hX : rX = rsum (V.cellsR m) rY) (hY : ∀ l, V.In l → rY.heap l = none)
+    (hm : ∀ l, S.W l → ¬ V.In l → m'.heap l = m.heap l) :
+    S.Rest (rsum (V.cellsR m') rY) m' := by
+  obtain ⟨rIO, hR, hIO, rfl⟩ := h
+  have hk : rY.know = rIO.know := by
+    have := congrArg Res.know hX; simpa [cellsAt, Word.cellsR, Know.none_union] using this.symm
+  have hg : rY.gh = rIO.gh := by
+    have := congrArg Res.gh hX; simpa [cellsAt, Word.cellsR] using this.symm
+  refine ⟨rIO, hR, hIO, Res.eq_of ?_ ?_ ?_⟩
+  · funext l
+    have hl := congrFun (congrArg Res.heap hX) l
+    simp only [FHeap.union_apply, Word.cellsR] at hl ⊢
+    by_cases hw : V.In l
+    · rw [cellsAt_of hw, cellsAt_of (hV l hw), hY l hw, hIO l (hV l hw)]
+    · rw [cellsAt_none hw, Option.none_or] at hl ⊢
+      rw [← hl]
+      by_cases hb : S.W l
+      · rw [cellsAt_of hb, cellsAt_of hb, hm l hb hw]
+      · rw [cellsAt_none hb, cellsAt_none hb]
+  · simp [cellsAt, Word.cellsR, Know.none_union, hk]
+  · simp [cellsAt, Word.cellsR, hg]
+
+/-- A step that keeps the cells of the words in the rest keeps the rest. -/
+theorem Rest.congr {rX : Res} {m m' : Mem} (h : S.Rest rX m)
+    (hm : ∀ l, S.W l → m'.heap l = m.heap l) : S.Rest rX m' := by
+  obtain ⟨rIO, hR, hIO, rfl⟩ := h
+  refine ⟨rIO, hR, hIO, Res.eq_of ?_ rfl rfl⟩
+  funext l
+  simp only [FHeap.union_apply]
+  by_cases hb : S.W l
+  · rw [cellsAt_of hb, cellsAt_of hb, hm l hb]
+  · rw [cellsAt_none hb, cellsAt_none hb]
+
+/-- **The struct is block 0**: live, `size` bytes on the stack (the extent in the rest), for
+every lock whose invariant has the rest. -/
+theorem blk_of {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m m₀ : Mem}
+    (hi : L.Inv G rX m) (hr : S.Rest rX m₀) : S.BlkOk m := by
+  obtain ⟨rL, ho, -⟩ := hi.rest
+  obtain ⟨rT, -, hh⟩ := ho.holds
+  have he := hh.swap.extTrue
+  obtain ⟨rIO, ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩, -, rfl⟩ := hr
+  simp only at he
+  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [bauth_eq h2] at he
+  obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he 0).1 S.size .stack (by simp [Ghost.atExt, ECell.auth1])
+  exact ⟨blk, h1, h2, h3, h4⟩
+
+theorem heap_blk {m : Mem} {blk : Block} (hb : m.blocks[0]? = some blk) (hl : blk.live = true)
+    (hk : blk.kind = .stack) {x : Nat} (hx : x < blk.bytes.size) :
+    m.heap (0, x) = some ⟨blk.bytes[x], blk.addr, blk.bytes.size, blk.kind⟩ := by
+  simp [Mem.heap, hb, hl, hx, hk, BlockKind.mappedLo]
+
+/-- **A step that keeps the rest keeps the words' cells**: the lock's invariant after it has them
+up to `Cell.norm`, and the extent in the rest pins the block. -/
+theorem cells_same {γ : Type} {L : FLock γ} {G' : ThreadId → γ} {rX : Res} {m m' : Mem}
+    (hbk : S.BlkOk m) (hi' : L.Inv G' rX m') (hr : S.Rest rX m) :
+    ∀ l, S.W l → m'.heap l = m.heap l := by
+  rintro ⟨b, x⟩ hl
+  obtain ⟨h0, hx⟩ := S.w_in _ hl
+  simp only at h0 hx; subst h0
+  obtain ⟨blk, hb, hlv, hs, hk⟩ := hbk
+  obtain ⟨blk', hb', hlv', hs', hk'⟩ := blk_of hi' hr
+  have e := heap_blk hb hlv hk (by omega : x < blk.bytes.size)
+  have e' := heap_blk hb' hlv' hk' (by omega : x < blk'.bytes.size)
+  have hrc := hi'.restCell (l := (0, x))
+    (fc := ⟨⟨blk.bytes[x], blk.addr, blk.bytes.size, blk.kind⟩, none⟩) (by
+    obtain ⟨rIO, -, hIO, rfl⟩ := hr
+    simp only [FHeap.union_apply, cellsAt_of hl, e, hIO (0, x) hl]
+    rfl)
+  rw [e', e]
+  rw [e'] at hrc
+  simp only [Option.map_some, Option.some.injEq, Cell.norm, Cell.mk.injEq] at hrc
+  obtain ⟨hby, had, -⟩ := hrc
+  simp only [Option.some.injEq, Cell.mk.injEq]
+  exact ⟨hby, had, by omega, by rw [hk, hk']⟩
+
+/-- A step of the code of a lock in the struct keeps the struct: it writes at most the lock's
+bytes. -/
+theorem BlkOk.lstep {γ : Type} {L : FLock γ} (hLb : L.b = 0) {t : ThreadId} {m m' : Mem}
+    (hb : S.BlkOk m) (hs : L.Step t m m') : S.BlkOk m' := by
+  obtain ⟨blk, hb, hl, hsz, hk⟩ := hb
+  rcases hs.blocks with e | ⟨blk', bs, h1, -, h3, h4, h5⟩
+  · exact ⟨blk, by rw [e]; exact hb, hl, hsz, hk⟩
+  · rw [hLb] at h1
+    rw [hb] at h1; cases h1
+    refine ⟨{ blk with bytes := writeBytes blk.bytes L.o bs }, ?_, hl, ?_, hk⟩
+    · rw [h5, hLb]; show (m.blocks.set! 0 _)[0]? = _
+      rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt
+        (Array.getElem?_eq_some_iff.mp hb).1]
+    · show (writeBytes blk.bytes L.o bs).size = S.size
+      rw [writeBytes_size _ _ _ (by rw [h3]; exact h4), hsz]
+
+end StructLo
+
+end Full
+end Zig
