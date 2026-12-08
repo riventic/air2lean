@@ -255,6 +255,17 @@ class Stubbed(unittest.TestCase):
         output, _ = process.communicate(timeout=30)
         return process.returncode, output.decode()
 
+    def finish_timed_out(self, process, seconds):
+        """finish() for a stage run with a `seconds` timeout that must fire. The clock gate (CLOCK)
+        counts the timeout from the stub's readiness, so a timeout that fired must have been due
+        no earlier than `seconds` after the ready file appeared: this keeps the gate from hiding
+        a timeout that fires early, and a timeout that never fires fails finish()'s bound."""
+        self.wait_ready(process)
+        result = self.finish(process)
+        elapsed = time.time() - self.ready.stat().st_mtime
+        self.assertGreaterEqual(elapsed, seconds - 0.1, 'the stage timed out before its timeout was due')
+        return result
+
 
 class Publish(unittest.TestCase):
     def setUp(self):
@@ -354,7 +365,7 @@ class Runner(Stubbed):
         process = self.run_stub('stubborn', '--timeout', '1')
         self.wait_ready(process)
         started = time.monotonic()  # the stage's timeout counts from here
-        code, output = self.finish(process)
+        code, output = self.finish_timed_out(process, 1)
         self.assertEqual(code, safe.TIMEOUT, output)
         self.assertIn('timeout', output)
         self.assertLess(time.monotonic() - started, 10)
@@ -409,7 +420,7 @@ class Escape(Stubbed):
         self.assert_stopped()
 
     def test_setsid_child_stopped_on_timeout(self):
-        code, output = self.finish(self.run_stub('setsid', '--timeout', '1'))
+        code, output = self.finish_timed_out(self.run_stub('setsid', '--timeout', '1'), 1)
         self.assertEqual(code, safe.TIMEOUT, output)
         self.assert_stopped()
 
@@ -542,7 +553,7 @@ class Translate(Stubbed):
         self.assert_prior_intact()
 
     def test_timeout(self):
-        code, output = self.finish(self.translate('stubborn', '--timeout', '1'))
+        code, output = self.finish_timed_out(self.translate('stubborn', '--timeout', '1'), 1)
         self.assertEqual(code, 1, output)
         self.assertIn('timeout', output)
         self.assert_stopped()
@@ -621,7 +632,7 @@ class Check(Stubbed):
 
     def test_timeout(self):
         self.env['AIR2LEAN_STAGE_TIMEOUT'] = '1'
-        code, output = self.finish(self.check('stubborn'))
+        code, output = self.finish_timed_out(self.check('stubborn'), 1)
         self.assertEqual(code, safe.TIMEOUT, output)
         self.assertIn('timeout', output)
         self.assert_stopped()
@@ -647,7 +658,7 @@ class FinalStages(Check):
 
     def test_build_timeout(self):
         self.env['AIR2LEAN_STAGE_TIMEOUT'] = '1'
-        code, output = self.finish(self.check('build-hang'))
+        code, output = self.finish_timed_out(self.check('build-hang'), 1)
         self.assertEqual(code, safe.TIMEOUT, output)
         self.assertIn('timeout', output)
         self.assert_stopped()
@@ -661,7 +672,7 @@ class FinalStages(Check):
 
     def test_diff_timeout_and_interrupt(self):
         self.env['AIR2LEAN_STAGE_TIMEOUT'] = '1'
-        code, output = self.finish(self.check('diff-hang'))
+        code, output = self.finish_timed_out(self.check('diff-hang'), 1)
         self.assertEqual(code, safe.TIMEOUT, output)
         self.assert_stopped()
         self.env['AIR2LEAN_STAGE_TIMEOUT'] = '0'
