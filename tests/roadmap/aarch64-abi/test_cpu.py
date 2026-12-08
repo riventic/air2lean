@@ -118,8 +118,8 @@ class Model(unittest.TestCase):
         self.assertIn(row, linux16)
         # A CPU with `fullfp16` that still rounds through `f32` (the row left out: the baseline's).
         self.assert_fails('aarch64-linux-gnu',
-                          linux16.replace(row, '').replace('cpu generic+fullfp16 same 299 of 304',
-                                                           'cpu generic+fullfp16 same 300 of 304'),
+                          linux16.replace(row, '').replace('cpu generic+fullfp16 same 308 of 313',
+                                                           'cpu generic+fullfp16 same 309 of 313'),
                           "cpu generic+fullfp16: fma f16 c290 c47c 0ffe = 4b5c is not the model's result")
         self.assert_fails('aarch64-linux-gnu', linux16.replace(row, row.replace('4b5b', '4b5d')),
                           "cpu generic+fullfp16: fma f16 c290 c47c 0ffe = 4b5d is not the model's result")
@@ -128,33 +128,33 @@ class Model(unittest.TestCase):
         row = 'cpu apple_m1-fullfp16 fma f16 c290 c47c 0ffe 4b5c\n'
         self.assertIn(row, macos16)
         self.assert_fails('aarch64-macos-none',
-                          macos16.replace(row, '').replace('cpu apple_m1-fullfp16 same 255 of 260',
-                                                           'cpu apple_m1-fullfp16 same 256 of 260'),
+                          macos16.replace(row, '').replace('cpu apple_m1-fullfp16 same 273 of 278',
+                                                           'cpu apple_m1-fullfp16 same 274 of 278'),
                           "cpu apple_m1-fullfp16: fma f16 c290 c47c 0ffe = 4b5b is not the model's result")
 
     def test_other_cpu_dependence_fails(self):
         linux = expected('0.17.1', 'aarch64-linux-gnu')
-        same = 'cpu generic+lse+rcpc same 302 of 304\n'
+        same = 'cpu generic+lse+rcpc same 311 of 313\n'
         self.assertIn(same, linux)
         self.assert_fails('aarch64-linux-gnu',
                           linux.replace(same, 'cpu generic+lse+rcpc sync cache_line 64\n'
-                                              'cpu generic+lse+rcpc same 301 of 304\n'),
+                                              'cpu generic+lse+rcpc same 310 of 313\n'),
                           'cpu generic+lse+rcpc: `sync cache_line 64` depends on the CPU')
         # An unpadded atomic result is a claim of the model on every CPU.
         self.assert_fails('aarch64-linux-gnu',
                           linux.replace(same, 'cpu generic+lse+rcpc rmw u64 Max 1 2 1 1\n'
-                                              'cpu generic+lse+rcpc same 301 of 304\n'),
+                                              'cpu generic+lse+rcpc same 310 of 313\n'),
                           'cpu generic+lse+rcpc: `rmw u64 Max 1 2 1 1` depends on the CPU')
-        self.assert_fails('aarch64-linux-gnu', linux.replace(same, 'cpu generic+lse+rcpc same 303 of 304\n'),
-                          'cpu generic+lse+rcpc: `same 303 of 304` with 2 changed rows')
+        self.assert_fails('aarch64-linux-gnu', linux.replace(same, 'cpu generic+lse+rcpc same 312 of 313\n'),
+                          'cpu generic+lse+rcpc: `same 312 of 313` with 2 changed rows')
         # A count that adds up, of fewer rows than the probe prints.
         self.assert_fails('aarch64-linux-gnu', linux.replace(same, 'cpu generic+lse+rcpc same 1 of 3\n'),
-                          'cpu generic+lse+rcpc: `same 1 of 3`, but the baseline has 304 probe rows')
+                          'cpu generic+lse+rcpc: `same 1 of 3`, but the baseline has 313 probe rows')
         self.assert_fails('aarch64-linux-gnu', linux.replace(same, ''),
                           'cpu generic+lse+rcpc: no single `same <k> of <n>` row')
         dropped = '\n'.join(l for l in linux.splitlines() if not l.startswith('cpu generic+lse+rcpc ')) + '\n'
         self.assert_fails('aarch64-linux-gnu', dropped, '`cpu` rows of')
-        self.assert_fails('aarch64-linux-gnu', linux + 'cpu cortex_a76 same 304 of 304\n', '`cpu` rows of')
+        self.assert_fails('aarch64-linux-gnu', linux + 'cpu cortex_a76 same 313 of 313\n', '`cpu` rows of')
 
     def test_padded_min_max_at_a_cpu_is_rejected_not_matched(self):
         """Zig 0.14.1 and 0.15.2 with `outline_atomics` order a padded `u40`/`i40` cell with the

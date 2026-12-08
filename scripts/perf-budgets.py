@@ -529,8 +529,8 @@ def measure(command, cwd, log, timeout, env=None):
             expired.set()
             try:
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            except (ProcessLookupError, PermissionError):
+                pass  # gone, or only zombies (macOS EPERM); wait4 below reaps the leader
         timer = threading.Timer(timeout, expire)
         timer.start()
         try:
