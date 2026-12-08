@@ -26,7 +26,9 @@ import Air2Lean.Air.Dialect
   so none is a claim of the model; each is printed as rejected, never counted as a match
   (`f80AtomicRow?`).
 * `futex` rows (`futex.zig`): `Futex.lean` checks each one against the outcomes of the OS rows
-  (`ZigLean/Os/Futex.lean`); this file only requires that the profile's rows are recorded.
+  (`ZigLean/Os/Futex.lean`); this file only requires that the profile's rows are recorded. So
+  for the `unfair` rows (aarch64-macos-none: `os_unfair_lock`), which `Futex.lean` records as
+  native observations that no OS row models.
 * `fma` rows: each `@mulAdd` is the result of the translator's rule for the file's target, Zig
   version and CPU (`Air2Lean.Dialect.f16MulAdd`; `f32`/`f64`: the fused instruction).
 * `cpu` rows: the probe at the profile's other CPUs (`cpus`), as its differences from the
@@ -502,7 +504,8 @@ def main (args : List String) : IO UInt32 := do
   let required : List (String × Nat) := [("fma", 6), ("rmw", 110), ("order", 4), ("atomic_ext", 5),
     ("litmus", 3), ("limit", 1 + limitMessages.length), ("f80atomic", f80AtomicOps.length),
     -- Checked row by row against the OS rows by `Futex.lean`; here only that they are recorded.
-    ("futex", if triple == "aarch64-linux-gnu" then 79 else 35)]
+    ("futex", if triple == "aarch64-linux-gnu" then 88 else 39),
+    ("unfair", if triple == "aarch64-linux-gnu" then 0 else 14)]
   for (kind, n) in required do
     let count := (lines.filter (·.headD "" == kind)).length
     unless count == n do

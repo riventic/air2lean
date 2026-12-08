@@ -31,25 +31,25 @@ def check_text(triple, text):
         return check(triple, path)
 
 
-def edited(triple, changes, drop=(), extra=()):
-    """The 0.17.1 file of `triple` with the value of each case in `changes` replaced, the cases
-    in `drop` removed and the lines `extra` appended."""
+def edited(triple, changes, drop=(), extra=(), kind='futex'):
+    """The 0.17.1 file of `triple` with the value of each `kind` case in `changes` replaced, the
+    cases in `drop` removed and the lines `extra` appended."""
     lines = []
     for line in expected('0.17.1', triple).read_text(encoding='utf-8').splitlines():
         words = line.split()
-        if words[:1] == ['futex'] and words[1] in drop:
+        if words[:1] == [kind] and words[1] in drop:
             continue
-        if words[:1] == ['futex'] and words[1] in changes:
-            line = f'futex {words[1]} {changes[words[1]]}'
+        if words[:1] == [kind] and words[1] in changes:
+            line = f'{kind} {words[1]} {changes[words[1]]}'
         lines.append(line)
     return '\n'.join([*lines, *extra]) + '\n'
 
 
 class Futex(unittest.TestCase):
     def test_every_version_records_the_same_rows_per_profile(self):
-        for triple, count in zip(TRIPLES, (79, 35)):
+        for triple, count in zip(TRIPLES, (88, 53)):
             rows = {version: [line for line in expected(version, triple).read_text().splitlines()
-                              if line.startswith('futex ')] for version in VERSIONS}
+                              if line.startswith(('futex ', 'unfair '))] for version in VERSIONS}
             self.assertEqual(len(rows['0.17.1']), count, triple)
             for version in VERSIONS:
                 self.assertEqual(rows[version], rows['0.17.1'], (version, triple))
@@ -57,11 +57,35 @@ class Futex(unittest.TestCase):
             self.assertNotIn('stuck', '\n'.join(rows['0.17.1']))
 
     def test_recorded_rows_are_model_outcomes(self):
-        for triple, matched, refused in zip(TRIPLES, (68, 33), (11, 2)):
+        for triple, matched, refused, files, unfair in zip(TRIPLES, (72, 37), (11, 2), (5, 0), (0, 14)):
             code, out = check(triple, expected('0.17.1', triple))
             self.assertEqual(code, 0, out)
             self.assertIn(f'{matched} native futex results are outcomes of the model', out)
             self.assertEqual(out.count('refused by the model (.illegal, not a match)'), refused, out)
+            self.assertEqual(out.count('refused by the model (.unspecified, not a match) futex file_'),
+                             files, out)
+            self.assertEqual(out.count('not modelled (no OS row; THR-06, not a match) unfair '), unfair, out)
+
+    def test_eintr_values_outside_the_model_fail(self):
+        for triple, name in (('aarch64-linux-gnu', 'eintr_private'), ('aarch64-macos-none', 'eintr_wait2')):
+            code, out = check_text(triple, edited(triple, {name: '0'}))
+            self.assertEqual(code, 1, out)
+            self.assertIn(f'{name}: native `0` is not an outcome of the model', out)
+
+    def test_unfair_rows_are_required_and_well_formed(self):
+        text = edited('aarch64-macos-none', {'word_held': 'owner'}, drop=('trylock_other',),
+                      extra=('unfair lock_twice signal9', 'unfair mutex 4x20000=80000'),
+                      kind='unfair')
+        code, out = check_text('aarch64-macos-none', text)
+        self.assertEqual(code, 1, out)
+        for message in ('unfair word_held: malformed value `owner`', 'unfair trylock_other: not in the file',
+                        'unfair unknown case `lock_twice`', 'unfair more than one row for `mutex`'):
+            self.assertIn(message, out)
+        # No `unfair` row on aarch64-linux-gnu.
+        code, out = check_text('aarch64-linux-gnu', edited('aarch64-linux-gnu', {},
+                                                           extra=('unfair mutex 4x20000=80000',)))
+        self.assertEqual(code, 1, out)
+        self.assertIn('unfair unknown case `mutex`', out)
 
     def test_linux_values_outside_the_model_fail(self):
         changes = {

@@ -20,8 +20,12 @@ file,
   model must refuse the call (`.illegal`, the documented conservative refusal of an address
   whose native result needs mapping knowledge), and the row is printed as refused, never as a
   match. A refused case that the model starts to answer fails the check (the list is stale).
+  The model's error is `.illegal` (an address whose native result needs mapping knowledge) or
+  `.unspecified` (the `file` cases: the `mmap` of a file has no row), and
+* on aarch64-macos-none, the file has exactly one well-formed `unfair` row for every case of
+  `unfairCases` (`os_unfair_lock`, which no OS row models), each printed as not modelled.
 
-The `mutex` row is the count that mutual exclusion forces, as the `litmus counters` row of
+The `eintr` cases send `SIG.IO` to a waiter (`tgkill`/`pthread_kill`, premise OSG-01). The `mutex` row is the count that mutual exclusion forces, as the `litmus counters` row of
 `Model.lean`: a native observation of the two calls under contention, not a run of the model. -/
 
 open Zig Zig.Os
@@ -212,6 +216,30 @@ def domainRun (shared : Bool) : List String :=
     let own ← futex_3arg p0 (op FUTEX_WAKE shared) 1
     pure (commas [other.toInt, own.toInt])
 
+/-- One waiter (`waiter`) and a main thread that sends it `SIG.IO` (`tgkill`, OSG-01; here:
+twice) and joins it: the waiter's return. A signal before the waiter sleeps is pending and
+delivered at the start of its wait, which then sleeps: with both signals there, the run
+deadlocks. -/
+def eintrRun (shared timed : Bool) : List String :=
+  outcomes (waiter shared timed) do
+    let _ ← word 0
+    let _ ← lift (alloc .stack 8 8)
+    let t ← spawnKid
+    for _ in [0, 1] do
+      let _ ← lift (tgkill Env.example Env.example.pid (Env.example.tid t) SIG_IO)
+    ConcM.sync (.join t)
+    code <$> lift (load (BitVec 64) 8 slot)
+
+/-- The first call of the `file` cases that the model has no row for: the `mmap` of one page of
+a file (`PROT_READ | PROT_WRITE`, `MAP_SHARED`, the file's descriptor), which `Os.mmap` leaves
+`.unspecified` (OSM-01 admits only `MAP_PRIVATE | MAP_ANONYMOUS`, so no block of the model
+lies on a file-backed page or aliases another). -/
+def fileRun : List String :=
+  outcomes noKids do
+    match ← lift (Os.mmap .linux none 4096 3 1 3 0) with
+    | .ok _ => pure "mapped"
+    | .error e => pure e
+
 end Linux
 
 /-! ## macOS (`futex.zig`'s `macosRows`) -/
@@ -285,6 +313,18 @@ def wokenClasses : List String :=
 def wakeAsleep (k : Nat) (all : Bool) : List String :=
   outcomes noKids (m0 := asleep 3) do
     commas <$> (List.range k).mapM fun _ => (·.toInt) <$> __ulock_wake (op all) (some p0) 0
+
+/-- One waiter (`waiter`) and a main thread that sends it `SIG.IO` (`pthread_kill`, OSG-01;
+here: twice) and joins it: the waiter's return (as `Linux.eintrRun`). -/
+def eintrRun (old timed : Bool) : List String :=
+  outcomes (waiter old timed) do
+    let _ ← word 0
+    let _ ← lift (alloc .stack 4 4)
+    let t ← spawnKid
+    for _ in [0, 1] do
+      let _ ← lift (pthread_kill t SIG_IO)
+    ConcM.sync (.join t)
+    code <$> lift (load (BitVec 32) 4 slot)
 
 end Darwin
 
@@ -387,6 +427,12 @@ def Shape.model : Shape → String
 
 def hex (v : BitVec 32) : String := String.ofList (Nat.toDigits 16 v.toNat)
 
+/-- The cases of aarch64-linux-gnu on a page of a file mapped `MAP_SHARED` twice (`futex.zig`'s
+`fileRows`). -/
+def fileCases : List String :=
+  ["file_alias_read", "file_shared_alias", "file_private_alias", "file_fork_shared",
+   "file_fork_private"]
+
 /-- The cases of aarch64-linux-gnu, in `futex.zig`'s order. -/
 def linuxCases : List (String × Shape) :=
   -- One run each, shared by the cases with several waiters.
@@ -408,6 +454,10 @@ def linuxCases : List (String × Shape) :=
   ([("shared", true), ("private", false)].map fun (domain, shared) =>
     (s!"domain_{domain}_waiter",
       Shape.waiters (Linux.domainRun shared) 1 (if shared then wokenShared else woken))) ++
+  ([("private", false, false), ("shared", true, false), ("private_timed", false, true),
+      ("shared_timed", true, true)].map fun (name, shared, timed) =>
+    (s!"eintr_{name}", Shape.whole (Linux.eintrRun shared timed))) ++
+  (fileCases.map (·, Shape.whole Linux.fileRun)) ++
   [("mutex", Shape.count)]
 
 /-- The cases of aarch64-macos-none, in `futex.zig`'s order. -/
@@ -424,18 +474,62 @@ def macosCases : List (String × Shape) :=
       (s!"wake1_{call}_{waiter}", Shape.whole (Darwin.pairRun old timed all))) ++
   [("wake3_one", .waiters (Darwin.wakeAsleep 3 false) 3 woken),
    -- `WAKE_ALL`: the probe prints the distinct returns other than `-ENOENT`.
-   ("wake3_all", .waiters (Darwin.wakeAsleep 1 true) 3 woken),
-   ("mutex", .count)]
+   ("wake3_all", .waiters (Darwin.wakeAsleep 1 true) 3 woken)] ++
+  ([("wait2", false, false), ("wait", true, false), ("wait2_timed", false, true),
+      ("wait_timed", true, true)].map fun (name, old, timed) =>
+    (s!"eintr_{name}", Shape.whole (Darwin.eintrRun old timed))) ++
+  [("mutex", .count)]
 
-/-- The cases in which the model refuses the call (`.illegal`) where the kernel answers: the
-address is not a live word of the model, and the native result needs mapping knowledge that the
-model leaves open (`ZigLean/Os/Futex.lean`, "Address validation"; premises OSF-01, OSF-02,
-"Model gaps"). Natively these return `-EFAULT`. -/
-def refused : List String :=
-  ["wait_private_null", "wait_shared_null", "wake_shared_null", "wait2_unmapped", "wait_unmapped"] ++
-  -- Linux: a top-byte tag (admitted only under the tagged-address ABI), and bit 63 alone.
-  (["wait", "wake"].flatMap fun call => ["private", "shared"].flatMap fun domain =>
-    ["tagged", "high"].map fun name => s!"{call}_{domain}_{name}")
+def unspecified : String := "Zig.Error.unspecified"
+
+/-- The cases in which the model refuses a call where the kernel answers, with the model's
+error.
+
+* `.illegal`: the address is not a live word of the model, and the native result needs mapping
+  knowledge that the model leaves open (`ZigLean/Os/Futex.lean`, "Address validation"; premises
+  OSF-01, OSF-02, "Model gaps"). Natively these return `-EFAULT`.
+* `.unspecified`: the `file` cases, whose `mmap` of a file has no row (`Linux.fileRun`). -/
+def refused : List (String × String) :=
+  ((["wait_private_null", "wait_shared_null", "wake_shared_null", "wait2_unmapped",
+      "wait_unmapped"] ++
+    -- Linux: a top-byte tag (admitted only under the tagged-address ABI), and bit 63 alone.
+    (["wait", "wake"].flatMap fun call => ["private", "shared"].flatMap fun domain =>
+      ["tagged", "high"].map fun name => s!"{call}_{domain}_{name}")).map (·, illegal)) ++
+  fileCases.map (·, unspecified)
+
+/-- A recorded value that is a return code or a list of them: `/`-separated parts, each `-` (no
+call returned non-zero) or `,`-separated signed decimals. -/
+def codesForm (v : String) : Bool :=
+  (v.splitOn "/").all fun part => part == "-" || (part.splitOn ",").all (·.toInt?.isSome)
+
+/-! ## `os_unfair_lock` (aarch64-macos-none)
+
+The `unfair <case> <value>` rows of `futex.zig`'s `unfairRows`: `os_unfair_lock`, at which std's
+`Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2) stops. No OS row models it: the translator binds it
+to the hand contract of premise THR-06 (`ZigLean/Conc/Call.lean`, `osUnfairLockC`), whose rows
+are an open maintainer decision. The rows are native observations only: each is printed as not
+modelled and never counted as a match. The check fails on a missing, repeated, unknown or
+malformed row, and on a `mutex` row whose count is not the product. -/
+
+/-- A lock word as `futex.zig`'s `wordName` prints it: `0`, `port`, `port&~1`, or hex. -/
+def wordForm (v : String) : Bool :=
+  v == "0" || v == "port" || v == "port&~1" ||
+    (!v.isEmpty && v.all fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
+
+/-- How a child process ended: `exit<n>` or `signal<n>`. -/
+def endForm (v : String) : Bool :=
+  ["exit", "signal"].any fun p =>
+    v.startsWith p && (String.ofList (v.toList.drop p.length)).toNat?.isSome
+
+/-- The `unfair` cases with the form of their value. -/
+def unfairCases : List (String × (String → Bool)) :=
+  let bool (v : String) := v == "true" || v == "false"
+  let code (v : String) := v.toInt?.isSome
+  [("trylock_free", bool), ("word_held", wordForm), ("trylock_held", bool),
+   ("trylock_other", bool), ("word_free", wordForm), ("word_contended", wordForm),
+   ("ulock_wait_contended", code), ("ulock_wake_contended", code), ("word_released", wordForm),
+   ("control", endForm), ("unlock_unowned", endForm), ("unlock_free", endForm),
+   ("lock_recursive", endForm), ("mutex", Shape.count.accepts)]
 
 def casesOf : String → Option (String × List (String × Shape))
   | "aarch64-linux-gnu" => some ("linux", linuxCases)
@@ -463,6 +557,10 @@ def forbidden : List (String × String × String) := [
   ("aarch64-linux-gnu", "wake_private_none", "1"),
   ("aarch64-linux-gnu", "wake_shared_kernel", "0"),
   ("aarch64-linux-gnu", "mutex", "4x20000=79999"),
+  -- An interrupted untimed wait never returns 0: nothing wakes it, and its word stays 0.
+  ("aarch64-linux-gnu", "eintr_private", "0"),
+  ("aarch64-linux-gnu", "eintr_shared", "0"),
+  ("aarch64-macos-none", "eintr_wait2", "-60"),
   ("aarch64-macos-none", "wait2_timeout", "0"),
   ("aarch64-macos-none", "wait2_mismatch", "-60"),
   ("aarch64-macos-none", "wait_null", "0"),
@@ -481,50 +579,72 @@ def forbidden : List (String × String × String) := [
 -- No case's run reaches the cap: its outcomes are those of every schedule (up to `width`).
 #guard (linuxCases ++ macosCases).all fun (_, shape) => !shape.outs.contains capped
 -- Every refused case is a case of some profile.
-#guard refused.all fun name => (linuxCases ++ macosCases).any (·.1 == name)
+#guard refused.all fun (name, _) => (linuxCases ++ macosCases).any (·.1 == name)
+
+/-- The rows of `kind` (`futex` or `unfair`) in `lines` against the case names `names`: a
+malformed, unknown or repeated row is a failure, not a skipped case. The failures, and the
+value of each case that has exactly one row. -/
+def rowsOf (kind : String) (lines : List (List String)) (names : List String) :
+    List String × List (String × String) := Id.run do
+  let rows := lines.filter (·.headD "" == kind)
+  let mut bad : List String := []
+  for row in rows do
+    match row with
+    | [_, name, _] =>
+      unless names.contains name do bad := bad ++ [s!"unknown case `{name}`"]
+      unless (rows.filter (·[1]? == some name)).length == 1 do
+        bad := bad ++ [s!"more than one row for `{name}`"]
+    | _ => bad := bad ++ [s!"malformed row `{" ".intercalate row}`"]
+  let mut values : List (String × String) := []
+  for name in names do
+    match rows.findSome? fun row => match row with
+        | [_, n, v] => if n == name then some v else none
+        | _ => none with
+    | some v => values := values ++ [(name, v)]
+    | none => bad := bad ++ [s!"{name}: not in the file"]
+  return (bad, values)
 
 /-- Checks the `futex` rows of the file at `path` against `cases` (those of `triple`, whose
-files have the line `meta os <os>`): whether every row passed. -/
-def checkFile (triple os : String) (cases : List (String × Shape)) (path : String) : IO Bool := do
+files have the line `meta os <os>`), and its `unfair` rows against `unfair`: whether every row
+passed. -/
+def checkFile (triple os : String) (cases : List (String × Shape))
+    (unfair : List (String × (String → Bool))) (path : String) : IO Bool := do
   let lines := ((← IO.FS.readFile path).splitOn "\n").map (·.splitOn " " |>.filter (!·.isEmpty))
   unless lines.contains ["meta", "os", os] do
     IO.eprintln s!"aarch64-abi futex: {path}: no `meta os {os}` line (not a {triple} file)"
     return false
-  let rows := lines.filter (·.headD "" == "futex")
-  let mut bad : List String := []
-  -- A malformed, unknown or repeated row is a failure, not a skipped case.
-  for row in rows do
-    match row with
-    | ["futex", name, _] =>
-      unless cases.any (·.1 == name) do bad := bad ++ [s!"unknown case `{name}`"]
-      unless (rows.filter (·[1]? == some name)).length == 1 do
-        bad := bad ++ [s!"more than one row for `{name}`"]
-    | _ => bad := bad ++ [s!"malformed row `{" ".intercalate row}`"]
+  let (bad, values) := rowsOf "futex" lines (cases.map (·.1))
+  let mut bad := bad
   let mut matched := 0
   let mut refusals := 0
   for (name, shape) in cases do
-    let some value := rows.findSome? fun row => match row with
-        | ["futex", n, v] => if n == name then some v else none
-        | _ => none
-      | bad := bad ++ [s!"{name}: not in the file"]
-    if refused.contains name then
+    let some value := values.lookup name | continue
+    if let some err := refused.lookup name then
+      let short := if err == illegal then ".illegal" else ".unspecified"
       match shape with
       | .whole [out] =>
-        if out != illegal then
-          bad := bad ++ [s!"{name}: listed as refused, but the model answers {out} (stale)"]
-        else if value.toInt?.isNone then
-          bad := bad ++ [s!"{name}: `{value}` is not a return code"]
+        if out != err then
+          bad := bad ++ [s!"{name}: listed as refused ({short}), but the model answers {out} (stale)"]
+        else if !codesForm value then
+          bad := bad ++ [s!"{name}: `{value}` is not a return code or a list of them"]
         else
           refusals := refusals + 1
-          IO.println s!"refused by the model (.illegal, not a match) futex {name}: native {value}"
+          IO.println s!"refused by the model ({short}, not a match) futex {name}: native {value}"
       | _ => bad := bad ++ [s!"{name}: listed as refused, but the model answers {shape.model} (stale)"]
     else if shape.accepts value then matched := matched + 1
     else bad := bad ++ [s!"{name}: native `{value}` is not an outcome of the model: {shape.model}"]
+  let (badUnfair, unfairValues) := rowsOf "unfair" lines (unfair.map (·.1))
+  bad := bad ++ badUnfair.map ("unfair " ++ ·)
+  for (name, form) in unfair do
+    let some value := unfairValues.lookup name | continue
+    if form value then
+      IO.println s!"not modelled (no OS row; THR-06, not a match) unfair {name}: native {value}"
+    else bad := bad ++ [s!"unfair {name}: malformed value `{value}`"]
   for b in bad.eraseDups do IO.eprintln s!"aarch64-abi futex: {path}: {b}"
   unless bad.isEmpty do return false
   IO.println s!"aarch64-abi futex: {path}: {triple}: {matched} native futex results are outcomes \
-    of the model's OS rows (OSF-01, OSF-02); {refusals} calls the model refuses (none counted as \
-    matches)"
+    of the model's OS rows (OSF-01, OSF-02); {refusals} calls the model refuses and \
+    {unfair.length} os_unfair_lock observations it does not model (none counted as matches)"
   return true
 
 def main (args : List String) : IO UInt32 := do
@@ -532,10 +652,11 @@ def main (args : List String) : IO UInt32 := do
     | IO.eprintln "usage: Futex.lean aarch64-linux-gnu|aarch64-macos-none FILE..."; return 2
   let some (os, cases) := casesOf triple
     | IO.eprintln s!"aarch64-abi futex: no cases for {triple}"; return 2
+  let unfair := if triple == "aarch64-macos-none" then unfairCases else []
   -- The model's rows do not depend on the Zig version: one run of the cases for every file.
   let mut ok := true
   for path in paths do
-    unless ← checkFile triple os cases path do ok := false
+    unless ← checkFile triple os cases unfair path do ok := false
   return if ok then 0 else 1
 
 end T04Futex
