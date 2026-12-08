@@ -8,9 +8,10 @@ open Zig Sentinels
 
 namespace SentinelCases
 
-/-- The value of `x`, or `none` when it throws. -/
+/-- The value of `x` from a memory without globals, or `none` when it throws. (Not the generated
+`mem0`: only some versions' translations of this file define one.) -/
 def run {α : Type} (x : MemM α) : Option α :=
-  match ((x.run (mem0 .fresh)).map Prod.fst).run with
+  match ((x.run (Mem.ofGlobals .fresh [])).map Prod.fst).run with
   | some (.ok v) => some v
   | _ => none
 
