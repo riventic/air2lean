@@ -429,10 +429,13 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some (.vector len c) =>
     -- The vector memory images are qualified on the 64-bit LLVM targets only (L09).
     if pb != 8 then throw "a vector in memory is outside the 32-bit pointer model"
+    let strided := (layouts[id]?.map (·.stridedLanes)).getD false
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
       let (s, _) ← modelLayout types layouts c errBits
       if bits == 0 then throw "a vector of zero-bit lanes in memory is outside the subset"
+      -- The self-hosted x86_64 backend: every lane at its ABI stride (`Zig.Vec.stridedEnc`).
+      if strided then return (Zig.x86VecSize len s, Zig.x86VecAlign len s)
       -- The size check compares the rest with the exporter's.
       if byteStridedLane types c then return (Zig.vecLayout len s, Zig.vecLayout len s)
       -- Non-byte (`u9`) or ABI-padded (`u24`, `u40`, `f80`) lanes: bit-packed (`Zig.Vec.packedEnc`),
@@ -442,7 +445,9 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
           profile with the LLVM backend (stage2_llvm), whose bit-packed lane layout the model \
           encodes"
       pure (Zig.packedVecLayout len bits, Zig.packedVecLayout len bits)
-    | some .bool => pure (Zig.boolVecLayout len, Zig.boolVecLayout len)
+    | some .bool =>
+      if strided then pure (Zig.x86BoolVecSize len, Zig.x86BoolVecAlign len)
+      else pure (Zig.boolVecLayout len, Zig.boolVecLayout len)
     | _ => throw "a vector of a type other than an integer, a float or `bool`"
   | some (.enum _ tag _ _) =>
     let _ ← modelLayout types layouts tag errBits
@@ -641,7 +646,13 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     pure (if count == 0 then 0 else (count - 1) * 8 * es + eb)
   | .vector len child =>
     match types[child]? with
-    | some (.int _ bits) | some (.float bits) => pure (len * bits)
+    | some (.int _ bits) | some (.float bits) =>
+      -- At an element stride (`Layout.stridedLanes`) the image is the lanes' bits only if each
+      -- lane fills its ABI size; a `u9` or `f80` lane is followed by padding there.
+      if (layouts[id]?.any (·.stridedLanes)) && bits != 8 * Zig.intSize bits then
+        throw s!"a vector of lanes with padding at the self-hosted x86_64 backend's element \
+          stride (type {id}; its image is not its lanes' bits)"
+      pure (len * bits)
     | some .bool => pure len
     | _ => throw s!"a vector of a lane type other than an integer, a float or `bool` (type {id})"
   | .tuple _ =>

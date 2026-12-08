@@ -4,11 +4,14 @@
 #   strided.sh [--native]
 #
 # The model's lines (ModelStrided.lean) equal the recorded probe output
-# (stage2-x86_64-linux.txt). `--native` also builds probe_strided.zig with the self-hosted
-# x86_64 backend of each stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for
-# example AIR2LEAN_ZIG_NATIVE_0_16, or AIR2LEAN_ZIG_NATIVE for one compiler of any version), in
-# Debug and ReleaseSafe, runs it (an x86_64-linux host, or a linux/amd64 container) and requires
-# the recorded output byte for byte.
+# (stage2-x86_64-linux.txt). The committed AIR of strided_mem.zig (air-strided/<version>, the
+# self-hosted x86_64 backend) translates for every version, and the translated functions give the
+# recorded native results (strided-mem-x86_64-linux.txt, StridedMem/Checks.lean). `--native` also
+# builds probe_strided.zig and strided_mem_main.zig with the self-hosted x86_64 backend of each
+# stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for example
+# AIR2LEAN_ZIG_NATIVE_0_16, or AIR2LEAN_ZIG_NATIVE for one compiler of any version), in Debug and
+# ReleaseSafe, runs them (an x86_64-linux host, or a linux/amd64 container) and requires the
+# recorded outputs byte for byte.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -17,23 +20,38 @@ python3 -B scripts/lean-deps.py --build "$here/ModelStrided.lean"
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 "${lean_cmd[@]}" --run "$here/ModelStrided.lean" "$here/stage2-x86_64-linux.txt"
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-vector-strided.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+python3 -B "$here/strided_mem_checks.py" --check
+base_path="$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+versions=(0.17.1 0.16.0 0.15.2 0.14.1)
+for version in "${versions[@]}"; do
+  mkdir -p "$work/$version/StridedMem"
+  .lake/build/bin/air2lean "$here/air-strided/$version" -o "$work/$version/StridedMem/Gen.lean" \
+    --namespace StridedMem --prefix strided_mem. --allow-unqualified-build-mode
+  LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$work/$version" \
+    -o "$work/$version/StridedMem/Gen.olean" "$work/$version/StridedMem/Gen.lean"
+  LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$here" "$here/StridedMem/Checks.lean"
+done
+echo "vector-layouts strided: translations of ${versions[*]} give the native results"
 if [ "${1:-}" = --native ]; then
   # shellcheck source=scripts/rosetta.sh
   source scripts/rosetta.sh
-  work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-vector-strided.XXXXXX")
-  trap 'rm -rf "$work"' EXIT
   ran=0
   for var in AIR2LEAN_ZIG_NATIVE AIR2LEAN_ZIG_NATIVE_0_17 AIR2LEAN_ZIG_NATIVE_0_16 \
       AIR2LEAN_ZIG_NATIVE_0_15 AIR2LEAN_ZIG_NATIVE_0_14; do
     zig=${!var:-}
     [ -n "$zig" ] || continue
     for mode in Debug ReleaseSafe; do
-      # shellcheck disable=SC2086 # the Rosetta link flags (scripts/rosetta.sh) are whitespace-separated
-      "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -fno-llvm -fno-lld -O"$mode" \
-        -target x86_64-linux -mcpu=baseline "$here/probe_strided.zig" \
-        -femit-bin="$work/probe-$var-$mode"
-      "$work/probe-$var-$mode" 2> "$work/$var-$mode.txt"
-      cmp "$work/$var-$mode.txt" "$here/stage2-x86_64-linux.txt"
+      for probe in probe_strided:stage2-x86_64-linux strided_mem_main:strided-mem-x86_64-linux; do
+        src=${probe%%:*} expected=${probe#*:}
+        # shellcheck disable=SC2086 # the Rosetta link flags (scripts/rosetta.sh) are whitespace-separated
+        "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -fno-llvm -fno-lld -O"$mode" \
+          -target x86_64-linux -mcpu=baseline "$here/$src.zig" \
+          -femit-bin="$work/$src-$var-$mode"
+        "$work/$src-$var-$mode" 2> "$work/$src-$var-$mode.txt"
+        cmp "$work/$src-$var-$mode.txt" "$here/$expected.txt"
+      done
       ran=1
     done
   done
