@@ -75,6 +75,7 @@ DECLARATION_KEYS = {'reuse', 'inputs', 'exclude', 'note'}
 WITHHELD = b'\0air2lean: withheld by the restricted CI checkout; not a declared input of this part ' \
            b'(.github/ci-inputs.json, docs/ci.md#restricted-checkout)\n'
 RESTRICTED_STATE = 'air2lean-restricted.json'  # in the git directory
+INDEX_STAMP_SECONDS = 2  # how long `restrict` waits for the index's mtime to pass the checkout's second
 IDENTITY = {'GIT_AUTHOR_NAME': 'air2lean restricted checkout', 'GIT_AUTHOR_EMAIL': 'ci@air2lean.invalid',
             'GIT_AUTHOR_DATE': '@0 +0000', 'GIT_COMMITTER_NAME': 'air2lean restricted checkout',
             'GIT_COMMITTER_EMAIL': 'ci@air2lean.invalid', 'GIT_COMMITTER_DATE': '@0 +0000'}
@@ -446,9 +447,17 @@ def restrict(root, inputs, label, revision='HEAD', seal=False):
         remaining = deadline - time.time_ns()
         if remaining > 0:
             time.sleep(remaining / 1_000_000_000)
-        git(root, 'update-index', '--refresh', '--force-write-index')
-        if index.stat().st_mtime_ns // 1_000_000_000 <= latest // 1_000_000_000:
-            raise ReuseError('the refreshed index did not advance past the checkout timestamp second')
+        # The filesystem stamps a write from a coarser clock than time_ns() (Linux: the last
+        # tick, up to 10 ms behind), so the first write can still carry the old second: write
+        # again until the stamp has passed it, within a bound, then fail closed.
+        stamped = time.monotonic() + INDEX_STAMP_SECONDS
+        while True:
+            git(root, 'update-index', '--refresh', '--force-write-index')
+            if index.stat().st_mtime_ns // 1_000_000_000 > latest // 1_000_000_000:
+                break
+            if time.monotonic() >= stamped:
+                raise ReuseError('the refreshed index did not advance past the checkout timestamp second')
+            time.sleep(0.02)
     for path in withheld:  # unreadable; an access time before the mtime makes any read update it
         os.chmod(root / path, 0)
         os.utime(root / path, ns=(0, os.stat(root / path).st_mtime_ns))
