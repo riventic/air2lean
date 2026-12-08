@@ -560,9 +560,9 @@ def forbidden : List (String × String × String) := [
   ("aarch64-linux-gnu", "wake_private_none", "1"),
   ("aarch64-linux-gnu", "wake_shared_kernel", "0"),
   ("aarch64-linux-gnu", "mutex", "4x20000=79999"),
-  -- An interrupted untimed wait never returns 0: nothing wakes it, and its word stays 0.
-  ("aarch64-linux-gnu", "eintr_private", "0"),
-  ("aarch64-linux-gnu", "eintr_shared", "0"),
+  -- An interrupted untimed wait never times out.
+  ("aarch64-linux-gnu", "eintr_private", "-110"),
+  ("aarch64-linux-gnu", "eintr_shared", "-110"),
   ("aarch64-macos-none", "eintr_wait2", "-60"),
   ("aarch64-macos-none", "wait2_timeout", "0"),
   ("aarch64-macos-none", "wait2_mismatch", "-60"),

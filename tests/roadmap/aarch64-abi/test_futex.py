@@ -67,10 +67,12 @@ class Futex(unittest.TestCase):
             self.assertEqual(out.count('not modelled (no OS row; THR-06, not a match) unfair '), unfair, out)
 
     def test_eintr_values_outside_the_model_fail(self):
-        for triple, name in (('aarch64-linux-gnu', 'eintr_private'), ('aarch64-macos-none', 'eintr_wait2')):
-            code, out = check_text(triple, edited(triple, {name: '0'}))
+        # An untimed wait does not time out.
+        for triple, name, value in (('aarch64-linux-gnu', 'eintr_private', '-110'),
+                                    ('aarch64-macos-none', 'eintr_wait2', '-60')):
+            code, out = check_text(triple, edited(triple, {name: value}))
             self.assertEqual(code, 1, out)
-            self.assertIn(f'{name}: native `0` is not an outcome of the model', out)
+            self.assertIn(f'{name}: native `{value}` is not an outcome of the model', out)
 
     def test_unfair_rows_are_required_and_well_formed(self):
         text = edited('aarch64-macos-none', {'word_held': 'owner'}, drop=('trylock_other',),

@@ -250,8 +250,9 @@ mask), as std's `Io.Threaded.init` does, and the main thread sends `SIG.IO` to t
 value and nothing wakes it. A signal before the waiter sleeps runs the handler and is gone, and
 the next one finds it asleep, so the first return is forced. `Futex.lean` runs the same: the
 waiter, two signals and a join, over every schedule (`eintrRun`; a run whose two signals both
-come before the wait deadlocks). The model excludes a return of 0 from an untimed wait there
-(`forbidden`). Another signal, or a handler with `SA_RESTART`, is outside the model (OSG-01).
+come before the wait deadlocks). Its outcomes are `-EINTR`, 0 (a spurious return, which OSF-01
+allows: a conservative extra outcome) and, on macOS, the wait's other result codes; it excludes
+`-ETIMEDOUT` from an untimed wait (`forbidden`). Another signal, or a handler with `SA_RESTART`, is outside the model (OSG-01).
 
 Both profiles also record `futex mutex 4x20000=80000`: four threads take a lock built on the
 two calls alone (Drepper's three-state mutex) 20 000 times each around a plain counter. No
