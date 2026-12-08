@@ -1738,11 +1738,16 @@ os._exit(0)
     def test_a_module_never_measured_is_charged_the_tables_typical_peak(self):
         # The committed table's 95th-percentile peak (nearest rank) is 800 MiB: below its largest
         # row, above its median. Two modules without a row: one fits 1.3 x 800 MiB, one (1500 MiB
-        # of incompressible pages, held over three samples) outgrows it and runs again at PROCESS_MIB.
+        # of incompressible pages) outgrows it and runs again at PROCESS_MIB. Its first run holds
+        # its pages until the guard has seen them over the charge and stopped it (a marker file
+        # tells the run again): no wall-clock hold that a slow `ps` sample on a loaded host could
+        # miss, which would let it finish at its charge.
         toolchain = self.fake_toolchain()
         (toolchain / "bin" / "lean").write_text(
             f"#!{sys.executable}\nimport os, sys, time\n"
-            "block = os.urandom(1 << 20) * int(open(sys.argv[1]).read()); time.sleep(3)\n")
+            "marker = sys.argv[1] + '.ran'; again = os.path.exists(marker); open(marker, 'w').close()\n"
+            "block = os.urandom(1 << 20) * int(open(sys.argv[1]).read())\n"
+            "time.sleep(0.5 if again else 30 if len(block) > 1 << 30 else 3)\n")
         rows = [100] * 18 + [800, 9000]
         (self.root / peaks.TABLE).parent.mkdir()
         (self.root / peaks.TABLE).write_text(json.dumps(

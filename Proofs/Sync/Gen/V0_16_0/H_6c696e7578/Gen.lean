@@ -151,6 +151,20 @@ instance : Zig.Enc SemCounter where
   encode v := Zig.Enc.fields 48 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.s), (40, Zig.Enc.encode v.n)]
   decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, s := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 40 }
 
+structure Gate where
+  io : Zig.Io
+  m : Io_Mutex
+  c : Io_Condition
+  «open» : Bool
+  n : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Gate where
+  size := 40
+  align := 8
+  encode v := Zig.Enc.fields 40 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.c), (32, Zig.Enc.encode v.«open»), (28, Zig.Enc.encode v.n)]
+  decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, c := ← Zig.Enc.decodeAt bs 20, «open» := ← Zig.Enc.decodeAt bs 32, n := ← Zig.Enc.decodeAt bs 28 }
+
 structure Counter where
   io : Zig.Io
   m : Io_Mutex
@@ -219,6 +233,7 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
 
 /-- The spawn targets of the program. -/
 inductive Tgt where
+  | gateWaiter (a : Zig.Ptr)
   | producer (a : Zig.Ptr)
   | producerAll (a : Zig.Ptr)
   | work (a : Zig.Ptr)
@@ -1243,6 +1258,156 @@ def Io_RwLock_unlockShared (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit) :
 
 attribute [zig_run] Io_RwLock_unlockShared
 
+structure gateOpenLocals where
+  deriving Inhabited
+
+inductive gateOpenExit where
+  | ret
+
+-- air2lean-premises: {"IOM-01":[0]}
+def gateOpen (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+    let i2 ← pure p0
+    let i3 ← Zig.load (Zig.Io) 8 i2
+    let _i4 ← Zig.callC (Io_Mutex_lockUncancelable i1 i3)
+    let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 32))
+    Zig.store (α := Bool) 1 i5 true
+    let i7 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+    let i8 ← pure p0
+    let i9 ← Zig.load (Zig.Io) 8 i8
+    let _i10 ← Zig.callC (Io_Mutex_unlock i7 i9)
+    let i11 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
+    let i12 ← pure p0
+    let i13 ← Zig.load (Zig.Io) 8 i12
+    let _i14 ← Zig.callC (Io_Condition_broadcast i11 i13)
+    pure .ret) : Zig.CM Tgt gateOpenLocals gateOpenExit).run' (default : gateOpenLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] gateOpen
+
+structure gateWaiterLocals where
+  deriving Inhabited
+
+inductive gateWaiterExit where
+  | ret
+  | br7
+  | br5
+  | rep6
+
+def gateWaiter.again6 : gateWaiterExit → Bool
+  | .rep6 => true
+  | _ => false
+
+def gateWaiter.loop6 (p0 : Zig.Ptr) : Zig.CM Tgt gateWaiterLocals gateWaiterExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i8 ← Zig.callMC (Zig.ptrProject p0 (·.add 32))
+    let i9 ← Zig.load (Bool) 1 i8
+    let i10 ← pure (!i9)
+    if i10 then (do
+      let i12 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
+      let i13 ← pure p0
+      let i14 ← Zig.load (Zig.Io) 8 i13
+      let i15 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+      let _i16 ← Zig.callC (Io_Condition_waitUncancelable i12 i14 i15)
+      pure .br7)
+    else (do
+      pure .br5)) : Zig.CM Tgt gateWaiterLocals gateWaiterExit) with
+  | .br7 => (do
+    pure .rep6)
+  | e => pure e
+
+-- air2lean-premises: {"IOM-01":[0]}
+def gateWaiter (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+    let i2 ← pure p0
+    let i3 ← Zig.load (Zig.Io) 8 i2
+    let _i4 ← Zig.callC (Io_Mutex_lockUncancelable i1 i3)
+    match ← ((do
+      Zig.loop (gateWaiter.loop6 p0) gateWaiter.again6) : Zig.CM Tgt gateWaiterLocals gateWaiterExit) with
+    | .br5 => (do
+      let i20 ← Zig.callMC (Zig.ptrProject p0 (·.add 28))
+      let i21 ← Zig.load (BitVec 32) 4 i20
+      let i22 ← Zig.add false i21 (1 : BitVec 32)
+      Zig.store (α := BitVec 32) 4 i20 i22
+      let i24 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+      let i25 ← pure p0
+      let i26 ← Zig.load (Zig.Io) 8 i25
+      let _i27 ← Zig.callC (Io_Mutex_unlock i24 i26)
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt gateWaiterLocals gateWaiterExit).run' (default : gateWaiterLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] gateWaiter.loop6 gateWaiter
+
+structure gatePairLocals where
+  g : Zig.Ptr
+  deriving Inhabited
+
+inductive gatePairExit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+  | br19 (v : Zig.ThreadId)
+
+-- air2lean-premises: {"IOM-01":[0]}
+def gatePair (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
+  let s1 ← Zig.allocStack 40 8
+  let e ← ((do
+    let i1 ← pure (← get).g
+    let i2 ← pure i1
+    Zig.store (α := Zig.Io) 8 i2 p0
+    let i4 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
+    Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
+    Zig.store (α := Io_Condition) 4 i6 ({ state := ({ raw := (Zig.Packed.ofBits (0 : BitVec 32) : Io_Condition_State) } : atomic_Value_Io_Condition_State), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Io_Condition)
+    let i8 ← Zig.callMC (Zig.ptrProject i1 (·.add 32))
+    Zig.store (α := Bool) 1 i8 false
+    let i10 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
+    Zig.store (α := BitVec 32) 4 i10 (0 : BitVec 32)
+    let i12 ← pure (i1)
+    let i13 ← Zig.spawnC (Tgt.gateWaiter i12)
+    match i13 with
+    | .error _ => (do
+      let i15 ← Zig.callRC (Zig.unwrapErr i13)
+      let i16 ← pure (i15)
+      let i17 ← pure ((.error i16) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i17))
+    | .ok v14 => (do
+      match ← ((do
+        let i20 ← pure (i1)
+        let i21 ← Zig.spawnC (Tgt.gateWaiter i20)
+        let i22 ← pure (Zig.isNonErr i21)
+        if i22 then (do
+          let i24 ← Zig.callRC (Zig.unwrapPayload i21)
+          pure (.br19 i24))
+        else (do
+          let _i26 ← Zig.callRC (Zig.unwrapErr i21)
+          let i27 ← Zig.callRC (Zig.unwrapErr i21)
+          let _i28 ← Zig.callC (gateOpen i1)
+          let _i29 ← Zig.joinC v14
+          let i30 ← pure (i27)
+          let i31 ← pure ((.error i30) : Except Zig.ErrName (BitVec 32))
+          pure (.ret i31))) : Zig.CM Tgt gatePairLocals gatePairExit) with
+      | .br19 v19 => (do
+        let _i33 ← Zig.callC (gateOpen i1)
+        let _i34 ← Zig.joinC v14
+        let _i35 ← Zig.joinC v19
+        let i36 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
+        let i37 ← Zig.load (BitVec 32) 4 i36
+        let i38 ← pure ((.ok i37) : Except Zig.ErrName (BitVec 32))
+        pure (.ret i38))
+      | e => pure e)) : Zig.CM Tgt gatePairLocals gatePairExit).run' { (default : gatePairLocals) with g := s1 }
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] gatePair
+
 structure producerLocals where
   deriving Inhabited
 
@@ -1833,6 +1998,7 @@ attribute [zig_run] semaphoreCounter
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
+  | .gateWaiter a => discard (gateWaiter a)
   | .producer a => discard (producer a)
   | .producerAll a => discard (producerAll a)
   | .work a => discard (work a)
