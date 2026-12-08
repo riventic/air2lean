@@ -1,6 +1,7 @@
-//! P08 fixture for goal search over value shapes: per shape one function with a seeded bug and
-//! its correct twin (`…Ok`). Each is exported by a patched compiler, translated, searched for a
-//! violation of the contract stated at the function and replayed against the native program.
+//! P08 fixture for goal search over value shapes and places in memory: per shape one function
+//! with a seeded bug and its correct twin (`…Ok`). Each is exported by a patched compiler,
+//! translated, searched for a violation of the contract stated at the function and replayed
+//! against the native program.
 
 pub const Point = struct { x: u8, y: u8 };
 pub const Color = enum(u8) { red, green, blue };
@@ -134,14 +135,79 @@ pub fn advanceOk(s: Span) Range!Span {
     return .{ .at = .{ .x = s.at.x + n, .y = s.at.y }, .len = s.len, .tint = s.tint };
 }
 
-/// Not expressible by the goal search: a slice that the function writes through (memory).
-pub fn zero(xs: []u8) void {
-    for (xs) |*item| item.* = 0;
+/// float. Contract: `x` without its sign bit (for a number; a NaN result decides nothing).
+pub fn magnitude(x: f32) f32 {
+    return if (x < 0) -x else x; // seeded bug: -0 keeps its sign
+}
+
+pub fn magnitudeOk(x: f32) f32 {
+    return @abs(x);
+}
+
+/// vector. Contract: the larger lane of each pair.
+pub fn maxLanes(a: @Vector(4, u8), b: @Vector(4, u8)) @Vector(4, u8) {
+    return @select(u8, a < b, a, b); // seeded bug: the smaller lane
+}
+
+pub fn maxLanesOk(a: @Vector(4, u8), b: @Vector(4, u8)) @Vector(4, u8) {
+    return @select(u8, a < b, b, a);
+}
+
+/// pointers, which may alias. Contract: the values behind `a` and `b` exchanged.
+pub fn swap(a: *u8, b: *u8) void {
+    a.* ^= b.*; // seeded bug: an exchange by xor clears a value that `a` and `b` both point to
+    b.* ^= a.*;
+    a.* ^= b.*;
+}
+
+pub fn swapOk(a: *u8, b: *u8) void {
+    const t = a.*;
+    a.* = b.*;
+    b.* = t;
+}
+
+/// a slice the function writes. Contract: every item is `v`.
+pub fn fill(xs: []u8, v: u8) void {
+    var i: usize = 1; // seeded bug: skips item 0
+    while (i < xs.len) : (i += 1) xs[i] = v;
+}
+
+pub fn fillOk(xs: []u8, v: u8) void {
+    @memset(xs, v);
+}
+
+/// a many-item pointer and its item count. Contract: the first `n` items doubled (wrapping).
+pub fn double(p: [*]u8, n: usize) void {
+    var i: usize = 0;
+    while (i + 1 < n) : (i += 1) p[i] *%= 2; // seeded bug: the last item
+}
+
+pub fn doubleOk(p: [*]u8, n: usize) void {
+    for (p[0..n]) |*x| x.* *%= 2;
+}
+
+pub const Window = struct { data: []u8, used: u8 };
+
+/// a struct holding a slice. Contract (for `used <= data.len`): the first `used` items cleared, the others kept.
+pub fn clear(w: Window) void {
+    var i: usize = 1; // seeded bug: skips item 0
+    while (i < w.used) : (i += 1) w.data[i] = 0;
+}
+
+pub fn clearOk(w: Window) void {
+    @memset(w.data[0..w.used], 0);
+}
+
+/// Not expressible by the goal search: a pointer result is a place, not a value.
+pub fn first(xs: []u8) *u8 {
+    return &xs[0];
 }
 
 comptime {
     for (.{
-        &mirror, &mirrorOk, &half,   &halfOk,   &orSeven, &orSevenOk, &pred,    &predOk,    &next, &nextOk,
-        &above,  &aboveOk,  &count,  &countOk,  &extent,  &extentOk,  &advance, &advanceOk, &zero,
+        &mirror, &mirrorOk, &half,      &halfOk,      &orSeven,  &orSevenOk,  &pred,    &predOk,    &next,   &nextOk,
+        &above,  &aboveOk,  &count,     &countOk,     &extent,   &extentOk,   &advance, &advanceOk, &swap,   &swapOk,
+        &fill,   &fillOk,   &magnitude, &magnitudeOk, &maxLanes, &maxLanesOk, &double,  &doubleOk,  &clear,  &clearOk,
+        &first,
     }) |f| _ = f;
 }

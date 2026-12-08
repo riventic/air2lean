@@ -2713,7 +2713,11 @@
         },
         {
           "path": "tests/roadmap/counterexamples/test_goal.py",
-          "anchor": "def test_a_slice_the_function_writes_is_rejected_with_the_reason"
+          "anchor": "def test_a_pointer_result_is_rejected_with_the_reason"
+        },
+        {
+          "path": "tests/roadmap/counterexamples/test_goal.py",
+          "anchor": "def test_a_nan_result_is_never_a_counterexample"
         },
         {
           "path": "tests/roadmap/counterexamples/test_row.py",
