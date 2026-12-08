@@ -298,16 +298,74 @@ SEM = {
                                  ('Vectors', ['callee_0'])),
     'panic-unreachable-as-panic': panic('reachedUnreachable', 'unreachable', 'panic', 'call.panic.unreachable'),
     'panic-null-as-illegal': panic('unwrapNull', 'panic', 'illegal', 'call.panic.null'),
+    # Aggregates as values: fields, items, `aggregate_init`, constants, argument types.
+    'agg-field-next-for-first': one('  | 0, .aggCons v _ => pure v\n', '  | 0, .aggCons _ t => t.field 0\n',
+                                    'agg.field.x'),
+    'agg-field-struct-guard-dropped': one(
+        '  | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do',
+        '  | .structFieldVal a idx => if true then do', 'agg.field.array'),
+    'agg-init-count-unchecked': one(
+        '  | .aggregateInit elems => if initCount? f i.ty == some elems.size then do',
+        '  | .aggregateInit elems => if (initCount? f i.ty).isSome then do', 'agg.init.count'),
+    'agg-init-sentinel-as-item': one('  | some (.array _ _ true) => none\n',
+                                     '  | some (.array _ _ true) => aggCount? f t\n',
+                                     'agg.init.sentinel.items'),
+    'agg-init-reversed': one('      pure (.ofList (← elems.toList.mapM (operand f env))) else stuck',
+                             '      pure (.ofList (← elems.toList.reverse.mapM (operand f env))) else stuck',
+                             'agg.init.struct agg.init.array'),
+    'agg-item-struct-guard-dropped': one(
+        '  | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do',
+        '  | .arrayElemVal a k => if true then do', 'agg.item.struct'),
+    'agg-item-bounds-unchecked': one('  | some vs => Zig.index vs.toArray k\n',
+                                     '  | some vs => pure (vs.toArray.getD k.toNat .void)\n',
+                                     'agg.item.bounds agg.item.sentinel.bounds'),
+    'agg-count-sentinel-dropped': one(
+        '  | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)\n',
+        '  | some (.array len _ _) => some len\n', 'agg.const.sentinel'),
+    'agg-const-count-unchecked': one(
+        '    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck',
+        '    if (aggCount? f t).isSome then do pure (.ofList (← constAggs f elems)) else stuck',
+        'agg.const.count agg.const.sentinel.count'),
+    'agg-arg-field-types-unchecked': one(
+        '        (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x\n',
+        '        (fields.toList.zip (w.items?.getD [])).all fun (_, _) => true\n', 'agg.arg.type'),
+    'agg-arg-count-unchecked': one('      layout != "packed" && w.hasCount fields.size &&\n',
+                                   '      layout != "packed" && w.items?.isSome &&\n', 'agg.arg.count'),
+    'agg-arg-item-types-unchecked': one('(w.items?.getD []).all fun x => valOkIn f n c x\n',
+                                        '(w.items?.getD []).all fun _ => true\n', 'agg.arg.item.type'),
+    'agg-cell-count-unchecked': one(
+        '  | .struct _ layout fields, w => layout != "packed" && w.hasCount fields.size && w.noCell\n',
+        '  | .struct _ layout _, w => layout != "packed" && w.noCell\n', 'mem.agg.cell.type'),
+    # Aggregates in memory: the dictionaries of `encOf` and the accesses through them.
+    'agg-enc-offsets-ignored': one('(parts.zip vs).map fun (part, w) => (part.1, part.2.encode w))',
+                                   '(parts.zip vs).map fun (part, w) => (0, part.2.encode w))',
+                                   'mem.agg.store.x'),
+    'agg-dec-offsets-ignored': one('parts.mapM fun part => @Zig.Enc.decodeAt Value part.2 bs part.1))',
+                                   'parts.mapM fun part => @Zig.Enc.decodeAt Value part.2 bs 0))',
+                                   'mem.agg.load'),
+    'agg-store-undef-noop': one('  | some e => @Zig.storeUndef Value e align p\n', '  | some _ => pure ()\n',
+                                'mem.agg.store.undef'),
+    'agg-store-type-unchecked': one(
+        '      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
+        '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
+    'agg-endian-guard-dropped': one('  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n',
+                                    '  if f.dialect.ptrBytes != 8 then none\n', 'mem.agg.bigendian'),
+    'opt-dec-some-as-none': one(
+        'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
+        'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
     # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
     'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt .little s w)\n',
                                          '    | .extended => some Zig.instEncBitVec\n',
-                                         'mem.int.padded.store.extended mem.int.padded.load.signed'),
+                                         'mem.int.padded.store.extended mem.int.padded.load.signed '
+                                         'mem.agg.int.extended'),
     'int-padding-loose-as-extended': one('    | .loose => some Zig.instEncBitVec\n',
                                          '    | .loose => some (Zig.intEncExt .little s w)\n',
-                                         'mem.int.padded.store.loose mem.int.padded.load.loose'),
+                                         'mem.int.padded.store.loose mem.int.padded.load.loose '
+                                         'mem.agg.int.loose'),
     'int-padding-unknown-as-loose': one(
         '    | .unknown => none\n', '    | .unknown => some Zig.instEncBitVec\n',
-        'mem.int.padded.store.unknown mem.int.padded.store.undef.unknown mem.int.padded.load.unknown'),
+        'mem.int.padded.store.unknown mem.int.padded.store.undef.unknown mem.int.padded.load.unknown '
+        'mem.agg.int.unknown'),
     'int-padding-signedness-flipped': one('    | .extended => some (Zig.intEncExt .little s w)\n',
                                           '    | .extended => some (Zig.intEncExt .little (!s) w)\n',
                                           'mem.int.padded.store.signed mem.int.padded.load.signed'),

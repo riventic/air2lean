@@ -2713,7 +2713,11 @@
         },
         {
           "path": "tests/roadmap/counterexamples/test_goal.py",
-          "anchor": "def test_a_slice_the_function_writes_is_rejected_with_the_reason"
+          "anchor": "def test_a_pointer_result_is_rejected_with_the_reason"
+        },
+        {
+          "path": "tests/roadmap/counterexamples/test_goal.py",
+          "anchor": "def test_a_nan_result_is_never_a_counterexample"
         },
         {
           "path": "tests/roadmap/counterexamples/test_row.py",
@@ -3615,6 +3619,25 @@
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
+        {"name": "agg-field-next-for-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
+        {"name": "agg-field-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-sentinel-as-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
+        {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-count-sentinel-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "agg-const-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-arg-field-types-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-arg-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-arg-item-types-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-cell-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-enc-offsets-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "agg-dec-offsets-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "agg-store-undef-noop", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-store-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-endian-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "opt-dec-some-as-none", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "int-padding-extended-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-loose-as-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-unknown-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

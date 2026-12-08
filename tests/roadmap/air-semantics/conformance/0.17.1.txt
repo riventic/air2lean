@@ -4,6 +4,8 @@ basic.classify
 basic.scale
 basic.sum
 basic.tardiness
+basic.totalWeightedTardiness
+basic.weightedTardiness
 errors.digitOrZero
 errors.parseDigit
 errors.sumDigits
@@ -14,9 +16,11 @@ options.find
 options.findOr
 options.firstIndexPlusOne
 pointers.addDown
+pointers.copyJob
 pointers.delay
 pointers.dueOf
 pointers.same
+pointers.setOpt
 pointers.sumTo
 pointers.swap
 recursion.fact
@@ -25,9 +29,12 @@ recursion.isEven
 recursion.isOdd
 slices.at
 slices.bumpAt
+slices.factorial
+slices.localArr
 slices.prevItem
 slices.reverse
 slices.second
+slices.sentinelArr
 slices.sumZ
 vectors.sMod
 vectors.sRem
