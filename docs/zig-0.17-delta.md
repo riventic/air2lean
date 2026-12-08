@@ -27,7 +27,7 @@ Universe: 214 → 224 tags (16 added, 6 removed). Renames appear as remove + add
 | `bool_and` (543), `bool_or` (546) | removed | Sema safety conditions now use `bit_and`/`bit_or` on `bool` operands (Sema.zig 4181, 14472, 14485, 21681). | translator: `.bit .and/.or` must type-check and emit on `bool`; `.boolAnd/.boolOr` stay for ≤0.16 | Z3 |
 | — | `div_ceil` (150), `div_ceil_optimized` (152) | `@divCeil`, `bin_op`, see (c). | exporter, translator, ZigLean semantics | Z1, Z3 |
 | — | `spirv_runtime_array_len` (985) | SPIR-V only; unreachable on supported targets. | none (stays rejected) | Z1 |
-| `splat` (731) | `splat` (786) | Result may now be an array, including a sentinel array, not only a vector. | translator: an array splat is `Vector.replicate len a`; a sentinel array is rejected (the export does not carry the sentinel value) | Z3 |
+| `splat` (731) | `splat` (786) | Result may now be an array, including a sentinel array, not only a vector. | translator: an array splat is `Vector.replicate len a`, then the sentinel of a sentinel array (the type's `sentinel_value`; rejected without it) | Z3 |
 
 Inventory dispositions for 0.17.0 with the ported exporter (Z1, `zig-patch/0.17.1/TAGS.md`):
 the 14 added tags the exporter decodes (`agg_field_val`, `array_to_vector`, `bit_cast`,
