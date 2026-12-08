@@ -2836,8 +2836,12 @@ def cmd_control(args):
 
 def panic_policy():
     """`std.builtin.panic` member -> the `Zig.Error` constructor of its check (scripts/panic-policy.tsv)."""
-    table = Path(__file__).resolve().parents[3] / "scripts" / "panic-policy.tsv"
-    return dict(line.split("\t") for line in table.read_text().splitlines() if line)
+    import importlib.util
+    script = Path(__file__).resolve().parents[3] / "scripts" / "diff-report.py"
+    spec = importlib.util.spec_from_file_location("air2lean_diff_report", script)
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)  # validates the table (identifiers, duplicates, known constructors)
+    return dict(report.PANICS)
 
 
 def verify(expected, text, side):

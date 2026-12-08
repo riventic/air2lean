@@ -113,7 +113,7 @@ def add(fmt, a, b):
 
 
 def sub(fmt, a, b):
-    return add(fmt, a, neg(fmt, b)) if not is_nan(fmt, b) else qnan(fmt)
+    return add(fmt, a, neg(fmt, b))
 
 
 def mul(fmt, a, b):

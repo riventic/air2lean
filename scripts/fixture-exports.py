@@ -304,11 +304,12 @@ def keep_closure(directory, roots, stop=()):
     """Delete every function file of DIRECTORY that no function matching ROOTS reaches through
     `"func"` references (calls, function values) without passing a function matching STOP."""
     texts = {p: p.read_text() for p in directory.glob('*.json')}
-    by_name = {}
+    by_name, named = {}, set()
     for path, text in texts.items():
         name = json.loads(text).get('name')
         if name is not None:
             by_name.setdefault(name, []).append(path)
+            named.add(path)
     missing = [r for r in roots if not r.endswith('*') and r not in by_name]
     if missing:
         raise Error('%s: closure root %s was not exported' % (directory.name, ', '.join(missing)))
@@ -323,9 +324,8 @@ def keep_closure(directory, roots, stop=()):
                 ref = json.loads(raw)
                 if not matches(ref, stop):
                     work.extend(by_name.get(ref, []))
-    for path, text in texts.items():
-        if path not in keep and json.loads(text).get('name') is not None:
-            path.unlink()
+    for path in named - keep:
+        path.unlink()
 
 
 def module_args(source, modules):
