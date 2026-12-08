@@ -39,6 +39,11 @@ with tempfile.TemporaryDirectory(prefix='air2lean CLI first use ') as temp:
     check([*complete, '--float-semantics', 'unknown', '--spawn-policy', 'unknown'], 1,
           'invalid --spawn-policy (expected available or fallible)')
     check([*complete, '--spawn-policy', 'unknown', '--unknown'], 1, 'unknown option')
+    check([*complete, '--split-weight', '4'], 1, 'no *.json files')
+    check([*complete, '--split-weight'], 1, 'missing value for --split-weight')
+    for weight in ['1', '0', 'x', '-3']:
+        check([*complete, '--split-weight', weight], 1, f"invalid --split-weight '{weight}'")
+    check([*complete, '--split-weight', '4', '--split-weight', '8'], 1, 'duplicate --split-weight')
     for prefix_value in ['--spawn-policy', '--spawn-policy=anything']:
         check([*complete, '--prefix', prefix_value], 1, 'no *.json files')
     assert output.read_text() == 'previous output\n'
