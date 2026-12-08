@@ -20,11 +20,11 @@ structure `RwReadCode` (`Proofs/RwRead/Code.lean`: the walks of `writer`, `readS
 `main`s and the results, for every translation and every implementation of the contract; the
 protocol, its start, its thread steps and `main`'s end are `Proofs/RwRead/`). This file has no
 walk: it gives the programs' generated code as an instance (`code`: this translation's names,
-its code equations, and its `Io.RwLock` as `Sync.ioRwLock`), and the theorems are the structure's
-results at it.
+its generated exit matches, the lock's start value, its code equations, and its `Io.RwLock` as
+`Sync.ioRwLock`), and the theorems are the structure's results at it.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.RwRead Sync
+open Zig Zig.Conc Zig.RwRead
 
 namespace Sync.RwRead
 
@@ -82,7 +82,6 @@ def code : RwReadCode Tgt where
     | .writer p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   R := {
     σ := rwLockReadLocals
     init p := { (default : rwLockReadLocals) with sh := p }

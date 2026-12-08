@@ -112,7 +112,8 @@ structure RwReadCode (Tgt : Type) where
   wOf : Tgt → Option Ptr
   hsw : ∀ p, wOf (sw p) = some p := by intros; rfl
   dispatch : Tgt → ConcM Tgt Unit
-  dispatch_eq : ∀ tgt p, wOf tgt = some p → dispatch tgt = (fun _ => ()) <$> W.work p
+  dispatch_eq : ∀ tgt p, wOf tgt = some p → dispatch tgt = (fun _ => ()) <$> W.work p := by
+    intro tgt p h; cases tgt <;> cases h; rfl
   /-- The two `main`s: the `Shared` (64 bytes) with the lock's start value, then the program's
   tail (`rwLockRead`: `readTailOf`; `rwLockSnapshotPair`: `pairTailOf`). -/
   R : Counted.Main Tgt 64 16 56 sw zL (RwReadCode.readTailOf readShared)

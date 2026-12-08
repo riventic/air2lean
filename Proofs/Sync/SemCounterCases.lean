@@ -7,14 +7,14 @@ import Proofs.Sync.SemCases
 `Proofs/Sync/SemCounter.lean` for the actual translations of the golden cases (Zig 0.17.1 Linux,
 Zig 0.16.0 Linux and Darwin: `Proofs/Sync/Gen/<version>/<host>/Gen.lean`). It repeats no walk:
 the walks and the results are `SemCounterCode`'s (`Proofs/SemCounter/Code.lean`), once for every
-translation and every implementation of the contract. This file gives each translation's names
-and code equations (`worker`, `code`) with its `Io.Semaphore` contract
-(`Proofs/Sync/SemCases.lean`). `semaphoreCounter_spec` and `semaphoreCounter_safe` have the
-public theorems' statements word for word, over each translation's names
-(`assurance/theorem-list.json`: `cases`).
+translation and every implementation of the contract. This file gives each translation's names,
+generated exit matches, start value of the semaphore and code equations (`worker`, `code`) with
+its `Io.Semaphore` contract (`Proofs/Sync/SemCases.lean`). `semaphoreCounter_spec` and
+`semaphoreCounter_safe` have the public theorems' statements word for word, over each
+translation's names (`assurance/theorem-list.json`: `cases`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.SemCounter
+open Zig Zig.Conc Zig.SemCounter
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578.SemCounter
 
@@ -64,7 +64,6 @@ def code : SemCounterCode Tgt where
     | .semWork p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   M := {
     σ := semaphoreCounterLocals
     init p := { (default : semaphoreCounterLocals) with c := p }
@@ -141,7 +140,6 @@ def code : SemCounterCode Tgt where
     | .semWork p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   M := {
     σ := semaphoreCounterLocals
     init p := { (default : semaphoreCounterLocals) with c := p }
@@ -218,7 +216,6 @@ def code : SemCounterCode Tgt where
     | .semWork p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   M := {
     σ := semaphoreCounterLocals
     init p := { (default : semaphoreCounterLocals) with c := p }

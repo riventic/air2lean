@@ -7,13 +7,14 @@ import Proofs.Sync.RwLockCases
 `Proofs/Sync/RwLockFixture.lean` for the actual translations of the golden cases (Zig 0.17.1
 Linux, Zig 0.16.0 Linux and Darwin: `Proofs/Sync/Gen/<version>/<host>/Gen.lean`). It repeats no
 walk: the walks and the results are `RwReadCode`'s (`Proofs/RwRead/Code.lean`), once for every
-translation and every implementation of the contract. This file gives each translation's names
-and code equations (`RwRead.worker`, `RwRead.code`) with its `Io.RwLock` contract
-(`Proofs/Sync/RwLockCases.lean`). The four results have the public theorems' statements word for
-word, over each translation's names (`assurance/theorem-list.json`: `cases`).
+translation and every implementation of the contract. This file gives each translation's names,
+generated exit matches, start value of the lock and code equations (`RwRead.worker`,
+`RwRead.code`) with its `Io.RwLock` contract (`Proofs/Sync/RwLockCases.lean`). The four results
+have the public theorems' statements word for word, over each translation's names
+(`assurance/theorem-list.json`: `cases`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.RwRead
+open Zig Zig.Conc Zig.RwRead
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 
@@ -72,7 +73,6 @@ def RwRead.code : RwReadCode Tgt where
     | .writer p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   R := {
     σ := rwLockReadLocals
     init p := { (default : rwLockReadLocals) with sh := p }
@@ -188,7 +188,6 @@ def RwRead.code : RwReadCode Tgt where
     | .writer p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   R := {
     σ := rwLockReadLocals
     init p := { (default : rwLockReadLocals) with sh := p }
@@ -304,7 +303,6 @@ def RwRead.code : RwReadCode Tgt where
     | .writer p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   R := {
     σ := rwLockReadLocals
     init p := { (default : rwLockReadLocals) with sh := p }

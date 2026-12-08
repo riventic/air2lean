@@ -17,11 +17,12 @@ the semaphore's contract (`SemImpl`). It is stated once, over the program's code
 `SemCounterCode` (`Proofs/SemCounter/Code.lean`: the walks of `semWork` and `main` and the
 results, for every translation and every implementation of the contract; the protocol, its steps
 and `main`'s start and end are `Proofs/SemCounter/`). This file has no walk: it gives the
-program's generated code as an instance (`code`: this translation's names, its code equations,
-and its `Io.Semaphore` as `Sync.ioSem`), and the theorems are the structure's results at it.
+program's generated code as an instance (`code`: this translation's names, its generated exit
+matches, the semaphore's start value, its code equations, and its `Io.Semaphore` as
+`Sync.ioSem`), and the theorems are the structure's results at it.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.SemCounter Sync
+open Zig Zig.Conc Zig.SemCounter
 
 namespace Sync.SemCounter
 
@@ -68,7 +69,6 @@ def code : SemCounterCode Tgt where
     | .semWork p => some p
     | _ => none
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
   M := {
     σ := semaphoreCounterLocals
     init p := { (default : semaphoreCounterLocals) with c := p }

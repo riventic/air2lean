@@ -59,7 +59,8 @@ structure SemCounterCode (Tgt : Type) where
   semOf : Tgt → Option Ptr
   hsw : ∀ p, semOf (sw p) = some p := by intros; rfl
   dispatch : Tgt → ConcM Tgt Unit
-  dispatch_eq : ∀ tgt p, semOf tgt = some p → dispatch tgt = (fun _ => ()) <$> W.work p
+  dispatch_eq : ∀ tgt p, semOf tgt = some p → dispatch tgt = (fun _ => ()) <$> W.work p := by
+    intro tgt p h; cases tgt <;> cases h; rfl
   /-- `main`: the `SemCounter` (48 bytes) with the semaphore's start value, then `tailOf`. -/
   M : Counted.Main Tgt 48 16 40 sw zS (SemCounterCode.tailOf W.work)
 
