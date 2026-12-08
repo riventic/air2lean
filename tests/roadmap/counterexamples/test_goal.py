@@ -160,8 +160,8 @@ def kinds_air(params, ret, name=None):
 PLACES_AIR = kinds_air([20, 14, 21, 22, 18], 23, 'k.pl')
 
 
-def places(lengths={'p3': 'p4'}):
-    return EVAL.signature(KINDS_GEN, 'pl', PLACES_AIR, lengths)
+def places(lengths=(('p3', 'p4'),)):
+    return EVAL.signature(KINDS_GEN, 'pl', PLACES_AIR, dict(lengths) if lengths is not None else None)
 
 
 class Kinds(unittest.TestCase):
@@ -388,7 +388,9 @@ class Kinds(unittest.TestCase):
                     dict(raw, args=raw['args'][:1] + [{'buf': 1, 'off': 0, 'len': 4}] + raw['args'][2:]),   # past the end
                     dict(raw, args=[{'buf': 0, 'off': 2}] + raw['args'][1:]),           # not at an item
                     dict(raw, bufs=raw['bufs'] + [{'items': []}]),                      # a typed buffer no place points into
-                    dict(raw, bufs=[[256]] + raw['bufs'][1:]), {'args': raw['args']}, [raw, raw]]:
+                    dict(raw, bufs=[[256]] + raw['bufs'][1:]), {'args': raw['args']}, [raw, raw],
+                    dict(raw, bufs=[[1, 2, 3, 4], [9, 9, 9]], args=[{'buf': 0, 'off': 1}] + raw['args'][1:]),   # bytes: misaligned P
+                    dict(raw, bufs=[[1, 2, 3, 4], [9, 9, 9]], args=[{'buf': 0, 'off': 2}] + raw['args'][1:])]:   # bytes: P past the end
             with self.subTest(bad=bad):
                 with self.assertRaises(EVAL.Mismatch): sig.parse_args(bad)
 
@@ -413,6 +415,24 @@ class Kinds(unittest.TestCase):
         self.assertIn(dict(v, args=v['args'][:4] + [0]), below)                       # p3 one item shorter: p4 follows
         longer = dict(v, bufs=[v['bufs'][0], {'items': [1, 2, 3, 4]}])
         self.assertIn(v, frame.shrinks(longer))                                       # the item after every place goes
+
+    def test_many_pointers_with_one_count_share_it(self):
+        u8 = EVAL.Int(8, False)
+        many = EVAL.Place(u8, 'many', False, 1, 1)
+        params = (('a', many), ('b', many), ('n', EVAL.Int(64, False)))
+        frame = EVAL.Frame(params, (EVAL.Slot(0, (), 'a', 'a', many, 2), EVAL.Slot(1, (), 'b', 'b', many, 2)))
+        rows, _ = EVAL.inputs([frame], 300, 3)
+        for (v,) in rows:
+            self.assertEqual(frame.parse(json.loads(json.dumps(v))), v)               # both windows fit their buffers
+
+    def test_nan_contents_of_a_place_are_varied(self):
+        f32 = EVAL.Place(EVAL.Float(32), 'slice', False, 4, 4)
+        frame = EVAL.Frame((('p0', f32),), (EVAL.Slot(0, (), 'p0', 'p0', f32),))
+        sig = EVAL.Signature('g', (('p0', f32),), EVAL.Unit(), True, True, frame)
+        v = frame.parse({'bufs': [{'items': ['nan']}], 'args': [{'buf': 0, 'off': 0, 'len': 1}]})
+        text = EVAL.driver('K', sig, [(v,)], spec="p0' = p0")
+        self.assertRegex(text, r"let p0 := \(c0\.map \(A2LEval\.nan\d+ j\)\); let p0' := \(f0\.map \(A2LEval\.nan\d+ j\)\);")
+        self.assertIn('(List.range 5).all', text)
 
     def test_harness_makes_the_buffers_and_the_driver_reads_the_contents(self):
         sig = places()

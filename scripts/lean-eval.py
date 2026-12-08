@@ -32,8 +32,9 @@ domain. A postcondition reads the contents of a place `p` before the call as `p`
 (`r = .error _`) nothing is observable, and `p'` is `p`.
 
 Unspecified outcomes decide nothing: a result `.error .unspecified`, contents the model holds as
-undefined bytes, or a postcondition that changes when a NaN in the result is replaced by another
-NaN (`A2LEval.nanVar`: the model leaves a NaN's sign and payload open) is `U`, never a violation.
+undefined bytes, or a postcondition that changes when a NaN in the result or in the contents of a
+place is replaced by another NaN (`A2LEval.nanVar`: the model leaves a NaN's sign and payload
+open, and holds a NaN stored in memory with its bits undefined) is `U`, never a violation.
 
 Output protocol of the driver (tab separated): `O idx obs` an observation, `V idx obs` a
 postcondition violation, `U idx why` an outcome that decides nothing, `N idx` no result within
@@ -658,6 +659,12 @@ class Place(Kind):
         start, count = (f'{ptr}.ptr', f'{ptr}.len.toNat') if self.form == 'slice' else (ptr, f'{length}.toNat')
         return f'List.toArray <$> A2LEval.items (α := {self.child.lean}) {start} {count}'
 
+    def vary(self, emit, v):
+        """`v`, the contents of the place, with every NaN in it replaced by NaN variant `j` (`renan`)."""
+        r = self.child.renan(emit)
+        if r is None: return v
+        return f'({r} j {v})' if self.form == 'one' else f'({v}.map ({r} j))'
+
 
 @dataclass(frozen=True)
 class Slot:
@@ -789,11 +796,17 @@ class Frame(Kind):
     def assemble(self, values, groups, layouts, fill):
         """The frame value of the arguments `values` (places left as placeholders) and one layout per group;
         `fill(kind, buffer index, size)` gives a buffer's items."""
-        bufs, args = [], list(values)
+        bufs, args, counts = [], list(values), {}
         for (kidx, ks), (sizes, wins) in zip(groups.items(), layouts):
-            base, kind = len(bufs), self.items[kidx]
-            bufs += [{'items': fill(kind, base + j, size)} for j, size in enumerate(sizes)]
+            base, kind, sizes, placed = len(bufs), self.items[kidx], list(sizes), []
             for k, (r, at, n) in zip(ks, wins):
+                if self.slots[k].length is not None:
+                    # `[*]T` parameters with one item count share it: the first chooses, the buffers of the others grow.
+                    n = counts.setdefault(self.slots[k].length, n)
+                    sizes[r] = max(sizes[r], at + n)
+                placed.append((k, r, at, n))
+            bufs += [{'items': fill(kind, base + j, size)} for j, size in enumerate(sizes)]
+            for k, r, at, n in placed:
                 slot = self.slots[k]
                 ref = {'buf': base + r, 'off': at * slot.place.item_size}
                 if slot.place.form == 'slice': ref['len'] = n
@@ -877,10 +890,13 @@ class Frame(Kind):
                 raise Mismatch('the item count of a [*]T is an integer')
             b, off, n = self.window(v, slot)
             if b >= len(v['bufs']): raise Mismatch(f'{slot.name} points into no buffer')
+            size = slot.place.item_size
             if isinstance(v['bufs'][b], dict):
-                size = slot.place.item_size
                 if self.region_kind(v, b) != slot.place.child: raise Mismatch(f'buffer {b} holds items of two types')
                 if off % size or off // size + n > len(v['bufs'][b]['items']): raise Mismatch(f'{slot.name} is not a window of buffer {b}')
+            # A byte buffer starts 16-byte aligned (both sides): the place must be aligned and inside it.
+            elif slot.place.align > 16 or off % slot.place.align or off + n * size > len(v['bufs'][b]):
+                raise Mismatch(f'{slot.name} is not an aligned window of buffer {b}')
         for r, buf in enumerate(v['bufs']):
             if isinstance(buf, dict):
                 kind = self.region_kind(v, r)
@@ -1403,13 +1419,14 @@ def driver(namespace, sig, rows, *, spec=None, pre=None, print_all=False, max_vi
     errors = f"([{', '.join(f'Zig.Error.{e}' for e in ERRORS)}] : List Zig.Error)"
     holds = lambda prop: f'decide ({prop})' if prop else 'true'
 
-    def decide(pad, binds, obs):
-        """Decide the postcondition on `r`; with a NaN in the result, on each NaN variant (they must agree)."""
+    def decide(pad, binds, obs, nans=False):
+        """Decide the postcondition on `r`; with a NaN in the result (or, `nans`, in the contents of a place), on each
+        NaN variant (they must agree)."""
         variant = f'r.map ({renan} j)' if renan else 'r'
         return (f'{pad}let dec := fun (j : Nat) => (let r := {variant}; {binds}{holds(spec)})\n'
                 f'{pad}let d0 := dec 0\n'
                 f'{pad}if (match r with | .error .unspecified => true | _ => false) || '
-                f'!((List.range {NAN_VARIANTS if renan else 1}).all fun j => dec j == d0) then\n'
+                f'!((List.range {NAN_VARIANTS if renan or nans else 1}).all fun j => dec j == d0) then\n'
                 f'{pad}  unspec := unspec + 1\n'
                 f'{pad}  IO.println s!"U\\t{{i}}\\tunspecified"\n'
                 f'{pad}else if !d0 then\n'
@@ -1450,7 +1467,10 @@ def A2LEval.outcome : List Nat → Option (({result}) × List Nat)
         loads = [s.place.load(s.lean, sig.params[s.length][0] if s.length is not None else None) for s in frame.slots]
         contents = lambda m: tup([f'A2LEval.peek {m} ({load})' for load in loads])
         before = ''.join(f'let {s.name} := c{k}; ' for k, s in enumerate(frame.slots))
-        after = before + ''.join(f"let {s.name}' := f{k}; " for k, s in enumerate(frame.slots))
+        # The model holds a NaN stored in memory with its bits undefined: the contents are varied like the result.
+        after = ''.join(f'let {s.name} := {s.place.vary(emit, f"c{k}")}; ' for k, s in enumerate(frame.slots)) + \
+            ''.join(f"let {s.name}' := {s.place.vary(emit, f'f{k}')}; " for k, s in enumerate(frame.slots))
+        nans = any(s.place.child.floats() for s in frame.slots)
         if given is not None:
             lets += '      let some (given, gbufs, _) := A2LEval.outcome l | throw (IO.userError "malformed row")\n'
             run = 'some (given.map fun v => (v, A2LEval.withBufs m0 A2LEval.G gbufs))'
@@ -1503,7 +1523,7 @@ def A2LEval.outcome : List Nat → Option (({result}) × List (List Nat) × List
             if {str(print_all).lower()} then IO.println s!"O\\t{{i}}\\t{{A2LEval.obsMem r m1 nb}}"
             match {contents('m1')} with
             | {tup([f'some f{k}' for k in range(len(loads))])} =>
-{decide('              ', after, 'A2LEval.obsMem r m1 nb')}            | _ =>
+{decide('              ', after, 'A2LEval.obsMem r m1 nb', nans)}            | _ =>
               unspec := unspec + 1
               IO.println s!"U\\t{{i}}\\tcontents"
       | _ =>
