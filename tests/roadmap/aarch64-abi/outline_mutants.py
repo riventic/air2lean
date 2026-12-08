@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Designated mutants of the outline-atomics `cmpxchg` rejection (`CheckCtx.checkOutlineAtomic`).
+
+`run WORK --zig-air ZIG...` builds, per mutant, a check tree (scripts/check-tree.py) whose
+`Air2Lean/Check.lean` carries the mutant, builds the translator there with Lake and runs
+`test_outline_atomics.py`'s real-export check with it. The mutated translator must build, and the
+check must fail with an assertion (a wrong report or translation); a mutant that passes, or fails
+for another reason, aborts the run: a survivor is a finding. Only a rejected mutant reports its
+kill. Run it under scripts/build-guard.py. `--self-test` checks every anchor.
+
+- `outline-atomic-ignores-features`: the rejection ignores the feature set (every aarch64 CPU,
+  `lse` included, rejects a 16-byte `cmpxchg`); killed at the baseline and `lse` CPUs.
+- `outline-atomic-strong-only`: the rejection covers only `@cmpxchgStrong`; killed by the
+  accepted `@cmpxchgWeak`s on the outline-atomics CPU.
+"""
+import argparse
+import importlib.util
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from lean_mutant import edit  # noqa: E402
+from mutation_kill_log import killed as log_kill  # noqa: E402
+
+CHECK = "Air2Lean/Check.lean"
+SELF = "tests/roadmap/aarch64-abi/outline_mutants.py"
+KILLER = "tests/roadmap/aarch64-abi/test_outline_atomics.py"
+FEATURES = ('  if d.features.isEmpty || (d.features.contains "outline_atomics" && '
+            '!d.features.contains "lse") then\n')
+KIND = "  let .cmpxchg weak ptr .. := op | return\n"
+MUTANTS = {
+    "outline-atomic-ignores-features": [(FEATURES, "  if true then\n")],
+    "outline-atomic-strong-only": [(KIND, KIND + "  if weak then return\n")],
+}
+
+
+def load_test():
+    spec = importlib.util.spec_from_file_location("test_outline_atomics", ROOT / KILLER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run(work, compilers):
+    work = Path(work)
+    test = load_test()
+    source = (ROOT / CHECK).read_text(encoding="utf-8")
+    for name, edits in MUTANTS.items():
+        mutated = work / f"{name}.Check.lean"
+        mutated.write_text(edit(source, edits, name), encoding="utf-8")
+        tree = ROOT / ".lake/check-tree" / f"outline-atomics-{name}"
+        subprocess.run([sys.executable, "-B", str(ROOT / "scripts/check-tree.py"), "create", str(tree),
+                        "--replace", f"{CHECK}={mutated}"], cwd=ROOT, check=True)
+        built = subprocess.run(["lake", "build", "air2lean"], cwd=tree, text=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        if built.returncode != 0:
+            sys.stderr.write(built.stdout[-4000:])
+            raise SystemExit(f"{name}: the mutated translator does not build (an invalid mutant)")
+        binary = tree / ".lake/build/bin/air2lean"
+        failure = None
+        for zig in compilers:
+            with tempfile.TemporaryDirectory(prefix="air2lean-outline-mutant-") as tmp:
+                try:
+                    test.check(binary, Path(zig).resolve(strict=True), Path(tmp))
+                except AssertionError as error:
+                    failure = str(error)[:300]
+                    break
+        if failure is None:
+            raise SystemExit(f"{name}: SURVIVED (the real-export check passes on the mutant)")
+        print(f"{name}: rejected: {failure}")
+        log_kill(SELF, name, KILLER)
+
+
+def self_test():
+    source = (ROOT / CHECK).read_text(encoding="utf-8")
+    for name, edits in MUTANTS.items():
+        assert edit(source, edits, name) != source, name
+    print(f"outline-atomics mutant self-test: {len(MUTANTS)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("command", nargs="?", choices=["run"])
+    parser.add_argument("work", type=Path, nargs="?")
+    parser.add_argument("--zig-air", type=Path, action="append", default=[])
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+    elif args.command == "run" and args.work and args.zig_air:
+        run(args.work, args.zig_air)
+    else:
+        parser.error("usage: outline_mutants.py --self-test | run WORK --zig-air ZIG...")
+
+
+if __name__ == "__main__":
+    main()
