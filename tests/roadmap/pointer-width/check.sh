@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # T02 pointer-width fixtures. `--export DIR` writes fresh AIR of pointer_width.zig and
 # reject.zig (Zig 0.16.0) for every profile with a patched compiler; names.zig and c_ints.zig
-# (0.17.1, 0.16.0), atomics.zig (0.17.1 to 0.14.1) and the 0.17.1 exports of pointer_width.zig
+# (0.17.1, 0.16.0), atomics.zig, vectors.zig and vectors_f80.zig (0.17.1 to 0.14.1) and the
+# 0.17.1 exports of pointer_width.zig
 # and reject.zig are declared in exports.json and pinned by exports.lock.json
 # (scripts/fixture-exports.py verify|export pointer-width).
 # `--native` runs the sources' layout/boundary/name tests on the host and under wasm32-wasi
@@ -56,22 +57,34 @@ case "${1:---check}" in
     # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
     # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
     # directly, else in Docker linux/amd64).
-    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
-      -femit-bin="$wasm_dir/atomics.wasm" "$case_dir/atomics_native.zig"
-    node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/atomics.wasm" 2> "$wasm_dir/wasm32.txt"
-    diff -u "$case_dir/observed/atomics-wasm32.txt" "$wasm_dir/wasm32.txt"
+    # The same for vectors_native.zig.
     source scripts/rosetta.sh
-    # shellcheck disable=SC2086
-    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
-      ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/atomics-x64" "$case_dir/atomics_native.zig"
-    if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
-      "$wasm_dir/atomics-x64" 2> "$wasm_dir/x64.txt"
-    else
-      docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 /w/atomics-x64 \
-        > "$wasm_dir/x64.txt" 2>&1
-    fi
-    diff -u "$case_dir/observed/atomics-x86_64-linux.txt" "$wasm_dir/x64.txt"
-    echo "atomics_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi and x86_64-linux match the observations"
+    for s in atomics vectors; do
+      "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+        -femit-bin="$wasm_dir/$s.wasm" "$case_dir/${s}_native.zig"
+      node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/$s.wasm" 2> "$wasm_dir/$s-wasm32.txt"
+      diff -u "$case_dir/observed/$s-wasm32.txt" "$wasm_dir/$s-wasm32.txt"
+      # shellcheck disable=SC2086
+      "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
+        ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/$s-x64" "$case_dir/${s}_native.zig"
+      if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
+        "$wasm_dir/$s-x64" 2> "$wasm_dir/$s-x64.txt"
+      else
+        docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 "/w/$s-x64" \
+          > "$wasm_dir/$s-x64.txt" 2>&1
+      fi
+      diff -u "$case_dir/observed/$s-x86_64-linux.txt" "$wasm_dir/$s-x64.txt"
+      echo "${s}_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi and x86_64-linux match the observations"
+    done
+    # L09's vector-layouts probe under Node's WASI: 0.17.1 prints its record, the older versions
+    # aarch64-macos-ReleaseSafe.txt (the 64-bit model's lines).
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+      -femit-bin="$wasm_dir/probe.wasm" tests/roadmap/vector-layouts/probe.zig
+    node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/probe.wasm" 2> "$wasm_dir/probe.txt"
+    record=tests/roadmap/vector-layouts/aarch64-macos-ReleaseSafe.txt
+    [ "$("$AIR2LEAN_ZIG_NATIVE" version)" != 0.17.1 ] || record=tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt
+    diff -u "$record" "$wasm_dir/probe.txt"
+    echo "vector-layouts probe ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi prints $record"
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check|--native|--export OUTPUT_DIR]' >&2; exit 2 ;;
@@ -165,6 +178,28 @@ for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
     echo "atomics $v $t: the model's $(wc -l < "$work/atomics.txt" | tr -d ' ') lines match the native observation"
   done
 done
+# vectors.zig (vectors in memory at both widths) the same way: PointerWidth/Vectors/<V>/<T>/Lines.lean
+# against observed/vectors-<wasm32|x86_64-linux>.txt. The lane layouts are the 64-bit model's on
+# wasm32 too: L09's probe under Node's WASI (vector-layouts/wasm32-wasi-0.17.1.txt; 0.16.0 to
+# 0.14.1 print aarch64-macos-ReleaseSafe.txt) except 0.17.1's `f80x2` (rejected, test_cli.py).
+for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  V="V${v//./_}"
+  for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
+    IFS=: read -r ns t observed <<<"$pair"
+    gen="PointerWidth/Vectors/$V/$ns/Gen.lean"
+    mkdir -p "$(dirname "$work/$gen")"
+    "$translator" "$case_dir/air/$v/vectors/$t" -o "$work/$gen" \
+      --namespace "PointerWidth.Vectors.$V.$ns" --prefix vectors.
+    cmp "$work/$gen" "$case_dir/$gen"
+    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+    [ "$V/$ns" = V0_17_1/Wasm32 ] || python3 -B scripts/fixtures.py instance \
+      "$case_dir/PointerWidth/Vectors/V0_17_1/Wasm32/Lines.lean" --subst "V0_17_1=$V" --subst "Wasm32=$ns"
+    "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/Vectors/$V/$ns/Lines.lean" > "$work/vectors.txt"
+    diff -u "$case_dir/observed/vectors-$observed.txt" "$work/vectors.txt"
+    echo "vectors $v $t: the model's $(wc -l < "$work/vectors.txt" | tr -d ' ') lines match the native observation"
+  done
+done
+"${lean_cmd[@]}" --run tests/roadmap/vector-layouts/Model.lean tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt --skip f80x2
 # Layout, overflow and bounds mutants of the retained translations (mutations.py): each builds,
 # and its proofs (PointerWidth.Proofs or PointerWidth.CInts.V0_17_1.Proofs) fail in the theorems
 # of the changed fact; the atomics mutants change exactly their cases' lines.

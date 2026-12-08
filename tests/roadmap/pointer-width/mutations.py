@@ -10,8 +10,9 @@ one width-dependent fact of one translation (the in-memory layout of a pointer, 
 extern struct of C integers, the overflow of an addition, a C integer conversion, a bounds check
 or an allocation size); it is killed only when the
 proofs fail in exactly the theorems that state the fact (`broken`), never by an import or a type
-error. Only then it reports the kill (`kill`). A mutant of an atomics translation
-(`LINE_MUTANTS`, `PointerWidth/Atomics/V0_17_1/{Wasm32,X64}/Gen.lean`, which have no theorem)
+error. Only then it reports the kill (`kill`). A mutant of an atomics or a vectors translation
+(`LINE_MUTANTS`, `PointerWidth/{Atomics,Vectors}/V0_17_1/{Wasm32,X64}/Gen.lean`, which have no
+theorem)
 is killed when its `Lines.lean` runs and exactly the lines of its cases differ from the native
 observation. `--self-test` checks every anchor.
 """
@@ -101,6 +102,15 @@ LINE_MUTANTS = {
         ("    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) p1\n",
          "    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) (p1.setWidth 32)\n"),
     ], "atomics-x86_64-linux.txt", ["usizeAdd", "usizeAddTop"]),
+    # A `usize` vector lane at the 64-bit stride on wasm32: lane 1 lands on lane 2's bits.
+    "wasm32-vector-usize-lane-stride-64": ("Vectors/V0_17_1/Wasm32", [
+        ("Zig.storeLane (α := BitVec 32) 12 4 32 i5 p1", "Zig.storeLane (α := BitVec 32) 12 4 64 i5 p1"),
+    ], "vectors-wasm32.txt", ["usizeLanes", "usizeLanesTop"]),
+    # The vector after a `usize` field at the 32-bit offset 4 on x86_64.
+    "x64-vector-after-usize-at-offset-4": ("Vectors/V0_17_1/X64", [
+        ("(8, Zig.Enc.encode v.v)]", "(4, Zig.Enc.encode v.v)]"),
+        ("v := ← Zig.Enc.decodeAt bs 8 }", "v := ← Zig.Enc.decodeAt bs 4 }"),
+    ], "vectors-x86_64-linux.txt", ["afterUsize"]),
 }
 
 
