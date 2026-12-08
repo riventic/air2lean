@@ -2479,6 +2479,18 @@
         {
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "anchor": "shift-pop-no-move rejected (the shifting array's pop_spec fails for a pop that moves no cell)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-direct-put-no-flag rejected (Direct's put fails the contract when it sets no flag)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-bits-get-bit-zero rejected (Bits' get fails the contract when it tests the wrong bit)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-swap-premise-dropped rejected (swap's result needs both keys present)"
         }
       ],
       "mutants": [
@@ -2496,9 +2508,24 @@
           "name": "shift-pop-no-move",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "map-direct-put-no-flag",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-bits-get-bit-zero",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-swap-premise-dropped",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell."
+      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence."
     },
     "P05": {
       "categories": [],

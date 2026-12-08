@@ -41,6 +41,12 @@ def FMap.put {K V : Type} [DecidableEq K] (m : K → Option V) (k : K) (v : V) :
     (h : j ≠ k) : FMap.put m k v j = m j := by
   simp [FMap.put, h]
 
+/-- A put keeps every key present. -/
+theorem FMap.put_ne_none {K V : Type} [DecidableEq K] {m : K → Option V} {j : K} (k : K) (v : V)
+    (h : m j ≠ none) : FMap.put m k v j ≠ none := by
+  unfold FMap.put
+  split <;> simp_all
+
 section MapIface
 
 variable {Tgt K V : Type} [DecidableEq K]
@@ -64,6 +70,7 @@ def mapPutPost (R : Ptr → (K → Option V) → FAssn) (m : K → Option V) (a 
     (r : Bool) : FAssn :=
   if r then R a.1 (FMap.put m a.2.1 a.2.2) else ⟪m a.2.1 = none⟫ ⋆ R a.1 m
 
+omit [DecidableEq K] in
 /-- The `get` step of the map contract (an `fsym` rule: `fsym [FnSpec.mapGet h]`). -/
 theorem FnSpec.mapGet {R : Ptr → (K → Option V) → FAssn} {g : Ptr × K → ConcM Tgt (Option V)}
     (h : ∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) g) (self : Ptr) (k : K)
@@ -78,6 +85,18 @@ theorem FnSpec.mapPut {R : Ptr → (K → Option V) → FAssn} {p : Ptr × K × 
     CTriple (R self m) (p (self, k, v))
       (fun r => if r then R self (FMap.put m k v) else ⟪m k = none⟫ ⋆ R self m) :=
   (h m).call (self, k, v)
+
+/-- **A `put` of a present key succeeds**: the contract's `false` case needs the key absent. -/
+theorem FnSpec.mapPut_present {R : Ptr → (K → Option V) → FAssn}
+    {p : Ptr × K × V → ConcM Tgt Bool} (h : ∀ m, FnSpec (mapPutPre R m) (mapPutPost R m) p)
+    (self : Ptr) (k : K) (v : V) (m : K → Option V) (hk : m k ≠ none) :
+    CTriple (R self m) (p (self, k, v)) (fun r => ⟪r = true⟫ ⋆ R self (FMap.put m k v)) :=
+  (FnSpec.mapPut h self k v m).post fun r s hs => by
+    cases r
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hs
+      exact absurd (sep_lift.mp hs).1 hk
+    · simp only [↓reduceIte] at hs
+      exact sep_lift.mpr ⟨rfl, hs⟩
 
 end MapIface
 
