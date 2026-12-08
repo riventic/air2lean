@@ -345,7 +345,7 @@ theorem main_wp (σ₀ : Placement) (d : Nat) :
     wp_sstore (pushOf := K.pushOf) (α := Ptr), start_inv (pushOf := K.pushOf),
     wp_spawn (pushOf := K.pushOf), wp_join1 (pushOf := K.pushOf), wp_join2 (pushOf := K.pushOf),
     wp_top (pushOf := K.pushOf), K.tail_wp, end_of_ld (pushOf := K.pushOf),
-    wp_free (pushOf := K.pushOf),
+    End.freeable, End.free,
     K.hsw, K.s_init, K.c1_init, K.c2_init, K.avInit_zero, K.av0_bytes, K.fin_ret, QM,
     Gh.before, Gh.after, tailPost]
 

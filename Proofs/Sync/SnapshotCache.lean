@@ -700,7 +700,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     (fun {w : Res} (hw : w.Plain) => mi.lock_wp fits rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw.unmetered io),
     snapshot_ok,
     fits.wp_hold (G' := upd _ 0 (gH ?rp .run _)) (g' := gH ?rp .run), U_hold, mi.unlock_wp fits rfl rfl hmc.symm, wp_join,
-    main_join, Mem.ClocksLe.freeNoRace, joinedAll_of_threads, set_out, set_hold, ph_hold, part_gOut, gRun, gJoin,
+    main_join, Mem.Freeable.of_clocksLe, joinedAll_of_threads, set_out, set_hold, ph_hold, part_gOut, gRun, gJoin,
     aVal]
 
 end Proofs

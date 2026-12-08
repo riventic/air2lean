@@ -274,8 +274,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' rp', n = k + 1 → rp'.Plain → m'.current = 0 →
       (proto wOf).inv (upd G₁ 0 (gO rp' .done)) m' → joinedAll 0 m' → m'.ClocksLe →
-      (∃ blk, m'.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = 64 ∧
-        blk.kind = .stack) → Q ((), s) G₁ m' k) :
+      Q ((), s) G₁ m' k) :
     (proto wOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine FRw.Base.wp_join (W := W) (E := E) (Sz := 64) (K := .stack) (P := proto wOf)
     (g₀ := gO rp .joins) (fun _ _ => Iff.rfl) (fun _ hf => hf.1) (fun _ hf => hf.2.1)
@@ -322,7 +321,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
             show (upd G₁ 0 _ u).2.x = (G₁ u).2.x
             rw [upd_ne _ _ hu])
     exact h k G₁ m' rp' hk hpl' hc' hinv' (joinedAll_done (thr_of hinv') hd0)
-      (Mem.ClocksLe.join2 hj (by rw [hM.w.csize, hs2])) (FRw.Base.inv_blk (W := W) (E := E) hinv')
+      (Mem.ClocksLe.join2 hj (by rw [hM.w.csize, hs2]))
 
 end RwRead
 end Zig
