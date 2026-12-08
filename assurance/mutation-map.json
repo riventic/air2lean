@@ -1745,9 +1745,34 @@
           "name": "raw-free-alignment-is-one",
           "path": "tests/roadmap/callbacks/mutants.py",
           "category": "layout"
+        },
+        {
+          "name": "kinds-ff-sentinel-is-zero",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-opt-sentinel-is-non-null",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-flt-sentinel-is-negative-zero",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-over-alignment-is-natural",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-copy-omits-sentinel",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
         }
       ],
-      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec. The negative tests are over the contract (Interfaces/RawNeg.lean: a raw call without a precondition has no proof); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
+      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: a raw call without a precondition has no proof, each statement's output pinned by #guard_msgs to its obstruction); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
     },
     "M05": {
       "categories": [
@@ -3560,7 +3585,14 @@
           "name": "panic-null-as-illegal",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
-        }
+        },
+        {"name": "int-padding-extended-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "int-padding-loose-as-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "int-padding-unknown-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "int-padding-signedness-flipped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-load-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-store-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-store-undef-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"}
       ],
       "note": "Two kinds of mutants. test_lean.py changes one operator of the AIR a committed certificate embeds (Proofs/<Ex>/AirCert.lean) and requires the certificate to fail in that function's theorem. mutations.py changes one arm of the interpreter itself (Air2Lean/Sem.lean) per mutant, over every family of arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons, casts, optionals and error unions, memory, control flow, calls and panic names): the mutated module must still build, SemArms.lean must fail the named checks, and for the arms a committed certificate exercises the certificate must fail in the named theorems. Not mutated, because Sem.lean's own theorems reject the change before any check runs: the block and loop exit arms (`execBody_ok`), the argument check of `execFunc` (`argsOk_cons`, `valOk_int`) and the `Value` accessors (their `rfl` lemmas). The order in which a frame's blocks are freed is not observable in the model (`Zig.free` accepts any live block), so its mutant is equivalent and not designated. The value kinds outside the fragment have no semantics to mutate."
     },

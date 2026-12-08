@@ -151,42 +151,45 @@ done
 # states RawSpec's theorems without one precondition each, with RawSpec's proofs: every theorem
 # must fail, and where the missing precondition is asked for: the goal the walk leaves (a length
 # that may be 0, a length that is not the grant's) or the vtable call it has no rule for (a grant
-# at another alignment).
+# at another alignment). Each theorem's `#guard_msgs` pins the command's whole output (one
+# unsolved-goals error, after `fsym`'s stop message for a call), so the file runs clean exactly
+# when every statement fails at its obstruction; here: a clean run, every theorem guarded, and
+# each guard's text naming its obstruction as the only open goal.
 status=0
 "${lean_cmd[@]}" -R "$work" "$here/Interfaces/RawNeg.lean" > "$work/RawNeg.txt" 2>&1 || status=$?
 python3 - "$here/Interfaces/RawNeg.lean" "$work/RawNeg.txt" "$status" <<'PY'
 import re, sys
-source, text, status = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3]
-goal, call = "goal", "call"  # where the expected text is: after the error line, or before it
-want = {
-    "take_zero": (goal, "⊢ 0 < n.toNat\n"), "fit_zero": (goal, "⊢ 0 < n.toNat\n"),
-    "move_zero": (goal, "⊢ 0 < n.toNat\n"), "give_other_length": (goal, "⊢ m.len.toNat = bs.size\n"),
-    "give_other_alignment": (call, "fsym: no rule for the command\n  extCall (Ext.call3 fns.free ctx m mem_Alignment.«4» "),
-    "fit_other_alignment": (call, "fsym: no rule for the command\n  extCall (Ext.call1 fns.resize ctx m mem_Alignment.«4» "),
+source, text, status = open(sys.argv[1]).read(), open(sys.argv[2]).read(), sys.argv[3]
+stop = "info: fsym: no rule for the command\n  extCall "
+want = {  # the open goal, or fsym's stop at the vtable call
+    "take_zero": "⊢ 0 < n.toNat\n", "fit_zero": "⊢ 0 < n.toNat\n", "move_zero": "⊢ 0 < n.toNat\n",
+    "give_other_length": "⊢ m.len.toNat = bs.size\n",
+    "give_other_alignment": stop + "(Ext.call3 fns.free ctx m mem_Alignment.«4» x)\n",
+    "fit_other_alignment": stop + "(Ext.call1 fns.resize ctx m mem_Alignment.«4» n x)\n",
 }
-assert status == "1", f"RawNeg.lean: Lean exit {status}, want 1\n{text}"
-assert set(want) == set(re.findall(r"^theorem (\S+)", "\n".join(source), re.M)), "RawNeg.lean: theorems"
-errors = [(m.start(), int(m.group(1))) for m in re.finditer(r"RawNeg\.lean:(\d+):\d+: error", text)]
-bounds = [0] + [at for at, _ in errors] + [len(text)]
-seen = set()
-for index, (at, line) in enumerate(errors):
-    name = next(m.group(1) for l in reversed(source[:line]) if (m := re.match(r"theorem (\S+)", l)))
-    where, expected = want[name]
-    block = text[at:bounds[index + 2]] if where == goal else text[bounds[index]:at]
-    assert expected in block, f"RawNeg.{name}: does not stop at its precondition:\n{block}"
-    # A call's text precedes its error, after the previous theorem's goals: it is this theorem's
-    # only if no other theorem prints it.
-    assert where == goal or text.count(expected) == 1, f"RawNeg.{name}: {expected!r} is not unique"
-    seen.add(name)
-assert seen == set(want), f"RawNeg.lean: no error in {sorted(set(want) - seen)}\n{text}"
-calls = sum(where == call for where, _ in want.values())
-assert text.count("fsym: no rule for the command") == calls, f"RawNeg.lean: want {calls} calls without a rule\n{text}"
-print(f"RawNeg: {len(seen)} statements without a precondition have no proof")
+assert status == "0" and not text.strip(), f"RawNeg.lean: Lean exit {status}, want a clean run\n{text}"
+assert set(want) == set(re.findall(r"^theorem (\S+)", source, re.M)), "RawNeg.lean: theorems"
+# a guard's text never crosses the end of a doc comment, so it is the one right above its theorem
+guards = {n: g for g, n in re.findall(r"^/--\n((?:(?!\n-/\n).)*?)\n-/\n#guard_msgs in\ntheorem (\S+)", source, re.M | re.S)}
+for name, expected in want.items():
+    guard = guards.get(name)
+    assert guard is not None, f"RawNeg.{name}: no `#guard_msgs` pins its output"
+    # the length cases: one message, the error whose only goal is the precondition; the alignment
+    # cases: fsym's stop at the call, then the error whose only goal is that call
+    call = stop in expected
+    messages = guard.split("\n---\n")
+    error = messages[-1] + "\n"
+    site = "extCall " + expected[len(stop):].rstrip("\n")
+    at = messages[0].startswith(expected.rstrip("\n")) and site in error if call else error.endswith(expected)
+    assert len(messages) == 1 + call and error.startswith("error: unsolved goals\n") and error.count("⊢") == 1 and at, \
+        f"RawNeg.{name}: the pinned output is not its precondition's obstruction:\n{guard}"
+print(f"RawNeg: {len(want)} statements without a precondition fail at their obstruction")
 PY
 # M04: semantic mutants of the translated std allocator sentinel path (the retained 0.17.1
-# Interfaces/Sentinel.lean, for item types wider than a byte Interfaces/Wide.lean, and for growth
-# of the sentinel slice itself Interfaces/Grow.lean): the unchanged SentinelSpec, WideSpec and
-# GrowSpec proofs must reject each one.
+# Interfaces/Sentinel.lean, for item types wider than a byte Interfaces/Wide.lean, for growth of
+# the sentinel slice itself Interfaces/Grow.lean, for the raw entry points Interfaces/Raw.lean and
+# for the other item kinds Interfaces/Kinds.lean): the unchanged SentinelSpec, WideSpec, GrowSpec,
+# RawSpec and KindsSpec proofs must reject each one.
 python3 -B tests/roadmap/callbacks/mutants.py generate sentinel "$work/mutants" | while IFS=: read -r name module proofs; do
   mroot="$work/mutants/$name"
   "${lean_cmd[@]}" -R "$mroot" -o "$mroot/${module%.lean}.olean" "$mroot/$module"
