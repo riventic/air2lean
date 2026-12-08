@@ -49,6 +49,15 @@ theorem intToHolder_ok : (intToHolder 0x0000CAFE0000000000000000#96).run = some 
 
 def mixed : BitVec 96 := 0x00A500003F80000002000000#96
 
+/-- The packed struct field at offset 10 and the enum field at offset 3 of a mixed tuple. -/
+theorem intToMixedHi_ok : (intToMixedHi mixed).run = some (.ok 0xA) := by decide +kernel
+theorem intToMixedMode_ok : (intToMixedMode mixed).run = some (.ok .high) := by decide +kernel
+/-- Byte 2 (the `bool` field) holds 2: no `bool` has that byte, so reading the item is illegal
+(`Zig.Enc Bool`), even for another field. -/
+theorem intToMixedMode_badBool :
+    (intToMixedMode 0x00A500003F80000002020000#96).run = some (.error .illegal) := by
+  decide +kernel
+
 def main : IO Unit := do
   line "tup_pairsToInt" (pairsToInt #v[(0x11, 0x2233), (0x44, 0x5566)])
   line "tup_intToPair11" (intToPair11 0x5566004422330011#64)
