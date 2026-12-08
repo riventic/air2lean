@@ -113,7 +113,15 @@ theorem storeAs_off {v : Val} (hv : clearOf x v = true) (p : Zig.Ptr) (a : Nat) 
     storeAs f env p a v = storeAs f env' p a v := by
   cases v <;> first
     | rfl
-    | simp only [storeAs, operand_off h f hv]
+    | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
+
+/-- The operands of an aggregate. -/
+theorem operands_off : ∀ {vs : List Val}, vs.all (clearOf x) = true →
+    vs.mapM (operand f env) = vs.mapM (operand f env')
+  | [], _ => rfl
+  | v :: vs, hv => by
+    simp only [List.all_cons, Bool.and_eq_true] at hv
+    simp only [List.mapM_cons, operand_off h f hv.1, operands_off hv.2]
 
 theorem errUnionOperand_off {v : Val} (hv : clearOf x v = true) :
     errUnionOperand f env v = errUnionOperand f env' v := by
@@ -135,6 +143,9 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   case store p v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
+  case aggregateInit elems =>
+    simp only [opVals] at hf
+    simp only [evalMem, evalPure, operands_off h f hf]
   all_goals
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
