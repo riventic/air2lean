@@ -54,19 +54,29 @@ the hand-off whose producer, `producerAll`, calls the condition's broadcast
 - The differential test runs both natively and in the model (`tests/diff/threadsync`,
   `tests/diff/sync`).
 
-`mutations.py` holds the clients' designated mutants. Each is one change of `producerAll` in a
-client's committed translation, built in a check tree where the sync objects' contract proofs
-must still build and the named declarations of the client must fail (no other). `sync`'s mutants
-have the prefix `io-`:
+`examples/sync` also has `gatePair` (0.16.0, 0.17.1): two threads (`gateWaiter`) wait on one
+`Io.Condition` under an `Io.Mutex` until `open` is set, and the main thread opens the gate
+(`gateOpen`: `open = true` under the mutex, then one `broadcast`), joins both and returns the
+number of waiters that passed, 2. `Sync.Gate.gatePair_completes` (`Proofs/Sync/Gate.lean`) is
+one kernel-computed run under a schedule in which both waiters sleep in their wait before the
+gate opens; the differential test runs it natively and in the model (`tests/diff/sync`). The
+proof for every schedule is open (register C14).
+
+`mutations.py` holds the clients' designated mutants. Each is one change of the broadcasting
+function (`producerAll`, `gateOpen`) in a client's committed translation, built in a check tree
+where the sync objects' contract proofs must still build and the named declarations of the
+client must fail (no other). `sync`'s `handoffAll` mutants have the prefix `io-`, `gatePair`'s
+`gate-`:
 
 | Mutant | Change | Killed by |
 |---|---|---|
 | `broadcast-is-signal`, `io-broadcast-is-signal` | `signal` in place of `broadcast` | the client's proof: `threadsync`'s walk has the broadcast contract's rule only; `sync`'s code structure `allCode` states the contract's `broadcast` as the producer's wake-up, so its code equation fails, and with it `handoffAll_spec` and `handoffAll_safe`, which are its results |
 | `broadcast-dropped`, `io-broadcast-dropped` | no wake-up | the client's proof (the walk, the code equation), and the kernel-computed run `handoffAll_completes` (a lost wake-up: the main thread is not woken) |
+| `gate-broadcast-is-signal` | `gateOpen` signals in place of `broadcast` | the kernel-computed run `gatePair_completes`: both waiters sleep, the signal wakes one, and `main`'s join of the other deadlocks |
 
-Each client has one waiter, the main thread, so `broadcast-is-signal` is still a correct program
-and the differential run does not tell it from the original. A client with two or more waiters,
-where the signal leaves a waiter asleep, is open (register C14).
+The `handoffAll` clients have one waiter, the main thread, so `broadcast-is-signal` is still a
+correct program and the differential run does not tell it from the original. `gatePair` has two,
+so its signal mutant is a wrong program.
 
 ```sh
 lake build air2lean
