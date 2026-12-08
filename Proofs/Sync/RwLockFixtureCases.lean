@@ -4,14 +4,14 @@ import Proofs.Sync.RwLockCases
 /-!
 # `rwLockRead` and `rwLockSnapshotPair` over all schedules, for each golden case of Sync
 
-`Proofs/Sync/RwLockFixture.lean` for the actual translations of the golden cases (Zig 0.17.1
+As `Proofs/Sync/RwLockFixture.lean`, for the translations of the golden cases (Zig 0.17.1
 Linux, Zig 0.16.0 Linux and Darwin: `Proofs/Sync/Gen/<version>/<host>/Gen.lean`). It repeats no
 walk: the walks and the results are `RwReadCode`'s (`Proofs/RwRead/Code.lean`), once for every
 translation and every implementation of the contract. This file gives each translation's names,
 generated exit matches, start value of the lock and code equations (`RwRead.worker`,
 `RwRead.code`) with its `Io.RwLock` contract (`Proofs/Sync/RwLockCases.lean`). The four results
-have the public theorems' statements word for word, over each translation's names
-(`assurance/theorem-list.json`: `cases`).
+have the public theorems' statements word for word, over each translation's names (checked by
+`scripts/theorem-inventory.py`, which derives each case theorem from its public one).
 -/
 
 open Zig Zig.Conc Zig.RwRead

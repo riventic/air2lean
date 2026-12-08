@@ -4,14 +4,15 @@ import Proofs.Sync.SemCases
 /-!
 # `semaphoreCounter` over all schedules, for each golden case of Sync
 
-`Proofs/Sync/SemCounter.lean` for the actual translations of the golden cases (Zig 0.17.1 Linux,
+As `Proofs/Sync/SemCounter.lean`, for the translations of the golden cases (Zig 0.17.1 Linux,
 Zig 0.16.0 Linux and Darwin: `Proofs/Sync/Gen/<version>/<host>/Gen.lean`). It repeats no walk:
 the walks and the results are `SemCounterCode`'s (`Proofs/SemCounter/Code.lean`), once for every
 translation and every implementation of the contract. This file gives each translation's names,
 generated exit matches, start value of the semaphore and code equations (`worker`, `code`) with
 its `Io.Semaphore` contract (`Proofs/Sync/SemCases.lean`). `semaphoreCounter_spec` and
 `semaphoreCounter_safe` have the public theorems' statements word for word, over each
-translation's names (`assurance/theorem-list.json`: `cases`).
+translation's names (checked by `scripts/theorem-inventory.py`, which derives each case theorem
+from its public one).
 -/
 
 open Zig Zig.Conc Zig.SemCounter
