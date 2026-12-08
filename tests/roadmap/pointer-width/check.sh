@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # T02 pointer-width fixtures. `--export DIR` writes fresh AIR of pointer_width.zig and
-# reject.zig (Zig 0.16.0) for every profile with a patched compiler; names.zig and c_ints.zig
-# (0.17.1, 0.16.0), atomics.zig (0.17.1 to 0.14.1) and the 0.17.1 exports of pointer_width.zig
-# and reject.zig are declared in exports.json and pinned by exports.lock.json
+# reject.zig (Zig 0.16.0) for every profile with a patched compiler; names.zig, c_ints.zig and
+# atomics.zig (0.17.1 to 0.14.1), the 0.17.1, 0.15.2 and 0.14.1 exports of pointer_width.zig and
+# the 0.17.1 export of reject.zig are declared in exports.json and pinned by exports.lock.json
 # (scripts/fixture-exports.py verify|export pointer-width).
-# `--native` runs the sources' layout/boundary/name tests on the host and under wasm32-wasi
-# (Node WASI), and atomics_native.zig under Node's WASI and on x86_64-linux (Docker off such a
+# `--native` runs the sources' layout/boundary/name tests on the host, under wasm32-wasi (Node
+# WASI) and on x86_64-linux (Docker off such a host), and atomics_native.zig under Node's WASI and on x86_64-linux (Docker off such a
 # host). The default re-translates the retained AIR, compares it with the retained Gen.lean
 # files byte for byte, checks the proofs and rejections, and compares the atomics model's lines
 # with the native observations.
@@ -40,9 +40,12 @@ case "${1:---check}" in
     exit ;;
   --native)
     [ "$#" -eq 1 ] || { echo 'usage: check.sh --native' >&2; exit 2; }
-    : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig (0.16.0 or 0.17.1)}"
+    # A stock Zig of a supported version (0.14.1 to 0.17.1). On macOS the host tests of 0.15.2
+    # and 0.14.1 do not link with the current SDK: run those versions on a Linux host.
+    : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}"
     wasm_dir=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-pointer-width-wasi.XXXXXX")
     trap 'rm -rf "$wasm_dir"' EXIT
+    source scripts/rosetta.sh
     for s in "$src" "$case_dir/names.zig" "$case_dir/c_ints.zig"; do
       "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe "$s"
       # Compiled for wasm32-freestanding: pointer_width.zig's comptime layout asserts are
@@ -52,6 +55,16 @@ case "${1:---check}" in
       "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target wasm32-wasi --test-no-exec \
         -femit-bin="$wasm_dir/test.wasm" "$s"
       node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/test.wasm"
+      # The x86_64-linux test binary (the exported 64-bit target): on such a host directly, else
+      # in Docker linux/amd64.
+      # shellcheck disable=SC2086
+      "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
+        ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} --test-no-exec -femit-bin="$wasm_dir/test-x64" "$s"
+      if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
+        "$wasm_dir/test-x64"
+      else
+        docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 /w/test-x64
+      fi
     done
     # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
     # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
@@ -60,7 +73,6 @@ case "${1:---check}" in
       -femit-bin="$wasm_dir/atomics.wasm" "$case_dir/atomics_native.zig"
     node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/atomics.wasm" 2> "$wasm_dir/wasm32.txt"
     diff -u "$case_dir/observed/atomics-wasm32.txt" "$wasm_dir/wasm32.txt"
-    source scripts/rosetta.sh
     # shellcheck disable=SC2086
     "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
       ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/atomics-x64" "$case_dir/atomics_native.zig"
@@ -94,29 +106,33 @@ for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
   "${lean_cmd[@]}" -R "$work" -o "$work/PointerWidth/$ns/Gen.olean" "$work/PointerWidth/$ns/Gen.lean"
 done
 "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Proofs.lean"
-# pointer_width.zig exported by Zig 0.17.1 (exports.json): the same proofs, instantiated from the
-# 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace deeper.
+# pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1 (exports.json): the same proofs,
+# instantiated from the 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace
+# deeper.
 python3 -B scripts/fixture-exports.py check pointer-width
-for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
-  ns=${pair%%:*}
-  t=${pair#*:}
-  gen="PointerWidth/V0_17_1/$ns/Gen.lean"
-  mkdir -p "$(dirname "$work/$gen")"
-  "$translator" "$case_dir/air/0.17.1/pointer_width/$t" -o "$work/$gen" \
-    --namespace "PointerWidth.V0_17_1.$ns" --prefix pointer_width.
-  cmp "$work/$gen" "$case_dir/$gen"
-  "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+for v in 0.17.1 0.15.2 0.14.1; do
+  V="V${v//./_}"
+  for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
+    ns=${pair%%:*}
+    t=${pair#*:}
+    gen="PointerWidth/$V/$ns/Gen.lean"
+    mkdir -p "$(dirname "$work/$gen")"
+    "$translator" "$case_dir/air/$v/pointer_width/$t" -o "$work/$gen" \
+      --namespace "PointerWidth.$V.$ns" --prefix pointer_width.
+    cmp "$work/$gen" "$case_dir/$gen"
+    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+  done
+  python3 -B scripts/fixtures.py instance "$case_dir/PointerWidth/Proofs.lean" \
+    --subst "PointerWidth=PointerWidth.$V"
+  "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/$V/Proofs.lean"
 done
-python3 -B scripts/fixtures.py instance "$case_dir/PointerWidth/Proofs.lean" \
-  --subst PointerWidth=PointerWidth.V0_17_1
-"${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/V0_17_1/Proofs.lean"
 # names.zig (`@tagName`, `@errorName`) and c_ints.zig (the C integer types, `isize`, extern
 # struct layouts) per Zig version of exports.json and target. The proofs are stated once (0.17.1)
-# and instantiated for 0.16.0 (scripts/fixtures.py instance).
+# and instantiated for 0.16.0, 0.15.2 and 0.14.1 (scripts/fixtures.py instance).
 for source in names:Names c_ints:CInts; do
   stem=${source%%:*}
   dir=${source#*:}
-  for v in 0.17.1 0.16.0; do
+  for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
     V="V${v//./_}"
     for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
       ns=${pair%%:*}

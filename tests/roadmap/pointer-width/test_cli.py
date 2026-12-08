@@ -18,8 +18,9 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 TARGETS = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux")
 # The AIR directories of pointer_width.zig and reject.zig per exported Zig version (0.16.0 by
-# check.sh --export, 0.17.1 by exports.json).
-POINTER_WIDTH = {"0.16.0": "{target}", "0.17.1": "pointer_width/{target}"}
+# check.sh --export, the others by exports.json).
+POINTER_WIDTH = {"0.16.0": "{target}", "0.17.1": "pointer_width/{target}",
+                 "0.15.2": "pointer_width/{target}", "0.14.1": "pointer_width/{target}"}
 REJECT = {"0.16.0": "wasm32-reject", "0.17.1": "reject/wasm32-freestanding"}
 
 
@@ -33,7 +34,8 @@ def run(binary, documents, error=None, prefix="pointer_width."):
         air = directory / "air"
         air.mkdir()
         for name, doc in documents.items():
-            (air / name).write_text(json.dumps(doc))
+            # A sidecar (`error-table.air2lean`) is text; an AIR document is JSON.
+            (air / name).write_text(doc if isinstance(doc, str) else json.dumps(doc))
         out = directory / "out.lean"
         out.write_text("sentinel\n")
         result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "PW",
@@ -106,7 +108,12 @@ def main():
     for version in sorted(p.name for p in (HERE / "air").iterdir() if (p / "names").is_dir()):
         for target in TARGETS:
             wasm = target.startswith("wasm32")
-            text = run(binary, load(f"names/{target}", version), prefix="names.")
+            docs = load(f"names/{target}", version)
+            # Zig 0.14.1's `@errorName` needs the compilation's error table (its bound on the codes).
+            table = HERE / "air" / version / "names" / target / "error-table.air2lean"
+            if table.exists():
+                docs[table.name] = table.read_text()
+            text = run(binary, docs, prefix="names.")
             slice_ty = "Zig.Slice32" if wasm else "Zig.Slice"
             for term in (f"def Color.tagName (e : Color) : Zig.Result {slice_ty} :=",
                          f"def Level.tagName (e : Level) : Zig.Result {slice_ty} :=",
@@ -115,6 +122,13 @@ def main():
             if wasm:
                 assert not re.search(r"\bZig\.Slice\b", text), (version, target)
             checks += 1
+            # Without the error table, 0.14.1's `@errorName` (which reads out of bounds for a code
+            # of 2^15 or more) is rejected, not translated unbounded.
+            if version == "0.14.1":
+                del docs[table.name]
+                run(binary, docs, prefix="names.",
+                    error="`@errorName` is rejected for Zig 0.14.1: it reads out of bounds")
+                checks += 1
 
     # The C integer types (c_ints.zig, every exported version): `c_long`, `c_ulong` and `isize`
     # take the profile's pointer width, the fixed-width C types keep theirs on every target, and
