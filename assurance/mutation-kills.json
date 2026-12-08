@@ -3073,6 +3073,20 @@
       },
       "block_sha256": "40977ad3bfe4454e70625f815c48f4c9d8941f7ffc2cafd3ffbd036fb9ee29fc"
     },
+    "tests/roadmap/vector-layouts/strided_mutants.py#stride_as_packed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/vector-layouts/strided.sh"
+      },
+      "block_sha256": "bd9cdf2584c49f8ca9b852d25ad9e8e4a3f9f9d3f1a889f09f484fe80a6ade41"
+    },
+    "tests/roadmap/vector-layouts/strided_mutants.py#stride_lane_loose": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/vector-layouts/strided.sh"
+      },
+      "block_sha256": "bd9cdf2584c49f8ca9b852d25ad9e8e4a3f9f9d3f1a889f09f484fe80a6ade41"
+    },
     "tests/roadmap/volatile-effects/device-mutants.py#drop_unused_read": {
       "killed_by": {
         "kind": "check",

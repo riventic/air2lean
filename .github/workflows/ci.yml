@@ -2262,7 +2262,8 @@ jobs:
       # encoding, the recorded aarch64-macos images, and the checker's backend gate; lane
       # pointers: the native lanes.zig test, a fresh export, the committed translations,
       # theorems and kernel-checked runs. Element stride: this host's self-hosted x86_64 backend
-      # (Debug and ReleaseSafe) prints the recorded probe output, which equals the model's lines.
+      # (Debug and ReleaseSafe) prints the recorded probe output, which equals the model's lines,
+      # and the recorded strided_mem.zig results, which the committed translations give.
       - name: Vector memory layouts, compiler probe, lane pointers and checker controls
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         env:

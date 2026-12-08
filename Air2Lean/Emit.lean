@@ -315,6 +315,20 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       | none => s!"(inferInstance : Zig.Enc ({emitTy structNames types types[t]! (ptrBits := ptrBits)}))"
     some <| fieldsOffs.pop.foldr (fun (t, o) rest => s!"Zig.Enc.tupleCons {o} {enc t} ({rest})")
       s!"Zig.Enc.tupleLast {size} {align} {lastOff} {enc lastTy}"
+  -- A vector of the self-hosted x86_64 backend (`Layout.stridedLanes`): integer and float lanes
+  -- at their ABI stride, each in its storage encoding (`Zig.Vec.stridedEnc`); `bool` lanes
+  -- bit-packed at that backend's size (`Zig.Vec.x86BoolEnc`). `Check.lean`'s `modelLayout` gives
+  -- the same size and alignment.
+  | some (.vector n c) =>
+    if !(layouts[id]?.any (·.stridedLanes)) then none
+    else match types[c]? with
+      | some .bool => some s!"Zig.Vec.x86BoolEnc {n}"
+      | some (.int _ bits) | some (.float bits) =>
+        let lane := emitTy structNames types types[c]! (ptrBits := ptrBits)
+        let laneEnc := (emitStorageEnc structNames types errBits c layouts).getD
+          s!"(inferInstance : Zig.Enc ({lane}))"
+        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign n (Zig.intSize bits)}"
+      | _ => none
   | _ => none
 
 /-- Bind a dictionary only around the storage operation that needs it. This preserves the

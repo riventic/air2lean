@@ -375,6 +375,14 @@ def f16MulAdd (d : Dialect) : F16MulAdd :=
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
 def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend
 
+/-- The backend keeps integer and float lanes at their ABI stride and pads a vector to 16 bytes
+(`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`; a `bool` vector bit-packed,
+`x86BoolVecSize`): the self-hosted x86_64 backend at a CPU without AVX, the layout that
+`tests/roadmap/vector-layouts/probe_strided.zig` checks. With AVX (and AVX2, AVX-512) the
+alignment of a larger vector grows; no probe covers that, so it stays outside the subset. -/
+def stridedVectorLanes (d : Dialect) : Bool :=
+  d.backend == "stage2_x86_64" && !d.features.contains "avx"
+
 /-- `normalize` makes a comptime lane pointer into a bit-packed vector a bit-pointer into the
 vector's integer (`lanePtrLayout`): LLVM's layout, checked natively only on the targets with
 `Target.lanePtrProbe` and only for the versions with `ZigVersion.lanePtrEvidence`. -/
