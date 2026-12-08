@@ -197,6 +197,10 @@ def main : IO Unit := do
       s!"{version}: a stage2_x86_64 lane pointer of another lane or vector accepted"
     require ([12, 16].all fun i => ((laneCx x86 i).atomicChild 0 (.inst 0)).toOption.isNone)
       s!"{version}: an atomic op through a stage2_x86_64 lane pointer accepted"
+    -- A device access (`--device-contract`) through the u32 lane pointer would read the
+    -- vector's address, not the lane's cell.
+    require (((laneCx x86 19).checkDeviceAccess 0 (.inst 0) 19 none).toOption.isNone)
+      s!"{version}: a device access through a stage2_x86_64 lane pointer accepted"
   -- With AVX the layout is unprobed (`stridedVectorLanes`), and so are its lane pointers.
   let avx ← layoutsOf "stage2_x86_64" (layouts := x86Exported) (features := #["sse2", "avx"])
   require ([12, 16, 17, 19].all fun i => !tyOk avx i && !avx[i]!.laneStridePtr && !avx[i]!.laneBitPtr)

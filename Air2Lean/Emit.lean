@@ -1763,13 +1763,12 @@ def FCtx.sizeOf (fc : FCtx) (tid : TyId) : Nat := (fc.layouts[tid]?.bind (·.siz
 
 /-- The lane pointer type `ptrTy` into an element-stride vector (`Layout.laneStridePtr`): the byte
 offset of its lane's cell from the vector's address, `i * @sizeOf(T)`, and the alignment of that
-cell at the pointer's `align(a)`: `a` at offset 0, else the largest power of two dividing both. -/
+cell at the pointer's `align(a)`: `gcd a off` (`a` at offset 0). -/
 def FCtx.laneCell? (fc : FCtx) (ptrTy : TyId) : Option (Nat × Nat) := do
   let l ← fc.layouts[ptrTy]?
   let i ← if l.laneStridePtr then l.vectorIndex else none
   let off := i * fc.sizeOf ((ptrChild fc.types ptrTy).getD 0)
-  let a := l.ptrAlign.getD 1
-  pure (off, if off == 0 then a else Nat.gcd a off)
+  pure (off, Nat.gcd (l.ptrAlign.getD 1) off)
 
 /-- The address and alignment of an access through `ptr` (the term `p`): the lane's cell for a
 lane pointer into an element-stride vector (`laneCell?`; the pointer is the vector's address),

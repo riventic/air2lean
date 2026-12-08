@@ -1404,7 +1404,10 @@ def CheckCtx.checkDeviceAccess (cx : CheckCtx) (line : Nat) (p : Val) (pty : TyI
   if let .inst i := p then
     if cx.places.contains i || cx.localRoots.any (·.1 == i) then
       reject "it points into a local, not a device register"
-  if ((cx.layouts[pty]?.map (·.hostSize)).getD 0) != 0 then reject "a bit-pointer"
+  -- A lane pointer is the vector's address, not the lane's (an element-stride lane pointer has
+  -- no host: `Layout.laneStridePtr`).
+  if (cx.layouts[pty]?.any fun l => l.hostSize != 0 || l.isLanePtr) then
+    reject "a bit-pointer or a vector lane pointer"
   match (ptrChild cx.types pty).bind (cx.types[·]?) with
   | some (.int _ bits) =>
     unless [8, 16, 32, 64].contains bits do reject s!"a {bits}-bit integer register"
@@ -2626,13 +2629,15 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- Zig 0.14.1/0.15.2 `v[i] = x` with a runtime index (L09): the lane store at bit `i * w` of
     -- the bit-packed vector (`Zig.storeLaneAt`), or of lane `i`'s cell of an element-stride
     -- vector (`Zig.storeCellAt`; a `bool` lane at its bit), with the comptime lane pointers'
-    -- evidence.
-    unless cx.dialect.any fun d => d.lanePtrBitPtrs || d.laneStridePtrs do
+    -- evidence (`ZigVersion.stridedStoreElem`: only a version whose backend compiles it).
+    unless cx.dialect.any fun d =>
+        d.lanePtrBitPtrs || (d.laneStridePtrs && d.version.stridedStoreElem) do
       cx.fail line s!"a runtime-index vector lane store is outside the subset, except into the \
         vector of a schema-12 profile of Zig \
         {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}), or for the self-hosted x86_64 backend without AVX, on \
-        {", ".intercalate Dialect.lanePtrTargets}"
+        ({Target.llvmBackend}), or of Zig \
+        {", ".intercalate ((ZigVersion.all.filter (·.stridedStoreElem)).map toString)} for the \
+        self-hosted x86_64 backend without AVX, on {", ".intercalate Dialect.lanePtrTargets}"
     cx.memAccess line vptr
     let pty ← cx.memPtrTy line vptr
     let some (.vector _ e) := (ptrChild cx.types pty).bind (cx.types[·]?)

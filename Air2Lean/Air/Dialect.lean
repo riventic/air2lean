@@ -143,6 +143,14 @@ starts without it. -/
 def lanePtrEvidence : ZigVersion → Bool
   | v0_14_1 | v0_15_2 | v0_16_0 | v0_17_1 => true
 
+/-- The self-hosted x86_64 backend compiles a runtime-index lane store (`vector_store_elem`) into
+an element-stride vector, at lane `i`'s cell (`tests/roadmap/vector-layouts/strided_runtime.zig`).
+0.14.1's backend stops at it ("TODO implement vector_store_elem"), so no binary has one, and
+0.16.0 and later reject a runtime vector index in Sema. A new version starts without it. -/
+def stridedStoreElem : ZigVersion → Bool
+  | v0_15_2 => true
+  | v0_14_1 | v0_16_0 | v0_17_1 => false
+
 /-- The versions with `lanePtrEvidence`, newest first. -/
 def lanePtrVersions : List ZigVersion := all.filter (·.lanePtrEvidence)
 

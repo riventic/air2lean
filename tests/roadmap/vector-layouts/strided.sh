@@ -48,6 +48,22 @@ for fixture in "${fixtures[@]}"; do
   done
   echo "vector-layouts strided: translations of $dir ($versions) give the native results"
 done
+# 0.14.1's self-hosted backend has no runtime-index lane store (`ZigVersion.stridedStoreElem`):
+# relabelled 0.14.1, the 0.15.2 export is rejected.
+mkdir -p "$work/relabel-0.14.1"
+python3 -B - "$here/air-strided-runtime/0.15.2" "$work/relabel-0.14.1" <<'EOF'
+import json, pathlib, sys
+for src in pathlib.Path(sys.argv[1]).glob("*.json"):
+    doc = json.loads(src.read_text())
+    doc["zig_version"] = doc["profile"]["zig_version"] = "0.14.1"
+    (pathlib.Path(sys.argv[2]) / src.name).write_text(json.dumps(doc))
+EOF
+if .lake/build/bin/air2lean "$work/relabel-0.14.1" -o "$work/relabel.lean" --namespace R \
+    --prefix strided_runtime. --allow-unqualified-build-mode 2> "$work/relabel.err"; then
+  echo "error: a 0.14.1 stage2_x86_64 runtime-index lane store is accepted" >&2; exit 1
+fi
+grep -q "runtime-index vector lane store is outside the subset" "$work/relabel.err"
+echo "vector-layouts strided: a 0.14.1 runtime-index lane store is rejected"
 # The designated mutants (another layout, lane encoding or lane cell at the stride) fail those
 # results.
 python3 -B "$here/strided_mutants.py" "$work"
