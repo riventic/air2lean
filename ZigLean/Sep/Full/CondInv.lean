@@ -1556,6 +1556,21 @@ theorem Inv.stay {G : ThreadId → γ} {m m' : Mem} (hI : C.Inv L G m)
       exact Nat.add_le_add_left (regCl_mono (qd_filter hk hwq 0) (by rw [hE]) (hwk 0)) _))
   rwa [upd_same] at this
 
+/-- **A thread out of the condition's code takes another ghost value out of it**, at the same
+memory (a client's change of its program place or part): no write, no queue entry, and `t`'s
+place and claim stay those of `out` (`Inv.frame`). -/
+theorem Inv.out_upd {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : C.Inv L G m)
+    (h₀ : C.ph (G t) = .out) (h₁ : C.ph g = .out) : C.Inv L (upd G t g) m :=
+  hI.frame rfl rfl rfl rfl rfl (fun w hw _ _ => hw) (Nat.le_refl _)
+    (fun _ => VClock.le_refl _)
+    (fun h => by rw [h₁, h₀] at h; rcases h with h | h <;> cases h)
+    (fun _ _ h => by rw [h₁] at h; cases h) (fun _ _ _ _ h => by rw [h₁] at h; cases h)
+    (fun h => by obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [h₀] at h'; cases h')
+    (fun h => by rw [h₁] at h; cases h) (fun h => by rw [h₁] at h; cases h)
+    (fun h => absurd h₁ h)
+    (hI.cnt_frame rfl rfl (fun _ => rfl) (fun _ _ _ h => h) (by rw [h₁, h₀]) (by rw [h₁, h₀])
+      (by simp [cl, h₁, h₀, regCl, CPh.incN]))
+
 /-- **A step of `t` outside the condition's code** (another component's code, e.g. an event's):
 `t` keeps its place in the condition, its lock place in the condition's busy code, and as a
 registered waiter stays in a futex wait it is in (`hlaw`: lock place `away`); both words' writes

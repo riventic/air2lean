@@ -284,7 +284,40 @@ theorem apart_of {V V' : Word 32 4} (h : ∀ l, V'.In l → ¬ V.In l) :
         ⟨hb.symm, by dsimp only; omega, by dsimp only; omega⟩
   · exact .inl hb
 
+/-! ## `io` and the field pointers -/
+
+/-- **`io` is in the protocol's rest** (the obligation of `FLock.Fits.wp_readRest`, the read of
+`io`), for a struct with an `io` prefix of `Io`'s size whose load alignment `a` divides the
+struct's: its bytes, which decode to `io`, at the struct's aligned address. -/
+theorem io_rest {a : Nat} (hio : S.io = Enc.size Io) (ha : a ∣ S.align) {rX : Res} {m : Mem}
+    (hr : S.Rest rX m) :
+    ∃ r A Z K' bs, up (bytesAt sPtr A Z K' bs) r ∧
+      (∀ l fc, r.heap l = some fc → rX.heap l = some fc) ∧ bs.size = Enc.size Io ∧
+      Enc.decode bs = pure (⟨⟩ : Io) ∧ (A + sPtr.off.toNat) % a = 0 ∧ K' ≠ .constGlobal := by
+  obtain ⟨rIO, ⟨A, bs, hA, hbs, hdec, r₁, r₂, -, rfl, h₁, -⟩, hIOoff, hrX⟩ := hr
+  refine ⟨r₁, A, _, _, bs, h₁, fun l fc hl => ?_, by rw [hbs, hio], hdec hio, ?_, by decide⟩
+  · have hb : ¬ S.W l := fun hb => by
+      have := hIOoff l hb; simp [FHeap.union_apply, hl] at this
+    rw [hrX]; simp [FHeap.union_apply, cellsAt_none hb, hl]
+  · simpa [sPtr] using Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA))
+
+/-- `io`'s accesses cover its bytes (`FLock.Fits.wp_readRest`). -/
+theorem io_cov (hio : S.io = Enc.size Io) : Conc.Covers S.IoR 0 sPtr.off.toNat (Enc.size Io) :=
+  fun _ hb hl _ h2 => ⟨hb, hl, by simp [sPtr] at h2; omega⟩
+
+/-- A field pointer of the struct (block 0) is formed (`ptrProject`, MM-3). -/
+theorem proj {m : Mem} (hb : S.BlkOk m) {k : Nat} (hk : k ≤ S.size) :
+    (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
+  obtain ⟨blk, hb, -, hsz, -⟩ := hb
+  exact ptrProject_block_run hb rfl (by decide) (by simp [sPtr, hsz]; omega)
+
 end StructLo
+
+/-- `Before` reads only the atomics (a client's step that keeps them keeps it). -/
+theorem LockWord.before_atomics {L : LockWord} {m m' : Mem} (ha : m'.atomics = m.atomics)
+    {c : VClock} (h : L.Before m c) : L.Before m' c := by
+  obtain ⟨i, l, ⟨h1, h2⟩, h3⟩ := h
+  exact ⟨i, l, ⟨by rw [ha]; exact h1, by rw [ha]; exact h2⟩, h3⟩
 
 end Full
 end Zig

@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 209 rows, 75 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 210 rows, 76 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -96,6 +96,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [page-alloc-large-align](#row-page-alloc-large-align) | PageAllocator.alloc for alignments above a page: the walk does not pass map's tail and prefix munmap for a symbolic 2 ^ k | m01-page-total lane (2026-11-26) | `tests/roadmap/alloc-translated/PageAlloc.lean`, `tests/roadmap/alloc-translated/PageAllocMacos.lean` | Drop `∧ k ≤ 12` / `∧ k ≤ 14` from `PageAlloc.ainv.fits` and `PageAllocMacos.ainv.fits` (then `ainv = PageSpec.inv own`), and the `.1` projections of `hfit` in both `fallocSpec`s and in `PageThread.cAllocSpec`. |
 | [typed-cell-other-elem](#row-typed-cell-other-elem) | a store or load at another element type under a typed cell (`*u32` as `*[4]u8`; L04 payload view) | fsym-engine lane for L04 (2026-12-04; report only, nothing built) | - | No workaround in the tree: L04's register entry lists `a payload accessed at another element type` under Remaining. When closed: fixtures for `*u32` as `*[4]u8` under an owned union in tests/roadmap/sep-auto and the L04 lifetimes fixture, and that line of assurance/register/L04.md goes. |
 | [struct-rest-copies](#row-struct-rest-copies) | Per-client copies of the struct-on-the-stack rest plumbing | C14 lane c14-gate2 (2026-12-08, PR 2b of the two-waiter broadcast client) | `Proofs/Handoff/Protocol.lean`, `Proofs/MutexCounter/Protocol.lean`, `Proofs/SemCounter/Protocol.lean`, `Proofs/SemCounter/Mem.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Sync/SnapshotCache.lean` | Migrate each site to `StructLo` (its layout gives `st : StructLo`, as `Gate.Layout.st`), one client per PR; the row closes when no site keeps its own `IoRest`, `Rest`, `BlkOk`, `blk_of`, `cells_same` or `res_eq`. |
+| [prim-step-live](#row-prim-step-live) | A primitive's code step does not say that the stepping thread is live | C14 lane c14-gate4 (2026-12-08, PR 2b of the two-waiter broadcast client, #1028) | - | Close when the admission carries the fact and `Proofs/Gate` keeps the joined waiters' clocks in `U` (with `main`'s join count, which `U` needs for `Thread.joinValid` at each join). |
 
 ## Closed rows
 
@@ -2513,10 +2514,21 @@ Deletion plan: No workaround in the tree: L04's register entry lists `a payload 
 
 Status: **open**. Requester: C14 lane c14-gate2 (2026-12-08, PR 2b of the two-waiter broadcast client).
 
-Progress: Open. `ZigLean/Sep/Full/StructRest.lean` states the plumbing once: `StructLo` (size, alignment, `io` prefix, the futex words in the protocol's rest), `IoR`, `IoRest`, `Rest`, `BlkOk`, `Rest.split`, `Rest.step`, `Rest.congr`, `blk_of`, `cells_same` and `BlkOk.lstep`, for every layout and every lock in block 0. `Proofs/Gate/Protocol.lean` (`gatePair`) is its first client. The older client protocols still carry their own copies.
+Progress: Open. `ZigLean/Sep/Full/StructRest.lean` states the plumbing once: `StructLo` (size, alignment, `io` prefix, the futex words in the protocol's rest), `IoR`, `IoRest`, `Rest`, `BlkOk`, `Rest.split`, `Rest.step`, `Rest.congr`, `blk_of`, `cells_same` and `BlkOk.lstep`, for every layout and every lock in block 0, and the reads of `io` and the field pointers (`io_rest`, `io_cov`, `proj`) with `LockWord.before_atomics`. `FCond.Inv.out_upd` (`ZigLean/Sep/Full/CondInv.lean`) states once a client's relabel out of the condition's code: the `cinv_out` of `Proofs/Handoff/Steps.lean` and `Proofs/SemCounter/Start.lean` now only apply it. `Proofs/Gate` (`gatePair`) is the first client. The older client protocols still carry their own copies (`Proofs/Handoff/Ops.lean`: `io_rest`, `io_cov`, `proj`; `Proofs/Handoff/Protocol.lean`: `before_atomics`).
 
 Request: Each client protocol of a struct in block 0 with sync words in the protocol's rest uses `StructLo` and drops its copies of these definitions and lemmas (and of `res_eq`, now `Res.eq_of`).
 
 Workaround sites: `Proofs/Handoff/Protocol.lean`, `Proofs/MutexCounter/Protocol.lean`, `Proofs/SemCounter/Protocol.lean`, `Proofs/SemCounter/Mem.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Sync/SnapshotCache.lean`
 
 Deletion plan: Migrate each site to `StructLo` (its layout gives `st : StructLo`, as `Gate.Layout.st`), one client per PR; the row closes when no site keeps its own `IoRest`, `Rest`, `BlkOk`, `blk_of`, `cells_same` or `res_eq`.
+
+<a id="row-prim-step-live"></a>
+### #prim-step-live A primitive's code step does not say that the stepping thread is live
+
+Status: **open**. Requester: C14 lane c14-gate4 (2026-12-08, PR 2b of the two-waiter broadcast client, #1028).
+
+Progress: Open; blocks `gatePair`'s second join and its read of `n` (C14 item 2). `main` reads `n` after both joins without the mutex, so at the second join it takes the mutex's free resource (`FLock.Inv.take`), whose premise is that every thread's clock is below `main`'s. For the first joined waiter that fact must be in the protocol's rest `U` between the two joins (`clocks[u] <= clocks[0]` for each joined `u`). It is stable under every step of a thread that is not joined, and each admission of `FLock.Fits` says the stepping thread is live: `stable` (lock code, `Inv.ht`), `PartTick` (`ht_or`), the own-part step of `FPrim.ofWords` (`ownAt`, `L.Inv`, `m.current = t`). The code step of `FPrim.ofWords` (`Move`: for the condition `CPh.Next`, `FCond.MStep`, `SigStep`) does not: `CPh.Next .out .out` with `MStep.op` (an atomic load of the state, the fast path of `signal`/`broadcast`) is admitted for a joined thread `t`, it raises `clocks[t]`, and `U` cannot be kept. Failure scenario: after `main` joined waiter 1, the abstract step `t = 1`, `out -> out`, `MStep.op` at `C.S` admitted by `FCond.Fits.kstep`; `clocks[1]` grows past `clocks[0]`, so the clock fact is false at the second join and `Inv.take` does not apply.
+
+Request: Add `t < m.threads.size ∧ joinedB m t = false` to the code-step alternative of `FPrim.ofWords.Step` (as `PartTick` has it), discharged where the rules take a code step (the running thread is current and in the condition's or event's code, so its lock place is not `gone`: `FLock.Inv.ht`). A framework change (`FPrim`, `FCond`, `FEvent` rules): maintainer decision.
+
+Deletion plan: Close when the admission carries the fact and `Proofs/Gate` keeps the joined waiters' clocks in `U` (with `main`'s join count, which `U` needs for `Thread.joinValid` at each join).

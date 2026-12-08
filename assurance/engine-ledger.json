@@ -2261,10 +2261,20 @@
    "title": "Per-client copies of the struct-on-the-stack rest plumbing",
    "status": "open",
    "requester": "C14 lane c14-gate2 (2026-12-08, PR 2b of the two-waiter broadcast client)",
-   "progress": "Open. `ZigLean/Sep/Full/StructRest.lean` states the plumbing once: `StructLo` (size, alignment, `io` prefix, the futex words in the protocol's rest), `IoR`, `IoRest`, `Rest`, `BlkOk`, `Rest.split`, `Rest.step`, `Rest.congr`, `blk_of`, `cells_same` and `BlkOk.lstep`, for every layout and every lock in block 0. `Proofs/Gate/Protocol.lean` (`gatePair`) is its first client. The older client protocols still carry their own copies.",
+   "progress": "Open. `ZigLean/Sep/Full/StructRest.lean` states the plumbing once: `StructLo` (size, alignment, `io` prefix, the futex words in the protocol's rest), `IoR`, `IoRest`, `Rest`, `BlkOk`, `Rest.split`, `Rest.step`, `Rest.congr`, `blk_of`, `cells_same` and `BlkOk.lstep`, for every layout and every lock in block 0, and the reads of `io` and the field pointers (`io_rest`, `io_cov`, `proj`) with `LockWord.before_atomics`. `FCond.Inv.out_upd` (`ZigLean/Sep/Full/CondInv.lean`) states once a client's relabel out of the condition's code: the `cinv_out` of `Proofs/Handoff/Steps.lean` and `Proofs/SemCounter/Start.lean` now only apply it. `Proofs/Gate` (`gatePair`) is the first client. The older client protocols still carry their own copies (`Proofs/Handoff/Ops.lean`: `io_rest`, `io_cov`, `proj`; `Proofs/Handoff/Protocol.lean`: `before_atomics`).",
    "request": "Each client protocol of a struct in block 0 with sync words in the protocol's rest uses `StructLo` and drops its copies of these definitions and lemmas (and of `res_eq`, now `Res.eq_of`).",
    "workaround_sites": ["Proofs/Handoff/Protocol.lean", "Proofs/MutexCounter/Protocol.lean", "Proofs/SemCounter/Protocol.lean", "Proofs/SemCounter/Mem.lean", "Proofs/Sync/Mailbox/Protocol.lean", "Proofs/Threadsync/WaitGroup/Protocol.lean", "Proofs/Sync/SnapshotCache.lean"],
    "deletion_plan": "Migrate each site to `StructLo` (its layout gives `st : StructLo`, as `Gate.Layout.st`), one client per PR; the row closes when no site keeps its own `IoRest`, `Rest`, `BlkOk`, `blk_of`, `cells_same` or `res_eq`."
+  },
+  {
+   "id": "prim-step-live",
+   "title": "A primitive's code step does not say that the stepping thread is live",
+   "status": "open",
+   "requester": "C14 lane c14-gate4 (2026-12-08, PR 2b of the two-waiter broadcast client, #1028)",
+   "progress": "Open; blocks `gatePair`'s second join and its read of `n` (C14 item 2). `main` reads `n` after both joins without the mutex, so at the second join it takes the mutex's free resource (`FLock.Inv.take`), whose premise is that every thread's clock is below `main`'s. For the first joined waiter that fact must be in the protocol's rest `U` between the two joins (`clocks[u] <= clocks[0]` for each joined `u`). It is stable under every step of a thread that is not joined, and each admission of `FLock.Fits` says the stepping thread is live: `stable` (lock code, `Inv.ht`), `PartTick` (`ht_or`), the own-part step of `FPrim.ofWords` (`ownAt`, `L.Inv`, `m.current = t`). The code step of `FPrim.ofWords` (`Move`: for the condition `CPh.Next`, `FCond.MStep`, `SigStep`) does not: `CPh.Next .out .out` with `MStep.op` (an atomic load of the state, the fast path of `signal`/`broadcast`) is admitted for a joined thread `t`, it raises `clocks[t]`, and `U` cannot be kept. Failure scenario: after `main` joined waiter 1, the abstract step `t = 1`, `out -> out`, `MStep.op` at `C.S` admitted by `FCond.Fits.kstep`; `clocks[1]` grows past `clocks[0]`, so the clock fact is false at the second join and `Inv.take` does not apply.",
+   "request": "Add `t < m.threads.size ∧ joinedB m t = false` to the code-step alternative of `FPrim.ofWords.Step` (as `PartTick` has it), discharged where the rules take a code step (the running thread is current and in the condition's or event's code, so its lock place is not `gone`: `FLock.Inv.ht`). A framework change (`FPrim`, `FCond`, `FEvent` rules): maintainer decision.",
+   "workaround_sites": [],
+   "deletion_plan": "Close when the admission carries the fact and `Proofs/Gate` keeps the joined waiters' clocks in `U` (with `main`'s join count, which `U` needs for `Thread.joinValid` at each join)."
   }
  ],
  "mechanisms": [
