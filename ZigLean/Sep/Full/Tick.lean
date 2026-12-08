@@ -163,6 +163,10 @@ theorem spent_add (a b : Nat) : spent (a + b) = (spent a ⋆ spent b) := by
 
 theorem spent_zero : spent 0 = emp := by funext r; simp [spent, emp]
 
+/-! **Credits and receipts are counted** (sum laws, `docs/proof-automation.md` §Sum laws): `fsym`
+splits the credits of a step or a call off the credits held, and joins the receipts. -/
+attribute [fsym_plan] credits_add spent_add
+
 /-- **Receipts and credits that are not used are dropped.** -/
 @[fsym_drop] theorem EUpd.spent_drop {n : Nat} {R : FAssn} : EUpd (spent n ⋆ R) R :=
   EUpd.trans (EUpd.of_imp fun _ h => sep_comm h)

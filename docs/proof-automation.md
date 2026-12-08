@@ -67,7 +67,8 @@ calls with 20 to 30 facts.
   constants, such as the library's `Junk`); the simp sets `fsym_norm` (programs) and `fsym_arith`
   (arithmetic side goals); `@[fsym_plan]` registers a **range law**
   `X … lo m … ⋆ X … m hi … = X … lo hi …` (checked when the attribute is added; the planner's
-  table is data, never code `fsym` evaluates: no `evalConst`), `@[fsym_drop]` a drop lemma
+  table is data, never code `fsym` evaluates: no `evalConst`) or a **sum law**
+  `X … (a + b) … = X … a … ⋆ X … b …` (§Sum laws), `@[fsym_drop]` a drop lemma
   `EUpd (X ⋆ R) R` for atoms left over (knowledge, claims), `@[fsym_view]` a view lemma
   `EUpd X Y` of one atom (§Views), `@[fsym_inv]` a loop's invariant, measure and exit post, per
   mode of the walk (plain, credits; §Loops).
@@ -109,6 +110,23 @@ For an atom of `Q` whose head `X` has a range law, the planner carves it out of 
 the first's end) are joined first (the law forwards). The law's hypotheses are side goals of the
 arithmetic solver. A head with a law is an atom (never unfolded). Regression:
 `tests/roadmap/sep-auto/SepAuto/Plan.lean` (claims and a user's own range assertion).
+
+### Sum laws
+
+`@[fsym_plan]` also registers a **sum law** `X … (a + b) … = X … a … ⋆ X … b …` (either way
+round; the count is a natural number): the library's are `credits_add` and `spent_add`
+(`Tick.lean`). For a determined atom `X n` of `Q` that the state does not hold as stated, the
+planner joins the state's atoms of `X` with the same other arguments that no atom of `Q` takes
+(`X c`, the law backwards) and splits `X n` off (the law forwards, `X c ⟶ X n ⋆ X r`). The rest
+`r` is `c` without the addends of `n` when they are among those of `c`, numerals counted as one
+sum (`credits (k + 3)` pays `credits (k + 1)` and leaves `credits 2`); otherwise it is `c - n`
+when the arithmetic solver proves `n ≤ c` from the facts, and none when it proves `c = n`. So a
+step or a call takes its credits from the credits held (`tick_credit`, a contract with a declared
+count), and the receipts of several steps and calls are one sum in the postcondition. The pass runs
+after the range laws; an atom of `Q` with an unknown count is matched by unification as before.
+A head has one law. Regression: `tests/roadmap/sep-auto/SepAuto/Sums.lean` (steps, calls by
+contract, counts by the facts, a user's counted assertion with another argument; rejected: more
+credits than held).
 
 ### Providers
 
@@ -402,7 +420,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   block's shares back (`auth_unlend`) until the fractions are equal (equations of the context, also
   under an arithmetic premise); a region's size label and kind are relabelled (`EUpd.relabel`);
   **knowledge** `known b A` comes from the state's or from an owned region of the block
-  (`known_of_region`); **range laws** (`@[fsym_plan]`, claims) are planned after the shares; atoms left over that a drop lemma (`@[fsym_drop]`) forgets are dropped (knowledge,
+  (`known_of_region`); **range laws** (`@[fsym_plan]`, claims) are planned after the shares, then **sum laws** (credits, receipts); atoms left over that a drop lemma (`@[fsym_drop]`) forgets are dropped (knowledge,
   claims); an assertion-level `if` of `Q` that
   the facts do not decide is split on, and one whose condition names an existential of `Q`
   (`if bs.size = 0 then … else …` of an `∃ bs`) is tried branch by branch with its condition as a
@@ -1084,7 +1102,8 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   `Live`, `Active`); one from the whole precondition: `@[fsym_provider] theorem … (hw : Within X P)
   … : Live b k P`. A new provider kind `K` needs `K.of_within`.
 * A new range resource to plan (split, join): its range law tagged `@[fsym_plan]`, and
-  `@[fsym_drop]` for its atoms that may be forgotten. Another kind of planning (lending, a
+  `@[fsym_drop]` for its atoms that may be forgotten. A new counted resource: its sum law tagged
+  `@[fsym_plan]`. Another kind of planning (lending, a
   different algebra) is an engine change in `Auto.lean` (the fsym lane), not a user extension.
 * Normalization: `attribute [fsym_norm] …` for programs, `attribute [fsym_arith] …` for
   arithmetic. A simp lemma must match the child-normalized form of terms (`0#1`, not the literal

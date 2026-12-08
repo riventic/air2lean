@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -314,6 +315,16 @@ class Mocked(unittest.TestCase):
                 data = self.goal(runner, **kw)
                 self.assertEqual((data['classification'], data['reason']), expected)
                 self.assertFalse(data['is_program_bug_evidence'])
+
+    def test_timeout_survives_eperm_from_the_group_kill(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in.
+        real = os.killpg
+        def eperm(pid, sig):
+            real(pid, sig)
+            raise PermissionError(1, 'Operation not permitted')
+        with unittest.mock.patch.object(os, 'killpg', side_effect=eperm):
+            out = EVAL.run(self.root, self.gen, '', timeout=1, runner=('sh', '-c', 'sleep 60'))
+        self.assertEqual(out['status'], 'timeout')
 
     def test_timeout_kills_the_whole_process_group(self):
         pidfile = self.root/'child.pid'
