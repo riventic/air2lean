@@ -1540,6 +1540,135 @@ def CheckCtx.checkShiftCount (cx : CheckCtx) (line : Nat) (what : String) (a b :
       cx.fail line s!"{what} count must have the unsigned Log2Int width and preserve vector length"
   pure (aty, alen)
 
+/-! ### Operand agreement
+
+Sema gives the operands of a value op one type (`Air.zig`: "Both operands are guaranteed to be
+the same type"; a comparison coerces them first, `cmpNumeric` or peer types), and the emitter
+reads the signedness, float format and vector length of that one type from one operand or from
+the result (`fc.valSigned a`, `fc.isFloat a`). Lean's elaboration catches operands of two widths
+or kinds, but not of two signednesses: hand-made AIR with `cmp_lt(u8, i8)` would be translated
+as an unsigned comparison of a signed operand. So operands of two types are rejected; the only
+ones Sema emits are the comparisons of two error sets and of two pointers (`checkOperandTypes`).
+The shifts have their own rule (`checkShiftCount`). -/
+
+/-- The type of an operand, also of a `bool` or `void` literal (which carries no type id). -/
+def CheckCtx.operandTy? (cx : CheckCtx) (v : Val) : Option TyId :=
+  match v with
+  | .bool _ => cx.types.findIdx? (· == .bool)
+  | .void => voidConstTy? cx.types v
+  | v => cx.valTy? v
+
+/-- `x` and `y` are one type, possibly under two ids (`sameTyUpToIds`). -/
+def CheckCtx.sameTy (cx : CheckCtx) (x y : TyId) : Bool :=
+  x == y || sameTyUpToIds cx.types cx.layouts x y
+
+/-- The operands `vs` of the op `what` have one type, which it gives. -/
+def CheckCtx.checkOperandsAgree (cx : CheckCtx) (line : Nat) (what : String) (vs : Array Val) :
+    Except String TyId := do
+  let tys ← vs.mapM fun v => match cx.operandTy? v with
+    | some t => pure t
+    | none => cx.fail line s!"{what} operand has no known type"
+  let some t := tys[0]? | cx.fail line s!"{what} has no operands"
+  unless tys.all (cx.sameTy t) do
+    cx.fail line s!"{what} operands of two types are outside the subset: Sema gives them one \
+      type, whose signedness and format the translation reads"
+  pure t
+
+/-- The result of an overflow op on operands of type `aty`: the pair of `aty` and its overflow
+bit, a `u1` lane by lane. -/
+def CheckCtx.checkOverflowPair (cx : CheckCtx) (line : Nat) (what : String) (ty aty : TyId) :
+    Except String Unit := do
+  let some (alen, _, _) := cx.intShape? aty
+    | cx.fail line s!"{what} requires an integer or integer vector operand"
+  let some (.tuple fields) := cx.types[ty]?
+    | cx.fail line s!"{what} result must be a pair tuple"
+  unless fields.size == 2 && fields[0]? == some aty do
+    cx.fail line s!"{what} result must pair the operand type with its overflow bit"
+  let some flagTy := fields[1]? | cx.fail line s!"{what} result is missing its overflow bit"
+  unless cx.intShape? flagTy == some (alen, false, 1) do
+    cx.fail line s!"{what} flag must be u1 with the operand vector length"
+
+/-- Zig compares values of type `t` (`Type.isSelfComparable`): numbers and vectors of them in
+every comparison; with `==`/`!=` (`equality`) also `bool`, `void`, error sets, enums, packed
+structs and unions and optionals of such a type. A pointer that is not a slice is compared by
+its address in every comparison (Sema's own checks order single and many pointers). -/
+partial def selfComparable (types : Array Ty) (t : TyId) (equality : Bool) : Bool :=
+  match types[t]? with
+  | some (.int ..) | some (.float _) => true
+  | some (.vector _ c) => selfComparable types c equality
+  | some .bool | some .void | some (.errorSet _) | some (.enum ..) => equality
+  | some (.struct _ "packed" _) | some (.union _ "packed" _ _) => equality
+  | some (.ptr size ..) => size != "slice"
+  | some (.optional c) => equality && selfComparable types c equality
+  | _ => false
+
+/-- The value ops whose operands and result Sema gives one type (`Air.zig`: "the result type is
+the same as both operands"): a name for the diagnostic and the operands. -/
+def Op.uniformOperands? : Op → Option (String × Array Val)
+  | .arith _ _ a b => some ("arithmetic", #[a, b])
+  | .div _ a b | .divFloat a b => some ("division", #[a, b])
+  | .minMax _ a b => some ("@min/@max", #[a, b])
+  | .bit _ a b | .boolAnd a b | .boolOr a b => some ("bitwise op", #[a, b])
+  | .mulAdd a b c => some ("@mulAdd", #[a, b, c])
+  | .not a => some ("not", #[a])
+  | .neg a => some ("negation", #[a])
+  | .select _ a b => some ("@select", #[a, b])
+  | _ => none
+
+/-- Operand agreement (see above) for every value op without a rule of its own: the operands
+have one type, and the result is that type (`Op.uniformOperands?`), its overflow pair
+(`@addWithOverflow`, …), its unsigned counterpart (`@abs` of an integer) or `bool` lane by lane
+(a comparison). Also the shapes the emitter assumes: `neg` of a float (Sema negates an integer
+as `0 - x`), a `bool` vector predicate of `@select`, and a comparison of a type Zig compares. -/
+def CheckCtx.checkOperandTypes (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
+    Except String Unit := do
+  if let some (what, vs) := op.uniformOperands? then
+    let t ← cx.checkOperandsAgree line what vs
+    unless cx.sameTy t ty do cx.fail line s!"{what} result must have its operands' type"
+  let floatLanes (t : TyId) : Bool := match cx.types[t]? with
+    | some (.float _) => true
+    | some (.vector _ c) => (cx.types[c]? matches some (.float _))
+    | _ => false
+  let boolLanes (t : TyId) (len : Option Nat) : Bool := match cx.types[t]?, len with
+    | some .bool, none => true
+    | some (.vector n c), some m => n == m && cx.types[c]? == some .bool
+    | _, _ => false
+  let vectorLen (t : TyId) : Option Nat := match cx.types[t]? with
+    | some (.vector n _) => some n
+    | _ => none
+  match op with
+  | .neg _ =>
+    unless floatLanes ty do
+      cx.fail line "negation of an integer is outside the subset (Sema negates an integer as `0 - x`)"
+  | .select pred _ _ =>
+    let some pty := cx.operandTy? pred | cx.fail line "@select predicate has no known type"
+    unless (vectorLen ty).isSome && boolLanes pty (vectorLen ty) do
+      cx.fail line "@select predicate must be a bool vector of the operands' length"
+  | .withOverflow _ a b =>
+    let t ← cx.checkOperandsAgree line "overflow op" #[a, b]
+    cx.checkOverflowPair line "overflow op" ty t
+  | .abs a =>
+    let t ← cx.checkOperandsAgree line "@abs" #[a]
+    match cx.intShape? t with
+    | some (len, _, bits) =>
+      unless cx.intShape? ty == some (len, false, bits) do
+        cx.fail line "@abs of an integer must give the unsigned integer of its width"
+    | none => unless cx.sameTy t ty do cx.fail line "@abs result must have its operand's type"
+  | .cmp cop a b =>
+    let some aty := cx.operandTy? a | cx.fail line "comparison operand has no known type"
+    let some bty := cx.operandTy? b | cx.fail line "comparison operand has no known type"
+    -- Sema compares two error sets (`zirCmpEq`) and, in its own checks, two pointers of other
+    -- types without coercing them: by error name and by address.
+    let both (p : Ty → Bool) : Bool := (cx.types[aty]?.any p) && (cx.types[bty]?.any p)
+    unless both (· matches .errorSet _) || both (· matches .ptr "one" .. | .ptr "many" .. | .ptr "c" ..) do
+      discard <| cx.checkOperandsAgree line "comparison" #[a, b]
+    unless selfComparable cx.types aty (cop == .eq || cop == .ne) do
+      cx.fail line "a comparison of a type that Zig does not compare with this operator is \
+        outside the subset"
+    unless boolLanes ty (vectorLen aty) do
+      cx.fail line "comparison result must be `bool`, lane by lane for vector operands"
+  | _ => pure ()
+
 /-- The union and field names of field `idx` of the union `uty` if that field is `noreturn`
 (`uninhabitedTy`): a variant that is never active. -/
 def uninhabitedUnionField? (types : Array Ty) (uty : TyId) (idx : Nat) : Option (String × String) :=
@@ -1594,6 +1723,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkLongDoubleCall line op
   cx.checkMulAdd line op
   cx.checkNoreturnVariant line ty op
+  cx.checkOperandTypes line ty op
   match op with
   | .arith _ mode _ _ =>
     -- Emit maps a float `add`/`sub`/`mul` to the IEEE op and ignores `mode`: reject a float
@@ -1639,14 +1769,8 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       cx.fail line "bit count result must preserve vector length and have the unsigned count width"
     pure line
   | .shlWithOverflow a b =>
-    let (aty, alen) ← cx.checkShiftCount line "shift-overflow" a b
-    let some (.tuple fields) := cx.types[ty]?
-      | cx.fail line "shift-overflow result must be a pair tuple"
-    unless fields.size == 2 && fields[0]? == some aty do
-      cx.fail line "shift-overflow result must pair the operand type with its overflow bit"
-    let some flagTy := fields[1]? | cx.fail line "shift-overflow result is missing its overflow bit"
-    unless cx.intShape? flagTy == some (alen, false, 1) do
-      cx.fail line "shift-overflow flag must be u1 with the operand vector length"
+    let (aty, _) ← cx.checkShiftCount line "shift-overflow" a b
+    cx.checkOverflowPair line "shift-overflow" ty aty
     pure line
   | .shift op a b =>
     let (aty, _) ← cx.checkShiftCount line "shift" a b (saturating := op == .shlSat)
