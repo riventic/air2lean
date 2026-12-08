@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """The generated loop invariants (P09, docs/invariant-synthesis.md): every committed `Inv.lean`.
 
-    python3 -B scripts/invgen.py check|write [INV_LEAN...]
+    python3 -B scripts/invgen.py check|write [--offline] [INV_LEAN...]
+
+`--offline` runs it again with the network disabled (`offline_argv`: macOS `sandbox-exec` denying
+every network operation, Linux `unshare` into a new network namespace) and, inside, first checks
+that no route leaves the machine (`network_disabled`); without a sandbox it fails. The generator's
+hint producers are local only (docs/invariant-synthesis.md, decision 4), so the files must be
+reproduced byte for byte with the network disabled: scripts/preflight.sh, scripts/regen.py's
+`invgen` check and the fixture checks run `check --offline`.
 
 `TARGETS` lists each `Inv.lean` with the fixture root it is elaborated under (`lean -R`), the
 translated module it is generated from and that module's namespace. For each target (all, or the
@@ -23,6 +30,7 @@ import functools
 import json
 import os
 import runpy
+import socket
 import subprocess
 import sys
 import tempfile
@@ -203,11 +211,59 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
     return out.read_bytes()
 
 
+# Set in the environment of the run that `--offline` starts inside the sandbox.
+OFFLINE_ENV = 'AIR2LEAN_INVGEN_OFFLINE'
+
+# macOS: the sandbox profile of `sandbox-exec`, everything allowed but the network.
+MACOS_PROFILE = '(version 1)(allow default)(deny network*)'
+
+
+def offline_argv(argv, platform=None):
+    """`argv` run with the network disabled on `platform` (default: this one), or None if there is
+    no sandbox for it."""
+    platform = platform or sys.platform
+    if platform == 'darwin':
+        return ['sandbox-exec', '-p', MACOS_PROFILE, *argv]
+    if platform.startswith('linux'):
+        # (a user namespace, so that no privilege is needed, with its own network namespace, whose
+        # only interface is a loopback that is down)
+        return ['unshare', '--user', '--map-root-user', '--net', '--', *argv]
+    return None
+
+
+def network_disabled():
+    """No route leaves the machine: a UDP socket cannot be connected to TEST-NET-1 (RFC 5737,
+    never routed). A UDP `connect` only picks a route and sends nothing, so this probe sends no
+    packet either way."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(('192.0.2.1', 9))
+    except OSError:
+        return True
+    finally:
+        probe.close()
+    return False
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('mode', choices=['check', 'write'])
+    parser.add_argument('--offline', action='store_true',
+                        help='run with the network disabled (fails where there is no sandbox)')
     parser.add_argument('paths', nargs='*', help='Inv.lean files of TARGETS (default: all)')
     args = parser.parse_args(argv)
+    if args.offline and not os.environ.get(OFFLINE_ENV):
+        inner = [sys.executable, '-B', str(Path(__file__).resolve()), args.mode, *args.paths]
+        wrapped = offline_argv(inner)
+        if wrapped is None:
+            sys.exit(f'--offline: no network sandbox on {sys.platform}')
+        try:
+            code = subprocess.run(wrapped, env=dict(os.environ, **{OFFLINE_ENV: '1'})).returncode
+        except FileNotFoundError as error:
+            sys.exit(f'--offline: {error}')
+        sys.exit(code)
+    if os.environ.get(OFFLINE_ENV) and not network_disabled():
+        sys.exit('--offline: the sandbox left the network enabled')
     known = {target[0]: target for target in TARGETS}
     unknown = [p for p in args.paths if p not in known]
     if unknown:

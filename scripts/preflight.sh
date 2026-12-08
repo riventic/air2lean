@@ -36,7 +36,8 @@
 #                                         (scripts/full-build.sh, which first checks the
 #                                         precompiled fsym libraries; skipped by --no-translator)
 #   generated loop invariants             gen-integrity.py invgen (the records' hashes), and
-#                                         invgen.py check after the full build (likewise)
+#                                         invgen.py check --offline after the full build
+#                                         (likewise; with the network disabled)
 #   unit tests                            unit-tests.py: every Python unit test that needs no Lean
 #                                         build and no compiler (the gates' own tests among them);
 #                                         review-checks.sh (the shell scripts' regressions)
@@ -143,7 +144,8 @@ if [ "$translator" = 1 ]; then
   check 'proof-fixture package: module names and mutant verdicts' \
     python3 -B -m unittest discover -s tests/roadmap/fixtures-lake -p 'test_*.py'
   check 'generated modules are fresh translations' python3 -B scripts/gen-integrity.py check
-  check 'generated loop invariants are fresh' python3 -B scripts/invgen.py check
+  check 'generated loop invariants are fresh, with the network disabled' \
+    python3 -B scripts/invgen.py check --offline
 fi
 
 if [ "${#failed[@]}" -gt 0 ]; then
