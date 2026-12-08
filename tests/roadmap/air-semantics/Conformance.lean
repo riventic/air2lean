@@ -186,12 +186,21 @@ def makeBufs (f : Func) (bufs : Array (Sum (Array (BitVec 8)) (TyId × Array Jso
         Zig.storeBytes p 1 (bytes.map .int))
     | .inr (c, xs) => do
       let some (size, _) := layoutOf f c | throw "a slice item without a layout"
-      let some (.int _ w) := f.types[c]? | throw "a slice argument by value of items that are not integers"
-      let items ← xs.mapM intOf
-      pure (do
-        let p ← Zig.alloc .stack (size * items.size) 16
-        for k in [:items.size] do
-          Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofInt w items[k]!))
+      match f.types[c]? with
+      | some (.int _ w) => do
+        let items ← xs.mapM intOf
+        pure (do
+          let p ← Zig.alloc .stack (size * items.size) 16
+          for k in [:items.size] do
+            Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofInt w items[k]!))
+      | _ => do
+        -- Items of another kind go through the memory dictionary of their type.
+        let some e := encFor f c | throw "a slice argument by value of items without a memory dictionary"
+        let items ← xs.mapM (argOf f (f.types.size + 1) c)
+        pure (do
+          let p ← Zig.alloc .stack (size * items.size) 16
+          for k in [:items.size] do
+            @Zig.store Value e 1 (p.elem size (BitVec.ofNat 64 k)) items[k]!)
   pure (acts.forM id)
 
 /-! ## Outcomes (the wire format of `tests/diff/Diff.lean`) -/
