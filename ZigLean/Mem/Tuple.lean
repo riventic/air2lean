@@ -19,17 +19,17 @@ namespace Zig
 
 /-- The last field of a tuple of `size` bytes and alignment `align`: `enc`'s value at offset
 `off`, the other bytes undefined. A one-field tuple is this alone (its Lean type is the field's). -/
-def Enc.tupleLast {α : Type} (size align off : Nat) (enc : Enc α) : Enc α where
+@[instance_reducible] def Enc.tupleLast {α : Type} (size align off : Nat) (enc : Enc α) : Enc α where
   size := size
   align := align
   encode a := Enc.fields size [(off, enc.encode a)]
-  decode bs := enc.decode (bs.extract off (off + enc.size))
+  decode bs := @Enc.decodeAt _ enc bs off
 
 /-- A field at offset `off` before the fields of `rest`, which spans the whole tuple. -/
-def Enc.tupleCons {α β : Type} (off : Nat) (enc : Enc α) (rest : Enc β) : Enc (α × β) where
+@[instance_reducible] def Enc.tupleCons {α β : Type} (off : Nat) (enc : Enc α) (rest : Enc β) : Enc (α × β) where
   size := rest.size
   align := rest.align
   encode p := writeBytes (rest.encode p.2) off (enc.encode p.1)
-  decode bs := do pure ((← enc.decode (bs.extract off (off + enc.size))), (← rest.decode bs))
+  decode bs := do pure ((← @Enc.decodeAt _ enc bs off), (← rest.decode bs))
 
 end Zig
