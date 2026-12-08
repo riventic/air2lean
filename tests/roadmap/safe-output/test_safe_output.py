@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[3]
 SHELL = os.environ.get('AIR2LEAN_TEST_BASH', 'bash')
@@ -298,6 +299,14 @@ class Runner(Stubbed):
     def test_exit_status_passthrough(self):
         self.assertEqual(self.finish(self.run_stub('partial-fail'))[0], 1)
         self.assertEqual(self.finish(self.run_stub('ok'))[0], 0)
+
+    def test_eperm_from_killpg_is_not_a_crash_and_a_probe_still_sees_the_group(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in. Signals ignore
+        # it (the stop's own reap and probe check the group); a probe fails closed: still there.
+        denied = unittest.mock.patch.object(os, 'killpg', side_effect=PermissionError(1, 'Operation not permitted'))
+        with denied:
+            safe._signal_group(os.getpgrp() + 1, signal.SIGKILL)
+            self.assertTrue(safe._group_alive(os.getpgrp() + 1))
 
     def test_timeout_stops_group(self):
         started = time.monotonic()

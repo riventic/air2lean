@@ -257,7 +257,25 @@ futex wake1_one_wait_timed 0/0
 futex wake1_all_wait_timed 0/0
 futex wake3_one 0,0,0/n,n,n
 futex wake3_all 0/n,n,n
+futex eintr_wait2 -4
+futex eintr_wait -4
+futex eintr_wait2_timed -4
+futex eintr_wait_timed -4
 futex mutex 4x20000=80000
+unfair trylock_free true
+unfair word_held port
+unfair trylock_held false
+unfair trylock_other false
+unfair word_free 0
+unfair word_contended port&~1
+unfair ulock_wait_contended -33
+unfair ulock_wake_contended -33
+unfair word_released 0
+unfair control exit0
+unfair unlock_unowned signal9
+unfair unlock_free signal9
+unfair lock_recursive signal9
+unfair mutex 4x20000=80000
 vector u9x4 8 8 ff 01 fc 0f 00 -- -- --
 lane u9x4 2 ff 01 a8 0a 00 -- -- --
 load u9x4 3 1
@@ -336,13 +354,13 @@ cpu generic feature fullfp16 0
 cpu generic feature lse 0
 cpu generic feature lse2 0
 cpu generic feature rcpc 0
-cpu generic same 255 of 260
+cpu generic same 273 of 278
 cpu generic+lse meta cpu generic
 cpu generic+lse feature fullfp16 0
 cpu generic+lse feature lse2 0
 cpu generic+lse feature rcpc 0
-cpu generic+lse same 256 of 260
+cpu generic+lse same 274 of 278
 cpu apple_m1-fullfp16 feature fullfp16 0
-cpu apple_m1-fullfp16 same 259 of 260
+cpu apple_m1-fullfp16 same 277 of 278
 cpu apple_m1+outline_atomics feature outline_atomics 1
-cpu apple_m1+outline_atomics same 259 of 260
+cpu apple_m1+outline_atomics same 277 of 278
