@@ -60,7 +60,9 @@ python3 -B "$here/shape.py" --scaling "$work/EmitLarge/Gen.lean"
 for ns in EmitLarge EmitLargeSplit; do
   "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
 done
-"${lean_cmd[@]}" -R "$here" "$here/Agree.lean"
+# Compiled and audited (axioms, sorry, kernel replay) against the fresh translations.
+python3 -B scripts/theorem_universe.py gate "$here/Agree.lean" --root "$here" --lean-path "$work" \
+  --output-dir "$work/universe"
 
 # An existing fsym proof over a split body: global-init's own proofs, unchanged.
 mkdir "$work/GlobalInit"
@@ -70,12 +72,13 @@ python3 -B "$here/shape.py" --split "$work/GlobalInit/Gen.lean" bump
 "${lean_cmd[@]}" -R "$work" -o "$work/GlobalInit/Gen.olean" "$work/GlobalInit/Gen.lean"
 "${lean_cmd[@]}" -R tests/roadmap/global-init tests/roadmap/global-init/GlobalInit/Proofs.lean
 
-# The fuzz reproducers: scripts/translate.sh exports, translates and elaborates each.
+# The fuzz reproducers, from their committed AIR (exports.json: the closure of each `fuzz_e*`).
 for seed in 108 140 127; do
-  module=fuzz_e$seed
-  AIR2LEAN_ZIG_VERSION=0.17.1 scripts/translate.sh "$here/fuzz/$module.zig" -o "$work/$module.lean" \
-    --namespace "Fuzze$seed" --filter "$module.,heap.FixedBufferAllocator,mem.,math.,debug.assert" \
-    --closure "$module.*" --allocator-model translated --zig-air "$AIR2LEAN_ZIG_AIR"
-  python3 -B "$here/shape.py" --split "$work/$module.lean" work
+  ns=Fuzze$seed
+  mkdir "$work/$ns"
+  "$translator" "$here/air/fuzz_e$seed" -o "$work/$ns/Gen.lean" --namespace "$ns" \
+    --prefix "fuzz_e$seed." --allocator-model translated
+  python3 -B "$here/shape.py" --split "$work/$ns/Gen.lean" work
+  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
 done
 echo "emit-large: ok"

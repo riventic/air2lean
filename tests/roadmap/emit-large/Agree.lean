@@ -46,11 +46,13 @@ def split (x : BitVec 32) : List (Option Nat) :=
   okNat BitVec.toNat (EmitLarge.wide s 3) == some v &&
   okNat BitVec.toNat (EmitLargeSplit.wide s 3) == some v
 
-example : okNat BitVec.toNat ((EmitLarge.small 7).run' (EmitLarge.mem0 .fresh)) = some 18358 := by
+theorem small_whole :
+    okNat BitVec.toNat ((EmitLarge.small 7).run' (EmitLarge.mem0 .fresh)) = some 18358 := by
   decide +kernel
 
-example : okNat BitVec.toNat ((EmitLargeSplit.small 7).run' (EmitLargeSplit.mem0 .fresh)) =
-    some 18358 := by
+theorem small_split :
+    okNat BitVec.toNat ((EmitLargeSplit.small 7).run' (EmitLargeSplit.mem0 .fresh)) =
+      some 18358 := by
   decide +kernel
 
 end EmitLargeChecks
