@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -539,6 +540,19 @@ class RecordHelpers(unittest.TestCase):
                                 temporary, log, timeout=0.5)
             self.assertTrue(step["timed_out"])
             self.assertLess(step["seconds"], 10)
+
+    def test_measure_survives_eperm_from_the_timeout_kill(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in.
+        real = os.killpg
+        def eperm(pid, sig):
+            real(pid, sig)
+            raise PermissionError(1, "Operation not permitted")
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(os, "killpg", side_effect=eperm), \
+                mock.patch.object(threading, "excepthook") as hook:  # the kill runs in a timer thread
+            step = perf.measure([sys.executable, "-c", "import time; time.sleep(30)"],
+                                temporary, Path(temporary) / "log", timeout=0.5)
+        self.assertTrue(step["timed_out"])
+        hook.assert_not_called()
 
 
 FAKE_AIR2LEAN = r'''#!/usr/bin/env python3
