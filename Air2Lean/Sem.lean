@@ -968,7 +968,7 @@ def clearOf (a : InstId) : Val → Bool
 or in debug information. -/
 def regUse (a : InstId) : Op → Bool
   | .arg _ | .alloc | .line _ | .dbg .. | .unreach | .trap | .«repeat» _ | .block _ | .loop _
-  | .load _ => true
+  | .load _ | .retLoad _ => true
   | .store _ v => clearOf a v
   | .arith _ _ x y | .div _ x y | .minMax _ x y | .bit _ x y | .cmp _ x y | .boolAnd x y
   | .boolOr x y => clearOf a x && clearOf a y
@@ -1030,6 +1030,25 @@ def cellVal (f : Func) (env : Env) : Val → Result (Option Value)
 
 /-- The `alloc` `a` of `f` is a register local. -/
 def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
+
+/-- The type that a `ret_load` through a pointer of the type `pt` loads: the pointee, when it has
+bits and the export gives its size. No instruction type names it. A result without bits has
+none: a backend returns it without a load (LLVM: `ret void`), so an undefined local or an
+unreadable pointer is no error there, and the generated code reads its local's default value. -/
+def retLoadTy? (f : Func) (pt : TyId) : Option TyId :=
+  (pointee? f pt).filter fun t => match layoutOf f t with
+    | some (size, _) => size != 0
+    | none => false
+
+/-- The value that `ret_load` returns: the value at the return pointer `p`, read as a `load` of
+`retLoadTy?` of `p`'s type, from the cell of a register local or from memory. -/
+def retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) : SM Value :=
+  match (operandTy env p).bind (retLoadTy? f) with
+  | some t => do
+    match ← liftR (operand f env p) with
+    | .cell k => liftR (cellRead (tyOf f t) ((← get).cells k))
+    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)
+  | none => liftR stuck
 
 mutual
 
@@ -1119,6 +1138,8 @@ def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
     | none => do
       let v ← liftMem (evalMem c.func env i)
       execBody c rest (env.set i.id i.ty v)
+  -- `ret_load`: the result is the value at the return pointer (`retLoadVal`).
+  | .retLoad p => do pure (.ret (← retLoadVal c.func env i.id p))
   | _ => do
     let v ← liftMem (evalMem c.func env i)
     execBody c rest (env.set i.id i.ty v)
@@ -1170,7 +1191,7 @@ def outside? : Op → Option String
   | .sliceLen .. | .sliceElemVal .. | .ptrAdd .. | .elemPtr .. | .ptrElemVal .. | .slicePtr ..
   | .call .. | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr ..
   | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
-  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. => none
+  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. => none
   -- Floats (stage 5, `Zig.Float`, the FLT premises).
   | .divFloat .. => some "float division (stage 5)"
   | .sqrt .. => some "float square root (stage 5)"
@@ -1191,8 +1212,7 @@ def outside? : Op → Option String
   | .permuteBits .. => some "bit permutation (not staged)"
   | .withOverflow .. | .shlWithOverflow .. =>
     some "overflow builtins return a tuple, an aggregate (stage 4)"
-  -- Aggregates, enums and unions (stage 4).
-  | .retLoad .. => some "a result returned through the return pointer, an aggregate (stage 4)"
+  -- Enums and unions (stage 4).
   | .unionTag .. | .unionInit .. | .setUnionTag .. => some "unions (stage 4)"
   | .isNamedEnum .. => some "enums (stage 4)"
   | .tagName .. => some "enum and union tag names (stage 4)"
@@ -1309,7 +1329,7 @@ def opVals : Op → List Val
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
-  | .«try» a _ | .ret a | .structFieldVal a _ => [a]
+  | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ => [a]
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
@@ -1359,6 +1379,12 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     | none => []
   match i.op with
   | .load p => if cell p then [] else mem (some i.ty)
+  -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
+  | .retLoad p =>
+    match (valTy tyOf p).bind (retLoadTy? f) with
+    | some t => (kindReason f (f.types.size + 1) t).toList ++ if cell p then [] else mem (some t)
+    | none => ["a result through the return pointer without bits or without a size in the export, " ++
+        "or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
   | .cmp _ a _ => operand a (fun t => isInt t || f.types[t]? matches some .bool || f.plainPtr t)
@@ -1521,18 +1547,18 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
   case case2 =>
     intro i rest env ih
     simpa only [execBody] using ih
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm
     unfold execSwitch
     refine monotone_bind (m := SM) (γ := Oracle) (α := Bool) (β := Exit)
       (fun _ => liftR (caseHit f env s x sc)) _ (monotone_const _) ?_
     exact monotone_of_monotone_apply _ fun b =>
       monotone_ite (b = true) _ _ ihb ihm
-  case case27 =>
+  case case28 =>
     intros
     simp only [execSwitch]
     assumption
-  case case29 =>
+  case case30 =>
     intros
     simp only [execLoop, iteration]
     apply monotone_loopMM
@@ -2077,11 +2103,11 @@ theorem execBody_ok (c : Ctx) : ∀ l env (bs ls : List InstId), wfBody bs ls l 
       | br t v => exact absurd rfl (hne t v)
       | rep t => simpa [exitOk] using he
       | ret v => simp [exitOk]
-  case case27 =>
+  case case28 =>
     intro s w x el env ih bs ls _ hel
     simp only [execSwitch]
     exact ih bs ls hel
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm bs ls hc hel
     simp only [wfCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -2089,7 +2115,7 @@ theorem execBody_ok (c : Ctx) : ∀ l env (bs ls : List InstId), wfBody bs ls l 
     apply ok_ite
     · exact ihb bs ls hc.1
     · exact ihm bs ls hc.2 hel
-  case case29 =>
+  case case30 =>
     intro id body env ih bs ls h
     simp only [execLoop]
     refine ok_mono (ok_loop (ok_iteration c (ok_mono (ih bs (id :: ls) h)
