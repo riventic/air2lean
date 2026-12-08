@@ -401,6 +401,167 @@ theorem atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu : U
     hu.places, hu.ep1, hu.s0, hu.ep2, hu.epS, hu.incE, hu.ent, hu.reg, hu.snap, hu.sat, hu.q,
     hu.xc⟩
 
+/-! ## A step of a thread on its own part -/
+
+/-- The words' cells are live. -/
+theorem cw_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {l : Zig.Loc}
+    (hl : Lo.CW l) : m.heap l ≠ none := by
+  rcases Lo.cw_cases hl with h | h
+  · exact hu.ws.cellIn h
+  · exact hu.we.cellIn h
+
+/-- Transport `U` over a native framed step that keeps the places, the words' validity and
+their writes. -/
+theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
+    {hF : Heap} (hu : U Lo G rX m) (hs : FStepIn hF m m')
+    (hio : ∀ x, x < Lo.io → hF (0, x) ≠ none)
+    (hwL : ∀ x, (L Lo).o ≤ x → x < (L Lo).o + 4 → hF ((L Lo).b, x) ≠ none)
+    (hok : ∀ i l, (L Lo).Loc m i l → l.len = 4) (hrest : Lo.st.Rest rX' m')
+    (hbk : Lo.st.BlkOk m') (hwS : Lo.WS.Ok m') (hwE : Lo.WE.Ok m')
+    (hhS : Lo.WS.hist m' = Lo.WS.hist m) (hhE : Lo.WE.hist m' = Lo.WE.hist m)
+    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX' m' := by
+  have hX' : ∀ u, (upd G t g u).2 = (G u).2 := fun u => by
+    by_cases e : u = t
+    · subst e; rw [upd_self, hX]
+    · rw [upd_ne _ _ e]
+  have hP' : ∀ u, (upd G t g u).1.ph = (G u).1.ph := fun u => by
+    by_cases e : u = t
+    · subst e; rw [upd_self, hph]
+    · rw [upd_ne _ _ e]
+  have hkE : Lo.WE.key m' = Lo.WE.key m := hu.we.key_of_addrs hs.addrs
+  obtain ⟨_, hb₀, -⟩ := hu.blk
+  have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
+  refine hu.congrHist hX' hhS hhE ?_ (fun e he hr => ?_) hrest hbk hwS hwE
+    (hu.cinv.other (t := t) (g' := g) (congrArg (·.c) hX) (fun _ => hph)
+      (fun _ h => by show g.1.ph = _; rw [hph]; exact h)
+      (fun h => by show g.2.ph = .bc; rw [hX]; exact h) hhS hhE hkE hkL (by rw [hs.waiters])
+      (fun w hw _ => .inl (by rw [hs.waiters] at hw; exact hw))
+      (fun _ _ _ h => by rw [hs.woken]; exact h) (Nat.le_of_eq (by rw [hs.threads])) hs.clock)
+    (fun h0 j hj => ?_)
+    (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE]; exact hu.q w hw)
+  · have : (fun u => (upd G t g u).2) = fun u => (G u).2 := funext hX'
+    rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
+  · rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
+    · obtain ⟨-, hb, hk, ho, hl, hc⟩ := hn
+      rcases hu.io e₀ he₀ ⟨hb.symm.trans hr.1, by have := hr.2.1; omega,
+        by have := hr.2.2; omega⟩ with ⟨hk', h''⟩ | h''
+      · exact .inl ⟨hk.trans hk', Conc.someLe_mono hs.threads (fun u _ => hs.clock u)
+          (LockWord.someLe_le hc h'')⟩
+      · exact .inr (Conc.allLe_mono hs.threads (fun u _ => hs.clock u)
+          fun u hu => VClock.le_trans hc (h'' u hu))
+    · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
+      rw [hr.1]; exact hio _ hr.2.2
+  · rcases hu.reg h0 j hj with h' | ⟨hlk, h'⟩
+    · exact .inl (VClock.le_trans h' (hs.clock 0))
+    · refine .inr ⟨hlk, ?_⟩
+      rcases h' with ⟨u, hh, hle⟩ | hb
+      · exact .inl ⟨u, by rw [hP']; exact hh, VClock.le_trans hle (hs.clock u)⟩
+      · obtain ⟨i, l, hl, hle⟩ := hb
+        obtain ⟨j, hl'⟩ := (LockWord.loc_fstep (L := (L Lo).toLockWord) hs hwL hok l).mpr ⟨i, hl⟩
+        exact .inr ⟨j, l, hl', hle⟩
+
+/-- **A step of `t` on its own part keeps `U`** (an `FStepIn` that keeps the mutex's word and the
+rest, `FLock.Inv.wp_liftM`), with `t`'s new ghost value `g` at the same places; the lock's
+invariant after it pins the `Gate`. -/
+theorem U_stepIn {G G₀ G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
+    (hu : U Lo G rX m) (hi : (L Lo).Inv G₀ rX m)
+    (hs : FStepIn (rsum ((L Lo).wordR m) rX).heap.erase m m') (hi' : (L Lo).Inv G' rX m')
+    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX m' := by
+  have hcs := StructLo.cells_same hu.blk hi' hu.rest
+  have facts : ∀ (W : Word 32 4), (∀ l, W.In l → Lo.CW l) → W.Ok m →
+      W.Ok m' ∧ W.hist m' = W.hist m := by
+    intro W hW hw
+    have hcover : ∀ l, W.In l → (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none :=
+      fun l hl => StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => cw_live hu) (hW l hl))
+    have hnorm : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
+      intro l hl
+      rw [hcs l (hW l hl)]
+    exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
+  obtain ⟨hwS, hhS⟩ := facts _ (fun _ => Lo.ws_cw) hu.ws
+  obtain ⟨hwE, hhE⟩ := facts _ (fun _ => Lo.we_cw) hu.we
+  exact U_frame_native hu hs
+    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x h1 h2 => StructLo.frame_word hi h1 h2)
+    (fun i l hl => (hi.w.loc.ok i l hl).1)
+    (hu.rest.congr hcs) (StructLo.blk_of hi' hu.rest) hwS hwE hhS hhE hX hph
+
+/-- Transport an own-part step that keeps the word's cells (up to `Cell.norm`). -/
+theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
+    {W : Word 32 4} (hW2 : Two Lo W)
+    (hu : U Lo G (rsum (W.cellsR m) rY) m) (hi : (L Lo).Inv G (rsum (W.cellsR m) rY) m)
+    (hY : ∀ l, W.In l → rY.heap l = none)
+    (hs : FStepIn (rsum ((L Lo).wordR m) (rsum (W.cellsR m) rY)).heap.erase m m')
+    (hcW : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
+    (hi' : (L Lo).Inv (upd G t g) (rsum (W.cellsR m') rY) m')
+    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) :
+    U Lo (upd G t g) (rsum (W.cellsR m') rY) m' := by
+  have hWb := two_cw hW2
+  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
+  have hg : rY.gh = rIO.gh := by
+    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
+  have hbk' := StructLo.blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
+  have hcs : ∀ l, Lo.CW l → ¬ W.In l → m'.heap l = m.heap l := by
+    rintro ⟨b, x⟩ hl hw
+    obtain ⟨h0, h1, h2⟩ := hl
+    simp only at h0 h1 h2; subst h0
+    refine StructLo.cell_eq hu.blk hbk' hi' (show x < Lo.size by have := Lo.ok; omega) ?_
+    have := congrFun (congrArg Res.heap hrX) (0, x)
+    simp only [FHeap.union_apply] at this ⊢
+    rw [cellsAt_none hw, Option.none_or] at this ⊢
+    rw [this, cellsAt_of (W := Lo.st.W) (l := (0, x)) ⟨rfl, h1, h2⟩,
+      hIOoff (0, x) ⟨rfl, h1, h2⟩, Option.or_none]
+  have hrest := StructLo.Rest.step (S := Lo.st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
+  have facts : ∀ W', Two Lo W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
+    intro W' hW'
+    have hw : W'.Ok m := by
+      rcases hW' with rfl | rfl
+      · exact hu.ws
+      · exact hu.we
+    have hcover : ∀ l, W'.In l →
+        (rsum ((L Lo).wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
+      fun l hl => StructLo.frame_rest
+        (StructLo.rest_W hu.rest (fun _ => cw_live hu) (two_cw hW' l hl))
+    have hnorm : ∀ l, W'.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
+      rcases two_apart hW2 hW' with rfl | hap
+      · exact hcW
+      · intro l hl
+        rw [hcs l (two_cw hW' l hl) (hap l hl)]
+    exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
+  obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
+  obtain ⟨hwE, hhE⟩ := facts _ (.inr rfl)
+  exact U_frame_native hu hs
+    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x h1 h2 => StructLo.frame_word hi h1 h2)
+    (fun i l hl => (hi.w.loc.ok i l hl).1) hrest hbk' hwS hwE hhS hhE hX hph
+
+/-! ## The protocol has the lock -/
+
+variable {kidOf : Tgt → Option Ptr}
+
+/-- A same-memory change of the caller's part leaves `U` unchanged. -/
+theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Res}
+    (hu : U Lo G rX m) (hi : (L Lo).Inv G rX m)
+    (hi' : (L Lo).Inv (upd G t ((L Lo).setPart (G t) r)) rX m) :
+    U Lo (upd G t ((L Lo).setPart (G t) r)) rX m := by
+  obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
+  subst rX
+  exact U_own_native (.inl rfl) hu hi hY (FStepIn.refl _ _) (fun _ _ => rfl) hi' rfl rfl
+
+/-- A tick keeps `U` (a native framed step on the thread's own part). -/
+theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
+    (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
+  obtain ⟨_, _, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
+  obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
+  subst hrX
+  exact U_own_native (.inl rfl) hu hi hY (FStepIn.ticked _ _) (fun _ _ => rfl) hi' rfl rfl
+
+/-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
+theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
+  .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
+    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) tickStable
+    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
+
 /-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch
 at 20 and 24, `n` at 28, `open` at 32. -/
 def ioLo : Layout where
