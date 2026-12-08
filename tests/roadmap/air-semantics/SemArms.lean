@@ -96,6 +96,7 @@ def tPOptL : TyId := 50
 def tPPr : TyId := 51
 def tC7 : TyId := 52
 def tPC7 : TyId := 53
+def tArrL : TyId := 54
 
 /-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
 padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
@@ -126,7 +127,7 @@ def enumTypes : Array Ty := #[
   .enum "Pr" tI8 true #[("low", -1), ("mid", 0), ("high", 5)],
   .enum "C" tU8 false #[("ok", 0), ("warn", 1)], .ptr "one" false tL, .optional tL,
   .ptr "one" false tOptL, .ptr "one" false tPr, .enum "C7" tI7 false #[("m", -1)],
-  .ptr "one" false tC7]
+  .ptr "one" false tC7, .array 2 tL false]
 
 def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes
 
@@ -157,7 +158,7 @@ def baseLayouts : Array Layout := #[
 def enumLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
   { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }, ptrLayout 1,
-  ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1]
+  ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }]
 
 def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts
 
@@ -753,6 +754,7 @@ def enumChecks : List Check := [
   -- A constant: its tag at the tag type.
   good "enum.const" (fn #[] #[ret 0 (cPr (-1))]) [] (i8 (-1)),
   good "enum.const.opt" (fn #[] #[ret 0 (.optSome tOptL (cL 1))]) [] (.optSome (u8 1)),
+  good "enum.const.agg" (fn #[] #[ret 0 (.agg tArrL #[cL 2, cL 0])]) [] (.ofList [u8 2, u8 0]),
   -- `==` and `!=` compare the tags.
   good "enum.cmp.eq" (bin tL tBool (.cmp .eq)) [u8 1, u8 1] (.bool true),
   good "enum.cmp.eq.differ" (bin tL tBool (.cmp .eq)) [u8 1, u8 2] (.bool false),

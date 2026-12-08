@@ -3654,6 +3654,7 @@
         {"name": "enum-named-negated", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "enum-mem-unnamed-loads", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "enum-const-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-const-agg-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "int-padding-extended-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-loose-as-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-unknown-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

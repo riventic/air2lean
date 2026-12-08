@@ -204,6 +204,7 @@ SEM = {
     'enum-const-unsigned': one('    | some (s, w) => pure (.int s w (litBV w n))\n    | none => stuck',
                                '    | some (_, w) => pure (.int false w (litBV w n))\n    | none => stuck',
                                'enum.const'),
+    'enum-const-agg-stuck': one('  | v@(.enumTag ..) => constVal f v\n', '  | .enumTag .. => stuck\n', 'enum.const.agg'),
     'ptr-bitcast-untyped': one('    if f.plainPtr i.ty then do\n      let (q, _) ← StateT.lift (ptrOperand f env a)',
                                '    if true then do\n      let (q, _) ← StateT.lift (ptrOperand f env a)',
                                'cast.bitcast cast.bitcast.unsigned'),
