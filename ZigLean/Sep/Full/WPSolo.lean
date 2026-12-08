@@ -72,11 +72,16 @@ theorem WP.liftMem_startAlloc {sz al : Nat} (hs : Solo.Start L k [] m) (hsz : sz
     (h : ∀ m', Solo.Start L (k + 1) [] m' → Q ⟨some k, 0⟩ G m' n) :
     P.WP t (ConcM.liftMem (allocStack sz al) : ConcM Tgt Ptr) Q G m n := by
   subst hsz hal
-  refine WP.liftMem (fun e he => .inr (alloc_err he)) fun q m' hr => ?_
-  obtain ⟨rfl, rfl⟩ := alloc_ok hr
-  have := h _ (hs.alloc ha)
-  rw [← hs.size] at this
-  exact ⟨rfl, this⟩
+  have hk := hs.size
+  subst hk
+  refine WP.liftMem (fun e he => .inr (alloc_err he)) (fun q m' hr => ?_) fun hn => ?_
+  · obtain ⟨rfl, rfl⟩ := alloc_ok hr
+    exact ⟨rfl, h _ (hs.alloc ha)⟩
+  · exfalso
+    change ((alloc .stack _ _).run m).run = none at hn
+    cases hroom : m.allocOk .stack (L m.blocks.size).1 (L m.blocks.size).2
+    · rw [alloc_run_noRoom m hroom] at hn; cases hn
+    · rw [alloc_run_eq m hroom] at hn; cases hn
 
 /-- **A field pointer** into a block of `main` before its spawns. -/
 theorem WP.liftMem_startProj {fs : List (Nat × Nat × Array Byte)} (hs : Solo.Start L k fs m)
@@ -86,7 +91,7 @@ theorem WP.liftMem_startProj {fs : List (Nat × Nat × Array Byte)} (hs : Solo.S
     P.WP t (ConcM.liftMem (ptrProject p f) : ConcM Tgt Ptr) Q G m n := by
   obtain ⟨b, hpb, hbk, h0, hle⟩ := Solo.InBlk.spec hp
   obtain ⟨b', hpb', -, h0', hle'⟩ := Solo.InBlk.spec hfp
-  obtain rfl : b' = b := Option.some.inj (hpb'.symm.trans (hfb.trans hpb))
+  rw [show b' = b from Option.some.inj (hpb'.symm.trans (hfb.trans hpb))] at hle'
   obtain ⟨blk, hblk, -, hsz, -⟩ := hs.blk b hbk
   exact WP.liftMem_pure (ptrProject_run f hfb (inBounds_of hpb hblk h0 (by omega))
     (inBounds_of (hfb.trans hpb) hblk h0' (by omega))) rfl h
@@ -114,8 +119,15 @@ theorem WP.liftMem_startStore {α : Type} [Enc α] {a : Nat} {fs : List (Nat × 
       (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal.1) (Nat.dvd_of_mod_eq_zero hA))
       (Nat.dvd_of_mod_eq_zero hal.2))
   rw [hpe]
+  obtain ⟨-, -, hK, -, hacc⟩ := access_blk (p := ⟨some b, ((p.off.toNat : Nat) : Int)⟩)
+    (len := (Enc.encode v).size) (a := a) hblk hfit hal' rfl
+  have hrun := storeBytes_run hacc hK (hs.toSolo.noRace _ _ _)
   refine WP.liftMem (fun e he => (solo_store_noErr hs.toSolo hblk hfit hal' e he).elim)
-    fun _ m' hst => ?_
+    (fun _ m' hst => ?_) fun hn => ?_
+  swap
+  · exfalso
+    change ((storeBytes _ a (Enc.encode v) .write).run m).run = none at hn
+    rw [hrun] at hn; cases hn
   obtain ⟨hs', hk, -, h1, h2⟩ := solo_store hs.toSolo hblk hfit hal' hst
   refine ⟨by rw [hs'.thr, hs.thr], h _
     { toSolo := hs'
