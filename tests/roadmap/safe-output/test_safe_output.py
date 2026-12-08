@@ -139,6 +139,40 @@ else:
 '''
 
 
+# safe-output.py measures a stage's timeout from spawning it, but a stub needs an interpreter start
+# and a child spawn before it holds anything to stop; on a loaded host that can exceed a 1 s timeout,
+# which then fires before the stub recorded a process (nothing left to check) or before its stubborn
+# child exists. Imported at startup through PYTHONPATH, this makes the time.monotonic of a
+# `safe-output.py run --timeout N` (N > 0) stand still until the stub has touched MOCK_READY, then
+# run in real time: the timeout counts from the stage being ready, whatever the host speed. Only
+# stages with a timeout are gated (a stopped clock would also stop the sampling and the grace
+# periods of a stage that never becomes ready), so a timeout test's stub must always become ready.
+CLOCK = r'''
+import os, sys, time
+_real, _origin = time.monotonic, []
+
+def _gated():
+    argv = sys.argv
+    if os.path.basename(argv[0]) != 'safe-output.py' or '--timeout' not in argv[:-1]:
+        return False
+    try:
+        return float(argv[argv.index('--timeout') + 1]) > 0
+    except ValueError:
+        return False
+
+def _monotonic():
+    if not _gated():
+        return _real()
+    if not _origin:
+        if not os.path.exists(os.environ['MOCK_READY']):
+            return 0.0
+        _origin.append(_real())
+    return _real() - _origin[0]
+
+time.monotonic = _monotonic
+'''
+
+
 def alive(pid):
     try:
         os.kill(pid, 0)
@@ -167,8 +201,13 @@ class Stubbed(unittest.TestCase):
                     # check.sh would export through scripts/cas.py, which the stubbed repository lacks.
                     'AIR2LEAN_CAS_DIR'):
             self.env.pop(key, None)
+        # Every stage timeout runs on an injected clock that starts once the stub is ready (CLOCK).
+        gate = self.bin / 'clock-gate'
+        gate.mkdir()
+        (gate / 'sitecustomize.py').write_text(CLOCK)
         self.env.update(PATH=str(self.bin) + os.pathsep + self.env['PATH'], MOCK_PIDS=str(self.pids),
-                        MOCK_READY=str(self.ready), TMPDIR=str(self.base))
+                        MOCK_READY=str(self.ready), TMPDIR=str(self.base),
+                        PYTHONPATH=os.pathsep.join(filter(None, [str(gate), self.env.get('PYTHONPATH')])))
         self.addCleanup(self.reap)
 
     def stub(self, path):
@@ -199,12 +238,15 @@ class Stubbed(unittest.TestCase):
         return subprocess.Popen(argv, cwd=cwd, env=dict(self.env, MOCK_MODE=mode),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
-    def interrupt(self, process, signum):
+    def wait_ready(self, process):
         deadline = time.monotonic() + 20
         while not self.ready.exists():
             self.assertIsNone(process.poll(), process.stdout.read().decode() if process.poll() is not None else '')
             self.assertLess(time.monotonic(), deadline, 'stage never became ready')
             time.sleep(0.02)
+
+    def interrupt(self, process, signum):
+        self.wait_ready(process)
         process.send_signal(signum)
         output, _ = process.communicate(timeout=20)
         return process.returncode, output.decode()
@@ -309,8 +351,10 @@ class Runner(Stubbed):
             self.assertTrue(safe._group_alive(os.getpgrp() + 1))
 
     def test_timeout_stops_group(self):
-        started = time.monotonic()
-        code, output = self.finish(self.run_stub('stubborn', '--timeout', '1'))
+        process = self.run_stub('stubborn', '--timeout', '1')
+        self.wait_ready(process)
+        started = time.monotonic()  # the stage's timeout counts from here
+        code, output = self.finish(process)
         self.assertEqual(code, safe.TIMEOUT, output)
         self.assertIn('timeout', output)
         self.assertLess(time.monotonic() - started, 10)
@@ -435,9 +479,9 @@ class Escape(Stubbed):
             safe._processes = original
 
     def test_clean_stage_is_not_slowed_or_failed(self):
-        started = time.monotonic()
-        self.assertEqual(self.finish(self.run_stub('ok'))[0], 0)
-        self.assertLess(time.monotonic() - started, 5)
+        # A clean stage never waits out the grace period: with an hour of it, finish()'s 30 s
+        # bound catches a wait, whatever the host speed (a fixed elapsed bound would not).
+        self.assertEqual(self.finish(self.run_stub('ok', '--grace', '3600'))[0], 0)
 
 
 class Translate(Stubbed):
