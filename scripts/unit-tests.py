@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every Python unit test that needs no Lean build and no compiler, run locally (scripts/preflight.sh).
 
-    python3 -B scripts/unit-tests.py [--jobs N] [--only TEXT]...
+    python3 -B scripts/unit-tests.py [--jobs N] [--timeout SECONDS] [--only TEXT]...
     python3 -B scripts/unit-tests.py --list [--only TEXT]...
 
 The tests are found, not listed: every tracked or new `tests/**/test_*.py` and `tests/**/*-tests.py`
@@ -20,6 +20,8 @@ which is what runs here. An entry that names no test file is an error, so the ta
 `--list` prints each test with where it stands (`gate`, `gate --self-test` or `outside: NEED`).
 `--only TEXT` keeps the tests whose path contains TEXT. Tests run in parallel (--jobs, else
 scripts/par.py's worker count, at most MAX_JOBS: the suites are short and the machines are shared).
+A test file that runs longer than --timeout (default TIMEOUT_SECONDS) is stopped by scripts/par.py
+and has failed (exit 124): a hung test fails the gate, it does not hang it.
 Exit status: 0 when every test passed, else 1 after each failure's last lines.
 """
 
@@ -49,6 +51,7 @@ EXTRA = (
     'tests/usability/workflow.py',
 )
 MAX_JOBS = 8
+TIMEOUT_SECONDS = 600  # per test file; the slowest takes well under a minute alone
 TAIL_LINES = 40
 
 ARGUMENT = 'takes a built translator, a compiler or a report as argument'
@@ -141,6 +144,8 @@ def never_runs(path: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--jobs', type=int)
+    parser.add_argument('--timeout', type=lambda v: par.positive_int(v, '--timeout'), default=TIMEOUT_SECONDS,
+                        metavar='SECONDS')
     parser.add_argument('--only', action='append', default=[], metavar='TEXT')
     parser.add_argument('--list', action='store_true')
     args = parser.parse_args()
@@ -157,7 +162,8 @@ def main() -> int:
     start = time.monotonic()
     # scripts/par.py: each test in a process group of its own, all of them stopped on an interrupt.
     jobs = [par.Job(path.replace('/', '__'), [sys.executable, '-B', path, *argv], cwd=str(ROOT),
-                    env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))  # the tests' own Python children
+                    env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'),  # the tests' own Python children
+                    timeout_s=args.timeout)
             for path, argv in plan.items()]
     with tempfile.TemporaryDirectory(prefix='air2lean-unit-tests.') as logs:
         sink = io.BytesIO()
