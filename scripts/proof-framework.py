@@ -38,9 +38,10 @@ unless it records the coordinator's approval (`"approved": "<who, date, where>"`
 shrinks except by an explicit, reviewed decision.
 
 A judgment is recognised by name (`SUFFIXES`) and by structure (`structural_judgment`: a Prop-valued
-declaration over a program and an assertion, a contract structure with program and assertion
-fields, a step relation over two memories), so a new judgment with any name is reported. A registry
-is recognised by the syntax form that declares it, never by the name it declares.
+declaration over a program and an assertion, a contract structure with program fields and an
+assertion field or a field stating a judgment, a step relation over two memories), so a new
+judgment with any name is reported. A registry is recognised by the syntax form that declares it,
+never by the name it declares.
 
 Usage: scripts/proof-framework.py [--root DIR] [--base REV] [--write [--approve WHO]]
   --write   rewrite the file from the tree (keeps statuses and approvals; a new entry gets a
@@ -70,7 +71,8 @@ SUFFIXES = ("Triple", "TripleIn", "Returns", "ReturnsUnder", "Within", "Stk", "S
 #             computation or a `Proto`) together with an assertion or a postcondition
 #             (`Assn`, `FAssn`, `Res`, a `… → Prop` argument);
 #  (contract) it is a structure or class with such a program field and such an assertion field
-#             (`MutexImpl`: `lock : … → ConcM …` with `lock_wp : … P.WP …`), or with a field of
+#             or a field stating a judgment (JUDGMENT_USE; `MutexImpl`: `lock : … → ConcM …` with
+#             `lock_wp : … P.WP …`, also when the postcondition is a named one), or with a field of
 #             separation-logic assertions (`ResetLedger`: `B : W → FAssn`);
 #  (step)     it is a Prop-valued structure relating two memories (`FStepIn hF m m'`), the step
 #             relation of a program logic.
@@ -80,6 +82,11 @@ PROGRAM_TYPES = ("ExceptT", "StateT", "Zig.CoN", "Zig.Conc.Proto", "Zig.ConcM", 
 PROGRAM_TYPE = re.compile(r"\b(?:" + "|".join(re.escape(name.rsplit(".", 1)[-1])
                                             for name in PROGRAM_TYPES) + r")\b")
 ASSERTION_TYPE = re.compile(r"\b(?:F?Assn|Res)\b|→\s*Prop\b")
+# A use of a judgment, a name the name gate recognises (`FTriple`, `CTriple`, `P.WP`, `FAllocSpec`):
+# a field stating one makes a contract however its postcondition is spelled (a named `tailPost`
+# has no assertion type in the text). A name the declaration binds itself (`∃ (Stk : Type)`, a
+# field `Spec : Type`) is a variable, not a judgment.
+JUDGMENT_USE = re.compile(r"(?<![\w'])(?=[A-Z])[\w']*(?:" + "|".join(SUFFIXES) + r")(?![\w'])")
 SEP_ASSERTION = re.compile(r"\bF?Assn\b")
 MEM_BINDER = re.compile(r"((?:[\w']+\s+)+):\s*Mem\b")
 DECL_START = re.compile(
@@ -219,6 +226,18 @@ def prop_valued(head):
     return colon >= 0 and re.search(r"\bProp\s*$", head[colon + 1:]) is not None
 
 
+def states_judgment(chunk):
+    """Whether `chunk` uses a judgment (JUDGMENT_USE) that it does not bind as a variable."""
+    for name in {m[0] for m in JUDGMENT_USE.finditer(chunk)}:
+        names = r"\s*(?:[\w']+\s+)*" + re.escape(name) + r"(?:\s+[\w']+)*\s*"
+        # a field or bracketed binder `(x Stk : T)`; a quantifier or `fun` binder `∃ Stk,`
+        binder = re.compile(r"(?:^[ \t]*|[(\{⦃\[])" + names + r":(?!=)|(?:[∃∀λ]|\bfun\b)" + names
+                            + r"(?::(?!=)|,|=>|↦)", re.M)
+        if not binder.search(chunk):
+            return True
+    return False
+
+
 def structural_judgment(kind, chunk):
     """Whether the declaration `chunk` of the given kind is a judgment candidate (see PROGRAM_TYPE)."""
     head = signature(chunk)
@@ -227,7 +246,8 @@ def structural_judgment(kind, chunk):
         return True
     if kind not in ("structure", "class"):
         return False
-    if SEP_ASSERTION.search(chunk) or PROGRAM_TYPE.search(chunk) and ASSERTION_TYPE.search(chunk):
+    if SEP_ASSERTION.search(chunk) or PROGRAM_TYPE.search(chunk) and (
+            ASSERTION_TYPE.search(chunk) or states_judgment(chunk)):
         return True
     return prop and sum(len(m.split()) for m in MEM_BINDER.findall(head)) >= 2
 
