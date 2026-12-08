@@ -163,6 +163,183 @@ theorem one_holder {G : ThreadId → Gh} {rX : Res} {m : Mem} (hL : (L Lo).Inv G
     {u v : ThreadId} (hu : (G u).1.ph = .holds) (hv : (G v).1.ph = .holds) : u = v :=
   hL.w.one u v (LPh.held_of_holds hu) (LPh.held_of_holds hv)
 
+/-- `R` after a change of `main`'s place with the same `open`. -/
+theorem R_upd0 {G : ThreadId → Gh} {g₀ g₁ : Gh} (h : g₁.2.ph.hasOpen = g₀.2.ph.hasOpen) :
+    R Lo (fun u => (upd G 0 g₁ u).2) = R Lo (fun u => (upd G 0 g₀ u).2) := by
+  unfold R nOf
+  simp only [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0),
+    upd_ne _ _ (by decide : (2 : ThreadId) ≠ 0), h]
+
+/-- `R` after a change of a waiter's place with the same count. -/
+theorem R_updK {G : ThreadId → Gh} {t : ThreadId} {g₀ g₁ : Gh} (ht : t = 1 ∨ t = 2)
+    (h : g₁.2.ph.counted = g₀.2.ph.counted) :
+    R Lo (fun u => (upd G t g₁ u).2) = R Lo (fun u => (upd G t g₀ u).2) := by
+  unfold R nOf
+  rcases ht with rfl | rfl <;>
+    simp only [upd_self, upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1),
+      upd_ne _ _ (by decide : (0 : ThreadId) ≠ 2), upd_ne _ _ (by decide : (2 : ThreadId) ≠ 1),
+      upd_ne _ _ (by decide : (1 : ThreadId) ≠ 2), h]
+
+/-! ## `main`'s places -/
+
+/-- **`main` takes the mutex** (`run → hl`): no thread is in the condition's critical code (it
+would hold the mutex), and every registration happened before `main` (its holder or its
+release, `reg`). `hL`: the lock's invariant with `main` holding. -/
+theorem U_hl {G : ThreadId → Gh} {rX rX' : Res} {m : Mem} {rM rL rL' : Res}
+    (hL : (L Lo).Inv (upd G 0 (gH rM rL' { ph := .run })) rX' m)
+    (hu : U Lo (upd G 0 (gH rM rL { ph := .run })) rX m) :
+    U Lo (upd G 0 (gH rM rL { ph := .hl })) rX m := by
+  have hh : (upd G 0 (gH rM rL' { ph := .run }) 0).1.ph = .holds := by rw [upd_self]; rfl
+  have hhu : ∀ u, (upd G 0 (gH rM rL { ph := .run }) u).1.ph = .holds →
+      (upd G 0 (gH rM rL' { ph := .run }) u).1.ph = .holds := fun u h => by
+    by_cases e : u = 0
+    · rw [e]; exact hh
+    · rw [upd_ne _ _ e] at h ⊢; exact h
+  have hnc : ∀ u, ((upd G 0 (gH rM rL { ph := .run }) u).2.c).crit = false := fun u => by
+    cases hc : ((upd G 0 (gH rM rL { ph := .run }) u).2.c).crit
+    · rfl
+    · have h0 := one_holder hL (hhu u (hu.cinv.crit u hc)) hh
+      rw [h0, upd_self] at hc; cases hc
+  obtain ⟨h00, ⟨-, hy0, -⟩ | ⟨-, hy0, -⟩ | ⟨hs, -, -, -, hk1, hk2, hy⟩⟩ := hu.shape
+  · simp only [upd_self] at hy0; cases hy0
+  · simp only [upd_self] at hy0; cases hy0
+  refine U_relabel (g₁ := gH rM rL { ph := .hl }) hu rfl rfl ⟨h00, .inr (.inr ⟨hs,
+      (by simp only [upd_self]; rfl), (by simp only [upd_self]; intro h; cases h),
+      (by simp only [upd_self]; intro h; cases h),
+      by simpa only [Kid, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)] using hk1,
+      by simpa only [Kid, upd_ne _ _ (by decide : (2 : ThreadId) ≠ 0)] using hk2,
+      fun u hu' => by
+        have := hy u hu'
+        simp only [upd_ne _ _ (by unfold ThreadId at *; omega : u ≠ 0)] at this ⊢; exact this⟩)⟩
+    (fun _ => by rw [upd_self]; rfl) (fun _ => hu.ep1 (by rw [upd_self]; rfl))
+    (fun u hc => ?_) (fun _ j hj hr => ?_) (fun n h => by rw [upd_self] at h; cases h)
+    (fun h => by rw [upd_self] at h; cases h)
+  · by_cases e : u = 0
+    · rw [e, upd_self] at hc; cases hc
+    · rw [upd_ne _ _ e] at hc
+      have := hnc u; rw [upd_ne _ _ e] at this; rw [this] at hc; cases hc
+  · refine .inl ?_
+    rcases hu.reg (by rw [upd_self]; rfl) j hj hr with h' | ⟨-, ⟨u, hu', hle⟩ | ⟨k, l, hl, hle⟩⟩
+    · exact h'
+    · have := one_holder hL (hhu u hu') hh; subst this; exact hle
+    · exact VClock.le_trans hle ((hL.w.rel k l hl).2 0 (LPh.held_of_holds hh))
+
+/-- `main` after its `lock`: it holds the mutex, at `hl`. -/
+theorem inv_hl {G : ThreadId → Gh} {m : Mem} {rM rL : Res}
+    (hi : (proto Lo kidOf).inv (upd G 0 (gH rM rL { ph := .run })) m) :
+    (proto Lo kidOf).inv (upd G 0 (gH rM rL { ph := .hl })) m :=
+  inv_relabel hi rfl (R_upd0 rfl) fun _ hL hu => U_hl hL hu
+
+/-- **`main`'s program place moves** past its lock (`hl → opn → out → bc → jn`): out of the
+condition's code, it is past every critical thread (`ent`), and every registration happened
+before it (`reg`). The new place gives `hold`, `snap` and `sat`. -/
+theorem U_main {G : ThreadId → Gh} {rX : Res} {m : Mem} {a₀ a₁ : FLG} {x₀ x₁ : X}
+    (hu : U Lo (upd G 0 (a₀, x₀)) rX m) (hc₀ : x₀.c = .out) (hc₁ : x₁.c = .out)
+    (hp₀ : x₀.ph.preLock = false) (hm : x₁.ph.isMain = true) (hp₁ : x₁.ph.preLock = false)
+    (hhold : x₁.ph = .hl → a₁.ph = .holds)
+    (hep1 : x₁.ph.bcd = false → x₀.ph.bcd = false)
+    (hsnap : ∀ n, x₁.sz = some n → x₁.ph = .bc ∧ 0 < n ∧
+      ∀ p, n - 1 ≤ p → p + 1 < ((C Lo).S.hist m).size →
+        FCond.wOf ((C Lo).S.hist m)[p + 1]! ≤ FCond.wOf ((C Lo).S.hist m)[p]!)
+    (hsat : x₁.ph = .jn → (C Lo).Sated m) :
+    U Lo (upd G 0 (a₁, x₁)) rX m := by
+  have hm0 : x₀.ph.isMain = true := by
+    have := hu.shape.main; simpa only [upd_self] using this
+  obtain ⟨h00, ⟨-, hy0, -⟩ | ⟨-, hy0, -⟩ | ⟨hs, -, -, -, hk1, hk2, hy⟩⟩ := hu.shape
+  · simp only [upd_self] at hy0; rw [hy0] at hp₀; cases hp₀
+  · simp only [upd_self] at hy0; rw [hy0] at hp₀; cases hp₀
+  have hcu : ∀ u, (upd G 0 (a₁, x₁) u).2.c = (upd G 0 (a₀, x₀) u).2.c := fun u => by
+    by_cases e : u = 0
+    · rw [e, upd_self, upd_self]; exact hc₁.trans hc₀.symm
+    · rw [upd_ne _ _ e, upd_ne _ _ e]
+  refine U_relabel (g₁ := (a₁, x₁)) hu hc₀ hc₁ ⟨h00, .inr (.inr ⟨hs,
+      (by simp only [upd_self]; exact hm),
+      (by simp only [upd_self]; intro h; rw [h] at hp₁; cases hp₁),
+      (by simp only [upd_self]; intro h; rw [h] at hp₁; cases hp₁),
+      by simpa only [Kid, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)] using hk1,
+      by simpa only [Kid, upd_ne _ _ (by decide : (2 : ThreadId) ≠ 0)] using hk2,
+      fun u hu' => by
+        have := hy u hu'
+        simp only [upd_ne _ _ (by unfold ThreadId at *; omega : u ≠ 0)] at this ⊢; exact this⟩)⟩
+    (fun h => by rw [upd_self] at h ⊢; exact hhold h)
+    (fun h => by
+      rw [upd_self] at h; have := hu.ep1; rw [upd_self] at this; exact this (hep1 h))
+    (fun u hc => by
+      rw [hcu] at hc; have := hu.ent u hc; rw [upd_self] at this; rw [hp₀] at this; cases this)
+    (fun hb j hj hr => by
+      rw [upd_self] at hb
+      have := hu.reg (by rw [upd_self]; exact hep1 hb) j hj hr
+      rw [upd_self, hp₀] at this
+      exact .inl (this.resolve_right fun h => by cases h.1))
+    (fun n h => by rw [upd_self] at h ⊢; exact hsnap n h)
+    (fun h => by rw [upd_self] at h; exact hsat h)
+
+/-! ## The waiters' places -/
+
+/-- A waiter's `Kid` after a change of a thread's place at a waiter's place. -/
+theorem Kid_upd {G : ThreadId → Gh} {m : Mem} {t u : ThreadId} {g₀ g₁ : Gh}
+    (hK : Kid (fun v => (upd G t g₀ v).2) m u) (hk₁ : g₁.2.ph.isKid = true)
+    (hf : g₀.2.ph = .fin → g₁.2.ph = .fin) : Kid (fun v => (upd G t g₁ v).2) m u := by
+  unfold Kid at hK ⊢
+  obtain ⟨j, hj, hk, hjf⟩ := hK
+  by_cases e : u = t
+  · rw [e] at hj hk hjf ⊢
+    simp only [upd_self] at hk hjf ⊢
+    exact ⟨j, hj, hk₁, fun h => hf (hjf h)⟩
+  · simp only [upd_ne _ _ e] at hk hjf ⊢
+    exact ⟨j, hj, hk, hjf⟩
+
+/-- The threads' shape after a waiter's change of place among the waiters' places. -/
+theorem Shape.kid_upd {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g₀ g₁ : Gh}
+    (h : Shape (fun u => (upd G t g₀ u).2) m) (ht : t ≠ 0) (hk₀ : g₀.2.ph.isKid = true)
+    (hk₁ : g₁.2.ph.isKid = true) (hf : g₀.2.ph = .fin → g₁.2.ph = .fin) :
+    Shape (fun u => (upd G t g₁ u).2) m := by
+  have hrest : ∀ k, k ≤ t → (∀ u, k ≤ u → (fun u => (upd G t g₀ u).2) u = {}) → False :=
+    fun k hk hy => by
+      have := hy t hk; simp only [upd_self] at this; rw [this] at hk₀; exact absurd hk₀ (by decide)
+  have hz : ∀ k, t < k → (∀ u, k ≤ u → (fun u => (upd G t g₀ u).2) u = {}) →
+      ∀ u, k ≤ u → (fun u => (upd G t g₁ u).2) u = {} := fun k hk hy u hu => by
+    have := hy u hu
+    simp only [upd_ne _ _ (by unfold ThreadId at *; omega : u ≠ t)] at this ⊢; exact this
+  have h0 : (upd G t g₁ 0).2 = (upd G t g₀ 0).2 := by rw [upd0_ne _ _ ht, upd0_ne _ _ ht]
+  obtain ⟨h00, ⟨hs, hy0, hy⟩ | ⟨hs, hy0, hk1, hy⟩ | ⟨hs, hy0, hy1, hy2, hk1, hk2, hy⟩⟩ := h
+  · exact (hrest 1 (by unfold ThreadId at *; omega) hy).elim
+  · have ht1 : t < 2 := Nat.lt_of_not_le fun h => hrest 2 h hy
+    exact ⟨h00, .inr (.inl ⟨hs, by simp only [h0]; exact hy0, Kid_upd hk1 hk₁ hf, hz 2 ht1 hy⟩)⟩
+  · have ht3 : t < 3 := Nat.lt_of_not_le fun h => hrest 3 h hy
+    exact ⟨h00, .inr (.inr ⟨hs, by simp only [h0]; exact hy0, by simp only [h0]; exact hy1,
+      by simp only [h0]; exact hy2, Kid_upd hk1 hk₁ hf, Kid_upd hk2 hk₁ hf, hz 3 ht3 hy⟩)⟩
+
+/-- **A waiter's program place moves** among the waiters' places (`lk → wl → cnt → fin`), out of
+the condition's code, with the same holder status: `main`'s fields stay. -/
+theorem U_kid {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {a₀ a₁ : FLG} {x₀ x₁ : X}
+    (ht : t ≠ 0) (hu : U Lo (upd G t (a₀, x₀)) rX m) (hc₀ : x₀.c = .out) (hc₁ : x₁.c = .out)
+    (hk₀ : x₀.ph.isKid = true) (hk₁ : x₁.ph.isKid = true) (hf : x₀.ph = .fin → x₁.ph = .fin)
+    (ha : a₀.ph = .holds → a₁.ph = .holds) :
+    U Lo (upd G t (a₁, x₁)) rX m := by
+  have h0 : ∀ a x, upd G t (a, x) 0 = G 0 := fun _ _ => upd0_ne _ _ ht
+  refine U_relabel hu hc₀ hc₁ (Shape.kid_upd hu.shape ht hk₀ hk₁ hf)
+    (fun h => by rw [h0] at h ⊢; have := hu.hold; rw [h0] at this; exact this h)
+    (fun h => by rw [h0] at h; have := hu.ep1; rw [h0] at this; exact this h)
+    (fun u hc => ?_) (fun hb j hj hr => ?_)
+    (fun n h => by rw [h0] at h ⊢; have := hu.snap n; rw [h0] at this; exact this h)
+    (fun h => by rw [h0] at h; have := hu.sat; rw [h0] at this; exact this h)
+  · rw [h0]
+    by_cases e : u = t
+    · rw [e, upd_self] at hc; rw [hc₁] at hc; cases hc
+    · rw [upd_ne _ _ e] at hc
+      have := hu.ent u (by rw [upd_ne _ _ e]; exact hc); rw [h0] at this; exact this
+  · rw [h0] at hb ⊢
+    have := hu.reg (by rw [h0]; exact hb) j hj hr
+    rw [h0] at this
+    rcases this with h' | ⟨hl, ⟨u, hh, hle⟩ | h'⟩
+    · exact .inl h'
+    · refine .inr ⟨hl, .inl ⟨u, ?_, hle⟩⟩
+      by_cases e : u = t
+      · rw [e, upd_self] at hh ⊢; exact ha hh
+      · rw [upd_ne _ _ e] at hh ⊢; exact hh
+    · exact .inr ⟨hl, .inr h'⟩
+
 /-! ## The contracts' premises -/
 
 /-- **A waiter holds the mutex and read `open = false`**: `main` is before its lock (at `hl` it
