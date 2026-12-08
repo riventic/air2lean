@@ -1,6 +1,5 @@
 import Proofs.Counted.Loop
 import Proofs.RwRead.Start
-import Proofs.RwRead.Threads
 import Proofs.RwRead.Stop
 
 /-!
@@ -9,18 +8,14 @@ import Proofs.RwRead.Stop
 The two reader/writer lock clients of `examples/sync` as a code structure (`RwReadCode`): the
 programs' generated functions with their unfolding equations over a normal form (`writer`: the
 counted loop of `Proofs/Counted/Loop.lean`, under the write lock; `readShared`: `readOf`; the two
-`main`s: its `mainOf` with the tails `readTailOf` and `pairTailOf`), and the lock the code calls as
-its contract (`RwLockImpl`). The walks (`writer_wp`, `readShared_wp`, `read_wp`, `pair_wp`) and
-the results (`read_spec`, `read_safe`, `pair_spec`, `pair_safe`) are stated once, for every
-instance: they use only the contract's rules (through the protocol's operations,
+`main`s: its `mainOf` with the tails `readTailOf` and `pairTailOf`), and the lock the code calls
+as its contract (`RwLockImpl`). The walks (`writer_wp`: two increments of `n`, each under the
+write lock; `readShared_wp`: a read of `n` under the read lock; `read_wp` and `pair_wp`: the
+`main`s) and the results (`read_spec`, `read_safe`, `pair_spec`, `pair_safe`) are stated once,
+for every instance: they use only the contract's rules (through the protocol's operations,
 `Proofs/RwRead/Ops.lean`) and never unfold an implementation. An instance supplies a
 translation's names (its spawn target, locals, exits, the value its `main`s store into the lock
 with its bytes) and the code equations; it proves nothing about the protocol.
-
-- `writer_wp`: the writer's two increments of `n`, each under the write lock.
-- `readShared_wp`: a read of `n` under the read lock: the value is the writer's increments at
-  the time of the shared lock (`cnt Y`, with the threads' fact `Thr Y`: `0..2`, and `2` after
-  the join).
 
 The `Shared`'s layout: `io` at 0, the lock at 16 (its state word at 16, its semaphore at 24, its
 outer mutex at 48), `n` at 56.
@@ -33,7 +28,7 @@ open Conc Conc.Proto Full Full.FAssn
 
 namespace RwReadCode
 
-variable {Tgt σ E μ : Type}
+variable {Tgt σ E : Type}
 
 /-- `readShared` in normal form: the shared lock (at `p + 16`), the load of `n` (at `p + 56`),
 the shared unlock; `fin` is the generated match on the function's exit. The `io` of each call is
@@ -111,7 +106,8 @@ structure RwReadCode (Tgt : Type) where
   readShared : Ptr → ConcM Tgt (BitVec 32)
   readShared_eq : ∀ p, readShared p =
     RwReadCode.readOf (σ := σs) Lk.lockShared Lk.unlockShared sret sfin p
-  /-- The writer's spawn target and its reader; the writer's target runs `writer`. -/
+  /-- The writer's spawn target and its inverse (`wOf`: a target's `Shared`); the writer's
+  target runs `writer`. -/
   sw : Ptr → Tgt
   wOf : Tgt → Option Ptr
   hsw : ∀ p, wOf (sw p) = some p := by intros; rfl
@@ -140,14 +136,10 @@ def writerAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem)
 
 /-- One run of `writer`'s loop: `io`, `lockUncancelable`, the increment of `n`, `io`, `unlock`.
 Walked by `fsym` in its `WP` mode, with the protocol's steps and the lock's contract as rules. -/
-theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : ThreadId → Gh)
-    (m : Mem) (d : Nat) (h : K.W.Inv t (K.writerAt rp t) s G m d) :
-    (proto K.wOf).WP t ((K.W.body cPtr).run s) (fun r G' m' d' =>
-      if K.W.again r.1 then K.W.Inv t (K.writerAt rp t) r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
-      else K.W.Post t (K.writerAt rp t) r G' m' d') G m d := by
-  obtain ⟨hc, k, hi, hk, hle⟩ := h
-  replace hi : (proto K.wOf).inv (upd G t (gO rp (.wr k))) m := hi
+theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) :
+    K.W.BodyWP (proto K.wOf) t (K.writerAt rp t) cPtr := by
+  intro s G m d h
+  obtain ⟨hc, k, (hi : (proto K.wOf).inv (upd G t (gO rp (.wr k))) m), hk, hle⟩ := h
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [wp_tickO (wOf := K.wOf) hp,
     WP.liftMem_pure (projI (wOf := K.wOf) _ _) rfl,
@@ -229,6 +221,9 @@ theorem readShared_done (rp : Res) (hp : rp.Plain) (G : ThreadId → Gh) (m : Me
 
 /-! ## The `main`s -/
 
+/-- The lock's start value has the lock's 40 bytes. -/
+theorem zL_size : (Enc.encode K.zL).size = 40 := by rw [K.zL_bytes]; decide +kernel
+
 /-- **`rwLockRead`'s `main`**, from the start memory `m₀` of a translation with no globals: the
 `Shared` on its stack starts the protocol (`inv_start`), the spawn, a read while the writer runs,
 the join, the read after it, the free. -/
@@ -237,7 +232,7 @@ theorem read_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   cases io
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
-  have hzL : (Enc.encode K.zL).size = 40 := by rw [K.zL_bytes]; decide +kernel
+  have hzL := K.zL_size
   rw [K.R.main_eq, Counted.mainOf]
   fsym [FTriple.allocStack', inv_start (wOf := K.wOf), inv_spawn (wOf := K.wOf),
     K.readShared_run, inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
@@ -251,7 +246,7 @@ theorem pair_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   cases io
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
-  have hzL : (Enc.encode K.zL).size = 40 := by rw [K.zL_bytes]; decide +kernel
+  have hzL := K.zL_size
   rw [K.P.main_eq, Counted.mainOf]
   fsym [FTriple.allocStack', inv_start (wOf := K.wOf), inv_spawn (wOf := K.wOf),
     WP.liftMem_pure (projI (wOf := K.wOf) _ _) rfl,

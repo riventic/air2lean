@@ -25,7 +25,7 @@ open Conc Conc.Proto Full Full.FAssn
 
 namespace SemCounterCode
 
-variable {Tgt σ E μ : Type}
+variable {Tgt σ E : Type}
 
 /-- `main` after its spawn, in normal form: `semWork` on the `SemCounter`, the join of the kid
 and the load of `n`. -/
@@ -53,7 +53,8 @@ structure SemCounterCode (Tgt : Type) where
     (8, Enc.encode (0 : BitVec 32)), (12, Enc.encode (0 : BitVec 64))]
   /-- `semWork`: the counted loop between the semaphore's `wait` and `post`. -/
   W : Counted.Code Tgt S.wait S.post 16 40
-  /-- The kid's spawn target and its reader; the kid's target runs `semWork`. -/
+  /-- The kid's spawn target and its inverse (`semOf`: a target's `SemCounter`); the kid's
+  target runs `semWork`. -/
   sw : Ptr → Tgt
   semOf : Tgt → Option Ptr
   hsw : ∀ p, semOf (sw p) = some p := by intros; rfl
@@ -80,14 +81,10 @@ def workAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem) :
 
 /-- One run of `semWork`'s loop: `io`, `wait`, the increment of `n`, `io`, `post`. Walked by
 `fsym` in its `WP` mode, with the protocol's steps and the semaphore's contract as rules. -/
-theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : ThreadId → Gh)
-    (m : Mem) (d : Nat) (h : K.W.Inv t (K.workAt rp t) s G m d) :
-    (proto K.semOf).WP t ((K.W.body cPtr).run s) (fun r G' m' d' =>
-      if K.W.again r.1 then K.W.Inv t (K.workAt rp t) r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
-      else K.W.Post t (K.workAt rp t) r G' m' d') G m d := by
-  obtain ⟨hc, k, hi, hk, hle⟩ := h
-  replace hi : (proto K.semOf).inv (upd G t (gW rp k false 0)) m := hi
+theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) :
+    K.W.BodyWP (proto K.semOf) t (K.workAt rp t) cPtr := by
+  intro s G m d h
+  obtain ⟨hc, k, (hi : (proto K.semOf).inv (upd G t (gW rp k false 0)) m), hk, hle⟩ := h
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [(fits (semOf := K.semOf)).wp_tick_plain,
     WP.liftMem_pure (projI (semOf := K.semOf) _ _) rfl,
