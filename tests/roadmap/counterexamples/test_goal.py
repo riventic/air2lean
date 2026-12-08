@@ -431,7 +431,7 @@ class Kinds(unittest.TestCase):
         sig = EVAL.Signature('g', (('p0', f32),), EVAL.Unit(), True, True, frame)
         v = frame.parse({'bufs': [{'items': ['nan']}], 'args': [{'buf': 0, 'off': 0, 'len': 1}]})
         text = EVAL.driver('K', sig, [(v,)], spec="p0' = p0")
-        self.assertRegex(text, r"let p0 := \(c0\.map \(A2LEval\.nan\d+ j\)\); let p0' := \(f0\.map \(A2LEval\.nan\d+ j\)\);")
+        self.assertRegex(text, r"let p0 := \(A2LEval\.nan\d+ j c0\); let p0' := \(A2LEval\.nan\d+ j f0\);")
         self.assertIn('(List.range 5).all', text)
 
     def test_harness_makes_the_buffers_and_the_driver_reads_the_contents(self):

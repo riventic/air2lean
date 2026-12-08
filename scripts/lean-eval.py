@@ -109,6 +109,11 @@ class Kind:
     def renan(self, emit): return None
     def has_place(self): return False
 
+    def lift(self, emit, child, body):
+        """`renan` of a kind whose floats are those of `child`: `body` applies `{r}` (the child's, at variant `i`) in `v`."""
+        r = child.renan(emit)
+        return None if r is None else emit.define(('nan', self), 'fun i v => ' + body.format(r=f'({r} i)'))
+
     # Every kind states these three itself: a kind that did not would be guessed about.
     def weight(self, v):
         """The size of a value, for the smallest-first order: the magnitude of a number, the items of a slice."""
@@ -413,7 +418,7 @@ class Opt(Kind):
 
     def zig(self, v): return 'null' if v is None else self.child.zig(v)
     def floats(self): return self.child.floats()
-    def renan(self, emit): return self.floats() and emit.define(('nan', self), f'fun i v => v.map ({self.child.renan(emit)} i)') or None
+    def renan(self, emit): return self.lift(emit, self.child, 'v.map {r}')
 
 
 @dataclass(frozen=True)
@@ -463,7 +468,7 @@ class ErrUnion(Kind):
         return self.payload.zig(v) if name is None else f'error.@"{name}"'
 
     def floats(self): return self.payload.floats()
-    def renan(self, emit): return self.floats() and emit.define(('nan', self), f'fun i v => v.map ({self.payload.renan(emit)} i)') or None
+    def renan(self, emit): return self.lift(emit, self.payload, 'v.map {r}')
 
 
 @dataclass(frozen=True)
@@ -500,7 +505,7 @@ class Slice(Kind):
     def renderer(self, emit, wide): raise Unsupported('a slice result is a place in memory, not a value')
     def zig(self, v): return '&.{ ' + ', '.join(self.child.zig(item) for item in v) + ' }'
     def floats(self): return self.child.floats()
-    def renan(self, emit): return self.floats() and emit.define(('nan', self), f'fun i v => v.map ({self.child.renan(emit)} i)') or None
+    def renan(self, emit): return self.lift(emit, self.child, 'v.map {r}')
 
 
 # Per float width: (exponent bits, bits below the exponent, explicit integer bit), as scripts/diff-report.py's FLOAT_FORMATS.
@@ -535,7 +540,10 @@ class Float(Kind):
 
     def boundary(self, rng): return [self.hex(a) for a in self.special()]
     def random(self, rng): return self.hex(rng.randrange(self.size()) if rng.random() < 0.5 else rng.choice(self.special()))
-    def nan(self): return self.special()[-4]                                  # the quiet NaN, positive
+    def nan(self):
+        """The quiet NaN, positive."""
+        e, m, explicit = FLOATS[self.bits]
+        return self.encode(0, 2 ** e - 1, 1 << (m - explicit - 1))
 
     def bits_of(self, v): return self.nan() if v == 'nan' else int(v, 16)
 
@@ -601,7 +609,7 @@ class Vec(Kind):
     def zig(self, v): return '.{ ' + ', '.join(self.child.zig(item) for item in v) + ' }'
     def extern(self): return f'@Vector({self.n}, {self.child.extern()})'
     def floats(self): return self.child.floats()
-    def renan(self, emit): return self.floats() and emit.define(('nan', self), f'fun i v => ⟨v.lanes.map ({self.child.renan(emit)} i)⟩') or None
+    def renan(self, emit): return self.lift(emit, self.child, '⟨v.lanes.map {r}⟩')
 
 
 # --- Places in memory ---------------------------------------------------------------------
@@ -661,9 +669,8 @@ class Place(Kind):
 
     def vary(self, emit, v):
         """`v`, the contents of the place, with every NaN in it replaced by NaN variant `j` (`renan`)."""
-        r = self.child.renan(emit)
-        if r is None: return v
-        return f'({r} j {v})' if self.form == 'one' else f'({v}.map ({r} j))'
+        r = (self.child if self.form == 'one' else Slice(self.child)).renan(emit)
+        return v if r is None else f'({r} j {v})'
 
 
 @dataclass(frozen=True)
@@ -743,17 +750,21 @@ class Frame(Kind):
         n = ref['len'] if slot.place.form == 'slice' else 1 if slot.place.form == 'one' else v['args'][slot.length]
         return ref['buf'], ref['off'], n
 
+    def region_slot(self, v, r):
+        """The first slot whose place points into buffer `r` (None: no place does)."""
+        return next((s for s in self.slots if s.get(v['args'])['buf'] == r), None)
+
     def region_kind(self, v, r):
         """The item kind of typed buffer `r`: the item type of the places into it."""
-        return next((s.place.child for s in self.slots if s.get(v['args'])['buf'] == r), None)
+        slot = self.region_slot(v, r)
+        return None if slot is None else slot.place.child
 
     def region_bytes(self, v):
         """The size in bytes of each buffer."""
         sizes = []
         for r, buf in enumerate(v['bufs']):
             if isinstance(buf, list): sizes.append(len(buf)); continue
-            item = next(s.place.item_size for s in self.slots if s.get(v['args'])['buf'] == r)
-            sizes.append(item * len(buf['items']))
+            sizes.append(self.region_slot(v, r).place.item_size * len(buf['items']))
         return sizes
 
     # -- candidates --
@@ -860,7 +871,9 @@ class Frame(Kind):
         total = sum(t.weight(a) for k, ((_, t), a) in enumerate(zip(self.params, v['args'])) if k not in self.links)
         for r, buf in enumerate(v['bufs']):
             if isinstance(buf, list): total += len(buf) + sum(buf)
-            else: total += len(buf['items']) + sum(self.region_kind(v, r).weight(item) for item in buf['items'])
+            else:
+                kind = self.region_kind(v, r)
+                total += len(buf['items']) + sum(kind.weight(item) for item in buf['items'])
         return total
 
     def ints(self): return []
@@ -911,7 +924,7 @@ class Frame(Kind):
             if isinstance(buf, list):
                 lines += [f'var reg{r} align(16) = [_]u8{{ {", ".join(map(str, buf))} }};', f'const r{r}: common.Buf = &reg{r};']
                 continue
-            slot = next(s for s in self.slots if s.get(v['args'])['buf'] == r)
+            slot = self.region_slot(v, r)
             kind, t = slot.place.child, slot.zig_type()
             lines += [f'var reg{r}: [{len(buf["items"])}]{t} align(@max(16, @alignOf({t}))) = .{{ {", ".join(kind.zig(a) for a in buf["items"])} }};',
                       f'const r{r}: common.Buf = std.mem.asBytes(&reg{r});']
