@@ -2,7 +2,7 @@
 """Tests of the futex check (Futex.lean) on the recorded `futex` rows: the recorded files pass; a
 value the model's OS rows do not allow, and a missing, repeated, unknown or malformed row, fail;
 a call the model refuses is reported as refused, never as a match. No compiler runs here, so
-nothing qualifies a profile. Needs `lake build ZigLean.Os ZigLean.Conc.Sched`."""
+nothing qualifies a profile. Needs `lake build ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched`."""
 from pathlib import Path
 import subprocess
 import tempfile

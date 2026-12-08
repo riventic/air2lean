@@ -6,6 +6,9 @@
 //! that the translator binds (`futex_4arg`/`futex_3arg`; `futex_wait`/`futex_wake` on 0.14.1)
 //! wherever its pointer type can carry the address, else through the raw system call. macOS:
 //! libc's `__ulock_wait2`, `__ulock_wait` and `__ulock_wake` with `COMPARE_AND_WAIT | NO_ERRNO`.
+//! Both: a wait that `SIG.IO` interrupts (`eintr`). Linux also: shared and private keys on a
+//! file-backed page mapped twice and across a fork (`file`). macOS also: `os_unfair_lock`, the
+//! lock of std's `Thread.Mutex.DarwinImpl`, as `unfair <case> <value>` rows that no OS row models.
 //!
 //! A row is `futex <case> <value>`. A value is a return code as a signed decimal (`-errno` on
 //! failure), or a list of them. Every row is the same on every run: a threaded case records only
@@ -82,6 +85,15 @@ const How = struct { shared: bool = false, old: bool = false, timed: bool = fals
 
 const max_waiters = 3;
 
+/// One wait at `addr` for 0 as `how` says (a timed wait: 60 s).
+fn waitOnce(addr: usize, how: How) isize {
+    const long: Timespec = .{ .sec = 60, .nsec = 0 };
+    return if (is_linux)
+        futex(addr, opIn(WAIT, how.shared), 0, if (how.timed) &long else null)
+    else
+        ulockWait(how.old, addr, 0, if (!how.timed) 0 else if (how.old) 60_000_000 else 60_000_000_000);
+}
+
 /// The waiters of one case. The word stays 0, so a wait ends only by a wake (or `EINTR`, which
 /// is retried). The struct lives on the main thread's stack: anonymous memory, as a shared
 /// Linux key needs it (`Mem.anonAt`).
@@ -96,14 +108,8 @@ const Waiters = struct {
 
     fn wait(self: *Waiters, i: usize, how: How) void {
         const addr = @intFromPtr(self.at orelse &self.word);
-        const long: Timespec = .{ .sec = 60, .nsec = 0 };
         var r: isize = EINTR;
-        while (r == EINTR) {
-            r = if (is_linux)
-                futex(addr, opIn(WAIT, how.shared), 0, if (how.timed) &long else null)
-            else
-                ulockWait(how.old, addr, 0, if (!how.timed) 0 else if (how.old) 60_000_000 else 60_000_000_000);
-        }
+        while (r == EINTR) r = waitOnce(addr, how);
         self.codes[i] = r;
         _ = @atomicRmw(u32, &self.done, .Add, 1, .seq_cst);
     }
@@ -111,11 +117,6 @@ const Waiters = struct {
     fn start(self: *Waiters, n: usize, how: How) !void {
         self.n = n;
         for (0..n) |i| self.threads[i] = try std.Thread.spawn(.{}, wait, .{ self, i, how });
-    }
-
-    fn startAt(self: *Waiters, word: *u32, n: usize, how: How) !void {
-        self.at = word;
-        try self.start(n, how);
     }
 
     fn finished(self: *Waiters) usize {
@@ -159,14 +160,15 @@ fn codesOf(w: *const Waiters) Codes {
 }
 
 /// Linux: `n` waiters in `how`'s domain; the waker repeats `FUTEX_WAKE` with `val` in the domain
-/// `wake_shared` until every waiter has returned. The result is the calls' non-zero returns, in
-/// order.
-fn linuxWake(w: *Waiters, n: usize, how: How, wake_shared: bool, val: u32) !Codes {
+/// `wake_shared` until every waiter has returned, at the waiters' word or at `wake_at`. The result
+/// is the calls' non-zero returns, in order.
+fn linuxWake(w: *Waiters, n: usize, how: How, wake_shared: bool, val: u32, wake_at: ?usize) !Codes {
     var rets: Codes = .{};
     try w.start(n, how);
+    const at = @intFromPtr(w.at orelse &w.word);
     var naps: u32 = 0;
     while (w.finished() < n and !rets.stuck) {
-        const r = futex(@intFromPtr(&w.word), opIn(WAKE, wake_shared), val, null);
+        const r = futex(wake_at orelse at, opIn(WAKE, wake_shared), val, null);
         if (r != 0) {
             rets.add(r);
             continue;
@@ -176,7 +178,7 @@ fn linuxWake(w: *Waiters, n: usize, how: How, wake_shared: bool, val: u32) !Code
         if (naps == patience) rets.stuck = true;
     }
     // A stuck case leaves its waiters asleep: wake them, whatever the case's own call does.
-    while (w.finished() < n) : (nap(200)) _ = futex(@intFromPtr(&w.word), opIn(WAKE, how.shared), max_waiters, null);
+    while (w.finished() < n) : (nap(200)) _ = futex(at, opIn(WAKE, how.shared), max_waiters, null);
     w.join();
     return rets;
 }
@@ -243,7 +245,7 @@ fn linuxRows(out: anytype) !void {
     }) |case| {
         inline for (.{ 1, 2, 0, 0x7fffffff, 0xffffffff }) |val| {
             var w: Waiters = .{};
-            const rets = try linuxWake(&w, 1, case[1], case[2], val);
+            const rets = try linuxWake(&w, 1, case[1], case[2], val, null);
             try out.print("futex wake1_{s}_val{x} ", .{ case[0], val });
             try rets.print(out);
             try out.print("/{d}\n", .{w.codes[0]});
@@ -252,7 +254,7 @@ fn linuxRows(out: anytype) !void {
     // Three waiters and a wake limit of one: three non-zero returns, each 1.
     inline for (.{ 1, 0, 0xffffffff }) |val| {
         var w: Waiters = .{};
-        const rets = try linuxWake(&w, 3, .{}, false, val);
+        const rets = try linuxWake(&w, 3, .{}, false, val, null);
         try out.print("futex wake3_private_val{x} ", .{val});
         try rets.print(out);
         try out.print("/", .{});
@@ -263,7 +265,7 @@ fn linuxRows(out: anytype) !void {
     // asleep, so the row has their sum and the number of returns above the limit.
     inline for (.{ 2, 0x7fffffff }) |val| {
         var w: Waiters = .{};
-        const rets = try linuxWake(&w, 3, .{}, false, val);
+        const rets = try linuxWake(&w, 3, .{}, false, val, null);
         var sum: isize = 0;
         var above: usize = 0;
         for (rets.items[0..rets.len]) |r| {
@@ -312,17 +314,18 @@ fn noop(_: c_int) callconv(.c) void {}
 /// (`flags = 0`, an empty mask): a thread that the signal interrupts in a blocking call returns
 /// `EINTR`. Raw `rt_sigaction` on Linux and libc's `sigaction` on macOS, whose types differ
 /// between the Zig versions' std.
-fn installSigIo() void {
-    if (is_linux) {
+fn installSigIo() !void {
+    const failed = if (is_linux) blk: {
         // The aarch64 `struct sigaction`: handler, flags, restorer, mask (the vDSO returns).
         const act = extern struct { handler: usize, flags: u64, restorer: usize, mask: u64 }{
             .handler = @intFromPtr(&noop), .flags = 0, .restorer = 0, .mask = 0,
         };
-        _ = linux.syscall4(.rt_sigaction, @intCast(sig_io), @intFromPtr(&act), 0, 8);
-    } else {
+        break :blk linux.syscall4(.rt_sigaction, @intCast(sig_io), @intFromPtr(&act), 0, 8) != 0;
+    } else blk: {
         const act: darwin.Sigaction = .{ .handler = @intFromPtr(&noop), .mask = 0, .flags = 0 };
-        _ = darwin.sigaction(sig_io, &act, null);
-    }
+        break :blk darwin.sigaction(sig_io, &act, null) != 0;
+    };
+    if (failed) return error.SigIoHandler;
 }
 
 /// A waiter whose word stays 0, so that only a signal (or a wake) ends its one wait.
@@ -335,12 +338,7 @@ const Interrupted = struct {
 
     fn wait(self: *Interrupted, how: How) void {
         @atomicStore(usize, &self.thread, if (is_linux) linux.syscall0(.gettid) else darwin.pthread_self(), .seq_cst);
-        const addr = @intFromPtr(&self.word);
-        const long: Timespec = .{ .sec = 60, .nsec = 0 };
-        self.code = if (is_linux)
-            futex(addr, opIn(WAIT, how.shared), 0, if (how.timed) &long else null)
-        else
-            ulockWait(how.old, addr, 0, if (!how.timed) 0 else if (how.old) 60_000_000 else 60_000_000_000);
+        self.code = waitOnce(@intFromPtr(&self.word), how);
         @atomicStore(u32, &self.done, 1, .seq_cst);
     }
 };
@@ -371,7 +369,7 @@ fn interrupted(how: How) !Codes {
 
 /// `futex eintr_<name> <code>` for each of `cases` (name, `How`).
 fn eintrRows(out: anytype, comptime cases: anytype) !void {
-    installSigIo();
+    try installSigIo();
     inline for (cases) |case| {
         const codes = try interrupted(case[1]);
         try out.print("futex eintr_{s} ", .{case[0]});
@@ -387,13 +385,16 @@ fn eintrRows(out: anytype, comptime cases: anytype) !void {
 /// private wake at the other address, or at the same address in the other process, wakes
 /// nobody. Raw system calls: their std wrappers differ between the Zig versions.
 fn fileRows(out: anytype) !void {
-    const path = "/tmp/air2lean-t04-futex";
+    // A file of this process alone (`O_EXCL`): another probe's waiters would share its keys.
+    var name: [64]u8 = @splat(0);
+    const path = try std.fmt.bufPrint(name[0 .. name.len - 1], "/tmp/air2lean-t04-futex-{d}", .{linux.syscall0(.getpid)});
     const AT_FDCWD: usize = @bitCast(@as(isize, -100));
-    const opened: isize = @bitCast(linux.syscall4(.openat, AT_FDCWD, @intFromPtr(path), 0o2 | 0o100 | 0o1000, 0o600));
+    // O_RDWR | O_CREAT | O_EXCL
+    const opened: isize = @bitCast(linux.syscall4(.openat, AT_FDCWD, @intFromPtr(path.ptr), 0o2 | 0o100 | 0o200, 0o600));
     if (opened < 0) return error.FileRows;
     const fd: usize = @intCast(opened);
     defer _ = linux.syscall1(.close, fd);
-    _ = linux.syscall3(.unlinkat, AT_FDCWD, @intFromPtr(path), 0);
+    _ = linux.syscall3(.unlinkat, AT_FDCWD, @intFromPtr(path.ptr), 0);
     if (linux.syscall2(.ftruncate, fd, 4096) != 0) return error.FileRows;
     var maps: [2]usize = undefined;
     for (&maps) |*m| {
@@ -413,8 +414,8 @@ fn fileRows(out: anytype) !void {
     // A waiter at `a`; the waker repeats its wake at `b` until the waiter returned:
     // `<the wake's non-zero returns>/<the waiter's return>`.
     {
-        var w: Waiters = .{};
-        const rets = try fileWake(&w, a, b);
+        var w: Waiters = .{ .at = @ptrFromInt(a) };
+        const rets = try linuxWake(&w, 1, .{ .shared = true }, true, 1, b);
         try out.print("futex file_shared_alias ", .{});
         try rets.print(out);
         try out.print("/{d}\n", .{w.codes[0]});
@@ -422,9 +423,8 @@ fn fileRows(out: anytype) !void {
     // A private waiter at `a`: a private wake of all at `b` (20 ms later) wakes nobody, then a
     // private wake at `a` wakes it, as the `domain` rows.
     {
-        var w: Waiters = .{};
-        const word: *u32 = @ptrFromInt(a);
-        try w.startAt(word, 1, .{});
+        var w: Waiters = .{ .at = @ptrFromInt(a) };
+        try w.start(1, .{});
         nap(20_000);
         const other = futex(b, opIn(WAKE, false), std.math.maxInt(i32), null);
         var own: isize = 0;
@@ -452,7 +452,10 @@ fn fileRows(out: anytype) !void {
         var rets: Codes = .{};
         var status: u32 = 0;
         var naps: u32 = 0;
-        while (linux.syscall4(.wait4, @intCast(child), @intFromPtr(&status), 1, 0) == 0) : (naps += 1) { // WNOHANG
+        var reaped: usize = 0;
+        while (true) : (naps += 1) {
+            reaped = linux.syscall4(.wait4, @intCast(child), @intFromPtr(&status), 1, 0); // WNOHANG
+            if (reaped != 0) break;
             if (naps == patience) rets.stuck = true;
             const r = futex(if (shared) b else a, opIn(WAKE, shared), 1, null);
             if (r != 0) rets.add(r);
@@ -460,31 +463,14 @@ fn fileRows(out: anytype) !void {
         }
         try out.print("futex file_fork_{s} ", .{case[0]});
         try rets.print(out);
-        // An exit code `e` is the child's return `-e`; a signal ends it as `stuck`.
-        if (status & 0x7f != 0) try out.print("/stuck\n", .{}) else try out.print("/{d}\n", .{-@as(isize, (status >> 8) & 0xff)});
+        // An exit code `e` is the child's return `-e`; a signal or a failed `wait4` is `stuck`.
+        if (reaped != @as(usize, @intCast(child)) or status & 0x7f != 0)
+            try out.print("/stuck\n", .{})
+        else
+            try out.print("/{d}\n", .{-@as(isize, (status >> 8) & 0xff)});
     }
 }
 
-/// A shared waiter at `at`, and a waker that repeats a shared wake at `other` until the waiter
-/// returned: its non-zero returns.
-fn fileWake(w: *Waiters, at: usize, other: usize) !Codes {
-    var rets: Codes = .{};
-    try w.startAt(@ptrFromInt(at), 1, .{ .shared = true });
-    var naps: u32 = 0;
-    while (w.finished() < 1 and !rets.stuck) {
-        const r = futex(other, opIn(WAKE, true), 1, null);
-        if (r != 0) {
-            rets.add(r);
-            continue;
-        }
-        nap(200);
-        naps += 1;
-        if (naps == patience) rets.stuck = true;
-    }
-    while (w.finished() < 1) : (nap(200)) _ = futex(at, opIn(WAKE, true), 1, null);
-    w.join();
-    return rets;
-}
 
 /// macOS: `n` waiters; the waker repeats `__ulock_wake` until every waiter has returned, and
 /// after each successful wake waits for a waiter to return (a second wake before that may find
@@ -702,9 +688,9 @@ fn unfairRows(out: anytype) !void {
         @atomicLoad(u32, &l._os_unfair_lock_opaque, .monotonic) == me)) : (naps += 1) nap(200);
     const word = @atomicLoad(u32, &l._os_unfair_lock_opaque, .monotonic);
     if (naps == patience) try out.print("unfair word_contended stuck\n", .{}) else try out.print("unfair word_contended {s}\n", .{wordName(word, me, &buf)});
-    const opaque_word: *const anyopaque = @ptrCast(&l._os_unfair_lock_opaque);
-    try out.print("unfair ulock_wait_contended {d}\n", .{ulockWait(false, @intFromPtr(opaque_word), word, 1_000_000)});
-    try out.print("unfair ulock_wake_contended {d}\n", .{ulockWake(@intFromPtr(opaque_word), false)});
+    const at = @intFromPtr(&l._os_unfair_lock_opaque);
+    try out.print("unfair ulock_wait_contended {d}\n", .{ulockWait(false, at, word, 1_000_000)});
+    try out.print("unfair ulock_wake_contended {d}\n", .{ulockWake(at, false)});
     std.c.os_unfair_lock_unlock(&l);
     t.join();
     try out.print("unfair word_released {s}\n", .{wordName(l._os_unfair_lock_opaque, me, &buf)});

@@ -1,4 +1,5 @@
 import ZigLean.Os
+import ZigLean.Os.Mmap
 import ZigLean.Conc.Sched
 
 /-! T04 futex rows: the native observations of `futex.zig` (the `futex <case> <value>` rows of
@@ -532,9 +533,10 @@ def unfairCases : List (String × (String → Bool)) :=
    ("control", endForm), ("unlock_unowned", endForm), ("unlock_free", endForm),
    ("lock_recursive", endForm), ("mutex", Shape.count.accepts)]
 
-def casesOf : String → Option (String × List (String × Shape))
-  | "aarch64-linux-gnu" => some ("linux", linuxCases)
-  | "aarch64-macos-none" => some ("macos", macosCases)
+/-- A profile's `meta os`, its `futex` cases and its `unfair` cases. -/
+def casesOf : String → Option (String × List (String × Shape) × List (String × (String → Bool)))
+  | "aarch64-linux-gnu" => some ("linux", linuxCases, [])
+  | "aarch64-macos-none" => some ("macos", macosCases, unfairCases)
   | _ => none
 
 /-- A value that the model must not allow, per case (checked when this file is elaborated): a
@@ -573,7 +575,7 @@ def forbidden : List (String × String × String) := [
   ("aarch64-macos-none", "mutex", "4x20000=80001")]
 
 #guard forbidden.all fun (triple, name, value) =>
-  match (casesOf triple).bind (·.2.lookup name) with
+  match (casesOf triple).bind (·.2.1.lookup name) with
   | some shape => !shape.accepts value
   | none => false
 
@@ -622,7 +624,8 @@ def checkFile (triple os : String) (cases : List (String × Shape))
   for (name, shape) in cases do
     let some value := values.lookup name | continue
     if let some err := refused.lookup name then
-      let short := if err == illegal then ".illegal" else ".unspecified"
+      -- `Zig.Error.illegal` as `.illegal`.
+      let short := "." ++ ((err.splitOn ".").getLast?.getD err)
       match shape with
       | .whole [out] =>
         if out != err then
@@ -652,9 +655,8 @@ def checkFile (triple os : String) (cases : List (String × Shape))
 def main (args : List String) : IO UInt32 := do
   let triple :: paths@(_ :: _) := args
     | IO.eprintln "usage: Futex.lean aarch64-linux-gnu|aarch64-macos-none FILE..."; return 2
-  let some (os, cases) := casesOf triple
+  let some (os, cases, unfair) := casesOf triple
     | IO.eprintln s!"aarch64-abi futex: no cases for {triple}"; return 2
-  let unfair := if triple == "aarch64-macos-none" then unfairCases else []
   -- The model's rows do not depend on the Zig version: one run of the cases for every file.
   let mut ok := true
   for path in paths do
