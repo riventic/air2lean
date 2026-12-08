@@ -2878,21 +2878,46 @@ def assnIdx (t : Expr) : MetaM Nat := do
     if ← withReducible (isDefEq (← inferType args[i]!) (mkConst ``Zig.Full.FAssn)) then return i
   return args.size - 1
 
-/-- The commands among a provider goal's arguments (of type `MemM _`, also unfolded: a
-`StateT.lift` of a `Result`): their positions and heads. A provider lemma about another command
-does not apply (`providerLemmas`). -/
-def cmdHeads (t : Expr) : MetaM (Array (Nat × Name)) := do
-  let args := t.getAppArgs
+/-- The commands among a provider goal's arguments: the positions of the kind's parameters of
+type `MemM _`. By the kind's signature, not the argument's own type: a command unfolded through
+its monad (`bind`'s instance, a `fun s => …`) has the type of a function. -/
+def cmdArgs (t : Expr) : MetaM (Array Nat) := do
+  let mut ty ← inferType t.getAppFn
   let mut out := #[]
-  for i in [0:args.size] do
-    unless (← whnfR (← inferType args[i]!)).isAppOf ``StateT do continue
-    if let .const c _ := args[i]!.getAppFn then out := out.push (i, c)
+  for a in t.getAppArgs, i in [0:t.getAppNumArgs] do
+    let .forallE _ d b _ ← whnf ty | break
+    if (← whnfR d).isAppOf ``StateT then out := out.push i
+    ty := b.instantiate1 a
+  return out
+
+/-- A provider goal with each command that is not an application of a constant as written (a
+`let`, an applied `fun`: a definition unfolded by the provider search) in weak head normal form,
+no definition unfolded: the same goal by definition, with the command's head to read
+(`cmdHeads`), to unify and to unfold. -/
+def normCmds (t : Expr) : MetaM Expr := do
+  let t ← instantiateMVars t
+  let mut args := t.getAppArgs
+  for i in ← cmdArgs t do
+    unless args[i]!.getAppFn.isConst do args := args.set! i (← whnfCore args[i]!)
+  return mkAppN t.getAppFn args
+
+/-- The heads of a provider goal's commands (`cmdArgs`; the goal from `normCmds`), by position:
+the head constant, `.anonymous` for a command without one (a variable applied, a `fun`); an
+unknown command has no entry. A provider lemma about another command does not apply
+(`providerLemmas`). -/
+def cmdHeads (t : Expr) : MetaM (Array (Nat × Name)) := do
+  let mut out := #[]
+  for i in ← cmdArgs t do
+    let hd := (t.getArg! i).getAppFn
+    unless hd.isMVar do out := out.push (i, hd.constName?.getD .anonymous)
   return out
 
 /-- The provider lemmas (`@[fsym_provider]`) of the kind `k`, for a goal whose assertion is
 argument `ip` and whose commands have the heads `cmds`: those about an atom (the conclusion's
 assertion is an application; with its `headKey`), and those about the whole precondition (a
-variable). -/
+variable). A lemma about a command with a head constant is one for the goals whose command has
+that head: it is not unified with another command, nor with one without a head constant (at
+default transparency that unfolds the lemma's command). -/
 def providerLemmas (k : Name) (ip : Nat) (cmds : Array (Nat × Name)) :
     MetaM (Array (Name × Name) × Array Name) := do
   let mut atomL := #[]
@@ -2919,6 +2944,8 @@ def providerCands (t : Expr) (depth : Nat) : TacticM (Array (TacticM (Expr × Li
   if t.isAppOfArity ``Within 2 then
     return (← withinCands t.appFn!.appArg! t.appArg!).map fun (c : MetaM Expr) => return (← c, [])
   let some k ← providerKind? t | return #[]
+  -- (the candidates prove the goal with its commands in normal form: the same goal by definition)
+  let t ← normCmds t
   let ip ← assnIdx t
   let targs := t.getAppArgs
   let P := targs[ip]!
@@ -4207,8 +4234,9 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
   if ty.isAppOfArity ``BitVec 1 then
     if ← closeWith g (← `(tactic| (apply BitVec.eq_of_toNat_eq; fsym_arith))) then return true
   -- a ghost list (a list family's items, `(ys.reverse ++ []).reverse` against `ys`): equal in the
-  -- normal form of lists (`List.append_nil`, `List.reverse_cons`, … are `fsym_arith`)
-  if ty.isAppOfArity ``List 1 then
+  -- normal form of lists (`List.append_nil`, `List.reverse_cons`, … are `fsym_arith`); and bytes
+  -- (an undefined memset's `memsetBytes n none` against `Array.replicate … .undef`)
+  if ty.isAppOfArity ``List 1 || ty.isAppOfArity ``Array 1 then
     if ← closeWith g (← `(tactic| simp only [fsym_arith])) then return true
   let (fx, fy) := (x.getAppFn, y.getAppFn)
   -- (a constant's applications, or a local function's: a caller's `tok : Ptr → … → FAssn`)
@@ -4335,14 +4363,13 @@ def RangeLaw.args? (law : RangeLaw) (x : Expr) : Option (Array Expr) :=
   if x.isAppOf law.head && law.lo < x.getAppNumArgs && law.hi < x.getAppNumArgs then
     some x.getAppArgs else none
 
-/-- The law's instance `X lo m ⋆ X m hi = X lo hi` with `X lo hi` unified with `whole` and the
-split point `m`; the hypotheses are proved by the arithmetic solver. -/
-def RangeLaw.inst (law : RangeLaw) (whole m : Expr) : TacticM (Option Expr) := do
-  let lem ← mkConstWithFreshMVarLevels law.decl
+/-- A planner's law `decl` instantiated: its statement's sides are unified by `unify` (the left
+side, the right side), and the hypotheses left are proved by the arithmetic solver. -/
+def instLaw (decl : Name) (unify : Expr → Expr → TacticM Bool) : TacticM (Option Expr) := do
+  let lem ← mkConstWithFreshMVarLevels decl
   let (args, _, ty) ← forallMetaTelescopeReducing (← inferType lem)
-  let some (_, lhs, c) := ty.eq? | return none
-  unless ← withReducible (isDefEq c whole) do return none
-  unless ← withReducible (isDefEq lhs.appFn!.appArg!.getAppArgs[law.hi]! m) do return none
+  let some (_, l, r) := ty.eq? | return none
+  unless ← unify l r do return none
   for x in args do
     if (← x.mvarId!.isAssigned) then continue
     let xty ← instantiateMVars (← inferType x)
@@ -4352,6 +4379,13 @@ def RangeLaw.inst (law : RangeLaw) (whole m : Expr) : TacticM (Option Expr) := d
   let h ← instantiateMVars (mkAppN lem args)
   if h.hasExprMVar then return none
   return some h
+
+/-- The law's instance `X lo m ⋆ X m hi = X lo hi` with `X lo hi` unified with `whole` and the
+split point `m`; the hypotheses are proved by the arithmetic solver. -/
+def RangeLaw.inst (law : RangeLaw) (whole m : Expr) : TacticM (Option Expr) :=
+  instLaw law.decl fun lhs c =>
+    withReducible (isDefEq c whole) <&&>
+      withReducible (isDefEq lhs.appFn!.appArg!.getAppArgs[law.hi]! m)
 
 /-- The atom `q` (bounds `qlo`, `qhi`) carved out of an unreserved state atom that covers it:
 `X lo hi` becomes `X lo qlo ⋆ X qlo qhi ⋆ X qhi hi`. -/
@@ -4410,7 +4444,7 @@ def joinRanges (law : RangeLaw) (st : St) (reserved : Array Expr) : TacticM (Opt
 /-- **The range planner**: each determined atom of the postcondition whose head has a range law
 is carved out of a state atom that covers it, joining adjacent state atoms when none covers it. -/
 def planRanges (st : St) (qats : Array Expr) : TacticM St := do
-  let laws := fsymPlanExt.getState (← getEnv)
+  let laws := rangeLaws (← getEnv)
   if laws.isEmpty then return st
   let mut st := st
   let mut reserved : Array Expr := #[]
@@ -4426,6 +4460,146 @@ def planRanges (st : St) (qats : Array Expr) : TacticM St := do
       let some st' ← joinRanges law st reserved | break
       st := st'
     unless done do trace[fsym] "ranges: no atom of the state covers {a}"
+  return st
+
+/-! ### Sum laws (`@[fsym_plan]`)
+
+A sum law `X … (a + b) … = X … a … ⋆ X … b …` (`SumLaw`: `credits_add`, `spent_add`) lets the
+planner count the atoms of `X`: for an atom `X n` of the postcondition that the state does not hold
+as stated, the state's atoms of `X` (with the same other arguments) are joined into one `X c` (the
+law backwards), and `X n` is split off it (the law forwards), `X c ⟶ X n ⋆ X r`. The rest `r` is
+`c` without the addends of `n` when they are among `c`'s (numerals as one sum), else `c - n` when
+the arithmetic solver proves `n ≤ c`. So a call's credits come out of the credits held, and the
+receipts of several calls are one sum. -/
+
+/-- `x` with its count replaced by `n`. -/
+def SumLaw.withCount (law : SumLaw) (x n : Expr) : Expr :=
+  mkAppN x.getAppFn (x.getAppArgs.set! law.arg n)
+
+/-- The count of `x`, an atom of the law's head. -/
+def SumLaw.count? (law : SumLaw) (x : Expr) : Option Expr :=
+  if x.isAppOf law.head && law.arg < x.getAppNumArgs then some (x.getArg! law.arg) else none
+
+/-- The law's instance `X (a + b) = X a ⋆ X b` for the atom `x`'s other arguments, with its left
+side; the hypotheses are proved by the arithmetic solver. -/
+def SumLaw.inst (law : SumLaw) (x a b : Expr) : TacticM (Option (Expr × Expr)) := do
+  let parts := mkSep (law.withCount x a) (law.withCount x b)
+  let some h ← instLaw law.decl fun l r => withReducible (isDefEq (if law.symm then l else r) parts)
+    | return none
+  let h ← if law.symm then mkEqSymm h else pure h
+  let some (_, whole, _) := (← instantiateMVars (← inferType h)).eq? | return none
+  return some (whole, h)
+
+/-- The addends of a sum of natural numbers: its terms that are no numerals, and the sum of its
+numerals. -/
+partial def natAddends (e : Expr) : Array Expr × Nat :=
+  match e.nat? with
+  | some k => (#[], k)
+  | none =>
+    if e.isAppOfArity ``HAdd.hAdd 6 then
+      let (xs, k) := natAddends (e.getArg! 4)
+      let (ys, l) := natAddends (e.getArg! 5)
+      (xs ++ ys, k + l)
+    else (#[e], 0)
+
+/-- `c - n` by the addends, when those of `n` are among those of `c`: `(a + f x + 3) - (f x + 1)`
+is `a + 2`. -/
+def natRest? (c n : Expr) : Option Expr := Id.run do
+  let (cs, k) := natAddends c
+  let (ns, l) := natAddends n
+  if l > k then return none
+  let mut rest := cs
+  for a in ns do
+    let some i := rest.idxOf? a | return none
+    rest := rest.eraseIdx! i
+  if k > l || rest.isEmpty then rest := rest.push (mkNatLit (k - l))
+  return some (rest[1:].foldl mkNatAdd rest[0]!)
+
+/-- The state atom at `i`, an atom `X c` of the law's head, restated at the equal count `n`
+(`e : c = n`): the new atom is the state's first. -/
+def St.recount (st : St) (law : SumLaw) (i : Nat) (n e : Expr) : TacticM St := do
+  let x := st.ats[i]!
+  let motive ← withLocalDeclD `z (mkConst ``Nat) fun z => mkLambdaFVars #[z] (law.withCount x z)
+  st.step #[i] #[law.withCount x n] (← mkAppM ``atom_eq #[← mkCongrArg motive e])
+
+/-- `X n` split off the state atom `X c` at `i`: `X n` is then the state's first atom, before the
+rest `X r` (none when `c = n`). -/
+def splitCount (law : SumLaw) (st : St) (i : Nat) (n : Expr) : TacticM (Option St) := do
+  let x := st.ats[i]!
+  let some c := law.count? x | return none
+  let c ← instantiateMVars c
+  let equal : TacticM (Option St) := do
+    let some e ← proveArith (← mkEq c n) (quick := true) | return none
+    return some (← st.recount law i n e)
+  let split (r : Expr) : TacticM (Option St) := do
+    let some (whole, h) ← law.inst x n r | return none
+    let some sum := law.count? whole | return none
+    let some e ← proveArith (← mkEq c sum) (quick := true) | return none
+    let st ← st.recount law i sum e
+    return some (← st.step #[0] #[law.withCount x n, law.withCount x r] (← mkAppM ``atom_eq #[h]))
+  -- the rest by the addends, else by the facts
+  match natRest? c n with
+  | some r => if r.nat? == some 0 then equal else split r
+  | none =>
+    if let some st ← equal then return some st
+    let some _ ← proveArith (mkNatLE n c) (quick := true) | return none
+    split (mkNatSub c n)
+
+/-- The state's atoms of the law's head with the other arguments of `a` that no atom of `taken`
+takes (one each). -/
+def freeCounts (law : SumLaw) (st : St) (taken : Array Expr) (a : Expr) : Array Nat := Id.run do
+  let mut left := taken
+  let mut out := #[]
+  for i in [0:st.ats.size] do
+    let x := st.ats[i]!
+    if let some j := left.idxOf? x then left := left.eraseIdx! j
+    else if (law.count? x).isSome && law.withCount x (a.getArg! law.arg) == a then out := out.push i
+  return out
+
+/-- The free atoms (`freeCounts`) joined into one (the law backwards). -/
+def joinCounts (law : SumLaw) (st : St) (taken : Array Expr) (a : Expr) : TacticM St := do
+  let mut st := st
+  let mut fr := freeCounts law st taken a
+  while fr.size > 1 do
+    let (x, y) := (st.ats[fr[0]!]!, st.ats[fr[1]!]!)
+    let (some cx, some cy) := (law.count? x, law.count? y) | throwError "join"
+    let some (whole, h) ← law.inst x cx cy | throwError "join of {x} and {y}"
+    st ← st.step #[fr[0]!, fr[1]!] #[whole] (← mkAppM ``atom_eq #[← mkEqSymm h])
+    fr := freeCounts law st taken a
+  return st
+
+/-- **The sum planner**: each determined atom of the postcondition whose head has a sum law, and
+that the state does not hold as stated, is split off the join of the state's atoms of that head
+(with its other arguments) that no such atom takes. -/
+def planSums (st : St) (qats : Array Expr) : TacticM St := do
+  let laws := sumLaws (← getEnv)
+  -- the determined atoms of the postcondition whose head has a sum law (mostly none)
+  let qats ← qats.filterMapM fun a => do
+    let a ← instantiateMVars a
+    return if !a.hasExprMVar && laws.any (a.isAppOf ·.head) then some a else none
+  if qats.isEmpty then return st
+  let mut st := st
+  for law in laws do
+    -- the state's atoms that the postcondition's atoms take, one each; `wants`: those it lacks
+    let mut taken : Array Expr := #[]
+    let mut wants : Array Expr := #[]
+    for a in qats do
+      if (law.count? a).isNone then continue
+      if taken.count a < st.ats.count a then taken := taken.push a else wants := wants.push a
+    for a in wants do
+      let some n := law.count? a | continue
+      let st0 := st
+      let s0 ← saveState
+      try
+        st ← joinCounts law st taken a
+        let some i := (freeCounts law st taken a)[0]? | throwError "the state holds none"
+        let some st' ← splitCount law st i n | throwError "{st.ats[i]!} does not hold it"
+        st := st'
+        taken := taken.push a
+      catch ex =>
+        trace[fsym] "sums ({law.decl}): {a}: {ex.toMessageData}"
+        st := st0
+        s0.restore
   return st
 
 def regionArgs? (e : Expr) : Option (Array Expr) :=
@@ -5323,7 +5497,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
     let mut Qi := rQi.expr
     let mut pQ ← impFromResult Qi0 rQi (← impToOrig pQ0 Q rQ)
     let mut st ← St.init P
-    let laws := fsymPlanExt.getState (← getEnv)
+    let laws := rangeLaws (← getEnv)
     let planned (a : Expr) : Bool := laws.any (a.isAppOf ·.head)
     -- pre-assign by the atoms that unify outright; an atom that unfolds once its witnesses are
     -- assigned (a `match` on an existential) is opened again. The unknown bytes of a region with
@@ -5525,6 +5699,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
     trace[fsym] "plan: shares done"
     -- range laws (`@[fsym_plan]`)
     st ← planRanges st qats
+    st ← planSums st qats
     -- authorities with a determined fraction: the block's untagged shares go back
     for a in qats do
       let a ← instantiateMVars a
@@ -5919,9 +6094,10 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let local? := if (L.thr || L.conc) && kind != ``CTriple && !isThreadKind kind then
       some (mkAppN (mkConst ``ThreadLocal) #[β, P₀, tx]) else none
     if let some t := local? then
+      let t ← normCmds t
       let (atomL, wholeL) ← providerLemmas ``ThreadLocal (← assnIdx t) (← cmdHeads t)
       -- (or its definition, unfolded by the provider search: `providerCands`)
-      if atomL.isEmpty && wholeL.isEmpty && (← unfold1 tx).isNone then rollback; return none
+      if atomL.isEmpty && wholeL.isEmpty && (← unfold1 t.appArg!).isNone then rollback; return none
     let local? ← local?.mapM (mkFreshExprMVar ·)
     if kind == ``CTriple then
       -- the projections of an interface's tables and argument tuples (`(env e).alloc f (c, n, …)`)

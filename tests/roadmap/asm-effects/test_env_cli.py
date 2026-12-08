@@ -315,7 +315,9 @@ def check_cpu_features(binary, docs):
     # with a device asm in tests/roadmap/volatile-effects/test_cli.py.
     # aarch64: the `random` export retargeted, its block a device asm. `crc32b` needs `crc`; a
     # template with `%%` is rejected whatever the CPU has, as `%%` separates statements on Apple
-    # targets (`nop %%%% crc32b …` would hide `crc32b` behind `nop`).
+    # targets (`nop %%%% crc32b …` would hide `crc32b` behind `nop`). Every profile has `fp_armv8`,
+    # which the aarch64 model requires of any profile (`Target.requiredFeatures`): without it the
+    # profile is rejected before the asm block is looked at.
     document = json.loads(json.dumps(docs["asm_env.random.json"]))
     document["profile"].update(target_triple="aarch64-linux.5.10...6.16-gnu.2.31", abi="gnu", cpu="generic")
     block = asm_inst(document)
@@ -325,7 +327,7 @@ def check_cpu_features(binary, docs):
             ("nop %%%% crc32b w0, w0, w0", ["crc"], "an aarch64 template with '%%'"),
             ("crc32b w0, w0, w0", ["crc"], None)):
         block["source"] = source
-        document["profile"]["features"] = features
+        document["profile"]["features"] = ["fp_armv8", *features]
         checks += device_case(binary, "asm_env.random.json", document, marker)
     return checks
 

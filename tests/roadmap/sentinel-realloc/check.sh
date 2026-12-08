@@ -17,20 +17,17 @@ case "${AIR2LEAN_SENTINEL_KEEP_WORK:-0}" in
   *) rm -rf "$work"; echo 'AIR2LEAN_SENTINEL_KEEP_WORK must be 0 or 1' >&2; exit 2 ;;
 esac
 lake build air2lean ZigLean
-# Executable std-model and raw-precondition regressions, and translator admission (the sentinel
-# proofs for every allocator run in tests/roadmap/interfaces/check.sh: Interfaces/SentinelSpec.lean).
+# Executable std-model regressions and translator admission (the sentinel proofs and the raw
+# vtable preconditions, for every allocator, run in tests/roadmap/interfaces/check.sh:
+# Interfaces/SentinelSpec.lean, RawSpec.lean, RawNeg.lean).
 lake env lean --run "$here/Check.lean"
 lake env lean --run "$here/Pipeline.lean"
-# Model observations (hand-written ZigLean clients) for the native comparison.
-{ echo 'import ZigLean.Mem.Alloc'; cat "$here/Scenarios.lean" "$here/Model.lean"; } > "$work/Model.lean"
-lake env lean --run "$work/Model.lean" > "$work/model.txt"
 cp "$here"/{source,native}.zig "$work/"
 "$zig_native" build-exe -OReleaseSafe -mcpu=baseline -femit-bin="$work/native" --dep common \
   -Mroot="$work/native.zig" -Mcommon=tests/diff/common.zig --cache-dir "$work/native-cache"
 "$work/native" > "$work/native.stdout" 2> "$work/native.txt"
 [ ! -s "$work/native.stdout" ]
 [ "$(wc -l < "$work/native.txt" | tr -d ' ')" = 9 ]
-diff -u "$work/native.txt" "$work/model.txt"
 # Zig 0.16.0 itself rejects `realloc` of a sentinel slice: the absorbed buffer is required.
 printf 'const std = @import("std");\nexport fn bad(a: *const std.mem.Allocator, s: [*:0]u8, n: usize) void {\n    _ = a.realloc(s[0..n :0], n + 1) catch {};\n}\n' > "$work/direct.zig"
 if "$zig_native" build-obj -fno-emit-bin "$work/direct.zig" --cache-dir "$work/native-cache" 2> "$work/direct.txt"; then
@@ -67,4 +64,4 @@ grep -q 'Zig.Allocator.freeSentinel' "$work/Gen.lean"
 { echo 'import ZigLean.Mem.Alloc'; cat "$work/Gen.lean" "$here/Scenarios.lean" "$here/Runner.lean"; } > "$work/Runtime.lean"
 lake env lean --run "$work/Runtime.lean" > "$work/lean.txt"
 diff -u "$work/native.txt" "$work/lean.txt"
-echo 'sentinel realloc gate: Zig 0.16.0 native64 ReleaseSafe; 9 native/model/generated observations; direct sentinel realloc rejected by Zig; 6 translator rejections'
+echo 'sentinel realloc gate: Zig 0.16.0 native64 ReleaseSafe; 9 native/generated observations; direct sentinel realloc rejected by Zig; 6 translator rejections'

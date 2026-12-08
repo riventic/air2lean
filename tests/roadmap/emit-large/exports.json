@@ -1,0 +1,28 @@
+{
+  "exports": [
+    {
+      "out": "air/fuzz_e108",
+      "source": "fuzz/fuzz_e108.zig",
+      "filter": "fuzz_e108.,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["fuzz_e108.*"]
+    },
+    {
+      "out": "air/fuzz_e140",
+      "source": "fuzz/fuzz_e140.zig",
+      "filter": "fuzz_e140.,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["fuzz_e140.*"]
+    },
+    {
+      "out": "air/fuzz_e127",
+      "source": "fuzz/fuzz_e127.zig",
+      "filter": "fuzz_e127.,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["fuzz_e127.*"]
+    }
+  ]
+}

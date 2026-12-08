@@ -31,6 +31,8 @@
     "Gen": "tests/roadmap/global-payload-pointers/check.sh writes Gen.lean at gate time from a fresh export.",
     "DeadlineActual.Gen": "tests/roadmap/deadline-futex/root-selected.sh translates the selected fresh export into DeadlineActual/Gen.lean.",
     "ErrorWidth16.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 16-bit fixtures into ErrorWidth16/Gen.lean.",
+    "EmitLarge.Gen": "tests/roadmap/emit-large/check.sh translates a fresh export of emit_large.zig into EmitLarge/Gen.lean (the default split bound).",
+    "EmitLargeSplit.Gen": "tests/roadmap/emit-large/check.sh translates the same export with --split-weight 4 into EmitLargeSplit/Gen.lean.",
     "ErrorWidth8.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 8-bit fixtures into ErrorWidth8/Gen.lean.",
     "ErrorWidth10.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 10-bit fixtures into ErrorWidth10/Gen.lean.",
     "ErrorWidth17.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 17-bit fixtures into ErrorWidth17/Gen.lean.",
@@ -263,6 +265,7 @@
     "ZigLean.Sep.Full.WordRules": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.LockSteps": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.Event": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
+    "ZigLean.Sep.Full.IoEvent": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.TSum": [],
     "ZigLean.Sep.Full.CondInv": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.Cond": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
@@ -299,7 +302,9 @@
     "ZigLean.Os.Malloc": ["OSM-02"],
     "ZigLean.Sep.Full.Malloc": ["OSM-02"],
     "ZigLean.Conc.OsRules": ["OSF-01", "OSF-02", "OST-01", "OST-02", "OSG-01"],
-    "ZigLean.Sep.Full.OsFutex": ["THR-01", "THR-08", "OSF-01", "OSF-02", "OSG-01"]
+    "ZigLean.Sep.Full.OsFutex": ["THR-01", "THR-08", "OSF-01", "OSF-02", "OSG-01"],
+    "ZigLean.Sep.Full.ThreadFutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
+    "ZigLean.Sep.Full.ThreadMutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"]
   },
   "tactic_modules": {
     "fsym": ["ZigLean.Sep.Full.AutoAll"]
@@ -309,8 +314,7 @@
     {"premise": "ALC-02", "scope": "closure", "pattern": "(?:^|\\.)[Aa]llocPolicy\\.(?:maxBytes|failures|fails|budget)$"},
     {"premise": "ALC-03", "scope": "closure", "pattern": "(?:^|\\.)remap|Remap(?!Mode)"},
     {"premise": "ALC-04", "scope": "closure", "pattern": "allocSentinel|freeSentinel"},
-    {"premise": "ALC-05", "scope": "closure", "pattern": "(?:^|\\.)realloc|reallocSentinel|appendSentinel"},
-    {"premise": "ALC-06", "scope": "closure", "pattern": "vtableAlloc|vtableResize|vtableRemap|vtableFree|rawAlignOk"},
+    {"premise": "ALC-05", "scope": "closure", "pattern": "(?:^|\\.)realloc"},
     {"premise": "ALC-08", "scope": "closure", "pattern": "withPlacement|(?:^|\\.)liveBlock$"},
     {"premise": "SEM-04", "scope": "closure", "pattern": "^sep_(?:step|steps|unfold|intro|ret|close|split)$"},
     {"premise": "THR-02", "scope": "closure", "pattern": "(?:^|\\.)(?:spawnC|joinC)$|spawnInit"},
@@ -365,7 +369,6 @@
     "ALC-03": ["ALC-01"],
     "ALC-04": ["ALC-01"],
     "ALC-05": ["ALC-01", "ALC-03"],
-    "ALC-06": ["ALC-01", "ALC-03"],
     "ALC-09": ["ALC-01"],
     "ALC-01": ["STD-01"],
     "THR-02": ["THR-01", "STD-02"],
