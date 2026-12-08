@@ -56,13 +56,15 @@ class Scan(unittest.TestCase):
             "structure Wrapped where\n  run : MemM Unit\n  ok : FTriple emp run tailPost\n"
             "structure Total where\n  run : MemM Unit\n  ok : FTotalTriple emp run tailPost\n"
             "structure Conc where\n  run : ConcM Tgt Unit\n  ok : CTriple I run tailPost\n"
+            # a judgment in a list is not a binder of its name
+            "structure Listed where\n  run : MemM Unit\n  ok : ∀ t ∈ [FTriple emp run tailPost, True], t\n"
             # a variable or a type field whose name ends like a judgment is not one
             "structure Code (Tgt : Type) where\n  main : ConcM Tgt Unit\n"
             "  tail_eq : ∃ (Stk : Type) (_ : Enc Stk), StackDec Stk nextOf\n"
             "  Spec : Type\n  spec_of : Spec → Nat\n"
             # a judgment without a program field is not a contract
             "structure NoProgram where\n  ok : FTriple emp c tailPost\n"))
-        self.assertEqual(js, {"StackCode", "Wrapped", "Total", "Conc"})
+        self.assertEqual(js, {"StackCode", "Wrapped", "Total", "Conc", "Listed"})
 
     def test_tactics(self):
         _, ts, _ = pf.scan_file("A.lean", 'syntax (name := s) "my_step"\n  term : tactic\n'

@@ -39,8 +39,9 @@ shrinks except by an explicit, reviewed decision.
 
 A judgment is recognised by name (`SUFFIXES`) and by structure (`structural_judgment`: a Prop-valued
 declaration over a program and an assertion, a contract structure with program fields and an
-assertion field or a field stating a judgment, a step relation over two memories), so a new judgment with any name is reported. A registry
-is recognised by the syntax form that declares it, never by the name it declares.
+assertion field or a field stating a judgment, a step relation over two memories), so a new
+judgment with any name is reported. A registry is recognised by the syntax form that declares it,
+never by the name it declares.
 
 Usage: scripts/proof-framework.py [--root DIR] [--base REV] [--write [--approve WHO]]
   --write   rewrite the file from the tree (keeps statuses and approvals; a new entry gets a
@@ -228,8 +229,10 @@ def prop_valued(head):
 def states_judgment(chunk):
     """Whether `chunk` uses a judgment (JUDGMENT_USE) that it does not bind as a variable."""
     for name in {m[0] for m in JUDGMENT_USE.finditer(chunk)}:
-        binder = re.compile(r"(?:^[ \t]*|[(\{⦃\[]|[∃∀λ]|\bfun\b)\s*(?:[\w']+\s+)*" + re.escape(name)
-                            + r"(?:\s+[\w']+)*\s*(?::|,|=>|↦)", re.M)
+        names = r"\s*(?:[\w']+\s+)*" + re.escape(name) + r"(?:\s+[\w']+)*\s*"
+        # a field or bracketed binder `(x Stk : T)`; a quantifier or `fun` binder `∃ Stk,`
+        binder = re.compile(r"(?:^[ \t]*|[(\{⦃\[])" + names + r":(?!=)|(?:[∃∀λ]|\bfun\b)" + names
+                            + r"(?::(?!=)|,|=>|↦)", re.M)
         if not binder.search(chunk):
             return True
     return False
