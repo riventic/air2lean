@@ -1,4 +1,5 @@
 import Air2Lean.SemUb
+import ZigLean.Mem.Lemmas
 
 /-!
 # An item pointer and its `load` against the item read (`itemReads`)
@@ -15,7 +16,11 @@ base is a pointer (not a slice), the item pointer's type is a plain pointer whos
 size of the loaded type, and its alignment is the item's behind the base (`Sem.itemLayout`).
 `Raw.itemReads` checks none of them, so the binding of the rewrite does (`Drop.foldOk`).
 
-This is the per-pattern part; the body simulation that carries it through a function is
+The module also states once that a pointer formation alone (an item pointer, a field pointer,
+pointer arithmetic) is a silent step (`evalMem_silent`): what a rewrite that drops an unread one
+(`Raw.dropDeadRuntimeLanePtrs`) or moves one needs.
+
+These are the per-pattern parts; the body simulation that carries them through a function is
 `Drop.execFunc_drop_ub` (`SemDrop`).
 -/
 
@@ -33,6 +38,116 @@ theorem ptrOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
   · rw [h, pure_bind]
     cases f.plainPtr t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
+/-- A pointer operand never panics. -/
+theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
+    (ptrOperand f env v).run = none ∨ ∃ r, (ptrOperand f env v).run = some (.ok r) := by
+  simp only [ptrOperand]
+  cases operandTy env v with
+  | none => exact .inl rfl
+  | some t =>
+    simp only
+    rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
+    · left; rw [h, stuck_bind]; rfl
+    · rw [h, pure_bind]
+      cases f.plainPtr t <;> cases ptrAlignOf f t <;> cases w <;>
+        first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+/-- A slice operand never panics. -/
+theorem sliceOperand_run (f : Func) (env : Env) (v : Val) :
+    (sliceOperand f env v).run = none ∨ ∃ r, (sliceOperand f env v).run = some (.ok r) := by
+  simp only [sliceOperand]
+  cases operandTy env v with
+  | none => exact .inl rfl
+  | some t =>
+    simp only
+    rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
+    · left; rw [h, stuck_bind]; rfl
+    · rw [h, pure_bind]
+      cases f.plainSlice t <;> cases ptrAlignOf f t <;> cases w <;>
+        first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+/-! ## Pointer formations are silent -/
+
+theorem checkIndex_silent {n : Nat} (len i : BitVec n) : Silent (Zig.checkIndex len i) := by
+  unfold Zig.checkIndex
+  split
+  · exact Silent.pure _
+  · exact Silent.illegal
+
+theorem checkSentinelIndex_silent {n : Nat} (len i : BitVec n) :
+    Silent (Zig.checkSentinelIndex len i) := by
+  unfold Zig.checkSentinelIndex
+  split
+  · exact Silent.pure _
+  · exact Silent.illegal
+
+theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkCount f t k) := by
+  unfold checkCount
+  cases countOf? f t with
+  | none => exact Silent.pure _
+  | some ns =>
+    simp only
+    split
+    · exact checkSentinelIndex_silent _ _
+    · exact checkIndex_silent _ _
+
+/-- The base of an item pointer has no behaviour but an index past the count. -/
+theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
+    Silent (itemBase f env v k) := by
+  unfold itemBase
+  cases operandTy env v with
+  | none => exact Silent.lift (.inl rfl)
+  | some t =>
+    simp only
+    split
+    · exact Silent.bind (Silent.lift (sliceOperand_run f env v)) fun ⟨s, _⟩ =>
+        Silent.bind (checkIndex_silent _ _) fun _ => Silent.pure _
+    · exact Silent.bind (Silent.lift (ptrOperand_run f env v)) fun ⟨q, _⟩ =>
+        Silent.bind (checkCount_silent f t k) fun _ => Silent.pure _
+
+/-- `Zig.ptrProject` (`getelementptr inbounds`) is illegal or the projected pointer, and leaves
+the memory alone. -/
+theorem ptrProject_silent (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) : Silent (Zig.ptrProject q g) := by
+  intro m
+  rcases Zig.ptrProject_cases q g m with hrun | hrun
+  · exact .inr (.inr ⟨g q, by rw [hrun]; rfl⟩)
+  · exact .inr (.inl (by rw [hrun]; rfl))
+
+/-- A pointer formation: an item pointer, a field pointer, pointer arithmetic. `Sem` gives each
+the value `Zig.ptrProject` of its base, after the item pointer's index check. -/
+def formation : Op → Bool
+  | .elemPtr .. | .fieldPtr .. | .ptrAdd .. => true
+  | _ => false
+
+/-- **A pointer formation is silent**: for every function, environment, result type and memory
+it is stuck, illegal, or a value with the memory unchanged. Whatever its type is: where the
+result type is outside `Sem` (a lane pointer of a bit-packed vector) the step is stuck or
+illegal, and where it is inside, the step is illegal or the pointer. -/
+theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : formation op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
+  cases op
+  case elemPtr p idx =>
+    simp only [evalMem]
+    refine Silent.bind (Silent.lift (indexOperand_run f env idx)) fun k =>
+      Silent.bind (itemBase_silent f env p k) fun base => ?_
+    split
+    · exact Silent.bind (ptrProject_silent _ _) fun _ => Silent.pure _
+    · exact Silent.lift (.inl rfl)
+  case fieldPtr base idx =>
+    simp only [evalMem]
+    refine Silent.bind (Silent.lift (ptrOperand_run f env base)) fun qa => ?_
+    split
+    · exact Silent.bind (ptrProject_silent _ _) fun _ => Silent.pure _
+    · exact Silent.lift (.inl rfl)
+  case ptrAdd sub p n =>
+    simp only [evalMem]
+    refine Silent.bind (Silent.lift (ptrOperand_run f env p)) fun qa =>
+      Silent.bind (Silent.lift (indexOperand_run f env n)) fun k => ?_
+    split
+    · exact Silent.bind (ptrProject_silent _ _) fun _ => Silent.pure _
+    · exact Silent.lift (.inl rfl)
+  all_goals simp [formation] at h
+
 /-- Forming a pointer and continuing is below continuing with the projected pointer: the
 formation only adds illegal behaviour. -/
 theorem ptrProject_ub {β : Type} (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) (K : Zig.Ptr → MemM β) :
@@ -40,14 +155,10 @@ theorem ptrProject_ub {β : Type} (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) (K : Z
   intro m
   show UbOut ((Zig.ptrProject q g >>= K).run m).run ((K (g q)).run m).run
   rw [StateT.run_bind]
-  by_cases h : g q = q ∨ ((g q).block = q.block ∧ m.inBounds q ∧ m.inBounds (g q))
-  · have hrun : (Zig.ptrProject q g).run m = pure (g q, m) := by
-      simp only [Zig.ptrProject, StateT.run, h, ↓reduceIte]
-    rw [hrun, pure_bind]
+  rcases Zig.ptrProject_cases q g m with hrun | hrun
+  · rw [hrun, pure_bind]
     exact UbOut.refl _
-  · have hrun : (Zig.ptrProject q g).run m = throw .illegal := by
-      simp only [Zig.ptrProject, StateT.run, h, ↓reduceIte]
-    rw [hrun]
+  · rw [hrun]
     exact .inr (.inl rfl)
 
 theorem itemLayout_eq (f : Func) {t : TyId} {size al : Nat} (a : Nat)

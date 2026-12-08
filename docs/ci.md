@@ -960,6 +960,20 @@ mutants (f, k, n) correctly break those lemmas, so a proof-only module reachable
 would stop `scripts/diff.sh` before its `TOTAL` line. A proof imports the proof-only module it
 needs (`import ZigLean.Conc.WeakCas`); the root does not.
 
+### Unit tests
+
+CI does not gate merges, so a unit test that only a CI step ran could stay red on `main`
+unnoticed. `scripts/unit-tests.py` (preflight, so the light merge gate) runs every Python unit
+test that needs no Lean build and no compiler. The tests are found, not listed: every
+`tests/**/test_*.py` and `tests/**/*-tests.py` is run as `python3 -B FILE`, so a new test file is
+gated without an edit. A test that cannot run there (it takes a built translator, a compiler or a
+report as an argument, starts `lake`, or uses build outputs when it finds them) is entered in the
+script's `OUTSIDE` table with what it needs and stays where it runs: its CI step, its fixture's
+`check.sh` (`scripts/fixture-checks.sh`), or the full `scripts/preflight.sh`. Of those, the tests
+with an offline `--self-test` mode run in that mode. `scripts/unit-tests.py --list` prints where
+each test stands. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
+scripts, which likewise start no Lean and no compiler.
+
 ### Current declarations
 
 - Narrowed to top-level directories (from the syscall traces of run 38187552806 under the
