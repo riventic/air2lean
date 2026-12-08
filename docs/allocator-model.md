@@ -10,7 +10,7 @@
 | `mem.Allocator.alloc`/`free`/`create`/… | built-in `StdModels` rows ([std-models.md](std-models.md)) | translated from their AIR, like user code |
 | vtable calls (`a.vtable.alloc(…)`) | not reached | ordinary indirect calls through a function pointer ([generated-code.md](generated-code.md#casts-layout-and-function-pointers)) |
 | allocator implementations (`std.heap.*`) | not translated | translated from their AIR |
-| trusted boundary | the allocator model (ALC-01…07) | `posix.mmap`/`munmap`/`mremap` only (OSM-01) |
+| trusted boundary | the allocator model (ALC-01…05, ALC-09) | `posix.mmap`/`munmap`/`mremap` only (OSM-01) |
 
 The `translated` mode is the base of the allocator proofs that derive every allocator,
 user-written ones included, from the operating system's page mapping instead of from a
@@ -124,7 +124,7 @@ translated replacement or a register entry (`ROADMAP.md`, `remaining-acceptance.
 | L1 fixed buffer: `OwnedPolicy.fixedBuffer`, `OwnedAlloc.used`/`starts` | deleted (step 1) | ALC-07 narrowed to the arena | none |
 | L2 arena and identities: `OwnedPolicy.arena`, `AllocRef.owned`, `BlockKind.owned`, `Mem.allocators` | deleted (step 2) | ALC-07 deleted | none |
 | L3 remap/realloc policy variants: `AllocPolicy.byteRemap` (`ByteRemapMode.fail`/`inPlace`/`move`), sentinel realloc | `ZigLean/Mem/Alloc.lean` (its proof layer `Sep/RawAlloc.lean`, `Sep/Remap.lean`, `Sep/SentinelRealloc.lean` is retired) | ALC-03, ALC-05 | `tests/roadmap/resize-remap`, `tests/roadmap/sentinel-realloc`, `tests/roadmap/architecture-audit/models` |
-| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired) | ALC-01, ALC-02, ALC-04, ALC-06, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy` |
+| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired; the raw vtable interface and ALC-06 are deleted) | ALC-01, ALC-02, ALC-04, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy` |
 
 Steps, one PR each, in this order:
 
@@ -168,7 +168,13 @@ Steps, one PR each, in this order:
    `tests/roadmap/sentinel-realloc` to translated mode.
 5. **The std allocator** (L4). Delete `Zig.Allocator`, `rawAlloc`/`rawFree`, the
    `mem.Allocator.*` std-model rows, `--allocator-model std` for allocators and ALC-01, ALC-02,
-   ALC-04, ALC-06, ALC-09. The failure decision (`failAt`, `failures`, `maxBytes`, the oracle
+   ALC-04, ALC-09. Done ahead of the rest, as no translated program and no theorem reached
+   them: the model's raw vtable interface (`vtableAlloc`, `vtableResize`, `vtableRemap`,
+   `vtableFree`, `rawBlock`, `rawInPlace`, `rawAlignOk`), `Allocator.reallocSentinel`, their
+   executable checks in `tests/roadmap/sentinel-realloc` and premise ALC-06 are deleted; the
+   raw calls are proved through `FAllocSpec` for every allocator (`Interfaces.RawSpec`, negative
+   cases `Interfaces/RawNeg.lean`) and the sentinel reallocation in `Interfaces.SentinelSpec`.
+   The failure decision (`failAt`, `failures`, `maxBytes`, the oracle
    `fails`, `budget`, `Mem.allocs`) stays only as the OS-level decision of `mmap`/`mremap`
    (`Mem.mapDenied`, OSM-01); `tests/roadmap/allocation-policy` moves to it.
 

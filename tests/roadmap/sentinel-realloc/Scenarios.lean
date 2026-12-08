@@ -1,5 +1,5 @@
--- Shared sentinel-reallocation observations; appended after the imports by `check.sh` and
--- `Model.lean`'s composition. Each line matches `native.zig`'s output exactly.
+-- Sentinel-reallocation observations of the translated `source.zig`; `check.sh` appends this
+-- file and `Runner.lean` to the fresh translation. Each line matches `native.zig`'s output exactly.
 namespace SentinelReallocScenarios
 open Zig
 
@@ -8,23 +8,6 @@ structure Ops where
   append : Slice → BitVec 8 → MemM (Except ErrName Slice)
   resize : Slice → BitVec 64 → MemM (Except ErrName Slice)
   release : Slice → MemM Unit
-
-/-- Append `c` with the model's `Allocator.reallocSentinel`: reallocate to `len + 1` (requesting
-`len + 2` bytes), then write `c` at the old length. The sentinel moves to the new end. -/
-def appendSentinel (a : Allocator) (s : Slice) (c sentinel : BitVec 8) :
-    MemM (Except ErrName Slice) := do
-  match ← a.reallocSentinel s (s.len + 1) sentinel with
-  | .error e => pure (.error e)
-  | .ok g =>
-    store 1 (g.ptr.add s.len.toNat) c
-    pure (.ok g)
-
-/-- The ZigLean model functions (`appendSentinel`, `Allocator.reallocSentinel`). -/
-def model : Ops where
-  make n := Allocator.allocSentinel {} n 0
-  append s c := appendSentinel {} s c 0
-  resize s n := Allocator.reallocSentinel {} s n 0
-  release s := Allocator.freeSentinel {} 1 s
 
 inductive Op where
   | append (c : Nat)
