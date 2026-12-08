@@ -274,6 +274,41 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m : Mem} {a₀ a₁ : FLG} {x�
     (fun n h => by rw [upd_self] at h ⊢; exact hsnap n h)
     (fun h => by rw [upd_self] at h; exact hsat h)
 
+/-- `main`'s store of `open` holding the mutex (`hl → opn`; the obligation of `FLock.Fits.wp_hold`
+after `U_stepIn`). -/
+theorem U_opn {G : ThreadId → Gh} {rX : Res} {m : Mem} {rM r : Res}
+    (hu : U Lo (upd G 0 (gH rM r { ph := .hl })) rX m) :
+    U Lo (upd G 0 (gH rM r { ph := .opn })) rX m :=
+  U_main hu rfl rfl rfl rfl rfl (fun h => by cases h) (fun _ => rfl) (fun _ h => by cases h)
+    (fun h => by cases h)
+
+/-- `main` after its `unlock` at `opn`: out of the mutex, before its `broadcast`. -/
+theorem inv_out {G : ThreadId → Gh} {m : Mem} {rM : Res}
+    (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .opn })) m) :
+    (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .out })) m :=
+  inv_relabel hi rfl (R_upd0 rfl) fun _ _ hu =>
+    U_main hu rfl rfl rfl rfl rfl (fun h => by cases h) (fun _ => rfl) (fun _ h => by cases h)
+      (fun h => by cases h)
+
+/-- `main` at its `broadcast`'s call takes the snapshot of the state's writes (`snap`). -/
+theorem inv_bc {G : ThreadId → Gh} {m : Mem} {rM : Res}
+    (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .out })) m) :
+    (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .bc, sz := some ((C Lo).S.hist m).size })) m :=
+  inv_relabel hi rfl (R_upd0 rfl) fun _ _ hu =>
+    U_main hu rfl rfl rfl rfl rfl (fun h => by cases h) (fun h => by cases h)
+      (fun n h => by
+        obtain rfl := Option.some.inj h
+        exact ⟨rfl, hu.cinv.spos, fun p hp1 hp2 => by omega⟩)
+      (fun h => by cases h)
+
+/-- `main` after its `broadcast` (with any snapshot), the state sated (`bc_sated`): to its joins. -/
+theorem inv_jn {G : ThreadId → Gh} {m : Mem} {rM : Res} {z : Option Nat}
+    (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .bc, sz := z })) m) (hs : (C Lo).Sated m) :
+    (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .jn })) m :=
+  inv_relabel hi rfl (R_upd0 rfl) fun _ _ hu =>
+    U_main hu rfl rfl rfl rfl rfl (fun h => by cases h) (fun h => by cases h)
+      (fun _ h => by cases h) (fun _ => hs)
+
 /-! ## The waiters' places -/
 
 /-- A waiter's `Kid` after a change of a thread's place at a waiter's place. -/
@@ -339,6 +374,46 @@ theorem U_kid {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {a₀ a�
       · rw [e, upd_self] at hh ⊢; exact ha hh
       · rw [upd_ne _ _ e] at hh ⊢; exact hh
     · exact .inr ⟨hl, .inr h'⟩
+
+theorem kid_ne {t : ThreadId} (ht : t = 1 ∨ t = 2) : t ≠ 0 := by
+  rcases ht with rfl | rfl <;> decide
+
+/-- A waiter after its `lock` (`lk → wl`), holding the mutex. -/
+theorem inv_wl {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rK rL : Res} (ht : t = 1 ∨ t = 2)
+    (hi : (proto Lo kidOf).inv (upd G t (gH rK rL { ph := .lk })) m) :
+    (proto Lo kidOf).inv (upd G t (gH rK rL { ph := .wl })) m :=
+  inv_relabel hi rfl (R_updK ht rfl) fun _ _ hu =>
+    U_kid (kid_ne ht) hu rfl rfl rfl rfl (fun h => by cases h) id
+
+/-- A waiter's store of `n + 1` holding the mutex (`wl → cnt`; the obligation of
+`FLock.Fits.wp_hold` after `U_stepIn`). -/
+theorem U_cnt {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {rK r : Res}
+    (ht : t ≠ 0) (hu : U Lo (upd G t (gH rK r { ph := .wl })) rX m) :
+    U Lo (upd G t (gH rK r { ph := .cnt })) rX m :=
+  U_kid ht hu rfl rfl rfl rfl (fun h => by cases h) id
+
+/-- **A waiter ends** after its `unlock` (`cnt`, out of the mutex → `gone`, `fin`). -/
+theorem inv_fin {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rK : Res} (ht : t = 1 ∨ t = 2)
+    (hi : (proto Lo kidOf).inv (upd G t (gO rK { ph := .cnt })) m) :
+    (proto Lo kidOf).inv (upd G t (⟨.gone, rK, rnil⟩, { ph := .fin })) m := by
+  obtain ⟨rX, hL, hu⟩ := hi
+  have hRk : ∀ r, (L Lo).R (upd G t (gO rK { ph := .cnt })) r →
+      (L Lo).R (upd (upd G t (gO rK { ph := .cnt })) t (⟨.gone, rK, rnil⟩, { ph := .fin })) r :=
+    fun r hR => by
+      rw [upd_upd]
+      show R Lo (fun u => (upd G t (⟨.gone, rK, rnil⟩, { ph := .fin }) u).2) r
+      have e := R_updK (Lo := Lo) (G := G) (g₀ := gO rK { ph := .cnt })
+        (g₁ := (⟨.gone, rK, rnil⟩, { ph := .fin })) ht rfl
+      rw [e]; exact hR
+  have hL' : (L Lo).Inv (upd (upd G t (gO rK { ph := .cnt })) t
+      (⟨.gone, rK, rnil⟩, { ph := .fin })) rX m :=
+    hL.ghost (by rw [upd_self]; rfl) (.inr (.inl rfl)) (by rw [upd_self]; rfl) rfl
+      (fun h => absurd rfl h) hRk
+  rw [upd_upd] at hL'
+  have hU : U Lo (upd G t (⟨.gone, rK, rnil⟩, { ph := .fin })) rX m :=
+    U_kid (a₀ := ⟨.out, rK, rnil⟩) (x₀ := { ph := .cnt }) (kid_ne ht) hu rfl rfl rfl rfl
+      (fun h => by cases h) (fun h => by cases h)
+  exact ⟨rX, hL', hU⟩
 
 /-! ## The contracts' premises -/
 
