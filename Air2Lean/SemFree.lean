@@ -191,17 +191,17 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       execLoop c id body env = execLoop c id body env')
   case case1 => intro env env' _ _; simp only [execBody]
   case case2 => intro i rest env ih env' h hf; simp only [execBody]; exact ih env' h hf
-  case case27 =>
+  case case28 =>
     intro s w xv el env ih env' h _ hel
     simp only [execSwitch]
     exact ih env' h hel
-  case case28 =>
+  case case29 =>
     intro s w xv sc more el env ihb ihm env' h hcs hel
     simp only [freeCases, Bool.and_eq_true] at hcs
     simp only [execSwitch, caseHit_off h c.func s xv sc hcs.1.1.1 hcs.1.1.2]
     refine bind_congr fun hit => ?_
     rw [ihb env' h hcs.1.2, ihm env' h hcs.2 hel]
-  case case29 =>
+  case case30 =>
     intro id body env ih env' h hf
     simp only [execLoop]
     rw [ih env' h hf]
@@ -384,11 +384,21 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     simp only [execInst, hv, evalMem_off h c.func ⟨id, ty, .sliceElemVal (.inst k) idx⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih env' h hf
+    intro i rest env p hop env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hp : clearOf x p = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using
+        freeInst_op (freeBody_cons hf).1
+    have hl (t : TyId) : evalMem c.func env ⟨id, t, .load p⟩ = evalMem c.func env' ⟨id, t, .load p⟩ :=
+      evalMem_off h c.func ⟨id, t, .load p⟩
+        (show freeOp x (.load p) = true from freeInst_op (freeBody_cons hf).1)
+    simp only [execInst, retLoadVal, operand_off h c.func hp, operandTy_off h hp, hl]
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih env' h hf
     obtain ⟨id, ty, op⟩ := i
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18,
-      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18,
+    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19,
+      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19,
       evalMem_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 
