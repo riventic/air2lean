@@ -1,8 +1,6 @@
 import QueueAdt.Gen
-import QueueAdt.Inv
 import QueueAdt.Moved
 import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.ArrMove
 import ZigLean.Sep.Full.Queue
 
 /-!
@@ -18,9 +16,9 @@ final test).
 `Shift_pop` and `Shift_count` with the declared step counts `pushSteps = 0`,
 `popSteps C xs = xs.length` and `lenSteps = 0`: `pop_spec` takes `xs.length` credits and returns
 as many receipts. Each operation is one `fsym` walk of the generated code; the module supplies
-the invariant `shift` and the updates at the returns. The loop of `pop` is walked by its generated
-invariant (`QueueAdt/Inv.lean`, `air2lean-invgen`'s item-move family: the cells after the moves
-so far, `Zig.Full.arrMove`) with the library's move updates (`arrMove_upd`, `arrMove_exit_upd`).
+the invariant `shift`, the loop's invariant `popInv` (the cells after the moves so far,
+`QueueAdt.moved`) and the updates at the returns. The loop of `pop` is walked by the counted loop
+rule `FTotalTriple.loop_exact` (`pop_loop_exact`).
 -/
 
 namespace QueueAdt
@@ -36,7 +34,7 @@ def shift (q : Ptr) (C : Nat) (xs : List (BitVec 16)) : FAssn :=
       (up (pts q 8 ({ items := { ptr := buf, len := cap }, len := len } : Shift)) ⋆
         up (arr buf items))
 
-attribute [local fsym_arith] List.length_take
+attribute [local fsym_arith] List.length_take length_moved
 
 namespace Shift
 
@@ -59,28 +57,94 @@ theorem pushed_upd {q buf : Ptr} {cap len len' : BitVec 64} {items : List (BitVe
     · rw [List.length_append, hl, hn']; rfl
     · rw [hn', hp]
 
-/-- The array after a `pop`: the count `len' = len - 1`, the cells after the moves of the items
-`1 … len - 1` one cell down (`arrMove items 1 1 len`), and the item is the cell 0
-(`take_arrMove`, `take_eq_cons`). -/
+/-- The invariant of the loop of `pop` with `n` body runs left before the last one: the cells
+`1 … i - 1` are moved (`moved items i`). -/
+def popInv (q buf : Ptr) (cap len : BitVec 64) (items : List (BitVec 16)) (s : Shift_popLocals)
+    (n : Nat) : FAssn :=
+  ⟪n = len.toNat - s.i.toNat ∧ 1 ≤ s.i.toNat ∧ s.i.toNat ≤ len.toNat ∧ len.toNat ≤ cap.toNat ∧
+    items.length = cap.toNat⟫ ⋆
+  (up (pts q 8 ({ items := { ptr := buf, len := cap }, len := len } : Shift)) ⋆
+    up (arr buf (moved items s.i.toNat)))
+
+/-- The loop's exit: every cell is moved. -/
+def popPost (q buf : Ptr) (cap len : BitVec 64) (items : List (BitVec 16))
+    (r : Shift_popExit × Shift_popLocals) : FAssn :=
+  ⟪r.1 = .br21⟫ ⋆
+  (up (pts q 8 ({ items := { ptr := buf, len := cap }, len := len } : Shift)) ⋆
+    up (arr buf (moved items len.toNat)))
+
+/-- A move: the cell `i` written to the cell `i - 1` gives the cells of the next repetition
+(`moved_step`). -/
+theorem moved_upd {buf : Ptr} {items : List (BitVec 16)} {i i' j j' : Nat}
+    (hl : i' < (moved items i).length) (h1 : 1 ≤ i) (h : i < items.length) (hi' : i' = i)
+    (hj : j + 1 = i) (hj' : j' = i + 1) :
+    EUpd (up (arr buf ((moved items i).set j (moved items i)[i'])))
+      (up (arr buf (moved items j'))) :=
+  EUpd.of_imp fun _ hp => by
+    subst hi' hj'
+    obtain rfl : j = i' - 1 := by omega
+    rw [getElem_moved (by omega) (by omega) hl, moved_step h1 h] at hp
+    exact hp
+
+/-- The exit: the loop's counter is the count of items. -/
+theorem moved_exit_upd {buf : Ptr} {items : List (BitVec 16)} {i n : Nat} (h : i = n) :
+    EUpd (up (arr buf (moved items i))) (up (arr buf (moved items n))) :=
+  EUpd.of_imp fun _ hp => h ▸ hp
+
+/-- One run of the loop body: one credit, one receipt, one move or the exit. -/
+theorem pop_step (q buf : Ptr) (cap len : BitVec 64) (items : List (BitVec 16))
+    (s : Shift_popLocals) (n : Nat) :
+    FTotalTriple (popInv q buf cap len items s n ⋆ credits 1) ((Shift_pop.loop22 q).run s)
+      (fun r => floopExact Shift_pop.again22 (popInv q buf cap len items)
+        (popPost q buf cap len items) n r ⋆ spent 1) := by
+  unfold Shift_pop.loop22 popInv popPost
+  fsym [moved_upd, moved_exit_upd]
+
+/-- **The loop of `pop` with its exact step count**: from `i = 1` it runs its body `len` times
+(`len - 1` moves and the final test), for `k = len` credits and as many receipts. -/
+theorem pop_loop_exact {mb : Lean.Order.MonoBind (MM Shift_popLocals)} (q buf : Ptr)
+    (cap len : BitVec 64) (items : List (BitVec 16)) (k : Nat) (s : Shift_popLocals)
+    (hs : s.i = 1) (hi : items.length = cap.toNat) (hn : len.toNat ≤ cap.toNat)
+    (h1 : 1 ≤ len.toNat) (hk : k = len.toNat) :
+    FTotalTriple ((up (pts q 8 ({ items := { ptr := buf, len := cap }, len := len } : Shift)) ⋆
+        up (arr buf items)) ⋆ credits k)
+      ((@Zig.loop (MM Shift_popLocals) _ _ mb _ (Shift_pop.loop22 q) Shift_pop.again22).run s)
+      (fun r => (FAssn.ex fun t : Shift_popLocals => ⟪r = (.br21, t)⟫ ⋆
+        (up (pts q 8 ({ items := { ptr := buf, len := cap }, len := len } : Shift)) ⋆
+          up (arr buf (moved items len.toNat)))) ⋆ spent k) := by
+  have ek : len.toNat - 1 + 1 = k := by omega
+  have hs1 : s.i.toNat = 1 := by simp [hs]
+  refine (FTotalTriple.loop_exact (pop_step q buf cap len items) s (len.toNat - 1)).conseq
+    (fun _ h => ?_) fun ⟨e, t⟩ _ h => ?_
+  · rw [ek]
+    refine sep_mono_left (fun _ h => sep_lift.mpr ⟨⟨by omega, by omega, by omega, hn, hi⟩, ?_⟩) h
+    rw [hs1, moved_one]
+    exact h
+  · rw [ek] at h
+    refine sep_mono_left (fun _ h => ?_) h
+    obtain ⟨he, h⟩ := sep_lift.mp h
+    exact ⟨t, sep_lift.mpr ⟨by simp only at he; rw [he], h⟩⟩
+
+/-- The array after a `pop`: the count `len' = len - 1`, the cells after the moves, and the item
+is the cell 0 (`take_moved`, `take_eq_cons`). -/
 theorem popped_upd {q buf : Ptr} {cap len len' : BitVec 64} {items xs : List (BitVec 16)}
     {z : Nat} (hz' : z < items.length) (hz : z = 0) (hi : items.length = cap.toNat)
     (hn : len.toNat ≤ cap.toNat) (h1 : 1 ≤ len.toNat) (hl' : len'.toNat + 1 = len.toNat)
     (hxs : xs = items.take len.toNat) :
     EUpd (up (pts q 8 ({ items := { ptr := buf, len := cap }, len := len' } : Shift)) ⋆
-        up (arr buf (arrMove items 1 1 len.toNat)))
+        up (arr buf (moved items len.toNat)))
       (QueueImpl.Popped shift q cap.toNat xs (some items[z])) :=
   EUpd.of_imp fun _ h => by
     subst hz hxs
     have hc := take_eq_cons (items := items) (n := len.toNat) h1 (by omega)
-    have ht := take_arrMove (w := items) (x₀ := 1) (d := 1) (n := len.toNat) le_rfl h1 (by omega)
-    have hlm := length_arrMove (w := items) (x₀ := 1) (d := 1) (x := len.toNat) le_rfl h1 (by omega)
+    have ht := take_moved (items := items) (n := len.toNat) h1 (by omega)
+    have hlm := length_moved (items := items) (i := len.toNat) h1 (by omega)
     have hlt : ((items.take len.toNat).tail).length = len'.toNat := by
       rw [List.length_tail, List.length_take]; omega
     refine ⟨(items.take len.toNat).tail, sep_lift.mpr ⟨⟨hc, by omega⟩,
-      ⟨buf, cap, len', arrMove items 1 1 len.toNat, sep_lift.mpr
+      ⟨buf, cap, len', moved items len.toNat, sep_lift.mpr
         ⟨⟨rfl, by omega, by omega, hlt, ?_⟩, h⟩⟩⟩⟩
-    rw [show len'.toNat = len.toNat - 1 by omega, ht, Nat.sub_self, List.take_zero,
-      List.nil_append, ← List.drop_one, List.drop_take]
+    rw [← ht, show len.toNat - 1 = len'.toNat by omega]
 
 /-- **`push`** writes `v` to the cell after the items; a full array fails with `error.Full` and
 is unchanged. -/
@@ -104,7 +168,7 @@ theorem pop_spec (q : Ptr) (C : Nat) (xs : List (BitVec 16)) :
     exact FTotalTriple.credits_zero_iff.mpr (by fsym)
   | cons x xs =>
     simp only [List.length_cons]
-    fsym [popped_upd, arrMove_upd, arrMove_exit_upd]
+    fsym [pop_loop_exact, popped_upd]
     -- the walk leaves the front cell's bound (`0 < items.length`) over the facts
     -- `(x :: xs).length = len` and `len ≤ cap = items.length`
     all_goals (simp only [List.length_cons] at *; bv_omega)
