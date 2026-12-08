@@ -353,6 +353,24 @@ SEM = {
     'opt-dec-some-as-none': one(
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
+    # `ret_load`: the result through the return pointer (`retLoadTy?`, `retLoadVal`, `regUse`).
+    'retload-bitless-loaded': one('    | some (size, _) => size != 0\n', '    | some _ => true\n',
+                                  'ret.load.bitless.cell ret.load.bitless.block'),
+    'retload-no-layout-loaded': one('    | some (size, _) => size != 0\n    | none => false\n',
+                                    '    | some (size, _) => size != 0\n    | none => true\n',
+                                    'ret.load.layout'),
+    'retload-returns-void': one(
+        '  | .retLoad p => do pure (.ret (← retLoadVal c.func env i.id p))',
+        '  | .retLoad p => do let _ ← retLoadVal c.func env i.id p; pure (.ret .void)',
+        'ret.load.cell ret.load.block ret.load.exit'),
+    'retload-cell-at-pointer-type': one(
+        '    | .cell k => do liftR (cellRead (tyOf f t) ((← get).cells k))',
+        '    | .cell k => do liftR (cellRead (tyOf f ((operandTy env p).getD t)) ((← get).cells k))',
+        'ret.load.cell ret.load.cell.agg'),
+    'retload-memory-stuck': one('    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)', '    | _ => liftR stuck',
+                                'ret.load.block ret.load.fields ret.load.pointee'),
+    'retload-takes-address': one('  | .load _ | .retLoad _ => true\n', '  | .load _ => true\n',
+                                 'ret.load.cell.type'),
     # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
     'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt .little s w)\n',
                                          '    | .extended => some Zig.instEncBitVec\n',

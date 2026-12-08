@@ -85,17 +85,19 @@ def tS7 : TyId := 39
 def tPS7 : TyId := 40
 def tArrN : TyId := 41
 def tPTup : TyId := 42
+def tE : TyId := 43
+def tPE : TyId := 44
 
 /-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
 padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
-struct `K`, and `S7 { v: u7 }` (an integer with a padding bit). -/
+struct `K`, `S7 { v: u7 }` (an integer with a padding bit), and the empty struct `E`. -/
 def aggTypes : Array Ty := #[
   .struct "P" "auto" #[("x", tU8), ("y", tU32)], .ptr "one" false tP,
   .struct "N" "auto" #[("p", tP), ("on", tBool)], .ptr "one" false tN,
   .array 2 tP false, .ptr "one" false tArrP, .tuple #[tU8, tBool], .ptr "one" false tOpt,
   .struct "K" "packed" #[("a", tU8)], .ptr "one" false tSlice,
   .struct "S7" "auto" #[("v", tU7)], .ptr "one" false tS7, .array 1 tN false,
-  .ptr "one" false tTup]
+  .ptr "one" false tTup, .struct "E" "auto" #[], .ptr "one" false tE]
 
 def baseTypes : Array Ty := #[
   .int false 8, .int true 8, .bool, .void, .noreturn, .int false 32,
@@ -117,7 +119,8 @@ def aggLayouts : Array Layout := #[
   { size := some 2, align := some 1, offsets := #[0, 1] }, ptrLayout 1,
   { size := some 1, align := some 1 }, ptrLayout 8,
   { size := some 1, align := some 1, offsets := #[0] }, ptrLayout 1,
-  { size := some 12, align := some 4 }, ptrLayout 1]
+  { size := some 12, align := some 4 }, ptrLayout 1,
+  { size := some 0, align := some 1, offsets := #[] }, ptrLayout 1]
 
 def baseLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
@@ -604,6 +607,47 @@ def aggChecks : List Check := [
   stuckOn "mem.agg.bigendian" { roundTrip tP tPP with dialect := { llvm .v0_17_1 with endian := .big } }
     [pair 7 9]]
 
+/-! ## `ret_load`: the result through the return pointer -/
+
+def retLoad (id : InstId) (p : InstId) : Inst := ⟨id, tNoret, .retLoad (.inst p)⟩
+
+/-- `return .{ .x = 7, .y = 9 }` as Sema emits it: the fields stored through field pointers of the
+return pointer (so it is a block), then `ret_load`. `both`: `y` is stored too. -/
+def retFields (both : Bool) : Func :=
+  fn #[] (#[⟨0, tPP, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 0⟩, store 2 1 (cU8 7),
+    ⟨3, tPU32, .fieldPtr (.inst 0) 1⟩] ++ (if both then #[store 4 3 (.int tU32 9)] else #[]) ++
+    #[retLoad 5 0])
+
+def retLoadChecks : List Check := [
+  -- A return pointer that only `store` and `ret_load` use is a register local.
+  good "ret.load.cell" (cellLocal #[store 2 1 (.inst 0), retLoad 3 1]) [u8 7] (u8 7),
+  bad "ret.load.cell.undefined" (cellLocal #[retLoad 2 1]) [u8 7] .unspecified,
+  bad "ret.load.cell.store.undef" (cellLocal #[store 2 1 (.inst 0), store 3 1 (.undef tU8),
+    retLoad 4 1]) [u8 7] .unspecified,
+  stuckOn "ret.load.cell.type" (cellLocal #[store 2 1 (.bool true), retLoad 3 1]) [u8 7],
+  good "ret.load.cell.agg" (fn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), retLoad 3 1])
+    [pair 7 9] (pair 7 9),
+  -- One whose address is taken is a block, read before the frame ends.
+  good "ret.load.block" (blockLocal #[store 3 2 (.inst 0), retLoad 4 2]) [u8 7] (u8 7),
+  bad "ret.load.block.undefined" (blockLocal #[retLoad 3 2]) [u8 7] .unspecified,
+  good "ret.load.fields" (retFields true) [] (pair 7 9),
+  bad "ret.load.fields.undefined" (retFields false) [] .unspecified,
+  -- The loaded type is the pointee of the operand's type: the low byte of a `u32` through a `*u8`.
+  good "ret.load.pointee" (fn #[tU32] #[⟨1, tPU32, .alloc⟩, ⟨2, tPU8, .bitcast false (.inst 1)⟩,
+    store 3 1 (.inst 0), retLoad 4 2]) [u32 16909060] (u8 4),
+  -- It leaves the function from inside a block, and nothing after it runs.
+  good "ret.load.exit" (cellLocal #[store 2 1 (.inst 0), ⟨3, tU8, .block #[retLoad 4 1]⟩,
+    ret 5 (cU8 9)]) [u8 7] (u8 7),
+  -- A backend returns a result without bits without a load (the return pointer of
+  -- `fn f() struct {} { return .{}; }` is never stored to): no meaning here.
+  stuckOn "ret.load.bitless.cell" (fn #[] #[⟨0, tPE, .alloc⟩, retLoad 1 0]) [],
+  stuckOn "ret.load.bitless.block" (fn #[] #[⟨0, tPE, .alloc⟩, ⟨1, tPE, .bitcast false (.inst 0)⟩,
+    retLoad 2 1]) [],
+  -- Nor has a pointee whose size the export does not give.
+  stuckOn "ret.load.layout" { cellLocal #[store 2 1 (.inst 0), retLoad 3 1] with
+    layouts := layouts.set! tU8 {} } [u8 7],
+  stuckOn "ret.load.operand" (fn #[tU8] #[⟨1, tNoret, .retLoad (.inst 0)⟩]) [u8 7]]
+
 /-! ## Integers with padding bits in memory (`intEnc`, the dialect's rule) -/
 
 /-- A local of the padded integer type `t` (pointer type `pt`) that is a block: the argument
@@ -739,7 +783,7 @@ def callChecks : List Check := [
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ aggChecks ++ paddedChecks ++ flowChecks ++ callChecks
+  memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ flowChecks ++ callChecks
 
 end SemArms
 
