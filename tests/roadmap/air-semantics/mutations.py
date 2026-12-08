@@ -205,7 +205,7 @@ SEM = {
     # Memory: loads and stores of blocks and register locals, fields, items.
     'store-dropped': one('    storeAs f env q a v\n    pure .void', '    pure .void',
                          'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step'])),
-    'store-undef-keeps-bytes': one('    | .int _ w => Zig.storeUndef (BitVec w) align p', '    | .int _ _ => pure ()',
+    'store-undef-keeps-bytes': one('    | .int s w => storeUndefInt f s w p align', '    | .int _ _ => pure ()',
                                    'mem.block.store.undef'),
     'load-address-off-by-one': one('    loadAs f i.ty q a\n  | .store p v', '    loadAs f i.ty (q.add 1) a\n  | .store p v',
                                    'mem.block mem.field.a', ('Pointers', ['addTo_step'])),
@@ -345,18 +345,36 @@ SEM = {
     'agg-store-type-unchecked': one(
         '    if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
         '    if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
-    'agg-int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt .little s w)\n',
-                                             '    | .extended => some inferInstance\n', 'mem.agg.int.extended'),
-    'agg-int-padding-loose-as-extended': one('    | .loose => some inferInstance\n',
-                                             '    | .loose => some (Zig.intEncExt .little s w)\n',
-                                             'mem.agg.int.loose'),
-    'agg-int-padding-unknown-as-loose': one('    | .unknown => none\n', '    | .unknown => some inferInstance\n',
-                                            'mem.agg.int.unknown'),
     'agg-endian-guard-dropped': one('  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n',
                                     '  if f.dialect.ptrBytes != 8 then none\n', 'mem.agg.bigendian'),
     'opt-dec-some-as-none': one(
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
+    # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
+    'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt .little s w)\n',
+                                         '    | .extended => some Zig.instEncBitVec\n',
+                                         'mem.int.padded.store.extended mem.int.padded.load.signed '
+                                         'mem.agg.int.extended'),
+    'int-padding-loose-as-extended': one('    | .loose => some Zig.instEncBitVec\n',
+                                         '    | .loose => some (Zig.intEncExt .little s w)\n',
+                                         'mem.int.padded.store.loose mem.int.padded.load.loose '
+                                         'mem.agg.int.loose'),
+    'int-padding-unknown-as-loose': one(
+        '    | .unknown => none\n', '    | .unknown => some Zig.instEncBitVec\n',
+        'mem.int.padded.store.unknown mem.int.padded.store.undef.unknown mem.int.padded.load.unknown '
+        'mem.agg.int.unknown'),
+    'int-padding-signedness-flipped': one('    | .extended => some (Zig.intEncExt .little s w)\n',
+                                          '    | .extended => some (Zig.intEncExt .little (!s) w)\n',
+                                          'mem.int.padded.store.signed mem.int.padded.load.signed'),
+    'int-padding-load-plain': one('  | some e => do pure (.int s w (← @Zig.load (BitVec w) e align p))\n',
+                                  '  | some _ => do pure (.int s w (← @Zig.load (BitVec w) Zig.instEncBitVec align p))\n',
+                                  'mem.int.padded.load.signed'),
+    'int-padding-store-plain': one('  | some e => @Zig.store (BitVec w) e align p x\n',
+                                   '  | some _ => @Zig.store (BitVec w) Zig.instEncBitVec align p x\n',
+                                   'mem.int.padded.store.extended'),
+    'int-padding-store-undef-unchecked': one('  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => StateT.lift stuck\n',
+                                             '  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => @Zig.storeUndef (BitVec w) Zig.instEncBitVec align p\n',
+                                             'mem.int.padded.store.undef.unknown'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
@@ -455,6 +473,15 @@ def create(tree, work):
         shutil.copy(tree / olean(source), Path(work) / f'{tree.name}-{Path(source).stem}.olean')
 
 
+def restore(saved, output):
+    """Put the SAVED build output back as OUTPUT by replacing the file: an output that no mutant
+    rebuilt is still the tree's read-only link into the shared build cache (docs/build-cache.md),
+    which cannot be written in place."""
+    fresh = output.with_name(output.name + '.restore')
+    shutil.copy(saved, fresh)
+    os.replace(fresh, output)
+
+
 def kill(tree, work, name):
     """Apply the mutant NAME in TREE; exits unless each of its checks rejects it."""
     group, mutant = MUTANTS[name]
@@ -479,7 +506,7 @@ def kill(tree, work, name):
         # The next mutant of this tree starts from the unmutated sources and their outputs.
         for compiled in COMPILED:
             shutil.copy(ROOT / compiled, tree / compiled)
-            shutil.copy(Path(work) / f'{tree.name}-{Path(compiled).stem}.olean', tree / olean(compiled))
+            restore(Path(work) / f'{tree.name}-{Path(compiled).stem}.olean', tree / olean(compiled))
     # This file both defines the mutant and is the CI check that kills it.
     log_kill(SELF, name, SELF)
     print(f'{name}: killed by {killers}', flush=True)

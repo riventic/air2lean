@@ -1,8 +1,135 @@
 # Private state of the hand-written std models is readable by the program (2026-11-26)
 
-Class: SOUNDNESS. Status: **open, a maintainer decision** (§Decision). Lane `std-handles`;
-found by the probes of PR #886 (`Io.AnyFuture`), confirmed on main `c07988d74` and again on
-`26e195789`. No translator or model change is made by the PR that adds this note.
+Class: SOUNDNESS. Status: **`Io.Group` and `Io.Future` fixed by option E** (§Resolution, lane
+`std-handles-fix`, 2026-12-04); **`Thread.Mutex.DarwinImpl` open** (§Resolution, a maintainer
+decision); the re-initialized group (§Related finding) open. Lane `std-handles` found it with
+the probes of PR #886 (`Io.AnyFuture`) and confirmed it on main `c07988d74` and again on
+`26e195789`. The sections up to §Decision describe the state before the fix.
+
+## Resolution
+
+Coordinator decision 2026-12-04 (CLAUDE.md "Soundness first"): option E.
+
+- **`Io.Group`** is a model handle type: `Ty.ioGroup` (`Air2Lean/Air/Op.lean`; `parseTy` in
+  `Air2Lean/Air/Json.lean` specializes the std struct `Io.Group`, whatever its fields are; the
+  checker's `modelLayout` gives it 16 bytes and alignment 8, as it does for `Io`), the model's
+  `Zig.IoGroup` (`ZigLean/Conc/Call.lean`) with the 16 bytes `Byte.handle .ioGroup i`. Its only
+  constant is `Io.Group.init` (`Zig.IoGroup.init`); any other
+  constant of the type is rejected. The group ops stay keyed by the group's address.
+- **`Io.Future(T)`**: the `any_future` word is the 8 bytes `Byte.handle (.future task) i`
+  (`Zig.Future.taskBytes`, `taskOfBytes`; `ZigLean/Conc/Future.lean`) instead of the bytes of the
+  pointer to the model's record. `result` stays `T`.
+- **The rule** is the decoder's, as for `Allocator`, `Io` and `Thread`
+  ([model-handle-bytes.md](model-handle-bytes.md)): only the handle's own decoder reads a handle
+  byte. A field of the handle's *value* has no translation and is rejected by the checker
+  (`valueFields?`, PR #910, which covers the new type). Every other view (a field's address and a
+  load, an atomic load, a pointer cast, `*anyopaque`, a neighbouring field's pointer, an integer
+  address) is `.unspecified` at run time on every path.
+- **No premise, no statement change.** STD-08 and STD-09 stay. The generated code of the
+  `Io.Group` clients loses the structs `Io_Group` and `atomic_Value___anyopaque`
+  (`Proofs/Iogroup/Gen.lean`, `tests/roadmap/spawn-failure/SpawnFailure/Gen.lean`,
+  `tests/roadmap/thread-tuples/ThreadTuples/Gen.lean`); their proofs store `Zig.IoGroup.init`
+  where they stored the zero struct, with unchanged theorem statements. The lemmas about a
+  future's bytes (`ZigLean/Conc/FutureLemmas.lean`: `decode_pending`, `decode_consumed`,
+  `decode_consumed_or`, `consumed_size`) keep their statements.
+
+Per row of §Audit, after the fix (std / translated allocator model; 0.17.1 and 0.16.0 agree;
+R = rejected with a diagnostic, U = translated, and `.unspecified` in every run of the model):
+
+| Row | Before | After |
+|---|---|---|
+| `Io.Group`: (b) null test of `token` | A / A, `false` | U / U |
+| (c) integer of `token` | A / A, 0 | U / U |
+| (a) dereference of `token` | R / A, the null-unwrap panic | R (cast provenance) / U |
+| `state` | A / A, 0 | U / U |
+| field of a copy | A / A, 0 | R / R (`valueFields?`) |
+| pointer cast of the group | R / A, 0 | U / U |
+| through `*anyopaque` | R / A, 0 | R (cast provenance) / U |
+| bytes | R / A, 0 | U / U |
+| through the address | A / A, 0 | U / U |
+| sibling field, pointer arithmetic | A / A, 0 | U / U |
+| sibling field, address | A / A, 0 | U / U |
+| a constant other than `Io.Group.init` (new row) | A / A | R / R |
+| `Io.Future` (0.16.0): `any_future`, typed | R / R | R / R |
+| `any_future`, bytes (value and null test) | A / A, the record's address | U / U |
+| the record (`futRecord`) | A / A, the task's result | U / U |
+| sibling field | A / A, the record's address | U / U |
+| `result` before `await` | A / A, the load fails | unchanged |
+| `Io.Future` (0.17.1) | R / R (`Io.async` is not qualified) | R / R |
+| `Thread.Mutex.DarwinImpl` (0.15.2, 0.14.1, macOS), all three rows | A / A, 1 | **unchanged: open** |
+
+The pointer cast and the bytes of a group translate in the default allocator model now: the
+group holds no pointer to an opaque type any more, so the cast-provenance rule does not apply,
+and the load is `.unspecified`.
+
+Checks: `tests/roadmap/opaque-pointers/check.sh` (`group_handles.zig`, `future_handles.zig`:
+every row above in both allocator models, the rejections by their diagnostics and the U rows by
+a search of every schedule and environment choice of the model, which must end `.unspecified`
+or `.illegal` and never with a value; the controls keep their native results);
+`tests/review/Memory.lean` (`handleTests`); `tests/roadmap/enc-exactness/EncExactness/Rows.lean`
+(`row_group_*`, `row_future_*`, kernel-checked).
+
+### Open: `Thread.Mutex.DarwinImpl` (a maintainer decision)
+
+Counterexample (0.15.2 and 0.14.1, aarch64-macos, `ReleaseSafe`; accepted in both allocator
+models; the probes `mtx.zig`, `mtx2.zig` of §Evidence):
+
+```zig
+const Box = struct { n: u32, m: std.Thread.Mutex };
+
+pub fn lockSibling() u32 {
+    var b: Box = .{ .n = 5, .m = .{} };
+    b.m.lock();
+    const p: [*]u32 = @ptrCast(&b.n);
+    const w = p[1];                     // also: @as(*const u32, @ptrCast(&b.m)).*
+    b.m.unlock();
+    return w;
+}
+```
+
+Model: `Zig.osUnfairLockC` is an acquire `cmpxchg` 0 → 1 of the word, the reader holds the
+lock (no race), so the load reads 1 in every run, and a theorem "`lockSibling` returns 1" is
+provable. Native (not run; from the SDK's `os/lock.h` and the libplatform source that OSL-01
+cites): `os_unfair_lock` keeps the owner's thread port in the word while held, with waiter bits
+under contention, and the SDK promises no encoding. So the native result is the port, and 1
+only by coincidence.
+
+Why E does not apply as it stands: a group's bytes are written once (`.init`) and never read by
+the model, so making them a handle changes no op. The lock word is the `u32` that the model's
+own ops work on: an atomic `cmpxchg` and `xchg` on `BitVec 32`, a futex wait whose kernel compare
+reads the word as a `u32` (`Zig.threadFutexWaitC`), and the holder ghost `ALoc.holder` ("the
+first write that is not 0"). `Proofs/Threadsync/ThreadMutex.lean` (macOS half) and the rules
+`wp_casD`, `wp_waitD`, `wp_xchgRel` (`ZigLean/Sep/Full/LockRules.lean`) are proved about that
+integer. Handle bytes for the held state mean new lock ops over a non-integer word: a new hand
+model of `os_unfair_lock`, which the lane rules forbid. No static rule is sound (option D).
+
+Two ways to close it, each sufficient alone:
+
+1. **Reject the three STD-06 rows** (`Thread.Mutex.DarwinImpl.lock`, `unlock`, `tryLock` become
+   `.rejected` rows in `Air2Lean/StdModels.lean`; the interim direction recorded for STD-06 in
+   docs/std-models.md). Cost: `Thread.Mutex` stops translating for macOS targets on 0.14.1 and
+   0.15.2, and with it the macOS translation of `threadsync`
+   (`tests/golden/0.15.2/threadsync/Gen-darwin.lean`,
+   `Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`, CI's "Build threadsync proofs (macOS
+   translation)", the macOS side of the `threadsync` differential test, the cross-target
+   tutorial). The published domain of `Threadsync.MutexCounter.mutexCounter_spec`/`_safe`,
+   `Threadsync.WG.waitGroup_spec`/`_safe` and `Threadsync.HO.handoff_spec`/`_safe`,
+   `handoffAll_spec`/`_safe` (`assurance/theorem-list.json`: "Linux `FutexImpl` and macOS
+   `DarwinImpl` translations") shrinks to the Linux translations; the Lean statements do not
+   change. `Zig.osUnfair*C`, `wp_casD`, `wp_waitD`, `wp_xchgRel`, the `when_defined
+   Thread_Mutex_DarwinImpl` blocks and premise STD-06 are then deleted (engine-ledger row
+   `s6-futex-hand-rows`, step F, without its replacement). Small, and sound at once.
+2. **The translated `os_unfair_lock` path under OSL-01** (engine-ledger row
+   `s6-futex-hand-rows`, step F as written): the `DarwinImpl` wrappers are translated and
+   `os_unfair_lock_lock`/`unlock`/`trylock` are OS rows whose contract is OSL-01. OSL-01 already
+   says that the four bytes are opaque unless the lock is free ("no literal `0`/`1` held value is
+   promised"), so the OS row's word is handle bytes while held and the read above is
+   `.unspecified`. Cost: the OS rows, the instance relation of OSL-01, and the macOS half of
+   `Proofs/Threadsync/ThreadMutex.lean` proved again against them; macOS `threadsync` and every
+   published domain stay. This is the end state; it is the larger piece of work.
+
+Until one of them lands, a theorem about a program that reads a held `DarwinImpl` lock word
+(macOS, 0.14.1/0.15.2) is a theorem about the model's 1.
 
 ## The fact
 
@@ -221,7 +348,30 @@ Alternatives, if E is not wanted:
 
 ## Related finding: a group re-initialized with pending tasks
 
-Found while probing; not a read of private state, so E does not fix it.
+Found while probing; not a read of private state, so E does not fix it. Open; lane
+`std-handles-fix` has it as a separate PR (it is a change of the model, not a checker rule).
+
+The same class, found by the review of the E fix (2026-12-04): **any write into a group's
+bytes**. The group ops never load the group, so the model does not see what the program wrote:
+
+```zig
+pub fn clobber(io: Io) u32 {            // not probed; follows from groupAsyncC/groupAwaitC
+    var out: u32 = 0;
+    var g: Io.Group = .init;
+    g.token.store(@ptrFromInt(8), .monotonic);   // or `g.state = 5`, or a store through a
+    g.async(io, task, .{&out});                  // neighbouring field's pointer
+    g.await(io) catch {};
+    return out;
+}
+```
+
+Model: the task is recorded under the group's address and joined; the result is 7 with no
+error. Native: `Io.Threaded` takes address 8 for its record. `Io.Future` does not have this
+gap (`awaitC`/`cancelC` load the future, and foreign bytes do not decode). One mechanism closes
+this and the re-initialization below: each group op reads the group's handle (so foreign bytes
+are `.unspecified`), and the handle says whether tasks are pending (so a store of `.init` over
+a busy group is seen by the next op). Both change what the hand model does and the block
+invariants of every group client.
 
 ```zig
 fn atask(out: *u32) void { @atomicStore(u32, out, 7, .seq_cst); }

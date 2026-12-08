@@ -67,21 +67,24 @@ def tArr2 : TyId := 21
 def tPArr2 : TyId := 22
 def tArrZ : TyId := 23
 def tPArrZ : TyId := 24
-def tP : TyId := 25
-def tPP : TyId := 26
-def tN : TyId := 27
-def tPN : TyId := 28
-def tArrP : TyId := 29
-def tPArrP : TyId := 30
-def tTup : TyId := 31
-def tPOpt : TyId := 32
-def tK : TyId := 33
-def tPSlice : TyId := 34
-def tU7 : TyId := 35
-def tS7 : TyId := 36
-def tPS7 : TyId := 37
-def tArrN : TyId := 38
-def tPTup : TyId := 39
+def tU7 : TyId := 25
+def tPU7 : TyId := 26
+def tI7 : TyId := 27
+def tPI7 : TyId := 28
+def tP : TyId := 29
+def tPP : TyId := 30
+def tN : TyId := 31
+def tPN : TyId := 32
+def tArrP : TyId := 33
+def tPArrP : TyId := 34
+def tTup : TyId := 35
+def tPOpt : TyId := 36
+def tK : TyId := 37
+def tPSlice : TyId := 38
+def tS7 : TyId := 39
+def tPS7 : TyId := 40
+def tArrN : TyId := 41
+def tPTup : TyId := 42
 
 /-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
 padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
@@ -90,7 +93,7 @@ def aggTypes : Array Ty := #[
   .struct "P" "auto" #[("x", tU8), ("y", tU32)], .ptr "one" false tP,
   .struct "N" "auto" #[("p", tP), ("on", tBool)], .ptr "one" false tN,
   .array 2 tP false, .ptr "one" false tArrP, .tuple #[tU8, tBool], .ptr "one" false tOpt,
-  .struct "K" "packed" #[("a", tU8)], .ptr "one" false tSlice, .int false 7,
+  .struct "K" "packed" #[("a", tU8)], .ptr "one" false tSlice,
   .struct "S7" "auto" #[("v", tU7)], .ptr "one" false tS7, .array 1 tN false,
   .ptr "one" false tTup]
 
@@ -101,7 +104,7 @@ def baseTypes : Array Ty := #[
   .ptr "one" false tS, .ptr "many" false tU8, .ptr "slice" false tU8, .array 4 tU8 false,
   .ptr "one" false tArr, .ptr "one" false tBool, .ptr "one" false tPU8, .ptr "one" false tU32,
   .ptr "many" false tU32, .array 2 tU8 false, .ptr "one" false tArr2, .array 2 tU8 true,
-  .ptr "one" false tArrZ]
+  .ptr "one" false tArrZ, .int false 7, .ptr "one" false tU7, .int true 7, .ptr "one" false tI7]
 
 def types : Array Ty := baseTypes ++ aggTypes
 
@@ -112,7 +115,7 @@ def aggLayouts : Array Layout := #[
   { size := some 12, align := some 4, offsets := #[0, 8] }, ptrLayout 4,
   { size := some 16, align := some 4 }, ptrLayout 4,
   { size := some 2, align := some 1, offsets := #[0, 1] }, ptrLayout 1,
-  { size := some 1, align := some 1 }, ptrLayout 8, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, ptrLayout 8,
   { size := some 1, align := some 1, offsets := #[0] }, ptrLayout 1,
   { size := some 12, align := some 4 }, ptrLayout 1]
 
@@ -125,6 +128,7 @@ def baseLayouts : Array Layout := #[
   ptrLayout 4, ptrLayout 1, { size := some 16, align := some 8, ptrAlign := some 1 },
   { size := some 4, align := some 1 }, ptrLayout 1, ptrLayout 1, ptrLayout 8, ptrLayout 4,
   ptrLayout 4, { size := some 2, align := some 1 }, ptrLayout 1, { size := some 3, align := some 1 },
+  ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 1, align := some 1 },
   ptrLayout 1]
 
 def layouts : Array Layout := baseLayouts ++ aggLayouts
@@ -599,6 +603,46 @@ def aggChecks : List Check := [
   stuckOn "mem.agg.bigendian" { roundTrip tP tPP with dialect := { llvm .v0_17_1 with endian := .big } }
     [pair 7 9]]
 
+/-! ## Integers with padding bits in memory (`intEnc`, the dialect's rule) -/
+
+/-- A local of the padded integer type `t` (pointer type `pt`) that is a block: the argument
+stored, then its one byte read as a `u8`. -/
+def paddedStore (d : Dialect) (t pt : TyId) (v : Val := .inst 0) : Func :=
+  { fn #[t] #[⟨1, pt, .alloc⟩, ⟨2, tPU8, .bitcast false (.inst 1)⟩, store 3 1 v, load 4 tU8 2,
+      ret 5 (.inst 4)] with dialect := d }
+
+/-- A `u8` local that is a block: the argument stored, then read as the padded integer type `t`
+(pointer type `pt`). -/
+def paddedLoad (d : Dialect) (t : TyId := tU7) (pt : TyId := tPU7) : Func :=
+  { fn #[tU8] #[⟨1, tPU8, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 1 (.inst 0),
+      load 4 t 2, ret 5 (.inst 4)] with dialect := d }
+
+def u7 (n : Nat) : Value := .int false 7 (BitVec.ofNat 7 n)
+
+def i7 (n : Int) : Value := .int true 7 (BitVec.ofInt 7 n)
+
+/-- Every function above has the dialect of `fn`, whose backend is unknown: an integer without
+padding bits has its bytes at every backend. The padded ones follow the backend's rule. -/
+def paddedChecks : List Check := [
+  -- LLVM from Zig 0.17.0 stores the whole byte, zero- or sign-extended.
+  good "mem.int.padded.store.extended" (paddedStore (llvm .v0_17_1) tU7 tPU7) [u7 127] (u8 127),
+  good "mem.int.padded.store.signed" (paddedStore (llvm .v0_17_1) tI7 tPI7) [i7 (-1)] (u8 255),
+  -- Before, the padding bit of a stored integer is unspecified.
+  bad "mem.int.padded.store.loose" (paddedStore (llvm .v0_16_0) tU7 tPU7) [u7 127] .unspecified,
+  stuckOn "mem.int.padded.store.unknown" (paddedStore (.ofVersion .v0_17_1) tU7 tPU7) [u7 127],
+  stuckOn "mem.int.padded.store.undef.unknown" (paddedStore (.ofVersion .v0_17_1) tU7 tPU7 (.undef tU7))
+    [u7 127],
+  -- A load at the extended rule needs the padding to be the extension of the value bits.
+  bad "mem.int.padded.load.extended" (paddedLoad (llvm .v0_17_1)) [u8 255] .unspecified,
+  good "mem.int.padded.load.extended.value" (paddedLoad (llvm .v0_17_1)) [u8 127] (u7 127),
+  good "mem.int.padded.load.signed" (paddedLoad (llvm .v0_17_1) tI7 tPI7) [u8 255] (i7 (-1)),
+  bad "mem.int.padded.load.signed.padding" (paddedLoad (llvm .v0_17_1) tI7 tPI7) [u8 127] .unspecified,
+  -- Before, a load reads the value bits and rejects a set bit above them: the sign bit of an
+  -- `i7` is a value bit, and the byte 127 is -1.
+  good "mem.int.padded.load.loose" (paddedLoad (llvm .v0_16_0) tI7 tPI7) [u8 127] (i7 (-1)),
+  bad "mem.int.padded.load.loose.set" (paddedLoad (llvm .v0_16_0)) [u8 255] .unspecified,
+  stuckOn "mem.int.padded.load.unknown" (paddedLoad (.ofVersion .v0_17_1)) [u8 255]]
+
 /-! ## Control flow -/
 
 /-- `switch (x) { 1 => 10, 2, 3 => 20, 5...7 => 30, else => 40 }`. -/
@@ -694,7 +738,7 @@ def callChecks : List Check := [
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ aggChecks ++ flowChecks ++ callChecks
+  memChecks ++ aggChecks ++ paddedChecks ++ flowChecks ++ callChecks
 
 end SemArms
 

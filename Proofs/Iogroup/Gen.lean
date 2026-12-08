@@ -66,27 +66,6 @@ instance : Zig.Enc Counter where
   encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.n)]
   decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 20 }
 
-structure atomic_Value___anyopaque where
-  raw : Option (Zig.Ptr)
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc atomic_Value___anyopaque where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
-
-structure Io_Group where
-  token : atomic_Value___anyopaque
-  state : BitVec 64
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc Io_Group where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.token), (8, Zig.Enc.encode v.state)]
-  decode bs := do pure { token := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 8 }
-
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
 
@@ -439,7 +418,7 @@ def groupConcurrent (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
     Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← pure (← get).g
-    Zig.store (α := Io_Group) 8 i8 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
     modify (fun s => { s with local10 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (groupConcurrent.loop13 p0 i1 i8) groupConcurrent.again13) : Zig.CM Tgt groupConcurrentLocals groupConcurrentExit) with
@@ -505,7 +484,7 @@ def groupCounter (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) 
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
     Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← pure (← get).g
-    Zig.store (α := Io_Group) 8 i8 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
     modify (fun s => { s with local10 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (groupCounter.loop13 p0 i1 i8) groupCounter.again13) : Zig.CM Tgt groupCounterLocals groupCounterExit) with

@@ -615,7 +615,7 @@ build integers, `bool`s and pointers. -/
 theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true) (evalPure f E i)) :
     ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt] <;>
   repeat' (first
     | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact cellFree_partWise.loadEnc_ok (fun _ => rfl) (fun _ => rfl) _ _ _ _

@@ -162,7 +162,9 @@ class Stubbed(unittest.TestCase):
         self.bin.mkdir()
         self.env = os.environ.copy()
         for key in ('AIR2LEAN_ZIG_VERSION', 'AIR2LEAN_ZIG_AIR', 'AIR2LEAN_STAGE_TIMEOUT', 'AIR2LEAN_CI',
-                    'AIR2LEAN_OUT_DIR', 'AIR2LEAN_CHECK_REPORT_DIR'):
+                    'AIR2LEAN_OUT_DIR', 'AIR2LEAN_CHECK_REPORT_DIR',
+                    # check.sh would export through scripts/cas.py, which the stubbed repository lacks.
+                    'AIR2LEAN_CAS_DIR'):
             self.env.pop(key, None)
         self.env.update(PATH=str(self.bin) + os.pathsep + self.env['PATH'], MOCK_PIDS=str(self.pids),
                         MOCK_READY=str(self.ready), TMPDIR=str(self.base))

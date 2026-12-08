@@ -56,6 +56,52 @@ every input with empty resources. Other Basic functional contracts,
 profile-plus-Gen contract receipts, their wrong-version negative control and
 version-gate retirement remain open.
 
+Errors, Floats, Options, Pointers and Recursion are enrolled the same way, each with
+its four Linux cases (0.17.1, 0.16.0, 0.15.2 and 0.14.1): 20 complete x86_64-linux
+exports. Each of the 20 case modules differs from its family's public module only in
+the namespace and the profile record, so the families' theorems stay stated and proved
+once, over the public module: `scripts/check.sh` with `AIR2LEAN_CI=1` fails when a
+version's fresh translation is not that module, and the theorem inventory names it as
+the translation of all four versions and derives no case theorem. A case whose
+translation starts to differ needs per-case instances of a generic proof in the same
+change, as Sync has.
+
+Vectors is enrolled the same way with its three Linux cases (0.17.1, 0.16.0 and 0.15.2),
+under the same rule: its three case modules differ from the public module only in the
+namespace and the profile record. So is Iogroup with its two Linux cases (0.17.1 and 0.16.0):
+the theorems of `Proofs/Iogroup/Counter.lean` stay proved once, over the public module.
+
+Slices and Threads are enrolled with their three Linux cases (0.17.1, 0.16.0 and 0.15.2;
+complete x86_64-linux exports in `tests/golden/<version>/slices/air` and, because Threads'
+AIR differs per host OS, `tests/golden/<version>/threads/air-linux`). The Threads case modules
+have the public body. Slices' 0.15.2 case has its own `sentinelArr`
+(`tests/golden/0.15.2/slices/Gen.lean`), so `Proofs/Slices/SepCases.lean` proves the theorems
+of `Proofs/Slices/Sep.lean` over that case's module, with the same statements:
+`Proofs/Slices/Reverse.lean` states the `reverse` loop's invariant and proof once over the
+loop's code (`Slices.Reverse.loop`), the public translation and the case instantiate it, and
+`fsym` walks each translation's own code. The theorem inventory derives the case theorems.
+Atomics is not enrolled: its 0.15.2 `stackPush` differs and its proof is a hand walk
+(engine-ledger row `atomics-stack-case`).
+
+Floatconv is enrolled with its nine cases (0.17.1, 0.16.0 and 0.15.2 on Linux, macOS and
+aarch64-linux; the Linux exports are complete x86_64-linux exports in
+`tests/golden/<version>/floatconv/air-linux`). The Linux case modules have the public body;
+the macOS and aarch64-linux ones differ in `f80ToF64`. Its theorems are about `toByte` and
+`bits32`, and `Proofs/Floatconv/Conv.lean` states and proves them once over the code of the two
+functions (`Conv.ToByte`, `Conv.Bits32`), naming no translation. `Proofs/Floatconv/Proofs.lean`
+proves the two code facts for the public translation and `Proofs/Floatconv/ConvCases.lean` for
+each of the six cases with their own translation. Variants and Floatops are not enrolled
+(engine-ledger rows `variants-shape-case` and `floatops-linux-export`).
+
+Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complete x86_64-linux
+exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from
+the public module `Proofs/Lists/Gen.lean` (the 0.16.0 translation over the `std` heap model),
+and no proof is stated over it: the Lists proofs are over the open-allocator translation
+`Proofs/Lists/Open.lean`, which is not a golden case, so `Proofs/Lists/Append.lean` keeps its
+`when_defined` blocks (engine-ledger row `lists-open-cases`). Layout is not enrolled
+(row `layout-types-case`), and Threadsync, though enrolled, has no per-case proofs yet
+(row `threadsync-code-cases`).
+
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated
 state type, encoder, locals, exits and functions supply code correspondence to the
@@ -84,6 +130,11 @@ families, full-profile plus Gen receipt matching, the wrong-version receipt cont
 contract coverage remain open. The
 generation/debug-ID evidence does not establish those later obligations or native
 behavior, and a report/profile hash does not authenticate a producer invocation.
+
+Asm is enrolled like the enroll-only families above, with its three Linux (x86_64) cases
+(0.17.1, 0.16.0 and 0.15.2): its three case modules differ from the public module only in
+the namespace and the profile record, so its theorems stay stated and proved once, over the
+public module.
 
 A std function that an example calls is one of these:
 
@@ -120,21 +171,34 @@ handle. It goes when the hand models go (§Retiring the hand models): a translat
 has the native record behind its handle.
 
 A handle type itself (`mem.Allocator` in the default allocator model, `Thread`, `Io`,
-`Io.Future(T)`) is one whole value in the model, without the native fields. A field of such a
-value (`a.ptr`, `io.vtable`, `f.result`, a literal `Allocator{ … }`) has no translation, so the
+`Io.Group`, `Io.Future(T)`) is one whole value in the model, without the native fields. A field
+of such a value (`a.ptr`, `io.vtable`, `g.state` of a copy, `f.result`, a literal
+`Allocator{ … }`) has no translation, so the
 checker rejects it (`valueFields?` in `Air2Lean/Check.lean`: only a struct, a union and a tuple
 have fields as values); before, it was accepted and the generated Lean did not compile. A field's
 address in memory (`&a.vtable`) is translated, and a load through it reads what the handle's
 decoder gives ([model handle bytes](model-handle-bytes.md)). Cases:
 [opaque pointers](../tests/roadmap/opaque-pointers/README.md#fields-of-a-std-model-handle).
 
-Open (a maintainer decision,
-[audit 2026-11-26](architecture-audit/2026-11-26-std-model-handles.md)): the boundary covers a
-typed use of the handle only. The bytes of a model-owned object are still readable: the fields
-of `Io.Group` (`token`, `state`) and the lock word of `Thread.Mutex.DarwinImpl` by name, and
-those and a future's record through a pointer cast, pointer arithmetic from a neighbouring
-field or an integer address. A theorem about a program that reads them is a theorem about the
-model's bytes, not the native ones.
+**Model-owned bytes.** The checker's boundary covers a typed use of a handle only; a pointer
+cast, pointer arithmetic from a neighbouring field or an integer address reaches the same bytes
+without naming the type. So the bytes that a hand model owns inside the program's memory are
+model handle bytes (`Byte.handle`, [model handle bytes](architecture-audit/model-handle-bytes.md);
+[audit 2026-11-26](architecture-audit/2026-11-26-std-model-handles.md), option E): only the
+handle's own decoder reads them, and every other view is `.unspecified`, never a value.
+
+- `Io.Group` is the handle type `Zig.IoGroup` (`Ty.ioGroup`): natively `Io.Threaded` stores its
+  record in `token` and uses `state`; the model keeps the tasks in `Mem.groups` and writes
+  neither. Its only constant is `Io.Group.init`. So `g.token.load(.monotonic) != null`,
+  `g.state` and `@as(*const [2]usize, @ptrCast(&g))[0]` translate and are `.unspecified`.
+- `Io.Future(T)`'s `any_future` word is the handle `.future task` (`Zig.Future.taskBytes`), not
+  the bytes of a pointer to the model's record, so the record's address is never a value of the
+  program.
+- Open: the lock word of `Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2, macOS; STD-06) is still the
+  model's integer (1 while held, natively the owner's thread port). The model's own ops work on
+  that integer, so it is no handle; it goes with the STD-06 decision (the row below).
+
+Cases: `tests/roadmap/opaque-pointers/group_handles.zig`, `future_handles.zig` (check.sh).
 
 ## Version qualification
 

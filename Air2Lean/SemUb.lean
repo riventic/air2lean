@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemParts
 
 /-!
 # Refinement that admits illegal behaviour before
@@ -21,9 +21,9 @@ it. It is the usual refinement of undefined behaviour; `⊑` and `=` both imply 
 
 The module has the relation at the three levels of `Sem` (`UbR` for `Zig.Result`, `UbM` for
 `Zig.MemM`, `Ub` for `Sem.SM`) and the rules a body simulation needs: reflexivity,
-transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), and the
-loop rule (`Ub.loop`), which is not an instance of the monotonicity of `Zig.loop` because
-`.illegal` is not the bottom of the order.
+transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), a silent
+step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule (`Ub.loop`), which is not
+an instance of the monotonicity of `Zig.loop` because `.illegal` is not the bottom of the order.
 
 These are statements about `Sem`, not program judgments or premises. A rewrite proved only up
 to `≼` stays on the `trusted-Canon` lines: whether `≼` is enough to take it off is not decided
@@ -60,6 +60,61 @@ theorem stuck_bind {α β : Type} (k : α → Result β) : (stuck : Result α) >
 
 theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
     (StateT.lift (pure a : Result α) : MemM α) >>= K = K a := rfl
+
+theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
+    liftMem (x >>= k) = liftMem x >>= fun a => liftMem (k a) := by
+  apply StateT.ext; intro fr
+  simp only [liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+
+theorem liftMem_pure {α : Type} (a : α) : liftMem (pure a : MemM α) = pure a := by
+  apply StateT.ext; intro fr
+  simp only [liftMem, StateT.run_lift, StateT.run_pure, pure_bind]
+
+theorem liftR_pure_bind {α β : Type} (a : α) (K : α → SM β) : liftR (pure a : Result α) >>= K = K a := rfl
+
+/-- A result is stuck, a panic, or a value. -/
+theorem result_trichotomy {α : Type} (x : Result α) :
+    x = stuck ∨ (∃ e, x = throw e) ∨ ∃ a, x = pure a := by
+  cases h : x.run with
+  | none => exact .inl (ExceptT.ext h)
+  | some r =>
+    cases r with
+    | error e => exact .inr (.inl ⟨e, ExceptT.ext h⟩)
+    | ok a => exact .inr (.inr ⟨a, ExceptT.ext h⟩)
+
+theorem constVal_run (f : Func) (v : Val) :
+    (constVal f v).run = none ∨ ∃ w, (constVal f v).run = some (.ok w) := by
+  cases v <;> simp only [constVal] <;> first
+    | exact .inl rfl
+    | exact .inr ⟨_, rfl⟩
+    | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩)
+
+/-- An operand never panics: it has a value or is stuck. -/
+theorem operand_run (f : Func) (env : Env) (v : Val) :
+    (operand f env v).run = none ∨ ∃ w, (operand f env v).run = some (.ok w) := by
+  have hmap : ∀ (g : Value → Value) (u : Val),
+      (do pure (g (← constVal f u)) : Result Value).run = none ∨
+        ∃ w, (do pure (g (← constVal f u)) : Result Value).run = some (.ok w) := by
+    intro g u
+    rcases constVal_run f u with h | ⟨w, h⟩
+    · left; rw [ExceptT.run_bind, h]; rfl
+    · right; exact ⟨g w, by rw [ExceptT.run_bind, h]; rfl⟩
+  cases v <;> simp only [operand] <;> first
+    | exact constVal_run f _
+    | exact constAgg_run _ _
+    | exact .inl rfl
+    | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact hmap _ _)
+
+theorem indexOperand_run (f : Func) (env : Env) (v : Val) :
+    (indexOperand f env v).run = none ∨ ∃ k, (indexOperand f env v).run = some (.ok k) := by
+  unfold indexOperand
+  rcases operand_run f env v with h | ⟨w, h⟩
+  · left; rw [ExceptT.run_bind, h]; rfl
+  · rw [ExceptT.run_bind, h]
+    show (w.asInt 64).run = none ∨ ∃ k, (w.asInt 64).run = some (.ok k)
+    cases w <;> simp only [Value.asInt] <;> first
+      | exact .inl rfl
+      | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩)
 
 /-! ## The relation's rules -/
 
@@ -105,6 +160,37 @@ theorem bind {α β : Type} {x y : Result α} {k₁ k₂ : α → Result β} (hx
       | error e => exact UbOut.refl _
       | ok a => exact hk a
 
+/-- A panic is below only itself, unless it is illegal behaviour. -/
+theorem of_throw {α : Type} {e : Zig.Error} {p : Result α} (h : UbR (throw e : Result α) p) :
+    e = .illegal ∨ p = throw e := by
+  rcases h with h | h | h
+  · have h' : (some (.error e) : Option (Except Zig.Error α)) = none := h
+    cases h'
+  · have h' : (some (.error e) : Option (Except Zig.Error α)) = some (.error .illegal) := h
+    cases h'
+    exact .inl rfl
+  · have h' : (some (.error e) : Option (Except Zig.Error α)) = p.run := h
+    exact .inr (ExceptT.ext h'.symm)
+
+/-- Two steps before against one step after, with related continuations: the rule of a rewrite
+that folds two instructions into one. The continuation before may use both values. -/
+theorem bind_pair {α β γ : Type} {e : Result α} {l : α → Result β} {p : Result β}
+    {kb : α → β → Result γ} {ka : β → Result γ} (h : UbR (e >>= l) p)
+    (hk : ∀ v w, UbR (kb v w) (ka w)) : UbR (e >>= fun v => l v >>= kb v) (p >>= ka) := by
+  rcases result_trichotomy e with he | ⟨err, he⟩ | ⟨v, he⟩
+  · subst he
+    exact .inl rfl
+  · subst he
+    have h : UbR (throw err : Result β) p := h
+    rcases of_throw h with he | hp
+    · subst he
+      exact .inr (.inl rfl)
+    · subst hp
+      exact .inr (.inr rfl)
+  · subst he
+    have h : UbR (l v) p := h
+    exact bind h (hk v)
+
 end UbR
 
 namespace UbM
@@ -143,6 +229,68 @@ theorem absorb {α β : Type} {x : MemM α}
   rcases hx m with h | h
   · left; rw [h]; rfl
   · right; left; rw [h]; rfl
+
+end UbM
+
+/-- A step whose only behaviour is illegal behaviour: on every memory it is stuck, illegal, or a
+value with the memory unchanged. Forming a pointer is one (`Zig.ptrProject`,
+`Sem.evalMem_silent`). -/
+def Silent {α : Type} (x : MemM α) : Prop :=
+  ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal) ∨
+    ∃ a, (x.run m).run = some (.ok (a, m))
+
+namespace Silent
+
+theorem lift {α : Type} {x : Result α} (h : x.run = none ∨ ∃ a, x.run = some (.ok a)) :
+    Silent (StateT.lift x : MemM α) := by
+  intro m
+  rw [StateT.run_lift, ExceptT.run_bind]
+  rcases h with h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; right; exact ⟨a, by rw [h]; rfl⟩
+
+theorem pure {α : Type} (a : α) : Silent (Pure.pure a : MemM α) :=
+  fun _ => .inr (.inr ⟨a, rfl⟩)
+
+theorem illegal {α : Type} : Silent (throw .illegal : MemM α) :=
+  fun _ => .inr (.inl rfl)
+
+theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Silent x) (hk : ∀ a, Silent (k a)) :
+    Silent (x >>= k) := by
+  intro m
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+  · rw [h]; exact hk a m
+
+end Silent
+
+namespace UbM
+
+/-- A silent step before, and none after: if every continuation of the step is below `y`, the
+step and its continuation are. The rule of a rewrite that drops an instruction nobody reads. -/
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → MemM β} {y : MemM β}
+    (hk : ∀ a, UbM (k a) y) : UbM (x >>= k) y := by
+  intro m
+  show UbOut ((x >>= k).run m).run (y.run m).run
+  rw [StateT.run_bind, ExceptT.run_bind]
+  rcases hx m with h | h | ⟨a, h⟩
+  · left; rw [h]; rfl
+  · right; left; rw [h]; rfl
+  · rw [h]; exact hk a m
+
+/-- Two memory steps before against one after (`UbR.bind_pair`). -/
+theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
+    {Kb : α → β → MemM γ} {Ka : β → MemM γ} (h : UbM (E >>= L) P)
+    (hK : ∀ v w, UbM (Kb v w) (Ka w)) : UbM (E >>= fun v => L v >>= Kb v) (P >>= Ka) := by
+  intro m
+  have hm := h m
+  rw [StateT.run_bind] at hm
+  simp only [StateT.run_bind]
+  exact UbR.bind_pair (e := E.run m) (l := fun am => (L am.1).run am.2)
+    (kb := fun am bm => (Kb am.1 bm.1).run bm.2) (ka := fun bm => (Ka bm.1).run bm.2) hm
+    fun am bm => hK am.1 bm.1 bm.2
 
 end UbM
 
@@ -187,6 +335,29 @@ theorem absorb {α β : Type} {x : MemM α}
   show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
   rw [StateT.run_bind, StateT.run_lift, bind_assoc]
   exact UbM.absorb hx _ _
+
+/-- A silent memory step before and none after, in a body (`UbM.silent`). -/
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → SM β} {y : SM β}
+    (hk : ∀ a, Ub (k a) y) : Ub (Sem.liftMem x >>= k) y := by
+  intro fr
+  show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
+  rw [StateT.run_bind, StateT.run_lift, bind_assoc]
+  refine UbM.silent hx fun a => ?_
+  rw [pure_bind]
+  exact hk a fr
+
+/-- Two memory steps before against one after, in a body (`UbM.bind_pair`). -/
+theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
+    {Kb : α → β → SM γ} {Ka : β → SM γ} (h : UbM (E >>= L) P) (hK : ∀ v w, Ub (Kb v w) (Ka w)) :
+    Ub (Sem.liftMem E >>= fun v => Sem.liftMem (L v) >>= Kb v) (Sem.liftMem P >>= Ka) := by
+  intro fr
+  have e₁ : (Sem.liftMem E >>= fun v => Sem.liftMem (L v) >>= Kb v).run fr =
+      (E >>= fun v => L v >>= fun w => (Kb v w).run fr) := by
+    simp only [Sem.liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+  have e₂ : (Sem.liftMem P >>= Ka).run fr = (P >>= fun w => (Ka w).run fr) := by
+    simp only [Sem.liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+  rw [e₁, e₂]
+  exact UbM.bind_pair h fun v w => hK v w fr
 
 /-- The relation is admissible in its left argument: the motive of `Ub.loop`. -/
 theorem admissible_left {α : Type} (y : SM α) : admissible (fun x : SM α => Ub x y) := by
