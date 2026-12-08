@@ -13,8 +13,10 @@ implementation, in the one contract form of an interface function (`FnSpec`, `Di
   map at `self` holds the abstract map `m`. It is a parameter of the contract, so a client that
   is proved from the contract sees it only as an opaque assertion, and its proof holds for every
   implementation and every representation.
-* `get`: `∀ m, FnSpec (getPre R m) (getPost R m) get`: the result is `m k`, the map unchanged.
-* `put`: `∀ m, FnSpec (putPre R m) (putPost R m) put`: on `true` the map is `m.put k v`; on
+* `get`: `∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) get`: the result is `m k`, the map
+  unchanged.
+* `put`: `∀ m, FnSpec (mapPutPre R m) (mapPutPost R m) put`: on `true` the map is
+  `FMap.put m k v`; on
   `false` it is `m`, and `k` has no value. So a `put` may fail for lack of room, but never for a
   key that is present (the property a client needs to overwrite a value it has read).
 

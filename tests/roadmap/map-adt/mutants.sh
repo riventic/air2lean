@@ -7,9 +7,11 @@
 #                                   (Gen.lean): the key stays absent, MapAdt.Direct's put fails.
 #   "map-bits-get-bit-zero"         Bits' get tests bit 0 of the mask for every key, not bit `k`
 #                                   (Gen.lean): MapAdt.Bits' get fails.
-#   "map-swap-premise-dropped"      swap's theorem without the premise that `b` is present
-#                                   (Clients.lean): the second `get` may return null, the result
-#                                   `true` is not provable, MapAdt.Clients fails.
+#   "map-swap-premise-dropped"      swap's theorem with the premise that `b` is present replaced
+#                                   by one about `a` (Clients.lean; the name `hb` stays, so the
+#                                   proof fails on the semantics, not on a missing name): the
+#                                   second `get` may return null, `true` is not provable,
+#                                   MapAdt.Clients fails.
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
 # anywhere, under scripts/build-guard.py.
@@ -59,7 +61,7 @@ echo "map-adt mutant: map-bits-get-bit-zero rejected (Bits' get fails the contra
 # 3. swap's theorem without the second key's presence
 mkdir -p "$work/swap/MapAdt"
 mutate "$here/MapAdt/Clients.lean" "" '(ha : m a = some va) (hb : m b = some vb)' \
-  '(ha : m a = some va)' "$work/swap/MapAdt/Clients.lean"
+  '(ha : m a = some va) (hb : m a = some vb)' "$work/swap/MapAdt/Clients.lean"
 cp "$here/MapAdt/Gen.lean" "$work/swap/MapAdt/"
 python3 -B scripts/fixtures.py mutant "map-swap-premise-dropped" --src "$work/swap" --fails MapAdt.Clients
 echo "map-adt mutant: map-swap-premise-dropped rejected (swap's result needs both keys present)"
