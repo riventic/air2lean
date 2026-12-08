@@ -178,7 +178,7 @@ structure StackCode (Tgt : Type) where
   [encAV : Enc AV]
   avInit : BitVec 32 → Result AV
   av0 : AV
-  avInit_zero : avInit 0 = pure av0
+  avInit_zero : avInit 0#32 = pure av0
   av0_bytes : Enc.encode av0 = Enc.encode (0 : BitVec 32)
   /-- `main`: its locals (with the three blocks' pointers) and its return. -/
   σ : Type
@@ -213,20 +213,24 @@ variable {Tgt : Type} (K : StackCode Tgt)
 
 /-- The loop's invariant: pusher `u` at the start of a repeat, not ended. -/
 def loopInv (u : ThreadId) (_ : K.σp) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  (u = 1 ∨ u = 2) ∧ m.current = u ∧ ∃ g, (proto K.pushOf).inv (upd G u g) m ∧ g.pushing u = true
+  m.current = u ∧ ∃ g, (proto K.pushOf).inv (upd G u g) m ∧ g.pushing u = true
 
 /-- The loop ends when the pusher's `cmpxchg` succeeded. -/
 def loopPost (u : ThreadId) (r : K.Ep × K.σp) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.pstop ∧ m.current = u ∧ (proto K.pushOf).inv (upd G u .done) m
 
+/-- **A repeat of a pusher's loop**: from the invariant to the next repeat (a failed `cmpxchg`,
+with fewer steps left) or to the loop's end (its node on the stack). -/
 theorem loop_body (u : ThreadId) (s : K.σp) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (h : K.loopInv u s G m d) :
     (proto K.pushOf).WP u ((K.pbody (cPtr u)).run s) (fun r G' m' d' =>
       if K.pagain r.1 then K.loopInv u r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σp) => 0) s)
       else K.loopPost u r G' m' d') G m d := by
-  obtain ⟨hu, hc, g, hi, hg⟩ := h
+  obtain ⟨hc, g, hi, hg⟩ := h
   rw [K.pbody_eq, bodyOf]
+  -- the pusher is thread 1 or 2 (the invariant): the walk is of each, with its literal pointers
+  obtain rfl | rfl := (pusher_facts hi hg hc).1 <;>
   fsym [wp_tick (pushOf := K.pushOf), wp_proj (pushOf := K.pushOf), wp_ctxS (pushOf := K.pushOf),
     wp_ctxN (pushOf := K.pushOf), wp_next (pushOf := K.pushOf), wp_cas (pushOf := K.pushOf),
     K.pagain_rep, K.pagain_stop, loopInv, loopPost, Gh.pushing]
@@ -275,11 +279,12 @@ theorem main_wp (σ₀ : Placement) (d : Nat) :
   have hs := Start.init σ₀
   rw [K.main_eq, mainOf]
   fsym [wp_salloc (pushOf := K.pushOf), wp_sproj (pushOf := K.pushOf),
-    wp_sstore (pushOf := K.pushOf), start_inv (pushOf := K.pushOf),
-    wp_spawn1 (pushOf := K.pushOf), wp_spawn2 (pushOf := K.pushOf),
-    wp_join1 (pushOf := K.pushOf), wp_join2 (pushOf := K.pushOf), wp_top (pushOf := K.pushOf),
+    wp_sstore (pushOf := K.pushOf) (α := K.AV), wp_sstore (pushOf := K.pushOf) (α := BitVec 32),
+    wp_sstore (pushOf := K.pushOf) (α := Ptr), start_inv (pushOf := K.pushOf),
+    wp_spawn (pushOf := K.pushOf), wp_join1 (pushOf := K.pushOf), wp_join2 (pushOf := K.pushOf), wp_top (pushOf := K.pushOf),
     K.tail_wp, end_of_ld (pushOf := K.pushOf), wp_free (pushOf := K.pushOf),
-    K.hsw, K.s_init, K.c1_init, K.c2_init, K.avInit_zero, K.av0_bytes, K.fin_ret, QM]
+    K.hsw, K.s_init, K.c1_init, K.c2_init, K.avInit_zero, K.av0_bytes, K.fin_ret, QM,
+    Gh.before, Gh.after]
 
 /-! ## The results, for every instance -/
 

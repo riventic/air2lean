@@ -1559,7 +1559,7 @@ def InBlk (k : Nat) (p : Ptr) : Bool :=
   | none => false
 
 theorem InBlk.spec {k : Nat} {p : Ptr} (h : InBlk k p = true) :
-    ∃ b, p.block = some b ∧ b < k ∧ 0 ≤ p.off ∧ p.off ≤ 16 := by
+    ∃ b : Nat, p.block = some b ∧ b < k ∧ 0 ≤ p.off ∧ p.off ≤ 16 := by
   unfold InBlk at h
   split at h
   · rename_i b hb
@@ -1606,6 +1606,10 @@ with the thread's ghost value and closed facts of the step's pointer; its contin
 the invariant after the step. The walks of the generated code (`Proofs/Atomics/StackCode.lean`)
 use these rules and none of the lemmas above. -/
 
+-- The invariant's parts are facts of the rules only: a walk keeps them folded (an unfolded
+-- `U32At` is an equation of decoded bytes, which the walk's searches would evaluate).
+attribute [fsym_atom] U32At NextAt ThrOk HeadOk JoinLe
+
 section Rules
 
 variable {pushOf : Tgt → Option Ptr}
@@ -1619,9 +1623,16 @@ def Gh.pushing (u : Nat) : Gh → Bool
   | _ => false
 
 theorem pusher_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {g : Gh}
-    (hi : Inv (upd G u g) m) (hu : u = 1 ∨ u = 2) (hg : g.pushing u = true) (hc : m.current = u) :
-    Kid u (upd G u g u) ∧ upd G u g u ≠ .done ∧ m.current < m.threads.size ∧
+    (hi : Inv (upd G u g) m) (hg : g.pushing u = true) (hc : m.current = u) :
+    (u = 1 ∨ u = 2) ∧ Kid u (upd G u g u) ∧ upd G u g u ≠ .done ∧ m.current < m.threads.size ∧
       Act (upd G u g) m.current := by
+  have hu : u = 1 ∨ u = 2 := by
+    refine (thr_kid hi.thr ?_).1
+    rw [upd_self]
+    cases g with
+    | start v => exact .inr (.inl ⟨v, rfl⟩)
+    | cas h => exact .inr (.inr ⟨h, rfl⟩)
+    | _ => cases hg
   have hk : Kid u (upd G u g u) := by
     rw [upd_self]
     cases g with
@@ -1630,7 +1641,8 @@ theorem pusher_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {g : Gh}
     | _ => cases hg
   have hnd : upd G u g u ≠ .done := by
     rw [upd_self]; rintro rfl; cases hg
-  exact ⟨hk, hnd, by rw [hc]; exact kid_lt hi hk, .inr ⟨by rw [hc]; exact hu, by rw [hc]; exact hnd⟩⟩
+  exact ⟨hu, hk, hnd, by rw [hc]; exact kid_lt hi hk,
+    .inr ⟨by rw [hc]; exact hu, by rw [hc]; exact hnd⟩⟩
 
 /-- **A loop-body tick** of a thread that keeps the invariant. -/
 theorem wp_tick {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh}
@@ -1647,16 +1659,17 @@ theorem wp_proj {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
     {Q : Ptr → (ThreadId → Gh) → Mem → Nat → Prop} (h : Q (f p) G m n) :
     (proto pushOf).WP t (ConcM.liftMem (ptrProject p f) : ConcM Tgt Ptr) Q G m n := by
   obtain ⟨b, hpb, hbk, h0, h16⟩ := InBlk.spec hp
+  have hb : b = 0 ∨ b = 1 ∨ b = 2 := by omega
   obtain ⟨-, -, -, h0', h16'⟩ := InBlk.spec hfp
-  exact WP.liftMem_pure (Inv.proj hi (b := b) (by omega) hpb h0 hfb h0' h16 h16') rfl h
+  exact WP.liftMem_pure (Inv.proj hi hb hpb h0 hfb h0' h16 h16') rfl h
 
 /-- **Pusher `u` reads `ctx.s`**: the `Stack`. -/
 theorem wp_ctxS {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh}
-    (hu : u = 1 ∨ u = 2) (hi : (proto pushOf).inv (upd G u g) m) (hg : g.pushing u = true)
+    (hi : (proto pushOf).inv (upd G u g) m) (hg : g.pushing u = true)
     (hc : m.current = u) {Q : Ptr → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m', m'.current = u → (proto pushOf).inv (upd G u g) m' → Q sPtr G m' n) :
     (proto pushOf).WP u (ConcM.liftMem (load Ptr 8 (cPtr u)) : ConcM Tgt Ptr) Q G m n := by
-  obtain ⟨-, -, ht, hact⟩ := pusher_facts hi hu hg hc
+  obtain ⟨hu, -, -, ht, hact⟩ := pusher_facts hi hg hc
   refine WP.liftMem (fun e he => (ctx_noErr (o := 0) hi hu ht (by decide) (fun A hA => by omega)
     (ctxS_dec hi hu) e he).elim) fun q m₁ hl => ?_
   obtain ⟨rfl, rfl, hi₁⟩ := step_ctx (o := 0) hi hu ht hact (by decide) (fun A hA => by omega)
@@ -1665,12 +1678,12 @@ theorem wp_ctxS {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
 
 /-- **Pusher `u` reads `ctx.node`**: `u`. -/
 theorem wp_ctxN {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh}
-    (hu : u = 1 ∨ u = 2) (hi : (proto pushOf).inv (upd G u g) m) (hg : g.pushing u = true)
+    (hi : (proto pushOf).inv (upd G u g) m) (hg : g.pushing u = true)
     (hc : m.current = u) {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m', m'.current = u → (proto pushOf).inv (upd G u g) m' → Q (BitVec.ofNat 32 u) G m' n) :
     (proto pushOf).WP u (ConcM.liftMem (load (BitVec 32) 4 ((cPtr u).add 8)) : ConcM Tgt (BitVec 32))
       Q G m n := by
-  obtain ⟨-, -, ht, hact⟩ := pusher_facts hi hu hg hc
+  obtain ⟨hu, -, -, ht, hact⟩ := pusher_facts hi hg hc
   refine WP.liftMem (fun e he => (ctx_noErr (o := 8) hi hu ht (by decide) (fun A hA => by omega)
     (ctxN_dec hi hu) e he).elim) fun q m₁ hl => ?_
   obtain ⟨rfl, rfl, hi₁⟩ := step_ctx (o := 8) hi hu ht hact (by decide) (fun A hA => by omega)
@@ -1680,13 +1693,13 @@ theorem wp_ctxN {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
 /-- **Pusher `u` writes `next[u] := h`** (a plain write, through the item pointer `&next[i]`):
 it is at its `cmpxchg` that expects `h`. -/
 theorem wp_next {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh} {h : BitVec 32}
-    {p : Ptr} {i : BitVec 64} (hu : u = 1 ∨ u = 2) (hi : (proto pushOf).inv (upd G u g) m)
+    {p : Ptr} {i : BitVec 64} (hi : (proto pushOf).inv (upd G u g) m)
     (hg : g.pushing u = true) (hc : m.current = u) (hp : p = sPtr.add 4)
     (hix : i = BitVec.ofNat 64 u) {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hk : ∀ m', m'.current = u → (proto pushOf).inv (upd G u (.cas h)) m' → Q () G m' n) :
     (proto pushOf).WP u (ConcM.liftMem (store 4 (p.elem 4 i) h) : ConcM Tgt Unit) Q G m n := by
   subst hp hix
-  obtain ⟨hk0, hnd, -, -⟩ := pusher_facts hi hu hg hc
+  obtain ⟨hu, hk0, hnd, -, -⟩ := pusher_facts hi hg hc
   rw [show (sPtr.add 4).elem 4 (BitVec.ofNat 64 u) = ⟨some 0, ((4 + 4 * u : Nat) : Int)⟩ by
     rcases hu with rfl | rfl <;> rfl]
   refine WP.liftMem (fun e he => (next_noErr hi hu hk0 hnd hc e he).elim) fun _ m₁ hs => ?_
@@ -1696,12 +1709,14 @@ theorem wp_next {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
 
 /-- **Pusher `u`'s relaxed load of the head** (a stop), at `start u`. -/
 theorem wp_rload {σ : Type} {s : σ} {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat}
-    (hu : u = 1 ∨ u = 2) (hi : (proto pushOf).inv (upd G u (.start u)) m)
+    (hi : (proto pushOf).inv (upd G u (.start u)) m)
     {Q : BitVec 32 × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' v, m'.current = u →
       (proto pushOf).inv (upd G₁ u (.start u)) m' → Q (v, s) G₁ m' k) :
     (proto pushOf).WP u ((atomicLoadC (n := 32) .relaxed 4 sPtr : CM Tgt σ (BitVec 32)).run s)
       Q G m n := by
+  have hu : u = 1 ∨ u = 2 :=
+    (thr_kid (hi : Inv _ m).thr (by rw [upd_self]; exact .inr (.inl ⟨u, rfl⟩))).1
   simp only [atomicLoadC, StateT.run_bind]
   refine WP.bind (WP.pickC fun k hk => ⟨Gh.start u, hi, fun G₁ m₁ hg₁ hi₁ c hcr => ?_⟩)
   have hact : Act G₁ u := .inr ⟨hu, by rw [hg₁]; intro hd; cases hd⟩
@@ -1715,13 +1730,15 @@ theorem wp_rload {σ : Type} {s : σ} {u : ThreadId} {G : ThreadId → Gh} {m : 
 /-- **Pusher `u`'s `cmpxchg`** (a stop), which expects `h`: on success its node is on the stack
 and it is `done`; on failure it stays at `cas h`. -/
 theorem wp_cas {σ : Type} {s : σ} {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat}
-    {h : BitVec 32} (hu : u = 1 ∨ u = 2) (hi : (proto pushOf).inv (upd G u (.cas h)) m)
+    {h : BitVec 32} (hi : (proto pushOf).inv (upd G u (.cas h)) m)
     {Q : Option (BitVec 32) × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (hk : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = u →
       ((r = none ∧ (proto pushOf).inv (upd G₁ u .done) m') ∨
         (∃ old, r = some old ∧ (proto pushOf).inv (upd G₁ u (.cas h)) m')) → Q (r, s) G₁ m' k) :
     (proto pushOf).WP u ((cmpxchgWeakC .release .relaxed 4 sPtr h (BitVec.ofNat 32 u) :
       CM Tgt σ (Option (BitVec 32))).run s) Q G m n := by
+  have hu : u = 1 ∨ u = 2 :=
+    (thr_kid (hi : Inv _ m).thr (by rw [upd_self]; exact .inr (.inr ⟨h, rfl⟩))).1
   simp only [cmpxchgWeakC, StateT.run_bind]
   refine WP.bind (WP.pickC fun k hk' => ⟨Gh.cas h, hi, fun G₁ m₁ hg₁ hi₁ c hcr => ?_⟩)
   have hi₁' : Inv G₁ { m₁ with current := u } :=
@@ -1896,6 +1913,37 @@ theorem wp_spawn2 {σ : Type} {s : σ} {tgt : Tgt} {G : ThreadId → Gh} {m : Me
     inv_fork2 ((hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ 0) (.inl rfl)) hg₁ rfl hf
   exact h k hk _ m₂ hc₂ hi₂
 
+/-- `main`'s ghost value before and after its spawn of pusher `u`. -/
+def Gh.before : Nat → Gh
+  | 1 => .pre
+  | 2 => .mid
+  | _ => .none
+
+@[inherit_doc Gh.before]
+def Gh.after : Nat → Gh
+  | 1 => .mid
+  | 2 => .j1
+  | _ => .none
+
+/-- **A spawn of `main`** (a stop): of pusher `u` (the target's `PushCtx`), from `main`'s ghost
+value before it (`Gh.before`) to the one after. One rule for both spawns: the walk has one rule
+for a command. -/
+theorem wp_spawn {σ : Type} {s : σ} {tgt : Tgt} {G : ThreadId → Gh} {m : Mem} {n u : Nat}
+    (ht : pushOf tgt = some (cPtr u)) (hi : (proto pushOf).inv (upd G 0 (Gh.before u)) m)
+    {Q : Except ErrName ThreadId × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = 0 →
+      (proto pushOf).inv (upd G₁ 0 (Gh.after u)) m' → Q (.ok u, s) G₁ m' k) :
+    (proto pushOf).WP 0 ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
+  by_cases h1 : u = 1
+  · subst h1; exact wp_spawn1 ht hi h
+  by_cases h2 : u = 2
+  · subst h2; exact wp_spawn2 ht hi h
+  -- no other thread: `main`'s ghost value is never `none`
+  have hn : Gh.before u = .none := by unfold Gh.before; split <;> first | rfl | contradiction
+  have h0 := (hi : Inv _ m).thr
+  unfold ThrOk at h0
+  simp [upd_self, hn] at h0
+
 /-- **The join of pusher 1** (a stop), at `j1`. -/
 theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
     (hi : (proto pushOf).inv (upd G 0 .j1) m)
@@ -1904,7 +1952,7 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
       Q ((), s) G₁ m' k) :
     (proto pushOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨Gh.j1, hi, fun G₁ m₁ hg₁ hi₁ =>
-    ⟨fun _ => ⟨by decide, by rw [size3 (hi₁ : Inv G₁ m₁).thr (.inl hg₁)]; decide, .inl rfl, by
+    ⟨fun _ => ⟨Nat.zero_lt_one, by rw [size3 (hi₁ : Inv G₁ m₁).thr (.inl hg₁)]; decide, .inl rfl, by
       obtain ⟨m', hj⟩ := join_ok hi₁ (.inl ⟨hg₁, rfl⟩)
       exact Proto.join_valid hj⟩, fun hfin =>
       ⟨fun _ => join_ok hi₁ (.inl ⟨hg₁, rfl⟩), fun m₂ hj => ?_⟩⟩⟩
@@ -1919,7 +1967,7 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
       Q ((), s) G₁ m' k) :
     (proto pushOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨Gh.j2, hi, fun G₁ m₁ hg₁ hi₁ =>
-    ⟨fun _ => ⟨by decide, by rw [size3 (hi₁ : Inv G₁ m₁).thr (.inr (.inl hg₁))]; decide, .inr rfl, by
+    ⟨fun _ => ⟨Nat.zero_lt_two, by rw [size3 (hi₁ : Inv G₁ m₁).thr (.inr (.inl hg₁))]; decide, .inr rfl, by
       obtain ⟨m', hj⟩ := join_ok hi₁ (.inr ⟨hg₁, rfl⟩)
       exact Proto.join_valid hj⟩, fun hfin =>
       ⟨fun _ => join_ok hi₁ (.inr ⟨hg₁, rfl⟩), fun m₂ hj => ?_⟩⟩⟩
@@ -1956,13 +2004,14 @@ theorem wp_top {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
 /-- **`main` reads `next[k]`** after both joins, through the item pointer `&next[k]`. -/
 theorem wp_rd {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32} {p : Ptr}
     (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0) (hn : Nexts m w1 w2)
-    (hp : p = sPtr.add 4) (hk : k = 1 ∨ k = 2)
+    (hp : p = sPtr.add 4) (hk : (k == 1 || k == 2) = true)
     {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m', m'.current = 0 → (proto pushOf).inv (upd G 0 .ld) m' → Nexts m' w1 w2 →
       (k = 1 → Q w1 G m' n) ∧ (k = 2 → Q w2 G m' n)) :
     (proto pushOf).WP 0 (ConcM.liftMem (load (BitVec 32) 4 (p.elem 4 (BitVec.ofNat 64 k))) :
       ConcM Tgt (BitVec 32)) Q G m n := by
   subst hp
+  have hk : k = 1 ∨ k = 2 := by simpa using hk
   rw [show (sPtr.add 4).elem 4 (BitVec.ofNat 64 k) = ⟨some 0, ((4 + 4 * k : Nat) : Int)⟩ by
     rcases hk with rfl | rfl <;> rfl]
   have hg : upd G 0 Gh.ld 0 = .ld := upd_self _ _ _
@@ -1972,7 +2021,8 @@ theorem wp_rd {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32} {p
     · exact hn.n2
   refine WP.liftMem (fun e he => (rd_noErr hi hg hc hk hw e he).elim) fun v m' hl => ?_
   obtain ⟨rfl, rfl, hi'⟩ := step_rd hi hg hc hk hw hl
-  have hq := h _ hc hi' ⟨nextAt_congr rfl hn.n1, nextAt_congr rfl hn.n2⟩
+  have hq := h (m.recordAt 0 (4 + 4 * k) (Enc.size (BitVec 32)) .read) hc hi'
+    ⟨nextAt_congr rfl hn.n1, nextAt_congr rfl hn.n2⟩
   refine ⟨rfl, ?_⟩
   rcases hk with rfl | rfl
   · exact hq.1 rfl
@@ -2044,5 +2094,9 @@ nonvacuity_witness ctxN_dec := ⟨G0, memW, 1, memW_inv, .inl rfl, trivial⟩
 nonvacuity_witness u32_blk :=
   ⟨Witness.mem1 (Enc.encode (0 : BitVec 32)), Witness.blk (Enc.encode (0 : BitVec 32)), 0, 0, rfl,
     by with_unfolding_all rfl, trivial⟩
+
+-- For an importer, the bytes of a `u32` are a fact of the rules (as `fsym_atom` above, for
+-- Lean's own searches: `contradiction` reduces every hypothesis, here to a decode of bytes).
+attribute [irreducible] U32At
 
 end Atomics.Stack
