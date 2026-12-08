@@ -726,6 +726,10 @@
         {
           "path": "tests/roadmap/lang-long-tail/test_cli.py",
           "anchor": "def float_lanes"
+        },
+        {
+          "path": "tests/roadmap/vector-layouts/Checker.lean",
+          "anchor": "stage2_x86_64 with AVX: an element-stride vector is accepted"
         }
       ],
       "mutants": [
@@ -762,6 +766,16 @@
         {
           "name": "lane_constant_offset",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "stride_as_packed",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "stride_lane_loose",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
         }
       ]

@@ -6,7 +6,8 @@
 # The model's lines (ModelStrided.lean) equal the recorded probe output
 # (stage2-x86_64-linux.txt). The committed AIR of strided_mem.zig (air-strided/<version>, the
 # self-hosted x86_64 backend) translates for every version, and the translated functions give the
-# recorded native results (strided-mem-x86_64-linux.txt, StridedMem/Checks.lean). `--native` also
+# recorded native results (strided-mem-x86_64-linux.txt, StridedMem/Checks.lean), which the
+# designated mutants of strided_mutants.py fail. `--native` also
 # builds probe_strided.zig and strided_mem_main.zig with the self-hosted x86_64 backend of each
 # stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for example
 # AIR2LEAN_ZIG_NATIVE_0_16, or AIR2LEAN_ZIG_NATIVE for one compiler of any version), in Debug and
@@ -34,6 +35,8 @@ for version in "${versions[@]}"; do
   LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$here" "$here/StridedMem/Checks.lean"
 done
 echo "vector-layouts strided: translations of ${versions[*]} give the native results"
+# The designated mutants (another layout or lane encoding at the stride) fail those results.
+python3 -B "$here/strided_mutants.py" "$work" 0.17.1
 if [ "${1:-}" = --native ]; then
   # shellcheck source=scripts/rosetta.sh
   source scripts/rosetta.sh
