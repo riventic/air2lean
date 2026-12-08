@@ -1,5 +1,6 @@
 import IdleLoop.Steps
 import ZigLean.Conc.Total
+import ZigLean.Conc.Fair
 
 /-!
 # Safety, progress under a fairness premise, and starvation
@@ -358,5 +359,22 @@ theorem idle_total_under :
 result does not yield the unconditional one (`not_eventuallyReturns`). -/
 theorem cooperative_not_all : ¬ ∀ o, Cooperative o :=
   fun h => favorWorker_not_cooperative (h favorWorker)
+
+/-! ## THR-09 and SCH-01 are independent -/
+
+/-- `Cooperative` does not give weak fairness (SCH-01): the cooperative oracle `fun _ => 0` always
+runs the lowest ready thread, so of two threads that spin (`Zig.Sched.spinMain`) the second is
+ready at every turn from turn 1 on and never picked. -/
+theorem cooperative_not_weakFair :
+    ¬ ∀ o, Cooperative o → Zig.Sched.WeakFair Zig.Sched.spinEnv Zig.Sched.spinDispatch
+      (Zig.Sched.spinMain : ConcM Unit Unit) {} o :=
+  fun h => Zig.Sched.zero_not_weakFair (h _ zero_cooperative)
+
+/-- Weak fairness does not give `Cooperative`: round robin is weakly fair for the two spinning
+threads and takes option 1 infinitely often. -/
+theorem weakFair_not_cooperative :
+    ∃ o, Zig.Sched.WeakFair Zig.Sched.spinEnv Zig.Sched.spinDispatch
+      (Zig.Sched.spinMain : ConcM Unit Unit) {} o ∧ ¬ Cooperative o :=
+  ⟨Zig.Sched.roundRobin, Zig.Sched.roundRobin_weakFair, Zig.Sched.roundRobin_not_cooperative⟩
 
 end IdleLoop.Client

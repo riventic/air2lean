@@ -149,6 +149,7 @@
     "ZigLean.Conc.PtrAtomicLemmas": ["ORD-05", "THR-08"],
     "ZigLean.Conc.Progress": ["THR-07"],
     "ZigLean.Conc.Total": ["THR-07", "SEM-04"],
+    "ZigLean.Conc.Fair": ["THR-01"],
     "ZigLean.Conc.Returns": ["THR-08", "SEM-04"],
     "ZigLean.Conc.RunInv": ["THR-08"],
     "ZigLean.Conc.TimedSched": ["TMR-02", "THR-05"],
@@ -326,6 +327,7 @@
     {"premise": "THR-09", "scope": "closure", "pattern": "(?:^|\\.)Cooperative(?:\\.|$)"},
     {"premise": "THR-10", "scope": "closure", "pattern": "(?:^|\\.)detachC$|transferHandle|(?:^|\\.)Thread\\.detach$"},
     {"premise": "THR-12", "scope": "closure", "pattern": "set_wp_resource$|(?:^|\\.)EventImpl\\.set_wp$"},
+    {"premise": "SCH-01", "scope": "closure", "pattern": "(?:^|\\.)WeakFair(?:\\.|$)"},
     {"premise": "ORD-01", "scope": "closure", "pattern": "atomic(?:Load|Store|Rmw)|cmpxchg|AtomicOrder|RmwOp"},
     {"premise": "ORD-03", "scope": "closure", "pattern": "seqCst"},
     {"premise": "ORD-04", "scope": "closure", "pattern": "cmpxchgWeak|WeakCas"},
@@ -363,6 +365,7 @@
     {"premise": "OSG-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:interrupt|Linux\\.tgkill|Darwin\\.pthread_kill)$"},
     {"premise": "OSM-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.Darwin\\.(?:malloc|free|malloc_size)$"}
   ],
+  "fairness": {"head": "EventuallyReturnsUnder", "premises": ["SCH-01", "THR-09"]},
   "implies": {
     "DEV-01": ["SEM-02"],
     "ALC-02": ["ALC-01"],
@@ -381,6 +384,7 @@
     "THR-10": ["THR-02", "STD-03"],
     "THR-11": ["STD-09"],
     "THR-12": ["THR-01"],
+    "SCH-01": ["THR-01"],
     "TMR-02": ["STD-10"],
     "THR-08": ["THR-01"],
     "ORD-01": ["ORD-02", "ORD-06"],
