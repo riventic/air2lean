@@ -1079,8 +1079,8 @@ class Queue(unittest.TestCase):
         for name, (_, _, function, contract, rep) in QUEUE_MUTANTS.items():
             with self.subTest(mutant=name):
                 data = self.search(name, function, contract.format(**rep), rep['pre'])
-                self.assertEqual((data['classification'], data['reason'], data['contract']['id']),
-                                 ('counterexample', 'replayed_failure', 'postcondition'), data['replay'])
+                self.assertEqual((data['classification'], data['reason'], (data['contract'] or {}).get('id')),
+                                 ('counterexample', 'replayed_failure', 'postcondition'), (data['source'], data['replay']))
                 self.assertIn(data['source']['minimization']['status'], ('locally_minimal', 'smallest_of_domain'))
                 native = data['replay']['zig_native']
                 self.assertEqual((data['replay']['status'], native['status'], native['postcondition']['status']),
