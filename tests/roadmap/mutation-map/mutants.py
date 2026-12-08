@@ -561,8 +561,8 @@ MUTANTS = {
         FUZZ, 'zig_gen', ('ZigGenerator.test_typecheck_rejects_invalid_programs',)),
     # Q01: literals outside their type's range are rejected.
     'fuzz-typecheck-literal-range-unchecked': (
-        'tests/roadmap/fuzz/zig_gen.py', '        if isinstance(v, bool) or not isinstance(v, int) or wrap(ty, v) != v:\n',
-        '        if isinstance(v, bool) or not isinstance(v, int):\n',
+        'tests/roadmap/fuzz/zig_gen.py', '        elif not is_int(ty) or wrap(ty, v) != v:\n',
+        '        elif not is_int(ty):\n',
         FUZZ, 'zig_gen', ('ZigGenerator.test_typecheck_rejects_invalid_programs',)),
     # Q01: Zig forbids shadowing; a rendered program that shadows would not compile.
     'fuzz-typecheck-shadowing-accepted': (
