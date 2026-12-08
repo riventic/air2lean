@@ -19,7 +19,10 @@ Calls through an interface value that the caller passes in (docs/interfaces.md).
 - `kinds` (`kinds.zig`): the same four operations for other item kinds, `Buf(T, A, z)` at a
   non-zero sentinel (`[:0xff]u8`), an optional pointer item (`[:null]?*u8`), a float item
   (`[:0]f32`) and an over-aligned slice (`[:0]align(16) u16`, made by `allocWithOptions`), and
-  `copy`, a sentinel copy of a slice (`dupeSentinel`, `dupeZ` before Zig 0.17);
+  `copy`, a sentinel copy of a slice (`dupeSentinel`, `dupeZ` before Zig 0.17); and the
+  integer-like items without padding bits that `wide` does not cover: `[:-1]i8`,
+  `[:minInt]i16`, `[:minInt]i32`, `[:maxInt]i64`, `[:-1]i128`, `[:0]u128`, `[:false]bool` and an
+  exhaustive `enum(u8)` with the sentinel `.end`;
 - `grow` (`grow.zig`): growth of the sentinel slice itself, `Buf(T)` at `u8` and `u32`: `append`
   and `resize` (`realloc` of the `[:0]T`), `move` (`remap`) and `fit` (the in-place `resize`).
   Zig 0.16.0 rejects these calls at compile time, so `grow` has no 0.16.0 export;
@@ -74,6 +77,12 @@ standard axioms):
   (a NaN's bytes are undefined), so its walk takes the value-wise region rules of
   `ZigLean/Sep/Full/Region.lean` (§Items of any encoding); the sentinel `+0.0` reads back because
   it is not a NaN;
+- `KindsIntSpec.lean`: the same for the integer-like items of `kinds` (`makeS8_spec` …
+  `releaseEnum_spec`: signed integers of 8 to 128 bits, `u128` at alignment 16, `bool`, an
+  `enum(u8)`). Also checked over the 0.16.0, 0.15.2 and 0.14.1 translations: these types are
+  stored alike on every version. An integer with padding bits (`u7`, `u24`, `i48`) is not: Zig
+  0.17.1 stores it extended, the older versions leave the padding unspecified, so it has no
+  statement shared by the versions and no instance here;
 - `GrowSpec.lean`: growth of the sentinel slice itself (`grow`), over the 0.17.1 translation:
   `append{8,32}_grant` and `resize{8,32}_grant` (`realloc`, a nonempty slice), `move{8,32}_grant`
   (`remap`: the new grant with the sentinel, or `null` and the old grant) and `fit{8,32}_grant`
@@ -98,7 +107,8 @@ code (`appendedAt`, `resizedAt`: the reallocated grant with the item and the sen
 their byte offsets) and the size of its encoding. `SentinelSpec` is the instance `sz = 1`,
 `k = 0`; `WideSpec` has `u16`, `u32` and `u64`; `KindsSpec` has `sz = 1, k = 0` with the sentinel
 `0xff`, `sz = 8, k = 3` (`?*u8`, `null`), `sz = 4, k = 2` (`f32`) and `sz = 2, k = 4`
-(`align(16) u16`). An instance supplies the walk of its own copy of the generated code and the
+(`align(16) u16`); `KindsIntSpec` has `sz = 1, 2, 4, 8, 16` at `k = 0, 1, 2, 3, 4` (signed and
+`u128`) and `sz = 1, k = 0` (`bool`, `enum(u8)`). An instance supplies the walk of its own copy of the generated code and the
 size of its encoding, nothing else. `copy_grant` is the same for a sentinel copy, and
 `move_grant` and `fit_grant` for `remap` and the in-place `resize` of a sentinel slice (`moved`,
 `fitted`; instances in `GrowSpec`).

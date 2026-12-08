@@ -4,7 +4,10 @@ const builtin = @import("builtin");
 /// M04: sentinel buffers of other item kinds than an unsigned integer with sentinel `0`, kept
 /// through a caller-supplied allocator: a non-zero sentinel (`[:0xff]u8`), an optional pointer
 /// item (`[:null]?*u8`), a float item (`[:0]f32`) and an over-aligned slice
-/// (`[:0]align(16) u16`, through `allocWithOptions`). As in `wide.zig`, `append` and `resize`
+/// (`[:0]align(16) u16`, through `allocWithOptions`); and the integer-like items without padding
+/// bits that `wide.zig` does not cover: signed integers of 8 to 128 bits, `u128`, `bool` and an
+/// exhaustive `enum(u8)`, each with a sentinel other than the zero bytes where the type has one.
+/// As in `wide.zig`, `append` and `resize`
 /// reallocate the absorbed `len + 1`-item buffer and store the sentinel at the new length.
 /// `A` is the slice's alignment in bytes: `@alignOf(T)`, or more.
 fn Buf(comptime T: type, comptime A: comptime_int, comptime z: T) type {
@@ -41,6 +44,16 @@ const Opt = Buf(?*u8, @alignOf(?*u8), null);
 const Flt = Buf(f32, @alignOf(f32), 0);
 const Over = Buf(u16, 16, 0);
 
+const E = enum(u8) { a, b, end };
+const S8 = Buf(i8, 1, -1);
+const S16 = Buf(i16, 2, std.math.minInt(i16));
+const S32 = Buf(i32, 4, std.math.minInt(i32));
+const S64 = Buf(i64, 8, std.math.maxInt(i64));
+const S128 = Buf(i128, @alignOf(i128), -1);
+const U128 = Buf(u128, @alignOf(u128), 0);
+const Bool = Buf(bool, 1, false);
+const Enum = Buf(E, 1, .end);
+
 /// A sentinel copy of a slice: `dupeSentinel` (Zig 0.17), `dupeZ` before.
 fn copy(a: std.mem.Allocator, s: []const u8) ![:0]u8 {
     if (comptime @hasDecl(std.mem.Allocator, "dupeSentinel")) return a.dupeSentinel(u8, s, 0);
@@ -48,7 +61,7 @@ fn copy(a: std.mem.Allocator, s: []const u8) ![:0]u8 {
 }
 
 comptime {
-    for (.{ Ff, Opt, Flt, Over }) |B| {
+    for (.{ Ff, Opt, Flt, Over, S8, S16, S32, S64, S128, U128, Bool, Enum }) |B| {
         _ = &B.make;
         _ = &B.append;
         _ = &B.resize;
