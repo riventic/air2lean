@@ -53,8 +53,8 @@ this family holds.
 Options:
 
 1. The rewrite moves a formation only past instructions that leave the memory alone (the
-   theorem's `Sink.passable`). This changes the rewrite, so it needs
-   `scripts/gen-integrity.py check` to show that no golden changes.
+   theorem's `Sink.passable`). This changes the rewrite, so it needs evidence that no committed
+   translation changes.
 2. The theorem restricts the oracle to steps that keep every block and its size (what a Zig
    function does: `Zig.free` keeps a dead block's bounds, and `Mem.inBounds` does not read
    liveness). This is a new contract on oracles, like `Oracle.CellFree`, and `run`/`runOn` have to
@@ -70,26 +70,23 @@ block, the formation also stops at a value-only instruction that is not on it (a
 Where the rewrite does not fire, the model is `.illegal` at a formation where the native program
 panics at the check: a conservative over-approximation.
 
-No translation changed. `scripts/gen-integrity.py check` retranslates every committed generated
-module (322 cases, all versions) with the restricted rewrite, and none changes; that check does
-not see this rewrite (it also passes with the rewrite disabled), so every committed AIR directory
-(515) was translated with the translator before the change, with the restricted one and with the
-rewrite disabled: before and restricted agree on all of them (324 translate, 191 are rejected
-with the same message), and the disabled one differs on the four
-`tests/roadmap/null-pointers/air/<version>` directories, the only ones where the rewrite fires
-(their fixture, `tests/roadmap/null-pointers/check.sh`, runs the translated model). In the corpus
-only checks and their comparisons lie between a formation and its use. Option 2 is a new premise on call oracles,
-which is a maintainer decision; it was not needed, and it stays the way to let a formation pass
-a `load`, a store or a call if a translation ever needs that.
+No committed translation changed: every committed AIR directory (515) translates to the same
+output, or is rejected with the same message, before and after the restriction. The rewrite
+fires only in the four `tests/roadmap/null-pointers/air/<version>` directories (with the rewrite
+disabled, exactly those four differ), where only checks and their comparisons lie between a
+formation and its use. `scripts/gen-integrity.py check` passes too, but it does not see this
+rewrite: it also passes with the rewrite disabled.
+
+Option 2 is a new premise on call oracles, which is a maintainer decision; it was not needed,
+and it stays the way to let a formation pass a `load`, a store or a call if a translation ever
+needs that.
 
 `Raw.sinkPassable` reads raw tags and `Sink.passable` reads decoded operations, and no theorem
-relates the two: the native binding `CanonCertificate.sinkBound` compares the rewrite's output
-with `Sink.sinkFunc` and rejects every move that the theorem does not cover (controls in
-`CanonSink.lean`: a call, a store, a load, an `alloc`, a loop; and on the rewrite itself: it
-keeps a formation before a call, a `load` and a store, and stops it at a call after the checks).
-One difference remains and is rejected by the binding: the rewrite's check (`Raw.checkCond?`)
-admits any `else` body that ends in `unreach` or `trap` and has no `br`, and the theorem's
-(`Sem.checkBody`) one that starts with `unreach`, `trap` or a call of a panic handler.
+relates the two. `CanonSink.lean` decodes every tag and checks that the rewrite's table is the
+theorem's class, and has the controls on the rewrite itself; on the certificate path the native
+binding `CanonCertificate.sinkBound` compares the rewrite's output with `Sink.sinkFunc` and
+rejects every move that the theorem does not cover (what it still rejects:
+[air-semantics.md](../air-semantics.md#moving-a-pointer-formation-later)).
 
 ## Reachability
 

@@ -885,9 +885,9 @@ def deepUses (i : RawInst) : Array InstId :=
 
 /-- `sinkPastChecks` (module doc): the tags of the operations that only compute a value from
 their operands and leave the memory alone: the raw tags of `Sem.quiet`
-(`tests/roadmap/air-semantics/CanonSink.lean` decodes each and checks that). An allow-list: a
-value-only tag that is not here (a pointer `bitcast`, `slice_len`, a shift, an overflow-flag or
-float operation) is not passed either. -/
+(`tests/roadmap/air-semantics/CanonSink.lean` decodes every tag and checks that these are
+they). An allow-list: a value-only tag that is not here (a pointer `bitcast`, `slice_len`, a
+shift, an overflow-flag or float operation) is not passed either. -/
 def sinkPassTags : Array String := #[
   "cmp_lt", "cmp_lte", "cmp_eq", "cmp_neq", "cmp_gte", "cmp_gt",
   "add", "add_safe", "add_wrap", "add_sat", "sub", "sub_safe", "sub_wrap", "sub_sat",
@@ -901,12 +901,9 @@ def sinkPassTags : Array String := #[
 
 /-- `sinkPastChecks` (module doc): an instruction that a pointer formation may be moved past. It
 leaves the memory alone: debug information, a safety check, or an operation of `sinkPassTags`.
-Nothing else is passed (a call, a `load`, a store, an `alloc`, every other block, every other
-tag): a pointer formation is checked against the memory, and after an instruction that changes
-it the formation may no longer have the value it had before
-(docs/architecture-audit/canon-sink-rewrite.md). Where the pass does not move a formation, the
-model is `.illegal` at it where the native program panics at the check: a conservative
-over-approximation. -/
+Nothing else is passed (docs/architecture-audit/canon-sink-rewrite.md). Where the pass does not
+move a formation, the model is `.illegal` at it where the native program panics at the check: a
+conservative over-approximation. -/
 def sinkPassable (i : RawInst) : Bool :=
   isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
 

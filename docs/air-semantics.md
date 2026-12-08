@@ -669,7 +669,8 @@ guesses `S` (the instructions that come later in `post`) and compares `Sink.sink
 `tests/roadmap/air-semantics/CanonSink.lean` binds the actual output of `Raw.sinkPastChecks` on a
 C pointer's `ptr_add` and has the controls (a store, a load, an `alloc`, a loop, a call, a reader,
 a block that is no check, a moved `load`, an operand bound between: all rejected; the rewrite
-itself keeps a formation before a call, a `load` and a store).
+itself keeps a formation before a call, a `load` and a store, and its table of passed tags is
+the decoded tags of the theorem's class).
 
 Two kernel-checked boundaries, for every program (`CanonSink.lean`):
 
@@ -680,8 +681,7 @@ Two kernel-checked boundaries, for every program (`CanonSink.lean`):
   the block away the formation is illegal where it had a value before. So `Raw.sinkPastChecks`
   moves a formation only past instructions that leave the memory alone (`Raw.sinkPassable`:
   debug information, safety checks and the raw tags of `Sem.quiet`) and stops before anything
-  else (a call, a `load`, a store, an `alloc`, another block); no committed translation changed with that
-  restriction, and the binding rejects such a move
+  else, and the binding rejects such a move
   ([audit](architecture-audit/canon-sink-rewrite.md)).
 
 Not covered, and rejected by the binding: a moved pointer `bitcast` (the pass moves it; it is no

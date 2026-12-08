@@ -252,14 +252,15 @@ def main : IO Unit := do
       ("store", inst 10 "store" 0 #[.inst 0, .int 2 1])] do
     let raw := rawSinkWith #[between] #[]
     expect s!"the rewrite keeps a formation before a {label}" true (Raw.sinkPastChecks raw == raw)
-  -- Every tag that the rewrite passes decodes to an operation that the theorem passes; a
-  -- `load` does not.
+  -- The tags that the rewrite passes are the decoded tags whose operation the theorem passes
+  -- (debug information aside, which the rewrite passes by `isDbgTag`); a `load` is none.
   let passes (tag : String) : Bool :=
     match normalizeOp "canon.f" { inst 10 tag 0 #[.inst 0, .inst 1] with index := some 0 } with
     | .ok op => Sink.passOp op
     | .error _ => false
-  expect s!"the rewrite's {Raw.sinkPassTags.size} passed tags are quiet operations" true
-    (Raw.sinkPassTags.all passes && !passes "load" && !Raw.sinkPassTags.contains "load")
+  expect s!"the rewrite's {Raw.sinkPassTags.size} passed tags are the quiet operations" true
+    (Raw.sinkPassTags.all passes && !passes "load" &&
+      decodedTags.all fun t => !passes t || Raw.sinkPassTags.contains t || Raw.isDbgTag t)
   let (pre, post) ← IO.ofExcept (decoded Raw.sinkPastChecks (rawSinkWith #[] #[rawCall]))
   expect "the rewrite stops a formation at a call after the check, bound to ≼" true
     (CanonCertificate.sinkBound pre post &&
