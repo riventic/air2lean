@@ -134,6 +134,39 @@
 #     `@min`/`@max` of `+0` and `−0` (group D). Detected by the proof build: `min_zero_varies`
 #     (Proofs/Floats/AllowedNeg.lean).
 #
+# Translator mutations (ai)-(at): one change of the translator's own sources (Air2Lean/), made in
+# a check tree (scripts/check-tree.py; the checkout is never edited). The tree's mutated
+# translator translates the unmodified example (`check.sh --example`: AIR dump, golden AIR
+# check, translation); that translation replaces the committed Proofs/<Ex>/Gen.lean in the tree,
+# where scripts/diff.sh runs, as in check.sh's step 4. A mutation that leaves the example's
+# translation unchanged is reported as a survivor: no regression of that example can see it.
+# (ai) operand order, vectors: an integer `@divTrunc`/`@rem`/`@mod` (Emit.lean) gets its operands
+#     swapped. `sDiv`, `sRem` and `sMod` then divide `b` by `a`.
+# (aj) operand order, basic: a safety-checked `-` (Emit.lean) gets its operands swapped:
+#     `absDiff` and `tardiness` then compute `b - a` and overflow where Zig does not.
+# (ak) operand order, slices: `@memcpy` (Emit.lean) passes the source as the destination: `copy`
+#     then leaves its destination as it was.
+# (al) operand order, slices: a pointer `>=` (Emit.lean) is emitted as `a <= b`.
+# (am) layout, pointers: every field of an `extern`/auto struct (Emit.lean's `fieldOffsetIn`) is
+#     at offset 0: `swap` and `delay` then read and write the first field.
+# (an) layout, variants: a tagged union's payload is at offset 0, on its tag.
+# (ao) layout, layout: a field pointer into a packed struct reached through a bit-pointer ignores
+#     the bit-pointer's own offset.
+# (ap) forwarding, basic: a store to a local place (Emit.lean's `storePlace`) keeps the old value:
+#     the value is not forwarded to the next load.
+# (aq) forwarding, options: `wrap_optional` forwards no payload (`none`): `findOr`-style results
+#     are null where Zig has a value.
+# (ar) profile selection, layout: a Zig 0.17.1 program's `@bitCast` follows the memory bit order
+#     of 0.16.0 (Air/Dialect.lean's `bitCast`).
+# (as) profile selection, layout: a Zig 0.17.1 program's padded integers are stored loose, as
+#     before 0.17.0 (Dialect.lean's `intPaddingExtended`).
+# (at) profile selection, floatops: a Zig 0.17.1 program gets 0.16.0's compiler_rt float
+#     routines (Dialect.lean's `compilerRt`).
+# Generated-code mutation in a check tree:
+# (au) failure cleanup, lists: the translated `evens` (Proofs/Lists/Gen.lean) no longer runs its
+#     `errdefer list.deinit(a)` when an `append` fails, so the list's buffer leaks on
+#     `error.OutOfMemory`.
+#
 # Usage: mutate.sh
 # Env:
 #   AIR2LEAN_ZIG_AIR      Patched zig for translation (same as check.sh), needed for (a)/(c).
@@ -141,7 +174,9 @@
 #   AIR2LEAN_EXAMPLES     Space-separated example dirs. A mutation runs only if its example
 #                         (basic for (a)/(b), options for (c), floatops for (d), variants for (e),
 #                         pointers (f), slices (g), lists (h), asm (i), vectors (j),
-#                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah))
+#                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
+#                         vectors (ai), basic (aj)/(ap), slices (ak)/(al), pointers (am), variants (an),
+#                         layout (ao)/(ar)/(as), options (aq), floatops (at), lists (au))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -227,17 +262,17 @@ diff_baseline_for() {
     fi
   done
 }
-diff_baseline_for basic a b
-diff_baseline_for options c
-diff_baseline_for floatops d
-diff_baseline_for variants e
-diff_baseline_for pointers f
-diff_baseline_for slices g r
-diff_baseline_for lists h s
+diff_baseline_for basic a b aj ap
+diff_baseline_for options c aq
+diff_baseline_for floatops d at
+diff_baseline_for variants e an
+diff_baseline_for pointers f am
+diff_baseline_for slices g r ak al
+diff_baseline_for lists h s au
 diff_baseline_for asm i
-diff_baseline_for vectors j q
+diff_baseline_for vectors j q ai
 diff_baseline_for threads k l v
-diff_baseline_for layout m n o p t u
+diff_baseline_for layout m n o p t u ao ar as
 diff_baseline_for iogroup ae
 if [ -n "$diff_baselines" ]; then
   # Batch the examples so their shared libm archive and Lean executable build once.
@@ -247,6 +282,51 @@ if [ -n "$diff_baselines" ]; then
     exit 1
   }
 fi
+
+# A translator mutation is compared with the committed translation: the unmutated translator
+# must reproduce it (check.sh --example writes a replacement only for a differing translation).
+translator_baselines=
+translator_baseline_for() {
+  local ex=$1 label
+  shift
+  has_example "$ex" || return 0
+  for label in "$@"; do
+    if want_mutation "$label"; then
+      translator_baselines="$translator_baselines $ex"
+      return 0
+    fi
+  done
+}
+translator_baseline_for vectors ai
+translator_baseline_for basic aj ap
+translator_baseline_for slices ak al
+translator_baseline_for pointers am
+translator_baseline_for variants an
+translator_baseline_for layout ao ar as
+translator_baseline_for options aq
+translator_baseline_for floatops at
+zig_air_abs=$(cd -- "$(dirname -- "$zig_air")" && pwd)/$(basename -- "$zig_air")
+# check_example <dir> <ex> <reports> <result>: check.sh's steps 1-2 for <ex> in <dir> (the
+# checkout or the mutation tree), its translation in <reports>/<ex>.Gen.lean.
+check_example() {
+  (cd -- "$1" && AIR2LEAN_ZIG_VERSION=$zig_version AIR2LEAN_ZIG_AIR=$zig_air_abs \
+    AIR2LEAN_CHECK_REPORT_DIR=$3 bash scripts/check.sh --example "$2" "$4")
+}
+for ex in $translator_baselines; do
+  echo "== unmutated translation baseline: $ex ==" >&2
+  baseline_reports=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-reports.XXXXXX")
+  check_example "$repo_root" "$ex" "$baseline_reports" "$baseline_reports/result" || {
+    echo "error: unmutated translation of $ex failed" >&2
+    rm -rf "$baseline_reports"
+    exit 1
+  }
+  if [ -s "$baseline_reports/result" ]; then
+    echo "error: the committed translation of $ex is not this translator's output (run scripts/regen.sh)" >&2
+    rm -rf "$baseline_reports"
+    exit 1
+  fi
+  rm -rf "$baseline_reports"
+done
 
 # A mutant proof failure is evidence only after the same unmutated target builds.
 # Check the toolchain before editing any source, and build just this selection's proofs.
@@ -329,6 +409,7 @@ cp "$allowed_lean" "$allowed_backup"
 mutate_tmp=""
 air_dir=""
 mutation_outcome_tmp=""
+mutation_reports=""
 cleanup() {
   # Capture the exit status that triggered this trap first — cleanup's own commands would
   # otherwise overwrite it, and bash uses whatever $? is left when the script exits.
@@ -354,6 +435,7 @@ cleanup() {
   [ -n "$mutate_tmp" ] && rm -rf "$mutate_tmp"
   [ -n "$air_dir" ] && rm -rf "$air_dir"
   [ -n "$mutation_outcome_tmp" ] && rm -rf "$mutation_outcome_tmp"
+  [ -n "$mutation_reports" ] && rm -rf "$mutation_reports"
   exit "$ec"
 }
 trap cleanup EXIT
@@ -384,6 +466,49 @@ translate_mutated() {
   rm -rf "$air_dir" "$mutate_tmp"
   air_dir=""
   mutate_tmp=""
+}
+
+# The check tree of the tree mutations (ai)-(au): recreated from the checkout by each one.
+mutation_tree=$repo_root/.lake/check-tree/mutate-$zig_version
+# tree_mutated <label> <file> <sed-expr> <new-text>: make the mutation tree a copy of the
+# checkout with <sed-expr> applied to <file>. Aborts as a setup failure unless the edit changed
+# exactly one line, which now contains <new-text>.
+tree_mutated() {
+  local label=$1 file=$2 expr=$3 new=$4 copy
+  mutate_tmp=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-src.XXXXXX")
+  copy="$mutate_tmp/$(basename -- "$file")"
+  sed "$expr" "$file" >"$copy"
+  if [ "$(diff "$file" "$copy" | grep -c '^<')" != 1 ] || ! grep -qF -- "$new" "$copy"; then
+    echo "error: $label: sed '$expr' did not change exactly one line of $file" >&2
+    exit 1
+  fi
+  python3 scripts/check-tree.py create "$mutation_tree" --replace "$file=$copy" >&2
+  rm -rf "$mutate_tmp"
+  mutate_tmp=""
+}
+
+# translator_report <label> <ex>: the mutation tree's (mutated) translator translates the
+# unmodified example; with that translation in place of the tree's Proofs/<Ex>/Gen.lean, the
+# differential test runs in the tree (run_and_report). An unchanged translation is a survivor.
+translator_report() {
+  local label=$1 ex=$2 Ex
+  Ex="$(printf '%s' "${ex:0:1}" | tr '[:lower:]' '[:upper:]')${ex:1}"
+  mutation_reports=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-reports.XXXXXX")
+  check_example "$mutation_tree" "$ex" "$mutation_reports" "$mutation_reports/result" || {
+    echo "error: $label: the mutated translator failed on $ex (setup broke, not a detection)" >&2
+    exit 1
+  }
+  if [ -s "$mutation_reports/result" ]; then
+    cp "$mutation_reports/$ex.Gen.lean" "$mutation_tree/Proofs/$Ex/Gen.lean"
+    run_and_report "$label" "$ex" "$mutation_tree"
+  else
+    mutations_run=$((mutations_run + 1))
+    echo "$label: NOT detected (the mutation does not change the translation of $ex)"
+    detected=0
+    kill_log "$label" diff "$ex" survived
+  fi
+  rm -rf "$mutation_reports"
+  mutation_reports=""
 }
 
 # run_and_report <label> <ex>: runs scripts/diff.sh over <ex>, prints "<label>: detected/NOT
@@ -443,16 +568,17 @@ proof_report() {
 }
 
 run_and_report() {
-  local label=$1 ex=$2
+  # <dir>: the tree the test runs in; a mutation tree was checked by tree_mutated.
+  local label=$1 ex=$2 dir=${3:-$repo_root}
   mutations_run=$((mutations_run + 1))
-  require_mutated "$1"
+  [ "$dir" != "$repo_root" ] || require_mutated "$1"
   local out
   out=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-diff.XXXXXX")
   local status=0
   local report_dir
   if [ -n "${AIR2LEAN_MUTATION_REPORT_DIR:-}" ]; then
     mkdir -p "$AIR2LEAN_MUTATION_REPORT_DIR"
-    report_dir=$(mktemp -d "$AIR2LEAN_MUTATION_REPORT_DIR/case.XXXXXX")
+    report_dir=$(cd -- "$(mktemp -d "$AIR2LEAN_MUTATION_REPORT_DIR/case.XXXXXX")" && pwd)
     printf '%s: typed evidence %s\n' "$label" "$report_dir/summary.json" >&2
   else
     mutation_outcome_tmp=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-outcomes.XXXXXX")
@@ -461,8 +587,8 @@ run_and_report() {
   # The runtime root (`import ZigLean`) reaches no proof-only module (assurance/runtime-root.json;
   # preflight runs `lean-deps.py --runtime-root check`), so the differential build does not
   # elaborate the Mem/Conc lemmas that Lean-runtime mutants (e.g. k/n) correctly break.
-  AIR2LEAN_DIFF_REPORT="$report_dir/summary.json" AIR2LEAN_EXAMPLES=$ex \
-    bash scripts/diff.sh >"$out" 2>&1 || status=$?
+  (cd -- "$dir" && AIR2LEAN_DIFF_REPORT="$report_dir/summary.json" AIR2LEAN_EXAMPLES=$ex \
+    bash scripts/diff.sh) >"$out" 2>&1 || status=$?
   local total_line
   total_line=$(grep '^TOTAL:' "$out" || true)
   if [ -z "$total_line" ]; then
@@ -499,6 +625,26 @@ run_and_report() {
     echo "$label: NOT detected (exit=$status mismatch=$mismatch count_changes=$counts)"
     detected=0
     kill_log "$label" diff "$ex" survived
+  fi
+}
+
+# tree_mutation <letter> <ex> <file> <sed-expr> <new-text> [generated]: a mutation of <file> in
+# the mutation tree (tree_mutated), reported by translator_report, or, for a mutation of
+# generated code (`generated`), by the differential test of the committed translation in the tree.
+tree_mutation() {
+  local label="mutation ($1)" ex=$2
+  if ! want_mutation "$1"; then
+    echo "$label: skipped (not in this shard)"
+  elif ! has_example "$ex"; then
+    echo "$label: skipped (AIR2LEAN_EXAMPLES excludes $ex)"
+  else
+    tree_mutated "$label" "$3" "$4" "$5"
+    if [ "${6:-}" = generated ]; then
+      run_and_report "$label" "$ex" "$mutation_tree"
+    else
+      translator_report "$label" "$ex"
+    fi
+    [ "$detected" -eq 1 ] || all_detected=0
   fi
 }
 
@@ -1124,6 +1270,65 @@ else
   [ "$detected" -eq 1 ] || all_detected=0
   cp "$allowed_backup" "$allowed_lean"
 fi
+
+echo "== mutation (ai): integer @divTrunc/@rem/@mod operands swapped (translator) ==" >&2
+tree_mutation ai vectors Air2Lean/Emit.lean \
+  's#^        s!"{f} {sgn} {rv a} {rv b}"$#        s!"{f} {sgn} {rv b} {rv a}"#' '{f} {sgn} {rv b} {rv a}'
+
+echo "== mutation (aj): a checked integer op's operands swapped (translator) ==" >&2
+tree_mutation aj basic Air2Lean/Emit.lean \
+  's#^          | _, .checked => s!"{fn} {sgn} {rv a} {rv b}"$#          | _, .checked => s!"{fn} {sgn} {rv b} {rv a}"#' \
+  '.checked => s!"{fn} {sgn} {rv b} {rv a}"'
+
+echo "== mutation (ak): @memcpy's source and destination swapped (translator) ==" >&2
+tree_mutation ak slices Air2Lean/Emit.lean \
+  's#{fc.ptrAlign src} {dptr} {sptr} {n}"#{fc.ptrAlign src} {sptr} {dptr} {n}"#' '{sptr} {dptr} {n}"'
+
+echo "== mutation (al): a pointer >= emitted as <= (translator) ==" >&2
+tree_mutation al slices Air2Lean/Emit.lean \
+  's#^      | .ptr .., .ge => some s!"Zig.ptrLe {rv b} {rv a}"$#      | .ptr .., .ge => some s!"Zig.ptrLe {rv a} {rv b}"#' \
+  '.ge => some s!"Zig.ptrLe {rv a} {rv b}"'
+
+echo "== mutation (am): every struct field pointer at offset 0 (translator) ==" >&2
+tree_mutation am pointers Air2Lean/Emit.lean \
+  's#^  | _ => (fc.layouts\[c\]?.bind (·.offsets\[idx\]?)).getD 0$#  | _ => (fc.layouts[c]?.bind (·.offsets[0]?)).getD 0#' \
+  '(·.offsets[0]?)'
+
+echo "== mutation (an): a tagged union's payload pointer at offset 0 (translator) ==" >&2
+tree_mutation an variants Air2Lean/Emit.lean \
+  's#^    ((unionOffsets fc.types fc.layouts tag (fields.map (·.2)) fc.errBits).map (·.2)).getD 0$#    let _ := (tag, fields); 0#' \
+  'let _ := (tag, fields); 0'
+
+echo "== mutation (ao): a packed field pointer ignores its base's bit offset (translator) ==" >&2
+tree_mutation ao layout Air2Lean/Emit.lean \
+  's#^  | .struct _ "packed" fields => (baseBit + packedFieldBit fc.types fields idx) / 8$#  | .struct _ "packed" fields => (packedFieldBit fc.types fields idx) / 8#' \
+  '=> (packedFieldBit fc.types fields idx) / 8'
+
+echo "== mutation (ap): a store to a local place keeps the old value (translator) ==" >&2
+tree_mutation ap basic Air2Lean/Emit.lean \
+  's#^  fc.modifyPlace ptr fun _ => v$#  fc.modifyPlace ptr fun old => old#' 'fun old => old'
+
+echo "== mutation (aq): wrap_optional forwards no payload (translator) ==" >&2
+tree_mutation aq options Air2Lean/Emit.lean \
+  's#^  | .wrapOptional a => let (env, l) := bindLet fc env inst.id s!"pure (some {rv a})"; (env, some l)$#  | .wrapOptional _ => let (env, l) := bindLet fc env inst.id s!"pure (none : {fc.emitTyOf inst.ty})"; (env, some l)#' \
+  'pure (none : {fc.emitTyOf inst.ty})'
+
+echo "== mutation (ar): Zig 0.17.1 @bitCast in the memory bit order of 0.16.0 (translator profile) ==" >&2
+tree_mutation ar layout Air2Lean/Air/Dialect.lean \
+  's#^  | v0_17_1 => \.logical$#  | v0_17_1 => .memory#' '| v0_17_1 => .memory'
+
+echo "== mutation (as): Zig 0.17.1 padded integers stored loose (translator profile) ==" >&2
+tree_mutation as layout Air2Lean/Air/Dialect.lean \
+  '/^def intPaddingExtended/,/^$/s#^  | v0_17_1 => true$#  | v0_17_1 => false#' '| v0_17_1 => false'
+
+echo "== mutation (at): Zig 0.17.1 gets 0.16.0's compiler_rt float routines (translator profile) ==" >&2
+tree_mutation at floatops Air2Lean/Air/Dialect.lean \
+  '/^def compilerRt/,/^$/s#^  | v0_17_1 => \.v017$#  | v0_17_1 => .v016#' '| v0_17_1 => .v016'
+
+echo "== mutation (au): evens skips its errdefer list.deinit (generated code) ==" >&2
+tree_mutation au lists Proofs/Lists/Gen.lean \
+  's#^            let _i23 ← Zig.callM (array_list_Aligned_u32_null_deinit i2 p0)$#            let _i23 ← pure ()#' \
+  'let _i23 ← pure ()' generated
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
 [ "$all_detected" -eq 1 ]
