@@ -66,12 +66,63 @@
   {
    "id": "atomics-stack-case",
    "title": "Atomics cannot be a case family: `stackPush`'s proof is one hand walk for two translations",
-   "status": "open",
+   "status": "closed",
    "requester": "enrollment batch B3 (lane enroll-b3, 2026-12-04; ledger row case-family-enrollment)",
-   "progress": "Atomics' 0.15.2 translation differs from the public one in `stackPush` only (tests/golden/0.15.2/atomics/Gen.lean: the end of `main` loads the whole `Stack` and indexes its `next`; 0.16.0 and 0.17.1 read `next[k]` through a pointer). Proofs/Atomics/Stack.lean (`stackPush_spec`, `stackPush_safe`, both listed) is a hand walk in `proto.WP` (`refine WP.bind …` over the unfolded generated term) whose `main_spec` ends in `first | <0.16.0 walk> | <0.15.2 walk>`: the same proof text is checked against each translation by swapping the public module (scripts/check.sh's check tree, the inventory's swap build). A case family keeps its public module where proofs build, so enrolling Atomics would leave the 0.15.2 branch unchecked by scripts/check.sh, and a case theorem over Proofs/Atomics/Gen/V0_15_2/… needs the whole file over that module's own `Tgt`, `dispatch`, `pushLocals`, `push.loop12`, `Stack` and `stackPush`: about 1150 lines of walks and of lemmas that name generated types (`proto`, and everything from `loopInv` on), which could only be copied (row case-walk-copies forbids it) or restated over a code structure that abstracts the module's whole generated API. The exports exist (p0, x86_64-linux, 0.15.2/0.16.0/0.17.1; `gen-integrity.py compose(require_profile=True)` accepts them as complete `tests/golden/<v>/atomics/air-linux`), so the enrollment itself is data only. Slices and Threads of the same batch are enrolled.",
+   "progress": "DONE (PR #971, lane atomics-stack, 2026-12-08). Atomics' 0.15.2 translation differs from the public one in `stackPush` only (the end of `main` loads the whole `Stack` and indexes its `next`; 0.16.0 and 0.17.1 read `next[k]` through a pointer). The hand walk in `proto.WP` (`loop12_body`, `push_spec`, `dispatch_spec`, `main_spec` with its `first | <0.16.0 walk> | <0.15.2 walk>`) is deleted. Proofs/Atomics/StackInv.lean (no translation) holds the protocol over a spawn-target reader, the invariant and one `WP` rule per step of the protocol (`wp_…`); Proofs/Atomics/StackCode.lean holds the code structure `StackCode` (normal forms and code equations as fields; `main`'s end is one of two normal forms, `tail_eq`: `tailPtrOf` or `tailValOf`) with the walks `loop_body`, `push_wp`, `tailPtrOf_wp`, `tailValOf_wp`, `main_wp` by `fsym [rules]` and `run_spec`/`run_safe` once for every instance; Proofs/Atomics/Stack.lean (public) and Proofs/Atomics/StackCases.lean (0.15.2) are instances with the listed statements unchanged. Atomics is a case family (examples/atomics/all-cases, complete Linux exports in tests/golden/<v>/atomics/air-linux, Proofs/Atomics/Gen/V…, Proofs/Atomics/Cases.lean). Library rule added: `WP.liftMem_checkIndex` (ZigLean/Sep/Full/AutoWP.lean). Engine findings of the walk: rows wp-contradiction-whnf, wp-entry-renamed-hyp, wp-rule-first-match.",
    "request": "`stackPush`, `push` and `dispatch` walked by `fsym` in `CTriple` from the invariant alone (the invariant, `Gh` and the `Inv` lemmas of lines 34-990 name no translation except `proto`, which is over the module's `Tgt`), so that Proofs/Atomics/StackCases.lean is, per golden case, the same statements with `fsym` walks of that case's own code over one Gen-free invariant module, as Proofs/Slices/SepCases.lean is over Proofs/Slices/Reverse.lean. Until `fsym` walks this client: the two ends of `main` as one code-shape predicate with one generic proof by cases, in place of `first`.",
-   "workaround_sites": ["Proofs/Atomics/Stack.lean"],
-   "deletion_plan": "Move the invariant part of Proofs/Atomics/Stack.lean to a module that imports no translation, prove the walks per translation by `fsym` (or once over a code shape with both ends of `main`), delete the `first | … | …` of `main_spec`, add Proofs/Atomics/StackCases.lean for the 0.15.2 case, then enroll Atomics (examples/atomics/all-cases, complete exports in tests/golden/<v>/atomics/air-linux, `scripts/gen-integrity.py write`) and close this row. MessagePassing, Relaxed and Proofs walk code that is the same in every case: they stay inventory swap builds until row case-family-enrollment's last step."
+   "workaround_sites": [],
+   "deletion_plan": "",
+   "note": "MessagePassing, Relaxed and Proofs walk code that is the same in every case: they stay inventory swap builds until row case-family-enrollment's last step."
+  },
+  {
+   "id": "wp-contradiction-whnf",
+   "title": "WP walk: `contradiction` on every `∃` goal and `False` atom reduces every hypothesis",
+   "status": "open",
+   "requester": "lane atomics-stack (2026-12-08, PR #971; ledger row atomics-stack-case)",
+   "progress": "`wpGoal` runs `contradiction` before it picks the witness of an `∃` goal, and `wpAtom` runs it on a goal `False` (ZigLean/Sep/Full/Auto.lean). Lean's `contradiction` reduces each hypothesis with default transparency (`whnfD`) and compares the sides of each equation for a constructor clash. A fact of decoded bytes of a symbolic memory, `ExceptT.run (intOfBytes 32 (curBytes m 0 0 4)) = some (.ok 0)` (the invariant's `U32At m 0 0 0`, which `destruct` or `whnfD` unfolds), costs 3 to 5 s per hypothesis per call (profile of `StackCode.loop_body`: 21.6 s of 34.9 s in one `contradiction`, heartbeat limit at 200k, 400k and 1M). A side goal `2 = 1 ∨ 2 = 2` cost 57 s: the left side is simplified to `False`, which goes to `contradiction`. `@[fsym_atom]` keeps `destruct` from unfolding the fact but not `whnfD`.",
+   "request": "The unreachable-case check of `wpGoal`/`wpAtom` bounded: reducible transparency, or only a hypothesis `False`, a pair `p` / `¬p` and `a ≠ a`; no evaluation of a hypothesis' sides.",
+   "workaround_sites": ["Proofs/Atomics/StackInv.lean"],
+   "deletion_plan": "Bound the check in ZigLean/Sep/Full/Auto.lean, then delete `attribute [irreducible] U32At` at the end of Proofs/Atomics/StackInv.lean and rebuild Proofs.Atomics.StackCode within the default heartbeats."
+  },
+  {
+   "id": "wp-entry-renamed-hyp",
+   "title": "WP walk: the entry skips a hypothesis that an earlier substitution renamed",
+   "status": "open",
+   "requester": "lane atomics-stack (2026-12-08, PR #971; ledger row atomics-stack-case)",
+   "progress": "`wpEntry` splits the hypotheses of the goal's first local context by their `FVarId`s. A substitution at an earlier hypothesis (`hc : m.current = u` replaces `u`) reintroduces the later ones that mention the local under new ids, and `(← getLCtx).contains d.fvarId` then skips them: with `hc : m.current = u` before `hu : u = 1 ∨ u = 2`, `hu` is never split and the walk is of a symbolic `u` (`fsym: no WP rule for the command ConcM.liftMem (StateT.lift (intCast false false 64 (BitVec.ofNat 32 m.current) false))`, side goal `InBlk 3 (cPtr m.current) = true` left). With `hu` first the same walk splits it and passes.",
+   "request": "`wpEntry` follows a reintroduced hypothesis (`liveFVar?`, as `destructAll` does) or walks the context of each branch again after a substitution.",
+   "workaround_sites": ["Proofs/Atomics/StackCode.lean"],
+   "deletion_plan": "Fix `wpEntry`, then `StackCode.loop_body` is `have hu := (pusher_facts hi hg hc).1` and one `fsym [...]` in place of `obtain rfl | rfl := … <;> fsym [...]`."
+  },
+  {
+   "id": "wp-rule-first-match",
+   "title": "WP walk: the first caller rule whose command unifies is applied with its closed side goals unproved; a second rule for the command is never tried",
+   "status": "open",
+   "requester": "lane atomics-stack (2026-12-08, PR #971; ledger row atomics-stack-case)",
+   "progress": "With `fsym [wp_spawn1, wp_spawn2, …]` (two rules on the command `(spawnC tgt).run s`, told apart by closed premises: the target's pointer and the ghost value of the invariant), the second spawn of `stackPush` took `wp_spawn1` with `{ block := some 2, off := 0 } = cPtr 1` and `Inv (upd G₁ 0 Gh.pre) m'` left as goals; `wp_spawn2` was not tried, and the walk went on with thread id 1 for the second pusher (`joinC 1` twice). The proof failed only at the end, with five false goals far from the cause. Two rules with different literal commands (`joinC 1`, `joinC 2`) or with a premise that has unknowns (`Start ?k ?fs m` against `P.inv (upd G t ?g) m`) are told apart.",
+   "request": "A caller rule whose closed side goal fails is rejected while a later rule for the same command applies in full; the non-strict application is the last resort, after every rule.",
+   "workaround_sites": [],
+   "deletion_plan": "None needed in Proofs/Atomics: `wp_spawn` is one rule for both spawns (`Gh.before`, `Gh.after`). Record the order in docs/proof-automation.md when the engine changes."
+  },
+  {
+   "id": "wp-solo-start",
+   "title": "WP walk: `main` before its spawns (alone, with its stack blocks) has no library rules; each client states its own",
+   "status": "open",
+   "requester": "lane atomics-stack (2026-12-08, PR #971; /simple, reuse and altitude)",
+   "progress": "A concurrent client's `main` runs alone until its first spawn: it allocates its stack blocks and stores their fields, and no step can race (`Solo`, `BlkAt`, `solo_store`, ZigLean/Conc/Lemmas.lean). The state between those steps is stated per module, with the module's block layout fixed in it: `Start k fs m` with `Start.init`, `Start.alloc`, `InBlk` and the rules `wp_salloc`, `wp_sproj`, `wp_sstore` (Proofs/Atomics/StackInv.lean: three 16-byte blocks, aligned to 4, 8, 8), and for the hand walks `Pre` with `pre_store`/`pre_store_noErr` (Proofs/Atomics/MessagePassing.lean: blocks of 4, 4 and 16 bytes; Proofs/Atomics/PtrPublish.lean: 8 bytes). The three rules of StackInv use the protocol only through `(proto pushOf).WP 0` and its start invariant, so they are library rules stated in a module.",
+   "request": "`Start (bs : List (Nat × Nat)) fs m` beside `Solo` in ZigLean/Conc/Lemmas.lean (the blocks' sizes and alignments as data; `Start.alloc` appends the block of the `allocStack`; `InBlk bs p` reads the size from `bs`), and the rules for `allocStack`, a field pointer and a store of a solo `main` once, for every protocol (`@[fsym]`, ZigLean/Sep/Full/AutoWP.lean), so that a client gives only the step from `Start` to its invariant (`start_inv`).",
+   "workaround_sites": ["Proofs/Atomics/StackInv.lean"],
+   "deletion_plan": "Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing and PtrPublish as its instances when their walks move to `fsym`."
+  },
+  {
+   "id": "wp-module-step-rules",
+   "title": "WP walk: steps that depend on no protocol (`vindex`, the free of a block at `main`'s end, the pick of an atomic load) have no library rule",
+   "status": "open",
+   "requester": "lane atomics-stack (2026-12-08, PR #971; /simple, reuse and altitude)",
+   "progress": "Three steps of Proofs/Atomics/StackInv.lean are proved per module although their proofs use no fact of the protocol. (1) `wp_vidx`: `Zig.vindex` of a known vector; the thread backend has `@[fsym] vindex_step` (ZigLean/Sep/Full/AutoPrim.lean), the WP backend has no rule (this PR added `WP.liftMem_checkIndex` for the bounds check only). A rule `WP.liftMem_vindex (hlt : i.toNat < n) (h : Q a[i.toNat] G m n)` leaves the value `(nextOf st)[k]` of a loaded struct, which the walk must rewrite with the fact `nextOf st = #v[0, w1, w2]` of the load's rule; whether the walk rewrites with such a fact (its left side is no variable) is not tried. (2) `wp_free` with `End`: the free of `main`'s last stack block when every access happened before `main`; eight modules state their own (`wp_free` in Proofs/Handoff/Ops.lean, Proofs/MutexCounter/Protocol.lean, Proofs/Sync/SnapshotCache.lean, Proofs/Sync/Mailbox/Start.lean, Proofs/SemCounter/Start.lean, Proofs/Threadsync/WaitGroup/Start.lean, Proofs/RwRead/Stop.lean and here), most over `Mem.ClocksLe` (`ClocksLe.freeRaces`, ZigLean/Conc/Lemmas.lean), this one over its own `End.le`. (3) `wp_rload` and `wp_top` open with `simp only [atomicLoadC, StateT.run_bind]; refine WP.bind (WP.pickC …)`, the unfolding that `WP.cmpxchgWeakC` (ZigLean/Conc/WeakCas.lean) owns for the weak CAS; the same unfold is in Proofs/Threads/Counter.lean, ZigLean/Sep/Full/WordRules.lean and ZigLean/Sep/Full/LockRules.lean.",
+   "request": "`WP.liftMem_vindex` (`@[fsym]`, ZigLean/Sep/Full/AutoWP.lean) with the walk rewriting the value by the facts of the loaded struct; `WP.liftMem_free` for a live block that no access races with (`m.ClocksLe`), its continuation with `free_ok`'s facts; `WP.atomicLoadC` beside `WP.cmpxchgWeakC`, of the same shape.",
+   "workaround_sites": ["Proofs/Atomics/StackInv.lean"],
+   "deletion_plan": "Add the three library rules; delete `wp_vidx` and `wp_free` from Proofs/Atomics/StackInv.lean, state `End` over `Mem.ClocksLe` (or delete it), and open `wp_rload` and `wp_top` with `WP.atomicLoadC`. The other modules' `wp_free` move to the library rule in their own PRs."
   },
   {
    "id": "variants-shape-case",

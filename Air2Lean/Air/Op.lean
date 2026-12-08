@@ -587,7 +587,8 @@ inductive Op where
   /-- `not` on an integer (bitwise) or a `bool` (logical); `Emit` looks at the type. -/
   | not (a : Val)
   | neg (a : Val)
-  /-- `@abs`. Float-only in the subset (`Check.lean` rejects an integer `abs`). -/
+  /-- `@abs`: of a float, the float; of an integer, the unsigned integer of its width
+  (`Check.lean` `checkOperandTypes`). -/
   | abs (a : Val)
   | shift (op : ShiftOp) (a b : Val)
   | cmp (op : CmpOp) (a b : Val)
