@@ -189,7 +189,7 @@ theorem main_spec (σ : Placement) (d : Nat) :
     U_holdStep (Lo := lo), vOf_ready,
     wp_unlockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
     wp_ewait (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ _,
-    wp_join (Lo := lo) (prodOf := prodOf), wp_free (Lo := lo) (prodOf := prodOf),
+    wp_join (Lo := lo) (prodOf := prodOf), Mem.ClocksLe.freeNoRace,
     joinedAll_of_threads]
 
 /-! ## `handoffAll`'s `main`
@@ -223,7 +223,7 @@ theorem mainAll_spec (σ : Placement) (d : Nat) :
     U_holdStep (Lo := lo), vOf_ready,
     wp_unlockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
     wp_ewait (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ _,
-    wp_join (Lo := lo) (prodOf := prodOf), wp_free (Lo := lo) (prodOf := prodOf),
+    wp_join (Lo := lo) (prodOf := prodOf), Mem.ClocksLe.freeNoRace,
     joinedAll_of_threads]
 
 /-! ## The results -/

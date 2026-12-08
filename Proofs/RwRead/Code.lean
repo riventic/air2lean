@@ -240,7 +240,7 @@ theorem read_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   rw [K.R.main_eq, Counted.mainOf]
   fsym [FTriple.allocStack', inv_start (wOf := K.wOf), inv_spawn (wOf := K.wOf),
     K.readShared_run, inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
-    K.readShared_done, wp_free (wOf := K.wOf), QRead.of_toNat,
+    K.readShared_done, Mem.ClocksLe.freeNoRace, joinedAll_of_threads, QRead.of_toNat,
     K.hsw, K.R.c_init, K.zL_bytes, K.R.fin_ret, readTailOf, hb]
 
 /-- **`rwLockSnapshotPair`'s `main`**: as `read_wp`, with both loads of `n` under one read
@@ -258,7 +258,7 @@ theorem pair_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     wp_loadShare (wOf := K.wOf),
     wp_unlockShared (wOf := K.wOf) K.Lk K.hLk rfl,
     inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
-    wp_free (wOf := K.wOf), QPair.of_toNat, Thr.cnt_le,
+    Mem.ClocksLe.freeNoRace, joinedAll_of_threads, QPair.of_toNat, Thr.cnt_le,
     K.hsw, K.P.c_init, K.zL_bytes, K.P.fin_ret, pairTailOf, hb]
 
 /-! ## The results, for every instance -/

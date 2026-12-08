@@ -141,7 +141,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   rw [K.M.main_eq, Counted.mainOf]
   fsym [FTriple.allocStack', inv_start (semOf := K.semOf), inv_spawn (semOf := K.semOf),
     K.work_wp, inv_end (semOf := K.semOf), wp_join (semOf := K.semOf),
-    WP.liftMem_pure (proj _ _) rfl, wp_free (semOf := K.semOf), joinedAll_of_threads,
+    WP.liftMem_pure (proj _ _) rfl, Mem.ClocksLe.freeNoRace, joinedAll_of_threads,
     K.hsw, K.M.c_init, K.zS_bytes, K.M.fin_ret, tailOf, hb]
 
 /-! ## The results, for every instance -/

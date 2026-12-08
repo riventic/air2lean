@@ -85,7 +85,7 @@ theorem main_spec (sw : Ptr → Tgt) (hsw : ∀ p, swOf (sw p) = some p) {Sm : T
   fsym [inv_of_box (K := K) (swOf := swOf), inv_spawn (K := K) (swOf := swOf), wp_waitM I hLc io,
     wp_loadA (K := K) (swOf := swOf), wp_loadB (K := K) (swOf := swOf),
     inv_joins (K := K) (swOf := swOf), wp_join (K := K) (swOf := swOf),
-    wp_free (K := K) (swOf := swOf), joinedAll_of_threads, empty_disj, hsw, hz, semBytes, hb]
+    Mem.ClocksLe.freeNoRace, joinedAll_of_threads, empty_disj, hsw, hz, semBytes, hb]
 
 /-! ## The results, for every translation and every semaphore implementation -/
 

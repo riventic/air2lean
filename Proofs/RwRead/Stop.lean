@@ -1,5 +1,5 @@
 import Proofs.RwRead.Threads
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The end of `rwLockRead` and `rwLockSnapshotPair`
@@ -9,15 +9,12 @@ import ZigLean.Sep.Full.AutoWP
 
 - `Thr.allJoined`: at `done` there are two threads and the writer is joined (the program's
   threads' fact, `Thr`; every thread is joined: `joinedAll_done`, `Proofs/RwRead/Threads.lean`).
-- `wp_free`: the free of the `Shared` by `main` at `done`, from the invariant alone. The model's
-  `free` asks three things of the block: it is live, it is no `const` global, and its end races
-  with no access (`Mem.freeRaces`). The block's facts are the base's pin (`FRw.Base.inv_blk`).
-  The end of a block races with no access when every other thread is a child of the current
-  thread that it joined (`freeRaces_of_joined`): `Mem.freeRaces` exempts the accesses of such a
-  thread, so the free needs no fact about the clocks and no ownership of the block's bytes.
+- The free of the `Shared` by `main` at `done` is the library's (`WP.liftMem_free`): the block's
+  facts are the base's pin (`FRw.Base.inv_blk`, in `wp_join`'s continuation), and its end races
+  with no access as every clock is below `main`'s after the join (`Mem.ClocksLe.freeNoRace`).
   `main` takes nothing out of the invariant (no `RwProd.stop`): after its join it reads `n` only
   under the read lock (`readShared`), and the free is its last step. After the free every thread
-  is joined (`joinedAll 0`).
+  is joined (`joinedAll_of_threads`).
 - `QRead.result`, `QPair.result`: the values of the posts (2, 12 or 22; 0, 11 or 22).
 -/
 
@@ -40,34 +37,6 @@ theorem Thr.allJoined {Y : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts
   · rw [h0'] at h0; cases h0
   · rcases h0' with e | e <;> rw [e] at h0 <;> cases h0
   · exact ⟨ht0, hs, h1⟩
-
-/-! ## The free of the `Shared` -/
-
-/-- **`main`'s free of the `Shared`** after its join (module doc): the block is live and a stack
-block (the base's pin), and its end races with no access: the writer is a child of `main` that
-`main` joined (`freeRaces_of_joined`). After it every thread is joined. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} {rp : Res}
-    (hi : (proto wOf).inv (upd G 0 (gO rp .done)) m) (hc : m.current = 0)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → joinedAll 0 m' → Q () G m' n) :
-    (proto wOf).WP 0 (ConcM.liftMem (free cPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := FRw.Base.inv_blk (W := W) (E := E) hi
-  have hblk' : m.blocks[0]? = some blk := hblk
-  have h0 : (upd G 0 (gO rp .done) 0).2.x = .done := by rw [upd_self]; rfl
-  have hj : joinedAll 0 m := joinedAll_done (thr_of hi) h0
-  obtain ⟨-, hs2, h1⟩ := (thr_of hi).allJoined h0
-  have hcs : m.clocks.size = m.threads.size := by
-    obtain ⟨rX, hM, -⟩ := hi
-    exact hM.w.csize
-  have hnr : m.freeRaces 0 blk.bytes.size = false := freeRaces_of_joined hcs fun u hu => by
-    rw [hs2] at hu
-    rcases (by omega : u = 0 ∨ u = 1) with rfl | rfl
-    · exact .inl hc.symm
-    · exact .inr ⟨_, h1, hc.symm, rfl, rfl⟩
-  refine WP.liftMem (fun e he => (free_noErr hblk' hl hnr (by rw [hk]; nofun) e he).elim)
-    fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl (joinedAll_of_threads hj rfl)⟩
 
 /-! ## The posts' values -/
 

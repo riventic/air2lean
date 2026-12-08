@@ -25,13 +25,26 @@ variable {Tgt γ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → 
   {n : Nat}
 
 /-- **An item of a vector value** (`vindex`, as `vindex_step` of a thread's walk) at an index
-below its length: no stop, its value as a fact. -/
-theorem WP.liftMem_vindex {k : Nat} {a : Vector α k} {i : BitVec 64}
-    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (hlt : i.toNat < k)
-    (h : ∀ r, r = a[i.toNat] → Q r G m n) :
+below its length: no stop, its value as a fact. The vector is read through `ha`: a fact of the
+context that gives its value (`nextOf st = #v[…]` of a loaded struct, which the walk does not
+substitute: its left side is no local), else the vector itself (`rfl`). -/
+theorem WP.liftMem_vindex {k : Nat} {a b : Vector α k} {i : BitVec 64}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ha : a = b) (hlt : i.toNat < k)
+    (h : ∀ r, r = b[i.toNat] → Q r G m n) :
     P.WP t (ConcM.liftMem (StateT.lift (vindex a i) : MemM α) : ConcM Tgt α) Q G m n :=
-  WP.liftMem_pure (v := a[i.toNat]) (m' := m) (by unfold vindex; rw [dif_pos hlt]; rfl) rfl
-    (h _ rfl)
+  WP.liftMem_pure (v := b[i.toNat]) (m' := m) (by subst ha; unfold vindex; rw [dif_pos hlt]; rfl)
+    rfl (h _ rfl)
+
+/-- The end of block `b` (its first `n` bytes) races with no access (`Mem.freeRaces`), the
+premise of a free (`WP.liftMem_free`). A proposition of its own, so that a lemma proves it
+backwards (`Mem.ClocksLe.freeNoRace`; an equation is a rewrite for `fsym`, not a lemma), and a
+hypothesis `∀ b n, m.freeRaces b n = false` (`freeRaces_of_joined`) gives it as it is. -/
+abbrev _root_.Zig.Mem.FreeNoRace (m : Mem) (b n : Nat) : Prop := m.freeRaces b n = false
+
+/-- After the joins (`Mem.ClocksLe`) the end of every block races with no access. -/
+theorem _root_.Zig.Mem.ClocksLe.freeNoRace {m : Mem} (h : m.ClocksLe) (b n : Nat) :
+    m.FreeNoRace b n :=
+  h.freeRaces b n
 
 /-- What a free keeps: everything but the freed block's `live` flag. -/
 @[fsym_run] theorem free_runFacts {m m' : Mem} {q : Ptr} {x : Unit}
@@ -43,15 +56,16 @@ theorem WP.liftMem_vindex {k : Nat} {a : Vector α k} {i : BitVec 64}
   simp
 
 /-- **A free of a live block** that is no `const` global and whose end races with no access
-(`hnr`; `Mem.ClocksLe.freeRaces` at `main`'s end after its joins, `freeRaces_of_joined`): no
-stop, no error. -/
+(`hnr`; `Mem.ClocksLe.freeNoRace` at `main`'s end after its joins, `freeRaces_of_joined`):
+no stop, no error. -/
 theorem WP.liftMem_free {b : Nat} {blk : Block} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (hb : m.blocks[b]? = some blk) (hl : blk.live = true) (hk : blk.kind ≠ .constGlobal)
-    (hnr : m.freeRaces b blk.bytes.size = false)
+    (hnr : m.FreeNoRace b blk.bytes.size)
     (h : ∀ m', ((free ⟨some b, 0⟩).run m).run = some (.ok ((), m')) → Q () G m' n) :
     P.WP t (ConcM.liftMem (free ⟨some b, 0⟩) : ConcM Tgt Unit) Q G m n := by
   have hr' : (free ⟨some b, 0⟩).run m =
       pure ((), { m with blocks := m.blocks.set! b { blk with live := false } }) := by
+    have hnr : m.freeRaces b blk.bytes.size = false := hnr
     simp [free, hb, hl, hk, hnr, zig_unfold, set, StateT.set, MonadStateOf.set]
   have hr : ((free ⟨some b, 0⟩).run m).run =
       some (.ok ((), { m with blocks := m.blocks.set! b { blk with live := false } })) := by
