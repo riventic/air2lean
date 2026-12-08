@@ -106,6 +106,7 @@
   "manifest_sha256": "3fbf1aeb71c16dd96920bd9994f904fc5f6547952e167de5b0fb7b8fbaa8840d",
   "schema": 1,
   "sources_sha256": {
+    "clique.zig": "d243327480534c013fdc94078fb1d6a12e164dc8ea1775a6be507c9fc54955de",
     "emit_large.zig": "b6f466cb30589b4fd559c2fc5771b080fdd86ad81938672498f6d7b35f495742",
     "fuzz/fuzz_e108.zig": "11011ad73e2f383ae49492931d7dee5ddfb8371d2a18d1f52413a23a06c7c426",
     "fuzz/fuzz_e127.zig": "e8dec168b401b76ada1867e0a900d578f2f66c489be0210b6130e706d86bdbc5",
