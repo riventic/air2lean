@@ -1768,7 +1768,9 @@ It guards the shift in two places of the shift's own instruction list:
 
 A check anywhere else in the function (another scope, another branch, later with other
 instructions between) does not guard this shift
-(`docs/architecture-audit/2026-11-26-shift-count-guard.md`). -/
+(`docs/architecture-audit/2026-11-26-shift-count-guard.md`). The comparison is the unsigned
+one, and the shift reads the same number, only because the checker requires an unsigned count
+(`CheckCtx.checkShiftCount`). -/
 def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
   let real (insts : Array Inst) := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
   let isCompare (op : Op) : Bool := match op with

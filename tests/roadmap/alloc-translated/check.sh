@@ -4,8 +4,8 @@
 # P4b: resize/remap/free proved against the full-state FAllocSpec (PageSpec.lean,
 # PageSpecMacos.lean), the whole vtable with alloc for alignments up to a page (PageAlloc.lean for
 # x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
-# obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), a
-# mutant (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
+# obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), the
+# mutants of realloc (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
 # x86_64-linux, PageThreadMacos.lean for aarch64-macos); the memory-safety tutorial's refuted
 # clients over the page allocator (ListsPage.lean). Every Lean file is a module of the fixture's library AllocTranslated (tests/roadmap/lakefile.toml), built
 # by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py). Needs
@@ -79,7 +79,8 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   # PageSpecMacos.lean for aarch64-macos: the invariant PageTok.lean and `fsym`), PageAlloc,
   # PageAllocMacos, PageThread, PageThreadMacos, PageCreation, ListsPage and KernelBytes.
   python3 -B scripts/fixtures.py build AllocTranslated
-  # Axioms from the built environment. A mutant whose shrink leaks the cut pages fails PageSpec
+  # Axioms from the built environment. The mutants of `realloc` (a shrink that leaks the cut
+  # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec
   # (mutant.sh).
   python3 -B scripts/fixtures.py audit PageObstruction PageTok PageSpec PageSpecMacos PageAlloc \
     PageAllocMacos PageThread PageThreadMacos PageCreation ListsPage KernelBytes "${theorems[@]}"
