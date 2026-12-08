@@ -37,13 +37,6 @@ pub fn atomicU12(p: *u12) u12 {
     return @atomicLoad(u12, p, .seq_cst);
 }
 
-pub const PU = packed union { a: u16, b: i16 };
-
-pub fn packedUnion(x: u16) i16 {
-    const u: PU = .{ .a = x };
-    return u.b;
-}
-
 pub fn f80Add(a: f80, b: f80) f80 {
     return a + b;
 }
@@ -73,7 +66,6 @@ comptime {
     _ = &vecByte;
     _ = &vecFromBytes;
     _ = &vecLanes;
-    _ = &packedUnion;
     _ = &f80Add;
     _ = &boolLanes;
     _ = &nibbleLanes;
