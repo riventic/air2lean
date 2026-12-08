@@ -793,7 +793,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
         let i12 ← pure (Zig.subSat false i10 (4096 : BitVec 64))
         let i13 ← Zig.add false i11 i12
         match ← ((do
-          let i17 ← Zig.atomicLoadUnorderedEncC (Option (Zig.Ptr)) 8 (⟨some 16, 0⟩ : Zig.Ptr)
+          let i17 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 4096); Zig.atomicLoadUnorderedEncC (Option (Zig.Ptr)) 8 (⟨some 16, 0⟩ : Zig.Ptr))
           match ← ((do
             let i19 ← pure ((i17).isNone)
             if i19 then (do
@@ -916,7 +916,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                     let i124 ← pure i65
                     let i125 ← pure ((← get).local14)
                     let i126 ← pure (i124)
-                    let _i127 ← Zig.cmpxchgPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.relaxed Zig.AtomicOrder.relaxed 8 (⟨some 16, 0⟩ : Zig.Ptr) i125 i126
+                    let _i127 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 4096); Zig.cmpxchgPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.relaxed Zig.AtomicOrder.relaxed 8 (⟨some 16, 0⟩ : Zig.Ptr) i125 i126)
                     pure .br123) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
                   | .br123 => (do
                     let i129 ← pure (i65)
@@ -964,7 +964,7 @@ def heap_ArenaAllocator_loadFirstNode (p0 : Zig.Ptr) : Zig.ConcM Tgt (Option (Zi
     let i1 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     let i2 ← pure i1
     let i3 ← pure (i2)
-    let i4 ← Zig.atomicLoadPtrC (Option (Zig.Ptr)) Zig.AtomicOrder.acquire 8 i3
+    let i4 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.atomicLoadPtrC (Option (Zig.Ptr)) Zig.AtomicOrder.acquire 8 i3)
     pure (.ret i4)) : Zig.CM Tgt heap_ArenaAllocator_loadFirstNodeLocals heap_ArenaAllocator_loadFirstNodeExit).run' (default : heap_ArenaAllocator_loadFirstNodeLocals)
   match e with
   | .ret v => pure v
@@ -1097,7 +1097,7 @@ def heap_ArenaAllocator_pushFreeList.loop19 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : 
     let i23 ← Zig.callMC (Zig.ptrProject p2 (·.add 16))
     let i24 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 i23)
     let i25 ← pure (p1)
-    let i26 ← Zig.cmpxchgWeakPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.release Zig.AtomicOrder.relaxed 8 i22 i24 i25
+    let i26 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.cmpxchgWeakPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.release Zig.AtomicOrder.relaxed 8 i22 i24 i25)
     let i27 ← pure ((i26).isSome)
     if i27 then (do
       let i29 ← Zig.optPayload i26
@@ -1230,7 +1230,7 @@ def heap_ArenaAllocator_stealFreeList (p0 : Zig.Ptr) : Zig.ConcM Tgt (Option (Zi
   let e ← ((do
     let i1 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     let i2 ← Zig.callMC (Zig.ptrProject i1 (·.add 8))
-    let i3 ← Zig.atomicXchgPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.acquire 8 i2 none
+    let i3 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.atomicXchgPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.acquire 8 i2 none)
     pure (.ret i3)) : Zig.CM Tgt heap_ArenaAllocator_stealFreeListLocals heap_ArenaAllocator_stealFreeListExit).run' (default : heap_ArenaAllocator_stealFreeListLocals)
   match e with
   | .ret v => pure v
@@ -1277,7 +1277,7 @@ def heap_ArenaAllocator_tryPushNode (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.ConcM Tg
     let i9 ← Zig.callMC (Zig.ptrProject p1 (·.add 16))
     let i10 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 i9)
     let i11 ← pure (p1)
-    let i12 ← Zig.cmpxchgPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.release Zig.AtomicOrder.acquire 8 i8 i10 i11
+    let i12 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.cmpxchgPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.release Zig.AtomicOrder.acquire 8 i8 i10 i11)
     let i13 ← pure ((i12).isSome)
     if i13 then (do
       let i15 ← Zig.optPayload i12

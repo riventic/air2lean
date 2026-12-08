@@ -1,0 +1,43 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "ptrbytes.zig",
+      "filter": "ptrbytes.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-wasm32/{version}",
+      "source": "ptrbytes.zig",
+      "filter": "ptrbytes.",
+      "closure": ["ptrbytes.probe", "ptrbytes.probeAlign", "ptrbytes.one8", "ptrbytes.one32",
+        "ptrbytes.many64", "ptrbytes.sentinel16", "ptrbytes.slicePtr", "ptrbytes.fnPtr",
+        "ptrbytes.structField", "ptrbytes.arrayItem", "ptrbytes.optional32", "ptrbytes.unionField",
+        "ptrbytes.fromBytes", "ptrbytes.roundTrip"],
+      "versions": [
+        "0.17.1",
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "wasm32-freestanding"
+      ],
+      "cwd": "repo"
+    }
+  ]
+}

@@ -1620,6 +1620,13 @@ def FCtx.atomicPtr (fc : FCtx) (ptr : Val) : Bool :=
   | .ptr _ _ c => atomicPtrPointee fc.types fc.layouts c
   | _ => false
 
+/-- `expr`, a pointer op of `FCtx.atomicPtr`, with the storage dictionary of the pointer type it
+reads (`ptrStorageEnc`: a message of integer bytes decodes with that type's address rule). -/
+def FCtx.atomicPtrExpr (fc : FCtx) (ptr : Val) (expr : String) : String :=
+  match fc.valTy ptr with
+  | .ptr _ _ c => fc.storageExpr c expr
+  | _ => expr
+
 /-- The Lean type of the value that the pointer `v` points to. -/
 def FCtx.pointeeTy (fc : FCtx) (v : Val) : String := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.pointeeOf v)
 
@@ -3249,19 +3256,22 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let o := orderTerm order
     -- `unordered`: `--allocator-model translated` only (`Check.lean`).
     let expr := if order == .unordered then
-        if fc.atomicPtr ptr then s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
+        if fc.atomicPtr ptr then
+          fc.atomicPtrExpr ptr s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         -- Big-endian: `atomicLoadUnorderedAsCOf` does not exist yet, so the output fails to
         -- elaborate (fail closed) rather than decoding with the little-endian layout.
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadUnorderedAsC"} ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         else s!"{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
-      else if fc.atomicPtr ptr then s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
+      else if fc.atomicPtr ptr then
+        fc.atomicPtrExpr ptr s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadAsC"} ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
       else s!"{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .atomicStore ptr v order =>
     let f := if fc.atomicPtr ptr then s!"Zig.atomicStorePtrC (α := {fc.pointeeTy ptr})"
       else if fc.atomicTyped ptr then fc.atomicFn "atomicStoreAsC" else fc.atomicFn "atomicStoreC"
-    (env, some s!"{f} {orderTerm order} {fc.ptrAlign ptr} {rv ptr} {rv v}")
+    let expr := s!"{f} {orderTerm order} {fc.ptrAlign ptr} {rv ptr} {rv v}"
+    (env, some (if fc.atomicPtr ptr then fc.atomicPtrExpr ptr expr else expr))
   | .atomicRmw op order ptr v =>
     -- `RmwOp`'s constructors have the same names in `Air2Lean.RmwOp` (parsed AIR) and
     -- `Zig.RmwOp` (the model, `ZigLean/Mem/Thread.lean`).
@@ -3272,7 +3282,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let signed := if fc.tySigned inst.ty then "true" else "false"
     let o := orderTerm order
     -- `Check.lean` admits only `.Xchg` on a pointer.
-    let expr := if fc.atomicPtr ptr then s!"Zig.atomicXchgPtrC (α := {fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
+    let expr := if fc.atomicPtr ptr then
+        fc.atomicPtrExpr ptr s!"Zig.atomicXchgPtrC (α := {fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
       else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicRmwAsC"} {opTerm} {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
       else s!"{fc.atomicFn "atomicRmwC"} {opTerm} {signed} {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
@@ -3283,6 +3294,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         fc.atomicFn (if weak then "cmpxchgWeakAsC" else "cmpxchgAsC")
       else fc.atomicFn (if weak then "cmpxchgWeakC" else "cmpxchgC")
     let expr := s!"{f} {orderTerm succ} {orderTerm fail} {fc.ptrAlign ptr} {rv ptr} {rv expected} {rv new}"
+    let expr := if fc.atomicPtr ptr then fc.atomicPtrExpr ptr expr else expr
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .sliceLen s =>
     let expr := if fc.mem then s!"pure {rv s}.len"

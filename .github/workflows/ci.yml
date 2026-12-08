@@ -2068,6 +2068,23 @@ jobs:
           tests/roadmap/opaque-pointers/check.sh --export ${{ matrix.zig }}
           tests/roadmap/opaque-pointers/check.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
 
+      # MM-11: a pointer read from integer bytes at address 0 or a misaligned address is
+      # `.illegal` (kernel-checked on the committed exports of every version, model runs match
+      # expected/<version>.txt, the two designated mutants are killed); this job's patched
+      # exporter reproduces its version's export, and the shipping compiler's native results
+      # depend on the build mode as expected/native.txt records.
+      - name: Pointer from integer bytes gate (MM-11)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}
+          AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
+        run: |
+          set -euo pipefail
+          lake build ZigLean air2lean
+          tests/roadmap/pointer-bytes/check.sh
+          tests/roadmap/pointer-bytes/check.sh --export ${{ matrix.zig }}
+          tests/roadmap/pointer-bytes/check.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
+
       # L14: error return tracing. The committed exports of every version translate and their
       # model runs match expected.txt, as does the shipping compiler's native run.
       - name: Error return tracing gate (L14)
