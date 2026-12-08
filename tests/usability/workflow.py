@@ -179,7 +179,8 @@ class Workflow(unittest.TestCase):
                               '--zig-air', relative, '--prefix', 'custom.', '--filter', 'custom.,std.extra.',
                               '--float-semantics', 'compiler-rt'])
         translator = [event[1] for event in self.events() if event[0] == 'air2lean'][0]
-        self.assertEqual(translator[-6:], ['--namespace', 'Names', '--prefix', 'custom.', '--float-semantics', 'compiler-rt'])
+        self.assertEqual(translator[-8:], ['--namespace', 'Names', '--prefix', 'custom.', '--float-semantics', 'compiler-rt',
+                                           '--allocator-model', 'std'])
         export = [event for event in self.events() if event[0] == 'zig' and event[1] != ['version']][0]
         self.assertEqual(export[4], 'custom.,std.extra.')
 

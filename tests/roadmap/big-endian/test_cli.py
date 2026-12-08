@@ -132,11 +132,32 @@ def check_version(binary, version):
         bad[name]["profile"].update(fields)
         run(binary, bad, error=error, prefix="names.")
         checks += 1
+    # Packed unions and packed structs with a float field (`packed_bits.zig`): their big-endian
+    # ops at `.big`, the little-endian translation unchanged.
+    packed_big = load(version, "packed_bits/s390x-linux")
+    text = run(binary, packed_big, prefix="packed_bits.")
+    for op in ("Zig.PackedU.getOf .big 16", "Zig.PackedU.setOf .big 16", "Zig.PackedU.bitsAt .big 16",
+               "Zig.PackedU.maskAt .big 16", "Zig.intBytesOf .big", "Zig.Packed.encodeOf .big"):
+        assert op in text, op
+    assert "Zig.PackedU.get (" not in text and "Zig.Packed.encodeOf .little" not in text
+    text = run(binary, load(version, "packed_bits/x86_64-linux"), prefix="packed_bits.")
+    assert "Of .big" not in text and "Zig.PackedU.get (" in text and "Zig.Packed.encodeOf .little" in text
+    checks += 2
+    # A packed union with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one) has no
+    # big-endian evidence: `packed_bits.U` with its `i16` field made a `u8`.
+    name = "packed_bits.unionFromBytes.json"
+    bad = one(packed_big, name)
+    u8 = next(i for i, t in enumerate(bad[name]["types"]) if t == {
+        "k": "int", "signed": False, "bits": 8, "abi_size": 1, "abi_align": 1})
+    union = next(t for t in bad[name]["types"] if t.get("name") == "packed_bits.U")
+    next(f for f in union["fields"] if f["name"] == "b")["ty"] = u8
+    run(binary, bad, error="a `packed union` with a field narrower than the union is outside",
+        prefix="packed_bits.")
+    checks += 1
     # Real s390x exports outside the qualified big-endian model (`reject.zig`).
     rejects = load(version, "s390x-reject")
     for name, error in [
         ("reject.atomicU12.json", "an atomic op on a 12-bit integer representation"),
-        ("reject.packedUnion.json", "a `packed union` is outside the qualified big-endian model"),
         ("reject.f80Add.json", "`f80` is outside the qualified big-endian model"),
         ("reject.boolLanes.json", "a vector of `bool` or pointer lanes is outside"),
         ("reject.nibbleLanes.json", "a vector of non-byte-multiple lanes is outside"),
