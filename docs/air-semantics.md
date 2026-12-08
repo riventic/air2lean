@@ -855,11 +855,17 @@ only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
-| 0.17.1 | 40 of 182 | 12000 | 9910 | 446 | 1642 | 2 | 0 | 0 |
-| 0.16.0 | 41 of 182 | 12300 | 10210 | 446 | 1642 | 2 | 0 | 0 |
+| 0.17.1 | 47 of 182 | 13077 | 10734 | 446 | 1895 | 2 | 0 | 0 |
+| 0.16.0 | 48 of 182 | 13377 | 11034 | 446 | 1895 | 2 | 0 | 0 |
 
-The 40 functions: `basic` (8), `errors` (3), `layout` (3), `options` (3), `pointers` (8),
-`recursion` (4), `slices` (9), `vectors` (2); Zig 0.16.0 also runs `layout.laneSet`. Aggregates as
+The 47 functions: `basic` (8), `errors` (3), `layout` (3), `options` (3), `pointers` (8),
+`recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
+`layout.laneSet`. Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
+`lightOf`, `next`, `prioValue`, `severity`: enum arguments, results, constants, switches,
+`@enumFromInt`, `@intFromEnum`, and an enum in a local), 1077 cases at each version (824 values,
+253 panics); their counts were added from the bounded run (`--examples variants`) to the full run
+before them. The other 22 functions with an enum keep another reason (a union, a packed struct, a
+cast, an atomic, a std handle), and `@tagName` stays outside. Aggregates as
 values added seven of them: `basic.weightedTardiness` and `basic.totalWeightedTardiness` (a struct
 argument, and a slice of structs), `pointers.copyJob` and `pointers.setOpt` (a struct and an
 optional in memory), `slices.factorial`, `slices.localArr` and `slices.sentinelArr` (array
@@ -868,18 +874,18 @@ function runs it yet: each of the 11 functions with one is kept outside by anoth
 union, an enum or a std handle), so this arm is not compared three ways on the corpus. No
 disagreement was found. As an end-to-end control, an interpreter with
 `is_non_null` negated gives 600 disagreements on `options.findOr` and
-`options.firstIndexPlusOne`. The 142 functions outside (0.17.1), by the stage of
+`options.firstIndexPlusOne`. The 135 functions outside (0.17.1), by the stage of
 [research/V01-V02.md](research/V01-V02.md) that removes a reason (a function counts under each of
 its reasons):
 
 | Stage | Functions | Largest reasons (functions) |
 |---|---|---|
-| 4 (enums, unions, packed structs, globals) | 85 | enum values 29, casts other than integer to integer and pointer to pointer 29, fields of packed structs and unions 23, union values 13, packed struct values 12, slicing 7, bulk memory 6, pointers to globals 5 |
+| 4 (unions, packed structs, casts, globals) | 78 | casts other than integer to integer and pointer to pointer 29, fields of packed structs and unions 23, union values 13, packed struct values 12, slicing 7, bulk memory 6, pointers to globals 5 |
 | 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
 | 6 (atomics, threads, externals) | 30 | a call out of the program 27, std handles 24, atomics 13, indirect calls 2 |
 | not staged | 20 | volatile, allowzero, bit-packed or sentinel-terminated pointers 17, integer shifts 4 |
 
-The run prints the full table (156 rows of `<instruction kind>: <reason>` with the functions that
+The run prints the full table (138 rows of `<instruction kind>: <reason>` with the functions that
 only this reason keeps out, and the instruction count).
 
 Commands. The whole corpus is the heavy run (the differential run of `scripts/check.sh` first;
