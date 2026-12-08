@@ -128,6 +128,16 @@ The proof side belongs to the full-state framework (on main since the arena land
   `Interfaces/CallbacksSpec.lean` is E02's `callbacks.zig` with its callback type opened:
   `evaluate` for every callback from the `FnSpec` (`visitPre`/`visitPost`) of the function the
   call runs.
+* **An abstract data type behind an interface** (P04): a finite map that the caller passes as a
+  context pointer and two function pointers. Its contract is stated once in the library
+  (`ZigLean/Sep/Full/MapIface.lean`), for every key type, value type and implementation:
+  `mapGetPre`/`mapGetPost` and `mapPutPre`/`mapPutPost` over the implementation's
+  representation predicate `R : Ptr → (K → Option V) → FAssn`, a parameter, so a client proved
+  from it sees `R` only as an opaque assertion; `FnSpec.mapGet`/`FnSpec.mapPut` are its call
+  steps. `tests/roadmap/map-adt` has two implementations with different representations (a flag
+  per key, a word of present bits), each meeting the contract by its translated code, and two
+  clients (`swap`, `bump`) proved once and instantiated to both and to a map of the environment
+  (EXT-05), over the translations of all four Zig versions.
 * **A foreign function's arm** runs its registry model (`External.claim` of the footprint, then
   the model), whose evidence is a `MemM` contract (`External.Contract.Holds`).
   `FTriple.of_contract` reads that evidence as a sequential full-state triple, and
