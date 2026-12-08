@@ -143,8 +143,11 @@ def vector_casts(binary):
     reject(binary, docs, VC, "between types of 32 and 64 bits")
     # Non-byte lanes in memory are the LLVM backend's image only: another backend is rejected.
     docs = one("vector_casts", "vector_casts.packedLanesToInt.json")
-    docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_x86_64"
+    docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_c"
     reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "LLVM backend")
+    # The self-hosted x86_64 backend stores each `u3` lane in a byte: the cast would read padding.
+    docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_x86_64"
+    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at the self-hosted x86_64")
 
 
 ES = ["--namespace", "ExternStorage", "--prefix", "extern_storage."]
