@@ -170,7 +170,7 @@ class AirFuzz(unittest.TestCase):
         self.assertEqual([json.loads(f) for f in shrunk], [{"tag": "bad"}])
 
     def test_committed_regressions_are_well_formed(self):
-        cases = sorted(p for p in air_fuzz.REGRESSIONS.iterdir() if p.is_dir())
+        cases = sorted(p for p in air_fuzz.REGRESSIONS.glob("seed-*") if p.is_dir())  # `zig-*`: the test below
         self.assertTrue(cases, "expected at least one committed shrunk regression")
         for case in cases:
             meta = json.loads((case / "case.json").read_text())
