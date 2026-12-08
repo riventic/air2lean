@@ -6,31 +6,10 @@ import ZigLean
 
 namespace SpawnFailure
 
-structure atomic_Value___anyopaque where
-  raw : Option (Zig.Ptr)
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc atomic_Value___anyopaque where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
-
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
   allocator : Option (Zig.Allocator)
   deriving Repr, Inhabited, DecidableEq
-
-structure Io_Group where
-  token : atomic_Value___anyopaque
-  state : BitVec 64
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc Io_Group where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.token), (8, Zig.Enc.encode v.state)]
-  decode bs := do pure { token := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 8 }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
@@ -81,7 +60,7 @@ def groupAsync (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNam
     let i2 ← pure (← get).out
     Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).group
-    Zig.store (α := Io_Group) 8 i4 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
     let _i7 ← Zig.groupAsyncWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6) ((fun a => (do let (capture0, capture1) := a; discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)) : Zig.ConcM Tgt Unit)) i6)
     let i8 ← Zig.groupAwaitC i4 p0
@@ -118,7 +97,7 @@ def groupConcurrent (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
     let i2 ← pure (← get).out
     Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).group
-    Zig.store (α := Io_Group) 8 i4 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
     let i7 ← Zig.groupConcurrentWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6)
     match i7 with

@@ -15,13 +15,22 @@ imports 25.7 MB). These are the standard modules the code under test needs: unit
 tempfile, subprocess, json, pathlib, dataclasses, argparse, hashlib and shutil the total is 10.4 MB. No cheap lazy import
 removes them. The tests themselves add about 8 MB, the largest being test_audit_module_checks_cache_success_locally_and_reset
 at 4 MB. 32 MiB leaves ~20% headroom over the measured 25.9 MB.
+
+2026-12-04, raised from 32 to 40 MiB: test_receipt.py grew 33.3-34.4 MB on macOS (Python 3.14.10, 6 standalone runs),
+at and over the 32 MiB budget, so it failed most runs; no gate ran it locally. The interpreter is not the reason: the
+2026-10-20 tree measures 26.0-26.3 MB under the same Python. The suite's imports are 16.1-16.5 MB then and now. What
+grew is the work after them, 10 MB then and 17-18 MB now: the receipt code loads its sibling helpers through
+`helper()` (scripts/assumptions.py with par, premise_markers and tomllib: 5.2 MB at its first load), and the suite went
+from 32 to 35 tests. The growth is spread over the merges since then; the first tree over 32 MiB is the merge of
+#594. No single allocation stands out (per-test steps are at most 1.2 MB after the first audit). 40 MiB leaves ~17%
+headroom over the measured 34.4 MB.
 """
 import resource
 import subprocess
 import sys
 
 MIB = 1024 * 1024
-GROWTH_BUDGET = 32 * MIB
+GROWTH_BUDGET = 40 * MIB
 _PROBE = 'import resource,sys; r=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; ' \
          'print(r if sys.platform=="darwin" else r*1024)'
 
