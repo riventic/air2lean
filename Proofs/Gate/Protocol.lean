@@ -258,6 +258,149 @@ def proto (kidOf : Tgt → Option Ptr) : Proto Tgt Gh where
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok 2 ∧ joinedAll 0 m
 
+/-! ## The words and the mutex -/
+
+namespace Layout
+
+theorem ws_cw {l : Zig.Loc} (h : Lo.WS.In l) : Lo.CW l := by
+  obtain ⟨h1, h2, h3⟩ := h; exact ⟨h1, h2, by simp [WS] at h3; omega⟩
+
+theorem we_cw {l : Zig.Loc} (h : Lo.WE.In l) : Lo.CW l := by
+  obtain ⟨h1, h2, h3⟩ := h; exact ⟨h1, by simp [WE] at h2; omega, by simp [WE] at h3; omega⟩
+
+/-- A byte of the two words is in one of them. -/
+theorem cw_cases {l : Zig.Loc} (h : Lo.CW l) : Lo.WS.In l ∨ Lo.WE.In l := by
+  obtain ⟨h1, h2, h3⟩ := h
+  by_cases a : l.2 < Lo.so + 4
+  · exact .inl ⟨h1, h2, a⟩
+  · exact .inr ⟨h1, by simp [WE]; omega, by simp [WE]; omega⟩
+
+end Layout
+
+/-- The epoch's and the mutex's words have two futex keys (one block, two offsets below the
+`Gate`'s size, `Mem.wordKey_ne_off`). -/
+theorem weKey_ne (m : Mem) : Lo.WE.key m ≠ (L Lo).key m := by
+  have := Lo.ok; have := Lo.fits
+  exact Mem.wordKey_ne_off (by show Lo.so + 4 ≠ Lo.mo; omega)
+    (by show Lo.so + 4 < Lo.mo + 2 ^ 64; omega)
+    (by show Lo.mo < Lo.so + 4 + 2 ^ 64; omega) false false
+
+theorem apS : Lo.WS.ApartL (L Lo).toLockWord :=
+  .inr (.inl (by have := Lo.ok; simp [Layout.WS, L, FLock.prod]; omega))
+theorem apE : Lo.WE.ApartL (L Lo).toLockWord :=
+  .inr (.inl (by have := Lo.ok; simp [Layout.WE, L, FLock.prod]; omega))
+
+/-- A byte of the two words is not the mutex's. -/
+theorem cw_notL {l : Zig.Loc} (h : Lo.CW l) : ¬ (L Lo).In l := fun ⟨_, h2, h3⟩ => by
+  have := Lo.ok; obtain ⟨-, h5, -⟩ := h; simp [L, FLock.prod] at h2 h3; omega
+
+/-- The access `e` of the mutex's word is not to `io`. -/
+theorem io_notL {e : FootprintEntry} (h : e.off = (L Lo).o) : ¬ Lo.st.IoR e := fun ⟨_, _, h2⟩ => by
+  have := Lo.ok; simp [L, FLock.prod, Layout.st] at h h2; omega
+
+/-- One of the two condition words. -/
+def Two (W : Word 32 4) : Prop := W = Lo.WS ∨ W = Lo.WE
+
+variable {Lo}
+
+theorem two_cw {W : Word 32 4} (h : Two Lo W) : ∀ l, W.In l → Lo.CW l := by
+  rcases h with rfl | rfl
+  · exact fun _ => Lo.ws_cw
+  · exact fun _ => Lo.we_cw
+
+theorem two_apart {W W' : Word 32 4} (h : Two Lo W) (h' : Two Lo W') :
+    W' = W ∨ ∀ l, W'.In l → ¬ W.In l := by
+  rcases h with rfl | rfl <;> rcases h' with rfl | rfl <;>
+    first
+      | exact .inl rfl
+      | exact .inr fun l ⟨_, a, b⟩ ⟨_, c, d⟩ => by
+          simp only [Layout.WS, Layout.WE] at a b c d; omega
+
+/-! ## `U` over the steps that keep the places -/
+
+/-- **`U` after a step that keeps the threads' places (`ph`, `c`, `sz`) and the state's and the
+epoch's writes**: the fields that read only these carry over. The step gives the others, with
+`reg` at the old places for the new clocks, holders and release. -/
+theorem U.congrHist {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U Lo G rX m)
+    (hX : ∀ u, (G' u).2 = (G u).2)
+    (hhS : Lo.WS.hist m' = Lo.WS.hist m) (hhE : Lo.WE.hist m' = Lo.WE.hist m)
+    (shape : Shape (fun u => (G' u).2) m') (io : ReadShared Lo.st.IoR m')
+    (rest : Lo.st.Rest rX' m') (blk : Lo.st.BlkOk m') (ws : Lo.WS.Ok m') (we : Lo.WE.Ok m')
+    (cinv : (C Lo).Inv (L Lo) G' m')
+    (reg : (G 0).2.ph.bcd = false → ∀ j < ((C Lo).S.hist m).size,
+      VClock.le ((C Lo).S.hist m)[j]!.clock (m'.clocks[0]!) = true ∨
+      ((G 0).2.ph.preLock ∧ ((∃ u, (G' u).1.ph = .holds ∧
+          VClock.le ((C Lo).S.hist m)[j]!.clock (m'.clocks[u]!) = true) ∨
+        (L Lo).Before m' ((C Lo).S.hist m)[j]!.clock)))
+    (q : ∀ w ∈ m'.waiters, w.2 = (L Lo).key m' ∨ w.2 = Lo.WE.key m') :
+    U Lo G' rX' m' := by
+  have hS : (C Lo).S.hist m' = (C Lo).S.hist m := hhS
+  have hL : (C Lo).lastS m' = (C Lo).lastS m := FCond.lastS_congr hS
+  refine ⟨shape, io, rest, blk, ws, we, cinv, by rw [hX 0]; exact hu.places,
+    fun h => by rw [hX 0] at h; rw [hhE]; exact hu.ep1 h,
+    fun h => by rw [hX 0] at h; rw [hL]; exact hu.s0 h, by rw [hhE]; exact hu.ep2,
+    fun h => (FCond.Sated.congr hS).mpr (hu.epS (by rw [← hhE]; exact h)),
+    fun q' n h hq => by
+      rw [hX 0] at hq; rw [hhE]
+      exact ⟨(hu.incE q' n h hq).1, (FCond.Sated.congr hS).mpr (hu.incE q' n h hq).2⟩,
+    fun u h => by rw [hX u] at h; rw [hX 0]; exact hu.ent u h,
+    fun h => by rw [hX 0] at h ⊢; rw [hS]; exact reg h,
+    fun n h => by
+      rw [hX 0] at h ⊢; rw [hS]; exact hu.snap n h,
+    fun h => by rw [hX 0] at h; exact (FCond.Sated.congr hS).mpr (hu.sat h), q,
+    fun u h => by rw [hX u] at h ⊢; exact hu.xc u h⟩
+
+/-- **A step of the lock's code keeps `U`** (`FLock.Fits.stable`). -/
+theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p : LPh) (h : Res)
+    (hok : ok (G t)) (hn : ((L Lo).ph (G t)).next p = true) (_ : (L Lo).Inv G rX m)
+    (hu : U Lo G rX m) (hs : (L Lo).Step t m m')
+    (hrel : (L Lo).ph (G t) = .holds → p ≠ .holds → (L Lo).Before m' (m.clocks[t]!))
+    (_ : (L Lo).Transfer G rX m m' t p h) : U Lo (upd G t ((L Lo).set (G t) p h)) rX m' := by
+  have hna := LPh.ne_away_of_next hn
+  have hX : ∀ u, (upd G t ((L Lo).set (G t) p h) u).2 = (G u).2 :=
+    fun u => congrFun (FLock.snd_set G t p h) u
+  obtain ⟨hwS, hhS⟩ := hu.ws.lockStep hs (apS Lo)
+  obtain ⟨hwE, hhE⟩ := hu.we.lockStep hs (apE Lo)
+  refine hu.congrHist hX hhS hhE ?_ (fun e he hr => ?_)
+    (hu.rest.congr fun l hl => hs.heap (cw_notL Lo hl)) (StructLo.BlkOk.lstep rfl hu.blk hs)
+    hwS hwE (hu.cinv.lstep hu.ws hu.we (apS Lo) (apE Lo) (weKey_ne Lo m) hok hna (fun _ _ _ => rfl) hs)
+    (fun h0 j hj => ?_) (fun w hw => ?_)
+  · have : (fun u => (upd G t ((L Lo).set (G t) p h) u).2) = fun u => (G u).2 := funext hX
+    rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
+  · rcases hs.fp e he with h' | ⟨-, ho', -⟩
+    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
+      · exact .inl ⟨hk, hs.someLe h''⟩
+      · exact .inr (hs.allLe h'')
+    · exact absurd hr (io_notL Lo ho')
+  · rcases hu.reg h0 j hj with h' | ⟨hlk, h'⟩
+    · exact .inl (VClock.le_trans h' (hs.clocks 0))
+    · refine .inr ⟨hlk, ?_⟩
+      rcases h' with ⟨u, hh, hle⟩ | hb
+      · by_cases htu : u = t
+        · subst htu
+          by_cases hp : p = .holds
+          · subst hp
+            exact .inl ⟨u, by rw [upd_self]; rfl, VClock.le_trans hle (hs.clocks u)⟩
+          · exact .inr (LockWord.before_le (hrel hh hp) hle)
+        · exact .inl ⟨u, by rw [upd_ne _ _ htu]; exact hh, VClock.le_trans hle (hs.clocks u)⟩
+      · exact .inr (hs.before _ hb)
+  · rw [hs.key, hu.we.key_of_addrs hs.addrs]
+    by_cases hl : w.2 = (L Lo).key m
+    · exact .inl hl
+    · exact hu.q w ((hs.waiters_mem w hl).mp hw)
+
+/-- A stop keeps `U`: it reads no current thread. -/
+theorem atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu : U Lo G rX m) :
+    U Lo G rX { m with current := t } :=
+  have wordOk : ∀ W : Word 32 4, W.Ok m → W.Ok { m with current := t } :=
+    fun _ hw => (hw.fields_native (m' := { m with current := t })
+      rfl rfl rfl rfl (fun _ => VClock.le_refl _)).1
+  ⟨hu.shape, hu.io, hu.rest, hu.blk, wordOk _ hu.ws, wordOk _ hu.we,
+    hu.cinv.stay (m' := { m with current := t }) rfl rfl rfl rfl rfl (fun _ hw _ => hw)
+      (fun _ _ h => h) (Nat.le_refl _) (fun _ => VClock.le_refl _),
+    hu.places, hu.ep1, hu.s0, hu.ep2, hu.epS, hu.incE, hu.ent, hu.reg, hu.snap, hu.sat, hu.q,
+    hu.xc⟩
+
 /-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch
 at 20 and 24, `n` at 28, `open` at 32. -/
 def ioLo : Layout where

@@ -179,6 +179,73 @@ theorem cells_same {γ : Type} {L : FLock γ} {G' : ThreadId → γ} {rX : Res} 
   simp only [Option.some.injEq, Cell.mk.injEq]
   exact ⟨hby, had, by omega, by rw [hk, hk']⟩
 
+/-- The rest has the bytes of `io`. -/
+theorem rest_io {rX : Res} {m : Mem} (hr : S.Rest rX m) {x : Nat} (hx : x < S.io) :
+    rX.heap (0, x) ≠ none := by
+  obtain ⟨rIO, ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩, -, rfl⟩ := hr
+  have := (up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [sPtr], by simp [sPtr, hbs]; omega⟩
+  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
+  intro _ h; exact absurd h this
+
+/-- The rest has the cells of the words, where the memory has them. -/
+theorem rest_W {rX : Res} {m : Mem} (hr : S.Rest rX m) (hw : ∀ l, S.W l → m.heap l ≠ none)
+    {l : Zig.Loc} (hl : S.W l) : rX.heap.erase l ≠ none := by
+  obtain ⟨rIO, -, -, rfl⟩ := hr
+  have := cellsAt_some hl (hw l hl) (m := m)
+  simp only [FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff, Option.or_eq_none_iff,
+    not_and]
+  intro h; exact absurd h this
+
+/-- `blk_of` for a rest whose ghost state is `io`'s. -/
+theorem blk_ofG {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX rIO : Res} {m : Mem}
+    (hi : L.Inv G rX m) (hIO : S.IoRest rIO) (hg : rX.gh = rIO.gh) : S.BlkOk m := by
+  obtain ⟨rL, ho, -⟩ := hi.rest
+  obtain ⟨rT, -, hh⟩ := ho.holds
+  have he := hh.swap.extTrue
+  obtain ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩ := hIO
+  simp only at he
+  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [hg, Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [bauth_eq h2] at he
+  obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he 0).1 S.size .stack (by simp [Ghost.atExt, ECell.auth1])
+  exact ⟨blk, h1, h2, h3, h4⟩
+
+/-- A byte of the struct that the rest after a step holds with its cell before it: the same cell
+(the block is pinned). -/
+theorem cell_eq {γ : Type} {L : FLock γ} {G' : ThreadId → γ} {rX' : Res} {m m' : Mem}
+    (hbk : S.BlkOk m) (hbk' : S.BlkOk m') (hi' : L.Inv G' rX' m') {x : Nat} (hx : x < S.size)
+    (hr : rX'.heap (0, x) = (m.heap (0, x)).map fun c => ⟨c, none⟩) :
+    m'.heap (0, x) = m.heap (0, x) := by
+  obtain ⟨blk, hb, hlv, hs, hk⟩ := hbk
+  obtain ⟨blk', hb', hlv', hs', hk'⟩ := hbk'
+  have e := heap_blk hb hlv hk (by omega : x < blk.bytes.size)
+  have e' := heap_blk hb' hlv' hk' (by omega : x < blk'.bytes.size)
+  rw [e] at hr
+  have hrc := hi'.restCell (l := (0, x)) hr
+  rw [e', e]
+  rw [e'] at hrc
+  simp only [Option.map_some, Option.some.injEq, Cell.norm, Cell.mk.injEq] at hrc
+  obtain ⟨hby, had, -⟩ := hrc
+  simp only [Option.some.injEq, Cell.mk.injEq]
+  exact ⟨hby, had, by omega, by rw [hk, hk']⟩
+
+/-- The frame of a step on a part with a lock's word and the rest `rX` (`FLock.Inv.wp_liftM`):
+it has the rest's bytes, and the lock's. -/
+theorem frame_rest {γ : Type} {L : FLock γ} {rX : Res} {m : Mem} {l : Zig.Loc}
+    (h : rX.heap.erase l ≠ none) : (rsum (L.wordR m) rX).heap.erase l ≠ none := by
+  simp only [rsum, FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff,
+    Option.or_eq_none_iff, not_and] at h ⊢
+  intro _; exact h
+
+theorem frame_word {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m : Mem}
+    (hi : L.Inv G rX m) {x : Nat} (h1 : L.o ≤ x) (h2 : x < L.o + 4) :
+    (rsum (L.wordR m) rX).heap.erase (L.b, x) ≠ none := by
+  have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2⟩
+  simp only [rsum, FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff,
+    Option.or_eq_none_iff, not_and]
+  intro h; exact absurd h this
+
 /-- A step of the code of a lock in the struct keeps the struct: it writes at most the lock's
 bytes. -/
 theorem BlkOk.lstep {γ : Type} {L : FLock γ} (hLb : L.b = 0) {t : ThreadId} {m m' : Mem}
