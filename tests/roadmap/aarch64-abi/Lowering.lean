@@ -247,14 +247,30 @@ def helperAccess (name : String) : Option (Need × Access) := do
   pure ({ kind, acq, rel, size },
         { read := true, write := true, rmw := true, cond := op == "cas", acq, rel, size })
 
+/-- The declared divergences: outline-atomics helpers (by name prefix) whose body is weaker than
+their name on some path, with that path's problem. Each is printed as a divergence, never counted
+as a match, and so is every function that calls it; the check fails if one passes (the list is
+stale) or fails with another problem.
+
+`__aarch64_cas16_*` (every Zig version; `docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`):
+the load-exclusive/store-exclusive fallback returns when the comparison fails, without a
+store-exclusive, so the 16 bytes it returns (and compared) need not be one value of the cell
+(Arm ARM: an `ldxp`/`ldaxp` is single-copy atomic only with a successful `stxp`/`stlxp`). LLVM's
+inline lowering of the same `cmpxchg` stores the value back on failure for this reason. -/
+def divergentHelpers : List (String × String) :=
+  [("aarch64_cas16_", "a 16-byte exclusive load without its store-exclusive is not single-copy atomic")]
+
+def callsDivergent : String := "calls a declared divergence: "
+
 /-- What is wrong with one path, if anything. `lse2`: the CPU's 16-byte `ldp`/`stp` are
 single-copy atomic. `helpers`: the checked helpers. -/
-def checkPath (need : Need) (lse2 : Bool) (helpers : List String) (evs : List Ev) :
-    Except String Unit := do
+def checkPath (need : Need) (lse2 : Bool) (helpers : List String) (evs : List Ev)
+    (divergent : List String := []) : Except String Unit := do
   -- Calls become the access they stand for.
   let evs ← evs.mapM fun e => match e with
     | .call h => do
       let some (_, a) := helperAccess h | throw s!"call of `{h}`, which is not an outline-atomics helper"
+      if divergent.contains h then throw s!"{callsDivergent}{h}"
       unless helpers.contains h do throw s!"call of `{h}`, whose body is not recorded"
       pure (Ev.acc a true)
     | e => pure e
@@ -274,7 +290,7 @@ def checkPath (need : Need) (lse2 : Bool) (helpers : List String) (evs : List Ev
   let writeAcc : Option (Access × Bool) :=
     if last.write then some (last, lastGuarded) else none
   -- Atomicity of the access for its size.
-  let wide (a : Access) := a.size == 16 && !a.rmw
+  let wide (a : Access) := a.size == 16 && !a.rmw && !a.excl
   let single := !pair && !last.rmw
   if single && wide last && !lse2 then
     throw "a 16-byte `ldp`/`stp` without lse2 is not single-copy atomic"
@@ -315,12 +331,12 @@ def checkPath (need : Need) (lse2 : Bool) (helpers : List String) (evs : List Ev
   pure ()
 
 /-- Every path of the function `toks` passes `checkPath`. -/
-def checkFunction (need : Need) (lse2 : Bool) (helpers : List String) (toks : List String) :
-    Except String Unit := do
+def checkFunction (need : Need) (lse2 : Bool) (helpers : List String) (toks : List String)
+    (divergent : List String := []) : Except String Unit := do
   let code ← toks.mapM decode
   let ps ← paths code.toArray
   if ps.isEmpty then throw "no path reaches `ret`"
-  for p in ps do checkPath need lse2 helpers p
+  for p in ps do checkPath need lse2 helpers p divergent
 
 /-! ## The rows -/
 
@@ -380,21 +396,32 @@ def main (args : List String) : IO UInt32 := do
     let mut bad : List String := []
     let mut checked := 0
     let mut helpersChecked := 0
+    let mut divergences : List String := []
     for cpu in cpus do
       let mine := rows.filterMap fun r => match r with
         | c :: rest => if c == cpu then some rest else none | _ => none
       let lse2 := feature cpu "lse2"
       -- Helpers first: each body checked as its name says.
       let mut helpers : List String := []
-      for r in mine do
-        if let "helper" :: name :: toks := r then
-          match helperAccess name with
-          | some (need, _) =>
-            match checkFunction need lse2 [] toks with
-            | .ok () => helpers := helpers ++ [name]
-            | .error e => bad := bad ++ [s!"{cpu} helper {name}: {e}"]
-          | none => bad := bad ++ [s!"{cpu} helper {name}: not an outline-atomics helper"]
-      if helpers.length != helpers.eraseDups.length then bad := bad ++ [s!"{cpu}: a helper row twice"]
+      let mut divergent : List String := []
+      let helperRows := mine.filterMap fun r => match r with
+        | "helper" :: name :: toks => some (name, toks) | _ => none
+      if helperRows.length != (helperRows.map (·.1)).eraseDups.length then
+        bad := bad ++ [s!"{cpu}: a helper row twice"]
+      for (name, toks) in helperRows do
+        let declared := divergentHelpers.find? fun (pre, _) => name.startsWith pre
+        match helperAccess name, declared with
+        | some (need, _), _ =>
+          match checkFunction need lse2 [] toks, declared with
+          | .ok (), none => helpers := helpers ++ [name]
+          | .ok (), some _ => bad := bad ++ [s!"{cpu} helper {name}: declared divergence now passes (stale)"]
+          | .error e, some (_, why) =>
+            if e == why then
+              divergent := divergent ++ [name]
+              divergences := divergences ++ [s!"{cpu} helper {name}: {e}"]
+            else bad := bad ++ [s!"{cpu} helper {name}: {e}"]
+          | .error e, none => bad := bad ++ [s!"{cpu} helper {name}: {e}"]
+        | none, _ => bad := bad ++ [s!"{cpu} helper {name}: not an outline-atomics helper"]
       helpersChecked := helpersChecked + helpers.length
       let fns := mine.filter (·.head? != some "helper")
       let keys := fns.map fun r => " ".intercalate (r.take 4)
@@ -410,18 +437,22 @@ def main (args : List String) : IO UInt32 := do
           let some need := needOf kind ty op orders | bad := bad ++ [s!"{cpu} {key}: malformed"]; continue
           called := called ++ toks.filterMap fun t => match t.splitOn ">" with
             | ["bl", h] | ["jmp", h] => some h | _ => none
-          match checkFunction need lse2 helpers toks with
+          match checkFunction need lse2 helpers toks divergent with
           | .ok () => checked := checked + 1
-          | .error e => bad := bad ++ [s!"{cpu} {key}: {e}"]
+          | .error e =>
+            if e.startsWith callsDivergent then divergences := divergences ++ [s!"{cpu} {key}: {e}"]
+            else bad := bad ++ [s!"{cpu} {key}: {e}"]
         | _ => bad := bad ++ [s!"{cpu} {" ".intercalate r}: malformed"]
-      for h in helpers do
+      for h in helpers ++ divergent do
         unless called.contains h do bad := bad ++ [s!"{cpu} helper {h}: no function calls it"]
     let unknownCpu := (rows.filterMap (·.head?)).eraseDups.filter (!cpus.contains ·)
     unless unknownCpu.isEmpty do bad := bad ++ [s!"`lower` rows of CPUs {unknownCpu} that the file does not observe"]
+    for d in divergences do IO.println s!"lowering: {path}: divergence (not a match) {d}"
     for b in bad do IO.eprintln s!"lowering: {path}: {b}"
     if bad.isEmpty then
       IO.println s!"lowering: {path}: {checked} atomic operations at {cpus.length} CPUs ({expectedFunctions.length} each) \
-        and {helpersChecked} outline-atomics helpers are at least the ARMv8 mapping of their orderings"
+        and {helpersChecked} outline-atomics helpers are at least the ARMv8 mapping of their orderings; \
+        {divergences.length} declared divergences"
     else failed := true
   return if failed then 1 else 0
 

@@ -120,7 +120,8 @@ def cpu_rows(cpu, baseline, observed):
 
 def asm_functions(text, prefix):
     """The bodies (instruction lines) of the functions of LLVM assembly `text` whose symbol, without
-    its leading underscores, starts with `prefix`: a label, or an alias (`<symbol> = <label>`)."""
+    its leading underscores, starts with `prefix`: a label, or an alias (`<symbol> = <label>`),
+    followed by LLVM's `Lfunc_begin` label (a data symbol is not)."""
     lines = text.split('\n')
     labels, alias = {}, {}
     for i, line in enumerate(lines):
@@ -135,7 +136,10 @@ def asm_functions(text, prefix):
         name = symbol.lstrip('_')
         if not name.startswith(prefix):
             continue
-        start = labels[symbol if symbol in labels else alias[symbol]] + 1
+        start = labels.get(symbol if symbol in labels else alias[symbol])
+        if start is None or not re.match(r'^\.?Lfunc_begin\d+:', lines[start + 1]):
+            continue
+        start += 1
         end = next(i for i in range(start, len(lines)) if re.match(r'^\.?Lfunc_end', lines[i]))
         bodies[name] = lines[start:end]
     return bodies
