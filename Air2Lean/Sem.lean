@@ -968,7 +968,7 @@ def clearOf (a : InstId) : Val → Bool
 or in debug information. -/
 def regUse (a : InstId) : Op → Bool
   | .arg _ | .alloc | .line _ | .dbg .. | .unreach | .trap | .«repeat» _ | .block _ | .loop _
-  | .load _ => true
+  | .load _ | .retLoad _ => true
   | .store _ v => clearOf a v
   | .arith _ _ x y | .div _ x y | .minMax _ x y | .bit _ x y | .cmp _ x y | .boolAnd x y
   | .boolOr x y => clearOf a x && clearOf a y
@@ -1056,6 +1056,14 @@ def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
   | .br t v => do pure (.br t (← liftR (operand c.func env v)))
   | .«repeat» t => pure (.rep t)
   | .ret v => do pure (.ret (← liftR (operand c.func env v)))
+  -- `ret_load`: the result is the value at the return pointer, read as a `load` of its pointee.
+  | .retLoad p =>
+    match (operandTy env p).bind (pointee? c.func) with
+    | some t => do
+      match ← liftR (operand c.func env p) with
+      | .cell k => do pure (.ret (← liftR (cellRead (tyOf c.func t) ((← get).cells k))))
+      | _ => do pure (.ret (← liftMem (evalMem c.func env ⟨i.id, t, .load p⟩)))
+    | none => liftR stuck
   | .unreach => liftR (throw .unreachable)
   | .trap => liftR (throw .panic)
   | .condBr cv th el => do
@@ -1170,7 +1178,7 @@ def outside? : Op → Option String
   | .sliceLen .. | .sliceElemVal .. | .ptrAdd .. | .elemPtr .. | .ptrElemVal .. | .slicePtr ..
   | .call .. | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr ..
   | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
-  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. => none
+  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. => none
   -- Floats (stage 5, `Zig.Float`, the FLT premises).
   | .divFloat .. => some "float division (stage 5)"
   | .sqrt .. => some "float square root (stage 5)"
@@ -1191,8 +1199,7 @@ def outside? : Op → Option String
   | .permuteBits .. => some "bit permutation (not staged)"
   | .withOverflow .. | .shlWithOverflow .. =>
     some "overflow builtins return a tuple, an aggregate (stage 4)"
-  -- Aggregates, enums and unions (stage 4).
-  | .retLoad .. => some "a result returned through the return pointer, an aggregate (stage 4)"
+  -- Enums and unions (stage 4).
   | .unionTag .. | .unionInit .. | .setUnionTag .. => some "unions (stage 4)"
   | .isNamedEnum .. => some "enums (stage 4)"
   | .tagName .. => some "enum and union tag names (stage 4)"
@@ -1309,7 +1316,7 @@ def opVals : Op → List Val
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
-  | .«try» a _ | .ret a | .structFieldVal a _ => [a]
+  | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ => [a]
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
@@ -1359,6 +1366,11 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     | none => []
   match i.op with
   | .load p => if cell p then [] else mem (some i.ty)
+  -- The loaded type is the pointee of the return pointer, which no instruction type names.
+  | .retLoad p =>
+    match (valTy tyOf p).bind (pointee? f) with
+    | some t => (kindReason f (f.types.size + 1) t).toList ++ if cell p then [] else mem (some t)
+    | none => ["a returned load through an operand without a pointer type (not staged)"]
   | .store p v => if cell p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
   | .cmp _ a _ => operand a (fun t => isInt t || f.types[t]? matches some .bool || f.plainPtr t)
