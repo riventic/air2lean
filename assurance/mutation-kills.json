@@ -2584,6 +2584,27 @@
       },
       "block_sha256": "149e7d08431e7462863544f64592d0aa69bbcbd6f30fe548f97adc64dcddb716"
     },
+    "tests/roadmap/map-adt/mutants.sh#map-bits-get-bit-zero": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/map-adt/check.sh"
+      },
+      "block_sha256": "63e13faa700f19dd5fc64b8fe8cfb5635d958efaa1be3dfbc291c52698f70040"
+    },
+    "tests/roadmap/map-adt/mutants.sh#map-direct-put-no-flag": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/map-adt/check.sh"
+      },
+      "block_sha256": "63e13faa700f19dd5fc64b8fe8cfb5635d958efaa1be3dfbc291c52698f70040"
+    },
+    "tests/roadmap/map-adt/mutants.sh#map-swap-premise-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/map-adt/check.sh"
+      },
+      "block_sha256": "63e13faa700f19dd5fc64b8fe8cfb5635d958efaa1be3dfbc291c52698f70040"
+    },
     "tests/roadmap/null-pointers/classify_mutant.py#ptrIsNull-inverted": {
       "killed_by": {
         "kind": "check",
