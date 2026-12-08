@@ -296,7 +296,7 @@ def hasPtr (types : Array Ty) (id : TyId) : Bool :=
       if seen.contains id then false else
       let seen := id :: seen
       match types[id]? with
-      | some (.ptr ..) | some .allocator | some .io | some (.future _) => true
+      | some (.ptr ..) | some .allocator | some .io | some .ioGroup | some (.future _) => true
       | some (.array _ c _) | some (.optional c) | some (.errorUnion _ c) => visit depth seen c
       | some (.struct _ _ fs) | some (.union _ _ _ fs) => fs.any (fun (_, c) => visit depth seen c)
       | some (.tuple fs) => fs.any (visit depth seen)
