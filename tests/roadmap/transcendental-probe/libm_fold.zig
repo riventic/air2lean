@@ -3,9 +3,11 @@
 //! with the compiler host's `(float)log((double)c)`; the other call runs the target's `logf`.
 //! `same` is the translated function (exported with the patched compiler; `pub export`), `main`
 //! runs it on a run-time copy of the constant and prints both results.
-//! Recorded (Zig 0.14.1, 0.15.2, 0.16.0, 0.17.1; -OReleaseSafe; x86_64-linux and aarch64-linux in
-//! Docker, aarch64-macos on the host for 0.16.0 and 0.17.1):
+//! Recorded with this file (-OReleaseSafe): 0.17.1 aarch64-macos, 0.14.1 and 0.17.1 x86_64-linux
+//! (Docker):
 //!   same=false runtime=0xbfe249a4 folded=0xbfe249a3
+//! `same` alone also gave `false` on 0.14.1-0.17.1 x86_64-linux and aarch64-linux (Docker) and on
+//! 0.16.0 aarch64-macos.
 //! Debug prints `same=true` (no folding).
 const std = @import("std");
 

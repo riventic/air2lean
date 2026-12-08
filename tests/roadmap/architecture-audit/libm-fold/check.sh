@@ -14,6 +14,9 @@ cd "$repo_root"
 require_fixed=0
 [ "${1:-}" = --require-fixed ] && require_fixed=1
 open=0
+# A file that fails because ZigLean does not load is not a fix.
+echo 'import ZigLean' | lake env lean --stdin >/dev/null 2>&1 ||
+  { echo 'libm-fold: ZigLean does not elaborate; build it first' >&2; exit 2; }
 for entry in libm-congruence:LibmFold.lean compiler-rt-fma:FmaFold.lean; do
   name=${entry%%:*} file=${entry#*:}
   if lake env lean "$here/$file" >/dev/null 2>&1; then

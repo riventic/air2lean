@@ -4920,6 +4920,12 @@
       ],
       "correspondence": "model"
     },
+    "tests/roadmap/architecture-audit/libm-fold/LibmFold.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
     "tests/roadmap/nan-bits/NanBits/V0_14_1/Model.lean": {
       "labels": [
         "ieee"
