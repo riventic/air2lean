@@ -120,15 +120,6 @@ def tailPost (pushOf : Tgt → Option Ptr) (ret : Except ErrName (BitVec 32) →
   (r.1 = ret (.ok 210) ∨ r.1 = ret (.ok 120)) ∧ m.current = 0 ∧
     (proto pushOf).inv (upd G 0 .ld) m
 
-/-- The contract of `main`'s end `tail`, after the acquire load of the head (`v`: the top node,
-with the `next` items under it): the reads of `next`, then `main` at its frees (`tailPost`). -/
-@[reducible] def TailSpec (pushOf : Tgt → Option Ptr) (ret : Except ErrName (BitVec 32) → E)
-    (tail : Ptr → BitVec 32 → CM Tgt σ E) : Prop :=
-  ∀ {s : σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32},
-    (proto pushOf).inv (upd G 0 .ld) m → m.current = 0 →
-    (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0) →
-    (proto pushOf).WP 0 ((tail sPtr v).run s) (tailPost pushOf ret) G m d
-
 /-- `main` in normal form: the three blocks (the `Stack`, the two `PushCtx`; the locals `init`
 hold their pointers, `sOf`, `c1Of`, `c2Of`), the stores of their fields (`avInit 0`: the head's
 start value), the two spawns (`sw`; a failure is the result), the two joins, the acquire load of
@@ -238,7 +229,10 @@ structure StackCode (Tgt : Type) where
   `main` at its frees. A translation's end is one of the normal forms, with its walk
   (`tailPtrOf_wp`, `tailValOf_wp`). -/
   tail : Ptr → BitVec 32 → CM Tgt σ E
-  tail_wp : StackCode.TailSpec pushOf ret tail
+  tail_wp : ∀ {s : σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32},
+    (proto pushOf).inv (upd G 0 .ld) m → m.current = 0 →
+    (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0) →
+    (proto pushOf).WP 0 ((tail sPtr v).run s) (StackCode.tailPost pushOf ret) G m d
   /-- The generated match on `main`'s exit. -/
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
@@ -310,19 +304,23 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.pushOf).init tgt g) (u :
 
 section Tail
 
-variable {σ E : Type} {pushOf : Tgt → Option Ptr} {ret : Except ErrName (BitVec 32) → E}
+variable {σ E : Type} {pushOf : Tgt → Option Ptr} {ret : Except ErrName (BitVec 32) → E} {s : σ}
+  {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32}
 
-/-- **`main`'s end through item pointers** (`tailPtrOf`) meets the end's contract. -/
-theorem tailPtrOf_wp : TailSpec pushOf ret (tailPtrOf (σ := σ) ret) := by
-  intro s G m d v hi hc hv
+/-- **`main`'s end through item pointers** (`tailPtrOf`): the reads of `next` after the load of
+the head (`v`: the top node), then `main` at its frees. -/
+theorem tailPtrOf_wp (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
+    (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
+    (proto pushOf).WP 0 ((tailPtrOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
   rw [tailPtrOf]
   fsym [wp_proj (pushOf := pushOf), wp_rd (pushOf := pushOf), tailPost]
 
-/-- **`main`'s end from the loaded `Stack`** (`tailValOf`) meets the end's contract, for a type
-that decodes as a `Stack` (`StackDec`). -/
+/-- **`main`'s end from the loaded `Stack`** (`tailValOf`), for a type that decodes as a `Stack`
+(`StackDec`). -/
 theorem tailValOf_wp {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
-    (hD : StackDec Stk nextOf) : TailSpec pushOf ret (tailValOf (σ := σ) nextOf ret) := by
-  intro s G m d v hi hc hv
+    (hD : StackDec Stk nextOf) (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
+    (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
+    (proto pushOf).WP 0 ((tailValOf nextOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
   rw [tailValOf]
   fsym [wp_whole (pushOf := pushOf) hD, wp_vidx (pushOf := pushOf) (nextOf := nextOf), tailPost]
 
