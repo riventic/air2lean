@@ -1223,6 +1223,19 @@ jobs:
           lake env lean tests/roadmap/instance-identity/Instances.lean
           bash tests/roadmap/instance-identity/check.sh
 
+      # Split bodies (docs/generated-code.md §Split bodies): split and whole translations agree
+      # with each other and natively, linear growth, global-init's fsym proofs over a split body,
+      # the Q01 reproducers whose single function exceeded Lean's heartbeats.
+      - name: Split bodies
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/emit-large/check.sh
+          bash tests/roadmap/emit-large/check.sh --native
+
       - name: Build optional separation proof tools
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: |
