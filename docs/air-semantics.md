@@ -641,7 +641,8 @@ memory. `CanonDrop.lanePtr_ub` is the instance on the output of `dropDeadRuntime
 
 #### Moving a pointer formation later
 
-`sinkPastChecks` moves a pointer formation past the safety checks before its first use. Its
+`sinkPastChecks` moves a pointer formation past the safety checks directly after it, towards its
+first use. Its
 theorem is in `Air2Lean/SemSink.lean`, in two parts.
 
 *The walk.* `Walk.func g f` applies a rewrite `g` of one instruction list at every suffix of
@@ -669,7 +670,9 @@ guesses `S` (the instructions that come later in `post`) and compares `Sink.sink
 `post`, every field; a move that the theorem does not cover fails the comparison.
 `tests/roadmap/air-semantics/CanonSink.lean` binds the actual output of `Raw.sinkPastChecks` on a
 C pointer's `ptr_add` and has the controls (a store, a load, an `alloc`, a loop, a call, a reader,
-a block that is no check, a moved `load`, an operand bound between: all rejected).
+a block that is no check, a moved `load`, an operand bound between: all rejected; the rewrite
+itself keeps a formation before a call, a `load` and a store, and its table of passed tags is
+the decoded tags of the theorem's class).
 
 Two kernel-checked boundaries, for every program (`CanonSink.lean`):
 
@@ -677,16 +680,17 @@ Two kernel-checked boundaries, for every program (`CanonSink.lean`):
   failing check the function before is `.illegal` and the function after panics.
 * `CanonSink.call_not_ub`: past a call the move is not `≼` for every oracle. `Zig.ptrProject`
   reads the base's block in the memory, an oracle is any memory step, and after one that takes
-  the block away the formation is illegal where it had a value before. `Raw.sinkPastChecks` asks
-  only for one safety check among the instructions it moves past, so it makes such a move; the
-  binding rejects it ([audit](architecture-audit/canon-sink-rewrite.md)).
+  the block away the formation is illegal where it had a value before. So `Raw.sinkPastChecks`
+  moves a formation only past instructions that leave the memory alone (`Raw.sinkPassable`:
+  debug information, safety checks and the raw tags of `Sem.quiet`) and stops before anything
+  else, and the binding rejects such a move
+  ([audit](architecture-audit/canon-sink-rewrite.md)).
 
 Not covered, and rejected by the binding: a moved pointer `bitcast` (the pass moves it; it is no
 `Sem.formation`), a debug instruction of the moved pointer between it and its use (the pass puts
-it after the pointer, `Sink.sinkHead` before), a safety check that `Raw.checkCond?` accepts and
-`Sem.checkBody` does not (its `else` body ends in `unreach` but starts with something other than
-a panic, or calls a panic handler outside `Sem.panicOf?`), and a move past anything else that is
-not `passable`. In `Sem` today the formations that the pass moves are stuck (a C or `allowzero`
+it after the pointer, `Sink.sinkHead` before), and a safety check that `Raw.checkCond?` accepts
+and `Sem.checkBody` does not (its `else` body ends in `unreach` but starts with something other
+than a panic, or calls a panic handler outside `Sem.panicOf?`). In `Sem` today the formations that the pass moves are stuck (a C or `allowzero`
 pointer is no `Func.plainPtr`), so on the pass's output the function before is stuck where it
 reaches the formation; the theorem does not use that and holds for a plain base too
 (`CanonSink.sinkAt_ub`).
