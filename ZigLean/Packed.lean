@@ -228,9 +228,10 @@ def storeLane {α : Type} {n : Nat} [Packed α n] (hostSize align bitOffset : Na
 /-- `vector_store_elem`: `v[i] = x` through a pointer `p` to a bit-packed vector of `lanes`
 lanes of `w` bits with a runtime index (Zig 0.14.1/0.15.2; 0.16.0 rejects a runtime vector
 index): the store through the lane pointer of lane `i` (`storeLane` at bit `i * w`). An index
-past the lanes is illegal behaviour; a safe build checks it first (the `outOfBounds` panic). -/
-def storeLaneAt {α : Type} {w : Nat} [Packed α w] (lanes hostSize align : Nat) (p : Ptr)
-    (i : BitVec 64) (v : α) : MemM Unit :=
+past the lanes is illegal behaviour; a safe build checks it first (the `outOfBounds` panic).
+The index is a `usize` of the profile's width (`n`: 64, or 32 on wasm32). -/
+def storeLaneAt {α : Type} {w n : Nat} [Packed α w] (lanes hostSize align : Nat) (p : Ptr)
+    (i : BitVec n) (v : α) : MemM Unit :=
   if i.toNat < lanes then storeLane hostSize align (i.toNat * w) p v else throw .illegal
 
 end Zig

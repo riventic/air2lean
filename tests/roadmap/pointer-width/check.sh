@@ -61,7 +61,8 @@ case "${1:---check}" in
     # vectors_runtime_native.zig (later versions reject its runtime lane index).
     source scripts/rosetta.sh
     natives=(atomics vectors)
-    case "$("$AIR2LEAN_ZIG_NATIVE" version)" in 0.15.2|0.14.1) natives+=(vectors_runtime) ;; esac
+    zig_version=$("$AIR2LEAN_ZIG_NATIVE" version)
+    case "$zig_version" in 0.15.2|0.14.1) natives+=(vectors_runtime) ;; esac
     for s in "${natives[@]}"; do
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
         -femit-bin="$wasm_dir/$s.wasm" "$case_dir/${s}_native.zig"
@@ -77,7 +78,7 @@ case "${1:---check}" in
           > "$wasm_dir/$s-x64.txt" 2>&1
       fi
       diff -u "$case_dir/observed/$s-x86_64-linux.txt" "$wasm_dir/$s-x64.txt"
-      echo "${s}_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi and x86_64-linux match the observations"
+      echo "${s}_native.zig ($zig_version): wasm32-wasi and x86_64-linux match the observations"
     done
     # L09's vector-layouts probe under Node's WASI: 0.17.1 prints its record, the older versions
     # aarch64-macos-ReleaseSafe.txt (the 64-bit model's lines).
@@ -85,9 +86,9 @@ case "${1:---check}" in
       -femit-bin="$wasm_dir/probe.wasm" tests/roadmap/vector-layouts/probe.zig
     node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/probe.wasm" 2> "$wasm_dir/probe.txt"
     record=tests/roadmap/vector-layouts/aarch64-macos-ReleaseSafe.txt
-    [ "$("$AIR2LEAN_ZIG_NATIVE" version)" != 0.17.1 ] || record=tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt
+    [ "$zig_version" != 0.17.1 ] || record=tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt
     diff -u "$record" "$wasm_dir/probe.txt"
-    echo "vector-layouts probe ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi prints $record"
+    echo "vector-layouts probe ($zig_version): wasm32-wasi prints $record"
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check|--native|--export OUTPUT_DIR]' >&2; exit 2 ;;
@@ -164,30 +165,14 @@ done
 # lines (PointerWidth/Atomics/<V>/<T>/Lines.lean, written for 0.17.1 wasm32-freestanding and
 # instantiated for the others; 24 scheduler oracles per case) are the native observation of the
 # target's width (observed/atomics-<wasm32|x86_64-linux>.txt; `--native` re-observes it).
-for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  V="V${v//./_}"
-  for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
-    IFS=: read -r ns t observed <<<"$pair"
-    gen="PointerWidth/Atomics/$V/$ns/Gen.lean"
-    mkdir -p "$(dirname "$work/$gen")"
-    "$translator" "$case_dir/air/$v/atomics/$t" -o "$work/$gen" \
-      --namespace "PointerWidth.Atomics.$V.$ns" --prefix atomics.
-    cmp "$work/$gen" "$case_dir/$gen"
-    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
-    [ "$V/$ns" = V0_17_1/Wasm32 ] || python3 -B scripts/fixtures.py instance \
-      "$case_dir/PointerWidth/Atomics/V0_17_1/Wasm32/Lines.lean" --subst "V0_17_1=$V" --subst "Wasm32=$ns"
-    "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/Atomics/$V/$ns/Lines.lean" > "$work/atomics.txt"
-    diff -u "$case_dir/observed/atomics-$observed.txt" "$work/atomics.txt"
-    echo "atomics $v $t: the model's $(wc -l < "$work/atomics.txt" | tr -d ' ') lines match the native observation"
-  done
-done
-# vectors.zig (vectors in memory at both widths) the same way: PointerWidth/Vectors/<V>/<T>/Lines.lean
+# vectors.zig (vectors in memory at both widths) likewise: PointerWidth/Vectors/<V>/<T>/Lines.lean
 # against observed/vectors-<wasm32|x86_64-linux>.txt. The lane layouts are the 64-bit model's on
 # wasm32 too: L09's probe under Node's WASI (vector-layouts/wasm32-wasi-0.17.1.txt; 0.16.0 to
 # 0.14.1 print aarch64-macos-ReleaseSafe.txt) except 0.17.1's `f80x2` (rejected, test_cli.py).
 # vectors_runtime.zig (runtime-index lane stores, Zig 0.15.2 and 0.14.1) likewise, its Lines.lean
 # written for 0.15.2.
-for source in vectors:Vectors:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
+for source in atomics:Atomics:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
+    vectors:Vectors:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
     vectors_runtime:VectorsRuntime:0.15.2:"0.15.2 0.14.1"; do
   IFS=: read -r stem dir written versions <<<"$source"
   W="V${written//./_}"

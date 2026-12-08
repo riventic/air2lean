@@ -102,7 +102,7 @@ backend (`-fno-llvm`) keeps integer lanes at their ABI stride and a `bool` lane 
 vector in memory on a 32-bit profile needs `stage2_llvm` (`test_cli.py`). `vectors_runtime.zig`
 (Zig 0.15.2 and 0.14.1, the same three targets; later versions reject a runtime index into these
 vectors) stores a `u9` and a `bool` lane at a runtime `usize` index (`vector_store_elem`,
-`Zig.storeLaneAt`, the 32-bit index zero-extended); `PointerWidth/VectorsRuntime/<version>/<target>/Lines.lean`
+`Zig.storeLaneAt`, whose index is a `usize` of either width); `PointerWidth/VectorsRuntime/<version>/<target>/Lines.lean`
 matches `observed/vectors_runtime-*.txt` (the same lines at both widths). Two mutants change
 their cases' lines: a `usize` lane stored at the 64-bit stride on wasm32, and the vector after the
 `usize` field at offset 4 on x86_64.
