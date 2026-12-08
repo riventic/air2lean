@@ -1590,7 +1590,7 @@ def run(root, gen_path, text, *, timeout, runner=('lake', 'env', 'lean', '--run'
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             try: os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError: pass
+            except (ProcessLookupError, PermissionError): pass  # gone, or only zombies (macOS EPERM); communicate() reaps
             proc.communicate()
             return dict(status='timeout', lines=[], detail='lean evaluation timed out')
     if proc.returncode != 0:

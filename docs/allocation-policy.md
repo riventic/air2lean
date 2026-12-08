@@ -215,19 +215,17 @@ an incomplete gate.
 ## Sentinel bytes and raw allocator preconditions (M04)
 
 Sentinel bytes count in every request. `allocSentinel(u8, n, s)` asks for `n + 1` bytes;
-sentinel reallocation (`Zig.Allocator.reallocSentinel`, the `len + 1`-byte absorbed-buffer
-pattern over the recognized 0.16.0 byte `realloc`) asks for `n + 1` bytes and stores the
-sentinel at `n`; `freeSentinel` releases all `len + 1` bytes. The cap therefore applies to
-the request including the sentinel, and every attempt consumes one policy decision.
-`tests/roadmap/sentinel-realloc/Check.lean` runs these rules (every remap mode, failure traces,
-overflow, a payload-only `realloc`). The sentinel invariant itself is proved over the translated
+a sentinel reallocation (the client's `len + 1`-byte absorbed-buffer pattern over the
+recognized 0.16.0 byte `realloc`, `tests/roadmap/sentinel-realloc/source.zig`) asks for `n + 1`
+bytes and stores the sentinel at `n`; `freeSentinel` releases all `len + 1` bytes. The cap
+therefore applies to the request including the sentinel, and every attempt consumes one policy
+decision. `tests/roadmap/sentinel-realloc/Check.lean` runs these rules (every remap mode, failure
+traces, a payload-only `realloc`). The sentinel invariant itself is proved over the translated
 `std.mem.Allocator` wrappers for every allocator that meets `CAllocSpec`, not over this model:
 `Interfaces.SentinelSpec` (`tests/roadmap/interfaces`; [alloc-spec.md](alloc-spec.md#retired-claims)).
 
-The model's raw interface (`vtableAlloc`, `vtableResize`, `vtableRemap`, `vtableFree`,
-`ZigLean/Mem/Alloc.lean`) requires an alignment `2 ^ k`, `k < 64`, a nonzero length, and for
-resize/remap/free the whole live heap block allocated with that alignment; violations are
-`.illegal` (executable checks in `tests/roadmap/sentinel-realloc/Check.lean`). The translator does
-not reach it: the raw calls are `inline` vtable dispatch, and under `--allocator-model
-translated` they are calls through the vtable whose contract is `FAllocSpec`. See
-`tests/roadmap/sentinel-realloc/README.md`.
+The model has no raw interface: its hand-written `vtableAlloc`, `vtableResize`, `vtableRemap`
+and `vtableFree` (premise ALC-06) are deleted. The raw calls are `inline` vtable dispatch, which
+only `--allocator-model translated` translates: they are calls through the vtable whose contract
+is `FAllocSpec` (`Interfaces.RawSpec`; a call without a precondition has no proof,
+`Interfaces/RawNeg.lean`).

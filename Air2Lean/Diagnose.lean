@@ -586,7 +586,8 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
     | .ok contents =>
       files := files.push path.toString
       texts := texts.push contents
-  let renamed := Anon.renumberAll texts
+  let (_, renamed, exportTableText) :=
+    Anon.renumberAllWithTable texts (← readExportTableText a.directory)
   let errorTable ← readErrorTable a.directory
   let mut firstProfile : Option BuildProfile := none
   for (file, contents) in files.zip renamed do
@@ -599,7 +600,7 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
         log := log.add (boundary file result.1.function .profileFailure .profile .validationFailure message)
     units := units.push { result.1 with decodedProfile := none }
   units := units.qsort (fun x y => decide (x.file < y.file))
-  let exportTable ← readExportTable a.directory
+  let exportTable ← parseExportTableOf a.directory exportTableText
   return (units, collectProgram units log a.spawnPolicy a.assumeNoLb a.allocatorModel firstProfile
     (a.asmCpuFeatures.getD []) exportTable a.assumeWeakExports)
 
