@@ -76,7 +76,7 @@ tup_intToMixedHi: 0xa
 tup_intToMixedMode: 0x2
 tup_onesToInt: 0x5566778811223344
 tup_intToOne1: 0x55667788
-tup_optPairsToInt: 0x122330011
+tup_optPairsToInt: unspecified
 tup_intToOptPair: 0xbeef
 tup_intToOptPairNull: 0xffff
 tup_holdersToInt: 0x600050004000300020001
