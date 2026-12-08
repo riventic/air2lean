@@ -90,6 +90,12 @@
     "air/0.14.1/vectors/x86_64-linux/vectors.word__anon_335.json": "2fab3f5ee6b2378ccbc78fa9a4a5b234ff301e71fab02d462710e2ba0cedf412",
     "air/0.14.1/vectors/x86_64-linux/vectors.word__anon_367.json": "20604168d8a0ad2f69d90f78db2b947038d68188fc00e81d788ad5b4b35f3953",
     "air/0.14.1/vectors_f80/wasm32-wasi/vectors_f80.f80Lanes.json": "92412d048d39b578ce9f488fd2d492ff851513f0d00c4cb102a55d8de9c634cc",
+    "air/0.14.1/vectors_runtime/wasm32-freestanding/vectors_runtime.boolAt.json": "8d02ed1d6b349cca7ba7cf469473eb1136e63162143800697e70c54170ec8926",
+    "air/0.14.1/vectors_runtime/wasm32-freestanding/vectors_runtime.u9At.json": "17c6d48b02fae4a8b70b00099e90b36fd85526ffb74f544c1631bbf59564c8b0",
+    "air/0.14.1/vectors_runtime/wasm32-wasi/vectors_runtime.boolAt.json": "a0ca6e2090540c75f23f2579a42dea13038b16d4eb68ec4802826ff29c243a8a",
+    "air/0.14.1/vectors_runtime/wasm32-wasi/vectors_runtime.u9At.json": "eaa1c6ea50e43a25020cdff11fcd262456368cc090c8c4873295b550b19e9eeb",
+    "air/0.14.1/vectors_runtime/x86_64-linux/vectors_runtime.boolAt.json": "b34fdb5d88ce9d8b6137d822aace2608378d1a49b5c33747d888fbf12d53ec69",
+    "air/0.14.1/vectors_runtime/x86_64-linux/vectors_runtime.u9At.json": "ed61ae8f81af0d79d60cf59188114d51603112ad225003a6cb0ed6ee44c60c10",
     "air/0.15.2/atomics/wasm32-freestanding/atomics.boolOps.json": "6ccfb70206c8d3eff22e4db1f240c835643164fc353d18d3ac0263495b99a61d",
     "air/0.15.2/atomics/wasm32-freestanding/atomics.enumOps.json": "58492f4afc5f1af7bc20671f8a94f1f8bc1c67ce0f93dbe0764681efad35d253",
     "air/0.15.2/atomics/wasm32-freestanding/atomics.i32Min.json": "58b69282eb1339ab964253fcf12c9e495341435b1145ff41d9686b037c556340",
@@ -180,6 +186,12 @@
     "air/0.15.2/vectors/x86_64-linux/vectors.word__anon_359.json": "278ca9663b32350b3f9f70242fa84eb010591c785143699396d3277e812030e0",
     "air/0.15.2/vectors/x86_64-linux/vectors.word__anon_389.json": "ae3247370881e1a7ec3a757c06e0fca376b9ed6845a65d9857ba3be94d7d0074",
     "air/0.15.2/vectors_f80/wasm32-wasi/vectors_f80.f80Lanes.json": "3c6b86e00464f99f82b67e6ec9e570b07b0993ddb891942509f45aee6c28ec96",
+    "air/0.15.2/vectors_runtime/wasm32-freestanding/vectors_runtime.boolAt.json": "059bbe4358f9f1117d38f751b43eb106fb1d0dadf4f16c178eb1c10cd4b247e0",
+    "air/0.15.2/vectors_runtime/wasm32-freestanding/vectors_runtime.u9At.json": "05d6ae75fd58de1a9fafd60be243c4dce3db754c0ee4acd2af6bd58e7f2f1797",
+    "air/0.15.2/vectors_runtime/wasm32-wasi/vectors_runtime.boolAt.json": "8982443e52990fd4d20ce3f8f2cd235651e813e8cefafbdab25c597c6c4ac053",
+    "air/0.15.2/vectors_runtime/wasm32-wasi/vectors_runtime.u9At.json": "c64d1ff092ec487fac31fcad68b3c1aa88f84a9133a38c71a3525de30b6b9638",
+    "air/0.15.2/vectors_runtime/x86_64-linux/vectors_runtime.boolAt.json": "06f2521bd7279da575ead55e876a979685dd9f36edd70b047c1728b6b1b9c6da",
+    "air/0.15.2/vectors_runtime/x86_64-linux/vectors_runtime.u9At.json": "0678e57d4a0b92bd09e822aa954e016d1a09face79535bb0699bd08d6100c9df",
     "air/0.16.0/atomics/wasm32-freestanding/atomics.boolOps.json": "45ca79bf21144ce0159f9c1985a6e8e7fa145431bbbc2e730e08679930c9900e",
     "air/0.16.0/atomics/wasm32-freestanding/atomics.enumOps.json": "a2b2cfcba738c79aab1d38e4d373aeeb6d37ca31c8dd403b77566caeafeb20fc",
     "air/0.16.0/atomics/wasm32-freestanding/atomics.i32Min.json": "b7f767d674b758a9c2bca27f03bbbd201493ce0696f1b5fbcf3d8c33b2ce925b",
@@ -596,7 +608,7 @@
     "0.16.0": "5b7ba648aaf746ce69278459042a3f0d110df95ed44693854738546bb926536b",
     "0.17.1": "9955e0692b08d9888314d73cd600454986304af0d35a394f7ba75cbf67b84468"
   },
-  "manifest_sha256": "ca65887f723a7c9bd523255db874d6ca21be8e797ac4428939501128000da3a6",
+  "manifest_sha256": "496fd066b8e344e018ef9460e01c404e76b221a38df33ce1a048a04bcf3cff0c",
   "schema": 1,
   "sources_sha256": {
     "atomics.zig": "68105a967d05da6aa6ccde88b8b7dc359279edf9f7415319ad077824101468a1",
@@ -608,6 +620,8 @@
     "reject.zig": "e5094f54429617b565e2a51b6e05becb9ef6b4fff2cbba669befb4a89e79984f",
     "vectors.zig": "0c7e26cbe1de716021147cdebf8146404dde79465a8200d712547fca421d2299",
     "vectors_f80.zig": "ece10d93d77aaf58563e7b9d3dd4ae978ae0eaecb759ecdfebf3aa8819822795",
-    "vectors_native.zig": "d80ffa85d33d257939ce263dfa0181529b3131b13713e7fa4a341e7ff48dbcec"
+    "vectors_native.zig": "d80ffa85d33d257939ce263dfa0181529b3131b13713e7fa4a341e7ff48dbcec",
+    "vectors_runtime.zig": "4c146e29e82c5afbcf96d31f28f19f70f6dd173c497973aff70c70895d35f244",
+    "vectors_runtime_native.zig": "fc3f42ead0b0175a097e8148fa8bc48c1f298f1008524d6d659750f256aad36e"
   }
 }

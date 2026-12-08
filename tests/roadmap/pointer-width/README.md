@@ -99,7 +99,11 @@ lanes at a 16-byte stride: the 0.17.1 divergence of `docs/aarch64-abi.md`). `vec
 (wasm32-wasi, every version) is that case: admitted on 0.16.0 and 0.15.2, rejected by the layout
 comparison on 0.17.1 (the vector) and 0.14.1 (its `f80` lane, alignment 8). The self-hosted wasm
 backend (`-fno-llvm`) keeps integer lanes at their ABI stride and a `bool` lane in a byte, so a
-vector in memory on a 32-bit profile needs `stage2_llvm` (`test_cli.py`). Two mutants change
+vector in memory on a 32-bit profile needs `stage2_llvm` (`test_cli.py`). `vectors_runtime.zig`
+(Zig 0.15.2 and 0.14.1, the same three targets; later versions reject a runtime index into these
+vectors) stores a `u9` and a `bool` lane at a runtime `usize` index (`vector_store_elem`,
+`Zig.storeLaneAt`, the 32-bit index zero-extended); `PointerWidth/VectorsRuntime/<version>/<target>/Lines.lean`
+matches `observed/vectors_runtime-*.txt` (the same lines at both widths). Two mutants change
 their cases' lines: a `usize` lane stored at the 64-bit stride on wasm32, and the vector after the
 `usize` field at offset 4 on x86_64.
 

@@ -57,9 +57,12 @@ case "${1:---check}" in
     # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
     # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
     # directly, else in Docker linux/amd64).
-    # The same for vectors_native.zig.
+    # The same for vectors_native.zig, and with Zig 0.15.2 or 0.14.1 for
+    # vectors_runtime_native.zig (later versions reject its runtime lane index).
     source scripts/rosetta.sh
-    for s in atomics vectors; do
+    natives=(atomics vectors)
+    case "$("$AIR2LEAN_ZIG_NATIVE" version)" in 0.15.2|0.14.1) natives+=(vectors_runtime) ;; esac
+    for s in "${natives[@]}"; do
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
         -femit-bin="$wasm_dir/$s.wasm" "$case_dir/${s}_native.zig"
       node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/$s.wasm" 2> "$wasm_dir/$s-wasm32.txt"
@@ -182,21 +185,28 @@ done
 # against observed/vectors-<wasm32|x86_64-linux>.txt. The lane layouts are the 64-bit model's on
 # wasm32 too: L09's probe under Node's WASI (vector-layouts/wasm32-wasi-0.17.1.txt; 0.16.0 to
 # 0.14.1 print aarch64-macos-ReleaseSafe.txt) except 0.17.1's `f80x2` (rejected, test_cli.py).
-for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  V="V${v//./_}"
-  for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
-    IFS=: read -r ns t observed <<<"$pair"
-    gen="PointerWidth/Vectors/$V/$ns/Gen.lean"
-    mkdir -p "$(dirname "$work/$gen")"
-    "$translator" "$case_dir/air/$v/vectors/$t" -o "$work/$gen" \
-      --namespace "PointerWidth.Vectors.$V.$ns" --prefix vectors.
-    cmp "$work/$gen" "$case_dir/$gen"
-    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
-    [ "$V/$ns" = V0_17_1/Wasm32 ] || python3 -B scripts/fixtures.py instance \
-      "$case_dir/PointerWidth/Vectors/V0_17_1/Wasm32/Lines.lean" --subst "V0_17_1=$V" --subst "Wasm32=$ns"
-    "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/Vectors/$V/$ns/Lines.lean" > "$work/vectors.txt"
-    diff -u "$case_dir/observed/vectors-$observed.txt" "$work/vectors.txt"
-    echo "vectors $v $t: the model's $(wc -l < "$work/vectors.txt" | tr -d ' ') lines match the native observation"
+# vectors_runtime.zig (runtime-index lane stores, Zig 0.15.2 and 0.14.1) likewise, its Lines.lean
+# written for 0.15.2.
+for source in vectors:Vectors:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
+    vectors_runtime:VectorsRuntime:0.15.2:"0.15.2 0.14.1"; do
+  IFS=: read -r stem dir written versions <<<"$source"
+  W="V${written//./_}"
+  for v in $versions; do
+    V="V${v//./_}"
+    for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
+      IFS=: read -r ns t observed <<<"$pair"
+      gen="PointerWidth/$dir/$V/$ns/Gen.lean"
+      mkdir -p "$(dirname "$work/$gen")"
+      "$translator" "$case_dir/air/$v/$stem/$t" -o "$work/$gen" \
+        --namespace "PointerWidth.$dir.$V.$ns" --prefix "$stem."
+      cmp "$work/$gen" "$case_dir/$gen"
+      "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+      [ "$V/$ns" = "$W/Wasm32" ] || python3 -B scripts/fixtures.py instance \
+        "$case_dir/PointerWidth/$dir/$W/Wasm32/Lines.lean" --subst "$W=$V" --subst "Wasm32=$ns"
+      "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/$dir/$V/$ns/Lines.lean" > "$work/$stem.txt"
+      diff -u "$case_dir/observed/$stem-$observed.txt" "$work/$stem.txt"
+      echo "$stem $v $t: the model's $(wc -l < "$work/$stem.txt" | tr -d ' ') lines match the native observation"
+    done
   done
 done
 "${lean_cmd[@]}" --run tests/roadmap/vector-layouts/Model.lean tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt --skip f80x2

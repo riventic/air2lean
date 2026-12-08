@@ -3546,8 +3546,11 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     match (fc.valTyId? vptr).bind (ptrChild fc.types) |>.bind (fc.types[·]?) with
     | some (.vector n e) =>
       match (fc.types[e]?).bind laneBits? with
-      | some w => (env, some <| .act s!"Zig.storeLaneAt (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
-          {fc.ptrAlign vptr} {rv vptr} {rv idx} {rv v}")
+      | some w =>
+        -- The index is a `usize`; a 32-bit one is zero-extended (the lane number is unchanged).
+        let i := if fc.ptrBits == 64 then rv idx else s!"(({rv idx}).setWidth 64)"
+        (env, some <| .act s!"Zig.storeLaneAt (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
+          {fc.ptrAlign vptr} {rv vptr} {i} {rv v}")
       | none => (env, some <| .act (placeholder "a vector_store_elem lane without a bit width"))
     | _ => (env, some <| .act (placeholder "a vector_store_elem through a non-vector pointer"))
   | .errorsLenLe a =>

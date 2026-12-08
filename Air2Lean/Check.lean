@@ -2641,7 +2641,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       cx.fail line "`vector_store_elem` into a vector without the bit-packed layout"
     if ((cx.types[e]?).bind laneBits?).isNone then
       cx.fail line "`vector_store_elem` into a vector of lanes other than integers, floats or `bool`"
-    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false 64) do
+    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "`vector_store_elem` with an index other than `usize`"
     if v matches .undef _ then
       cx.fail line "a store of `undefined` to a vector lane is outside the subset"
