@@ -13,6 +13,6 @@ private def render {α : Type} [ToString α] : Zig.Result (Except Zig.ErrName α
 
 def main : IO Unit := do
   for (name, p) in policies do
-    let m : Zig.Mem := { AuditAlloc.mem0 with allocPolicy := p }
+    let m : Zig.Mem := { AuditAlloc.mem0 .fresh with allocPolicy := p }
     IO.println s!"aliasProbe[{name}]={render (((AuditAlloc.aliasProbe {}).run m).run.map (·.map fun (r, s) => (r.map (·.toNat), s)))}"
     IO.println s!"remapProbe[{name}]={render (((AuditAlloc.remapProbe {}).run m).run.map (·.map fun (r, s) => (r.map (·.toNat), s)))}"

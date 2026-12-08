@@ -1391,12 +1391,10 @@ class RepositoryTests(unittest.TestCase):
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.
         self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/Stack.lean", "Atomics.Stack.growsAt_loadM"))
         self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Conv.lean", "Zig.Float.toInt_of_isNaN"))
-        # The record update does not allocate. Its source estimate inherits ALC-03 from
-        # runtime fallback and hence ALC-01 by implication; this is not a direct allocation.
+        # The record update does not allocate: no allocator premise. (While `AllocPolicy` had the
+        # field `byteRemap`, the runtime fallback gave it ALC-03 and, by implication, ALC-01.)
         step = self.entries[("Proofs/Threads/Counter.lean", "Threads.Counter.PreA.ticked")]
-        self.assertTrue(all("source runtime fallback" in reason for reason in step["via"]["ALC-03"]))
-        self.assertEqual(step["via"]["ALC-01"], ["implied by ALC-03"])
-        self.assertNotIn("ALC-02", step["premises"])
+        self.assertFalse({"ALC-01", "ALC-02", "ALC-03"} & set(step["premises"]))
 
     def test_assurance_fixtures_are_excluded(self):
         self.assertFalse(any(f.startswith("tests/roadmap/assurance/") for f, _ in self.entries))
