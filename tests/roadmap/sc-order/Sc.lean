@@ -31,6 +31,8 @@ inductive LOp where
   | ld (loc : Nat) (reg : Nat) (ord : AtomicOrder)
   /-- A strong `cmpxchg` of `expected` to `new`; `reg` gets the value it read. -/
   | cas (loc : Nat) (reg : Nat) (expected new : Nat) (succ fail : AtomicOrder)
+  /-- An `atomic_rmw .Xchg` of `new`; `reg` gets the value it read. -/
+  | xchg (loc : Nat) (reg : Nat) (new : Nat) (ord : AtomicOrder)
   deriving Inhabited
 
 structure Test where
@@ -77,6 +79,7 @@ def optionCount (m : Mem) (t : ThreadId) : LOp → Nat
   | .st loc _ ord => storeCount 32 ord 4 (cell loc) { m with current := t }
   | .ld loc _ ord => loadCount 32 ord 4 (cell loc) { m with current := t }
   | .cas loc _ e _ succ _ => casCount 32 succ 4 (cell loc) (BitVec.ofNat 32 e) { m with current := t }
+  | .xchg loc _ _ ord => rmwCount 32 ord 4 (cell loc) { m with current := t }
 
 def step (m : Mem) (regs : Array Nat) (t : ThreadId) (c : Nat) : LOp → Option (Mem × Array Nat)
   | .st loc v ord =>
@@ -93,6 +96,11 @@ def step (m : Mem) (regs : Array Nat) (t : ThreadId) (c : Nat) : LOp → Option 
         (BitVec.ofNat 32 new)).run { m with current := t }).run with
     | some (.ok (none, m')) => some (m', regs.set! reg e)
     | some (.ok (some v, m')) => some (m', regs.set! reg v.toNat)
+    | _ => none
+  | .xchg loc reg new ord =>
+    match ((atomicRmwAt (n := 32) c .xchg false ord 4 (cell loc) (BitVec.ofNat 32 new)).run
+        { m with current := t }).run with
+    | some (.ok (v, m')) => some (m', regs.set! reg v.toNat)
     | _ => none
 
 /-- The registers `regs` followed by the final reads of x and y: the main thread's option 0 is the
@@ -140,6 +148,7 @@ partial def scExplore (final : Bool) (mem : Array Nat) (regs : Array Nat) (progs
     | .ld loc reg _ => scExplore final mem (regs.set! reg mem[loc]!) rest
     | .cas loc reg e new _ _ =>
       scExplore final (if mem[loc]! == e then mem.set! loc new else mem) (regs.set! reg mem[loc]!) rest
+    | .xchg loc reg new _ => scExplore final (mem.set! loc new) (regs.set! reg mem[loc]!) rest
 
 def scOutcomes (t : Test) : List String :=
   (scExplore t.final #[0, 0] (Array.replicate t.regs 0) t.threads |>.map digits).eraseDups
@@ -232,6 +241,8 @@ def LOp.event (k i : Nat) (ok : Bool) : LOp → Ev
   | .cas loc r e new succ fail =>
     { thread := some k, idx := i, write := ok, read := true, loc, val := new, reg := r,
       exp := some e, ord := if ok then succ else fail }
+  | .xchg loc r new ord =>
+    { thread := some k, idx := i, write := true, read := true, loc, val := new, reg := r, ord }
 
 /-- The events of `t` when its `cmpxchg`s succeed as `oks` says (in thread, then program order). -/
 def events (t : Test) (oks : List Bool) : Array Ev := Id.run do
@@ -354,6 +365,7 @@ def oracle : Test → List String := oracleWith false
 def LOp.isSc : LOp → Bool
   | .st _ _ o | .ld _ _ o => o == .seqCst
   | .cas _ _ _ _ s f => s == .seqCst && f == .seqCst
+  | .xchg _ _ _ o => o == .seqCst
 
 /-- The litmus shapes of the family, each a function of the store and the load order. -/
 def shapes : List (String × Nat × Bool × (AtomicOrder → AtomicOrder → List (List LOp))) := [
@@ -397,6 +409,14 @@ def casVariants : List (String × AtomicOrder × AtomicOrder) :=
   [("seq_cst", seqCst, seqCst), ("seq_cst_relaxed", seqCst, relaxed), ("acq_rel", acqRel, acquire)]
 
 open AtomicOrder in
+/-- An exchange (an RMW that always writes) mixed with `seq_cst` loads and stores: `sb+xchg` (the
+first store is an exchange: its write must count for the later SC load of x) and `sb+xchg-r` (the
+second load is an exchange: its read is floored), with the exchange `seq_cst` or `acq_rel`. -/
+def xchgShapes : List (String × Nat × (AtomicOrder → List (List LOp))) := [
+  ("sb+xchg", 3, fun o => [[.xchg x 2 1 o, .ld y 0 seqCst], [.st y 1 seqCst, .ld x 1 seqCst]]),
+  ("sb+xchg-r", 2, fun o => [[.st x 1 seqCst, .ld y 0 seqCst], [.st y 1 seqCst, .xchg x 1 2 o]])]
+
+open AtomicOrder in
 /-- The family: every shape in every variant, the tests of `sc.zig` (whose mixes are per thread),
 `mp+rs`, the release sequence case, and the `cmpxchg` rows. -/
 def family : List Test :=
@@ -406,7 +426,9 @@ def family : List Test :=
   [{ name := "mp+rs", variant := "release_acquire", regs := 2, threads :=
       [[.st x 1 relaxed, .st y 1 release, .st y 2 relaxed], [.ld y 0 acquire, .ld x 1 relaxed]] }] ++
   (casShapes.flatMap fun (name, regs, th) => casVariants.map fun (v, s, f) =>
-    { name, variant := v, regs, allSc := (th s f).all (·.all LOp.isSc), threads := th s f })
+    { name, variant := v, regs, allSc := (th s f).all (·.all LOp.isSc), threads := th s f }) ++
+  (xchgShapes.flatMap fun (name, regs, th) => [("seq_cst", seqCst), ("acq_rel", acqRel)].map
+    fun (v, o) => { name, variant := v, regs, allSc := (th o).all (·.all LOp.isSc), threads := th o })
 
 def sameSet (a b : List String) : Bool := a.all b.contains && b.all a.contains
 
@@ -421,7 +443,7 @@ def rows : List Row := family.map fun t =>
 
 -- Every load writes a register of its test (the outcome has a digit for each).
 #guard family.all fun t => t.threads.all (·.all fun
-  | .ld _ r _ | .cas _ r _ _ _ _ => r < t.regs
+  | .ld _ r _ | .cas _ r _ _ _ _ | .xchg _ r _ _ => r < t.regs
   | .st .. => true)
 
 /-- The model's outcomes that RC11 forbids, per test. -/

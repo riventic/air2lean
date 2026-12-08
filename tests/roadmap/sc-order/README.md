@@ -20,7 +20,8 @@ thin air, `psc` acyclic; release sequences as in C++20). A `cmpxchg` is a read e
 write event when it succeeds. The oracle is compared with the model over the family `family`:
 * 11 shapes in 5 order variants;
 * the mixed `sb` and `mp+rs`;
-* four `cmpxchg` shapes in 3 variants.
+* four `cmpxchg` shapes in 3 variants;
+* two exchange shapes in 2 variants.
 
 The comparison checks three things:
 * the model never misses an RC11 outcome;
@@ -34,7 +35,7 @@ The comparison checks three things:
 proofs use, and not part of the trusted base: no theorem depends on it. Its checks are `#guard`s
 run by the interpreter over a finite family, not kernel proofs, and they show agreement for these
 tests only, not for all programs (that is the simulation lemma of C10's phase 5). It has no fences
-(Zig has none), no RMW other than `cmpxchg`, and no non-atomic accesses yet.
+(Zig has none), no RMW other than `cmpxchg` and exchange, and no non-atomic accesses yet.
 
 Run: `bash tests/roadmap/sc-order/check.sh` (through `scripts/build-guard.py`).
 Observe: `python3 scripts/weak-ordering.py observe --suite sc-order --zig ZIG --target TRIPLE

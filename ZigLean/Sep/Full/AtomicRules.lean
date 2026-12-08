@@ -310,13 +310,8 @@ theorem FTriple.cmpxchgHit (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrde
   (FTTriple.cmpxchgHit p v new succ fail).toFTriple
 
 theorem readOpts_zero_rmw {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (readOpts m li true)[0]? = some ((m.atomics[li]!).msgs.size - 1) := by
-  have hf := floorPos_lt h
-  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
-    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
-  unfold readOpts
-  rw [← Array.getElem?_toList]
-  simp [hk, List.range_succ_eq_map, List.filter_cons, ALoc.hasRmwAfter_last]
+    (readOpts m li true)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
+  readOpts_newest h
 
 /-- **The run of an atomic RMW** of an owned word (choice 0, the newest message): it returns the
 old value `v`, and the word holds `op.apply signed v x`. -/

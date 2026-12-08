@@ -381,22 +381,12 @@ theorem locIdx_noErr_owned {m : Mem} {h : Heap} {b o len : Nat} (ho : m.Owns m.c
 /-! ## Sequential choices: the newest message, a write at the end -/
 
 theorem readOpts_zero {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (readOpts m li false)[0]? = some ((m.atomics[li]!).msgs.size - 1) := by
-  have hf := floorPos_lt h
-  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
-    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
-  unfold readOpts
-  rw [← Array.getElem?_toList]
-  simp [hk, List.range_succ_eq_map, List.filter_cons]
+    (readOpts m li false)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
+  readOpts_newest h
 
 theorem writeSlots_zero {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (writeSlots m li)[0]? = some (m.atomics[li]!).msgs.size := by
-  have hf := floorPos_lt h
-  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
-    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
-  unfold writeSlots
-  rw [← Array.getElem?_toList]
-  simp [hk, List.range_succ_eq_map, List.filter_cons]
+    (writeSlots m li)[0]? = some (m.atomics[li]!).msgs.size :=
+  writeSlots_end h
 
 theorem lastBytes_eq {l : ALoc} (h : 0 < l.msgs.size) :
     (l.msgs[l.msgs.size - 1]!).bytes = ALoc.lastBytes l := by

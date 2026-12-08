@@ -75,6 +75,9 @@ MODEL_MUTANTS = {
     # The floors dropped: the SC-forbidden outcomes come back.
     "sc-read-floor-dropped": ([(LOAD_FLOOR, "  pure (li, readOpts m li rmw)")], FLOORS_EQUAL),
     "sc-write-floor-dropped": ([(STORE_FLOOR, "  pure (li, writeSlots m li)")], FLOORS_EQUAL),
+    # Only loads floored: a `seq_cst` RMW reads behind the newest SC write (`sb+xchg-r` `00`).
+    "sc-rmw-read-floor-dropped": ([(LOAD_FLOOR,
+        "  pure (li, scReads (ord.isSc && !rmw) m.atomics[li]! (readOpts m li rmw))")], FLOORS_EQUAL),
     # The flag on the wrong writes: a release store marked as `seq_cst` floors later SC loads
     # behind it and loses RC11 outcomes (the soundness direction).
     "release-store-sets-sc": ([("writer := some m.current, sc := ord.isSc }\n  insertMsg li slot msg",
