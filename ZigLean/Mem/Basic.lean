@@ -1351,8 +1351,9 @@ def checkIndex {n : Nat} (len i : BitVec n) : MemM Unit :=
 
 /-- Slicing `[start..start + len]` of an operand with `srcLen` items: an end past the length is
 illegal behaviour that only Sema's bounds check (`outOfBounds`) catches: `.illegal`. `extra` is
-`1` for a sentinel slicing whose sentinel item must also be an item of the operand. -/
-def checkSliceEnd (srcLen start len : BitVec 64) (extra : Nat) : MemM Unit :=
+`1` for a sentinel slicing whose sentinel item must also be an item of the operand. The counts
+are `usize`s of the profile's width (`n`: 64, or 32 on wasm32). -/
+def checkSliceEnd {n : Nat} (srcLen start len : BitVec n) (extra : Nat) : MemM Unit :=
   if start.toNat + len.toNat + extra ≤ srcLen.toNat then pure () else throw .illegal
 
 /-- `@fieldParentPtr` to a struct with no defined layout: the parent pointer `q` must address a

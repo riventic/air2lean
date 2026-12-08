@@ -2412,7 +2412,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- Only `Raw.admitRetAddr` (translated mode) produces it; std mode keeps the marker.
     unless cx.allocatorModel == .translated do
       cx.fail line "@returnAddress is admitted only under --allocator-model translated"
-    unless cx.types[ty]? == some (.int false 64) do
+    unless cx.types[ty]? == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "@returnAddress must have type usize"
     pure line
   | .asm source isVolatile clobbers outputs inputs =>
@@ -4553,11 +4553,14 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then
-    -- `ZigLean/Mem/Width.lean` parameterizes create/alloc/alignedAlloc/destroy/free.
+    -- `ZigLean/Mem/Width.lean` parameterizes create/alloc/alignedAlloc/destroy/free of the
+    -- hand-written std model, which is not extended (CLAUDE.md); the translated allocators run
+    -- at any width.
     if usizeBits != 64 && !(fn == .create || fn == .alloc || fn == .alignedAlloc ||
         fn == .destroy || fn == .free) then
       throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model \
-        (only create, alloc, alignedAlloc, destroy and free are width-parameterized)"
+        (only create, alloc, alignedAlloc, destroy and free are width-parameterized in the std \
+        model; --allocator-model translated translates the allocator's own code)"
     count (if fn == .create then 1 else if fn == .remap || fn == .realloc then 3 else 2)
     require (argTy 0 == some .allocator) "allocator argument"
     if fn == .create || fn == .alloc || fn == .alignedAlloc || fn == .allocSentinel || fn == .dupe ||
