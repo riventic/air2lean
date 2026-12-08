@@ -120,9 +120,32 @@ member), the native harness (`driver.zig`, written beside the program) installs 
 that prints the member and goes on with the next input, and the translated `entry` must return the
 `Zig.Error` that `scripts/panic-policy.tsv` assigns to that member. So an input agrees when all
 three give the same value or the same check: the model is illegal exactly when the native program
-panics, and for the same reason. Operands of these operations are bound to run-time locals
-(`var t: T = e; _ = &t;`), because Sema rejects a comptime-known illegal operation and folds a
-comptime-known legal one.
+panics, and with the error of that check (the table is coarser than the members: `integerOverflow`
+and `integerOutOfBounds` are both `.overflow`). Operands of these operations and of every float
+operation are bound to run-time locals (`var t: T = e; _ = &t;`), because Sema rejects a
+comptime-known illegal operation and folds a comptime-known legal one; a folded float operation
+would compare Zig's comptime arithmetic with the reference and never reach the model's.
+
+`check.sh --control OUT_DIR` is the profile's negative control. It runs a fixed program
+(`zig_gen.py control`) in which each of six operations decides the outcome of some input, requires
+the unchanged translation to agree with native code, and then seeds one model bug at a time into
+the translated file (`CONTROL_BUGS`: every use of an operation is rewritten into a wrong one of the
+same type). Each seeded bug must elaborate and must change an outcome line:
+
+| Seeded bug | Rewrite | Caught by |
+|---|---|---|
+| `add-is-sub` | `Zig.add` → `Zig.sub` | a value becomes `.overflow` |
+| `divtrunc-is-divfloor` | `Zig.divTrunc` → `Zig.divFloor` | a value |
+| `lt-is-le` | `Zig.lt` → `Zig.le` | a value |
+| `intcast-unchecked` | `Zig.intCast … (safe := false)` | `.overflow` becomes `.illegal` |
+| `elem-off-by-one` | `p.elem n i` → `p.elem n (i + 1)` | a value read from memory |
+| `float-add-is-sub` | `Zig.Float.add` → `Zig.Float.sub` | a value |
+
+A bug that is not caught fails the control. That happened once while the control was written:
+replacing the index of `Zig.checkIndex` by 0 changes nothing, because Sema's own bounds check
+(a comparison and `throw .outOfBounds`) precedes it in the AIR; that rewrite is an equivalent
+mutant and is not in the table. The reference side has its own control in `test_fuzz.py`: an
+expected panic replaced by a value, or by another check's panic, is a mismatch on both sides.
 
 What `ext` leaves out, and why:
 
@@ -178,6 +201,9 @@ python3 scripts/build-guard.py --cwd "$PWD" --report /tmp/q01.json --log /tmp/q0
   --timeout 3600 --rss-mib 12000 -- \
   env AIR2LEAN_ZIG_NATIVE=zig AIR2LEAN_ZIG_AIR=zig-air-0.16.0/bin/zig \
   tests/roadmap/fuzz/check.sh --heavy /tmp/q01-heavy 0 5
+tests/roadmap/fuzz/check.sh --heavy OUT_DIR START COUNT ext   # same environment; also for the two below
+tests/roadmap/fuzz/check.sh --control OUT_DIR                  # ext: every seeded model bug is caught
+tests/roadmap/fuzz/check.sh --regressions OUT_DIR              # committed generated-program reproducers
 ```
 
 `--light` runs `test_fuzz.py`, which uses synthetic oracles to check generator
@@ -189,12 +215,22 @@ translation and Lean elaboration), then `#guard` checks of the translated `entry
 the same reference values (`zig_gen.py lean-checks`). The first failing stage is shrunk
 over the AST with that stage as the oracle (`check.sh --reproduces`), and the minimal case
 is written to `OUT_DIR/shrunk-<seed>/`. The heavy mode runs compilers and Lean sequentially; wrap it in one
-build guard.
+build guard. An `ext` seed's native stage runs on the host; with `AIR2LEAN_FUZZ_X86_IMAGE` set to
+any `linux/amd64` Docker image it also runs the harness built for x86_64-linux, the translation's
+target, in a container (docs/rosetta.md).
+
+A shrunk generated program that is kept is committed as `regressions/zig-<profile>-<seed>/`:
+`program.json` (the AST; `zig_gen.py case PROGRAM.json OUT_DIR` writes its case files) and
+`case.json` with the classification (`translator`, `model`, `upstream-zig` or `generator`) and
+`expected_failure`, the failing stage and normalized error, or `null` once it is fixed.
+`check.sh --regressions OUT_DIR` runs each one and fails when the result differs from the record,
+so a fix has to update the record and a fixed bug cannot come back unnoticed.
 
 CI runs `--light` (both profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
 the default version's seed set (`scripts/compat.py default`) against the built translator, and `--heavy`
-over seeds 0-2 of each profile in the full 0.16.0 job. Larger ranges are a manual job (the same command with the
-patched and stock 0.16.0 compilers). Caps: `--heavy` refuses `COUNT` above
+over seeds 0-2 of each profile in the full 0.16.0 job; for `ext` that job also runs `--control` and
+`--regressions`. Larger ranges are a manual job (the same command with the
+patched and stock compilers of a version). Caps: `--heavy` refuses `COUNT` above
 `AIR2LEAN_FUZZ_HEAVY_MAX` (default 50); shrinking spends at most `AIR2LEAN_FUZZ_SHRINK_BUDGET`
 pipeline probes (default 150). A shrink step only counts if the failure keeps the same normalized
 first error (`check.sh --reproduces CASE STAGE SIG`), so shrinking cannot drift to another bug.
