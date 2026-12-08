@@ -9447,17 +9447,20 @@ def wpEntry (g : MVarId) (user : Array Expr) (extra : Array Syntax) : TacticM (L
   eachBranch gs id fun g => do wpWalk (← fieldValues g) user extra 400
 
 where
-  /-- A field of a local whose value a fact fixes (`m.current = 1`) is that value in the goal
-  and the other hypotheses, as a local's equation is substituted: a split case of a local that
-  an earlier equation replaced by the field (`hc : m.current = u` before `hu : u = 1 ∨ u = 2`)
-  walks as the case of the local would (ledger wp-entry-renamed-hyp). -/
+  /-- A field of a local that a substitution put in place of an eliminated local
+  (`hc : m.current = u` replaced `u`), whose value a later fact fixes (`m.current = 1`, a case of
+  `hu : u = 1 ∨ u = 2`), is that value in the goal and the other hypotheses, as the local's
+  equation would have substituted it with the facts in the other order (ledger
+  wp-entry-renamed-hyp). Other fields keep their facts as equations (`m.threads = #[…]`). -/
   fieldValues (g : MVarId) : TacticM MVarId := g.withContext do
+    let renamed := (← (← caches).substs.get).fold (init := #[]) fun acc _ v => acc.push v
     let mut g := g
     for e in ← fieldEqs do
       let some (_, l, r) := (← instantiateMVars (← inferType e)).eq? | continue
       let .const c _ := l.getAppFn | continue
       unless (← getProjectionFnInfo? c).isSome && l.appArg!.isFVar do continue
       if r.hasFVar || r.hasMVar then continue
+      unless ← renamed.anyM fun v => return (← instantiateMVars v).consumeMData == l do continue
       -- (`rw`, every occurrence: `Simp.main` leaves the arguments of a `WP` goal as they are)
       let hs ← g.withContext do (← getLCtx).foldlM (init := #[]) fun acc d => do
         if d.isImplementationDetail || d.fvarId == e.fvarId! then return acc

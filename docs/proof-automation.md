@@ -677,9 +677,10 @@ backend):
   (`eachBranch`; regression `SepAuto.WP` `sibling_values`). At entry the hypotheses are split in
   the context's order; one that splitting an earlier one renamed (a substitution reverts and
   reintroduces the facts that mention its local) is split as its new local (`liveFVar?`), and a
-  field of a local whose value a fact then fixes (`m.current = 1`, after `hc : m.current = u`
-  replaced `u`) is that value in the goal, as the local's would be (`fieldValues`;
-  `entry_renamed_hyp`).
+  field that a substitution put in place of a local, whose value a fact then fixes
+  (`m.current = 1`, after `hc : m.current = u` replaced `u`), is that value in the goal and the
+  hypotheses, as the local's would be (`fieldValues`; `entry_renamed_hyp`); other facts of a
+  field (`m.threads = #[…]`) stay equations.
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
