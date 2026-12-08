@@ -70,17 +70,20 @@ case "${1:---check}" in
       [ "$arch" = mips64 ] && abi=muslabi64
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-$abi" \
         -femit-bin="$work/native-$arch" "$case_dir/native.zig"
-      # names.zig's endian-aware test (`@tagName`, `@errorName`, a stored name's length bytes).
-      "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
-        -femit-bin="$work/names-$arch" "$case_dir/names.zig"
+      # The endian-aware tests of names.zig (`@tagName`, `@errorName`, a stored name's length
+      # bytes) and packed_bits.zig (packed unions, packed structs with a float field).
+      for test in names packed_bits; do
+        "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
+          -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
+      done
       # mips64 runs through the Docker VM's qemu-mips64 binfmt handler (concurrency.sh).
-      [ "$arch" != mips64 ] || for bin in native names; do
+      [ "$arch" != mips64 ] || for bin in native names packed_bits; do
         python3 "$case_dir/elf-abiversion.py" "$work/$bin-$arch"
       done
       run "$arch" "native-$arch" > "$work/native-$arch.txt"
       diff -u "$case_dir/observed/$version-$arch-linux-musl-ReleaseSafe.txt" "$work/native-$arch.txt"
       echo "native $arch-linux-$abi ($version) matches the retained observation ($(wc -l < "$work/native-$arch.txt" | tr -d " ") lines)"
-      run "$arch" "names-$arch"
+      for test in names packed_bits; do run "$arch" "$test-$arch"; done
     done
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check|--native VERSION]' >&2; exit 2; } ;;
@@ -118,18 +121,21 @@ for v in "${versions[@]}"; do
   diff <(unversioned "$gen/S390x/Gen.lean") <(unversioned "$gen/X64/Gen.lean") \
     | grep '^[<>]' | sed -E 's/^([<>]) .*air2lean-profile.*/\1 PROFILE/' > "$work/gen-$v.diff" || true
   cmp "$work/gen-$v.diff" "$case_dir/expected-gen.diff"
-  # names.zig (`@tagName`, `@errorName`): the retained translations are the fresh ones, and the
-  # version's proofs (BigEndian.Names.<V>.Proofs, built with the library) are the written 0.17.1
-  # ones renamed.
-  for pair in "${pairs[@]}"; do
-    ns=$(cut -d: -f1 <<<"$pair")
-    t=$(cut -d: -f2 <<<"$pair")
-    "$translator" "$case_dir/air/$v/names/$t" -o "$work/names-$V-$ns.lean" \
-      --namespace "BigEndian.Names.$V.$ns" --prefix names.
-    cmp "$work/names-$V-$ns.lean" "$case_dir/BigEndian/Names/$V/$ns/Gen.lean"
+  # names.zig (`@tagName`, `@errorName`) and packed_bits.zig (packed unions, packed structs with
+  # a float field): the retained translations are the fresh ones, and the version's proofs
+  # (BigEndian.<Lib>.<V>.Proofs, built with the library) are the written 0.17.1 ones renamed.
+  for fixture in Names:names PackedBits:packed_bits; do
+    lib=${fixture%%:*} src=${fixture#*:}
+    for pair in "${pairs[@]}"; do
+      ns=$(cut -d: -f1 <<<"$pair")
+      t=$(cut -d: -f2 <<<"$pair")
+      "$translator" "$case_dir/air/$v/$src/$t" -o "$work/$src-$V-$ns.lean" \
+        --namespace "BigEndian.$lib.$V.$ns" --prefix "$src."
+      cmp "$work/$src-$V-$ns.lean" "$case_dir/BigEndian/$lib/$V/$ns/Gen.lean"
+    done
+    [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
+      "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
   done
-  [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
-    "$case_dir/BigEndian/Names/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
 done
 python3 -B scripts/fixtures.py build BigEndian
 python3 -B scripts/fixtures.py run "$work/out" "${mains[@]}"
@@ -152,11 +158,11 @@ for v in "${versions[@]}"; do
   [ "$differ" -ge "$floor" ] || { echo "$v: only $differ lines depend on the byte order" >&2; exit 1; }
   cmp "$case_dir/observed/$v-s390x-linux-musl-ReleaseSafe.txt" "$case_dir/observed/$v-mips64-linux-musl-ReleaseSafe.txt"
 done
-# Byte-order mutants of the retained 0.17.1 s390x translation (mutations.py): the translation
-# builds, the byte-order theorems of BigEndian.Proofs fail on it.
+# Byte-order mutants of the retained 0.17.1 s390x translations (mutations.py): the translation
+# builds, the byte-order theorems of the module it names fail on it.
 python3 -B "$case_dir/mutations.py" --self-test
-python3 -B "$case_dir/mutations.py" generate "$work/mutants" | while read -r name; do
-  python3 -B scripts/fixtures.py mutant "big-endian-$name" --src "$work/mutants/$name" --fails BigEndian.Proofs
+python3 -B "$case_dir/mutations.py" generate "$work/mutants" | while read -r name proofs; do
+  python3 -B scripts/fixtures.py mutant "big-endian-$name" --src "$work/mutants/$name" --fails "$proofs"
   python3 -B "$case_dir/mutations.py" kill "$name"
 done
 python3 "$case_dir/test_cli.py" "$translator"
