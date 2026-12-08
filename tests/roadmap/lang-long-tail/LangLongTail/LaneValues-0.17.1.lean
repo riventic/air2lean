@@ -21,8 +21,8 @@ structure Lanes_u64_Holder where
 instance : Zig.Enc Lanes_u64_Holder where
   size := 8
   align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.p))]
+  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 0) }
 
 structure Lanes_u32_Holder where
   p : Zig.Ptr
@@ -31,8 +31,8 @@ structure Lanes_u32_Holder where
 instance : Zig.Enc Lanes_u32_Holder where
   size := 8
   align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode v.p))]
+  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.decodeAt bs 0) }
 
 structure Lanes_u128_Holder where
   p : Zig.Ptr
@@ -41,8 +41,8 @@ structure Lanes_u128_Holder where
 instance : Zig.Enc Lanes_u128_Holder where
   size := 8
   align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 16); Zig.Enc.encode v.p))]
+  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 16); Zig.Enc.decodeAt bs 0) }
 
 structure Lanes_i16_Holder where
   p : Zig.Ptr
@@ -51,8 +51,8 @@ structure Lanes_i16_Holder where
 instance : Zig.Enc Lanes_i16_Holder where
   size := 8
   align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 2); Zig.Enc.encode v.p))]
+  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 2); Zig.Enc.decodeAt bs 0) }
 
 structure Lanes_f64_Holder where
   p : Zig.Ptr
@@ -61,8 +61,8 @@ structure Lanes_f64_Holder where
 instance : Zig.Enc Lanes_f64_Holder where
   size := 8
   align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.p))]
+  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 0) }
 
 structure Lanes_f32_Holder where
   p : Zig.Ptr
@@ -71,8 +71,8 @@ structure Lanes_f32_Holder where
 instance : Zig.Enc Lanes_f32_Holder where
   size := 8
   align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode v.p))]
+  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.decodeAt bs 0) }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
@@ -244,7 +244,7 @@ inductive Lanes_f32_writeHeldExit where
 def Lanes_f32_writeHeld (p0 : Zig.Ptr) (p1 : Zig.F32) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← Zig.load (Zig.Ptr) 8 i2
+    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i2)
     Zig.storeLane (α := Zig.F32) 16 4 32 i3 p1
     pure .ret) : Zig.MM Lanes_f32_writeHeldLocals Lanes_f32_writeHeldExit).run' (default : Lanes_f32_writeHeldLocals)
   match e with
@@ -279,7 +279,7 @@ def Lanes_f32_values (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 128) :
     let i14 ← pure (← get).local14
     let i15 ← pure i14
     let i16 ← pure i2
-    Zig.store (α := Zig.Ptr) 8 i15 i16
+    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i15 i16)
     let i18 ← pure (i14)
     let i19 ← pure (Zig.shr false p1 (8 : BitVec 5))
     let i20 ← Zig.callR (Lanes_f32_of i19)
@@ -510,7 +510,7 @@ inductive Lanes_f64_writeHeldExit where
 def Lanes_f64_writeHeld (p0 : Zig.Ptr) (p1 : Zig.F64) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← Zig.load (Zig.Ptr) 8 i2
+    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.load (Zig.Ptr) 8 i2)
     Zig.storeLane (α := Zig.F64) 32 8 64 i3 p1
     pure .ret) : Zig.MM Lanes_f64_writeHeldLocals Lanes_f64_writeHeldExit).run' (default : Lanes_f64_writeHeldLocals)
   match e with
@@ -545,7 +545,7 @@ def Lanes_f64_values (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 128) :
     let i14 ← pure (← get).local14
     let i15 ← pure i14
     let i16 ← pure i2
-    Zig.store (α := Zig.Ptr) 8 i15 i16
+    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.store (α := Zig.Ptr) 8 i15 i16)
     let i18 ← pure (i14)
     let i19 ← pure (Zig.shr false p1 (8 : BitVec 5))
     let i20 ← Zig.callR (Lanes_f64_of i19)
@@ -727,7 +727,7 @@ inductive Lanes_i16_writeHeldExit where
 def Lanes_i16_writeHeld (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← Zig.load (Zig.Ptr) 8 i2
+    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 2); Zig.load (Zig.Ptr) 8 i2)
     Zig.storeLane (α := BitVec 16) 8 2 16 i3 p1
     pure .ret) : Zig.MM Lanes_i16_writeHeldLocals Lanes_i16_writeHeldExit).run' (default : Lanes_i16_writeHeldLocals)
   match e with
@@ -762,7 +762,7 @@ def Lanes_i16_values (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 128) :
     let i14 ← pure (← get).local14
     let i15 ← pure i14
     let i16 ← pure i2
-    Zig.store (α := Zig.Ptr) 8 i15 i16
+    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 2); Zig.store (α := Zig.Ptr) 8 i15 i16)
     let i18 ← pure (i14)
     let i19 ← pure (Zig.shr false p1 (8 : BitVec 5))
     let i20 ← Zig.callR (Lanes_i16_of i19)
@@ -962,7 +962,7 @@ inductive Lanes_u128_writeHeldExit where
 def Lanes_u128_writeHeld (p0 : Zig.Ptr) (p1 : BitVec 128) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← Zig.load (Zig.Ptr) 8 i2
+    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 16); Zig.load (Zig.Ptr) 8 i2)
     Zig.storeLane (α := BitVec 128) 64 16 128 i3 p1
     pure .ret) : Zig.MM Lanes_u128_writeHeldLocals Lanes_u128_writeHeldExit).run' (default : Lanes_u128_writeHeldLocals)
   match e with
@@ -997,7 +997,7 @@ def Lanes_u128_values (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 128) 
     let i14 ← pure (← get).local14
     let i15 ← pure i14
     let i16 ← pure i2
-    Zig.store (α := Zig.Ptr) 8 i15 i16
+    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 16); Zig.store (α := Zig.Ptr) 8 i15 i16)
     let i18 ← pure (i14)
     let i19 ← pure (Zig.shr false p1 (8 : BitVec 5))
     let i20 ← Zig.callR (Lanes_u128_of i19)
@@ -1227,7 +1227,7 @@ inductive Lanes_u32_writeHeldExit where
 def Lanes_u32_writeHeld (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← Zig.load (Zig.Ptr) 8 i2
+    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i2)
     Zig.storeLane (α := BitVec 32) 16 4 32 i3 p1
     pure .ret) : Zig.MM Lanes_u32_writeHeldLocals Lanes_u32_writeHeldExit).run' (default : Lanes_u32_writeHeldLocals)
   match e with
@@ -1262,7 +1262,7 @@ def Lanes_u32_values (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 128) :
     let i14 ← pure (← get).local14
     let i15 ← pure i14
     let i16 ← pure i2
-    Zig.store (α := Zig.Ptr) 8 i15 i16
+    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i15 i16)
     let i18 ← pure (i14)
     let i19 ← pure (Zig.shr false p1 (8 : BitVec 5))
     let i20 ← Zig.callR (Lanes_u32_of i19)
@@ -1442,7 +1442,7 @@ inductive Lanes_u64_writeHeldExit where
 def Lanes_u64_writeHeld (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← Zig.load (Zig.Ptr) 8 i2
+    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.load (Zig.Ptr) 8 i2)
     Zig.storeLane (α := BitVec 64) 32 8 64 i3 p1
     pure .ret) : Zig.MM Lanes_u64_writeHeldLocals Lanes_u64_writeHeldExit).run' (default : Lanes_u64_writeHeldLocals)
   match e with
@@ -1477,7 +1477,7 @@ def Lanes_u64_values (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 128) :
     let i14 ← pure (← get).local14
     let i15 ← pure i14
     let i16 ← pure i2
-    Zig.store (α := Zig.Ptr) 8 i15 i16
+    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.store (α := Zig.Ptr) 8 i15 i16)
     let i18 ← pure (i14)
     let i19 ← pure (Zig.shr false p1 (8 : BitVec 5))
     let i20 ← Zig.callR (Lanes_u64_of i19)

@@ -1418,6 +1418,96 @@ instance : LawfulEnc Slice where
       ← Enc.decode ((Enc.encode s.ptr ++ Enc.encode s.len).extract 8 16)⟩ : Result Slice) = pure s
     rw [e1, e2, LawfulEnc.decode_encode, LawfulEnc.decode_encode]; rfl
 
+/-! ## Pointer storage of a pointer type's alignment
+
+The alignment of a pointer type only restricts a pointer read from integer bytes
+(`ptrOfIntBytes`); every pointer reads back from its own bytes, so each aligned dictionary is
+lawful. -/
+
+/-- A pointer decode at any alignment reads bytes that do not start with an integer byte as the
+default decode does. -/
+theorem ptrDecode_of_not_int {a : Nat} {bs : Array Byte} (h : ∀ x, bs[0]? ≠ some (.int x)) :
+    ptrDecode a bs = (Enc.decode bs : Result Ptr) := by
+  rw [← ptrDecode_one]
+  unfold ptrDecode
+  cases hb : (bs[0]? : Option Byte) with
+  | none => rfl
+  | some b => cases b <;> simp_all
+
+/-- A pointer reads back from its own bytes at every alignment. -/
+theorem ptrDecode_encode (a : Nat) (p : Ptr) : ptrDecode a (Enc.encode p) = pure p := by
+  have hr : Array.finRange 8 = #[0, 1, 2, 3, 4, 5, 6, 7] := by decide
+  rw [ptrDecode_of_not_int (by simp [Enc.encode, hr])]
+  exact LawfulEnc.decode_encode p
+
+/-- A pointer's own bytes are not the 8 zero bytes of a null. -/
+theorem ptr_encode_ne_zero (p : Ptr) :
+    ((Enc.encode p : Array Byte).extract 0 8 == Array.replicate 8 (.int 0)) = false := by
+  have hr : Array.finRange 8 = #[0, 1, 2, 3, 4, 5, 6, 7] := by decide
+  rw [beq_eq_false_iff_ne]
+  intro h
+  have := congrArg (·[0]?) h
+  simp [Enc.encode, hr] at this
+
+/-- A slice's pointer bytes decode at every alignment. -/
+theorem sliceEncAligned_decode_encode (a : Nat) (s : Slice) :
+    (sliceEncAligned a).decode (Enc.encode s) = pure s := by
+  have hp : (Enc.encode s.ptr).size = 8 := LawfulEnc.size_encode _
+  have hl : (Enc.encode s.len).size = 8 := LawfulEnc.size_encode _
+  have e1 : (Enc.encode s.ptr ++ Enc.encode s.len).extract 0 8 = Enc.encode s.ptr := by
+    rw [← hp]; simp
+  have e2 : (Enc.encode s.ptr ++ Enc.encode s.len).extract 8 16 = Enc.encode s.len := by
+    have e0 : (Enc.encode s.ptr).extract 8 16 = #[] := by apply Array.ext <;> simp [hp]
+    rw [Array.extract_append, e0, Array.empty_append, hp, show 16 - 8 = 8 from rfl, ← hl]
+    simp
+  show (do pure ⟨← ptrDecode a ((Enc.encode s.ptr ++ Enc.encode s.len).extract 0 8),
+    ← Enc.decode ((Enc.encode s.ptr ++ Enc.encode s.len).extract 8 16)⟩ : Result Slice) = pure s
+  rw [e1, e2, ptrDecode_encode, LawfulEnc.decode_encode]; rfl
+
+theorem ptrEncAligned_lawful (a : Nat) : @LawfulEnc Ptr (ptrEncAligned a) :=
+  @LawfulEnc.mk Ptr (ptrEncAligned a) (fun p => LawfulEnc.size_encode (α := Ptr) p)
+    (fun p => ptrDecode_encode a p)
+
+theorem optPtrEncAligned_lawful (a : Nat) : @LawfulEnc (Option Ptr) (optPtrEncAligned a) := by
+  refine @LawfulEnc.mk (Option Ptr) (optPtrEncAligned a) (fun v => ?_) (fun v => ?_)
+  · cases v <;> simp [Enc.encode, Enc.size, optPtrEncAligned]
+  · cases v with
+    | none => simp [Enc.encode, Enc.decode, optPtrEncAligned, pure, ExceptT.pure, ExceptT.mk]
+    | some p =>
+      show (if (Enc.encode p : Array Byte).extract 0 8 == Array.replicate 8 (.int 0) then pure none
+        else some <$> ptrDecode a (Enc.encode p)) = pure (some p)
+      rw [ptr_encode_ne_zero, ptrDecode_encode]
+      rfl
+
+theorem sliceEncAligned_lawful (a : Nat) : @LawfulEnc Slice (sliceEncAligned a) :=
+  @LawfulEnc.mk Slice (sliceEncAligned a) (fun s => LawfulEnc.size_encode (α := Slice) s)
+    (fun s => sliceEncAligned_decode_encode a s)
+
+theorem optSliceEncAligned_lawful (a : Nat) : @LawfulEnc (Option Slice) (optSliceEncAligned a) := by
+  refine @LawfulEnc.mk (Option Slice) (optSliceEncAligned a) (fun v => ?_) (fun v => ?_)
+  · cases v with
+    | none => simp [Enc.encode, Enc.size, optSliceEncAligned]
+    | some s => exact LawfulEnc.size_encode (α := Slice) s
+  · cases v with
+    | none => simp [Enc.encode, Enc.decode, optSliceEncAligned, pure, ExceptT.pure, ExceptT.mk]
+    | some s =>
+      have hp : (Enc.encode s.ptr).size = 8 := LawfulEnc.size_encode _
+      have e1 : (Enc.encode s : Array Byte).extract 0 8 = Enc.encode s.ptr := by
+        show (Enc.encode s.ptr ++ Enc.encode s.len).extract 0 8 = _
+        rw [← hp]; simp
+      show (if (Enc.encode s : Array Byte).extract 0 8 == Array.replicate 8 (.int 0) then pure none
+        else some <$> (sliceEncAligned a).decode (Enc.encode s)) = pure (some s)
+      have e0 : (Enc.encode s.ptr).extract 0 8 = Enc.encode s.ptr := by rw [← hp]; simp
+      have hz := ptr_encode_ne_zero s.ptr
+      rw [e0] at hz
+      rw [e1, hz, sliceEncAligned_decode_encode]
+      rfl
+
+instance (a : Nat) : @LawfulEnc Ptr (ptrEncAligned a) := ptrEncAligned_lawful a
+instance (a : Nat) : @LawfulEnc (Option Ptr) (optPtrEncAligned a) := optPtrEncAligned_lawful a
+instance (a : Nat) : @LawfulEnc Slice (sliceEncAligned a) := sliceEncAligned_lawful a
+instance (a : Nat) : @LawfulEnc (Option Slice) (optSliceEncAligned a) := optSliceEncAligned_lawful a
+
 /-! ## Finite error storage -/
 
 @[simp] theorem errOfBytes_errBytes (e : Option ErrName) :

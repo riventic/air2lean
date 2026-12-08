@@ -18,9 +18,10 @@ def ptrFromAddrNullable (n : Nat) : MemM Ptr :=
 
 /-- `@ptrFromInt` to a pointer type of alignment `align`: address zero (if `nonNull`, the type does
 not allow it) and a misaligned address are illegal behaviour that only Sema's safety checks
-(`castToNull`, `incorrectAlignment`) catch, so the model checks them itself: `.illegal`. -/
+(`castToNull`, `incorrectAlignment`) catch, so the model checks them itself: `.illegal`. The
+rule is `addrIllegal`, the same as for a pointer read from integer bytes (`ptrOfIntBytes`). -/
 def checkAddr (align : Nat) (nonNull : Bool) (n : Nat) : MemM Unit :=
-  if (nonNull && n == 0) || n % align != 0 then throw .illegal else pure ()
+  if addrIllegal align nonNull n then throw .illegal else pure ()
 
 /-- `@alignCast` (a pointer cast to a stricter alignment `align`): a misaligned pointer is
 illegal behaviour that only Sema's check (`incorrectAlignment`) catches: `.illegal`. -/
@@ -56,6 +57,16 @@ def nullablePtrEnc : Enc Ptr where
   decode bs :=
     if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure Ptr.null else Enc.decode bs
 
+/-- `nullablePtrEnc` for a C/allowzero pointer type of alignment `align`: other integer bytes
+than zero are a nonzero address, misaligned ones `.illegal` (`ptrDecode align`, the rule of
+`@ptrFromInt`, which checks the alignment of a nullable pointer too). -/
+@[instance_reducible] def nullablePtrEncAligned (align : Nat) : Enc Ptr where
+  size := 8
+  align := 8
+  encode := nullablePtrEnc.encode
+  decode bs :=
+    if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure Ptr.null else ptrDecode align bs
+
 /-- The storage dictionary of a nullable slice (`[]allowzero T`): its pointer half is a stored
 nullable pointer (`nullablePtrEnc`), its length half the ordinary length. -/
 def nullableSliceEnc : Enc Slice where
@@ -64,6 +75,14 @@ def nullableSliceEnc : Enc Slice where
   encode s := nullablePtrEnc.encode s.ptr ++ Enc.encode s.len
   decode bs := do
     pure ⟨← nullablePtrEnc.decode (bs.extract 0 8), ← Enc.decode (bs.extract 8 16)⟩
+
+/-- `nullableSliceEnc` for items of alignment `align` (`nullablePtrEncAligned`). -/
+@[instance_reducible] def nullableSliceEncAligned (align : Nat) : Enc Slice where
+  size := 16
+  align := 8
+  encode := nullableSliceEnc.encode
+  decode bs := do
+    pure ⟨← (nullablePtrEncAligned align).decode (bs.extract 0 8), ← Enc.decode (bs.extract 8 16)⟩
 
 /-- A nullable pointer becoming a nonnullable one without a safety check (a `[*c]T` sliced to
 `[]T`, whose null check Sema emits before): address zero is illegal behaviour. -/

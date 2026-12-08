@@ -26,8 +26,8 @@ structure mem_Allocator where
 instance : Zig.Enc mem_Allocator where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.vtable))]
+  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 8) }
 
 structure mem_Alignment where
   bits : BitVec 6
@@ -365,9 +365,9 @@ def mem_Allocator_reallocAdvanced__anon_8367c9b39ce8 [Ext] (p0 : mem_Allocator) 
             pure (.br9 i19))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_8367c9b39ce8Locals mem_Allocator_reallocAdvanced__anon_8367c9b39ce8Exit) with
         | .br9 v9 => (do
           let i21 ← pure (← get).local21
-          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
+          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 8)); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
           let i23 ← pure (i21)
-          let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
+          let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 8)); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
           pure (.ret i24))
         | e => pure e)
       else (do
@@ -760,9 +760,9 @@ def mem_Allocator_allocSentinel__anon_131423843e79 [Ext] (p0 : mem_Allocator) (p
     let i2 ← Zig.callMC Zig.returnAddress
     let i3 ← Zig.callC (mem_Allocator_allocWithOptionsRetAddr__anon_c43d30dd137e p0 p1 i2)
     let i4 ← pure (← get).local4
-    (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
+    (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 8)); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
     let i6 ← pure (i4)
-    let i7 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i6)
+    let i7 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 8)); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i6)
     pure (.ret i7)) : Zig.CM Tgt mem_Allocator_allocSentinel__anon_131423843e79Locals mem_Allocator_allocSentinel__anon_131423843e79Exit).run' { (default : mem_Allocator_allocSentinel__anon_131423843e79Locals) with local4 := s4 }
   Zig.free s4
   match e with
@@ -1137,9 +1137,9 @@ def mem_Allocator_reallocAdvanced__anon_49dee7edffe7 [Ext] (p0 : mem_Allocator) 
             pure (.br9 i19))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_49dee7edffe7Locals mem_Allocator_reallocAdvanced__anon_49dee7edffe7Exit) with
         | .br9 v9 => (do
           let i21 ← pure (← get).local21
-          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
+          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 4)); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
           let i23 ← pure (i21)
-          let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
+          let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 4)); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
           pure (.ret i24))
         | e => pure e)
       else (do
@@ -1532,9 +1532,9 @@ def mem_Allocator_allocSentinel__anon_39ca3fb2a5a4 [Ext] (p0 : mem_Allocator) (p
     let i2 ← Zig.callMC Zig.returnAddress
     let i3 ← Zig.callC (mem_Allocator_allocWithOptionsRetAddr__anon_8dadbb0f7e6e p0 p1 i2)
     let i4 ← pure (← get).local4
-    (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
+    (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 4)); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
     let i6 ← pure (i4)
-    let i7 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i6)
+    let i7 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 4)); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i6)
     pure (.ret i7)) : Zig.CM Tgt mem_Allocator_allocSentinel__anon_39ca3fb2a5a4Locals mem_Allocator_allocSentinel__anon_39ca3fb2a5a4Exit).run' { (default : mem_Allocator_allocSentinel__anon_39ca3fb2a5a4Locals) with local4 := s4 }
   Zig.free s4
   match e with

@@ -131,7 +131,10 @@ theorem ptrFrags_size (w : PtrWidth) (p : Ptr) : (ptrFrags w p).size = w.bytes :
 theorem ptrEnc_size_encode (w : PtrWidth) (p : Ptr) : ((ptrEnc w).encode p).size = w.bytes :=
   ptrFrags_size w p
 
-theorem ptrEnc_roundtrip (w : PtrWidth) (p : Ptr) : (ptrEnc w).decode ((ptrEnc w).encode p) = pure p := by
+/-- A pointer reads back from its own bytes at every alignment of its type (the alignment only
+restricts integer bytes, `ptrOfIntBytes`). -/
+theorem ptrEnc_roundtrip_align (w : PtrWidth) (a : Nat) (p : Ptr) :
+    (ptrEnc w a).decode ((ptrEnc w a).encode p) = pure p := by
   delta ptrEnc ptrFrags
   cases w
   · have hr : (Array.finRange 8).extract 0 4 = #[0, 1, 2, 3] := by decide
@@ -139,8 +142,12 @@ theorem ptrEnc_roundtrip (w : PtrWidth) (p : Ptr) : (ptrEnc w).decode ((ptrEnc w
   · have hr : (Array.finRange 8).extract 0 8 = #[0, 1, 2, 3, 4, 5, 6, 7] := by decide
     simp [PtrWidth.bytes, hr, pure, ExceptT.pure, ExceptT.mk]
 
-theorem optPtrEnc_roundtrip (w : PtrWidth) (v : Option Ptr) :
-    (optPtrEnc w).decode ((optPtrEnc w).encode v) = pure v := by
+theorem ptrEnc_roundtrip (w : PtrWidth) (p : Ptr) : (ptrEnc w).decode ((ptrEnc w).encode p) = pure p :=
+  ptrEnc_roundtrip_align w 1 p
+
+/-- `?*T` reads back from its own bytes at every alignment of `T`. -/
+theorem optPtrEnc_roundtrip_align (w : PtrWidth) (a : Nat) (v : Option Ptr) :
+    (optPtrEnc w a).decode ((optPtrEnc w a).encode v) = pure v := by
   delta optPtrEnc ptrEnc ptrFrags
   cases v with
   | none => cases w <;> simp [PtrWidth.bytes, pure, ExceptT.pure, ExceptT.mk]
@@ -157,6 +164,10 @@ theorem optPtrEnc_roundtrip (w : PtrWidth) (v : Option Ptr) :
       have := congrArg (·[0]?) h
       simp at this
 
+theorem optPtrEnc_roundtrip (w : PtrWidth) (v : Option Ptr) :
+    (optPtrEnc w).decode ((optPtrEnc w).encode v) = pure v :=
+  optPtrEnc_roundtrip_align w 1 v
+
 /-- The length bytes of a `usize` of the width: `bytes` bytes, decoding to the value. -/
 theorem usizeEnc_lawful (w : PtrWidth) (n : BitVec w.bits) :
     (Enc.encode n).size = w.bytes ∧ Enc.decode (Enc.encode n) = pure n := by
@@ -170,14 +181,15 @@ theorem sliceEnc_size_encode (w : PtrWidth) (s : SliceOf w.bits) :
   rw [Array.size_append, ptrEnc_size_encode, (usizeEnc_lawful w s.len).1]
   omega
 
-/-- A slice of either width decodes to what was encoded: the pointer's `bytes` fragments,
-then the length's `bytes` little-endian bytes. -/
-theorem sliceEnc_roundtrip (w : PtrWidth) (s : SliceOf w.bits) :
-    (sliceEnc w).decode ((sliceEnc w).encode s) = pure s := by
-  have hp := ptrEnc_roundtrip w s.ptr
+/-- A slice of either width and any item alignment decodes to what was encoded: the pointer's
+`bytes` fragments, then the length's `bytes` little-endian bytes. -/
+theorem sliceEnc_roundtrip_align (w : PtrWidth) (a : Nat) (s : SliceOf w.bits) :
+    (sliceEnc w a).decode ((sliceEnc w a).encode s) = pure s := by
+  have hp := ptrEnc_roundtrip_align w a s.ptr
+  rw [show (ptrEnc w a).encode s.ptr = (ptrEnc w).encode s.ptr from rfl] at hp
   have hs := ptrEnc_size_encode w s.ptr
   obtain ⟨hls, hl⟩ := usizeEnc_lawful w s.len
-  show (do pure (⟨← (ptrEnc w).decode
+  show (do pure (⟨← (ptrEnc w a).decode
       (((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes),
     ← (Enc.decode (((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract w.bytes (2 * w.bytes)) :
       Result (BitVec w.bits))⟩ : SliceOf w.bits)) = pure s
@@ -192,6 +204,35 @@ theorem sliceEnc_roundtrip (w : PtrWidth) (s : SliceOf w.bits) :
       simp [hs, Nat.min_le_right]
     rw [this, Array.empty_append]
   simp only [h1, h2, hp, hl, pure_bind]
+
+theorem sliceEnc_roundtrip (w : PtrWidth) (s : SliceOf w.bits) :
+    (sliceEnc w).decode ((sliceEnc w).encode s) = pure s :=
+  sliceEnc_roundtrip_align w 1 s
+
+/-- `?[]T` reads back from its own bytes at every item alignment. -/
+theorem optSliceEnc_roundtrip_align (w : PtrWidth) (a : Nat) (v : Option (SliceOf w.bits)) :
+    (optSliceEnc w a).decode ((optSliceEnc w a).encode v) = pure v := by
+  cases v with
+  | none =>
+    show (if (Array.replicate w.bytes (Byte.int 0) ++ Array.replicate w.bytes Byte.undef).extract 0
+        w.bytes == Array.replicate w.bytes (Byte.int 0) then pure none else _) = pure none
+    rw [Array.extract_append]
+    simp [pure, ExceptT.pure, ExceptT.mk]
+  | some s =>
+    have hs := ptrEnc_size_encode w s.ptr
+    have h0 : ((sliceEnc w a).encode s).extract 0 w.bytes = ptrFrags w s.ptr := by
+      show ((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes = _
+      rw [Array.extract_append, ← hs, Array.extract_size]
+      simp; rfl
+    have hz : (ptrFrags w s.ptr == Array.replicate w.bytes (.int 0)) = false := by
+      rw [beq_eq_false_iff_ne]
+      intro h
+      have := congrArg (·[0]?) h
+      cases w <;> simp [ptrFrags, PtrWidth.bytes] at this
+    show (if ((sliceEnc w a).encode s).extract 0 w.bytes == Array.replicate w.bytes (.int 0)
+      then pure none else some <$> (sliceEnc w a).decode ((sliceEnc w a).encode s)) = pure (some s)
+    rw [h0, hz, sliceEnc_roundtrip_align]
+    rfl
 
 instance : LawfulEnc Slice32 where
   size_encode s := by

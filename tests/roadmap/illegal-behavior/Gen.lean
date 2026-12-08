@@ -344,8 +344,8 @@ def forLenMem (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     modify (fun s => { s with sum := (0 : BitVec 32) })
     modify (fun s => { s with local4 := (0 : BitVec 64) })
-    let i6 ← Zig.load (Zig.Slice) 8 p0
-    let i7 ← Zig.load (Zig.Slice) 8 p1
+    let i6 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 p0)
+    let i7 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 p1)
     let i8 ← pure i6.len
     let i9 ← pure i7.len
     let i10 ← pure (i8 == i9)
@@ -519,7 +519,7 @@ inductive itemUnsafeExit where
 
 def itemUnsafe (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    let i2 ← Zig.load (Zig.Slice) 8 p0
+    let i2 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 p0)
     let i3 ← Zig.callM (Zig.checkIndex i2.len p1 >>= fun _ => Zig.load (BitVec 32) 4 (i2.ptr.elem 4 p1))
     pure (.ret i3)) : Zig.MM itemUnsafeLocals itemUnsafeExit).run' (default : itemUnsafeLocals)
   match e with
@@ -718,7 +718,7 @@ inductive sliceEndExit where
 
 def sliceEnd (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Zig.Slice) := do
   let e ← ((do
-    let i3 ← Zig.load (Zig.Slice) 8 p0
+    let i3 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 p0)
     let i4 ← pure i3.ptr
     let i5 ← Zig.callM (Zig.ptrProject i4 (·.elem 4 p1))
     let i6 ← Zig.sub false p2 p1 (safe := false)

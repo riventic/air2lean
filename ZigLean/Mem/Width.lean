@@ -66,23 +66,22 @@ end PtrWidth
 def ptrFrags (w : PtrWidth) (p : Ptr) : Array Byte :=
   ((Array.finRange 8).extract 0 w.bytes).map (.ptrFrag p)
 
-/-- A pointer of width `w`: `w.bytes` bytes that each remember the pointer. As for `Enc Ptr`
-(MM-11), `w.bytes` integer bytes read as a pointer give the pointer to that address without a
-block. -/
-@[instance_reducible] def ptrEnc (w : PtrWidth) : Enc Ptr where
+/-- A pointer of width `w`, of a non-nullable pointer type of alignment `align` (default 1):
+`w.bytes` bytes that each remember the pointer. As for `Enc Ptr` (MM-11), `w.bytes` integer
+bytes read as a pointer give the pointer to that address without a block, and address 0 or a
+misaligned address is `.illegal` (`ptrOfIntBytes`). -/
+@[instance_reducible] def ptrEnc (w : PtrWidth) (align : Nat := 1) : Enc Ptr where
   size := w.bytes
   align := w.bytes
   encode p := ptrFrags w p
   decode bs := match (bs[0]? : Option Byte) with
     | some (.ptrFrag p _) =>
       if bs.extract 0 w.bytes == ptrFrags w p then pure p else throw .unspecified
-    | some (.int _) => do
-      let n ← intOfBytes w.bits bs
-      pure ⟨none, n.toNat⟩
+    | some (.int _) => ptrOfIntBytes w.bits align bs
     | _ => throw .unspecified
 
-/-- `?*T` of width `w`: `null` is address 0, `w.bytes` zero bytes. -/
-@[instance_reducible] def optPtrEnc (w : PtrWidth) : Enc (Option Ptr) where
+/-- `?*T` of width `w` and alignment `align`: `null` is address 0, `w.bytes` zero bytes. -/
+@[instance_reducible] def optPtrEnc (w : PtrWidth) (align : Nat := 1) : Enc (Option Ptr) where
   size := w.bytes
   align := w.bytes
   encode
@@ -90,7 +89,7 @@ block. -/
     | some p => ptrFrags w p
   decode bs :=
     if bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure none
-    else some <$> (ptrEnc w).decode bs
+    else some <$> (ptrEnc w align).decode bs
 
 /-- A slice whose length is a `usize` of `n` bits. `SliceOf 64` is `Slice` (`Slice.toOf`). -/
 structure SliceOf (n : Nat) where
@@ -107,16 +106,20 @@ def SliceOf.toSlice (s : SliceOf 64) : Slice := ⟨s.ptr, s.len⟩
 @[simp] theorem Slice.toOf_toSlice (s : SliceOf 64) : s.toSlice.toOf = s := rfl
 @[simp] theorem SliceOf.toSlice_toOf (s : Slice) : s.toOf.toSlice = s := rfl
 
-/-- A slice of width `w`: the pointer at offset 0, the length at offset `w.bytes`. -/
-@[instance_reducible] def sliceEnc (w : PtrWidth) : Enc (SliceOf w.bits) where
+/-- A slice of width `w` whose items have alignment `align`: the pointer at offset 0 (decoded as a
+pointer of that alignment, `ptrEnc w align`), the length at offset `w.bytes`. -/
+@[instance_reducible] def sliceEnc (w : PtrWidth) (align : Nat := 1) : Enc (SliceOf w.bits) where
   size := 2 * w.bytes
   align := w.bytes
   encode s := (ptrEnc w).encode s.ptr ++ Enc.encode s.len
   decode bs := do
-    pure ⟨← (ptrEnc w).decode (bs.extract 0 w.bytes), ← Enc.decode (bs.extract w.bytes (2 * w.bytes))⟩
+    pure ⟨← (ptrEnc w align).decode (bs.extract 0 w.bytes),
+      ← Enc.decode (bs.extract w.bytes (2 * w.bytes))⟩
 
-/-- `?[]T` of width `w`: `null` is a pointer with address 0; the length bytes are undefined. -/
-@[instance_reducible] def optSliceEnc (w : PtrWidth) : Enc (Option (SliceOf w.bits)) where
+/-- `?[]T` of width `w` and item alignment `align`: `null` is a pointer with address 0; the
+length bytes are undefined. -/
+@[instance_reducible] def optSliceEnc (w : PtrWidth) (align : Nat := 1) :
+    Enc (Option (SliceOf w.bits)) where
   size := 2 * w.bytes
   align := w.bytes
   encode
@@ -124,7 +127,7 @@ def SliceOf.toSlice (s : SliceOf 64) : Slice := ⟨s.ptr, s.len⟩
     | some s => (sliceEnc w).encode s
   decode bs :=
     if bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure none
-    else some <$> (sliceEnc w).decode bs
+    else some <$> (sliceEnc w align).decode bs
 
 /-- `std.mem.Allocator`: two pointers. -/
 @[instance_reducible] def allocatorEnc (w : PtrWidth) : Enc Allocator where

@@ -12,8 +12,8 @@ structure Node where
 instance : Zig.Enc Node where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.v), (8, Zig.Enc.encode v.next)]
-  decode bs := do pure { v := ← Zig.Enc.decodeAt bs 0, next := ← Zig.Enc.decodeAt bs 8 }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.v), (8, (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.Enc.encode v.next))]
+  decode bs := do pure { v := ← Zig.Enc.decodeAt bs 0, next := ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.Enc.decodeAt bs 8) }
 
 /-- External initial state: the initial value of each `extern` global, which this program does not define. Fields follow block (initialization) order. Contract: the external definition holds a valid encoding of the field's type before the program starts; any other assumption about external storage is a hypothesis on this value. -/
 structure ExternInit where
@@ -35,11 +35,11 @@ def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals 
   -- 1: ext_name (extern: initial value `ext.ext_name`)
   (Zig.Enc.encode (ext.ext_name : Zig.Ptr), 8, .constGlobal),
   -- 2: ext_head (extern: initial value `ext.ext_head`)
-  (Zig.Enc.encode (ext.ext_head : Option (Zig.Ptr)), 8, .global),
+  ((letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.Enc.encode (ext.ext_head : Option (Zig.Ptr))), 8, .global),
   -- 3: extern_storage.local_node
   (Zig.Enc.encode (({ v := (100 : BitVec 32), next := none } : Node) : Node), 8, .global),
   -- 4: ext_slot (extern: initial value `ext.ext_slot`)
-  (Zig.Enc.encode (ext.ext_slot : Zig.Ptr), 8, .global)] ++ ext.storage.map Zig.ExternBlock.global)
+  ((letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode (ext.ext_slot : Zig.Ptr)), 8, .global)] ++ ext.storage.map Zig.ExternBlock.global)
 
 structure counterLocals where
   deriving Inhabited
@@ -132,7 +132,7 @@ def sumList.loop6  : Zig.MM sumListLocals sumListExit := do
       let i15 ← pure (Zig.addWrap i12 i14)
       modify (fun s => { s with s := i15 })
       let i17 ← Zig.callM (Zig.ptrProject i11 (·.add 8))
-      let i18 ← Zig.load (Option (Zig.Ptr)) 8 i17
+      let i18 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 i17)
       modify (fun s => { s with n := i18 })
       pure .br7)
     else (do
@@ -143,7 +143,7 @@ def sumList.loop6  : Zig.MM sumListLocals sumListExit := do
 
 def sumList  : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    let i1 ← Zig.load (Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr)
+    let i1 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr))
     modify (fun s => { s with n := i1 })
     modify (fun s => { s with s := (0 : BitVec 32) })
     match ← ((do
@@ -166,10 +166,10 @@ inductive pushLocalExit where
 
 def pushLocal  : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    let i0 ← Zig.load (Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr)
-    Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 3, 8⟩ : Zig.Ptr) i0
-    Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr) (some (⟨some 3, 0⟩ : Zig.Ptr))
-    let i3 ← Zig.load (Zig.Ptr) 8 (⟨some 4, 0⟩ : Zig.Ptr)
+    let i0 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr))
+    (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 3, 8⟩ : Zig.Ptr) i0)
+    (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr) (some (⟨some 3, 0⟩ : Zig.Ptr)))
+    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 (⟨some 4, 0⟩ : Zig.Ptr))
     let i4 ← Zig.load (BitVec 32) 4 i3
     let i5 ← pure (Zig.addWrap i4 (1 : BitVec 32))
     Zig.store (α := BitVec 32) 4 i3 i5
@@ -191,7 +191,7 @@ inductive slotValueExit where
 
 def slotValue  : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    let i0 ← Zig.load (Zig.Ptr) 8 (⟨some 4, 0⟩ : Zig.Ptr)
+    let i0 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 (⟨some 4, 0⟩ : Zig.Ptr))
     let i1 ← Zig.load (BitVec 32) 4 i0
     pure (.ret i1)) : Zig.MM slotValueLocals slotValueExit).run' (default : slotValueLocals)
   match e with

@@ -248,12 +248,32 @@ def intExtEnc (intExt : Option String) (signed : Bool) (bits : Nat) : Option Str
   | some o => if bits != 8 * Zig.intSize bits then some s!"Zig.intEncExt {o} {signed} {bits}" else none
   | none => none
 
+/-- The storage dictionary of the pointer type `id` (`size` its pointer size), or with `opt` of
+`?*T`/`?[]T` whose child is `id`, for a profile with `ptrBits`-bit pointers. Integer bytes read
+as a pointer check the address as `@ptrFromInt` does (`Zig.ptrOfIntBytes`, MM-11): the
+default instances (`Enc Ptr`, `Enc (Option Ptr)`, `Enc Slice`, the 32-bit ones) are those of a
+type of alignment 1; a type of a larger alignment (`ptrAlign`) gets the aligned dictionary. A
+C/allowzero pointer (never optional here: its optional has a flag) is `Zig.nullablePtrEnc`, whose
+null is eight zero bytes, or `Zig.nullablePtrEncAligned`; a nullable slice likewise. -/
+def ptrStorageEnc (types : Array Ty) (layouts : Array Layout) (id : TyId) (size : String)
+    (ptrBits : Nat) (opt : Bool) : Option String :=
+  let align := (layouts[id]?.bind (·.ptrAlign)).getD 1
+  let slice := size == "slice"
+  if nullablePtrTy types layouts id then
+    let name := if slice then "Zig.nullableSliceEnc" else "Zig.nullablePtrEnc"
+    some (if align ≤ 1 then name else s!"({name}Aligned {align})")
+  else if align ≤ 1 then none
+  else
+    let kind := if opt then (if slice then "optSlice" else "optPtr") else (if slice then "slice" else "ptr")
+    some (if ptrBits == 64 then s!"(Zig.{kind}EncAligned {align})" else s!"(Zig.{kind}Enc .w32 {align})")
+
 /-- An explicit type-indexed storage dictionary. No instance for `String` is registered.
 Named aggregate dictionaries choose these recursively for their fields. At a non-default
 error width every error union also gets an explicit dictionary, since the registered
-`Enc (Except ErrName α)` instance is the 16-bit one. A C/allowzero pointer (`layouts` gives
-allowzero) is stored with `Zig.nullablePtrEnc`: null is eight zero bytes; a nullable slice
-(`[]allowzero T`) with `Zig.nullableSliceEnc`. An optional of either has a flag after the
+`Enc (Except ErrName α)` instance is the 16-bit one. A pointer, `?*T` or `?[]T` gets
+`ptrStorageEnc`: the dictionary of its alignment, and for a C/allowzero pointer (`layouts` gives
+allowzero) `Zig.nullablePtrEnc` (null is eight zero bytes) or, for a nullable slice
+(`[]allowzero T`), `Zig.nullableSliceEnc`. An optional of either has a flag after the
 payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 
 `reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional array item, or such an
@@ -268,13 +288,15 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       (reprOpt := reprOpt)
   match types[id]? with
   | some (.int signed bits) => intExtEnc intExt signed bits
-  | some (.ptr size ..) =>
-    if !nullablePtrTy types layouts id then none
-    else if size == "slice" then some "Zig.nullableSliceEnc" else some "Zig.nullablePtrEnc"
+  | some (.ptr size ..) => ptrStorageEnc types layouts id size ptrBits false
   | some (.errorSet (some names)) => some s!"{errOp errBits "errorEnc"} {emitErrorDomain names}"
   | some (.optional c) =>
     match types[c]? with
     | some (.errorSet (some names)) => some s!"{errOp errBits "optionalErrorEnc"} {emitErrorDomain names}"
+    | some (.ptr size ..) =>
+      if nullablePtrTy types layouts c then
+        (emitStorageEnc structNames types errBits c layouts).map fun enc => s!"Zig.Enc.optionWith ({enc})"
+      else ptrStorageEnc types layouts c size ptrBits true
     | _ =>
       let payloadEnc := emitStorageEnc structNames types errBits c layouts
       if reprOpt && !(types[c]? matches some (.ptr ..)) then

@@ -26,8 +26,8 @@ structure mem_Allocator where
 instance : Zig.Enc mem_Allocator where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.vtable))]
+  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 8) }
 
 structure mem_Alignment where
   bits : BitVec 6
@@ -60,8 +60,8 @@ structure Node where
 instance : Zig.Enc Node where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.next), (8, Zig.Enc.encode v.val)]
-  decode bs := do pure { next := ← Zig.Enc.decodeAt bs 0, val := ← Zig.Enc.decodeAt bs 8 }
+  encode v := Zig.Enc.fields 16 [(0, (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.Enc.encode v.next)), (8, Zig.Enc.encode v.val)]
+  decode bs := do pure { next := ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.Enc.decodeAt bs 0), val := ← Zig.Enc.decodeAt bs 8 }
 
 structure debug_SafetyLock_State__enum_1 where
   bits : BitVec 64
@@ -108,8 +108,8 @@ structure array_list_Aligned_u32_null where
 instance : Zig.Enc array_list_Aligned_u32_null where
   size := 32
   align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.capacity), (24, Zig.Enc.encode v.pointer_stability)]
-  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, capacity := ← Zig.Enc.decodeAt bs 16, pointer_stability := ← Zig.Enc.decodeAt bs 24 }
+  encode v := Zig.Enc.fields 32 [(0, (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.Enc.encode v.items)), (16, Zig.Enc.encode v.capacity), (24, Zig.Enc.encode v.pointer_stability)]
+  decode bs := do pure { items := ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.Enc.decodeAt bs 0), capacity := ← Zig.Enc.decodeAt bs 16, pointer_stability := ← Zig.Enc.decodeAt bs 24 }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
 def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
@@ -621,7 +621,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise [Ext] (p0 : Zig.Ptr) 
           let i25 ← pure p0
           let i26 ← pure i25
           let i28 ← pure (((← get).local22).ptr)
-          Zig.store (α := Zig.Ptr) 8 i26 i28
+          (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i26 i28)
           let i30 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
           let i32 ← pure (((← get).local22).len)
           Zig.store (α := BitVec 64) 8 i30 i32
@@ -652,7 +652,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise [Ext] (p0 : Zig.Ptr) 
             | .br52 => (do
               let i57 ← Zig.callMC (Zig.checkSliceEnd i46.len (0 : BitVec 64) i49 0 >>= fun _ => pure (⟨i48, i49⟩ : Zig.Slice))
               let i58 ← pure p0
-              let i59 ← Zig.load (Zig.Slice) 8 i58
+              let i59 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 i58)
               let i60 ← pure i57.len
               let i61 ← pure i59.len
               let i62 ← pure (i60 == i61)
@@ -681,7 +681,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise [Ext] (p0 : Zig.Ptr) 
                   let i83 ← pure i82
                   let i85 ← pure (((← get).local40).ptr)
                   let i86 ← pure (i85)
-                  Zig.store (α := Zig.Ptr) 8 i83 i86
+                  (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i83 i86)
                   let i88 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
                   let i90 ← pure (((← get).local40).len)
                   Zig.store (α := BitVec 64) 8 i88 i90
@@ -757,7 +757,7 @@ def array_list_Aligned_u32_null_addOneAssumeCapacity (p0 : Zig.Ptr) : Zig.MemM (
     let i17 ← Zig.callM (Zig.ptrProject i16 (·.add 8))
     let i18 ← Zig.load (BitVec 64) 8 i17
     let i19 ← Zig.sub false i18 (1 : BitVec 64)
-    let i20 ← Zig.load (Zig.Slice) 8 i15
+    let i20 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 i15)
     let i21 ← pure i20.len
     let i22 ← pure (Zig.lt false i19 i21)
     match ← ((do
@@ -911,7 +911,7 @@ def array_list_Aligned_u32_null_toOwnedSlice [Ext] (p0 : Zig.Ptr) (p1 : mem_Allo
         pure (.ret i25))
       | .ok v23 => (do
         let i27 ← pure p0
-        let i28 ← Zig.load (Zig.Slice) 8 i27
+        let i28 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 i27)
         let i29 ← pure v23.len
         let i30 ← pure i28.len
         let i31 ← pure (i29 == i30)
@@ -1080,7 +1080,7 @@ def freeAll.loop5 [Ext] (p0 : mem_Allocator) : Zig.CM Tgt freeAllLocals freeAllE
     if i8 then (do
       let i10 ← Zig.optPayload i7
       let i11 ← pure i10
-      let i12 ← Zig.load (Option (Zig.Ptr)) 8 i11
+      let i12 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 i11)
       modify (fun s => { s with p := i12 })
       let _i14 ← Zig.callC (mem_Allocator_destroy__anon_a9add1f02861 p0 i10)
       pure .br6)
@@ -1192,9 +1192,9 @@ def mem_Allocator_create__anon_48603a336c43 [Ext] (p0 : mem_Allocator) : Zig.Con
         pure (.br2 i9))) : Zig.CM Tgt mem_Allocator_create__anon_48603a336c43Locals mem_Allocator_create__anon_48603a336c43Exit) with
     | .br2 v2 => (do
       let i11 ← pure (← get).local11
-      (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Ptr))); Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 i11 v2)
+      (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.ptrEncAligned 8)); Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 i11 v2)
       let i13 ← pure (i11)
-      let i14 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Ptr))); Zig.load (Except Zig.ErrName (Zig.Ptr)) 8 i13)
+      let i14 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.ptrEncAligned 8)); Zig.load (Except Zig.ErrName (Zig.Ptr)) 8 i13)
       pure (.ret i14))
     | e => pure e) : Zig.CM Tgt mem_Allocator_create__anon_48603a336c43Locals mem_Allocator_create__anon_48603a336c43Exit).run' { (default : mem_Allocator_create__anon_48603a336c43Locals) with local11 := s11 }
   Zig.free s11
@@ -1223,7 +1223,7 @@ def push [Ext] (p0 : mem_Allocator) (p1 : Option (Zig.Ptr)) (p2 : BitVec 32) : Z
       let i9 ← Zig.callMC (Zig.ptrProject v4 (·.add 8))
       Zig.store (α := BitVec 32) 4 i9 p2
       let i11 ← pure v4
-      Zig.store (α := Option (Zig.Ptr)) 8 i11 p1
+      (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.store (α := Option (Zig.Ptr)) 8 i11 p1)
       let i13 ← pure ((.ok v4) : Except Zig.ErrName (Zig.Ptr))
       pure (.ret i13))) : Zig.CM Tgt pushLocals pushExit).run' (default : pushLocals)
   match e with
@@ -1254,11 +1254,11 @@ def reverse.loop6  : Zig.MM reverseLocals reverseExit := do
     if i9 then (do
       let i11 ← Zig.optPayload i8
       let i12 ← pure i11
-      let i13 ← Zig.load (Option (Zig.Ptr)) 8 i12
+      let i13 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 i12)
       modify (fun s => { s with cur := i13 })
       let i15 ← pure i11
       let i16 ← pure ((← get).prev)
-      Zig.store (α := Option (Zig.Ptr)) 8 i15 i16
+      (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.store (α := Option (Zig.Ptr)) 8 i15 i16)
       let i18 ← pure (i11)
       modify (fun s => { s with prev := i18 })
       pure .br7)
@@ -1313,7 +1313,7 @@ def sum.loop6  : Zig.MM sumLocals sumExit := do
       let i16 ← Zig.add false i12 i15
       modify (fun s => { s with s := i16 })
       let i18 ← pure i11
-      let i19 ← Zig.load (Option (Zig.Ptr)) 8 i18
+      let i19 ← (letI : Zig.Enc (Option (Zig.Ptr)) := (Zig.optPtrEncAligned 8); Zig.load (Option (Zig.Ptr)) 8 i18)
       let i20 ← pure (i19)
       modify (fun s => { s with p := i20 })
       pure .br7)

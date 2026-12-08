@@ -162,11 +162,23 @@ instance : PrefixDecode Bool where
 instance : PrefixDecode Unit where
   decode_prefix _ _ := rfl
 
+theorem ptrOfIntBytes_prefix {bits a k : Nat} {bs : Array Byte} (hk : (bits + 7) / 8 ≤ k) :
+    ptrOfIntBytes bits a (bs.extract 0 k) = ptrOfIntBytes bits a bs := by
+  unfold ptrOfIntBytes; rw [intOfBytes_prefix hk]
+
+theorem ptrDecode_prefix (a : Nat) (bs : Array Byte) : ptrDecode a bs = ptrDecode a (bs.extract 0 8) := by
+  simp only [ptrDecode]
+  simp only [getElem?_extract_prefix (by decide : 0 < 8), extract_extract_prefix (Nat.le_refl 8),
+    ptrOfIntBytes_prefix (by decide : (64 + 7) / 8 ≤ 8)]
+
 instance : PrefixDecode Ptr where
   decode_prefix bs _ := by
     simp only [Enc.decode, Enc.size]
     simp only [getElem?_extract_prefix (by decide : 0 < 8), extract_extract_prefix (Nat.le_refl 8),
-      intOfBytes_prefix (by decide : (64 + 7) / 8 ≤ 8)]
+      ptrOfIntBytes_prefix (by decide : (64 + 7) / 8 ≤ 8)]
+
+instance (a : Nat) : @PrefixDecode Ptr (ptrEncAligned a) :=
+  @PrefixDecode.mk Ptr (ptrEncAligned a) fun bs _ => ptrDecode_prefix a bs
 
 instance : PrefixDecode Slice where
   decode_prefix bs _ := by
