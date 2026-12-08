@@ -27,7 +27,7 @@ it must keep checking while the questions are open.
 namespace Zig.F03Audit
 
 /-- An f64 from its bits. -/
-def f64 (bits : Nat) : Float .f64 := ⟨BitVec.ofNat 64 bits⟩
+def f64 (bits : Nat) : Float .f64 := Float.ofBits (BitVec.ofNat 64 bits)
 
 /-! ## E1 -/
 
