@@ -10,8 +10,8 @@ reads `next` through item pointers, `tailPtrOf`, or from the loaded `Stack`, `ta
 `tailValOf_wp`) and the results (`run_spec`, `run_safe`) are stated once, for every instance:
 `fsym` walks the normal form with the protocol's step rules (`Proofs/Atomics/StackInv.lean`,
 `wp_…`). An instance supplies a translation's names (its spawn target, locals, exits, the head's
-start value with its bytes), the code equations and, for `main`'s end, its normal form with that
-form's walk (`tail_wp`: the end's contract, which `main_wp` relies on); it proves nothing else
+start value with its bytes) and the code equations (for `main`'s end, which of the two normal
+forms it is, `tail_eq`, with the decoding of its `Stack` type for the second); it proves nothing
 about the protocol.
 -/
 
@@ -225,14 +225,12 @@ structure StackCode (Tgt : Type) where
   c2_init : ∀ a b c, c2Of (init a b c) = c := by intros; rfl
   E : Type
   ret : Except ErrName (BitVec 32) → E
-  /-- `main`'s end, after the load of the head (`v`: the top node): the reads of `next`, then
-  `main` at its frees. A translation's end is one of the normal forms, with its walk
-  (`tailPtrOf_wp`, `tailValOf_wp`). -/
+  /-- `main`'s end, after the load of the head: the reads of `next`, through item pointers, or
+  from the loaded `Stack` of a type `Stk` that decodes as one (`StackDec`). -/
   tail : Ptr → BitVec 32 → CM Tgt σ E
-  tail_wp : ∀ {s : σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32},
-    (proto pushOf).inv (upd G 0 .ld) m → m.current = 0 →
-    (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0) →
-    (proto pushOf).WP 0 ((tail sPtr v).run s) (StackCode.tailPost pushOf ret) G m d
+  tail_eq : tail = StackCode.tailPtrOf ret ∨
+    ∃ (Stk : Type) (_ : Enc Stk) (nextOf : Stk → Vector (BitVec 32) 3),
+      StackDec Stk nextOf ∧ tail = StackCode.tailValOf nextOf ret
   /-- The generated match on `main`'s exit. -/
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
@@ -325,6 +323,15 @@ theorem tailValOf_wp {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32)
   fsym [wp_whole (pushOf := pushOf) hD, wp_vidx (pushOf := pushOf) (nextOf := nextOf), tailPost]
 
 end Tail
+
+/-- **`main`'s end**, of either form (`tail_eq`). -/
+theorem tail_wp {s : K.σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32}
+    (hi : (proto K.pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
+    (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
+    (proto K.pushOf).WP 0 ((K.tail sPtr v).run s) (tailPost K.pushOf K.ret) G m d := by
+  obtain ht | ⟨Stk, _, nextOf, hD, ht⟩ := K.tail_eq
+  · rw [ht]; exact tailPtrOf_wp hi hc hv
+  · rw [ht]; exact tailValOf_wp hD hi hc hv
 
 /-- **`main`**, from the start memory of a translation with no globals: its three blocks and
 their fields (`Start`), the protocol's start (`start_inv`) and the spawns, the joins, the

@@ -56,7 +56,7 @@ def code : StackCode Tgt where
   E := stackPushExit
   ret := .ret
   tail := StackCode.tailPtrOf .ret
-  tail_wp := StackCode.tailPtrOf_wp
+  tail_eq := .inl rfl
   fin
     | .ret v => pure v
     | _ => throw .panic

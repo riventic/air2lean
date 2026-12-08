@@ -69,7 +69,7 @@ def code : StackCode Tgt where
   E := stackPushExit
   ret := .ret
   tail := StackCode.tailValOf (Stk := Stack) (·.next) .ret
-  tail_wp := StackCode.tailValOf_wp stackDec
+  tail_eq := .inr ⟨Stack, inferInstance, (·.next), stackDec, rfl⟩
   fin
     | .ret v => pure v
     | _ => throw .panic
