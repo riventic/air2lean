@@ -1467,9 +1467,10 @@ theorem head_val {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) : ∃ v, U32At m
     simp only [Option.map_some, Option.getD_some]
     exact hv _ (by omega)
 
-/-- The decoding of a translation's `Stack` type `Stk` (16 bytes): the `u32`s at bytes 4, 8 and 12
-are its `next` (`nextOf`). A translation proves it of its own type. -/
+/-- The decoding of a translation's `Stack` type `Stk`: it has 16 bytes, and the `u32`s at bytes
+4, 8 and 12 are its `next` (`nextOf`). A translation proves it of its own type. -/
 def StackDec (Stk : Type) [Enc Stk] (nextOf : Stk → Vector (BitVec 32) 3) : Prop :=
+  Enc.size Stk = 16 ∧
   ∀ (B : Array Byte) (v0 v1 v2 v3 : BitVec 32), intOfBytes 32 (B.extract 0 4) = pure v0 →
     intOfBytes 32 (B.extract 4 8) = pure v1 → intOfBytes 32 (B.extract 8 12) = pure v2 →
     intOfBytes 32 (B.extract 12 16) = pure v3 →
@@ -1481,29 +1482,29 @@ theorem u32_blk {m : Mem} {blk : Block} {o : Nat} {v : BitVec 32} (hb : m.blocks
 
 /-- The decode of the `Stack` that `main` loads, from `next[0..3]`. -/
 theorem whole_dec {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
-    (hsz : Enc.size Stk = 16) (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m : Mem}
+    (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m : Mem}
     {blk : Block} {w0 w1 w2 : BitVec 32} (hi : Inv G m)
     (hb : m.blocks[0]? = some blk) (hn0 : NextAt m 0 w0) (hn1 : NextAt m 1 w1) (hn2 : NextAt m 2 w2) :
     ∃ s : Stk, (Enc.decode (blk.bytes.extract 0 (0 + Enc.size Stk)) : Result Stk) = pure s ∧
       nextOf s = #v[w0, w1, w2] := by
   obtain ⟨v, hv⟩ := head_val hi
-  rw [hsz]
-  exact hD blk.bytes _ _ _ _ (u32_blk hb hv) (u32_blk hb hn0) (u32_blk hb hn1) (u32_blk hb hn2)
+  rw [hD.1]
+  exact hD.2 blk.bytes _ _ _ _ (u32_blk hb hv) (u32_blk hb hn0) (u32_blk hb hn1) (u32_blk hb hn2)
 
 /-- `main`'s load of the whole `Stack` after both joins. -/
 theorem step_whole {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
-    (hsz : Enc.size Stk = 16) (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m m' : Mem} {s : Stk}
+    (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m m' : Mem} {s : Stk}
     {w0 w1 w2 : BitVec 32} (hi : Inv G m)
     (hg : G 0 = .ld) (hc : m.current = 0) (hn0 : NextAt m 0 w0) (hn1 : NextAt m 1 w1)
     (hn2 : NextAt m 2 w2) (h : ((load Stk 4 sPtr).run m).run = some (.ok (s, m'))) :
     nextOf s = #v[w0, w1, w2] ∧ m' = m.recordAt 0 0 (Enc.size Stk) .read ∧ Inv G m' := by
   obtain ⟨b, blk, o, hacc, -, hdec, rfl⟩ := load_ok h
   obtain ⟨blk₀, hb₀, hK₀, -, hacc₀⟩ := access_blk (p := sPtr) (a := 4) (len := Enc.size Stk)
-    (o := 0) hi.b0 (by rw [hsz]; decide) (fun A hA => by omega) rfl
+    (o := 0) hi.b0 (by rw [hD.1]; decide) (fun A hA => by omega) rfl
   rw [hacc₀] at hacc
   cases hacc
   rw [Mem.readAt_of_ne hK₀]
-  obtain ⟨s', hd, hs'⟩ := whole_dec hsz hD hi hb₀ hn0 hn1 hn2
+  obtain ⟨s', hd, hs'⟩ := whole_dec hD hi hb₀ hn0 hn1 hn2
   rw [decodeLoad_of_decode hd] at hdec
   simp only [pure, ExceptT.pure, ExceptT.mk, ExceptT.run, Option.some.injEq, Except.ok.injEq] at hdec
   subst hdec
@@ -1511,13 +1512,13 @@ theorem step_whole {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3
   exact ⟨hs', rfl, hi.record ht (.inl hc) (fun _ h => by cases h) (.inr (.inr (.inr (.inl ⟨rfl, rfl, hc, hg⟩))))⟩
 
 theorem whole_noErr {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
-    (hsz : Enc.size Stk = 16) (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m : Mem}
+    (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m : Mem}
     {w0 w1 w2 : BitVec 32} (hi : Inv G m)
     (hg : G 0 = .ld) (hc : m.current = 0) (hn0 : NextAt m 0 w0) (hn1 : NextAt m 1 w1)
     (hn2 : NextAt m 2 w2) (e : Error) : ((load Stk 4 sPtr).run m).run ≠ some (.error e) := by
   obtain ⟨blk₀, hb₀, -, -, hacc₀⟩ := access_blk (p := sPtr) (a := 4) (len := Enc.size Stk) (o := 0)
-    hi.b0 (by rw [hsz]; decide) (fun A hA => by omega) rfl
-  obtain ⟨s', hd, -⟩ := whole_dec hsz hD hi hb₀ hn0 hn1 hn2
+    hi.b0 (by rw [hD.1]; decide) (fun A hA => by omega) rfl
+  obtain ⟨s', hd, -⟩ := whole_dec hD hi hb₀ hn0 hn1 hn2
   have hnr : NoRace m 0 0 (Enc.size Stk) .read :=
     noRace_of fun e he _ _ _ => .inl (by rw [hc]; exact ld_le hi hg e he)
   exact MemM.noErr_of_run (load_read hacc₀ hd hnr) e
@@ -1526,7 +1527,8 @@ theorem whole_noErr {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 
 
 /-- `main` before its spawns: alone (`Solo`), with the first `k` of its three 16-byte blocks (the
 `Stack`, aligned to 4; the two `PushCtx`, aligned to 8) and the fields `fs` that it stored:
-`(b, o, bs)` is the bytes `bs` at offset `o` of block `b`. -/
+`(b, o, bs)` is the bytes `bs` at offset `o` of block `b`. (The module's block layout is fixed
+here; a library `Start` over any layout, with its rules, is ledger #wp-solo-start.) -/
 structure Start (k : Nat) (fs : List (Nat × Nat × Array Byte)) (m : Mem) : Prop extends Solo m where
   size : m.blocks.size = k
   blk : ∀ b, b < k → BlkAt m b 16 (if b = 0 then 4 else 8)
@@ -2031,7 +2033,7 @@ theorem wp_rd {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32} {p
 /-- **`main` loads the whole `Stack`** after both joins (a translation that reads `next` from the
 loaded value, `StackDec`): the value's `next`. -/
 theorem wp_whole {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
-    (hsz : Enc.size Stk = 16) (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m : Mem} {n : Nat}
+    (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m : Mem} {n : Nat}
     {w1 w2 : BitVec 32} (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
     (hn : Nexts m w1 w2) {Q : Stk → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m' st, m'.current = 0 → (proto pushOf).inv (upd G 0 .ld) m' → Nexts m' w1 w2 →
@@ -2039,9 +2041,9 @@ theorem wp_whole {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
     (proto pushOf).WP 0 (ConcM.liftMem (load Stk 4 sPtr) : ConcM Tgt Stk) Q G m n := by
   have hg : upd G 0 Gh.ld 0 = .ld := upd_self _ _ _
   have hn0 : NextAt m 0 0 := (hi : Inv _ m).n0
-  refine WP.liftMem (fun e he => (whole_noErr hsz hD hi hg hc hn0 hn.n1 hn.n2 e he).elim)
+  refine WP.liftMem (fun e he => (whole_noErr hD hi hg hc hn0 hn.n1 hn.n2 e he).elim)
     fun st m' hl => ?_
-  obtain ⟨hst, rfl, hi'⟩ := step_whole hsz hD hi hg hc hn0 hn.n1 hn.n2 hl
+  obtain ⟨hst, rfl, hi'⟩ := step_whole hD hi hg hc hn0 hn.n1 hn.n2 hl
   exact ⟨rfl, h (m.recordAt 0 0 (Enc.size Stk) .read) st hc hi'
     ⟨nextAt_congr rfl hn.n1, nextAt_congr rfl hn.n2⟩ hst⟩
 

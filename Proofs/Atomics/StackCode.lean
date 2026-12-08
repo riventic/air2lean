@@ -6,11 +6,13 @@ import Proofs.Atomics.StackInv
 `stackPush` as a code structure (`StackCode`): the program's generated functions with their
 unfolding equations over a normal form (`bodyOf`, `pusherOf`, `mainOf`, and `main`'s end, which
 reads `next` through item pointers, `tailPtrOf`, or from the loaded `Stack`, `tailValOf`: Zig
-0.15.2). The walks (`loop_body`, `push_wp`, `main_wp`) and the results (`run_spec`,
-`run_safe`) are stated once, for every instance: `fsym` walks the normal form with the protocol's
-step rules (`Proofs/Atomics/StackInv.lean`, `wp_…`). An instance supplies a translation's names
-(its spawn target, locals, exits, the head's start value with its bytes) and the code equations;
-it proves nothing about the protocol.
+0.15.2). The walks (`loop_body`, `push_wp`, `main_wp`, and of `main`'s end `tailPtrOf_wp` and
+`tailValOf_wp`) and the results (`run_spec`, `run_safe`) are stated once, for every instance:
+`fsym` walks the normal form with the protocol's step rules (`Proofs/Atomics/StackInv.lean`,
+`wp_…`). An instance supplies a translation's names (its spawn target, locals, exits, the head's
+start value with its bytes), the code equations and, for `main`'s end, its normal form with that
+form's walk (`tail_wp`: the end's contract, which `main_wp` relies on); it proves nothing else
+about the protocol.
 -/
 
 namespace Atomics
@@ -111,6 +113,12 @@ def tailValOf {Stk : Type} [Enc Stk] (nextOf : Stk → Vector (BitVec 32) 3)
       else throw .outOfBounds
     else throw .outOfBounds
   else throw .outOfBounds
+
+/-- After `main`'s end: its result is 210 or 120, and `main` is at its frees. -/
+def tailPost (pushOf : Tgt → Option Ptr) (ret : Except ErrName (BitVec 32) → E) (r : E × σ)
+    (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
+  (r.1 = ret (.ok 210) ∨ r.1 = ret (.ok 120)) ∧ m.current = 0 ∧
+    (proto pushOf).inv (upd G 0 .ld) m
 
 /-- `main` in normal form: the three blocks (the `Stack`, the two `PushCtx`; the locals `init`
 hold their pointers, `sOf`, `c1Of`, `c2Of`), the stores of their fields (`avInit 0`: the head's
@@ -217,15 +225,14 @@ structure StackCode (Tgt : Type) where
   c2_init : ∀ a b c, c2Of (init a b c) = c := by intros; rfl
   E : Type
   ret : Except ErrName (BitVec 32) → E
-  /-- The `Stack`'s type and its `next`. -/
-  Stk : Type
-  [encStk : Enc Stk]
-  nextOf : Stk → Vector (BitVec 32) 3
-  /-- `main`'s end, after the load of the head: the reads of `next`, through item pointers or
-  from the loaded `Stack` (then its type decodes as a `Stack`, `StackDec`). -/
+  /-- `main`'s end, after the load of the head (`v`: the top node): the reads of `next`, then
+  `main` at its frees. A translation's end is one of the normal forms, with its walk
+  (`tailPtrOf_wp`, `tailValOf_wp`). -/
   tail : Ptr → BitVec 32 → CM Tgt σ E
-  tail_eq : tail = StackCode.tailPtrOf ret ∨
-    Enc.size Stk = 16 ∧ StackDec Stk nextOf ∧ tail = StackCode.tailValOf nextOf ret
+  tail_wp : ∀ {s : σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32},
+    (proto pushOf).inv (upd G 0 .ld) m → m.current = 0 →
+    (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0) →
+    (proto pushOf).WP 0 ((tail sPtr v).run s) (StackCode.tailPost pushOf ret) G m d
   /-- The generated match on `main`'s exit. -/
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
@@ -234,7 +241,7 @@ structure StackCode (Tgt : Type) where
 
 namespace StackCode
 
-attribute [instance] StackCode.inhp StackCode.encAV StackCode.encStk
+attribute [instance] StackCode.inhp StackCode.encAV
 
 -- Unification must not unfold `WP` into the program (as in `Proofs/Handoff/IoCode.lean`).
 attribute [local irreducible] Proto.WP
@@ -293,20 +300,29 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.pushOf).init tgt g) (u :
 
 /-! ## `main` -/
 
-/-- **`main`'s end**: the reads of `next` after the load of the head (`v`: the top node), then
-`main` at its frees. -/
-theorem tail_wp {s : K.σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32}
-    (hi : (proto K.pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
+section Tail
+
+variable {σ E : Type} {pushOf : Tgt → Option Ptr} {ret : Except ErrName (BitVec 32) → E} {s : σ}
+  {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec 32}
+
+/-- **`main`'s end through item pointers** (`tailPtrOf`): the reads of `next` after the load of
+the head (`v`: the top node), then `main` at its frees. -/
+theorem tailPtrOf_wp (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
     (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
-    (proto K.pushOf).WP 0 ((K.tail sPtr v).run s) (fun r G' m' _ =>
-      (r.1 = K.ret (.ok 210) ∨ r.1 = K.ret (.ok 120)) ∧ m'.current = 0 ∧
-        (proto K.pushOf).inv (upd G' 0 .ld) m') G m d := by
-  obtain ht | ⟨hsz, hD, ht⟩ := K.tail_eq
-  · rw [ht, tailPtrOf]
-    fsym [wp_proj (pushOf := K.pushOf), wp_rd (pushOf := K.pushOf)]
-  · rw [ht, tailValOf]
-    fsym [wp_whole (pushOf := K.pushOf) hsz hD,
-      wp_vidx (pushOf := K.pushOf) (nextOf := K.nextOf)]
+    (proto pushOf).WP 0 ((tailPtrOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
+  rw [tailPtrOf]
+  fsym [wp_proj (pushOf := pushOf), wp_rd (pushOf := pushOf), tailPost]
+
+/-- **`main`'s end from the loaded `Stack`** (`tailValOf`), for a type that decodes as a `Stack`
+(`StackDec`). -/
+theorem tailValOf_wp {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
+    (hD : StackDec Stk nextOf) (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
+    (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
+    (proto pushOf).WP 0 ((tailValOf nextOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
+  rw [tailValOf]
+  fsym [wp_whole (pushOf := pushOf) hD, wp_vidx (pushOf := pushOf) (nextOf := nextOf), tailPost]
+
+end Tail
 
 /-- **`main`**, from the start memory of a translation with no globals: its three blocks and
 their fields (`Start`), the protocol's start (`start_inv`) and the spawns, the joins, the
@@ -322,7 +338,7 @@ theorem main_wp (σ₀ : Placement) (d : Nat) :
     wp_top (pushOf := K.pushOf), K.tail_wp, end_of_ld (pushOf := K.pushOf),
     wp_free (pushOf := K.pushOf),
     K.hsw, K.s_init, K.c1_init, K.c2_init, K.avInit_zero, K.av0_bytes, K.fin_ret, QM,
-    Gh.before, Gh.after]
+    Gh.before, Gh.after, tailPost]
 
 /-! ## The results, for every instance -/
 

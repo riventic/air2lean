@@ -1,4 +1,3 @@
-import ZigLean.Conc.RunResult
 import Proofs.Atomics.Gen.V0_15_2.H_6c696e7578.Gen
 import Proofs.Atomics.StackCode
 
@@ -12,14 +11,15 @@ of the lock-free stack's code (`StackCode`, `Proofs/Atomics/StackCode.lean`): it
 equations and the decoding of its `Stack` type.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 
 namespace Atomics.CaseContracts.V0_15_2.H_6c696e7578.Stack
 
 open Atomics.Stack Atomics.Gen.V0_15_2.H_6c696e7578
 
-/-- This translation's `Stack` decodes as the head and `next` (`StackDec`). -/
+/-- This translation's `Stack` has 16 bytes and decodes as the head and `next` (`StackDec`). -/
 theorem stackDec : StackDec Stack (·.next) := by
+  refine And.intro rfl ?_
   intro B v0 v1 v2 v3 h0 h1 h2 h3
   refine ⟨⟨⟨v0⟩, #v[v1, v2, v3]⟩, ?_, rfl⟩
   have hr : Array.range 3 = #[0, 1, 2] := rfl
@@ -68,10 +68,8 @@ def code : StackCode Tgt where
   c2Of l := l.c2
   E := stackPushExit
   ret := .ret
-  Stk := Stack
-  nextOf s := s.next
-  tail := StackCode.tailValOf (Stk := Stack) (fun s => s.next) .ret
-  tail_eq := .inr ⟨rfl, stackDec, rfl⟩
+  tail := StackCode.tailValOf (Stk := Stack) (·.next) .ret
+  tail_wp := StackCode.tailValOf_wp stackDec
   fin
     | .ret v => pure v
     | _ => throw .panic

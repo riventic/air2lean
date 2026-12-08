@@ -1,7 +1,5 @@
-import ZigLean.Conc.RunResult
 import Proofs.Atomics.Gen
 import Proofs.Atomics.StackCode
-import ZigLean.Mem.Witness
 
 /-!
 # `stackPush` over all schedules: a lock-free stack
@@ -14,7 +12,7 @@ schedule gives an error (`stackPush_safe`). The protocol and its invariant are
 `Proofs/Atomics/StackInv.lean`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Atomics
+open Zig Zig.Conc Zig.Conc.Proto
 
 namespace Atomics.Stack
 
@@ -57,10 +55,8 @@ def code : StackCode Tgt where
   c2Of l := l.c2
   E := stackPushExit
   ret := .ret
-  Stk := Stack
-  nextOf s := s.next
   tail := StackCode.tailPtrOf .ret
-  tail_eq := .inl rfl
+  tail_wp := StackCode.tailPtrOf_wp
   fin
     | .ret v => pure v
     | _ => throw .panic
