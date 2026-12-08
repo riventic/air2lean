@@ -747,7 +747,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReg (hC : L.Fits (C.prim L) P U ok)
   have hsw := hI.s_le_w
   unfold wOf at hroom hsw; unfold sOf at hsw
   rw [hold] at hroom hsw
-  refine ⟨⟨hroom, hsw⟩, hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact ⟨rfl, rfl, rfl⟩)
+  refine ⟨⟨hroom, hsw⟩, hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun)
+    (by rw [hg]; exact ⟨rfl, rfl, rfl⟩)
     (by rw [hg]; exact ⟨rfl, _, hh⟩) hU hwL hY hms (.inl (hC.keepE hU hms)) hL ?_⟩
   exact hI.register (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh
     (by rw [hold]; exact FEvent.rmwEnt_val) (VClock.le_refl _) (hC.keepE hU hms) hop.waiters
@@ -831,7 +832,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadS (hC : L.Fits (C.prim L) P U ok)
   by_cases hs : b.toNat / 65536 = 0
   · have hp : afterRead i jr e b = .reg i jr false e := by simp [afterRead, hs]
     rw [hp]
-    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩) (by rw [hg]; exact True.intro)
+    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩)
+      (by rw [hg]; exact True.intro)
       hU hwL hY hms (.inl hE) hL (hI.loopBack (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh hE
         hop.waiters hop.woken hop.threads hk hkL hop.clock hj hfl
         (by unfold sOf; rw [val_of hv]; exact hs))
@@ -840,7 +842,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadS (hC : L.Fits (C.prim L) P U ok)
     have hI' := hI.stay hh hE hk hkL (by rw [hop.waiters])
       (fun w hw _ => by rw [hop.waiters] at hw; exact hw)
       (fun u _ hw => by rw [hop.woken]; exact hw) (by rw [hop.threads]; exact Nat.le_refl _) hop.clock
-    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (by rw [hg]; nofun) (CPh.Next.refl _) (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
+    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (by rw [hg]; nofun) (CPh.Next.refl _)
+      (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
       (by rw [set_of rfl, ← hg₁, upd_same]; exact hI')
     rwa [set_of rfl] at this
 
@@ -919,8 +922,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterConsume (hC : L.Fits (C.prim L) P U ok)
   obtain ⟨hw1, hs1⟩ := consume_val hs hok
   have hxv : (Word.rmwEnt m' t ord (C.lastS m₁) (exp - 0x10001)).Val (exp - 0x10001) :=
     FEvent.rmwEnt_val
-  exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro) (by rw [hg]; exact True.intro) hU hwL hY hms
-    (.inl (hC.keepE hU hms)) hL (hI.consume (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh
+  exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+    (by rw [hg]; exact True.intro) hU hwL hY hms (.inl (hC.keepE hU hms)) hL (hI.consume (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh
       (by rw [val_of hxv]; exact hxv) (by unfold wOf; rw [val_of hxv, val_of hv]; exact hw1)
       (by unfold sOf; rw [val_of hxv, val_of hv]; exact hs1)
       (hC.keepE hU hms) hop.waiters hop.woken hop.threads (hC.keyE hU hms.addrs)
@@ -1202,8 +1205,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadSl (hC : L.Fits (C.prim L) P U ok)
     obtain ⟨-, hnq⟩ := hC.atOp hU (by rcases hlp with h | h <;> rw [h] <;> decide)
       (by rcases hlp with h | h <;> rw [h] <;> decide)
       (by rcases hlp with h | h <;> rw [h] <;> decide) hop.waiters hL
-    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro) (by rw [hg]; exact True.intro) hU hwL hY hms
-      (.inl hE) hL (hI.quiet (t := t) (g' := C.set g .out) (m' := m') (by rw [hgt]; trivial)
+    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+      (by rw [hg]; exact True.intro) hU hwL hY hms (.inl hE) hL (hI.quiet (t := t) (g' := C.set g .out) (m' := m') (by rw [hgt]; trivial)
         (by rw [C.ph_set]; trivial) hh hE hop.waiters hop.woken hop.threads hop.clock hnq
         (fun i e h => by rw [C.ph_set] at h; cases h) (fun h => by rw [C.ph_set] at h; cases h)
         (fun h => absurd (C.ph_set _ _) h) (fun _ _ h => by rw [C.ph_set] at h; cases h) hk hkL)
@@ -1212,7 +1215,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadSl (hC : L.Fits (C.prim L) P U ok)
     have hI' := hI.stay hh hE hk hkL (by rw [hop.waiters])
       (fun w hw _ => by rw [hop.waiters] at hw; exact hw)
       (fun u _ hw => by rw [hop.woken]; exact hw) (by rw [hop.threads]; exact Nat.le_refl _) hop.clock
-    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (by rw [hg]; nofun) (CPh.Next.refl _) (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
+    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (by rw [hg]; nofun) (CPh.Next.refl _)
+      (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
       (by rw [set_of rfl, ← hg₁, upd_same]; exact hI')
     rwa [set_of rfl] at this
 
@@ -1304,7 +1308,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterPost (hC : L.Fits (C.prim L) P U ok)
     · refine .inr ⟨rfl, hpos, ?_⟩
       rw [hprev]; unfold sOf; rw [hxval, hold]; exact hps
     · exact .inl (by unfold Served wOf sOf; rw [hxval]; exact hall rfl)
-  · refine hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro) (by rw [hg]; exact ⟨rfl, _, hh⟩)
+  · refine hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+      (by rw [hg]; exact ⟨rfl, _, hh⟩)
       hU hwL hY hms (.inl hE) hL ?_
     exact hI.post hgt (by rw [C.ph_set]) (by rw [hC.lph, ← hg₁]; exact hlp)
       (by rw [C.sx_set, ← hg₁]; exact hsx) hh (by rw [hxval]; exact hxv)
@@ -1414,7 +1419,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterWakeEp (hC : L.Fits (C.prim L) P U ok)
   have hEh : C.Ep.hist m' = C.Ep.hist m₁ := by rw [hm']; rfl
   have hSh : C.S.hist m' = C.S.hist m₁ := by rw [hm']; rfl
   exact ⟨by rw [hm'], (hI.snap t sh (by rw [hg₁, hg]; rfl)).extend (.of_eq hSh),
-    hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro) (by rw [hg]; exact True.intro) hU hwL hY
+    hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+      (by rw [hg]; exact True.intro) hU hwL hY
       (.wake c cs hw)
       (.inl hEh) (by rw [hcl]; exact hL)
       (hI.wake (by rw [hg₁]; exact hg) (C.ph_set _ _) hc hw)⟩
@@ -1541,7 +1547,8 @@ theorem _root_.Zig.Full.FLock.Fits.retEp (hC : L.Fits (C.prim L) P U ok) {i jr :
     (show L.ph (G₁ t) ≠ .wait by rw [hg₁, hgo]; decide)
     (show L.ph (G₁ t) ≠ .away by rw [hg₁, hgo]; decide)
     (show L.ph (G₁ t) ≠ .holdsAway by rw [hg₁, hgo]; decide))
-  exact hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩) (by rw [hg]; exact True.intro)
+  exact hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩)
+    (by rw [hg]; exact True.intro)
     hU hL.w hY .same (.inl rfl) hL
     ((hC.wInv _ _ _ hU).ret (by rw [hg₁, hg]) (C.ph_set _ _) rfl rfl rfl rfl rfl rfl
       (fun _ _ => rfl) hnq
@@ -1724,7 +1731,8 @@ theorem wp_osWaitEp (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
         (.inl hl) hc₁ hi₁ o)
     (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁)
     (fun G₁ rY m₁ m' hg₁ hc₁ hU hwL hY hh hw' hw₀ hct hrun hA _hS hL => by
-      have := hF.afterReadC (.inr rfl) hg₁ (fun h => by rw [hg] at h; cases h) hU hwL hY (mstep_op hc₁ hw₀ hct
+      have := hF.afterReadC (.inr rfl) hg₁ (fun h => by rw [hg] at h; cases h)
+        hU hwL hY (mstep_op hc₁ hw₀ hct
         (by rcases hrun with ⟨c, v, hr⟩; exact .inl ⟨c, _, _, hr⟩) hw' (.inl hh)) hA hL hh
       rwa [← hg₁, upd_same] at this)
     ha hl hs hb h
