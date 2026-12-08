@@ -1979,11 +1979,9 @@ theorem wp_top {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
       ((v = 2 ∧ Nexts m' 0 1) ∨ (v = 1 ∧ Nexts m' 2 0)) → Q (v, s) G₁ m' k) :
     (proto pushOf).WP 0 ((atomicLoadC (n := 32) .acquire 4 sPtr : CM Tgt σ (BitVec 32)).run s)
       Q G m n := by
-  refine WP.atomicLoadC fun k hk => ⟨Gh.ld, hi, fun G₁ m₁ hg₁ hi₁ _ c hcr => ?_⟩
+  refine WP.atomicLoadC fun k hk => ⟨Gh.ld, hi, fun G₁ m₁ hg₁ hi₁ ht c hcr => ?_⟩
   have hi₁' : Inv G₁ { m₁ with current := 0 } :=
     (hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ 0) (.inl rfl)
-  have ht : ({ m₁ with current := 0 } : Mem).current < ({ m₁ with current := 0 } : Mem).threads.size := by
-    show 0 < _; rw [ld_size hi₁'.thr hg₁]; decide
   refine WP.callMC (fun e he => (rload_noErr hi₁' ht (.inl rfl) hcr e he).elim) fun v m₂ hl => ?_
   obtain ⟨hc₂, hth₂, hi₂, a, b, hab, rfl, hnb, hna⟩ := step_top hi₁' hg₁ rfl hl
   refine ⟨by rw [hth₂], h k hk G₁ m₂ _ hc₂ (by rw [← hg₁, upd_same]; exact hi₂) ?_⟩
