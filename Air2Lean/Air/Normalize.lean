@@ -602,14 +602,20 @@ def withErrorTable (f : Func) : Option Raw.ErrorTableFile → Except String Func
         errors, the AIR file of Zig {f.dialect.version} with {f.dialect.errorSetBits}-bit errors"
     pure { f with errorTable := some t.names }
 
-/-- The exporter's export records beside the AIR files (`export-table.air2lean`), if any. Read
-by the translator and by `--diagnostics-json` alike. -/
-def readExportTable (dir : System.FilePath) : IO (Option Raw.ExportTableFile) := do
+/-- The text of the exporter's export records beside the AIR files (`export-table.air2lean`),
+if any. Read by the translator and by `--diagnostics-json` alike, and renumbered with the AIR
+files (`Anon.renumberAllWithTable`) before `parseExportTableOf`. -/
+def readExportTableText (dir : System.FilePath) : IO (Option String) := do
   let path := dir / Raw.exportTableFileName
   unless ← path.pathExists do return none
-  match Raw.parseExportTable (← StrictJson.readFile path) with
-  | .ok t => pure (some t)
-  | .error e => throw (IO.userError s!"{path}: {e}")
+  some <$> StrictJson.readFile path
+
+/-- The export records of `dir`'s table, from its renumbered text. -/
+def parseExportTableOf (dir : System.FilePath) : Option String → IO (Option Raw.ExportTableFile)
+  | none => pure none
+  | some text => match Raw.parseExportTable text with
+    | .ok t => pure (some t)
+    | .error e => throw (IO.userError s!"{dir / Raw.exportTableFileName}: {e}")
 
 /-- The table's records for the program `funcs`, which must be of its Zig version. -/
 def exportRecordsFor (funcs : Array Func) : Option Raw.ExportTableFile → Except String (Array ExportRecord)

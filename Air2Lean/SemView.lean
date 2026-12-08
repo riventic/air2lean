@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemParts
 import ZigLean.Mem.Lemmas
 
 /-!
@@ -105,7 +105,18 @@ theorem UpToReads.refl (m : Mem) : UpToReads m m where
 def Value.noPtr : Value → Bool
   | .ptr _ => false
   | .optSome v | .errOk v => v.noPtr
+  | .aggCons v t => v.noPtr && t.noPtr
   | _ => true
+
+/-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
+theorem noPtr_partWise : PartWise (·.noPtr = true) where
+  int _ _ _ := rfl
+  bool _ := rfl
+  void := rfl
+  optNone := rfl
+  optSome _ h := h
+  nil := rfl
+  cons a b := by simp only [Value.noPtr, Bool.and_eq_true]
 
 def FrOk (fr : Frame) : Prop := fr.blocks = [] ∧ ∀ k v, fr.cells k = some v → v.noPtr = true
 
@@ -411,6 +422,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
   | int t n => exact constVal_noPtr f (.int t n) w hw
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
+  | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw
   | _ =>
     simp only [operand] at hw
     repeat' split at hw
@@ -486,6 +498,15 @@ theorem memFree_liftPure {α β : Type} {P : β → Prop} (r : Result α) (g : �
     rw [StateT.run_bind, StateT.run_lift]
     simp only [StateT.run_pure, bind_assoc, pure_bind, bind_pure_comp, Functor.map_map, Function.comp_def]⟩
 
+/-- `aggregate_init`: the aggregate of operands without a pointer has none. -/
+theorem ofList_mapM_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
+    {env : Env} (h : EnvOk f V args env) (l : List Val) :
+    OkR (·.noPtr = true) (do pure (.ofList (← l.mapM (operand f env))) : Result Value) := by
+  intro r hr
+  obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr
+  cases hr
+  exact (noPtr_partWise.ofList vs).2 (Result.mapM_ok _ _ vs hvs fun a _ => operand_noPtr h a)
+
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -495,11 +516,14 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact okR_throw
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
+    | exact ofList_mapM_noPtr h _
     | ((with_reducible apply okR_bind); intro _)
     | (exact optGet_ok ‹_›)
     | (exact errGet_ok ‹_›)
     | exact errGetErr_ok
     | exact errWrap_ok
+    | (exact noPtr_partWise.field _ _ ‹_›)
+    | (exact noPtr_partWise.item _ _ ‹_›)
     | split)
 
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
@@ -964,13 +988,6 @@ theorem VClock.le_bump_mono {a b : VClock} (t : Nat) (h : VClock.le a b = true) 
   split
   · have := h t; omega
   · exact h i
-
-theorem Result.map_ok_inv {α β : Type} {f : α → β} {x : Result α} {b : β}
-    (h : (f <$> x).run = some (.ok b)) : ∃ a, x.run = some (.ok a) ∧ f a = b := by
-  rw [← bind_pure_comp] at h
-  obtain ⟨a, ha, hb⟩ := Result.bind_ok h
-  cases hb
-  exact ⟨a, ha, rfl⟩
 
 /-- `mapM` of a lifted pure function over `Array.range n` in memory: the memory is unchanged and
 each item is the function's value. -/

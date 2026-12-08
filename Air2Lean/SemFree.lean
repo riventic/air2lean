@@ -87,6 +87,13 @@ theorem EnvOff.unset (x : InstId) (env : Env) (t : TyId) (v : Value) :
   intro d hd
   simp only [Env.set, hd, ↓reduceIte]
 
+theorem mapM_agree {m : Type → Type} [Monad m] [LawfulMonad m] {α β : Type} (g g' : α → m β) :
+    ∀ l : List α, (∀ a ∈ l, g a = g' a) → l.mapM g = l.mapM g'
+  | [], _ => by simp only [List.mapM_nil]
+  | a :: l, hl => by
+    rw [List.mapM_cons, List.mapM_cons, hl a (by simp),
+      mapM_agree g g' l fun b hb => hl b (by simp [hb])]
+
 section Off
 variable {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : Func)
 include h
@@ -113,7 +120,7 @@ theorem storeAs_off {v : Val} (hv : clearOf x v = true) (p : Zig.Ptr) (a : Nat) 
     storeAs f env p a v = storeAs f env' p a v := by
   cases v <;> first
     | rfl
-    | simp only [storeAs, operand_off h f hv]
+    | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
 theorem errUnionOperand_off {v : Val} (hv : clearOf x v = true) :
     errUnionOperand f env v = errUnionOperand f env' v := by
@@ -135,6 +142,10 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   case store p v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
+  case aggregateInit elems =>
+    simp only [opVals] at hf
+    simp only [evalMem, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
+      operand_off h f (List.all_eq_true.mp hf v hv)]
   all_goals
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
@@ -144,13 +155,6 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       | simp only [evalMem, evalPure]
 
 end Off
-
-theorem mapM_agree {m : Type → Type} [Monad m] [LawfulMonad m] {α β : Type} (g g' : α → m β) :
-    ∀ l : List α, (∀ a ∈ l, g a = g' a) → l.mapM g = l.mapM g'
-  | [], _ => by simp only [List.mapM_nil]
-  | a :: l, hl => by
-    rw [List.mapM_cons, List.mapM_cons, hl a (by simp),
-      mapM_agree g g' l fun b hb => hl b (by simp [hb])]
 
 theorem caseHit_off {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : Func) (s : Bool)
     {w : Nat} (xv : BitVec w) (sc : SwitchCase) (hi : sc.items.toList.all (clearOf x) = true)

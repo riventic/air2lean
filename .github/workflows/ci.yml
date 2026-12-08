@@ -1120,6 +1120,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: bash tests/roadmap/architecture-audit/soundness-1014/check.sh --require-fixed posix-spoof unsafe-panic shr-unsafe libdir-spoof S6-futex-primitive
 
+      # docs/profiles.md: the built translator accepts the current and the admitted legacy profile
+      # and rejects every malformed, unqualified or mixed one without touching its output.
+      - name: Profile validation on the built translator
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
+        run: python3 -I -B tests/roadmap/profiles/test_cli.py "$PWD/.lake/build/bin/air2lean"
+
       # The sidecar flag must leave the committed Proofs/<Ex>/Gen.lean byte-identical.
       - name: Source maps and semantic fingerprints on golden AIR
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
@@ -1142,10 +1148,13 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_cli.py "$PWD/.lake/build/bin/air2lean"
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
-          # The drop theorems' kernel-checked boundaries and the controls of their native binding
-          # (it fails on a wrong outcome). Its imports are built from the file itself.
-          python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/CanonDrop.lean
-          lake env lean --run tests/roadmap/air-semantics/CanonDrop.lean
+          # The drop, sink and true-check theorems' kernel-checked boundaries and the controls of
+          # their native bindings (each fails on a wrong outcome). Their imports are built from the
+          # files.
+          for file in CanonDrop CanonSink CanonCheck; do
+            python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
+            lake env lean --run tests/roadmap/air-semantics/$file.lean
+          done
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
@@ -1216,6 +1225,19 @@ jobs:
           set -euo pipefail
           lake env lean tests/roadmap/instance-identity/Instances.lean
           bash tests/roadmap/instance-identity/check.sh
+
+      # Split bodies (docs/generated-code.md §Split bodies): split and whole translations agree
+      # with each other and natively, linear growth, global-init's fsym proofs over a split body,
+      # the Q01 reproducers whose single function exceeded Lean's heartbeats.
+      - name: Split bodies
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/emit-large/check.sh
+          bash tests/roadmap/emit-large/check.sh --native
 
       - name: Build optional separation proof tools
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
@@ -2070,7 +2092,7 @@ jobs:
           python3 -B tests/roadmap/byte-sentinel/static.py
           bash tests/roadmap/byte-sentinel/check.sh
 
-      - name: Sentinel reallocation and raw vtable preconditions (std model), realloc recognition
+      - name: Sentinel reallocation (std model), realloc recognition
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
           AIR2LEAN_SENTINEL_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
@@ -2281,7 +2303,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Conc.Sched Air2Lean.Air.Dialect
+          lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched Air2Lean.Air.Dialect
           python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py' -v
 
       # The recorded `futex` rows of every version and profile (FUTEX_WAIT/WAKE, __ulock_*)
@@ -2964,7 +2986,7 @@ jobs:
             || { cat "$RUNNER_TEMP/negative-macos.log" >&2; exit 1; }
 
       # 0.15.2 on aarch64-linux: `Thread.Mutex.tryLock` is a weak `cmpxchg` (tests/golden/0.15.2/
-      # threadsync/Gen-linux-aarch64.lean), the other branch of `ThreadMutex.tryLock_wp`.
+      # threadsync/Gen-linux-aarch64.lean), the other branch of `ThreadMutexCode.tryLock_eq`.
       - name: Build threadsync proofs (aarch64-linux translation)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.15.2' }}
         run: |

@@ -15,9 +15,9 @@ Kernel-checked, for every program and call oracle:
 * `call_not_ub`: moving a pointer formation past a call is not even `≼` for every oracle. `Sem`
   forms a pointer on the memory at that point (`Zig.ptrProject` reads the base's block), and an
   oracle is any memory step: after one that takes the block away, the formation that had a
-  value before the move is illegal after it. `Raw.sinkPastChecks` asks only for a safety check
-  among the instructions it moves past, so it makes this move; `Sink.sinkFunc` does not
-  (`Sink.passable`), and the binding rejects it (a control in `main`).
+  value before the move is illegal after it. So `Raw.sinkPastChecks` moves a formation only
+  past instructions that leave the memory alone (`Raw.sinkPassable`), as `Sink.sinkFunc` does
+  (`Sink.passable`), and the binding rejects a move past a call (controls in `main`).
 
 These are statements about `Sem`, not native miscompilations: the compiler generates the same
 code for a formation before and after a call that does not use it.
@@ -208,6 +208,14 @@ def rawSink : RawFunc :=
     { inst 2 "arg" 4 with param := some 2 }, inst 3 "ptr_add" 6 #[.inst 0, .inst 1],
     inst 4 "cmp_lte" 5 #[.inst 1, .inst 2], rawCheck, inst 9 "ret" 1 #[.inst 3]]
 
+/-- `rawSink` with `before` between the formation `%3` and the comparison, and `after` between
+the check and the `ret`. -/
+def rawSinkWith (before after : Array RawInst) : RawFunc :=
+  { rawSink with body := rawSink.body.extract 0 4 ++ before ++ rawSink.body.extract 4 6 ++ after ++
+      rawSink.body.extract 6 7 }
+
+def rawCall : RawInst := { inst 10 "call" 0 with callee := some (.func "canon.g" false) }
+
 def decoded (rewrite : RawFunc → RawFunc) (raw : RawFunc) : Except String (Func × Func) := do
   let pre ← normalizeCanonical raw
   let post ← normalizeCanonical (rewrite raw)
@@ -236,9 +244,27 @@ def main : IO Unit := do
       { sinkAfter with body := sinkAfter.body.modify 6 fun i => { i with op := .ret (.inst 0) } })
   -- The move in the other direction is not the theorem's.
   expect "formation moved earlier rejected" false (CanonCertificate.sinkBound sinkAfter sinkBefore)
-  -- `Raw.sinkPastChecks` moves a formation past a call when a check follows it; the theorem
-  -- does not hold for that move (`call_not_ub`).
+  -- The theorem does not hold for a move past a call (`call_not_ub`), and `Raw.sinkPastChecks`
+  -- does not make one: a formation stays before a call, a `load` or a store, and stops at one
+  -- that follows the checks it passed.
   expect "formation past a call rejected" false (CanonCertificate.sinkBound callBefore callAfter)
+  for (label, between) in [("call", rawCall), ("load", inst 10 "load" 2 #[.inst 0]),
+      ("store", inst 10 "store" 0 #[.inst 0, .int 2 1])] do
+    let raw := rawSinkWith #[between] #[]
+    expect s!"the rewrite keeps a formation before a {label}" true (Raw.sinkPastChecks raw == raw)
+  -- The tags that the rewrite passes are the decoded tags whose operation the theorem passes
+  -- (debug information aside, which the rewrite passes by `isDbgTag`); a `load` is none.
+  let passes (tag : String) : Bool :=
+    match normalizeOp "canon.f" { inst 10 tag 0 #[.inst 0, .inst 1] with index := some 0 } with
+    | .ok op => Sink.passOp op
+    | .error _ => false
+  expect s!"the rewrite's {Raw.sinkPassTags.size} passed tags are the quiet operations" true
+    (Raw.sinkPassTags.all passes && !passes "load" &&
+      decodedTags.all fun t => !passes t || Raw.sinkPassTags.contains t || Raw.isDbgTag t)
+  let (pre, post) ← IO.ofExcept (decoded Raw.sinkPastChecks (rawSinkWith #[] #[rawCall]))
+  expect "the rewrite stops a formation at a call after the check, bound to ≼" true
+    (CanonCertificate.sinkBound pre post &&
+      post.body.map (·.id) == #[0, 1, 2, 4, 5, 3, 10, 9])
   let body (is : Array Inst) : Func := fn #[3, 4, 5] (#[⟨0, 3, .arg 0⟩, ⟨1, 4, .arg 1⟩, ⟨4, 5, .arg 2⟩] ++ is)
   let form : Inst := ⟨2, 3, .ptrAdd false (.inst 0) (.inst 1)⟩
   let ret : Inst := ⟨9, 1, .ret (.inst 2)⟩

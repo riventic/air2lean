@@ -67,19 +67,59 @@ def tArr2 : TyId := 21
 def tPArr2 : TyId := 22
 def tArrZ : TyId := 23
 def tPArrZ : TyId := 24
+def tU7 : TyId := 25
+def tPU7 : TyId := 26
+def tI7 : TyId := 27
+def tPI7 : TyId := 28
+def tP : TyId := 29
+def tPP : TyId := 30
+def tN : TyId := 31
+def tPN : TyId := 32
+def tArrP : TyId := 33
+def tPArrP : TyId := 34
+def tTup : TyId := 35
+def tPOpt : TyId := 36
+def tK : TyId := 37
+def tPSlice : TyId := 38
+def tS7 : TyId := 39
+def tPS7 : TyId := 40
+def tArrN : TyId := 41
+def tPTup : TyId := 42
 
-def types : Array Ty := #[
+/-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
+padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
+struct `K`, and `S7 { v: u7 }` (an integer with a padding bit). -/
+def aggTypes : Array Ty := #[
+  .struct "P" "auto" #[("x", tU8), ("y", tU32)], .ptr "one" false tP,
+  .struct "N" "auto" #[("p", tP), ("on", tBool)], .ptr "one" false tN,
+  .array 2 tP false, .ptr "one" false tArrP, .tuple #[tU8, tBool], .ptr "one" false tOpt,
+  .struct "K" "packed" #[("a", tU8)], .ptr "one" false tSlice,
+  .struct "S7" "auto" #[("v", tU7)], .ptr "one" false tS7, .array 1 tN false,
+  .ptr "one" false tTup]
+
+def baseTypes : Array Ty := #[
   .int false 8, .int true 8, .bool, .void, .noreturn, .int false 32,
   .ptr "one" false tU8, .optional tU8, .errorSet (some #["A", "B"]), .errorUnion tSet tU8,
   .int false 64, .struct "S" "extern" #[("a", tU8), ("b", tU8), ("c", tU32)],
   .ptr "one" false tS, .ptr "many" false tU8, .ptr "slice" false tU8, .array 4 tU8 false,
   .ptr "one" false tArr, .ptr "one" false tBool, .ptr "one" false tPU8, .ptr "one" false tU32,
   .ptr "many" false tU32, .array 2 tU8 false, .ptr "one" false tArr2, .array 2 tU8 true,
-  .ptr "one" false tArrZ]
+  .ptr "one" false tArrZ, .int false 7, .ptr "one" false tU7, .int true 7, .ptr "one" false tI7]
+
+def types : Array Ty := baseTypes ++ aggTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
-def layouts : Array Layout := #[
+def aggLayouts : Array Layout := #[
+  { size := some 8, align := some 4, offsets := #[4, 0] }, ptrLayout 4,
+  { size := some 12, align := some 4, offsets := #[0, 8] }, ptrLayout 4,
+  { size := some 16, align := some 4 }, ptrLayout 4,
+  { size := some 2, align := some 1, offsets := #[0, 1] }, ptrLayout 1,
+  { size := some 1, align := some 1 }, ptrLayout 8,
+  { size := some 1, align := some 1, offsets := #[0] }, ptrLayout 1,
+  { size := some 12, align := some 4 }, ptrLayout 1]
+
+def baseLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
   { size := some 1, align := some 1 }, { size := some 0, align := some 1 }, {},
   { size := some 4, align := some 4 }, ptrLayout 1, { size := some 2, align := some 1 },
@@ -88,7 +128,10 @@ def layouts : Array Layout := #[
   ptrLayout 4, ptrLayout 1, { size := some 16, align := some 8, ptrAlign := some 1 },
   { size := some 4, align := some 1 }, ptrLayout 1, ptrLayout 1, ptrLayout 8, ptrLayout 4,
   ptrLayout 4, { size := some 2, align := some 1 }, ptrLayout 1, { size := some 3, align := some 1 },
+  ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 1, align := some 1 },
   ptrLayout 1]
+
+def layouts : Array Layout := baseLayouts ++ aggLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -429,6 +472,178 @@ def memChecks : List Check := [
     ⟨2, tPU8, .alloc⟩, ⟨3, tPU8, .bitcast false (.inst 2)⟩, store 4 1 (cU8 7), store 5 3 (cU8 9),
     load 6 tU8 1, ret 7 (.inst 6)]) [] (u8 7)]
 
+/-! ## Aggregates: structs, tuples and arrays as values, and their bytes -/
+
+def pair (x y : Nat) : Value := .ofList [u8 x, u32 y]
+def cPair (x y : Int) : Val := .agg tP #[.int tU8 x, .int tU32 y]
+/-- An `N { p: P { 7, 9 }, on: true }`. -/
+def nest : Value := .ofList [pair 7 9, .bool true]
+def two (a b : Value) : Value := .ofList [a, b]
+
+/-- A function of one parameter of type `t` with a local of the pointer type `pt` that is a
+block: instruction 2 is the local's address. -/
+def aggLocal (t pt : TyId) (rest : Array Inst) : Func :=
+  fn #[t] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩] ++ rest)
+
+/-- `aggLocal` of a `P`, with `x := 7` and (`both`) `y := 9` stored through field pointers. -/
+def byFields (both : Bool) (rest : Array Inst) : Func :=
+  aggLocal tU8 tPP (#[⟨3, tPU8, .fieldPtr (.inst 2) 0⟩, ⟨4, tPU32, .fieldPtr (.inst 2) 1⟩,
+    store 5 3 (cU8 7)] ++ (if both then #[store 6 4 (.int tU32 9)] else #[]) ++ rest)
+
+/-- Store the argument in a local of its type and load it again. -/
+def roundTrip (t pt : TyId) : Func :=
+  aggLocal t pt #[store 3 2 (.inst 0), load 4 t 2, ret 5 (.inst 4)]
+
+/-- `S7 { v: u7 }` stored whole, then its one byte read as a `u8`. -/
+def paddedByte (d : Dialect) : Func :=
+  { aggLocal tS7 tPS7 #[store 3 2 (.inst 0), ⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+      ret 6 (.inst 5)] with dialect := d }
+
+def llvm (v : ZigVersion) : Dialect := { Dialect.ofVersion v with backend := Target.llvmBackend }
+
+def s7 : Value := .ofList [.int false 7 127]
+
+def aggChecks : List Check := [
+  good "agg.field.x" (un tP tU8 (.structFieldVal · 0)) [pair 7 9] (u8 7),
+  good "agg.field.y" (un tP tU32 (.structFieldVal · 1)) [pair 7 9] (u32 9),
+  good "agg.field.nested" (fn #[tN] #[⟨1, tP, .structFieldVal (.inst 0) 0⟩,
+    ⟨2, tU32, .structFieldVal (.inst 1) 1⟩, ret 3 (.inst 2)]) [nest] (u32 9),
+  good "agg.field.tuple" (un tTup tBool (.structFieldVal · 1)) [two (u8 7) (.bool true)] (.bool true),
+  stuckOn "agg.field.index" (un tP tU8 (.structFieldVal · 2)) [pair 7 9],
+  -- An array has items, not fields; a struct has fields, not items.
+  stuckOn "agg.field.array" (un tArr2 tU8 (.structFieldVal · 0)) [two (u8 1) (u8 2)],
+  stuckOn "agg.item.struct" (un tP tU8 (.arrayElemVal · (cIdx 0))) [pair 7 9],
+  good "agg.init.struct" (fn #[tU8, tU32] #[⟨2, tP, .aggregateInit #[.inst 0, .inst 1]⟩, ret 3 (.inst 2)])
+    [u8 7, u32 9] (pair 7 9),
+  good "agg.init.array" (fn #[tU8, tU8] #[⟨2, tArr2, .aggregateInit #[.inst 0, .inst 1]⟩,
+    ret 3 (.inst 2)]) [u8 3, u8 4] (two (u8 3) (u8 4)),
+  -- `[2:0]u8`: the instruction has the two items without the sentinel, whose value is not in the
+  -- exported type, so it has no meaning here; nor has one with the sentinel as an operand.
+  stuckOn "agg.init.sentinel" (fn #[tU8, tU8] #[⟨2, tArrZ, .aggregateInit #[.inst 0, .inst 1]⟩,
+    ret 3 (.inst 2)]) [u8 3, u8 4],
+  stuckOn "agg.init.sentinel.items" (fn #[tU8, tU8] #[⟨2, tArrZ,
+    .aggregateInit #[.inst 0, .inst 1, cU8 0]⟩, ret 3 (.inst 2)]) [u8 3, u8 4],
+  stuckOn "agg.init.count" (fn #[tU8] #[⟨1, tP, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
+  stuckOn "agg.init.packed" (fn #[tU8] #[⟨1, tK, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
+  good "agg.item.first" (un tArr2 tU8 (.arrayElemVal · (cIdx 0))) [two (u8 3) (u8 4)] (u8 3),
+  good "agg.item.last" (un tArr2 tU8 (.arrayElemVal · (cIdx 1))) [two (u8 3) (u8 4)] (u8 4),
+  bad "agg.item.bounds" (un tArr2 tU8 (.arrayElemVal · (cIdx 2))) [two (u8 3) (u8 4)] .illegal,
+  good "agg.item.sentinel" (un tArrZ tU8 (.arrayElemVal · (cIdx 2))) [.ofList [u8 3, u8 4, u8 0]] (u8 0),
+  bad "agg.item.sentinel.bounds" (un tArrZ tU8 (.arrayElemVal · (cIdx 3))) [.ofList [u8 3, u8 4, u8 0]]
+    .illegal,
+  good "agg.const" (fn #[] #[ret 0 (cPair 7 9)]) [] (pair 7 9),
+  good "agg.const.nested" (fn #[] #[ret 0 (.agg tN #[cPair 7 9, .bool true])]) [] nest,
+  good "agg.const.field" (fn #[] #[⟨0, tU32, .structFieldVal (cPair 7 9) 1⟩, ret 1 (.inst 0)]) [] (u32 9),
+  good "agg.const.sentinel" (fn #[] #[ret 0 (.agg tArrZ #[cU8 3, cU8 4, cU8 0])]) []
+    (.ofList [u8 3, u8 4, u8 0]),
+  stuckOn "agg.const.count" (fn #[] #[ret 0 (.agg tP #[cU8 7])]) [],
+  stuckOn "agg.const.sentinel.count" (fn #[] #[ret 0 (.agg tArrZ #[cU8 3, cU8 4])]) [],
+  stuckOn "agg.const.undef" (fn #[] #[ret 0 (.agg tP #[cU8 7, .undef tU32])]) [],
+  good "agg.arg.nested" (fn #[tN] #[ret 1 (.inst 0)]) [nest] nest,
+  stuckOn "agg.arg.type" (fn #[tP] #[ret 1 (cU8 0)]) [two (u8 7) (u8 9)],
+  stuckOn "agg.arg.count" (fn #[tP] #[ret 1 (cU8 0)]) [.ofList [u8 7]],
+  stuckOn "agg.arg.item.type" (fn #[tArr2] #[ret 1 (cU8 0)]) [two (u8 7) (.bool true)],
+  -- An argument type nested deeper than `argsOk` goes (`[1]N`: four levels).
+  stuckOn "agg.arg.depth" (fn #[tArrN] #[ret 1 (cU8 0)]) [.ofList [nest]],
+  -- A struct stored whole: each field at the exporter's offset (`y` first).
+  good "mem.agg.store.x" (aggLocal tP tPP #[store 3 2 (.inst 0), ⟨4, tPU8, .fieldPtr (.inst 2) 0⟩,
+    load 5 tU8 4, ret 6 (.inst 5)]) [pair 7 9] (u8 7),
+  good "mem.agg.store.y" (aggLocal tP tPP #[store 3 2 (.inst 0), ⟨4, tPU32, .fieldPtr (.inst 2) 1⟩,
+    load 5 tU32 4, ret 6 (.inst 5)]) [pair 7 9] (u32 9),
+  good "mem.agg.load" (byFields true #[load 7 tP 2, ret 8 (.inst 7)]) [u8 0] (pair 7 9),
+  -- A struct with an undefined field is loaded whole as an unspecified value (`Zig.load`).
+  bad "mem.agg.load.undefined" (byFields false #[load 7 tP 2, ret 8 (.inst 7)]) [u8 0] .unspecified,
+  -- The store of a whole struct makes its padding undefined (the byte after `x`).
+  bad "mem.agg.padding" (aggLocal tP tPP #[⟨3, tPU8, .fieldPtr (.inst 2) 0⟩,
+    ⟨4, tMany, .bitcast false (.inst 3)⟩, ⟨5, tMany, .ptrAdd false (.inst 4) (cIdx 1)⟩,
+    store 6 5 (cU8 5), store 7 2 (.inst 0), load 8 tU8 5, ret 9 (.inst 8)]) [pair 7 9] .unspecified,
+  good "mem.agg.padding.kept" (aggLocal tP tPP #[⟨3, tPU8, .fieldPtr (.inst 2) 0⟩,
+    ⟨4, tMany, .bitcast false (.inst 3)⟩, ⟨5, tMany, .ptrAdd false (.inst 4) (cIdx 1)⟩,
+    store 6 2 (.inst 0), store 7 5 (cU8 5), load 8 tU8 5, ret 9 (.inst 8)]) [pair 7 9] (u8 5),
+  bad "mem.agg.store.undef" (aggLocal tP tPP #[store 3 2 (.inst 0), store 4 2 (.undef tP),
+    ⟨5, tPU8, .fieldPtr (.inst 2) 0⟩, load 6 tU8 5, ret 7 (.inst 6)]) [pair 7 9] .unspecified,
+  good "mem.agg.const" (aggLocal tU8 tPP #[store 3 2 (cPair 7 9), load 4 tP 2, ret 5 (.inst 4)]) [u8 0]
+    (pair 7 9),
+  good "mem.agg.nested" (roundTrip tN tPN) [nest] nest,
+  good "mem.agg.nested.field" (aggLocal tN tPN #[store 3 2 (.inst 0), ⟨4, tPBool, .fieldPtr (.inst 2) 1⟩,
+    load 5 tBool 4, ret 6 (.inst 5)]) [nest] (.bool true),
+  good "mem.agg.tuple" (roundTrip tTup tPTup) [two (u8 7) (.bool true)] (two (u8 7) (.bool true)),
+  good "mem.agg.array" (roundTrip tArrP tPArrP) [two (pair 1 2) (pair 3 4)] (two (pair 1 2) (pair 3 4)),
+  good "mem.agg.array.item" (aggLocal tArrP tPArrP #[store 3 2 (.inst 0),
+    ⟨4, tPP, .elemPtr (.inst 2) (cIdx 1)⟩, load 5 tP 4, ret 6 (.inst 5)]) [two (pair 1 2) (pair 3 4)]
+    (pair 3 4),
+  good "mem.agg.elem.val" (aggLocal tArrP tPArrP #[store 3 2 (.inst 0),
+    ⟨4, tP, .ptrElemVal (.inst 2) (cIdx 1)⟩, ret 5 (.inst 4)]) [two (pair 1 2) (pair 3 4)] (pair 3 4),
+  good "mem.agg.array.sentinel" (roundTrip tArrZ tPArrZ) [.ofList [u8 3, u8 4, u8 0]]
+    (.ofList [u8 3, u8 4, u8 0]),
+  -- A register local holds an aggregate as it holds any value.
+  good "mem.agg.cell" (fn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), load 3 tP 1, ret 4 (.inst 3)])
+    [pair 7 9] (pair 7 9),
+  stuckOn "mem.agg.cell.type" (fn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.bool true), load 3 tP 1,
+    ret 4 (.inst 3)]) [pair 7 9],
+  -- A value that is not of its instruction's type (`{ u8, u8 }` at `P`) has no bytes.
+  stuckOn "mem.agg.store.type" (aggLocal tU8 tPP #[⟨3, tP, .aggregateInit #[.inst 0, .inst 0]⟩,
+    store 4 2 (.inst 3), ret 5 (cU8 0)]) [u8 7],
+  good "mem.opt.some" (roundTrip tOpt tPOpt) [.optSome (u8 7)] (.optSome (u8 7)),
+  good "mem.opt.none" (roundTrip tOpt tPOpt) [.optNone] .optNone,
+  bad "mem.opt.undefined" (aggLocal tOpt tPOpt #[load 3 tOpt 2, ret 4 (.inst 3)]) [.optNone] .unspecified,
+  -- `?u8` is its payload, then the flag byte.
+  good "mem.opt.flag" (aggLocal tOpt tPOpt #[store 3 2 (.inst 0), ⟨4, tMany, .bitcast false (.inst 2)⟩,
+    ⟨5, tU8, .ptrElemVal (.inst 4) (cIdx 1)⟩, ret 6 (.inst 5)]) [.optSome (u8 7)] (u8 1),
+  good "mem.opt.payload" (aggLocal tOpt tPOpt #[store 3 2 (.inst 0), ⟨4, tPU8, .bitcast false (.inst 2)⟩,
+    load 5 tU8 4, ret 6 (.inst 5)]) [.optSome (u8 7)] (u8 7),
+  onBytes "mem.slice.store" tSlice whole #[⟨1, tPSlice, .alloc⟩, ⟨2, tPSlice, .bitcast false (.inst 1)⟩,
+    store 3 2 (.inst 0), load 4 tSlice 2, ⟨5, tU8, .sliceElemVal (.inst 4) (cIdx 2)⟩, ret 6 (.inst 5)]
+    (.val (u8 30)),
+  -- An integer with a padding bit inside a struct: stored extended by LLVM from 0.17 (the byte is
+  -- defined), with an undefined padding bit before, and without a rule for an unknown backend.
+  good "mem.agg.int.extended" (paddedByte (llvm .v0_17_1)) [s7] (u8 127),
+  bad "mem.agg.int.loose" (paddedByte (llvm .v0_16_0)) [s7] .unspecified,
+  stuckOn "mem.agg.int.unknown" (paddedByte (.ofVersion .v0_17_1)) [s7],
+  -- The dictionaries are little-endian: a big-endian target has no aggregate in memory.
+  stuckOn "mem.agg.bigendian" { roundTrip tP tPP with dialect := { llvm .v0_17_1 with endian := .big } }
+    [pair 7 9]]
+
+/-! ## Integers with padding bits in memory (`intEnc`, the dialect's rule) -/
+
+/-- A local of the padded integer type `t` (pointer type `pt`) that is a block: the argument
+stored, then its one byte read as a `u8`. -/
+def paddedStore (d : Dialect) (t pt : TyId) (v : Val := .inst 0) : Func :=
+  { fn #[t] #[⟨1, pt, .alloc⟩, ⟨2, tPU8, .bitcast false (.inst 1)⟩, store 3 1 v, load 4 tU8 2,
+      ret 5 (.inst 4)] with dialect := d }
+
+/-- A `u8` local that is a block: the argument stored, then read as the padded integer type `t`
+(pointer type `pt`). -/
+def paddedLoad (d : Dialect) (t : TyId := tU7) (pt : TyId := tPU7) : Func :=
+  { fn #[tU8] #[⟨1, tPU8, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 1 (.inst 0),
+      load 4 t 2, ret 5 (.inst 4)] with dialect := d }
+
+def u7 (n : Nat) : Value := .int false 7 (BitVec.ofNat 7 n)
+
+def i7 (n : Int) : Value := .int true 7 (BitVec.ofInt 7 n)
+
+/-- Every function above has the dialect of `fn`, whose backend is unknown: an integer without
+padding bits has its bytes at every backend. The padded ones follow the backend's rule. -/
+def paddedChecks : List Check := [
+  -- LLVM from Zig 0.17.0 stores the whole byte, zero- or sign-extended.
+  good "mem.int.padded.store.extended" (paddedStore (llvm .v0_17_1) tU7 tPU7) [u7 127] (u8 127),
+  good "mem.int.padded.store.signed" (paddedStore (llvm .v0_17_1) tI7 tPI7) [i7 (-1)] (u8 255),
+  -- Before, the padding bit of a stored integer is unspecified.
+  bad "mem.int.padded.store.loose" (paddedStore (llvm .v0_16_0) tU7 tPU7) [u7 127] .unspecified,
+  stuckOn "mem.int.padded.store.unknown" (paddedStore (.ofVersion .v0_17_1) tU7 tPU7) [u7 127],
+  stuckOn "mem.int.padded.store.undef.unknown" (paddedStore (.ofVersion .v0_17_1) tU7 tPU7 (.undef tU7))
+    [u7 127],
+  -- A load at the extended rule needs the padding to be the extension of the value bits.
+  bad "mem.int.padded.load.extended" (paddedLoad (llvm .v0_17_1)) [u8 255] .unspecified,
+  good "mem.int.padded.load.extended.value" (paddedLoad (llvm .v0_17_1)) [u8 127] (u7 127),
+  good "mem.int.padded.load.signed" (paddedLoad (llvm .v0_17_1) tI7 tPI7) [u8 255] (i7 (-1)),
+  bad "mem.int.padded.load.signed.padding" (paddedLoad (llvm .v0_17_1) tI7 tPI7) [u8 127] .unspecified,
+  -- Before, a load reads the value bits and rejects a set bit above them: the sign bit of an
+  -- `i7` is a value bit, and the byte 127 is -1.
+  good "mem.int.padded.load.loose" (paddedLoad (llvm .v0_16_0) tI7 tPI7) [u8 127] (i7 (-1)),
+  bad "mem.int.padded.load.loose.set" (paddedLoad (llvm .v0_16_0)) [u8 255] .unspecified,
+  stuckOn "mem.int.padded.load.unknown" (paddedLoad (.ofVersion .v0_17_1)) [u8 255]]
+
 /-! ## Control flow -/
 
 /-- `switch (x) { 1 => 10, 2, 3 => 20, 5...7 => 30, else => 40 }`. -/
@@ -524,7 +739,7 @@ def callChecks : List Check := [
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ flowChecks ++ callChecks
+  memChecks ++ aggChecks ++ paddedChecks ++ flowChecks ++ callChecks
 
 end SemArms
 

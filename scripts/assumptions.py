@@ -1437,7 +1437,7 @@ def kernel_replay(digests: dict[str, str], toolchain: Path, lean_path: str, cach
     between them. A pass is merged in only while the compiled inputs are unchanged, and a replay
     that merged passes in and then fails (a changed runtime or input) removes the cache (those
     passes may come from either side of the change)."""
-    from concurrent.futures import ThreadPoolExecutor  # Lazy: the offline receipt suite has a 32 MiB budget.
+    from concurrent.futures import ThreadPoolExecutor  # Lazy: the offline receipt suite's memory budget (rss_budget.GROWTH_BUDGET, 40 MiB).
     checker = toolchain / "bin/leanchecker"
     checker_sha = file_sha256(checker)
     runtime_sha = toolchain_runtime_sha256(toolchain)

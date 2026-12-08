@@ -4,7 +4,7 @@
 #   - translates each probe.zig function alone (probe-air/) and checks expected.json;
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
-# The AIR (air/, probe-air/, for-air/, align-air/ and shift-air/<version>/) is declared in exports.json and pinned by
+# The AIR (air/, probe-air/, for-air/, align-air/, shift-air/ and operand-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
 # its rows with native/<mode>.txt.
@@ -24,6 +24,7 @@ cmp "$work/Gen.lean" "$here/Gen.lean"
 python3 -B "$here/probes.py" "$repo_root/.lake/build/bin/air2lean"
 
 lake env lean --run "$here/Runtime.lean"
+lake env lean --run "$here/SafetyCheck.lean"
 lake env lean -R "$work" -o "$work/Gen.olean" "$work/Gen.lean"
 LEAN_PATH="$work:$(lake env printenv LEAN_PATH)" lake env lean -R "$work" --run "$here/Cases.lean"
 
@@ -45,6 +46,12 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   cat "$here/ShiftCases.lean" >> "$work/Shift-$version.lean"
   lake env lean --run "$work/Shift-$version.lean"
 done
+# Hand-made AIR: a signed or wider shift amount is rejected, and a check that is not next to its
+# `>>` does not guard it.
+python3 -B "$here/shift_cli.py" "$repo_root/.lake/build/bin/air2lean"
+# Hand-made AIR: value ops whose operands or result disagree in type are rejected (operands.zig,
+# docs/input-validation.md §Operand agreement), every supported version.
+python3 -B "$here/operand_cli.py" "$repo_root/.lake/build/bin/air2lean"
 
 python3 -B "$here/mutations.py" "$work/Gen.lean" "$work/mutants"
 # Each mutant in its own directory, in parallel (scripts/par.py, AIR2LEAN_JOBS).
