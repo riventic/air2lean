@@ -225,6 +225,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   | .allocator => "Zig.Allocator"
   | .thread => "Zig.ThreadId"
   | .io => "Zig.Io"
+  | .ioGroup => "Zig.IoGroup"
   | .future r => s!"Zig.Future ({emitTy structNames types types[r]!})"
   | .opaque name _ | .other name => name
 
@@ -1236,6 +1237,8 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
         s!"{fm f} := {resolve e}"
       s!"(\{ {", ".intercalate assigns} } : {fc.emitTyOf tid})"
     | .tuple _ => if elems.isEmpty then "()" else s!"({items elems})"
+    -- The type's only constant (`Json.lean`'s `parseVal`).
+    | .ioGroup => "Zig.IoGroup.init"
     | _ => placeholder "an aggregate constant of another type"
   | .ptrConst _ g off =>
     if fc.globalIds[g]! == noGlobalBlock then placeholder "a pointer to a constant without a block"

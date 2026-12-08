@@ -34,6 +34,15 @@ instance : LawfulEnc Io where
       Result Io) = pure ⟨⟩
     rw [handleOfBytes_handleBytes .io (by decide) (by decide)]; rfl
 
+/-- `std.Io.Group` (one value, 16 bytes): a store of it is a store of an encoding. -/
+instance : LawfulEnc IoGroup where
+  size_encode _ := handleBytes_size .ioGroup (by decide)
+  decode_encode _ := by
+    show (do
+      if (← handleOfBytes 16 (handleBytes .ioGroup 16)) = .ioGroup then pure ⟨⟩
+      else throw .unspecified : Result IoGroup) = pure ⟨⟩
+    rw [handleOfBytes_handleBytes .ioGroup (by decide) (by decide)]; rfl
+
 namespace Conc
 namespace Proto
 

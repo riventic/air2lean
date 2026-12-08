@@ -309,7 +309,7 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
       recur t
     fields.forM fun (_, fty) => recur fty
   | .tuple fields => fields.forM recur
-  | .int .. | .bool | .void | .noreturn | .allocator | .thread | .io => pure ()
+  | .int .. | .bool | .void | .noreturn | .allocator | .thread | .io | .ioGroup => pure ()
   | .future result => recur result
 
 /-- The layout of a tagged union from the tag's and the payload's size and alignment (the
@@ -399,6 +399,9 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     pure (8, 8)
   | some .io =>
     if pb != 8 then throw "a std.Io value is outside the 32-bit pointer model"
+    pure (16, 8)
+  | some .ioGroup =>
+    if pb != 8 then throw "a std.Io.Group is outside the 32-bit pointer model"
     pure (16, 8)
   | some (.future r) =>
     if pb != 8 then throw "an Io.Future is outside the 32-bit pointer model"
@@ -840,7 +843,7 @@ def CheckCtx.fieldKnown (cx : CheckCtx) (c : TyId) (idx : Nat) : Bool :=
 /-- The number of fields that the model's *value* of the type `c` has: a struct, a union and a
 tuple are their fields (`Emit.lean`'s `structFieldName`, `unionField?` and record literals).
 Every other type has none. In particular a handle of a hand-written std model (`Ty.allocator`,
-`Ty.thread`, `Ty.io`, `Ty.future`) is one whole value there (`Zig.Allocator`, `Zig.Io`, …,
+`Ty.thread`, `Ty.io`, `Ty.ioGroup`, `Ty.future`) is one whole value there (`Zig.Allocator`, `Zig.Io`, …,
 without the native fields), so `a.ptr`, `io.vtable`, `f.result` and a literal
 `Allocator{ .ptr = …, .vtable = … }` have no translation: the projection or record that the
 emitter would write does not type in Lean. A field *pointer* into memory is an address and is
@@ -865,6 +868,7 @@ def CheckCtx.valueField (cx : CheckCtx) (line : Nat) (op : String) (c? : Option 
       | some .allocator => " (`std.mem.Allocator`)"
       | some .thread => " (`std.Thread`)"
       | some .io => " (`std.Io`)"
+      | some .ioGroup => " (`std.Io.Group`)"
       | some (.future _) => " (`std.Io.Future`)"
       | _ => ""
     cx.fail line s!"`{op}` of a value of type {c}{handle}, which has no fields in the model: \
@@ -3752,6 +3756,8 @@ private partial def checkConstant (f : Func) (index : OperandTypes) (expected : 
   | .agg _ elems, .tuple fields =>
     unless elems.size == fields.size do fail
     for (v, k) in elems.zipIdx do recur fields[k]! v
+  -- `Io.Group.init`, the only constant of the handle type (`Json.lean`'s `parseVal`).
+  | .agg _ elems, .ioGroup => unless elems.isEmpty do fail
   | .sliceConst _ p n, .ptr "slice" _ child =>
     let some pty := p.constTy? | fail
     let some (.ptr "many" _ item) := f.types[pty]? | fail
@@ -4245,6 +4251,7 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   let receiver (k : Nat) (name : String) := match argTy k with
     | some (.ptr "one" false c) => match f.types[c]? with
       | some (.struct n ..) => n == name
+      | some .ioGroup => name == "Io.Group"
       | _ => false
     | _ => false
   let unit := result == some .void
