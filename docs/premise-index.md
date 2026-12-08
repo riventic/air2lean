@@ -5,21 +5,21 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-6961 theorems in 464 files.
+6975 theorems in 465 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 692 | Legacy 64-bit little-endian reference model |
 | [PRF-02](premises.md#prf-02) | 946 | Recorded `abi64-le-v1` schema-12 profile |
 | [PRF-03](premises.md#prf-03) | 67 | Gate-time generated module |
-| [PRF-04](premises.md#prf-04) | 1186 | Parameterized pointer width |
+| [PRF-04](premises.md#prf-04) | 1200 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 26 | Recorded `abi64-be-v1` big-endian profile |
-| [ALC-01](premises.md#alc-01) | 5206 | Single modelled allocator |
-| [ALC-02](premises.md#alc-02) | 3321 | Allocation failure and request-cap policy |
-| [ALC-03](premises.md#alc-03) | 5206 | Byte remap policy |
-| [ALC-04](premises.md#alc-04) | 3335 | Byte sentinel allocation |
-| [ALC-05](premises.md#alc-05) | 3335 | Byte realloc |
-| [ALC-08](premises.md#alc-08) | 5145 | Address reuse and provenance recovery |
+| [ALC-01](premises.md#alc-01) | 5220 | Single modelled allocator |
+| [ALC-02](premises.md#alc-02) | 3335 | Allocation failure and request-cap policy |
+| [ALC-03](premises.md#alc-03) | 5220 | Byte remap policy |
+| [ALC-04](premises.md#alc-04) | 3349 | Byte sentinel allocation |
+| [ALC-05](premises.md#alc-05) | 3349 | Byte realloc |
+| [ALC-08](premises.md#alc-08) | 5159 | Address reuse and provenance recovery |
 | [ALC-09](premises.md#alc-09) | 22 | Caller-supplied `Allocator` behaves as the std model |
 | [ALC-10](premises.md#alc-10) | 3347 | Thread-safe allocator in concurrent code |
 | [IOM-01](premises.md#iom-01) | 131 | Caller-supplied `Io` behaves as the std model |
@@ -35,15 +35,15 @@ premise was derived. This index covers the committed generated modules.
 | [THR-10](premises.md#thr-10) | 3510 | Detached threads and explicit handle transfer |
 | [THR-11](premises.md#thr-11) | 29 | `Io.Future` tasks and cancelation (0.16.0) |
 | [THR-12](premises.md#thr-12) | 530 | A gone event setter is not joined while it sets |
-| [ORD-01](premises.md#ord-01) | 5254 | RC11 approximation for atomics |
-| [ORD-02](premises.md#ord-02) | 5254 | No load buffering in compiled code |
-| [ORD-03](premises.md#ord-03) | 5254 | `seq_cst` treated as `acq_rel` |
+| [ORD-01](premises.md#ord-01) | 5268 | RC11 approximation for atomics |
+| [ORD-02](premises.md#ord-02) | 5268 | No load buffering in compiled code |
+| [ORD-03](premises.md#ord-03) | 5268 | `seq_cst` treated as `acq_rel` |
 | [ORD-04](premises.md#ord-04) | 3510 | Weak CAS spurious failure |
 | [ORD-05](premises.md#ord-05) | 2649 | Pointer atomics keep provenance and compare identities |
-| [ORD-06](premises.md#ord-06) | 5261 | Memory-model adequacy of the compiled code |
+| [ORD-06](premises.md#ord-06) | 5275 | Memory-model adequacy of the compiled code |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
-| [MTH-01](premises.md#mth-01) | 5030 | Executable IEEE-754 float model |
-| [MTH-02](premises.md#mth-02) | 288 | Opaque libm transcendentals |
+| [MTH-01](premises.md#mth-01) | 5044 | Executable IEEE-754 float model |
+| [MTH-02](premises.md#mth-02) | 302 | Opaque libm transcendentals |
 | [MTH-03](premises.md#mth-03) | 31 | Version-specific compiler-rt float semantics |
 | [MTH-04](premises.md#mth-04) | 141 | aarch64 float lowering |
 | [MTH-05](premises.md#mth-05) | 16 | Program linked without libc |
@@ -55,31 +55,31 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-06](premises.md#asm-06) | 18 | Memory-region asm accesses only its declared regions |
 | [ASM-07](premises.md#asm-07) | 83 | The x86_64 instruction model matches the CPU and the compiled block |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 5757 | Zig value and safety semantics |
-| [SEM-02](premises.md#sem-02) | 5226 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 5706 | Loops and triples are partial correctness |
+| [SEM-01](premises.md#sem-01) | 5771 | Zig value and safety semantics |
+| [SEM-02](premises.md#sem-02) | 5240 | Byte-level block memory model |
+| [SEM-03](premises.md#sem-03) | 5720 | Loops and triples are partial correctness |
 | [SEM-04](premises.md#sem-04) | 2710 | Total-correctness statements |
 | [SEM-05](premises.md#sem-05) | 2849 | Model step and allocation counts are not time or memory measurements |
-| [SEM-06](premises.md#sem-06) | 154 | Canonical AIR fragment semantics |
-| [SEM-07](premises.md#sem-07) | 5226 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 5701 | The native stack holds every call chain |
-| [STK-02](premises.md#stk-02) | 5145 | Stack reserves lie in address space the native run never maps |
+| [SEM-06](premises.md#sem-06) | 166 | Canonical AIR fragment semantics |
+| [SEM-07](premises.md#sem-07) | 5240 | Block addresses are the environment's placement |
+| [STK-01](premises.md#stk-01) | 5715 | The native stack holds every call chain |
+| [STK-02](premises.md#stk-02) | 5159 | Stack reserves lie in address space the native run never maps |
 | [EXT-01](premises.md#ext-01) | 1786 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
 | [EXT-03](premises.md#ext-03) | 11 | Extern functions at their linker identity |
 | [EXT-04](premises.md#ext-04) | 1786 | Registry models in concurrent programs |
 | [EXT-05](premises.md#ext-05) | 3377 | Environment implementations of open interfaces |
-| [EXT-06](premises.md#ext-06) | 5145 | External static storage is not written during the run |
+| [EXT-06](premises.md#ext-06) | 5159 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 0 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 6961 | Lean kernel and standard axioms |
+| [TRU-01](premises.md#tru-01) | 6975 | Lean kernel and standard axioms |
 | [TRU-02](premises.md#tru-02) | 1717 | Zig exporter and air2lean translation |
 | [TRU-03](premises.md#tru-03) | 1717 | Backend lowering and native execution |
-| [TRU-04](premises.md#tru-04) | 294 | Reviewed opaque, extern and runtime-redirection policy |
+| [TRU-04](premises.md#tru-04) | 308 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
-| [DEV-01](premises.md#dev-01) | 5145 | Declared device: trace and read oracle |
+| [DEV-01](premises.md#dev-01) | 5159 | Declared device: trace and read oracle |
 | [ENV-01](premises.md#env-01) | 33 | Selected handle read/write/close contract |
-| [ENV-02](premises.md#env-02) | 5158 | Distinct monotonic and wall clock observations |
+| [ENV-02](premises.md#env-02) | 5172 | Distinct monotonic and wall clock observations |
 | [ENV-03](premises.md#env-03) | 26 | Linux raw read/write/close are the bound models |
 | [OSF-01](premises.md#osf-01) | 2043 | Futex wait (`futex_4arg` WAIT, `__ulock_wait2`, `__ulock_wait`) |
 | [OSF-02](premises.md#osf-02) | 2043 | Futex wake (`futex_3arg` WAKE, `__ulock_wake`) |
@@ -93,7 +93,7 @@ premise was derived. This index covers the committed generated modules.
 | [OST-02](premises.md#ost-02) | 2025 | Thread exit, join and detach |
 | [OST-03](premises.md#ost-03) | 2044 | Thread ids, process id and CPU count |
 | [OSY-01](premises.md#osy-01) | 2025 | Yield |
-| [STD-01](premises.md#std-01) | 5206 | Hand model of the `std.mem.Allocator` wrappers |
+| [STD-01](premises.md#std-01) | 5220 | Hand model of the `std.mem.Allocator` wrappers |
 | [STD-02](premises.md#std-02) | 3510 | Hand model of `Thread.spawn` and `Thread.join` |
 | [STD-03](premises.md#std-03) | 3510 | Hand model of `Thread.detach` |
 | [STD-05](premises.md#std-05) | 3700 | Hand model of the std futex interface |
@@ -2973,6 +2973,27 @@ File premises: PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 | `AggregateCastsClients.optUnwrap_some` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
 | `AggregateCastsClients.ptrWrap_some` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
 | `AggregateCastsClients.wrap_unwrap` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
+
+## `tests/roadmap/air-semantics/CanonCheck.lean`
+
+File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01
+
+| Theorem | Premises |
+|---|---|
+| `CanonCheck.outcome_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.not_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.zeroAt_drops` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.zeroAt_keeps` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.zero_le` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.zero_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.zero_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.zero_not_eq` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.add_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.add_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.add_not_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.dup_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.dup_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonCheck.dup_not_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
 
 ## `tests/roadmap/air-semantics/CanonDrop.lean`
 
