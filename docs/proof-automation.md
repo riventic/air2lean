@@ -605,6 +605,11 @@ backend):
   only completely: all its side goals proved, its segments walked without goals left. So of the
   holder's next places given, the one whose resource the step's post gives is taken. A rule whose
   command is determined and of another head than the step is not unfolded to compare.
+* **Rule order.** The rules for a command (the caller's, then the registered ones) are tried in
+  order, each first only completely: its side goals proved, its segments walked with no goal
+  left. Only if none applies so is the first one that failed only there applied with those goals
+  left to the caller. Two rules for one command can so be told apart by closed premises (a spawn
+  of one target or another; regressions `SepAuto.WP` `rule_complete_first`, `rule_partial_last`).
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a
@@ -667,7 +672,10 @@ backend):
   (`m'.current = t` substitutes `t`) is replaced by its value (`refreshUser`). The branches of a
   disjunction are split before either is walked, and each may substitute the same local by a
   value of its own: each branch is walked with the substitutions of its own branch
-  (`eachBranch`; regression `SepAuto.WP` `sibling_values`).
+  (`eachBranch`; regression `SepAuto.WP` `sibling_values`). At entry the hypotheses are split in
+  the context's order; one that splitting an earlier one renamed (a substitution reverts and
+  reintroduces the facts that mention its local) is split as its new local (`liveFVar?`;
+  `entry_renamed_hyp`).
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)

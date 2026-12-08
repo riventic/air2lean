@@ -9199,9 +9199,12 @@ partial def wpSides (todo : List MVarId) (strict : Bool) (budget : Nat) (user : 
     return r
 
 /-- A rule `r` on the command `x` of the goal `g` (arguments `a`): `none` if it does not apply,
-else the goals left. -/
+else the goals left. `complete` (a ref): only with all its side goals proved; the ref is then set
+when the rule failed only at its side goals, so it may still apply with goals left after every
+other rule was tried (`wpWalk`). -/
 partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr)
-    (extra : Array Syntax) (fuel : Nat) : TacticM (Option (List MVarId)) := g.withContext do
+    (extra : Array Syntax) (fuel : Nat) (complete : Option (IO.Ref Bool) := none) :
+    TacticM (Option (List MVarId)) := g.withContext do
   let s ← saveState
   let h0 ← IO.getNumHeartbeats
   let generic ← wpGenericRule r
@@ -9272,6 +9275,10 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
           s1.restore
           -- (a rule for every step applies only completely: the next rule may fit the step)
           if generic then throwError "side goals not proved"
+          -- (a first try of every rule: only completely, ledger wp-rule-first-match)
+          if let some sides := complete then
+            sides.set true
+            throwError "side goals not proved completely"
           let some l ← wpSides gs.toList false budget user extra fuel
             | throwError "side goals not proved {← gs.mapM fun m => do instantiateMVars (← m.getType)}"
           pure l
@@ -9285,6 +9292,10 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         trace[fsym] "WP rule {r}: segment{indentExpr ty}"
         let l ← walk sg user extra fuel
         if generic && !l.isEmpty then throwError "segment not walked"
+        if let some sides := complete then
+          unless l.isEmpty do
+            sides.set true
+            throwError "segment not walked completely"
         left := left ++ l
       left := left ++ (← solveAll after)
       for arg in args do
@@ -9386,8 +9397,17 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if !x.isAppOf ``ConcM.liftMem then
     if let some gs ← wpForwardEx g extra then
       return ← eachBranch gs id (wpWalk · user extra (fuel - 1))
-  -- the caller's rules, then the registered ones
+  -- the caller's rules, then the registered ones: each only completely (its side goals proved, its
+  -- segments walked), then the ones that failed only there, in order, with goals left (a rule
+  -- told from another one for the command by its closed premises, ledger wp-rule-first-match)
+  let mut partials := #[]
   for r in ← rules user x (wp := true) do
+    let sides ← IO.mkRef false
+    if let some left ← reportLimit m!"the WP rule {r} on the command{indentExpr x}"
+        (wpRule g a r x user extra fuel (complete := some sides)) then
+      return left
+    if ← sides.get then partials := partials.push r
+  for r in partials do
     if let some left ← reportLimit m!"the WP rule {r} on the command{indentExpr x}"
         (wpRule g a r x user extra fuel) then
       return left
@@ -9415,8 +9435,10 @@ def wpEntry (g : MVarId) (user : Array Expr) (extra : Array Syntax) : TacticM (L
   for d in ← g.withContext getLCtx do
     if d.isImplementationDetail then continue
     unless ← g.withContext (isProp d.type) do continue
-    gs ← eachBranch gs id fun g => g.withContext do
-      if (← getLCtx).contains d.fvarId then wpSplit g d.fvarId (keep := true) else pure [g]
+    -- (a substitution of an earlier fact renames a later one: `liveFVar?`, as `destructAll`)
+    gs ← eachBranch gs id fun g => do
+      let some h ← liveFVar? g d.fvarId | pure [g]
+      wpSplit g h (keep := true)
   eachBranch gs id (wpWalk · user extra 400)
 
 /-- `fsym_entail`: close a goal `EUpd P Q` (a frame-preserving update into an assertion) with
