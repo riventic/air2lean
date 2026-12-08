@@ -184,9 +184,10 @@ assert text.count("fsym: no rule for the command") == calls, f"RawNeg.lean: want
 print(f"RawNeg: {len(seen)} statements without a precondition have no proof")
 PY
 # M04: semantic mutants of the translated std allocator sentinel path (the retained 0.17.1
-# Interfaces/Sentinel.lean, for item types wider than a byte Interfaces/Wide.lean, and for growth
-# of the sentinel slice itself Interfaces/Grow.lean): the unchanged SentinelSpec, WideSpec and
-# GrowSpec proofs must reject each one.
+# Interfaces/Sentinel.lean, for item types wider than a byte Interfaces/Wide.lean, for growth of
+# the sentinel slice itself Interfaces/Grow.lean, for the raw entry points Interfaces/Raw.lean and
+# for the other item kinds Interfaces/Kinds.lean): the unchanged SentinelSpec, WideSpec, GrowSpec,
+# RawSpec and KindsSpec proofs must reject each one.
 python3 -B tests/roadmap/callbacks/mutants.py generate sentinel "$work/mutants" | while IFS=: read -r name module proofs; do
   mroot="$work/mutants/$name"
   "${lean_cmd[@]}" -R "$mroot" -o "$mroot/${module%.lean}.olean" "$mroot/$module"

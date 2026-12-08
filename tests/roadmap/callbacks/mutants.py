@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Semantic mutants of the retained E02 translations (`Callbacks/Gen.lean`, `Callbacks/Async.lean`),
-of A01's `asm-effects/AsmEnv/Gen.lean` and of M04's `interfaces/Interfaces/{Sentinel,Wide,Grow}.lean`.
+of A01's `asm-effects/AsmEnv/Gen.lean` and of M04's `interfaces/Interfaces/{Sentinel,Wide,Grow,Raw,Kinds}.lean`.
 
 `generate ROOT OUT` writes, per mutant of the fixture ROOT (`callbacks`, `asm-env`, `sentinel`), a mutated
 copy of its module under `OUT/<name>/<Module path>` and prints `name:<Module path>:<Proofs path>`.
@@ -112,6 +112,42 @@ MUTANTS = {
         "raw-free-alignment-is-one": ("Interfaces/Raw.lean", "Interfaces/RawSpec.lean",
             [("def give ", "p1 mem_Alignment.«4» i2", "p1 mem_Alignment.«1» i2")],
             {"give_spec"}, set()),
+        # Sentinel buffers of other item kinds (`Interfaces/Kinds.lean`) under `KindsSpec`, one
+        # mutant per kind, each breaking what distinguishes the kind.
+        # `[:0xff]u8`: `allocSentinel` stores and checks the sentinel `0` instead of `0xff`.
+        "kinds-ff-sentinel-is-zero": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
+            [("def mem_Allocator_allocWithOptionsRetAddr__anon_207db0a67bb1",
+              "1 i26 (255 : BitVec 8)", "1 i26 (0 : BitVec 8)"),
+             ("def mem_Allocator_allocWithOptionsRetAddr__anon_207db0a67bb1",
+              "pure ((255 : BitVec 8) == i40)", "pure ((0 : BitVec 8) == i40)")],
+            {"makeFf_spec"}, set()),
+        # `[:null]?*u8`: `allocSentinel` stores and checks a non-null sentinel (the buffer's own
+        # address) instead of `null`.
+        "kinds-opt-sentinel-is-non-null": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
+            [("def mem_Allocator_allocWithOptionsRetAddr__anon_c43d30dd137e",
+              "8 i27 none", "8 i27 (some v16.ptr)"),
+             ("def mem_Allocator_allocWithOptionsRetAddr__anon_c43d30dd137e",
+              "Zig.optPtrEqAddr none i41", "Zig.optPtrEqAddr (some v16.ptr) i41")],
+            {"makeOpt_spec"}, set()),
+        # `[:0]f32`: `allocSentinel` stores `-0.0` instead of `+0.0`; the program's own float
+        # comparison with `0` still passes, only the sentinel's bytes differ.
+        "kinds-flt-sentinel-is-negative-zero": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
+            [("def mem_Allocator_allocWithOptionsRetAddr__anon_8dadbb0f7e6e",
+              "4 i27 (Zig.Float.ofBits (0 : BitVec 32) : Zig.F32)",
+              "4 i27 (Zig.Float.ofBits (2147483648 : BitVec 32) : Zig.F32)")],
+            {"makeFlt_spec"}, set()),
+        # `[:0]align(16) u16`: `allocWithOptions` asks for, and checks, the natural alignment 2
+        # instead of 16 (the code of a `[:0]u16`).
+        "kinds-over-alignment-is-natural": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
+            [("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "mem_Alignment.«16» p2", "mem_Alignment.«2» p2"),
+             ("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "(15 : BitVec 64)", "(1 : BitVec 64)"),
+             ("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "Zig.checkAlign 16 v9", "Zig.checkAlign 2 v9")],
+            {"makeOver_spec"}, set()),
+        # `dupeSentinel`: the copy omits the sentinel item (its store dropped).
+        "kinds-copy-omits-sentinel": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
+            [("def mem_Allocator_dupeSentinel__anon_294b7c9823bd",
+              "              Zig.store (α := BitVec 8) 1 i50 (0 : BitVec 8)\n", "")],
+            {"copy_spec"}, set()),
     },
 }
 ROOTS = {"callbacks": ROADMAP / "callbacks", "asm-env": ROADMAP / "asm-effects", "sentinel": ROADMAP / "interfaces"}
