@@ -25,14 +25,16 @@ of the two sync objects (`MutexImpl`, `CondImpl`): the proof uses only their con
 - **The rest `U`** (the obligations of `CondImpl.wait_wp` and `broadcast_wp`):
   - `hent`: a thread in the condition's critical code is a waiter that read `open = false`, so
     `main` is before its lock in `gateOpen` (`ent`); hence no registration after `open`.
-  - `hroom`: at most the two waiters are registered.
-  - the window (`Fits.win`): the epoch has its first write until `main`'s broadcast (`ep1`) and
-    moves at most once (`ep2`, `epS`, `incE`): only `main` posts, once.
-  - the broadcast's post (`FCond.SigPost.sated`): every state write happened before `main` by
-    its call (`reg`: a registration is made holding the mutex, before `main`'s lock), and no
-    registration follows the call snapshot (`snap`), so at the return `signals = waiters`
-    (`sat`), which the waiters' consumes keep. Before the broadcast no signal exists (`s0`), so
-    no waiter consumes.
+  - `hroom`: at most the two waiters are registered (`nreg_le`).
+  - the window (`Fits.win`): the epoch has its first write until `main`'s broadcast (`ep1`), and
+    its writes, `main`'s pending `epoch += 1` and `2 * waiters - signals` add up to at most 5
+    (`epB`): each `epoch += 1` follows a post of its own (`FCond.SigStep.inc_fresh`), a post
+    lowers `waiters - signals`, and only a registration, before the broadcast, raises the sum.
+  - the broadcast's post (`FCond.SigPost.sated`): the state's first write and every registration
+    happened before `main` by its call (`reg`: a registration is made holding the mutex, before
+    `main`'s lock; `hold`: `main` holds the mutex from its lock to its store of `open`), so the
+    newest registration is `hseen`; no registration follows it, nor the call snapshot (`snap`):
+    at the return `signals = waiters` (`sat`), which the waiters' consumes keep.
   - `hlive`: a registered waiter that sleeps with no signal is no deadlock: `main` has not
     broadcast (else `sat`), so it neither ended nor joins, and it sleeps at most at the mutex.
 -/
@@ -185,8 +187,9 @@ def C : FCond Gh where
   sx g := g.2.ph = .bc
   sx_set _ _ := Iff.rfl
 
-/-- The threads that run the lock's code: out of the condition's busy code (`CPh.busy`). -/
-def ok (g : Gh) : Prop := (g.2.c).busy = false
+/-- The threads that run the lock's code: out of the condition's busy code (`CPh.busy`), and not
+`main` between its lock and its store of `open` (`U.hold`). -/
+def ok (g : Gh) : Prop := (g.2.c).busy = false ∧ g.2.ph ≠ .hl
 
 /-- Thread `u` is a waiter that `main` spawned: at a waiter's place, and at its end once `main`
 joined it. -/
@@ -215,19 +218,26 @@ structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
   cinv : (C Lo).Inv (L Lo) G m
   /-- `main` does not wait at the condition. -/
   places : ((G 0).2.c).waits = false
-  /-- Until `main` broadcasts, the epoch has its first write and no signal was posted. -/
+  /-- `main` holds the mutex before its store of `open`. -/
+  hold : (G 0).2.ph = .hl → (G 0).1.ph = .holds
+  /-- Until `main` broadcasts, the epoch has its first write. -/
   ep1 : (G 0).2.ph.bcd = false → (Lo.WE.hist m).size = 1
-  s0 : (G 0).2.ph.bcd = false → FCond.sOf ((C Lo).lastS m) = 0
-  /-- The epoch moves at most once: `main`'s one `epoch += 1`, after its post, which leaves no
-  room for another post (`incE`, `epS`). This gives the window (`Fits.win`). -/
-  ep2 : (Lo.WE.hist m).size ≤ 2
-  epS : (Lo.WE.hist m).size = 2 → (C Lo).Sated m
-  incE : ∀ q n h, (G 0).2.c = .inc q n h → (Lo.WE.hist m).size = 1 ∧ (C Lo).Sated m
+  /-- The epoch's writes are bounded (the window, `Fits.win`): the epoch's writes, `main`'s
+  pending `epoch += 1` (at `inc`, after its post) and `2 * waiters - signals` add up to at most 5.
+  A post lowers `waiters - signals` as much as it raises the pending count, an `epoch += 1` moves
+  one from the pending count to the writes, a consume lowers `waiters`; only a registration
+  raises the sum, and it happens before the broadcast, when the epoch has its one write and at
+  most the two waiters are registered. -/
+  epB : (Lo.WE.hist m).size + (if ((G 0).2.c).incQ.isSome then 1 else 0) +
+    (2 * FCond.wOf ((C Lo).lastS m) - FCond.sOf ((C Lo).lastS m)) ≤ 5
   /-- A thread in the condition's critical code: `main` is before its lock in `gateOpen`. -/
   ent : ∀ u, ((G u).2.c).crit → (G 0).2.ph.preLock
-  /-- Until `main`'s `broadcast`, every state write happened before `main`, or `main` is before
-  its lock and the write happened before the mutex's holder or its release. -/
+  /-- Until `main`'s `broadcast`, every registration (a state write that raises `waiters`) and
+  the state's first write happened before `main`, or `main` is before its lock and the write
+  happened before the mutex's holder or its release. A write that registers no waiter (a
+  waiter's consume) need not have: the broadcast's `hseen` takes the newest registration. -/
   reg : (G 0).2.ph.bcd = false → ∀ j < ((C Lo).S.hist m).size,
+    (j = 0 ∨ FCond.wOf ((C Lo).S.hist m)[j - 1]! < FCond.wOf ((C Lo).S.hist m)[j]!) →
     VClock.le ((C Lo).S.hist m)[j]!.clock (m.clocks[0]!) = true ∨
     ((G 0).2.ph.preLock ∧ ((∃ u, (G u).1.ph = .holds ∧
         VClock.le ((C Lo).S.hist m)[j]!.clock (m.clocks[u]!) = true) ∨
@@ -327,7 +337,9 @@ theorem U.congrHist {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U
     (shape : Shape (fun u => (G' u).2) m') (io : ReadShared Lo.st.IoR m')
     (rest : Lo.st.Rest rX' m') (blk : Lo.st.BlkOk m') (ws : Lo.WS.Ok m') (we : Lo.WE.Ok m')
     (cinv : (C Lo).Inv (L Lo) G' m')
+    (hold : (G 0).2.ph = .hl → (G' 0).1.ph = .holds)
     (reg : (G 0).2.ph.bcd = false → ∀ j < ((C Lo).S.hist m).size,
+      (j = 0 ∨ FCond.wOf ((C Lo).S.hist m)[j - 1]! < FCond.wOf ((C Lo).S.hist m)[j]!) →
       VClock.le ((C Lo).S.hist m)[j]!.clock (m'.clocks[0]!) = true ∨
       ((G 0).2.ph.preLock ∧ ((∃ u, (G' u).1.ph = .holds ∧
           VClock.le ((C Lo).S.hist m)[j]!.clock (m'.clocks[u]!) = true) ∨
@@ -337,12 +349,9 @@ theorem U.congrHist {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U
   have hS : (C Lo).S.hist m' = (C Lo).S.hist m := hhS
   have hL : (C Lo).lastS m' = (C Lo).lastS m := FCond.lastS_congr hS
   refine ⟨shape, io, rest, blk, ws, we, cinv, by rw [hX 0]; exact hu.places,
+    fun h => by rw [hX 0] at h; exact hold h,
     fun h => by rw [hX 0] at h; rw [hhE]; exact hu.ep1 h,
-    fun h => by rw [hX 0] at h; rw [hL]; exact hu.s0 h, by rw [hhE]; exact hu.ep2,
-    fun h => (FCond.Sated.congr hS).mpr (hu.epS (by rw [← hhE]; exact h)),
-    fun q' n h hq => by
-      rw [hX 0] at hq; rw [hhE]
-      exact ⟨(hu.incE q' n h hq).1, (FCond.Sated.congr hS).mpr (hu.incE q' n h hq).2⟩,
+    by rw [hX 0, hhE, hL]; exact hu.epB,
     fun u h => by rw [hX u] at h; rw [hX 0]; exact hu.ent u h,
     fun h => by rw [hX 0] at h ⊢; rw [hS]; exact reg h,
     fun n h => by
@@ -363,8 +372,8 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   obtain ⟨hwE, hhE⟩ := hu.we.lockStep hs (apE Lo)
   refine hu.congrHist hX hhS hhE ?_ (fun e he hr => ?_)
     (hu.rest.congr fun l hl => hs.heap (cw_notL Lo hl)) (StructLo.BlkOk.lstep rfl hu.blk hs)
-    hwS hwE (hu.cinv.lstep hu.ws hu.we (apS Lo) (apE Lo) (weKey_ne Lo m) hok hna (fun _ _ _ => rfl) hs)
-    (fun h0 j hj => ?_) (fun w hw => ?_)
+    hwS hwE (hu.cinv.lstep hu.ws hu.we (apS Lo) (apE Lo) (weKey_ne Lo m) hok.1 hna (fun _ _ _ => rfl) hs)
+    (fun hh => ?_) (fun h0 j hj hr => ?_) (fun w hw => ?_)
   · have : (fun u => (upd G t ((L Lo).set (G t) p h) u).2) = fun u => (G u).2 := funext hX
     rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
   · rcases hs.fp e he with h' | ⟨-, ho', -⟩
@@ -372,7 +381,11 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
       · exact .inl ⟨hk, hs.someLe h''⟩
       · exact .inr (hs.allLe h'')
     · exact absurd hr (io_notL Lo ho')
-  · rcases hu.reg h0 j hj with h' | ⟨hlk, h'⟩
+  · -- `main` at `hl` runs no lock code (`ok`)
+    by_cases et : t = 0
+    · subst et; exact absurd hh hok.2
+    · rw [upd_ne _ _ (Ne.symm et)]; exact hu.hold hh
+  · rcases hu.reg h0 j hj hr with h' | ⟨hlk, h'⟩
     · exact .inl (VClock.le_trans h' (hs.clocks 0))
     · refine .inr ⟨hlk, ?_⟩
       rcases h' with ⟨u, hh, hle⟩ | hb
@@ -398,8 +411,7 @@ theorem atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu : U
   ⟨hu.shape, hu.io, hu.rest, hu.blk, wordOk _ hu.ws, wordOk _ hu.we,
     hu.cinv.stay (m' := { m with current := t }) rfl rfl rfl rfl rfl (fun _ hw _ => hw)
       (fun _ _ h => h) (Nat.le_refl _) (fun _ => VClock.le_refl _),
-    hu.places, hu.ep1, hu.s0, hu.ep2, hu.epS, hu.incE, hu.ent, hu.reg, hu.snap, hu.sat, hu.q,
-    hu.xc⟩
+    hu.places, hu.hold, hu.ep1, hu.epB, hu.ent, hu.reg, hu.snap, hu.sat, hu.q, hu.xc⟩
 
 /-! ## A step of a thread on its own part -/
 
@@ -437,7 +449,7 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
       (fun h => by show g.2.ph = .bc; rw [hX]; exact h) hhS hhE hkE hkL (by rw [hs.waiters])
       (fun w hw _ => .inl (by rw [hs.waiters] at hw; exact hw))
       (fun _ _ _ h => by rw [hs.woken]; exact h) (Nat.le_of_eq (by rw [hs.threads])) hs.clock)
-    (fun h0 j hj => ?_)
+    (fun h => by rw [hP' 0]; exact hu.hold h) (fun h0 j hj hr => ?_)
     (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE]; exact hu.q w hw)
   · have : (fun u => (upd G t g u).2) = fun u => (G u).2 := funext hX'
     rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
@@ -451,7 +463,7 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
           fun u hu => VClock.le_trans hc (h'' u hu))
     · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
       rw [hr.1]; exact hio _ hr.2.2
-  · rcases hu.reg h0 j hj with h' | ⟨hlk, h'⟩
+  · rcases hu.reg h0 j hj hr with h' | ⟨hlk, h'⟩
     · exact .inl (VClock.le_trans h' (hs.clock 0))
     · refine .inr ⟨hlk, ?_⟩
       rcases h' with ⟨u, hh, hle⟩ | hb
@@ -534,6 +546,413 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (fun x h1 h2 => StructLo.frame_word hi h1 h2)
     (fun i l hl => (hi.w.loc.ok i l hl).1) hrest hbk' hwS hwE hhS hhE hX hph
 
+/-! ## The threads' places -/
+
+/-- The threads' shape after a step that keeps every program place and the `X` of a thread that
+is not running yet (or `main` before its spawns). -/
+theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
+    (hth : m'.threads = m.threads) (hph : ∀ u, (Y' u).ph = (Y u).ph)
+    (hfr : ∀ u, Y u = {} ∨ Y u = { ph := .pre } → Y' u = Y u) : Shape Y' m' := by
+  unfold Shape Kid at *
+  rw [hth]
+  have hz : ∀ k u, k ≤ u → (∀ u, k ≤ u → Y u = {}) → Y' u = {} := fun k u hu hy => by
+    rw [hfr u (.inl (hy u hu))]; exact hy u hu
+  obtain ⟨h0, ⟨hsz, hy0, hyu⟩ | ⟨hsz, h1, hk1, hyu⟩ | ⟨hsz, h1, h2, h3, hk1, hk2, hyu⟩⟩ := h
+  · exact ⟨h0, .inl ⟨hsz, by rw [hfr 0 (.inr hy0)]; exact hy0, fun u hu => hz 1 u hu hyu⟩⟩
+  · exact ⟨h0, .inr (.inl ⟨hsz, by rw [hph]; exact h1, by simp only [hph]; exact hk1,
+      fun u hu => hz 2 u hu hyu⟩)⟩
+  · exact ⟨h0, .inr (.inr ⟨hsz, by rw [hph]; exact h1, by rw [hph]; exact h2, by rw [hph]; exact h3,
+      by simp only [hph]; exact hk1, by simp only [hph]; exact hk2, fun u hu => hz 3 u hu hyu⟩)⟩
+
+/-- Only `main` (thread 0) is at a place of `main`. -/
+theorem Shape.zero {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
+    (hp : (Y u).ph.isMain = true) : u = 0 := by
+  obtain ⟨-, ⟨-, -, hu⟩ | ⟨-, -, ⟨_, -, hk1, -⟩, hu⟩ |
+    ⟨-, -, -, -, ⟨_, -, hk1, -⟩, ⟨_, -, hk2, -⟩, hu⟩⟩ := h
+  · rcases u with _ | u
+    · rfl
+    · rw [hu (u + 1) (Nat.le_add_left 1 u)] at hp; exact absurd hp (by decide)
+  · rcases u with _ | _ | u
+    · rfl
+    · revert hk1 hp; cases (Y 1).ph <;> decide
+    · rw [hu (u + 2) (Nat.le_add_left 2 u)] at hp; exact absurd hp (by decide)
+  · rcases u with _ | _ | _ | u
+    · rfl
+    · revert hk1 hp; cases (Y 1).ph <;> decide
+    · revert hk2 hp; cases (Y 2).ph <;> decide
+    · rw [hu (u + 3) (Nat.le_add_left 3 u)] at hp; exact absurd hp (by decide)
+
+/-- Only the two waiters (threads 1 and 2) are at a waiter's place. -/
+theorem Shape.kid {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
+    (hp : (Y u).ph.isKid = true) : u = 1 ∨ u = 2 := by
+  obtain ⟨-, ⟨-, h0, hu⟩ | ⟨-, h0, -, hu⟩ | ⟨-, h0, -, -, -, -, hu⟩⟩ := h
+  · rcases u with _ | u
+    · rw [h0] at hp; exact absurd hp (by decide)
+    · rw [hu (u + 1) (Nat.le_add_left 1 u)] at hp; exact absurd hp (by decide)
+  · rcases u with _ | _ | u
+    · rw [h0] at hp; exact absurd hp (by decide)
+    · exact .inl rfl
+    · rw [hu (u + 2) (Nat.le_add_left 2 u)] at hp; exact absurd hp (by decide)
+  · rcases u with _ | _ | _ | u
+    · revert h0 hp; cases (Y 0).ph <;> decide
+    · exact .inl rfl
+    · exact .inr rfl
+    · rw [hu (u + 3) (Nat.le_add_left 3 u)] at hp; exact absurd hp (by decide)
+
+/-- A thread at a waiting place of the condition is one of the two waiters (`xc`, `places`). -/
+theorem U.kid_of_waits {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {u : ThreadId}
+    (hw : ((G u).2.c).waits = true) : u = 1 ∨ u = 2 := by
+  rcases hu.xc u (fun hc => by rw [hc] at hw; cases hw) with h' | ⟨rfl, -⟩
+  · exact hu.shape.kid (by rw [h']; rfl)
+  · rw [hu.places] at hw; cases hw
+
+/-- Only `main`, in its `broadcast`, is at a signaller's place (`FCond.Inv.sx`). -/
+theorem U.sig0 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {u : ThreadId}
+    (h : ((G u).2.c).sig = true) : u = 0 ∧ (G u).2.ph = .bc := by
+  have h2 : (G u).2.ph = .bc := hu.cinv.sx u h
+  exact ⟨hu.shape.zero (by rw [h2]; rfl), h2⟩
+
+/-- At most the two waiters are registered. -/
+theorem nreg_le {G : ThreadId → Gh} (h : ∀ u, ((G u).2.c).isReg = true → u = 1 ∨ u = 2)
+    (T : Nat) : (C Lo).nreg G T ≤ 2 := by
+  unfold FCond.nreg
+  refine Nat.le_trans (tsum_le (h := fun u => if u ∈ [1, 2] then 1 else 0) fun u _ => ?_)
+    (Nat.le_trans (tsum_mono _ (Nat.le_add_right T 3))
+      (Nat.le_of_eq (tsum_mem (by decide) fun u hu => ?_)))
+  · by_cases hr : ((G u).2.c).isReg = true
+    · have hm : u ∈ [1, 2] := by rcases h u hr with rfl | rfl <;> decide
+      simp only [hm, ↓reduceIte]; split <;> omega
+    · have : ((C Lo).ph (G u)).isReg = false := Bool.eq_false_iff.mpr hr
+      simp [this]
+  · simp at hu; omega
+
+/-! ## A step of the condition's code -/
+
+theorem ne_SE : Lo.WS ≠ Lo.WE := fun h => by
+  have h1 : Lo.so = Lo.so + 4 := congrArg Word.o h
+  omega
+
+theorem two_ap {W : Word 32 4} (h : Two Lo W) : W.ApartL (L Lo).toLockWord := by
+  rcases h with rfl | rfl
+  · exact apS Lo
+  · exact apE Lo
+
+/-- Two of the two words: the same, or apart (`FCond.MStep.word`). -/
+theorem two_word {W W' : Word 32 4} (h : Two Lo W) (h' : Two Lo W') :
+    W' = W ∨ W.b ≠ W'.b ∨ W.o + 4 ≤ W'.o ∨ W'.o + 4 ≤ W.o :=
+  (two_apart h h').imp_right StructLo.apart_of
+
+/-- An access at one of the two words is in the `Gate` past the mutex. -/
+theorem two_fp {e : FootprintEntry} {W : Word 32 4} (hW : Two Lo W)
+    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off := by
+  rcases hW with rfl | rfl
+  · exact ⟨h.1, by rw [h.2.1]; exact Nat.le_refl _⟩
+  · exact ⟨h.1, by rw [h.2.1]; show Lo.so ≤ Lo.so + 4; omega⟩
+
+/-- **A step of the condition's code keeps `U`** (`FLock.Fits.kstep` of `FCond.prim`). -/
+theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : CPh) (q : LPh)
+    (h : Res) (W : Word 32 4) (hW : W = (C Lo).S ∨ W = (C Lo).Ep)
+    (hn : CPh.Next ((C Lo).ph (G t)) p)
+    (hq : (q = (L Lo).ph (G t) ∧ h = (L Lo).held (G t)) ∨
+      (((L Lo).ph (G t) = .out ∨ ((L Lo).ph (G t) = .away ∧ ((C Lo).ph (G t)).isReg = true)) ∧
+        (q = .out ∨ (q = .away ∧ p.waits = true)) ∧ h = rnil))
+    (hu : U Lo G (rsum (W.cellsR m) rY) m) (hY : ∀ l, W.In l → rY.heap l = none)
+    (hs : (C Lo).MStep W t m m')
+    (hEp : (C Lo).Ep.hist m' = (C Lo).Ep.hist m ∨
+      ∃ q n h, (C Lo).ph (G t) = .inc q n h ∧ p = .wk n q h)
+    (hsg : (C Lo).SigStep t ((C Lo).ph (G t)) p m m')
+    (hI : (C Lo).Inv (L Lo) (upd G t ((L Lo).set ((C Lo).set (G t) p) q h)) m') :
+    U Lo (upd G t ((L Lo).set ((C Lo).set (G t) p) q h)) (rsum (W.cellsR m') rY) m' := by
+  have hW2 : Two Lo W := hW
+  -- what the step does to the memory (`FCond.MStep.*`)
+  have hth := hs.threads
+  have hclk := hs.clocks
+  have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 0 ∧ Lo.so ≤ e.off) := fun _ he =>
+    (hs.fp he).imp_right fun h => h.elim (two_fp hW2) (two_fp (.inr rfl))
+  have hbef : ∀ c, (L Lo).Before m c → (L Lo).Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
+    ⟨i, l, hs.lockLoc (two_ap hW2) (apE Lo) hl, hc⟩
+  have hkE : Lo.WE.key m' = Lo.WE.key m := hs.key hu.we
+  have hkL : (L Lo).key m' = (L Lo).key m :=
+    let ⟨_, hb₀, _⟩ := hu.blk; (L Lo).key_of_addrs hs.addrs hb₀
+  have hwd := fun W' (hW' : Two Lo W') (h : W'.Ok m) =>
+    hs.word h (two_word hW2 hW') (two_word (W := Lo.WE) (.inr rfl) hW')
+  have hn' : CPh.Next ((G t).2.c) p := hn
+  -- the new ghost values
+  obtain ⟨G', hG'⟩ : ∃ G', G' = upd G t ((L Lo).set ((C Lo).set (G t) p) q h) := ⟨_, rfl⟩
+  rw [← hG'] at hI ⊢
+  have hG : ∀ u, u ≠ t → G' u = G u := fun u hu => by rw [hG']; exact upd_ne _ _ hu
+  have hXt : (G' t).2 = { (G t).2 with c := p } := by rw [hG', upd_self]; rfl
+  have hct : (G' t).2.c = p := by rw [hXt]
+  have hLt : (G' t).1.ph = q := by rw [hG', upd_self]; rfl
+  have hph : ∀ u, (G' u).2.ph = (G u).2.ph ∧ (G' u).2.sz = (G u).2.sz := fun u => by
+    by_cases e : u = t
+    · subst e; rw [hXt]; exact ⟨rfl, rfl⟩
+    · rw [hG u e]; exact ⟨rfl, rfl⟩
+  have hcw : ∀ u, ((G' u).2.c).waits = true → ((G u).2.c).waits = true := fun u hw => by
+    by_cases e : u = t
+    · subst e; rw [hct] at hw; exact CPh.Next.waits hn hw
+    · rwa [hG u e] at hw
+  have hcc : ∀ u, ((G' u).2.c).crit = true → ((G u).2.c).crit = true := fun u hw => by
+    by_cases e : u = t
+    · subst e; rw [hct] at hw; exact CPh.Next.crit hn hw
+    · rwa [hG u e] at hw
+  have hinc : p.sig = true → (G t).2.ph = .bc := fun hp => by
+    have h2 : (G' t).2.ph = .bc := hI.sx t (by show ((G' t).2.c).sig = true; rw [hct]; exact hp)
+    rw [(hph t).1] at h2; exact h2
+  -- a holder keeps the mutex in the step (only a thread out of it or asleep moves)
+  have hkeep : ∀ u, (G u).1.ph = .holds → (G' u).1.ph = .holds := fun u hh => by
+    by_cases e : u = t
+    · rw [e] at hh ⊢
+      rw [hLt]
+      rcases hq with ⟨rfl, -⟩ | ⟨h1, -, -⟩
+      · exact hh
+      · rcases h1 with h1 | ⟨h1, -⟩ <;>
+          rw [show (L Lo).ph (G t) = (G t).1.ph from rfl, hh] at h1 <;> cases h1
+    · rw [hG u e]; exact hh
+  have hcrH : ((G t).2.c).crit = true → (G' t).1.ph = .holds := fun hc =>
+    hkeep t (hu.cinv.crit t hc)
+  -- the state's writes: the same, or the stepping thread's new write
+  have hpos : 0 < ((C Lo).S.hist m).size := hu.cinv.spos
+  have hSh : (C Lo).S.hist m' = (C Lo).S.hist m ∨
+      ∃ x : Word.Entry, x.clock = m'.clocks[t]! ∧
+        (C Lo).S.hist m' = ((C Lo).S.hist m).push x := by
+    rcases (hs.word_rmw hu.ws (two_word hW2 (.inl rfl))
+      (two_word (W := Lo.WE) (.inr rfl) (.inl rfl))).2 with e | ⟨-, ord, v, e⟩
+    · exact .inl e
+    · exact .inr ⟨_, rfl, e⟩
+  -- `waiters` rises only at a registration: the stepping thread leaves the critical code
+  have hnew : ∀ x, (C Lo).S.hist m' = ((C Lo).S.hist m).push x →
+      FCond.wOf ((C Lo).lastS m) < FCond.wOf x → ((G t).2.c).crit = true := fun x e hlt => by
+    refine Classical.byContradiction fun hcr => ?_
+    have hno : ∀ u, ((C Lo).ph (G' u)).isReg = true → ((C Lo).ph (G u)).isReg = true :=
+      fun u hr => by
+        by_cases e' : u = t
+        · subst e'
+          cases h2 : ((C Lo).ph (G u)).isReg
+          · have hp : p.isReg = true := by rw [← hct]; exact hr
+            exact absurd (hn'.crit_of_reg hp h2) hcr
+          · rfl
+        · rwa [hG u e'] at hr
+    obtain ⟨T, hT, hw, -⟩ := hu.cinv.cnt
+    obtain ⟨T', hT', hw', -⟩ := hI.cnt
+    have hle : (C Lo).nreg G' (T + T') ≤ (C Lo).nreg G (T + T') :=
+      tsum_le fun u _ => by
+        by_cases hr : ((C Lo).ph (G' u)).isReg = true
+        · simp [hr, hno u hr]
+        · simp [hr]
+    rw [FCond.nreg_ext hT' (Nat.le_add_left T' T), FCond.nreg_ext hT (Nat.le_add_right T T')]
+      at hle
+    rw [FCond.lastS_push e] at hw'
+    omega
+  have hwle : (G 0).2.ph.preLock = false → ∀ x,
+      (C Lo).S.hist m' = ((C Lo).S.hist m).push x → FCond.wOf x ≤ FCond.wOf ((C Lo).lastS m) :=
+    fun hl x e => Nat.le_of_not_lt fun hlt => by
+      rw [hu.ent t (hnew x e hlt)] at hl; cases hl
+  have hSW : (G 0).2.ph.preLock = false → (C Lo).Sated m → (C Lo).Sated m' := fun hl hsw => by
+    rcases hSh with e | ⟨x, -, e⟩
+    · exact (FCond.Sated.congr e).mpr hsw
+    · exact hI.sated_push hpos e hsw (hwle hl x e)
+  -- the epoch's writes: the same, or the `epoch += 1` of `main` at `inc`; not both words move
+  have hEp' : Lo.WE.hist m' = Lo.WE.hist m ∨
+      ∃ q n h', (G t).2.c = .inc q n h' ∧ p = .wk n q h' := hEp
+  have hEh : Lo.WE.hist m' = Lo.WE.hist m ∨ ∃ x, Lo.WE.hist m' = (Lo.WE.hist m).push x :=
+    ((hwd _ (.inr rfl) hu.we).2).imp_right fun ⟨_, x, e⟩ => ⟨x, e⟩
+  have hSE : Lo.WS.hist m' = Lo.WS.hist m ∨ Lo.WE.hist m' = Lo.WE.hist m := by
+    rcases (hwd _ (.inl rfl) hu.ws).2 with e | ⟨e, -⟩
+    · exact .inl e
+    · rcases (hwd _ (.inr rfl) hu.we).2 with e' | ⟨e', -⟩
+      · exact .inr e'
+      · exact absurd (e.trans e'.symm) ne_SE
+  -- a new waiter in the futex queue is `t` at the epoch
+  have hwt : ∀ w ∈ m'.waiters, w ∈ m.waiters ∨ w = (t, Lo.WE.key m) := fun _ hw => hs.waiters hw
+  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (two_cw hW2) hu.rest rfl hY
+      fun l _ hw => hs.cells hw,
+    hu.blk.of_block fun _ _ hb => hs.block hb, (hwd _ (.inl rfl) hu.ws).1,
+    (hwd _ (.inr rfl) hu.we).1, hI, ?_, fun h0 => ?_, fun h1 => ?_, ?_, fun u h0 => ?_,
+    fun h0 j hj hr => ?_, fun n hn => ?_, fun h1 => ?_, fun w hw => ?_, fun u hu' => ?_⟩
+  · -- shape
+    refine Shape.congr hu.shape hth (fun u => (hph u).1) fun u hfr => ?_
+    by_cases e : u = t
+    · subst e
+      have hc : (G u).2.c = .out := by rcases hfr with h' | h' <;> rw [h']
+      have hp : p = .out := by
+        rcases CPh.Next.of_out (hc ▸ hn') with h' | h'
+        · exact h'
+        · have := hinc h'
+          rcases hfr with h'' | h'' <;> rw [h''] at this <;> cases this
+      show (G' u).2 = (G u).2
+      rw [hXt, hp, ← hc]
+    · show (G' u).2 = (G u).2
+      rw [hG u e]
+  · -- io
+    rcases hfp e he with h' | ⟨hb, ho⟩
+    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
+      · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
+      · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
+    · have h3 : e.off < Lo.io := hr.2.2
+      have := Lo.ok; omega
+  · -- places
+    cases hw : ((G' 0).2.c).waits
+    · rfl
+    · have := hcw 0 hw; rw [hu.places] at this; cases this
+  · -- hold
+    rw [(hph 0).1] at h0
+    exact hkeep 0 (hu.hold h0)
+  · -- ep1
+    rw [(hph 0).1] at h1
+    rcases hEp' with e | ⟨_, _, _, e, -⟩
+    · rw [e]; exact hu.ep1 h1
+    · obtain ⟨rfl, h3⟩ := hu.sig0 (u := t) (by rw [e]; rfl)
+      rw [h3] at h1; cases h1
+  · -- epB: only a registration raises the sum, and it is before the broadcast
+    have hb := hu.epB
+    have hI1 : ∀ c : CPh, (if c.incQ.isSome then 1 else 0) ≤ 1 := fun c => by split <;> omega
+    have hi0 := hI1 ((G 0).2.c)
+    have hi0' := hI1 ((G' 0).2.c)
+    have hsv0 := (hu.cinv.sv _ (by omega : ((C Lo).S.hist m).size - 1 < _)).2
+    -- `main`'s pending count rises only at its post, which raises `signals`
+    have hpend : (if ((G' 0).2.c).incQ.isSome then 1 else 0) ≤
+        (if ((G 0).2.c).incQ.isSome then 1 else 0) ∨
+        (((C Lo).S.hist m').size = ((C Lo).S.hist m).size + 1 ∧
+          FCond.sOf ((C Lo).lastS m) < FCond.sOf ((C Lo).lastS m')) := by
+      by_cases e : t = 0
+      · subst e
+        by_cases hpi : p.incQ.isSome = true
+        · obtain ⟨q₀, n₀, h₀, rfl⟩ : ∃ q₀ n₀ h₀, p = .inc q₀ n₀ h₀ := by
+            cases p with
+            | inc q₀ n₀ h₀ => exact ⟨q₀, n₀, h₀, rfl⟩
+            | _ => simp [CPh.incQ] at hpi
+          rcases hn'.to_inc with ⟨sh, c, hc⟩ | hc
+          · obtain ⟨hq', ⟨x, hx⟩, -, -, hlt⟩ := FCond.SigStep.inc_fresh (C := C Lo) (L := L Lo)
+              (G := G) (G' := G') hc hct hG
+              (by show (C Lo).SigStep 0 ((C Lo).ph (G 0)) (G' 0).2.c m m'; rw [hct]; exact hsg)
+              hu.cinv hI
+            refine .inr ⟨by rw [hx, Array.size_push], ?_⟩
+            rw [FCond.lastS_push hx]
+            rw [hx, hq', Word.get_push_eq, Word.get_push_lt (by omega)] at hlt
+            exact hlt
+          · exact .inl (Nat.le_of_eq (by rw [hct, hc]))
+        · exact .inl (by rw [hct]; simp [hpi])
+      · exact .inl (Nat.le_of_eq (by rw [hG 0 (Ne.symm e)]))
+    rcases hSh with e | ⟨x, -, e⟩
+    · -- the state stays
+      rw [FCond.lastS_congr e]
+      rcases hEh with e' | ⟨y, e'⟩
+      · rw [e']
+        rcases hpend with h' | ⟨hsz, -⟩
+        · omega
+        · rw [e] at hsz; omega
+      · -- `epoch += 1`: `main` from `inc` to `wk`
+        obtain ⟨q₀, n₀, h₀, hc, hp⟩ := hEp'.resolve_left fun e'' => by
+          rw [e''] at e'; have := congrArg Array.size e'; simp at this
+        obtain ⟨rfl, -⟩ := hu.sig0 (u := t) (by rw [hc]; rfl)
+        rw [hct, hp, e', Array.size_push]
+        rw [hc] at hb
+        simp only [CPh.incQ, Option.isSome_some, Option.isSome_none, Bool.false_eq_true,
+          ↓reduceIte] at hb ⊢
+        omega
+    · -- a new state write: the epoch stays (`hSE`)
+      have hE : Lo.WE.hist m' = Lo.WE.hist m := hSE.resolve_left fun e' => by
+        have e2 : (C Lo).S.hist m = ((C Lo).S.hist m).push x := e'.symm.trans e
+        have := congrArg Array.size e2; simp at this
+      have hst := hI.step_push hpos e
+      have hsv := (hI.sv ((C Lo).S.hist m).size (by rw [e, Array.size_push]; omega)).2
+      rw [e, Word.get_push_eq] at hsv
+      have hpend' : (if ((G' 0).2.c).incQ.isSome then 1 else 0) ≤
+          (if ((G 0).2.c).incQ.isSome then 1 else 0) ∨
+          FCond.sOf ((C Lo).lastS m) < FCond.sOf x := by
+        rw [FCond.lastS_push e] at hpend; exact hpend.imp_right And.right
+      rw [hE, FCond.lastS_push e]
+      unfold FCond.SStep at hst
+      by_cases hlt : FCond.wOf ((C Lo).lastS m) < FCond.wOf x
+      · -- a registration: before the broadcast, with the epoch's one write and two waiters
+        have hl := hu.ent t (hnew x e hlt)
+        have hbc : (G 0).2.ph.bcd = false := by
+          revert hl; cases (G 0).2.ph <;> decide
+        have h1 := hu.ep1 hbc
+        have hc00 : (G 0).2.c = .out := Classical.byContradiction fun hc => by
+          rcases hu.xc 0 hc with h' | ⟨-, h'⟩ <;> rw [h'] at hl <;> cases hl
+        have hc0 : (G' 0).2.c = .out := by
+          by_cases e' : t = 0
+          · subst e'
+            rcases CPh.Next.of_out (hc00 ▸ hn') with h' | h'
+            · rw [hct, h']
+            · have := hinc h'; rw [this] at hl; cases hl
+          · rw [hG 0 (Ne.symm e')]; exact hc00
+        have hw2 : FCond.wOf x ≤ 2 := by
+          obtain ⟨T', hT', hw', -⟩ := hI.cnt
+          rw [FCond.lastS_push e] at hw'
+          rw [hw']
+          exact nreg_le (Lo := Lo) (fun u hr => hu.kid_of_waits (hcw u (CPh.isReg_waits hr))) T'
+        rw [h1, hc0]
+        simp only [CPh.incQ, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+        omega
+      · rcases hpend' with h' | h' <;> omega
+  · -- ent
+    rw [(hph 0).1]; exact hu.ent u (hcc u h0)
+  · -- reg: a registration in this step is by the holder `t`
+    rw [(hph 0).1] at h0 ⊢
+    have hold : ∀ j < ((C Lo).S.hist m).size,
+        (j = 0 ∨ FCond.wOf ((C Lo).S.hist m)[j - 1]! < FCond.wOf ((C Lo).S.hist m)[j]!) →
+        VClock.le ((C Lo).S.hist m)[j]!.clock (m'.clocks[0]!) = true ∨
+        ((G 0).2.ph.preLock ∧ ((∃ u, (G' u).1.ph = .holds ∧
+            VClock.le ((C Lo).S.hist m)[j]!.clock (m'.clocks[u]!) = true) ∨
+          (L Lo).Before m' ((C Lo).S.hist m)[j]!.clock)) := fun j hj hr => by
+      rcases hu.reg h0 j hj hr with h' | ⟨hlk, h' | h'⟩
+      · exact .inl (VClock.le_trans h' (hclk 0))
+      · obtain ⟨u, hh, hle⟩ := h'
+        exact .inr ⟨hlk, .inl ⟨u, hkeep u hh, VClock.le_trans hle (hclk u)⟩⟩
+      · exact .inr ⟨hlk, .inr (hbef _ h')⟩
+    rcases hSh with e | ⟨x, hx, e⟩
+    · rw [e] at hj hr ⊢; exact hold j hj hr
+    · rw [e, Array.size_push] at hj
+      by_cases hj' : j < ((C Lo).S.hist m).size
+      · rw [e, Word.get_push_lt hj'] at hr ⊢
+        rw [Word.get_push_lt (by omega : j - 1 < _)] at hr
+        exact hold j hj' hr
+      · obtain rfl : j = ((C Lo).S.hist m).size := by omega
+        rw [e, Word.get_push_eq, Word.get_push_lt (by omega)] at hr
+        rw [e, Word.get_push_eq, hx]
+        have hlt : FCond.wOf ((C Lo).lastS m) < FCond.wOf x := by
+          rcases hr with hr | hr
+          · omega
+          · exact hr
+        have hc := hnew x e hlt
+        exact .inr ⟨hu.ent t hc, .inl ⟨t, hcrH hc, VClock.le_refl _⟩⟩
+  · -- snap: no registration while `main` is in its `broadcast`
+    rw [(hph 0).2] at hn
+    obtain ⟨hbc, hn0, hle⟩ := hu.snap n hn
+    have hl : (G 0).2.ph.preLock = false := by rw [hbc]; rfl
+    refine ⟨by rw [(hph 0).1]; exact hbc, hn0, fun p hp1 hp2 => ?_⟩
+    rcases hSh with e | ⟨x, -, e⟩
+    · rw [e] at hp2 ⊢; exact hle p hp1 hp2
+    · rw [e, Array.size_push] at hp2
+      by_cases hp3 : p + 1 < ((C Lo).S.hist m).size
+      · rw [e, Word.get_push_lt hp3, Word.get_push_lt (by omega)]; exact hle p hp1 hp3
+      · obtain rfl : p = ((C Lo).S.hist m).size - 1 := by omega
+        rw [show ((C Lo).S.hist m).size - 1 + 1 = ((C Lo).S.hist m).size by omega, e,
+          Word.get_push_eq, Word.get_push_lt (by omega)]
+        exact hwle hl x e
+  · -- sat: after the broadcast, `signals = waiters` stays
+    rw [(hph 0).1] at h1
+    exact hSW (by rw [h1]; rfl) (hu.sat h1)
+  · -- q
+    rw [hkL, hkE]
+    rcases hwt w hw with h' | rfl
+    · exact hu.q w h'
+    · exact .inr rfl
+  · -- xc
+    by_cases e : u = t
+    · subst e
+      have hp' : p ≠ .out := by rw [hct] at hu'; exact hu'
+      rw [(hph u).1]
+      by_cases hc : (G u).2.c = .out
+      · rcases CPh.Next.of_out (hc ▸ hn') with h' | h'
+        · exact absurd h' hp'
+        · exact .inr ⟨hu.shape.zero (by rw [hinc h']; rfl), hinc h'⟩
+      · exact hu.xc u hc
+    · rw [hG u e] at hu' ⊢; exact hu.xc u hu'
+
 /-! ## The protocol has the lock -/
 
 variable {kidOf : Tgt → Option Ptr}
@@ -561,6 +980,52 @@ theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) tickStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
+
+/-- `R` reads the program places only. -/
+theorem R_congr {Y Y' : ThreadId → X} (h : ∀ u, (Y' u).ph = (Y u).ph) : R Lo Y' = R Lo Y := by
+  unfold R nOf; rw [h 0, h 1, h 2]
+
+/-- **The protocol has the condition** (the lock's laws as for `fitsL`); the window: the epoch
+has at most five writes (`epB`). -/
+theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
+  win _ _ m hu _ _ _ _ _ _ _ := by
+    have h5 : (Lo.WE.hist m).size ≤ 5 := by have := hu.epB; omega
+    show (Lo.WE.hist m).size ≤ _
+    omega
+  toFits := { fitsL with
+  kfin g h := by show g.2.c = _; rw [h.2]
+  kjoins g h := by show g.2.c = _; rw [h.2]
+  sub _ _ _ hu := ⟨hu.cinv, fun W hW => by
+    rcases hW with rfl | rfl
+    · exact ⟨hu.ws, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_cw) hu.rest⟩
+    · exact ⟨hu.we, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.we_cw) hu.rest⟩⟩
+  apart W hW := by rcases hW with rfl | rfl <;> first | exact apS Lo | exact apE Lo
+  lph _ _ := rfl
+  lpart _ _ := rfl
+  lheld _ _ := rfl
+  lR G t p r hr := by
+    change R Lo (fun u => (upd G t ((C Lo).set (G t) p) u).2) r
+    rw [R_congr (Y := fun u => (G u).2) fun u => by
+      show (upd G t ((C Lo).set (G t) p) u).2.ph = (G u).2.ph
+      by_cases e : u = t
+      · subst e; rw [upd_self]; rfl
+      · rw [upd_ne _ _ e]]
+    exact hr
+  ph_l _ _ _ := rfl
+  set_l _ _ _ _ := rfl
+  ph_part _ _ := rfl
+  set_part _ _ _ := rfl
+  role_l _ _ _ _ := Iff.rfl
+  role_part _ _ _ := Iff.rfl
+  ok_calm _ _ _ hp hq := ⟨fun h => ⟨hq, h.2⟩, fun h => ⟨hp, h.2⟩⟩
+  kstep := by
+    intro t G rX m G' rX' m' hs hu
+    rcases hs with hs | hs
+    · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
+      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
+      · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI
+      · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl
+    · exact tickStable t G rX m G' rX' m' hs hu }
 
 /-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch
 at 20 and 24, `n` at 28, `open` at 32. -/

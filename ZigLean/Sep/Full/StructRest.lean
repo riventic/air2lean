@@ -262,6 +262,28 @@ theorem BlkOk.lstep {γ : Type} {L : FLock γ} (hLb : L.b = 0) {t : ThreadId} {m
     · show (writeBytes blk.bytes L.o bs).size = S.size
       rw [writeBytes_size _ _ _ (by rw [h3]; exact h4), hsz]
 
+/-- The struct after a step that keeps each block as live, as large and of the same kind
+(`FCond.MStep.block`, `FEvent.MStep.block`). -/
+theorem BlkOk.of_block {m m' : Mem} (h : S.BlkOk m)
+    (hb : ∀ (b : BlockId) (blk : Block), m.blocks[b]? = some blk → ∃ blk', m'.blocks[b]? = some blk' ∧
+      blk'.live = blk.live ∧ blk'.bytes.size = blk.bytes.size ∧ blk'.kind = blk.kind) :
+    S.BlkOk m' := by
+  obtain ⟨blk, h1, h2, h3, h4⟩ := h
+  obtain ⟨blk', e1, e2, e3, e4⟩ := hb _ _ h1
+  exact ⟨blk', e1, by rw [e2]; exact h2, by rw [e3]; exact h3, by rw [e4]; exact h4⟩
+
+/-- Two words whose bytes are apart: the condition of `Word.keep_op` and `FCond.MStep.word`. -/
+theorem apart_of {V V' : Word 32 4} (h : ∀ l, V'.In l → ¬ V.In l) :
+    V.b ≠ V'.b ∨ V.o + 4 ≤ V'.o ∨ V'.o + 4 ≤ V.o := by
+  by_cases hb : V.b = V'.b
+  · refine .inr (Classical.byContradiction fun hc => ?_)
+    by_cases h2 : V'.o ≤ V.o
+    · exact h (V'.b, V.o) ⟨rfl, h2, by dsimp only; omega⟩
+        ⟨hb.symm, Nat.le_refl _, by dsimp only; omega⟩
+    · exact h (V'.b, V'.o) ⟨rfl, Nat.le_refl _, by dsimp only; omega⟩
+        ⟨hb.symm, by dsimp only; omega, by dsimp only; omega⟩
+  · exact .inl hb
+
 end StructLo
 
 end Full
