@@ -423,7 +423,11 @@ def kill(tree, work, name):
         # The next mutant of this tree starts from the unmutated sources and their outputs.
         for compiled in COMPILED:
             shutil.copy(ROOT / compiled, tree / compiled)
-            shutil.copy(Path(work) / f'{tree.name}-{Path(compiled).stem}.olean', tree / olean(compiled))
+            # An output that this tree did not rebuild can be a read-only link into the shared
+            # cache (Linux): replace the file, never write through it.
+            output = tree / olean(compiled)
+            output.unlink(missing_ok=True)
+            shutil.copy(Path(work) / f'{tree.name}-{Path(compiled).stem}.olean', output)
     # This file both defines the mutant and is the CI check that kills it.
     log_kill(SELF, name, SELF)
     print(f'{name}: killed by {killers}', flush=True)
