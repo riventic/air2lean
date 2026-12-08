@@ -122,13 +122,6 @@
      "args": [
       {
        "inst": 2
-      },
-      {
-       "ty": 2,
-       "ptr": {
-        "global": 0,
-        "off": 0
-       }
       }
      ]
     },
@@ -145,9 +138,9 @@
      "ty": 5,
      "callee": {
       "ty": 6,
-      "func": "Thread.spawn__anon_18084",
+      "func": "Thread.spawn__anon_18079",
       "module": "std",
-      "instance_key": "418aabd93359590d6eaa42f1ce8520f5e358ab9aaa2642f205f30b48d97e5cfa",
+      "instance_key": "509f5f580242d2bac04ca8b5e4a7c3b7ed3685805bc8e7d08207828bd87ee4f9",
       "noreturn": false,
       "comptime_fn": "detached.readLocal",
       "comptime_fn_module": "root"
@@ -229,7 +222,7 @@
        "tag": "dbg_stmt",
        "ty": 1,
        "line": 3,
-       "column": 66
+       "column": 57
       },
       {
        "id": 18,
@@ -344,20 +337,6 @@
    ]
   }
  ],
- "globals": [
-  {
-   "name": "detached.sink",
-   "module": "root",
-   "ty": 0,
-   "const": false,
-   "threadlocal": false,
-   "extern": false,
-   "init": {
-    "ty": 0,
-    "val": "0"
-   }
-  }
- ],
  "types": [
   {
    "k": "int",
@@ -406,11 +385,6 @@
     {
      "ty": 2,
      "offset": 0
-    },
-    {
-     "ty": 2,
-     "comptime": true,
-     "offset": 8
     }
    ],
    "abi_size": 8,
@@ -425,7 +399,7 @@
   },
   {
    "k": "other",
-   "name": "fn (Thread.SpawnConfig, struct { *u32, comptime *u32 = &detached.sink }) error{ThreadQuotaExceeded,SystemResources,OutOfMemory,LockedMemoryLimitExceeded,Unexpected}!Thread"
+   "name": "fn (Thread.SpawnConfig, struct { *u32 }) error{ThreadQuotaExceeded,SystemResources,OutOfMemory,LockedMemoryLimitExceeded,Unexpected}!Thread"
   },
   {
    "k": "struct",

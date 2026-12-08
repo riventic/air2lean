@@ -45,11 +45,10 @@
   "decl_line": 10
  },
  "params": [
-  0,
-  1
+  0
  ],
  "noalias": [],
- "ret": 2,
+ "ret": 1,
  "body": [
   {
    "id": 0,
@@ -59,57 +58,55 @@
   },
   {
    "id": 1,
-   "tag": "arg",
-   "ty": 1,
-   "param": 1
-  },
-  {
-   "id": 2,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 1,
    "line": 2,
    "column": 5
   },
   {
-   "id": 3,
+   "id": 2,
    "tag": "store_safe",
-   "ty": 2,
+   "ty": 1,
    "args": [
     {
-     "inst": 0
+     "ty": 2,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
     },
     {
-     "inst": 1
+     "inst": 0
     }
    ]
   },
   {
-   "id": 4,
+   "id": 3,
    "tag": "ret_safe",
    "ty": 3,
    "args": [
     {
-     "ty": 2,
+     "ty": 1,
      "val": "{}"
     }
    ]
   }
  ],
- "types": [
+ "globals": [
   {
-   "k": "ptr",
-   "size": "one",
+   "name": "detached.slot",
+   "module": "root",
+   "ty": 0,
    "const": false,
-   "child": 1,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 0,
+    "val": "0"
+   }
+  }
+ ],
+ "types": [
   {
    "k": "int",
    "signed": false,
@@ -121,6 +118,20 @@
    "k": "void",
    "abi_size": 0,
    "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "noreturn"

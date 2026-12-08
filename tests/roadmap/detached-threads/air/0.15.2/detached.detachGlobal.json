@@ -85,13 +85,6 @@
      "ty": 3,
      "args": [
       {
-       "ty": 4,
-       "ptr": {
-        "global": 0,
-        "off": 0
-       }
-      },
-      {
        "inst": 0
       }
      ]
@@ -106,26 +99,26 @@
     {
      "id": 8,
      "tag": "call",
-     "ty": 5,
+     "ty": 4,
      "callee": {
-      "ty": 6,
-      "func": "Thread.spawn__anon_1415",
+      "ty": 5,
+      "func": "Thread.spawn__anon_1413",
       "module": "std",
-      "instance_key": "73e67d0c10e98b0192378f4d045780132b2aa6cbb93a8da610e4bda7b787768e",
+      "instance_key": "66958a44d73288ad01f2902c912d1a306bc7bc8f794ded1739f52bb2d64b4987",
       "noreturn": false,
       "comptime_fn": "detached.writeSlot",
       "comptime_fn_module": "root"
      },
      "args": [
       {
-       "ty": 7,
+       "ty": 6,
        "elems": [
         {
-         "ty": 8,
+         "ty": 7,
          "val": "16777216"
         },
         {
-         "ty": 9,
+         "ty": 8,
          "null": true
         }
        ]
@@ -138,7 +131,7 @@
     {
      "id": 9,
      "tag": "is_non_err",
-     "ty": 10,
+     "ty": 9,
      "args": [
       {
        "inst": 8
@@ -148,7 +141,7 @@
     {
      "id": 15,
      "tag": "cond_br",
-     "ty": 11,
+     "ty": 10,
      "args": [
       {
        "inst": 9
@@ -168,7 +161,7 @@
       {
        "id": 11,
        "tag": "br",
-       "ty": 11,
+       "ty": 10,
        "target": 2,
        "args": [
         {
@@ -181,7 +174,7 @@
       {
        "id": 12,
        "tag": "unwrap_errunion_err",
-       "ty": 12,
+       "ty": 11,
        "args": [
         {
          "inst": 8
@@ -193,12 +186,12 @@
        "tag": "dbg_stmt",
        "ty": 1,
        "line": 2,
-       "column": 65
+       "column": 56
       },
       {
        "id": 14,
        "tag": "ret_safe",
-       "ty": 11,
+       "ty": 10,
        "args": [
         {
          "ty": 0,
@@ -213,7 +206,7 @@
   {
    "id": 16,
    "tag": "alloc",
-   "ty": 13
+   "ty": 12
   },
   {
    "id": 17,
@@ -231,7 +224,7 @@
   {
    "id": 18,
    "tag": "bitcast",
-   "ty": 14,
+   "ty": 13,
    "args": [
     {
      "inst": 16
@@ -278,7 +271,7 @@
    "tag": "call",
    "ty": 1,
    "callee": {
-    "ty": 15,
+    "ty": 14,
     "func": "Thread.detach",
     "module": "std",
     "noreturn": false
@@ -299,27 +292,13 @@
   {
    "id": 25,
    "tag": "ret_safe",
-   "ty": 11,
+   "ty": 10,
    "args": [
     {
      "ty": 0,
      "val": "7"
     }
    ]
-  }
- ],
- "globals": [
-  {
-   "name": "detached.slot",
-   "module": "root",
-   "ty": 0,
-   "const": false,
-   "threadlocal": false,
-   "extern": false,
-   "init": {
-    "ty": 0,
-    "val": "0"
-   }
   }
  ],
  "types": [
@@ -343,7 +322,7 @@
    "fields": [
     {
      "name": "impl",
-     "ty": 16,
+     "ty": 15,
      "offset": 0
     }
    ],
@@ -354,11 +333,6 @@
    "k": "tuple",
    "fields": [
     {
-     "ty": 4,
-     "comptime": true,
-     "offset": 0
-    },
-    {
      "ty": 0,
      "offset": 0
     }
@@ -367,29 +341,15 @@
    "abi_align": 4
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 0,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "error_union",
-   "error": 12,
+   "error": 11,
    "payload": 2,
    "abi_size": 16,
    "abi_align": 8
   },
   {
    "k": "other",
-   "name": "fn (Thread.SpawnConfig, struct { comptime *u32 = &detached.slot, u32 }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"
+   "name": "fn (Thread.SpawnConfig, struct { u32 }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"
   },
   {
    "k": "struct",
@@ -399,12 +359,12 @@
    "fields": [
     {
      "name": "stack_size",
-     "ty": 8,
+     "ty": 7,
      "offset": 0
     },
     {
      "name": "allocator",
-     "ty": 9,
+     "ty": 8,
      "offset": 8
     }
    ],
@@ -420,7 +380,7 @@
   },
   {
    "k": "optional",
-   "child": 17,
+   "child": 16,
    "abi_size": 24,
    "abi_align": 8
   },
@@ -484,7 +444,7 @@
    "fields": [
     {
      "name": "thread",
-     "ty": 18,
+     "ty": 17,
      "offset": 0
     }
    ],
@@ -499,12 +459,12 @@
    "fields": [
     {
      "name": "ptr",
-     "ty": 19,
+     "ty": 18,
      "offset": 0
     },
     {
      "name": "vtable",
-     "ty": 20,
+     "ty": 19,
      "offset": 8
     }
    ],
@@ -515,7 +475,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 21,
+   "child": 20,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -528,7 +488,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 22,
+   "child": 21,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -542,7 +502,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 23,
+   "child": 22,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -559,19 +519,19 @@
    "fields": [
     {
      "name": "completion",
-     "ty": 24
+     "ty": 23
     },
     {
      "name": "child_tid",
-     "ty": 25
+     "ty": 24
     },
     {
      "name": "parent_tid",
-     "ty": 26
+     "ty": 25
     },
     {
      "name": "mapped",
-     "ty": 27
+     "ty": 26
     }
    ]
   },
@@ -587,19 +547,19 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 28
+     "ty": 27
     },
     {
      "name": "resize",
-     "ty": 29
+     "ty": 28
     },
     {
      "name": "remap",
-     "ty": 30
+     "ty": 29
     },
     {
      "name": "free",
-     "ty": 31
+     "ty": 30
     }
    ]
   },
@@ -611,7 +571,7 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 32
+     "ty": 31
     }
    ]
   },
@@ -623,7 +583,7 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 26
+     "ty": 25
     }
    ]
   },
@@ -638,7 +598,7 @@
    "k": "ptr",
    "size": "slice",
    "const": false,
-   "child": 33,
+   "child": 32,
    "ptr_align": 4096,
    "volatile": false,
    "allowzero": false,
@@ -646,6 +606,19 @@
    "sentinel": false,
    "host_size": 0,
    "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 33,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
    "abi_align": 8
   },
   {
@@ -688,23 +661,10 @@
    "abi_align": 8
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 37,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "enum",
    "name": "Thread.Completion__enum_413",
    "module": "std",
-   "tag": 33,
+   "tag": 32,
    "exhaustive": true,
    "fields": [
     {
