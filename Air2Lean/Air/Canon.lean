@@ -486,6 +486,31 @@ def checkCond? (b : RawInst) : Option InstId :=
     | _, _, _, _ => none
   | _, _ => none
 
+/-- The tags of the operations that only compute a value from their operands and leave the
+memory alone: the raw tags of `Sem.quiet` (`tests/roadmap/air-semantics/CanonSink.lean` decodes
+every tag and checks that these are they). An allow-list: a value-only tag that is not here (a
+pointer `bitcast`, `slice_len`, a shift, an overflow-flag or float operation) is not passed
+either. -/
+def sinkPassTags : Array String := #[
+  "cmp_lt", "cmp_lte", "cmp_eq", "cmp_neq", "cmp_gte", "cmp_gt",
+  "add", "add_safe", "add_wrap", "add_sat", "sub", "sub_safe", "sub_wrap", "sub_sat",
+  "mul", "mul_safe", "mul_wrap", "mul_sat", "div_trunc", "div_floor", "div_exact", "div_ceil",
+  "rem", "mod", "min", "max", "bit_and", "bit_or", "xor", "not", "bool_and", "bool_or",
+  "intcast", "intcast_safe", "trunc", "is_null", "is_non_null", "optional_payload",
+  "wrap_optional", "is_err", "is_non_err", "unwrap_errunion_payload", "unwrap_errunion_err",
+  "wrap_errunion_payload", "wrap_errunion_err", "ptr_add", "ptr_sub", "ptr_elem_ptr",
+  "slice_elem_ptr", "struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
+  "struct_field_ptr_index_2", "struct_field_ptr_index_3"]
+
+/-- An instruction that leaves the memory alone: debug information, a safety check, or an
+operation of `sinkPassTags`. `sinkPastChecks` moves a pointer formation only past these, and
+`dropTrueChecks` keeps an earlier check's comparison only past these (module doc;
+docs/architecture-audit/canon-sink-rewrite.md, canon-true-checks.md). Where `sinkPastChecks`
+does not move a formation, the model is `.illegal` at it where the native program panics at the
+check: a conservative over-approximation. -/
+def sinkPassable (i : RawInst) : Bool :=
+  isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
+
 /-- `dropTrueChecks` (module doc). -/
 partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
   let all := flatten f.body
@@ -496,12 +521,22 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
   let byId : Std.HashMap InstId RawInst := all.foldl (fun m i => m.insert i.id i) {}
   let key (c : InstId) : Option (String × Array Val) :=
     (byId[c]?).bind fun i => if i.tag.startsWith "cmp_" then some (i.tag, i.args) else none
+  let isInt (t : Option TyId) : Bool :=
+    match t.bind (f.types[·]?) with | some (.int ..) => true | _ => false
+  -- An operand of an integer type: a constant, or an instruction's result.
+  let intVal : Val → Bool
+    | .int t _ => isInt (some t)
+    | .inst y => isInt ((byId[y]?).bind (·.ty))
+    | _ => false
   let mut gone : Std.HashSet InstId := {}
   let bodies := #[f.body] ++ all.flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   for b in bodies do
     let mut known : Array (String × Array Val) := #[]
     for i in b do
+      -- Past an instruction that may change the memory, only a comparison of integers is still
+      -- known: a comparison of pointers reads their addresses from the memory.
+      unless sinkPassable i do known := known.filter fun k => k.2.all intVal
       let some c := checkCond? i | continue
       unless (i.ty.bind (f.types[·]?)) == some .void && (users.getD i.id #[]).isEmpty do continue
       let some k := key c | continue
@@ -882,30 +917,6 @@ def nullableFormation (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst) :
 /-- The instruction ids that `i` reads, nested bodies and constant aggregates included. -/
 def deepUses (i : RawInst) : Array InstId :=
   (flatten #[i]).flatMap fun j => j.uses ++ j.args.flatMap valRefs
-
-/-- `sinkPastChecks` (module doc): the tags of the operations that only compute a value from
-their operands and leave the memory alone: the raw tags of `Sem.quiet`
-(`tests/roadmap/air-semantics/CanonSink.lean` decodes every tag and checks that these are
-they). An allow-list: a value-only tag that is not here (a pointer `bitcast`, `slice_len`, a
-shift, an overflow-flag or float operation) is not passed either. -/
-def sinkPassTags : Array String := #[
-  "cmp_lt", "cmp_lte", "cmp_eq", "cmp_neq", "cmp_gte", "cmp_gt",
-  "add", "add_safe", "add_wrap", "add_sat", "sub", "sub_safe", "sub_wrap", "sub_sat",
-  "mul", "mul_safe", "mul_wrap", "mul_sat", "div_trunc", "div_floor", "div_exact", "div_ceil",
-  "rem", "mod", "min", "max", "bit_and", "bit_or", "xor", "not", "bool_and", "bool_or",
-  "intcast", "intcast_safe", "trunc", "is_null", "is_non_null", "optional_payload",
-  "wrap_optional", "is_err", "is_non_err", "unwrap_errunion_payload", "unwrap_errunion_err",
-  "wrap_errunion_payload", "wrap_errunion_err", "ptr_add", "ptr_sub", "ptr_elem_ptr",
-  "slice_elem_ptr", "struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
-  "struct_field_ptr_index_2", "struct_field_ptr_index_3"]
-
-/-- `sinkPastChecks` (module doc): an instruction that a pointer formation may be moved past. It
-leaves the memory alone: debug information, a safety check, or an operation of `sinkPassTags`.
-Nothing else is passed (docs/architecture-audit/canon-sink-rewrite.md). Where the pass does not
-move a formation, the model is `.illegal` at it where the native program panics at the check: a
-conservative over-approximation. -/
-def sinkPassable (i : RawInst) : Bool :=
-  isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
 
 /-- `sinkPastChecks` (module doc), in `body` and its nested bodies. -/
 partial def sinkBody (movable : RawInst → Bool) (body : Array RawInst) : Array RawInst := Id.run do
