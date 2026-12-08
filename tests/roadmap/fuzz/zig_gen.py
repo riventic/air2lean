@@ -67,7 +67,7 @@ def shape_of(program):
 
 
 def is_int(ty):
-    return isinstance(ty, str) and ty[:1] in ("u", "i") and ty[1:].isdigit() and ty[1:2] != "0" \
+    return isinstance(ty, str) and ty[:1] in ("u", "i") and ty[1:].isascii() and ty[1:].isdigit() and ty[1:2] != "0" \
         and 1 <= int(ty[1:]) <= MAX_INT_BITS
 
 
@@ -303,7 +303,7 @@ class Gen:
 
     def s_with_create(self, depth, loop, in_defer):
         rng = self.rng
-        name, ty = self.fresh("hq"), rng.choice([t for t in self.scalars])
+        name, ty = self.fresh("hq"), rng.choice(self.scalars)
         built = ["with_create", name, ty, self.expr(ty, 1), rng.choice(["defer", "end", "leak"]),
                  rng.choice([0, 1, 77, 4294967295])]
         self.scope["ptrs"][name] = ty
@@ -739,7 +739,7 @@ def _block_exits(block):
 
 
 RESERVED = {"U", "P", "FuzzError", "std", "bump", "bumpP", "swap", "entry", "r", "a", "b", "t", "p", "d",
-            "fuzz_buf", "fuzz_fba", "fuzz_base","gsel", "gmix", "gany", "grep", "gscale", "GPair", "T"}
+            "fuzz_buf", "fuzz_fba", "fuzz_base", "gsel", "gmix", "gany", "grep", "gscale", "GPair", "T"}
 PURE_TAGS = {"lit", "var", "bin", "shr", "mod", "cast"}
 EXT_STMT_TAGS = {"unreach_if", "with_alloc", "with_create"}
 EXT_EXPR_TAGS = {"div", "shift", "arith", "neg", "conv", "uindex", "usindex", "unwrap", "cunreach", "try", "gcall",
@@ -1529,7 +1529,13 @@ class Machine:
         start = self.fba_alloc(size, byte_size(ty))
         if start is None:
             raise _Return(fail)
-        value = self.expr(init, env)
+        try:
+            value = self.expr(init, env)
+        except (_Return, _Break, _Fail):
+            # The `defer` free is registered before the initializer runs, so a `try` in it still frees.
+            if mode == "defer":
+                self.fba_free(start, size)
+            raise
         cells = [[value] for _ in range(count)]
         env.append({name: [cells if tag == "with_alloc" else cells[0]]})
         try:
@@ -2875,7 +2881,8 @@ def cmd_shrink(args):
         with tempfile.TemporaryDirectory(prefix="air2lean-q01-zig-") as tmp:
             write_case(candidate, tmp)
             command = args.command.replace("{dir}", shlex.quote(tmp))
-            return subprocess.run(command, shell=True, check=False).returncode != 0
+            # Exit 1 means "reproduces" (check.sh --reproduces); a kill, a usage error or a signal is not.
+            return subprocess.run(command, shell=True, check=False).returncode == 1
 
     if not fails(program):
         print("the program does not fail; nothing to shrink")

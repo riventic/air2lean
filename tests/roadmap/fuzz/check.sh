@@ -27,8 +27,9 @@ first_failure() {
     # ext: illegal behaviour is an expected outcome, so a harness runs every input and prints one
     # outcome line each (a panic's safety check by name); `verify` compares them with the reference.
     native_ext "$dir" >"$dir/native.log" 2>&1 || { echo native; return; }
-    while IFS= read -r arg; do [ -z "$arg" ] || extra+=("$arg"); done < <(python3 -c \
-      'import json, sys; print("\n".join(json.load(open(sys.argv[1]))["translate_args"]))' "$dir/expected.json")
+    targs=$(python3 -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1]))["translate_args"]))' \
+      "$dir/expected.json") || { echo "error: cannot read translate_args of $dir/expected.json" >"$dir/translate.log"; echo translate; return; }
+    while IFS= read -r arg; do [ -z "$arg" ] || extra+=("$arg"); done <<<"$targs"
   elif ! "$AIR2LEAN_ZIG_NATIVE" test "$zig" -OReleaseSafe >"$dir/native.log" 2>&1; then
     echo native; return
   fi
@@ -48,8 +49,8 @@ first_failure() {
 }
 
 # Build an ext case's harness with the stock Zig and compare its outcome lines on the host. With
-# AIR2LEAN_FUZZ_X86_IMAGE (any linux/amd64 Docker image; the harness is static), a host that is not
-# x86_64-linux also cross-builds it for x86_64-linux, the translation's target, and runs it in a
+# AIR2LEAN_FUZZ_X86_IMAGE (a linux/amd64 Docker image without an ENTRYPOINT; the harness is static),
+# the harness is also cross-built for x86_64-linux, the translation's target, and run in a
 # `--platform linux/amd64` container (Rosetta on Apple silicon, docs/rosetta.md).
 native_ext() {
   local dir=$1 cache
@@ -65,7 +66,8 @@ native_ext() {
     ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$dir/driver-x86_64-linux" \
     --cache-dir "$cache" --global-cache-dir "$cache" || return 1
   docker run --rm --platform linux/amd64 -v "$dir:/case:ro" "$AIR2LEAN_FUZZ_X86_IMAGE" \
-    /case/driver-x86_64-linux 2>"$dir/native-x86_64-linux.out" || return 1
+    /case/driver-x86_64-linux 2>"$dir/native-x86_64-linux.out" \
+    || { echo 'error: the x86_64-linux harness did not run to completion'; return 1; }
   python3 "$here/zig_gen.py" verify native "$dir/expected.json" "$dir/native-x86_64-linux.out" || return 1
 }
 
@@ -150,6 +152,7 @@ case "${1:-}" in
     [ -z "$stage" ] || { echo "control: the unchanged program fails at $stage (logs in $dir)"; exit 1; }
     echo 'control: the unchanged translation agrees with native on every input'
     missed=0
+    bugs=$(python3 "$here/zig_gen.py" control) && [ -n "$bugs" ] || { echo 'control: no seeded bugs listed'; exit 1; }
     # Each seeded model bug must still elaborate (it is a wrong model, not a broken file) and must
     # change an outcome line, which `verify` then reports.
     while IFS= read -r bug; do
@@ -161,7 +164,7 @@ case "${1:-}" in
       else
         echo "control $bug: caught [$(grep -m1 '^error: ' "$dir/$bug.log")]"
       fi
-    done < <(python3 "$here/zig_gen.py" control)
+    done <<<"$bugs"
     exit "$missed"
     ;;
   --regressions)

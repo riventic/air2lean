@@ -216,17 +216,17 @@ the same reference values (`zig_gen.py lean-checks`). The first failing stage is
 over the AST with that stage as the oracle (`check.sh --reproduces`), and the minimal case
 is written to `OUT_DIR/shrunk-<seed>/`. The heavy mode runs compilers and Lean sequentially; wrap it in one
 build guard. An `ext` seed's native stage runs on the host; with `AIR2LEAN_FUZZ_X86_IMAGE` set to
-any `linux/amd64` Docker image it also runs the harness built for x86_64-linux, the translation's
+any `linux/amd64` Docker image without an `ENTRYPOINT` it also runs the harness built for x86_64-linux, the translation's
 target, in a container (docs/rosetta.md).
 
-A shrunk generated program that is kept is committed as `regressions/zig-<profile>-<seed>/`:
+A shrunk generated program that is kept is committed as `regressions/zig-<profile>-<seed>[-note]/`:
 `program.json` (the AST; `zig_gen.py case PROGRAM.json OUT_DIR` writes its case files) and
 `case.json` with the classification (`translator`, `model`, `upstream-zig` or `generator`) and
 `expected_failure`, the failing stage and normalized error, or `null` once it is fixed.
 `check.sh --regressions OUT_DIR` runs each one and fails when the result differs from the record,
 so a fix has to update the record and a fixed bug cannot come back unnoticed.
 
-CI runs `--light` (both profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
+CI runs `--light` (all three profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
 the default version's seed set (`scripts/compat.py default`) against the built translator, and `--heavy`
 over seeds 0-2 of each profile in the full 0.16.0 job; for `ext` that job also runs `--control` and
 `--regressions`. Larger ranges are a manual job (the same command with the

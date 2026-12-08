@@ -766,8 +766,27 @@ class ZigGenerator(unittest.TestCase):
         self.assertEqual(zig_gen.recorded({"expected_failure": {"stage": "translate", "signature": "error: x"}}),
                          "translate [error: x]")
 
+    def test_defer_free_runs_when_the_initializer_fails(self):
+        # `defer free(hp)` is registered before `@memset(hp, try f1())`, so the failing `try` frees it;
+        # the two `leak` allocations after it then both fit in the 64-byte buffer.
+        types = {"ints": ["i7", "u9", "i33"], "floats": ["f32"], "elem": "u32", "len": 3,
+                 "fields": {"x": "u32", "y": "i32"}, "opt": "u32"}
+        program = {"seed": 0, "profile": "ext", "globals": [], "types": types, "funcs": [
+            {"name": "f1", "params": [], "err": True, "ret": LIT("u32", 0),
+             "body": [["if", ["cmp", "==", LIT("u32", 1), LIT("u32", 1)], [["fail"]], []]]},
+            {"name": "f0", "params": [], "err": True, "ret": LIT("u32", 5),
+             "body": [["with_alloc", "hp1", 4, ["try", "f1", []], "defer", 77, [["let", "x2", "u32", LIT("u32", 1)]]]]},
+            {"name": "work", "params": [["p0", "u32"], ["p1", "u32"]], "err": False, "ret": ["var", "x3"],
+             "body": [["let", "x3", "u32", ["catch", "f0", [], LIT("u32", 9)]],
+                      ["with_alloc", "hp4", 8, LIT("u32", 1), "leak", 123, [["let", "x5", "u32", LIT("u32", 2)]]],
+                      ["with_alloc", "hp6", 8, LIT("u32", 1), "leak", 124, [["let", "x7", "u32", LIT("u32", 2)]]]]}]}
+        self.assertIsNone(zig_gen.typecheck_error(program))
+        self.assertEqual(zig_gen.evaluate(program)[0], {"ok": 9})
+
     def test_committed_program_reproducers_are_well_formed(self):
-        for case in sorted((HERE / "regressions").glob("zig-*")):
+        cases = sorted((HERE / "regressions").glob("zig-*"))
+        self.assertTrue(cases, "expected at least one committed generated-program reproducer")
+        for case in cases:
             program = json.loads((case / "program.json").read_text())
             self.assertIsNone(zig_gen.typecheck_error(program), case.name)
             meta = json.loads((case / "case.json").read_text())
