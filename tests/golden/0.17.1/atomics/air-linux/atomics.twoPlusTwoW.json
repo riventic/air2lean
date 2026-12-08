@@ -1,34 +1,99 @@
 {
  "schema": 12,
  "zig_version": "0.17.1",
+ "target_endian": "little",
  "unchecked_ib": [
   "for_len"
  ],
- "target_endian": "little",
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...7.2-gnu.2.31",
+  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
   "zig_version": "0.17.1",
   "backend": "stage2_llvm",
-  "cpu": "x86_64",
+  "cpu": "znver4",
   "features": [
    "64bit",
+   "adx",
+   "aes",
+   "allow_light_256_bit",
+   "avx",
+   "avx2",
+   "avx512bf16",
+   "avx512bitalg",
+   "avx512bw",
+   "avx512cd",
+   "avx512dq",
+   "avx512f",
+   "avx512ifma",
+   "avx512vbmi",
+   "avx512vbmi2",
+   "avx512vl",
+   "avx512vnni",
+   "avx512vpopcntdq",
+   "bmi",
+   "bmi2",
+   "branchfusion",
+   "clflushopt",
+   "clwb",
+   "clzero",
    "cmov",
+   "crc32",
+   "cx16",
    "cx8",
+   "f16c",
+   "fast_15bytenop",
+   "fast_bextr",
+   "fast_dpwssd",
+   "fast_imm16",
+   "fast_lzcnt",
+   "fast_movbe",
+   "fast_scalar_fsqrt",
+   "fast_scalar_shift_masks",
+   "fast_variable_perlane_shuffle",
+   "fast_vector_fsqrt",
+   "fma",
+   "fsgsbase",
+   "fsrm",
    "fxsr",
+   "gfni",
    "idivq_to_divl",
+   "invpcid",
+   "lzcnt",
    "macrofusion",
    "mmx",
+   "movbe",
    "nopl",
-   "slow_3ops_lea",
-   "slow_incdec",
+   "pclmul",
+   "pku",
+   "popcnt",
+   "prfchw",
+   "rdpid",
+   "rdrnd",
+   "rdseed",
+   "sahf",
+   "sbb_dep_breaking",
+   "sha",
+   "smap",
+   "smep",
    "sse",
    "sse2",
+   "sse3",
+   "sse4_1",
+   "sse4_2",
+   "sse4a",
+   "ssse3",
+   "vaes",
+   "vpclmulqdq",
    "vzeroupper",
-   "x87"
+   "wbnoinvd",
+   "x87",
+   "xsave",
+   "xsavec",
+   "xsaveopt",
+   "xsaves"
   ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
@@ -39,6 +104,11 @@
  },
  "name": "atomics.twoPlusTwoW",
  "module": "root",
+ "src": {
+  "file": "atomics.zig",
+  "module": "atomics",
+  "decl_line": 88
+ },
  "params": [],
  "noalias": [],
  "ret": 0,
@@ -47,7 +117,8 @@
    "id": 0,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 5
   },
   {
    "id": 1,
@@ -58,7 +129,8 @@
    "id": 2,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 19
   },
   {
    "id": 3,
@@ -105,7 +177,8 @@
    "id": 7,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 3
+   "line": 3,
+   "column": 5
   },
   {
    "id": 8,
@@ -116,7 +189,8 @@
    "id": 9,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 3
+   "line": 3,
+   "column": 19
   },
   {
    "id": 10,
@@ -163,7 +237,8 @@
    "id": 14,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 4
+   "line": 4,
+   "column": 5
   },
   {
    "id": 15,
@@ -231,7 +306,8 @@
    "id": 21,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 5
+   "line": 5,
+   "column": 5
   },
   {
    "id": 22,
@@ -299,7 +375,8 @@
    "id": 28,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 6
+   "line": 6,
+   "column": 32
   },
   {
    "id": 30,
@@ -315,7 +392,8 @@
    "id": 32,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 6
+   "line": 6,
+   "column": 32
   },
   {
    "id": 33,
@@ -323,8 +401,9 @@
    "ty": 9,
    "callee": {
     "ty": 10,
-    "func": "Thread.spawn__func_666",
+    "func": "Thread.spawn__func_672",
     "module": "std",
+    "instance_key": "99d3205b406005eae50a8752ddd93b9e877e462c5141b750df1604a17149eda8",
     "noreturn": false,
     "comptime_fn": "atomics.ww",
     "comptime_fn_module": "root"
@@ -372,7 +451,8 @@
      "id": 35,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 6
+     "line": 6,
+     "column": 16
     },
     {
      "id": 36,
@@ -449,7 +529,8 @@
    "id": 44,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 8
+   "line": 8,
+   "column": 32
   },
   {
    "id": 46,
@@ -465,7 +546,8 @@
    "id": 48,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 8
+   "line": 8,
+   "column": 32
   },
   {
    "id": 49,
@@ -473,8 +555,9 @@
    "ty": 9,
    "callee": {
     "ty": 10,
-    "func": "Thread.spawn__func_666",
+    "func": "Thread.spawn__func_672",
     "module": "std",
+    "instance_key": "99d3205b406005eae50a8752ddd93b9e877e462c5141b750df1604a17149eda8",
     "noreturn": false,
     "comptime_fn": "atomics.ww",
     "comptime_fn_module": "root"
@@ -522,7 +605,8 @@
      "id": 51,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 7
+     "line": 7,
+     "column": 21
     },
     {
      "id": 52,
@@ -538,7 +622,8 @@
      "id": 53,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 7
+     "line": 7,
+     "column": 21
     },
     {
      "id": 54,
@@ -560,7 +645,8 @@
      "id": 55,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 8
+     "line": 8,
+     "column": 16
     },
     {
      "id": 56,
@@ -637,7 +723,8 @@
    "id": 64,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 9
+   "line": 9,
+   "column": 12
   },
   {
    "id": 65,
@@ -653,7 +740,8 @@
    "id": 66,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 9
+   "line": 9,
+   "column": 12
   },
   {
    "id": 67,
@@ -675,7 +763,8 @@
    "id": 68,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 10
+   "line": 10,
+   "column": 12
   },
   {
    "id": 69,
@@ -691,7 +780,8 @@
    "id": 70,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 10
+   "line": 10,
+   "column": 12
   },
   {
    "id": 71,
@@ -713,7 +803,8 @@
    "id": 72,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 23
   },
   {
    "id": 73,
@@ -729,12 +820,18 @@
    "id": 74,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 23
   },
   {
    "id": 75,
    "tag": "dbg_inline_block",
    "ty": 5,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 20
+   },
    "body": [
     {
      "id": 76,
@@ -791,7 +888,8 @@
      "id": 81,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 40
     },
     {
      "id": 82,
@@ -828,7 +926,8 @@
      "id": 85,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 13
     },
     {
      "id": 86,
@@ -847,7 +946,8 @@
    "id": 87,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 15
   },
   {
    "id": 88,
@@ -867,7 +967,8 @@
    "id": 89,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 42
   },
   {
    "id": 90,
@@ -883,12 +984,18 @@
    "id": 91,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 42
   },
   {
    "id": 92,
    "tag": "dbg_inline_block",
    "ty": 5,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 20
+   },
    "body": [
     {
      "id": 93,
@@ -945,7 +1052,8 @@
      "id": 98,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 40
     },
     {
      "id": 99,
@@ -982,7 +1090,8 @@
      "id": 102,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 13
     },
     {
      "id": 103,
@@ -1001,7 +1110,8 @@
    "id": 104,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 34
   },
   {
    "id": 105,
@@ -1020,7 +1130,8 @@
    "id": 106,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 5
   },
   {
    "id": 107,
@@ -1566,7 +1677,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_3)",
+   "name": "atomic.Value(Thread.Completion__enum_1)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1633,7 +1744,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_3",
+   "name": "Thread.Completion__enum_1",
    "module": "std",
    "tag": 49,
    "exhaustive": true,

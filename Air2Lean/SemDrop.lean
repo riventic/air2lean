@@ -155,119 +155,10 @@ theorem dropBody_alone {i : Inst} (rest : List Inst) (hD : D i.id = false)
 
 end Rewrite
 
-/-! ## The relations -/
+/-! ## The per-function obligation
 
-/-- How the run after a rewrite relates to the run before: equal (`eq`); every behaviour before
-is a behaviour after (`le`, the order `⊑` whose bottom is `Sem.stuck`); or that, with illegal
-behaviour before also admitted (`ub`, the relation `≼` of `SemUb`). -/
-inductive Rel where
-  | eq
-  | le
-  | ub
-  deriving DecidableEq, Repr
-
-/-- The relation `r` on computations over the memory. -/
-def RlM (r : Rel) {α : Type} (x y : MemM α) : Prop :=
-  match r with
-  | .eq => x = y
-  | .le => x ⊑ y
-  | .ub => UbM x y
-
-/-- The relation `r` on bodies. -/
-def Rl (r : Rel) {α : Type} (x y : SM α) : Prop :=
-  match r with
-  | .eq => x = y
-  | .le => x ⊑ y
-  | .ub => Ub x y
-
-namespace RlM
-variable {r : Rel}
-
-theorem refl {α : Type} (x : MemM α) : RlM r x x := by
-  cases r
-  · exact rfl
-  · exact PartialOrder.rel_refl
-  · exact UbM.refl x
-
-theorem bind {α β : Type} {x y : MemM α} {k₁ k₂ : α → MemM β} (hx : RlM r x y)
-    (hk : ∀ a, RlM r (k₁ a) (k₂ a)) : RlM r (x >>= k₁) (y >>= k₂) := by
-  cases r
-  · have hx : x = y := hx
-    have hk : k₁ = k₂ := funext hk
-    rw [hx, hk]
-    exact rfl
-  · exact PartialOrder.rel_trans (MonoBind.bind_mono_left hx) (MonoBind.bind_mono_right hk)
-  · exact UbM.bind hx hk
-
-theorem bind_right {α β : Type} {x : MemM α} {k₁ k₂ : α → MemM β} (hk : ∀ a, RlM r (k₁ a) (k₂ a)) :
-    RlM r (x >>= k₁) (x >>= k₂) :=
-  bind (refl x) hk
-
-end RlM
-
-namespace Rl
-variable {r : Rel}
-
-theorem refl {α : Type} (x : SM α) : Rl r x x := by
-  cases r
-  · exact rfl
-  · exact PartialOrder.rel_refl
-  · exact Ub.refl x
-
-theorem bind {α β : Type} {x y : SM α} {k₁ k₂ : α → SM β} (hx : Rl r x y)
-    (hk : ∀ a, Rl r (k₁ a) (k₂ a)) : Rl r (x >>= k₁) (y >>= k₂) := by
-  cases r
-  · have hx : x = y := hx
-    have hk : k₁ = k₂ := funext hk
-    rw [hx, hk]
-    exact rfl
-  · exact PartialOrder.rel_trans (MonoBind.bind_mono_left hx) (MonoBind.bind_mono_right hk)
-  · exact Ub.bind hx hk
-
-theorem bind_right {α β : Type} {x : SM α} {k₁ k₂ : α → SM β} (hk : ∀ a, Rl r (k₁ a) (k₂ a)) :
-    Rl r (x >>= k₁) (x >>= k₂) :=
-  bind (refl x) hk
-
-theorem ite {α : Type} {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : SM α} (h₁ : Rl r x₁ y₁)
-    (h₂ : Rl r x₂ y₂) : Rl r (if c then x₁ else x₂) (if c then y₁ else y₂) := by
-  by_cases hc : c
-  · simp only [hc, ↓reduceIte]; exact h₁
-  · simp only [hc, ↓reduceIte]; exact h₂
-
-theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Rl r x y) :
-    Rl r (Zig.loop x again) (Zig.loop y again) := by
-  cases r
-  · have h : x = y := h
-    rw [h]
-    exact rfl
-  · exact Zig.monotone_loopMM (fun x => x) again (fun _ _ h => h) x y h
-  · exact Ub.loop again h
-
-/-- A frame's run of related bodies. -/
-theorem run {α : Type} {x y : SM α} (h : Rl r x y) (fr : Frame) : RlM r (x.run fr) (y.run fr) := by
-  cases r
-  · have h : x = y := h
-    rw [h]
-    exact rfl
-  · exact h fr
-  · exact h fr
-
-end Rl
-
-/-- A stuck step is below every computation. -/
-theorem stuck_le {α β : Type} (k : α → SM β) (y : SM β) :
-    liftMem (StateT.lift (stuck : Result α)) >>= k ⊑ y :=
-  fun _ _ => FlatOrder.rel.bot
-
-/-- A stuck step is related to every computation by a refinement. -/
-theorem Rl.stuck {r : Rel} (hr : r ≠ .eq) {α β : Type} (k : α → SM β) (y : SM β) :
-    Rl r (liftMem (StateT.lift (stuck : Result α)) >>= k) y := by
-  cases r
-  · exact absurd rfl hr
-  · exact stuck_le k y
-  · exact Ub.of_le (stuck_le k y)
-
-/-! ## The per-function obligation -/
+The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `Sem.Rl`: `=`,
+`⊑` or `≼`, `SemUb`). -/
 
 /-- An instruction that is stuck in every environment that binds no ID of `D`:
 
@@ -633,15 +524,6 @@ end OkLemmas
 /-- `c` running the body `b`. -/
 abbrev dctx (c : Ctx) (b : Array Inst) : Ctx := { c with func := c.func.withBody b }
 
-theorem Rl.iteration {r : Rel} (c : Ctx) (b : Array Inst) {α : Type} {x y : SM α}
-    (h : Rl r x y) : Rl r (iteration c x) (iteration (dctx c b) y) := by
-  show Rl r (Sem.iteration c x) (Sem.iteration c y)
-  by_cases ht : c.prog.ticked c.func.name = true
-  · simp only [Sem.iteration, ht, ↓reduceIte]
-    exact Rl.bind_right fun _ => h
-  · simp only [Sem.iteration, ht, Bool.false_eq_true, ↓reduceIte]
-    exact h
-
 /-- The item pointer that `elem_ptr` forms. -/
 def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := do
   let k ← StateT.lift (indexOperand f env idx)
@@ -759,7 +641,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
   case case30 =>
     intro id body env ih henv hok
     simp only [execLoop]
-    exact Rl.loop _ (Rl.iteration c b (ih.1 henv hok))
+    exact Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (ih.1 henv hok))
   case case3 =>
     intro i rest env index hop v hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
