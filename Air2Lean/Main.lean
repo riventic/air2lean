@@ -45,7 +45,7 @@ def runtime : Revision.Translator := runtime_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--allocator-model std|translated]\n" ++
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--allocator-model std|translated]\n" ++
     "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
@@ -77,8 +77,11 @@ def help : String :=
   "  --proof-api                  Emit stable model/unfold/loop-step lemmas; see docs/generated-code.md.\n" ++
   "  --split-weight <n>           Split bodies heavier than n into part definitions (default: the\n" ++
   "                               measured bound); see docs/generated-code.md#split-bodies.\n" ++
-  "  --split-group-weight <n>     Bound each recursive declaration group's cost by n squared\n" ++
-  "                               (default: the measured bound); see docs/generated-code.md#split-bodies.\n" ++
+  "  --split-group-weight <n>     Reject a recursive declaration group (one mutual block) whose total\n" ++
+  "                               weight exceeds n (default: the measured bound); see\n" ++
+  "                               docs/generated-code.md#split-bodies.\n" ++
+  "  --split-group-members <n>    Reject a recursive declaration group of more than n definitions\n" ++
+  "                               (default: the measured bound).\n" ++
   "  --device-contract <json>     Model volatile integer accesses as device events; see docs/volatile-effects.md.\n" ++
   "  --allocator-model <mode>     std (default) or translated; see docs/allocator-model.md.\n" ++
   "  --assume-no-lb               Accept relaxed load-then-store code (premise ORD-02); see docs/std-models.md.\n" ++
@@ -141,9 +144,12 @@ structure Args where
   /-- `--split-weight`: the weight above which a body is split into `part` definitions
   (`SplitBound`, `docs/generated-code.md` §Split bodies); default the measured bound. -/
   splitWeight : Option Nat := none
-  /-- `--split-group-weight`: the weight whose square bounds a recursive declaration group's cost
-  (`SplitBound.groupWeight`); default the measured bound. -/
+  /-- `--split-group-weight`: the bound on a recursive declaration group's total weight
+  (`SplitBound.groupWeight`, `groupConcWeight`); default the measured bound. -/
   splitGroupWeight : Option Nat := none
+  /-- `--split-group-members`: the bound on a recursive declaration group's number of definitions
+  (`SplitBound.groupMembers`); default the measured bound. -/
+  splitGroupMembers : Option Nat := none
   /-- `--device-contract`: the declared device (`docs/volatile-effects.md`, L13). -/
   deviceContract : Option String := none
   /-- `--air-certificate`: AIR semantics certificate path (`docs/air-semantics.md`). -/
@@ -241,6 +247,12 @@ private partial def parseArgsGo (args : List String)
     if n < 2 then .error s!"invalid --split-group-weight '{v}' (want a number of at least 2)\n{usage}"
     else if a.splitGroupWeight.isSome then .error s!"duplicate --split-group-weight\n{usage}"
     else .ok { a with splitGroupWeight := some n }
+  | "--split-group-members" :: v :: rest => do
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    let some n := v.toNat? | .error s!"invalid --split-group-members '{v}' (want a number of at least 1)\n{usage}"
+    if n < 1 then .error s!"invalid --split-group-members '{v}' (want a number of at least 1)\n{usage}"
+    else if a.splitGroupMembers.isSome then .error s!"duplicate --split-group-members\n{usage}"
+    else .ok { a with splitGroupMembers := some n }
   | "--device-contract" :: v :: rest => do
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.deviceContract.isSome then .error s!"duplicate --device-contract\n{usage}"
@@ -257,7 +269,7 @@ private partial def parseArgsGo (args : List String)
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonCertificate then .error s!"duplicate --canon-certificate\n{usage}"
     else .ok { a with canonCertificate := true }
-  | ["--device-contract"] | ["--assume-asm-cpu-features"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--split-weight"] | ["--split-group-weight"] | ["--air-certificate"] | ["--air-certificate-import"] =>
+  | ["--device-contract"] | ["--assume-asm-cpu-features"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--split-weight"] | ["--split-group-weight"] | ["--split-group-members"] | ["--air-certificate"] | ["--air-certificate-import"] =>
     .error s!"missing value for {args.head!}\n{usage}"
   | v :: rest =>
     if v.startsWith "-" then .error s!"unknown option: '{v}'\n{usage}"
@@ -578,13 +590,14 @@ private def run (args : List String) : IO UInt32 := do
             let split := a.splitWeight.elim split fun weight => { split with weight, concWeight := weight }
             let split := a.splitGroupWeight.elim split fun weight =>
               { split with groupWeight := weight, groupConcWeight := weight }
+            let split := a.splitGroupMembers.elim split fun groupMembers => { split with groupMembers }
             let ((src, parts), emitNs) ← timed fun _ =>
               let parts := emitProgramParts program a.prefix_ a.floatSemantics a.spawnSemantics
                 a.proofApi device split
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames
             times := { times with emit := emitNs }
-            -- Fail closed: a recursive group that no split fits, or an emitter placeholder (MM-6);
+            -- Fail closed: a recursive declaration group above a bound, or an emitter placeholder (MM-6);
             -- nothing is written.
             if let Except.error message := parts.checkGroupLimits *> checkPlaceholders src then
               return ← die message

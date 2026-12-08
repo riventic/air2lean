@@ -1,8 +1,8 @@
 // Recursive groups (docs/generated-code.md §Split bodies): `clique4` and `clique8` enter a ring of
 // 4 and 8 straight-line functions, each of which calls the next one last, so the members of a
-// ring form one recursive group, one `mutual` block. Each body fits the weight bound of one
-// definition; together they exceed Lean's heartbeat budget for one command unless the emitter
-// splits them finer.
+// ring form one recursive group, one `mutual` block. Each body is split to the weight bound of one
+// definition, but a block's definitions share one heartbeat budget: each ring is above the group
+// bounds, and the translator rejects it (RECURSIVE_GROUP_LIMIT, check.sh).
 const std = @import("std");
 
 var g: u32 = 0;
@@ -46,7 +46,7 @@ comptime {
     _ = &clique8;
 }
 
-// The values the Lean checks of check.sh expect from the translation (CliqueAgree.lean).
+// The native results (check.sh --native), for a translation that fits the rings.
 test "native results" {
     const cases = [_][4]u64{
         // d, x, clique4(d, x), clique8(d, x)

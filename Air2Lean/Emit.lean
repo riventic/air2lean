@@ -891,12 +891,16 @@ binds cost less, nested ifs of weight about 345 pass and 690 fail; a nesting dep
 passes and 112 fails. Every committed translation is within them (largest weights 107 in `MM`,
 459 in `CM`, depth 97) and so is emitted whole.
 
-A recursive declaration group is one `mutual` block, which Lean compiles as one command under one
-heartbeat budget: its definitions share it. Since one definition's cost is quadratic in its
-weight, the group costs the sum of its members' squared weights (`groupCost`), and it fits when
-that is at most the cost of one definition at the bound, the bound squared (`groupWeight`).
-Splitting finer does not lower the sum of the weights but lowers the sum of their squares
-(`fitRecursiveGroup`); a group that no split fits is rejected (`EmitParts.checkGroupLimits`). -/
+A recursive declaration group is one `mutual` block of `partial_fixpoint` definitions, which Lean
+elaborates and compiles as one command under one heartbeat budget: its definitions do not each
+get their own. Its cost is that of one definition of their total weight, not the sum of their
+costs (`groupWeight`), and the fixpoint construction adds a cost that grows with the number of
+members alone (`groupMembers`). Splitting does not help: a part keeps its weight and joins the
+block when it tail-calls the group, so a finer split keeps the total and adds members. A group
+above either bound is rejected (`DeclGroup.overLimit`, `EmitParts.checkGroupLimits`). This is a
+conservative over-approximation: the bounds lie below the smallest measured failing shape
+(`tests/roadmap/emit-large/measure_groups.py`), and a group between them and that shape may
+still compile. -/
 structure SplitBound where
   /-- The weight bound in `Zig.M` and `Zig.MM`. -/
   weight : Nat := 200
@@ -905,14 +909,44 @@ structure SplitBound where
   /-- The nesting bound: no statement is deeper (`EmittedCode.depth`), since a child at this
   depth is split off. -/
   depth : Nat := 97
-  /-- The group bound: a recursive declaration group (one `mutual` block) costs at most the
-  square of this weight in `Zig.M` and `Zig.MM` (`groupCost`). It is the measured definition
-  bound, kept apart from `weight`: lowering `weight` (`--split-weight`) splits more, but Lean's
-  heartbeat budget for one command stays the same. -/
-  groupWeight : Nat := 200
-  /-- The group bound in `Zig.CM`. -/
-  groupConcWeight : Nat := 480
+  /-- The group weight bound: the total weight of a recursive declaration group (one `mutual`
+  block) in `Zig.M` and `Zig.MM`. It is independent of `weight`: lowering `weight`
+  (`--split-weight`) splits more, but Lean's heartbeat budget for one command stays the same.
+  Measured: the smallest failing group weighs 298 (one `MM` member, split in 6 definitions;
+  rings of 2, 4, 8 members fail at 314, 336, 376; `Zig.M` rings at 837 or more). -/
+  groupWeight : Nat := 256
+  /-- The group weight bound in `Zig.CM` (a group with a member in `Zig.CM`). Measured: the
+  smallest failing group weighs 608 (a ring of 8 members; 1, 2, 4 members fail at 613, 658,
+  628). -/
+  groupConcWeight : Nat := 520
+  /-- The member bound: the number of definitions of a recursive declaration group. Measured:
+  the smallest failing ring of members with one statement has 78 definitions (`Zig.CM`, weight
+  770; 84 in `Zig.MM`, 93 in `Zig.M`), and 64 such members pass in each. -/
+  groupMembers : Nat := 64
   deriving Inhabited, Repr
+
+/-- A recursive declaration group above a bound of `SplitBound`: the source functions it lowers,
+its total weight and member count, and the bounds it was checked against. -/
+structure GroupLimit where
+  functions : Array String
+  weight : Nat
+  members : Nat
+  weightBound : Nat
+  memberBound : Nat
+
+/-- The bound that a recursive declaration group exceeds, if any (`SplitBound`); `conc` says
+whether a member runs in `Zig.CM`. A non-recursive group is a sequence of commands of its own
+and is bounded per definition. -/
+def DeclGroup.overLimit (group : DeclGroup) (split : SplitBound) (conc : Bool) :
+    Option GroupLimit :=
+  let weight := group.members.foldl (· + ·.weight) 0
+  let weightBound := if conc then split.groupConcWeight else split.groupWeight
+  if !group.recursive || (weight ≤ weightBound && group.members.size ≤ split.groupMembers) then
+    none
+  else some { functions := group.members.foldl (init := #[]) fun fs d =>
+                if fs.contains d.id.sourceName then fs else fs.push d.id.sourceName
+              weight, members := group.members.size, weightBound,
+              memberBound := split.groupMembers }
 
 structure FCtx where
   types : Array Ty
@@ -5357,41 +5391,12 @@ structure EmitParts where
   concFuncs : Array String := #[]
   /-- Each function's certificate shape (`CertShape`). -/
   shapes : Array (String × CertShape) := #[]
-  /-- The recursive source groups that no split fits (`fitRecursiveGroup`): their functions'
-  source names, the cost at the finest split and the budget. -/
-  groupLimits : Array (Array String × Nat × Nat) := #[]
+  /-- The recursive declaration groups above a bound (`DeclGroup.overLimit`). -/
+  groupLimits : Array GroupLimit := #[]
 
 /-- The modules the header imports. -/
 def EmitParts.headerImports (parts : EmitParts) : List String :=
   parts.header.filterMap fun line => (line.dropPrefix? "import ").map (·.toString)
-
-/-- The code generator's cost of a recursive declaration group (`SplitBound`): the sum of its
-members' squared weights. -/
-def groupCost (decls : Array EmittedDecl) : Nat :=
-  decls.foldl (fun cost d => cost + d.weight * d.weight) 0
-
-/-- The cost of the largest recursive declaration group (`mutual` block) of a source group's
-lowering (`groupCost`). -/
-def FuncParts.maxGroupCost (parts : List FuncParts) : Nat :=
-  let decls := parts.foldl (fun ds p => ds ++ (p.decls.toOption.getD #[])) #[]
-  (Graph.callGroupsBy decls (·.id) (·.refs)).foldl (init := 0) fun c (ms, recursive) =>
-    if recursive then max c (groupCost ms) else c
-
-/-- The lowering `lower split` of a recursive source group, with every recursive declaration
-group within `budget` (`SplitBound`, `groupCost`). A group above it is lowered again with both
-weight bounds scaled down by the excess: its definitions grow linearly in number as the bound
-falls, so the sum of their squares falls with it. A group within it keeps its lowering, so the
-split only changes a program whose group exceeds it. The result is the lowering and, when the
-bounds reached 2 and the group still does not fit, its cost: then no split fits it. -/
-partial def fitRecursiveGroup (lower : SplitBound → List FuncParts) (budget : Nat)
-    (split : SplitBound) : List FuncParts × Option Nat :=
-  let parts := lower split
-  let cost := FuncParts.maxGroupCost parts
-  if cost ≤ budget then (parts, none) else
-  let scale (w : Nat) := max 2 (w * budget / cost)
-  let next := { split with weight := scale split.weight, concWeight := scale split.concWeight }
-  if next.weight ≥ split.weight && next.concWeight ≥ split.concWeight then (parts, some cost)
-  else fitRecursiveGroup lower budget next
 
 /-- Emit a complete original program, using its canonical effect and call-group analysis.
 `prefix_` is stripped from every Zig name (function or struct) before mangling.
@@ -5509,22 +5514,11 @@ def emitProgramParts (program : Program) (prefix_ : String)
   -- The step ticks, from the same table as the certificate's (`Program.tickPolicies`). Every
   -- source function has an entry.
   let tickPolicies : Std.HashMap String TickPolicy := Std.HashMap.ofList program.tickPolicies.toList
-  -- Each source group's lowering, and for a recursive group that no split fits its cost and budget.
-  let fitted : Array (Array Func × Bool × List FuncParts × Option (Nat × Nat)) :=
-    program.groups.map fun (members, recursive) =>
-    let lower (split : SplitBound) := members.toList.map fun f =>
+  let groupParts := program.groups.map fun (members, recursive) =>
+    (members, recursive, members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames floatSemantics memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
-        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split
-    if !recursive then (members, recursive, lower split, none) else
-    -- The group's budget, in its members' smallest unit (`SplitBound.groupWeight`).
-    let weight := members.foldl (init := max split.groupWeight split.groupConcWeight) fun w f =>
-      min w (if concFuncs.contains f.name then split.groupConcWeight else split.groupWeight)
-    let (parts, over) := fitRecursiveGroup lower (weight * weight) split
-    (members, recursive, parts, over.map (·, weight * weight))
-  let groupLimits := fitted.filterMap fun (members, _, _, over) =>
-    over.map fun (cost, budget) => (members.map (·.name), cost, budget)
-  let groupParts := fitted.map fun (members, recursive, parts, _) => (members, recursive, parts)
+        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split)
   let shapes := groupParts.flatMap fun (members, _, parts) =>
     (members.toList.zip parts).toArray.map fun (f, p) => (f.name,
       { p.ctx.certShape with split := p.decls.toOption.any (·.any (·.id matches .part ..)) })
@@ -5562,6 +5556,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let (declGroups, byOwner, recursiveIds, loweringErrors) := match lowered with
     | .ok (groups, byOwner, recursiveIds) => (groups, byOwner, recursiveIds, [])
     | .error reason => (#[], Array.replicate groupParts.size #[], {}, [placeholder reason])
+  let groupLimits := declGroups.filterMap fun group =>
+    group.overLimit split (group.members.any (concFuncs.contains ·.id.sourceName))
   let groups := groupParts.mapIdx fun index (members, _, parts) =>
     let names := members.map (·.name)
     let callees := dedupNames (members.flatMap (calleesOf allNames refs)) |>.filter (!names.contains ·)
@@ -5632,15 +5628,18 @@ def checkPlaceholders (src : String) : Except String Unit := do
       exclude ({"; ".intercalate (kinds.extract 0 8).toList}); nothing was written. This is a \
       translator bug: please report the AIR input."
 
-/-- Fail closed on a recursive group that no split fits (`EmitParts.groupLimits`): Lean would
-exceed its default `maxHeartbeats` compiling its `mutual` block. -/
+/-- Fail closed on a recursive declaration group above a bound (`EmitParts.groupLimits`): Lean
+might exceed its default `maxHeartbeats` compiling its `mutual` block. -/
 def EmitParts.checkGroupLimits (p : EmitParts) : Except String Unit := do
-  let some (names, cost, budget) := p.groupLimits[0]? | pure ()
-  throw s!"RECURSIVE_GROUP_LIMIT: the recursive functions {", ".intercalate names.toList} \
-    lower to a `mutual` block that costs {cost} even at the finest split, above the budget \
-    {budget} of one Lean command (the sum of the definitions' squared weights, \
-    docs/generated-code.md#split-bodies; --split-group-weight); Lean would exceed its default \
-    maxHeartbeats compiling it. Nothing was written."
+  if p.groupLimits.isEmpty then return
+  let blocks := p.groupLimits.toList.map fun g =>
+    let more := if g.functions.size > 8 then s!" and {g.functions.size - 8} more" else ""
+    s!"the recursive functions {", ".intercalate (g.functions.extract 0 8).toList}{more} lower \
+      to one `mutual` block of {g.members} definitions of total weight {g.weight}, above the \
+      bound for one Lean command ({g.memberBound} definitions, weight {g.weightBound})"
+  throw s!"RECURSIVE_GROUP_LIMIT: {"; ".intercalate blocks} (docs/generated-code.md#split-bodies, \
+    --split-group-weight, --split-group-members); Lean may exceed its default maxHeartbeats \
+    compiling it. Nothing was written."
 
 /-- `emitWithNames`, failing closed (`EmitParts.checkGroupLimits`, `checkPlaceholders`). -/
 def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)

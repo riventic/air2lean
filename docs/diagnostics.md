@@ -112,12 +112,14 @@ agree. It is a translator bug: every known arm has a checker rule
 (`tests/roadmap/emitter-placeholders`).
 
 `RECURSIVE_GROUP_LIMIT` (phase `program`, category `resource_limit`) marks a program with a
-recursive group of functions whose `mutual` block exceeds Lean's heartbeat budget for one command
-even when its bodies are split as finely as the emitter can split them
-([generated-code.md](generated-code.md#split-bodies)). Lean would fail to compile the output
-(`(deterministic) timeout at «LCNF simp»`), so the CLI rejects it before writing it, and
-check-only mode runs the same gate with the default bounds. `--split-group-weight` raises the
-budget for a build that raises `maxHeartbeats`.
+recursive declaration group, one `mutual` block, above the measured bounds for one Lean command:
+total weight 256 (520 with a member in `Zig.CM`) or 64 definitions
+([generated-code.md](generated-code.md#split-bodies)). Lean shares one heartbeat budget among
+the block's definitions and may fail to compile it (`(deterministic) timeout at «LCNF simp»`),
+so the CLI rejects the program before writing anything, naming every such group, and check-only
+mode runs the same gate with the default bounds. The rejection is conservative: the bounds lie
+under the smallest measured failing group. `--split-group-weight` and `--split-group-members`
+raise them for a build that raises `maxHeartbeats`.
 
 `diagnostics_observed` counts attempted diagnostic additions; it is not the total
 number of blockers in the inputs. Dependency reporting stops once truncated.
