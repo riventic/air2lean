@@ -125,7 +125,20 @@ def check(binary, zig, tmp):
             assert result.returncode == 0 and out.read_text() != "KEEP\n", (where, result.stderr[-500:])
         print(f"{version} {target} -mcpu={cpu}: {len(names)} functions, {len(rejected)} rejected")
         checks += 1
-    return checks
+    # A profile without CPU features cannot be classified: a profile error, and the wide
+    # `cmpxchg` fails closed as well (`d.features.isEmpty`).
+    strong = "outline_cas16.Cmpxchg(u128,false,.seq_cst,.seq_cst).f"
+    source = next(p for p in (tmp / "air-aarch64-linux-gnu-baseline").glob("*.json")
+                  if json.loads(p.read_text())["name"] == strong)
+    doc = json.loads(source.read_text())
+    del doc["profile"]["features"]
+    bare = tmp / "air-no-features"
+    bare.mkdir()
+    (bare / "f.json").write_text(json.dumps(doc))
+    report = json.loads(run(binary, "--diagnostics-json", bare, timeout=600).stdout)
+    codes = sorted(d["code"] for d in report["diagnostics"])
+    assert codes == ["OUTLINE_ATOMIC", "PROFILE_FAILURE"], codes
+    return checks + 1
 
 
 class SelfTest(unittest.TestCase):
