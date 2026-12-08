@@ -1,5 +1,6 @@
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
+import Air2Lean.SemCheck
 import Air2Lean.SemDrop
 import Air2Lean.SemSink
 import Air2Lean.Memory
@@ -95,7 +96,7 @@ obligation (`Drop.dropOk`) for the relation `r`:
 
 The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
 only guesses: a wrong one fails the obligation or the final comparison. -/
-def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
+def dropBound (r : Sem.Rel) (pre post : Func) : Bool :=
   let gone := droppedIds pre post
   -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
   let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
@@ -124,6 +125,20 @@ may pass, so a move that the theorem does not cover fails the comparison. The mo
 a guess. -/
 def sinkBound (pre post : Func) : Bool :=
   sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
+
+/-- Native binding evidence for `TrueCheck.execFunc_trueCheck` under TRU-02, for a test `T` of
+operations that are always true (`TrueCheck.AlwaysTrue`, the theorem's premise): `post` is the
+complete `pre` without the instructions whose operation is in `T`, and their checks, among the
+instructions that `post` lacks (`TrueCheck.trueFunc` drops nothing else), and each `alloc` of
+`pre` keeps its register classification (`Walk.keeps`, the theorem's obligation). The dropped
+set is only a guess. -/
+def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
+  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
+  let g := TrueCheck.trueHead T gone.contains
+  Walk.keeps g pre && sameFunction (Walk.func g pre) post
+
+/-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
+def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/

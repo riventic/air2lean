@@ -1148,10 +1148,13 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_cli.py "$PWD/.lake/build/bin/air2lean"
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
-          # The drop theorems' kernel-checked boundaries and the controls of their native binding
-          # (it fails on a wrong outcome). Its imports are built from the file itself.
-          python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/CanonDrop.lean
-          lake env lean --run tests/roadmap/air-semantics/CanonDrop.lean
+          # The drop, sink and true-check theorems' kernel-checked boundaries and the controls of
+          # their native bindings (each fails on a wrong outcome). Their imports are built from the
+          # files.
+          for file in CanonDrop CanonSink CanonCheck; do
+            python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
+            lake env lean --run tests/roadmap/air-semantics/$file.lean
+          done
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
@@ -1222,6 +1225,19 @@ jobs:
           set -euo pipefail
           lake env lean tests/roadmap/instance-identity/Instances.lean
           bash tests/roadmap/instance-identity/check.sh
+
+      # Split bodies (docs/generated-code.md §Split bodies): split and whole translations agree
+      # with each other and natively, linear growth, global-init's fsym proofs over a split body,
+      # the Q01 reproducers whose single function exceeded Lean's heartbeats.
+      - name: Split bodies
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/emit-large/check.sh
+          bash tests/roadmap/emit-large/check.sh --native
 
       - name: Build optional separation proof tools
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
@@ -2970,7 +2986,7 @@ jobs:
             || { cat "$RUNNER_TEMP/negative-macos.log" >&2; exit 1; }
 
       # 0.15.2 on aarch64-linux: `Thread.Mutex.tryLock` is a weak `cmpxchg` (tests/golden/0.15.2/
-      # threadsync/Gen-linux-aarch64.lean), the other branch of `ThreadMutex.tryLock_wp`.
+      # threadsync/Gen-linux-aarch64.lean), the other branch of `ThreadMutexCode.tryLock_eq`.
       - name: Build threadsync proofs (aarch64-linux translation)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.15.2' }}
         run: |

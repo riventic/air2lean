@@ -511,6 +511,29 @@ def sum (p0 : Array (BitVec 32)) : Zig.Result (BitVec 64) := do
 - A nested loop gets its own def too, emitted before its enclosing loop's def; the enclosing loop's body calls it the same way `<fn>` calls the outer one.
 - The repeat test is a named def `<fn>.again<id>` too. An inline `fun e => match …` would get a new matcher each time it is elaborated, so a proof could not restate it.
 
+## Split bodies
+
+Lean's code generator spends time quadratic in the number of effectful statements of one definition (the first `simp` pass of its base phase), and its elaborator recurses once per nested `do` block. A large function would exceed Lean's default `maxHeartbeats` (`(deterministic) timeout at «LCNF simp»`) or `maxRecDepth`. So the emitter bounds every definition it writes (`SplitBound`, `Air2Lean/Emit.lean`): a statement list that would take a definition over the bound becomes its own definition, `<fn>.part<id>` (`id`: its first instruction), and a long `if`/`else if` switch chain continues in `<fn>.part<sw>_<k>` (`sw`: the `switch_br`, `k`: its first remaining case).
+
+```lean
+def work.part412 (p1 : BitVec 32) (i398 : BitVec 32) : Zig.MM workLocals workExit := do
+  ...
+
+def work (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
+  ...
+    let i398 ← Zig.add false i397 p1
+    work.part412 p1 i398
+```
+
+- A part is a continuation: the caller's code from that point on, unchanged, behind a call. It has a loop body's type (`Zig.M`/`Zig.MM`/`Zig.CM` over the function's `Locals` and `Exit`), so the locals and every exit (`ret`, `br<k>`, `rep<k>`) pass through it; it ticks nothing.
+- Its parameters are the SSA values it reads that are bound before it, under the caller's names (`p<i>`, `i<id>`, `v<id>`), parameters first, then by id, as a loop's captures; a switch tail also takes the selector.
+- The weight of a definition counts its effects (`stmtWeight`): each `←`, each statement that is neither a `let` nor a `pure` result, each `if`/`match`, each loop or part call; `let x ← pure e` counts none. Its depth counts nested `do` blocks. Lowering is bottom up: when a statement with nested lists would exceed the bound, its heaviest list (the deepest, for depth) is split off, until it fits. So each definition stays within the bound and the output grows linearly with the function.
+- The bound is fixed: weight 200 in `Zig.M`/`Zig.MM`, 480 in `Zig.CM`, depth 97. Each sits below the smallest shape measured to fail under Lean's default limits (a 128-load `MM` chain, weight 256; nested `CM` ifs of weight about 690; a nesting depth of about 112), and at or above every committed translation (largest weights 107 in `MM` and 459 in `CM`, depth 97), which is therefore emitted whole, byte for byte as before. `--split-weight <n>` sets both weight bounds to `n` (tests exercise the split on small functions); the default is the measured one.
+- The same cut bounds the nesting depth, so a deeply nested function no longer hits `maximum recursion depth`. One limit remains: Lean counts the heartbeats of a `mutual` block once for all its members, so a recursive group whose parts together exceed the budget still fails; the bound applies per definition.
+- `tests/roadmap/emit-large/check.sh` checks it: the split and whole translations agree with each other and with the native run (compiled and in the kernel), the split output grows linearly (1×, 2×, 4× the same body), global-init's unchanged `fsym` proofs hold for a split `bump`, and the Q01 fuzz reproducers translate and elaborate.
+- Parts go before the definition that calls them, in the same declaration graph as loops: in a recursive group they are members of its `mutual` block with `partial_fixpoint`, and each has `zig_run`. `fsym` inlines a part call like any generated definition, so a proof about a split function is the proof about the whole one.
+- A function with a split body is outside the AIR certificate fragment (`Certificate.fragment`: "a split body"): the semantics' run of a body has no step for a continuation definition.
+
 ## Panics
 
 `Zig.Error` has 10 constructors: `overflow`, `outOfBounds`, `divByZero`, `unreachable`, `panic`, `unspecified`, `illegal`, `deadlock` (every thread that has not ended waits, std-models.md §Thread model), `unsupportedTimer` (a clock or timed wait the model has no semantics for: the opt-in timed scheduler's no-clock paths; premises.md TMR-02), `trap` (an allowlisted inline-asm instruction faults on its input, `Zig.asmTrap`; premises.md ASM-04). `unspecified` = Zig leaves the result open and the model does not choose one (the bits of a NaN, an `undef` byte in a loaded value). `illegal` = illegal behaviour that no safety check before the op catches: every op's model checks its own precondition ([illegal-behavior.md](illegal-behavior.md); §Memory: an access to a dead block, out of bounds or misaligned; a double free; `@rem`/`@mod` of `minInt` by `-1`, where x86_64's `idiv` traps; an inexact float `@divExact`; `@intFromFloat` of a NaN). Checked arithmetic (`add_safe`/`sub_safe`/`mul_safe`, `intcast_safe`) maps directly to `.overflow`; the plain form (`add`, `intcast`) passes `(safe := false)` and throws `.illegal` (`Zig.Error.ifSafe`, illegal-behavior.md §Checked AIR forms). A bare `unreach` (no panic call before it) is `unreachable` without its check: `.illegal`; a `call` to a noreturn function (AIR's `func` field, e.g. `debug.FullPanic((function 'defaultPanic')).outOfBounds`) is a Zig std lib panic-handler function named by its trailing `.`-segment — `Air2Lean/Air/Op.lean`'s `panicErrorFor?` maps that segment to a constructor, and `Check.lean` rejects a noreturn callee outside the table:
