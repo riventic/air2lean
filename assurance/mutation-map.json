@@ -1870,7 +1870,7 @@
         },
         {
           "path": "tests/roadmap/pointer-bytes/Kernel.lean",
-          "anchor": "theorem probeAlign_odd_illegal"
+          "anchor": "theorem probe_nonzero_illegal"
         }
       ],
       "mutants": [
@@ -1887,19 +1887,19 @@
           "anchor": "mutant \"reuse-policy-ignored\""
         },
         {
-          "name": "decode-skips-null-rule",
+          "name": "integer-bytes-decode-as-pointer",
           "path": "tests/roadmap/pointer-bytes/mutations.py",
           "category": "other",
-          "anchor": "\"decode-skips-null-rule\""
+          "anchor": "\"integer-bytes-decode-as-pointer\""
         },
         {
-          "name": "decode-skips-alignment-rule",
+          "name": "zero-bytes-decode-as-non-nullable-pointer",
           "path": "tests/roadmap/pointer-bytes/mutations.py",
           "category": "other",
-          "anchor": "\"decode-skips-alignment-rule\""
+          "anchor": "\"zero-bytes-decode-as-non-nullable-pointer\""
         }
       ],
-      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. pointer-bytes/check.sh (MM-11): a pointer read from integer bytes with a decode that skips the null or the alignment rule fails the kernel theorems of the audit note's counterexamples."
+      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
     },
     "M06": {
       "categories": [

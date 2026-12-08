@@ -35,7 +35,7 @@
  "src": {
   "file": "ptrbytes.zig",
   "module": "ptrbytes",
-  "decl_line": 62
+  "decl_line": 64
  },
  "params": [
   0

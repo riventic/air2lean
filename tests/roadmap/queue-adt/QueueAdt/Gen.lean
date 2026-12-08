@@ -12,8 +12,8 @@ structure Shift where
 instance : Zig.Enc Shift where
   size := 24
   align := 8
-  encode v := Zig.Enc.fields 24 [(0, (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 2); Zig.Enc.encode v.items)), (16, Zig.Enc.encode v.len)]
-  decode bs := do pure { items := ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 2); Zig.Enc.decodeAt bs 0), len := ← Zig.Enc.decodeAt bs 16 }
+  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.len)]
+  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, len := ← Zig.Enc.decodeAt bs 16 }
 
 structure Ring where
   items : Zig.Slice
@@ -24,8 +24,8 @@ structure Ring where
 instance : Zig.Enc Ring where
   size := 32
   align := 8
-  encode v := Zig.Enc.fields 32 [(0, (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.Enc.encode v.items)), (16, Zig.Enc.encode v.head), (24, Zig.Enc.encode v.len)]
-  decode bs := do pure { items := ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.Enc.decodeAt bs 0), head := ← Zig.Enc.decodeAt bs 16, len := ← Zig.Enc.decodeAt bs 24 }
+  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.head), (24, Zig.Enc.encode v.len)]
+  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, head := ← Zig.Enc.decodeAt bs 16, len := ← Zig.Enc.decodeAt bs 24 }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
@@ -88,7 +88,7 @@ def Ring_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 32)) := do
       let i9 ← pure p0
       let i10 ← Zig.callM (Zig.ptrProject p0 (·.add 16))
       let i11 ← Zig.load (BitVec 64) 8 i10
-      let i12 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 i9)
+      let i12 ← Zig.load (Zig.Slice) 8 i9
       let i13 ← pure i12.len
       let i14 ← pure (Zig.lt false i11 i13)
       match ← ((do
@@ -178,7 +178,7 @@ def Ring_push (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Un
           pure (.br17 i32))) : Zig.MM Ring_pushLocals Ring_pushExit) with
       | .br17 v17 => (do
         let i34 ← pure p0
-        let i35 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 4); Zig.load (Zig.Slice) 8 i34)
+        let i35 ← Zig.load (Zig.Slice) 8 i34
         let i36 ← pure i35.len
         let i37 ← pure (Zig.lt false v17 i36)
         match ← ((do
@@ -267,7 +267,7 @@ def Shift_pop.loop22 (p0 : Zig.Ptr) : Zig.MM Shift_popLocals Shift_popExit := do
       let i31 ← pure p0
       let i32 ← pure ((← get).i)
       let i33 ← Zig.sub false i32 (1 : BitVec 64)
-      let i34 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 2); Zig.load (Zig.Slice) 8 i31)
+      let i34 ← Zig.load (Zig.Slice) 8 i31
       let i35 ← pure i34.len
       let i36 ← pure (Zig.lt false i33 i35)
       match ← ((do
@@ -279,7 +279,7 @@ def Shift_pop.loop22 (p0 : Zig.Ptr) : Zig.MM Shift_popLocals Shift_popExit := do
         let i42 ← Zig.callM (Zig.checkIndex i34.len i33) >>= fun _ => Zig.callM (Zig.ptrProject i34.ptr (·.elem 2 i33))
         let i43 ← pure p0
         let i44 ← pure ((← get).i)
-        let i45 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 2); Zig.load (Zig.Slice) 8 i43)
+        let i45 ← Zig.load (Zig.Slice) 8 i43
         let i46 ← pure i45.len
         let i47 ← pure (Zig.lt false i44 i46)
         match ← ((do
@@ -315,7 +315,7 @@ def Shift_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 16)) := do
         pure .br1)) : Zig.MM Shift_popLocals Shift_popExit) with
     | .br1 => (do
       let i9 ← pure p0
-      let i10 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 2); Zig.load (Zig.Slice) 8 i9)
+      let i10 ← Zig.load (Zig.Slice) 8 i9
       let i11 ← pure i10.len
       let i12 ← pure (Zig.lt false (0 : BitVec 64) i11)
       match ← ((do
@@ -371,7 +371,7 @@ def Shift_push (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrName (U
       let i14 ← pure p0
       let i15 ← Zig.callM (Zig.ptrProject p0 (·.add 16))
       let i16 ← Zig.load (BitVec 64) 8 i15
-      let i17 ← (letI : Zig.Enc (Zig.Slice) := (Zig.sliceEncAligned 2); Zig.load (Zig.Slice) 8 i14)
+      let i17 ← Zig.load (Zig.Slice) 8 i14
       let i18 ← pure i17.len
       let i19 ← pure (Zig.lt false i16 i18)
       match ← ((do

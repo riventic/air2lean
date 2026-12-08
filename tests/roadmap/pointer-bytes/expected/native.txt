@@ -1,6 +1,9 @@
 Debug probe true
 Debug probeAlign 1
+Debug punned true
 ReleaseSafe probe false
 ReleaseSafe probeAlign 0
+ReleaseSafe punned true
 ReleaseFast probe false
 ReleaseFast probeAlign 0
+ReleaseFast punned true

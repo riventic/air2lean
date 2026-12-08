@@ -25,8 +25,8 @@ structure mem_Allocator where
 instance : Zig.Enc mem_Allocator where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.vtable))]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 8) }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
+  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
 
 structure mem_Alignment where
   bits : BitVec 6
@@ -444,9 +444,9 @@ def mem_Allocator_create__anon_8f6a81b88324 (p0 : mem_Allocator) : Zig.MemM (Exc
         pure (.br2 i9))) : Zig.MM mem_Allocator_create__anon_8f6a81b88324Locals mem_Allocator_create__anon_8f6a81b88324Exit) with
     | .br2 v2 => (do
       let i11 ← pure (← get).local11
-      (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.ptrEncAligned 4)); Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 i11 v2)
+      (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Ptr))); Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 i11 v2)
       let i13 ← pure (i11)
-      let i14 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.ptrEncAligned 4)); Zig.load (Except Zig.ErrName (Zig.Ptr)) 8 i13)
+      let i14 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Ptr))); Zig.load (Except Zig.ErrName (Zig.Ptr)) 8 i13)
       pure (.ret i14))
     | e => pure e) : Zig.MM mem_Allocator_create__anon_8f6a81b88324Locals mem_Allocator_create__anon_8f6a81b88324Exit).run' { (default : mem_Allocator_create__anon_8f6a81b88324Locals) with local11 := s11 }
   Zig.free s11

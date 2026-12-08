@@ -248,36 +248,12 @@ def intExtEnc (intExt : Option String) (signed : Bool) (bits : Nat) : Option Str
   | some o => if bits != 8 * Zig.intSize bits then some s!"Zig.intEncExt {o} {signed} {bits}" else none
   | none => none
 
-/-- The pointee alignment of the pointer type `id` (`align(N)`, default 1). -/
-def layoutPtrAlign (layouts : Array Layout) (id : TyId) : Nat :=
-  (layouts[id]?.bind (·.ptrAlign)).getD 1
-
-/-- The storage dictionary of the pointer type `id` (`size` its pointer size), or with `opt` of
-`?*T`/`?[]T` whose child is `id`, for a profile with `ptrBits`-bit pointers. Integer bytes read
-as a pointer check the address as `@ptrFromInt` does (`Zig.ptrOfIntBytes`, MM-11): the
-default instances (`Enc Ptr`, `Enc (Option Ptr)`, `Enc Slice`, the 32-bit ones) are those of a
-type of alignment 1; a type of a larger alignment (`ptrAlign`) gets the aligned dictionary. A
-C/allowzero pointer (never optional here: its optional has a flag) is `Zig.nullablePtrEnc`, whose
-null is eight zero bytes, or `Zig.nullablePtrEncAligned`; a nullable slice likewise. -/
-def ptrStorageEnc (types : Array Ty) (layouts : Array Layout) (id : TyId) (size : String)
-    (ptrBits : Nat) (opt : Bool) : Option String :=
-  let align := layoutPtrAlign layouts id
-  let slice := size == "slice"
-  if nullablePtrTy types layouts id then
-    let name := if slice then "Zig.nullableSliceEnc" else "Zig.nullablePtrEnc"
-    some (if align ≤ 1 then name else s!"({name}Aligned {align})")
-  else if align ≤ 1 then none
-  else
-    let kind := if opt then (if slice then "optSlice" else "optPtr") else (if slice then "slice" else "ptr")
-    some (if ptrBits == 64 then s!"(Zig.{kind}EncAligned {align})" else s!"(Zig.{kind}Enc .w32 {align})")
-
 /-- An explicit type-indexed storage dictionary. No instance for `String` is registered.
 Named aggregate dictionaries choose these recursively for their fields. At a non-default
 error width every error union also gets an explicit dictionary, since the registered
-`Enc (Except ErrName α)` instance is the 16-bit one. A pointer, `?*T` or `?[]T` gets
-`ptrStorageEnc`: the dictionary of its alignment, and for a C/allowzero pointer (`layouts` gives
-allowzero) `Zig.nullablePtrEnc` (null is eight zero bytes) or, for a nullable slice
-(`[]allowzero T`), `Zig.nullableSliceEnc`. An optional of either has a flag after the
+`Enc (Except ErrName α)` instance is the 16-bit one. A C/allowzero pointer (`layouts` gives
+allowzero) is stored with `Zig.nullablePtrEnc`: null is eight zero bytes; a nullable slice
+(`[]allowzero T`) with `Zig.nullableSliceEnc`. An optional of either has a flag after the
 payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 
 `reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional array item, or such an
@@ -292,15 +268,13 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       (reprOpt := reprOpt)
   match types[id]? with
   | some (.int signed bits) => intExtEnc intExt signed bits
-  | some (.ptr size ..) => ptrStorageEnc types layouts id size ptrBits false
+  | some (.ptr size ..) =>
+    if !nullablePtrTy types layouts id then none
+    else if size == "slice" then some "Zig.nullableSliceEnc" else some "Zig.nullablePtrEnc"
   | some (.errorSet (some names)) => some s!"{errOp errBits "errorEnc"} {emitErrorDomain names}"
   | some (.optional c) =>
     match types[c]? with
     | some (.errorSet (some names)) => some s!"{errOp errBits "optionalErrorEnc"} {emitErrorDomain names}"
-    | some (.ptr size ..) =>
-      if nullablePtrTy types layouts c then
-        (emitStorageEnc structNames types errBits c layouts).map fun enc => s!"Zig.Enc.optionWith ({enc})"
-      else ptrStorageEnc types layouts c size ptrBits true
     | _ =>
       let payloadEnc := emitStorageEnc structNames types errBits c layouts
       if reprOpt && !(types[c]? matches some (.ptr ..)) then
@@ -1612,7 +1586,7 @@ def FCtx.storePlace (fc : FCtx) (ptr : Val) (v : String) : String :=
 
 /-- The alignment of an access through the pointer `v`: its type's `align(N)`. -/
 def FCtx.ptrAlign (fc : FCtx) (v : Val) : Nat :=
-  ((fc.valTyId? v).map (layoutPtrAlign fc.layouts)).getD 1
+  ((fc.valTyId? v).bind fun t => fc.layouts[t]?.bind (·.ptrAlign)).getD 1
 
 /-- The op that defines `v`, if `v` is an instruction. -/
 def FCtx.opOf? (fc : FCtx) (v : Val) : Option Op :=
@@ -1623,7 +1597,7 @@ def FCtx.opOf? (fc : FCtx) (v : Val) : Option Op :=
 /-- The alignment of the pointer type `tid`, or of an optional pointer's child. -/
 def FCtx.ptrAlignOf (fc : FCtx) (tid : TyId) : Nat :=
   let t := match fc.tyOfId tid with | .optional c => c | _ => tid
-  layoutPtrAlign fc.layouts t
+  (fc.layouts[t]?.bind (·.ptrAlign)).getD 1
 
 /-- `Zig.checkAddr … >>= fun _ => ` for `@ptrFromInt` of `n` to the pointer type `tid` (empty
 if no address can be illegal): the prefix of the conversion it guards. -/
@@ -1653,14 +1627,6 @@ def FCtx.atomicPtr (fc : FCtx) (ptr : Val) : Bool :=
   match fc.valTy ptr with
   | .ptr _ _ c => atomicPtrPointee fc.types fc.layouts c
   | _ => false
-
-/-- `expr`, an atomic op through `ptr`; for a pointer op (`FCtx.atomicPtr`) with the storage
-dictionary of the pointer type it reads (`ptrStorageEnc`: a message of integer bytes decodes with
-that type's address rule). -/
-def FCtx.atomicPtrExpr (fc : FCtx) (ptr : Val) (expr : String) : String :=
-  match fc.valTy ptr with
-  | .ptr _ _ c => if fc.atomicPtr ptr then fc.storageExpr c expr else expr
-  | _ => expr
 
 /-- The Lean type of the value that the pointer `v` points to. -/
 def FCtx.pointeeTy (fc : FCtx) (v : Val) : String := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.pointeeOf v)
@@ -3294,21 +3260,19 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let o := orderTerm order
     -- `unordered`: `--allocator-model translated` only (`Check.lean`).
     let expr := if order == .unordered then
-        if fc.atomicPtr ptr then
-          fc.atomicPtrExpr ptr s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
+        if fc.atomicPtr ptr then s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         -- Big-endian: `atomicLoadUnorderedAsCOf` does not exist yet, so the output fails to
         -- elaborate (fail closed) rather than decoding with the little-endian layout.
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadUnorderedAsC"} ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         else s!"{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
-      else if fc.atomicPtr ptr then
-        fc.atomicPtrExpr ptr s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
+      else if fc.atomicPtr ptr then s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadAsC"} ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
       else s!"{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .atomicStore ptr v order =>
     let f := if fc.atomicPtr ptr then s!"Zig.atomicStorePtrC (α := {fc.pointeeTy ptr})"
       else if fc.atomicTyped ptr then fc.atomicFn "atomicStoreAsC" else fc.atomicFn "atomicStoreC"
-    (env, some (fc.atomicPtrExpr ptr s!"{f} {orderTerm order} {fc.ptrAlign ptr} {rv ptr} {rv v}"))
+    (env, some s!"{f} {orderTerm order} {fc.ptrAlign ptr} {rv ptr} {rv v}")
   | .atomicRmw op order ptr v =>
     -- `RmwOp`'s constructors have the same names in `Air2Lean.RmwOp` (parsed AIR) and
     -- `Zig.RmwOp` (the model, `ZigLean/Mem/Thread.lean`).
@@ -3319,8 +3283,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let signed := if fc.tySigned inst.ty then "true" else "false"
     let o := orderTerm order
     -- `Check.lean` admits only `.Xchg` on a pointer.
-    let expr := if fc.atomicPtr ptr then
-        fc.atomicPtrExpr ptr s!"Zig.atomicXchgPtrC (α := {fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
+    let expr := if fc.atomicPtr ptr then s!"Zig.atomicXchgPtrC (α := {fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
       else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicRmwAsC"} {opTerm} {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
       else s!"{fc.atomicFn "atomicRmwC"} {opTerm} {signed} {o} {fc.ptrAlign ptr} {rv ptr} {rv v}"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
@@ -3330,8 +3293,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       else if fc.atomicTyped ptr then
         fc.atomicFn (if weak then "cmpxchgWeakAsC" else "cmpxchgAsC")
       else fc.atomicFn (if weak then "cmpxchgWeakC" else "cmpxchgC")
-    let expr := fc.atomicPtrExpr ptr
-      s!"{f} {orderTerm succ} {orderTerm fail} {fc.ptrAlign ptr} {rv ptr} {rv expected} {rv new}"
+    let expr := s!"{f} {orderTerm succ} {orderTerm fail} {fc.ptrAlign ptr} {rv ptr} {rv expected} {rv new}"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .sliceLen s =>
     let expr := if fc.mem then s!"pure {rv s}.len"

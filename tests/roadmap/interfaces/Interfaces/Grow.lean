@@ -26,8 +26,8 @@ structure mem_Allocator where
 instance : Zig.Enc mem_Allocator where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.vtable))]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 8) }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
+  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
 
 structure mem_Alignment where
   bits : BitVec 6
@@ -376,9 +376,9 @@ def mem_Allocator_reallocAdvanced__anon_0e4c9b513eeb [Ext] (p0 : mem_Allocator) 
             pure (.br9 i19))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0e4c9b513eebLocals mem_Allocator_reallocAdvanced__anon_0e4c9b513eebExit) with
         | .br9 v9 => (do
           let i21 ← pure (← get).local21
-          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 4)); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
+          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
           let i23 ← pure (i21)
-          let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((Zig.sliceEncAligned 4)); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
+          let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
           pure (.ret i24))
         | e => pure e)
       else (do

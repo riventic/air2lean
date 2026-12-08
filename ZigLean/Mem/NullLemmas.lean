@@ -75,45 +75,6 @@ theorem nullableSliceEnc_lawful : @LawfulEnc Slice nullableSliceEnc := by
     rw [h0, h1, nullablePtrEnc_decode_encode, LawfulEnc.decode_encode]
     rfl
 
-/-- The C/allowzero storage of any alignment reads back every pointer it writes: the alignment
-only restricts integer bytes other than zero. -/
-theorem nullablePtrEncAligned_decode_encode (a : Nat) (p : Ptr) :
-    (nullablePtrEncAligned a).decode ((nullablePtrEncAligned a).encode p) = pure p := by
-  change (if (nullablePtrEnc.encode p).extract 0 8 == Array.replicate 8 (.int 0) then pure Ptr.null
-    else ptrDecode a (nullablePtrEnc.encode p)) = pure p
-  rw [nullablePtrEnc_encode_def]
-  by_cases h : p = Ptr.null
-  · subst h; simp [pure, ExceptT.pure, ExceptT.mk]
-  · simp only [h, ite_false, ptr_encode_ne_zero, Bool.false_eq_true]
-    exact ptrDecode_encode a p
-
-theorem nullablePtrEncAligned_lawful (a : Nat) : @LawfulEnc Ptr (nullablePtrEncAligned a) :=
-  @LawfulEnc.mk Ptr (nullablePtrEncAligned a) nullablePtrEnc_size_encode
-    (nullablePtrEncAligned_decode_encode a)
-
-theorem nullableSliceEncAligned_lawful (a : Nat) : @LawfulEnc Slice (nullableSliceEncAligned a) := by
-  refine @LawfulEnc.mk Slice (nullableSliceEncAligned a) (fun s => ?_) (fun s => ?_)
-  · exact nullableSliceEnc_lawful.size_encode s
-  · change (do pure ⟨← (nullablePtrEncAligned a).decode
-          ((nullablePtrEnc.encode s.ptr ++ Enc.encode s.len).extract 0 8),
-        ← Enc.decode ((nullablePtrEnc.encode s.ptr ++ Enc.encode s.len).extract 8 16)⟩ :
-        Result Slice) = pure s
-    have hp : (nullablePtrEnc.encode s.ptr).size = 8 := nullablePtrEnc_size_encode s.ptr
-    have hl : (Enc.encode s.len).size = 8 := LawfulEnc.size_encode s.len
-    have h0 : (nullablePtrEnc.encode s.ptr ++ Enc.encode s.len).extract 0 8 = nullablePtrEnc.encode s.ptr := by
-      rw [Array.extract_append, hp]; simp [hp]
-    have h1 : (nullablePtrEnc.encode s.ptr ++ Enc.encode s.len).extract 8 16 = Enc.encode s.len := by
-      rw [Array.extract_append, hp]
-      have e : (Enc.encode s.len).extract 0 8 = Enc.encode s.len := by
-        rw [← hl]; exact Array.extract_size
-      simp [e, hp]
-    rw [h0, h1, show (nullablePtrEnc.encode s.ptr) = (nullablePtrEncAligned a).encode s.ptr from rfl,
-      nullablePtrEncAligned_decode_encode, LawfulEnc.decode_encode]
-    rfl
-
-instance (a : Nat) : @LawfulEnc Ptr (nullablePtrEncAligned a) := nullablePtrEncAligned_lawful a
-instance (a : Nat) : @LawfulEnc Slice (nullableSliceEncAligned a) := nullableSliceEncAligned_lawful a
-
 /-- A null slice of any length is stored as eight zero bytes and its length. -/
 theorem nullableSliceEnc_encode_null (len : BitVec 64) :
     nullableSliceEnc.encode ⟨Ptr.null, len⟩ = Array.replicate 8 (.int 0) ++ Enc.encode len := rfl

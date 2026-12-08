@@ -82,7 +82,7 @@ theorem checkSliceEnd_ok {srcLen start len : BitVec 64} {extra : Nat}
 /-- The model's address check of `@ptrFromInt` (`Zig.checkAddr`) of an aligned address: no
 effect. -/
 theorem checkAddr_ok {align n : Nat} (h : n % align = 0) : checkAddr align false n = pure () := by
-  simp [checkAddr, addrIllegal, h]
+  simp [checkAddr, h]
 
 theorem checkIndex_ok {n : Nat} {len i : BitVec n} (h : i.toNat < len.toNat) :
     checkIndex len i = pure () := by

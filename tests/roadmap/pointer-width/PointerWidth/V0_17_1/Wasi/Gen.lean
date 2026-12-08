@@ -14,8 +14,8 @@ structure View where
 instance : Zig.Enc View where
   size := 12
   align := 4
-  encode v := Zig.Enc.fields 12 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEnc .w32 4); Zig.Enc.encode v.first)), (4, (letI : Zig.Enc (Zig.Slice32) := (Zig.sliceEnc .w32 4); Zig.Enc.encode v.rest))]
-  decode bs := do pure { first := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEnc .w32 4); Zig.Enc.decodeAt bs 0), rest := ← (letI : Zig.Enc (Zig.Slice32) := (Zig.sliceEnc .w32 4); Zig.Enc.decodeAt bs 4) }
+  encode v := Zig.Enc.fields 12 [(0, Zig.Enc.encode v.first), (4, Zig.Enc.encode v.rest)]
+  decode bs := do pure { first := ← Zig.Enc.decodeAt bs 0, rest := ← Zig.Enc.decodeAt bs 4 }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
@@ -193,7 +193,7 @@ inductive setFirstExit where
 def setFirst (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEnc .w32 4); Zig.load (Zig.Ptr) 4 i2)
+    let i3 ← Zig.load (Zig.Ptr) 4 i2
     Zig.store (α := BitVec 32) 4 i3 p1
     pure .ret) : Zig.MM setFirstLocals setFirstExit).run' (default : setFirstLocals)
   match e with

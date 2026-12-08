@@ -20,9 +20,13 @@ theorem probe_null_illegal : runAt PtrBytes.probe 0 = some (.error .illegal) := 
 theorem probeAlign_odd_illegal : runAt PtrBytes.probeAlign 0x1001 = some (.error .illegal) := by
   decide +kernel
 
-/-- Unchanged: a nonzero, aligned address is the pointer's address. -/
-theorem probe_nonzero : runAt PtrBytes.probe 0x1000 = some (.ok false) := by decide +kernel
+/-- The over-approximation: integer bytes are no pointer value at any address, also at a
+nonzero aligned one (natively the pointer to `0x1000`). -/
+theorem probe_nonzero_illegal : runAt PtrBytes.probe 0x1000 = some (.error .illegal) := by
+  decide +kernel
 
-theorem probeAlign_aligned : runAt PtrBytes.probeAlign 0x1000 = some (.ok 0) := by decide +kernel
+/-- The over-approximation on a valid address: `punned` writes the address of block 0 as a
+`usize` and reads it back as a `*u32` (natively `true` in every build mode). -/
+theorem punned_illegal : runAt PtrBytes.punned 0 = some (.error .illegal) := by decide +kernel
 
 end PtrBytes.Kernel

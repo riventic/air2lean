@@ -26,8 +26,8 @@ structure mem_Allocator where
 instance : Zig.Enc mem_Allocator where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.vtable))]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 8) }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
+  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
 
 structure mem_Alignment where
   bits : BitVec 6

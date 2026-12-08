@@ -2724,19 +2724,19 @@
       },
       "block_sha256": "0715d5f3fa74172e6e6a4de4c1b034bf12242b1881419a8aed2c8de0c904079d"
     },
-    "tests/roadmap/pointer-bytes/mutations.py#decode-skips-alignment-rule": {
+    "tests/roadmap/pointer-bytes/mutations.py#integer-bytes-decode-as-pointer": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-bytes/check.sh"
       },
-      "block_sha256": "5f75182bf250a10987d0b1cd42f7bc30da01d9cc8e29dc4276c728632eb9e320"
+      "block_sha256": "6f7e35681d52093bdfee1bfb82cb72151adc4f1fd1351beea043f38553ac4863"
     },
-    "tests/roadmap/pointer-bytes/mutations.py#decode-skips-null-rule": {
+    "tests/roadmap/pointer-bytes/mutations.py#zero-bytes-decode-as-non-nullable-pointer": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-bytes/check.sh"
       },
-      "block_sha256": "5f75182bf250a10987d0b1cd42f7bc30da01d9cc8e29dc4276c728632eb9e320"
+      "block_sha256": "6f7e35681d52093bdfee1bfb82cb72151adc4f1fd1351beea043f38553ac4863"
     },
     "tests/roadmap/pointer-width/mutations.py#wasm32-alloc-item-size-one": {
       "killed_by": {

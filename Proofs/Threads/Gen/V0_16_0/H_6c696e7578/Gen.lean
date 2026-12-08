@@ -12,8 +12,8 @@ structure SwapCtx where
 instance : Zig.Enc SwapCtx where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode v.flag)), (8, Zig.Enc.encode v.val)]
-  decode bs := do pure { flag := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.decodeAt bs 0), val := ← Zig.Enc.decodeAt bs 8 }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.flag), (8, Zig.Enc.encode v.val)]
+  decode bs := do pure { flag := ← Zig.Enc.decodeAt bs 0, val := ← Zig.Enc.decodeAt bs 8 }
 
 structure RaceCtx where
   flag : Zig.Ptr
@@ -23,8 +23,8 @@ structure RaceCtx where
 instance : Zig.Enc RaceCtx where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode v.flag)), (8, Zig.Enc.encode v.val)]
-  decode bs := do pure { flag := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.decodeAt bs 0), val := ← Zig.Enc.decodeAt bs 8 }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.flag), (8, Zig.Enc.encode v.val)]
+  decode bs := do pure { flag := ← Zig.Enc.decodeAt bs 0, val := ← Zig.Enc.decodeAt bs 8 }
 
 inductive Phase where
   | idle
@@ -65,8 +65,8 @@ structure CounterCtx where
 instance : Zig.Enc CounterCtx where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode v.counter)), (8, Zig.Enc.encode v.n)]
-  decode bs := do pure { counter := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.decodeAt bs 0), n := ← Zig.Enc.decodeAt bs 8 }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.counter), (8, Zig.Enc.encode v.n)]
+  decode bs := do pure { counter := ← Zig.Enc.decodeAt bs 0, n := ← Zig.Enc.decodeAt bs 8 }
 
 structure ClaimCtx where
   phase : Zig.Ptr
@@ -76,8 +76,8 @@ structure ClaimCtx where
 instance : Zig.Enc ClaimCtx where
   size := 16
   align := 8
-  encode v := Zig.Enc.fields 16 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode v.phase)), (8, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.encode v.wins))]
-  decode bs := do pure { phase := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.decodeAt bs 0), wins := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.Enc.decodeAt bs 8) }
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.phase), (8, Zig.Enc.encode v.wins)]
+  decode bs := do pure { phase := ← Zig.Enc.decodeAt bs 0, wins := ← Zig.Enc.decodeAt bs 8 }
 
 structure atomic_Value_u32 where
   raw : BitVec 32
@@ -170,7 +170,7 @@ def bump.loop4 (p0 : Zig.Ptr) : Zig.CM Tgt bumpLocals bumpExit := do
     let i9 ← pure (Zig.lt false i6 i8)
     if i9 then (do
       let i11 ← pure p0
-      let i12 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i11)
+      let i12 ← Zig.load (Zig.Ptr) 8 i11
       match ← ((do
         let i14 ← pure i12
         let i15 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 4 i14 (1 : BitVec 32)
@@ -214,7 +214,7 @@ def claim (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
     match ← ((do
       let i2 ← pure p0
-      let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i2)
+      let i3 ← Zig.load (Zig.Ptr) 8 i2
       match ← ((do
         let i5 ← pure i3
         let i6 ← Zig.cmpxchgAsC Zig.AtomicOrder.acqRel Zig.AtomicOrder.acquire 4 i5 Phase.idle Phase.busy
@@ -223,7 +223,7 @@ def claim (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
         let i8 ← pure ((v4).isNone)
         if i8 then (do
           let i10 ← Zig.callMC (Zig.ptrProject p0 (·.add 8))
-          let i11 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i10)
+          let i11 ← Zig.load (Zig.Ptr) 8 i10
           match ← ((do
             let i13 ← pure i11
             let i14 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.relaxed 4 i13 (1 : BitVec 32)
@@ -267,9 +267,9 @@ def claimOnce  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
     Zig.store (α := atomic_Value_u32) 4 i3 i4
     let i6 ← pure (← get).ctx
     let i7 ← pure i6
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i7 i0)
+    Zig.store (α := Zig.Ptr) 8 i7 i0
     let i9 ← Zig.callMC (Zig.ptrProject i6 (·.add 8))
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i9 i3)
+    Zig.store (α := Zig.Ptr) 8 i9 i3
     let i11 ← pure (i6)
     let i12 ← Zig.spawnC (Tgt.claim i11)
     match i12 with
@@ -327,7 +327,7 @@ inductive writeFlagExit where
 def writeFlag (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← pure p0
-    let i2 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i1)
+    let i2 ← Zig.load (Zig.Ptr) 8 i1
     let i3 ← Zig.callM (Zig.ptrProject p0 (·.add 8))
     let i4 ← Zig.load (BitVec 32) 4 i3
     Zig.store (α := BitVec 32) 4 i2 i4
@@ -359,12 +359,12 @@ def disjoint (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNa
     Zig.store (α := BitVec 32) 4 i4 (0 : BitVec 32)
     let i6 ← pure (← get).c1
     let i7 ← pure i6
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i7 i2)
+    Zig.store (α := Zig.Ptr) 8 i7 i2
     let i9 ← Zig.callMC (Zig.ptrProject i6 (·.add 8))
     Zig.store (α := BitVec 32) 4 i9 p0
     let i11 ← pure (← get).c2
     let i12 ← pure i11
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i12 i4)
+    Zig.store (α := Zig.Ptr) 8 i12 i4
     let i14 ← Zig.callMC (Zig.ptrProject i11 (·.add 8))
     Zig.store (α := BitVec 32) 4 i14 p1
     let i16 ← pure (i6)
@@ -542,7 +542,7 @@ def parallelCounter.loop9 (p0 : BitVec 32) (i1 : Zig.Ptr) (i4 : Zig.Ptr) : Zig.C
     if i13 then (do
       let i15 ← Zig.callMC (Zig.checkIndex (4 : BitVec 64) i10) >>= fun _ => Zig.callMC (Zig.ptrProject i4 (·.elem 16 i10))
       let i16 ← pure i15
-      (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i16 i1)
+      Zig.store (α := Zig.Ptr) 8 i16 i1
       let i18 ← Zig.callMC (Zig.ptrProject i15 (·.add 8))
       Zig.store (α := BitVec 32) 4 i18 p0
       pure .br11)
@@ -618,12 +618,12 @@ def race (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (
     Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).c1
     let i5 ← pure i4
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i5 i2)
+    Zig.store (α := Zig.Ptr) 8 i5 i2
     let i7 ← Zig.callMC (Zig.ptrProject i4 (·.add 8))
     Zig.store (α := BitVec 32) 4 i7 p0
     let i9 ← pure (← get).c2
     let i10 ← pure i9
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i10 i2)
+    Zig.store (α := Zig.Ptr) 8 i10 i2
     let i12 ← Zig.callMC (Zig.ptrProject i9 (·.add 8))
     Zig.store (α := BitVec 32) 4 i12 p1
     let i14 ← pure (i4)
@@ -668,7 +668,7 @@ inductive swapFlagExit where
 def swapFlag (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
     let i1 ← pure p0
-    let i2 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i1)
+    let i2 ← Zig.load (Zig.Ptr) 8 i1
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 8))
     let i4 ← Zig.load (BitVec 32) 4 i3
     match ← ((do
@@ -704,12 +704,12 @@ def xchgRace (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNa
     Zig.store (α := atomic_Value_u32) 4 i2 i3
     let i5 ← pure (← get).c1
     let i6 ← pure i5
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i6 i2)
+    Zig.store (α := Zig.Ptr) 8 i6 i2
     let i8 ← Zig.callMC (Zig.ptrProject i5 (·.add 8))
     Zig.store (α := BitVec 32) 4 i8 p0
     let i10 ← pure (← get).c2
     let i11 ← pure i10
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 i11 i2)
+    Zig.store (α := Zig.Ptr) 8 i11 i2
     let i13 ← Zig.callMC (Zig.ptrProject i10 (·.add 8))
     Zig.store (α := BitVec 32) 4 i13 p1
     let i15 ← pure (i5)

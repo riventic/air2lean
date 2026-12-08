@@ -2,8 +2,8 @@
 """Designated mutants of the pointer decode of integer bytes (MM-11, docs/mutation-map.md).
 
 `mutations.py GEN WORK`: GEN is the 0.17.1 translation with Kernel.lean appended
-(check.sh). Each mutant binds, at one load of the translation, a pointer decode that skips one
-rule of `Zig.ptrOfIntBytes`, writes the copy below WORK and elaborates it; it is killed only when
+(check.sh). Each mutant binds, at `probe`'s load of its `*u8`, a pointer decode that reads some
+integer bytes as a pointer, writes the copy below WORK and elaborates it; it is killed only when
 Lean fails in exactly the kernel theorems that state the rule (`scripts/lean_mutant.py`), then the
 kill is logged (`scripts/mutation_kill_log.py`). `--self-test GEN` checks every anchor only.
 """
@@ -16,27 +16,31 @@ sys.path.insert(0, str(HERE.parents[2] / "scripts"))
 from lean_mutant import edit, reject, run as run_lean  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
-# The decode before the fix: eight integer bytes are the blockless pointer to any address.
-UNCHECKED = ("{ (inferInstance : Zig.Enc Zig.Ptr) with decode := fun bs => "
-             "match (bs[0]? : Option Zig.Byte) with "
-             "| some (.int _) => (do let n ← Zig.intOfBytes 64 bs; pure ⟨none, n.toNat⟩ : Zig.Result Zig.Ptr) "
-             "| _ => Zig.Enc.decode bs }")
+
+def decode(arm):
+    """`Enc Ptr` whose decode of integer bytes is ARM (a `Zig.Result Zig.Ptr` of `n`)."""
+    return ("{ (inferInstance : Zig.Enc Zig.Ptr) with decode := fun bs => "
+            "match (bs[0]? : Option Zig.Byte) with "
+            f"| some (.int _) => (do let n ← Zig.intOfBytes 64 bs; {arm} : Zig.Result Zig.Ptr) "
+            "| _ => Zig.Enc.decode bs }")
+
+
+ANCHOR = "    let i2 ← Zig.load (Zig.Ptr) 8 i1\n    let i3 ← Zig.callM (isZero i2)"
+
+
+def at_probe(enc):
+    return [(ANCHOR, f"    let i2 ← (letI : Zig.Enc Zig.Ptr := {enc}; Zig.load (Zig.Ptr) 8 i1)\n"
+                     "    let i3 ← Zig.callM (isZero i2)")]
+
 
 # name -> (edits, kernel theorems that must fail). Each `old` occurs exactly once.
 MUTANTS = {
-    # `probe` reads its `*u8` with a decode that skips the null rule.
-    "decode-skips-null-rule": ([
-        ("    let i2 ← Zig.load (Zig.Ptr) 8 i1\n    let i3 ← Zig.callM (isZero i2)",
-         f"    let i2 ← (letI : Zig.Enc Zig.Ptr := {UNCHECKED}; Zig.load (Zig.Ptr) 8 i1)\n"
-         "    let i3 ← Zig.callM (isZero i2)"),
-    ], ["probe_null_illegal"]),
-    # `probeAlign` reads its `*u32` with the storage of an alignment-1 pointer type.
-    "decode-skips-alignment-rule": ([
-        ("(letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i1)\n"
-         "    let i3 ← Zig.callM (low i2)",
-         "(letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 1); Zig.load (Zig.Ptr) 8 i1)\n"
-         "    let i3 ← Zig.callM (low i2)"),
-    ], ["probeAlign_odd_illegal"]),
+    # Nonzero integer bytes decode as the blockless pointer to that address (MM-11 before R1).
+    "integer-bytes-decode-as-pointer": (at_probe(decode(
+        "if n = 0 then throw .illegal else pure ⟨none, n.toNat⟩")), ["probe_nonzero_illegal"]),
+    # Zero bytes decode as the null of a non-nullable pointer type.
+    "zero-bytes-decode-as-non-nullable-pointer": (at_probe(decode(
+        "if n = 0 then pure Zig.Ptr.null else throw .illegal")), ["probe_null_illegal"]),
 }
 
 

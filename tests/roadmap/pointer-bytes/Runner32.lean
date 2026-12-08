@@ -1,6 +1,6 @@
 -- Appended to the fresh `PtrBytes32` translation (air-wasm32/<version>, wasm32-freestanding) by
--- check.sh: the 32-bit pointer storage (`Zig.ptrEnc .w32 align`) reads four integer bytes with
--- the same address rule. expected/32.txt holds the lines.
+-- check.sh: the 32-bit pointer storage (`Zig.ptrEnc .w32`) reads no pointer from four integer
+-- bytes either. expected/wasm32-<version>.txt holds the lines.
 open Zig in
 /-- A heap block holding the 32-bit `usize` words `xs` as integer bytes. -/
 private def words (xs : List Nat) : MemM Ptr := do
@@ -43,3 +43,4 @@ def main : IO Unit := do
   for (name, f, inputs) in cases do
     for xs in inputs do
       line name xs (outcome (do natOf <$> f (← words xs)))
+  IO.println s!"punned {outcome (do PtrBytes32.punned (← Zig.alloc .heap 4 4))}"

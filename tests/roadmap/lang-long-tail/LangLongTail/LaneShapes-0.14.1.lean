@@ -11,8 +11,8 @@ structure Holder where
 instance : Zig.Enc Holder where
   size := 8
   align := 8
-  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.encode v.p))]
-  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.Enc.decodeAt bs 0) }
+  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
+  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
 
 structure Framed where
   a : BitVec 8
@@ -262,7 +262,7 @@ inductive writeHeldExit where
 def writeHeld (p0 : Zig.Ptr) (p1 : BitVec 9) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    let i3 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.load (Zig.Ptr) 8 i2)
+    let i3 ← Zig.load (Zig.Ptr) 8 i2
     Zig.storeLane (α := BitVec 9) 5 8 9 i3 p1
     pure .ret) : Zig.MM writeHeldLocals writeHeldExit).run' (default : writeHeldLocals)
   match e with
@@ -288,7 +288,7 @@ def viaField (p0 : BitVec 32) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
     let i5 ← pure (← get).local5
     let i6 ← pure i5
     let i7 ← pure i2
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 8); Zig.store (α := Zig.Ptr) 8 i6 i7)
+    Zig.store (α := Zig.Ptr) 8 i6 i7
     let i9 ← pure (i5)
     let i10 ← pure (Zig.trunc 9 p1)
     let _i11 ← Zig.callM (writeHeld i9 i10)

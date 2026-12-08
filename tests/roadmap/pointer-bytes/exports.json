@@ -26,7 +26,7 @@
       "closure": ["ptrbytes.probe", "ptrbytes.probeAlign", "ptrbytes.one8", "ptrbytes.one32",
         "ptrbytes.many64", "ptrbytes.sentinel16", "ptrbytes.slicePtr", "ptrbytes.fnPtr",
         "ptrbytes.structField", "ptrbytes.arrayItem", "ptrbytes.optional32", "ptrbytes.unionField",
-        "ptrbytes.fromBytes", "ptrbytes.roundTrip"],
+        "ptrbytes.fromBytes", "ptrbytes.roundTrip", "ptrbytes.punned"],
       "versions": [
         "0.17.1",
         "0.16.0"

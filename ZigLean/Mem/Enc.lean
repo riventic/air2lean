@@ -147,38 +147,13 @@ instance : Enc Unit where
   encode _ := #[]
   decode _ := pure ()
 
-/-- The address rule of a pointer type of alignment `align`: address 0 if the type does not
-allow it (`nonNull`: not `allowzero`, not a C pointer) and an address that is not a multiple of
-`align` are illegal behaviour. Making such a pointer is illegal however it is made: by
-`@ptrFromInt` (`Zig.checkAddr`) or by reading integer bytes as the pointer (`ptrOfIntBytes`).
-LLVM relies on it (`nonnull`, `align A` on pointer parameters and loads). -/
-def addrIllegal (align : Nat) (nonNull : Bool) (n : Nat) : Bool :=
-  (nonNull && n == 0) || n % align != 0
-
-/-- `bits` integer bytes read as a pointer of a non-nullable type of alignment `align` (a
-reinterpretation of integer memory as a pointer, MM-11): the pointer to that address without a
-block, through which an access is `.illegal`, as one through `@ptrFromInt` of an address no block
-covers. Address 0 and a misaligned address are `.illegal` (`addrIllegal`, the rule of
-`@ptrFromInt`); a nullable or optional pointer's storage reads zero bytes as its null first.
-TODO(MM-11): resolve the address to a live block like `ptrFromAddr` once the placement model
-(`codex/fix-address-placement`) settles provenance for exposed addresses. -/
-def ptrOfIntBytes (bits align : Nat) (bs : Array Byte) : Result Ptr := do
-  let n ← intOfBytes bits bs
-  if addrIllegal align true n.toNat then throw .illegal else pure ⟨none, n.toNat⟩
-
-/-- The pointer in 8 bytes, for a pointer type of alignment `align`: the pointer's own 8 bytes
-(`Byte.ptrFrag`) give it back; 8 integer bytes give `ptrOfIntBytes`. -/
-def ptrDecode (align : Nat) (bs : Array Byte) : Result Ptr :=
-  match (bs[0]? : Option Byte) with
-  | some (.ptrFrag p _) =>
-    if bs.extract 0 8 == (Array.finRange 8).map (.ptrFrag p) then pure p else throw .unspecified
-  | some (.int _) => ptrOfIntBytes 64 align bs
-  | _ => throw .unspecified
-
-/-- A pointer: 8 bytes that each remember the pointer. Eight integer bytes are the pointer to
-that address without a block (`ptrOfIntBytes`). This instance is the storage of a non-nullable
-pointer type of alignment 1 (`*u8`, `[*]u8`, `*anyopaque`); one of a larger alignment is
-`ptrEncAligned`, which the translator binds per type (`emitStorageEnc`). -/
+/-- A pointer: 8 bytes that each remember the pointer; a pointer's own bytes read back as it.
+Integer bytes (a reinterpretation of integer memory as a pointer, MM-11) are no pointer value:
+`.illegal`. This over-approximates (docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md):
+natively the bytes are the pointer to that address, illegal behaviour only at address 0 for a
+non-`allowzero` type or at an address that is not a multiple of the type's alignment, which
+`Zig.Ptr` does not know. A nullable pointer's storage (`Zig.nullablePtrEnc`, `Enc (Option Ptr)`)
+reads zero bytes as its null before this decode. -/
 instance : Enc Ptr where
   size := 8
   align := 8
@@ -186,20 +161,8 @@ instance : Enc Ptr where
   decode bs := match (bs[0]? : Option Byte) with
     | some (.ptrFrag p _) =>
       if bs.extract 0 8 == (Array.finRange 8).map (.ptrFrag p) then pure p else throw .unspecified
-    | some (.int _) => ptrOfIntBytes 64 1 bs
+    | some (.int _) => throw .illegal
     | _ => throw .unspecified
-
-/-- The default decode is `ptrDecode` at alignment 1. -/
-theorem ptrDecode_one : ptrDecode 1 = (Enc.decode : Array Byte → Result Ptr) := rfl
-
-/-- The storage of a non-nullable pointer type of alignment `align` (`*u32`, `[]T`'s pointer
-half is `sliceEncAligned`): the bytes of `Enc Ptr`; a decode of integer bytes checks the
-address (`ptrDecode`). -/
-@[instance_reducible] def ptrEncAligned (align : Nat) : Enc Ptr where
-  size := 8
-  align := 8
-  encode p := (Array.finRange 8).map (.ptrFrag p)
-  decode := ptrDecode align
 
 /-- The `n` bytes (`n ≤ 16`) of the model handle `h` (`Byte.handle`). -/
 def handleBytes (h : ModelHandle) (n : Nat) : Array Byte :=
@@ -237,17 +200,6 @@ instance (priority := high) : Enc (Option Ptr) where
   decode bs :=
     if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure none else some <$> Enc.decode bs
 
-/-- `?*T` for a pointer type of alignment `align`: `Enc (Option Ptr)`, whose non-null pointer
-decodes with `ptrDecode align`. -/
-@[instance_reducible] def optPtrEncAligned (align : Nat) : Enc (Option Ptr) where
-  size := 8
-  align := 8
-  encode
-    | none => Array.replicate 8 (.int 0)
-    | some p => Enc.encode p
-  decode bs :=
-    if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure none else some <$> ptrDecode align bs
-
 /-- `?T` for a `T` that is not a pointer: the payload at offset 0, then a flag byte (1 =
 non-null), then padding to the alignment of `T`. -/
 instance {α : Type} [Enc α] : Enc (Option α) where
@@ -272,15 +224,6 @@ instance : Enc Slice where
   encode s := Enc.encode s.ptr ++ Enc.encode s.len
   decode bs := do
     pure ⟨← Enc.decode (bs.extract 0 8), ← Enc.decode (bs.extract 8 16)⟩
-
-/-- A slice whose items have alignment `align`: `Enc Slice`, whose pointer half decodes with
-`ptrDecode align`. -/
-@[instance_reducible] def sliceEncAligned (align : Nat) : Enc Slice where
-  size := 16
-  align := 8
-  encode s := Enc.encode s.ptr ++ Enc.encode s.len
-  decode bs := do
-    pure ⟨← ptrDecode align (bs.extract 0 8), ← Enc.decode (bs.extract 8 16)⟩
 
 /-- A bind of `Result`s that returns `b`: its first step returned some `a`. -/
 theorem result_bind_eq_pure {α β : Type} {x : Result α} {f : α → Result β} {b : β}
@@ -318,17 +261,6 @@ instance (priority := high) : Enc (Option Slice) where
     | some s => Enc.encode s
   decode bs :=
     if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure none else some <$> Enc.decode bs
-
-/-- `?[]T` for items of alignment `align`: `Enc (Option Slice)` over `sliceEncAligned align`. -/
-@[instance_reducible] def optSliceEncAligned (align : Nat) : Enc (Option Slice) where
-  size := 16
-  align := 8
-  encode
-    | none => Array.replicate 8 (.int 0) ++ Array.replicate 8 .undef
-    | some s => Enc.encode s
-  decode bs :=
-    if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure none
-    else some <$> (sliceEncAligned align).decode bs
 
 /-- `[n]T`: the items one after the other, each `Enc.size α` bytes. -/
 instance {α : Type} {n : Nat} [Enc α] : Enc (Vector α n) where

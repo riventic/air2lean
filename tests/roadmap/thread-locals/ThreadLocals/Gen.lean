@@ -58,7 +58,7 @@ inductive leakExit where
 def leak (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← Zig.tlsPtr 0
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.store (α := Zig.Ptr) 8 p0 i1)
+    Zig.store (α := Zig.Ptr) 8 p0 i1
     pure .ret) : Zig.MM leakLocals leakExit).run' (default : leakLocals)
   match e with
   | .ret => pure ()
@@ -76,7 +76,7 @@ def leaked  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s0 ← Zig.allocStack 8 8
   let e ← ((do
     let i0 ← pure (← get).p
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.storeUndef (Zig.Ptr) 8 i0)
+    Zig.storeUndef (Zig.Ptr) 8 i0
     let i2 ← pure (i0)
     let i3 ← Zig.spawnC (Tgt.leak i2)
     match i3 with
@@ -87,7 +87,7 @@ def leaked  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
       pure (.ret i7))
     | .ok v4 => (do
       let _i9 ← Zig.joinC v4
-      let i10 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.ptrEncAligned 4); Zig.load (Zig.Ptr) 8 i0)
+      let i10 ← Zig.load (Zig.Ptr) 8 i0
       let i11 ← Zig.load (BitVec 32) 4 i10
       let i12 ← pure ((.ok i11) : Except Zig.ErrName (BitVec 32))
       pure (.ret i12))) : Zig.CM Tgt leakedLocals leakedExit).run' { (default : leakedLocals) with p := s0 }

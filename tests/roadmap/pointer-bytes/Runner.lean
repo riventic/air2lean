@@ -1,7 +1,7 @@
 -- Appended to the fresh `PtrBytes` translation (air/<version>, x86_64-linux) by check.sh.
 -- Each line: a function, the integer words it reads its pointer from, and the model's outcome
--- (the returned address, or the error). expected/<version>.txt holds the lines: 0.14.1 and
--- 0.15.2 read only the loaded item of `arrayItem`'s array, later versions the whole array.
+-- (the returned address, or the error). expected/<version>.txt holds the lines: integer bytes
+-- are no pointer (`.illegal`) except zero bytes of `?*T`, `*allowzero T` and `[*c]T` (null).
 open Zig in
 /-- A heap block holding the `usize` words `xs` as integer bytes. -/
 private def words (xs : List Nat) : MemM Ptr := do
@@ -57,6 +57,9 @@ def main : IO Unit := do
       line name xs (outcome (do natOf <$> f (← words xs)))
   for xs in addrs4 do
     line "atomic32" xs (concOutcome (do natOf <$> PtrBytes.atomic32 (← (words xs : Zig.MemM _))))
+  -- A valid address written as an integer and read back as a pointer: `.illegal` (the
+  -- over-approximation; natively `true`).
+  IO.println s!"punned {outcome (do PtrBytes.punned (← Zig.alloc .heap 4 4))}"
   -- A pointer stored and loaded keeps its own bytes: its block and address.
   IO.println s!"roundTrip {outcome (do
     let p ← Zig.alloc .heap 4 4
