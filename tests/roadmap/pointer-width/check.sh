@@ -72,6 +72,42 @@ case "${1:---check}" in
     fi
     diff -u "$case_dir/observed/atomics-x86_64-linux.txt" "$wasm_dir/x64.txt"
     echo "atomics_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi and x86_64-linux match the observations"
+    # c_char_native.zig under Node's WASI, on x86_64-linux and on aarch64-linux (directly on such
+    # a host, else in Docker linux/arm64); c_char_overflow.zig must panic on all three.
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+      -femit-bin="$wasm_dir/c_char.wasm" "$case_dir/c_char_native.zig"
+    node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/c_char.wasm" 2> "$wasm_dir/c_char-wasm32.txt"
+    diff -u "$case_dir/observed/c_char-wasm32.txt" "$wasm_dir/c_char-wasm32.txt"
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+      -femit-bin="$wasm_dir/c_char_overflow.wasm" "$case_dir/c_char_overflow.zig"
+    if node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/c_char_overflow.wasm" 2> "$wasm_dir/overflow.txt"; then
+      echo 'c_char_overflow.zig did not panic on wasm32-wasi' >&2; exit 1
+    fi
+    grep -q 'integer overflow' "$wasm_dir/overflow.txt"
+    for pair in x86_64:amd64:x86_64-linux aarch64:arm64:aarch64-linux; do
+      IFS=: read -r arch platform observed <<<"$pair"
+      link=""
+      [ "$arch" != x86_64 ] || link=${AIR2LEAN_ROSETTA_LINK_FLAGS:-}
+      for s in c_char_native c_char_overflow; do
+        # shellcheck disable=SC2086
+        "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-musl" -mcpu=baseline \
+          $link -femit-bin="$wasm_dir/$s-$arch" "$case_dir/$s.zig"
+      done
+      run_linux() {  # run_linux BINARY OUT: its stderr in OUT
+        if [ "$(uname -s)-$(uname -m)" = "Linux-$arch" ]; then
+          "$wasm_dir/$1" 2> "$2"
+        else
+          docker run --rm --platform "linux/$platform" -v "$wasm_dir:/w:ro" alpine:3 "/w/$1" 2> "$2"
+        fi
+      }
+      run_linux "c_char_native-$arch" "$wasm_dir/c_char-$arch.txt"
+      diff -u "$case_dir/observed/c_char-$observed.txt" "$wasm_dir/c_char-$arch.txt"
+      if run_linux "c_char_overflow-$arch" "$wasm_dir/overflow-$arch.txt"; then
+        echo "c_char_overflow.zig did not panic on $observed" >&2; exit 1
+      fi
+      grep -q 'integer overflow' "$wasm_dir/overflow-$arch.txt"
+    done
+    echo "c_char_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi, x86_64-linux and aarch64-linux match the observations; c_char_overflow.zig panics on each"
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check|--native|--export OUTPUT_DIR]' >&2; exit 2 ;;
@@ -148,21 +184,31 @@ done
 # lines (PointerWidth/Atomics/<V>/<T>/Lines.lean, written for 0.17.1 wasm32-freestanding and
 # instantiated for the others; 24 scheduler oracles per case) are the native observation of the
 # target's width (observed/atomics-<wasm32|x86_64-linux>.txt; `--native` re-observes it).
-for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  V="V${v//./_}"
-  for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
-    IFS=: read -r ns t observed <<<"$pair"
-    gen="PointerWidth/Atomics/$V/$ns/Gen.lean"
-    mkdir -p "$(dirname "$work/$gen")"
-    "$translator" "$case_dir/air/$v/atomics/$t" -o "$work/$gen" \
-      --namespace "PointerWidth.Atomics.$V.$ns" --prefix atomics.
-    cmp "$work/$gen" "$case_dir/$gen"
-    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
-    [ "$V/$ns" = V0_17_1/Wasm32 ] || python3 -B scripts/fixtures.py instance \
-      "$case_dir/PointerWidth/Atomics/V0_17_1/Wasm32/Lines.lean" --subst "V0_17_1=$V" --subst "Wasm32=$ns"
-    "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/Atomics/$V/$ns/Lines.lean" > "$work/atomics.txt"
-    diff -u "$case_dir/observed/atomics-$observed.txt" "$work/atomics.txt"
-    echo "atomics $v $t: the model's $(wc -l < "$work/atomics.txt" | tr -d ' ') lines match the native observation"
+# c_char.zig (`c_char` under each C ABI) likewise, also for aarch64-linux (unsigned `c_char`):
+# PointerWidth/CChar/<V>/<T>/Lines.lean against observed/c_char-<target>.txt; its `#guard` is the
+# overflow of `maxInt(c_char)`.
+# Each source: STEM:DIR:WRITTEN-VERSION:VERSIONS:TARGETS (NAMESPACE,TRIPLE-DIR,OBSERVATION).
+three="Wasm32,wasm32-freestanding,wasm32 Wasi,wasm32-wasi,wasm32 X64,x86_64-linux,x86_64-linux"
+for source in "atomics:Atomics:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three" \
+    "c_char:CChar:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three A64,aarch64-linux,aarch64-linux"; do
+  IFS=: read -r stem dir written versions targets <<<"$source"
+  W="V${written//./_}"
+  for v in $versions; do
+    V="V${v//./_}"
+    for target in $targets; do
+      IFS=, read -r ns t observed <<<"$target"
+      gen="PointerWidth/$dir/$V/$ns/Gen.lean"
+      mkdir -p "$(dirname "$work/$gen")"
+      "$translator" "$case_dir/air/$v/$stem/$t" -o "$work/$gen" \
+        --namespace "PointerWidth.$dir.$V.$ns" --prefix "$stem."
+      cmp "$work/$gen" "$case_dir/$gen"
+      "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+      [ "$V/$ns" = "$W/Wasm32" ] || python3 -B scripts/fixtures.py instance \
+        "$case_dir/PointerWidth/$dir/$W/Wasm32/Lines.lean" --subst "$W=$V" --subst "Wasm32=$ns"
+      "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/$dir/$V/$ns/Lines.lean" > "$work/$stem.txt"
+      diff -u "$case_dir/observed/$stem-$observed.txt" "$work/$stem.txt"
+      echo "$stem $v $t: the model's $(wc -l < "$work/$stem.txt" | tr -d ' ') lines match the native observation"
+    done
   done
 done
 # Layout, overflow and bounds mutants of the retained translations (mutations.py): each builds,

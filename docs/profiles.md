@@ -305,7 +305,8 @@ f64-precision `@sqrt` of f80 and f128.
 
 The translator accepts both profiles (`Target.qualified`, `Air2Lean/Air/Dialect.lean`), each with
 its own row: pointer width, byte order, `c_longdouble` (aarch64-linux `f128`, aarch64-macos
-`f64`), float rules (premise MTH-04, [floats.md](floats.md#targets)) and the widest atomic (128
+`f64`; `c_char` is unsigned on aarch64-linux and signed elsewhere, which the AIR's integer
+types carry with no profile field: `tests/roadmap/pointer-width/c_char.zig`), float rules (premise MTH-04, [floats.md](floats.md#targets)) and the widest atomic (128
 bits). Both fail closed outside the probes: a Zig version without an expected file is a profile
 error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu`, and on
 both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`). An `f16` `@mulAdd`
