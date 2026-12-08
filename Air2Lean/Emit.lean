@@ -749,37 +749,17 @@ inductive PathStep where
       (fresh : Option (String × Option String) := none)
   deriving Inhabited
 
-/-- The identity of an executable declaration after loop extraction. Original function
-identities remain separate from their generated Lean names. -/
+/-- The identity of an executable declaration after loop extraction and body splitting.
+Original function identities remain separate from their generated Lean names. A `part` is the
+continuation of a statement list from instruction `id` on (`FCtx.cutPart`). -/
 inductive DeclId where
   | function (source : String)
   | loop (source : String) (id : InstId)
+  | part (source : String) (id : InstId)
   deriving BEq, DecidableEq, Hashable, Repr
 
 def DeclId.sourceName : DeclId → String
-  | .function source | .loop source _ => source
-
-/-- Source text and the executable declarations referenced by that exact lowering. References
-are accumulated while choosing emitted arms, so discarded continuations contribute nothing. -/
-structure EmittedCode where
-  code : String
-  /-- `none` is opaque code supplied to a code-only rendering API. It cannot authorize a
-  declaration graph; full-program emission constructs only known references. -/
-  refs : Option (List DeclId)
-  deriving Inhabited
-
-instance : Coe String EmittedCode := ⟨fun code => ⟨code, none⟩⟩
-
-def EmittedCode.literal (code : String) : EmittedCode := ⟨code, some []⟩
-
-def EmittedCode.withRefs (code : String) (refs : Array DeclId) : EmittedCode :=
-  ⟨code, some refs.toList⟩
-
-def EmittedCode.combine (code : String) (parts : Array EmittedCode) : EmittedCode :=
-  ⟨code, (parts.toList.mapM EmittedCode.refs).map List.flatten⟩
-
-def EmittedCode.mapCode (f : String → String) (body : EmittedCode) : EmittedCode :=
-  { body with code := f body.code }
+  | .function source | .loop source _ | .part source _ => source
 
 /-- One actual lowered definition, including its source-bound signature and unwrapped body. -/
 structure EmittedDecl where
@@ -789,6 +769,35 @@ structure EmittedDecl where
   body : String
   code : String
   refs : Array DeclId
+
+/-- Source text and the executable declarations referenced by that exact lowering. References
+are accumulated while choosing emitted arms, so discarded continuations contribute nothing. -/
+structure EmittedCode where
+  code : String
+  /-- `none` is opaque code supplied to a code-only rendering API. It cannot authorize a
+  declaration graph; full-program emission constructs only known references. -/
+  refs : Option (List DeclId)
+  /-- The effects of the code's statements and its `do`-nesting depth, which bound the cost of
+  compiling the definition that contains it (`SplitBound`). -/
+  weight : Nat := 0
+  depth : Nat := 0
+  /-- The `part` definitions split off this code (`FCtx.cutPart`), callees first. -/
+  parts : Array EmittedDecl := #[]
+  deriving Inhabited
+
+instance : Coe String EmittedCode := ⟨fun code => { code, refs := none }⟩
+
+def EmittedCode.literal (code : String) : EmittedCode := { code, refs := some [] }
+
+def EmittedCode.withRefs (code : String) (refs : Array DeclId) : EmittedCode :=
+  { code, refs := some refs.toList }
+
+def EmittedCode.combine (code : String) (parts : Array EmittedCode) : EmittedCode :=
+  { code, refs := (parts.toList.mapM EmittedCode.refs).map List.flatten,
+    parts := parts.flatMap (·.parts) }
+
+def EmittedCode.mapCode (f : String → String) (body : EmittedCode) : EmittedCode :=
+  { body with code := f body.code }
 
 def EmittedCode.declaration (body : EmittedCode) (id : DeclId) (name : String)
     (params : Array (String × String)) (header : String) : Except String EmittedDecl := do
@@ -801,6 +810,18 @@ of Lean's indexed induction motives after elaboration. -/
 structure DeclGroup where
   members : Array EmittedDecl
   recursive : Bool
+
+/-- The size of one generated definition above which its statement lists are split off into
+`<fn>.part<id>` definitions (`FCtx.cutPart`, `docs/generated-code.md` §Split bodies). Lean's
+code generator spends time quadratic in the number of effectful statements of one definition
+(its first `simp` pass), and its elaborator recurses once per nested `do` block: `weight` bounds
+the first (`stmtWeight`), `depth` the second. The defaults are measured against Lean's default
+`maxHeartbeats` and `maxRecDepth` with the costliest statement kind; every function below them is
+emitted whole. -/
+structure SplitBound where
+  weight : Nat := 96
+  depth : Nat := 32
+  deriving Inhabited, Repr
 
 structure FCtx where
   types : Array Ty
@@ -916,6 +937,8 @@ structure FCtx where
   noalias : Option (Except String Noalias.Marks) := none
   /-- The function has `noalias` parameters: each call opens a scope (`Zig.naEnter`). -/
   naScope : Bool := false
+  /-- The bound above which a statement list is split off into a `part` definition. -/
+  split : SplitBound := {}
 
 /-- The `div_trunc`s that lower a float `@divExact` with safety on (`Sema.zirDivExact`):
 `r = div_trunc(a, b)`, `f = floor(r)`, `ok = cmp_eq(r, f)` (for a vector, `reduce(And)` of a
@@ -3683,6 +3706,96 @@ def FCtx.naMarkOf (fc : FCtx) (id : InstId) : String :=
       let root (x : Option Nat) := match x with | some p => s!"(some {p})" | none => "none"
       s!"Zig.naMark {root r} {root w}"
 
+/-! ## Split bodies
+
+A statement list whose definition would exceed `FCtx.split` is split off into its own definition
+`<fn>.part<id>` (`docs/generated-code.md` §Split bodies). Lowering is bottom up: each statement
+knows the weight and depth of its nested lists, and when the statement would exceed the bound
+the heaviest (or deepest) of them is split off (`FCtx.fitChildren`). So every definition stays
+within the bound, and the total size is linear in the function's. -/
+
+/-- The effects of generated statement lines (`SplitBound.weight`): each `←` binds one, a line
+that is neither a `let` nor a `pure` result is one, and `let x ← pure e` binds none of its own. -/
+def stmtWeight (text : String) : Nat :=
+  (text.splitOn "\n").foldl (init := 0) fun w line =>
+    let l := line.trimLeft
+    let binds := (l.splitOn "←").length - 1
+    let pureLet := l.startsWith "let " && ((l.splitOn "← ").getD 1 "").startsWith "pure "
+    let head := if l.isEmpty || l.startsWith "let " || l.startsWith "pure " then 0 else 1
+    w + binds + head - (if pureLet then 1 else 0)
+
+/-- A statement of `own` effects over the code `children`, each nested in its own `do` block
+when its flag is set. -/
+def EmittedCode.node (code : String) (own : Nat) (children : Array (EmittedCode × Bool)) :
+    EmittedCode :=
+  { EmittedCode.combine code (children.map (·.1)) with
+    weight := children.foldl (fun w (c, _) => w + c.weight) own
+    depth := children.foldl (fun d (c, nested) => max d (c.depth + if nested then 1 else 0)) 0 }
+
+/-- The parameters `(name, type)` of the definition split off from `insts`: the values it reads
+from before it (`freeVarIds`), under the names the caller's code `env` gives them, ordered as
+loop captures (`loopCaptures`: parameters by index, then by id). A function parameter bound
+inside it (`arg`) is the function's own parameter. -/
+def FCtx.partCaptures (fc : FCtx) (env : Array (InstId × String)) (insts : Array Inst) :
+    Array (String × String) :=
+  let args := (insts.foldl flattenInst #[]).filterMap fun i => match i.op with
+    | .arg idx => some ((0, idx), s!"p{idx}", fc.instLeanTy i.id)
+    | _ => none
+  let free := (fc.freeVarIds insts).filterMap fun id =>
+    (env.find? (·.1 == id)).map fun (_, name) =>
+      ((match fc.argIndexOf id with | some idx => (0, idx) | none => (1, id)), name, fc.instLeanTy id)
+  let caps := (args ++ free).qsort fun a b => a.1.1 < b.1.1 || (a.1.1 == b.1.1 && a.1.2 < b.1.2)
+  (caps.foldl (fun acc (_, name, ty) =>
+    if acc.any (·.1 == name) then acc else acc.push (name, ty)) #[])
+
+/-- Split the statement list `insts`, lowered as `code` under `env`, off into its own
+definition `<fn>.part<id>`, `id` its first instruction. The caller runs it by name on its
+captured values (`partCaptures`, the names `code` already uses). It has a loop body's monad,
+`Locals` and `Exit` (`loopSignature`), so the state and every exit pass through unchanged.
+Opaque code (no reference graph) stays inline. -/
+def FCtx.cutPart (fc : FCtx) (env : Array (InstId × String)) (insts : List Inst)
+    (code : EmittedCode) : EmittedCode :=
+  match insts, code.refs with
+  | first :: _, some _ =>
+    let caps := fc.partCaptures env insts.toArray
+    let name := s!"{fc.fnName}.part{first.id}"
+    let binders := String.join (caps.toList.map fun (n, ty) => s!"({n} : {ty}) ")
+    let header := s!"def {name} {fc.extBinder}{binders}: {fc.monad} {fc.localsName} {fc.exitName} := "
+    let id := DeclId.part fc.sourceName first.id
+    match (code.mapCode fun c => "do\n" ++ indent 2 c).declaration id name caps header with
+    | .ok decl =>
+      { EmittedCode.withRefs (String.intercalate " " (name :: caps.toList.map (·.1))) #[id] with
+        weight := 1, parts := code.parts.push decl }
+    | .error _ => code
+  | _, _ => code
+
+/-- The code of one statement's nested lists `(insts, env, code, nested)` after splitting off
+the heaviest of them (the deepest, if only the depth is exceeded) until the statement, of `own`
+effects, fits `fc.split`. A list that is empty, opaque, or already one call stays. -/
+partial def FCtx.fitChildren (fc : FCtx) (own : Nat)
+    (children : Array (List Inst × Array (InstId × String) × EmittedCode × Bool)) :
+    Array EmittedCode :=
+  let codes := children.map (·.2.2.1)
+  let depthOf (c : List Inst × Array (InstId × String) × EmittedCode × Bool) :=
+    c.2.2.1.depth + if c.2.2.2 then 1 else 0
+  let overWeight := codes.foldl (· + ·.weight) own > fc.split.weight
+  let overDepth := children.any (depthOf · > fc.split.depth)
+  if !overWeight && !overDepth then codes else
+  let key (c : List Inst × Array (InstId × String) × EmittedCode × Bool) :=
+    if overWeight then c.2.2.1.weight else depthOf c
+  let best := (List.range children.size).foldl (init := none) fun best k =>
+    let (insts, _, c, _) := children[k]!
+    if insts.isEmpty || c.refs.isNone || (c.weight ≤ 1 && c.depth == 0) ||
+        (!overWeight && depthOf children[k]! ≤ fc.split.depth) then best
+    else match best with
+      | some b => if key children[k]! > key children[b]! then some k else best
+      | none => some k
+  match best with
+  | none => codes
+  | some k =>
+    let (insts, env, c, nested) := children[k]!
+    fc.fitChildren own (children.set! k (insts, env, fc.cutPart env insts c, nested))
+
 mutual
 
 /-- Translate an instruction sequence into a `Zig.M _ Exit` do-block body (as source text,
@@ -3703,30 +3816,26 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
     else
       match inst.op with
       | .block body =>
-        let inner := (lowerStmts fc env body.toList).mapCode fc.ascribedDo
+        let innerRaw := lowerStmts fc env body.toList
         -- Only discard a block's continuation when no branch targets it and either
         -- AIR declares it noreturn or every reachable body path exits outward.
-        if !(fc.branchTargetSet.getD {}).contains inst.id &&
-            (fc.targetTy inst.id == .noreturn || fc.outwardBlocks[inst.id]?.getD false) then
-          inner
-        else if !(fc.branchTargetSet.getD {}).contains inst.id then
-          -- A nested loop can exit outward without a summary certificate. With no
-          -- own-target branch there is no `br<id>` constructor or continuation to consume.
-          inner
+        -- A nested loop can exit outward without a summary certificate. With no
+        -- own-target branch there is no `br<id>` constructor or continuation to consume.
+        if !(fc.branchTargetSet.getD {}).contains inst.id then
+          let inner := (fc.fitChildren 0 #[(body.toList, env, innerRaw, true)])[0]!
+          .node (fc.ascribedDo inner.code) 0 #[(inner, true)]
         else
-          match fc.targetTy inst.id with
-          | .void =>
-            let restStr := lowerStmts fc env rest
-            EmittedCode.combine
-              s!"match ← {inner.code} with\n| .br{inst.id} => {doBlock restStr.code}\n| e => pure e"
-              #[inner, restStr]
-          | _ =>
-            -- `_v<id>` if nothing reads the block's result (Lean's unused-variable linter).
-            let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
-            let restStr := lowerStmts fc (env.push (inst.id, vname)) rest
-            EmittedCode.combine
-              s!"match ← {inner.code} with\n| .br{inst.id} {vname} => {doBlock restStr.code}\n| e => pure e"
-              #[inner, restStr]
+          -- `_v<id>` if nothing reads the block's result (Lean's unused-variable linter).
+          let (restEnv, pat) := match fc.targetTy inst.id with
+            | .void => (env, s!".br{inst.id}")
+            | _ =>
+              let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
+              (env.push (inst.id, vname), s!".br{inst.id} {vname}")
+          let restStr := lowerStmts fc restEnv rest
+          let fitted := fc.fitChildren 1 #[(body.toList, env, innerRaw, true), (rest, restEnv, restStr, true)]
+          let (inner, restStr) := (fitted[0]!, fitted[1]!)
+          .node s!"match ← {fc.ascribedDo inner.code} with\n| {pat} => {doBlock restStr.code}\n| e => pure e"
+            1 #[(inner, true), (restStr, true)]
       | .loop body =>
         -- A `loop` never falls through: the only way past it is a `br` to an *enclosing*
         -- block, so `rest` (anything after it in this same instruction array) is unreachable
@@ -3739,30 +3848,34 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         let caps := fc.loopCaptures body
         -- The caller's name of each value: a `try` or `block` result is `v<id>` here.
         let args := String.intercalate " " ((caps.map fun (id, _, _) => fc.resolveVal env (.inst id)).toList)
-        EmittedCode.withRefs
-          s!"Zig.loop ({fc.fnName}.loop{inst.id} {args}) {fc.fnName}.again{inst.id}"
-          #[.loop fc.sourceName inst.id]
+        { EmittedCode.withRefs
+            s!"Zig.loop ({fc.fnName}.loop{inst.id} {args}) {fc.fnName}.again{inst.id}"
+            #[.loop fc.sourceName inst.id] with weight := 1 }
       | .loopSwitchBr initial _ _ =>
         let caps := fc.loopCaptures (dispatchCaptureBody inst)
         let args := String.intercalate " " ((caps.map fun (id, _, _) => fc.resolveVal env (.inst id)).toList)
-        EmittedCode.withRefs
-          s!"modify fun s => \{ s with {dispatchFieldName inst.id} := {fc.resolveVal env initial} }\nZig.loop ({fc.fnName}.loop{inst.id} {args}) {fc.fnName}.again{inst.id}"
-          #[.loop fc.sourceName inst.id]
+        { EmittedCode.withRefs
+            s!"modify fun s => \{ s with {dispatchFieldName inst.id} := {fc.resolveVal env initial} }\nZig.loop ({fc.fnName}.loop{inst.id} {args}) {fc.fnName}.again{inst.id}"
+            #[.loop fc.sourceName inst.id] with weight := 2 }
       | .«try» v errBody =>
         let errStr := lowerStmts fc env errBody.toList
         -- `try` on `!void`: nothing reads the payload.
         let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
-        let restStr := lowerStmts fc (env.push (inst.id, vname)) rest
-        EmittedCode.combine s!"match {fc.resolveVal env v} with\n\
+        let restEnv := env.push (inst.id, vname)
+        let restStr := lowerStmts fc restEnv rest
+        let fitted := fc.fitChildren 1 #[(errBody.toList, env, errStr, true), (rest, restEnv, restStr, true)]
+        let (errStr, restStr) := (fitted[0]!, fitted[1]!)
+        .node s!"match {fc.resolveVal env v} with\n\
           | .error _ => {doBlock errStr.code}\n\
-          | .ok {vname} => {doBlock restStr.code}" #[errStr, restStr]
+          | .ok {vname} => {doBlock restStr.code}" 1 #[(errStr, true), (restStr, true)]
       | .tryPtr p errBody =>
         let payload := match fc.pointeeOf p with
           | .errorUnion _ c => emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)
           | _ => placeholder "try_ptr of a non-error-union pointer"
         let errStr := lowerStmts fc env errBody.toList
         let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
-        let restStr := lowerStmts fc (env.push (inst.id, vname)) rest
+        let restEnv := env.push (inst.id, vname)
+        let restStr := lowerStmts fc restEnv rest
         let tryFn := match fc.pointeeOf p with
           | .errorUnion set _ => match fc.tyOfId set with
             | .errorSet (some names) => s!"{errOp fc.errBits "finiteTryPayloadPtr"} {emitErrorDomain names}"
@@ -3774,16 +3887,19 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
           | _ => expr
         let expr := if mark.isEmpty then expr
           else s!"(do let r ← {expr}; {mark}; pure r)"
-        EmittedCode.combine s!"match ← {expr} with\n\
+        let fitted := fc.fitChildren 2 #[(errBody.toList, env, errStr, true), (rest, restEnv, restStr, true)]
+        let (errStr, restStr) := (fitted[0]!, fitted[1]!)
+        .node s!"match ← {expr} with\n\
           | .error _ => {doBlock errStr.code}\n\
-          | .ok {vname} => {doBlock restStr.code}" #[errStr, restStr]
+          | .ok {vname} => {doBlock restStr.code}" 2 #[(errStr, true), (restStr, true)]
       | _ =>
         let (env', lineOpt) := lowerSimple fc env inst
-        let restStr := lowerStmts fc env' rest
+        let own := (lineOpt.map (stmtWeight ·.code)).getD 0 + if mark.isEmpty then 0 else 1
+        let restStr := (fc.fitChildren own #[(rest, env', lowerStmts fc env' rest, false)])[0]!
         let restStr := if mark.isEmpty then restStr else restStr.mapCode fun s => s!"{mark}\n{s}"
         match lineOpt with
-        | some line => EmittedCode.combine s!"{line.code}\n{restStr.code}" #[line, restStr]
-        | none => restStr
+        | some line => .node s!"{line.code}\n{restStr.code}" own #[(line, false), (restStr, false)]
+        | none => { restStr with weight := own + restStr.weight }
 
 /-- The one instruction ending a body: `br`/`repeat`/`ret`/`unreach`/`trap`/`cond_br`/
 `switch_br`/a noreturn call. -/
@@ -3814,19 +3930,23 @@ partial def lowerTerminator (fc : FCtx) (env : Array (InstId × String)) (inst :
       let v := if fc.isMemPtr ptr then s!"(← {fc.loadMem ptr (rv ptr)})" else fc.loadPlace ptr
       let mark := fc.naMarkOf inst.id
       let (pre, v) := if mark.isEmpty then ("", v) else (s!"let r ← pure {v}\n{mark}\n", "r")
-      if fc.rawRet then
-        EmittedCode.literal s!"{pre}pure (.ret {fc.storageExpr fc.retTy s!"(Zig.Enc.encode ({v} : {fc.emitTyOf fc.retTy}))"})"
-      else EmittedCode.literal s!"{pre}pure (.ret {v})"
+      let code := if fc.rawRet then
+        s!"{pre}pure (.ret {fc.storageExpr fc.retTy s!"(Zig.Enc.encode ({v} : {fc.emitTyOf fc.retTy}))"})"
+      else s!"{pre}pure (.ret {v})"
+      { EmittedCode.literal code with weight := stmtWeight code }
   -- A bare `unreach` (no panic call before it, which would end the body first) is
   -- `unreachable` without a safety check: unchecked illegal behaviour.
-  | .unreach => EmittedCode.literal "throw .illegal"
-  | .trap => EmittedCode.literal "throw .panic"
+  | .unreach => { EmittedCode.literal "throw .illegal" with weight := 1 }
+  | .trap => { EmittedCode.literal "throw .panic" with weight := 1 }
   | .condBr c thenBody elseBody =>
-    let th := lowerStmts fc env thenBody.toList
-    let el := lowerStmts fc env elseBody.toList
-    EmittedCode.combine s!"if {rv c} then {doBlock th.code}\nelse {doBlock el.code}" #[th, el]
+    let fitted := fc.fitChildren 1 #[(thenBody.toList, env, lowerStmts fc env thenBody.toList, true),
+      (elseBody.toList, env, lowerStmts fc env elseBody.toList, true)]
+    let (th, el) := (fitted[0]!, fitted[1]!)
+    .node s!"if {rv c} then {doBlock th.code}\nelse {doBlock el.code}" 1 #[(th, true), (el, true)]
   | .switchBr v cases elseBody => lowerSwitch fc env v (rv v) cases elseBody
-  | .call callee args => fc.lowerCall env inst callee args
+  | .call callee args =>
+    let call := fc.lowerCall env inst callee args
+    { call with weight := stmtWeight call.code }
   | _ => EmittedCode.literal (placeholder "a terminator of another kind")
 
 /-- Shared case selection, with loop-switch state supplied independently of SSA captures. -/
@@ -3843,10 +3963,12 @@ partial def lowerSwitch (fc : FCtx) (env : Array (InstId × String)) (v : Val)
     let covered := caseNames.flatten
     if cases.all (·.ranges.isEmpty) && fields.all (fun (f, _) => covered.contains (fm f)) &&
         (cases.zip caseNames).all (fun (c, ns) => c.items.size == ns.size) then
-      let arms := (cases.zip caseNames).map fun (c, ns) =>
+      let bodies := fc.fitChildren 1 (cases.map fun c =>
+        (c.body.toList, env, lowerStmts fc env c.body.toList, true))
+      let arms := (bodies.zip caseNames).map fun (body, ns) =>
         let pats := String.intercalate " | " (ns.toList.map (s!".{·}"))
-        (lowerStmts fc env c.body.toList).mapCode fun body => s!"| {pats} => {doBlock body}"
-      EmittedCode.combine s!"match {selector} with\n{String.intercalate "\n" (arms.toList.map (·.code))}" arms
+        s!"| {pats} => {doBlock body.code}"
+      .node s!"match {selector} with\n{String.intercalate "\n" arms.toList}" 1 (bodies.map (·, true))
     else lowerSwitchChain fc env v selector cases.toList elseBody
   | _ => lowerSwitchChain fc env v selector cases.toList elseBody
 
@@ -3862,9 +3984,10 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (v : V
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList
     let cond := String.intercalate " || " (itemConds ++ rangeConds)
-    let th := lowerStmts fc env c.body.toList
-    let el := lowerSwitchChain fc env v selector rest elseBody
-    EmittedCode.combine s!"if {cond} then {doBlock th.code}\nelse {doBlock el.code}" #[th, el]
+    let fitted := fc.fitChildren 1 #[(c.body.toList, env, lowerStmts fc env c.body.toList, true),
+      ([], env, lowerSwitchChain fc env v selector rest elseBody, true)]
+    let (th, el) := (fitted[0]!, fitted[1]!)
+    .node s!"if {cond} then {doBlock th.code}\nelse {doBlock el.code}" 1 #[(th, true), (el, true)]
 
 end
 
@@ -4062,8 +4185,9 @@ def emitFunctionDef (fc : FCtx) (leanName localsName exitName : String) (paramTy
     emitFunctionBody fc localsName exitName retTy body hasNonRetExit
 
 /-- One function's output in four parts: the `Locals`/`Exit` types, the `again<k>` defs, the
-`loop<k>` defs (inner loop first), and the function def. `emit` joins them, and puts a
-recursive group's loop and function defs into one `mutual` block. -/
+`loop<k>` defs (inner loop first, each after its split-off `part<id>` defs, then the function
+body's), and the function def. `emit` joins them, and puts a recursive group's loop, part and
+function defs into one `mutual` block. -/
 structure FuncParts where
   types : List String
   agains : List String
@@ -4118,13 +4242,13 @@ private def emitOneFunctionWithFallbackMap (f : Func)
     (concFuncs : Array String := #[]) (spawnSemantics : SpawnSemantics := .available)
     (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[])
     (recursive : Bool) (ticks : TickPolicy) (device : Option DeviceContract := none)
-    (naCallee : Bool := false) (envFuncs : Array String := #[]) :
+    (naCallee : Bool := false) (envFuncs : Array String := #[]) (split : SplitBound := {}) :
     FuncParts :=
   let fc := mkFCtxUnprepared f structNames funcNames floatSemantics memFuncs globalIds concFuncs
     rawFuncs
   let fc := { fc with osEnv := envFuncs.contains f.name }
   let fc := { fc with fnBlocks := fnBlocks, spawnSemantics := spawnSemantics, spawnFallbacks := spawnFallbacks, spawnFallbackMap := some spawnFallbackMap, recursive, ticks,
-                      deviceContract := device.isSome, deviceAsms := device }.prepareInstUses
+                      deviceContract := device.isSome, deviceAsms := device, split }.prepareInstUses
   -- Only a function that uses memory can access memory during the call: a pure one has none,
   -- and its slice parameters are read by the caller. A function that one with `noalias`
   -- parameters may call (`naCallee`) marks its accesses for the caller's scope.
@@ -4163,17 +4287,19 @@ private def emitOneFunctionWithFallbackMap (f : Func)
     let (name, params, header) := fc.loopSignature inst
     let body := lowerLoopBody fc inst
     -- `declaration`'s code is `header ++ body.code` whether or not it has a reference graph.
-    (header ++ body.code, body.declaration (.loop f.name inst.id) name params header)
+    (header ++ body.code, body, body.declaration (.loop f.name inst.id) name params header)
   let params := f.params.mapIdx fun i ty => (s!"p{i}", fc.emitTyOf ty)
   let entry := functionBody.declaration (.function f.name) leanName params functionHeader
   let functionCode := functionHeader ++ functionBody.code
+  -- Each body's split-off parts come right before it (`FCtx.cutPart`).
   let decls := do
-    let loopDecls ← loopParts.mapM (·.2)
+    let loopDecls ← loopParts.mapM fun (_, body, decl) => return body.parts.push (← decl)
     let entry ← entry
-    pure (loopDecls.push entry)
+    pure (loopDecls.flatten ++ functionBody.parts.push entry)
   { types := [localsStr, exitStr]
     agains := (loops.map (emitAgainDef fc)).toList
-    loops := (loopParts.map (·.1)).toList
+    loops := (loopParts.flatMap (fun (code, body, _) => (body.parts.map (·.code)).push code) ++
+      functionBody.parts.map (·.code)).toList
     defn := functionCode
     body := functionBody.code
     decls
@@ -5003,6 +5129,8 @@ structure CertShape where
   loops : Array (InstId × Array (InstId × String))
   /-- Extra `Exit` constructors or `Locals` fields (dispatch loops, raw returns). -/
   other : Bool
+  /-- Some body is split into `part` definitions (`FCtx.cutPart`). -/
+  split : Bool := false
   deriving Inhabited
 
 /-- The certificate shape of a function's emission context. -/
@@ -5051,7 +5179,7 @@ def EmitParts.headerImports (parts : EmitParts) : List String :=
 def emitProgramParts (program : Program) (prefix_ : String)
     (floatSemantics : FloatSemantics := .ieee)
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
-    (device : Option DeviceContract := none) : EmitParts :=
+    (device : Option DeviceContract := none) (split : SplitBound := {}) : EmitParts :=
   let funcs := program.funcs
   let models := program.models
   let memFuncs := program.memFuncs
@@ -5165,9 +5293,10 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (members, recursive, members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames floatSemantics memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
-        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs)
+        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split)
   let shapes := groupParts.flatMap fun (members, _, parts) =>
-    (members.toList.zip parts).toArray.map fun (f, p) => (f.name, p.ctx.certShape)
+    (members.toList.zip parts).toArray.map fun (f, p) => (f.name,
+      { p.ctx.certShape with split := p.decls.toOption.any (·.any (·.id matches .part ..)) })
   let sourceOwners : Std.HashMap String Nat := groupParts.zipIdx.foldl
     (fun owners ((members, _, _), index) =>
       members.foldl (fun owners f => owners.insert f.name index) owners) {}
@@ -5240,8 +5369,8 @@ CLI shares the constructed `Program` with reference semantics and certificates d
 def emitParts (funcs : Array Func) (prefix_ : String)
     (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
-    (device : Option DeviceContract := none) : EmitParts :=
-  emitProgramParts ⟨funcs, models⟩ prefix_ floatSemantics spawnSemantics proofApi device
+    (device : Option DeviceContract := none) (split : SplitBound := {}) : EmitParts :=
+  emitProgramParts ⟨funcs, models⟩ prefix_ floatSemantics spawnSemantics proofApi device split
 
 /-- The single-file output: every part in order under one `namespace`. -/
 def EmitParts.render (p : EmitParts) (ns : String) : String :=
