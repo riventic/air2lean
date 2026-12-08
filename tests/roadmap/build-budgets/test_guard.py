@@ -1398,7 +1398,8 @@ os._exit(0)
         real = guard.processes
         def processes_then_unregister(*args, **kwargs):
             rows = real(*args, **kwargs)
-            if not unregistered and any(row["rss_kib"] > 300 * 1024 for row in rows.values()):
+            # Only once the part is registered (other processes of the host may be large too).
+            if not unregistered and leaves.is_dir() and any(row["rss_kib"] > 300 * 1024 for row in rows.values()):
                 unregistered.extend(entry.unlink() or entry.name for entry in leaves.iterdir())
             return rows
         source = ("import os, time; block = os.urandom(1 << 20) * 320; time.sleep(3)")
