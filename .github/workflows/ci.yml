@@ -2074,8 +2074,8 @@ jobs:
           tests/roadmap/opaque-pointers/check.sh --export ${{ matrix.zig }}
           tests/roadmap/opaque-pointers/check.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
 
-      # MM-11: a pointer read from integer bytes at address 0 or a misaligned address is
-      # `.illegal` (kernel-checked on the committed exports of every version, model runs match
+      # MM-11: a pointer read from integer bytes is `.illegal`, also at address 0 and at a
+      # misaligned address (kernel-checked on the committed exports of every version, model runs match
       # expected/<version>.txt, the two designated mutants are killed); this job's patched
       # exporter reproduces its version's export, and the shipping compiler's native results
       # depend on the build mode as expected/native.txt records.

@@ -111,38 +111,45 @@ pointers, `emitStorageEnc`), and the default `Enc Ptr` decode of integer bytes k
 null rule (alignment 1). Regression: the two programs above, kernel-checked to `.illegal`, and
 `tests/roadmap/memory-hardening/Bytes.lean`'s guards, whose nonzero aligned address is unchanged.
 
-## Status: fixed (address rule), provenance recovery not adopted
+## Status: fixed by an over-approximation; precision and provenance recovery open
 
-The coordinator split the proposal. The address rule needs no maintainer decision (it only turns
-a definite wrong value into `.illegal`) and is fixed on `claude/ptr-decode`; resolving a nonzero
-aligned address through `ptrFromAddr` would make accesses legal that are `.illegal` today, an
-extension of MM-11's exposure rule, and is not part of the fix.
+Decided by the coordinator (2026-12-08; CLAUDE.md allows a documented conservative
+over-approximation that says `.illegal` where native code might not): **integer bytes are no
+pointer value.** `Enc Ptr`'s decode (and the 32-bit `Zig.ptrEnc`'s) of integer bytes is
+`.illegal` at every address. Zero bytes stay the null of `?*T` (`Enc (Option Ptr)`) and of
+allowzero/C pointers (`Zig.nullablePtrEnc`), whose storage reads them before this decode; a
+pointer's own bytes (`ptrFrag`) read back with its block, as before. The translator and every
+committed translation are unchanged; no theorem statement changed.
 
-- One rule, `Zig.addrIllegal align nonNull n` (`ZigLean/Mem/Enc.lean`): `Zig.checkAddr`
-  (`@ptrFromInt`) and `Zig.ptrOfIntBytes` (integer bytes read as a pointer) both use it.
-- The default `Enc Ptr`, `Enc (Option Ptr)`, `Enc Slice` and the 32-bit `Zig.ptrEnc .w32` are the
-  storage of a pointer type of alignment 1 and carry the null rule. The alignment is the pointer
-  type's, so the translator binds, for each pointer, `?*T` or `?[]T` type of a larger alignment,
-  its storage dictionary (`ptrStorageEnc` in `Air2Lean/Emit.lean`, the path of
-  `Zig.nullablePtrEnc`): `Zig.ptrEncAligned A`, `optPtrEncAligned`, `sliceEncAligned`,
-  `optSliceEncAligned`, `nullablePtrEncAligned`, `nullableSliceEncAligned`, `Zig.ptrEnc .w32 A`
-  etc. The load site alone does not know enough: a pointer inside a struct, array, union, error
-  union or optional decodes through its aggregate's dictionary, which `emitEnc` builds per field
-  from the same function. Atomic pointer ops (`atomicLoadPtrC`, `…Unordered…`, store, xchg,
-  cmpxchg) bind it too. C/allowzero pointers keep address 0 as a value and `?*T` as `none`; their
-  misaligned addresses are `.illegal`, as `@ptrFromInt` already says for them. A pointer read
-  back from its own bytes is unchanged: every dictionary is lawful (`ptrEncAligned_lawful`, …,
-  `ptrEnc_roundtrip_align`).
-- Regression `tests/roadmap/pointer-bytes`: both counterexamples kernel-checked to `.illegal`
-  (`Kernel.lean`) on the ReleaseSafe x86_64-linux translations of 0.17.1, 0.16.0, 0.15.2 and
-  0.14.1, with the nonzero aligned address unchanged; model runs of the family (`*u8`, `*u32`,
-  `[*]u64`, `[*:0]u16`, a slice's pointer, a function pointer, a struct field, an array item,
-  `?*u32`, an `extern union` field, `@memcpy` from bytes, `@atomicLoad`, `*allowzero u32`,
-  `[*c]u32`, a stored and loaded pointer) on those four versions and on wasm32 (0.17.1, 0.16.0);
-  native controls (Debug `true`/`1`, ReleaseSafe and ReleaseFast `false`/`0`) with stock 0.15.2,
-  0.16.0, 0.17.1 on aarch64-macos and 0.14.1–0.17.1 on x86_64-linux; two designated mutants
-  (`decode-skips-null-rule`, `decode-skips-alignment-rule`).
-- Not covered: the AIR interpreter `Air2Lean/Sem.lean` reads a plain pointer with the default
-  `Enc Ptr` (`encVia (inferInstance : Zig.Enc Zig.Ptr)`, `loadAs`), so it has the null rule but
-  not the alignment rule: `probeAlign` at `0x1001` is `1` there and `.illegal` in the generated
-  code. Reported to the owners of `Sem.lean`, not changed here.
+- Both counterexamples are `.illegal` at the load. So is every other integer address, which
+  natively is a pointer: the over-approximation. `punned` (`tests/roadmap/pointer-bytes`) writes
+  a valid address with `@intFromPtr` as a `usize` and reads it back as a `*u32` without
+  dereferencing it: native `true` in Debug, ReleaseSafe and ReleaseFast; the model `.illegal`.
+  A proof about such a program is therefore not possible today (fail closed), never wrong.
+- Regression `tests/roadmap/pointer-bytes`: kernel-checked (`Kernel.lean`) on the ReleaseSafe
+  x86_64-linux translations of 0.17.1, 0.16.0, 0.15.2 and 0.14.1: `probe` at 0 and
+  `probeAlign` at `0x1001` (the counterexamples), `probe` at `0x1000` and `punned` (the
+  over-approximation), all `.illegal`; model runs of the family (`*u8`, `*u32`, `[*]u64`,
+  `[*:0]u16`, a slice's pointer, a function pointer, a struct field, an array item, `?*u32`, an
+  `extern union` field, `@memcpy` from bytes, `@atomicLoad`, `*allowzero u32`, `[*c]u32`, a
+  stored and loaded pointer) on those four versions and on wasm32 (0.17.1, 0.16.0), with zero
+  bytes of `?*u32`, `*allowzero u32` and `[*c]u32` still null and the stored pointer unchanged;
+  native controls (Debug `true`/`1`/`true`, ReleaseSafe and ReleaseFast `false`/`0`/`true`) with
+  stock 0.15.2, 0.16.0, 0.17.1 on aarch64-macos and 0.14.1–0.17.1 on x86_64-linux; two
+  designated mutants (`integer-bytes-decode-as-pointer`,
+  `zero-bytes-decode-as-non-nullable-pointer`).
+- The AIR interpreter (`Air2Lean/Sem.lean`) reads a plain pointer and slice through the same
+  default `Enc Ptr`/`Enc Slice` (`encVia (inferInstance : Zig.Enc Zig.Ptr)`, `loadAs`), so it
+  follows the rule without a change.
+- Rejected variant (branch `claude/ptr-decode-aligned`): `@ptrFromInt`'s exact rule, with the
+  pointer type's alignment carried by a storage dictionary the translator binds per type
+  (`Zig.ptrEncAligned A`, …). It is precise, but `fsym` cannot walk the proofs over it: the
+  specs' `pts p 8 q` use the default dictionary, and a rule for
+  `@Zig.load (Option Ptr) (optPtrEncAligned 8) 8 p` needs "q decodes at alignment 8", which the
+  default `pts` does not give (`q = some ⟨none, 0x1001⟩` written as integer bytes satisfies it,
+  yet the aligned load is `.illegal`); in a list it holds only because `q` is the next node,
+  owned by the next `listSeg` atom (`fsym`: `no_rule`; Proofs/Lists, Atomics and Threads break).
+- Open (a later precision extension, the maintainer's): reading a nonzero, aligned address from
+  integer bytes as a pointer, without (`⟨none, n⟩` with the address rule: needs the aligned
+  dictionaries above plus specs that bind them or an `fsym` feature) or with its provenance
+  (`ptrFromAddr`, premise ALC-08).

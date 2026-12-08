@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # A pointer read from integer bytes (MM-11; docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md):
-# a non-allowzero pointer at address 0 and a pointer at an address that is not a multiple of its
-# type's alignment are `.illegal`, by the rule of `@ptrFromInt` (`Zig.addrIllegal`).
+# integer bytes are no pointer value (`.illegal`), which covers the two illegal cases (address 0
+# of a non-allowzero type, a misaligned address) and over-approximates the rest (`punned`).
 #   check.sh                 the committed exports (exports.lock.json) of every version translate;
-#                            Kernel.lean decides the audit note's two counterexamples (`.illegal`)
-#                            and the unchanged aligned case by the kernel; the model runs
+#                            Kernel.lean decides the audit note's two counterexamples and the
+#                            over-approximation (`.illegal`) by the kernel; the model runs
 #                            (Runner.lean, Runner32.lean for wasm32) print expected/<version>.txt;
 #                            the designated mutants (mutations.py) are killed
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched

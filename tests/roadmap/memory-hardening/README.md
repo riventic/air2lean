@@ -7,7 +7,7 @@ Each Lean file here is run by CI (`lake env lean <file>`, after `lake build ZigL
 | Finding | Fix | Regression |
 |---|---|---|
 | MM-5 no stack bound | per-thread stack budget `Mem.withStack` (MM-18, `tests/roadmap/stack-region`), `Zig.enterFrame`/`leaveFrame` emitted for recursive functions that use memory, `Zig.Error.stackOverflow` (outcome `stack_overflow`), premise [STK-01](../../../docs/premises.md#stk-01) | `Stack.lean`; `architecture-audit/memory-model/check.sh` (`stack_depth.zig`: model and native both overflow `depth(10^7)` under an 8 MiB stack) |
-| MM-11 pointer bytes vs integer bytes | a load's decode exposes pointer bytes as their address when an integer is read (`decodeLoad`, `exposeBytes`); `Enc Ptr` reads 8 integer bytes as a pointer without a block; address 0 (non-`allowzero`) and an address that is not a multiple of the pointer type's alignment are `.illegal` (`Zig.ptrOfIntBytes`, 2026-12-08) | `Bytes.lean`; `tests/roadmap/pointer-bytes/check.sh` |
+| MM-11 pointer bytes vs integer bytes | a load's decode exposes pointer bytes as their address when an integer is read (`decodeLoad`, `exposeBytes`); integer bytes read as a pointer are `.illegal` (`Enc Ptr`, 2026-12-08, an over-approximation; zero bytes are the null of a nullable pointer type) | `Bytes.lean`; `tests/roadmap/pointer-bytes/check.sh` |
 | MM-13 value union retag | `undef_f` constructor for a retagged payload; `set_f`/`setField_f` for writes that define it; undefined bytes in memory | `Union.lean` |
 | MM-14 race log cost | `Mem.solo`/`raceCheck`: no footprint scan while only the main thread can run (`raceCheck_eq_raceAt`) | the proof build; `depth(20000)` runs in about 1.5 s in the interpreter (was quadratic: `depth(4000)` 24 s) |
 
