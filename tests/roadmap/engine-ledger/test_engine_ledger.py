@@ -1,5 +1,7 @@
-"""scripts/engine-ledger.py: rows, view, citations and the closed-row workaround rule."""
+"""scripts/engine-ledger.py: rows, view, ROADMAP.md row count, citations and the closed-row workaround rule."""
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -13,6 +15,9 @@ spec.loader.exec_module(el)
 
 
 DIRS = []
+# ROADMAP.md's sentence with the row count, as written by hand before `generate` wrote it.
+ROADMAP = ('# Roadmap\n\nThe engine features are rows of the [engine ledger](docs/engine-ledger.md)\n'
+           '(9 rows: 9 open, 0 closed).\n')
 
 
 def tearDownModule():
@@ -42,7 +47,8 @@ class Tree:
         (self.root / 'assurance').mkdir()
         (self.root / 'docs').mkdir()
         (self.root / el.DATA).write_text(json.dumps(dict(rows=rows)), encoding='utf-8')
-        for name, text in (files or {}).items():
+        files = {el.ROADMAP: ROADMAP, **(files or {})}
+        for name, text in files.items():
             p = self.root / name
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(text, encoding='utf-8')
@@ -95,6 +101,34 @@ class Rows(unittest.TestCase):
         self.assertEqual(t.check(), 1)
         t2 = Tree([row('1')], view=False)
         self.assertEqual(t2.check(), 1)
+
+    def test_roadmap_row_count(self):
+        t = Tree([row('1'), row('2', 'closed'), row('3')])
+        self.assertEqual((t.root / el.ROADMAP).read_text(encoding='utf-8'),
+                         ROADMAP.replace('(9 rows: 9 open, 0 closed)', '(3 rows: 2 open, 1 closed)'))
+        self.assertEqual(t.check(), 0)
+        # a row added or closed by hand without `generate` leaves the count stale
+        (t.root / el.DATA).write_text(json.dumps(dict(rows=[row('1'), row('2', 'closed'), row('3', 'closed')])),
+                                      encoding='utf-8')
+        (t.root / el.VIEW).write_text(el.render(el.load(t.root)), encoding='utf-8')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(t.check(), 1)
+        self.assertIn('row count is stale', err.getvalue())
+        self.assertEqual(el.cmd_generate(t.root), 0)
+        self.assertIn('(3 rows: 1 open, 2 closed)', (t.root / el.ROADMAP).read_text(encoding='utf-8'))
+        self.assertEqual(t.check(), 0)
+
+    def test_roadmap_without_the_count_fails(self):
+        for text in ('# Roadmap\n', ROADMAP + ROADMAP):
+            with self.subTest(text=text):
+                t = Tree([row('1')], {el.ROADMAP: text})
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(el.cmd_generate(t.root), 1)
+                    self.assertEqual(t.check(), 1)
+                self.assertIn('expected one engine-ledger row count', err.getvalue())
+                self.assertEqual((t.root / el.ROADMAP).read_text(encoding='utf-8'), text)
 
     def test_broken_worktree_metadata_fails_closed(self):
         t = Tree([row('1')], {'.git': 'gitdir: missing\n'})
