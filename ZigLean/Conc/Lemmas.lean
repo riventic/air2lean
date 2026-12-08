@@ -617,6 +617,94 @@ theorem readOpts_floor {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size)
   simp
 
 
+/-! ## The SC floors (C10)
+
+`scReads`/`scSlots` keep the leading options of a newest-first array: a floored option is the
+option of the same index without the floor, and option 0 survives when it is at or after the
+floor. A location's newest message and its end slot are always there, so a `seq_cst` op always has
+an option. -/
+
+theorem takeWhile_getElem? {p : Nat → Bool} {xs : Array Nat} {c x : Nat}
+    (h : (xs.takeWhile p)[c]? = some x) : xs[c]? = some x := by
+  rw [← Array.getElem?_toList, Array.toList_takeWhile] at h
+  rw [← Array.getElem?_toList]
+  obtain ⟨t, ht⟩ := List.takeWhile_prefix p (l := xs.toList)
+  rw [← ht, List.getElem?_append_left (List.getElem?_eq_some_iff.mp h).1]
+  exact h
+
+theorem takeWhile_size_le {p : Nat → Bool} {xs : Array Nat} : (xs.takeWhile p).size ≤ xs.size := by
+  rw [← Array.length_toList, ← Array.length_toList, Array.toList_takeWhile]
+  exact (List.takeWhile_prefix p).length_le
+
+theorem takeWhile_zero {p : Nat → Bool} {xs : Array Nat} {x : Nat} (h : xs[0]? = some x)
+    (hx : p x = true) : (xs.takeWhile p)[0]? = some x := by
+  rw [← Array.getElem?_toList, Array.toList_takeWhile]
+  rw [← Array.getElem?_toList] at h
+  cases hl : xs.toList with
+  | nil => rw [hl] at h; cases h
+  | cons y ys =>
+    rw [hl] at h
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+    subst h
+    simp [hx]
+
+/-- A floored read option is the unfloored option of the same index. -/
+theorem scReads_getElem? {sc : Bool} {l : ALoc} {opts : Array Nat} {c pos : Nat}
+    (h : (scReads sc l opts)[c]? = some pos) : opts[c]? = some pos := by
+  unfold scReads at h
+  split at h
+  · exact takeWhile_getElem? h
+  · exact h
+
+/-- A floored write slot is the unfloored slot of the same index. -/
+theorem scSlots_getElem? {sc : Bool} {l : ALoc} {slots : Array Nat} {c s : Nat}
+    (h : (scSlots sc l slots)[c]? = some s) : slots[c]? = some s := by
+  unfold scSlots at h
+  split at h
+  · exact takeWhile_getElem? h
+  · exact h
+
+theorem scReads_size_le {sc : Bool} {l : ALoc} {opts : Array Nat} :
+    (scReads sc l opts).size ≤ opts.size := by
+  unfold scReads; split
+  · exact takeWhile_size_le
+  · exact Nat.le_refl _
+
+theorem scSlots_size_le {sc : Bool} {l : ALoc} {slots : Array Nat} :
+    (scSlots sc l slots).size ≤ slots.size := by
+  unfold scSlots; split
+  · exact takeWhile_size_le
+  · exact Nat.le_refl _
+
+/-- Without `seq_cst` there is no floor. -/
+@[simp] theorem scReads_false {l : ALoc} {opts : Array Nat} : scReads false l opts = opts := rfl
+@[simp] theorem scSlots_false {l : ALoc} {slots : Array Nat} : scSlots false l slots = slots := rfl
+
+/-- The newest `seq_cst` message is a message of the location. -/
+theorem _root_.Zig.ALoc.lastSc_lt {l : ALoc} (h : 0 < l.msgs.size) : l.lastSc < l.msgs.size := by
+  unfold ALoc.lastSc
+  rw [← Array.foldl_toList]
+  have := foldl_max_le (fun x : Msg => x.sc) (l.msgs.size - 1) l.msgs.zipIdx.toList 0
+    (Nat.zero_le _) (fun x i hx => by
+      rw [Array.mem_toList_iff, Array.mem_zipIdx_iff_getElem?] at hx
+      have := (Array.getElem?_eq_some_iff.mp hx).1
+      omega)
+  exact Nat.lt_of_le_of_lt this (Nat.sub_lt h Nat.one_pos)
+
+/-- Option 0 survives the read floor when it is the newest message. -/
+theorem scReads_zero {sc : Bool} {l : ALoc} {opts : Array Nat} (h0 : 0 < l.msgs.size)
+    (h : opts[0]? = some (l.msgs.size - 1)) : (scReads sc l opts)[0]? = some (l.msgs.size - 1) := by
+  unfold scReads; split
+  · exact takeWhile_zero h (by have := ALoc.lastSc_lt h0; simp only [decide_eq_true_eq]; omega)
+  · exact h
+
+/-- Slot 0 survives the write floor when it is the end. -/
+theorem scSlots_zero {sc : Bool} {l : ALoc} {slots : Array Nat} (h0 : 0 < l.msgs.size)
+    (h : slots[0]? = some l.msgs.size) : (scSlots sc l slots)[0]? = some l.msgs.size := by
+  unfold scSlots; split
+  · exact takeWhile_zero h (by have := ALoc.lastSc_lt h0; simp only [decide_eq_true_eq]; omega)
+  · exact h
+
 /-! ## The atomic location of an access (`locIdx`) -/
 
 /-- The bytes of block `b` at `o..o+len` (`locIdx`'s `cur`). -/
@@ -852,7 +940,7 @@ def rmwMsg {n : Nat} (m : Mem) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) :
   let cl := m.clocks[m.current]!
   { id := m.nextMsg, bytes := padTo (intSize n) (intBytes new), clock := cl,
     relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-    writer := some m.current }
+    writer := some m.current, sc := ord.isSc }
 
 /-- `rmwWrite li pos ord rd new` on `m`. -/
 def rmwM {n : Nat} (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) : Mem :=
@@ -900,7 +988,7 @@ theorem loadPrep_ok {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {rmw :
       ((locIdx b o (intSize n)).run
         (m.recordAt b o (intSize n) (if rmw then .atomicWrite else .atomicRead))).run =
         some (.ok (li, m')) ∧
-      opts = readOpts m' li rmw := by
+      opts = scReads ord.isSc (m'.atomics[li]!) (readOpts m' li rmw) := by
   unfold loadPrep at h
   cases rmw <;> simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢ <;>
   · obtain ⟨a₁, m₁, hg, h₁⟩ := MemM.bind_ok h
@@ -919,6 +1007,18 @@ theorem loadPrep_ok {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {rmw :
     obtain ⟨rfl, rfl⟩ := he
     exact ⟨b, blk, o, ha, hnr, hl, rfl⟩
 
+/-- `loadPrep_ok` for an order that is not `seq_cst`: the options are `readOpts`. -/
+theorem loadPrep_ok_nsc {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {rmw : Bool}
+    {m m' : Mem} {li : Nat} {opts : Array Nat} (hsc : ord.isSc = false)
+    (h : ((loadPrep n ord align p rmw).run m).run = some (.ok ((li, opts), m'))) :
+    ∃ b blk o, (if rmw then m.accessW p (intSize n) align else m.access p (intSize n) align) =
+        pure (b, blk, o) ∧
+      NoRace m b o (intSize n) (if rmw then .atomicWrite else .atomicRead) ∧
+      ((locIdx b o (intSize n)).run
+        (m.recordAt b o (intSize n) (if rmw then .atomicWrite else .atomicRead))).run =
+        some (.ok (li, m')) ∧
+      opts = readOpts m' li rmw := by
+  simpa only [hsc, scReads_false] using loadPrep_ok h
 
 
 theorem rmwWrite_ok {n : Nat} {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {new : BitVec n}
@@ -968,7 +1068,7 @@ theorem atomicRmwAt_ok {n c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrd
     obtain ⟨hd, rfl⟩ := MemM.lift_ok hd
     obtain ⟨_, m₄, hw, h₄⟩ := MemM.bind_ok h₃
     obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₄
-    exact ⟨pos, ha, hnr, hl, hpos, hd, rmwWrite_ok hw⟩
+    exact ⟨pos, ha, hnr, hl, scReads_getElem? hpos, hd, rmwWrite_ok hw⟩
   · exact (MemM.throw_ok h₁).elim
 
 theorem atomicLoadAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {v : BitVec n}
@@ -988,7 +1088,7 @@ theorem atomicLoadAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} 
   dsimp only at h₁
   split at h₁
   · rename_i pos hpos
-    refine ⟨pos, ha, hnr, hl, hpos, ?_⟩
+    refine ⟨pos, ha, hnr, hl, scReads_getElem? hpos, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
     obtain ⟨_, m₃, ho, h₃⟩ := MemM.bind_ok h₂
@@ -1216,7 +1316,7 @@ theorem cas_chain_pos {n : Nat} {m : Mem} {li : Nat} {e : BitVec n} {c pos : Nat
 def storeMsg {n : Nat} (m : Mem) (ord : AtomicOrder) (v : BitVec n) : Msg :=
   let cl := m.clocks[m.current]!
   { id := m.nextMsg, bytes := padTo (intSize n) (intBytes v), clock := cl,
-    relClock := if ord.isRel then cl else #[], writer := some m.current }
+    relClock := if ord.isRel then cl else #[], writer := some m.current, sc := ord.isSc }
 
 /-- `atomicStoreAt` at place `slot` of location `li` on `m` (after `storePrep`). -/
 def storeM {n : Nat} (m : Mem) (li slot : Nat) (ord : AtomicOrder) (v : BitVec n) : Mem :=
@@ -1229,7 +1329,7 @@ theorem storePrep_ok {n align : Nat} {ord : AtomicOrder} {p : Ptr} {m m' : Mem} 
       NoRace m b o (intSize n) .atomicWrite ∧
       ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicWrite)).run =
         some (.ok (li, m')) ∧
-      slots = writeSlots m' li := by
+      slots = scSlots ord.isSc (m'.atomics[li]!) (writeSlots m' li) := by
   unfold storePrep at h
   obtain ⟨a₁, m₁, hg, h₁⟩ := MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
@@ -1246,6 +1346,17 @@ theorem storePrep_ok {n align : Nat} {ord : AtomicOrder} {p : Ptr} {m m' : Mem} 
   obtain ⟨rfl, rfl⟩ := he
   exact ⟨b, blk, o, ha, hnr, hl, rfl⟩
 
+/-- `storePrep_ok` for an order that is not `seq_cst`: the slots are `writeSlots`. -/
+theorem storePrep_ok_nsc {n align : Nat} {ord : AtomicOrder} {p : Ptr} {m m' : Mem} {li : Nat}
+    {slots : Array Nat} (hsc : ord.isSc = false)
+    (h : ((storePrep n ord align p).run m).run = some (.ok ((li, slots), m'))) :
+    ∃ b blk o, m.accessW p (intSize n) align = pure (b, blk, o) ∧
+      NoRace m b o (intSize n) .atomicWrite ∧
+      ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicWrite)).run =
+        some (.ok (li, m')) ∧
+      slots = writeSlots m' li := by
+  simpa only [hsc, scSlots_false] using storePrep_ok h
+
 /-- An atomic store that took place `slot` of location `li`. -/
 theorem atomicStoreAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {v : BitVec n}
     {m m' : Mem} {x : Unit} (h : ((atomicStoreAt c ord align p v).run m).run = some (.ok (x, m'))) :
@@ -1261,7 +1372,7 @@ theorem atomicStoreAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr}
   dsimp only at h₁
   split at h₁
   · rename_i slot hslot
-    refine ⟨slot, ha, hnr, hl, hslot, ?_⟩
+    refine ⟨slot, ha, hnr, hl, scSlots_getElem? hslot, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
     obtain ⟨_, m₃, hi, h₃⟩ := MemM.bind_ok h₂
@@ -1298,6 +1409,74 @@ theorem readOpts_ne {m : Mem} {li : Nat} (h0 : 0 < (m.atomics[li]!).msgs.size) :
     rw [Array.mem_filter]
     exact ⟨Array.mem_map.mpr ⟨0, Array.mem_range.mpr (by omega), by omega⟩, by simp⟩
   exact Array.size_pos_of_mem hmem
+
+/-- Option 0 of a read (an RMW too) is the newest message. -/
+theorem readOpts_newest {m : Mem} {li : Nat} {rmw : Bool} (h : 0 < (m.atomics[li]!).msgs.size) :
+    (readOpts m li rmw)[0]? = some ((m.atomics[li]!).msgs.size - 1) := by
+  have hf := floorPos_lt h
+  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
+    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
+  unfold readOpts
+  rw [← Array.getElem?_toList]
+  simp [hk, List.range_succ_eq_map, List.filter_cons, ALoc.hasRmwAfter_last]
+
+/-- Slot 0 of a write is the end. -/
+theorem writeSlots_end {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
+    (writeSlots m li)[0]? = some (m.atomics[li]!).msgs.size := by
+  have hf := floorPos_lt h
+  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
+    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
+  unfold writeSlots
+  rw [← Array.getElem?_toList]
+  simp [hk, List.range_succ_eq_map, List.filter_cons]
+
+/-- Option 0 of a read under the SC floor is the newest message. -/
+theorem scReads_readOpts_zero {sc : Bool} {m : Mem} {li : Nat} {rmw : Bool}
+    (h : 0 < (m.atomics[li]!).msgs.size) :
+    (scReads sc (m.atomics[li]!) (readOpts m li rmw))[0]? =
+      some ((m.atomics[li]!).msgs.size - 1) :=
+  scReads_zero h (readOpts_newest h)
+
+/-- Slot 0 of a write under the SC floor is the end. -/
+theorem scSlots_writeSlots_zero {sc : Bool} {m : Mem} {li : Nat}
+    (h : 0 < (m.atomics[li]!).msgs.size) :
+    (scSlots sc (m.atomics[li]!) (writeSlots m li))[0]? = some (m.atomics[li]!).msgs.size :=
+  scSlots_zero h (writeSlots_end h)
+
+/-- A read under the SC floor has an option. -/
+theorem scReads_readOpts_ne {sc : Bool} {m : Mem} {li : Nat} {rmw : Bool}
+    (h : 0 < (m.atomics[li]!).msgs.size) :
+    0 < (scReads sc (m.atomics[li]!) (readOpts m li rmw)).size :=
+  (Array.getElem?_eq_some_iff.mp (scReads_readOpts_zero (sc := sc) (rmw := rmw) h)).1
+
+/-- A write under the SC floor has a slot. -/
+theorem scSlots_writeSlots_ne {sc : Bool} {m : Mem} {li : Nat}
+    (h : 0 < (m.atomics[li]!).msgs.size) :
+    0 < (scSlots sc (m.atomics[li]!) (writeSlots m li)).size :=
+  (Array.getElem?_eq_some_iff.mp (scSlots_writeSlots_zero (sc := sc) h)).1
+
+/-- A read whose option 0 is the newest message keeps it under the SC floor. -/
+theorem scReads_zero_of {sc : Bool} {m : Mem} {li : Nat} {rmw : Bool}
+    (h : (readOpts m li rmw)[0]? = some ((m.atomics[li]!).msgs.size - 1)) :
+    (scReads sc (m.atomics[li]!) (readOpts m li rmw))[0]? =
+      some ((m.atomics[li]!).msgs.size - 1) :=
+  scReads_zero (by have := readOpts_lt h; omega) h
+
+/-- A write whose slot 0 is the end keeps it under the SC floor. -/
+theorem scSlots_zero_of {sc : Bool} {m : Mem} {li : Nat}
+    (h : (writeSlots m li)[0]? = some (m.atomics[li]!).msgs.size) :
+    (scSlots sc (m.atomics[li]!) (writeSlots m li))[0]? = some (m.atomics[li]!).msgs.size :=
+  scSlots_zero (by have := (writeSlots_bounds h).1; omega) h
+
+/-- The newest message alone survives the SC floor. -/
+theorem scReads_newest {sc : Bool} {l : ALoc} (h : 0 < l.msgs.size) :
+    scReads sc l #[l.msgs.size - 1] = #[l.msgs.size - 1] := by
+  unfold scReads; split
+  · have := ALoc.lastSc_lt h
+    apply Array.toList_inj.mp
+    simp only [Array.toList_takeWhile, List.takeWhile_cons, List.takeWhile_nil]
+    simp; omega
+  · rfl
 
 /-! ## No error: from a step's error back to its cause -/
 
@@ -2765,7 +2944,7 @@ theorem atomicLoadAt_native_single {n c : Nat} {ord : AtomicOrder} {align : Nat}
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := loadPrep_ok hp
   simp only [Bool.false_eq_true, ↓reduceIte] at hacc hl
   obtain ⟨hpb, -, -, -, -, -, rfl⟩ := access_eq hacc
-  have hlt := readOpts_lt hpos
+  have hlt := readOpts_lt (scReads_getElem? hpos)
   have hmem : (m₁.atomics[li]!).msgs[pos]! ∈ (m₁.atomics[li]!).msgs := by
     rw [getElem!_pos (m₁.atomics[li]!).msgs pos hlt]; exact Array.getElem_mem hlt
   rcases ((h b hpb).recordAt (by decide)).locIdx_msgs hl _ hmem with ⟨l, ha, hk⟩ | hk

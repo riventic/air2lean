@@ -1056,7 +1056,7 @@ theorem atomicLoad_run (p : Ptr) (v : BitVec 64) (ord : AtomicOrder) {m : Mem} {
       simp only [Bool.false_eq_true, ↓reduceIte] at ha'
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc8.symm.trans ha')
       obtain ⟨hz, hbytes, -⟩ := hnewest li m₁ hl
-      exact ⟨_, hz, v, by rw [hbytes, hv]; rfl⟩
+      exact ⟨_, scReads_zero_of hz, v, by rw [hbytes, hv]; rfl⟩
   ·
       obtain ⟨b', blk', o', li, m₁, pos, ha', -, hl, hpos, hw, hm'⟩ := atomicLoadAt_ok hrun
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc8.symm.trans ha')
@@ -1253,7 +1253,7 @@ theorem atomicStore_run (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) {m : Mem
     · obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := storePrep_ok hp
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
       obtain ⟨hz, -⟩ := hpost li m₁ hl
-      exact (Array.getElem?_eq_some_iff.mp hz).1
+      exact (Array.getElem?_eq_some_iff.mp (scSlots_zero_of hz)).1
   ·
       obtain ⟨b', blk', o', li, m₁, slot, ha', -, hl, hslot, hm'⟩ := atomicStoreAt_ok hrun
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')

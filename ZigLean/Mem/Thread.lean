@@ -12,7 +12,8 @@ calls an atomic op after a `pick` (`ZigLean/Conc/Call.lean`).
 
 The ordering argument decodes through `parseOrder` (`Air2Lean/Air/Normalize.lean`): relaxed
 operations do not synchronize; release writes publish their clocks and acquire reads adopt
-them. There is no global sequentially consistent order. Integer, enum, bool and packed-struct
+them; `seq_cst` loads, stores and RMWs follow the scheduler's order of SC ops (the SC floors
+below). Integer, enum, bool and packed-struct
 pointees use integer operations on their bits (`Air2Lean/Check.lean`, `Zig.Packed`).
 -/
 
@@ -32,8 +33,8 @@ instance : Enc ThreadId where
 
 /-! ## Atomics (RC11)
 
-The memory model approximates RC11's operational form without promises. Its missing SC order
-and read-view transfer can permit extra outcomes
+The memory model approximates RC11's operational form without promises. Its unfloored
+`cmpxchg` and missing read-view transfer can permit extra outcomes
 (`docs/std-models.md` §Thread model). An atomic location (`ALoc`) keeps its writes (`Msg`) in
 modification order; the block's
 bytes are those of the last one. At each atomic op the oracle picks (`SyncOp.pick`, the options
@@ -45,9 +46,14 @@ from `*Count`):
 - A write goes to any place after those messages, but not between an RMW and the message it
   read. Option 0 is the end.
 - An RMW reads a message that has no RMW after it yet, and goes right after it.
-- A `seq_cst` op has the rule of `acq_rel`: the model has no global SC order. So it allows more
-  results than RC11 (a proof never depends on a result that RC11 forbids), but a proof that needs
-  the SC order (store buffering, Dekker) does not go through.
+- A `seq_cst` op has the clock rule of `acq_rel`, and the SC order is the order in which the
+  scheduler runs the `seq_cst` ops (C10, `docs/research/C10.md`): a `seq_cst` store or RMW marks
+  its message (`Msg.sc`); a `seq_cst` load or RMW reads at or after the newest marked message of
+  the location (`ALoc.lastSc`, `scReads`), and a `seq_cst` store goes after it (`scSlots`). No
+  happens-before edge is added, so the race check is unchanged. A `cmpxchg` is not floored yet
+  (its counts do not take the failure order; premise ORD-03): its success still marks its message
+  when `succ` is `seq_cst`, which is sound because a run that follows an RC11 execution meets the
+  floors at that message anyway.
 - An acquire read adopts the message's release clock (`Msg.relClock`): the writer's clock for a
   release write, joined along the RMWs after it. That is the only happens-before edge of atomics.
 
@@ -213,6 +219,22 @@ def writeSlots (m : Mem) (li : Nat) : Array Nat :=
   let f := floorPos m li
   ((Array.range (n - f)).map fun k => n - k).filter fun p => p == n || !l.hasRmwAfter (p - 1)
 
+/-- The position of the newest `seq_cst` message of `l` (`Msg.sc`; `0` if there is none, which
+bounds no read and no slot). Derived from the messages, no state of its own. -/
+def ALoc.lastSc (l : ALoc) : Nat :=
+  l.msgs.zipIdx.foldl (fun a (x, i) => if x.sc then Nat.max a i else a) 0
+
+/-- The SC read floor (C10): a `seq_cst` read (a load, or the read of an RMW) reads at or after
+`lastSc`. The positions (`readOpts`) are newest first, so these are their leading positions
+`≥ lastSc`: option `c` of the floored read is option `c` of the unfloored one. -/
+def scReads (sc : Bool) (l : ALoc) (opts : Array Nat) : Array Nat :=
+  if sc then opts.takeWhile (l.lastSc ≤ ·) else opts
+
+/-- The SC write floor (C10): a `seq_cst` store goes after `lastSc` in modification order. The
+slots (`writeSlots`) are the end first, so these are their leading slots `> lastSc`. -/
+def scSlots (sc : Bool) (l : ALoc) (slots : Array Nat) : Array Nat :=
+  if sc then slots.takeWhile (l.lastSc < ·) else slots
+
 /-- The current thread has read or written message `id` of location `li`. -/
 def observe (li id : Nat) : MemM Unit := modify fun m =>
   { m with seen := (m.seen.filter fun (t, j, _) => !(t == m.current && j == li)).push (m.current, li, id) }
@@ -238,14 +260,17 @@ def optCount {α : Type} (x : MemM (Array α)) (m : Mem) : Nat :=
   | some (.ok (a, _)) => a.size
   | _ => 1
 
-/-- An atomic read of `n` bits at `p`: the access, the race record, the location, the options. -/
+/-- An atomic read of `n` bits at `p`: the access, the race record, the location, the options
+(`readOpts`, under the SC read floor for a `seq_cst` op; an RMW writes right after the message it
+reads, so for it the read floor is also the write floor). -/
 def loadPrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) :
     MemM (Nat × Array Nat) := do
   let m ← get
   let (b, _, o) ← (if rmw then m.accessW p (intSize n) align else m.access p (intSize n) align)
   recordAccess b o (intSize n) (if rmw then .atomicWrite else .atomicRead)
   let li ← locIdx b o (intSize n)
-  pure (li, readOpts (← get) li rmw)
+  let m ← get
+  pure (li, scReads ord.isSc m.atomics[li]! (readOpts m li rmw))
 
 /-- Atomic read preparation returns options or an error for every input and memory. -/
 theorem loadPrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) :
@@ -290,11 +315,14 @@ theorem atomicLoadAt_run_ne_none {n : Nat} (c : Nat) (ord : AtomicOrder) (align 
     · exact M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)
   · exact M.throw_run_ne_none _
 
+/-- An atomic write of `n` bits at `p`: the access, the race record, the location, the slots
+(`writeSlots`, under the SC write floor for a `seq_cst` store). -/
 def storePrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : MemM (Nat × Array Nat) := do
   let (b, _, o) ← (← get).accessW p (intSize n) align
   recordAccess b o (intSize n) .atomicWrite
   let li ← locIdx b o (intSize n)
-  pure (li, writeSlots (← get) li)
+  let m ← get
+  pure (li, scSlots ord.isSc m.atomics[li]! (writeSlots m li))
 
 /-- Atomic write preparation returns slots or an error for every input and memory. -/
 theorem storePrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) :
@@ -320,7 +348,7 @@ def atomicStoreAt {n : Nat} (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr
   let id := m.nextMsg
   let msg : Msg :=
     { id := id, bytes := padTo (intSize n) (intBytes v), clock := cl,
-      relClock := (if ord.isRel then cl else #[]), writer := some m.current }
+      relClock := (if ord.isRel then cl else #[]), writer := some m.current, sc := ord.isSc }
   insertMsg li slot msg
   observe li id
 
@@ -370,7 +398,7 @@ def rmwWrite {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (new : BitV
   let msg : Msg :=
     { id := id, bytes := padTo (intSize n) (intBytes new), clock := cl,
       relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-      writer := some m.current }
+      writer := some m.current, sc := ord.isSc }
   insertMsg li (pos + 1) msg
   observe li id
 
