@@ -30,7 +30,7 @@ def model (name a : String) (i : Nat) : Option String :=
   | "float64" => (run (float64 ⟨.ofInt 64 n⟩ idx)).map (toString ·.bits.toNat)
   | "float32" => (run (float32 ⟨.ofInt 32 n⟩ idx)).map (toString ·.bits.toNat)
   | "boolean" => (run (boolean (a == "true") idx)).map toString
-  | "color" => (run (color ⟨.ofInt 8 n⟩ idx)).map (toString ·.val.toNat)
+  | "color" => (Color.ofInt? n).bind fun c => (run (color c idx)).map (toString ·.toBits.toNat)
   | "splat" => signed (splat (.ofInt 16 n) idx)
   | _ => none
 
