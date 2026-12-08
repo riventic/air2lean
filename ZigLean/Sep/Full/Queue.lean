@@ -36,9 +36,10 @@ the same number of receipts out (`ZigLean/Sep/Full/Cost.lean`: `FTotalTriple.tic
 every implementation: the client's own loop-body runs plus the declared counts of the calls it
 makes. An operation that runs no step declares 0 (`QueueImpl.ofStepFree`, from statements
 without credits by `FTotalTriple.credits_zero_iff`; back by `QueueImpl.push_spec_stepFree`). A
-client whose loop calls an operation of a nonzero count pays it from the credits that its loop
-invariant holds, which needs `fsym` to split a `credits` atom at the call (engine ledger #T1);
-until then such a loop is proved for the implementations whose operation runs no step. The count
+client pays a call from the credits it holds: `fsym` splits the call's declared count off them and
+joins the receipts (sum laws, `docs/proof-automation.md` §Sum laws; `rotate_spec`). The loop
+client `pushAll` is still stated for the implementations whose `push` runs no step; its statement
+with the declared counts of the pushes is engine ledger #T1's remaining deletion. The count
 must be a function of `C`, `xs` and the item: an
 implementation whose count depends on state that `Rep` hides (an amortized bound) is not an
 instance.

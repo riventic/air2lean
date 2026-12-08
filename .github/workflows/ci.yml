@@ -2287,7 +2287,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Conc.Sched Air2Lean.Air.Dialect
+          lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched Air2Lean.Air.Dialect
           python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py' -v
 
       # The recorded `futex` rows of every version and profile (FUTEX_WAIT/WAKE, __ulock_*)
