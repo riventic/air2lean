@@ -1014,5 +1014,101 @@ class Shapes(unittest.TestCase):
         data = self.search('magnitude', 'r.map Zig.Float.isNaN = .ok true', pre='p0.isNaN = true')
         self.assertEqual((data['classification'], data['reason'], data['source']['unspecified']), ('unsolved', 'search_exhausted', 0))
 
+
+# The queue contract `Zig.Full.QueueImpl` (ZigLean/Sep/Full/Queue.lean) of tests/roadmap/queue-adt, stated over the
+# contents of the queue `p0` (its header) and of its buffer `p0_items`, before and after the call: the ring's
+# representation `QueueAdt.ring` (QueueAdt/Ring.lean; `window` of QueueAdt/Window.lean) and the shifting array's.
+RING = dict(
+    pre='p0.head.toNat ≤ p0_items.size - 1 ∧ p0.len.toNat ≤ p0_items.size',
+    ok="p0_items'.size = p0_items.size ∧ p0'.head.toNat ≤ p0_items'.size - 1 ∧ p0'.len.toNat ≤ p0_items'.size",
+    xs='((p0_items.toList ++ p0_items.toList).drop p0.head.toNat).take p0.len.toNat',
+    xs2="((p0_items'.toList ++ p0_items'.toList).drop p0'.head.toNat).take p0'.len.toNat")
+SHIFT = dict(pre='p0.len.toNat ≤ p0_items.size', ok="p0_items'.size = p0_items.size ∧ p0'.len.toNat ≤ p0_items'.size",
+             xs='p0_items.toList.take p0.len.toNat', xs2="p0_items'.toList.take p0'.len.toNat")
+# `QueueImpl.Pushed` and `QueueImpl.Popped`.
+PUSHED = ('(r = .ok (.ok ()) ∧ p0.len.toNat < p0_items.size ∧ {ok} ∧ {xs2} = {xs} ++ [p1]) ∨ '
+          '(r = .ok (.error "Full") ∧ p0.len.toNat = p0_items.size ∧ {ok} ∧ {xs2} = {xs})')
+POPPED = '(r = .ok none ∧ {xs} = [] ∧ {ok} ∧ {xs2} = []) ∨ (r.toOption.join.isSome ∧ {xs} = r.toOption.join.toList ++ {xs2} ∧ {ok})'
+# The client `pushAll` pushes every item when the queue has room for all of them (QueueAdt/Clients.lean).
+PUSH_ALL = 'r = .ok (BitVec.ofNat 64 p1.size)'
+ROOM = RING['pre'] + ' ∧ p0.len.toNat + p1.size ≤ p0_items.size'
+# The Zig counterparts of the seeded mutants of tests/roadmap/queue-adt/mutants.sh whose proof fails because the
+# program is wrong: (Zig text, its replacement, the operation, its contract and representation).
+QUEUE_MUTANTS = {
+    'ring-push-no-wrap': ('else q.len - room;', 'else q.len;', 'Ring_push', PUSHED, RING),
+    'ring-pop-no-wrap': ('q.head = if (next == q.items.len) 0 else next;', 'q.head = next;', 'Ring_pop', POPPED, RING),
+    'shift-pop-no-move': ('while (i < q.len) : (i += 1) q.items[i - 1] = q.items[i];', 'while (i < q.len) : (i += 1) {}',
+                          'Shift_pop', POPPED, SHIFT),
+}
+QUEUE = ROOT/'tests/roadmap/queue-adt/queue.zig'
+
+
+@unittest.skipUnless(ZIG_AIR and ZIG_NATIVE and AIR2LEAN.is_file(), 'needs AIR2LEAN_ZIG_AIR, AIR2LEAN_ZIG_NATIVE and a built air2lean')
+class Queue(unittest.TestCase):
+    """A failed queue check gives a reproducible case: the queue of tests/roadmap/queue-adt (every operation takes a
+    pointer to a header holding its buffer slice) with the bug of a proof mutant yields a minimal counterexample to
+    the queue contract that the native program reproduces; the correct queue yields none."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(); cls.dir = Path(cls.temp.name)
+        cls.built = {}
+        for name, (old, new, *_) in [('queue', ('', '')), *QUEUE_MUTANTS.items()]:
+            src = cls.dir/name/'queue.zig'; src.parent.mkdir()
+            text = QUEUE.read_text()
+            assert not old or text.count(old) == 1, (name, old)
+            src.write_text(text.replace(old, new) if old else text)
+            subprocess.run(['bash', str(FIXTURE/'export.sh'), ZIG_AIR, str(src.parent/'air'), str(src)], check=True, capture_output=True,
+                           text=True, timeout=600)
+            (air,) = (src.parent/'air').iterdir()
+            result = subprocess.run([str(AIR2LEAN), str(air), '-o', str(src.parent/'Gen.lean'), '--namespace', 'QueueAdt', '--prefix', 'queue.'],
+                                    capture_output=True, text=True, cwd=ROOT)
+            assert result.returncode == 0, result.stderr
+            cls.built[name] = (src, air)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def search(self, name, function, spec, pre):
+        src, air = self.built[name]
+        return CX.goal_bundle(ROOT, 'queue', function, spec, pre=pre, gen=src.parent/'Gen.lean', air_dir=air, max_inputs=512,
+                              timeout=900, zig_source=src, zig=ZIG_NATIVE)
+
+    def test_each_wrong_queue_yields_a_minimal_counterexample_that_the_native_program_reproduces(self):
+        for name, (_, _, function, contract, rep) in QUEUE_MUTANTS.items():
+            with self.subTest(mutant=name):
+                data = self.search(name, function, contract.format(**rep), rep['pre'])
+                self.assertEqual((data['classification'], data['reason'], data['contract']['id']),
+                                 ('counterexample', 'replayed_failure', 'postcondition'), data['replay'])
+                self.assertIn(data['source']['minimization']['status'], ('locally_minimal', 'smallest_of_domain'))
+                native = data['replay']['zig_native']
+                self.assertEqual((data['replay']['status'], native['status'], native['postcondition']['status']),
+                                 ('verified', 'verified', 'violated'))
+                self.assertEqual(native['request']['path'], function.replace('_', '.'))
+                self.assertTrue(data['is_program_bug_evidence'])
+                # The input is a queue: a header alone in its buffer, holding a window of another buffer.
+                frame = data['input']
+                header = frame['bufs'][frame['args'][0]['buf']]['items']
+                self.assertEqual(len(header), 1)
+                self.assertNotEqual(header[0]['items']['buf'], frame['args'][0]['buf'])
+
+    def test_the_correct_queue_has_none(self):
+        for function, contract, rep in [('Ring_push', PUSHED, RING), ('Ring_pop', POPPED, RING), ('Shift_pop', POPPED, SHIFT)]:
+            with self.subTest(function=function):
+                data = self.search('queue', function, contract.format(**rep), rep['pre'])
+                self.assertEqual((data['classification'], data['reason']), ('unsolved', 'search_exhausted'), data['source'])
+                self.assertGreater(data['source']['checked'], 0)
+                self.assertFalse(data['is_program_bug_evidence'])
+
+    def test_a_client_statement_without_its_premise_has_a_counterexample(self):
+        """The mutant `pushall-capacity-premise-dropped`: without room for every item, `pushAll` does not push them all."""
+        data = self.search('queue', 'pushAll', PUSH_ALL, RING['pre'])
+        self.assertEqual((data['classification'], data['replay']['zig_native']['postcondition']['status']),
+                         ('counterexample', 'violated'), data['replay'])
+        data = self.search('queue', 'pushAll', PUSH_ALL, ROOM)
+        self.assertEqual((data['classification'], data['reason']), ('unsolved', 'search_exhausted'), data['source'])
+
+
 if __name__ == '__main__':
     unittest.main()

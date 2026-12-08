@@ -222,7 +222,8 @@ def localize(root, example, function, failure, ctor, air_dir=None):
         for path in sorted(air_dir.glob('*.json')):
             doc = REPORT.decode(CLI.read_bytes(path).decode('utf-8'))
             if isinstance(doc, dict) and isinstance(doc.get('name'), str): docs[doc['name']] = (path, doc)
-    name = next((n for n in docs if n.rpartition('.')[2] == function and n.startswith(example + '.')), None) or \
+    # The function of the example (`queue.Ring.push` for the Lean `Ring_push`), else one of another module.
+    name = next((n for n in docs if n.startswith(example + '.') and EVAL.mangle(example + '.', n) == function), None) or \
         next((n for n in docs if n.rpartition('.')[2] == function), None)
     out = dict(function=name, air_dir=str(air_dir.relative_to(root)) if air_dir.is_relative_to(root) else str(air_dir),
                localization='candidate_sites' if failure in SITE_FAILURES else 'function_only',
