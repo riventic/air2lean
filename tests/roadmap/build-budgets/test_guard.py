@@ -1475,6 +1475,7 @@ os._exit(0)
         # cover nobody holds covers nothing.
         (directory / "leaf-covers" / "old").write_text(json.dumps({"pid": 1, "ended": ended + 2 * guard.LEAF_GRACE}))
         (directory / "leaf-covers" / "bad").write_text("[]")
+        (directory / "leaf-covers" / "bad-end").write_text(json.dumps({"pid": 1, "ended": "never"}))
         self.assertEqual(guard.leaf_roots(directory), set())
         self.assertEqual(self.covers(directory), [])
 
@@ -1487,6 +1488,7 @@ os._exit(0)
         with mock.patch.object(guard, "LEAF_GRACE", -1):
             outer = guard.run(guard.parse_args(args[2:]))
         self.assertEqual((outer["outcome"], outer["samples"]), ("success", 0))
+        self.assertGreater(outer["slow_samples"], 0)
         outer = guard.run(guard.parse_args(args[2:]))
         self.assertEqual(outer["outcome"], "rss_limit")
 

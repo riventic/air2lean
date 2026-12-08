@@ -178,7 +178,8 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   publishes a cover (its pid in `<lock>.d/leaf-covers/`, flock-held) before its workload starts
   and holds it until it is done, across a run again; a cover stays 300 s (`LEAF_GRACE`) after the
   first read that finds it no longer held. An enclosing guard notes the time, reads the process
-  table, then the covers, and decides on that table only when this took at most 300 s. So a
+  table, then the covers, and decides on that table only when this took at most 300 s (a
+  report counts the others in `slow_samples`). So a
   process is charged to the enclosing guard only if no cover covered it at any time between the
   two reads that bracket its table. Before (2026-12-08), the guard read only the parts' entries
   in `<lock>.d/leaves/`, which a part removes when it ends: a part that stopped its Lean at its

@@ -1641,11 +1641,11 @@ class Admission:
             if name:  # an elastic guard's lifeline: its parts have ended with its workload
                 (directory / name).unlink(missing_ok=True)
         self.leaf_entry = self.elastic_entry = self.lifeline_handle = self.slot_handles = self.probing = None
-        for handle in self.handles + (self.cover if self.owns_cover else []):
-            handle.close()  # its own cover after its leaf entry is gone (`leaf_roots`)
+        for handle in self.handles:
+            handle.close()
         self.handles, self.held = [], []
-        if self.owns_cover:
-            self.cover.clear()
+        if self.owns_cover:  # after its leaf entry is gone (`leaf_roots`)
+            close_cover(self.cover)
 
     def grant(self):
         """What a guard nested in this workload may inherit (INHERIT, `inherited`), and, in an
@@ -1752,7 +1752,7 @@ def leaf_roots(directory):
     roots = {entry.get("pid") for entry in held_entries(directory / "leaves").values()}
     covers = directory / "leaf-covers"
     try:
-        names = sorted(name for name in os.listdir(covers) if not name.startswith("."))
+        names = [name for name in os.listdir(covers) if not name.startswith(".")]
     except FileNotFoundError:
         return roots
     for name in names:
@@ -1761,22 +1761,19 @@ def leaf_roots(directory):
             with path.open("rb") as handle:
                 held = not try_flock(handle, fcntl.LOCK_EX)
                 entry = json.loads(handle.read() or "{}")
-                if not isinstance(entry, dict):
+                ended = entry.get("ended") if isinstance(entry, dict) else name
+                if ended is not None and type(ended) is not float:
                     raise ValueError(name)
-                ended = entry.get("ended")
                 if not held and ended is None:  # stamped once it is no longer held, never before
                     ended = entry["ended"] = time.monotonic()
-                    fd, temporary = tempfile.mkstemp(prefix=".", dir=covers)
-                    with os.fdopen(fd, "w") as out:
-                        out.write(json.dumps(entry))
-                    os.replace(temporary, path)
+                    atomic_report(path, entry)  # under a hidden name, which no read lists
         except FileNotFoundError:
             continue
         except ValueError:  # not a cover's shape: nothing to leave out (`held` is a dead guard's)
             if not held:
                 path.unlink(missing_ok=True)
             continue
-        if isinstance(ended, (int, float)) and abs(time.monotonic() - ended) > LEAF_GRACE:
+        if ended is not None and abs(time.monotonic() - ended) > LEAF_GRACE:
             path.unlink(missing_ok=True)
         else:
             roots.add(entry.get("pid"))
@@ -1956,10 +1953,11 @@ def run(a, retry_of=None, cover=None):
                     roots = leaf_roots(lock.directory) if elastic_tree and rows is not None else None
                     if roots is not None and time.monotonic() - window > LEAF_GRACE:
                         rows = None
+                        report["slow_samples"] = report.get("slow_samples", 0) + 1
                     next_sample = time.monotonic() + a.interval
                     if rows is not None:
                         owned = tree.owned(rows)
-                        own = outside_leaves(rows, owned, roots) if elastic_tree else owned
+                        own = owned if roots is None else outside_leaves(rows, owned, roots)
                         rss = sum(rows[pid]["rss_kib"] for pid in own)
                         report["samples"] += 1
                         report["peak_sampled_rss_kib"] = max(report["peak_sampled_rss_kib"], rss)
