@@ -1233,7 +1233,6 @@ jobs:
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
         run: |
           set -euo pipefail
-          lake build ZigLean ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Init ZigLean.Sep.Full.Strength
           bash tests/roadmap/emit-large/check.sh
           bash tests/roadmap/emit-large/check.sh --native
 

@@ -79,7 +79,7 @@ test "native results" {
         .{ 38654703518, 4919056805802096083, 4919131879275848287, 262229580547 },
     };
     for (inputs, expected) |x, e| {
-        try std.testing.expectEqual(reference(6, x), e[0]);
+        for ([_]u32{ 6, 48, 96, 192 }, e) |n, v| try std.testing.expectEqual(reference(n, x), v);
         try std.testing.expectEqual(e[0], small(x));
         try std.testing.expectEqual(e[1], scale1(x));
         try std.testing.expectEqual(e[2], scale2(x));

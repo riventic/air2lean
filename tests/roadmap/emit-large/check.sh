@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Split bodies (docs/generated-code.md §Split bodies). Needs a built translator, `lake build
-# ZigLean` and the patched Zig 0.17.1 (AIR2LEAN_ZIG_AIR); exports fresh AIR, nothing is retained.
+# Split bodies (docs/generated-code.md §Split bodies). Needs a built translator and the patched
+# Zig 0.17.1 (AIR2LEAN_ZIG_AIR); exports fresh AIR, nothing is retained.
 #   - emit_large.zig: the default translation splits the long bodies (those scale1, scale2 and
 #     scale4 call, the 96-arm switch of wide) and keeps small's whole; it elaborates under Lean's
 #     default limits; the three scale bodies grow linearly (shape.py --scaling).
@@ -28,7 +28,8 @@ esac
 : "${AIR2LEAN_ZIG_AIR:?set the patched Zig 0.17.1}"
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
-lean_cmd=(lake env lean)
+python3 -B scripts/lean-deps.py --build "$here" tests/roadmap/global-init
+lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-emit-large.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -44,11 +45,12 @@ mkdir "$work/EmitLarge" "$work/EmitLargeSplit"
   --air-certificate "$work/EmitLargeSplit/Cert.lean" --air-certificate-import EmitLargeSplit.Gen
 # A split function is outside the AIR certificate fragment (Certificate.fragment), with its reason;
 # the rest of the program is still certified (the report; the certificate itself is not elaborated).
-python3 -B - "$work/EmitLargeSplit/Cert.lean" <<'EOF'
+python3 -B - "$work/EmitLargeSplit/Cert.lean" "$work/EmitLargeSplit/Gen.lean" <<'EOF'
 import re, sys
-cert = open(sys.argv[1]).read()
-split = set(re.findall(r"^\* `emit_large\.(\w+)`: a split body \(`<fn>\.part<id>` definitions\)$", cert, re.M))
-assert 'wide' in split and len(split) == 5, split
+cert, gen = (open(p).read() for p in sys.argv[1:])
+excluded = set(re.findall(r"^\* `emit_large\.(\w+)`: a split body ", cert, re.M))
+split = set(re.findall(r"^def (\w+)\.part\w* ", gen, re.M))
+assert excluded == split and 'wide' in split, (excluded, split)
 assert re.search(r"^theorem arm_run ", cert, re.M), 'arm is certified'
 EOF
 python3 -B "$here/shape.py" --whole "$work/EmitLarge/Gen.lean" @small

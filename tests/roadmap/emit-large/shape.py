@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The shape of a split translation (docs/generated-code.md §Split bodies).
 
-    shape.py GEN.lean FN...      print each function's definitions: count, parts, lines, largest
     shape.py --whole GEN.lean FN require that FN is one definition (no part)
     shape.py --split GEN.lean FN require that FN has parts
     shape.py --scaling GEN.lean  require that the `chain` bodies of scale1, scale2, scale4 (1, 2
@@ -34,7 +33,8 @@ def resolve(text, fn):
     """`fn`, or for `@fn` the function `fn`'s definition calls."""
     if not fn.startswith("@"):
         return fn
-    m = re.search(rf"^def {re.escape(fn[1:])} .*?Zig\.callM \((\S+)", text, re.S | re.M)
+    own = re.search(rf"^def {re.escape(fn[1:])} .*?(?=^\S)", text + "\n.", re.S | re.M)
+    m = own and re.search(r"Zig\.callM \((\S+)", own.group(0))
     if not m:
         raise SystemExit(f"error: {fn[1:]} calls no function")
     return m.group(1)
@@ -69,11 +69,6 @@ def main(argv):
         if (x["parts"] == 0) != (argv[0] == "--whole"):
             raise SystemExit(f"error: {argv[0][2:]} expected: {x}")
         print(x)
-        return 0
-    if len(argv) >= 2 and not argv[0].startswith("-"):
-        text = open(argv[0]).read()
-        for fn in argv[1:]:
-            print(shape(text, fn))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

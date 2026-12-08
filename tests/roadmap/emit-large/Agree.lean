@@ -1,3 +1,4 @@
+import ZigLean
 import EmitLarge.Gen
 import EmitLargeSplit.Gen
 
@@ -42,8 +43,8 @@ def split (x : BitVec 32) : List (Option Nat) :=
 #guard expected.all fun (x, vs) => whole x == vs.map some && split x == vs.map some
 
 #guard [(5, 38), (95, 668), (96, 3)].all fun ((s, v) : BitVec 32 × Nat) =>
-  okNat BitVec.toNat ((EmitLarge.wide s 3).run' (EmitLarge.mem0 .fresh)) == some v &&
-  okNat BitVec.toNat ((EmitLargeSplit.wide s 3).run' (EmitLargeSplit.mem0 .fresh)) == some v
+  okNat BitVec.toNat (EmitLarge.wide s 3) == some v &&
+  okNat BitVec.toNat (EmitLargeSplit.wide s 3) == some v
 
 example : okNat BitVec.toNat ((EmitLarge.small 7).run' (EmitLarge.mem0 .fresh)) = some 18358 := by
   decide +kernel
