@@ -196,24 +196,91 @@ def renV (ρ : InstId → InstId) : Value → Value
   | .cell k => .cell (ρ k)
   | .optSome v => .optSome (renV ρ v)
   | .errOk v => .errOk (renV ρ v)
+  | .aggCons a b => .aggCons (renV ρ a) (renV ρ b)
   | v => v
 
 /-- A value that names no register cell. -/
 def cellFree : Value → Bool
   | .cell _ => false
   | .optSome v | .errOk v => cellFree v
+  | .aggCons a b => cellFree a && cellFree b
   | _ => true
+
+/-- `cellFree` is the interpreter's own `Value.noCell` (the contents of a register local). -/
+theorem cellFree_eq_noCell : ∀ v : Value, cellFree v = v.noCell
+  | .optSome v | .errOk v => by simp only [cellFree, Value.noCell, cellFree_eq_noCell v]
+  | .aggCons a b => by simp only [cellFree, Value.noCell, cellFree_eq_noCell a, cellFree_eq_noCell b]
+  | .cell _ | .int .. | .bool _ | .void | .ptr _ | .slice _ | .optNone | .errErr _ | .errName _
+  | .aggNil => rfl
+
+/-- `cellFree` of an aggregate is `cellFree` of its parts (`Sem.PartWise`). -/
+theorem cellFree_partWise : PartWise (cellFree · = true) where
+  int _ _ _ := rfl
+  bool _ := rfl
+  void := rfl
+  optNone := rfl
+  optSome _ h := h
+  nil := rfl
+  cons a b := by simp only [cellFree, Bool.and_eq_true]
+
+theorem all_zip_right {α β : Type} {p : α → β → Bool} :
+    ∀ (l : List α) (vs : List β), l.length = vs.length →
+      (l.zip vs).all (fun q => p q.1 q.2) = true → ∀ x ∈ vs, ∃ a, p a x = true
+  | [], [], _, _ => by simp
+  | a :: l, x :: vs, hl, h => by
+    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at h
+    intro y hy
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact ⟨a, h.1⟩
+    · exact all_zip_right l vs (by simpa using hl) h.2 y hy
+  | [], _ :: _, hl, _ => by simp at hl
+  | _ :: _, [], hl, _ => by simp at hl
+
+/-- An aggregate of `n` parts, each with a `cellFree` witness `p a x`, is `cellFree`. -/
+theorem cellFree_of_items {α : Type} {w : Value} {n : Nat} (hc : w.hasCount n = true) (l : List α)
+    (hl : l.length = n) (p : α → Value → Bool)
+    (hall : (l.zip (w.items?.getD [])).all (fun q => p q.1 q.2) = true)
+    (hp : ∀ a x, p a x = true → cellFree x = true) : cellFree w = true := by
+  unfold Value.hasCount at hc
+  cases hi : w.items? with
+  | none => simp [hi] at hc
+  | some vs =>
+    simp only [hi, Option.getD_some] at hall
+    have hlen : vs.length = n := by simpa [hi] using hc
+    refine (cellFree_partWise.items hi).2 fun x hx => ?_
+    obtain ⟨a, ha⟩ := all_zip_right l vs (by omega) hall x hx
+    exact hp a x ha
+
+/-- An aggregate of `n` parts, each with a `cellFree` witness `p x`, is `cellFree`. -/
+theorem cellFree_of_all {w : Value} {n : Nat} (hc : w.hasCount n = true) (p : Value → Bool)
+    (hall : (w.items?.getD []).all p = true) (hp : ∀ x, p x = true → cellFree x = true) :
+    cellFree w = true := by
+  unfold Value.hasCount at hc
+  cases hi : w.items? with
+  | none => simp [hi] at hc
+  | some vs =>
+    simp only [hi, Option.getD_some, List.all_eq_true] at hall
+    exact (cellFree_partWise.items hi).2 fun x hx => hp x (hall x hx)
 
 theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v = true → renV ρ v = v
   | .cell _, h => by simp [cellFree] at h
   | .optSome v, h => by simp only [cellFree] at h; simp only [renV, renV_of_cellFree ρ h]
   | .errOk v, h => by simp only [cellFree] at h; simp only [renV, renV_of_cellFree ρ h]
+  | .aggCons a b, h => by
+    simp only [cellFree, Bool.and_eq_true] at h
+    simp only [renV, renV_of_cellFree ρ h.1, renV_of_cellFree ρ h.2]
+  | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
   | .errName _, _ => rfl
 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
-  cases v <;> first | rfl | (cases t <;> simp [valOk] at h)
+  cases t
+  case struct | tuple | array =>
+    unfold valOk at h
+    simp only [Bool.and_eq_true] at h
+    rw [cellFree_eq_noCell]; exact h.2
+  all_goals cases v <;> first | rfl | simp [valOk] at h
 
 theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → cellFree v = true := by
   intro n
@@ -228,6 +295,14 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
     · simp only [cellFree]; exact ih _ _ h
     · rfl
     · rfl
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_items h.1.2 _ (by simp) (fun (ft : String × TyId) x => valOkIn f n ft.2 x) h.2
+        fun _ _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_items h.1 _ (by simp) (fun (ft : TyId) x => valOkIn f n ft x) h.2
+        fun _ _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
     · exact cellFree_of_valOk _ _ h
     · simp at h
 
@@ -417,12 +492,13 @@ theorem operandTy_ren {ρ : InstId → InstId} (hρ : Inj ρ) (env : Env) (v : V
 def topVals : Op → List Val
   | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b | .cmp _ a b | .boolAnd a b
   | .boolOr a b | .ptrAdd _ a b | .elemPtr a b | .ptrElemVal a b | .sliceElemVal a b
-  | .store a b => [a, b]
+  | .store a b | .arrayElemVal a b => [a, b]
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
-  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a => [a]
+  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ => [a]
   | .call c args => c :: args.toList
+  | .aggregateInit elems => elems.toList
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -431,7 +507,15 @@ def Agree (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (v : Val) : Prop
 
 theorem storeAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p : Zig.Ptr} {a : Nat} {v : Val}
     (h : Agree ρ f E₁ E₂ v) : storeAs f E₁ p a (renVal ρ v) = storeAs f E₂ p a v := by
-  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeAs, h.1]
+  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeAs, h.1, h.2]
+
+theorem mapM_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} :
+    ∀ l : List Val, (∀ v ∈ l, Agree ρ f E₁ E₂ v) →
+      (l.map (renVal ρ)).mapM (operand f E₁) = l.mapM (operand f E₂)
+  | [], _ => by simp
+  | v :: l, h => by
+    simp only [List.map_cons, List.mapM_cons, (h v (by simp)).1,
+      mapM_agree l fun w hw => h w (by simp [hw])]
 
 /-- `evalMem` reads the environment only through its operands. -/
 theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId)
@@ -442,6 +526,9 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
+  case aggregateInit es =>
+    simp only [topVals] at h
+    simp only [renFlat, evalMem, evalPure, Array.toList_map, Array.size_map, mapM_agree _ h]
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -494,6 +581,10 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
     | exact rok_errGetErr _ | exact rok_errWrap _
+    | (exact fun r hr => cellFree_partWise.field _ _ (h _ ‹_›) r hr)
+    | (exact fun r hr => cellFree_partWise.item _ _ (h.1 _ ‹_›) r hr)
+    | exact rok_pure ((cellFree_partWise.ofList _).2
+        (Result.mapM_ok _ _ _ ‹_› fun a ha r hr => h a ha r hr))
     | exact rok_pure rfl
     | exact rok_pure (by simp only [cellFree]; exact h _ ‹_›))
 
@@ -527,6 +618,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true
   cases op <;> simp only [evalMem, loadAs, loadInt] <;>
   repeat' (first
     | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
+    | exact cellFree_partWise.loadEnc_ok (fun _ => rfl) (fun _ => rfl) _ _ _ _
     | (apply mok_bind; intro _)
     | split)
 
@@ -583,6 +675,7 @@ theorem rok_operand_const (f : Func) (env : Env) (v : Val) (hv : ∀ j, v ≠ .i
   all_goals simp only [operand]
   all_goals repeat' (first
     | with_reducible exact rok_stuck | exact rok_constVal _ _
+    | exact cellFree_partWise.constAgg_ok _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_pure rfl
