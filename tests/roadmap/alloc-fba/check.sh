@@ -59,7 +59,8 @@ if "$translator" "$work/retaddr64" -o "$work/retaddr64.lean" --namespace X --pre
     --allocator-model translated 2> "$work/retaddr64.err"; then
   echo "alloc-fba: a 64-bit @returnAddress on wasm32 was accepted" >&2; exit 1
 fi
-grep -q "@returnAddress must have type usize" "$work/retaddr64.err"
+grep -q "@returnAddress must have type usize" "$work/retaddr64.err" \
+  || { cat "$work/retaddr64.err" >&2; echo "alloc-fba: wrong rejection of the 64-bit @returnAddress" >&2; exit 1; }
 # Axioms of every theorem of the proof modules, from the built environment: only the standard ones.
 # Named: the theorems, and `FBA.ledger`, a definition (a `ResetLedger` whose fields are proofs).
 named=()

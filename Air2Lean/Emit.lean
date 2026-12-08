@@ -5271,10 +5271,11 @@ def width64Names : List String :=
   ["Zig.readSlice ", "Zig.memset ", "Zig.memmove ", "Zig.len ", "Zig.index ", "Zig.vindex ",
    "Zig.ptrAddr ", "Zig.Allocator.alloc ", "Zig.Allocator.create ", "Zig.Allocator.free ",
    "Zig.Allocator.freeSentinel ", ".elem ", ".elemSub ",
-   -- Checks of unchecked illegal behaviour with 64-bit operands only: a 32-bit program that
-   -- needs one is refused, not translated without the check. (`checkAddr`, `checkAlign` and
-   -- `checkParent` read addresses as `Int`/`Nat`; `checkSliceEnd` takes counts of any width.)
-   "Zig.memcpy ", "Zig.checkSentinelByte "]
+   -- Checks of unchecked illegal behaviour not yet tested at 32 bits (`memcpy` and
+   -- `checkSentinelByte` take 64-bit counts): a 32-bit program that needs one is refused, not
+   -- translated without the check. (`checkAlign` and `checkSliceEnd` are tested at 32 bits:
+   -- tests/roadmap/alloc-fba, wasm32.)
+   "Zig.memcpy ", "Zig.checkSentinelByte ", "Zig.checkAddr ", "Zig.checkParent "]
 
 /-- `Zig.Slice` as a whole identifier (not `Zig.Slice32`/`Zig.SliceOf`), or a name of
 `width64Names`, in a 32-bit translation's source. -/
