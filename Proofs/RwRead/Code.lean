@@ -147,6 +147,7 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : Th
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (K.writerAt rp t) r G' m' d') G m d := by
   obtain ⟨hc, k, hi, hk, hle⟩ := h
+  replace hi : (proto K.wOf).inv (upd G t (gO rp (.wr k))) m := hi
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [wp_tickO (wOf := K.wOf) hp,
     WP.liftMem_pure (projI (wOf := K.wOf) _ _) rfl,

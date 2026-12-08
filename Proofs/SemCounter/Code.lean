@@ -87,6 +87,7 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : Th
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (K.workAt rp t) r G' m' d') G m d := by
   obtain ⟨hc, k, hi, hk, hle⟩ := h
+  replace hi : (proto K.semOf).inv (upd G t (gW rp k false 0)) m := hi
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [(fits (semOf := K.semOf)).wp_tick_plain,
     WP.liftMem_pure (projI (semOf := K.semOf) _ _) rfl,
