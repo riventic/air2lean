@@ -18,7 +18,7 @@ fn idle() void {}
 /// The worker owns `slot` (nobody else touches it after the spawn) and is detached: `main` ends
 /// without a join, whatever the worker has done.
 pub export fn detachGlobal() u32 {
-    const w = Thread.spawn(.{}, writeSlot, .{ &slot, 42 }) catch return 0;
+    const w = Thread.spawn(.{}, writeSlot, .{ &slot, @as(u32, 42) }) catch return 0;
     w.detach();
     return 7;
 }
