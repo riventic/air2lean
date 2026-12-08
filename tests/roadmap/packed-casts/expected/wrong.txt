@@ -27,3 +27,11 @@ opt_intToPacked: 0xffff
 # ... `?u0` with no flag byte (the payload's zero bits only), `??u8` with one shared flag:
 opt_zerosToInt: 0x0
 opt_nestedToInt: 0x1220111
+# `==` of packed values as Lean structural equality (L08, before docs/architecture-audit/
+# 2026-12-08-packed-eq-nan.md): an operation's NaN equals the model's canonical NaN, a packed
+# union's padding bits are compared; or as field-wise float equality (+0 == -0):
+eqNan: 0x1
+neNan: 0x0
+u_switchNan: 0x1
+u_eqPadding: 0x0
+eqZeros: 0x1
