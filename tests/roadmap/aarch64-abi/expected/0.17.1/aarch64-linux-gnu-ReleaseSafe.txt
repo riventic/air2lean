@@ -301,6 +301,15 @@ futex wake3_private_val2 sum=3,above=0/0,0,0
 futex wake3_private_val7fffffff sum=3,above=0/0,0,0
 futex domain_shared_waiter 0,1/0
 futex domain_private_waiter 0,1/0
+futex eintr_private -4
+futex eintr_shared -4
+futex eintr_private_timed -4
+futex eintr_shared_timed -4
+futex file_alias_read 7
+futex file_shared_alias 1/0
+futex file_private_alias 0,1/0
+futex file_fork_shared 1/0
+futex file_fork_private -/-110
 futex mutex 4x20000=80000
 vector u9x4 8 8 ff 01 fc 0f 00 -- -- --
 lane u9x4 2 ff 01 a8 0a 00 -- -- --
@@ -376,9 +385,9 @@ f80atomic rmw_Min llvm Broken_module_found,_compilation_aborted!
 f80atomic cmpxchg_strong zig expected_bool,_integer,_enum,_packed_struct,_or_pointer_type;_found_'f80'
 f80atomic cmpxchg_weak zig expected_bool,_integer,_enum,_packed_struct,_or_pointer_type;_found_'f80'
 cpu generic+fullfp16 feature fullfp16 1
-cpu generic+fullfp16 same 303 of 304
+cpu generic+fullfp16 same 312 of 313
 cpu generic+lse+rcpc feature lse 1
 cpu generic+lse+rcpc feature rcpc 1
-cpu generic+lse+rcpc same 302 of 304
+cpu generic+lse+rcpc same 311 of 313
 cpu generic+outline_atomics feature outline_atomics 1
-cpu generic+outline_atomics same 303 of 304
+cpu generic+outline_atomics same 312 of 313

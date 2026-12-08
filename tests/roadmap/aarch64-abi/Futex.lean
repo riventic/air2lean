@@ -225,8 +225,9 @@ def eintrRun (shared timed : Bool) : List String :=
     let _ ← word 0
     let _ ← lift (alloc .stack 8 8)
     let t ← spawnKid
+    let env := Os.Env.example
     for _ in [0, 1] do
-      let _ ← lift (tgkill Env.example Env.example.pid (Env.example.tid t) SIG_IO)
+      let _ ← lift (tgkill env env.pid (env.tid t) SIG_IO)
     ConcM.sync (.join t)
     code <$> lift (load (BitVec 64) 8 slot)
 
@@ -597,9 +598,10 @@ def rowsOf (kind : String) (lines : List (List String)) (names : List String) :
     | _ => bad := bad ++ [s!"malformed row `{" ".intercalate row}`"]
   let mut values : List (String × String) := []
   for name in names do
-    match rows.findSome? fun row => match row with
-        | [_, n, v] => if n == name then some v else none
-        | _ => none with
+    let found := rows.findSome? fun row => match row with
+      | [_, n, v] => if n == name then some v else none
+      | _ => none
+    match found with
     | some v => values := values ++ [(name, v)]
     | none => bad := bad ++ [s!"{name}: not in the file"]
   return (bad, values)
