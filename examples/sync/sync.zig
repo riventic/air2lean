@@ -82,6 +82,45 @@ pub fn handoffAll(io: Io) !u32 {
     return v;
 }
 
+const Gate = struct {
+    io: Io,
+    m: Io.Mutex = .init,
+    c: Io.Condition = .init,
+    open: bool = false,
+    n: u32 = 0,
+};
+
+fn gateWaiter(g: *Gate) void {
+    g.m.lockUncancelable(g.io);
+    while (!g.open) g.c.waitUncancelable(g.io, &g.m);
+    g.n += 1;
+    g.m.unlock(g.io);
+}
+
+fn gateOpen(g: *Gate) void {
+    g.m.lockUncancelable(g.io);
+    g.open = true;
+    g.m.unlock(g.io);
+    g.c.broadcast(g.io);
+}
+
+/// Two threads wait on one `Io.Condition` until the main thread opens the gate with a single
+/// `broadcast`; each then counts itself under the mutex. Always 2: with `signal` in place of
+/// the `broadcast`, one of two sleeping waiters would sleep for good.
+pub fn gatePair(io: Io) !u32 {
+    var g: Gate = .{ .io = io };
+    const a = try std.Thread.spawn(.{}, gateWaiter, .{&g});
+    const b = std.Thread.spawn(.{}, gateWaiter, .{&g}) catch |e| {
+        gateOpen(&g);
+        a.join();
+        return e;
+    };
+    gateOpen(&g);
+    a.join();
+    b.join();
+    return g.n;
+}
+
 const SemCounter = struct {
     io: Io,
     s: Io.Semaphore = .{ .permits = 1 },
