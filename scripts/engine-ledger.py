@@ -256,23 +256,23 @@ def roadmap_count(data):
 
 
 def roadmap_with_count(root, data):
-    """(ROADMAP.md as `generate` writes it, None) or (None, problem): the row count after its link."""
-    path = Path(root) / ROADMAP
+    """(ROADMAP.md, ROADMAP.md as `generate` writes it, None) or (None, None, problem): the row
+    count after its link to the ledger."""
     try:
-        text = path.read_text(encoding='utf-8')
+        text = (Path(root) / ROADMAP).read_text(encoding='utf-8')
     except OSError as e:
-        return None, f'{ROADMAP}: cannot read: {e}'
+        return None, None, f'{ROADMAP}: cannot read: {e}'
     new, n = ROADMAP_COUNT.subn(lambda m: m[1] + roadmap_count(data), text)
     if n != 1:
-        return None, (f'{ROADMAP}: expected one engine-ledger row count "[engine ledger]({VIEW}) '
-                      f'(N rows: O open, C closed)", found {n}')
-    return new, None
+        return None, None, (f'{ROADMAP}: expected one engine-ledger row count "[engine ledger]({VIEW}) '
+                            f'(N rows: O open, C closed)", found {n}')
+    return text, new, None
 
 
 def cmd_generate(root):
     data = load(root)
     (Path(root) / VIEW).write_text(render(data), encoding='utf-8')
-    roadmap, problem = roadmap_with_count(root, data)
+    _, roadmap, problem = roadmap_with_count(root, data)
     if problem:
         print(problem, file=sys.stderr)
         return 1
@@ -289,10 +289,10 @@ def cmd_check(root, base='origin/main'):
     if not out and (not view.is_file() or view.read_text(encoding='utf-8') != render(data)):
         out.append(f'{VIEW} is stale; run scripts/engine-ledger.py generate')
     if not out:
-        roadmap, problem = roadmap_with_count(root, data)
+        text, roadmap, problem = roadmap_with_count(root, data)
         if problem:
             out.append(problem)
-        elif roadmap != (Path(root) / ROADMAP).read_text(encoding='utf-8'):
+        elif roadmap != text:
             out.append(f'{ROADMAP}: the engine-ledger row count is stale; run scripts/engine-ledger.py generate')
     out += problems_in_citations(data, root)
     for p in out:
