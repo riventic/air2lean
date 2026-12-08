@@ -134,7 +134,7 @@
 #     `@min`/`@max` of `+0` and `−0` (group D). Detected by the proof build: `min_zero_varies`
 #     (Proofs/Floats/AllowedNeg.lean).
 #
-# Translator mutations (ai)-(at): one change of the translator's own sources (Air2Lean/), made in
+# Translator mutations (ai)-(as): one change of the translator's own sources (Air2Lean/), made in
 # a check tree (scripts/check-tree.py; the checkout is never edited). The tree's mutated
 # translator translates the unmodified example (`check.sh --example`: AIR dump, golden AIR
 # check, translation); that translation replaces the committed Proofs/<Ex>/Gen.lean in the tree,
@@ -162,10 +162,11 @@
 #     order (Air/Dialect.lean's `bitCast`).
 # (as) profile selection, layout: a 0.16.0 program's padded integers are stored extended, as
 #     from 0.17.0 (Dialect.lean's `intPaddingExtended`).
-# (at) profile selection, floatops: a 0.16.0 program gets the legacy (pre-0.16.0) compiler_rt
-#     float routines (Dialect.lean's `compilerRt`).
+# (No `compilerRt` mutation: the AIR of floatops records the host's CPU features, and the
+# translator rejects its f32 `@mulAdd` on a CPU with an FMA instruction, so the example cannot
+# be retranslated on such a host.)
 # Generated-code mutation in a check tree:
-# (au) failure cleanup, lists: the translated `evens` (Proofs/Lists/Gen.lean) no longer runs its
+# (at) failure cleanup, lists: the translated `evens` (Proofs/Lists/Gen.lean) no longer runs its
 #     `errdefer list.deinit(a)` when an `append` fails, so the list's buffer leaks on
 #     `error.OutOfMemory`.
 #
@@ -178,7 +179,7 @@
 #                         pointers (f), slices (g), lists (h), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
 #                         vectors (ai), basic (aj)/(ap), slices (ak)/(al), pointers (am), variants (an),
-#                         layout (ao)/(ar)/(as), options (aq), floatops (at), lists (au))
+#                         layout (ao)/(ar)/(as), options (aq), lists (at))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -266,11 +267,11 @@ diff_baseline_for() {
 }
 diff_baseline_for basic a b aj ap
 diff_baseline_for options c aq
-diff_baseline_for floatops d at
+diff_baseline_for floatops d
 diff_baseline_for variants e an
 diff_baseline_for pointers f am
 diff_baseline_for slices g r ak al
-diff_baseline_for lists h s au
+diff_baseline_for lists h s at
 diff_baseline_for asm i
 diff_baseline_for vectors j q ai
 diff_baseline_for threads k l v
@@ -306,7 +307,6 @@ translator_baseline_for pointers am
 translator_baseline_for variants an
 translator_baseline_for layout ao ar as
 translator_baseline_for options aq
-translator_baseline_for floatops at
 zig_air_abs=$(cd -- "$(dirname -- "$zig_air")" && pwd)/$(basename -- "$zig_air")
 # check_example <dir> <ex> <reports> <result>: check.sh's steps 1-2 for <ex> in <dir> (the
 # checkout or the mutation tree), its translation in <reports>/<ex>.Gen.lean.
@@ -470,7 +470,7 @@ translate_mutated() {
   mutate_tmp=""
 }
 
-# The check tree of the tree mutations (ai)-(au): recreated from the checkout by each one.
+# The check tree of the tree mutations (ai)-(at): recreated from the checkout by each one.
 mutation_tree=$repo_root/.lake/check-tree/mutate-$zig_version
 # tree_mutated <label> <file> <sed-expr> <new-text>: make the mutation tree a copy of the
 # checkout with <sed-expr> applied to <file>. Aborts as a setup failure unless the edit changed
@@ -1325,12 +1325,9 @@ tree_mutation as layout Air2Lean/Air/Dialect.lean \
   '/^def intPaddingExtended/,/^$/s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
   '| v0_16_0 => true'
 
-echo "== mutation (at): Zig 0.16.0 gets the legacy compiler_rt float routines (translator profile) ==" >&2
-tree_mutation at floatops Air2Lean/Air/Dialect.lean \
-  's#^  | v0_16_0 => \.v016$#  | v0_16_0 => .legacy#' '| v0_16_0 => .legacy'
 
-echo "== mutation (au): evens skips its errdefer list.deinit (generated code) ==" >&2
-tree_mutation au lists Proofs/Lists/Gen.lean \
+echo "== mutation (at): evens skips its errdefer list.deinit (generated code) ==" >&2
+tree_mutation at lists Proofs/Lists/Gen.lean \
   's#^            let _i23 ← Zig.callM (array_list_Aligned_u32_null_deinit i2 p0)$#            let _i23 ← pure ()#' \
   'let _i23 ← pure ()' generated
 
