@@ -429,7 +429,7 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some (.vector len c) =>
     -- The vector memory images are qualified on the 64-bit LLVM targets only (L09).
     if pb != 8 then throw "a vector in memory is outside the 32-bit pointer model"
-    let strided := (layouts[id]?.map (·.stridedLanes)).getD false
+    let strided := layouts[id]?.any (·.stridedLanes)
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
       let (s, _) ← modelLayout types layouts c errBits
