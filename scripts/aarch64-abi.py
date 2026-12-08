@@ -53,6 +53,7 @@ LIMIT_ERROR = re.compile(r'\.zig:\d+:\d+: error: (.+)$', re.M)
 # LLVM prints its error right after the last line of the verifier's IR dump, without a newline.
 LLVM_ERROR = re.compile(r'(?:LLVM ERROR|^error): (.+?)(?: \(.*\))?$', re.M)
 F80_PROBE = f'{DIR}/atomic_f80.zig'
+LOWERING = f'{DIR}/lowering.zig'
 # Every atomic op that Sema might accept on a float cell, each built on its own (`atomic_f80.zig`).
 F80_OPS = ('load_monotonic', 'load_acquire', 'load_seq_cst', 'store_monotonic', 'store_release',
            'store_seq_cst', 'rmw_Xchg', 'rmw_Add', 'rmw_Sub', 'rmw_Max', 'rmw_Min', 'cmpxchg_strong',
@@ -68,13 +69,15 @@ def expected_path(version, triple, mode):
     return ROOT / DIR / 'expected' / version / f'{triple}-{mode}.txt'
 
 
-def build(zig, target, mode, root, out, deps=(), cpu='baseline'):
-    """`zig build-exe` of `root` with the modules `deps` (name, path) imported by name."""
-    command = [zig, 'build-exe', '-fllvm', '-O' + mode, '-target', target, '-mcpu=' + cpu,
-               '-femit-bin=' + str(out)]
+def build(zig, target, mode, root, out, deps=(), cpu='baseline', emit=('-femit-bin={}',),
+          kind='build-exe'):
+    """`zig <kind>` of `root` with the modules `deps` (name, path) imported by name; `emit` are
+    the output options, each formatted with `out`."""
+    command = [zig, kind, '-fllvm', '-O' + mode, '-target', target, '-mcpu=' + cpu] + \
+        [option.format(out) for option in emit]
     for name, _ in deps:
         command += ['--dep', name]
-    command.append('-Mroot=' + str(ROOT / root))
+    command.append('-Mroot=' + str(ROOT / root))  # an absolute `root` stays as it is
     command += [f'-M{name}={path}' for name, path in deps]
     return subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600)
 
@@ -113,6 +116,130 @@ def cpu_rows(cpu, baseline, observed):
     changed = [new for old, new in zip(baseline, observed) if old != new]
     return [f'cpu {cpu} {line}' for line in changed] + \
         [f'cpu {cpu} same {len(baseline) - len(changed)} of {len(baseline)}']
+
+
+def asm_functions(text, prefix):
+    """The bodies (instruction lines) of the functions of LLVM assembly `text` whose symbol, without
+    its leading underscores, starts with `prefix`: a label, or an alias (`<symbol> = <label>`),
+    followed by LLVM's `Lfunc_begin` label (a data symbol is not)."""
+    lines = text.split('\n')
+    labels, alias = {}, {}
+    for i, line in enumerate(lines):
+        found = re.match(r'^"?([^"\s:=]+)"?:', line)
+        if found:
+            labels[found.group(1)] = i
+        found = re.match(r'^"?([^"\s=]+)"? = "?([^"\n]+?)"?$', line)
+        if found:
+            alias[found.group(1)] = found.group(2)
+    bodies = {}
+    for symbol in sorted(set(labels) | set(alias)):
+        name = symbol.lstrip('_')
+        if not name.startswith(prefix):
+            continue
+        start = labels.get(symbol if symbol in labels else alias[symbol])
+        if start is None or not re.match(r'^\.?Lfunc_begin\d+:', lines[start + 1]):
+            continue
+        start += 1
+        end = next(i for i in range(start, len(lines)) if re.match(r'^\.?Lfunc_end', lines[i]))
+        bodies[name] = lines[start:end]
+    return bodies
+
+
+CONDITIONAL = re.compile(r'b\.\w+|cbn?z|tbn?z')
+
+
+def lowering_tokens(body):
+    """The ordering-relevant instructions of one function body, one token each: a memory access
+    of the cell `<mnemonic>:<w|x>` (the class of the register next to the address), an encoded
+    instruction `inst:<hex>`, a barrier `dmb:<option>`, a branch `<mnemonic>><label>` to a label
+    `L<k>:` (numbered in order of appearance), a call `bl><symbol>`, a jump out of the function
+    `jmp><symbol>`, and `ret`, `clrex`, `isb`, `blr`, `br`. Frame accesses (`[sp…]`, `[x29…]`) and accesses
+    of a global (a symbol in the address) are not the cell's and are left out, as are the
+    instructions that neither access memory nor change control."""
+    items = []
+    for line in body:
+        found = re.match(r'^([.$\w]+):', line)
+        if found:
+            items.append(('label', found.group(1)))
+            continue
+        found = re.match(r'^\s+(\.inst|[a-z][\w.]*)\s*(.*)$', line)
+        if not found:
+            continue
+        mnemonic, operands = found.group(1), found.group(2).split('//')[0].strip()
+        if mnemonic == '.inst':
+            word = sum(int(part, 0) for part in operands.split('+'))
+            items.append((f'inst:{word:08x}', None))
+        elif re.match(r'(ld|st|cas|swp)', mnemonic):
+            if '[' not in operands or re.search(r'\[(sp|x29)\b|PAGEOFF|lo12|GOT|got', operands):
+                continue
+            register = operands.split('[')[0].rstrip(', ').split(',')[-1].strip()
+            items.append((f'{mnemonic}:{register[:1]}', None))
+        elif mnemonic == 'b' or CONDITIONAL.fullmatch(mnemonic):
+            items.append((mnemonic, operands.split(',')[-1].strip()))
+        elif mnemonic == 'bl':
+            items.append(('bl', operands))
+        elif mnemonic in ('dmb', 'dsb'):
+            items.append((f'{mnemonic}:{operands}', None))
+        elif mnemonic in ('ret', 'clrex', 'isb', 'blr', 'br'):
+            items.append((mnemonic, None))
+        elif mnemonic.startswith('.'):
+            continue
+    local = {target for kind, target in items if kind == 'label'}
+    targets = {target for kind, target in items if kind != 'label' and target in local}
+    numbers, tokens = {}, []
+    for kind, target in items:
+        if kind == 'label':
+            if target in targets:
+                tokens.append(numbers.setdefault(target, f'L{len(numbers)}') + ':')
+        elif kind == 'bl' or (kind == 'b' and target not in local):
+            tokens.append(('bl>' if kind == 'bl' else 'jmp>') + target.lstrip('_'))
+        elif target is not None:
+            if target not in local:
+                raise ValueError(f'branch {kind} {target} leaves the function')
+            tokens.append(f'{kind}>' + numbers.setdefault(target, f'L{len(numbers)}'))
+        else:
+            tokens.append(kind)
+    return tokens
+
+
+def lib_dir(zig):
+    """The compiler's `lib` directory (`zig env`, JSON up to 0.15, ZON from 0.16)."""
+    env = subprocess.run([zig, 'env'], stdout=subprocess.PIPE, check=True, timeout=60).stdout.decode()
+    found = re.search(r'lib_dir"?\s*[:=]\s*"([^"]+)"', env)
+    if not found:
+        raise ValueError('`zig env` names no lib_dir')
+    return Path(found.group(1))
+
+
+def lowering_rows(zig, target, mode, tmp, cpu):
+    """The `lower` rows at `-mcpu=<cpu>`: `lower <cpu> <kind> <type> <op> <orderings> <tokens>` for
+    each function of `lowering.zig`, from the assembly LLVM emits for it, and `lower <cpu> helper
+    <symbol> <tokens>` for each outline-atomics helper those call, from the assembly of the
+    compiler's compiler_rt built for the same target and CPU (the helpers are inline assembly,
+    the same text in every mode)."""
+    def assembly(root, kind):
+        out = tmp / 'lowering.s'
+        built = build(zig, target, mode, root, out, cpu=cpu, emit=('-femit-asm={}', '-fno-emit-bin'),
+                      kind=kind)
+        if built.returncode:
+            raise ValueError(f'{root} failed to compile at -mcpu={cpu}:\n' + built.stderr.decode()[:4096])
+        return out.read_text(encoding='utf-8')
+
+    functions = asm_functions(assembly(LOWERING, 'build-exe'), 't04.')
+    if not functions:
+        raise ValueError(f'{LOWERING}: no t04.* function in the assembly at -mcpu={cpu}')
+    rows, called = [], set()
+    for name, body in functions.items():
+        tokens = lowering_tokens(body)
+        called |= {t.split('>', 1)[1] for t in tokens if t.startswith(('bl>', 'jmp>'))}
+        rows.append(f'lower {cpu} ' + ' '.join(name.split('.')[1:] + tokens))
+    if called:
+        helpers = asm_functions(assembly(lib_dir(zig) / 'compiler_rt.zig', 'build-obj'), 'aarch64_')
+        for name in sorted(called):
+            if name not in helpers:
+                raise ValueError(f'{LOWERING} calls {name} at -mcpu={cpu}, which compiler_rt does not define')
+            rows.append(f'lower {cpu} helper {name} ' + ' '.join(lowering_tokens(helpers[name])))
+    return rows
 
 
 def run(binary, stream):
@@ -157,6 +284,9 @@ def observe(zig, target, mode):
         # The other CPUs: the whole probe again, as its differences from the baseline.
         for cpu in CPUS[target]:
             lines += cpu_rows(cpu, baseline, output(PROBE, 'stdout', compat, cpu))
+        # The instructions of each atomic operation, at the baseline and at each other CPU.
+        for cpu in ('baseline',) + CPUS[target]:
+            lines += lowering_rows(zig, target, mode, tmp, cpu)
     return version, '\n'.join(lines) + '\n'
 
 
