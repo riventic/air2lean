@@ -6,7 +6,8 @@ import Air2Lean.Device
 
 /-! Check-only diagnostic collection. No compiler or proof checker runs here. The emitter runs
 only on a fully accepted program, so that an arm the checker failed to exclude is rejected here
-as in the CLI (`EMITTER_PLACEHOLDER`); its output is discarded. -/
+as in the CLI (`EMITTER_PLACEHOLDER`), and so is a recursive group that no split fits
+(`RECURSIVE_GROUP_LIMIT`); its output is discarded. -/
 namespace Air2Lean.Diagnostics
 open Lean
 
@@ -477,18 +478,25 @@ def collectProgram (units : Array FileResult) (initial : Log)
           message := ""
           prerequisites := #["validated_selected_program"] }
           (checkAsmCpuFeatures funcs profile asmCpuFeatures)
-    -- The CLI's emission gate (`emitWithNamesChecked`), so that both modes agree. Like the
-    -- CLI, it runs only once every check has passed. Diagnostics mode takes no emission flags,
-    -- so this is the default emission (IEEE floats, no std models, no proof API); the namespace
-    -- and prefix only name declarations.
+    -- The CLI's emission gates (`EmitParts.checkGroupLimits`, `checkPlaceholders`), so that
+    -- both modes agree. Like the CLI, it runs only once every check has passed. Diagnostics
+    -- mode takes no emission flags, so this is the default emission (IEEE floats, no std
+    -- models, no proof API, the default `SplitBound`); the namespace and prefix only name
+    -- declarations.
     if !log.failed && units.all (·.localPassed) then
+      let parts := emitParts funcs "" .ieee #[] spawnPolicy
+      log := log.record {
+        code := .recursiveGroupLimit
+        phase := .program
+        category := .resourceLimit
+        message := ""
+        prerequisites := #["validated_selected_program"] } parts.checkGroupLimits
       log := log.record {
         code := .emitterPlaceholder
         phase := .program
         category := .validationFailure
         message := ""
-        prerequisites := #["validated_selected_program"] }
-        ((emitWithNamesChecked funcs "Diagnostics" "" .ieee #[] spawnPolicy).map fun _ => ())
+        prerequisites := #["validated_selected_program"] } (checkPlaceholders (parts.render "Diagnostics"))
   if units.any (!·.localPassed) then
     log := { log with complete := false }
   return log

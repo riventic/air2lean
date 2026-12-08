@@ -12,7 +12,11 @@
 #     (tests/roadmap/global-init/GlobalInit/Proofs.lean, `unfold bump; fsym`) elaborate against it.
 #   - The Q01 fuzz reproducers (ext seeds 108 and 140, seed 127 of the old profile), whose single
 #     translated function exceeded the code generator's heartbeats, translate and elaborate.
-#   --native   zig test emit_large.zig with a stock Zig 0.17.1 (AIR2LEAN_ZIG_NATIVE)
+#   - clique.zig: two rings of straight-line recursive functions, each one `mutual` block; the
+#     default translation fits each block to one command's heartbeats, elaborates and agrees
+#     natively (Agree.lean); without the group bound it times out (mutants.sh), and a group
+#     bound that no split meets is rejected with RECURSIVE_GROUP_LIMIT.
+#   --native   zig test emit_large.zig and clique.zig with a stock Zig 0.17.1 (AIR2LEAN_ZIG_NATIVE)
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -21,6 +25,7 @@ case "${1:-}" in
   --native)
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig 0.17.1}"
     "$AIR2LEAN_ZIG_NATIVE" test "$here/emit_large.zig" -OReleaseSafe
+    "$AIR2LEAN_ZIG_NATIVE" test "$here/clique.zig" -OReleaseSafe
     exit 0 ;;
   '') ;;
   *) echo 'usage: check.sh [--native]' >&2; exit 2 ;;
@@ -57,7 +62,22 @@ python3 -B "$here/shape.py" --whole "$work/EmitLarge/Gen.lean" @small
 python3 -B "$here/shape.py" --split "$work/EmitLarge/Gen.lean" wide
 python3 -B "$here/shape.py" --split "$work/EmitLargeSplit/Gen.lean" @small
 python3 -B "$here/shape.py" --scaling "$work/EmitLarge/Gen.lean"
-for ns in EmitLarge EmitLargeSplit; do
+
+# Recursive groups (clique.zig): rings of 4 and 8 straight-line functions, each ring one
+# `mutual` block. The default translation splits each ring until its block fits Lean's budget for
+# one command, and it elaborates under the default limits.
+mkdir "$work/clique-air" "$work/Clique"
+ZIG_AIR_JSON_DIR="$work/clique-air" ZIG_AIR_JSON_FILTER="clique." "$AIR2LEAN_ZIG_AIR" build-obj \
+  -fno-emit-bin -OReleaseSafe -fno-error-tracing -target x86_64-linux -mcpu=baseline "$here/clique.zig"
+"$translator" "$work/clique-air" -o "$work/Clique/Gen.lean" --namespace Clique --prefix clique.
+python3 -B - "$work/Clique/Gen.lean" <<'EOF'
+import re, sys
+gen = open(sys.argv[1]).read()
+blocks = re.findall(r"^mutual$(.*?)^end$", gen, re.M | re.S)
+parts = [len(re.findall(r"^def \S+\.part", b, re.M)) for b in blocks]
+assert len(blocks) == 2 and all(parts), ('two rings, each split into parts', parts)
+EOF
+for ns in EmitLarge EmitLargeSplit Clique; do
   "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
 done
 # Compiled and audited (axioms, sorry, kernel replay) against the fresh translations.
@@ -81,4 +101,14 @@ for seed in 108 140 127; do
   python3 -B "$here/shape.py" --split "$work/$ns/Gen.lean" work
   "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
 done
+
+# Without the group bound clique.zig's rings time out (the designated mutant, mutants.sh) ...
+bash "$here/mutants.sh" "$translator" "$work/clique-air" "$work" "${lean_cmd[@]}"
+# ... and a group bound that no split meets is rejected before anything is written.
+status=0
+"$translator" "$work/clique-air" -o "$work/CliqueLimit.lean" --namespace CliqueLimit --prefix clique. \
+  --split-group-weight 2 >"$work/limit.log" 2>&1 || status=$?
+[ "$status" -eq 1 ] && grep -q '^RECURSIVE_GROUP_LIMIT: the recursive functions ' "$work/limit.log" \
+  && [ ! -e "$work/CliqueLimit.lean" ] \
+  || { cat "$work/limit.log" >&2; echo 'emit-large: no RECURSIVE_GROUP_LIMIT rejection' >&2; exit 1; }
 echo "emit-large: ok"

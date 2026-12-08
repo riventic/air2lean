@@ -829,6 +829,8 @@ structure EmittedDecl where
   body : String
   code : String
   refs : Array DeclId
+  /-- Its body's weight (`EmittedCode.weight`, `SplitBound`). -/
+  weight : Nat := 0
 
 /-- Source text and the executable declarations referenced by that exact lowering. References
 are accumulated while choosing emitted arms, so discarded continuations contribute nothing. -/
@@ -869,7 +871,8 @@ def EmittedCode.declaration (body : EmittedCode) (id : DeclId) (name : String)
     (params : Array (String × String)) (header : String) : Except String EmittedDecl := do
   let some refs := body.refs
     | throw s!"opaque custom code in executable declaration '{name}' has no reference graph"
-  pure { id, name, params, body := body.code, code := header ++ body.code, refs := refs.toArray }
+  pure { id, name, params, body := body.code, code := header ++ body.code, refs := refs.toArray,
+         weight := body.weight }
 
 /-- An executable SCC in rendered declaration order. This order does not assert the order
 of Lean's indexed induction motives after elaboration. -/
@@ -886,7 +889,14 @@ the first (`Rhs.weight`), `depth` the second. The defaults are measured against 
 in `Zig.M`/`Zig.MM` a chain of 128 loads (weight 256) fails, 112 (224) passes; in `Zig.CM`, whose
 binds cost less, nested ifs of weight about 345 pass and 690 fail; a nesting depth of about 104
 passes and 112 fails. Every committed translation is within them (largest weights 107 in `MM`,
-459 in `CM`, depth 97) and so is emitted whole. -/
+459 in `CM`, depth 97) and so is emitted whole.
+
+A recursive declaration group is one `mutual` block, which Lean compiles as one command under one
+heartbeat budget: its definitions share it. Since one definition's cost is quadratic in its
+weight, the group costs the sum of its members' squared weights (`groupCost`), and it fits when
+that is at most the cost of one definition at the bound, the bound squared (`groupWeight`).
+Splitting finer does not lower the sum of the weights but lowers the sum of their squares
+(`fitRecursiveGroup`); a group that no split fits is rejected (`EmitParts.checkGroupLimits`). -/
 structure SplitBound where
   /-- The weight bound in `Zig.M` and `Zig.MM`. -/
   weight : Nat := 200
@@ -895,6 +905,13 @@ structure SplitBound where
   /-- The nesting bound: no statement is deeper (`EmittedCode.depth`), since a child at this
   depth is split off. -/
   depth : Nat := 97
+  /-- The group bound: a recursive declaration group (one `mutual` block) costs at most the
+  square of this weight in `Zig.M` and `Zig.MM` (`groupCost`). It is the measured definition
+  bound, kept apart from `weight`: lowering `weight` (`--split-weight`) splits more, but Lean's
+  heartbeat budget for one command stays the same. -/
+  groupWeight : Nat := 200
+  /-- The group bound in `Zig.CM`. -/
+  groupConcWeight : Nat := 480
   deriving Inhabited, Repr
 
 structure FCtx where
@@ -5340,10 +5357,41 @@ structure EmitParts where
   concFuncs : Array String := #[]
   /-- Each function's certificate shape (`CertShape`). -/
   shapes : Array (String × CertShape) := #[]
+  /-- The recursive source groups that no split fits (`fitRecursiveGroup`): their functions'
+  source names, the cost at the finest split and the budget. -/
+  groupLimits : Array (Array String × Nat × Nat) := #[]
 
 /-- The modules the header imports. -/
 def EmitParts.headerImports (parts : EmitParts) : List String :=
   parts.header.filterMap fun line => (line.dropPrefix? "import ").map (·.toString)
+
+/-- The code generator's cost of a recursive declaration group (`SplitBound`): the sum of its
+members' squared weights. -/
+def groupCost (decls : Array EmittedDecl) : Nat :=
+  decls.foldl (fun cost d => cost + d.weight * d.weight) 0
+
+/-- The cost of the largest recursive declaration group (`mutual` block) of a source group's
+lowering (`groupCost`). -/
+def FuncParts.maxGroupCost (parts : List FuncParts) : Nat :=
+  let decls := parts.foldl (fun ds p => ds ++ (p.decls.toOption.getD #[])) #[]
+  (Graph.callGroupsBy decls (·.id) (·.refs)).foldl (init := 0) fun c (ms, recursive) =>
+    if recursive then max c (groupCost ms) else c
+
+/-- The lowering `lower split` of a recursive source group, with every recursive declaration
+group within `budget` (`SplitBound`, `groupCost`). A group above it is lowered again with both
+weight bounds scaled down by the excess: its definitions grow linearly in number as the bound
+falls, so the sum of their squares falls with it. A group within it keeps its lowering, so the
+split only changes a program whose group exceeds it. The result is the lowering and, when the
+bounds reached 2 and the group still does not fit, its cost: then no split fits it. -/
+partial def fitRecursiveGroup (lower : SplitBound → List FuncParts) (budget : Nat)
+    (split : SplitBound) : List FuncParts × Option Nat :=
+  let parts := lower split
+  let cost := FuncParts.maxGroupCost parts
+  if cost ≤ budget then (parts, none) else
+  let scale (w : Nat) := max 2 (w * budget / cost)
+  let next := { split with weight := scale split.weight, concWeight := scale split.concWeight }
+  if next.weight ≥ split.weight && next.concWeight ≥ split.concWeight then (parts, some cost)
+  else fitRecursiveGroup lower budget next
 
 /-- Emit a complete original program, using its canonical effect and call-group analysis.
 `prefix_` is stripped from every Zig name (function or struct) before mangling.
@@ -5461,11 +5509,22 @@ def emitProgramParts (program : Program) (prefix_ : String)
   -- The step ticks, from the same table as the certificate's (`Program.tickPolicies`). Every
   -- source function has an entry.
   let tickPolicies : Std.HashMap String TickPolicy := Std.HashMap.ofList program.tickPolicies.toList
-  let groupParts := program.groups.map fun (members, recursive) =>
-    (members, recursive, members.toList.map fun f =>
+  -- Each source group's lowering, and for a recursive group that no split fits its cost and budget.
+  let fitted : Array (Array Func × Bool × List FuncParts × Option (Nat × Nat)) :=
+    program.groups.map fun (members, recursive) =>
+    let lower (split : SplitBound) := members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames floatSemantics memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
-        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split)
+        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split
+    if !recursive then (members, recursive, lower split, none) else
+    -- The group's budget, in its members' smallest unit (`SplitBound.groupWeight`).
+    let weight := members.foldl (init := max split.groupWeight split.groupConcWeight) fun w f =>
+      min w (if concFuncs.contains f.name then split.groupConcWeight else split.groupWeight)
+    let (parts, over) := fitRecursiveGroup lower (weight * weight) split
+    (members, recursive, parts, over.map (·, weight * weight))
+  let groupLimits := fitted.filterMap fun (members, _, _, over) =>
+    over.map fun (cost, budget) => (members.map (·.name), cost, budget)
+  let groupParts := fitted.map fun (members, recursive, parts, _) => (members, recursive, parts)
   let shapes := groupParts.flatMap fun (members, _, parts) =>
     (members.toList.zip parts).toArray.map fun (f, p) => (f.name,
       { p.ctx.certShape with split := p.decls.toOption.any (·.any (·.id matches .part ..)) })
@@ -5534,7 +5593,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
     -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
       targets.map (·.1) ++ futures.map (·.1)
-    declNames := ownFuncNames, memFuncs, concFuncs, shapes }
+    declNames := ownFuncNames, memFuncs, concFuncs, shapes, groupLimits }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The
 CLI shares the constructed `Program` with reference semantics and certificates directly. -/
@@ -5564,19 +5623,35 @@ def placeholdersIn (src : String) : Array String :=
     let what := (part.splitOn "\"").head!
     if acc.contains what then acc else acc.push what
 
-/-- `emitWithNames`, failing closed: output that contains a `placeholder` (an arm the checker
-did not exclude) is a translation error, never a Lean term that succeeds (MM-6). -/
-def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)
-    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
-    (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false) :
-    Except String (String × Array (String × String)) := do
-  let out := emitWithNames funcs ns prefix_ floatSemantics models spawnSemantics proofApi
-  let kinds := placeholdersIn out.1
+/-- Fail closed on output that contains a `placeholder` (an arm the checker did not exclude): a
+translation error, never a Lean term that succeeds (MM-6). -/
+def checkPlaceholders (src : String) : Except String Unit := do
+  let kinds := placeholdersIn src
   unless kinds.isEmpty do
     throw s!"EMITTER_PLACEHOLDER: the input reached emitter arms that the checker should \
       exclude ({"; ".intercalate (kinds.extract 0 8).toList}); nothing was written. This is a \
       translator bug: please report the AIR input."
-  pure out
+
+/-- Fail closed on a recursive group that no split fits (`EmitParts.groupLimits`): Lean would
+exceed its default `maxHeartbeats` compiling its `mutual` block. -/
+def EmitParts.checkGroupLimits (p : EmitParts) : Except String Unit := do
+  let some (names, cost, budget) := p.groupLimits[0]? | pure ()
+  throw s!"RECURSIVE_GROUP_LIMIT: the recursive functions {", ".intercalate names.toList} \
+    lower to a `mutual` block that costs {cost} even at the finest split, above the budget \
+    {budget} of one Lean command (the sum of the definitions' squared weights, \
+    docs/generated-code.md#split-bodies; --split-group-weight); Lean would exceed its default \
+    maxHeartbeats compiling it. Nothing was written."
+
+/-- `emitWithNames`, failing closed (`EmitParts.checkGroupLimits`, `checkPlaceholders`). -/
+def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)
+    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
+    (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false) :
+    Except String (String × Array (String × String)) := do
+  let p := emitParts funcs prefix_ floatSemantics models spawnSemantics proofApi
+  p.checkGroupLimits
+  let src := p.render ns
+  checkPlaceholders src
+  pure (src, p.declNames)
 
 /-- `emitWithNames`'s Lean source only. -/
 def emit (funcs : Array Func) (ns : String) (prefix_ : String)

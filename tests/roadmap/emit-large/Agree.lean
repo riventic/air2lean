@@ -1,6 +1,7 @@
 import ZigLean
 import EmitLarge.Gen
 import EmitLargeSplit.Gen
+import Clique.Gen
 
 /-!
 # Split and whole bodies agree, with each other and natively
@@ -8,7 +9,9 @@ import EmitLargeSplit.Gen
 `EmitLarge.Gen` is the default translation of `emit_large.zig` (check.sh): the `chain` body of
 `small` is one definition, those of `scale1`, `scale2`, `scale4` and the switch of `wide` are
 split. `EmitLargeSplit.Gen` is the same AIR translated with `--split-weight 4`, which splits
-`small`'s body too. Every value below is the one `zig test emit_large.zig` checks natively.
+`small`'s body too. `Clique.Gen` is the default translation of `clique.zig`, whose two rings of
+recursive functions are each split until their `mutual` block fits Lean's budget for one command.
+Every value below is the one `zig test emit_large.zig` or `zig test clique.zig` checks natively.
 `#guard` evaluates the compiled code (the code generator's output for the split definitions);
 `decide` evaluates `small` in the kernel.
 -/
@@ -54,5 +57,16 @@ theorem small_split :
     okNat BitVec.toNat ((EmitLargeSplit.small 7).run' (EmitLargeSplit.mem0 .fresh)) =
       some 18358 := by
   decide +kernel
+
+/-- Each case of `zig test clique.zig`: `d`, `x`, `clique4 d x`, `clique8 d x`. -/
+def cliqueExpected : List (BitVec 32 × BitVec 32 × Nat × Nat) :=
+  [(0, 0, 55019566440, 55019566440),
+   (3, 7, 303609567992, 303609567992),
+   (9, 0xdeadbeef, 793127592668, 804157268924),
+   (17, 0xffffffff, 1568602607628, 1564972733388)]
+
+#guard cliqueExpected.all fun (d, x, v4, v8) =>
+  okNat BitVec.toNat ((Clique.clique4 d x).run' (Clique.mem0 .fresh)) == some v4 &&
+  okNat BitVec.toNat ((Clique.clique8 d x).run' (Clique.mem0 .fresh)) == some v8
 
 end EmitLargeChecks
