@@ -2778,77 +2778,91 @@
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
+    },
+    "tests/roadmap/pointer-width/mutations.py#wasm32-atomic-usize-store-eight-bytes": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/pointer-width/check.sh"
+      },
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#wasm32-bounds-check-allows-length": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#wasm32-c-long-add-unsigned": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#wasm32-c-ulong-at-lp64-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#wasm32-long-long-at-offset-4": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#wasm32-usize-add-wraps": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#wasm32-view-uses-64-bit-pointer-layout": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
+    },
+    "tests/roadmap/pointer-width/mutations.py#x64-atomic-usize-rmw-32-bit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/pointer-width/check.sh"
+      },
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#x64-byte-count-overflow-flag-inverted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#x64-c-int-widening-zero-extends": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#x64-c-long-narrowing-unchecked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/pointer-width/mutations.py#x64-view-uses-32-bit-pointer-layout": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-width/check.sh"
       },
-      "block_sha256": "2586587eb0edbf9c2d7f309dee11239a8cf111f6cfa7cdc15aa72264dbf1cbfd"
+      "block_sha256": "3cdb42997057832150d60d4a96d4905ece5be8e0ea3ea0b71a7b3fe3303ec1da"
     },
     "tests/roadmap/queue-adt/mutants.sh#pushall-capacity-premise-dropped": {
       "killed_by": {

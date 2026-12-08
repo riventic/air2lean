@@ -585,8 +585,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   no-load-buffering axiom is ORD-02. LLVM's optimizer is assumed to respect the C++11 model.
   The qualified targets are the record's `targets`: x86_64-linux, aarch64-macos and
   aarch64-linux. The premise is stated for no other target. The record's `unqualified` list
-  names the known ones and what each lacks: wasm32 (the translator rejects atomics, threads and
-  futexes), and s390x-linux and mips64-linux (the translator accepts them on the big-endian
+  names the known ones and what each lacks: wasm32 (the translator accepts integer atomics but
+  rejects threads and futexes; there is no mapping argument or evidence for wasm's threads
+  memory model), and s390x-linux and mips64-linux (the translator accepts them on the big-endian
   profile, PRF-05, but there is no hardware model, mapping argument or hardware evidence). A
   theorem over a generated module that records no target (PRF-01, PRF-03) carries the premise
   for the qualified targets only (`unrecorded`).
