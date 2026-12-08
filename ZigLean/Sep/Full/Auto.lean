@@ -795,6 +795,26 @@ def RunCaches.saveArith (c : RunCaches) (on := true) : IO (IO Unit) := do
     c.probe.set probe
     c.detFail.set detFail
 
+/-- Restore, with the arithmetic's (`saveArith`), the walk's records that a failed attempt at a
+step may have added: the substitutions (`substs`, `branchSubsts`), the unknown posts and exits
+noted (`inferPosts`, `exits`, whose unknowns the restored state no longer has) and the forward
+pairs tried (`fwdTried`). A rule that failed is then tried again, or another one, as if the
+attempt had not run (`wpRule`). -/
+def RunCaches.saveWalk (c : RunCaches) : IO (IO Unit) := do
+  let arith ← c.saveArith
+  let substs ← c.substs.get
+  let branchSubsts ← c.branchSubsts.get
+  let inferPosts ← c.inferPosts.get
+  let exits ← c.exits.get
+  let fwdTried ← c.fwdTried.get
+  return do
+    arith
+    c.substs.set substs
+    c.branchSubsts.set branchSubsts
+    c.inferPosts.set inferPosts
+    c.exits.set exits
+    c.fwdTried.set fwdTried
+
 /-- The caches of the runs in progress, by run id (the option `fsym.run` of a run). -/
 initialize fsymRuns : IO.Ref (Std.HashMap Nat RunCaches) ← IO.mkRef {}
 initialize fsymRunCounter : IO.Ref Nat ← IO.mkRef 0
@@ -9209,6 +9229,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
     (extra : Array Syntax) (fuel : Nat) (complete : Option (IO.Ref Bool) := none) :
     TacticM (Option (List MVarId)) := g.withContext do
   let s ← saveState
+  let restoreWalk ← (← caches).saveWalk
   let h0 ← IO.getNumHeartbeats
   let generic ← wpGenericRule r
   -- (the complete try: a failure of the side goals or segments only, marked)
@@ -9310,7 +9331,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
       trace[fsym] "WP rule {r}: {ex.toMessageData}"
       pure none
   trace[fsym.prof] "WP rule {prep.isSome} {((← IO.getNumHeartbeats) - h0) / 1000}: {r}"
-  let some (pf, direct, Qr, conts, left) := prep | s.restore; return none
+  let some (pf, direct, Qr, conts, left) := prep | s.restore; restoreWalk; return none
   trace[fsym] "WP rule {r} applies"
   if direct then
     g.assign pf
