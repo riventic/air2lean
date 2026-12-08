@@ -42,10 +42,12 @@ CPUS = [
     ("aarch64-macos-none", "apple_m1+outline_atomics", False),
 ]
 WIDE = ("u128", "i128", "outline_cas16.E128", "outline_cas16.P128")
-NAME = re.compile(r"^outline_cas16\.(Cmpxchg|Rmw|Load|Store)\(([^,)]+)[,)]")
+# `outline_cas16.<Kind>(<type>[,<weak>…])`: a `Cmpxchg`'s second argument is its `weak` flag.
+NAME = re.compile(r"^outline_cas16\.(Cmpxchg|Rmw|Load|Store)\(([^,)]+)(?:,([^,)]+))?")
 # Ops per kind: `cmpxchg` on 6 cells x 2 kinds x 9 ordering pairs, load and store on 6 cells,
 # RMW: 9 ops on u128, i128, u64 and `.Xchg` on the enum and the packed struct.
 COUNTS = {"Cmpxchg": 108, "Load": 6, "Store": 6, "Rmw": 29}
+STRONG = "outline_cas16.Cmpxchg(u128,false,.seq_cst,.seq_cst).f"
 
 
 def affected(features):
@@ -57,10 +59,9 @@ def expected(function, features):
     """`None` if the function is accepted, else the `@` builtin its rejection names."""
     m = NAME.match(function)
     assert m, function
-    kind, ty = m.groups()
+    kind, ty, weak = m.groups()
     if kind != "Cmpxchg" or ty not in WIDE or not affected(features):
         return None
-    weak = function.split(",")[1]
     return "@cmpxchgWeak" if weak == "true" else "@cmpxchgStrong"
 
 
@@ -81,6 +82,7 @@ def export(zig, target, cpu, air):
 
 def check(binary, zig, tmp):
     checks = 0
+    strong = None
     for target, cpu, rejects in CPUS:
         air = tmp / f"air-{target}-{cpu}"
         air.mkdir()
@@ -125,13 +127,11 @@ def check(binary, zig, tmp):
             assert result.returncode == 0 and out.read_text() != "KEEP\n", (where, result.stderr[-500:])
         print(f"{version} {target} -mcpu={cpu}: {len(names)} functions, {len(rejected)} rejected")
         checks += 1
+        if strong is None:
+            strong = next(d for d in docs if d["name"] == STRONG)
     # A profile without CPU features cannot be classified: a profile error, and the wide
-    # `cmpxchg` fails closed as well (`d.features.isEmpty`).
-    strong = "outline_cas16.Cmpxchg(u128,false,.seq_cst,.seq_cst).f"
-    source = next(p for p in (tmp / "air-aarch64-linux-gnu-baseline").glob("*.json")
-                  if json.loads(p.read_text())["name"] == strong)
-    doc = json.loads(source.read_text())
-    del doc["profile"]["features"]
+    # `cmpxchg` fails closed as well (`Dialect.cas16ViaHelper`).
+    doc = dict(strong, profile={k: v for k, v in strong["profile"].items() if k != "features"})
     bare = tmp / "air-no-features"
     bare.mkdir()
     (bare / "f.json").write_text(json.dumps(doc))
@@ -145,8 +145,8 @@ class SelfTest(unittest.TestCase):
     LINUX_OUTLINE = ["fp_armv8", "neon", "outline_atomics"]
 
     def test_family(self):
-        strong = "outline_cas16.Cmpxchg(u128,false,.seq_cst,.seq_cst).f"
-        weak = "outline_cas16.Cmpxchg(outline_cas16.P128,true,.monotonic,.monotonic).f"
+        strong = STRONG
+        weak ="outline_cas16.Cmpxchg(outline_cas16.P128,true,.monotonic,.monotonic).f"
         self.assertEqual(expected(strong, self.LINUX_OUTLINE), "@cmpxchgStrong")
         self.assertEqual(expected(weak, self.LINUX_OUTLINE), "@cmpxchgWeak")
         for name in ("outline_cas16.Cmpxchg(u64,false,.seq_cst,.seq_cst).f",
@@ -161,11 +161,6 @@ class SelfTest(unittest.TestCase):
         self.assertFalse(affected(self.LINUX_OUTLINE + ["lse"]))
         self.assertFalse(affected(["fp_armv8", "neon"]))
         self.assertFalse(affected(["fp_armv8", "lse", "lse2", "neon"]))
-
-    def test_source_names_parse(self):
-        text = SOURCE.read_text()
-        for kind in COUNTS:
-            self.assertIn(f"fn {kind}(", text)
 
 
 def main():

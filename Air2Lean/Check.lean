@@ -1066,26 +1066,25 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
 
 /-- A `cmpxchg` (strong or weak) on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a packed
 struct backed by `u128`, a padded width up to 128 bits) on an aarch64 CPU with `outline_atomics`
-and without `lse`. LLVM calls compiler_rt's `__aarch64_cas16_*` there, whose fallback (always
-taken: `__aarch64_have_lse_atomics` is folded to 0) returns the pair that `ldxp`/`ldaxp` read
-when the comparison fails, with no store-exclusive after it; Arm makes that pair single-copy
-atomic only together with a successful store-exclusive, so the result can be torn
+and without `lse`, or without CPU features: `Dialect.cas16ViaHelper`). LLVM calls compiler_rt's
+`__aarch64_cas16_*` there, whose fallback (always taken: `__aarch64_have_lse_atomics` is folded
+to 0) returns the pair that `ldxp`/`ldaxp` read when the comparison fails, with no
+store-exclusive after it; Arm makes that pair single-copy atomic only together with a successful
+store-exclusive, so the result can be torn
 (`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). `lse2` does not help: its
 16-byte single-copy atomicity covers `ldp`/`stp`, not exclusive pairs. Every other atomic op is
 unaffected (the `lower` rows of `tests/roadmap/aarch64-abi`): 16-byte loads, stores and RMWs are
-inline exclusive pairs that store back, and the other helpers are at most 8 bytes. An aarch64
-profile without CPU features cannot be classified and is rejected too. -/
+inline exclusive pairs that store back, and the other helpers are at most 8 bytes. -/
 def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .cmpxchg weak ptr .. := op | return
   let some d := cx.dialect | return
-  unless d.arch == "aarch64" do return
+  unless d.cas16ViaHelper do return
   let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
   let some bits := packedBits cx.types c | return
-  unless Zig.intSize bits == 16 do return
-  let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
-  let cpu := if d.features.isEmpty then "an aarch64 profile without CPU features" else
-    s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
-  if d.features.isEmpty || (d.features.contains "outline_atomics" && !d.features.contains "lse") then
+  if Zig.intSize bits == 16 then
+    let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
+    let cpu := if d.features.isEmpty then "an aarch64 profile without CPU features" else
+      s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
     cx.fail line s!"{what} on type {c}, a 16-byte atomic cell, on {cpu} is outside the subset: \
       without `lse`, `outline_atomics` calls `__aarch64_cas16_*`, whose failure path returns an \
       exclusive pair read without a store-exclusive, which Arm does not make single-copy atomic \

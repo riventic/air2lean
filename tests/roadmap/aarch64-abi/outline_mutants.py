@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Designated mutants of the outline-atomics `cmpxchg` rejection (`CheckCtx.checkOutlineAtomic`).
+"""Designated mutants of the outline-atomics `cmpxchg` rejection (`CheckCtx.checkOutlineAtomic`,
+`Dialect.cas16ViaHelper`).
 
 `run WORK --zig-air ZIG...` builds, per mutant, a check tree (scripts/check-tree.py) whose
-`Air2Lean/Check.lean` carries the mutant, builds the translator there with Lake and runs
+mutated translator source carries the mutant, builds the translator there with Lake and runs
 `test_outline_atomics.py`'s real-export check with it. The mutated translator must build, and the
 check must fail with an assertion (a wrong report or translation); a mutant that passes, or fails
 for another reason, aborts the run: a survivor is a finding. Only a rejected mutant reports its
@@ -27,15 +28,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from lean_mutant import edit  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
-CHECK = "Air2Lean/Check.lean"
 SELF = "tests/roadmap/aarch64-abi/outline_mutants.py"
 KILLER = "tests/roadmap/aarch64-abi/test_outline_atomics.py"
-FEATURES = ('  if d.features.isEmpty || (d.features.contains "outline_atomics" && '
-            '!d.features.contains "lse") then\n')
+FEATURES = ('    (d.features.isEmpty || (d.features.contains "outline_atomics" && '
+            '!d.features.contains "lse"))\n')
 KIND = "  let .cmpxchg weak ptr .. := op | return\n"
+# mutant -> (file, [(old, new)])
 MUTANTS = {
-    "outline-atomic-ignores-features": [(FEATURES, "  if true then\n")],
-    "outline-atomic-strong-only": [(KIND, KIND + "  if weak then return\n")],
+    "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean", [(FEATURES, "    true\n")]),
+    "outline-atomic-strong-only": ("Air2Lean/Check.lean", [(KIND, KIND + "  if weak then return\n")]),
 }
 
 
@@ -49,13 +50,12 @@ def load_test():
 def run(work, compilers):
     work = Path(work)
     test = load_test()
-    source = (ROOT / CHECK).read_text(encoding="utf-8")
-    for name, edits in MUTANTS.items():
-        mutated = work / f"{name}.Check.lean"
-        mutated.write_text(edit(source, edits, name), encoding="utf-8")
+    for name, (path, edits) in MUTANTS.items():
+        mutated = work / f"{name}.lean"
+        mutated.write_text(edit((ROOT / path).read_text(encoding="utf-8"), edits, name), encoding="utf-8")
         tree = ROOT / ".lake/check-tree" / f"outline-atomics-{name}"
         subprocess.run([sys.executable, "-B", str(ROOT / "scripts/check-tree.py"), "create", str(tree),
-                        "--replace", f"{CHECK}={mutated}"], cwd=ROOT, check=True)
+                        "--replace", f"{path}={mutated}"], cwd=ROOT, check=True)
         built = subprocess.run(["lake", "build", "air2lean"], cwd=tree, text=True,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
         if built.returncode != 0:
@@ -77,8 +77,8 @@ def run(work, compilers):
 
 
 def self_test():
-    source = (ROOT / CHECK).read_text(encoding="utf-8")
-    for name, edits in MUTANTS.items():
+    for name, (path, edits) in MUTANTS.items():
+        source = (ROOT / path).read_text(encoding="utf-8")
         assert edit(source, edits, name) != source, name
     print(f"outline-atomics mutant self-test: {len(MUTANTS)}")
 
