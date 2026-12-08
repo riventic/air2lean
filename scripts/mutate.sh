@@ -156,12 +156,14 @@
 #     the value is not forwarded to the next load.
 # (aq) forwarding, options: `wrap_optional` forwards no payload (`none`): `findOr`-style results
 #     are null where Zig has a value.
-# (ar) profile selection, layout: a Zig 0.17.1 program's `@bitCast` follows the memory bit order
-#     of 0.16.0 (Air/Dialect.lean's `bitCast`).
-# (as) profile selection, layout: a Zig 0.17.1 program's padded integers are stored loose, as
-#     before 0.17.0 (Dialect.lean's `intPaddingExtended`).
-# (at) profile selection, floatops: a Zig 0.17.1 program gets 0.16.0's compiler_rt float
-#     routines (Dialect.lean's `compilerRt`).
+# The profile mutations select another version's facts for the Zig version this script runs
+# (CI: 0.16.0, whose translations the committed Proofs/<Ex>/Gen.lean are).
+# (ar) profile selection, layout: a 0.16.0 program's `@bitCast` follows 0.17.0's logical bit
+#     order (Air/Dialect.lean's `bitCast`).
+# (as) profile selection, layout: a 0.16.0 program's padded integers are stored extended, as
+#     from 0.17.0 (Dialect.lean's `intPaddingExtended`).
+# (at) profile selection, floatops: a 0.16.0 program gets the legacy (pre-0.16.0) compiler_rt
+#     float routines (Dialect.lean's `compilerRt`).
 # Generated-code mutation in a check tree:
 # (au) failure cleanup, lists: the translated `evens` (Proofs/Lists/Gen.lean) no longer runs its
 #     `errdefer list.deinit(a)` when an `append` fails, so the list's buffer leaks on
@@ -1313,17 +1315,19 @@ tree_mutation aq options Air2Lean/Emit.lean \
   's#^  | .wrapOptional a => let (env, l) := bindLet fc env inst.id s!"pure (some {rv a})"; (env, some l)$#  | .wrapOptional _ => let (env, l) := bindLet fc env inst.id s!"pure (none : {fc.emitTyOf inst.ty})"; (env, some l)#' \
   'pure (none : {fc.emitTyOf inst.ty})'
 
-echo "== mutation (ar): Zig 0.17.1 @bitCast in the memory bit order of 0.16.0 (translator profile) ==" >&2
+echo "== mutation (ar): a pre-0.17 program's @bitCast in 0.17's logical bit order (translator profile) ==" >&2
 tree_mutation ar layout Air2Lean/Air/Dialect.lean \
-  's#^  | v0_17_1 => \.logical$#  | v0_17_1 => .memory#' '| v0_17_1 => .memory'
+  's#^  | v0_14_1 | v0_15_2 | v0_16_0 => \.memory$#  | v0_14_1 | v0_15_2 | v0_16_0 => .logical#' \
+  '| v0_16_0 => .logical'
 
-echo "== mutation (as): Zig 0.17.1 padded integers stored loose (translator profile) ==" >&2
+echo "== mutation (as): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
 tree_mutation as layout Air2Lean/Air/Dialect.lean \
-  '/^def intPaddingExtended/,/^$/s#^  | v0_17_1 => true$#  | v0_17_1 => false#' '| v0_17_1 => false'
+  '/^def intPaddingExtended/,/^$/s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
+  '| v0_16_0 => true'
 
-echo "== mutation (at): Zig 0.17.1 gets 0.16.0's compiler_rt float routines (translator profile) ==" >&2
+echo "== mutation (at): Zig 0.16.0 gets the legacy compiler_rt float routines (translator profile) ==" >&2
 tree_mutation at floatops Air2Lean/Air/Dialect.lean \
-  '/^def compilerRt/,/^$/s#^  | v0_17_1 => \.v017$#  | v0_17_1 => .v016#' '| v0_17_1 => .v016'
+  's#^  | v0_16_0 => \.v016$#  | v0_16_0 => .legacy#' '| v0_16_0 => .legacy'
 
 echo "== mutation (au): evens skips its errdefer list.deinit (generated code) ==" >&2
 tree_mutation au lists Proofs/Lists/Gen.lean \
