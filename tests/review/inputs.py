@@ -164,7 +164,7 @@ def main():
     for example, functions in {
         "threadsync": ("mutexCounter", "handoff", "handoffAll", "waitGroup"),
         "iogroup": ("groupCounter", "groupConcurrent"),
-        "sync": ("semaphoreCounter", "rwLockRead", "handoffAll"),
+        "sync": ("semaphoreCounter", "rwLockRead", "handoffAll", "gatePair"),
     }.items():
         for function in functions:
             assert rows(example, function) == [[]] * 20, f"{example}.{function}: expected 20 no-argument runs"
