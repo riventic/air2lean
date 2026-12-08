@@ -2985,7 +2985,7 @@ jobs:
             || { cat "$RUNNER_TEMP/negative-macos.log" >&2; exit 1; }
 
       # 0.15.2 on aarch64-linux: `Thread.Mutex.tryLock` is a weak `cmpxchg` (tests/golden/0.15.2/
-      # threadsync/Gen-linux-aarch64.lean), the other branch of `ThreadMutex.tryLock_wp`.
+      # threadsync/Gen-linux-aarch64.lean), the other branch of `ThreadMutexCode.tryLock_eq`.
       - name: Build threadsync proofs (aarch64-linux translation)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.15.2' }}
         run: |
