@@ -45,14 +45,14 @@ def checks():
         "  ((r.run {}).run.bind Except.toOption).map Prod.fst",
         "",
     ]
-    for line in OBSERVED.read_text().splitlines():
+    for k, line in enumerate(OBSERVED.read_text().splitlines()):
         name, *fields = line.split()
         params, _ = SIGNATURES[name]
         if len(fields) != len(params) + 1:
             raise SystemExit(f"strided_mem_checks: malformed line {line!r}")
-        args = " ".join(arg(t, k) for t, k in zip(fields, params))
-        lines.append(f"example : (memoryValue (StridedMem.{name} {args})).map BitVec.toNat = "
-                     f"some {int(fields[-1])} := by")
+        args = " ".join(arg(t, kind) for t, kind in zip(fields, params))
+        lines.append(f"theorem native_{k}_{name} : (memoryValue (StridedMem.{name} {args})).map "
+                     f"BitVec.toNat = some {int(fields[-1])} := by")
         lines.append("  decide +kernel")
     return "\n".join(lines) + "\n"
 

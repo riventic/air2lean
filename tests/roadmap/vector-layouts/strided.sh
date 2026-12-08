@@ -32,7 +32,10 @@ for version in "${versions[@]}"; do
     --namespace StridedMem --prefix strided_mem. --allow-unqualified-build-mode
   LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$work/$version" \
     -o "$work/$version/StridedMem/Gen.olean" "$work/$version/StridedMem/Gen.lean"
-  LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$here" "$here/StridedMem/Checks.lean"
+  # Compiled and audited (axioms, sorry, kernel replay) against this version's translation.
+  python3 -B scripts/theorem_universe.py gate "$here/StridedMem/Checks.lean" --root "$here" \
+    --lean-path "$work/$version" --output-dir "$work/universe/$version" \
+    --replay-cache "$work/replay-cache.json"
 done
 echo "vector-layouts strided: translations of ${versions[*]} give the native results"
 # The designated mutants (another layout or lane encoding at the stride) fail those results.
