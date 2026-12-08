@@ -1038,8 +1038,8 @@ class Types:
     def place(self, text, tid):
         if not self.memory: raise Unsupported(f'{text}: a place in memory outside a Zig.MemM function')
         t = self.air_type(tid, 'ptr', text)
-        form = {'one': 'one', 'slice': 'slice', 'many': 'many'}.get(t.get('size'))
-        if form is None or (form == 'slice') != (text == 'Zig.Slice'): raise Unsupported(f'{text}: a {t.get("size")} pointer is not covered')
+        form = t.get('size')
+        if form not in ('one', 'slice', 'many') or (form == 'slice') != (text == 'Zig.Slice'): raise Unsupported(f'{text}: a {t.get("size")} pointer is not covered')
         if t.get('sentinel') is not False or t.get('volatile') or t.get('allowzero') or t.get('host_size', 0):
             raise Unsupported(f'{text}: a sentinel-terminated, volatile, allowzero or bit pointer is not covered')
         local = self.air_lean(t.get('child'))
@@ -1245,7 +1245,6 @@ def signature(gen_text, function, air=None, lengths=None):
         params.append((name.strip(), types.resolve(text, air['params'][k] if typed else None)))
     ret = types.resolve(ret_text, air.get('ret') if typed else None)
     out = Signature(m.group(1), tuple(params), ret, memory, typed, frame_of(function, params, lengths))
-    if lengths and out.frame is None: raise Unsupported(f'{function}: --len names no [*]T parameter')
     out.ret.renderer(Emit(), out.wide)                    # a result that cannot be rendered is unsupported here, not later
     return out
 
@@ -1358,15 +1357,14 @@ def A2LEval.nanVar {fmt : Zig.FloatFmt} (i : Nat) (x : Zig.Float fmt) : Zig.Floa
 # The places of a function over memory: the input buffers are blocks `A2LEval.G`, `A2LEval.G + 1`, … after the
 # globals of `mem0 .fresh`, as tests/diff/Diff.lean's `memOf` makes them.
 MEMORY = '''
-def A2LEval.exec (m : Zig.Mem) (act : Zig.MemM Unit) : Option Zig.Mem :=
+def A2LEval.runMem {α : Type} (m : Zig.Mem) (act : Zig.MemM α) : Option (α × Zig.Mem) :=
   match (act.run m).run with
-  | some (.ok (_, m)) => some m
+  | some (.ok o) => some o
   | _ => none
 
-def A2LEval.peek {α : Type} (m : Zig.Mem) (act : Zig.MemM α) : Option α :=
-  match (act.run m).run with
-  | some (.ok (v, _)) => some v
-  | _ => none
+def A2LEval.exec (m : Zig.Mem) (act : Zig.MemM Unit) : Option Zig.Mem := (A2LEval.runMem m act).map (·.2)
+
+def A2LEval.peek {α : Type} (m : Zig.Mem) (act : Zig.MemM α) : Option α := (A2LEval.runMem m act).map (·.1)
 
 def A2LEval.items {α : Type} [Zig.Enc α] (p : Zig.Ptr) : Nat → Zig.MemM (List α)
   | 0 => pure []
@@ -1439,7 +1437,7 @@ def driver(namespace, sig, rows, *, spec=None, pre=None, print_all=False, max_vi
         return (f'{pad}let dec := fun (j : Nat) => (let r := {variant}; {binds}{holds(spec)})\n'
                 f'{pad}let d0 := dec 0\n'
                 f'{pad}if (match r with | .error .unspecified => true | _ => false) || '
-                f'!((List.range {NAN_VARIANTS if renan or nans else 1}).all fun j => dec j == d0) then\n'
+                f'!((List.range\' 1 {NAN_VARIANTS - 1 if renan or nans else 0}).all fun j => dec j == d0) then\n'
                 f'{pad}  unspec := unspec + 1\n'
                 f'{pad}  IO.println s!"U\\t{{i}}\\tunspecified"\n'
                 f'{pad}else if !d0 then\n'
@@ -1474,7 +1472,7 @@ def A2LEval.outcome : List Nat → Option (({result}) × List Nat)
         head, checks = '', ''
     else:
         # The buffers, then the arguments; the contents of every place before and after the call.
-        head = MEMORY + f'\ndef A2LEval.G : Nat := ({namespace}.mem0 .fresh).blocks.size\n'
+        head = MEMORY + f'\ndef A2LEval.M0 : Zig.Mem := {namespace}.mem0 .fresh\n\ndef A2LEval.G : Nat := A2LEval.M0.blocks.size\n'
         arms = ''.join(f'  | {k + 1} :: n :: l => (A2LEval.many {kind.decoder(emit)} n l).map fun (vs, l) => '
                        f'(A2LEval.itemsBuf (α := {kind.lean}) vs.toList, l)\n' for k, kind in enumerate(frame.items))
         loads = [s.place.load(s.lean, sig.params[s.length][0] if s.length is not None else None) for s in frame.slots]
@@ -1519,7 +1517,7 @@ def A2LEval.outcome : List Nat → Option (({result}) × List (List Nat) × List
 '''
         body = f'''      let nb :: l := l | throw (IO.userError "malformed row")
       let some (build, l) := A2LEval.bufs nb l | throw (IO.userError "malformed row")
-      let some m0 := A2LEval.exec ({namespace}.mem0 .fresh) build | throw (IO.userError "cannot make the input buffers")
+      let some m0 := A2LEval.exec A2LEval.M0 build | throw (IO.userError "cannot make the input buffers")
 {lets}      match {contents('m0')} with
       | {tup([f'some c{k}' for k in range(len(loads))])} =>
         if !(({before}{holds(pre)})) then

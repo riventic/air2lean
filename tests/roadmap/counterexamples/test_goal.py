@@ -432,7 +432,7 @@ class Kinds(unittest.TestCase):
         v = frame.parse({'bufs': [{'items': ['nan']}], 'args': [{'buf': 0, 'off': 0, 'len': 1}]})
         text = EVAL.driver('K', sig, [(v,)], spec="p0' = p0")
         self.assertRegex(text, r"let p0 := \(A2LEval\.nan\d+ j c0\); let p0' := \(A2LEval\.nan\d+ j f0\);")
-        self.assertIn('(List.range 5).all', text)
+        self.assertIn("(List.range' 1 4).all", text)
 
     def test_harness_makes_the_buffers_and_the_driver_reads_the_contents(self):
         sig = places()
@@ -450,11 +450,11 @@ class Kinds(unittest.TestCase):
                                                                  {'buf': {'buf': 0, 'off': 0, 'len': 0}, 'n': 0}, {'buf': 0, 'off': 0}, 0]})
         self.assertIn('var reg0 align(16) = [_]u8{ 1, 2, 3, 4 };', CX.harness_text(CX.native_request(pub.parent, pub, 'pl'), sig, rowed))
         text = EVAL.driver('K', sig, [(v,)], spec="p0' = p0 ∧ p1'.size = p2_buf.size", pre='p3.size = 1')
-        for part in ['def A2LEval.G : Nat := (K.mem0 .fresh).blocks.size', 'if Zig.Enc.size (K.P) != 4 then throw',
+        for part in ['def A2LEval.M0 : Zig.Mem := K.mem0 .fresh', 'def A2LEval.G : Nat := A2LEval.M0.blocks.size', 'if Zig.Enc.size (K.P) != 4 then throw',
                      'A2LEval.peek m0 (Zig.load (K.P) 1 p0)', 'A2LEval.peek m1 (List.toArray <$> A2LEval.items (α := BitVec 8) p2.buf.ptr p2.buf.len.toNat)',
                      'A2LEval.items (α := BitVec 8) p3 p4.toNat', "let p2_buf := c2; let p3 := c3; let p0' := f0;",
                      '(let p0 := c0; let p1 := c1; let p2_buf := c2; let p3 := c3; decide (p3.size = 1))',
-                     'r.map (A2LEval.nan', '(List.range 5).all', 'IO.println s!"U\\t{i}\\tcontents"']:
+                     'r.map (A2LEval.nan', "(List.range' 1 4).all", 'IO.println s!"U\\t{i}\\tcontents"']:
             self.assertIn(part, text)
         given = EVAL.driver('K', sig, [(v,)], spec='True', given=[('ok', ['0x00000000', 'nan'], [[0, 0, 0, 0], [7, 7, 7]])])
         self.assertIn('A2LEval.withBufs m0 A2LEval.G gbufs', given); self.assertNotIn('K.pl p0', given)
