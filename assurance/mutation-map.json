@@ -557,7 +557,7 @@
         },
         {
           "path": "tests/roadmap/aggregate-casts/check.sh",
-          "anchor": "the wrong model '$wrong' matches opt-native/$version.txt"
+          "anchor": "the wrong model '$wrong' matches the native output"
         }
       ],
       "mutants": [

@@ -18,30 +18,29 @@ if [ "${1:-}" = --native-opt ]; then
   zig=${AIR2LEAN_ZIG_NATIVE:?set AIR2LEAN_ZIG_NATIVE to a stock Zig of that version}
   work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-opt-native.XXXXXX")
   trap 'rm -rf "$work"' EXIT
+  # The panicking cases in OptModel.lean's order; case `i` is `opt_panic.zig`'s `case` `i`.
+  panics=(opt_panic_misaligned_from opt_panic_null_unwrap opt_panic_null_align_unwrap
+    opt_panic_misaligned_align_unwrap)
   for mode in ReleaseSafe Debug; do
     mkdir "$work/$mode"
     "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target x86_64-linux-musl \
       -femit-bin="$work/$mode/probe" "$here/opt_probe.zig"
-    # The panicking cases, one process each (`opt_panic.zig`'s `case`), in OptModel.lean's order.
-    for c in 0 1 2 3; do
+    for c in "${!panics[@]}"; do
       echo "pub const case: u8 = $c;" > "$work/$mode/case$c.zig"
       "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target x86_64-linux-musl \
-        -femit-bin="$work/$mode/panic$c" --dep opt_case -Mroot="$here/opt_panic.zig" \
+        -femit-bin="$work/$mode/${panics[$c]}" --dep opt_case -Mroot="$here/opt_panic.zig" \
         -Mopt_case="$work/$mode/case$c.zig"
     done
     # A panicking case prints `<case> panic` when the process stops with Zig's safety panic
     # message (`incorrect alignment` or `cast causes pointer to be null`), else `<case> returned`.
     docker run --rm --platform linux/amd64 -v "$work/$mode:/w:ro" alpine:3 sh -c '
       /w/probe 2>&1
-      c=0
-      for name in opt_panic_misaligned_from opt_panic_null_unwrap opt_panic_null_align_unwrap \
-          opt_panic_misaligned_align_unwrap; do
-        if out=$(sh -c /w/panic$c 2>&1); then echo "$name returned"
+      for name in "$@"; do
+        if out=$(sh -c "/w/$name" 2>&1); then echo "$name returned"
         elif echo "$out" | grep -qE "panic: (incorrect alignment|cast causes pointer to be null)"; then
           echo "$name panic"
         else echo "$name failed: $out"; fi
-        c=$((c + 1))
-      done' > "$work/$mode.txt"
+      done' sh "${panics[@]}" > "$work/$mode.txt"
     cmp "$work/$mode.txt" "$here/opt-native/$2.txt" ||
       { diff "$work/$mode.txt" "$here/opt-native/$2.txt" >&2; exit 1; }
     echo "native x86_64-linux-musl $mode ($2): the optional-pointer conversions match opt-native/$2.txt"
@@ -110,26 +109,26 @@ done
 "${lean_cmd[@]}" -R "$work" -o "$work/AggregateCasts/OptPointers.olean" "$work/AggregateCasts/OptPointers.lean"
 "${lean_cmd[@]}" -R "$here" "$here/AggregateCasts/OptProofs.lean"
 "${lean_cmd[@]}" --run "$here/OptModel.lean" > "$work/opt-model.txt"
-killed=()
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   cmp "$work/opt-model.txt" "$here/opt-native/$version.txt" ||
     { diff "$work/opt-model.txt" "$here/opt-native/$version.txt" >&2; exit 1; }
-  # A wrong model (`opt-native/wrong.txt`: `<case> <value>`, `#` comments) in place of the model's
-  # line of that case must differ from the native output.
-  while IFS= read -r wrong; do
-    wrong=${wrong%%#*}
-    wrong=${wrong%"${wrong##*[![:space:]]}"}
-    [ -n "$wrong" ] || continue
-    name=${wrong%% *}
-    grep -q "^$name " "$work/opt-model.txt" || { echo "opt-native/wrong.txt: no model line $name" >&2; exit 1; }
-    awk -v n="$name " -v w="$wrong" 'index($0, n) == 1 { print w; next } { print }' \
-      "$work/opt-model.txt" > "$work/opt-wrong.txt"
-    if cmp -s "$work/opt-wrong.txt" "$here/opt-native/$version.txt"; then
-      echo "the wrong model '$wrong' matches opt-native/$version.txt" >&2; exit 1
-    fi
-    [ "$version" != 0.17.1 ] || killed+=("$name")
-  done < "$here/opt-native/wrong.txt"
 done
+# A wrong model (`opt-native/wrong.txt`: `<case> <value>`, `#` comments) in place of the model's
+# line of that case must differ from the native output (the same for every version, above).
+killed=()
+while IFS= read -r wrong; do
+  wrong=${wrong%%#*}
+  wrong=${wrong%"${wrong##*[![:space:]]}"}
+  [ -n "$wrong" ] || continue
+  name=${wrong%% *}
+  grep -q "^$name " "$work/opt-model.txt" || { echo "opt-native/wrong.txt: no model line $name" >&2; exit 1; }
+  awk -v n="$name " -v w="$wrong" 'index($0, n) == 1 { print w; next } { print }' \
+    "$work/opt-model.txt" > "$work/opt-wrong.txt"
+  if cmp -s "$work/opt-wrong.txt" "$here/opt-native/0.17.1.txt"; then
+    echo "the wrong model '$wrong' matches the native output" >&2; exit 1
+  fi
+  killed+=("$name")
+done < "$here/opt-native/wrong.txt"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/opt-native/wrong.txt" "${killed[@]}"
 echo "optional-pointer conversions: 4 exports, kernel proofs, model = native on 0.14.1-0.17.1, ${#killed[@]} wrong models rejected"
 if [ "${1:-}" = --native ]; then
