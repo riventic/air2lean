@@ -6,9 +6,8 @@
 # runs no compiler. Every Zig version's exports translate under the registries and elaborate; the
 # 0.17.1 translations are the retained ones byte for byte, and the proofs over them
 # (Interfaces/*Spec.lean) check; the list proofs (Proofs/Lists, with M03's Policy and P04's
-# Container and its clients) build over the
-# 0.17.1, 0.16.0 and 0.15.2 lists translations, and those that take no allocator over the 0.14.1
-# one; test_cli.py covers the rejections and the closed default. `grow` (growth of a sentinel
+# Container and its clients) build over the 0.17.1, 0.16.0 and 0.15.2 lists translations, and those
+# that take no allocator over the 0.14.1 one; test_cli.py covers the rejections and the closed default. `grow` (growth of a sentinel
 # slice itself) has no 0.16.0 export and is proved over 0.17.1 only.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -115,19 +114,17 @@ lists_proofs_no_allocator=(Proofs.Lists.Linked Proofs.Lists.Bounded)
 lists_proofs=("${lists_proofs_no_allocator[@]}" Proofs.Lists.Alloc Proofs.Lists.Append Proofs.Lists.Policy
   Proofs.Lists.Container)
 container_clients=tests/roadmap/container-contracts/Clients.lean
+# (The clients over 0.17.1: CI's "Build proofs" step.)
 env -u LEAN_PATH lake build "${lists_proofs[@]}"
-env -u LEAN_PATH lake env lean "$container_clients"
-lists_tree() {  # lists_tree VERSION MODULE...: the modules over VERSION's lists translation
-  local version=$1 tree=$repo_root/.lake/check-tree/interfaces-lists-$1
+lists_tree() {  # lists_tree VERSION [--clients] MODULE...: the modules over VERSION's lists translation
+  local version=$1 tree=$repo_root/.lake/check-tree/interfaces-lists-$1 clients=0
   shift
+  if [ "${1:-}" = --clients ]; then clients=1; shift; fi
   python3 scripts/check-tree.py create "$tree" --replace "Proofs/Lists/Open.lean=$work/lists-$version.lean"
   (cd "$tree" && env -u LEAN_PATH lake build "$@")
+  if [ "$clients" = 1 ]; then (cd "$tree" && env -u LEAN_PATH lake env lean "$container_clients"); fi
 }
-for version in 0.16.0 0.15.2; do
-  lists_tree "$version" "${lists_proofs[@]}"
-  (cd "$repo_root/.lake/check-tree/interfaces-lists-$version" &&
-    env -u LEAN_PATH lake env lean "$container_clients")
-done
+for version in 0.16.0 0.15.2; do lists_tree "$version" --clients "${lists_proofs[@]}"; done
 # Zig 0.14.1: only the proofs that take no allocator; the others are not claimed for it, and why
 # their text does not hold there is in docs/interfaces.md#the-list-proofs-over-older-zig-versions.
 # One of the two reasons is pinned here, so a translation that changes it is noticed: 0.14.1's std
