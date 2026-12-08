@@ -9,8 +9,10 @@ as `Zig.lt false p0 p1`, an unsigned comparison of a signed operand, and `add_sa
 `Zig.add true p0 p1`.
 
 Each case edits a committed export of `operands.zig` for every supported version; each export
-unedited, and `cmpErr` (two error sets, which Sema compares without a coercion), is the accepted
-control. Never builds or invokes compilers.
+unedited, among them `cmpErr` (two error sets, which Sema compares without a coercion), is the
+accepted control. The exception is `sentinelItems`: the `aggregate_init` of a sentinel-terminated
+array, whose sentinel Sema does not pass and the export does not carry, is rejected unedited.
+Never builds or invokes compilers.
 """
 import copy
 import json
@@ -133,6 +135,17 @@ def order_bools(doc):
             inst["ty"] = b
 
 
+def widen_result(doc):
+    """`truncTo` giving an `i32`."""
+    retype_result(doc, "trunc", lambda ty: {**ty, "bits": 32, "abi_size": 4, "abi_align": 4})
+
+
+def drop_item(doc):
+    """The function's `aggregate_init` without its last operand."""
+    [inst] = [i for i in insts(doc["body"]) if i["tag"] == "aggregate_init"]
+    inst["args"].pop()
+
+
 AGREE = "operands of two types are outside the subset"
 RESULT = "result must have its operands' type"
 
@@ -167,6 +180,17 @@ CASES = [
     ("negFloat", [neg_int], "negation of an integer is outside the subset", None),
     ("vecSelect", [], None, "Zig.Vec.select p0 p1 p2"),
     ("vecSelect", [other_lane_sign(2)], "@select " + AGREE, None),
+    # `trunc` keeps the signedness and narrows: `Zig.trunc` of a wider result zero-extends.
+    ("truncTo", [], None, "Zig.trunc 8 p0"),
+    ("truncTo", [result_sign("trunc")], "@truncate must give an integer of the operand's", None),
+    ("truncTo", [widen_result], "@truncate must give an integer of the operand's", None),
+    # `aggregate_init` of an array: its items, each of the item type.
+    ("arrayItems", [], None, "#v[p0, p0]"),
+    ("arrayItems", [other_sign(0)], "`aggregate_init` operands must have the item type", None),
+    ("arrayItems", [drop_item], "`aggregate_init` has 1 operands for the 2 items", None),
+    # Sema passes no sentinel item and the export has no sentinel value: rejected unedited.
+    ("sentinelItems", [], "`aggregate_init` of a sentinel-terminated array is outside the subset",
+     None),
 ]
 
 

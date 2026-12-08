@@ -1656,16 +1656,18 @@ def CheckCtx.checkOverflowPair (cx : CheckCtx) (line : Nat) (what : String) (ty 
 /-- Zig compares values of type `t` (`Type.isSelfComparable`): numbers and vectors of them in
 every comparison; with `==`/`!=` (`equality`) also `bool`, `void`, error sets, enums, packed
 structs and unions and optionals of such a type. A pointer that is not a slice is compared by
-its address in every comparison (Sema's own checks order single and many pointers). -/
-partial def selfComparable (types : Array Ty) (t : TyId) (equality : Bool) : Bool :=
-  match types[t]? with
-  | some (.int ..) | some (.float _) => true
-  | some (.vector _ c) => selfComparable types c equality
-  | some .bool | some .void | some (.errorSet _) | some (.enum ..) => equality
-  | some (.struct _ "packed" _) | some (.union _ "packed" _ _) => equality
-  | some (.ptr size ..) => size != "slice"
-  | some (.optional c) => equality && selfComparable types c equality
-  | _ => false
+its address in every comparison (Sema's own checks order single and many pointers). Exhausted
+fuel answers `false`. -/
+def selfComparable (types : Array Ty) (t : TyId) (equality : Bool) : (fuel : Nat := 64) → Bool
+  | 0 => false
+  | fuel + 1 => match types[t]? with
+    | some (.int ..) | some (.float _) => true
+    | some (.vector _ c) => selfComparable types c equality fuel
+    | some .bool | some .void | some (.errorSet _) | some (.enum ..) => equality
+    | some (.struct _ "packed" _) | some (.union _ "packed" _ _) => equality
+    | some (.ptr size ..) => size != "slice"
+    | some (.optional c) => equality && selfComparable types c equality fuel
+    | _ => false
 
 /-- The value ops whose operands and result Sema gives one type (`Air.zig`: "the result type is
 the same as both operands"): a name for the diagnostic and the operands. -/
@@ -1719,6 +1721,17 @@ def CheckCtx.checkOperandTypes (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op
       unless cx.intShape? ty == some (len, false, bits) do
         cx.fail line "@abs of an integer must give the unsigned integer of its width"
     | none => unless cx.sameTy t ty do cx.fail line "@abs result must have its operand's type"
+  | .trunc a =>
+    -- `Air.zig` `trunc`: the same signedness and at most the operand's width. `Zig.trunc` of a
+    -- wider result would zero-extend, a meaning `@truncate` does not have.
+    let t ← cx.checkOperandsAgree line "@truncate" #[a]
+    let ok := match cx.intShape? t, cx.intShape? ty with
+      | some (alen, asign, abits), some (rlen, rsign, rbits) =>
+        alen == rlen && asign == rsign && rbits ≤ abits
+      | _, _ => false
+    unless ok do
+      cx.fail line "@truncate must give an integer of the operand's signedness and vector length \
+        and at most its width"
   | .cmp cop a b =>
     let some aty := cx.operandTy? a | cx.fail line "comparison operand has no known type"
     let some bty := cx.operandTy? b | cx.fail line "comparison operand has no known type"
@@ -2577,8 +2590,22 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .structFieldVal s idx => cx.valueField line "struct_field_val" (cx.valTy? s) idx; pure line
   | .aggregateInit elems =>
-    -- An array or vector is its items; every other result is a record of its fields.
-    unless cx.types[ty]? matches some (.array ..) | some (.vector ..) do
+    -- An array or vector is its items, one operand of the item type each (operand agreement);
+    -- every other result is a record of its fields.
+    let items : Option (Nat × TyId) := match cx.types[ty]? with
+      | some (.array n c _) | some (.vector n c) => some (n, c)
+      | _ => none
+    if let some (n, item) := items then
+      -- Sema passes the items of a sentinel-terminated array without the sentinel (`Air.zig`
+      -- `aggregate_init`), and the type table records only that a sentinel exists.
+      if cx.types[ty]? matches some (.array _ _ true) then
+        cx.fail line "`aggregate_init` of a sentinel-terminated array is outside the subset: the \
+          AIR export does not carry the sentinel value"
+      unless elems.size == n do
+        cx.fail line s!"`aggregate_init` has {elems.size} operands for the {n} items of its type"
+      unless elems.all fun e => (cx.operandTy? e).any (cx.sameTy item) do
+        cx.fail line "`aggregate_init` operands must have the item type"
+    else
       match valueFields? cx.types ty with
       | some n =>
         unless n == elems.size do

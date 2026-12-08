@@ -45,6 +45,30 @@ compare their captured tuple's fields with the worker's parameters. Supported wo
 void or noreturn; Thread.spawn also accepts u8. Io.Group workers return void or noreturn.
 The worker result remains discarded by the established thread model.
 
+### Operand agreement
+
+Sema gives the operands of a value op one type (`Air.zig`: "Both operands are guaranteed to be
+the same type"; a comparison coerces them first), and the emitter reads the signedness, float
+format and vector length of that type from one operand or from the result. Lean's elaboration
+catches two widths or kinds, but not two signednesses, so the checker
+(`CheckCtx.checkOperandTypes`) rejects every disagreement: the operands of an arithmetic,
+division, `@min`/`@max`, bitwise, `bool_and`/`bool_or`, `not`, `neg`, `@mulAdd` and `@select` op
+and their result have one type; an overflow op's result is the pair of its operands' type and a
+`u1` (lane by lane; shared with `@shlWithOverflow`, whose count has the shift rule
+`checkShiftCount`); `@abs` of an integer gives the unsigned integer of its width; `neg` is of a
+float (Sema negates an integer as `0 - x`); `@select`'s predicate is a `bool` vector of the
+operands' length; a comparison gives `bool`, lane by lane for vectors, compares a type that Zig
+compares with that operator (`Type.isSelfComparable`; ordering also of non-slice pointers, which
+Sema's own checks order), and its operands have one type except two error sets (`zirCmpEq`) and
+two non-slice pointers (Sema's own checks), which Sema compares without a coercion. The
+`aggregate_init` of an array or vector has one operand of the item type per item; of a
+sentinel-terminated array it is rejected, since Sema passes no sentinel item and the export has
+no sentinel value. Two type ids of one type (`sameTyUpToIds`) agree. Before the rule hand-made
+`cmp_lt(u8, i8)` was translated as `Zig.lt false p0 p1`, an unsigned comparison of a signed
+operand; no committed export from a supported compiler has a disagreeing operand.
+`tests/roadmap/illegal-behavior/operand_cli.py` has a rejected and an accepted case per family on
+every supported version.
+
 Allocator create/alloc/alignedAlloc/dupe results must admit the model’s `OutOfMemory` error;
 open error sets are accepted. Recognized allocator/thread calls keep their existing model exemptions, with runtime arity,
 argument/result forms, named mutable Group/DarwinImpl/Timer receivers and required

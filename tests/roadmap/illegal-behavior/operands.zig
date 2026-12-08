@@ -1,8 +1,8 @@
 //! One function per value-op family whose operands Sema gives one type (`Air.zig`: "Both
 //! operands are guaranteed to be the same type"). `operand_cli.py` edits each version's export
 //! so that the operands (or the result) disagree, which no Zig source gives, and requires the
-//! checker to reject it (`CheckCtx.checkOperandsAgree`); each export unedited is the accepted
-//! control.
+//! checker to reject it (`CheckCtx.checkOperandTypes`); each export unedited is the accepted
+//! control, except `sentinelItems`.
 
 pub fn cmpLt(a: u8, b: u8) bool {
     return a < b;
@@ -62,7 +62,28 @@ pub fn vecSelect(p: @Vector(4, bool), a: @Vector(4, i8), b: @Vector(4, i8)) @Vec
     return @select(i8, p, a, b);
 }
 
+/// `trunc`: the operand's signedness, at most its width.
+pub fn truncTo(a: i16) i8 {
+    return @truncate(a);
+}
+
+/// `aggregate_init` of an array: one operand of the item type per item.
+pub fn arrayItems(a: i32, i: usize) i32 {
+    const items = [_]i32{ a, a };
+    return items[i];
+}
+
+/// `aggregate_init` of a sentinel-terminated array: Sema passes the items without the sentinel,
+/// whose value the export does not carry, so the checker rejects it in every version.
+pub fn sentinelItems(a: i32, i: usize) i32 {
+    const items = [_:7]i32{ a, a };
+    return items[i];
+}
+
 comptime {
+    _ = &truncTo;
+    _ = &arrayItems;
+    _ = &sentinelItems;
     _ = &cmpLt;
     _ = &cmpErr;
     _ = &add;
