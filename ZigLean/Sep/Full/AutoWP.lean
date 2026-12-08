@@ -119,6 +119,13 @@ theorem WP.liftMem_mul {w : Nat} {a b : BitVec w} {safe : Bool}
   WP.liftMem_pure (by rw [Auto.mul_ok hlt]; rfl) rfl
     (h _ (by rw [BitVec.toNat_mul, Nat.mod_eq_of_lt hlt]))
 
+/-- **The item bounds check** (`checkIndex`, `slice_elem_ptr`/`ptr_elem_ptr`) of an index below
+the length (as `checkIndex_of` of a thread's walk): no stop, no error, the memory as it is. -/
+theorem WP.liftMem_checkIndex {w : Nat} {len i : BitVec w}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (hlt : i.toNat < len.toNat) (h : Q () G m n) :
+    P.WP t (ConcM.liftMem (checkIndex len i) : ConcM Tgt Unit) Q G m n :=
+  WP.liftMem_pure (by rw [checkIndex_of_lt hlt]; rfl) rfl h
+
 /-! ## The facts of a step's run (`@[fsym_run]`)
 
 A segment's rule gives the continuation the step's run (`(x.run m).run = some (.ok (a, m'))`);
@@ -242,7 +249,7 @@ theorem WP.spawnC_after {tgt : Tgt} {s : σ}
 
 -- (after the general pure step: tried first, they leave facts instead of a run's equation)
 attribute [fsym] WP.liftMem_liftR
-attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul
+attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul WP.liftMem_checkIndex
 
 -- the total forms first: the rules are tried last-registered first, so a partial protocol
 -- takes the partial triple (no termination needed) and a turn-counting one the total triple
