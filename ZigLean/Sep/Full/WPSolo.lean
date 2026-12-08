@@ -123,11 +123,9 @@ theorem WP.liftMem_startStore {α : Type} [Enc α] {a : Nat} {fs : List (Nat × 
     (len := (Enc.encode v).size) (a := a) hblk hfit hal' rfl
   have hrun := storeBytes_run hacc hK (hs.toSolo.noRace _ _ _)
   refine WP.liftMem (fun e he => (solo_store_noErr hs.toSolo hblk hfit hal' e he).elim)
-    (fun _ m' hst => ?_) fun hn => ?_
-  swap
-  · exfalso
-    change ((storeBytes _ a (Enc.encode v) .write).run m).run = none at hn
-    rw [hrun] at hn; cases hn
+    (fun _ m' hst => ?_) fun hn => absurd hn (by
+      change ((storeBytes _ a (Enc.encode v) .write).run m).run ≠ none
+      rw [hrun]; nofun)
   obtain ⟨hs', hk, -, h1, h2⟩ := solo_store hs.toSolo hblk hfit hal' hst
   refine ⟨by rw [hs'.thr, hs.thr], h _
     { toSolo := hs'
