@@ -38,8 +38,11 @@ def outcome {α : Type} (x : MemM α) : Option (Except Error α) :=
 -- the pointer type's alignment none of an aligned one (`ptrOfIntBytes`, `@ptrFromInt`'s rule;
 -- docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md).
 #guard outcome (do store 8 slot (0 : BitVec 64); load Ptr 8 slot) == some (.error .illegal)
+#guard targetAddr % 8 != 0
 #guard outcome (do store 8 slot (BitVec.ofNat 64 targetAddr); letI := ptrEncAligned 8; load Ptr 8 slot) ==
-  (if targetAddr % 8 = 0 then some (.ok ⟨none, targetAddr⟩) else some (.error .illegal))
+  some (.error .illegal)
+#guard outcome (do store 8 slot (BitVec.ofNat 64 (targetAddr - 3)); letI := ptrEncAligned 8; load Ptr 8 slot) ==
+  some (.ok ⟨none, targetAddr - 3⟩)
 -- A C/allowzero pointer's zero bytes are its null; `?*T`'s are `none`.
 #guard outcome (do store 8 slot (0 : BitVec 64); letI := nullablePtrEnc; load Ptr 8 slot) == some (.ok Ptr.null)
 #guard outcome (do store 8 slot (0 : BitVec 64); load (Option Ptr) 8 slot) == some (.ok none)
