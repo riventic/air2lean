@@ -361,6 +361,13 @@ FIXTURES = [
     for v in ("0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
+    # T02 check.sh: atomics.zig (atomic operations at both pointer widths) per Zig version and target.
+    (f"tests/roadmap/pointer-width/PointerWidth/Atomics/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/atomics/{target}",
+     ["--namespace", f"PointerWidth.Atomics.V{v.replace('.', '_')}.{ns}", "--prefix", "atomics."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
     (f"tests/roadmap/env-boundaries/expected/EnvStd{v}.lean", f"tests/roadmap/env-boundaries/air/{zv}",
      ["--namespace", f"EnvStd{v}", "--prefix", f"{src}.",
