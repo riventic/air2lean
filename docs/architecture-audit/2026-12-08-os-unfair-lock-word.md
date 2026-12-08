@@ -116,7 +116,7 @@ fn recursive(s: *Shared) void {
 | --- | --- |
 | `heldWord` | the counterexample above |
 | `selfRecursive` | `self_m.lock(); self_m.lock(); return 1;` (a global mutex, one thread) |
-| `joinRecursive` | `var s: Shared = .{}; const t = try spawn(recursive, &s); t.join(); return 1;` |
+| `joinRecursive` | `var s: Shared = .{};` spawn `recursive(&s)`; `t.join(); return 1;` |
 | `kidRecursive` | `var s: Shared = .{};` spawn `recursive(&s)` and drop the handle; spin until `s.locked` is 1; nap 50 ms (`Thread.Futex.timedWait` on a word that stays 0); `return 1` |
 | `kidNoNap` | `kidRecursive` without the nap |
 | `kidGlobal` | `kidNoNap` over a global `Shared` (passed through a helper's pointer parameter) |
@@ -175,13 +175,15 @@ Why each model result:
   (`checkJoinedByChild 0`, `ZigLean/Conc/Sched.lean` §Ends), so a dropped `std.Thread` handle is
   `.illegal` (`kidRecursive`, `kidNoNap`, `kidGlobal`). That check, not the lock, is what makes
   these runs errors; natively a dropped handle is no error (`kidNoNap` exits normally when
-  `main` wins the race). `Thread.detach` is admitted only for Zig
-  0.16.0, which does not select `DarwinImpl`, so no 0.14.1 or 0.15.2 program can end `main`
-  while a thread sleeps in a recursive lock.
-- So without touching the word, the question "a normal end where the native process is killed"
-  has the answer no, for every program shape: the holder's second lock never returns (no thread
-  but the holder can unlock: `Thread.mutexOwnerCheck`), and the program can neither join it nor
-  end without joining it.
+  `main` wins the race). `Thread.detach` is admitted only for Zig 0.16.0, which does not select
+  `DarwinImpl`, so no 0.14.1 or 0.15.2 program can end `main` while a thread sleeps in a
+  recursive lock.
+- So for a program that does not write the word, the answer to "a normal end where the native
+  process is killed" is no. This follows from the definitions; it was run only for the programs
+  above. The holder's second lock never returns, because no thread but the holder can unlock
+  (`Thread.mutexOwnerCheck`). The program can neither join that thread nor end without joining
+  it. Any store that covers the word counts as a write of the word, for example a plain store
+  that re-initialises the struct holding a held mutex.
 - With a write to the word it does: `kidReleased`'s store of `0` and wake let the sleeping
   holder's retried `cmpxchg` succeed, the kid returns, the join returns, and `main` returns `1`.
   Natively the kid's second `os_unfair_lock_lock` finds its own port name in the word and the
