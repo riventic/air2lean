@@ -917,41 +917,6 @@ structure FCtx where
   /-- The function has `noalias` parameters: each call opens a scope (`Zig.naEnter`). -/
   naScope : Bool := false
 
-/-- The `div_trunc`s that lower a float `@divExact` with safety on (`Sema.zirDivExact`):
-`r = div_trunc(a, b)`, `f = floor(r)`, `ok = cmp_eq(r, f)` (for a vector, `reduce(And)` of a
-`cmp_vector` `eq`), and a `cond_br` on `ok` whose `else` calls the `exactDivisionRemainder`
-panic handler. Only a `floor` of a float reaches this shape, so `r` is a float division. That
-check only catches a NaN quotient, so the emitter lowers `r` with `Zig.Float.divExactTrunc`,
-which makes every other inexact quotient `.illegal` (`docs/illegal-behavior.md`). -/
-def exactFloatDivs (insts : Array Inst) : Array InstId := Id.run do
-  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
-  let opOf (v : Val) : Option Op := match v with
-    | .inst id => byId[id]?.map (·.op)
-    | _ => none
-  let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
-    | some (.floatRound .floor (.inst r')) => r' == r
-    | _ => false
-  -- The truncated quotient compared with its own floor.
-  let checked (cmp : Val) : Option InstId := match opOf cmp with
-    | some (.cmp .eq (.inst r) f) =>
-      match opOf (.inst r) with
-      | some (.div .divTrunc ..) => if isFloorOf f r then some r else none
-      | _ => none
-    | _ => none
-  let callsExact (body : Array Inst) : Bool := body.any fun i => match i.op with
-    | .call (.func name ..) _ => panicMember? name == some "exactDivisionRemainder"
-    | _ => false
-  let mut out := #[]
-  for i in insts do
-    if let .condBr c _ elseBody := i.op then
-      if callsExact elseBody then
-        let cmp := match opOf c with
-          | some (.reduce .and v) => v
-          | _ => c
-        if let some r := checked cmp then
-          out := out.push r
-  return out
-
 private def prepareSpawnFallbackMap (fallbacks : Array (String × EmittedCode)) :
     Std.HashMap String EmittedCode :=
   let empty : Std.HashMap String EmittedCode := {}
@@ -1719,8 +1684,8 @@ def FCtx.nullableVal (fc : FCtx) (v : Val) : Bool :=
 def FCtx.isOptScalarPtr (fc : FCtx) (t : Ty) : Bool := optScalarPtr fc.types t
 
 /-- Sema's shift-amount safety check of this shift's own `count` against the width `w` guards
-the shift instruction `shift`. The check is a block whose only instruction branches on
-`count < w` and whose false branch does nothing but call the `shiftRhsTooBig` panic handler.
+the shift instruction `shift`. The check is a safety check (`Inst.safetyCheck?`) of
+`count < w` with the `shiftRhsTooBig` panic handler.
 It guards the shift in two places of the shift's own instruction list:
 
 * before it (`<<`): control reaches the instructions after the block only through its true
@@ -1734,24 +1699,15 @@ instructions between) does not guard this shift
 one, and the shift reads the same number, only because the checker requires an unsigned count
 (`CheckCtx.checkShiftCount`). -/
 def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) : Bool :=
-  let real (insts : Array Inst) := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
   let isCompare (op : Op) : Bool := match op with
     | .cmp .lt x (.int _ k) => x == count && k == w
     | _ => false
-  let countBelowWidth (c : Val) : Bool := (fc.opOf? c).any isCompare
-  let panics (insts : Array Inst) : Bool := match real insts with
-    | #[⟨_, _, .call callee _⟩, ⟨_, _, .unreach⟩] =>
-      panicMember? (fc.resolveCallee callee).2 == some "shiftRhsTooBig"
-    | _ => false
-  let check (i : Inst) : Bool := match i.op with
-    | .block body => match real body with
-      | #[⟨_, _, .condBr c _ els⟩] => countBelowWidth c && panics els
-      | _ => false
-    | _ => false
+  let guards (i : Inst) : Bool := i.safetyCheck?.any fun check =>
+    check.member == "shiftRhsTooBig" && (fc.opOf? check.ok).any isCompare
   fc.bodies.any fun body => (body.findIdx? (·.id == shift)).any fun k =>
-    (body.extract 0 k).any check ||
+    (body.extract 0 k).any guards ||
       -- The shift first (`>>`): nothing but the comparison is between it and the check.
-      ((real (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any check
+      ((withoutDebug (body.extract (k + 1) body.size)).find? (!isCompare ·.op)).any guards
 
 /-- `v` is a volatile pointer (L13: a device access with `--device-contract`). -/
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=

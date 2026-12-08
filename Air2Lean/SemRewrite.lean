@@ -69,7 +69,7 @@ theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
   | succ n ih =>
     simp only [Func.withBody] at ih
     simp only [valOkIn, Func.withBody]
-    split <;> (try rw [ih]) <;> rfl
+    split <;> (try rw [ih]) <;> (try simp only [ih]) <;> rfl
 
 theorem argsOk_withBody (ts : List TyId) (args : List Value) :
     argsOk (f.withBody b) ts args = argsOk f ts args := by

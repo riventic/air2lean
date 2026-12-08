@@ -50,6 +50,17 @@ namespace Conformance
 /-- Every instruction of `f`, nested bodies included. -/
 def insts (f : Func) : Array Inst := Certificate.allInsts f.body
 
+/-- A result of the type `t` holds an array or a tuple, at any depth of optionals, error unions
+and struct fields: `valueStr` has no rendering for it (nor has `common.zig`'s `renderPayload`). -/
+def unrendered (f : Func) : Nat → TyId → Bool
+  | 0, _ => false
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.array ..) | some (.tuple _) => true
+    | some (.optional c) | some (.errorUnion _ c) => unrendered f n c
+    | some (.struct _ _ fields) => fields.any fun ft => unrendered f n ft.2
+    | _ => false
+
 /-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` at the depth of
 `argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. -/
 def funcReasons (p : Program) (f : Func) : List String :=
@@ -68,7 +79,10 @@ def funcReasons (p : Program) (f : Func) : List String :=
     | some (.optional c) => isErrorSet c
     | _ => false)
   let ret := if bare then ["result: harness: a bare error has no rendering"]
-    else ((kindReason f 3 f.ret).map (s!"result: {·}")).toList
+    else match kindReason f 3 f.ret with
+      | some r => [s!"result: {r}"]
+      | none => if unrendered f 3 f.ret then ["result: harness: an array or a tuple has no rendering"]
+        else []
   params ++ ret ++ all.toList.flatMap instReasons
 
 /-- The functions of `p` that `f` reaches by direct calls, `f` first. -/
@@ -126,6 +140,9 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
       else if (field j "len").isOk then throw "a slice argument for a pointer parameter"
       else do pure (.ptr (← ptrOf j))
     | some (.optional c) => if j.isNull then pure .optNone else do pure (.optSome (← argOf f n c j))
+    -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
+    | some (.struct _ _ fields) => do
+      pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the
@@ -169,12 +186,21 @@ def makeBufs (f : Func) (bufs : Array (Sum (Array (BitVec 8)) (TyId × Array Jso
         Zig.storeBytes p 1 (bytes.map .int))
     | .inr (c, xs) => do
       let some (size, _) := layoutOf f c | throw "a slice item without a layout"
-      let some (.int _ w) := f.types[c]? | throw "a slice argument by value of items that are not integers"
-      let items ← xs.mapM intOf
-      pure (do
-        let p ← Zig.alloc .stack (size * items.size) 16
-        for k in [:items.size] do
-          Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofInt w items[k]!))
+      match f.types[c]? with
+      | some (.int _ w) => do
+        let items ← xs.mapM intOf
+        pure (do
+          let p ← Zig.alloc .stack (size * items.size) 16
+          for k in [:items.size] do
+            Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofInt w items[k]!))
+      | _ => do
+        -- Items of another kind go through the memory dictionary of their type.
+        let some e := encFor f c | throw "a slice argument by value of items without a memory dictionary"
+        let items ← xs.mapM (argOf f (f.types.size + 1) c)
+        pure (do
+          let p ← Zig.alloc .stack (size * items.size) 16
+          for k in [:items.size] do
+            @Zig.store Value e 1 (p.elem size (BitVec.ofNat 64 k)) items[k]!)
   pure (acts.forM id)
 
 /-! ## Outcomes (the wire format of `tests/diff/Diff.lean`) -/
@@ -210,7 +236,7 @@ def ptrStr (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat := none) :
 
 /-- A returned value of the AIR type `t` (`none`: a value without a rendering), and whether it
 holds a returned error. -/
-def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
+partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
   | _, .int s w v =>
     let n := if s then toString v.toInt else toString v.toNat
     some (if w ≥ 64 then "\"" ++ n ++ "\"" else n, false)
@@ -228,6 +254,15 @@ def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Boo
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
   | _, .errName _ | _, .cell _ => none
+  -- A struct is `{"<field>":<value>,…}` in field order (`common.zig`'s `renderPayload`); an
+  -- array or a tuple as a result has no rendering there.
+  | t, w => match f.types[t]?, w.items? with
+    | some (.struct _ _ fields), some vs =>
+      if fields.size != vs.length then none else do
+        let parts ← (fields.toList.zip vs).mapM fun ((name, ft), v) => do
+          pure ("\"" ++ name ++ "\":" ++ (← valueStr f m ft v).1)
+        pure ("{" ++ ",".intercalate parts ++ "}", false)
+    | _, _ => none
 
 /-- `Outcome.lean`'s kind of a model error. -/
 def errorKind : Zig.Error → String
