@@ -11,9 +11,10 @@ written; the file of the 0.16.0 ones is it with that version's names (`scripts/f
 instance`). A packed union is its backing integer in memory, every field at its low bits, and a
 packed struct with a float field is its backing integer with a NaN's bits undefined, both at the
 profile's order. Each value below is the one `packed_bits.zig`'s native test expects on that
-target (`check.sh --native`), except where the model is more conservative than one execution:
-the padding bits of a `u12` union's partly used byte are undefined (`.unspecified`), and so are a
-NaN field's bytes.
+target (`check.sh --native`), and a NaN field's bytes are undefined (`.unspecified`): the model's
+NaN stands for every NaN (`docs/floats.md` §NaN). The padding of a `u12` union's partly used byte
+is version-dependent (zero-extended by a 0.17.1 store, undefined up to 0.16.0,
+`Zig.intEncExt`), so only its low byte is stated.
 -/
 
 namespace BigEndian.PackedBits.V0_17_1.Proofs
@@ -38,10 +39,9 @@ theorem union_s390x :
     ((S390x.halfBytes one).run' (S390x.mem0 .fresh)).run = some (.ok #v[0x3c, 0x00]) := by
   decide +kernel
 
-/-- A `u12` union: the low byte last; the partly used byte first, its padding undefined. -/
+/-- A `u12` union: the low byte last, after the partly used byte. -/
 theorem nibble_s390x :
-    ((S390x.nibbleByte 0xabc 1).run' (S390x.mem0 .fresh)).run = some (.ok 0xbc) ∧
-    ((S390x.nibbleByte 0xabc 0).run' (S390x.mem0 .fresh)).run = some (.error .unspecified) := by
+    ((S390x.nibbleByte 0xabc 1).run' (S390x.mem0 .fresh)).run = some (.ok 0xbc) := by
   decide +kernel
 
 /-- A packed struct with a float field: field 0 (the float) in the last bytes; stored whole, a
@@ -80,8 +80,7 @@ theorem union_mips64 :
   decide +kernel
 
 theorem nibble_mips64 :
-    ((Mips64.nibbleByte 0xabc 1).run' (Mips64.mem0 .fresh)).run = some (.ok 0xbc) ∧
-    ((Mips64.nibbleByte 0xabc 0).run' (Mips64.mem0 .fresh)).run = some (.error .unspecified) := by
+    ((Mips64.nibbleByte 0xabc 1).run' (Mips64.mem0 .fresh)).run = some (.ok 0xbc) := by
   decide +kernel
 
 theorem struct_mips64 :
@@ -117,8 +116,7 @@ theorem union_x64 :
   decide +kernel
 
 theorem nibble_x64 :
-    ((X64.nibbleByte 0xabc 0).run' (X64.mem0 .fresh)).run = some (.ok 0xbc) ∧
-    ((X64.nibbleByte 0xabc 1).run' (X64.mem0 .fresh)).run = some (.error .unspecified) := by
+    ((X64.nibbleByte 0xabc 0).run' (X64.mem0 .fresh)).run = some (.ok 0xbc) := by
   decide +kernel
 
 theorem struct_x64 :

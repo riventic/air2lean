@@ -173,6 +173,37 @@ def nestedBytes (p0 : BitVec 16) (p1 : BitVec 8) : Zig.MemM (Vector (BitVec 8) 4
 
 attribute [zig_run] nestedBytes
 
+structure nestedStoreLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive nestedStoreExit where
+  | ret (v : BitVec 8)
+  | br6
+
+def nestedStore (p0 : SU) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s2 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i2 ← pure (← get).v
+    Zig.store (α := SU) 4 i2 p0
+    let i4 ← pure (i2)
+    let i5 ← pure (Zig.lt false p1 (4 : BitVec 64))
+    match ← ((do
+      if i5 then (do
+        pure .br6)
+      else (do
+        throw .outOfBounds)) : Zig.MM nestedStoreLocals nestedStoreExit) with
+    | .br6 => (do
+      let i11 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
+      pure (.ret i11))
+    | e => pure e) : Zig.MM nestedStoreLocals nestedStoreExit).run' { (default : nestedStoreLocals) with v := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] nestedStore
+
 structure nibbleByteLocals where
   u : Zig.Ptr
   deriving Inhabited
@@ -253,6 +284,37 @@ def structFromBytes (p0 : Vector (BitVec 8) 4) : Zig.MemM (BitVec 8) := do
   | .ret v => pure v
 
 attribute [zig_run] structFromBytes
+
+structure structStoreLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive structStoreExit where
+  | ret (v : BitVec 8)
+  | br6
+
+def structStore (p0 : S) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s2 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i2 ← pure (← get).v
+    Zig.store (α := S) 4 i2 p0
+    let i4 ← pure (i2)
+    let i5 ← pure (Zig.lt false p1 (4 : BitVec 64))
+    match ← ((do
+      if i5 then (do
+        pure .br6)
+      else (do
+        throw .outOfBounds)) : Zig.MM structStoreLocals structStoreExit) with
+    | .br6 => (do
+      let i11 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
+      pure (.ret i11))
+    | e => pure e) : Zig.MM structStoreLocals structStoreExit).run' { (default : structStoreLocals) with v := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] structStore
 
 structure unionBytesLocals where
   u : Zig.Ptr

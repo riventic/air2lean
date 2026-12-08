@@ -17,6 +17,9 @@ Proof-only (it imports `ZigLean/Mem/Lemmas.lean` through `ZigLean.ReprCast`), so
 * `Vec.packedEncOf_lawful`: a vector reads back as stored, whenever its lanes' bits do;
 * `readBits_arrange_writeField_same`/`_disjoint`: a bit-pointer store at either order reads back
   through a bit-pointer load, and leaves a disjoint field unchanged;
+* `PackedU.leBytes_leBytes`, `PackedU.leBytes_intBytesOf`, `PackedU.bitsAt_intBytesOf`: a
+  packed union's ops at `.big` are the little-endian ones conjugated by an involution, and a
+  union made from bits has those bits at both orders;
 * `intBytesOf_big`: the big-endian value bytes are the little-endian ones reversed, and
   `intEncOf_big_u32`/`intEncOf_little_u32` give the concrete bytes of `0x01020304`.
 
