@@ -456,12 +456,13 @@ def harness_text(request, sig, args):
         ref, decl = 'target.' + function, ''
     quote = str(sig.wide).lower()
     if sig.frame is None:
-        return HARNESS.format(decl=decl, function=function, ref=ref, args='const args: Args = .{ ' + ', '.join(
-            t.zig(v) for t, v in zip(sig.types, args)) + ' };', setup='', call=f'common.forkCall(Args, args, {ref}, {quote})')
-    setup = ''.join(f'            {line}\n' for line in sig.frame.harness(args[0]))
-    bufs = ', '.join(f'r{k}' for k in range(len(args[0]['bufs'])))
-    return HARNESS.format(decl=decl, function=function, ref=ref, args='', setup=setup,
-                          call=f'common.forkCallBufs(Args, args, {ref}, {quote}, &.{{ {bufs} }})')
+        values = 'const args: Args = .{ ' + ', '.join(t.zig(v) for t, v in zip(sig.types, args)) + ' };'
+        setup, call = '', f'common.forkCall(Args, args, {ref}, {quote})'
+    else:
+        values, setup = '', ''.join(f'            {line}\n' for line in sig.frame.harness(args[0]))
+        bufs = ', '.join(f'r{k}' for k in range(len(args[0]['bufs'])))
+        call = f'common.forkCallBufs(Args, args, {ref}, {quote}, &.{{ {bufs} }})'
+    return HARNESS.format(decl=decl, function=function, ref=ref, args=values, setup=setup, call=call)
 
 
 def native_matches(native_line, model_line):
@@ -505,6 +506,14 @@ def native_confirm(root, request, lean, zig, model_line, timeout):
     return dict(status='verified' if same else 'not_reproduced', zig_version=version, observed=dict(line=lines[0]), model_line=model_line)
 
 
+def native_bufs(bufs, sizes):
+    """The bytes of the native buffers after the call (`forkCallBufs`), one per input buffer of `sizes` bytes."""
+    if not (isinstance(bufs, list) and len(bufs) == len(sizes) and all(
+            isinstance(b, str) and REPORT.NATIVE_BUFFER.fullmatch(b) and len(b) == 2 * n for b, n in zip(bufs, sizes))):
+        raise EVAL.Mismatch(f'the native buffers {bufs!r} are not the input buffers after the call')
+    return [list(bytes.fromhex(b)) for b in bufs]
+
+
 def native_postcondition(root, lean, native_line, timeout, runner=None):
     """Decide the request's postcondition on the outcome the native program returned: the line is read as a
     value of the result type (or as the `Zig.Error` of its panic kind) and bound to `r` in a fresh Lean
@@ -516,13 +525,7 @@ def native_postcondition(root, lean, native_line, timeout, runner=None):
         keys = ['ok', 'bufs'] if sig.frame else ['ok']
         if isinstance(native, dict) and list(native) == keys:
             given = ('ok', sig.ret.parse(native['ok'], sig.wide))
-            if sig.frame:
-                sizes = sig.frame.region_bytes(args[0])
-                bufs = native['bufs']
-                if not (isinstance(bufs, list) and len(bufs) == len(sizes) and all(
-                        isinstance(b, str) and re.fullmatch(r'(?:[0-9a-f]{2})*', b) and len(b) == 2 * n for b, n in zip(bufs, sizes))):
-                    return dict(status='undecided', detail=f'the native buffers {bufs!r} are not the input buffers after the call')
-                given += ([list(bytes.fromhex(b)) for b in bufs],)
+            if sig.frame: given += (native_bufs(native['bufs'], sig.frame.region_bytes(args[0])),)
         elif isinstance(native, dict) and REPORT.PANICS.get(native.get('fail')) in EVAL.ERRORS: given = ('error', REPORT.PANICS[native['fail']])
         else: return dict(status='undecided', detail=f'the native outcome {native_line} is no outcome of the model')
     except EVAL.Mismatch as error: return dict(status='undecided', detail=f'the native outcome is no value of the result type: {error}')
@@ -706,10 +709,10 @@ def goal_bundle(root, example, function, spec, pre=None, *, gen=None, max_inputs
         source['detail'] = out['detail']
         return bundle(judgement=verdict(automation='lean_error'), **common)
     summary = next((l for l in out['lines'] if l[0] == 'S'), None)
-    if summary is None:
-        source['detail'] = 'driver printed no summary'
+    if summary is None or len(summary) != 6:
+        source['detail'] = 'driver printed no summary' if summary is None else f'malformed summary {summary!r}'
         return bundle(judgement=verdict(automation='lean_error'), **common)
-    checked, skipped, no_result, violations, unspecified = map(int, summary[1:6] + ['0'] * (6 - len(summary)))
+    checked, skipped, no_result, violations, unspecified = map(int, summary[1:])
     source.update(checked=checked, skipped_by_precondition=skipped, no_result=no_result, unspecified=unspecified)
     hit = next((l for l in out['lines'] if l[0] == 'V'), None)
     if hit is None:

@@ -495,18 +495,18 @@ class Mocked(unittest.TestCase):
         self.assertIn('Zig.Slice', data['source']['detail'])
 
     def test_exhausted_complete_domain_is_clean_and_bounded_search_is_unsolved(self):
-        data = self.goal(fake_runner('S\t2\t0\t0\t0'))
+        data = self.goal(fake_runner('S\t2\t0\t0\t0\t0'))
         self.assertEqual((data['classification'], data['reason']), ('no_failure', 'exhaustive_domain_no_violation'))
         self.assertTrue(data['source']['exhaustive_domain'])
         big = self.root/'Big.lean'
         big.write_text(FAKE_GEN.replace('Bool', 'BitVec 32').replace('!p0', 'p0'))
-        data = CX.goal_bundle(self.root, 'fake', 'flip', 'r = .ok p0', gen=big, runner=fake_runner('S\t4096\t0\t0\t0'), replay=False)
+        data = CX.goal_bundle(self.root, 'fake', 'flip', 'r = .ok p0', gen=big, runner=fake_runner('S\t4096\t0\t0\t0\t0'), replay=False)
         self.assertEqual((data['classification'], data['reason'], data['is_program_bug_evidence']), ('unsolved', 'search_exhausted', False))
 
     def test_limits_are_unsolved_never_program_bugs(self):
         for runner, kw, expected in [(fake_runner(sleep=30), dict(timeout=1), ('unsolved', 'timeout')),
-                                     (fake_runner('N\t0', 'S\t1\t0\t1\t0'), {}, ('unsolved', 'bounded_no_result')),
-                                     (fake_runner('S\t0\t2\t0\t0'), {}, ('unsolved', 'no_input_satisfies_precondition')),
+                                     (fake_runner('N\t0', 'S\t1\t0\t1\t0\t0'), {}, ('unsolved', 'bounded_no_result')),
+                                     (fake_runner('S\t0\t2\t0\t0\t0'), {}, ('unsolved', 'no_input_satisfies_precondition')),
                                      (fake_runner('boom', code=1), {}, ('setup_failure', 'lean_error'))]:
             with self.subTest(expected=expected):
                 data = self.goal(runner, **kw)
@@ -527,7 +527,7 @@ class Mocked(unittest.TestCase):
             os.kill(pid, 9); self.fail('the evaluator child survived the timeout')
 
     def test_unreplayed_violation_is_only_a_candidate(self):
-        data = self.goal(fake_runner('V\t1\t{"ok":1}', 'S\t2\t0\t0\t1'))
+        data = self.goal(fake_runner('V\t1\t{"ok":1}', 'S\t2\t0\t0\t1\t0'))
         self.assertEqual((data['classification'], data['reason']), ('candidate', 'failure_not_replayed'))
         self.assertFalse(data['is_program_bug_evidence'])
         self.assertEqual((data['input'], data['contract']['id'], data['replay']['kind']), ([True], 'postcondition', 'lean_sequential'))
@@ -553,11 +553,11 @@ class Mocked(unittest.TestCase):
         big = self.root/'Big.lean'
         big.write_text(FAKE_GEN.replace('Bool', 'BitVec 32').replace('!p0', 'p0'))
         # A sampled domain: the violation goes through the shrinking (`Kinds` drives it; here row 0 has nothing below it).
-        data = CX.goal_bundle(self.root, 'fake', 'flip', 'r = .ok p0', gen=big, runner=fake_runner('V\t0\t{"ok":1}', 'S\t1\t0\t0\t1'),
+        data = CX.goal_bundle(self.root, 'fake', 'flip', 'r = .ok p0', gen=big, runner=fake_runner('V\t0\t{"ok":1}', 'S\t1\t0\t0\t1\t0'),
                               replay=False, max_inputs=64)
         self.assertEqual((data['classification'], data['input'], data['input_index']), ('candidate', [0], 0))
         self.assertEqual(data['source']['minimization'], dict(status='locally_minimal', rounds=0, rounds_with_progress=0))
-        data = self.goal(fake_runner('V\t1\t{"ok":1}', 'S\t2\t0\t0\t1'))
+        data = self.goal(fake_runner('V\t1\t{"ok":1}', 'S\t2\t0\t0\t1\t0'))
         self.assertEqual(data['source']['minimization'], dict(status='smallest_of_domain', rounds=0))
 
 
