@@ -324,7 +324,19 @@ structure NamedType where
   errBits : Nat := 16
   /-- The source function's `Dialect.intExtOrder?`. -/
   intExt : Option String := none
+  /-- The source function's profile is big endian (`Dialect.bigEndian`). -/
+  bigEndian : Bool := false
   deriving Inhabited
+
+/-- A packed union's op `name` (`Zig.PackedU.get`, …, `ZigLean/Union.lean`), or for a big-endian
+profile its byte-order form at `.big` for a union of `w` bits (`Zig.PackedU.getOf .big w`, …,
+`ZigLean/PackedRepr.lean`). -/
+def packedUOp (bigEndian : Bool) (w : Nat) (name : String) : String :=
+  if bigEndian then s!"Zig.PackedU.{name}Of .big {w}" else s!"Zig.PackedU.{name}"
+
+/-- The bit width of a packed union: its widest field (every field's, from Zig 0.16 on). -/
+def packedUnionBits (types : Array Ty) (fields : Array (String × TyId)) : Option Nat :=
+  fields.foldlM (init := 0) fun acc (_, t) => Nat.max acc <$> packedBits types t
 
 /-- The Lean name of a named Zig type. The tag enum of `union(enum)` has the Zig name
 `@typeInfo(U).@"union".tag_type.?`; its Lean name is `<U>Tag`. -/
@@ -386,7 +398,8 @@ def collectNamed (funcs : Array Func) (prefix_ : String) : Array NamedType := Id
         let entry : NamedType := { zigName := name, leanName := namedLeanName prefix_ name, ty,
                                    srcTypes := f.types, srcLayouts := f.layouts,
                                    layout := f.layouts[i]?.getD {}, errBits := f.errorSetBits,
-                                   intExt := f.dialect.intExtOrder? }
+                                   intExt := f.dialect.intExtOrder?,
+                                   bigEndian := f.dialect.bigEndian }
         match found.findIdx? (·.zigName == name) with
         | none => found := found.push entry
         -- Another function's file can have the layout that this one does not.
@@ -428,9 +441,14 @@ union (`ZigLean/Union.lean`). -/
 def rawUnionNs (layout : String) : String := if layout == "packed" then "Zig.PackedU" else "Zig.Raw"
 
 /-- `union_init` of an `extern` or `packed` union `u` (`size` bytes) with the value `v` of the
-field type `t`. -/
-def rawUnionInit (u layout : String) (size : Nat) (v t : String) : String :=
-  s!"(⟨{rawUnionNs layout}.init {size} ({v} : {t})⟩ : {u})"
+field type `t`. `bigBits`: the union's bit width if it is a packed union of a big-endian profile
+(`packedUOp`). -/
+def rawUnionInit (u layout : String) (size : Nat) (v t : String) (bigBits : Option Nat := none) :
+    String :=
+  let init := match layout, bigBits with
+    | "packed", some w => packedUOp true w "init"
+    | _, _ => s!"{rawUnionNs layout}.init"
+  s!"(⟨{init} {size} ({v} : {t})⟩ : {u})"
 
 /-- The `Zig.Enc` instance of a struct or enum that can be in memory (`ZigLean/Mem/Enc.lean`):
 the size, alignment and field offsets from the exporter. -/
@@ -475,9 +493,10 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
   | .struct _ "packed" fields =>
     -- Its backing integer (`Zig.Packed`). With a field whose bits can be undetermined (a
     -- float's NaN, a packed union's undefined bits), those bits are undefined bytes
-    -- (`Zig.Packed.encodeOf`, `ZigLean/PackedRepr.lean`; little endian only, `checkBigEndian`).
+    -- (`Zig.Packed.encodeOf`, `ZigLean/PackedRepr.lean`, at the profile's byte order).
     let bits := fields.foldl (fun acc (_, t) => acc + (packedBits s.srcTypes t).getD 0) 0
-    let encode := if fields.any (packedHasMask s.srcTypes ·.2) then "Zig.Packed.encodeOf .little v"
+    let order := if s.bigEndian then ".big" else ".little"
+    let encode := if fields.any (packedHasMask s.srcTypes ·.2) then s!"Zig.Packed.encodeOf {order} v"
       else "Zig.Enc.encode (Zig.Packed.toBits v)"
     String.intercalate "\n" (head ++
       [s!"  encode v := {encode}", "  decode bs := do",
@@ -551,22 +570,27 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
   | .union _ layout none fields =>
     -- `extern`, `packed`: the bytes; every field at byte 0 (`ZigLean/Union.lean`).
     let size := s.layout.size.getD 0
-    let ns := rawUnionNs layout
+    let width : Option Nat := packedUnionBits s.srcTypes fields
+    -- A packed union of a big-endian profile: its ops at `.big` (`packedUOp`).
+    let (get, set) := match layout, width with
+      | "packed", some w => (packedUOp s.bigEndian w "get", packedUOp s.bigEndian w "set")
+      | _, _ => let ns := rawUnionNs layout; (s!"{ns}.get", s!"{ns}.set")
     let perField := fields.toList.flatMap fun (f, id) =>
       let t := tyStr id
-      ["", s!"def {n}.{hn s!"get_{f}"} (u : {n}) : Zig.Result ({t}) := {withStorageEnc structNames s.srcTypes s.errBits id s!"{ns}.get ({t}) u.bytes" s.srcLayouts}", "",
+      ["", s!"def {n}.{hn s!"get_{f}"} (u : {n}) : Zig.Result ({t}) := {withStorageEnc structNames s.srcTypes s.errBits id s!"{get} ({t}) u.bytes" s.srcLayouts}", "",
        s!"def {n}.{hn s!"modify_{f}"} (g : {t} → {t}) (u : {n}) : {n} :=",
-       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{ns}.set u.bytes (g (Zig.Raw.getD ({ns}.get ({t}) u.bytes)))⟩" s.srcLayouts}"]
+       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{set} u.bytes (g (Zig.Raw.getD ({get} ({t}) u.bytes)))⟩" s.srcLayouts}"]
     -- A packed union is also a packable value (`Zig.Packed`, `ZigLean/PackedRepr.lean`): a
     -- field of a packed struct, a bit-pointer target, a logical `@bitCast` operand.
-    let width : Option Nat := fields.foldlM (init := 0) fun acc (_, t) =>
-      Nat.max acc <$> packedBits s.srcTypes t
     let packedInst := match layout, width with
       | "packed", some w =>
+        let (bitsOf, maskOf, intBytes) := if s.bigEndian
+          then (s!"Zig.PackedU.bitsAt .big {w}", s!"Zig.PackedU.maskAt .big {w}", "Zig.intBytesOf .big")
+          else (s!"Zig.PackedU.bitsOf {w}", s!"Zig.PackedU.maskOf {w}", "Zig.intBytes")
         ["", s!"instance : Zig.Packed {n} {w} where",
-         s!"  toBits u := Zig.PackedU.bitsOf {w} u.bytes.toArray",
-         s!"  ofBits b := ⟨Zig.Raw.ofArray {size} (Zig.intBytes b)⟩",
-         s!"  mask u := Zig.PackedU.maskOf {w} u.bytes.toArray"]
+         s!"  toBits u := {bitsOf} u.bytes.toArray",
+         s!"  ofBits b := ⟨Zig.Raw.ofArray {size} ({intBytes} b)⟩",
+         s!"  mask u := {maskOf} u.bytes.toArray"]
       | _, _ => []
     String.intercalate "\n"
       ([s!"structure {n} where", s!"  bytes : Vector Zig.Byte {size}",
@@ -967,6 +991,12 @@ def FCtx.errBits (fc : FCtx) : Nat := fc.dialect.errorSetBits
 /-- The profile is big endian (`Dialect.bigEndian`): bit-pointer accesses take `.big`. -/
 def FCtx.bigEndian (fc : FCtx) : Bool := fc.dialect.bigEndian
 
+/-- The bit width of the packed union `tid` if the profile is big endian (`rawUnionInit`). -/
+def FCtx.packedUBigBits (fc : FCtx) (tid : TyId) : Option Nat :=
+  if !fc.bigEndian then none else match fc.types[tid]? with
+    | some (.union _ "packed" none fields) => packedUnionBits fc.types fields
+    | _ => none
+
 /-- `Dialect.arch`: an asm op off the allowlist is a device event (`Op.isDeviceAsm`). -/
 def FCtx.targetArch (fc : FCtx) : String := fc.dialect.arch
 
@@ -1217,7 +1247,7 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       match fields[idx]? with
       | some (_, fty) =>
         fc.storageExpr fty (rawUnionInit u layout ((fc.layouts[tid]?.bind (·.size)).getD 0)
-          (resolve p) (fc.emitTyOf fty))
+          (resolve p) (fc.emitTyOf fty) (fc.packedUBigBits tid))
       | none => placeholder "a union constant with no such field"
     | .union _ _ _ fields =>
       match fields[idx]? with
@@ -2835,14 +2865,17 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       (env, some l)
     else if isPackedU (fc.valTy a) then
       -- A packed union to its backing integer: the bits of its bytes.
-      let expr := s!"Zig.PackedU.get ({fc.emitTyOf inst.ty}) {rv a}.bytes"
+      let get := match (fc.valTyId? a).bind fc.packedUBigBits with
+        | some w => packedUOp true w "get"
+        | none => "Zig.PackedU.get"
+      let expr := s!"{get} ({fc.emitTyOf inst.ty}) {rv a}.bytes"
       let (env, l) := bindLet fc env inst.id expr; (env, some l)
     else if isPackedU (fc.tyOfId inst.ty) then
       -- A backing integer to a packed union (0.16.0 `union_init`: every field has its width).
       let size := (fc.layouts[inst.ty]?.bind (·.size)).getD 0
       let u := fc.emitTyOf inst.ty
       let (env, l) := bindLet fc env inst.id
-        s!"pure {rawUnionInit u "packed" size (rv a) (fc.emitValTy a)}"
+        s!"pure {rawUnionInit u "packed" size (rv a) (fc.emitValTy a) (fc.packedUBigBits inst.ty)}"
       (env, some l)
     else if isPacked (fc.valTy a) then
       -- A packed struct to its backing integer (`.unspecified` for a NaN field's bits).
@@ -3077,7 +3110,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let expr := match fc.tyOfId inst.ty, fc.unionField? (fc.tyOfId inst.ty) idx with
       | .union _ layout none fields, some (u, _, _) =>
         let t := ((fields[idx]?).map fun (_, fty) => fc.emitTyOf fty).getD "Unit"
-        let expr := s!"pure {rawUnionInit u layout ((fc.layouts[inst.ty]?.bind (·.size)).getD 0) (rv a) t}"
+        let expr := s!"pure {rawUnionInit u layout ((fc.layouts[inst.ty]?.bind (·.size)).getD 0) (rv a) t (fc.packedUBigBits inst.ty)}"
         match fields[idx]? with
         | some (_, fty) => fc.storageExpr fty expr
         | none => expr
