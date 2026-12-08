@@ -18,9 +18,14 @@ class OfflineTest(unittest.TestCase):
     def test_argv_per_platform(self):
         self.assertEqual(invgen.offline_argv(['x'], 'darwin')[:2], ['sandbox-exec', '-p'])
         self.assertIn('(deny network*)', invgen.offline_argv(['x'], 'darwin')[2])
-        self.assertEqual(invgen.offline_argv(['x'], 'linux')[-2:], ['--', 'x'])
-        self.assertIn('--net', invgen.offline_argv(['x'], 'linux'))
+        linux = invgen.offline_argv(['x'], 'linux', starts=lambda prefix: True)
+        self.assertEqual(linux[-1], 'x')
+        self.assertIn('--net', linux)
+        # the first sandbox that starts
+        last = invgen.linux_prefixes()[-1]
+        self.assertEqual(invgen.offline_argv(['x'], 'linux', starts=lambda prefix: prefix == last), [*last, 'x'])
         # fail closed: no sandbox, no run
+        self.assertIsNone(invgen.offline_argv(['x'], 'linux', starts=lambda prefix: False))
         self.assertIsNone(invgen.offline_argv(['x'], 'win32'))
 
     def test_sandbox_disables_the_network(self):
@@ -40,7 +45,7 @@ class OfflineTest(unittest.TestCase):
     def test_offline_fails_closed_without_sandbox(self):
         env = dict(os.environ)
         env.pop(invgen.OFFLINE_ENV, None)
-        code = 'import sys; sys.path.insert(0, "scripts"); import invgen; invgen.sys.platform = "win32"; invgen.main(["check", "--offline"])'
+        code = 'import sys; sys.path.insert(0, "scripts"); import invgen; invgen.sys.platform = "win32"; invgen.network_disabled = lambda: False; invgen.main(["check", "--offline"])'
         run = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn('no network sandbox', run.stderr)
