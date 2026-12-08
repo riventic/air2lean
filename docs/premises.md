@@ -246,10 +246,10 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Kind: environment.
 - Statement: `realloc(s, n)` of an alignment-1 nonsentinel `[]u8` (Zig 0.16.0) allocates `n`
   bytes, copies the retained prefix representation and poisons and frees the old block (its
-  remap fails, ALC-03); allocation failure leaves `s` intact. The premise goes with the std
-  allocator model, as ALC-03 does.
+  remap fails, ALC-03); allocation failure leaves `s` intact.
   Zig rejects a sentinel-typed `realloc`: a sentinel client reallocates the absorbed
-  `len + 1`-byte buffer and stores the sentinel itself, in its own translated code.
+  `len + 1`-byte buffer and stores the sentinel itself, in its own translated code. The
+  premise goes with the std allocator model, as ALC-03 does.
 - Derived from: tokens `realloc`.
 - Sources: [std-models.md](std-models.md#allocator-model), [sentinel realloc README](../tests/roadmap/sentinel-realloc/README.md).
 
