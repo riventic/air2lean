@@ -151,8 +151,7 @@ def step_invgen(check):
     generator run, which also sees what the records do not hash (docs/invariant-synthesis.md); a
     check runs with the network disabled (`--offline`)."""
     guarded('invgen', [PY, '-B', 'scripts/invgen.py', *(['check', '--offline'] if check else ['write'])],
-            env=lake_env(),
-            timeout=3600)
+            env=lake_env(), timeout=3600)
 
 
 def simple(check_argv, write_argv):
