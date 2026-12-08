@@ -4,7 +4,9 @@ open Air2Lean
 
 /-! L09 checker controls: a vector with non-byte (`u9`) or ABI-padded (`u24`, `f80`) lanes is a
 memory type only for an AIR file whose schema-12 profile names the LLVM backend, with the
-bit-packed size and alignment; byte-strided lanes keep their backend-independent layout. A lane
+bit-packed size and alignment, or the self-hosted x86_64 backend without AVX, with the
+element-stride size and alignment (`x86VecSize`); byte-strided lanes keep their
+backend-independent layout elsewhere. A lane
 pointer (`vector_index`) into an integer, float or `bool` vector becomes a bit-pointer into the
 vector's integer only for an LLVM profile on a target with a vector-layouts probe
 (`Target.lanePtrProbe`: x86_64-linux, aarch64-macos, aarch64-linux); runtime lane pointers,
@@ -50,18 +52,30 @@ private def exported : Array Layout := #[
     vectorIndexExported := true}]
 
 private def raw (backend : String) (schema : Nat := 12)
-    (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0) :
+    (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0)
+    (layouts : Array Layout := exported) (features : Array String := #[]) :
     Raw.RawFunc :=
   { schema, version? := some version, name := "probe.f", params := #[], ret := 3, body := #[],
-    types, layouts := exported, globals := #[],
-    profile := { name := "abi64-le-v1", schema, zigVersion := toString version, backend, targetTriple } }
+    types, layouts, globals := #[],
+    profile := { name := "abi64-le-v1", schema, zigVersion := toString version, backend, targetTriple,
+                 features } }
 
 private def layoutsOf (backend : String) (schema : Nat := 12)
-    (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0) :
+    (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0)
+    (layouts : Array Layout := exported) (features : Array String := #[]) :
     IO (Array Layout) := do
-  match normalizeCanonical (raw backend schema targetTriple version) with
+  match normalizeCanonical (raw backend schema targetTriple version layouts features) with
   | .ok f => pure f.layouts
   | .error e => throw (IO.userError e)
+
+/-- The self-hosted x86_64 backend's sizes and alignments at the baseline CPU
+(`probe_strided.zig`): integer and float lanes at their ABI stride, padded to 16 bytes. -/
+private def x86Exported : Array Layout :=
+  exported
+    |>.set! 1 {size := some 16, align := some 16}   -- u9x4: 4 × 2 bytes
+    |>.set! 7 {size := some 32, align := some 16}   -- f80x2: 2 × 16 bytes
+    |>.set! 9 {size := some 16, align := some 16}   -- u24x3: 3 × 4 bytes
+    |>.set! 11 {size := some 0, align := some 1}    -- u0x4
 
 private def accepts (layouts : Array Layout) (id : TyId) : Bool :=
   (checkMemTy "probe.f" types layouts 0 id).toOption.isSome
@@ -87,11 +101,36 @@ def main : IO Unit := do
   require (!accepts (llvm.set! 1 {llvm[1]! with size := some 16, align := some 16}) 1)
     "a u9x4 with a 16-byte exported layout is accepted"
   IO.println "LLVM-profile bit-packed vector layouts accepted"
-  for (backend, schema) in [("stage2_x86_64", 12), ("stage2_c", 12), ("unverified", 11)] do
+  for (backend, schema) in [("stage2_c", 12), ("unverified", 11)] do
     let other ← layoutsOf backend schema
     require ([1, 7, 9].all fun i => !accepts other i) s!"{backend}: a non-byte-lane vector is accepted"
     require (accepts other 4) s!"{backend}: the byte-lane u32x4 vector is rejected"
-  IO.println "non-LLVM and legacy profiles reject non-byte lanes, keep byte lanes"
+  IO.println "other non-LLVM and legacy profiles reject non-byte lanes, keep byte lanes"
+  -- The self-hosted x86_64 backend without AVX: every lane at its ABI stride
+  -- (`Vec.stridedEnc`), `bool` lanes bit-packed (`Vec.x86BoolEnc`).
+  let x86 ← layoutsOf "stage2_x86_64" (layouts := x86Exported)
+  require ([1, 4, 7, 9, 11, 14].all fun i => x86[i]!.stridedLanes && !x86[i]!.packedLanes)
+    "stage2_x86_64 vector layouts are not marked element-stride"
+  require (!x86[3]!.stridedLanes && !llvm[1]!.stridedLanes) "a non-x86 or non-vector layout is marked"
+  require (modelLayout types x86 1 == .ok (16, 16)) "stage2_x86_64 u9x4: 2-byte stride, 16 bytes"
+  require (modelLayout types x86 7 == .ok (32, 16)) "stage2_x86_64 f80x2: 16-byte stride, align 16"
+  require (modelLayout types x86 14 == .ok (1, 1)) "stage2_x86_64 bool5: one byte"
+  require ([1, 4, 7, 9, 14].all (accepts x86)) "a stage2_x86_64 vector layout is rejected"
+  require (!accepts x86 11) "stage2_x86_64: a vector of u0 lanes in memory is accepted"
+  -- The LLVM sizes on a stage2_x86_64 profile fail closed.
+  let x86llvm ← layoutsOf "stage2_x86_64"
+  require ([1, 7].all fun i => !accepts x86llvm i) "stage2_x86_64: an LLVM-size vector is accepted"
+  -- A ≤0.16 representation cast reads a padded lane's padding at this stride: rejected.
+  require ((reprBitSize types x86 1).toOption.isNone && (reprBitSize types x86 7).toOption.isNone)
+    "stage2_x86_64: a representation cast of padded lanes is accepted"
+  require (reprBitSize types x86 4 == .ok 128 && reprBitSize types x86 14 == .ok 5)
+    "stage2_x86_64: a representation cast of byte or bool lanes is rejected"
+  -- With AVX the alignment of a larger vector grows; no probe covers it: not element-stride, so
+  -- only the layouts equal to the LLVM ones remain.
+  let avx ← layoutsOf "stage2_x86_64" (layouts := x86Exported) (features := #["sse2", "avx"])
+  require ([1, 7].all fun i => !avx[i]!.stridedLanes && !accepts avx i)
+    "stage2_x86_64 with AVX: an element-stride vector is accepted"
+  IO.println "stage2_x86_64 element-stride vector layouts accepted at the baseline CPU only"
   -- A pointer to a lane: an item pointer for byte lanes only.
   require ((laneCx llvm 5).itemAccess 0 (.inst 0) |>.toOption.isSome) "u32 lane pointer rejected"
   require ((laneCx llvm 2).itemAccess 0 (.inst 0) |>.toOption.isNone) "u9 lane pointer accepted"

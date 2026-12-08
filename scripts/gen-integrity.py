@@ -227,6 +227,11 @@ FIXTURES = [
     # P04/P06: the ring-buffer queue (0.17.1).
     ("tests/roadmap/queue-adt/QueueAdt/Gen.lean", "tests/roadmap/queue-adt/air",
      ["--namespace", "QueueAdt", "--prefix", "queue."], "exact"),
+    # P04: the finite maps behind an interface (0.17.1; map-adt/check.sh).
+    ("tests/roadmap/map-adt/MapAdt/Gen.lean", "tests/roadmap/map-adt/air/0.17.1",
+     ["--namespace", "MapAdt", "--prefix", "map.", "--profile", "abi64-le-v1",
+      "--allocator-model", "translated", "--model-registry",
+      "tests/roadmap/map-adt/registry-map.json"], "exact"),
     ("tests/roadmap/thread-locals/ThreadLocals/Gen.lean", "tests/roadmap/thread-locals/air/0.16.0",
      ["--namespace", "ThreadLocals", "--prefix", "thread_locals."], "exact"),
     ("tests/roadmap/vector-layouts/Lanes/Gen.lean", "tests/roadmap/vector-layouts/air/0.16.0",
@@ -298,6 +303,7 @@ FIXTURES = [
         ("vector_fields", "VectorFields", ("0.14.1", "0.15.2")),
         ("auto_items", "AutoItems", ("0.14.1", "0.15.2")),
         ("opt_items", "OptItems", ("0.14.1", "0.15.2")),
+        ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)))
@@ -353,6 +359,13 @@ FIXTURES = [
      ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
     for stem, d in (("names", "Names"), ("c_ints", "CInts"))
     for v in ("0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: atomics.zig (atomic operations at both pointer widths) per Zig version and target.
+    (f"tests/roadmap/pointer-width/PointerWidth/Atomics/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/atomics/{target}",
+     ["--namespace", f"PointerWidth.Atomics.V{v.replace('.', '_')}.{ns}", "--prefix", "atomics."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
