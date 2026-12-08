@@ -684,11 +684,11 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
     simp only [roBody, Bool.and_eq_true] at hro
     simp only [execBody]
     exact ih hro.1 hro.2 henv
-  case case27 =>
+  case case28 =>
     intro s w x el env ih _ hel henv
     simp only [execSwitch]
     exact ih hel henv
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm hc hel henv
     simp only [roCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -696,7 +696,7 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
       split
       · exact ihb hc.1 henv
       · exact ihm hc.2 hel henv
-  case case29 =>
+  case case30 =>
     intro id body env ih hb henv
     simp only [execLoop, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     exact sim_loop _ (ih hb henv)
@@ -891,7 +891,20 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
       · cases hv; exact hitems _ (Array.getElem_mem _)
       · cases hv
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 ih hro hrest henv
+    intro i rest env p hop hro hrest henv
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, retLoadVal]
+    refine sim_bind (P := fun v : Value => v.noPtr = true) ?_ fun v hv => sim_pure hv
+    cases (operandTy env p).bind (retLoadTy? f) with
+    | none => exact sim_liftR _ fun _ h => by cases h
+    | some t =>
+      refine sim_bind (sim_liftR _ (operand_noPtr henv p)) fun w _ => ?_
+      cases w with
+      | cell k =>
+        exact sim_bind (sim_get (P := FrOk) fun _ h => h) fun fr hfr => sim_liftR _ (cellRead_ok hfr _ k)
+      | _ => exact sim_liftMem (evalMem_memFree henv _ trivial)
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i
     have hri := roNested_inst hro
     have hop := roInst_evalMem hri fun k idx h => h17 k idx h
@@ -917,6 +930,7 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
       | (exfalso; apply h16; rfl)
       | (exfalso; apply h17; rfl)
       | (exfalso; apply h18; rfl)
+      | (exfalso; apply h19; rfl)
       | (simp only [execInst]
          exact sim_bind (sim_liftMem (evalMem_memFree henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
