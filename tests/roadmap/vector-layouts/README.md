@@ -55,7 +55,9 @@ The translator uses this layout for a `stage2_x86_64` profile without AVX
 (`docs/vector-proofs.md` §Element-stride layout). `strided_mem.zig` stores vectors of `u9`,
 `i9`, `i24`, `u8`, `u32`, `f80` and `bool` lanes (in a one-item array, a struct field or an array
 of two) and reads their bytes, or loads stored bytes as a vector; `air-strided/<version>` holds
-the AIR that the patched compilers of 0.14.1–0.17.1 exported from it (`-fno-llvm`, Debug),
+the AIR that the patched compilers of 0.14.1–0.17.1 exported from it (`scripts/zig-air.sh
+<version>` with `-ODebug -fno-error-tracing -fno-llvm -fno-lld -target x86_64-linux
+-mcpu=baseline`, filter `strided_mem.`),
 `strided_mem_main.zig` prints its results natively (`strided-mem-x86_64-linux.txt`: the stock
 compilers of the four versions, Debug and ReleaseSafe, all identical), and `StridedMem/Checks.lean`
 (`strided_mem_checks.py`) checks those results as kernel-checked runs of each version's
