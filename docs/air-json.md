@@ -421,7 +421,11 @@ compilation.
 | `visibility` | `default`, `hidden` or `protected`; not used by the translator |
 | `function` | the exported function's identity (`module`, `name`: those of its own file) and calling convention; `null` for an exported variable or constant and for an `@export` of an extern declaration |
 
-The translator reads the table beside the AIR files, requires its Zig version to be the
+The translator reads the table beside the AIR files, renumbers the function of each record
+with the functions themselves (a function of a type without a name is
+`<...>__struct_<n>.<fn>` with the compiler's number in both; `Anon.renumberAllWithTable`; the
+linker symbol is never renamed, and a record of a function outside the AIR set gets a number
+that no function of the set has), requires its Zig version to be the
 files', and binds extern calls by it ([Extern calls](#extern-calls), rule 2). An older compiler
 writes no table: an extern call to a symbol that only `@export` defines stays unbound there
 (`CALLEE_EXTERN_UNBOUND`). The table is per compilation, like the error table: the AIR files

@@ -407,7 +407,7 @@ private def run (args : List String) : IO UInt32 := do
         try StrictJson.readFile path catch e =>
           throw (IO.userError s!"reading AIR file {path}: {e}")
       let errorTable ← readErrorTable a.airDir
-      let exportTable ← readExportTable a.airDir
+      let exportTableText ← readExportTableText a.airDir
       let (models, interfaces) ← match a.modelRegistry with
         | none => pure (#[], #[])
         | some path =>
@@ -429,7 +429,10 @@ private def run (args : List String) : IO UInt32 := do
       times := { times with read := (← IO.monoNanosNow) - readStart }
       -- Preserve the historical <full name>.json emission order even when storage
       -- uses hashes or project staging names. Cache before anonymous renumbering.
-      let ((originalNames, rewrittenTexts), renumberNs) ← timed fun _ => Anon.renumberAllWithNames texts
+      -- The export table names functions too: it is renumbered with them.
+      let ((originalNames, rewrittenTexts, exportTableText), renumberNs) ←
+        timed fun _ => Anon.renumberAllWithTable texts exportTableText
+      let exportTable ← parseExportTableOf a.airDir exportTableText
       times := { times with renumber := renumberNs }
       let mut profiles : Array BuildProfile := #[]
       let mut funcs : Array Func := #[]
