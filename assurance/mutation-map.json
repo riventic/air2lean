@@ -652,9 +652,33 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "layout",
           "anchor": "opt_nestedToInt: 0x1220111"
+        },
+        {
+          "name": "tup_intToPair11",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToPair11: 0x44"
+        },
+        {
+          "name": "tup_intToWide1",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToWide1: 0x0"
+        },
+        {
+          "name": "tup_intToNested",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToNested: 0x5"
+        },
+        {
+          "name": "tup_intToOptPair",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToOptPair: 0xffff"
         }
       ],
-      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
+      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
     },
     "L08": {
       "categories": [

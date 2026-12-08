@@ -1,17 +1,17 @@
 {
  "schema": 12,
- "zig_version": "0.14.1",
+ "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.14.1",
+  "zig_version": "0.15.2",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.intToTuples",
+ "name": "tuple_items.intToMixedF",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 18
+  "file": "tuple_items.zig",
+  "module": "tuple_items",
+  "decl_line": 63
  },
  "params": [
   0
@@ -101,7 +101,7 @@
     },
     {
      "ty": 5,
-     "val": "1"
+     "val": "0"
     }
    ]
   },
@@ -121,7 +121,7 @@
      "inst": 5
     }
    ],
-   "index": 1
+   "index": 3
   },
   {
    "id": 8,
@@ -145,16 +145,15 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
+   "bits": 96,
+   "abi_size": 16,
+   "abi_align": 16
   },
   {
-   "k": "int",
-   "signed": false,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "k": "float",
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "void",
@@ -163,11 +162,11 @@
   },
   {
    "k": "array",
-   "len": 2,
+   "len": 1,
    "child": 4,
    "sentinel": false,
-   "abi_size": 8,
-   "abi_align": 2
+   "abi_size": 12,
+   "abi_align": 4
   },
   {
    "k": "tuple",
@@ -177,12 +176,28 @@
      "offset": 0
     },
     {
-     "ty": 1,
+     "ty": 8,
      "offset": 2
+    },
+    {
+     "ty": 9,
+     "offset": 3
+    },
+    {
+     "ty": 1,
+     "offset": 4
+    },
+    {
+     "ty": 10,
+     "offset": 8
+    },
+    {
+     "ty": 11,
+     "offset": 10
     }
    ],
-   "abi_size": 4,
-   "abi_align": 2
+   "abi_size": 12,
+   "abi_align": 4
   },
   {
    "k": "int",
@@ -195,9 +210,90 @@
    "k": "noreturn"
   },
   {
+   "k": "array",
+   "len": 2,
+   "child": 12,
+   "sentinel": false,
+   "abi_size": 2,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "tuple_items.Mode",
+   "module": "root",
+   "tag": 12,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "off",
+     "value": "0"
+    },
+    {
+     "name": "low",
+     "value": "1"
+    },
+    {
+     "name": "high",
+     "value": "2"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "tuple_items.Ext",
+   "module": "root",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 12,
+     "offset": 0
+    },
+    {
+     "name": "b",
+     "ty": 12,
+     "offset": 1
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "tuple_items.Bits",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "lo",
+     "ty": 13
+    },
+    {
+     "name": "hi",
+     "ty": 13
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
    "k": "int",
    "signed": false,
    "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 4,
    "abi_size": 1,
    "abi_align": 1
   }

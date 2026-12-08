@@ -37,11 +37,11 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.optTuplesToInt",
+ "name": "tuple_items.widesToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
+  "file": "tuple_items.zig",
+  "module": "tuple_items",
   "decl_line": 36
  },
  "params": [
@@ -97,14 +97,14 @@
    "len": 2,
    "child": 4,
    "sentinel": false,
-   "abi_size": 12,
-   "abi_align": 2
+   "abi_size": 24,
+   "abi_align": 4
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 96,
-   "abi_size": 16,
+   "bits": 192,
+   "abi_size": 32,
    "abi_align": 16
   },
   {
@@ -116,25 +116,23 @@
    "k": "noreturn"
   },
   {
-   "k": "optional",
-   "child": 5,
-   "abi_size": 6,
-   "abi_align": 2
-  },
-  {
    "k": "tuple",
    "fields": [
     {
-     "ty": 6,
+     "ty": 5,
      "offset": 0
     },
     {
-     "ty": 7,
-     "offset": 2
+     "ty": 6,
+     "offset": 4
+    },
+    {
+     "ty": 5,
+     "offset": 8
     }
    ],
-   "abi_size": 4,
-   "abi_align": 2
+   "abi_size": 12,
+   "abi_align": 4
   },
   {
    "k": "int",
@@ -146,9 +144,9 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   }
  ]
 }

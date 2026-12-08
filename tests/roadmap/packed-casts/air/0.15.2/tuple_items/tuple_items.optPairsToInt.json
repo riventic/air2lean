@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.tuplesToInt",
+ "name": "tuple_items.optPairsToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 14
+  "file": "tuple_items.zig",
+  "module": "tuple_items",
+  "decl_line": 87
  },
  "params": [
   0
@@ -97,15 +97,15 @@
    "len": 2,
    "child": 4,
    "sentinel": false,
-   "abi_size": 8,
+   "abi_size": 12,
    "abi_align": 2
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
+   "bits": 96,
+   "abi_size": 16,
+   "abi_align": 16
   },
   {
    "k": "void",
@@ -116,14 +116,20 @@
    "k": "noreturn"
   },
   {
+   "k": "optional",
+   "child": 5,
+   "abi_size": 6,
+   "abi_align": 2
+  },
+  {
    "k": "tuple",
    "fields": [
     {
-     "ty": 5,
+     "ty": 6,
      "offset": 0
     },
     {
-     "ty": 6,
+     "ty": 7,
      "offset": 2
     }
    ],
