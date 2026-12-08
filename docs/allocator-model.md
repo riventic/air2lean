@@ -115,7 +115,7 @@ translated `PageAllocator`
 `alloc` on both targets for alignments up to a page, partial correctness) against the generic
 specification ([alloc-spec.md](alloc-spec.md), [alloc-page.md](alloc-page.md)), from their Zig
 code down to `posix.mmap`/`munmap`/`mremap` (OSM-01). The `std` mode still carries the
-hand-written models below except L1 and L2, which steps 1 and 2 deleted. Each step removes one only after
+hand-written models below except L1, L2 and L3, which steps 1, 2 and 4 deleted. Each step removes one only after
 the translated mode covers every claim that rests on it, so no theorem disappears without a
 translated replacement or a register entry (`ROADMAP.md`, `remaining-acceptance.md`).
 
@@ -123,7 +123,7 @@ translated replacement or a register entry (`ROADMAP.md`, `remaining-acceptance.
 |---|---|---|---|
 | L1 fixed buffer: `OwnedPolicy.fixedBuffer`, `OwnedAlloc.used`/`starts` | deleted (step 1) | ALC-07 narrowed to the arena | none |
 | L2 arena and identities: `OwnedPolicy.arena`, `AllocRef.owned`, `BlockKind.owned`, `Mem.allocators` | deleted (step 2) | ALC-07 deleted | none |
-| L3 remap/realloc policy variants: `AllocPolicy.byteRemap` (`ByteRemapMode.fail`/`inPlace`/`move`), sentinel realloc | `ZigLean/Mem/Alloc.lean` (its proof layer `Sep/RawAlloc.lean`, `Sep/Remap.lean`, `Sep/SentinelRealloc.lean` is retired) | ALC-03, ALC-05 | `tests/roadmap/resize-remap`, `tests/roadmap/sentinel-realloc`, `tests/roadmap/architecture-audit/models` |
+| L3 remap/realloc policy variants: `AllocPolicy.byteRemap` (`ByteRemapMode.fail`/`inPlace`/`move`), sentinel realloc | deleted (step 4); `Allocator.remap` (fails) and `Allocator.realloc` (allocate, copy, free) stay with L4 | ALC-03 and ALC-05 narrowed to those two | `tests/roadmap/sentinel-realloc`, `tests/roadmap/architecture-audit/models` (the failing remap and the copying realloc) |
 | L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired; the raw vtable interface and ALC-06 are deleted) | ALC-01, ALC-02, ALC-04, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy` |
 
 Steps, one PR each, in this order:
@@ -165,7 +165,19 @@ Steps, one PR each, in this order:
    behaviour comes from the translated allocator (`PageAllocator`'s `mremap`, the fixed buffer's
    last-allocation growth), so delete `AllocPolicy.byteRemap`, `ByteRemapMode`, the byte remap
    and sentinel realloc models and ALC-03/ALC-05; port `tests/roadmap/resize-remap` and
-   `tests/roadmap/sentinel-realloc` to translated mode.
+   `tests/roadmap/sentinel-realloc` to translated mode. Done for the policy variants, which no
+   theorem and no translated program used: `ByteRemapMode`, `AllocPolicy.byteRemap`,
+   `remapByteBuffer`, `remapBytes`, `Mem.growFree`, `Mem.afterByteRemap`, their run lemmas
+   (`remapByteBuffer_*`) and `ThreadLocal.remapByteBuffer` are deleted, with
+   `tests/roadmap/resize-remap` (a client of the model's in-place and moved success against a
+   hand-written native allocator). Its three outcomes are proved from code: in place, moved and
+   failed for the page allocator and the fixed buffer (`PageSpec.remap_spec`, `resize_spec`,
+   `FBA.fallocSpec`, natively `page_grow*` in `tests/roadmap/alloc-translated`), and for a
+   client of any allocator that meets `CAllocSpec` (`Interfaces.GrowSpec`); M02's designated
+   mutants mutate the translated `PageAllocator.realloc` (`alloc-translated/mutant.sh`). What is
+   left is what std-mode programs still call and goes with L4 in step 5: `Allocator.remap`,
+   which fails for nonzero-size items (ALC-03), and `Allocator.realloc`, which allocates,
+   copies and frees (ALC-05).
 5. **The std allocator** (L4). Delete `Zig.Allocator`, `rawAlloc`/`rawFree`, the
    `mem.Allocator.*` std-model rows, `--allocator-model std` for allocators and ALC-01, ALC-02,
    ALC-04, ALC-09. Done ahead of the rest, as no translated program and no theorem reached

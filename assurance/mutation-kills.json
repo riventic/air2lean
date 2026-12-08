@@ -2514,26 +2514,6 @@
       },
       "block_sha256": "750ff1daa1907f7341e3c3e00a684fc697d1423910f787ec6b524e4a38a2351a"
     },
-    "tests/roadmap/resize-remap/mutations.py#copy-lost-prefix-and-defined-suffix": {
-      "unrecorded": "mutations.py only writes patches of the retiring hand model ZigLean/Mem/Alloc.lean; no CI check applies them and runs Check.lean",
-      "block_sha256": "c93cec4e6d0892a52c2894febf66de31e627b278f2a2da8d4f0005b2f4c36c89"
-    },
-    "tests/roadmap/resize-remap/mutations.py#failure-mutates-old": {
-      "unrecorded": "mutations.py only writes patches of the retiring hand model ZigLean/Mem/Alloc.lean; no CI check applies them and runs Check.lean",
-      "block_sha256": "c93cec4e6d0892a52c2894febf66de31e627b278f2a2da8d4f0005b2f4c36c89"
-    },
-    "tests/roadmap/resize-remap/mutations.py#in-place-frame-overlap": {
-      "unrecorded": "mutations.py only writes patches of the retiring hand model ZigLean/Mem/Alloc.lean; no CI check applies them and runs Check.lean",
-      "block_sha256": "c93cec4e6d0892a52c2894febf66de31e627b278f2a2da8d4f0005b2f4c36c89"
-    },
-    "tests/roadmap/resize-remap/mutations.py#in-place-wrong-length": {
-      "unrecorded": "mutations.py only writes patches of the retiring hand model ZigLean/Mem/Alloc.lean; no CI check applies them and runs Check.lean",
-      "block_sha256": "c93cec4e6d0892a52c2894febf66de31e627b278f2a2da8d4f0005b2f4c36c89"
-    },
-    "tests/roadmap/resize-remap/mutations.py#moved-old-stays-live": {
-      "unrecorded": "mutations.py only writes patches of the retiring hand model ZigLean/Mem/Alloc.lean; no CI check applies them and runs Check.lean",
-      "block_sha256": "c93cec4e6d0892a52c2894febf66de31e627b278f2a2da8d4f0005b2f4c36c89"
-    },
     "tests/roadmap/sc-order/mutations.py#missing-test-accepted": {
       "killed_by": {
         "kind": "check",

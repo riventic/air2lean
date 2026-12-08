@@ -59,7 +59,7 @@ address facts available are the ones above:
 
 `Mem.Seq` (the invariant of `Triple`) is only the single-thread condition: there is no
 address invariant (`Mem.AddrBelow` and `Mem.nextAddr` are gone), so no rule exports an order
-between blocks (MM-8). In-place growth (`Mem.growFree`) needs only that the grown range is clear
+between blocks (MM-8). In-place growth (of a page mapping, `Mem.mappingRoom`) needs only that the grown range is clear
 of the other live blocks.
 
 A result that depends on addresses is therefore not provable as a constant:

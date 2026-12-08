@@ -1,10 +1,8 @@
 
--- Appended to the fresh AuditAlloc Gen.lean. Runs both probes under a spread of allocation
--- policies (default, every byte-remap mode, first attempt failing) and prints one line each.
+-- Appended to the fresh AuditAlloc Gen.lean. Runs both probes under the default allocation
+-- policy and with the first attempt failing, and prints one line each.
 private def policies : List (String × Zig.AllocPolicy) :=
   [("default", {}),
-   ("inPlace", { byteRemap := .inPlace }),
-   ("move", { byteRemap := .move }),
    ("fail0", { failures := [0] })]
 
 private def render {α : Type} [ToString α] : Zig.Result (Except Zig.ErrName α × Zig.Mem) → String

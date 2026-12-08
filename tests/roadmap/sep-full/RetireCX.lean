@@ -20,8 +20,7 @@ synchronized with thread 1, so the message `0` did not happen before it.
   never held.
 * **After the fix** the shrink retires the location (`Mem.retire`): the load starts a new location
   with the byte's value, has one option (`fresh_one_option`) and reads `0` (`fresh_reads_zero`).
-  The same `Mem.retire` runs in `Os.munmap` and in a byte remap that shrinks
-  (`Mem.afterByteRemap`).
+  The same `Mem.retire` runs in `Os.munmap`.
 
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound` at most.
 -/

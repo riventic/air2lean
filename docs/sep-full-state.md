@@ -414,8 +414,9 @@ why the size leaves the cells.
 3. **`bsize b S`: persistent size knowledge** for blocks whose size never changes (`stack`,
    `global`, `constGlobal`). It joins `know`: it is duplicable and stays true in every later
    memory. The audit found that `.heap` blocks (`remapByteBuffer`, `Mem.afterByteRemap`) and
-   `.owned` blocks (`ownedRemapBytes`) also resize, so for them, as for `.mapped`, only `bext`
-   pins the size.
+   `.owned` blocks (`ownedRemapBytes`) also resized, so for them, as for `.mapped`, only `bext`
+   pins the size (both resizes are deleted with their hand-written models; `bsize` stays as it
+   is).
 4. **What needs what.**
    * Load, store and atomic ops: the bytes. Unchanged.
    * `ptrProject` within or one past the owned bytes: the bytes. A pointer up to a bound that
@@ -600,8 +601,7 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
 
 * **Model fact.** A write to a `.constGlobal` block throws `.illegal` (`Mem.accessW`: stores,
   atomic stores, RMW, `cmpxchg`); every other step that changes a block is reached only after a
-  kind check (`munmap`/`mremap`: `.mapped`; byte remap: `.heap`; owned remap and reset: `.owned`;
-  an atomic write's message: its `accessW`; each primitive's `KMono` proof checks it) except
+  kind check (`munmap`/`mremap`: `.mapped`; an atomic write's message: its `accessW`; each primitive's `KMono` proof checks it) except
   `Zig.free`, which ended any live block at offset 0. **Model correction**: `Zig.free` of a `const`
   global throws `.illegal` (native code cannot free static storage; no generated `free` reaches
   one: it frees stack slots, and `rawFree`/`ownedFree` check the kind first). The free

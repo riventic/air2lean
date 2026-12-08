@@ -3,9 +3,9 @@ open Zig
 
 /-! Executable regressions for the `std` model's byte `realloc` under a sentinel client. Run with
 `lake env lean --run tests/roadmap/sentinel-realloc/Check.lean`; any failed assertion exits
-nonzero. They cover what `check.sh`'s native comparison cannot reach: `TestAllocator`'s remap
-always fails, so the in-place and moved remap policies of the model run only here. They go with
-the policies (`docs/allocator-model.md`, removal plan, step 4). -/
+nonzero. They check the memory after the call, which `check.sh`'s native comparison does not
+observe: the byte a growth adds is undefined, the old block is dead, and a failed allocation
+leaves the old block as it was. -/
 
 private def require (ok : Bool) (what : String) : IO Unit :=
   unless ok do throw (IO.userError s!"sentinel-realloc check failed: {what}")
@@ -28,7 +28,7 @@ private def resizeSentinel (s : Slice) (n : BitVec 64) : MemM (Except ErrName Sl
     store 1 (g.ptr.add n.toNat) (0 : BitVec 8)
     pure (.ok ⟨g.ptr, n⟩)
 
-/-- A one-byte frame, then `ab` with sentinel 0, reallocated to `n` under `mode`. -/
+/-- A one-byte frame, then `ab` with sentinel 0, reallocated to `n`. -/
 private def grow (n : BitVec 64) : MemM (Ptr × Slice × Except ErrName Slice) := do
   let frame ← match ← Allocator.alloc {} 1 1 1 with
     | .ok f => pure f.ptr | .error _ => throw .illegal
@@ -40,34 +40,38 @@ private def grow (n : BitVec 64) : MemM (Ptr × Slice × Except ErrName Slice) :
   let r ← resizeSentinel s n
   pure (frame, s, r)
 
-private def checkGrow (mode : ByteRemapMode) (failures : List Nat := []) : IO Unit := do
-  let m0 : Mem := { allocPolicy := { byteRemap := mode, failures } }
+/-- The growth to 4 under the failure indices `failures` (the realloc's allocation is attempt 2,
+after the frame and the buffer). -/
+private def checkGrow (failures : List Nat := []) : IO Unit := do
+  let what := if failures.isEmpty then "grow" else "failed grow"
+  let m0 : Mem := { allocPolicy := { failures } }
   match result (grow 4) m0 with
   | some (.ok ((frame, s, r), m)) =>
-    require ((blockOf m frame).map (·.bytes) == some #[.int 41]) s!"{repr mode}: frame"
+    require ((blockOf m frame).map (·.bytes) == some #[.int 41]) s!"{what}: frame"
     match r with
     | .ok g =>
+      require failures.isEmpty s!"{what}: the failing allocation succeeded"
       let some blk := blockOf m g.ptr | throw (IO.userError "no block")
       -- Payload, retained old sentinel byte, undefined growth, new sentinel at the new length.
       require (g.len == 4 && blk.live &&
-        blk.bytes == #[.int 0x61, .int 0x62, .int 0, .undef, .int 0]) s!"{repr mode}: grown bytes"
-      require ((mode == .inPlace) == (g.ptr == s.ptr)) s!"{repr mode}: in place iff policy"
-      unless g.ptr == s.ptr do
-        require (!((blockOf m s.ptr).map (·.live)).getD true) s!"{repr mode}: old block freed"
+        blk.bytes == #[.int 0x61, .int 0x62, .int 0, .undef, .int 0]) s!"{what}: grown bytes"
+      -- The model's realloc never grows in place: a new block, and the old one freed.
+      require (!(g.ptr == s.ptr) && !((blockOf m s.ptr).map (·.live)).getD true)
+        s!"{what}: old block freed"
       -- Release of the whole buffer, including its sentinel, leaves only the frame.
       match result (Allocator.freeSentinel {} 1 g) m with
       | some (.ok ((), m')) =>
-        require ((m'.blocks.filter (·.live)).size == 1) s!"{repr mode}: whole release"
+        require ((m'.blocks.filter (·.live)).size == 1) s!"{what}: whole release"
       | _ => throw (IO.userError "release failed")
       -- Releasing only the payload of the reallocated buffer is illegal.
-      require (illegal (Allocator.free {} 1 g) m) s!"{repr mode}: payload-only free"
+      require (illegal (Allocator.free {} 1 g) m) s!"{what}: payload-only free"
     | .error e =>
-      require (!failures.isEmpty && e == "OutOfMemory") s!"{repr mode}: unexpected failure"
+      require (!failures.isEmpty && e == "OutOfMemory") s!"{what}: unexpected failure"
       let some blk := blockOf m s.ptr | throw (IO.userError "no block")
       require (blk.live && blk.bytes == #[.int 0x61, .int 0x62, .int 0])
-        s!"{repr mode}: failure keeps the original bytes and sentinel"
-  | some (.error e) => throw (IO.userError s!"{repr mode}: grow errored: {repr e}")
-  | none => throw (IO.userError s!"{repr mode}: grow did not return")
+        s!"{what}: failure keeps the original bytes and sentinel"
+  | some (.error e) => throw (IO.userError s!"{what}: grow errored: {repr e}")
+  | none => throw (IO.userError s!"{what}: grow did not return")
 
 /-- Reallocating the payload without its sentinel byte is not a whole-block request. -/
 private def payloadOnly : MemM Unit := do
@@ -76,10 +80,7 @@ private def payloadOnly : MemM Unit := do
   | .ok s => let _ ← Allocator.realloc {} s 5; pure ()
 
 def main : IO Unit := do
-  checkGrow .fail
-  checkGrow .inPlace
-  checkGrow .move
-  checkGrow .fail [2]
-  checkGrow .inPlace [2]
+  checkGrow
+  checkGrow [2]
   require (illegal payloadOnly) "payload-only realloc"
-  IO.println "sentinel-realloc model checks passed: 5 policy/failure grows, payload-only"
+  IO.println "sentinel-realloc model checks passed: grow, failed grow, payload-only"

@@ -627,7 +627,7 @@ Mem.stacks : Array StackState    -- indexed by ThreadId, like Mem.clocks
   first, `SpawnConfig.stack_size` later, step 5); without a fit the spawn fails as
   `SystemResources` where the spawn policy allows a failure, else `.stackOverflow`. A reserve
   stays reserved until its thread has ended and its cells are dead.
-* **Everything else avoids the reserves:** `Mem.addrFree` (so `placeOk`), `Mem.growFree`,
+* **Everything else avoids the reserves:** `Mem.addrFree` (so `placeOk`),
   `Mem.mappingRoom` and `Mem.top` (past every live reserve). Heap, `mmap` and allocator blocks
   keep failing as out of memory when the address space is full; that outcome is legitimate and
   every allocator spec already covers it.
@@ -733,7 +733,7 @@ exception; it changes what a block occupies instead:
   proposal of the current thread inside its own native stack (clear of every live block and of
   every other reserve); `Mem.placedFor?` is `homeOk || placeOk` and `allocAddr`/`allocOk` use it
   (for every other kind it is `placed?`, by `rfl`). `StackState.reserveClear` includes the native
-  stack, so every other placement (`placeOk`, `growFree`, `mappingRoom`, `top`) avoids it.
+  stack, so every other placement (`placeOk`, `mappingRoom`, `top`) avoids it.
 * **Thread end gives it back.** `cloneExit` first runs `releaseStack`: it frees the child's live
   stack blocks in the native stack (as `free`), restores the mapping's `lo` with undefined bytes
   (a write by the child, so a later access by the joiner is ordered after it) and clears
@@ -800,7 +800,8 @@ outside a mapping, munmap after join, restored bytes undefined).
 * **Reserves.** `Mem.withStack S` gives the main thread its budget: the placement's
   `Placement.reserve 0` if valid (`Mem.placeOk`, 16-aligned), else the first fit, else no budget
   (fail closed). `Mem.placeOk` is `Mem.fitOk` plus `Mem.reservesFree`; `Mem.top` is past every
-  reserve; `Mem.growFree` and `Mem.mappingRoom` avoid reserves.
+  reserve; `Mem.mappingRoom` avoids reserves (as `Mem.growFree` did, deleted with the model's
+  byte remap).
 * **Cells are deferred to step 5.** The TLS instances of spawned threads and the macOS `errno`
   cell are still made by `alloc .global` outside every reserve. That is sound (they consume no
   slack); what is missing is only a total `__error` under an exhausted address space (fail-closed
