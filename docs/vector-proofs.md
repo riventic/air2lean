@@ -154,7 +154,9 @@ struct field and an array of vectors) printed `strided-mem-x86_64-linux.txt` wit
 compilers of 0.14.1–0.17.1 in Debug and ReleaseSafe, and `StridedMem/Checks.lean` checks the
 same results on the translation of each version's export (`strided.sh`). Not covered: lane
 pointers `&v[i]` and runtime-index lane stores into such a vector (rejected unless a lane of
-whole power-of-two bytes up to 0.16.0, a plain element pointer at the lane's cell), a CPU with
+whole power-of-two bytes up to 0.16.0, a plain element pointer at the lane's cell), so also a
+vector initializer in memory (`const v: @Vector(2, u9) = .{ a, b }`, which Sema writes lane by
+lane through lane pointers; the fixture coerces an array instead), a CPU with
 AVX (not element-stride: only the layouts equal to the LLVM ones are accepted) and the
 `stage2_c` rows (no probe).
 
