@@ -96,9 +96,11 @@ def RwRead.code : RwReadCode Tgt where
     main_eq _ := by
       simp only [rwLockSnapshotPair, Counted.mainOf, RwReadCode.pairTailOf, pure_bind]; rfl }
 
+namespace RwLockRead
+
 /-- **`rwLockRead` gives 2, 12 or 22 under every schedule** (every oracle `o`, every `fuel`), in
 the Zig 0.17.1 Linux translation. -/
-theorem RwLockRead.rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 :=
@@ -106,15 +108,19 @@ theorem RwLockRead.rwLockRead_spec (env : Env) (henv : env.spawn = .available) {
 
 /-- **No run of `rwLockRead` gives an error** in the Zig 0.17.1 Linux translation: no data race
 on `n`, no deadlock, no panic, under every schedule. -/
-theorem RwLockRead.rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
+theorem rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
     {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run ≠ some (.error e) :=
   RwRead.code.read_safe env henv io
 
+end RwLockRead
+
+namespace RwLockSnapshotPair
+
 /-- **`rwLockSnapshotPair` gives 0, 11 or 22 under every schedule** (every oracle `o`, every
 `fuel`), in the Zig 0.17.1 Linux translation. -/
-theorem RwLockSnapshotPair.snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run =
       some (.ok (v, m))) :
@@ -123,11 +129,13 @@ theorem RwLockSnapshotPair.snapshotPair_spec (env : Env) (henv : env.spawn = .av
 
 /-- **No run of `rwLockSnapshotPair` gives an error** in the Zig 0.17.1 Linux translation: no
 data race on `n`, no deadlock, no panic, under every schedule. -/
-theorem RwLockSnapshotPair.snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run ≠ some (.error e) :=
   RwRead.code.pair_safe env henv io
+
+end RwLockSnapshotPair
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578
 
@@ -211,9 +219,11 @@ def RwRead.code : RwReadCode Tgt where
     main_eq _ := by
       simp only [rwLockSnapshotPair, Counted.mainOf, RwReadCode.pairTailOf, pure_bind]; rfl }
 
+namespace RwLockRead
+
 /-- **`rwLockRead` gives 2, 12 or 22 under every schedule** (every oracle `o`, every `fuel`), in
 the Zig 0.16.0 Linux translation. -/
-theorem RwLockRead.rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 :=
@@ -221,15 +231,19 @@ theorem RwLockRead.rwLockRead_spec (env : Env) (henv : env.spawn = .available) {
 
 /-- **No run of `rwLockRead` gives an error** in the Zig 0.16.0 Linux translation: no data race
 on `n`, no deadlock, no panic, under every schedule. -/
-theorem RwLockRead.rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
+theorem rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
     {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run ≠ some (.error e) :=
   RwRead.code.read_safe env henv io
 
+end RwLockRead
+
+namespace RwLockSnapshotPair
+
 /-- **`rwLockSnapshotPair` gives 0, 11 or 22 under every schedule** (every oracle `o`, every
 `fuel`), in the Zig 0.16.0 Linux translation. -/
-theorem RwLockSnapshotPair.snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run =
       some (.ok (v, m))) :
@@ -238,11 +252,13 @@ theorem RwLockSnapshotPair.snapshotPair_spec (env : Env) (henv : env.spawn = .av
 
 /-- **No run of `rwLockSnapshotPair` gives an error** in the Zig 0.16.0 Linux translation: no
 data race on `n`, no deadlock, no panic, under every schedule. -/
-theorem RwLockSnapshotPair.snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run ≠ some (.error e) :=
   RwRead.code.pair_safe env henv io
+
+end RwLockSnapshotPair
 
 end Sync.CaseContracts.V0_16_0.H_6c696e7578
 
@@ -326,9 +342,11 @@ def RwRead.code : RwReadCode Tgt where
     main_eq _ := by
       simp only [rwLockSnapshotPair, Counted.mainOf, RwReadCode.pairTailOf, pure_bind]; rfl }
 
+namespace RwLockRead
+
 /-- **`rwLockRead` gives 2, 12 or 22 under every schedule** (every oracle `o`, every `fuel`), in
 the Zig 0.16.0 Darwin translation. -/
-theorem RwLockRead.rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 :=
@@ -336,15 +354,19 @@ theorem RwLockRead.rwLockRead_spec (env : Env) (henv : env.spawn = .available) {
 
 /-- **No run of `rwLockRead` gives an error** in the Zig 0.16.0 Darwin translation: no data race
 on `n`, no deadlock, no panic, under every schedule. -/
-theorem RwLockRead.rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
+theorem rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
     {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run ≠ some (.error e) :=
   RwRead.code.read_safe env henv io
 
+end RwLockRead
+
+namespace RwLockSnapshotPair
+
 /-- **`rwLockSnapshotPair` gives 0, 11 or 22 under every schedule** (every oracle `o`, every
 `fuel`), in the Zig 0.16.0 Darwin translation. -/
-theorem RwLockSnapshotPair.snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run =
       some (.ok (v, m))) :
@@ -353,10 +375,12 @@ theorem RwLockSnapshotPair.snapshotPair_spec (env : Env) (henv : env.spawn = .av
 
 /-- **No run of `rwLockSnapshotPair` gives an error** in the Zig 0.16.0 Darwin translation: no
 data race on `n`, no deadlock, no panic, under every schedule. -/
-theorem RwLockSnapshotPair.snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
+theorem snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
     {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run ≠ some (.error e) :=
   RwRead.code.pair_safe env henv io
+
+end RwLockSnapshotPair
 
 end Sync.CaseContracts.V0_16_0.H_64617277696e
