@@ -10,41 +10,41 @@ premise was derived. This index covers the committed generated modules.
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 713 | Legacy 64-bit little-endian reference model |
-| [PRF-02](premises.md#prf-02) | 970 | Recorded `abi64-le-v1` schema-12 profile |
+| [PRF-02](premises.md#prf-02) | 953 | Recorded `abi64-le-v1` schema-12 profile |
 | [PRF-03](premises.md#prf-03) | 65 | Gate-time generated module |
-| [PRF-04](premises.md#prf-04) | 1063 | Parameterized pointer width |
+| [PRF-04](premises.md#prf-04) | 1231 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 26 | Recorded `abi64-be-v1` big-endian profile |
 | [ALC-01](premises.md#alc-01) | 5174 | Single modelled allocator |
-| [ALC-02](premises.md#alc-02) | 3179 | Allocation failure and request-cap policy |
+| [ALC-02](premises.md#alc-02) | 3344 | Allocation failure and request-cap policy |
 | [ALC-03](premises.md#alc-03) | 5174 | Byte remap policy |
-| [ALC-04](premises.md#alc-04) | 3310 | Byte sentinel allocation |
-| [ALC-05](premises.md#alc-05) | 3310 | Byte realloc and sentinel reallocation |
-| [ALC-06](premises.md#alc-06) | 3130 | Raw allocator interface contracts |
+| [ALC-04](premises.md#alc-04) | 3356 | Byte sentinel allocation |
+| [ALC-05](premises.md#alc-05) | 3356 | Byte realloc and sentinel reallocation |
+| [ALC-06](premises.md#alc-06) | 3295 | Raw allocator interface contracts |
 | [ALC-08](premises.md#alc-08) | 5113 | Address reuse and provenance recovery |
 | [ALC-09](premises.md#alc-09) | 22 | Caller-supplied `Allocator` behaves as the std model |
-| [ALC-10](premises.md#alc-10) | 3302 | Thread-safe allocator in concurrent code |
-| [IOM-01](premises.md#iom-01) | 146 | Caller-supplied `Io` behaves as the std model |
-| [THR-01](premises.md#thr-01) | 3755 | Interleaving scheduler and partial-correctness meaning |
-| [THR-02](premises.md#thr-02) | 3467 | Thread spawn/join with the `available` policy |
-| [THR-03](premises.md#thr-03) | 3368 | Fallible thread assignment policy |
-| [THR-04](premises.md#thr-04) | 3334 | `Io.Group` tasks are model threads |
-| [THR-05](premises.md#thr-05) | 3660 | Futex model |
-| [THR-06](premises.md#thr-06) | 3334 | Darwin `os_unfair_lock` contract |
-| [THR-07](premises.md#thr-07) | 2018 | Progress hints without fairness |
-| [THR-08](premises.md#thr-08) | 3232 | Protocol (rely-guarantee / CSL) proofs over all schedules |
+| [ALC-10](premises.md#alc-10) | 3312 | Thread-safe allocator in concurrent code |
+| [IOM-01](premises.md#iom-01) | 143 | Caller-supplied `Io` behaves as the std model |
+| [THR-01](premises.md#thr-01) | 3765 | Interleaving scheduler and partial-correctness meaning |
+| [THR-02](premises.md#thr-02) | 3477 | Thread spawn/join with the `available` policy |
+| [THR-03](premises.md#thr-03) | 3378 | Fallible thread assignment policy |
+| [THR-04](premises.md#thr-04) | 3344 | `Io.Group` tasks are model threads |
+| [THR-05](premises.md#thr-05) | 3670 | Futex model |
+| [THR-06](premises.md#thr-06) | 3344 | Darwin `os_unfair_lock` contract |
+| [THR-07](premises.md#thr-07) | 2023 | Progress hints without fairness |
+| [THR-08](premises.md#thr-08) | 3242 | Protocol (rely-guarantee / CSL) proofs over all schedules |
 | [THR-09](premises.md#thr-09) | 10 | Eventually cooperative schedule (progress premise) |
-| [THR-10](premises.md#thr-10) | 3467 | Detached threads and explicit handle transfer |
+| [THR-10](premises.md#thr-10) | 3477 | Detached threads and explicit handle transfer |
 | [THR-11](premises.md#thr-11) | 29 | `Io.Future` tasks and cancelation (0.16.0) |
-| [THR-12](premises.md#thr-12) | 526 | A gone event setter is not joined while it sets |
+| [THR-12](premises.md#thr-12) | 523 | A gone event setter is not joined while it sets |
 | [ORD-01](premises.md#ord-01) | 5222 | RC11 approximation for atomics |
 | [ORD-02](premises.md#ord-02) | 5222 | No load buffering in compiled code |
 | [ORD-03](premises.md#ord-03) | 5222 | `seq_cst` treated as `acq_rel` |
-| [ORD-04](premises.md#ord-04) | 3467 | Weak CAS spurious failure |
-| [ORD-05](premises.md#ord-05) | 2623 | Pointer atomics keep provenance and compare identities |
+| [ORD-04](premises.md#ord-04) | 3477 | Weak CAS spurious failure |
+| [ORD-05](premises.md#ord-05) | 2628 | Pointer atomics keep provenance and compare identities |
 | [ORD-06](premises.md#ord-06) | 5232 | Memory-model adequacy of the compiled code |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
 | [MTH-01](premises.md#mth-01) | 4997 | Executable IEEE-754 float model |
-| [MTH-02](premises.md#mth-02) | 284 | Opaque libm transcendentals |
+| [MTH-02](premises.md#mth-02) | 288 | Opaque libm transcendentals |
 | [MTH-03](premises.md#mth-03) | 31 | Version-specific compiler-rt float semantics |
 | [MTH-04](premises.md#mth-04) | 141 | aarch64 float lowering |
 | [MTH-05](premises.md#mth-05) | 16 | Program linked without libc |
@@ -59,47 +59,47 @@ premise was derived. This index covers the committed generated modules.
 | [SEM-01](premises.md#sem-01) | 5725 | Zig value and safety semantics |
 | [SEM-02](premises.md#sem-02) | 5197 | Byte-level block memory model |
 | [SEM-03](premises.md#sem-03) | 5674 | Loops and triples are partial correctness |
-| [SEM-04](premises.md#sem-04) | 2679 | Total-correctness statements |
-| [SEM-05](premises.md#sem-05) | 2818 | Model step and allocation counts are not time or memory measurements |
-| [SEM-06](premises.md#sem-06) | 150 | Canonical AIR fragment semantics |
+| [SEM-04](premises.md#sem-04) | 2689 | Total-correctness statements |
+| [SEM-05](premises.md#sem-05) | 2828 | Model step and allocation counts are not time or memory measurements |
+| [SEM-06](premises.md#sem-06) | 154 | Canonical AIR fragment semantics |
 | [SEM-07](premises.md#sem-07) | 5197 | Block addresses are the environment's placement |
 | [STK-01](premises.md#stk-01) | 5669 | The native stack holds every call chain |
 | [STK-02](premises.md#stk-02) | 5113 | Stack reserves lie in address space the native run never maps |
-| [EXT-01](premises.md#ext-01) | 1685 | User external model contracts |
+| [EXT-01](premises.md#ext-01) | 1690 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
 | [EXT-03](premises.md#ext-03) | 11 | Extern functions at their linker identity |
-| [EXT-04](premises.md#ext-04) | 1685 | Registry models in concurrent programs |
-| [EXT-05](premises.md#ext-05) | 3334 | Environment implementations of open interfaces |
+| [EXT-04](premises.md#ext-04) | 1690 | Registry models in concurrent programs |
+| [EXT-05](premises.md#ext-05) | 3344 | Environment implementations of open interfaces |
 | [EXT-06](premises.md#ext-06) | 5113 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 0 | A weak definition is the symbol's definition in the image |
 | [TRU-01](premises.md#tru-01) | 6929 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 1760 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 1760 | Backend lowering and native execution |
-| [TRU-04](premises.md#tru-04) | 290 | Reviewed opaque, extern and runtime-redirection policy |
+| [TRU-02](premises.md#tru-02) | 1743 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 1743 | Backend lowering and native execution |
+| [TRU-04](premises.md#tru-04) | 294 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
 | [DEV-01](premises.md#dev-01) | 5113 | Declared device: trace and read oracle |
 | [ENV-01](premises.md#env-01) | 33 | Selected handle read/write/close contract |
 | [ENV-02](premises.md#env-02) | 5126 | Distinct monotonic and wall clock observations |
 | [ENV-03](premises.md#env-03) | 26 | Linux raw read/write/close are the bound models |
-| [OSF-01](premises.md#osf-01) | 2024 | Futex wait (`futex_4arg` WAIT, `__ulock_wait2`, `__ulock_wait`) |
-| [OSF-02](premises.md#osf-02) | 2024 | Futex wake (`futex_3arg` WAKE, `__ulock_wake`) |
-| [OSG-01](premises.md#osg-01) | 2003 | Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`) |
-| [OSK-01](premises.md#osk-01) | 2025 | Clock reads |
-| [OSK-02](premises.md#osk-02) | 1942 | Sleep |
+| [OSF-01](premises.md#osf-01) | 2029 | Futex wait (`futex_4arg` WAIT, `__ulock_wait2`, `__ulock_wait`) |
+| [OSF-02](premises.md#osf-02) | 2029 | Futex wake (`futex_3arg` WAKE, `__ulock_wake`) |
+| [OSG-01](premises.md#osg-01) | 2008 | Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`) |
+| [OSK-01](premises.md#osk-01) | 2030 | Clock reads |
+| [OSK-02](premises.md#osk-02) | 1947 | Sleep |
 | [OSL-01](premises.md#osl-01) | 0 | macOS `os_unfair_lock` primitive contract |
-| [OSM-01](premises.md#osm-01) | 2509 | Trusted `posix.mmap`/`munmap`/`mremap` model |
-| [OSM-02](premises.md#osm-02) | 2025 | macOS `malloc`/`free`/`malloc_size` |
-| [OST-01](premises.md#ost-01) | 2025 | Thread creation (`clone`, `pthread_create`) |
-| [OST-02](premises.md#ost-02) | 2003 | Thread exit, join and detach |
-| [OST-03](premises.md#ost-03) | 2025 | Thread ids, process id and CPU count |
-| [OSY-01](premises.md#osy-01) | 2003 | Yield |
+| [OSM-01](premises.md#osm-01) | 2514 | Trusted `posix.mmap`/`munmap`/`mremap` model |
+| [OSM-02](premises.md#osm-02) | 2030 | macOS `malloc`/`free`/`malloc_size` |
+| [OST-01](premises.md#ost-01) | 2030 | Thread creation (`clone`, `pthread_create`) |
+| [OST-02](premises.md#ost-02) | 2008 | Thread exit, join and detach |
+| [OST-03](premises.md#ost-03) | 2030 | Thread ids, process id and CPU count |
+| [OSY-01](premises.md#osy-01) | 2008 | Yield |
 | [STD-01](premises.md#std-01) | 5174 | Hand model of the `std.mem.Allocator` wrappers |
-| [STD-02](premises.md#std-02) | 3467 | Hand model of `Thread.spawn` and `Thread.join` |
-| [STD-03](premises.md#std-03) | 3467 | Hand model of `Thread.detach` |
-| [STD-05](premises.md#std-05) | 3660 | Hand model of the std futex interface |
-| [STD-06](premises.md#std-06) | 3334 | Hand model of `Thread.Mutex.DarwinImpl` |
-| [STD-08](premises.md#std-08) | 3334 | Hand model of `Io.Group` |
+| [STD-02](premises.md#std-02) | 3477 | Hand model of `Thread.spawn` and `Thread.join` |
+| [STD-03](premises.md#std-03) | 3477 | Hand model of `Thread.detach` |
+| [STD-05](premises.md#std-05) | 3670 | Hand model of the std futex interface |
+| [STD-06](premises.md#std-06) | 3344 | Hand model of `Thread.Mutex.DarwinImpl` |
+| [STD-08](premises.md#std-08) | 3344 | Hand model of `Io.Group` |
 | [STD-09](premises.md#std-09) | 29 | Hand model of `Io.async` and `Io.Future` |
 | [STD-10](premises.md#std-10) | 30 | Hand model of `Io.Clock.now` and `Io.futexWaitTimeout` in the timed emitter |
 
@@ -460,34 +460,34 @@ File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, A
 | `Basic.AirCert.air_sum_types` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Basic.AirCert.air_sum_layouts` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Basic.AirCert.air_sum_params` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
-| `Basic.AirCert.sum_loop7_body` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.sum_loop7_comm` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.sum_loop7_exits` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.sum_loop7` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.sum_view` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.sum_loop7_body` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.sum_loop7_comm` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.sum_loop7_exits` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.sum_loop7` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.sum_view` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 | `Basic.AirCert.sum_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.absDiff_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.absDiff_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.clampAdd_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.clampAdd_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.classify_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.classify_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.scale_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.scale_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.tardiness_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.tardiness_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.gen_fixpoint` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.run_le_gen` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.absDiff_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.absDiff_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.clampAdd_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.clampAdd_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.classify_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.classify_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.scale_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.scale_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.tardiness_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Basic.AirCert.tardiness_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.absDiff_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.absDiff_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.clampAdd_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.clampAdd_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.classify_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.classify_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.scale_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.scale_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.tardiness_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.tardiness_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.gen_fixpoint` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.run_le_gen` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.absDiff_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.absDiff_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.clampAdd_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.clampAdd_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.classify_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.classify_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.scale_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.scale_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.tardiness_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Basic.AirCert.tardiness_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Basic/Arith.lean`
 
@@ -652,7 +652,7 @@ File premises: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, T
 
 ## `Proofs/Errors/AirCert.lean`
 
-File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
+File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
 
 | Theorem | Premises |
 |---|---|
@@ -664,17 +664,17 @@ File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, O
 | `Errors.AirCert.policy_parseDigit` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Errors.AirCert.entry_parseDigit` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Errors.AirCert.callee_0` | SEM-01, SEM-03, STK-01, TRU-01 |
-| `Errors.AirCert.digitOrZero_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.digitOrZero_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.parseDigit_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.parseDigit_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.gen_fixpoint` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.run_le_gen` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.parseDigit_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.parseDigit_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.digitOrZero_sound` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.digitOrZero_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Errors.AirCert.digitOrZero_eq` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.digitOrZero_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.digitOrZero_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.parseDigit_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.parseDigit_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.gen_fixpoint` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.run_le_gen` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.parseDigit_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.parseDigit_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.digitOrZero_sound` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.digitOrZero_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Errors.AirCert.digitOrZero_eq` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Errors/Proofs.lean`
 
@@ -1027,7 +1027,7 @@ File premises: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, T
 
 ## `Proofs/Iogroup/AirCert.lean`
 
-File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
+File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
 
 | Theorem | Premises |
 |---|---|
@@ -1036,12 +1036,12 @@ File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, O
 | `Iogroup.AirCert.policy_debug_assert` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Iogroup.AirCert.entry_debug_assert` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Iogroup.AirCert.callee_0` | SEM-01, SEM-03, STK-01, TRU-01 |
-| `Iogroup.AirCert.debug_assert_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Iogroup.AirCert.debug_assert_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Iogroup.AirCert.gen_fixpoint` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Iogroup.AirCert.run_le_gen` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Iogroup.AirCert.debug_assert_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Iogroup.AirCert.debug_assert_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Iogroup.AirCert.debug_assert_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Iogroup.AirCert.debug_assert_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Iogroup.AirCert.gen_fixpoint` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Iogroup.AirCert.run_le_gen` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Iogroup.AirCert.debug_assert_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Iogroup.AirCert.debug_assert_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Iogroup/Counter.lean`
 
@@ -1346,11 +1346,11 @@ File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, A
 | `Options.AirCert.air_find_types` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Options.AirCert.air_find_layouts` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Options.AirCert.air_find_params` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
-| `Options.AirCert.find_loop6_body` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Options.AirCert.find_loop6_comm` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Options.AirCert.find_loop6_exits` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Options.AirCert.find_loop6` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Options.AirCert.find_view` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Options.AirCert.find_loop6_body` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Options.AirCert.find_loop6_comm` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Options.AirCert.find_loop6_exits` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Options.AirCert.find_loop6` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Options.AirCert.find_view` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 | `Options.AirCert.find_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Options/Proofs.lean`
@@ -1366,7 +1366,7 @@ File premises: PRF-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
 
 ## `Proofs/Pointers/AirCert.lean`
 
-File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
+File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
 
 | Theorem | Premises |
 |---|---|
@@ -1390,40 +1390,40 @@ File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, O
 | `Pointers.AirCert.policy_swap` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Pointers.AirCert.entry_swap` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Pointers.AirCert.callee_0` | SEM-01, SEM-03, STK-01, TRU-01 |
-| `Pointers.AirCert.addTo_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.addTo_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.delay_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.delay_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.dueOf_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.dueOf_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.same_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.same_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.addTo_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.addTo_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.delay_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.delay_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.dueOf_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.dueOf_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.same_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.same_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 | `Pointers.AirCert.air_sumTo_name` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Pointers.AirCert.air_sumTo_body` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Pointers.AirCert.air_sumTo_types` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Pointers.AirCert.air_sumTo_layouts` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Pointers.AirCert.air_sumTo_params` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
-| `Pointers.AirCert.sumTo_loop6_body` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.sumTo_loop6_comm` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.sumTo_loop6_exits` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.sumTo_loop6` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.sumTo_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.sumTo_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.swap_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.swap_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.gen_fixpoint` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.run_le_gen` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.addTo_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.addTo_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.delay_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.delay_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.dueOf_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.dueOf_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.same_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.same_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.swap_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.swap_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Pointers.AirCert.sumTo_sound` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.sumTo_loop6_body` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.sumTo_loop6_comm` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.sumTo_loop6_exits` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.sumTo_loop6` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.sumTo_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.sumTo_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.swap_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.swap_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.gen_fixpoint` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.run_le_gen` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.addTo_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.addTo_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.delay_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.delay_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.dueOf_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.dueOf_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.same_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.same_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.swap_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.swap_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Pointers.AirCert.sumTo_sound` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Pointers/Proofs.lean`
 
@@ -1486,7 +1486,7 @@ File premises: PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
 
 ## `Proofs/Recursion/AirCert.lean`
 
-File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
+File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
 
 | Theorem | Premises |
 |---|---|
@@ -1508,28 +1508,28 @@ File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, O
 | `Recursion.AirCert.callee_2` | SEM-01, SEM-03, STK-01, TRU-01 |
 | `Recursion.AirCert.callee_3` | SEM-01, SEM-03, STK-01, TRU-01 |
 | `Recursion.AirCert.callee_4` | SEM-01, SEM-03, STK-01, TRU-01 |
-| `Recursion.AirCert.fact_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.fact_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.gcd_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.gcd_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isEven_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isEven_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isOdd_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isOdd_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.gen_fixpoint` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.run_le_gen` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.fact_sound` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.gcd_sound` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isEven_sound` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isOdd_sound` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.fact_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.fact_eq` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.gcd_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.gcd_eq` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isEven_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isOdd_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isEven_eq` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Recursion.AirCert.isOdd_eq` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.fact_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.fact_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.gcd_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.gcd_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isEven_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isEven_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isOdd_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isOdd_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.gen_fixpoint` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.run_le_gen` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.fact_sound` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.gcd_sound` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isEven_sound` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isOdd_sound` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.fact_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.fact_eq` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.gcd_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.gcd_eq` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isEven_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isOdd_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isEven_eq` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Recursion.AirCert.isOdd_eq` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Recursion/Proofs.lean`
 
@@ -1887,45 +1887,6 @@ File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, A
 | `Slices.CaseContracts.V0_15_2.H_6c696e7578.reverse_loop` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `Slices.CaseContracts.V0_15_2.H_6c696e7578.reverse_spec` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 
-## `Proofs/Sync/Event.lean`
-
-File premises: PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08
-
-| Theorem | Premises |
-|---|---|
-| `Sync.ioEvent_dec` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.ioEvent_decode0` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.ioEvent_decode1` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.ioEvent_decode2` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.ioEvent_of0` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.ioEvent_of1` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.ioEvent_of2` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.ioEvent_set_wp` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.ioEvent_set_wp_resource` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.wait_body` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.ioEvent_wait_wp_unmetered` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.ioEvent_wait_wp` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.ioEvent_wait_wp_resource` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-
-## `Proofs/Sync/EventCases.lean`
-
-File premises: PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08
-
-| Theorem | Premises |
-|---|---|
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_dec` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_decode0` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_decode1` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_decode2` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_of0` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_of1` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_of2` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, STD-01 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_set_wp` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_set_wp_resource` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_wait_body` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_wait_wp_unmetered` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `Sync.CaseContracts.V0_17_1.H_6c696e7578.event_wait_wp_resource` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-
 ## `Proofs/Sync/Handoff.lean`
 
 File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08
@@ -1949,6 +1910,14 @@ File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, A
 | `Sync.CaseContracts.V0_17_1.H_6c696e7578.Handoff.handoff_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `Sync.CaseContracts.V0_17_1.H_6c696e7578.Handoff.handoffAll_spec` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `Sync.CaseContracts.V0_17_1.H_6c696e7578.Handoff.handoffAll_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_6c696e7578.Handoff.handoff_spec` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_6c696e7578.Handoff.handoff_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_6c696e7578.Handoff.handoffAll_spec` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_6c696e7578.Handoff.handoffAll_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_64617277696e.Handoff.handoff_spec` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_64617277696e.Handoff.handoff_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_64617277696e.Handoff.handoffAll_spec` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `Sync.CaseContracts.V0_16_0.H_64617277696e.Handoff.handoffAll_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, THR-12, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 
 ## `Proofs/Sync/Mailbox.lean`
 
@@ -2270,7 +2239,7 @@ File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, A
 
 ## `Proofs/Threads/AirCert.lean`
 
-File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
+File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
 
 | Theorem | Premises |
 |---|---|
@@ -2278,12 +2247,12 @@ File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, O
 | `Threads.AirCert.lookup_writeFlag` | ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-04 |
 | `Threads.AirCert.policy_writeFlag` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Threads.AirCert.entry_writeFlag` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
-| `Threads.AirCert.writeFlag_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Threads.AirCert.writeFlag_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Threads.AirCert.gen_fixpoint` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Threads.AirCert.run_le_gen` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Threads.AirCert.writeFlag_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Threads.AirCert.writeFlag_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Threads.AirCert.writeFlag_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Threads.AirCert.writeFlag_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Threads.AirCert.gen_fixpoint` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Threads.AirCert.run_le_gen` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Threads.AirCert.writeFlag_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Threads.AirCert.writeFlag_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Threads/Counter.lean`
 
@@ -2794,7 +2763,7 @@ File premises: PRF-01, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03
 
 ## `Proofs/Vectors/AirCert.lean`
 
-File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
+File premises: PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05
 
 | Theorem | Premises |
 |---|---|
@@ -2806,16 +2775,16 @@ File premises: PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, O
 | `Vectors.AirCert.policy_sRem` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Vectors.AirCert.entry_sRem` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `Vectors.AirCert.callee_0` | SEM-01, SEM-03, STK-01, TRU-01 |
-| `Vectors.AirCert.sMod_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.sMod_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.sRem_step` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.sRem_fix` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.gen_fixpoint` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.run_le_gen` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.sMod_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.sMod_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.sRem_run` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `Vectors.AirCert.sRem_complete` | PRF-01, ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sMod_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sMod_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sRem_step` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sRem_fix` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.gen_fixpoint` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.run_le_gen` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sMod_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sMod_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sRem_run` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `Vectors.AirCert.sRem_complete` | PRF-01, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `Proofs/Vectors/CheckedAdd.lean`
 
@@ -2888,12 +2857,12 @@ File premises: ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, S
 |---|---|
 | `T04.linuxGnu_layouts` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
 | `T04.macosNone_layouts` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
-| `example@L95` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
-| `example@L96` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
 | `example@L97` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `example@L98` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
 | `example@L99` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
-| `example@L100` | MTH-01, TRU-01 |
-| `example@L125` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `example@L101` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
+| `example@L102` | MTH-01, TRU-01 |
+| `example@L127` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, ENV-02, STD-01 |
 
 ## `tests/roadmap/address-reuse/Kernel.lean`
 
@@ -2936,55 +2905,66 @@ File premises: PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 
 ## `tests/roadmap/air-semantics/CanonDrop.lean`
 
-File premises: ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01
+File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01
 
 | Theorem | Premises |
 |---|---|
 | `CanonDrop.placeholder_ok` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.placeholder_before` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.placeholder_after` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.placeholder_not_equal` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtrAt_drop` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtrAt_ok` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtrAt_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtr_before` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtr_after` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtr_not_refined` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtr_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtr_in_range` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtrPlain_ty` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtrPlain_in_range` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.lanePtrPlain_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.itemReads_before` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.itemReads_after` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.itemReads_not_preserved` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.adj_before` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.adj_after` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.itemReads_adjacent_not_preserved` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.adj_step_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.adj_fold` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.adj_ok` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.adj_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.slice_fold` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.slice_ok` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonDrop.slice_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.placeholder_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.placeholder_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.placeholder_not_equal` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtrAt_drop` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtrAt_ok` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtrAt_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtr_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtr_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtr_not_refined` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtr_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtr_in_range` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtrPlain_ty` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtrPlain_in_range` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.lanePtrPlain_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.itemReads_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.itemReads_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.itemReads_not_preserved` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.adj_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.adj_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.itemReads_adjacent_not_preserved` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.adj_step_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.adj_fold` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.adj_ok` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.adj_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.slice_fold` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.slice_ok` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonDrop.slice_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
 
 ## `tests/roadmap/air-semantics/CanonSink.lean`
 
-File premises: ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01
+File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01
 
 | Theorem | Premises |
 |---|---|
-| `CanonSink.sinkAt_moves` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.sinkAt_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.outcome_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.sink_before` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.sink_after` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.sink_not_refined` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.sink_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.call_before` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.call_after` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
-| `CanonSink.call_not_ub` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.sinkAt_moves` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.sinkAt_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.outcome_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.sink_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.sink_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.sink_not_refined` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.sink_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.call_before` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.call_after` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `CanonSink.call_not_ub` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+
+## `tests/roadmap/air-semantics/PaddedInt.lean`
+
+File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01
+
+| Theorem | Premises |
+|---|---|
+| `PaddedInt.model_extended` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `PaddedInt.interpreter_extended` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `PaddedInt.interpreter_loose` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
+| `PaddedInt.interpreter_unknown` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01 |
 
 ## `tests/roadmap/air-semantics/PlacementCounterexample.lean`
 
@@ -2997,7 +2977,7 @@ File premises: ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, S
 
 ## `tests/roadmap/air-semantics/RenumberOracle.lean`
 
-File premises: ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05
+File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05
 
 | Theorem | Premises |
 |---|---|
@@ -3009,9 +2989,9 @@ File premises: ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, O
 | `CanonRenumberOracle.recursive_false_of_rows` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `CanonRenumberOracle.entry_unticked` | ALC-01, ALC-03, ALC-04, ALC-05, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, TRU-01, TRU-04, STD-01, STD-05 |
 | `CanonRenumberOracle.identity_not_panic` | SEM-01, SEM-03, STK-01, TRU-01 |
-| `CanonRenumberOracle.before_run` | ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `CanonRenumberOracle.after_run` | ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
-| `CanonRenumberOracle.same_oracle_not_preserved` | ALC-01, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `CanonRenumberOracle.before_run` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `CanonRenumberOracle.after_run` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
+| `CanonRenumberOracle.same_oracle_not_preserved` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, THR-01, THR-05, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, MTH-02, SEM-01, SEM-02, SEM-03, SEM-06, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-04, DEV-01, ENV-02, STD-01, STD-05 |
 
 ## `tests/roadmap/alloc-arena/AllocArena/Core.lean`
 
@@ -7450,7 +7430,6 @@ File premises: PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, A
 
 | Theorem | Premises |
 |---|---|
-| `QueueAdt.rotated_of_paid` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `QueueAdt.rotate_spec` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `QueueAdt.rotateShift_spec` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `QueueAdt.pushed_take_upd` | PRF-02, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-02, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
@@ -8210,6 +8189,27 @@ File premises: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, T
 | `SepAuto.Structs.zero_view_no_request` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `example@L603` | ALC-01, ALC-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `example@L614` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+
+## `tests/roadmap/sep-auto/SepAuto/Sums.lean`
+
+File premises: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08
+
+| Theorem | Premises |
+|---|---|
+| `SepAuto.Sums.two_credits` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.two_credits_drop` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.two_thread` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.two_of` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.two_split` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.calls` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.calls_two` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.by_fact` | ALC-01, ALC-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.several` | ALC-01, ALC-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.fee_add` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.Sums.user_head` | ALC-01, ALC-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `example@L93` | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-06, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `example@L101` | ALC-01, ALC-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `example@L107` | ALC-01, ALC-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, ENV-02, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 
 ## `tests/roadmap/sep-auto/SepAuto/Threads.lean`
 
