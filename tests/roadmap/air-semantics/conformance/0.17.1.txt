@@ -12,6 +12,7 @@ errors.sumDigits
 layout.asConst
 layout.dropConst
 layout.floatBits
+layout.useRec
 options.find
 options.findOr
 options.firstIndexPlusOne

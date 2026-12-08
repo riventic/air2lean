@@ -49,9 +49,20 @@ the images of 16 vectors around lane stores. `ModelStrided.lean` prints the same
 `ZigLean/VecStride.lean` (`Vec.stridedEnc`, `x86VecSize`) and compares them with
 `stage2-x86_64-linux.txt`, the output of the stock compilers of Zig 0.14.1, 0.15.2, 0.16.0 and
 0.17.1 (Debug and ReleaseSafe, baseline CPU, a `linux/amd64` container under Rosetta; all eight
-byte-identical). `strided.sh` runs the comparison; `--native` also rebuilds and reruns the probe
-with the stock compilers that are set. The translator does not use this layout yet
-(`docs/vector-proofs.md` §Element-stride layout).
+byte-identical).
+
+The translator uses this layout for a `stage2_x86_64` profile without AVX
+(`docs/vector-proofs.md` §Element-stride layout). `strided_mem.zig` stores vectors of `u9`,
+`i9`, `i24`, `u8`, `u32`, `f80` and `bool` lanes (in a one-item array, a struct field or an array
+of two) and reads their bytes, or loads stored bytes as a vector; `air-strided/<version>` holds
+the AIR that the patched compilers of 0.14.1–0.17.1 exported from it (`scripts/zig-air.sh
+<version>` with `-ODebug -fno-error-tracing -fno-llvm -fno-lld -target x86_64-linux
+-mcpu=baseline`, filter `strided_mem.`),
+`strided_mem_main.zig` prints its results natively (`strided-mem-x86_64-linux.txt`: the stock
+compilers of the four versions, Debug and ReleaseSafe, all identical), and `StridedChecks.lean`
+(`strided_mem_checks.py`) checks those results as kernel-checked runs of each version's
+translation. `strided.sh` runs both comparisons; `--native` also rebuilds and reruns both
+programs with the stock compilers that are set.
 
 The probe builds its vectors lane by lane: the 0.14.1 self-hosted backend, run under Rosetta,
 gave a wrong image for the coercion of a `[16]bool` array to a vector (`00 80` for `2d 80`; 9
@@ -59,7 +70,7 @@ lanes were right, 15 and more wrong; 0.15.2 and later were right). That is a val
 not a layout, and was not checked on x86_64 hardware.
 
 ```sh
-lake build ZigLean.VecStride
+lake build ZigLean.VecStride Air2Lean air2lean
 bash tests/roadmap/vector-layouts/strided.sh
 AIR2LEAN_ZIG_NATIVE=zig bash tests/roadmap/vector-layouts/strided.sh --native   # x86_64-linux
 ```

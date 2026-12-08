@@ -460,6 +460,13 @@ CANON = {
     # dropTrueChecks: `0 <= x` counts as always true for a signed `x`.
     'true-check-signed-dropped': one('        | ("cmp_lte", #[.int t 0, _]) => unsigned (some t)',
                                      '        | ("cmp_lte", #[.int _ 0, _]) => true', 'dropTrueChecks.signed'),
+    # dropTrueChecks: a pointer comparison repeats an earlier one whatever lies between them.
+    'true-check-ptr-past-call': one('        k\' == k && (k.2.all intVal || (ep.isSome && ep\' == ep))',
+                                    '        k\' == k', 'dropTrueChecks.ptr.past.call'),
+    # dropTrueChecks: the memory epoch is taken at the check, not at its comparison (the first
+    # fail-closed attempt for dup_not_ub, docs/architecture-audit/canon-true-checks.md).
+    'true-check-ptr-epoch-at-check': one('      let ep := epochs[c]?', '      let ep := epochs[i.id]?',
+                                         'dropTrueChecks.ptr.compared.before.call'),
     # sinkPastChecks: any instruction on a nullable pointer moves past the checks, not only a
     # pointer formation.
     'sink-any-nullable-operand': one('  formation && ((i.args[0]?).bind tyOf).any (nullablePtrTy f.types f.layouts)',
