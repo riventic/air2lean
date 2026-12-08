@@ -2127,7 +2127,8 @@ nonvacuity_witness u32_blk :=
     by with_unfolding_all rfl, trivial⟩
 
 -- For an importer, the bytes of a `u32` are a fact of the rules (as `fsym_atom` above, for
--- Lean's own searches: `contradiction` reduces every hypothesis, here to a decode of bytes).
+-- Lean's own searches: a walk's `contradiction` reduces every hypothesis, here to a decode of
+-- bytes; ledger #wp-contradiction-whnf).
 attribute [irreducible] U32At
 
 end Atomics.Stack
