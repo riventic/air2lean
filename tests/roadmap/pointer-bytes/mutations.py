@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Designated mutants of the pointer decode of integer bytes (MM-11, docs/mutation-map.md).
 
-`mutations.py GEN WORK`: GEN is the 0.17.1 translation with Kernel.lean and Runner.lean appended
+`mutations.py GEN WORK`: GEN is the 0.17.1 translation with Kernel.lean appended
 (check.sh). Each mutant binds, at one load of the translation, a pointer decode that skips one
 rule of `Zig.ptrOfIntBytes`, writes the copy below WORK and elaborates it; it is killed only when
 Lean fails in exactly the kernel theorems that state the rule (`scripts/lean_mutant.py`), then the

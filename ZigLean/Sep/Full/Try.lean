@@ -172,13 +172,17 @@ theorem ptrDecode_prefix (a : Nat) (bs : Array Byte) : ptrDecode a bs = ptrDecod
     ptrOfIntBytes_prefix (by decide : (64 + 7) / 8 ≤ 8)]
 
 instance : PrefixDecode Ptr where
-  decode_prefix bs _ := by
-    simp only [Enc.decode, Enc.size]
-    simp only [getElem?_extract_prefix (by decide : 0 < 8), extract_extract_prefix (Nat.le_refl 8),
-      ptrOfIntBytes_prefix (by decide : (64 + 7) / 8 ≤ 8)]
+  decode_prefix bs _ := ptrDecode_prefix 1 bs
 
 instance (a : Nat) : @PrefixDecode Ptr (ptrEncAligned a) :=
   @PrefixDecode.mk Ptr (ptrEncAligned a) fun bs _ => ptrDecode_prefix a bs
+
+instance (a : Nat) : @PrefixDecode Slice (sliceEncAligned a) :=
+  @PrefixDecode.mk Slice (sliceEncAligned a) fun bs _ => by
+    show (do pure ⟨← ptrDecode a (bs.extract 0 8), ← Enc.decode (bs.extract 8 16)⟩ : Result Slice) =
+      do pure ⟨← ptrDecode a ((bs.extract 0 16).extract 0 8),
+        ← Enc.decode ((bs.extract 0 16).extract 8 16)⟩
+    rw [extract_extract_prefix (by decide : 8 ≤ 16), extract_extract_prefix (Nat.le_refl 16)]
 
 instance : PrefixDecode Slice where
   decode_prefix bs _ := by

@@ -29,6 +29,9 @@ private def natOf (v : BitVec 64) : Nat := v.toNat
 private def line (name : String) (xs : List Nat) (r : String) : IO Unit :=
   IO.println s!"{name} {xs} {r}"
 
+/-- Null, a misaligned and an aligned address for a pointer of alignment 4. -/
+private def addrs4 : List (List Nat) := [[0], [0x1001], [0x1004]]
+
 /-- Each function of one pointer read from the words at its argument. -/
 private def cases : List (String × (Zig.Ptr → Zig.MemM (BitVec 64)) × List (List Nat)) :=
   [("probeAlign", PtrBytes.probeAlign, [[0], [0x1001], [0x1000]]),
@@ -40,9 +43,11 @@ private def cases : List (String × (Zig.Ptr → Zig.MemM (BitVec 64)) × List (
    ("fnPtr", PtrBytes.fnPtr, [[0], [0x1001], [0x1010]]),
    ("structField", PtrBytes.structField, [[5, 0], [5, 0x1001], [5, 0x1004]]),
    ("arrayItem", PtrBytes.arrayItem, [[0x1000, 0x1001], [0, 0x1004], [0x1000, 0x1004]]),
-   ("optional32", PtrBytes.optional32, [[0], [0x1001], [0x1004]]),
-   ("allowzero32", PtrBytes.allowzero32, [[0], [0x1001], [0x1004]]),
-   ("cPtr32", PtrBytes.cPtr32, [[0], [0x1001], [0x1004]])]
+   ("optional32", PtrBytes.optional32, addrs4),
+   ("allowzero32", PtrBytes.allowzero32, addrs4),
+   ("cPtr32", PtrBytes.cPtr32, addrs4),
+   ("unionField", PtrBytes.unionField, addrs4),
+   ("fromBytes", PtrBytes.fromBytes, addrs4)]
 
 def main : IO Unit := do
   for xs in [[0], [1], [0x1000]] do
@@ -50,11 +55,7 @@ def main : IO Unit := do
   for (name, f, inputs) in cases do
     for xs in inputs do
       line name xs (outcome (do natOf <$> f (← words xs)))
-  for xs in [[0], [0x1001], [0x1004]] do
-    line "unionField" xs (outcome (do natOf <$> PtrBytes.unionField (← words xs)))
-  for xs in [[0], [0x1001], [0x1004]] do
-    line "fromBytes" xs (outcome (do natOf <$> PtrBytes.fromBytes (← words xs)))
-  for xs in [[0], [0x1001], [0x1004]] do
+  for xs in addrs4 do
     line "atomic32" xs (concOutcome (do natOf <$> PtrBytes.atomic32 (← (words xs : Zig.MemM _))))
   -- A pointer stored and loaded keeps its own bytes: its block and address.
   IO.println s!"roundTrip {outcome (do

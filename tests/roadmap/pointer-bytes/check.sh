@@ -47,7 +47,10 @@ python3 -B scripts/fixture-exports.py check pointer-bytes
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   "$translator" "$here/air/$version" -o "$work/Gen-$version.lean" --namespace PtrBytes \
     --prefix ptrbytes. --profile abi64-le-v1
-  cat "$here/Kernel.lean" "$here/Runner.lean" >> "$work/Gen-$version.lean"
+  cat "$here/Kernel.lean" >> "$work/Gen-$version.lean"
+  # The mutants need only the kernel theorems, not the model runs.
+  [ "$version" != 0.17.1 ] || cp "$work/Gen-$version.lean" "$work/Kernel-$version.lean"
+  cat "$here/Runner.lean" >> "$work/Gen-$version.lean"
   "${lean_cmd[@]}" --run "$work/Gen-$version.lean" > "$work/lean-$version.txt"
   diff -u "$here/expected/$version.txt" "$work/lean-$version.txt"
 done
@@ -58,5 +61,5 @@ for version in 0.17.1 0.16.0; do
   "${lean_cmd[@]}" --run "$work/Wasm32-$version.lean" > "$work/wasm32-$version.txt"
   diff -u "$here/expected/wasm32-$version.txt" "$work/wasm32-$version.txt"
 done
-python3 -B "$here/mutations.py" "$work/Gen-0.17.1.lean" "$work/mutants"
-echo "pointer-bytes gate passed: 4 versions x $(wc -l < "$here/expected/0.17.1.txt" | tr -d ' ') model lines, 4 kernel theorems each, 2 wasm32 versions, mutants killed"
+python3 -B "$here/mutations.py" "$work/Kernel-0.17.1.lean" "$work/mutants"
+echo "pointer-bytes gate passed: kernel theorems and model runs on every x86_64-linux export, wasm32 model runs, mutants killed"

@@ -5,7 +5,8 @@
 namespace PtrBytes.Kernel
 open Zig
 
-/-- Block 0: the 8 integer bytes of `x`. -/
+/-- Block 0: the 8 integer bytes of `x`. A closed `Mem.ofGlobals` term rather than Runner.lean's
+`alloc`/`store`, so that `decide +kernel` reduces it cheaply and the block index is fixed. -/
 def memWith (x : Nat) : Mem := Mem.ofGlobals .fresh [((Enc.encode (BitVec.ofNat 64 x) : Array Byte), 8, .global)]
 
 def runAt {α : Type} (f : Ptr → MemM α) (x : Nat) : Option (Except Error α) :=
