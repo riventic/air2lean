@@ -4532,7 +4532,10 @@ def lean_checks(gen_text, namespace, expected):
     """#guard lines comparing the translated `entry` with the reference results."""
     memory = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM" in gen_text
     pure = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result" in gen_text
-    if not (memory or pure):
+    # An atomic op makes a function concurrent (`Zig.ConcM`, run by the scheduler). The program has
+    # one thread, so every schedule oracle must give the same outcome: it runs under two.
+    conc = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt" in gen_text
+    if not (memory or pure or conc):
         raise ValueError("translated file has no entry (BitVec 32) (BitVec 32) definition")
     lines = ["", f"namespace {namespace}.FuzzCheck"]
     ext = any(isinstance(outcome, dict) for outcome in expected)
@@ -4544,8 +4547,19 @@ def lean_checks(gen_text, namespace, expected):
     else:
         lines.append("private def successful {α : Type} (r : Zig.Result α) : Option α := "
                      "Option.bind r Except.toOption")
+    if conc:
+        if not ext:
+            raise ValueError("a concurrent entry is compared by outcome lines (ext and lang profiles only)")
+        lines += [f"private def sched (o : Nat → Nat) (m : Zig.ConcM {namespace}.Tgt (BitVec 32)) : "
+                  "Zig.Result (BitVec 32) :=",
+                  f"  (Zig.Sched.run ⟨.any, .available⟩ (fun t => nomatch t) 100000 o m ({namespace}.mem0 .fresh)).map"
+                  " (·.1)"]
     for k, ((a, b), value) in enumerate(zip(EXT_INPUTS if ext else INPUTS, expected)):
         call = f"({namespace}.entry {a}#32 {b}#32)"
+        if conc:
+            lines += [f'#eval IO.println s!"FUZZ {k} {{outcome (sched (fun _ => 0) {call})}}"',
+                      f'#eval IO.println s!"FUZZALT {k} {{outcome (sched (fun n => n * 7 + 3) {call})}}"']
+            continue
         run = f"({call}.run' ({namespace}.mem0 .fresh))" if memory else call
         lines.append(f'#eval IO.println s!"FUZZ {k} {{outcome {run}}}"' if ext
                      else f"#guard successful {run} == some {value}#32")
@@ -4642,12 +4656,14 @@ def verify(expected, text, side):
     with the constructor the policy table gives the member. An input whose evaluation made a NaN may
     also be `.unspecified` in the model (a stored NaN's bits are undefined there, docs/floats.md)."""
     policy = panic_policy()
-    got = {}
+    got, alternative = {}, {}
     for line in text.splitlines():
         parts = line.split(" ", 2)
-        if len(parts) == 3 and parts[0] == "FUZZ" and parts[1].isdigit():
-            got[int(parts[1])] = parts[2].strip()
-    errors = []
+        if len(parts) == 3 and parts[0] in ("FUZZ", "FUZZALT") and parts[1].isdigit():
+            (got if parts[0] == "FUZZ" else alternative)[int(parts[1])] = parts[2].strip()
+    # A single-threaded concurrent entry: another schedule oracle must not change an outcome.
+    errors = [f"error: {side} input {k}: the schedule changed the outcome: {got.get(k)} and {v}"
+              for k, v in sorted(alternative.items()) if got.get(k) != v]
     for k, outcome in enumerate(expected):
         if "ok" in outcome:
             want = [f"ok {outcome['ok']}"]
