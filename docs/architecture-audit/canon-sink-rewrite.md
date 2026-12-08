@@ -2,8 +2,8 @@
 
 Class: SOUNDNESS of the certificate chain (V02), found while proving the preservation theorem of
 the Canon rewrite that moves a pointer formation past safety checks (`Air2Lean/SemSink.lean`).
-Status: finding 1 is a limit of the statement, proved up to `≼`; finding 2 is open (the rewrite's
-condition is weaker than the theorem's, the binding rejects the difference). Severity: latent
+Status: finding 1 is a limit of the statement, proved up to `≼`; finding 2 is fixed in the
+rewrite (it no longer moves a formation past a call; no translation changed). Severity: latent
 (see "Reachability").
 
 Both are kernel-checked in `tests/roadmap/air-semantics/CanonSink.lean`, for every program, on one
@@ -40,8 +40,8 @@ enough to take a rewrite off the `trusted-Canon` line is the open decision of
 ret(%2)
 ```
 
-`Raw.sinkBody` moves a formation to just before its first use if at least one safety check lies
-between (`between.any (checkCond? ·)`). It does not ask what else lies between, so here it moves
+`Raw.sinkBody` moved a formation to just before its first use if at least one safety check lay
+between (`between.any (checkCond? ·)`). It did not ask what else lay between, so here it moved
 `%2` past the call. `Sem` forms a pointer on the memory at that point: `Zig.ptrProject` is a
 value only if the base and the result are in bounds of the base's block (`Mem.inBounds`). An
 oracle is any memory step. With the oracle `CanonSink.wipe`, whose call leaves a memory without
@@ -52,17 +52,41 @@ this family holds.
 
 Options:
 
-* The rewrite moves a formation only past instructions that leave the memory alone (the
-  theorem's `Sink.passable`). This changes the rewrite, so it needs
-  `scripts/gen-integrity.py check` to show that no golden changes.
-* The theorem restricts the oracle to steps that keep every block and its size (what a Zig
-  function does: `Zig.free` keeps a dead block's bounds, and `Mem.inBounds` does not read
-  liveness). This is a new contract on oracles, like `Oracle.CellFree`, and `run`/`runOn` have to
-  keep it; `store` and `load` then pass too.
+1. The rewrite moves a formation only past instructions that leave the memory alone (the
+   theorem's `Sink.passable`). This changes the rewrite, so it needs evidence that no committed
+   translation changes.
+2. The theorem restricts the oracle to steps that keep every block and its size (what a Zig
+   function does: `Zig.free` keeps a dead block's bounds, and `Mem.inBounds` does not read
+   liveness). This is a new contract on oracles, like `Oracle.CellFree`, and `run`/`runOn` have to
+   keep it; `store` and `load` then pass too.
 
-State: neither is taken. The theorem covers the moves past instructions that leave the frame and
-the memory alone, and the native binding `CanonCertificate.sinkBound` rejects every other move
-(controls in `CanonSink.lean`: a call, a store, a load, an `alloc`, a loop).
+State: option 1 is taken (fail closed). `Raw.sinkBody` moves a formation towards its first use
+only past `Raw.sinkPassable` instructions (debug information, safety checks, and the raw tags of
+`Sem.quiet`: comparisons, integer, boolean, optional and error-union operations, other
+formations) and stops before the first other one; it moves nothing if no check is among those it
+passes. The list is an allow-list: besides a call, a `load`, a store, an `alloc` and every other
+block, the formation also stops at a value-only instruction that is not on it (a pointer
+`bitcast`, `slice_len`, `slice_ptr`, a shift, an overflow-flag operation, a float operation).
+Where the rewrite does not fire, the model is `.illegal` at a formation where the native program
+panics at the check: a conservative over-approximation.
+
+No committed translation changed: every committed AIR directory (515) translates to the same
+output, or is rejected with the same message, before and after the restriction. The rewrite
+fires only in the four `tests/roadmap/null-pointers/air/<version>` directories (with the rewrite
+disabled, exactly those four differ), where only checks and their comparisons lie between a
+formation and its use. `scripts/gen-integrity.py check` passes too, but it does not see this
+rewrite: it also passes with the rewrite disabled.
+
+Option 2 is a new premise on call oracles, which is a maintainer decision; it was not needed,
+and it stays the way to let a formation pass a `load`, a store or a call if a translation ever
+needs that.
+
+`Raw.sinkPassable` reads raw tags and `Sink.passable` reads decoded operations, and no theorem
+relates the two. `CanonSink.lean` decodes every tag and checks that the rewrite's table is the
+theorem's class, and has the controls on the rewrite itself; on the certificate path the native
+binding `CanonCertificate.sinkBound` compares the rewrite's output with `Sink.sinkFunc` and
+rejects every move that the theorem does not cover (what it still rejects:
+[air-semantics.md](../air-semantics.md#moving-a-pointer-formation-later)).
 
 ## Reachability
 
@@ -74,5 +98,5 @@ too: the difference is only that `Sem` makes the formation `.illegal` at once.
 2: Sema emits a formation directly before its checks, so in the corpus the instructions between
 are the checks and their comparisons. A model in which a call removes a block or shrinks it is
 not a Zig function's (`Zig.free` keeps the bounds); the oracle of the counterexample is not one a
-program's `run` produces. The finding is that the theorem's statement, for every oracle, does not
+program's `run` produces. The finding was that the theorem's statement, for every oracle, did not
 hold for the rewrite's full condition.

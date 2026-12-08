@@ -433,6 +433,9 @@ CANON = {
     'sink-any-nullable-operand': one('  formation && ((i.args[0]?).bind tyOf).any (nullablePtrTy f.types f.layouts)',
                                      '  ((i.args[0]?).bind tyOf).any (nullablePtrTy f.types f.layouts)',
                                      'sinkPastChecks.load'),
+    # sinkPastChecks: a pointer formation moves past a call when a safety check follows it.
+    'sink-past-call': one('    let between := (b.extract (p + 1) (p + 1 + q)).takeWhile sinkPassable',
+                          '    let between := b.extract (p + 1) (p + 1 + q)', 'sinkPastChecks.call'),
 }
 
 MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON))
