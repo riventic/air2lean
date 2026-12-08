@@ -42,7 +42,7 @@
  "src": {
   "file": "detached.zig",
   "module": "detached",
-  "decl_line": 8
+  "decl_line": 10
  },
  "params": [
   0,

@@ -42,13 +42,14 @@
  "src": {
   "file": "detached.zig",
   "module": "detached",
-  "decl_line": 12
+  "decl_line": 14
  },
  "params": [
-  0
+  0,
+  1
  ],
  "noalias": [],
- "ret": 1,
+ "ret": 2,
  "body": [
   {
    "id": 0,
@@ -58,15 +59,21 @@
   },
   {
    "id": 1,
-   "tag": "dbg_stmt",
+   "tag": "arg",
    "ty": 1,
-   "line": 2,
-   "column": 30
+   "param": 1
   },
   {
    "id": 2,
-   "tag": "load",
+   "tag": "dbg_stmt",
    "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 3,
+   "tag": "load",
+   "ty": 3,
    "args": [
     {
      "inst": 0
@@ -75,35 +82,24 @@
   },
   {
    "id": 4,
-   "tag": "dbg_stmt",
-   "ty": 1,
-   "line": 2,
-   "column": 30
-  },
-  {
-   "id": 5,
-   "tag": "call",
-   "ty": 1,
-   "callee": {
-    "ty": 3,
-    "func": "mem.doNotOptimizeAway__func_670",
-    "module": "std",
-    "instance_key": "1b9850f4f01a311d083126ffcc6f60b896ceb8e0811dc5be75242c8dfa954256",
-    "noreturn": false
-   },
+   "tag": "store_safe",
+   "ty": 2,
    "args": [
     {
-     "inst": 2
+     "inst": 1
+    },
+    {
+     "inst": 3
     }
    ]
   },
   {
-   "id": 6,
+   "id": 5,
    "tag": "ret_safe",
    "ty": 4,
    "args": [
     {
-     "ty": 1,
+     "ty": 2,
      "val": "{}"
     }
    ]
@@ -114,7 +110,21 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 2,
+   "child": 3,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 3,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -135,10 +145,6 @@
    "bits": 32,
    "abi_size": 4,
    "abi_align": 4
-  },
-  {
-   "k": "other",
-   "name": "fn (u32) void"
   },
   {
    "k": "noreturn"
