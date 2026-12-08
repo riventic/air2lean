@@ -416,6 +416,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     exact joinedAll_of_main (spawners hU.shape) (by decide)
   | producer p => cases hg
   | producerAll p => cases hg
+  | gateWaiter p => cases hg
   | semWork p => cases hg
   | writer p => cases hg
 

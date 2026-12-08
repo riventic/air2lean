@@ -1,6 +1,7 @@
 import ZigLean.Endian
 import ZigLean.ReprCast
 import ZigLean.PackedLemmas
+import ZigLean.PackedRepr
 
 /-!
 # Byte order: round trips (T03)
@@ -16,6 +17,9 @@ Proof-only (it imports `ZigLean/Mem/Lemmas.lean` through `ZigLean.ReprCast`), so
 * `Vec.packedEncOf_lawful`: a vector reads back as stored, whenever its lanes' bits do;
 * `readBits_arrange_writeField_same`/`_disjoint`: a bit-pointer store at either order reads back
   through a bit-pointer load, and leaves a disjoint field unchanged;
+* `PackedU.leBytes_leBytes`, `PackedU.leBytes_intBytesOf`, `PackedU.bitsAt_intBytesOf`: a
+  packed union's ops at `.big` are the little-endian ones conjugated by an involution, and a
+  union made from bits has those bits at both orders;
 * `intBytesOf_big`: the big-endian value bytes are the little-endian ones reversed, and
   `intEncOf_big_u32`/`intEncOf_little_u32` give the concrete bytes of `0x01020304`.
 
@@ -277,6 +281,59 @@ theorem readBits_arrange_writeField_disjoint (o : ByteOrder) {n n' : Nat} (bs : 
   rw [ByteOrder.arrange_arrange]
   exact readBits_writeField_disjoint _ off off' v h
 
+/-! ## Packed unions
+
+A packed union at order `o` is the little-endian one with its value bytes put in little-endian
+order (`PackedU.leBytes`). That rearrangement is its own inverse, so each op at `.big` is the
+little-endian op conjugated by it, and the bits of a union built from bits are those bits at both
+orders. -/
+
+/-- `PackedU.leBytes .big` as lists: the first `(w + 7) / 8` bytes reversed, then the rest. -/
+theorem PackedU.leBytes_big_toList (w : Nat) (bs : Array Byte) :
+    (PackedU.leBytes .big w bs).toList =
+      (bs.toList.take ((w + 7) / 8)).reverse ++ bs.toList.drop ((w + 7) / 8) := by
+  simp only [PackedU.leBytes, Array.toList_append, Array.toList_reverse, Array.toList_extract,
+    List.extract_eq_drop_take, List.drop_zero, Nat.sub_zero]
+  congr 1
+  apply List.take_of_length_le
+  simp
+
+/-- `PackedU.leBytes` is its own inverse. -/
+theorem PackedU.leBytes_leBytes (o : ByteOrder) (w : Nat) (bs : Array Byte) :
+    PackedU.leBytes o w (PackedU.leBytes o w bs) = bs := by
+  cases o with
+  | little => rfl
+  | big =>
+    apply Array.toList_inj.mp
+    rw [PackedU.leBytes_big_toList, PackedU.leBytes_big_toList]
+    generalize bs.toList = l
+    generalize (w + 7) / 8 = k
+    by_cases h : k ≤ l.length
+    · have hA : ((l.take k).reverse).length = k := by simp; omega
+      rw [List.take_left' hA, List.drop_left' hA, List.reverse_reverse, List.take_append_drop]
+    · have hd : l.drop k = [] := List.drop_of_length_le (by omega)
+      have ht : l.take k = l := List.take_of_length_le (by omega)
+      have hr : l.reverse.length ≤ k := by simp; omega
+      simp [hd, ht, List.take_of_length_le hr, List.drop_of_length_le hr]
+
+/-- The value bytes of `b` at order `o`, put in little-endian order, are its little-endian bytes. -/
+theorem PackedU.leBytes_intBytesOf (o : ByteOrder) {w : Nat} (b : BitVec w) :
+    PackedU.leBytes o w (intBytesOf o b) = intBytes b := by
+  cases o with
+  | little => rfl
+  | big =>
+    apply Array.toList_inj.mp
+    rw [PackedU.leBytes_big_toList]
+    have hb : (intBytes b).toList.reverse.length ≤ (w + 7) / 8 := by simp [intBytes_size]
+    simp only [intBytesOf, ByteOrder.arrange_big, Array.toList_reverse]
+    rw [List.take_of_length_le hb, List.drop_of_length_le hb, List.reverse_reverse, List.append_nil]
+
+/-- The bits of a packed union made from bits (`Zig.Packed.ofBits` of a generated packed union)
+are those bits, at both orders: the order changes the bytes, not the value. -/
+theorem PackedU.bitsAt_intBytesOf (o : ByteOrder) {w : Nat} (b : BitVec w) :
+    PackedU.bitsAt o w (intBytesOf o b) = PackedU.bitsOf w (intBytes b) := by
+  simp [PackedU.bitsAt, PackedU.leBytes_intBytesOf]
+
 /-! ## Concrete bytes -/
 
 theorem intBytesOf_big {n : Nat} (v : BitVec n) : intBytesOf .big v = (intBytes v).reverse := rfl
@@ -291,5 +348,15 @@ theorem intEncOf_little_u32 :
 /-- A `u12` at big endian: its partly used byte (the high 4 bits) comes first. -/
 theorem intEncOf_big_u12 :
     (intEncOf .big 12).encode 0xABC#12 = #[.part 4 0xA#8, .int 0xBC#8] := by decide +kernel
+
+/-- `union_init` of a 16-bit packed union with `0x1234` is `12 34` at big endian, and its field
+reads back; a write of `0xABCD` through another 16-bit field replaces both bytes. -/
+theorem PackedU.initOf_big_u16 :
+    (PackedU.initOf .big 16 2 0x1234#16).toArray = #[.int 0x12, .int 0x34] ∧
+    (PackedU.getOf .big 16 (BitVec 16) (PackedU.initOf .big 16 2 0x1234#16)).run =
+      some (.ok 0x1234#16) ∧
+    (PackedU.setOf .big 16 (PackedU.initOf .big 16 2 0x1234#16) 0xABCD#16).toArray =
+      #[.int 0xAB, .int 0xCD] := by
+  decide +kernel
 
 end Zig
