@@ -1001,8 +1001,9 @@ def run_check(translator, cases, only, case_only=False):
 
 
 def canon_coverage_errors(traces):
-    """Every Canon rewrite of the translator changes a function of some case, so the comparison
-    sees a change to any of them; a rewrite that changes none is reported."""
+    """A Canon rewrite of the translator that changes no function of any case is reported: the
+    comparison cannot see a change to it. (Changing a function is necessary, not sufficient: the
+    emitted Lean may not depend on what the rewrite changed.)"""
     traces = list(traces)
     if not traces:
         return ["no case translated: Canon rewrite coverage unknown"]
