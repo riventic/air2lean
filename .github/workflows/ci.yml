@@ -1146,7 +1146,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I -B tests/roadmap/air-semantics/test_cli.py "$PWD/.lake/build/bin/air2lean"
-          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
+          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
           # The drop, sink and true-check theorems' kernel-checked boundaries and the controls of
           # their native bindings (each fails on a wrong outcome). Their imports are built from the
@@ -1164,7 +1164,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |
           set -euo pipefail
-          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
+          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/mutations.py --jobs 2
 
       - name: Stable scalar proof API regressions
