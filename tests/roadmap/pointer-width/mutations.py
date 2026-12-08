@@ -136,17 +136,17 @@ def changed_lines(name, target, work):
 
 
 def run(work):
-    for name in MUTANTS:
+    for name in [*MUTANTS, *LINE_MUTANTS]:
         target = build(name, work)
-        source = proofs(MUTANTS[name][0])
-        rc, out = run_lean(["-R", HERE, source], target, work)
-        reject(name, rc, out, source, MUTANTS[name][2])
-        log_kill("tests/roadmap/pointer-width/mutations.py", name, "tests/roadmap/pointer-width/check.sh")
-    for name, (_, _, _, cases) in LINE_MUTANTS.items():
-        changed = changed_lines(name, build(name, work), work)
-        if changed != sorted(cases):
-            raise SystemExit(f"{name}: survived: changed lines {changed}, expected {sorted(cases)}")
-        print(f"kill {name}: lines {', '.join(changed)} differ from the observation")
+        if name in MUTANTS:
+            source = proofs(MUTANTS[name][0])
+            rc, out = run_lean(["-R", HERE, source], target, work)
+            reject(name, rc, out, source, MUTANTS[name][2])
+        else:
+            changed, cases = changed_lines(name, target, work), sorted(LINE_MUTANTS[name][3])
+            if changed != cases:
+                raise SystemExit(f"{name}: survived: changed lines {changed}, expected {cases}")
+            print(f"kill {name}: lines {', '.join(changed)} differ from the observation")
         log_kill("tests/roadmap/pointer-width/mutations.py", name, "tests/roadmap/pointer-width/check.sh")
 
 

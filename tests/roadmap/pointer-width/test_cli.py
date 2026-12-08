@@ -215,20 +215,18 @@ def main():
     # Zig itself rejects one) and a `cmpxchg` on a padded representation (`u24`) are rejected.
     for version in ["0.17.1", "0.14.1"]:
         atomics = load("atomics/wasm32-wasi", version)
-        wide = one(atomics, "atomics.usizeAdd.json")
-        doc = wide["atomics.usizeAdd.json"]
-        for ty in doc["types"]:
-            if ty.get("k") == "int" and ty.get("bits") == 32 and not ty.get("signed"):
-                ty.update(bits=64, abi_size=8, abi_align=8)
-        run(binary, wide, error="64-bit integer representation is outside the wasm32-wasi model",
-            prefix="atomics.")
-        checks += 1
-        padded = one(atomics, "atomics.usizeCas.json")
-        for ty in padded["atomics.usizeCas.json"]["types"]:
-            if ty.get("k") == "int" and ty.get("bits") == 32 and not ty.get("signed"):
-                ty.update(bits=24)
-        run(binary, padded, error="padding", prefix="atomics.")
-        checks += 1
+        for name, change, error in [
+            ("atomics.usizeAdd.json", dict(bits=64, abi_size=8, abi_align=8),
+             "64-bit integer representation is outside the wasm32-wasi model"),
+            ("atomics.usizeCas.json", dict(bits=24), "a 24-bit integer representation with padding bits"),
+        ]:
+            changed = one(atomics, name)
+            # Every `usize` (`u32`) of the function gets the changed width.
+            for ty in changed[name]["types"]:
+                if ty.get("k") == "int" and ty.get("bits") == 32 and not ty.get("signed"):
+                    ty.update(change)
+            run(binary, changed, error=error, prefix="atomics.")
+            checks += 1
 
     print(f"pointer-width CLI checks passed ({checks})")
 
