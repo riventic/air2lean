@@ -119,7 +119,7 @@ theorem WP.liftMem_startStore {α : Type} [Enc α] {a : Nat} {fs : List (Nat × 
       (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal.1) (Nat.dvd_of_mod_eq_zero hA))
       (Nat.dvd_of_mod_eq_zero hal.2))
   rw [hpe]
-  obtain ⟨-, -, hK, -, hacc⟩ := access_blk (p := ⟨some b, ((p.off.toNat : Nat) : Int)⟩)
+  obtain ⟨blk, -, hK, -, hacc⟩ := access_blk (p := ⟨some b, ((p.off.toNat : Nat) : Int)⟩)
     (len := (Enc.encode v).size) (a := a) hblk hfit hal' rfl
   have hrun := storeBytes_run hacc hK (hs.toSolo.noRace _ _ _)
   refine WP.liftMem (fun e he => (solo_store_noErr hs.toSolo hblk hfit hal' e he).elim)
