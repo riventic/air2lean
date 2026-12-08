@@ -290,16 +290,20 @@ changed when float operations became run-time operations.
 Of the 800 outcomes of 0.17.1 seeds 0-99, 371 are values and 429 are panics; every safety check of
 the table above occurs in seeds 0-299 (`check.sh --light` prints the counts). `check.sh --control`
 passed on both versions, again after merging `main` on 2026-12-08: all six seeded model bugs are caught.
-`check.sh --regressions` passes on both 0.17.1 and 0.16.0; the recorded signature of a
-heartbeat rejection names the pass as `PASS` because the pass that runs out differs by version
-(seed 127's program fails in `whnf` on 0.16.0 and in `«LCNF»` on 0.17.1).
+`check.sh --regressions` passes on both 0.17.1 and 0.16.0. A recorded heartbeat rejection names
+the pass as `PASS`, because the pass that runs out differs by version (seed 127's program failed in
+`whnf` on 0.16.0 and in `«LCNF»` on 0.17.1).
+
+After merging `main` (3b8ec4e4e) the control, the regressions and `ext` seeds 0-11 were run again
+on both versions with both native hosts: the control catches all six bugs on both, seeds 0-11 pass
+on both, and the three reproducers pass (below). Seeds 0-199 were not repeated on the merged tree.
 
 No input gave a value or a check in the model that differs from the native one, on either host.
 Three programs are not translated, and two harness bugs were fixed before the runs above:
 
 | Seed | Symptom | Triage |
 |---|---|---|
-| 108, 140 (0.17.1), 127 (generator e9f643f6a, 0.17.1 and 0.16.0) | `scripts/translate.sh` step 4: `(deterministic) timeout at «LCNF simp»` (or `«LCNF compiler»`, `«LCNF check»`), `maximum number of heartbeats (200000) has been reached` in `def work`, then `entry` depends on a noncomputable `work` | TRANSLATOR, fail closed, not a mismatch: one generated function of about 190 lines of Zig becomes one definition of 1000-1750 lines, and Lean's code generator exceeds the default budget. Nothing is mis-modelled: the translation is rejected. Seed 127's file elaborated with `-DmaxHeartbeats=400000` (not with 220000) and then agreed with native code on all eight inputs. Kept as `regressions/zig-ext-108`, `zig-ext-140` and `zig-ext-127-old` with the failure recorded; a size threshold does not shrink far (150 probes took seed 108 from 6945 to 6301 bytes of AST). The fix belongs to the emitter (smaller definitions, or a budget set in the generated file); when it lands, `check.sh --regressions` reports the three records as stale and they become `"expected_failure": null`. |
+| 108, 140 (0.17.1), 127 (generator e9f643f6a, 0.17.1 and 0.16.0) | `scripts/translate.sh` step 4: `(deterministic) timeout at «LCNF simp»` (or `«LCNF compiler»`, `«LCNF check»`), `maximum number of heartbeats (200000) has been reached` in `def work`, then `entry` depends on a noncomputable `work` | TRANSLATOR, fail closed, not a mismatch: one generated function of about 190 lines of Zig becomes one definition of 1000-1750 lines, and Lean's code generator exceeds the default budget. Nothing is mis-modelled: the translation is rejected. Seed 127's file elaborated with `-DmaxHeartbeats=400000` (not with 220000) and then agreed with native code on all eight inputs. Kept as `regressions/zig-ext-108`, `zig-ext-140` and `zig-ext-127-old`; a size threshold does not shrink far (150 probes took seed 108 from 6945 to 6301 bytes of AST). The runs above were made before `main` of 2026-12-08 was merged. After that merge (3b8ec4e4e) `check.sh --regressions` reported the three programs as translating and passing on 0.17.1 and 0.16.0, so the records are now `"expected_failure": null` and the three are ordinary differential tests of all eight inputs against native code. |
 | 3 (first generator) | native: two `alloc(i121, 2)` fit the 64-byte buffer; model under `mem0 .fresh`: the second is out of memory (`ok 75` for `ok 2654435760`) | GENERATOR: the buffer was `var fuzz_buf: [64]u8 align(16)`. The AIR export does not record a declared alignment, so the model's block has the type's alignment 1 and the fresh placement puts it at an address that is not a multiple of 16; the allocator then pads. The model is not wrong: a theorem holds for every placement, the native one among them, but one `#eval` shows one placement. The buffer is now a `[4]u128`. A program whose behaviour depends on a declared `align(N)` of a global can therefore not be compared by evaluation; recording the declared alignment in the export would close that gap. |
 | every seed without an allocation | `scripts/translate.sh`: `unexpected argument:` | HARNESS: `check.sh` passed an empty argument for an empty `translate_args` list. |
 

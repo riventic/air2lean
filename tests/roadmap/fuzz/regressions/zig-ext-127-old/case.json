@@ -4,8 +4,6 @@
  "found": "check.sh --heavy at e9f643f6a, Zig 0.17.1 and 0.16.0, ext seeds 100-159; the generator has changed since, so `zig_gen.py emit 127` no longer gives this program",
  "classification": "translator",
  "summary": "Known fail-closed rejection, the same limit as zig-ext-108: the translated `work` exceeds Lean's code-generator budget under the default maxHeartbeats when scripts/translate.sh elaborates Gen.lean. With the rendering of e9f643f6a the file failed at 220000 heartbeats and, with -DmaxHeartbeats=400000, elaborated and agreed with native code on all eight inputs.",
- "expected_failure": {
-  "stage": "translate",
-  "signature": "error: (deterministic) timeout at `PASS`, maximum number of heartbeats (N) has been reached"
- }
+ "fixed": "after merging main of 2026-12-08 (3b8ec4e4e) the program translates and agrees with native code on all eight inputs",
+ "expected_failure": null
 }
