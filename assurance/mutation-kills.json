@@ -2066,6 +2066,13 @@
       },
       "block_sha256": "f3b9f32f9dab236645ce525c6a852ec32c4c4fb0c85c258d1ae6de3efbebd7b1"
     },
+    "tests/roadmap/emit-large/mutants.sh#recursive-group-bound-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/emit-large/check.sh"
+      },
+      "block_sha256": "bdf05f163f845f3953d6b65905286dde07523050763457afc1d5b10d09d75171"
+    },
     "tests/roadmap/env-boundaries/mutations.py#close-keeps-handle-open": {
       "killed_by": {
         "kind": "check",
