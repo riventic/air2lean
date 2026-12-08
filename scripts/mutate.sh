@@ -149,18 +149,22 @@
 # (al) operand order, slices: a pointer `>=` (Emit.lean) is emitted as `a <= b`.
 # (am) layout, pointers: every field of an `extern`/auto struct (Emit.lean's `fieldOffsetIn`) is
 #     at offset 0: `swap` and `delay` then read and write the first field.
-# (an) layout, layout: a tagged union's memory encoding (Emit.lean's `emitEnc`) puts the payload
-#     at the tag's offset: `setCircle`, `shapeArea` and `growCircle` then disagree with Zig.
+# (an) layout, layout: a tagged union's memory decoding (Emit.lean's `emitEnc`) reads the payload
+#     at the tag's offset: `shapeArea`'s load of a `Shape` then disagrees with Zig.
 # (ao) layout, layout: a packed struct's `ofBits` (Emit.lean) reads its fields at the offsets in
 #     reverse order.
 # (ap) forwarding, options: `wrap_optional` forwards no payload (`none`): `findOr`-style results
 #     are null where Zig has a value.
 # The profile mutations select another version's facts for the Zig version this script runs
 # (CI: 0.16.0, whose translations the committed Proofs/<Ex>/Gen.lean are).
-# (aq) profile selection, layout: a 0.16.0 program's `@bitCast` follows 0.17.0's logical bit
-#     order (Air/Dialect.lean's `bitCast`).
-# (ar) profile selection, layout: a 0.16.0 program's padded integers are stored extended, as
-#     from 0.17.0 (Dialect.lean's `intPaddingExtended`).
+# (aq) profile selection: a pre-0.17 program's `@bitCast` follows 0.17.0's logical bit order
+#     (Air/Dialect.lean's `bitCast`). No example has such a cast, so the check is
+#     tests/roadmap/packed-casts/check.sh: its fresh translation of the retained pre-0.17 exports
+#     must equal the retained one, which its models compare with native observations.
+# (ar) profile selection: a pre-0.17 program's padded integers are stored extended, as from
+#     0.17.0 (Dialect.lean's `intPaddingExtended`). The differential test cannot see it (no
+#     example reads padding bits another store wrote); tests/roadmap/zig017/test_cli.py asserts
+#     that no 0.16.0 translation of an example uses the extended encoding.
 # (No `compilerRt` mutation: the AIR of floatops records the host's CPU features, and the
 # translator rejects its f32 `@mulAdd` on a CPU with an FMA instruction, so the example cannot
 # be retranslated on such a host.)
@@ -470,21 +474,80 @@ translate_mutated() {
 
 # The check tree of the tree mutations (ai)-(at): recreated from the checkout by each one.
 mutation_tree=$repo_root/.lake/check-tree/mutate-$zig_version
-# tree_mutated <label> <file> <sed-expr> <new-text>: make the mutation tree a copy of the
-# checkout with <sed-expr> applied to <file>. Aborts as a setup failure unless the edit changed
-# exactly one line, which now contains <new-text>.
-tree_mutated() {
-  local label=$1 file=$2 expr=$3 new=$4 copy
-  mutate_tmp=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-src.XXXXXX")
-  copy="$mutate_tmp/$(basename -- "$file")"
-  sed "$expr" "$file" >"$copy"
-  if [ "$(diff "$file" "$copy" | grep -c '^<')" != 1 ] || ! grep -qF -- "$new" "$copy"; then
-    echo "error: $label: sed '$expr' did not change exactly one line of $file" >&2
+# mutated_copy <label> <src> <sed-expr> <new-text> <dst>: write <src> with <sed-expr> applied to
+# <dst>. Aborts as a setup failure unless the edit changed exactly one line, which now contains
+# <new-text>.
+mutated_copy() {
+  local label=$1 src=$2 expr=$3 new=$4 dst=$5
+  sed "$expr" "$src" >"$dst.tmp"
+  if [ "$(diff "$src" "$dst.tmp" | grep -c '^<')" != 1 ] || ! grep -qF -- "$new" "$dst.tmp"; then
+    echo "error: $label: sed '$expr' did not change exactly one line of $src" >&2
     exit 1
   fi
+  mv "$dst.tmp" "$dst"
+}
+
+# tree_mutated <label> <file> <sed-expr> <new-text>: make the mutation tree a copy of the
+# checkout with <sed-expr> applied to <file> (mutated_copy).
+tree_mutated() {
+  local label=$1 file=$2 copy
+  mutate_tmp=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-src.XXXXXX")
+  copy="$mutate_tmp/$(basename -- "$file")"
+  mutated_copy "$label" "$file" "$3" "$4" "$copy"
   python3 scripts/check-tree.py create "$mutation_tree" --replace "$file=$copy" >&2
   rm -rf "$mutate_tmp"
   mutate_tmp=""
+}
+
+# generated_report <label> <ex> <sed-expr> <new-text>: a mutation of the generated code of <ex>.
+# The (unmutated) translator of a fresh mutation tree translates <ex>; <sed-expr> is applied to
+# that translation, which replaces the tree's Proofs/<Ex>/Gen.lean (its profile record names the
+# Zig version the differential test builds, `check-tree.py check-models`), and the differential
+# test runs in the tree.
+generated_report() {
+  local label=$1 ex=$2 Ex
+  Ex="$(printf '%s' "${ex:0:1}" | tr '[:lower:]' '[:upper:]')${ex:1}"
+  python3 scripts/check-tree.py create "$mutation_tree" >&2
+  mutation_reports=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-reports.XXXXXX")
+  check_example "$mutation_tree" "$ex" "$mutation_reports" "$mutation_reports/result" || {
+    echo "error: $label: the translation of $ex failed (setup broke, not a detection)" >&2
+    exit 1
+  }
+  mutated_copy "$label" "$mutation_reports/$ex.Gen.lean" "$3" "$4" "$mutation_tree/Proofs/$Ex/Gen.lean"
+  run_and_report "$label" "$ex" "$mutation_tree"
+  rm -rf "$mutation_reports"
+  mutation_reports=""
+}
+
+# check_report <label> <script> <pattern>: the fixture check <script> (a CI step) runs in the
+# mutation tree with the tree's (mutated) translator. Killed only when it fails and its output
+# has <pattern>, the failure of the comparison that states the mutated property; a pass is a
+# survivor; any other failure aborts as a setup failure.
+check_report() {
+  local label=$1 script=$2 pattern=$3 out status=0
+  mutations_run=$((mutations_run + 1))
+  out=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-check.XXXXXX")
+  (cd -- "$mutation_tree" && lake build -q air2lean &&
+    case "$script" in
+      *.py) python3 -B "$script" "$mutation_tree/.lake/build/bin/air2lean" ;;
+      *) AIR2LEAN_TRANSLATOR="$mutation_tree/.lake/build/bin/air2lean" bash "$script" ;;
+    esac) >"$out" 2>&1 || status=$?
+  if [ "$status" -eq 0 ]; then
+    echo "$label: NOT detected ($script passed)"
+    detected=0
+    kill_log "$label" check "$script" survived
+  elif grep -qE -- "$pattern" "$out"; then
+    grep -E -- "$pattern" "$out" | head -3 >&2
+    echo "$label: detected ($script failed: $pattern)"
+    detected=1
+    kill_log "$label" check "$script" killed
+  else
+    echo "error: $label: $script failed for another reason (exit=$status)" >&2
+    tail -30 "$out" >&2
+    rm -f "$out"
+    exit 1
+  fi
+  rm -f "$out"
 }
 
 # translator_report <label> <ex>: the mutation tree's (mutated) translator translates the
@@ -628,9 +691,10 @@ run_and_report() {
   fi
 }
 
-# tree_mutation <letter> <ex> <file> <sed-expr> <new-text> [generated]: a mutation of <file> in
-# the mutation tree (tree_mutated), reported by translator_report, or, for a mutation of
-# generated code (`generated`), by the differential test of the committed translation in the tree.
+# tree_mutation <letter> <ex> <file> <sed-expr> <new-text> [generated | check <script> <pattern>]:
+# a mutation of the translator source <file> in the mutation tree (tree_mutated), reported by
+# translator_report, or by the fixture check <script> (check_report); with `generated`, a
+# mutation of <ex>'s generated code (generated_report; <file> names it).
 tree_mutation() {
   local label="mutation ($1)" ex=$2
   if ! want_mutation "$1"; then
@@ -638,12 +702,11 @@ tree_mutation() {
   elif ! has_example "$ex"; then
     echo "$label: skipped (AIR2LEAN_EXAMPLES excludes $ex)"
   else
-    tree_mutated "$label" "$3" "$4" "$5"
-    if [ "${6:-}" = generated ]; then
-      run_and_report "$label" "$ex" "$mutation_tree"
-    else
-      translator_report "$label" "$ex"
-    fi
+    case "${6:-}" in
+      generated) generated_report "$label" "$ex" "$4" "$5" ;;
+      check) tree_mutated "$label" "$3" "$4" "$5"; check_report "$label" "$7" "$8" ;;
+      *) tree_mutated "$label" "$3" "$4" "$5"; translator_report "$label" "$ex" ;;
+    esac
     [ "$detected" -eq 1 ] || all_detected=0
   fi
 }
@@ -1294,10 +1357,9 @@ tree_mutation am pointers Air2Lean/Emit.lean \
   's#^  | _ => (fc.layouts\[c\]?.bind (·.offsets\[idx\]?)).getD 0$#  | _ => (fc.layouts[c]?.bind (·.offsets[0]?)).getD 0#' \
   '(·.offsets[0]?)'
 
-echo "== mutation (an): a tagged union's payload encoded at its tag's offset (translator) ==" >&2
+echo "== mutation (an): a tagged union's payload decoded at its tag's offset (translator) ==" >&2
 tree_mutation an layout Air2Lean/Emit.lean \
-  's#({po}, {withStorageEnc structNames s.srcTypes s.errBits id "Zig.Enc.encode x" s.srcLayouts})#({to}, {withStorageEnc structNames s.srcTypes s.errBits id "Zig.Enc.encode x" s.srcLayouts})#' \
-  '({to}, {withStorageEnc'
+  's#s!"Zig.Enc.decodeAt bs {po}"#s!"Zig.Enc.decodeAt bs {to}"#' 's!"Zig.Enc.decodeAt bs {to}"'
 
 echo "== mutation (ao): a packed struct decodes its fields at reversed offsets (translator) ==" >&2
 tree_mutation ao layout Air2Lean/Emit.lean \
@@ -1312,12 +1374,12 @@ tree_mutation ap options Air2Lean/Emit.lean \
 echo "== mutation (aq): a pre-0.17 program's @bitCast in 0.17's logical bit order (translator profile) ==" >&2
 tree_mutation aq layout Air2Lean/Air/Dialect.lean \
   's#^  | v0_14_1 | v0_15_2 | v0_16_0 => \.memory$#  | v0_14_1 | v0_15_2 | v0_16_0 => .logical#' \
-  '| v0_16_0 => .logical'
+  '| v0_16_0 => .logical' check tests/roadmap/packed-casts/check.sh ' differ: '
 
 echo "== mutation (ar): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
 tree_mutation ar layout Air2Lean/Air/Dialect.lean \
   '/^def intPaddingExtended/,/^$/s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
-  '| v0_16_0 => true'
+  '| v0_16_0 => true' check tests/roadmap/zig017/test_cli.py 'Zig.intEncExt" not in old_body'
 
 echo "== mutation (as): evens skips its errdefer list.deinit (generated code) ==" >&2
 tree_mutation as lists Proofs/Lists/Gen.lean \
