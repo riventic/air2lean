@@ -228,12 +228,12 @@ def ALoc.lastSc (l : ALoc) : Nat :=
 `lastSc`. The positions (`readOpts`) are newest first, so these are their leading positions
 `≥ lastSc`: option `c` of the floored read is option `c` of the unfloored one. -/
 def scReads (sc : Bool) (l : ALoc) (opts : Array Nat) : Array Nat :=
-  if sc then opts.takeWhile (l.lastSc ≤ ·) else opts
+  if sc then let f := l.lastSc; opts.takeWhile (f ≤ ·) else opts
 
 /-- The SC write floor (C10): a `seq_cst` store goes after `lastSc` in modification order. The
 slots (`writeSlots`) are the end first, so these are their leading slots `> lastSc`. -/
 def scSlots (sc : Bool) (l : ALoc) (slots : Array Nat) : Array Nat :=
-  if sc then slots.takeWhile (l.lastSc < ·) else slots
+  if sc then let f := l.lastSc; slots.takeWhile (f < ·) else slots
 
 /-- The current thread has read or written message `id` of location `li`. -/
 def observe (li id : Nat) : MemM Unit := modify fun m =>

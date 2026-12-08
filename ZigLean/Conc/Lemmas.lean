@@ -1430,30 +1430,11 @@ theorem writeSlots_end {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size)
   rw [← Array.getElem?_toList]
   simp [hk, List.range_succ_eq_map, List.filter_cons]
 
-/-- Option 0 of a read under the SC floor is the newest message. -/
-theorem scReads_readOpts_zero {sc : Bool} {m : Mem} {li : Nat} {rmw : Bool}
-    (h : 0 < (m.atomics[li]!).msgs.size) :
-    (scReads sc (m.atomics[li]!) (readOpts m li rmw))[0]? =
-      some ((m.atomics[li]!).msgs.size - 1) :=
-  scReads_zero h (readOpts_newest h)
-
-/-- Slot 0 of a write under the SC floor is the end. -/
-theorem scSlots_writeSlots_zero {sc : Bool} {m : Mem} {li : Nat}
-    (h : 0 < (m.atomics[li]!).msgs.size) :
-    (scSlots sc (m.atomics[li]!) (writeSlots m li))[0]? = some (m.atomics[li]!).msgs.size :=
-  scSlots_zero h (writeSlots_end h)
-
-/-- A read under the SC floor has an option. -/
+/-- A read under the SC floor has an option (the newest message). -/
 theorem scReads_readOpts_ne {sc : Bool} {m : Mem} {li : Nat} {rmw : Bool}
     (h : 0 < (m.atomics[li]!).msgs.size) :
     0 < (scReads sc (m.atomics[li]!) (readOpts m li rmw)).size :=
-  (Array.getElem?_eq_some_iff.mp (scReads_readOpts_zero (sc := sc) (rmw := rmw) h)).1
-
-/-- A write under the SC floor has a slot. -/
-theorem scSlots_writeSlots_ne {sc : Bool} {m : Mem} {li : Nat}
-    (h : 0 < (m.atomics[li]!).msgs.size) :
-    0 < (scSlots sc (m.atomics[li]!) (writeSlots m li)).size :=
-  (Array.getElem?_eq_some_iff.mp (scSlots_writeSlots_zero (sc := sc) h)).1
+  (Array.getElem?_eq_some_iff.mp (scReads_zero (sc := sc) h (readOpts_newest (rmw := rmw) h))).1
 
 /-- A read whose option 0 is the newest message keeps it under the SC floor. -/
 theorem scReads_zero_of {sc : Bool} {m : Mem} {li : Nat} {rmw : Bool}

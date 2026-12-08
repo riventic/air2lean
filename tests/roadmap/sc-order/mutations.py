@@ -40,12 +40,10 @@ SC = HERE / "Sc.lean"
 THREAD = ROOT / "ZigLean/Mem/Thread.lean"
 OBSERVED = sorted((HERE / "observed").glob("*.txt"))
 SC_EXCLUDED = '#guard [("sb", "00"), ("2+2w", "11"), ("iriw", "1010")].all'
-WEAK_KEPT = '#guard [("sb", "release_acquire", "00")'
 # The guards of the RC11 oracle: against the interleavings, the model never misses an RC11
-# outcome, equality without `cmpxchg`, the divergence (the unfloored `cmpxchg`).
-ORACLE_SC = "#guard family.all fun t => !t.allSc || sameSet (oracle t) (scOutcomes t)"
+# outcome, the divergence (equality but for the unfloored `cmpxchg`).
+ORACLE_SC = "#guard rows.all fun r => !r.test.allSc || sameSet r.rc11 (scOutcomes r.test)"
 SOUND = "#guard rows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains"
-FLOORS_EQUAL = "#guard rows.all fun r => r.test.hasCas || r.model == r.rc11"
 DIVERGENCE = "#guard divergence == "
 NOT_MODEL = "is not a model outcome"
 GUARD, ACCEPTS = "guard", "accepts"
@@ -73,11 +71,11 @@ STORE_FLOOR = "  pure (li, scSlots ord.isSc m.atomics[li]! (writeSlots m li))"
 # name -> (edits of ZigLean/Mem/Thread.lean, the guard that kills it)
 MODEL_MUTANTS = {
     # The floors dropped: the SC-forbidden outcomes come back.
-    "sc-read-floor-dropped": ([(LOAD_FLOOR, "  pure (li, readOpts m li rmw)")], FLOORS_EQUAL),
-    "sc-write-floor-dropped": ([(STORE_FLOOR, "  pure (li, writeSlots m li)")], FLOORS_EQUAL),
+    "sc-read-floor-dropped": ([(LOAD_FLOOR, "  pure (li, readOpts m li rmw)")], DIVERGENCE),
+    "sc-write-floor-dropped": ([(STORE_FLOOR, "  pure (li, writeSlots m li)")], DIVERGENCE),
     # Only loads floored: a `seq_cst` RMW reads behind the newest SC write (`sb+xchg-r` `00`).
     "sc-rmw-read-floor-dropped": ([(LOAD_FLOOR,
-        "  pure (li, scReads (ord.isSc && !rmw) m.atomics[li]! (readOpts m li rmw))")], FLOORS_EQUAL),
+        "  pure (li, scReads (ord.isSc && !rmw) m.atomics[li]! (readOpts m li rmw))")], DIVERGENCE),
     # The flag on the wrong writes: a release store marked as `seq_cst` floors later SC loads
     # behind it and loses RC11 outcomes (the soundness direction).
     "release-store-sets-sc": ([("writer := some m.current, sc := ord.isSc }\n  insertMsg li slot msg",
@@ -106,10 +104,10 @@ MUTANTS = {
     "rc11-atomicity-dropped": ([(CONSISTENT, "  values && coherent && noThinAir && psc.acyclic")],
                                (GUARD, SOUND)),
     "rc11-release-acquire-dropped": ([("(e a).write && relOrd (e a).ord", "(e a).write && false")],
-                                     (GUARD, FLOORS_EQUAL)),
+                                     (GUARD, SOUND)),
     # The observation check: its rejections removed. (Its SC check of an all-`seq_cst` test stays
     # as a second line of defence but has no mutant: with the floors every model outcome of such a
-    # test is sequentially consistent, `FLOORS_EQUAL` and `ORACLE_SC`, so the model check always
+    # test is sequentially consistent, `DIVERGENCE` and `ORACLE_SC`, so the model check always
     # rejects first.)
     "model-outcome-check-dropped": ([("if !os.contains o then", "if false then")], (ACCEPTS, "sb-relaxed-outside-model")),
     "missing-test-accepted": ([('| [] => bad := bad ++ [s!"{file}: no line for {key t}"]', "| [] => pure ()")],
@@ -159,9 +157,10 @@ def main(argv):
     if rc != 1 or errors or out.count("error: ") != len(wanted) or any(w not in out for w in wanted):
         fail("wrong observations", "not rejected one by one with their messages", out)
     print(f"{len(bad)} wrong observations rejected: {', '.join(bad)}")
-    sc_body = "".join(SC.read_text(encoding="utf-8").splitlines(keepends=True)[1:])
-    if not SC.read_text(encoding="utf-8").startswith("import ZigLean.Mem.Thread\n"):
+    sc_src = SC.read_text(encoding="utf-8")
+    if not sc_src.startswith("import ZigLean.Mem.Thread\n"):
         raise SystemExit("Sc.lean must start with its one import, ZigLean.Mem.Thread")
+    sc_body = sc_src.split("\n", 1)[1]
     for name, (edits, guard) in MODEL_MUTANTS.items():
         mutant = work / f"{name}.lean"
         mutant.write_text(edit(THREAD.read_text(encoding="utf-8"), edits, name) + "\n" + sc_body,

@@ -209,12 +209,12 @@ structure Ev where
   thread : Option Nat
   idx : Nat
   write : Bool
-  read : Bool
+  read : Bool := false
   loc : Nat
   /-- A write's value. -/
-  val : Nat
+  val : Nat := 0
   /-- A read's register. -/
-  reg : Nat
+  reg : Nat := 0
   /-- A `cmpxchg`'s expected value. -/
   exp : Option Nat := none
   ord : AtomicOrder
@@ -235,9 +235,9 @@ def casCountOf (t : Test) : Nat := (t.threads.map fun ops => (ops.filter LOp.isC
 /-- The event of operation `i` of thread `k`; a `cmpxchg` succeeds if `ok`. -/
 def LOp.event (k i : Nat) (ok : Bool) : LOp → Ev
   | .st loc v ord =>
-    { thread := some k, idx := i, write := true, read := false, loc, val := v, reg := 0, ord }
+    { thread := some k, idx := i, write := true, loc, val := v, ord }
   | .ld loc r ord =>
-    { thread := some k, idx := i, write := false, read := true, loc, val := 0, reg := r, ord }
+    { thread := some k, idx := i, write := false, read := true, loc, reg := r, ord }
   | .cas loc r e new succ fail =>
     { thread := some k, idx := i, write := ok, read := true, loc, val := new, reg := r,
       exp := some e, ord := if ok then succ else fail }
@@ -247,8 +247,7 @@ def LOp.event (k i : Nat) (ok : Bool) : LOp → Ev
 /-- The events of `t` when its `cmpxchg`s succeed as `oks` says (in thread, then program order). -/
 def events (t : Test) (oks : List Bool) : Array Ev := Id.run do
   let mut evs : Array Ev := (List.range locs).toArray.map fun l =>
-    { thread := none, idx := 0, write := true, read := false, loc := l, val := 0, reg := 0,
-      ord := .relaxed }
+    { thread := none, idx := 0, write := true, loc := l, ord := .relaxed }
   let mut oks := oks
   for (ops, k) in t.threads.zipIdx do
     for (op, i) in ops.zipIdx do
@@ -437,6 +436,7 @@ structure Row where
   test : Test
   model : List String
   rc11 : List String
+  deriving Inhabited
 
 def rows : List Row := family.map fun t =>
   { test := t, model := ((modelOutcomes t).toOption.getD []).mergeSort, rc11 := oracle t }
@@ -452,25 +452,22 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
   | [] => none
   | extra => some (key r.test, extra)
 
-def Test.hasCas (t : Test) : Bool := casCountOf t != 0
-
 -- The oracle against the independent interleaving oracle: for an all-`seq_cst` test RC11's
 -- outcomes are the sequentially consistent interleavings.
-#guard family.all fun t => !t.allSc || sameSet (oracle t) (scOutcomes t)
+#guard rows.all fun r => !r.test.allSc || sameSet r.rc11 (scOutcomes r.test)
 -- The model never misses an RC11 outcome (the soundness direction), for every test, the
 -- `cmpxchg` rows included: a `cmpxchg` whose write marks its message (`Msg.sc`) while its read is
 -- not floored excludes no RC11 outcome.
 #guard rows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains
--- With the SC floors, the model is RC11 on every test without a `cmpxchg`: equal outcome sets.
-#guard rows.all fun r => r.test.hasCas || r.model == r.rc11
--- What is left is the unfloored `cmpxchg` (its counts take no failure order; ORD-03): a
--- `seq_cst` `cmpxchg` may read below the newest SC write. The divergence is exactly that.
+-- With the SC floors the model is RC11 (equal outcome sets) on every other test, those without a
+-- `cmpxchg` included. What is left is the unfloored `cmpxchg` (its counts take no failure order;
+-- ORD-03): a `seq_cst` `cmpxchg` may read below the newest SC write. The divergence is exactly that.
 #guard divergence == [("sb+cas-r seq_cst", ["00"]), ("sb+cas-r seq_cst_relaxed", ["00"]),
   ("sb+cas-fail seq_cst", ["00"])]
 -- `mp+rs`: RC11's original release sequence forbids `20` (the acquire load read the relaxed
 -- same-thread store after the release store, then x = 0); C++20's, the model's, allows it.
-#guard let t := family.find? (·.name == "mp+rs") |>.get!; !(oracleWith true t).contains "20" &&
-  (oracle t).contains "20"
+#guard let r := rows.find? (·.test.name == "mp+rs") |>.get!; !(oracleWith true r.test).contains "20" &&
+  r.rc11.contains "20"
 
 def parseLine (line : String) : Option (String × List (String × Nat)) :=
   match line.trimAscii.toString.splitOn " " with
