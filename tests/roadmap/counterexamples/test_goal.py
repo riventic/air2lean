@@ -1072,7 +1072,7 @@ class Queue(unittest.TestCase):
 
     def search(self, name, function, spec, pre):
         src, air = self.built[name]
-        return CX.goal_bundle(ROOT, 'queue', function, spec, pre=pre, gen=src.parent/'Gen.lean', air_dir=air, max_inputs=512,
+        return CX.goal_bundle(ROOT, 'queue', function, spec, pre=pre, gen=src.parent/'Gen.lean', air_dir=air, max_inputs=4096,
                               timeout=900, zig_source=src, zig=ZIG_NATIVE)
 
     def test_each_wrong_queue_yields_a_minimal_counterexample_that_the_native_program_reproduces(self):

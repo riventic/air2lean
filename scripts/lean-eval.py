@@ -283,7 +283,7 @@ class Struct(Kind):
 
     def make(self, row): return {name: v for (name, _, _), v in zip(self.fields, row)}
     def values(self): return (self.make(row) for row in itertools.product(*[list(t.values()) for _, _, t in self.fields]))
-    def boundary(self, rng): return [self.make(row) for row in combine([t.boundary(rng) for _, _, t in self.fields], rng)]
+    def boundary(self, rng): return [self.make(row) for row in combine([t.boundary(rng) for _, _, t in self.fields], rng, cap=256)]
     def random(self, rng): return self.make([t.random(rng) for _, _, t in self.fields])
 
     def parse(self, j, wide=False):
@@ -911,12 +911,18 @@ class Frame(Kind):
         layouts = combine([self.group_layouts(ks) for ks in groups.values()], rng, cap=48)
         # Items: the item kind's boundary values in turn (from the second: the first is often 0), or random ones.
         items = {kind: kind.boundary(rng) for kind in self.items}
+        # An item holding places (a header such as a queue's) is the one item of its buffer and is chosen together with
+        # the places it holds: its boundary values are an axis of the product, so every header meets every layout of
+        # its buffers (a header's fields are related to them, `len ≤ items.len`). The cap leaves the sampling to `inputs`.
+        holders = [kind for kind in self.items if kind.has_place()]
         rotate = lambda kind, r, n: [items[kind][(r + i + 1) % len(items[kind])] for i in range(n)]
         out = []
-        for row in combine(values + [layouts], rng, cap=192):
-            *vals, layout = row
-            out.append(self.assemble(vals, groups, layout, rotate))
-            out.append(self.assemble(vals, groups, layout, lambda kind, r, n: [kind.random(rng) for _ in range(n)]))
+        for row in combine(values + [layouts] + [items[kind] for kind in holders], rng, cap=4096 if holders else 192):
+            vals, layout, held = row[:len(values)], row[len(values)], dict(zip(holders, row[len(values) + 1:]))
+            pick = lambda kind, r, n: [held[kind]] * n if kind in held else rotate(kind, r, n)
+            out.append(self.assemble(vals, groups, layout, pick))
+            out.append(self.assemble(vals, groups, layout, lambda kind, r, n: [held[kind]] * n if kind in held else
+                                     [kind.random(rng) for _ in range(n)]))
         return out
 
     def random(self, rng):
