@@ -741,19 +741,22 @@ class Slot:
         return f'std.meta.Child({self.zig_place(frame)})'
 
     def set(self, frame, v, ref):
-        """The frame value `v` with the place replaced by `ref` (the values on its path are copied)."""
+        """The frame value `v` with the place replaced by `ref` (a copy; `v` is unchanged)."""
         v = copy.deepcopy(v)
-        if self.parent is None and not self.path:
-            v['args'][self.param] = ref
-            return v
-        x = self.holder(frame, v)
-        for _, f in self.path[:-1]: x = x[f]
-        if self.path: x[self.path[-1][1]] = ref
-        else:                                   # the item is itself a place (`**T`): replace the item
+        self.put(frame, v, ref)
+        return v
+
+    def put(self, frame, v, ref):
+        """Replace the place in the frame value `v` by `ref`, in place."""
+        if self.path:
+            x = self.holder(frame, v)
+            for _, f in self.path[:-1]: x = x[f]
+            x[self.path[-1][1]] = ref
+        elif self.parent is None: v['args'][self.param] = ref
+        else:                                   # the item is itself a place (`*[]T`, `**T`): replace the item
             parent = frame.slots[self.parent]
             pref = parent.get(frame, v)
             v['bufs'][pref['buf']]['items'][pref['off'] // parent.place.item_size] = ref
-        return v
 
     def load_action(self, frame, params):
         """The Lean action that reads the contents of the place. A place held in memory is read through its parent's
@@ -825,8 +828,8 @@ class Frame(Kind):
         for r, buf in enumerate(v['bufs']):
             kind = self.region_kind(v, r) if isinstance(buf, dict) else None
             if kind is None or not kind.has_place(): continue
-            size = self.region_slot(v, r).place.item_size
-            out += [(r, i * size + o) for i in range(len(buf['items'])) for o in pointer_offsets(kind)]
+            size, offsets = self.region_slot(v, r).place.item_size, pointer_offsets(kind)
+            out += [(r, i * size + o) for i in range(len(buf['items'])) for o in offsets]
         return out
 
     def region_kind(self, v, r):
@@ -901,8 +904,8 @@ class Frame(Kind):
                 refs[k] = {'buf': base + r, 'off': at * slot.place.item_size}
                 if slot.place.form == 'slice': refs[k]['len'] = n
                 if slot.length is not None: args[slot.length] = n
-        v = {'bufs': bufs, 'args': args}
-        for k, slot in enumerate(self.slots): v = slot.set(self, v, refs[k])  # a parent before the places its item holds
+        v = copy.deepcopy({'bufs': bufs, 'args': args})     # the values and items may be shared with other candidates
+        for k, slot in enumerate(self.slots): slot.put(self, v, refs[k])  # a parent before the places its item holds
         return v
 
     def boundary(self, rng):
@@ -916,13 +919,13 @@ class Frame(Kind):
         # its buffers (a header's fields are related to them, `len ≤ items.len`). The cap leaves the sampling to `inputs`.
         holders = [kind for kind in self.items if kind.has_place()]
         rotate = lambda kind, r, n: [items[kind][(r + i + 1) % len(items[kind])] for i in range(n)]
+        randoms = lambda kind, r, n: [kind.random(rng) for _ in range(n)]
         out = []
         for row in combine(values + [layouts] + [items[kind] for kind in holders], rng, cap=4096 if holders else 192):
             vals, layout, held = row[:len(values)], row[len(values)], dict(zip(holders, row[len(values) + 1:]))
-            pick = lambda kind, r, n: [held[kind]] * n if kind in held else rotate(kind, r, n)
-            out.append(self.assemble(vals, groups, layout, pick))
-            out.append(self.assemble(vals, groups, layout, lambda kind, r, n: [held[kind]] * n if kind in held else
-                                     [kind.random(rng) for _ in range(n)]))
+            for fill in (rotate, randoms):
+                out.append(self.assemble(vals, groups, layout,
+                                         lambda kind, r, n, fill=fill: [held[kind]] * n if kind in held else fill(kind, r, n)))
         return out
 
     def random(self, rng):
@@ -972,7 +975,9 @@ class Frame(Kind):
                 kind = self.region_kind(v, r)
                 out += [1 + self.items.index(kind), len(buf['items'])] + [a for item in buf['items'] for a in kind.flat(item)]
         out += [a for (_, t), arg in zip(self.params, v['args']) for a in t.flat(arg)]
-        if self.nested: out += [len(self.pointers(v))] + [a for p in self.pointers(v) for a in p]
+        if self.nested:
+            ptrs = self.pointers(v)
+            out += [len(ptrs)] + [a for p in ptrs for a in p]
         return out
 
     def parse(self, j, wide=False):

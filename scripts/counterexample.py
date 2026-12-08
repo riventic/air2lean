@@ -435,6 +435,11 @@ pub fn main() !void {{
 ZIG_IDENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
 
 
+def zig_path(path):
+    """Whether `path` is a declaration path of identifiers (`Ring.push`)."""
+    return isinstance(path, str) and all(ZIG_IDENT.fullmatch(p) for p in path.split('.'))
+
+
 def native_request(root, source, function, path=None):
     """A Zig-side replay request for the `export fn`/`pub fn` `function` of `source`, or for the `pub fn` at the
     declaration path `path` (`Ring.push`, a function inside a type: the Lean `Ring_push`). Raises EVAL.Unsupported."""
@@ -445,7 +450,7 @@ def native_request(root, source, function, path=None):
     out = dict(source=shown(root, source), source_sha256=EVAL.sha256(source), function=function)
     if path is not None and '.' in path:
         # Zig resolves the path itself (`target.Ring.push`); a missing or private declaration fails the native build.
-        if not all(ZIG_IDENT.fullmatch(p) for p in path.split('.')) or not re.search(r'^\s*pub\s+fn\s+' + re.escape(path.split('.')[-1]) + r'\s*\(', text, re.M):
+        if not zig_path(path) or not re.search(r'^\s*pub\s+fn\s+' + re.escape(path.split('.')[-1]) + r'\s*\(', text, re.M):
             raise EVAL.Unsupported(f'no `pub fn` {path} in {source}')
         return dict(out, decl='pub', path=path)
     exported = re.search(r'^\s*export\s+fn\s+' + re.escape(function) + r'\s*\(', text, re.M)
@@ -466,7 +471,7 @@ def harness_text(request, sig, args):
         decl = f'extern fn {function}({params}) {sig.ret.extern()};'
     else:
         path = request.get('path', function)
-        if not (isinstance(path, str) and all(ZIG_IDENT.fullmatch(p) for p in path.split('.'))): raise EVAL.Unsupported(f'malformed declaration path {path!r}')
+        if not zig_path(path): raise EVAL.Unsupported(f'malformed declaration path {path!r}')
         ref, decl = 'target.' + path, ''
     quote = str(sig.wide).lower()
     if sig.frame is None:
@@ -516,16 +521,16 @@ def native_confirm(root, request, lean, zig, model_line, timeout):
         out = temp/'tests/diff/out/zig/target'/f"{request['function']}.jsonl"
         lines = out.read_text().splitlines() if ran.returncode == 0 and out.is_file() else []
     if len(lines) != 1: return dict(status='error', zig_version=version, detail=f'native harness exit {ran.returncode}: {len(lines)} output lines')
-    if not (sig.frame and sig.frame.nested):
-        return dict(status='verified' if native_matches(lines[0], model_line) else 'not_reproduced', zig_version=version,
-                    observed=dict(line=lines[0]), model_line=model_line)
-    bases = {int(r): int(a) for r, a in BUFFER_BASE.findall(ran.stderr)}
-    if sorted(bases) != list(range(len(args[0]['bufs']))): return dict(status='error', zig_version=version, detail='the harness did not report its buffers')
-    bases = [bases[r] for r in range(len(bases))]
-    try: same = nested_matches(sig.frame, args[0], lines[0], model_line, bases)
-    except EVAL.Mismatch: same = False
-    return dict(status='verified' if same else 'not_reproduced', zig_version=version, observed=dict(line=lines[0], bases=bases),
-                model_line=model_line)
+    observed = dict(line=lines[0])
+    if sig.frame and sig.frame.nested:
+        # Where the harness put each buffer: the places stored in them are compared relocated.
+        bases = {int(r): int(a) for r, a in BUFFER_BASE.findall(ran.stderr)}
+        if sorted(bases) != list(range(len(args[0]['bufs']))): return dict(status='error', zig_version=version, detail='the harness did not report its buffers')
+        observed['bases'] = [bases[r] for r in range(len(bases))]
+        try: same = nested_matches(sig.frame, args[0], lines[0], model_line, observed['bases'])
+        except EVAL.Mismatch: same = False
+    else: same = native_matches(lines[0], model_line)
+    return dict(status='verified' if same else 'not_reproduced', zig_version=version, observed=observed, model_line=model_line)
 
 
 # `std.debug.print` of the harness of a frame with places stored in memory: the address of each input buffer.
@@ -550,8 +555,8 @@ def relocate(frame, v, raw, bases):
         addr = int.from_bytes(bytes(raw[r][o:o + 8]), 'little')
         inside = [b for b, base in enumerate(bases) if base <= addr < base + sizes[b]]
         ends = [b for b, base in enumerate(bases) if addr == base + sizes[b]]   # one past the end (an empty slice)
-        hit = inside or ends
-        out.append([hit[0], addr - bases[hit[0]]] if len(hit) == 1 or inside else None)
+        hit = inside or (ends if len(ends) == 1 else [])
+        out.append([hit[0], addr - bases[hit[0]]] if hit else None)
     return out
 
 
