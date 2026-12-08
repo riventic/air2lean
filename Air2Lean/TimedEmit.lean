@@ -45,7 +45,7 @@ whole action, including locals, instead of rewriting emitted expression text. -/
 private def scalar (fc : FCtx) (env : Array (InstId × String)) (i : Inst) :
     Array (InstId × String) × Option String :=
   let (nextEnv, line) := emitSimple fc env i
-  match line with
+  match line.map (·.code) with
   | none => (nextEnv, none)
   | some line =>
     match nextEnv.find? (·.1 == i.id) with
