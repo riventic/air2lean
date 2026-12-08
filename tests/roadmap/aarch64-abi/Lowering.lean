@@ -64,9 +64,6 @@ inductive Ins where
   | nop
   deriving Repr, BEq, Inhabited
 
-/-- `xs` is `pre ++ s` for an `s` of `suffixes`: the first such `pre`. -/
-def stripAny (x : String) (suffixes : List String) : List (String × String) :=
-  suffixes.filterMap fun s => if x.endsWith s then some ((x.dropEnd s.length).toString, s) else none
 
 def sizeOfSuffix (s : String) (reg : String) : Option Nat :=
   match s, reg with
@@ -301,7 +298,7 @@ def checkPath (need : Need) (lse2 : Bool) (helpers : List String) (evs : List Ev
   | .load => unless last.read || pair || last.rmw do throw "a load whose last access is a write"
   | .store => unless last.write do throw "a store whose last access is a read"
   | .rmw => unless pair || last.rmw do throw "a read-modify-write that is not one atomic access"
-  | .cmpxchg _ => unless pair || last.rmw || (last.read && last.excl) || (last.read && !last.write) do
+  | .cmpxchg _ => unless pair || last.rmw || (last.read && !last.write) do
       throw "a cmpxchg that is not one atomic access"
   -- A conditional write that may have failed: a `cas` reads atomically whether it writes or not,
   -- so it may end a load (as a read) or a cmpxchg; a store-exclusive only a weak cmpxchg, and a

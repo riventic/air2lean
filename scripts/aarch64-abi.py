@@ -153,7 +153,7 @@ def lowering_tokens(body):
     of the cell `<mnemonic>:<w|x>` (the class of the register next to the address), an encoded
     instruction `inst:<hex>`, a barrier `dmb:<option>`, a branch `<mnemonic>><label>` to a label
     `L<k>:` (numbered in order of appearance), a call `bl><symbol>`, a jump out of the function
-    `jmp><symbol>`, and `ret`, `clrex`, `isb`, `blr`, `br`. Frame accesses (`[sp…]`) and accesses
+    `jmp><symbol>`, and `ret`, `clrex`, `isb`, `blr`, `br`. Frame accesses (`[sp…]`, `[x29…]`) and accesses
     of a global (a symbol in the address) are not the cell's and are left out, as are the
     instructions that neither access memory nor change control."""
     items = []
@@ -170,7 +170,7 @@ def lowering_tokens(body):
             word = sum(int(part, 0) for part in operands.split('+'))
             items.append((f'inst:{word:08x}', None))
         elif re.match(r'(ld|st|cas|swp)', mnemonic):
-            if '[' not in operands or '[sp' in operands or re.search(r'PAGEOFF|lo12|GOT|got', operands):
+            if '[' not in operands or re.search(r'\[(sp|x29)\b|PAGEOFF|lo12|GOT|got', operands):
                 continue
             register = operands.split('[')[0].rstrip(', ').split(',')[-1].strip()
             items.append((f'{mnemonic}:{register[:1]}', None))

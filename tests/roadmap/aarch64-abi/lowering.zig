@@ -24,7 +24,7 @@ const ops = [_]Op{ .Xchg, .Add, .Sub, .And, .Nand, .Or, .Xor, .Max, .Min };
 
 // Operands and results go in registers, as the C-ABI integer `W` that holds `T` (an exported
 // function needs the C calling convention, which has no `u24`), so the only memory accesses of a
-// function besides its frame (`[sp…]`) are those of the cell `p`.
+// function besides its frame (`[sp…]`, `[x29…]`) are those of the cell `p`.
 
 fn W(comptime T: type) type {
     const s = @typeInfo(T).int.signedness;

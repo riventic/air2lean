@@ -197,6 +197,34 @@
       },
       "block_sha256": "2cedf87bae4be8a55f889b02bca57965adafee56a141ef9e52576db0219714cf"
     },
+    "tests/roadmap/aarch64-abi/test_lowering.py#lowering-acquire-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_lowering.py"
+      },
+      "block_sha256": "da718d38c08e8a095280ad89acb6a5d9c2305db5407073a5bd0627c8cdf15f1e"
+    },
+    "tests/roadmap/aarch64-abi/test_lowering.py#lowering-lse2-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_lowering.py"
+      },
+      "block_sha256": "da718d38c08e8a095280ad89acb6a5d9c2305db5407073a5bd0627c8cdf15f1e"
+    },
+    "tests/roadmap/aarch64-abi/test_lowering.py#lowering-release-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_lowering.py"
+      },
+      "block_sha256": "da718d38c08e8a095280ad89acb6a5d9c2305db5407073a5bd0627c8cdf15f1e"
+    },
+    "tests/roadmap/aarch64-abi/test_lowering.py#lowering-retry-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_lowering.py"
+      },
+      "block_sha256": "da718d38c08e8a095280ad89acb6a5d9c2305db5407073a5bd0627c8cdf15f1e"
+    },
     "tests/roadmap/address-reuse/Check.lean#provenance-mode-ignored": {
       "killed_by": {
         "kind": "check",
