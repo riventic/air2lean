@@ -101,6 +101,19 @@ LINE_MUTANTS = {
         ("    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) p1\n",
          "    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) (p1.setWidth 32)\n"),
     ], "atomics-x86_64-linux.txt", ["usizeAdd", "usizeAddTop"]),
+    # C pointer arithmetic with a 1-byte stride for `u16` items: the offset pointer is `n` bytes
+    # past the base, and its item read is misaligned (n = 3) or another item (n = 4).
+    "wasm32-c-pointer-u16-stride-1": ("CPtrs/V0_17_1/Wasm32", [
+        ("(·.elemOf 2 p0))", "(·.elemOf 1 p0))"),
+    ], "cptrs-wasm32.txt", ["cAddDiff", "cAddDiffEnd"]),
+    # `@intFromPtr` of a null `?*T` at 32 bits gives 1, not 0.
+    "wasm32-optional-null-address-one": ("CPtrs/V0_17_1/Wasm32", [
+        ("(v2).elim (pure 0) (Zig.ptrAddrOf .w32)", "(v2).elim (pure 1) (Zig.ptrAddrOf .w32)"),
+    ], "cptrs-wasm32.txt", ["optAddrNull"]),
+    # A C pointer to address zero converted to `?[*]T` as `some`, not `null`.
+    "wasm32-c-null-to-optional-some": ("CPtrs/V0_17_1/Wasm32", [
+        ("Zig.callM (Zig.ptrToOptional i1)", "pure (some i1)"),
+    ], "cptrs-wasm32.txt", ["cToOptionalNull"]),
 }
 
 

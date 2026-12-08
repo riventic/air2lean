@@ -3076,9 +3076,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindLet fc env inst.id (aligned (.act s!"Zig.optPtrUnwrap {rv a}"))
       (env, some l)
     else if srcOptPtr && isInt (fc.tyOfId inst.ty) then
-      -- `@intFromPtr` of `?*T`: null is 0.
-      let expr := s!"{fc.callMName} (do pure (BitVec.ofInt {fc.tyBits inst.ty} (← Zig.optPtrAddr {rv a})))"
-      let (env, l) := bindAct fc env inst.id expr (nested := 1); (env, some l)
+      -- `@intFromPtr` of `?*T`: null is 0; at 32 bits a pointer's address must fit
+      -- (`Zig.ptrAddrOf`, as for `*T`).
+      if fc.ptrBits == 64 || fc.tyBits inst.ty != fc.ptrBits then
+        let expr := s!"{fc.callMName} (do pure (BitVec.ofInt {fc.tyBits inst.ty} (← Zig.optPtrAddr {rv a})))"
+        let (env, l) := bindAct fc env inst.id expr (nested := 1); (env, some l)
+      else
+        let expr := s!"{fc.callMName} (({rv a}).elim (pure 0) (Zig.ptrAddrOf {fc.ptrWidthTerm}))"
+        let (env, l) := bindAct fc env inst.id expr; (env, some l)
     else if isInt (fc.valTy a) && optSinglePtrTy fc.types fc.layouts inst.ty then
       -- `@ptrFromInt` to `?*T`: 0 is null.
       let expr := s!"{fc.callMName} ({fc.checkAddr inst.ty false (rv a)}Zig.optPtrFromAddr ({rv a}).toNat)"
@@ -5269,9 +5274,10 @@ def width64Names : List String :=
    "Zig.ptrAddr ", "Zig.Allocator.alloc ", "Zig.Allocator.create ", "Zig.Allocator.free ",
    "Zig.Allocator.freeSentinel ", ".elem ", ".elemSub ",
    -- The unchecked-illegal-behaviour checks exist for the 64-bit model only: a 32-bit program
-   -- that needs one is refused, not translated without the check.
+   -- that needs one is refused, not translated without the check. (`checkAddr` takes the
+   -- address as a `Nat`: tested at 32 bits by tests/roadmap/pointer-width/cptrs.zig.)
    "Zig.memcpy ", "Zig.checkSliceEnd ",
-   "Zig.checkSentinelByte ", "Zig.checkAddr ", "Zig.checkAlign ", "Zig.checkParent "]
+   "Zig.checkSentinelByte ", "Zig.checkAlign ", "Zig.checkParent "]
 
 /-- `Zig.Slice` as a whole identifier (not `Zig.Slice32`/`Zig.SliceOf`), or a name of
 `width64Names`, in a 32-bit translation's source. -/

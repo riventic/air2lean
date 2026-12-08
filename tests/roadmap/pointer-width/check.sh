@@ -56,22 +56,38 @@ case "${1:---check}" in
     # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
     # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
     # directly, else in Docker linux/amd64).
-    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
-      -femit-bin="$wasm_dir/atomics.wasm" "$case_dir/atomics_native.zig"
-    node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/atomics.wasm" 2> "$wasm_dir/wasm32.txt"
-    diff -u "$case_dir/observed/atomics-wasm32.txt" "$wasm_dir/wasm32.txt"
+    # The same for cptrs_native.zig; cptrs_misaligned.zig (the model's `#guard`: a panic) must
+    # panic with "incorrect alignment" on both.
     source scripts/rosetta.sh
-    # shellcheck disable=SC2086
-    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
-      ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/atomics-x64" "$case_dir/atomics_native.zig"
-    if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
-      "$wasm_dir/atomics-x64" 2> "$wasm_dir/x64.txt"
-    else
-      docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 /w/atomics-x64 \
-        > "$wasm_dir/x64.txt" 2>&1
+    zig_version=$("$AIR2LEAN_ZIG_NATIVE" version)
+    on_x64() {  # on_x64 BINARY: run an x86_64-linux binary, its stderr and stdout on stdout
+      if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
+        "$1" 2>&1
+      else
+        docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 "/w/$(basename "$1")" 2>&1
+      fi
+    }
+    for s in atomics_native cptrs_native cptrs_misaligned; do
+      "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+        -femit-bin="$wasm_dir/$s.wasm" "$case_dir/$s.zig"
+      # shellcheck disable=SC2086
+      "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
+        ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/$s-x64" "$case_dir/$s.zig"
+    done
+    for s in atomics cptrs; do
+      node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/${s}_native.wasm" 2> "$wasm_dir/$s-wasm32.txt"
+      diff -u "$case_dir/observed/$s-wasm32.txt" "$wasm_dir/$s-wasm32.txt"
+      on_x64 "$wasm_dir/${s}_native-x64" > "$wasm_dir/$s-x64.txt"
+      diff -u "$case_dir/observed/$s-x86_64-linux.txt" "$wasm_dir/$s-x64.txt"
+      echo "${s}_native.zig ($zig_version): wasm32-wasi and x86_64-linux match the observations"
+    done
+    if node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/cptrs_misaligned.wasm" 2> "$wasm_dir/mis.txt" \
+        || on_x64 "$wasm_dir/cptrs_misaligned-x64" > "$wasm_dir/mis-x64.txt"; then
+      echo 'cptrs_misaligned.zig did not panic' >&2; exit 1
     fi
-    diff -u "$case_dir/observed/atomics-x86_64-linux.txt" "$wasm_dir/x64.txt"
-    echo "atomics_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi and x86_64-linux match the observations"
+    grep -q 'incorrect alignment' "$wasm_dir/mis.txt"
+    grep -q 'incorrect alignment' "$wasm_dir/mis-x64.txt"
+    echo "cptrs_misaligned.zig ($zig_version): panics on wasm32-wasi and x86_64-linux"
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check|--native|--export OUTPUT_DIR]' >&2; exit 2 ;;
@@ -148,21 +164,29 @@ done
 # lines (PointerWidth/Atomics/<V>/<T>/Lines.lean, written for 0.17.1 wasm32-freestanding and
 # instantiated for the others; 24 scheduler oracles per case) are the native observation of the
 # target's width (observed/atomics-<wasm32|x86_64-linux>.txt; `--native` re-observes it).
-for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  V="V${v//./_}"
-  for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
-    IFS=: read -r ns t observed <<<"$pair"
-    gen="PointerWidth/Atomics/$V/$ns/Gen.lean"
-    mkdir -p "$(dirname "$work/$gen")"
-    "$translator" "$case_dir/air/$v/atomics/$t" -o "$work/$gen" \
-      --namespace "PointerWidth.Atomics.$V.$ns" --prefix atomics.
-    cmp "$work/$gen" "$case_dir/$gen"
-    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
-    [ "$V/$ns" = V0_17_1/Wasm32 ] || python3 -B scripts/fixtures.py instance \
-      "$case_dir/PointerWidth/Atomics/V0_17_1/Wasm32/Lines.lean" --subst "V0_17_1=$V" --subst "Wasm32=$ns"
-    "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/Atomics/$V/$ns/Lines.lean" > "$work/atomics.txt"
-    diff -u "$case_dir/observed/atomics-$observed.txt" "$work/atomics.txt"
-    echo "atomics $v $t: the model's $(wc -l < "$work/atomics.txt" | tr -d ' ') lines match the native observation"
+# cptrs.zig (C and allowzero pointers as values at both widths) likewise:
+# PointerWidth/CPtrs/<V>/<T>/Lines.lean against observed/cptrs-<wasm32|x86_64-linux>.txt; its
+# `#guard`s are the misaligned-address rejections.
+for source in atomics:Atomics:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
+    cptrs:CPtrs:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1"; do
+  IFS=: read -r stem dir written versions <<<"$source"
+  W="V${written//./_}"
+  for v in $versions; do
+    V="V${v//./_}"
+    for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
+      IFS=: read -r ns t observed <<<"$pair"
+      gen="PointerWidth/$dir/$V/$ns/Gen.lean"
+      mkdir -p "$(dirname "$work/$gen")"
+      "$translator" "$case_dir/air/$v/$stem/$t" -o "$work/$gen" \
+        --namespace "PointerWidth.$dir.$V.$ns" --prefix "$stem."
+      cmp "$work/$gen" "$case_dir/$gen"
+      "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+      [ "$V/$ns" = "$W/Wasm32" ] || python3 -B scripts/fixtures.py instance \
+        "$case_dir/PointerWidth/$dir/$W/Wasm32/Lines.lean" --subst "$W=$V" --subst "Wasm32=$ns"
+      "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/$dir/$V/$ns/Lines.lean" > "$work/$stem.txt"
+      diff -u "$case_dir/observed/$stem-$observed.txt" "$work/$stem.txt"
+      echo "$stem $v $t: the model's $(wc -l < "$work/$stem.txt" | tr -d ' ') lines match the native observation"
+    done
   done
 done
 # Layout, overflow and bounds mutants of the retained translations (mutations.py): each builds,
