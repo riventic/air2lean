@@ -143,10 +143,14 @@ MUTANTS = {
              ("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "(15 : BitVec 64)", "(1 : BitVec 64)"),
              ("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "Zig.checkAlign 16 v9", "Zig.checkAlign 2 v9")],
             {"makeOver_spec"}, set()),
-        # `dupeSentinel`: the copy omits the sentinel item (its store dropped).
+        # `dupeSentinel`: the copy omits the sentinel item: its store is dropped, and so is the
+        # safety check's load of it (as in an unchecked build), so the walk reaches the result.
         "kinds-copy-omits-sentinel": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
             [("def mem_Allocator_dupeSentinel__anon_294b7c9823bd",
-              "              Zig.store (α := BitVec 8) 1 i50 (0 : BitVec 8)\n", "")],
+              "              Zig.store (α := BitVec 8) 1 i50 (0 : BitVec 8)\n", ""),
+             ("def mem_Allocator_dupeSentinel__anon_294b7c9823bd",
+              "Zig.callMC (Zig.checkSentinelIndex i64.len i55 >>= fun _ => Zig.load (BitVec 8) 1 (i64.ptr.elem 1 i55))",
+              "pure (0 : BitVec 8)")],
             {"copy_spec"}, set()),
     },
 }
