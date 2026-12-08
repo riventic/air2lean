@@ -353,7 +353,7 @@ big-endian subset, the translator rejects (fails closed):
 | `f80` | Software format on s390x, unqualified |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |
-| Byte pointers into packed structs, `@fieldParentPtr` from them | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
+| Byte pointers into packed structs (`@fieldParentPtr` to a packed struct is rejected at both orders: [upstream draft](upstream/field-parent-ptr-packed.md)) | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
 
 Integer atomics and futex words are admitted at both orders. The atomic messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read as a little-endian integer, so

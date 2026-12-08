@@ -3157,9 +3157,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else (env, none)
   | .fieldParentPtr fieldPtr idx =>
     if fc.isMemPtr fieldPtr then
-      -- A bit-pointer points to the host integer: the parent's own address.
-      let bitPtr := ((fc.valTyId? fieldPtr).map fc.hostSize).getD 0 != 0
-      let off := if bitPtr then 0 else fc.fieldOffsetOfPtrTy inst.ty idx
+      -- The parent is not a packed struct (`CheckCtx.checkPackedLayout`).
+      let off := fc.fieldOffsetOfPtrTy inst.ty idx
       let q := fc.projectExpr fieldPtr inst.ty (rv fieldPtr) s!"·.add (-({off} : Int))" (zero := off == 0)
       -- A parent with no defined layout must be a live, aligned object at `q`
       -- (`Zig.checkParent`; `docs/illegal-behavior.md` row 40).
