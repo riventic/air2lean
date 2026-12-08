@@ -1533,6 +1533,11 @@
           "name": "io-broadcast-dropped",
           "path": "tests/roadmap/cond-broadcast/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "gate-broadcast-is-signal",
+          "path": "tests/roadmap/cond-broadcast/mutations.py",
+          "category": "other"
         }
       ]
     },

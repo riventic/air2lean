@@ -19,28 +19,13 @@ Each case edits a committed export of `shiftguard.zig` for every supported versi
 Never builds or invokes compilers.
 """
 import copy
-import json
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
+
+import cli_common
+from cli_common import VERSIONS
 
 HERE = Path(__file__).resolve().parent
-VERSIONS = ["0.17.1", "0.16.0", "0.15.2", "0.14.1"]
 ARGS = ["--namespace", "ShiftGuard", "--prefix", "shiftguard."]
-
-
-def translate(binary, name, doc):
-    """The translator's result and output for the one function `doc`."""
-    with tempfile.TemporaryDirectory(prefix="air2lean-shift-cli-") as d:
-        air = Path(d) / "air"
-        air.mkdir()
-        (air / f"shiftguard.{name}.json").write_text(json.dumps(doc))
-        out = Path(d) / "Gen.lean"
-        out.write_text("sentinel\n")
-        result = subprocess.run([str(binary), str(air), "-o", str(out), *ARGS], text=True,
-                                capture_output=True, check=False, timeout=60)
-        return result, out.read_text()
 
 
 def unsigned(doc, bits):
@@ -79,11 +64,8 @@ def late_check(doc):
     body.insert(at + 1, extra)
 
 
-def ids(insts):
-    for inst in insts:
-        yield inst["id"]
-        for key in ("body", "then", "else"):
-            yield from ids(inst.get(key, []))
+def ids(body):
+    return (inst["id"] for inst in cli_common.insts(body))
 
 
 SIGNED = "shift count must be an unsigned integer or integer vector"
@@ -108,14 +90,14 @@ def shr_ops(gen):
 
 
 def main():
-    binary = Path(sys.argv[1] if len(sys.argv) > 1 else HERE.parents[2] / ".lake/build/bin/air2lean")
+    translate = cli_common.translator(cli_common.default_binary(HERE), "shiftguard", ARGS)
     checks = 0
     for version in VERSIONS:
         # Each committed export translates: a rejection below is the edit's.
         base, gens = {}, {}
         for name in ("safe", "unsafeOnly", "mixedShr"):
-            base[name] = json.loads((HERE / "shift-air" / version / f"shiftguard.{name}.json").read_text())
-            result, gens[name] = translate(binary, name, base[name])
+            base[name] = cli_common.load(HERE, "shift-air", version, "shiftguard", name)
+            result, gens[name] = translate(name, base[name])
             assert result.returncode == 0, (version, name, result.stderr)
 
         for name, edits, message, accepted in CASES:
@@ -123,12 +105,7 @@ def main():
             for edit in edits:
                 edit(doc)
             case = (version, name, [edit.__name__ for edit in edits])
-            result, gen = translate(binary, name, doc)
-            if message is None:
-                assert result.returncode == 0 and accepted in gen, (case, result.stderr, gen)
-            else:
-                assert result.returncode == 1 and message in result.stderr, (case, result.stderr)
-                assert gen == "sentinel\n", "a rejected input replaced the output"
+            cli_common.check_case(translate, name, case, doc, message, accepted)
             checks += 1
 
         # `mixedShr`: the `>>` of the scope without safety checks its count, the other one is
@@ -136,7 +113,7 @@ def main():
         assert shr_ops(gens["mixedShr"]) == (1, 1), (version, gens["mixedShr"])
         doc = copy.deepcopy(base["mixedShr"])
         late_check(doc)
-        result, gen = translate(binary, "mixedShr", doc)
+        result, gen = translate("mixedShr", doc)
         assert result.returncode == 0, (version, result.stderr)
         # Only the inserted `>>` is next to the check now.
         assert shr_ops(gen) == (2, 1), (version, gen)
