@@ -36,8 +36,8 @@ def classify : Option (Except Error (BitVec 32 × Mem)) → Out
   | some (.error _) => .other
   | none => .none
 
-/-- The oracle that picks option `cs[i]` at choice `i` (modulo the number of options) and the
-first option afterwards. -/
+/-- The oracle that answers `cs[i]` at choice `i` (the scheduler takes it modulo the number of
+options) and `0` afterwards. -/
 def pick (cs : List Nat) : Nat → Nat := fun i => cs.getD i 0
 
 def run (cs : List Nat) (main : ConcM Tgt (BitVec 32)) : Out :=

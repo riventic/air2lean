@@ -66,9 +66,10 @@ for mutant in keep-handle:keepHandle not-released:notReleased; do
     echo "error: mutant $name survived: every witness still holds" >&2
     exit 1
   fi
-  grep -qE 'Witness\.lean:[0-9]+:[0-9]+: error' "$m/out" || {
+  # A kill is a witness whose `decide` fails, not an elaboration failure of the file.
+  grep -qE 'Witness\.lean:[0-9]+:[0-9]+: error' "$m/out" && grep -qF 'Tactic `decide`' "$m/out" || {
     cat "$m/out" >&2
-    echo "error: mutant $name: the witnesses did not fail in a theorem" >&2
+    echo "error: mutant $name: no witness was refuted (the mutant did not run, or the file failed otherwise)" >&2
     exit 1
   }
   echo "mutant $name: killed"

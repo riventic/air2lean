@@ -167,8 +167,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
 
 /-- The globals of `mem0`: `sink` (block 0) and `slot` (block 1). -/
 abbrev gs0 : List (Array Byte × Nat × BlockKind) :=
-  [(Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
-   (Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global)]
+  [(Enc.encode (0 : BitVec 32), 4, .global), (Enc.encode (0 : BitVec 32), 4, .global)]
 
 theorem mem0_size (σ : Placement) : (mem0 σ).threads.size = 1 := rfl
 
@@ -202,7 +201,7 @@ theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
   refine WP.bind ?_
   rw [StateT.run'_eq]
   refine WP.map ?_
-  simp only [StateT.run_bind, StateT.run_pure, pure_bind]
+  simp only [StateT.run_bind, pure_bind]
   refine WP.bind ?_
   refine WP.bind ?_
   -- The spawn, `main`'s one stop: it gives `slot` to the worker.
@@ -231,25 +230,21 @@ theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
     rw [hth, Array.getElem?_push, ite_eq_left hs₁.symm]
   dsimp only
   simp only [show isNonErr (Except.ok 1 : Except ErrName ThreadId) = true from rfl, ↓reduceIte,
-    StateT.run_bind, StateT.run_pure, pure_bind]
-  trace_state
+    StateT.run_bind, StateT.run_pure]
   refine WP.bind (WP.callRC_ok (v := 1) rfl ?_)
   dsimp only
-  simp only [StateT.run_bind, StateT.run_pure, pure_bind]
-  trace_state
   refine WP.pure' ?_
   dsimp only
-  simp only [StateT.run_bind, StateT.run_pure, pure_bind]
+  simp only [StateT.run_bind, StateT.run_pure]
   -- The detach consumes the worker's handle; `main` ends without a stop.
   refine WP.bind (WP.detachC h1 hcur.symm rfl ?_)
   dsimp only
-  simp only [StateT.run_bind, StateT.run_pure, pure_bind]
   refine WP.pure' ?_
   dsimp only
+  have hlt : 1 < m'.threads.size := by simp [hth, hs₁]
   refine WP.pure' ⟨rfl, ?_, ?_⟩
   · have hs : Shape (upd (upd G₁ 1 (.wk rK false)) 0 (.post rM))
         (m'.threads.set! 1 { R 0 false with joined := true, released := true }) := by
-      have hlt : 1 < m'.threads.size := by simp [hth, hs₁]
       rw [Array.set!_eq_setIfInBounds]
       refine ⟨?_, .inr ⟨rM, upd_self _ _ _, by simp [hth, hs₁], ?_, ⟨rK, false, ?_⟩, fun u hu => ?_⟩⟩
       · rw [Array.getElem?_setIfInBounds_ne (by decide), hth, Array.getElem?_push,
@@ -260,8 +255,7 @@ theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
       · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
         exact hn₁ u (by unfold ThreadId at *; omega)
     exact joinedAll_of hs
-  · have hlt : 1 < m'.threads.size := by simp [hth, hs₁]
-    simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt hlt]
+  · simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt hlt]
 
 /-! ## Over all schedules -/
 
