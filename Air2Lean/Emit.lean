@@ -770,6 +770,8 @@ structure EmittedDecl where
   body : String
   code : String
   refs : Array DeclId
+  /-- Its body's weight (`EmittedCode.weight`, `SplitBound`). -/
+  weight : Nat := 0
 
 /-- Source text and the executable declarations referenced by that exact lowering. References
 are accumulated while choosing emitted arms, so discarded continuations contribute nothing. -/
@@ -810,7 +812,8 @@ def EmittedCode.declaration (body : EmittedCode) (id : DeclId) (name : String)
     (params : Array (String × String)) (header : String) : Except String EmittedDecl := do
   let some refs := body.refs
     | throw s!"opaque custom code in executable declaration '{name}' has no reference graph"
-  pure { id, name, params, body := body.code, code := header ++ body.code, refs := refs.toArray }
+  pure { id, name, params, body := body.code, code := header ++ body.code, refs := refs.toArray,
+         weight := body.weight }
 
 /-- An executable SCC in rendered declaration order. This order does not assert the order
 of Lean's indexed induction motives after elaboration. -/
@@ -5186,6 +5189,32 @@ structure EmitParts where
 def EmitParts.headerImports (parts : EmitParts) : List String :=
   parts.header.filterMap fun line => (line.dropPrefix? "import ").map (·.toString)
 
+/-- The code generator's cost of a recursive declaration group (`SplitBound`). Lean compiles a
+`mutual` block in one command, under one heartbeat budget, and each definition in it costs time
+quadratic in its weight: the group costs the sum of its members' squared weights. -/
+def groupCost (decls : Array EmittedDecl) : Nat :=
+  decls.foldl (fun cost d => cost + d.weight * d.weight) 0
+
+/-- The lowering `lower split` of a recursive source group, with every recursive declaration
+group (`mutual` block) within the cost of one definition of the weight bound (`groupCost`, the
+square of the members' smallest `FCtx.weightBound`). A group above it is lowered again with both
+weight bounds scaled down by the excess (the cost falls with the bound, since its definitions
+grow linearly in number and quadratically in cost), until it fits or the bound stops falling;
+then the last lowering stands, and Lean's own limit rejects it (fail closed). A group within it
+keeps its lowering, so the split only changes a program whose group exceeds it. -/
+partial def fitRecursiveGroup (lower : SplitBound → List FuncParts) (split : SplitBound)
+    (parts : List FuncParts := lower split)
+    (bound : Nat := parts.foldl (fun b p => min b p.ctx.weightBound) (max split.weight split.concWeight)) :
+    List FuncParts :=
+  let decls := parts.foldl (fun ds p => ds ++ (p.decls.toOption.getD #[])) #[]
+  let cost := (Graph.callGroupsBy decls (·.id) (·.refs)).foldl (init := 0) fun c (ms, recursive) =>
+    if recursive then max c (groupCost ms) else c
+  if cost ≤ bound * bound then parts else
+  let scale (w : Nat) := max 2 (w * (bound * bound) / cost)
+  let next := { split with weight := scale split.weight, concWeight := scale split.concWeight }
+  if next.weight ≥ split.weight && next.concWeight ≥ split.concWeight then parts
+  else fitRecursiveGroup lower next (lower next) bound
+
 /-- Emit a complete original program, using its canonical effect and call-group analysis.
 `prefix_` is stripped from every Zig name (function or struct) before mangling.
 `floatSemantics` selects `--float-semantics` (default `ieee`). -/
@@ -5303,10 +5332,11 @@ def emitProgramParts (program : Program) (prefix_ : String)
   -- source function has an entry.
   let tickPolicies : Std.HashMap String TickPolicy := Std.HashMap.ofList program.tickPolicies.toList
   let groupParts := program.groups.map fun (members, recursive) =>
-    (members, recursive, members.toList.map fun f =>
+    let lower (split : SplitBound) := members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames floatSemantics memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
-        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split)
+        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split
+    (members, recursive, if recursive then fitRecursiveGroup lower split else lower split)
   let shapes := groupParts.flatMap fun (members, _, parts) =>
     (members.toList.zip parts).toArray.map fun (f, p) => (f.name,
       { p.ctx.certShape with split := p.decls.toOption.any (·.any (·.id matches .part ..)) })
