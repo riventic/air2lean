@@ -4,8 +4,9 @@ import Proofs.Atomics.StackInv
 # The lock-free stack of `examples/atomics`, once for every translation
 
 `stackPush` as a code structure (`StackCode`): the program's generated functions with their
-unfolding equations over a normal form (`bodyOf`, `pusherOf`, `mainOf`, and `main`'s end
-`tailPtrOf`). The walks (`loop_body`, `push_wp`, `main_wp`) and the results (`run_spec`,
+unfolding equations over a normal form (`bodyOf`, `pusherOf`, `mainOf`, and `main`'s end, which
+reads `next` through item pointers, `tailPtrOf`, or from the loaded `Stack`, `tailValOf`: Zig
+0.15.2). The walks (`loop_body`, `push_wp`, `main_wp`) and the results (`run_spec`,
 `run_safe`) are stated once, for every instance: `fsym` walks the normal form with the protocol's
 step rules (`Proofs/Atomics/StackInv.lean`, `wp_…`). An instance supplies a translation's names
 (its spawn target, locals, exits, the head's start value with its bytes) and the code equations;
@@ -80,6 +81,31 @@ def tailPtrOf (ret : Except ErrName (BitVec 32) → E) (s : Ptr) (top : BitVec 3
       let j ← Zig.intCast false false 64 y (safe := false)
       if Zig.lt false j (3 : BitVec 64) then do
         let z ← callMC (checkIndex (3 : BitVec 64) j >>= fun _ => load (BitVec 32) 4 (pn1.elem 4 j))
+        let r ← Zig.add false c z
+        pure (ret (.ok r))
+      else throw .outOfBounds
+    else throw .outOfBounds
+  else throw .outOfBounds
+
+/-- `main`'s end in normal form, reading `next` from the loaded `Stack` (`nextOf`: the field of
+the value of each load, indexed with its bounds check). -/
+def tailValOf {Stk : Type} [Enc Stk] (nextOf : Stk → Vector (BitVec 32) 3)
+    (ret : Except ErrName (BitVec 32) → E) (s : Ptr) (top : BitVec 32) : CM Tgt σ E := do
+  let a ← Zig.mul false (100 : BitVec 32) top
+  let st ← Zig.load Stk 4 s
+  let i ← Zig.intCast false false 64 top (safe := false)
+  if Zig.lt false i (3 : BitVec 64) then do
+    let x ← callRC (vindex (nextOf st) i)
+    let b ← Zig.mul false (10 : BitVec 32) x
+    let c ← Zig.add false a b
+    let st1 ← Zig.load Stk 4 s
+    let st2 ← Zig.load Stk 4 s
+    let i' ← Zig.intCast false false 64 top (safe := false)
+    if Zig.lt false i' (3 : BitVec 64) then do
+      let y ← callRC (vindex (nextOf st2) i')
+      let j ← Zig.intCast false false 64 y (safe := false)
+      if Zig.lt false j (3 : BitVec 64) then do
+        let z ← callRC (vindex (nextOf st1) j)
         let r ← Zig.add false c z
         pure (ret (.ok r))
       else throw .outOfBounds
@@ -191,9 +217,15 @@ structure StackCode (Tgt : Type) where
   c2_init : ∀ a b c, c2Of (init a b c) = c := by intros; rfl
   E : Type
   ret : Except ErrName (BitVec 32) → E
-  /-- `main`'s end, after the load of the head: the reads of `next`. -/
+  /-- The `Stack`'s type and its `next`. -/
+  Stk : Type
+  [encStk : Enc Stk]
+  nextOf : Stk → Vector (BitVec 32) 3
+  /-- `main`'s end, after the load of the head: the reads of `next`, through item pointers or
+  from the loaded `Stack` (then its type decodes as a `Stack`, `StackDec`). -/
   tail : Ptr → BitVec 32 → CM Tgt σ E
-  tail_eq : tail = StackCode.tailPtrOf ret
+  tail_eq : tail = StackCode.tailPtrOf ret ∨
+    Enc.size Stk = 16 ∧ StackDec Stk nextOf ∧ tail = StackCode.tailValOf nextOf ret
   /-- The generated match on `main`'s exit. -/
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
@@ -202,7 +234,7 @@ structure StackCode (Tgt : Type) where
 
 namespace StackCode
 
-attribute [instance] StackCode.inhp StackCode.encAV
+attribute [instance] StackCode.inhp StackCode.encAV StackCode.encStk
 
 -- Unification must not unfold `WP` into the program (as in `Proofs/Handoff/IoCode.lean`).
 attribute [local irreducible] Proto.WP
@@ -268,8 +300,12 @@ theorem tail_wp {s : K.σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec
     (proto K.pushOf).WP 0 ((K.tail sPtr v).run s) (fun r G' m' _ =>
       (r.1 = K.ret (.ok 210) ∨ r.1 = K.ret (.ok 120)) ∧ m'.current = 0 ∧
         (proto K.pushOf).inv (upd G' 0 .ld) m') G m d := by
-  rw [K.tail_eq, tailPtrOf]
-  fsym [wp_proj (pushOf := K.pushOf), wp_rd (pushOf := K.pushOf)]
+  obtain ht | ⟨hsz, hD, ht⟩ := K.tail_eq
+  · rw [ht, tailPtrOf]
+    fsym [wp_proj (pushOf := K.pushOf), wp_rd (pushOf := K.pushOf)]
+  · rw [ht, tailValOf]
+    fsym [wp_whole (pushOf := K.pushOf) hsz hD,
+      wp_vidx (pushOf := K.pushOf) (nextOf := K.nextOf)]
 
 /-- **`main`**, from the start memory of a translation with no globals: its three blocks and
 their fields (`Start`), the protocol's start (`start_inv`) and the spawns, the joins, the

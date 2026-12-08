@@ -1608,7 +1608,7 @@ use these rules and none of the lemmas above. -/
 
 -- The invariant's parts are facts of the rules only: a walk keeps them folded (an unfolded
 -- `U32At` is an equation of decoded bytes, which the walk's searches would evaluate).
-attribute [fsym_atom] U32At NextAt ThrOk HeadOk JoinLe
+attribute [fsym_atom] U32At NextAt ThrOk HeadOk JoinLe StackDec
 
 section Rules
 
@@ -2027,6 +2027,37 @@ theorem wp_rd {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32} {p
   rcases hk with rfl | rfl
   · exact hq.1 rfl
   · exact hq.2 rfl
+
+/-- **`main` loads the whole `Stack`** after both joins (a translation that reads `next` from the
+loaded value, `StackDec`): the value's `next`. -/
+theorem wp_whole {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
+    (hsz : Enc.size Stk = 16) (hD : StackDec Stk nextOf) {G : ThreadId → Gh} {m : Mem} {n : Nat}
+    {w1 w2 : BitVec 32} (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current = 0)
+    (hn : Nexts m w1 w2) {Q : Stk → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ m' st, m'.current = 0 → (proto pushOf).inv (upd G 0 .ld) m' → Nexts m' w1 w2 →
+      nextOf st = #v[0, w1, w2] → Q st G m' n) :
+    (proto pushOf).WP 0 (ConcM.liftMem (load Stk 4 sPtr) : ConcM Tgt Stk) Q G m n := by
+  have hg : upd G 0 Gh.ld 0 = .ld := upd_self _ _ _
+  have hn0 : NextAt m 0 0 := (hi : Inv _ m).n0
+  refine WP.liftMem (fun e he => (whole_noErr hsz hD hi hg hc hn0 hn.n1 hn.n2 e he).elim)
+    fun st m' hl => ?_
+  obtain ⟨hst, rfl, hi'⟩ := step_whole hsz hD hi hg hc hn0 hn.n1 hn.n2 hl
+  exact ⟨rfl, h (m.recordAt 0 0 (Enc.size Stk) .read) st hc hi'
+    ⟨nextAt_congr rfl hn.n1, nextAt_congr rfl hn.n2⟩ hst⟩
+
+/-- **`main` reads `next[k]` of a loaded `Stack`** (`vindex`, with its bounds check). -/
+theorem wp_vidx {Stk : Type} {nextOf : Stk → Vector (BitVec 32) 3} {st : Stk} {t : ThreadId}
+    {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32}
+    (hst : nextOf st = #v[0, w1, w2]) (hk : (k == 1 || k == 2) = true)
+    {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : (k = 1 → Q w1 G m n) ∧ (k = 2 → Q w2 G m n)) :
+    (proto pushOf).WP t (ConcM.liftMem (StateT.lift (vindex (nextOf st) (BitVec.ofNat 64 k)) :
+      MemM (BitVec 32)) : ConcM Tgt (BitVec 32)) Q G m n := by
+  have hk : k = 1 ∨ k = 2 := by simpa using hk
+  rw [hst]
+  rcases hk with rfl | rfl
+  · exact WP.liftMem_pure (v := w1) (m' := m) rfl rfl (h.1 rfl)
+  · exact WP.liftMem_pure (v := w2) (m' := m) rfl rfl (h.2 rfl)
 
 /-! ### `main`'s end -/
 

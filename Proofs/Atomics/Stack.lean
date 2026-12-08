@@ -57,8 +57,10 @@ def code : StackCode Tgt where
   c2Of l := l.c2
   E := stackPushExit
   ret := .ret
+  Stk := Stack
+  nextOf s := s.next
   tail := StackCode.tailPtrOf .ret
-  tail_eq := rfl
+  tail_eq := .inl rfl
   fin
     | .ret v => pure v
     | _ => throw .panic
