@@ -1032,9 +1032,9 @@ def cellVal (f : Func) (env : Env) : Val → Result (Option Value)
 def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
 
 /-- The type that a `ret_load` through a pointer of the type `pt` loads: the pointee, when it has
-bits. No instruction type names it. A result without bits has none: a backend returns it
-without a load (LLVM: `ret void`), so an undefined local or an unreadable pointer is no error
-there, and the generated code reads its local's default value. -/
+bits and the export gives its size. No instruction type names it. A result without bits has
+none: a backend returns it without a load (LLVM: `ret void`), so an undefined local or an
+unreadable pointer is no error there, and the generated code reads its local's default value. -/
 def retLoadTy? (f : Func) (pt : TyId) : Option TyId :=
   (pointee? f pt).filter fun t => match layoutOf f t with
     | some (size, _) => size != 0
@@ -1046,7 +1046,7 @@ def retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) : SM Value :=
   match (operandTy env p).bind (retLoadTy? f) with
   | some t => do
     match ← liftR (operand f env p) with
-    | .cell k => do liftR (cellRead (tyOf f t) ((← get).cells k))
+    | .cell k => liftR (cellRead (tyOf f t) ((← get).cells k))
     | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)
   | none => liftR stuck
 
@@ -1379,14 +1379,12 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     | none => []
   match i.op with
   | .load p => if cell p then [] else mem (some i.ty)
-  -- The loaded type is `retLoadTy?` of the return pointer's type.
+  -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
   | .retLoad p =>
-    match valTy tyOf p with
-    | some pt =>
-      match retLoadTy? f pt with
-      | some t => (kindReason f (f.types.size + 1) t).toList ++ if cell p then [] else mem (some t)
-      | none => ["a result without bits, or through an operand that is no pointer, by the return pointer (not staged)"]
-    | none => []
+    match (valTy tyOf p).bind (retLoadTy? f) with
+    | some t => (kindReason f (f.types.size + 1) t).toList ++ if cell p then [] else mem (some t)
+    | none => ["a result through the return pointer without bits or without a size in the export, " ++
+        "or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
   | .cmp _ a _ => operand a (fun t => isInt t || f.types[t]? matches some .bool || f.plainPtr t)

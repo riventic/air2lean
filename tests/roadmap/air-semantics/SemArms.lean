@@ -646,7 +646,7 @@ def retLoadChecks : List Check := [
   -- Nor has a pointee whose size the export does not give.
   stuckOn "ret.load.layout" { cellLocal #[store 2 1 (.inst 0), retLoad 3 1] with
     layouts := layouts.set! tU8 {} } [u8 7],
-  stuckOn "ret.load.operand" (fn #[tU8] #[⟨1, tNoret, .retLoad (.inst 0)⟩]) [u8 7]]
+  stuckOn "ret.load.operand" (fn #[tU8] #[retLoad 1 0]) [u8 7]]
 
 /-! ## Integers with padding bits in memory (`intEnc`, the dialect's rule) -/
 

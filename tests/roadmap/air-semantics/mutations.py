@@ -364,8 +364,8 @@ SEM = {
         '  | .retLoad p => do let _ ← retLoadVal c.func env i.id p; pure (.ret .void)',
         'ret.load.cell ret.load.block ret.load.exit'),
     'retload-cell-at-pointer-type': one(
-        '    | .cell k => do liftR (cellRead (tyOf f t) ((← get).cells k))',
-        '    | .cell k => do liftR (cellRead (tyOf f ((operandTy env p).getD t)) ((← get).cells k))',
+        '    | .cell k => liftR (cellRead (tyOf f t) ((← get).cells k))',
+        '    | .cell k => liftR (cellRead (tyOf f ((operandTy env p).getD t)) ((← get).cells k))',
         'ret.load.cell ret.load.cell.agg'),
     'retload-memory-stuck': one('    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)', '    | _ => liftR stuck',
                                 'ret.load.block ret.load.fields ret.load.pointee'),
