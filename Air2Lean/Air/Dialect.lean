@@ -137,7 +137,9 @@ def bitCastAutoItems : ZigVersion → Bool
 
 /-- Comptime lane pointers into bit-packed vectors have native evidence
 (`tests/roadmap/vector-layouts`: `probe.zig` and `lanes.zig` with the stock compiler of each
-version), so `normalize` models them as bit-pointers. A new version starts without it. -/
+version), so `normalize` models them as bit-pointers; so do those into element-stride vectors of
+the self-hosted x86_64 backend (`strided_lanes.zig`, `Dialect.laneStridePtrs`). A new version
+starts without it. -/
 def lanePtrEvidence : ZigVersion → Bool
   | v0_14_1 | v0_15_2 | v0_16_0 | v0_17_1 => true
 
@@ -388,6 +390,18 @@ vector's integer (`lanePtrLayout`): LLVM's layout, checked natively only on the 
 `Target.lanePtrProbe` and only for the versions with `ZigVersion.lanePtrEvidence`. -/
 def lanePtrBitPtrs (d : Dialect) : Bool :=
   d.packedVectorLanes && d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
+
+/-- `normalize` makes a comptime lane pointer into an element-stride vector
+(`stridedVectorLanes`) the vector's address with the lane's cell at byte `i * @sizeOf(T)` for an
+integer or float lane (`laneStrideLayout`), and the bit-pointer of `lanePtrLayout` for a `bool`
+lane: the self-hosted x86_64 backend's `load` and `store` through `*align(a:0:n:i) T` add
+`i * @sizeOf(T)` to the vector's address and test or set bit `i` of a `bool` vector
+(`codegen/x86_64/CodeGen.zig` of every version; 0.14.1 takes another path only for COFF).
+Checked natively only on the targets with `Target.lanePtrProbe`
+(`tests/roadmap/vector-layouts/strided_lanes.zig` on x86_64-linux) and only for the versions with
+`ZigVersion.lanePtrEvidence`. -/
+def laneStridePtrs (d : Dialect) : Bool :=
+  d.stridedVectorLanes && d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
 
 /-- The targets of `Target.lanePtrProbe`, for diagnostics. -/
 def lanePtrTargets : List String :=
