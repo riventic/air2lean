@@ -143,6 +143,49 @@ with skipped phases (`--skip-elaborate`/`--skip-proof`), or without
 After a full baseline it sets `"status": "recorded"` and `reference_platform`.
 Commit the updated file together with the measurement's revision.
 
+## Rebaseline procedure
+
+A budget is rebaselined when a workload's output, AIR, reference translation or proof modules changed
+for a reason that is not a regression (`output-changed` with preservation evidence; the list is
+`python3 scripts/perf-budgets.py stale`, static, no measurement: each workload whose inputs differ
+between its recorded `revision` and HEAD, with the commands below for exactly those workloads). A
+changed number is never edited by hand.
+
+1. **Evidence first.** Per workload, the new output equals its reference translation
+   (`matches_reference`; `timing_cli.py`; `scripts/gen-integrity.py check`) and a line diff of the
+   reference from the recorded revision shows only the merged change that explains it. The evidence
+   goes into this file in the same commit as the new baseline (see the 2026-11-25 and 2026-11-26
+   sections). A diff that no merged change explains is a regression, not a rebaseline.
+2. **Host.** The reference platform (`reference_platform`: Linux x86_64, the `neo` build host), in a
+   clean tracked tree at the revision to be recorded, with no load outside the build guard: neither
+   a shared runner nor unguarded checkers. The load average is not the criterion (waiting for it
+   wasted three hours on 2026-11-26); the calibration is.
+3. **Calibration check.** Time `Calibration.lean` alone under the exclusive guard (`lake env lean
+   tests/roadmap/perf-budgets/Calibration.lean`, three runs, median, about 10 s each). Record only
+   if the median is within 5% of `calibration.baseline_seconds` (7.474 s) and the three runs spread
+   less than 5%. Otherwise stop: absolute times from a loaded host loosen every limit by the load
+   factor (11.73 s calibration would loosen them 1.6-fold).
+4. **Record.** The command of "Recording" with `--per-module` and one `--workload ID` per stale
+   workload (a partial record keeps the other workloads' unit); `--repeat 3` (the default) warm
+   translator runs. `record` takes the calibration of the same run, so a drift during the run shows
+   in the `runs` list; the run's calibration median must again be within 5% of the step 3 value.
+5. **Derive.** `baseline --measurement M.json --workload ID…` writes the limits, never by hand:
+   times are the medians (translator phases) or the single cold build (proof phases, so far one
+   sample per workload and module) of the record, converted to `max(baseline x ratio, baseline +
+   slack)` with the `tolerance` classes above, and `baseline_ratio`/`max_ratio` against the
+   calibration of the same run. `baseline` refuses a dirty tree, an unserialized run, a failed
+   workload or a mismatch with the reference translation.
+6. **Check the PR.** `gate --measurement M.json --workload ID…`, then `gate --normalized` for the
+   same workloads, exit 0; `scripts/perf-budgets.py validate`; the diff of
+   `assurance/perf-budgets.json` touches only the listed workloads (plus their `recorded`
+   revision, date and translator hash); the commit message names the host, the calibration median
+   and the measured revision. A normalized ratio that rose for a workload whose output did not
+   change is a finding to bisect before rebaselining, not a number to absorb.
+
+Gaps of this procedure: one sample per proof phase (a cold proof build takes minutes and the guard is
+exclusive, so `--repeat` covers only the translator); step 3 and 4's 5% bound is a rule of thumb from
+the 2026-11-25 spread (7.47 to 7.92 s), not yet derived from repeated quiet recordings.
+
 ## Gate
 
 ```sh

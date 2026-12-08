@@ -27,7 +27,7 @@
  "src": {
   "file": "reject.zig",
   "module": "reject",
-  "decl_line": 51
+  "decl_line": 44
  },
  "params": [
   0,

@@ -523,16 +523,16 @@ theorem execBody_walk
     refine Rl.trans ?_ (hg _ env)
     simp only [execBody]
     exact ih hl.1 hl.2
-  case case27 =>
+  case case28 =>
     intro s w x el env ih _ hel
     simp only [cases, execSwitch]
     exact ih hel
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm hcs hel
     simp only [allocsCases, Bool.and_eq_true] at hcs
     simp only [cases, execSwitch, wctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb hcs.1) (ihm hcs.2 hel)
-  case case29 =>
+  case case30 =>
     intro id bd env ih hbd
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (ih hbd))
@@ -678,7 +678,12 @@ theorem execBody_walk
     simp only [inst, execInst, wctx, hv, evalMem_withBody]
     exact Rl.bind_right fun v => ih v hrest
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih _ hrest
+    intro i rest env p hop _ _
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [inst, execInst, wctx, retLoadVal_withBody]
+    exact Rl.refl _
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih _ hrest
     obtain ⟨id, ty, op⟩ := i
     cases op
     case call cv args =>
@@ -700,6 +705,7 @@ theorem execBody_walk
       | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
+      | exact (h19 _ rfl).elim
       | (simp only [inst, execInst, wctx, evalMem_withBody]
          exact Rl.bind_right fun v => ih v hrest)
 

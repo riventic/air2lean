@@ -88,14 +88,21 @@
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "(\"reject.atomicU12.json\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=\"a `packed union` with a field narrower than the union is outside\""
         }
       ],
       "mutants": [
         {"name": "bitptr-load-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "bitptr-store-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "big-endian-instances-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "profile-selection"}
+        {"name": "big-endian-instances-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "profile-selection"},
+        {"name": "packed-union-get-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "packed-union-bits-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "packed-float-struct-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained s390x translation; check.sh runs Diff.lean against each mutant and requires a full run whose output differs from the committed s390x observation."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig and packed_bits.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
@@ -113,13 +120,25 @@
         {
           "path": "tests/roadmap/weak-ordering/test_weak.py",
           "anchor": "def test_load_buffering_is_a_rejected_shape"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "def test_weakened_rows_fail"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "def test_helpers_are_checked_as_their_names_say"
         }
       ],
       "mutants": [
         {"name": "abi-probe-layout-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "layout"},
         {"name": "abi-probe-pointer-width-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "layout"},
         {"name": "abi-probe-features-unordered", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "abi-probe-pair-version-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
+        {"name": "abi-probe-pair-version-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "lowering-acquire-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-release-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-retry-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"}
       ]
     },
     "T05": {
@@ -1327,9 +1346,29 @@
           "name": "missing-test-accepted",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "rc11-sc-axiom-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rc11-coherence-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rc11-release-acquire-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "ord03-reading-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracle of the sequentially consistent outcomes and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
+      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracles (the sequentially consistent interleavings and the axiomatic RC11 oracle with ORD-03's reading of `seq_cst` as `acq_rel`) and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
     },
     "C11": {
       "categories": [
@@ -1531,6 +1570,11 @@
         },
         {
           "name": "io-broadcast-dropped",
+          "path": "tests/roadmap/cond-broadcast/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "gate-broadcast-is-signal",
           "path": "tests/roadmap/cond-broadcast/mutations.py",
           "category": "other"
         }
@@ -3638,6 +3682,12 @@
         {"name": "agg-store-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-endian-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "opt-dec-some-as-none", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-bitless-loaded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "retload-no-layout-loaded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "retload-returns-void", "path": "tests/roadmap/air-semantics/mutations.py", "category": "forwarding"},
+        {"name": "retload-cell-at-pointer-type", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-memory-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "int-padding-extended-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-loose-as-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-unknown-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
