@@ -813,8 +813,7 @@
    "effect": "write",
    "constructor": "setUnionTag"},
   {"tag": "ret_load",
-   "sem_outside_reason":
-   "a result returned through the return pointer, an aggregate (stage 4)",
+   "sem_outside_reason": null,
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "terminator",

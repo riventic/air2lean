@@ -204,14 +204,14 @@ theorem execBody_erase (c : Ctx) : ∀ l env,
     intro i rest env ih
     simp only [eraseBody, mapDebugBody, execBody]
     exact ih
-  case case27 =>
+  case case28 =>
     intro s w x el env ih
     simpa only [eraseCases, mapDebugCases, execSwitch, List.toList_toArray] using ih
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm
     simp only [eraseCases, mapDebugCases, execSwitch, ihb, ihm]
     rfl
-  case case29 =>
+  case case30 =>
     intro id body env ih
     simp only [execLoop, iteration_withBody, ih]
   all_goals
@@ -225,9 +225,9 @@ theorem execBody_erase (c : Ctx) : ∀ l env,
       regAlloc_erase, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
       sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
       pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalMem_withBody,
-      ite_true, ite_false, Bool.false_eq_true]
+      retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]
     try rfl
-  case case26 =>
+  case case27 =>
     cases op <;> simp_all <;> try rfl
 
 theorem execFunc_erase (prog : Prog) (call : Oracle) (f : Func) (args : List Value) :
