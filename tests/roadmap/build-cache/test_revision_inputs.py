@@ -24,7 +24,9 @@ REVISION = 'Air2Lean/Revision.lean'
 
 def elaborators(text):
     """{elaborator: the library root whose imported module sources it reads}, from Revision.lean."""
-    found = dict(re.findall(r'^elab "(\w+%)" : term => do\n.*?importedSources `(\w+)', text, re.M | re.S))
+    # Within one elaborator's body: the match never runs into the next `elab`.
+    found = dict(re.findall(r'^elab "(\w+%)" : term => do\n(?:(?!^elab ).)*?importedSources `(\w+)',
+                            text, re.M | re.S))
     if set(found) != {'translator_revision%', 'runtime_revision%'}:
         raise ValueError(f'{REVISION}: unexpected source-revision elaborators {found}')
     return found
@@ -76,7 +78,7 @@ def source_targets(config, root):
              if t.get('path') == f'{root}.lean' and not t.get('text', False)}
     dirs = {t['name'] for t in config.get('input_dir', [])
             if t.get('path') == root and not t.get('text', False)
-            and t.get('filter', {'extension': ['lean']}) in ({'extension': ['lean']}, {'extension': 'lean'})}
+            and t.get('filter', {'extension': ['lean']}) == {'extension': ['lean']}}
     return files, dirs
 
 
