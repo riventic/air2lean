@@ -34,10 +34,12 @@
 #   C front-end record                    tests/roadmap/c-frontend/check.sh --light
 #   generated modules                     gen-integrity.py check, after the full build
 #                                         (scripts/full-build.sh, which first checks the
-#                                         precompiled fsym libraries; skipped by --no-translator);
-#                                         the gate's own tests (tests/roadmap/gen-integrity)
+#                                         precompiled fsym libraries; skipped by --no-translator)
 #   generated loop invariants             gen-integrity.py invgen (the records' hashes), and
 #                                         invgen.py check after the full build (likewise)
+#   unit tests                            unit-tests.py: every Python unit test that needs no Lean
+#                                         build and no compiler (the gates' own tests among them);
+#                                         review-checks.sh (the shell scripts' regressions)
 #
 # Exit 0: every check passed; 1: a check failed (all are run; failures are listed at the end).
 set -uo pipefail
@@ -88,7 +90,6 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   check 'case family enrollment history' python3 -B scripts/gen-integrity.py enrollment
 fi
 check 'generated loop invariant records' python3 -B scripts/gen-integrity.py invgen
-check 'generated modules: gate regressions' python3 -B -m unittest discover -s tests/roadmap/gen-integrity -p 'test_*.py'
 check 'release compatibility metadata' python3 scripts/compat.py check
 check 'build-mode qualification records' python3 -B scripts/build-modes.py check
 # Q07: the committed upgrade record of the default Zig version (docs/coverage.md#upgrade-qualification);
@@ -108,9 +109,7 @@ check 'tutorial layout and premise lists' python3 -B scripts/tutorials.py lint
 check 'theorem list (scopes, claims, tables)' python3 -B scripts/theorem-inventory.py check --list
 check 'sorry/admit/native_decide and kernel escape hatches' scripts/no-sorry.sh
 check 'one proof framework: no new judgment, tactic or legacy-logic user' python3 -B scripts/proof-framework.py
-check 'one proof framework: ratchet regressions' python3 -B -m unittest discover -s tests/roadmap/proof-framework -p 'test_*.py'
 check 'fsym engine ledger: rows, view, citations' python3 -B scripts/engine-ledger.py check
-check 'fsym engine ledger: gate regressions' python3 -B -m unittest discover -s tests/roadmap/engine-ledger -p 'test_*.py'
 check 'golden AIR export validation' python3 -B scripts/validate-air.py
 # No compiler: a change to zig-patch/, a fixture's source or its manifest makes its committed
 # export stale (regenerate: scripts/regen.sh --only exports,pins).
@@ -123,8 +122,11 @@ check 'model inclusion evidence' python3 -B tests/roadmap/model-inclusion/inclus
 check 'review ledger (structure)' python3 scripts/release-record.py ledger --allow-unfetched
 check 'runtime tag fixtures (L14)' python3 scripts/coverage.py l14 coverage/0.14.1.json coverage/0.15.2.json coverage/0.16.0.json
 check 'C front-end coverage record' tests/roadmap/c-frontend/check.sh --light
-check 'lean-deps: which Lean files the full build elaborates' python3 -B -m unittest discover -s tests/roadmap/lean-deps -p 'test_*.py'
 check 'runtime root reaches no proof-only module (mutate.sh builds it uncut)' python3 -B scripts/lean-deps.py --runtime-root check
+# Every Python unit test that needs no Lean build and no compiler: found, not listed, so a new test
+# file is gated here without an edit (scripts/unit-tests.py; `--list` names the ones outside).
+check 'unit tests without a Lean build or a compiler' python3 -B scripts/unit-tests.py
+check 'shell check regressions' scripts/review-checks.sh
 
 if [ "$translator" = 1 ]; then
   # The full build (docs/ci.md#full-build): the translator and every Lean module, so that nothing
