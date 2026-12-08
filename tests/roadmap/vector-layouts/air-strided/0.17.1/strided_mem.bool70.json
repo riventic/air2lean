@@ -34,7 +34,7 @@
   "float_mode": "per-instruction",
   "error_set_bits": 16,
   "error_layout": "type-table",
-  "error_tracing": true,
+  "error_tracing": false,
   "export_stage": "analyzed-air"
  },
  "name": "strided_mem.bool70",
@@ -42,7 +42,7 @@
  "src": {
   "file": "strided_mem.zig",
   "module": "strided_mem",
-  "decl_line": 61
+  "decl_line": 76
  },
  "params": [
   0,
@@ -68,111 +68,27 @@
    "param": 1
   },
   {
-   "id": 154,
-   "tag": "alloc",
-   "ty": 2
-  },
-  {
-   "id": 155,
-   "tag": "alloc",
-   "ty": 3
-  },
-  {
-   "id": 156,
-   "tag": "struct_field_ptr_index_1",
-   "ty": 4,
-   "args": [
-    {
-     "inst": 155
-    }
-   ]
-  },
-  {
-   "id": 157,
-   "tag": "array_to_slice",
-   "ty": 5,
-   "args": [
-    {
-     "inst": 154
-    }
-   ]
-  },
-  {
-   "id": 158,
-   "tag": "store",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 156
-    },
-    {
-     "inst": 157
-    }
-   ]
-  },
-  {
-   "id": 159,
-   "tag": "struct_field_ptr_index_0",
-   "ty": 7,
-   "args": [
-    {
-     "inst": 155
-    }
-   ]
-  },
-  {
-   "id": 160,
-   "tag": "store",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 159
-    },
-    {
-     "ty": 8,
-     "val": "0"
-    }
-   ]
-  },
-  {
-   "id": 161,
-   "tag": "set_err_return_trace",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 155
-    }
-   ]
-  },
-  {
    "id": 2,
-   "tag": "save_err_return_trace_index",
-   "ty": 8,
-   "index": 0,
-   "ptr_ty": 7
-  },
-  {
-   "id": 3,
    "tag": "dbg_stmt",
-   "ty": 6,
+   "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 4,
+   "id": 3,
    "tag": "alloc",
-   "ty": 9
+   "ty": 3
   },
   {
-   "id": 5,
+   "id": 4,
    "tag": "store_safe",
-   "ty": 6,
+   "ty": 2,
    "args": [
     {
-     "inst": 4
+     "inst": 3
     },
     {
-     "ty": 10,
+     "ty": 4,
      "elems": [
       {
        "ty": 1,
@@ -243,111 +159,111 @@
    ]
   },
   {
-   "id": 6,
+   "id": 5,
    "tag": "dbg_var_ptr",
-   "ty": 6,
+   "ty": 2,
    "args": [
     {
-     "inst": 4
+     "inst": 3
     }
    ],
    "name": "buf"
   },
   {
-   "id": 7,
+   "id": 6,
    "tag": "dbg_stmt",
-   "ty": 6,
+   "ty": 2,
    "line": 3,
    "column": 17
   },
   {
-   "id": 16,
+   "id": 15,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 8,
+     "id": 7,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "0"
       }
      ],
      "name": "k"
     },
     {
-     "id": 9,
+     "id": 8,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 10,
+     "id": 9,
      "tag": "ptr_elem_ptr",
-     "ty": 11,
+     "ty": 6,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "0"
       }
      ]
     },
     {
-     "id": 11,
+     "id": 10,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 12,
+     "id": 11,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
        "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 9
+      },
+      {
+       "inst": 11
       }
      ]
     },
     {
      "id": 13,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 10
-      },
-      {
-       "inst": 12
-      }
-     ]
-    },
-    {
-     "id": 14,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 15,
+     "id": 14,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 17,
+     "id": 16,
      "tag": "br",
-     "ty": 12,
-     "target": 16,
+     "ty": 7,
+     "target": 15,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -355,52 +271,52 @@
    ]
   },
   {
-   "id": 28,
+   "id": 27,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 18,
+     "id": 17,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "1"
       }
      ],
      "name": "k"
     },
     {
-     "id": 19,
+     "id": 18,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 20,
+     "id": 19,
      "tag": "ptr_elem_ptr",
-     "ty": 13,
+     "ty": 8,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "1"
       }
      ]
     },
     {
-     "id": 21,
+     "id": 20,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 49
     },
     {
-     "id": 22,
+     "id": 21,
      "tag": "shr",
      "ty": 0,
      "args": [
@@ -408,61 +324,61 @@
        "inst": 0
       },
       {
-       "ty": 14,
+       "ty": 9,
        "val": "8"
       }
      ]
     },
     {
-     "id": 23,
+     "id": 22,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 24,
+     "id": 23,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
-       "inst": 22
+       "inst": 21
+      }
+     ]
+    },
+    {
+     "id": 24,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 19
+      },
+      {
+       "inst": 23
       }
      ]
     },
     {
      "id": 25,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 20
-      },
-      {
-       "inst": 24
-      }
-     ]
-    },
-    {
-     "id": 26,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 27,
+     "id": 26,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 29,
+     "id": 28,
      "tag": "br",
-     "ty": 12,
-     "target": 28,
+     "ty": 7,
+     "target": 27,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -470,52 +386,52 @@
    ]
   },
   {
-   "id": 40,
+   "id": 39,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 30,
+     "id": 29,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "2"
       }
      ],
      "name": "k"
     },
     {
-     "id": 31,
+     "id": 30,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 32,
+     "id": 31,
      "tag": "ptr_elem_ptr",
-     "ty": 15,
+     "ty": 10,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "2"
       }
      ]
     },
     {
-     "id": 33,
+     "id": 32,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 49
     },
     {
-     "id": 34,
+     "id": 33,
      "tag": "shr",
      "ty": 0,
      "args": [
@@ -523,61 +439,61 @@
        "inst": 0
       },
       {
-       "ty": 14,
+       "ty": 9,
        "val": "16"
       }
      ]
     },
     {
-     "id": 35,
+     "id": 34,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 36,
+     "id": 35,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
-       "inst": 34
+       "inst": 33
+      }
+     ]
+    },
+    {
+     "id": 36,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 31
+      },
+      {
+       "inst": 35
       }
      ]
     },
     {
      "id": 37,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 32
-      },
-      {
-       "inst": 36
-      }
-     ]
-    },
-    {
-     "id": 38,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 39,
+     "id": 38,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 41,
+     "id": 40,
      "tag": "br",
-     "ty": 12,
-     "target": 40,
+     "ty": 7,
+     "target": 39,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -585,52 +501,52 @@
    ]
   },
   {
-   "id": 52,
+   "id": 51,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 42,
+     "id": 41,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "3"
       }
      ],
      "name": "k"
     },
     {
-     "id": 43,
+     "id": 42,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 44,
+     "id": 43,
      "tag": "ptr_elem_ptr",
-     "ty": 13,
+     "ty": 8,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "3"
       }
      ]
     },
     {
-     "id": 45,
+     "id": 44,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 49
     },
     {
-     "id": 46,
+     "id": 45,
      "tag": "shr",
      "ty": 0,
      "args": [
@@ -638,61 +554,61 @@
        "inst": 0
       },
       {
-       "ty": 14,
+       "ty": 9,
        "val": "24"
       }
      ]
     },
     {
-     "id": 47,
+     "id": 46,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 48,
+     "id": 47,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
-       "inst": 46
+       "inst": 45
+      }
+     ]
+    },
+    {
+     "id": 48,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 43
+      },
+      {
+       "inst": 47
       }
      ]
     },
     {
      "id": 49,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 44
-      },
-      {
-       "inst": 48
-      }
-     ]
-    },
-    {
-     "id": 50,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 51,
+     "id": 50,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 53,
+     "id": 52,
      "tag": "br",
-     "ty": 12,
-     "target": 52,
+     "ty": 7,
+     "target": 51,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -700,52 +616,52 @@
    ]
   },
   {
-   "id": 64,
+   "id": 63,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 54,
+     "id": 53,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "4"
       }
      ],
      "name": "k"
     },
     {
-     "id": 55,
+     "id": 54,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 56,
+     "id": 55,
      "tag": "ptr_elem_ptr",
-     "ty": 16,
+     "ty": 11,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "4"
       }
      ]
     },
     {
-     "id": 57,
+     "id": 56,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 49
     },
     {
-     "id": 58,
+     "id": 57,
      "tag": "shr",
      "ty": 0,
      "args": [
@@ -753,61 +669,61 @@
        "inst": 0
       },
       {
-       "ty": 14,
+       "ty": 9,
        "val": "32"
       }
      ]
     },
     {
-     "id": 59,
+     "id": 58,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 60,
+     "id": 59,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
-       "inst": 58
+       "inst": 57
+      }
+     ]
+    },
+    {
+     "id": 60,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 55
+      },
+      {
+       "inst": 59
       }
      ]
     },
     {
      "id": 61,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 56
-      },
-      {
-       "inst": 60
-      }
-     ]
-    },
-    {
-     "id": 62,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 63,
+     "id": 62,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 65,
+     "id": 64,
      "tag": "br",
-     "ty": 12,
-     "target": 64,
+     "ty": 7,
+     "target": 63,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -815,52 +731,52 @@
    ]
   },
   {
-   "id": 76,
+   "id": 75,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 66,
+     "id": 65,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "5"
       }
      ],
      "name": "k"
     },
     {
-     "id": 67,
+     "id": 66,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 68,
+     "id": 67,
      "tag": "ptr_elem_ptr",
-     "ty": 13,
+     "ty": 8,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "5"
       }
      ]
     },
     {
-     "id": 69,
+     "id": 68,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 49
     },
     {
-     "id": 70,
+     "id": 69,
      "tag": "shr",
      "ty": 0,
      "args": [
@@ -868,61 +784,61 @@
        "inst": 0
       },
       {
-       "ty": 14,
+       "ty": 9,
        "val": "40"
       }
      ]
     },
     {
-     "id": 71,
+     "id": 70,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 72,
+     "id": 71,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
-       "inst": 70
+       "inst": 69
+      }
+     ]
+    },
+    {
+     "id": 72,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 67
+      },
+      {
+       "inst": 71
       }
      ]
     },
     {
      "id": 73,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 68
-      },
-      {
-       "inst": 72
-      }
-     ]
-    },
-    {
-     "id": 74,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 75,
+     "id": 74,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 77,
+     "id": 76,
      "tag": "br",
-     "ty": 12,
-     "target": 76,
+     "ty": 7,
+     "target": 75,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -930,52 +846,52 @@
    ]
   },
   {
-   "id": 88,
+   "id": 87,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 78,
+     "id": 77,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "6"
       }
      ],
      "name": "k"
     },
     {
-     "id": 79,
+     "id": 78,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 80,
+     "id": 79,
      "tag": "ptr_elem_ptr",
-     "ty": 15,
+     "ty": 10,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "6"
       }
      ]
     },
     {
-     "id": 81,
+     "id": 80,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 49
     },
     {
-     "id": 82,
+     "id": 81,
      "tag": "shr",
      "ty": 0,
      "args": [
@@ -983,61 +899,61 @@
        "inst": 0
       },
       {
-       "ty": 14,
+       "ty": 9,
        "val": "48"
       }
      ]
     },
     {
-     "id": 83,
+     "id": 82,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 84,
+     "id": 83,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
-       "inst": 82
+       "inst": 81
+      }
+     ]
+    },
+    {
+     "id": 84,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 79
+      },
+      {
+       "inst": 83
       }
      ]
     },
     {
      "id": 85,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 80
-      },
-      {
-       "inst": 84
-      }
-     ]
-    },
-    {
-     "id": 86,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 87,
+     "id": 86,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 89,
+     "id": 88,
      "tag": "br",
-     "ty": 12,
-     "target": 88,
+     "ty": 7,
+     "target": 87,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -1045,52 +961,52 @@
    ]
   },
   {
-   "id": 100,
+   "id": 99,
    "tag": "block",
-   "ty": 6,
+   "ty": 2,
    "body": [
     {
-     "id": 90,
+     "id": 89,
      "tag": "dbg_var_val",
-     "ty": 6,
+     "ty": 2,
      "args": [
       {
-       "ty": 8,
+       "ty": 5,
        "val": "7"
       }
      ],
      "name": "k"
     },
     {
-     "id": 91,
+     "id": 90,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 30
     },
     {
-     "id": 92,
+     "id": 91,
      "tag": "ptr_elem_ptr",
-     "ty": 13,
+     "ty": 8,
      "args": [
       {
-       "inst": 4
+       "inst": 3
       },
       {
-       "ty": 8,
+       "ty": 5,
        "val": "7"
       }
      ]
     },
     {
-     "id": 93,
+     "id": 92,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 49
     },
     {
-     "id": 94,
+     "id": 93,
      "tag": "shr",
      "ty": 0,
      "args": [
@@ -1098,61 +1014,61 @@
        "inst": 0
       },
       {
-       "ty": 14,
+       "ty": 9,
        "val": "56"
       }
      ]
     },
     {
-     "id": 95,
+     "id": 94,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 36
     },
     {
-     "id": 96,
+     "id": 95,
      "tag": "trunc",
      "ty": 1,
      "args": [
       {
-       "inst": 94
+       "inst": 93
+      }
+     ]
+    },
+    {
+     "id": 96,
+     "tag": "store_safe",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 91
+      },
+      {
+       "inst": 95
       }
      ]
     },
     {
      "id": 97,
-     "tag": "store_safe",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 92
-      },
-      {
-       "inst": 96
-      }
-     ]
-    },
-    {
-     "id": 98,
      "tag": "dbg_stmt",
-     "ty": 6,
+     "ty": 2,
      "line": 3,
      "column": 59
     },
     {
-     "id": 99,
+     "id": 98,
      "tag": "dbg_empty_stmt",
-     "ty": 6
+     "ty": 2
     },
     {
-     "id": 101,
+     "id": 100,
      "tag": "br",
-     "ty": 12,
-     "target": 100,
+     "ty": 7,
+     "target": 99,
      "args": [
       {
-       "ty": 6,
+       "ty": 2,
        "val": "{}"
       }
      ]
@@ -1160,28 +1076,28 @@
    ]
   },
   {
-   "id": 102,
+   "id": 101,
    "tag": "dbg_stmt",
-   "ty": 6,
+   "ty": 2,
    "line": 4,
    "column": 8
   },
   {
-   "id": 103,
+   "id": 102,
    "tag": "ptr_elem_ptr",
-   "ty": 17,
+   "ty": 12,
    "args": [
     {
-     "inst": 4
+     "inst": 3
     },
     {
-     "ty": 8,
+     "ty": 5,
      "val": "8"
     }
    ]
   },
   {
-   "id": 104,
+   "id": 103,
    "tag": "bit_and",
    "ty": 1,
    "args": [
@@ -1195,48 +1111,58 @@
    ]
   },
   {
-   "id": 105,
+   "id": 104,
    "tag": "store_safe",
-   "ty": 6,
+   "ty": 2,
    "args": [
     {
-     "inst": 103
+     "inst": 102
     },
     {
-     "inst": 104
+     "inst": 103
     }
    ]
   },
   {
-   "id": 106,
+   "id": 105,
    "tag": "dbg_stmt",
-   "ty": 6,
+   "ty": 2,
    "line": 5,
    "column": 48
   },
   {
-   "id": 107,
+   "id": 106,
    "tag": "ptr_cast",
-   "ty": 18,
+   "ty": 13,
    "args": [
     {
-     "inst": 4
+     "inst": 3
     }
    ]
   },
   {
-   "id": 108,
+   "id": 107,
    "tag": "alloc",
-   "ty": 19
+   "ty": 14
+  },
+  {
+   "id": 108,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 107
+    },
+    {
+     "inst": 106
+    }
+   ]
   },
   {
    "id": 109,
-   "tag": "store_safe",
-   "ty": 6,
+   "tag": "ptr_cast",
+   "ty": 15,
    "args": [
-    {
-     "inst": 108
-    },
     {
      "inst": 107
     }
@@ -1244,440 +1170,1643 @@
   },
   {
    "id": 110,
-   "tag": "ptr_cast",
-   "ty": 20,
-   "args": [
-    {
-     "inst": 108
-    }
-   ]
-  },
-  {
-   "id": 111,
    "tag": "dbg_stmt",
-   "ty": 6,
+   "ty": 2,
    "line": 5,
    "column": 63
   },
   {
-   "id": 112,
+   "id": 111,
    "tag": "load",
-   "ty": 18,
+   "ty": 13,
    "args": [
     {
-     "inst": 110
+     "inst": 109
     }
    ]
   },
   {
-   "id": 113,
+   "id": 112,
    "tag": "ptr_elem_ptr",
-   "ty": 21,
+   "ty": 16,
    "args": [
     {
-     "inst": 112
+     "inst": 111
     },
     {
-     "ty": 8,
+     "ty": 5,
      "val": "0"
     }
    ]
   },
   {
-   "id": 114,
+   "id": 113,
    "tag": "load",
-   "ty": 22,
+   "ty": 17,
    "args": [
+    {
+     "inst": 112
+    }
+   ]
+  },
+  {
+   "id": 114,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 113
+    }
+   ],
+   "name": "v"
+  },
+  {
+   "id": 115,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 6,
+   "column": 5
+  },
+  {
+   "id": 116,
+   "tag": "alloc",
+   "ty": 18
+  },
+  {
+   "id": 117,
+   "tag": "ptr_elem_ptr",
+   "ty": 19,
+   "args": [
+    {
+     "inst": 116
+    },
+    {
+     "ty": 5,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 118,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 117
+    },
     {
      "inst": 113
     }
    ]
   },
   {
-   "id": 115,
-   "tag": "alloc",
-   "ty": 23
-  },
-  {
-   "id": 116,
-   "tag": "store_safe",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 115
-    },
-    {
-     "inst": 114
-    }
-   ]
-  },
-  {
-   "id": 117,
-   "tag": "ptr_cast",
-   "ty": 21,
-   "args": [
-    {
-     "inst": 115
-    }
-   ]
-  },
-  {
-   "id": 118,
-   "tag": "dbg_var_val",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 114
-    }
-   ],
-   "name": "v"
-  },
-  {
    "id": 119,
-   "tag": "dbg_stmt",
-   "ty": 6,
-   "line": 6,
-   "column": 5
-  },
-  {
-   "id": 120,
-   "tag": "alloc",
-   "ty": 24
-  },
-  {
-   "id": 121,
-   "tag": "ptr_elem_ptr",
-   "ty": 23,
-   "args": [
-    {
-     "inst": 120
-    },
-    {
-     "ty": 8,
-     "val": "0"
-    }
-   ]
-  },
-  {
-   "id": 122,
-   "tag": "store_safe",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 121
-    },
-    {
-     "inst": 114
-    }
-   ]
-  },
-  {
-   "id": 123,
    "tag": "dbg_var_ptr",
-   "ty": 6,
+   "ty": 2,
    "args": [
     {
-     "inst": 120
+     "inst": 116
     }
    ],
    "name": "w"
   },
   {
-   "id": 124,
+   "id": 120,
    "tag": "dbg_stmt",
-   "ty": 6,
+   "ty": 2,
    "line": 7,
    "column": 34
   },
   {
-   "id": 125,
+   "id": 121,
    "tag": "ptr_cast",
-   "ty": 25,
+   "ty": 20,
    "args": [
     {
-     "inst": 120
+     "inst": 116
     }
    ]
   },
   {
-   "id": 126,
+   "id": 122,
    "tag": "alloc",
-   "ty": 26
+   "ty": 21
   },
   {
-   "id": 127,
+   "id": 123,
    "tag": "store_safe",
-   "ty": 6,
+   "ty": 2,
    "args": [
     {
-     "inst": 126
+     "inst": 122
     },
     {
-     "inst": 125
+     "inst": 121
     }
    ]
   },
   {
-   "id": 128,
+   "id": 124,
    "tag": "ptr_cast",
-   "ty": 27,
+   "ty": 22,
    "args": [
     {
-     "inst": 126
+     "inst": 122
     }
    ]
   },
   {
-   "id": 129,
+   "id": 125,
    "tag": "dbg_var_val",
-   "ty": 6,
+   "ty": 2,
    "args": [
     {
-     "inst": 125
+     "inst": 121
     }
    ],
    "name": "bytes"
   },
   {
-   "id": 130,
+   "id": 126,
    "tag": "dbg_stmt",
-   "ty": 6,
+   "ty": 2,
    "line": 8,
-   "column": 22
+   "column": 5
   },
   {
-   "id": 131,
-   "tag": "load",
-   "ty": 25,
+   "id": 127,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 128
-    }
-   ]
-  },
-  {
-   "id": 132,
-   "tag": "ptr_cast",
-   "ty": 28,
-   "args": [
-    {
-     "inst": 131
-    }
-   ]
-  },
-  {
-   "id": 133,
-   "tag": "ptr_add",
-   "ty": 28,
-   "args": [
-    {
-     "inst": 132
+     "inst": 113
     },
     {
-     "ty": 8,
+     "ty": 5,
      "val": "0"
     }
    ]
   },
   {
-   "id": 134,
-   "tag": "ptr_cast",
-   "ty": 29,
+   "id": 128,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 133
-    }
-   ]
-  },
-  {
-   "id": 135,
-   "tag": "array_to_slice",
-   "ty": 30,
-   "args": [
-    {
-     "inst": 134
-    }
-   ]
-  },
-  {
-   "id": 136,
-   "tag": "dbg_stmt",
-   "ty": 6,
-   "line": 8,
-   "column": 16
-  },
-  {
-   "id": 137,
-   "tag": "call",
-   "ty": 0,
-   "callee": {
-    "ty": 31,
-    "func": "strided_mem.word",
-    "module": "root",
-    "noreturn": false
-   },
-   "args": [
-    {
-     "inst": 135
-    }
-   ],
-   "err_trace": 32
-  },
-  {
-   "id": 138,
-   "tag": "dbg_stmt",
-   "ty": 6,
-   "line": 8,
-   "column": 57
-  },
-  {
-   "id": 139,
-   "tag": "ptr_cast",
-   "ty": 33,
-   "args": [
-    {
-     "inst": 117
-    }
-   ]
-  },
-  {
-   "id": 140,
-   "tag": "load",
-   "ty": 34,
-   "args": [
-    {
-     "inst": 139
-    }
-   ]
-  },
-  {
-   "id": 141,
-   "tag": "bit_cast",
-   "ty": 35,
-   "args": [
-    {
-     "inst": 140
-    }
-   ]
-  },
-  {
-   "id": 142,
-   "tag": "int_cast",
-   "ty": 0,
-   "args": [
-    {
-     "inst": 141
-    }
-   ]
-  },
-  {
-   "id": 143,
-   "tag": "dbg_stmt",
-   "ty": 6,
-   "line": 8,
-   "column": 64
-  },
-  {
-   "id": 144,
-   "tag": "shl",
-   "ty": 0,
-   "args": [
-    {
-     "inst": 142
+     "inst": 113
     },
     {
-     "ty": 14,
+     "ty": 5,
      "val": "1"
     }
    ]
   },
   {
+   "id": 129,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "2"
+    }
+   ]
+  },
+  {
+   "id": 130,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "3"
+    }
+   ]
+  },
+  {
+   "id": 131,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "4"
+    }
+   ]
+  },
+  {
+   "id": 132,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "5"
+    }
+   ]
+  },
+  {
+   "id": 133,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "6"
+    }
+   ]
+  },
+  {
+   "id": 134,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "7"
+    }
+   ]
+  },
+  {
+   "id": 135,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "8"
+    }
+   ]
+  },
+  {
+   "id": 136,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "9"
+    }
+   ]
+  },
+  {
+   "id": 137,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "10"
+    }
+   ]
+  },
+  {
+   "id": 138,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "11"
+    }
+   ]
+  },
+  {
+   "id": 139,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "12"
+    }
+   ]
+  },
+  {
+   "id": 140,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "13"
+    }
+   ]
+  },
+  {
+   "id": 141,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "14"
+    }
+   ]
+  },
+  {
+   "id": 142,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "15"
+    }
+   ]
+  },
+  {
+   "id": 143,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "16"
+    }
+   ]
+  },
+  {
+   "id": 144,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "17"
+    }
+   ]
+  },
+  {
    "id": 145,
-   "tag": "dbg_stmt",
-   "ty": 6,
-   "line": 8,
-   "column": 85
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "18"
+    }
+   ]
   },
   {
    "id": 146,
-   "tag": "ptr_cast",
-   "ty": 36,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 117
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "19"
     }
    ]
   },
   {
    "id": 147,
-   "tag": "load",
-   "ty": 34,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 146
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "20"
     }
    ]
   },
   {
    "id": 148,
-   "tag": "bit_cast",
-   "ty": 35,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 147
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "21"
     }
    ]
   },
   {
    "id": 149,
-   "tag": "int_cast",
-   "ty": 0,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 148
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "22"
     }
    ]
   },
   {
    "id": 150,
-   "tag": "bit_or",
-   "ty": 0,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 144
+     "inst": 113
     },
     {
-     "inst": 149
+     "ty": 5,
+     "val": "23"
     }
    ]
   },
   {
    "id": 151,
-   "tag": "add_wrap",
-   "ty": 0,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
-     "inst": 137
+     "inst": 113
     },
     {
-     "inst": 150
+     "ty": 5,
+     "val": "24"
     }
    ]
   },
   {
    "id": 152,
-   "tag": "dbg_stmt",
-   "ty": 6,
-   "line": 8,
-   "column": 5
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "25"
+    }
+   ]
   },
   {
    "id": 153,
-   "tag": "ret_safe",
-   "ty": 12,
+   "tag": "array_elem_val",
+   "ty": 23,
    "args": [
     {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "26"
+    }
+   ]
+  },
+  {
+   "id": 154,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "27"
+    }
+   ]
+  },
+  {
+   "id": 155,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "28"
+    }
+   ]
+  },
+  {
+   "id": 156,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "29"
+    }
+   ]
+  },
+  {
+   "id": 157,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "30"
+    }
+   ]
+  },
+  {
+   "id": 158,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "31"
+    }
+   ]
+  },
+  {
+   "id": 159,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "32"
+    }
+   ]
+  },
+  {
+   "id": 160,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "33"
+    }
+   ]
+  },
+  {
+   "id": 161,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "34"
+    }
+   ]
+  },
+  {
+   "id": 162,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "35"
+    }
+   ]
+  },
+  {
+   "id": 163,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "36"
+    }
+   ]
+  },
+  {
+   "id": 164,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "37"
+    }
+   ]
+  },
+  {
+   "id": 165,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "38"
+    }
+   ]
+  },
+  {
+   "id": 166,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "39"
+    }
+   ]
+  },
+  {
+   "id": 167,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "40"
+    }
+   ]
+  },
+  {
+   "id": 168,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "41"
+    }
+   ]
+  },
+  {
+   "id": 169,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "42"
+    }
+   ]
+  },
+  {
+   "id": 170,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "43"
+    }
+   ]
+  },
+  {
+   "id": 171,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "44"
+    }
+   ]
+  },
+  {
+   "id": 172,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "45"
+    }
+   ]
+  },
+  {
+   "id": 173,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "46"
+    }
+   ]
+  },
+  {
+   "id": 174,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "47"
+    }
+   ]
+  },
+  {
+   "id": 175,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "48"
+    }
+   ]
+  },
+  {
+   "id": 176,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "49"
+    }
+   ]
+  },
+  {
+   "id": 177,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "50"
+    }
+   ]
+  },
+  {
+   "id": 178,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "51"
+    }
+   ]
+  },
+  {
+   "id": 179,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "52"
+    }
+   ]
+  },
+  {
+   "id": 180,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "53"
+    }
+   ]
+  },
+  {
+   "id": 181,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "54"
+    }
+   ]
+  },
+  {
+   "id": 182,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "55"
+    }
+   ]
+  },
+  {
+   "id": 183,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "56"
+    }
+   ]
+  },
+  {
+   "id": 184,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "57"
+    }
+   ]
+  },
+  {
+   "id": 185,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "58"
+    }
+   ]
+  },
+  {
+   "id": 186,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "59"
+    }
+   ]
+  },
+  {
+   "id": 187,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "60"
+    }
+   ]
+  },
+  {
+   "id": 188,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "61"
+    }
+   ]
+  },
+  {
+   "id": 189,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "62"
+    }
+   ]
+  },
+  {
+   "id": 190,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "63"
+    }
+   ]
+  },
+  {
+   "id": 191,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "64"
+    }
+   ]
+  },
+  {
+   "id": 192,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "65"
+    }
+   ]
+  },
+  {
+   "id": 193,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "66"
+    }
+   ]
+  },
+  {
+   "id": 194,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "67"
+    }
+   ]
+  },
+  {
+   "id": 195,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "68"
+    }
+   ]
+  },
+  {
+   "id": 196,
+   "tag": "array_elem_val",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 113
+    },
+    {
+     "ty": 5,
+     "val": "69"
+    }
+   ]
+  },
+  {
+   "id": 197,
+   "tag": "aggregate_init",
+   "ty": 24,
+   "args": [
+    {
+     "inst": 127
+    },
+    {
+     "inst": 128
+    },
+    {
+     "inst": 129
+    },
+    {
+     "inst": 130
+    },
+    {
+     "inst": 131
+    },
+    {
+     "inst": 132
+    },
+    {
+     "inst": 133
+    },
+    {
+     "inst": 134
+    },
+    {
+     "inst": 135
+    },
+    {
+     "inst": 136
+    },
+    {
+     "inst": 137
+    },
+    {
+     "inst": 138
+    },
+    {
+     "inst": 139
+    },
+    {
+     "inst": 140
+    },
+    {
+     "inst": 141
+    },
+    {
+     "inst": 142
+    },
+    {
+     "inst": 143
+    },
+    {
+     "inst": 144
+    },
+    {
+     "inst": 145
+    },
+    {
+     "inst": 146
+    },
+    {
+     "inst": 147
+    },
+    {
+     "inst": 148
+    },
+    {
+     "inst": 149
+    },
+    {
+     "inst": 150
+    },
+    {
      "inst": 151
+    },
+    {
+     "inst": 152
+    },
+    {
+     "inst": 153
+    },
+    {
+     "inst": 154
+    },
+    {
+     "inst": 155
+    },
+    {
+     "inst": 156
+    },
+    {
+     "inst": 157
+    },
+    {
+     "inst": 158
+    },
+    {
+     "inst": 159
+    },
+    {
+     "inst": 160
+    },
+    {
+     "inst": 161
+    },
+    {
+     "inst": 162
+    },
+    {
+     "inst": 163
+    },
+    {
+     "inst": 164
+    },
+    {
+     "inst": 165
+    },
+    {
+     "inst": 166
+    },
+    {
+     "inst": 167
+    },
+    {
+     "inst": 168
+    },
+    {
+     "inst": 169
+    },
+    {
+     "inst": 170
+    },
+    {
+     "inst": 171
+    },
+    {
+     "inst": 172
+    },
+    {
+     "inst": 173
+    },
+    {
+     "inst": 174
+    },
+    {
+     "inst": 175
+    },
+    {
+     "inst": 176
+    },
+    {
+     "inst": 177
+    },
+    {
+     "inst": 178
+    },
+    {
+     "inst": 179
+    },
+    {
+     "inst": 180
+    },
+    {
+     "inst": 181
+    },
+    {
+     "inst": 182
+    },
+    {
+     "inst": 183
+    },
+    {
+     "inst": 184
+    },
+    {
+     "inst": 185
+    },
+    {
+     "inst": 186
+    },
+    {
+     "inst": 187
+    },
+    {
+     "inst": 188
+    },
+    {
+     "inst": 189
+    },
+    {
+     "inst": 190
+    },
+    {
+     "inst": 191
+    },
+    {
+     "inst": 192
+    },
+    {
+     "inst": 193
+    },
+    {
+     "inst": 194
+    },
+    {
+     "inst": 195
+    },
+    {
+     "inst": 196
+    }
+   ]
+  },
+  {
+   "id": 198,
+   "tag": "alloc",
+   "ty": 25
+  },
+  {
+   "id": 199,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 198
+    },
+    {
+     "inst": 197
+    }
+   ]
+  },
+  {
+   "id": 200,
+   "tag": "ptr_cast",
+   "ty": 26,
+   "args": [
+    {
+     "inst": 198
+    }
+   ]
+  },
+  {
+   "id": 201,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 197
+    }
+   ],
+   "name": "lanes"
+  },
+  {
+   "id": 202,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 9,
+   "column": 25
+  },
+  {
+   "id": 203,
+   "tag": "load",
+   "ty": 20,
+   "args": [
+    {
+     "inst": 124
+    }
+   ]
+  },
+  {
+   "id": 204,
+   "tag": "ptr_cast",
+   "ty": 27,
+   "args": [
+    {
+     "inst": 203
+    }
+   ]
+  },
+  {
+   "id": 205,
+   "tag": "ptr_add",
+   "ty": 27,
+   "args": [
+    {
+     "inst": 204
+    },
+    {
+     "ty": 5,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 206,
+   "tag": "ptr_cast",
+   "ty": 28,
+   "args": [
+    {
+     "inst": 205
+    }
+   ]
+  },
+  {
+   "id": 208,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 9,
+   "column": 16
+  },
+  {
+   "id": 209,
+   "tag": "call",
+   "ty": 0,
+   "callee": {
+    "ty": 29,
+    "func": "strided_mem.word__func_722",
+    "module": "root",
+    "instance_key": "092acf3e97d3e9b6e41357061b79046ea360c45b8675f12cb8f3a659954bf41b",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 206
+    }
+   ]
+  },
+  {
+   "id": 210,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 9,
+   "column": 64
+  },
+  {
+   "id": 211,
+   "tag": "ptr_elem_ptr",
+   "ty": 30,
+   "args": [
+    {
+     "inst": 200
+    },
+    {
+     "ty": 5,
+     "val": "64"
+    }
+   ]
+  },
+  {
+   "id": 212,
+   "tag": "load",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 211
+    }
+   ]
+  },
+  {
+   "id": 213,
+   "tag": "bit_cast",
+   "ty": 31,
+   "args": [
+    {
+     "inst": 212
+    }
+   ]
+  },
+  {
+   "id": 214,
+   "tag": "int_cast",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 213
+    }
+   ]
+  },
+  {
+   "id": 215,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 9,
+   "column": 71
+  },
+  {
+   "id": 216,
+   "tag": "shl",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 214
+    },
+    {
+     "ty": 9,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 217,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 9,
+   "column": 96
+  },
+  {
+   "id": 218,
+   "tag": "ptr_elem_ptr",
+   "ty": 30,
+   "args": [
+    {
+     "inst": 200
+    },
+    {
+     "ty": 5,
+     "val": "69"
+    }
+   ]
+  },
+  {
+   "id": 219,
+   "tag": "load",
+   "ty": 23,
+   "args": [
+    {
+     "inst": 218
+    }
+   ]
+  },
+  {
+   "id": 220,
+   "tag": "bit_cast",
+   "ty": 31,
+   "args": [
+    {
+     "inst": 219
+    }
+   ]
+  },
+  {
+   "id": 221,
+   "tag": "int_cast",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 220
+    }
+   ]
+  },
+  {
+   "id": 222,
+   "tag": "bit_or",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 216
+    },
+    {
+     "inst": 221
+    }
+   ]
+  },
+  {
+   "id": 223,
+   "tag": "add_wrap",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 209
+    },
+    {
+     "inst": 222
+    }
+   ]
+  },
+  {
+   "id": 224,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 9,
+   "column": 5
+  },
+  {
+   "id": 225,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 223
     }
    ]
   }
@@ -1698,62 +2827,6 @@
    "abi_align": 1
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 37,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 38,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 5,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "slice",
-   "const": false,
-   "child": 8,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 16,
-   "abi_align": 8
-  },
-  {
    "k": "void",
    "abi_size": 0,
    "abi_align": 1
@@ -1762,28 +2835,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 8,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 10,
+   "child": 4,
    "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
@@ -1800,6 +2852,13 @@
    "sentinel": false,
    "abi_size": 16,
    "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "ptr",
@@ -1885,7 +2944,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 39,
+   "child": 32,
    "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
@@ -1899,7 +2958,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 18,
+   "child": 13,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -1913,7 +2972,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 18,
+   "child": 13,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -1927,7 +2986,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 22,
+   "child": 17,
    "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
@@ -1940,7 +2999,7 @@
   {
    "k": "vector",
    "len": 70,
-   "child": 34,
+   "child": 23,
    "abi_size": 16,
    "abi_align": 16
   },
@@ -1948,7 +3007,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 22,
+   "child": 32,
    "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
@@ -1962,7 +3021,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 39,
+   "child": 17,
    "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
@@ -1976,7 +3035,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 10,
+   "child": 4,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1990,7 +3049,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 25,
+   "child": 20,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -2004,8 +3063,49 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 25,
+   "child": 20,
    "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 70,
+   "child": 23,
+   "sentinel": false,
+   "abi_size": 70,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 24,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 24,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -2032,7 +3132,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 40,
+   "child": 33,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -2040,52 +3140,25 @@
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "slice",
-   "const": true,
-   "child": 1,
-   "ptr_align": 1,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 16,
    "abi_align": 8
   },
   {
    "k": "other",
-   "name": "fn ([]const u8) u64"
-  },
-  {
-   "k": "optional",
-   "child": 3,
-   "abi_size": 8,
-   "abi_align": 8
+   "name": "fn (*const [8]u8) u64"
   },
   {
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 34,
+   "child": 23,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": false,
-   "host_size": 70,
-   "bit_offset": 0,
-   "vector_index": 64,
+   "host_size": 0,
    "abi_size": 8,
    "abi_align": 8
-  },
-  {
-   "k": "bool",
-   "abi_size": 1,
-   "abi_align": 1
   },
   {
    "k": "int",
@@ -2095,53 +3168,9 @@
    "abi_align": 1
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 34,
-   "ptr_align": 1,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 70,
-   "bit_offset": 0,
-   "vector_index": 69,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "array",
-   "len": 32,
-   "child": 8,
-   "sentinel": false,
-   "abi_size": 256,
-   "abi_align": 8
-  },
-  {
-   "k": "struct",
-   "name": "lang.StackTrace",
-   "module": "std",
-   "layout": "auto",
-   "fields": [
-    {
-     "name": "index",
-     "ty": 8,
-     "offset": 0
-    },
-    {
-     "name": "instruction_addresses",
-     "ty": 5,
-     "offset": 8
-    }
-   ],
-   "abi_size": 24,
-   "abi_align": 8
-  },
-  {
    "k": "array",
    "len": 1,
-   "child": 22,
+   "child": 17,
    "sentinel": false,
    "abi_size": 16,
    "abi_align": 16
