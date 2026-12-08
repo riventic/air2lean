@@ -97,12 +97,17 @@ class Output(unittest.TestCase):
         self.assertEqual(run_par('--jobs', '4', '--', 'bash', '-c', 'echo $AIR2LEAN_JOBS', ':::', 'x')[1], '1\n')
 
     @staticmethod
-    def recording_jobs(tmp, requests):
+    def recording_jobs(tmp, requests, hold_for=()):
         """Jobs with these memory requests, each recording, when it starts, itself and the jobs
-        running then (a line of TMP/seen)."""
+        running then (a line of TMP/seen). A job in `hold_for` (index -> indices) stays running
+        until those jobs have finished (up to 30 s): the overlap the test asserts does not depend
+        on how long a loaded host takes between two spawns."""
+        waits = dict(hold_for)
         job = (f'touch {tmp}/run.$JOB; echo "$JOB $(ls {tmp} | grep run | tr \'\\n\' \' \')" >> {tmp}/seen; '
-               f'sleep 1; rm {tmp}/run.$JOB')
-        return [par.Job(str(i), ['bash', '-c', job], env=dict(os.environ, JOB=str(i)), mem_mib=m)
+               f'for w in $WAIT; do for i in $(seq 300); do [ -e {tmp}/done.$w ] && break; sleep 0.1; done; done; '
+               f'sleep 1; rm {tmp}/run.$JOB; touch {tmp}/done.$JOB')
+        return [par.Job(str(i), ['bash', '-c', job],
+                        env=dict(os.environ, JOB=str(i), WAIT=' '.join(map(str, waits.get(i, [])))), mem_mib=m)
                 for i, m in enumerate(requests)]
 
     def test_order_and_memory_requests(self):
@@ -122,7 +127,7 @@ class Output(unittest.TestCase):
     def test_a_small_job_passes_a_waiting_large_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             # 900 does not fit beside 800, 100 does: it starts at once instead of waiting behind 900.
-            jobs = self.recording_jobs(tmp, [800, 900, 100])
+            jobs = self.recording_jobs(tmp, [800, 900, 100], hold_for={0: [2]})
             with open(os.devnull, 'wb') as null:
                 self.assertEqual(par.run(jobs, 3, null, null, mem_budget_mib=1000), [0] * 3)
             seen = {line.split()[0]: line.split()[1:] for line in (Path(tmp) / 'seen').read_text().splitlines()}
@@ -131,7 +136,7 @@ class Output(unittest.TestCase):
 
     def test_stats(self):
         # A child that holds 64 MiB for a few samples: its group's peak and its kind are recorded.
-        hold = f'{sys.executable} -c "x = bytearray(64 << 20); import time; time.sleep(3 * {par.SAMPLE_SECONDS})"'
+        hold = f'{sys.executable} -c "import os, time; x = os.urandom(1 << 20) * 64; time.sleep(3 * {par.SAMPLE_SECONDS})"'
         jobs = [par.Job('a', ['bash', '-c', hold]), par.Job('b', ['bash', '-c', 'exit 3'])]
         stats = []
         with open(os.devnull, 'wb') as null:
@@ -144,7 +149,7 @@ class Output(unittest.TestCase):
 
     def test_stats_count_a_child_in_a_session_of_its_own(self):
         # A build-guard sub-admission runs its workload in a new session: its memory is the job's.
-        hold = (f'import os, subprocess, sys; subprocess.run([sys.executable, "-c", "x = bytearray(64 << 20); '
+        hold = (f'import os, subprocess, sys; subprocess.run([sys.executable, "-c", "import os; x = os.urandom(1 << 20) * 64; '
                 f'import time; time.sleep(3 * {par.SAMPLE_SECONDS})"], start_new_session=True, check=True)')
         stats = []
         with open(os.devnull, 'wb') as null:
