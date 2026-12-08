@@ -1,7 +1,6 @@
 """AIR semantics certificates (V01 slice): Lean-side checks.
 
-Needs `lake build Proofs.<Ex>.AirCert air2lean` (every committed certificate and the binary it
-runs; `Air2Lean.Main` alone does not relink the binary) first.
+Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificate) first.
 (a) RoundTrip.lean: each certificate's embedded `Func` is the decoded golden AIR.
 (b) Mutations: a certificate whose embedded AIR differs from what the generated code does
     (one operator changed) no longer checks, at that function's theorem. The committed
