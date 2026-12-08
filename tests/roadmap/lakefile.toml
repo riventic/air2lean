@@ -188,3 +188,10 @@ globs = ["Fixture", "AllocatorApplications", "AllocatorImported"]
 name = "QueueAdt"
 srcDir = "queue-adt"
 globs = ["QueueAdt.+"]
+
+# The finite maps behind an interface of map-adt/check.sh (P04): the retained 0.17.1 translation
+# (MapAdt.Gen), the two implementations' proofs of the map contract and the clients proved from it.
+[[lean_lib]]
+name = "MapAdt"
+srcDir = "map-adt"
+globs = ["MapAdt.+"]

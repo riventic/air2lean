@@ -38,14 +38,15 @@ instances of `ZigLean/PackedRepr.lean` for floats, packed unions, arrays and vec
 | `reject_lanes.zig` | Rejected: a lane pointer into a vector field of a packed struct, which 0.14.1 and 0.15.2 miscompile ([upstream draft](../../../docs/upstream/packed-vector-lane-ptr.md)) |
 | `reject_sentinel.zig` | Rejected on 0.17.1: a sentinel-terminated array in a logical cast. Comptime evaluation, the LLVM backend and the self-hosted x86_64 backend give three different results ([upstream draft](../../../docs/upstream/bitcast-sentinel-array.md)) |
 | `opt_items.zig` | 0.14.1 and 0.15.2: an array of non-pointer optionals is a memory reinterpretation too. Each item is its payload, a flag byte at the payload's size, then padding (`Enc (Option α)`). Payloads covered: integers (`u0`, `u12`, `u24`, `i8`, `u8`, `u16`, `u64`, `u128`), `bool`, every float width, an enum, arrays, optionals, `extern`, packed and `auto` structs and a vector. Exported for the LLVM backend (`air/<version>/opt_items`) and for the self-hosted x86_64 backend (`opt_items_x64`) |
-| `reject_items.zig` | Rejected on 0.14.1 and 0.15.2 (compile errors from 0.16.0): arrays of tuples, of error sets or error unions, and of optionals of these or of pointers in a cast |
+| `tuple_items.zig` | 0.14.1 and 0.15.2: an array of tuples is a memory reinterpretation too, each field at the exporter's offset, padding undefined (`Zig.Enc.tupleCons`, `ZigLean/Mem/Tuple.lean`). Covered: padding between and after fields, a tuple field of a tuple, arrays, `bool`, an enum, a float, `extern` and packed structs as fields, a one-field tuple, optional tuples, a tuple field of an `auto` struct item |
+| `reject_items.zig` | Rejected on 0.14.1 and 0.15.2 (compile errors from 0.16.0): arrays of error sets or error unions, of optionals of these or of pointers, and tuples with a field an `auto` struct item may not have (an optional, an `auto` struct, an error) in a cast |
 | `reject_ptrfield.zig` | Rejected on 0.14.1 and 0.15.2 (a compile error from 0.16.0): a pointer field in a packed struct, which has no bits in the model (Scope) |
 | `reject/expected.txt` | Every function of the rejected sources with the text its diagnostic must contain; each is translated alone |
-| `expected/wrong.txt` | Results of wrong models (the sentinel left out of the bits, the sentinel forced to the type's, `void` with bits, bytes swapped, an optional item's flag byte elsewhere). The comparison with the model's lines and with the native output must reject each one |
+| `expected/wrong.txt` | Results of wrong models (the sentinel left out of the bits, the sentinel forced to the type's, `void` with bits, bytes swapped, an optional item's flag byte elsewhere, a tuple item's fields packed, reordered or reversed). The comparison with the model's lines and with the native output must reject each one |
 | `compile-errors/` | Casts that Sema rejects, with `expected.txt` per version. An `auto` struct, tuple or tagged union fails on every version. Arrays of `auto` structs and tagged unions fail from 0.16.0, and an `extern` struct from 0.17.0 |
 | `air/<version>/<source>/` | Patched-compiler exports (x86_64-linux, baseline, ReleaseSafe), declared in `exports.json` and pinned by `exports.lock.json` (`scripts/fixture-exports.py`) |
-| `PackedCasts/<version>/<Source>.lean` | Their retained translations (`<version>` as a name: `V0_17_1`; `<Source>` one of `PackedCasts`, `Logical017`, `VectorFields`, `AutoItems`, `OptItems`, `OptItemsX64`, `SentinelArrays`, `VoidCasts`, `Void017`) |
-| `PackedCasts/<version>/{Model,ModelLogical,ModelVector,ModelAuto,ModelOpt,ModelSentinel,ModelVoid,ModelVoid017}.lean` | Kernel-checked results (`decide +kernel`) of the translations, then `main` prints `native.zig`'s lines (`ModelOptX64.lean`: theorems only). Each is written for the newest version of its source; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit) |
+| `PackedCasts/<version>/<Source>.lean` | Their retained translations (`<version>` as a name: `V0_17_1`; `<Source>` one of `PackedCasts`, `Logical017`, `VectorFields`, `AutoItems`, `OptItems`, `OptItemsX64`, `TupleItems`, `SentinelArrays`, `VoidCasts`, `Void017`) |
+| `PackedCasts/<version>/{Model,ModelLogical,ModelVector,ModelAuto,ModelOpt,ModelTuple,ModelSentinel,ModelVoid,ModelVoid017}.lean` | Kernel-checked results (`decide +kernel`) of the translations, then `main` prints `native.zig`'s lines (`ModelOptX64.lean`: theorems only). Each is written for the newest version of its source; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit) |
 | `PackedCasts/Show.lean` | The models' formatting of results as `native.zig` prints them |
 | `native.zig`, `expected/<version>.txt` | The native program and its output (stock Zig, x86_64-linux-musl ReleaseSafe and Debug print the same) |
 
@@ -76,9 +77,9 @@ wrong model of `expected/wrong.txt` must fail the comparison.
   constant, and the model follows the AIR. The export has no sentinel value for an array type,
   so the model could not check it.
 - **Rejected by name** (`reject/expected.txt`): a sentinel-terminated array in a 0.17 cast
-  (upstream bug); an array of tuples (the memory model has no tuple layout), of error sets or
-  error unions (symbolic error storage) or of optionals of these or of pointers in a 0.14.1 or
-  0.15.2 cast; a representation cast of an integer with padding bits on a profile that names
+  (upstream bug); an array of error sets or error unions (symbolic error storage) or of
+  optionals of these or of pointers in a 0.14.1 or 0.15.2 cast, and a tuple item's field that an
+  `auto` struct item's field could not be; a representation cast of an integer with padding bits on a profile that names
   neither the LLVM nor the self-hosted x86_64 backend; a sentinel
   array and a vector in a ≤0.16 cast; a pointer field in a 0.14.1 or 0.15.2 packed struct.
 - **Optional items (0.14.1, 0.15.2).** A flag byte other than 0 or 1 is `.unspecified` in the
