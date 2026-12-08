@@ -5,7 +5,7 @@ import ZigLean.Sep.Full.LockSteps
 /-!
 # `Thread.Mutex` (`FutexImpl`) as a mutex (`MutexImpl`), once for every program
 
-`Thread.Mutex` with its Linux `FutexImpl` (Zig 0.15.2; every Linux target) is the same code in
+`Thread.Mutex` with its Linux `FutexImpl` (Zig 0.15.2: the x86_64 and aarch64 Linux translations) is the same code in
 every program that uses it, up to names and one target delta: `tryLock` is an acquire `or(1)` on
 x86 (`tryOrOf`) and a weak acquire `cmpxchg 0 → 1` elsewhere (`tryCasOf`; aarch64-linux).
 `ThreadMutexCode Tgt` is that code passed as parameters, as `IoMutexCode` is for `Io.Mutex`: the
@@ -28,6 +28,20 @@ namespace Zig
 namespace Full
 
 open Conc Proto FLock
+
+/-- A struct of one part that fills it: its encoding is the part's (an instance's
+`mutexOf_bytes`). -/
+theorem fields_whole {N : Nat} {cs : Array Byte} (hs : cs.size = N) :
+    Enc.fields N [(0, cs)] = cs := by
+  have hle : 0 + cs.size ≤ (Array.replicate N Byte.undef).size := by simp [hs]
+  show writeBytes (Array.replicate N .undef) 0 cs = cs
+  apply Array.ext_getElem?
+  intro i
+  rw [writeBytes_getElem? _ 0 cs hle i]
+  by_cases hi : i < cs.size
+  · simp [hi]
+  · simp only [Nat.zero_le, true_and, Nat.zero_add, hi, ↓reduceIte]
+    rw [Array.getElem?_eq_none (by simp; omega), Array.getElem?_eq_none (by omega)]
 
 namespace ThreadMutexCode
 
@@ -218,7 +232,7 @@ variable {Tgt : Type} (C : ThreadMutexCode Tgt) {γ : Type} {L : FLock γ} {K : 
 
 /-- `tryLock` by thread `t` at `out` (`g`), at an entry place of the primitive: `true` and `t`
 holds the mutex, or `false` and `t` is at `spin`. -/
-theorem tryLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 3) {p : Ptr}
+theorem tryLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
     (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
@@ -228,7 +242,7 @@ theorem tryLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 3
   subst hp
   obtain h | h := C.tryLock_eq <;> rw [h]
   · rw [tryOrOf]
-    fsym [wp_orLock hP hc3, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
+    fsym [wp_orLock hP hc, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
   · rw [tryCasOf]
     fsym [wp_casWeakLock hP, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
 
@@ -244,7 +258,7 @@ def lockPost (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
 
 /-- One repeat of `lockSlow`'s loop: `xchg(3)`; the thread holds the mutex, or it waits at the
 futex (a stop, so the depth gets smaller). -/
-theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 3)
+theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c)
     (t : ThreadId) (g : γ) (hok : ok g)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered)
     (D : Nat) (s : C.σs) (G : ThreadId → γ) (m : Mem) (d : Nat) (h : C.lockInv P L t g D s G m d) :
@@ -253,7 +267,7 @@ theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 3)
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : C.σs) => 0) s)
       else C.lockPost P L t g D r G' m' d') G m d := by
   obtain ⟨hD, hcur, hi⟩ := h
-  have hS : states.c = L.c := hc3.symm
+  have hS : states.c = L.c := hc.symm
   rw [C.body_eq, bodyOf]
   fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP states hS,
     wp_waitOn hP states hS, atomicRmwC_eq, threadFutexWaitC_eq,
@@ -261,7 +275,7 @@ theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 3)
     lockInv, lockPost, C.again_rep, C.again_stop]
 
 /-- `lockSlow` by thread `t` at `spin`: it holds the mutex. -/
-theorem lockSlow_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 3) {p : Ptr}
+theorem lockSlow_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
     (hp : p = L.ptr) (t : ThreadId) (g : γ) (hok : ok g)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered)
     (G : ThreadId → γ) (m : Mem) (d : Nat)
@@ -269,7 +283,7 @@ theorem lockSlow_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 
     P.WP t (C.lockSlow p) (fun _ G' m' d' => d' < d ∧
       m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp
-  have hS : states.c = L.c := hc3.symm
+  have hS : states.c = L.c := hc.symm
   have hwait (G₁ : ThreadId → γ) (m₁ : Mem)
       (hspin : P.inv (upd G₁ t (L.set g .spin rnil)) m₁) :
       P.inv (upd G₁ t (L.set g .wait rnil)) m₁ := by
@@ -281,13 +295,13 @@ theorem lockSlow_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 
     wp_waitOn hP states hS (g := L.set g .wait rnil),
     hwait,
     WP.loop _ _ (C.lockInv P L t g d) (fun _ => 0) (C.lockPost P L t g d)
-      (C.body_wp hP hcost hc3 t g hok hu d),
+      (C.body_wp hP hcost hc t g hok hu d),
     threadFutexWaitC_eq, L.ph_set, L.set_set, hP.ok_set,
     lockInv, lockPost, C.sk_stop, C.sfin_ret]
 
 /-- `FutexImpl.lock` by thread `t` at `out` (`g`), at an entry place of the primitive: it holds
 the mutex. -/
-theorem futexLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c = 3) {p : Ptr}
+theorem futexLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
     (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
@@ -295,8 +309,8 @@ theorem futexLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc3 : L.c =
       m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp
   rw [C.futexLock_eq, futexLockOf]
-  fsym [C.tryLock_wp hP hcost hc3 rfl t g hg hok hen,
-    C.lockSlow_wp hP hcost hc3 rfl t g hok hu, C.F.fin_ret]
+  fsym [C.tryLock_wp hP hcost hc rfl t g hg hok hen,
+    C.lockSlow_wp hP hcost hc rfl t g hok hu, C.F.fin_ret]
 
 /-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part pays the
 loop's ticks from its unmetered fragment: it holds the mutex, with a resource `rL`. -/

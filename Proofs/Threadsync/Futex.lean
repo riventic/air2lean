@@ -1,6 +1,5 @@
 import Proofs.Threadsync.Variant
 import ZigLean.Sep.Full.ThreadFutex
-import ZigLean.Sep.Full.AutoWP
 
 /-!
 # `Thread.Futex.wake` of `examples/threadsync` down to the OS wake (0.15.2, premise OSF-02)
@@ -192,7 +191,7 @@ theorem wake_body {t : ThreadId} {p : Ptr} {all : Bool} {I D : (ThreadId → γ)
         {m' : Mem} {n' : Nat}, Q' y G' m' n' →
       P.WP t (ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) x)) :
         ConcM Tgt (BitVec 32)) Q' G' m' n' :=
-    fun x y hx _ _ _ _ hq => WP.liftMem_pure (by rw [hx]; exact rfl) rfl hq
+    fun x y hx _ _ _ _ hq => WP.liftMem_pure (by rw [hx]; rfl) rfl hq
   have henum : ∀ (x : c_darwin_E)
       {Q' : c_darwin_E → (ThreadId → γ) → Mem → Nat → Prop} {G' : ThreadId → γ}
         {m' : Mem} {n' : Nat}, Q' x G' m' n' →

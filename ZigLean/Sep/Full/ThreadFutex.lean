@@ -4,8 +4,8 @@ import ZigLean.Sep.Full.AutoWP
 /-!
 # `Thread.Futex.wake` on Linux, once for every program
 
-`Thread.Futex.wake` with its `LinuxImpl.wake` (Zig 0.14.1 and 0.15.2, every Linux target) is the
-same code in every program that uses it, up to names: each program's `Gen` defines its own
+`Thread.Futex.wake` with its `LinuxImpl.wake` (Zig 0.15.2: the x86_64 and aarch64 Linux
+translations) is the same code in every program that uses it, up to names: each program's `Gen` defines its own
 `os.linux.E`, `FUTEX_OP`, `errnoFromSyscall`, locals and exits. `LinuxWakeCode Tgt` is that code
 passed as parameters, as `IoMutexCode` is for `Io.Mutex`: the two functions with their unfolding
 equations over the code's normal form (`wakeOf`, `implOf`), the generated matches on their own

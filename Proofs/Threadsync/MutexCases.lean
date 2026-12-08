@@ -1,6 +1,5 @@
 import Proofs.Threadsync.Cases
 import ZigLean.Sep.Full.ThreadMutex
-import ZigLean.Sep.Full.Parts
 
 /-!
 # `Thread.Mutex` as a mutex for every enrolled Linux threadsync profile (0.15.2)

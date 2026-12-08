@@ -1,6 +1,5 @@
 import Proofs.Threadsync.Futex
 import ZigLean.Sep.Full.ThreadMutex
-import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.Mutex
 import ZigLean.Sep.Full.LockSteps
 import ZigLean.Sep.Full.AutoWP
