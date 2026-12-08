@@ -7,10 +7,12 @@ and needs no Zig; it is skipped when `.lake/build/bin/air2lean` is absent.
 """
 import contextlib
 import io
+import itertools
 import json
 import os
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -105,13 +107,27 @@ def w (p0 : Bool) : Zig.Result (BitVec 64) := do
 
 def s (p0 : Array (BitVec 8)) : Zig.Result (Array (BitVec 8)) := do
   pure p0
+
+structure W where
+  buf : Zig.Slice
+  n : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+def pl (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : W) (p3 : Zig.Ptr) (p4 : BitVec 64) : Zig.MemM (Zig.Vec (Zig.F32) 2) := do
+  pure default
+
+def op (p0 : Option (Zig.Ptr)) : Zig.MemM (Unit) := do
+  pure ()
+
+def pr (p0 : Zig.Ptr) : Zig.Result (Unit) := do
+  pure ()
 end K
 '''
 KINDS_TYPES = [
-    dict(k='int', signed=False, bits=8),                                                    # 0
+    dict(k='int', signed=False, bits=8, abi_size=1, abi_align=1),                           # 0
     dict(k='int', signed=True, bits=16),                                                    # 1
     dict(k='optional', child=1),                                                            # 2
-    dict(k='struct', name='k.P', layout='auto', fields=[dict(name='x', ty=0), dict(name='at', ty=2)]),   # 3
+    dict(k='struct', name='k.P', layout='auto', fields=[dict(name='x', ty=0), dict(name='at', ty=2)], abi_size=4, abi_align=2),  # 3
     dict(k='int', signed=True, bits=8),                                                     # 4
     dict(k='enum', name='k.C', tag=4, exhaustive=True, fields=[dict(name='lo', value='-1'), dict(name='hi', value='5')]),  # 5
     dict(k='enum', name='k.N', tag=0, exhaustive=False, fields=[dict(name='zero', value='0')]),           # 6
@@ -128,11 +144,24 @@ KINDS_TYPES = [
     dict(k='bool'),                                                                         # 17
     dict(k='int', signed=False, bits=64),                                                   # 18
     dict(k='ptr', size='slice', const=True, child=0, sentinel=False),                       # 19
+    dict(k='ptr', size='one', const=False, child=3, sentinel=False),                        # 20
+    dict(k='struct', name='k.W', layout='auto', fields=[dict(name='buf', ty=14), dict(name='n', ty=0)]),  # 21
+    dict(k='ptr', size='many', const=False, child=0, sentinel=False),                       # 22
+    dict(k='vector', len=2, child=16),                                                      # 23
+    dict(k='optional', child=20),                                                           # 24
+    dict(k='ptr', size='one', const=True, child=20, sentinel=False),                        # 25 (a pointer to a pointer)
 ]
 
 
-def kinds_air(params, ret):
-    return dict(params=params, ret=ret, types=KINDS_TYPES)
+def kinds_air(params, ret, name=None):
+    return dict(params=params, ret=ret, types=KINDS_TYPES, **({'name': name} if name else {}))
+
+
+PLACES_AIR = kinds_air([20, 14, 21, 22, 18], 23, 'k.pl')
+
+
+def places(lengths={'p3': 'p4'}):
+    return EVAL.signature(KINDS_GEN, 'pl', PLACES_AIR, lengths)
 
 
 class Kinds(unittest.TestCase):
@@ -155,7 +184,11 @@ class Kinds(unittest.TestCase):
 
     def test_unsupported_types_are_rejected_with_the_reason(self):
         for function, air, reason in [
-                ('g', kinds_air([14], 7), 'a pointer or a mutable slice is a place in memory'),
+                ('op', kinds_air([24], 7, 'k.op'), 'inside an optional'),                    # ?*T
+                ('pr', kinds_air([20], 7), 'outside a Zig.MemM function'),
+                ('pl', kinds_air([25, 14, 21, 22, 18], 23, 'k.pl'), 'a place holding a ptr'),   # **T
+                ('g', kinds_air([22], 7), 'a many pointer is not covered'),                 # the Lean and the AIR form differ
+                ('pl', kinds_air([20, 14, 21, 22, 18], 23), 'translation prefix is unknown'),   # a named item type needs it
                 ('h', kinds_air([15], 16), 'does not line up with the AIR union'),
                 ('c', kinds_air([17], 7), 'environment or instance argument'),
                 ('s', kinds_air([19], 19), 'a slice result is a place in memory'),
@@ -272,6 +305,151 @@ class Kinds(unittest.TestCase):
         self.assertEqual((row, line, info['status'], info['rounds_with_progress']), ((255,), 'first', 'stopped_timeout', 0))
         row, line, info = search([u8], (255,), None, evaluate=lambda candidates: dict(status='ok', lines=[['V', '99', 'x']]))
         self.assertEqual((row, info['status']), ((255,), 'stopped_error'))
+
+    def test_floats_are_their_bits_in_every_width(self):
+        ones = {16: '0x3c00', 32: '0x3f800000', 64: '0x3ff0000000000000', 80: '0x3fff8000000000000000',
+                128: '0x3fff0000000000000000000000000000'}
+        nans = {16: '0x7e00', 32: '0x7fc00000', 64: '0x7ff8000000000000', 80: '0x7fffc000000000000000',
+                128: '0x7fff8000000000000000000000000000'}
+        for bits, one in ones.items():
+            with self.subTest(bits=bits):
+                f = EVAL.Float(bits)
+                edge = f.boundary(None)
+                self.assertIn(one, edge); self.assertIn('0x' + '8' + '0' * (bits // 4 - 1), edge)     # 1 and -0
+                self.assertEqual(f.hex(f.nan()), nans[bits])
+                self.assertEqual((f.flat(f.parse('nan')), f.flat(f.parse(one))), ([f.nan()], [int(one, 16)]))
+                self.assertEqual(f.zig(one), f'@bitCast(@as(u{bits}, {hex(int(one, 16))}))')
+                self.assertEqual((f.lean, f.extern()), (f'Zig.F{bits}', f'f{bits}'))
+                for bad in (1.0, '0x1', one.upper(), None):
+                    with self.assertRaises(EVAL.Mismatch): f.parse(bad)
+                # Toward +0: the sign goes first, and nothing shrinks below +0.
+                self.assertEqual(f.shrinks(f.hex(0)), [])
+                self.assertEqual(f.shrinks(edge[1])[0], f.hex(0))
+                self.assertTrue(all(f.weight(s) < f.weight(one) for s in f.shrinks(one)))
+        # A signature with floats and a vector of them, resolved against the AIR.
+        sig = EVAL.signature(KINDS_GEN, 'pl', PLACES_AIR, {'p3': 'p4'})
+        self.assertEqual(sig.ret, EVAL.Vec(EVAL.Float(32), 2))
+        self.assertTrue(sig.ret.floats())
+
+    def test_vectors_are_their_lanes(self):
+        v = EVAL.Vec(EVAL.Int(8, True), 3)
+        self.assertEqual((v.lean, v.size(), v.parse([-1, 0, 127]), v.flat([-1, 0, 127])), ('Zig.Vec (BitVec 8) 3', 2 ** 24, [-1, 0, 127], [255, 0, 127]))
+        self.assertEqual(v.zig([-1, 0, 1]), '.{ -1, 0, 1 }')
+        for bad in ([1, 2], [1, 2, 3, 4], 5, [1, 2, 128]):
+            with self.assertRaises(EVAL.Mismatch): v.parse(bad)
+        self.assertIn([0, 0, 0], v.boundary(random.Random(0)))
+        self.assertIn([0, 0, 0], v.shrinks([0, 0, 1]))
+        emit = EVAL.Emit()
+        self.assertIn('if h : vs.size = 3 then pure (⟨⟨vs, h⟩⟩, l) else none', emit.text[-1] if v.decoder(emit) else '')
+        lanes = EVAL.Vec(EVAL.Float(16), 2)
+        self.assertEqual(lanes.renan(emit), 'A2LEval.nan' + str(len(emit.names) - 1))
+        self.assertIsNone(v.renan(emit))                                              # no float: nothing to vary
+
+    def test_places_resolve_into_one_frame(self):
+        sig = places()
+        frame = sig.frame
+        self.assertEqual(sig.types, [frame])
+        self.assertEqual([(s.name, s.lean, s.place.form, s.length) for s in frame.slots],
+                         [('p0', 'p0', 'one', None), ('p1', 'p1', 'slice', None), ('p2_buf', 'p2.buf', 'slice', None), ('p3', 'p3', 'many', 4)])
+        self.assertEqual(frame.items, (self.p, EVAL.Int(8, False)))                   # the item type P, then u8
+        self.assertEqual((frame.slots[0].place.item_size, frame.slots[1].place.item_size), (4, 1))
+        self.assertEqual(frame.slots[2].zig_type(), 'std.meta.Child(common.FieldType(common.FieldType(Args, 2), 0))')
+        for lengths, reason in [(None, 'needs its item count'), ({'p3': 'p9'}, 'needs its item count'), ({'p3': 'p0'}, 'is not an integer'),
+                                ({'p3': 'p4', 'p1': 'p4'}, 'names no [*]T parameter')]:
+            with self.subTest(lengths=lengths):
+                with self.assertRaises(EVAL.Unsupported) as caught: places(lengths)
+                self.assertIn(reason, str(caught.exception))
+        # An item type with a storage encoding of its own is not read with the plain instance.
+        dialect = KINDS_GEN + 'def x := (letI : Zig.Enc (BitVec 8) := Zig.intEncExt .little false 8; 0)\n'
+        with self.assertRaises(EVAL.Unsupported) as caught: EVAL.signature(dialect, 'pl', PLACES_AIR, {'p3': 'p4'})
+        self.assertIn('storage encoding of their own', str(caught.exception))
+
+    def row(self):
+        """p0 alone in buffer 0; p1, p2.buf and p3 overlap in buffer 1."""
+        return {'bufs': [{'items': [{'x': 1, 'at': None}]}, {'items': [1, 2, 3]}],
+                'args': [{'buf': 0, 'off': 0}, {'buf': 1, 'off': 0, 'len': 2}, {'buf': {'buf': 1, 'off': 1, 'len': 2}, 'n': 5},
+                         {'buf': 1, 'off': 2}, 1]}
+
+    def test_a_frame_is_a_memory_row(self):
+        sig, raw = places(), self.row()
+        (value,) = sig.parse_args(raw)
+        self.assertEqual(sig.parse_args([raw]), [value])
+        self.assertEqual(sig.raw((value,)), value)
+        # Buffers (tag: 1 + item type, items), then the arguments (a place: buffer, byte offset, items of a slice).
+        self.assertEqual(sig.frame.flat(value), [2, 1, 1, 1, 0, 2, 3, 1, 2, 3, 0, 0, 1, 0, 2, 1, 1, 2, 5, 1, 2, 1])
+        self.assertEqual(sig.frame.region_bytes(value), [4, 3])
+        self.assertEqual(sig.frame.window(value, sig.frame.slots[3]), (1, 2, 1))       # a [*]T: its count is p4
+        # The differential test's rows: buffers of bytes, places at any offset.
+        rowed = sig.parse_args({'bufs': [[1, 2, 3, 4], [9]], 'args': [{'buf': 0, 'off': 0}, {'buf': 1, 'off': 0, 'len': 1},
+                                                                       {'buf': {'buf': 1, 'off': 0, 'len': 0}, 'n': 0}, {'buf': 0, 'off': 3}, 1]})[0]
+        self.assertEqual(sig.frame.flat(rowed)[:9], [2, 0, 4, 1, 2, 3, 4, 0, 1])
+        for bad in [dict(raw, bufs=raw['bufs'][:1]),                                    # a place into no buffer
+                    dict(raw, args=raw['args'][:1] + [{'buf': 0, 'off': 0, 'len': 1}] + raw['args'][2:]),   # two item types in buffer 0
+                    dict(raw, args=raw['args'][:1] + [{'buf': 1, 'off': 0, 'len': 4}] + raw['args'][2:]),   # past the end
+                    dict(raw, args=[{'buf': 0, 'off': 2}] + raw['args'][1:]),           # not at an item
+                    dict(raw, bufs=raw['bufs'] + [{'items': []}]),                      # a typed buffer no place points into
+                    dict(raw, bufs=[[256]] + raw['bufs'][1:]), {'args': raw['args']}, [raw, raw]]:
+            with self.subTest(bad=bad):
+                with self.assertRaises(EVAL.Mismatch): sig.parse_args(bad)
+
+    def test_frame_candidates_alias_and_stay_valid(self):
+        sig = places()
+        rows, exhaustive = EVAL.inputs(sig.types, 400, 2)
+        self.assertFalse(exhaustive); self.assertGreater(len(rows), 100)
+        self.assertEqual(EVAL.inputs(sig.types, 400, 2), (rows, False))                 # seeded, deterministic
+        frame, shared = sig.frame, set()
+        for (v,) in rows:
+            self.assertEqual(sig.parse_args(json.loads(json.dumps(v))), [v])           # every candidate is a memory row of the function
+            u8 = [frame.window(v, s) for s in frame.slots[1:]]
+            shared |= {(a[1] == b[1] and a[2] == b[2], a[1] < b[1] + b[2] and b[1] < a[1] + a[2])
+                       for a, b in itertools.combinations(u8, 2) if a[0] == b[0] and a[2] and b[2]}
+            self.assertNotEqual(frame.window(v, frame.slots[0])[0], u8[0][0])         # P and u8 items never share a buffer
+        self.assertEqual(shared, {(True, True), (False, True), (False, False)})       # equal, overlapping and adjacent windows
+        # Shrinking: an item, a slice, a [*]T count (with its parameter) or an uncovered last item; each a valid row.
+        v = sig.parse_args(self.row())[0]
+        below = frame.shrinks(v)
+        self.assertTrue(below)
+        for s in below: sig.parse_args(json.loads(json.dumps(s)))
+        self.assertIn(dict(v, args=v['args'][:4] + [0]), below)                       # p3 one item shorter: p4 follows
+        longer = dict(v, bufs=[v['bufs'][0], {'items': [1, 2, 3, 4]}])
+        self.assertIn(v, frame.shrinks(longer))                                       # the item after every place goes
+
+    def test_harness_makes_the_buffers_and_the_driver_reads_the_contents(self):
+        sig = places()
+        (v,) = sig.parse_args(self.row())
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        pub = Path(temp.name)/'pub.zig'; pub.write_text('pub fn pl() void {}\n')
+        text = CX.harness_text(CX.native_request(pub.parent, pub, 'pl'), sig, [v])
+        self.assertIn('var reg0: [1]std.meta.Child(common.FieldType(Args, 0)) align(@max(16, @alignOf(std.meta.Child(common.FieldType(Args, 0))))) '
+                      '= .{ .{ .@"x" = 1, .@"at" = null } };', text)
+        self.assertIn('const r1: common.Buf = std.mem.asBytes(&reg1);', text)
+        self.assertIn('const args: Args = .{ @ptrCast(@alignCast(&r0[0])), @ptrCast(@alignCast(r1[0..2])), '
+                      '.{ .@"buf" = @ptrCast(@alignCast(r1[1..3])), .@"n" = 5 }, @ptrCast(@alignCast(r1[2..].ptr)), 1 };', text)
+        self.assertIn('common.forkCallBufs(Args, args, target.pl, false, &.{ r0, r1 })', text)
+        rowed = sig.parse_args({'bufs': [[1, 2, 3, 4]], 'args': [{'buf': 0, 'off': 0}, {'buf': 0, 'off': 0, 'len': 0},
+                                                                 {'buf': {'buf': 0, 'off': 0, 'len': 0}, 'n': 0}, {'buf': 0, 'off': 0}, 0]})
+        self.assertIn('var reg0 align(16) = [_]u8{ 1, 2, 3, 4 };', CX.harness_text(CX.native_request(pub.parent, pub, 'pl'), sig, rowed))
+        text = EVAL.driver('K', sig, [(v,)], spec="p0' = p0 ∧ p1'.size = p2_buf.size", pre='p3.size = 1')
+        for part in ['def A2LEval.G : Nat := (K.mem0 .fresh).blocks.size', 'if Zig.Enc.size (K.P) != 4 then throw',
+                     'A2LEval.peek m0 (Zig.load (K.P) 1 p0)', 'A2LEval.peek m1 (List.toArray <$> A2LEval.items (α := BitVec 8) p2.buf.ptr p2.buf.len.toNat)',
+                     'A2LEval.items (α := BitVec 8) p3 p4.toNat', "let p2_buf := c2; let p3 := c3; let p0' := f0;",
+                     '(let p0 := c0; let p1 := c1; let p2_buf := c2; let p3 := c3; decide (p3.size = 1))',
+                     'r.map (A2LEval.nan', '(List.range 5).all', 'IO.println s!"U\\t{i}\\tcontents"']:
+            self.assertIn(part, text)
+        given = EVAL.driver('K', sig, [(v,)], spec='True', given=[('ok', ['0x00000000', 'nan'], [[0, 0, 0, 0], [7, 7, 7]])])
+        self.assertIn('A2LEval.withBufs m0 A2LEval.G gbufs', given); self.assertNotIn('K.pl p0', given)
+        self.assertIn(',0,0,' + str(EVAL.Float(32).nan()) + ',2,4,0,0,0,0,3,7,7,7"', given)
+
+    def test_renderings_are_those_of_the_differential_test(self):
+        """The driver's float, byte and hex renderings are tests/diff/Diff.lean's, so its lines are the rows' lines."""
+        diff = (ROOT/'tests/diff/Diff.lean').read_text()
+        def body(text, name):
+            m = re.search(rf'^def {re.escape(name)}\b.*?(?=\n\n|\n/--|\n--|\n#)', text, re.M | re.S)
+            self.assertIsNotNone(m, name)
+            return re.sub(r'A2LEval\.', '', m.group(0))
+        for name in ('hexDigitChar', 'natToHex', 'softF80Host', 'renderedNaN', 'floatStr', 'byteStr'):
+            with self.subTest(name=name):
+                self.assertEqual(body(EVAL.PRELUDE, 'A2LEval.' + name), body(diff, name))
 
 
 class Mocked(unittest.TestCase):
@@ -613,7 +791,21 @@ SHAPES = {
     'extent': ('r = .ok (match p0 with | .circle c => BitVec.ofNat 16 (3 * c.toNat) '
                '| .rect q => BitVec.ofNat 16 (q.x.toNat + q.y.toNat) | _ => 0)', [{'rect': {'x': 0, 'y': 1}}], False),   # tagged union
     'advance': (ADVANCE_SPEC, [{'at': {'x': 0, 'y': 0}, 'len': 1, 'tint': 1}], False),                            # nested, memory monad
+    'magnitude': ('r = .ok ⟨p0.bits &&& 0x7fffffff⟩', ['0x80000000'], False),                                     # float
+    'maxLanes': ('r = .ok ⟨Vector.zipWith (fun x y => if x < y then y else x) p0.lanes p1.lanes⟩',               # vector
+                 [[0, 0, 0, 1], [0, 0, 0, 0]], False),
+    # Places in memory: the input is a memory row, the postcondition reads the contents before (`p`) and after (`p'`).
+    'swap': ("r = .ok () ∧ p0' = p1 ∧ p1' = p0",                                                                   # pointers, aliased
+             {'bufs': [{'items': [1]}], 'args': [{'buf': 0, 'off': 0}, {'buf': 0, 'off': 0}]}, False),
+    'fill': ("r = .ok () ∧ p0' = Array.replicate p0.size p1",                                                     # a written slice
+             {'bufs': [{'items': [1]}], 'args': [{'buf': 0, 'off': 0, 'len': 1}, 0]}, False),
+    'double': ("r = .ok () ∧ p0' = p0.map (· * 2)", {'bufs': [{'items': [1]}], 'args': [{'buf': 0, 'off': 0}, 1]}, False),   # [*]T
+    'clear': ("r = .ok () ∧ p0_data' = p0_data.mapIdx (fun i x => if i < p0.used.toNat then 0 else x)",           # a struct holding a slice
+              {'bufs': [{'items': [1]}], 'args': [{'data': {'buf': 0, 'off': 0, 'len': 1}, 'used': 1}]}, False),
 }
+# The precondition or the item counts a shape needs.
+SHAPE_ARGS = {'magnitude': dict(pre='p0.isNaN = false'), 'double': dict(lengths={'p0': 'p1'}),
+              'clear': dict(pre='p0.used.toNat ≤ p0_data.size')}
 
 
 @unittest.skipUnless(ZIG_AIR and ZIG_NATIVE and AIR2LEAN.is_file(), 'needs AIR2LEAN_ZIG_AIR, AIR2LEAN_ZIG_NATIVE and a built air2lean')
@@ -642,7 +834,8 @@ class Shapes(unittest.TestCase):
     def test_each_seeded_bug_yields_a_minimal_counterexample_that_the_native_program_reproduces(self):
         for function, (spec, smallest, _) in SHAPES.items():
             with self.subTest(function=function):
-                data = self.search(function, spec)
+                extra = SHAPE_ARGS.get(function, {})
+                data = self.search(function, spec, **extra)
                 self.assertEqual((data['classification'], data['reason'], data['contract']['id']),
                                  ('counterexample', 'replayed_failure', 'postcondition'), data['replay'])
                 self.assertEqual(data['input'], smallest)
@@ -653,16 +846,16 @@ class Shapes(unittest.TestCase):
                 self.assertEqual(native['observed']['line'], data['observed']['line'])    # the same value, rendered by both sides
                 self.assertTrue(data['is_program_bug_evidence'])
                 # Minimal: no input one shrink step below the reported one violates the postcondition.
-                sig = CX.read_signature(self.dir/'Gen.lean', function, self.air/f'shapes.{function}.json')[1]
-                below = EVAL.shrinks(sig.types, tuple(smallest))
+                sig = CX.read_signature(self.dir/'Gen.lean', function, self.air/f'shapes.{function}.json', extra.get('lengths'))[1]
+                below = EVAL.shrinks(sig.types, tuple(sig.parse_args(smallest)))
                 if below:
-                    out = EVAL.run(ROOT, self.dir/'Gen.lean', EVAL.driver('Shapes', sig, below, spec=spec), timeout=600)
+                    out = EVAL.run(ROOT, self.dir/'Gen.lean', EVAL.driver('Shapes', sig, below, spec=spec, pre=extra.get('pre')), timeout=600)
                     self.assertEqual((out['status'], [l for l in out['lines'] if l[0] == 'V']), ('ok', []))
 
     def test_no_correct_twin_is_reported(self):
         for function, (spec, _, finite) in SHAPES.items():
             with self.subTest(function=function):
-                data = self.search(function + 'Ok', spec)
+                data = self.search(function + 'Ok', spec, **SHAPE_ARGS.get(function, {}))
                 expected = ('no_failure', 'exhaustive_domain_no_violation') if finite else ('unsolved', 'search_exhausted')
                 self.assertEqual((data['classification'], data['reason']), expected, data['source'])
                 self.assertFalse(data['is_program_bug_evidence'])
@@ -695,11 +888,20 @@ class Shapes(unittest.TestCase):
         self.assertEqual(data['replay']['zig_native']['status'], 'not_reproduced')
         self.assertFalse(data['is_program_bug_evidence'])
 
-    def test_a_slice_the_function_writes_is_rejected_with_the_reason(self):
-        data = self.search('zero', 'True')
+    def test_a_pointer_result_is_rejected_with_the_reason(self):
+        data = self.search('first', 'True')
         self.assertEqual((data['classification'], data['reason']), ('unsolved', 'unsupported'))
-        self.assertIn('a pointer or a mutable slice is a place in memory', data['source']['detail'])
+        self.assertIn('a pointer or slice result is a place in memory', data['source']['detail'])
 
+    def test_a_nan_result_is_never_a_counterexample(self):
+        """`magnitude` of a NaN is a NaN; which one the model leaves open. A postcondition on its bits decides nothing."""
+        data = self.search('magnitude', 'r = .ok ⟨p0.bits &&& 0x7fffffff⟩', pre='p0.isNaN = true')
+        self.assertEqual((data['classification'], data['reason']), ('unsolved', 'unspecified_result'), data['source'])
+        self.assertGreater(data['source']['unspecified'], 0)
+        self.assertFalse(data['is_program_bug_evidence'])
+        # One that does not depend on which NaN it is decides every input.
+        data = self.search('magnitude', 'r.map Zig.Float.isNaN = .ok true', pre='p0.isNaN = true')
+        self.assertEqual((data['classification'], data['reason'], data['source']['unspecified']), ('unsolved', 'search_exhausted', 0))
 
 if __name__ == '__main__':
     unittest.main()
