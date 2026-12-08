@@ -1231,18 +1231,18 @@
         },
         {
           "name": "keep-handle",
-          "path": "tests/roadmap/detached-threads/Detached/Mutants.lean",
+          "path": "tests/roadmap/detached-threads/mutations.py",
           "category": "failure-cleanup",
-          "anchor": "def keepHandle"
+          "anchor": "\"keep-handle\": ("
         },
         {
           "name": "not-released",
-          "path": "tests/roadmap/detached-threads/Detached/Mutants.lean",
+          "path": "tests/roadmap/detached-threads/mutations.py",
           "category": "invariant-transfer",
-          "anchor": "def notReleased"
+          "anchor": "\"not-released\": ("
         }
       ],
-      "note": "tests/roadmap/detached-threads/check.sh substitutes each Mutants.lean detach for Zig.detachC in a copy of the retained 0.16.0 translation and requires the kernel witnesses of Detached/Witness.lean to fail: keep-handle (the handle is not consumed) breaks join_after_detach_illegal and detachGlobal_ok; not-released (consumed as by a join) makes Mem.solo skip the race scan and breaks global_read_races."
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.16.0 translation and requires the named witnesses of Detached/Witness.lean to fail."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],

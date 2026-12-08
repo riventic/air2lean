@@ -18,7 +18,7 @@ schedules, what the model makes of the misuses and of the detached thread's conc
 
 The translated `main` has no stop between the spawn and its end, so a detached thread runs only
 at a stop of a caller, here a `yield`. No `native_decide` is used. `check.sh` also runs these
-against the designated mutants of `Mutants.lean`.
+against the designated mutants of `mutations.py`.
 -/
 
 open Zig Detached

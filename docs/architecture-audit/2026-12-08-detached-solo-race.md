@@ -63,6 +63,8 @@ detach, and the full-state proofs reason with `raceAt` (`NoRace`), not with the 
 
 ## Mutant
 
-`solo-ignores-release` (the old definition) is a designated mutant of C07: the fixture check
-(`tests/roadmap/detached-threads/check.sh`) rebuilds the witnesses against it and requires
-`global_read_races` to fail.
+The designated C07 mutant `not-released` (`tests/roadmap/detached-threads/mutations.py`) makes
+the detach consume the handle as a join would, without `released`. The fixed `Mem.solo` then
+counts the running thread as joined and skips the scan, as the old definition did for a detached
+thread. The fixture check (`tests/roadmap/detached-threads/check.sh`) rebuilds the witnesses
+against it and requires `global_read_races` to fail.

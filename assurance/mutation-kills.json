@@ -1968,20 +1968,6 @@
       },
       "block_sha256": "a35538a12974ffbdd6243c33e219d4e8cb2b9209aaa496f49d5d336bc43f94fc"
     },
-    "tests/roadmap/detached-threads/Detached/Mutants.lean#keep-handle": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/detached-threads/check.sh"
-      },
-      "block_sha256": "21e211e02b3d7be65cfebfa0a6219341be8ac89a458ef569354fa1bcc382a983"
-    },
-    "tests/roadmap/detached-threads/Detached/Mutants.lean#not-released": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/detached-threads/check.sh"
-      },
-      "block_sha256": "21e211e02b3d7be65cfebfa0a6219341be8ac89a458ef569354fa1bcc382a983"
-    },
     "tests/roadmap/dispatch/mutations.py#dropped_capture": {
       "killed_by": {
         "kind": "check",

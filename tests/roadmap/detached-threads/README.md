@@ -20,9 +20,10 @@ without a happens-before edge (`released`); `main`'s end ends the run, as the pr
 | A detached thread's accesses stay concurrent with `main`'s | `global_read_races` (`Detached/Witness.lean`): a read of `slot` by `main` after the worker wrote it is a race, `.illegal`. Before the fix of `Mem.solo` this ran without error ([audit note](../../../docs/architecture-audit/2026-12-08-detached-solo-race.md)). |
 | Other versions | The 0.17.1, 0.15.2 and 0.14.1 exports are rejected: `Thread.detach qualified Zig 0.16.0; no reviewed std source for Zig <version>`. Widening STD-03 is a maintainer decision. |
 
-`Detached/Mutants.lean` holds the designated mutants (`keep-handle`: the detach does not consume
-the handle; `not-released`: the detach consumes it as a join would); `check.sh` substitutes each
-for `Zig.detachC` in a copy of the translation and requires the witnesses to fail. `Runtime.lean`
+`mutations.py` holds the designated mutants (`keep-handle`: the detach does not consume the
+handle; `not-released`: the detach consumes it as a join would); `check.sh` runs it, and it
+substitutes each for `Zig.detachC` in a copy of the translation and requires the named witnesses
+to fail. `Runtime.lean`
 (hand-written witnesses, including the explicit handle transfer) and `Pipeline.lean` (synthetic
 AIR: admission and emission) run in `check.sh` too.
 
