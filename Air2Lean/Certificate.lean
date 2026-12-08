@@ -163,13 +163,21 @@ def printBodyOrThrow (what : String) (body : Array Inst) : Except String String 
   | some s => pure s
   | none => throw s!"{what}: an instruction the certificate printer does not print"
 
+def printSentinel : SentinelItem → String
+  | .int v => s!"(.int {int v})"
+  | .float b => s!"(.float {b})"
+  | .bool b => s!"(.bool {bool b})"
+  | .enumTag v => s!"(.enumTag {int v})"
+  | .err n => s!"(.err {str n})"
+  | .null => ".null"
+
 def printLayout (l : Layout) : String :=
   s!"\{ size := {opt toString l.size}, align := {opt toString l.align}, " ++
   s!"offsets := {arr toString l.offsets}, ptrAlign := {opt toString l.ptrAlign}, " ++
   s!"sentinel := {bool l.sentinel}, sentinelByte := {opt toString l.sentinelByte}, " ++
   -- Printed only when present: `none` is the field's default.
   (match l.sentinelValue with
-   | some v => s!"sentinelValue := some {printVal v}, "
+   | some s => s!"sentinelValue := some {printSentinel s}, "
    | none => "") ++
   s!"isVolatile := {bool l.isVolatile}, allowzero := {bool l.allowzero}, " ++
   s!"hostSize := {l.hostSize}, bitOffset := {l.bitOffset}, packedLanes := {bool l.packedLanes}, " ++

@@ -249,57 +249,18 @@ def samePointee (types : Array Ty) (a b : TyId) : Bool :=
   | some (.ptr _ _ ca), some (.ptr _ _ cb) => ca == cb
   | _, _ => false
 
-inductive Val where
-  | inst (id : InstId)
-  /-- An integer constant. `ty` is an `int` type, or a packed struct (its backing integer). -/
-  | int (ty : TyId) (v : Int)
-  /-- A float constant: the raw bit pattern (`docs/air-json.md`'s `fbits`). `ty` is a `float`
-  type. -/
-  | float (ty : TyId) (bits : Nat)
+/-- The sentinel `s` of an array `[N:s]T` (`sentinel_value`, `docs/air-json.md`), in the forms
+the exporter writes, without a type: its type is the array's item type (`SentinelItem.toVal`). So
+the layout facts hold no file-local type id, and `compatibleType` can compare them across files. -/
+inductive SentinelItem where
+  | int (v : Int)
+  /-- A float's bit pattern. -/
+  | float (bits : Nat)
   | bool (b : Bool)
-  /-- `{}`, the only value of `void`. -/
-  | void
-  | undef (ty : TyId)
-  /-- `spawnFn`: for a generic instantiation of `std.Thread.spawn`, the fqn of the function
-  passed as its comptime `function` argument (the exporter's `comptime_fn`,
-  `docs/std-models.md` §Thread model). `none` for any other function value. -/
-  | func (name : String) (noreturn : Bool) (spawnFn : Option String := none)
-  /-- A `null` constant of an optional type. `ty` is the `optional` type. -/
-  | optNull (ty : TyId)
-  /-- An optional constant holding a payload (`docs/air-json.md`'s `Ref` reuses the plain `val`
-  string, disambiguated by `ty`: the exporter's `fmtValue` prints a non-null optional as just its
-  payload's own text). `ty` is the `optional` type; `v` is the payload, recursively. -/
-  | optSome (ty : TyId) (v : Val)
-  /-- An error value: `error.Name`. `ty`'s `k` is `error_set` (`docs/air-json.md`). -/
-  | err (ty : TyId) (name : String)
-  /-- An error-union constant in the error state (schema 2). `ty`'s `k` is `error_union`. -/
-  | errUnionErr (ty : TyId) (name : String)
-  /-- An error-union constant in the payload state (schema 2). `ty`'s `k` is `error_union`. -/
-  | errUnionOk (ty : TyId) (payload : Val)
-  /-- An enum constant: its tag value. `ty`'s `k` is `enum`. -/
-  | enumTag (ty : TyId) (v : Int)
-  /-- A union constant: the active field's index and its payload. `ty`'s `k` is `union`. -/
-  | unionVal (ty : TyId) (field : Nat) (payload : Val)
-  /-- An array, struct or tuple constant: its items or fields. An array with a sentinel has the
-  sentinel as the last item. For `Ty.ioGroup` it has no elements and is `Io.Group.init`, the
-  type's only constant (`Json.lean`'s `parseVal` admits no other). -/
-  | agg (ty : TyId) (elems : Array Val)
-  /-- A pointer constant: byte `off` of the global with index `global` in `Func.globals`. -/
-  | ptrConst (ty : TyId) (global : Nat) (off : Nat)
-  /-- Address zero of a C/allowzero pointer. No global or allocation is attached. -/
-  | ptrNull (ty : TyId)
-  /-- A pointer constant without a global (`@ptrFromInt`, a comptime-only value): `kind` names
-  its base. `Check.lean` rejects it. -/
-  | ptrOther (ty : TyId) (kind : String)
-  /-- A comptime integer pointer constant (`@ptrFromInt(addr)`, the exporter's `{"unsupported":
-  "int", "off": addr}`): a pointer without a block at address `addr` (`⟨none, addr⟩`), so every
-  access through it throws `.illegal`. The zero-length allocation sentinel of
-  `mem.Allocator.allocBytesWithAlignment` is one. Parsed in every mode; only
-  `--allocator-model translated` admits it (`Check.lean`'s `admitIntPtr`), std mode rejects it
-  as a `ptrOther`. -/
-  | ptrInt (ty : TyId) (addr : Nat)
-  /-- A slice constant. -/
-  | sliceConst (ty : TyId) (ptr : Val) (len : Val)
+  | enumTag (v : Int)
+  | err (name : String)
+  /-- `null` of an optional item. -/
+  | null
   deriving Repr, Inhabited, BEq
 
 /-- The memory facts of one type (`docs/air-json.md` schema 6), in a table parallel to the
@@ -317,11 +278,10 @@ structure Layout where
   /-- Exact comptime sentinel for a byte pointer, explicitly exported as decimal text.
   Missing in older exports; allocSentinel must not guess zero. -/
   sentinelByte : Option Nat := none
-  /-- The sentinel of an array `[N:s]T` (`sentinel_value`): a constant of the item type, the
-  item after the `N` items (`Json.lean`'s `parseSentinelValue`). Missing in older exports and
-  for a pointer sentinel; an `aggregate_init` or `splat` of the array then has no meaning
-  (`arraySentinel?`). -/
-  sentinelValue : Option Val := none
+  /-- The sentinel of an array `[N:s]T`: the item after the `N` items (`Json.lean`'s
+  `parseSentinelValue`). Missing in older exports and for a pointer sentinel; an
+  `aggregate_init` or `splat` of the array then has no meaning (`arraySentinel?`). -/
+  sentinelValue : Option SentinelItem := none
   isVolatile : Bool := false
   allowzero : Bool := false
   /-- A bit-pointer (`&packed_struct.field`): its host integer's size in bytes; else 0. -/
@@ -355,15 +315,6 @@ structure Layout where
 /-- The profile's pointer size in bytes, as `normalize` set it in every layout (8 when there is
 no type). -/
 def ptrBytesOf (layouts : Array Layout) : Nat := (layouts[0]?.map (·.ptrBytes)).getD 8
-
-/-- An array type with a sentinel (`[N:s]T`): `some (some s)` with its exported value
-(`Layout.sentinelValue`), `some none` without one; `none` for every other type. A value of the
-array has `N + 1` items, `s` last, while its `aggregate_init` (or `splat`) passes only the `N`
-items (`Air.zig`). -/
-def arraySentinel? (types : Array Ty) (layouts : Array Layout) (ty : TyId) : Option (Option Val) :=
-  match types[ty]? with
-  | some (.array _ _ true) => some ((layouts[ty]?).bind (·.sentinelValue))
-  | _ => none
 
 /-- A lane pointer (`*align(a:0:n:i) T`, `&v[i]`). The checker rejects it unless it is a
 `laneBitPtr`. -/
@@ -441,6 +392,59 @@ def containsVolatilePtr (types : Array Ty) (layouts : Array Layout) (root : TyId
     pending := pending ++ childTys ty
   return false
 
+inductive Val where
+  | inst (id : InstId)
+  /-- An integer constant. `ty` is an `int` type, or a packed struct (its backing integer). -/
+  | int (ty : TyId) (v : Int)
+  /-- A float constant: the raw bit pattern (`docs/air-json.md`'s `fbits`). `ty` is a `float`
+  type. -/
+  | float (ty : TyId) (bits : Nat)
+  | bool (b : Bool)
+  /-- `{}`, the only value of `void`. -/
+  | void
+  | undef (ty : TyId)
+  /-- `spawnFn`: for a generic instantiation of `std.Thread.spawn`, the fqn of the function
+  passed as its comptime `function` argument (the exporter's `comptime_fn`,
+  `docs/std-models.md` §Thread model). `none` for any other function value. -/
+  | func (name : String) (noreturn : Bool) (spawnFn : Option String := none)
+  /-- A `null` constant of an optional type. `ty` is the `optional` type. -/
+  | optNull (ty : TyId)
+  /-- An optional constant holding a payload (`docs/air-json.md`'s `Ref` reuses the plain `val`
+  string, disambiguated by `ty`: the exporter's `fmtValue` prints a non-null optional as just its
+  payload's own text). `ty` is the `optional` type; `v` is the payload, recursively. -/
+  | optSome (ty : TyId) (v : Val)
+  /-- An error value: `error.Name`. `ty`'s `k` is `error_set` (`docs/air-json.md`). -/
+  | err (ty : TyId) (name : String)
+  /-- An error-union constant in the error state (schema 2). `ty`'s `k` is `error_union`. -/
+  | errUnionErr (ty : TyId) (name : String)
+  /-- An error-union constant in the payload state (schema 2). `ty`'s `k` is `error_union`. -/
+  | errUnionOk (ty : TyId) (payload : Val)
+  /-- An enum constant: its tag value. `ty`'s `k` is `enum`. -/
+  | enumTag (ty : TyId) (v : Int)
+  /-- A union constant: the active field's index and its payload. `ty`'s `k` is `union`. -/
+  | unionVal (ty : TyId) (field : Nat) (payload : Val)
+  /-- An array, struct or tuple constant: its items or fields. An array with a sentinel has the
+  sentinel as the last item. For `Ty.ioGroup` it has no elements and is `Io.Group.init`, the
+  type's only constant (`Json.lean`'s `parseVal` admits no other). -/
+  | agg (ty : TyId) (elems : Array Val)
+  /-- A pointer constant: byte `off` of the global with index `global` in `Func.globals`. -/
+  | ptrConst (ty : TyId) (global : Nat) (off : Nat)
+  /-- Address zero of a C/allowzero pointer. No global or allocation is attached. -/
+  | ptrNull (ty : TyId)
+  /-- A pointer constant without a global (`@ptrFromInt`, a comptime-only value): `kind` names
+  its base. `Check.lean` rejects it. -/
+  | ptrOther (ty : TyId) (kind : String)
+  /-- A comptime integer pointer constant (`@ptrFromInt(addr)`, the exporter's `{"unsupported":
+  "int", "off": addr}`): a pointer without a block at address `addr` (`⟨none, addr⟩`), so every
+  access through it throws `.illegal`. The zero-length allocation sentinel of
+  `mem.Allocator.allocBytesWithAlignment` is one. Parsed in every mode; only
+  `--allocator-model translated` admits it (`Check.lean`'s `admitIntPtr`), std mode rejects it
+  as a `ptrOther`. -/
+  | ptrInt (ty : TyId) (addr : Nat)
+  /-- A slice constant. -/
+  | sliceConst (ty : TyId) (ptr : Val) (len : Val)
+  deriving Repr, Inhabited, BEq
+
 /-- The type of a constant; `none` for an instruction, `func` and the constants without a type
 field. -/
 def Val.constTy? (v : Val) : Option TyId :=
@@ -448,6 +452,34 @@ def Val.constTy? (v : Val) : Option TyId :=
   | .int t _ | .float t _ | .undef t | .optNull t | .optSome t _ | .err t _ | .errUnionErr t _
   | .errUnionOk t _ | .enumTag t _ | .unionVal t .. | .agg t _ | .ptrConst t .. | .ptrNull t | .ptrOther t _ | .ptrInt t _
   | .sliceConst t .. => some t
+  | _ => none
+
+/-- The constant of type `item` (the array's item type) that the sentinel stands for. -/
+def SentinelItem.toVal (item : TyId) : SentinelItem → Val
+  | .int v => .int item v
+  | .float bits => .float item bits
+  | .bool b => .bool b
+  | .enumTag v => .enumTag item v
+  | .err name => .err item name
+  | .null => .optNull item
+
+/-- A constant as a sentinel, if it has one of the sentinel forms. -/
+def SentinelItem.ofVal? : Val → Option SentinelItem
+  | .int _ v => some (.int v)
+  | .float _ bits => some (.float bits)
+  | .bool b => some (.bool b)
+  | .enumTag _ v => some (.enumTag v)
+  | .err _ name => some (.err name)
+  | .optNull _ => some .null
+  | _ => none
+
+/-- An array type with a sentinel (`[N:s]T`): `some (some s)` with its exported value
+(`Layout.sentinelValue`, as a constant of the item type), `some none` without one; `none` for
+every other type. A value of the array has `N + 1` items, `s` last, while its `aggregate_init`
+(or `splat`) passes only the `N` items (`Air.zig`). -/
+def arraySentinel? (types : Array Ty) (layouts : Array Layout) (ty : TyId) : Option (Option Val) :=
+  match types[ty]? with
+  | some (.array _ item true) => some ((layouts[ty]?).bind (·.sentinelValue) |>.map (·.toVal item))
   | _ => none
 
 /-- The member name of a default panic-handler callee, e.g. `exactDivisionRemainder` for
