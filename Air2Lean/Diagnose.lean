@@ -343,7 +343,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
     (spawnPolicy : SpawnSemantics := .available) (assumeNoLb : Bool := false)
     (mode : AllocatorModel := .std) (profile : Option BuildProfile := none)
     (asmCpuFeatures : List String := []) (exportTable : Option Raw.ExportTableFile := none)
-    (assumeWeakExports : Bool := false) : Log := Id.run do
+    (assumeWeakExports : Bool := false) (device : Option DeviceContract := none) : Log := Id.run do
   let mut log := initial
   -- Bind extern calls first (`docs/air-json.md` §Extern calls): a bound call is a direct call
   -- of its definition below; each unbound one is its own diagnostic.
@@ -481,10 +481,10 @@ def collectProgram (units : Array FileResult) (initial : Log)
     -- The CLI's emission gates (`EmitParts.checkGroupLimits`, `checkPlaceholders`), so that
     -- both modes agree. Like the CLI, it runs only once every check has passed. Diagnostics
     -- mode takes no emission flags, so this is the default emission (IEEE floats, no std
-    -- models, no proof API, the default `SplitBound`); the namespace and prefix only name
-    -- declarations.
+    -- models, no proof API, the default `SplitBound`) under the declared device, which the
+    -- lowering reads; the namespace and prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
-      let parts := emitParts funcs "" .ieee #[] spawnPolicy
+      let parts := emitParts funcs "" .ieee #[] spawnPolicy (device := device)
       log := log.record {
         code := .recursiveGroupLimit
         phase := .program
@@ -610,7 +610,7 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   units := units.qsort (fun x y => decide (x.file < y.file))
   let exportTable ← parseExportTableOf a.directory exportTableText
   return (units, collectProgram units log a.spawnPolicy a.assumeNoLb a.allocatorModel firstProfile
-    (a.asmCpuFeatures.getD []) exportTable a.assumeWeakExports)
+    (a.asmCpuFeatures.getD []) exportTable a.assumeWeakExports device)
 
 def runCheck (args : List String) : IO UInt32 := do
   let result ← match parseCheckArgs args with

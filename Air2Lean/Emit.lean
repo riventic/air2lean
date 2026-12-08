@@ -830,7 +830,7 @@ structure EmittedDecl where
   code : String
   refs : Array DeclId
   /-- Its body's weight (`EmittedCode.weight`, `SplitBound`). -/
-  weight : Nat := 0
+  weight : Nat
 
 /-- Source text and the executable declarations referenced by that exact lowering. References
 are accumulated while choosing emitted arms, so discarded continuations contribute nothing. -/
@@ -935,18 +935,17 @@ structure GroupLimit where
   memberBound : Nat
 
 /-- The bound that a recursive declaration group exceeds, if any (`SplitBound`); `conc` says
-whether a member runs in `Zig.CM`. A non-recursive group is a sequence of commands of its own
+whether a source function runs in `Zig.CM`. A non-recursive group is a sequence of commands of its own
 and is bounded per definition. -/
-def DeclGroup.overLimit (group : DeclGroup) (split : SplitBound) (conc : Bool) :
-    Option GroupLimit :=
+def DeclGroup.overLimit (group : DeclGroup) (split : SplitBound) (conc : String → Bool) :
+    Option GroupLimit := do
+  guard group.recursive
   let weight := group.members.foldl (· + ·.weight) 0
-  let weightBound := if conc then split.groupConcWeight else split.groupWeight
-  if !group.recursive || (weight ≤ weightBound && group.members.size ≤ split.groupMembers) then
-    none
-  else some { functions := group.members.foldl (init := #[]) fun fs d =>
-                if fs.contains d.id.sourceName then fs else fs.push d.id.sourceName
-              weight, members := group.members.size, weightBound,
-              memberBound := split.groupMembers }
+  let weightBound :=
+    if group.members.any (conc ·.id.sourceName) then split.groupConcWeight else split.groupWeight
+  guard (weight > weightBound || group.members.size > split.groupMembers)
+  pure { functions := (group.members.toList.map (·.id.sourceName)).eraseDups.toArray, weight,
+         members := group.members.size, weightBound, memberBound := split.groupMembers }
 
 structure FCtx where
   types : Array Ty
@@ -5556,8 +5555,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let (declGroups, byOwner, recursiveIds, loweringErrors) := match lowered with
     | .ok (groups, byOwner, recursiveIds) => (groups, byOwner, recursiveIds, [])
     | .error reason => (#[], Array.replicate groupParts.size #[], {}, [placeholder reason])
-  let groupLimits := declGroups.filterMap fun group =>
-    group.overLimit split (group.members.any (concFuncs.contains ·.id.sourceName))
+  let groupLimits := declGroups.filterMap (·.overLimit split concFuncs.contains)
   let groups := groupParts.mapIdx fun index (members, _, parts) =>
     let names := members.map (·.name)
     let callees := dedupNames (members.flatMap (calleesOf allNames refs)) |>.filter (!names.contains ·)

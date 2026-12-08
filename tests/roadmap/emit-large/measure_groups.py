@@ -186,6 +186,8 @@ def main():
             series.append((f"members {mode} tiny",
                            lambda mode=mode, steps=steps: bisect(lambda n: probe(mode, n, steps), 8, 64)))
     if a.series == "corner":
+        if not a.split_weights:
+            ap.error("--series corner needs --split-weights")
         for mode in modes:
             for n in rings:
                 for split in map(int, a.split_weights.split(",")):

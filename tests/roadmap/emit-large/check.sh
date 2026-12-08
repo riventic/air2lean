@@ -120,27 +120,30 @@ bash "$here/mutants.sh" "$translator" "$work/clique-air" "$work" "${lean_cmd[@]}
 # OK`, the ring of measure_groups.py (SPLIT: a --split-weight, or - for the default; DEFINITIONS
 # and WEIGHT: the group the translator reports).
 ring() {
-  local name=Ring$1$2$3${4/-/d} mode=$1 members=$2 steps=$3 split=$4 defs=$5 weight=$6 ok=$7
-  mkdir "$work/$name" "$work/$name/air"
-  python3 -B "$here/measure_groups.py" --zig "$mode" "$members" "$steps" >"$work/$name/ring.zig"
-  (cd "$work/$name" && ZIG_AIR_JSON_DIR="$work/$name/air" ZIG_AIR_JSON_FILTER="ring." \
+  local mode=$1 members=$2 steps=$3 split=$4 defs=$5 weight=$6 ok=$7
+  local name=Ring$mode$members$steps${split/-/d}
+  local d=$work/$name
+  mkdir "$d" "$d/air"
+  python3 -B "$here/measure_groups.py" --zig "$mode" "$members" "$steps" >"$d/ring.zig"
+  (cd "$d" && ZIG_AIR_JSON_DIR="$d/air" ZIG_AIR_JSON_FILTER="ring." \
     "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
     -target x86_64-linux -mcpu=baseline ring.zig)
-  local args=("$work/$name/air" --namespace "$name" --prefix ring.)
+  local args=("$d/air" --namespace "$name" --prefix ring.)
   [ "$split" = - ] || args+=(--split-weight "$split")
-  "$translator" "${args[@]}" -o "$work/$name/Size.lean" --split-group-weight 2 \
-    --split-group-members 1 >"$work/$name/size.log" 2>&1 || true
-  grep -q "\`mutual\` block of $defs definitions of total weight $weight," "$work/$name/size.log" \
-    || { cat "$work/$name/size.log" >&2; echo "emit-large: $name is not $defs/$weight" >&2; exit 1; }
+  # The group's size: the report of a rejection at the smallest bounds.
+  "$translator" "${args[@]}" -o "$d/Size.lean" --split-group-weight 2 \
+    --split-group-members 1 >"$d/size.log" 2>&1 || true
+  grep -q "\`mutual\` block of $defs definitions of total weight $weight," "$d/size.log" \
+    || { cat "$d/size.log" >&2; echo "emit-large: $name is not $defs/$weight" >&2; exit 1; }
   status=0
-  "$translator" "${args[@]}" -o "$work/$name/Gen.lean" >"$work/$name/gen.log" 2>&1 || status=$?
+  "$translator" "${args[@]}" -o "$d/Gen.lean" >"$d/gen.log" 2>&1 || status=$?
   if [ "$ok" = ok ]; then
-    [ "$status" -eq 0 ] || { cat "$work/$name/gen.log" >&2; exit 1; }
-    "${lean_cmd[@]}" -R "$work" "$work/$name/Gen.lean"
+    [ "$status" -eq 0 ] || { cat "$d/gen.log" >&2; exit 1; }
+    "${lean_cmd[@]}" -R "$work" "$d/Gen.lean"
   else
     [ "$status" -eq 1 ] && grep -q "^RECURSIVE_GROUP_LIMIT: .* above the bound for one Lean command \
-(64 definitions, weight 256)" "$work/$name/gen.log" && [ ! -e "$work/$name/Gen.lean" ] \
-      || { cat "$work/$name/gen.log" >&2; echo "emit-large: $name not rejected" >&2; exit 1; }
+(64 definitions, weight 256)" "$d/gen.log" && [ ! -e "$d/Gen.lean" ] \
+      || { cat "$d/gen.log" >&2; echo "emit-large: $name not rejected" >&2; exit 1; }
   fi
 }
 ring mm 1 41 - 5 255 ok          # the weight bound: one member, the shape that fails first (298)
