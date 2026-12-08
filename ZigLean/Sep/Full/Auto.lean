@@ -6939,7 +6939,8 @@ def recLocalRules (members : Array Name) : MetaM (Array (Expr × Bool)) := do
   return complete ++ families
 
 /-- The registered rules and the caller's. -/
-def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false) : MetaM (Array Expr) := do
+def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false)
+    (callers : Option (IO.Ref Nat) := none) : MetaM (Array Expr) := do
   -- the registered rules by the head of their command, once per run
   let keyed ← match ← (← caches).rules.get with
     | some k => pure k
@@ -6971,6 +6972,8 @@ def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false) : MetaM
     out := #[]
     for u in all do
       if ← wpGenericRule u then generic := generic.push u else out := out.push u
+  -- (the caller's rules first: how many, for the walk's complete try of them, `wpWalk`)
+  if let some n := callers then n.set out.size
   for (key, n) in keyed do
     -- a `WP` rule only in a `WP` walk, by the head of its command
     if (`wp).isPrefixOf key != wp then continue
@@ -9397,18 +9400,21 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if !x.isAppOf ``ConcM.liftMem then
     if let some gs ← wpForwardEx g extra then
       return ← eachBranch gs id (wpWalk · user extra (fuel - 1))
-  -- the caller's rules, then the registered ones: each only completely (its side goals proved, its
-  -- segments walked), then the ones that failed only there, in order, with goals left (a rule
-  -- told from another one for the command by its closed premises, ledger wp-rule-first-match)
+  -- the caller's rules: each only completely (its side goals proved, its segments walked), then
+  -- the ones that failed only there, in order, with goals left (a rule told from another one for
+  -- the command by its closed premises, ledger wp-rule-first-match); then the registered ones
   let apply (r : Expr) (complete : Option (IO.Ref Bool)) :=
     reportLimit m!"the WP rule {r} on the command{indentExpr x}"
       (wpRule g a r x user extra fuel complete)
+  let callers ← IO.mkRef 0
+  let rs ← rules user x (wp := true) (callers := some callers)
+  let nCaller ← callers.get
   let mut partials : Array Expr := #[]
-  for r in ← rules user x (wp := true) do
+  for r in rs[:nCaller] do
     let failed ← IO.mkRef false
     if let some left ← apply r (some failed) then return left
     if ← failed.get then partials := partials.push r
-  for r in partials do
+  for r in partials ++ rs[nCaller:] do
     if let some left ← apply r none then return left
   -- a generated function: inlined
   if let .const c _ := inner.getAppFn then
@@ -9441,10 +9447,10 @@ def wpEntry (g : MVarId) (user : Array Expr) (extra : Array Syntax) : TacticM (L
   eachBranch gs id fun g => do wpWalk (← fieldValues g) user extra 400
 
 where
-  /-- A field of a local whose value a fact fixes (`m.current = 1`) is that value in the goal,
-  as a local's equation is substituted: a split case of a local that an earlier equation
-  replaced by the field (`hc : m.current = u` before `hu : u = 1 ∨ u = 2`) walks as the case of
-  the local would (ledger wp-entry-renamed-hyp). -/
+  /-- A field of a local whose value a fact fixes (`m.current = 1`) is that value in the goal
+  and the other hypotheses, as a local's equation is substituted: a split case of a local that
+  an earlier equation replaced by the field (`hc : m.current = u` before `hu : u = 1 ∨ u = 2`)
+  walks as the case of the local would (ledger wp-entry-renamed-hyp). -/
   fieldValues (g : MVarId) : TacticM MVarId := g.withContext do
     let mut g := g
     for e in ← fieldEqs do
@@ -9453,8 +9459,17 @@ where
       unless (← getProjectionFnInfo? c).isSome && l.appArg!.isFVar do continue
       if r.hasFVar || r.hasMVar then continue
       -- (`rw`, every occurrence: `Simp.main` leaves the arguments of a `WP` goal as they are)
+      let hs ← g.withContext do (← getLCtx).foldlM (init := #[]) fun acc d => do
+        if d.isImplementationDetail || d.fvarId == e.fvarId! then return acc
+        unless ← isProp d.type do return acc
+        return if ((← instantiateMVars d.type).find? (· == l)).isSome then acc.push d.fvarId else acc
+      for h0 in hs do
+        let some h ← liveFVar? g h0 | continue
+        let some res ← observing? (g.withContext do g.rewrite (← instantiateMVars (← h.getType)) e)
+          | continue
+        g := (← replaceHyp g h { expr := res.eNew, proof? := some res.eqProof }).2
       let t ← instantiateMVars (← g.getType)
-      let some res ← observing? (g.rewrite t e) | continue
+      let some res ← observing? (g.withContext (g.rewrite t e)) | continue
       g ← g.replaceTargetEq res.eNew res.eqProof
     return g
 

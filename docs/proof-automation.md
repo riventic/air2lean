@@ -605,11 +605,13 @@ backend):
   only completely: all its side goals proved, its segments walked without goals left. So of the
   holder's next places given, the one whose resource the step's post gives is taken. A rule whose
   command is determined and of another head than the step is not unfolded to compare.
-* **Rule order.** The rules for a command (the caller's, then the registered ones) are tried in
-  order, each first only completely: its side goals proved, its segments walked with no goal
-  left. Only if none applies so is the first one that failed only there applied with those goals
-  left to the caller. Two rules for one command can so be told apart by closed premises (a spawn
-  of one target or another; regressions `SepAuto.WP` `rule_complete_first`, `rule_partial_last`).
+* **Rule order.** The caller's rules for a command are tried in order, each first only
+  completely: its side goals proved, its segments walked with no goal left. Only if none applies
+  so is the first one that failed only there applied with those goals left to the caller; then
+  the registered rules, as before. Two caller rules for one command can so be told apart by
+  closed premises (a spawn of one target or another; regressions `SepAuto.WP`
+  `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
+  library's.
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a
