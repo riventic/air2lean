@@ -9208,6 +9208,11 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
   let s ← saveState
   let h0 ← IO.getNumHeartbeats
   let generic ← wpGenericRule r
+  -- (the complete try: a failure of the side goals or segments only, marked)
+  let incomplete (msg : String) : TacticM Unit := do
+    if let some failed := complete then
+      failed.set true
+      throwError m!"{msg}"
   let prep ← try
       let (args, _, concl) ← forallMetaTelescope (← inferType r)
       let some ca := wpArgs? (← instantiateMVars concl) | throwError "not a WP rule"
@@ -9276,9 +9281,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
           -- (a rule for every step applies only completely: the next rule may fit the step)
           if generic then throwError "side goals not proved"
           -- (a first try of every rule: only completely, ledger wp-rule-first-match)
-          if let some failed := complete then
-            failed.set true
-            throwError "side goals not proved completely"
+          incomplete "side goals not proved completely"
           let some l ← wpSides gs.toList false budget user extra fuel
             | throwError "side goals not proved {← gs.mapM fun m => do instantiateMVars (← m.getType)}"
           pure l
@@ -9292,10 +9295,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         trace[fsym] "WP rule {r}: segment{indentExpr ty}"
         let l ← walk sg user extra fuel
         if generic && !l.isEmpty then throwError "segment not walked"
-        if let some failed := complete then
-          unless l.isEmpty do
-            failed.set true
-            throwError "segment not walked completely"
+        unless l.isEmpty do incomplete "segment not walked completely"
         left := left ++ l
       left := left ++ (← solveAll after)
       for arg in args do
@@ -9400,17 +9400,16 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   -- the caller's rules, then the registered ones: each only completely (its side goals proved, its
   -- segments walked), then the ones that failed only there, in order, with goals left (a rule
   -- told from another one for the command by its closed premises, ledger wp-rule-first-match)
+  let apply (r : Expr) (complete : Option (IO.Ref Bool)) :=
+    reportLimit m!"the WP rule {r} on the command{indentExpr x}"
+      (wpRule g a r x user extra fuel complete)
   let mut partials : Array Expr := #[]
   for r in ← rules user x (wp := true) do
     let failed ← IO.mkRef false
-    if let some left ← reportLimit m!"the WP rule {r} on the command{indentExpr x}"
-        (wpRule g a r x user extra fuel (complete := some failed)) then
-      return left
+    if let some left ← apply r (some failed) then return left
     if ← failed.get then partials := partials.push r
   for r in partials do
-    if let some left ← reportLimit m!"the WP rule {r} on the command{indentExpr x}"
-        (wpRule g a r x user extra fuel) then
-      return left
+    if let some left ← apply r none then return left
   -- a generated function: inlined
   if let .const c _ := inner.getAppFn then
     unless ← isLibrary c do
