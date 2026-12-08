@@ -46,6 +46,14 @@ case "${1:---check}" in
     wasm_dir=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-pointer-width-wasi.XXXXXX")
     trap 'rm -rf "$wasm_dir"' EXIT
     source scripts/rosetta.sh
+    # Runs an x86_64-linux binary in $wasm_dir: on such a host directly, else in Docker linux/amd64.
+    run_x64() {
+      if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
+        "$wasm_dir/$1"
+      else
+        docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 "/w/$1"
+      fi
+    }
     for s in "$src" "$case_dir/names.zig" "$case_dir/c_ints.zig"; do
       "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe "$s"
       # Compiled for wasm32-freestanding: pointer_width.zig's comptime layout asserts are
@@ -55,16 +63,11 @@ case "${1:---check}" in
       "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target wasm32-wasi --test-no-exec \
         -femit-bin="$wasm_dir/test.wasm" "$s"
       node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/test.wasm"
-      # The x86_64-linux test binary (the exported 64-bit target): on such a host directly, else
-      # in Docker linux/amd64.
+      # The x86_64-linux test binary (the exported 64-bit target).
       # shellcheck disable=SC2086
       "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
         ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} --test-no-exec -femit-bin="$wasm_dir/test-x64" "$s"
-      if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
-        "$wasm_dir/test-x64"
-      else
-        docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 /w/test-x64
-      fi
+      run_x64 test-x64
     done
     # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
     # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
@@ -76,12 +79,7 @@ case "${1:---check}" in
     # shellcheck disable=SC2086
     "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
       ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/atomics-x64" "$case_dir/atomics_native.zig"
-    if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
-      "$wasm_dir/atomics-x64" 2> "$wasm_dir/x64.txt"
-    else
-      docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 /w/atomics-x64 \
-        > "$wasm_dir/x64.txt" 2>&1
-    fi
+    run_x64 atomics-x64 > "$wasm_dir/x64.txt" 2>&1
     diff -u "$case_dir/observed/atomics-x86_64-linux.txt" "$wasm_dir/x64.txt"
     echo "atomics_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi and x86_64-linux match the observations"
     exit ;;

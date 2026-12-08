@@ -19,8 +19,8 @@ HERE = Path(__file__).resolve().parent
 TARGETS = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux")
 # The AIR directories of pointer_width.zig and reject.zig per exported Zig version (0.16.0 by
 # check.sh --export, the others by exports.json).
-POINTER_WIDTH = {"0.16.0": "{target}", "0.17.1": "pointer_width/{target}",
-                 "0.15.2": "pointer_width/{target}", "0.14.1": "pointer_width/{target}"}
+POINTER_WIDTH = {"0.16.0": "{target}",
+                 **{v: "pointer_width/{target}" for v in ("0.17.1", "0.15.2", "0.14.1")}}
 REJECT = {"0.16.0": "wasm32-reject", "0.17.1": "reject/wasm32-freestanding"}
 
 
@@ -111,9 +111,8 @@ def main():
             docs = load(f"names/{target}", version)
             # Zig 0.14.1's `@errorName` needs the compilation's error table (its bound on the codes).
             table = HERE / "air" / version / "names" / target / "error-table.air2lean"
-            if table.exists():
-                docs[table.name] = table.read_text()
-            text = run(binary, docs, prefix="names.")
+            with_table = {**docs, table.name: table.read_text()} if table.exists() else docs
+            text = run(binary, with_table, prefix="names.")
             slice_ty = "Zig.Slice32" if wasm else "Zig.Slice"
             for term in (f"def Color.tagName (e : Color) : Zig.Result {slice_ty} :=",
                          f"def Level.tagName (e : Level) : Zig.Result {slice_ty} :=",
@@ -125,7 +124,6 @@ def main():
             # Without the error table, 0.14.1's `@errorName` (which reads out of bounds for a code
             # of 2^15 or more) is rejected, not translated unbounded.
             if version == "0.14.1":
-                del docs[table.name]
                 run(binary, docs, prefix="names.",
                     error="`@errorName` is rejected for Zig 0.14.1: it reads out of bounds")
                 checks += 1
