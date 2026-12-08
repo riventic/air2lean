@@ -554,9 +554,49 @@
         {
           "path": "tests/roadmap/packed-casts/compile-errors/expected.txt",
           "anchor": "0.14.1 auto_struct.zig error"
+        },
+        {
+          "path": "tests/roadmap/aggregate-casts/check.sh",
+          "anchor": "the wrong model '$wrong' matches opt-native/$version.txt"
         }
       ],
       "mutants": [
+        {
+          "name": "opt_null_addr",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_null_addr 1"
+        },
+        {
+          "name": "opt_from_zero_null",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_from_zero_null false"
+        },
+        {
+          "name": "opt_panic_misaligned_from",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_misaligned_from returned"
+        },
+        {
+          "name": "opt_panic_null_unwrap",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_null_unwrap returned"
+        },
+        {
+          "name": "opt_panic_null_align_unwrap",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_null_align_unwrap returned"
+        },
+        {
+          "name": "opt_panic_misaligned_align_unwrap",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_misaligned_align_unwrap returned"
+        },
         {
           "name": "sentToInt",
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",

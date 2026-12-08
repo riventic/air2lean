@@ -3,11 +3,52 @@
 # and `lake build ZigLean ZigLean.ReprCast Air2Lean`; runs no compiler
 # (`scripts/fixture-exports.py verify aggregate-casts` re-exports with the patched compilers). `--native` also runs
 # `probe.zig` with a stock Zig (AIR2LEAN_ZIG_NATIVE, 0.14.1-0.16.0) and compares its output.
+# The optional-pointer conversions are also exported for every version (`opt_pointers.zig`,
+# `air-opt/<version>`): their model lines (`OptModel.lean`) must equal the retained native output
+# of each version (`opt-native/<version>.txt`), and each wrong model of `opt-native/wrong.txt`
+# must not. `check.sh --native-opt VERSION` builds `opt_probe.zig` and `opt_panic.zig` with a
+# stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for x86_64-linux-musl (ReleaseSafe and Debug), runs
+# them (Docker linux/amd64) and compares with `opt-native/VERSION.txt`.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
-python3 -B scripts/lean-deps.py --build tests/roadmap/aggregate-casts
 here=tests/roadmap/aggregate-casts
+if [ "${1:-}" = --native-opt ]; then
+  [ "$#" -eq 2 ] || { echo 'usage: check.sh --native-opt VERSION' >&2; exit 2; }
+  zig=${AIR2LEAN_ZIG_NATIVE:?set AIR2LEAN_ZIG_NATIVE to a stock Zig of that version}
+  work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-opt-native.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  for mode in ReleaseSafe Debug; do
+    mkdir "$work/$mode"
+    "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target x86_64-linux-musl \
+      -femit-bin="$work/$mode/probe" "$here/opt_probe.zig"
+    # The panicking cases, one process each (`opt_panic.zig`'s `case`), in OptModel.lean's order.
+    for c in 0 1 2 3; do
+      echo "pub const case: u8 = $c;" > "$work/$mode/case$c.zig"
+      "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target x86_64-linux-musl \
+        -femit-bin="$work/$mode/panic$c" --dep opt_case -Mroot="$here/opt_panic.zig" \
+        -Mopt_case="$work/$mode/case$c.zig"
+    done
+    # A panicking case prints `<case> panic` when the process stops with Zig's safety panic
+    # message (`incorrect alignment` or `cast causes pointer to be null`), else `<case> returned`.
+    docker run --rm --platform linux/amd64 -v "$work/$mode:/w:ro" alpine:3 sh -c '
+      /w/probe 2>&1
+      c=0
+      for name in opt_panic_misaligned_from opt_panic_null_unwrap opt_panic_null_align_unwrap \
+          opt_panic_misaligned_align_unwrap; do
+        if out=$(sh -c /w/panic$c 2>&1); then echo "$name returned"
+        elif echo "$out" | grep -qE "panic: (incorrect alignment|cast causes pointer to be null)"; then
+          echo "$name panic"
+        else echo "$name failed: $out"; fi
+        c=$((c + 1))
+      done' > "$work/$mode.txt"
+    cmp "$work/$mode.txt" "$here/opt-native/$2.txt" ||
+      { diff "$work/$mode.txt" "$here/opt-native/$2.txt" >&2; exit 1; }
+    echo "native x86_64-linux-musl $mode ($2): the optional-pointer conversions match opt-native/$2.txt"
+  done
+  exit
+fi
+python3 -B scripts/lean-deps.py --build tests/roadmap/aggregate-casts
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 lean_cmd=(lake env lean)
@@ -54,6 +95,43 @@ echo 'hand-written AIR: 12 functions translate, the 2 padded casts are rejected'
 "${lean_cmd[@]}" --run "$here/Model.lean" "$here/aarch64-macos-ReleaseSafe.txt"
 "${lean_cmd[@]}" --run "$here/Checker.lean"
 python3 "$here/negatives.py" "$translator"
+# The optional-pointer conversions exported by every version: the retained translation is the
+# fresh 0.17.1 export's; the 0.16.0, 0.15.2 and 0.14.1 exports translate to the same text except
+# the profile header (0.17.1's `int_from_ptr`, `ptr_from_int` and `ptr_cast` are 0.16.0's
+# `bitcast`s after `Air2Lean/Air/Canon.lean`).
+"$translator" "$here/air-opt/0.17.1" -o "$work/AggregateCasts/OptPointers.lean" \
+  --namespace AggregateCasts.OptPointers --prefix opt_pointers.
+cmp "$work/AggregateCasts/OptPointers.lean" "$here/AggregateCasts/OptPointers.lean"
+for version in 0.16.0 0.15.2 0.14.1; do
+  "$translator" "$here/air-opt/$version" -o "$work/OptPointers-$version.lean" \
+    --namespace AggregateCasts.OptPointers --prefix opt_pointers.
+  cmp <(tail -n +2 "$work/OptPointers-$version.lean") <(tail -n +2 "$here/AggregateCasts/OptPointers.lean")
+done
+"${lean_cmd[@]}" -R "$work" -o "$work/AggregateCasts/OptPointers.olean" "$work/AggregateCasts/OptPointers.lean"
+"${lean_cmd[@]}" -R "$here" "$here/AggregateCasts/OptProofs.lean"
+"${lean_cmd[@]}" --run "$here/OptModel.lean" > "$work/opt-model.txt"
+killed=()
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  cmp "$work/opt-model.txt" "$here/opt-native/$version.txt" ||
+    { diff "$work/opt-model.txt" "$here/opt-native/$version.txt" >&2; exit 1; }
+  # A wrong model (`opt-native/wrong.txt`: `<case> <value>`, `#` comments) in place of the model's
+  # line of that case must differ from the native output.
+  while IFS= read -r wrong; do
+    wrong=${wrong%%#*}
+    wrong=${wrong%"${wrong##*[![:space:]]}"}
+    [ -n "$wrong" ] || continue
+    name=${wrong%% *}
+    grep -q "^$name " "$work/opt-model.txt" || { echo "opt-native/wrong.txt: no model line $name" >&2; exit 1; }
+    awk -v n="$name " -v w="$wrong" 'index($0, n) == 1 { print w; next } { print }' \
+      "$work/opt-model.txt" > "$work/opt-wrong.txt"
+    if cmp -s "$work/opt-wrong.txt" "$here/opt-native/$version.txt"; then
+      echo "the wrong model '$wrong' matches opt-native/$version.txt" >&2; exit 1
+    fi
+    [ "$version" != 0.17.1 ] || killed+=("$name")
+  done < "$here/opt-native/wrong.txt"
+done
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/opt-native/wrong.txt" "${killed[@]}"
+echo "optional-pointer conversions: 4 exports, kernel proofs, model = native on 0.14.1-0.17.1, ${#killed[@]} wrong models rejected"
 if [ "${1:-}" = --native ]; then
   zig=${AIR2LEAN_ZIG_NATIVE:?set AIR2LEAN_ZIG_NATIVE to a stock Zig 0.14.1-0.16.0}
   "$zig" run -OReleaseSafe "$here/probe.zig" 2> "$work/observed.txt"
