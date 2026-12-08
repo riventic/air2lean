@@ -320,8 +320,12 @@ is the `f64`-precision helper, and `cmpxchg` and `.Max`/`.Min` on a padded width
 T03 parameterizes the byte order (`Zig.ByteOrder`, `ZigLean/Endian.lean`). A big-endian `uN`
 stores the little-endian value bytes in reverse order: most significant byte first, so the
 partly used byte of a `uN` with `N % 8 ≠ 0` comes first; padding up to the ABI size follows the
-value bytes at both orders. Floats, enums, a slice's length, a packed struct's backing integer and
-a whole-byte vector lane are stored as such integers; a vector's lane 0 comes first. A bit-pointer
+value bytes at both orders. Floats, enums, a slice's length, a packed struct's backing integer, a
+packed union's backing integer (every field at its low bits) and a whole-byte vector lane are
+stored as such integers; a vector's lane 0 comes first. The undetermined bits of a packed value (a
+float field's NaN) are undefined bits of the backing integer at its order (`Zig.Packed.encodeOf`).
+A packed union at `.big` is the little-endian one with its value bytes reversed
+(`Zig.PackedU.leBytes`, `getOf`/`setOf`/`initOf`/`bitsAt`/`maskAt`, `ZigLean/PackedRepr.lean`). A bit-pointer
 reads and writes its host integer at the profile's order, with the exporter's bit offset counted
 from the least significant bit. Pointer and error-code bytes are symbolic and the same at both
 orders. A `@tagName`/`@errorName` result is a slice into a static name block whose bytes are the
@@ -343,14 +347,13 @@ big-endian subset, the translator rejects (fails closed):
 | --- | --- |
 | An atomic op on an integer representation of more than 8 bits that is not a whole number of bytes (`u12`) | The big-endian atomic ops are the little-endian ones under a byte swap (`ZigLean/Conc/Endian.lean`) |
 | External model bindings | No big-endian qualification of their contracts |
-| A packed struct with a float field | Its memory image with undetermined bits (`Zig.Packed.encodeOf`) is little endian only |
-| `packed union` | Its fields sit at the low bits, the end of its bytes, at big endian |
+| A `packed union` with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one; from 0.16 every field has the union's width) | No big-endian evidence for a narrower field |
 | Vectors of `bool`, pointer or non-byte-multiple lanes | Bit-packed lane order is unqualified at big endian |
 | A lane pointer (`vector_index`): from Zig 0.17.1 on every `&v[i]`, so a single lane of a vector in memory that is read, written or initialized (`v[i]`, `v[i] = x`, `.{ a, b }` of runtime values) | Not a byte-order rule: lane pointers are admitted for the lane probe's targets only, none of them big-endian ([vector-proofs.md](vector-proofs.md), Scope) |
 | `f80` | Software format on s390x, unqualified |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |
-| Byte pointers into packed structs, `@fieldParentPtr` from them | The model's byte offset is the little-endian one (Zig 0.16 exports bit-pointers here) |
+| Byte pointers into packed structs, `@fieldParentPtr` from them | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
 
 Integer atomics and futex words are admitted at both orders. The atomic messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read as a little-endian integer, so
@@ -375,6 +378,9 @@ versions, and compares the model of each with the native program of that version
 s390x-linux-musl (under qemu emulation), mips64-linux-muslabi64 (qemu) and x86_64-linux-musl. On
 0.17.1 the `@bitCast`s to and from bytes give the same bytes on both byte orders (logical bit
 order, [bitcast-semantics.md](bitcast-semantics.md)); memory views keep the target's order.
+`packed_bits.zig` (packed unions, packed structs with a float or packed-union field), exported by
+the same versions for the same targets, has kernel-evaluated facts on each translation
+(`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target.
 `concurrency.sh` does the same for atomics, futexes, threads and the
 allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary

@@ -97,17 +97,23 @@ class Output(unittest.TestCase):
         self.assertEqual(run_par('--jobs', '4', '--', 'bash', '-c', 'echo $AIR2LEAN_JOBS', ':::', 'x')[1], '1\n')
 
     @staticmethod
-    def recording_jobs(tmp, requests, hold_for=()):
+    def recording_jobs(tmp, requests, hold_for=(), record_after=()):
         """Jobs with these memory requests, each recording, when it starts, itself and the jobs
         running then (a line of TMP/seen). A job in `hold_for` (index -> indices) stays running
-        until those jobs have finished (up to 30 s): the overlap the test asserts does not depend
-        on how long a loaded host takes between two spawns."""
-        waits = dict(hold_for)
-        job = (f'touch {tmp}/run.$JOB; echo "$JOB $(ls {tmp} | grep run | tr \'\\n\' \' \')" >> {tmp}/seen; '
-               f'for w in $WAIT; do for i in $(seq 300); do [ -e {tmp}/done.$w ] && break; sleep 0.1; done; done; '
+        until those jobs have finished, and a job in `record_after` (index -> indices) records only
+        once those jobs have started or finished (each wait up to 30 s): the overlap the test
+        asserts depends neither on how long a loaded host takes between two spawns nor on which
+        of two jobs spawned together runs its first command first."""
+        holds, afters = dict(hold_for), dict(record_after)
+        wait = 'for i in $(seq 300); do {} && break; sleep 0.1; done'
+        job = (f'touch {tmp}/run.$JOB; '
+               f'for w in $AFTER; do {wait.format(f"[ -e {tmp}/run.$w -o -e {tmp}/done.$w ]")}; done; '
+               f'echo "$JOB $(ls {tmp} | grep run | tr \'\\n\' \' \')" >> {tmp}/seen; '
+               f'for w in $WAIT; do {wait.format(f"[ -e {tmp}/done.$w ]")}; done; '
                f'sleep 1; rm {tmp}/run.$JOB; touch {tmp}/done.$JOB')
-        return [par.Job(str(i), ['bash', '-c', job],
-                        env=dict(os.environ, JOB=str(i), WAIT=' '.join(map(str, waits.get(i, [])))), mem_mib=m)
+        names = lambda indices: ' '.join(map(str, indices))
+        return [par.Job(str(i), ['bash', '-c', job], mem_mib=m,
+                        env=dict(os.environ, JOB=str(i), WAIT=names(holds.get(i, [])), AFTER=names(afters.get(i, []))))
                 for i, m in enumerate(requests)]
 
     def test_order_and_memory_requests(self):
@@ -127,7 +133,9 @@ class Output(unittest.TestCase):
     def test_a_small_job_passes_a_waiting_large_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             # 900 does not fit beside 800, 100 does: it starts at once instead of waiting behind 900.
-            jobs = self.recording_jobs(tmp, [800, 900, 100], hold_for={0: [2]})
+            # 800 runs until 100 is done and 100 records once 800 has started, so 100 sees 800
+            # exactly when it was admitted beside it; had it waited behind 900, 800 would be gone.
+            jobs = self.recording_jobs(tmp, [800, 900, 100], hold_for={0: [2]}, record_after={2: [0]})
             with open(os.devnull, 'wb') as null:
                 self.assertEqual(par.run(jobs, 3, null, null, mem_budget_mib=1000), [0] * 3)
             seen = {line.split()[0]: line.split()[1:] for line in (Path(tmp) / 'seen').read_text().splitlines()}

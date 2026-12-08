@@ -5163,6 +5163,12 @@
       ],
       "correspondence": "model"
     },
+    "tests/roadmap/architecture-audit/f03-envelope/Counterexamples.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
     "tests/roadmap/aarch64-abi/Model.lean": {
       "labels": [
         "ieee"
@@ -5176,6 +5182,12 @@
       "correspondence": "model"
     },
     "tests/roadmap/vector-layouts/Model.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/architecture-audit/libm-fold/LibmFold.lean": {
       "labels": [
         "ieee"
       ],
