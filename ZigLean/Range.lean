@@ -1,13 +1,15 @@
 import ZigLean.Lemmas
+import ZigLean.Sep.Full.AutoAttr
 
 /-!
 # Arithmetic ranges and BitVec/Int/Nat conversions
 
 Conditional rewrite lemmas that move fixed-width arithmetic to `Nat`/`Int` once a range
-premise holds, and range bounds for sums of fixed-width values. Every lemma is an ordinary
-kernel-checked theorem (no compiled decision procedure, no evaluation of large numerals). The
-premises are ordinary hypotheses. Proofs in the full-state logic reach them through `fsym`'s step
-rules and its arithmetic solver `fsym_arith` (`ZigLean/Sep/Full/AutoRules.lean`).
+premise holds, range bounds for sums of fixed-width values, and the propositional normal form of
+`Bool` results. Every lemma is an ordinary kernel-checked theorem (no compiled decision
+procedure, no evaluation of large numerals). The premises are ordinary hypotheses. Proofs in the
+full-state logic reach them through `fsym`'s step rules and its arithmetic solver `fsym_arith`
+(`ZigLean/Sep/Full/AutoRules.lean`).
 -/
 
 namespace Zig
@@ -116,6 +118,25 @@ theorem intCast_unsigned_of_lt {a : BitVec n} {safe : Bool} (h : a.toNat < 2 ^ m
     omega
   simp only [intCast, intLo_unsigned, intHi_unsigned, val, Bool.false_eq_true, ↓reduceIte, Int.natCast_nonneg, hfit, and_self]
   rw [BitVec.ofInt_natCast]
+
+/-! ## `Bool` results as propositions
+
+A specification often states a `Bool` result by a comparison (`v = (n.toNat % 2 == 0)`), and a
+recursive or looping step then has to show that two such results agree. The arithmetic solver
+reads propositions, so these laws (in `fsym_arith`) take every `==` of a lawful `BEq` type, and
+every `!` of a decision, to a `decide`, and an equation of two decisions to the equivalence of
+their propositions, which `omega` decides (`(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b`).
+`decide … = true` and `= false` are already propositions (`decide_eq_true_eq`,
+`decide_eq_false_iff_not`). -/
+
+@[fsym_arith] theorem beq_eq_decide {α : Type _} [BEq α] [LawfulBEq α] [DecidableEq α] (a b : α) :
+    (a == b) = decide (a = b) := by
+  cases h : (a == b) <;> simp_all
+
+@[fsym_arith] theorem not_decide_eq (p : Prop) [Decidable p] : (!decide p) = decide (¬p) := by
+  by_cases hp : p <;> simp [hp]
+
+attribute [fsym_arith] decide_eq_decide
 
 /-! ## Range bounds -/
 
