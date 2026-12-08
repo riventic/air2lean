@@ -1623,21 +1623,42 @@
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "6d87e3c5684065f52880ded29aa21d1fce766597bfd012640738fbdcf83d8dc0"
+      "block_sha256": "25b1faf8858f2b4726e3c9d3aaf512793a8e42baf1da0503d80f122e78c2e3d0"
     },
     "tests/roadmap/big-endian/mutations.py#bitptr-load-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "6d87e3c5684065f52880ded29aa21d1fce766597bfd012640738fbdcf83d8dc0"
+      "block_sha256": "25b1faf8858f2b4726e3c9d3aaf512793a8e42baf1da0503d80f122e78c2e3d0"
     },
     "tests/roadmap/big-endian/mutations.py#bitptr-store-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "6d87e3c5684065f52880ded29aa21d1fce766597bfd012640738fbdcf83d8dc0"
+      "block_sha256": "25b1faf8858f2b4726e3c9d3aaf512793a8e42baf1da0503d80f122e78c2e3d0"
+    },
+    "tests/roadmap/big-endian/mutations.py#packed-float-struct-little-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "25b1faf8858f2b4726e3c9d3aaf512793a8e42baf1da0503d80f122e78c2e3d0"
+    },
+    "tests/roadmap/big-endian/mutations.py#packed-union-bits-little-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "25b1faf8858f2b4726e3c9d3aaf512793a8e42baf1da0503d80f122e78c2e3d0"
+    },
+    "tests/roadmap/big-endian/mutations.py#packed-union-get-little-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "25b1faf8858f2b4726e3c9d3aaf512793a8e42baf1da0503d80f122e78c2e3d0"
     },
     "tests/roadmap/bitops/mutations.py#clz_is_ctz": {
       "killed_by": {
