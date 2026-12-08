@@ -14,7 +14,7 @@ import tempfile
 import types
 import unittest
 
-# Small reversible patches avoid unittest.mock's asyncio import in this 32 MiB suite.
+# Small reversible patches avoid unittest.mock's asyncio import in this suite (rss_budget.py).
 _UNSET = object()
 
 
