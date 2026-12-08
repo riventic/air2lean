@@ -6,16 +6,16 @@
 C10's `seq_cst` semantics is not implemented (docs/research/C10.md): the model's atomics cannot
 tell `seq_cst` from release/acquire, which Sc.lean records as `#guard`s (premise ORD-03). So no
 mutant of that semantics exists yet. What exists, and what the implementation will be checked
-against, is Sc.lean's executable oracle of the sequentially consistent outcomes (`scExplore`) and
-its check of the native observations (`main`). This file covers those two:
+against, is Sc.lean's executable oracles (the sequentially consistent interleavings `scExplore`
+and the axiomatic RC11 oracle `consistent`/`oracleWith`, with the ORD-03 reading `weaken`) and
+its check of the native observations (`main`). This file covers those:
 
 * `BAD_OBSERVATIONS`: a committed observation file with one line changed must be rejected by the
   unmutated Sc.lean with the named message (an SC-forbidden outcome of an all-`seq_cst` test, an
   outcome outside the model, a missing test).
 * `MUTANTS`: one change of Sc.lean each, killed in the way its entry names:
-  - `GUARD`: elaboration fails, every error is at a `#guard`, and the ORD-03 guard is among them
-    (the oracle no longer forbids the outcomes RC11 forbids);
-  - `OBSERVED`: the mutant elaborates and rejects a committed observation as not SC;
+  - `(GUARD, PREFIX)`: elaboration fails, every error is at a `#guard`, and the guard that
+    starts with PREFIX is among them;
   - `(ACCEPTS, NAME)`: the mutant elaborates and accepts the wrong observation NAME, which the
     unmutated check rejects.
 A mutant that survives, or fails for another reason, aborts the run. Kills are reported to
@@ -36,8 +36,16 @@ CHECK = "tests/roadmap/sc-order/check.sh"
 SC = HERE / "Sc.lean"
 OBSERVED = sorted((HERE / "observed").glob("*.txt"))
 ORD03_GUARD = '#guard [("sb", "00"), ("2+2w", "11"), ("iriw", "1010")].all'
+# The guards of the RC11 oracle: against the interleavings, the model never misses an RC11
+# outcome, equality without `seq_cst`, equality with `seq_cst` read as `acq_rel`, the divergence.
+ORACLE_SC = "#guard family.all fun t => !t.allSc || sameSet (oracle t) (scOutcomes t)"
+SOUND = "#guard rows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains"
+NO_SC_EQUAL = "#guard rows.all fun r => usesSc r.test || r.model == r.rc11"
+ORD03_EQUAL = "#guard rows.all fun r => r.model == r.rc11Weak"
+DIVERGENCE = "#guard divergence == "
 NOT_SC = "is not sequentially consistent"
-GUARD, OBSERVED_KILL, ACCEPTS = "guard", "observed", "accepts"
+GUARD, ACCEPTS = "guard", "accepts"
+CONSISTENT = "  coherent && noThinAir && (!sc || psc.acyclic)"
 
 # name -> (the line that starts with this, what is appended to it ('' drops the line), the
 # message of the rejection).
@@ -55,9 +63,19 @@ REST = "fun (op, k) =>\n    let rest"
 # name -> (edits of Sc.lean, kill)
 MUTANTS = {
     # The oracle: a load that ignores the store, a store that is lost, threads that never interleave.
-    "sc-load-reads-initial": ([("regs.set! reg mem[loc]!", "regs.set! reg 0")], GUARD),
-    "sc-store-dropped": ([("scExplore final (mem.set! loc v) regs rest", "scExplore final mem regs rest")], GUARD),
-    "sc-threads-never-interleave": ([(f"({STEPS}).flatMap {REST}", f"(({STEPS}).take 1).flatMap {REST}")], OBSERVED_KILL),
+    "sc-load-reads-initial": ([("regs.set! reg mem[loc]!", "regs.set! reg 0")], (GUARD, ORD03_GUARD)),
+    "sc-store-dropped": ([("scExplore final (mem.set! loc v) regs rest", "scExplore final mem regs rest")],
+                         (GUARD, ORD03_GUARD)),
+    "sc-threads-never-interleave": ([(f"({STEPS}).flatMap {REST}", f"(({STEPS}).take 1).flatMap {REST}")],
+                                    (GUARD, ORACLE_SC)),
+    # The RC11 oracle: the SC axiom, coherence and synchronization dropped; ORD-03's reading of
+    # `seq_cst` as `acq_rel` made the identity.
+    "rc11-sc-axiom-dropped": ([(CONSISTENT, "  coherent && noThinAir")], (GUARD, DIVERGENCE)),
+    "rc11-coherence-dropped": ([(CONSISTENT, "  noThinAir && (!sc || psc.acyclic)")], (GUARD, SOUND)),
+    "rc11-release-acquire-dropped": ([("(e a).write && relOrd (e a).ord", "(e a).write && false")],
+                                     (GUARD, NO_SC_EQUAL)),
+    "ord03-reading-dropped": ([("then AtomicOrder.acqRel else o", "then AtomicOrder.seqCst else o")],
+                              (GUARD, ORD03_EQUAL)),
     # The observation check: each of its three rejections removed.
     "sc-outcome-check-dropped": ([("else if t.allSc && !sc then", "else if false then")], (ACCEPTS, "sb-seq-cst-both-zero")),
     "model-outcome-check-dropped": ([("if !os.contains o then", "if false then")], (ACCEPTS, "sb-relaxed-outside-model")),
@@ -111,24 +129,22 @@ def main(argv):
     for name, (edits, kill) in MUTANTS.items():
         mutant = work / f"{name}.lean"
         mutant.write_text(edit(SC.read_text(encoding="utf-8"), edits, name), encoding="utf-8")
-        accepted = kill[1] if isinstance(kill, tuple) and kill[0] == ACCEPTS else None
+        how, what = kill
+        accepted = what if how == ACCEPTS else None
         rc, out, errors = check(mutant, [bad[accepted]] if accepted else OBSERVED)
-        if kill == GUARD:
+        if how == GUARD:
             if rc == 0 or not errors or any(not e.startswith("#guard") for e in errors) or not any(
-                    e.startswith(ORD03_GUARD) for e in errors):
+                    e.startswith(what) for e in errors):
                 fail(name, f"SURVIVED or rejected for another reason (errors at {errors})", out)
         elif errors:
             fail(name, "the mutant does not elaborate (an invalid mutant)", out)
-        elif kill == OBSERVED_KILL:
-            if rc != 1 or NOT_SC not in out:
-                fail(name, "SURVIVED: the committed observations are still accepted", out)
         elif accepted:
             if rc != 0:
                 fail(name, f"the mutant still rejects {accepted}, so that observation does not detect it", out)
         else:
             raise SystemExit(f"{name}: unknown kill {kill!r}")
         log_kill(SELF, name, CHECK)
-        print(f"{name}: killed ({kill if accepted is None else f'accepts {accepted}'})")
+        print(f"{name}: killed ({f'guard {what}' if how == GUARD else f'accepts {accepted}'})")
     print(f"sc-order: {len(BAD_OBSERVATIONS)} wrong observations rejected, {len(MUTANTS)} mutants killed")
 
 
