@@ -3543,10 +3543,13 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
   for t in f.types do
     match t with
     | .float 80 => fail "`f80`"
-    | .union _ "packed" none _ => fail "a `packed union`"
-    -- Its memory image with undetermined bits (`Zig.Packed.encodeOf`) is little endian only.
-    | .struct _ "packed" fs =>
-      if fs.any (packedHasMask f.types ·.2) then fail "a packed struct with a float field"
+    -- A packed union is its backing integer at the profile's order (`Zig.PackedU.getOf`, …,
+    -- `ZigLean/PackedRepr.lean`), every field at its low bits. Zig 0.16 on gives every field the
+    -- union's width; a narrower field (up to 0.15.2) has no big-endian evidence.
+    | .union _ "packed" none fs =>
+      let widths := fs.map fun (_, t) => packedBits f.types t
+      unless widths.all (· == widths[0]?.join) do
+        fail "a `packed union` with a field narrower than the union"
     | .vector _ c =>
       match f.types[c]? with
       | some (.int _ bits) => unless bits % 8 == 0 do fail "a vector of non-byte-multiple lanes"

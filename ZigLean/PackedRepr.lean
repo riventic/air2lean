@@ -71,6 +71,48 @@ def PackedU.bitsOf (w : Nat) (bs : Array Byte) : BitVec w :=
 def PackedU.maskOf (w : Nat) (bs : Array Byte) : BitVec w :=
   (BitVec.ofBoolListLE ((List.range w).map fun j => (hostBit bs j).isSome)).cast (by simp)
 
+/-! ## Packed unions at a byte order (T03)
+
+A packed union of `w` bits is its backing `uw` in memory: at `.big` its `(w + 7) / 8` value
+bytes come most significant first, then padding, as for an integer (`ZigLean/Endian.lean`).
+Every field has the union's width (Zig 0.16 on; `checkBigEndian` rejects a narrower field at
+`.big`). `PackedU.leBytes o w` puts the bytes in little-endian order and is its own inverse, so
+each op here is the little-endian one of `ZigLean/Union.lean` conjugated by it (`…_little`: the
+same op at `.little`). Generated code for a big-endian profile calls these at `.big`. -/
+
+/-- The bytes `bs` of a `w`-bit packed union stored at order `o`, in little-endian order: at
+`.big` the `(w + 7) / 8` value bytes reversed, the padding after them unchanged. -/
+def PackedU.leBytes (o : ByteOrder) (w : Nat) (bs : Array Byte) : Array Byte :=
+  match o with
+  | .little => bs
+  | .big => (bs.extract 0 ((w + 7) / 8)).reverse ++ bs.extract ((w + 7) / 8) bs.size
+
+/-- `union_init` of a `w`-bit packed union at order `o`: the field's bits, then undefined bits. -/
+def PackedU.initOf (o : ByteOrder) (w : Nat) {α : Type} {k : Nat} [Packed α k] (n : Nat) (v : α) :
+    Vector Byte n :=
+  Raw.ofArray n (PackedU.leBytes o w (padTo ((w + 7) / 8) (Packed.bytes v)))
+
+/-- A field read of a `w`-bit packed union at order `o`. -/
+def PackedU.getOf (o : ByteOrder) (w : Nat) (α : Type) {k : Nat} [Packed α k] {n : Nat}
+    (u : Vector Byte n) : Result α :=
+  PackedU.get α (Raw.ofArray n (PackedU.leBytes o w u.toArray))
+
+/-- A field write of a `w`-bit packed union at order `o`. -/
+def PackedU.setOf (o : ByteOrder) (w : Nat) {α : Type} {k : Nat} [Packed α k] {n : Nat}
+    (u : Vector Byte n) (v : α) : Vector Byte n :=
+  Raw.ofArray n (PackedU.leBytes o w (PackedU.set (Raw.ofArray n (PackedU.leBytes o w u.toArray)) v).toArray)
+
+/-- `PackedU.bitsOf` of a union stored at order `o`. -/
+def PackedU.bitsAt (o : ByteOrder) (w : Nat) (bs : Array Byte) : BitVec w :=
+  PackedU.bitsOf w (PackedU.leBytes o w bs)
+
+/-- `PackedU.maskOf` of a union stored at order `o`. -/
+def PackedU.maskAt (o : ByteOrder) (w : Nat) (bs : Array Byte) : BitVec w :=
+  PackedU.maskOf w (PackedU.leBytes o w bs)
+
+@[simp] theorem PackedU.leBytes_little (w : Nat) (bs : Array Byte) :
+    PackedU.leBytes .little w bs = bs := rfl
+
 /-! ## Memory images with undetermined bits -/
 
 /-- The memory image of `v` at byte order `o`: its backing integer's `intSize n` bytes, each bit
