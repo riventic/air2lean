@@ -251,8 +251,8 @@ def Target.aarch64Probed : List ZigVersion := [.v0_17_1, .v0_16_0, .v0_15_2, .v0
 
 /-- The qualified targets: 64-bit little endian (`ZigLean/Mem`), 64-bit big endian (s390x,
 mips64; `ZigLean/Endian.lean`) and 32-bit little endian (`ZigLean/Mem/Width.lean`). wasm32
-rejects every atomic op (`Check.lean`). The two aarch64 targets are qualified separately
-(`docs/aarch64-abi.md`). -/
+admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics (`Check.lean`).
+The two aarch64 targets are qualified separately (`docs/aarch64-abi.md`). -/
 def Target.qualified : List Target := [
   { arch := "x86_64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 80,
     atomicBits := 64, lanePtrProbe := true },
@@ -374,6 +374,14 @@ def f16MulAdd (d : Dialect) : F16MulAdd :=
 /-- The backend bit-packs vector lanes in memory (`ZigLean/Vec.lean`'s `Vec.packedEnc`,
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
 def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend
+
+/-- The backend keeps integer and float lanes at their ABI stride and pads a vector to 16 bytes
+(`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`; a `bool` vector bit-packed,
+`x86BoolVecSize`): the self-hosted x86_64 backend at a CPU without AVX, the layout that
+`tests/roadmap/vector-layouts/probe_strided.zig` checks. With AVX (and AVX2, AVX-512) the
+alignment of a larger vector grows; no probe covers that, so it stays outside the subset. -/
+def stridedVectorLanes (d : Dialect) : Bool :=
+  d.backend == "stage2_x86_64" && !d.features.contains "avx"
 
 /-- `normalize` makes a comptime lane pointer into a bit-packed vector a bit-pointer into the
 vector's integer (`lanePtrLayout`): LLVM's layout, checked natively only on the targets with

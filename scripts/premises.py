@@ -134,7 +134,7 @@ def load_config(path: Path) -> dict:
         raise ValueError("unsupported premise configuration schema")
     for key in ("catalog", "index", "universal", "theorem_roots", "import_roots", "excluded", "generated_imports",
                 "generated_premises", "generated_markers", "profiles", "float_semantics", "source_axiom",
-                "runtime_modules", "rules", "implies", "memory_model"):
+                "runtime_modules", "rules", "implies", "memory_model", "fairness"):
         if key not in config:
             raise ValueError(f"premise configuration lacks {key}")
     model = config["memory_model"]
@@ -173,6 +173,7 @@ def config_ids(config: dict) -> list[tuple[str, str]]:
     model = config["memory_model"]
     found += [(f"{key}.premise", config[key]["premise"]) for key in config["target_qualified"]]
     found += [("memory_model.concurrency", p) for p in model["concurrency"]]
+    found += [("fairness.premises", p) for p in config["fairness"]["premises"]]
     return found
 
 
@@ -984,6 +985,68 @@ def render_index(entries: list[dict], premises: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# A schedule premise that assumes nothing about the schedule: always true (the unconditional result)
+# or always false (vacuous, `Total.under_false`; the claim layer rejects such a return).
+CONSTANT_FAIR = {"True", "False", "fun _ => True", "fun _ => False"}
+# The names a bracketed binder group binds, whatever its type (`(Fair : (Nat → Nat) → Prop)`).
+BOUND_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)")
+
+
+def fair_argument(text: str) -> str | None:
+    """The first explicit argument at the start of `text`: an identifier or a parenthesized term
+    (without its parentheses, spaces normalized); None when there is none or it is named
+    (`(Fair := …)`) or explicit-mode (`@…`)."""
+    text = text.lstrip()
+    if text.startswith("("):
+        depth = 0
+        for i, c in enumerate(text):
+            depth += c in "([{⟨⦃"
+            depth -= c in ")]}⟩⦄"
+            if depth == 0:
+                inner = " ".join(text[1:i].split())
+                return None if top_level(inner, ":=") >= 0 else inner
+        return None
+    match = TOKEN_RE.match(text)
+    return match.group(0) if match else None
+
+
+def fairness_errors(config: dict, repo: Repository) -> list[str]:
+    """C13, fail closed: a theorem whose statement states a return under a schedule premise
+    (`fairness.head`, `EventuallyReturnsUnder Fair …`) names a fairness premise in that `Fair`
+    argument itself (a token whose rule gives one of `fairness.premises`: SCH-01's `WeakFair`, or
+    THR-09's `Cooperative` until it is retired), unless `Fair` is a variable the statement binds
+    and constrains nowhere else (it holds for every premise) or a constant predicate
+    (CONSTANT_FAIR). A premise elsewhere in the closure does not count, nor does a definition
+    that wraps one (fail closed)."""
+    record = config["fairness"]
+    head = re.compile(r"(?<![\w'.])(?:[\w']+\.)*" + re.escape(record["head"]) + r"(?![\w'.])")
+    rules = [r["regex"] for r in config["rules"] if r["premise"] in record["premises"]]
+    errors = []
+    for lean in theorem_files(repo):
+        for decl in lean.decls:
+            statement = decl.statement
+            if decl.kind not in THEOREM_KINDS or record["head"] not in statement:
+                continue
+            bound = {name for group in BOUND_RE.findall(statement) for name in group.split()}
+            uses = [fair_argument(statement[m.end():]) for m in head.finditer(statement)]
+
+            def fair_ok(fair: str | None) -> bool:
+                if fair is None:
+                    return False
+                if fair in CONSTANT_FAIR or any(r.search(t) for r in rules for t in name_tokens(fair)):
+                    return True
+                # A bound `Fair` counts only at its binder and as the head's arguments.
+                occurrences = re.findall(r"(?<![\w'.])" + re.escape(fair) + r"(?![\w'])", statement)
+                return fair in bound and len(occurrences) == 1 + uses.count(fair)
+
+            bad = next((fair for fair in uses if not fair_ok(fair)), "")
+            if bad != "":
+                errors.append(f"{lean.rel}:{decl.line}: {decl.name} states {record['head']} "
+                              f"under {bad or 'an unparsed premise'} without a fairness premise "
+                              f"({' or '.join(record['premises'])})")
+    return errors
+
+
 def runtime_errors(repo: Repository) -> list[str]:
     errors = []
     mapping = repo.config["runtime_modules"]
@@ -1021,6 +1084,7 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
     entries, index_errors = build_index(repo)
     errors += index_errors
     errors += memory_model_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
+    errors += fairness_errors(config, repo)
     errors += target_binding_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
     errors += target_record_errors(config, root)
     errors += memory_model_record_errors(config, reports, root)

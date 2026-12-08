@@ -10,7 +10,10 @@ one width-dependent fact of one translation (the in-memory layout of a pointer, 
 extern struct of C integers, the overflow of an addition, a C integer conversion, a bounds check
 or an allocation size); it is killed only when the
 proofs fail in exactly the theorems that state the fact (`broken`), never by an import or a type
-error. Only then it reports the kill (`kill`). `--self-test` checks every anchor.
+error. Only then it reports the kill (`kill`). A mutant of an atomics translation
+(`LINE_MUTANTS`, `PointerWidth/Atomics/V0_17_1/{Wasm32,X64}/Gen.lean`, which have no theorem)
+is killed when its `Lines.lean` runs and exactly the lines of its cases differ from the native
+observation. `--self-test` checks every anchor.
 """
 from pathlib import Path
 import shutil
@@ -81,6 +84,26 @@ MUTANTS = {
 }
 
 
+# atomics.zig (`PointerWidth/Atomics/<version>/<target>/Lines.lean`, no theorem): name ->
+# (namespace, edits, observation, the cases whose lines must change). Killed only when the
+# mutated translation builds, its lines run, and exactly those lines differ from the native
+# observation.
+LINE_MUTANTS = {
+    # The `usize` word stored with eight bytes on wasm32 (its global has four).
+    "wasm32-atomic-usize-store-eight-bytes": ("Atomics/V0_17_1/Wasm32", [
+        ("    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0\n"
+         "    let i2 ← Zig.load (BitVec 8) 1 (⟨some 8, 0⟩ : Zig.Ptr)",
+         "    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) (p0.setWidth 64)\n"
+         "    let i2 ← Zig.load (BitVec 8) 1 (⟨some 8, 0⟩ : Zig.Ptr)"),
+    ], "atomics-wasm32.txt", ["usizeBytes"]),
+    # A 32-bit RMW on the 64-bit `usize` word: the add wraps at 2^32 on x86_64.
+    "x64-atomic-usize-rmw-32-bit": ("Atomics/V0_17_1/X64", [
+        ("    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) p1\n",
+         "    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) (p1.setWidth 32)\n"),
+    ], "atomics-x86_64-linux.txt", ["usizeAdd", "usizeAddTop"]),
+}
+
+
 def proofs(namespace):
     """The proofs of a translation: `PointerWidth/Proofs.lean`, or the `Proofs.lean` next to a
     nested translation (`CInts/V0_17_1/Wasm32` → `PointerWidth/CInts/V0_17_1/Proofs.lean`)."""
@@ -88,31 +111,51 @@ def proofs(namespace):
 
 
 def build(name, work):
-    namespace, edits, broken = MUTANTS[name]
+    namespace, edits = (MUTANTS.get(name) or LINE_MUTANTS[name])[:2]
     gen = f"PointerWidth/{namespace}/Gen.lean"
     target = Path(work) / "mutants" / name
     # Lean resolves a module by the first search-path entry that holds its root directory, so the
     # copy holds the other translations' oleans too.
     shutil.copytree(Path(work) / "PointerWidth", target / "PointerWidth")
     build_gen(name, target, gen, edit((HERE / gen).read_text(encoding="utf-8"), edits, name), work)
-    return target, broken
+    return target
+
+
+def changed_lines(name, target, work):
+    """Run the mutant's `Lines.lean`; the cases whose lines differ from the observation."""
+    namespace, _, observation, _ = LINE_MUTANTS[name]
+    rc, out = run_lean(["-R", HERE, "--run", HERE / "PointerWidth" / namespace / "Lines.lean"], target, work)
+    if rc != 0:
+        sys.stderr.write(out[-4000:])
+        raise SystemExit(f"{name}: the mutant's lines do not run")
+    expected = (HERE / "observed" / observation).read_text(encoding="utf-8").splitlines()
+    got = out.splitlines()
+    if [g.partition(":")[0] for g in got] != [e.partition(":")[0] for e in expected]:
+        raise SystemExit(f"{name}: the mutant's lines are not the cases of {observation}")
+    return sorted(e.partition(":")[0] for e, g in zip(expected, got) if e != g)
 
 
 def run(work):
-    for name in MUTANTS:
-        target, broken = build(name, work)
-        source = proofs(MUTANTS[name][0])
-        rc, out = run_lean(["-R", HERE, source], target, work)
-        reject(name, rc, out, source, broken)
+    for name in [*MUTANTS, *LINE_MUTANTS]:
+        target = build(name, work)
+        if name in MUTANTS:
+            source = proofs(MUTANTS[name][0])
+            rc, out = run_lean(["-R", HERE, source], target, work)
+            reject(name, rc, out, source, MUTANTS[name][2])
+        else:
+            changed, cases = changed_lines(name, target, work), sorted(LINE_MUTANTS[name][3])
+            if changed != cases:
+                raise SystemExit(f"{name}: survived: changed lines {changed}, expected {cases}")
+            print(f"kill {name}: lines {', '.join(changed)} differ from the observation")
         log_kill("tests/roadmap/pointer-width/mutations.py", name, "tests/roadmap/pointer-width/check.sh")
 
 
 def main(argv):
     if argv[1:] == ["--self-test"]:
-        for name, (namespace, edits, _) in MUTANTS.items():
+        for name, (namespace, edits, *_) in [*MUTANTS.items(), *LINE_MUTANTS.items()]:
             source = (HERE / f"PointerWidth/{namespace}/Gen.lean").read_text(encoding="utf-8")
             assert edit(source, edits, name) != source, name
-        print(f"pointer-width mutant self-test: {len(MUTANTS)}")
+        print(f"pointer-width mutant self-test: {len(MUTANTS) + len(LINE_MUTANTS)}")
     elif len(argv) == 3 and argv[1] == "run":
         run(argv[2])
     else:
