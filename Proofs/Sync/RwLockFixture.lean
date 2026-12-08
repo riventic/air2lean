@@ -33,7 +33,7 @@ namespace Sync.RwRead
 def worker : Counted.Code Tgt ioRwLock.lock ioRwLock.unlock 16 56 where
   σ := writerLocals
   cnt s := s.local1
-  setCnt v s := { s with local1 := v }
+  setCnt s v := { s with local1 := v }
   E := writerExit
   ret := .ret
   mid := .br6
@@ -41,7 +41,7 @@ def worker : Counted.Code Tgt ioRwLock.lock ioRwLock.unlock 16 56 where
   rep := .rep4
   again := writer.again4
   kB i
-    | .br6 => Counted.stepOf (fun v s => { s with local1 := v }) .rep4 i
+    | .br6 => Counted.stepOf (fun s v => { s with local1 := v }) .rep4 i
     | e => pure e
   body := writer.loop4
   body_eq _ := by simp only [writer.loop4, Counted.bodyOf, pure_bind]; rfl
@@ -83,26 +83,28 @@ def code : RwReadCode Tgt where
     | _ => none
   dispatch := dispatch
   dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
-  σr := rwLockReadLocals
-  initr p := { (default : rwLockReadLocals) with sh := p }
-  cOfr s := s.sh
-  Er := rwLockReadExit
-  retr := .ret
-  finr
-    | .ret v => pure v
-  read := rwLockRead
-  read_eq _ := by
-    simp only [rwLockRead, RwReadCode.mainOf, RwReadCode.readTailOf, pure_bind]; rfl
-  σp := rwLockSnapshotPairLocals
-  initp p := { (default : rwLockSnapshotPairLocals) with sh := p }
-  cOfp s := s.sh
-  Ep := rwLockSnapshotPairExit
-  retp := .ret
-  finp
-    | .ret v => pure v
-  pair := rwLockSnapshotPair
-  pair_eq _ := by
-    simp only [rwLockSnapshotPair, RwReadCode.mainOf, RwReadCode.pairTailOf, pure_bind]; rfl
+  R := {
+    σ := rwLockReadLocals
+    init p := { (default : rwLockReadLocals) with sh := p }
+    cOf s := s.sh
+    E := rwLockReadExit
+    ret := .ret
+    fin
+      | .ret v => pure v
+    main := rwLockRead
+    main_eq _ := by
+      simp only [rwLockRead, Counted.mainOf, RwReadCode.readTailOf, pure_bind]; rfl }
+  P := {
+    σ := rwLockSnapshotPairLocals
+    init p := { (default : rwLockSnapshotPairLocals) with sh := p }
+    cOf s := s.sh
+    E := rwLockSnapshotPairExit
+    ret := .ret
+    fin
+      | .ret v => pure v
+    main := rwLockSnapshotPair
+    main_eq _ := by
+      simp only [rwLockSnapshotPair, Counted.mainOf, RwReadCode.pairTailOf, pure_bind]; rfl }
 
 end Sync.RwRead
 

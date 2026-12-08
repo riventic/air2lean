@@ -30,7 +30,7 @@ namespace Sync.SemCounter
 def worker : Counted.Code Tgt ioSem.wait ioSem.post 16 40 where
   σ := semWorkLocals
   cnt s := s.local1
-  setCnt v s := { s with local1 := v }
+  setCnt s v := { s with local1 := v }
   E := semWorkExit
   ret := .ret
   mid := .br6
@@ -38,7 +38,7 @@ def worker : Counted.Code Tgt ioSem.wait ioSem.post 16 40 where
   rep := .rep4
   again := semWork.again4
   kB i
-    | .br6 => Counted.stepOf (fun v s => { s with local1 := v }) .rep4 i
+    | .br6 => Counted.stepOf (fun s v => { s with local1 := v }) .rep4 i
     | e => pure e
   body := semWork.loop4
   body_eq _ := by simp only [semWork.loop4, Counted.bodyOf, pure_bind]; rfl
@@ -69,15 +69,17 @@ def code : SemCounterCode Tgt where
     | _ => none
   dispatch := dispatch
   dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
-  σ := semaphoreCounterLocals
-  init p := { (default : semaphoreCounterLocals) with c := p }
-  cOf s := s.c
-  E := semaphoreCounterExit
-  ret := .ret
-  fin
-    | .ret v => pure v
-  main := semaphoreCounter
-  main_eq _ := by simp only [semaphoreCounter, SemCounterCode.mainOf, pure_bind]; rfl
+  M := {
+    σ := semaphoreCounterLocals
+    init p := { (default : semaphoreCounterLocals) with c := p }
+    cOf s := s.c
+    E := semaphoreCounterExit
+    ret := .ret
+    fin
+      | .ret v => pure v
+    main := semaphoreCounter
+    main_eq _ := by
+      simp only [semaphoreCounter, Counted.mainOf, SemCounterCode.tailOf, pure_bind]; rfl }
 
 /-! ## The results -/
 
