@@ -320,7 +320,7 @@ theorem tailValOf_wp {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32)
     (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
     (proto pushOf).WP 0 ((tailValOf nextOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
   rw [tailValOf]
-  fsym [wp_whole (pushOf := pushOf) hD, wp_vidx (pushOf := pushOf) (nextOf := nextOf), tailPost]
+  fsym [wp_whole (pushOf := pushOf) hD, tailPost]
 
 end Tail
 

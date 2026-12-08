@@ -30,7 +30,7 @@ theorem WP.liftMem_vindex {k : Nat} {a : Vector α k} {i : BitVec 64}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (hlt : i.toNat < k)
     (h : ∀ r, r = a[i.toNat] → Q r G m n) :
     P.WP t (ConcM.liftMem (StateT.lift (vindex a i) : MemM α) : ConcM Tgt α) Q G m n :=
-  WP.liftMem_pure (v := a[i.toNat]) (m' := m) (by simp only [vindex, dif_pos hlt]; rfl) rfl
+  WP.liftMem_pure (v := a[i.toNat]) (m' := m) (by unfold vindex; rw [dif_pos hlt]; rfl) rfl
     (h _ rfl)
 
 /-- What a free keeps: everything but the freed block's `live` flag. -/
@@ -50,11 +50,12 @@ theorem WP.liftMem_free {b : Nat} {blk : Block} {Q : Unit → (ThreadId → γ) 
     (hnr : m.freeRaces b blk.bytes.size = false)
     (h : ∀ m', ((free ⟨some b, 0⟩).run m).run = some (.ok ((), m')) → Q () G m' n) :
     P.WP t (ConcM.liftMem (free ⟨some b, 0⟩) : ConcM Tgt Unit) Q G m n := by
+  have hr' : (free ⟨some b, 0⟩).run m =
+      pure ((), { m with blocks := m.blocks.set! b { blk with live := false } }) := by
+    simp [free, hb, hl, hk, hnr, zig_unfold, set, StateT.set, MonadStateOf.set]
   have hr : ((free ⟨some b, 0⟩).run m).run =
       some (.ok ((), { m with blocks := m.blocks.set! b { blk with live := false } })) := by
-    simp [free, hb, hl, hk, hnr, StateT.run, get, getThe, MonadStateOf.get, StateT.get, set,
-      StateT.set, bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.run, pure, ExceptT.pure,
-      StateT.pure, ExceptT.bindCont]
+    rw [hr']; rfl
   refine WP.liftMem (fun e he => by rw [hr] at he; cases he) (fun a m' he => ?_)
     fun hn => by rw [hr] at hn; cases hn
   rw [hr] at he
