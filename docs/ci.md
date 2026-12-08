@@ -971,7 +971,8 @@ report as an argument, starts `lake`, or uses build outputs when it finds them) 
 script's `OUTSIDE` table with what it needs and stays where it runs: its CI step, its fixture's
 `check.sh` (`scripts/fixture-checks.sh`), or the full `scripts/preflight.sh`. Of those, the tests
 with an offline `--self-test` mode run in that mode. `scripts/unit-tests.py --list` prints where
-each test stands. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
+each test stands. A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
+and has failed (`scripts/par.py`, `Job.timeout_s`), so a hung test fails the gate. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
 scripts, which likewise start no Lean and no compiler.
 
 ### Current declarations
