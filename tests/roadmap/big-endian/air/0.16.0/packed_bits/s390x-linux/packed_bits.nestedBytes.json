@@ -27,7 +27,7 @@
  "src": {
   "file": "packed_bits.zig",
   "module": "packed_bits",
-  "decl_line": 73
+  "decl_line": 88
  },
  "params": [
   0,
