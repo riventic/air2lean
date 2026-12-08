@@ -1000,6 +1000,11 @@ def CheckCtx.atomicChild (cx : CheckCtx) (line : Nat) (ptr : Val) (rmw : Option 
   if laneBitPtrTy cx.layouts pty then
     cx.fail line "an atomic op through a vector lane pointer is outside the subset"
   if atomicPtrPointee cx.types cx.layouts c then
+    -- A pointer message is the 64-bit pointer's eight bytes (`ZigLean/Mem/AtomicPtr.lean`).
+    let pb := ptrBytesOf cx.layouts
+    if pb != 8 then
+      cx.fail line s!"an atomic op on a pointer is outside the {8 * pb}-bit pointer model: \
+        pointer atomic messages are eight bytes (`ZigLean/Mem/AtomicPtr.lean`)"
     match rmw with
     | some op => if op != .xchg then
         cx.fail line "an atomic RMW on a pointer other than `.Xchg` is outside the subset"
@@ -3662,16 +3667,12 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
   let insts := f.allInsts
   checkForLenFact f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,
-  -- `usize`, allocation and the `@tagName`/`@errorName` slices; the ops below remain 64-bit only.
+  -- `usize`, allocation and the `@tagName`/`@errorName` slices. An integer atomic op is the same
+  -- op at every pointer width (`ZigLean/Conc/Call.lean`); a pointer atomic is rejected in
+  -- `CheckCtx.atomicChild`. Inline assembly remains 64-bit only.
   let ptrBytes := ptrBytesOf f.layouts
-  if ptrBytes != 8 then
-    for i in insts do
-      let what? : Option String := match i.op with
-        | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => some "an atomic op"
-        | .asm .. => some "inline assembly"
-        | _ => none
-      if let some what := what? then
-        throw s!"{f.name}: {what} is outside the {8 * ptrBytes}-bit pointer model"
+  if ptrBytes != 8 && insts.any (·.op matches .asm ..) then
+    throw s!"{f.name}: inline assembly is outside the {8 * ptrBytes}-bit pointer model"
   -- Zig 0.14.1's `@errorName` indexes the name table with the sign-extended error code, so a
   -- code with the error integer's top bit set reads out of bounds ("", garbage or a crash;
   -- `tests/roadmap/error-width`, docs/upstream/zig-0.14.1-error-name-sign-extension.md). The

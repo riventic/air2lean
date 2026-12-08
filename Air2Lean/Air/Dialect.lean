@@ -251,7 +251,7 @@ def Target.aarch64Probed : List ZigVersion := [.v0_17_1, .v0_16_0, .v0_15_2, .v0
 
 /-- The qualified targets: 64-bit little endian (`ZigLean/Mem`), 64-bit big endian (s390x,
 mips64; `ZigLean/Endian.lean`) and 32-bit little endian (`ZigLean/Mem/Width.lean`). wasm32
-rejects every atomic op (`Check.lean`). The two aarch64 targets are qualified separately
+admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics (`Check.lean`). The two aarch64 targets are qualified separately
 (`docs/aarch64-abi.md`). -/
 def Target.qualified : List Target := [
   { arch := "x86_64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 80,
