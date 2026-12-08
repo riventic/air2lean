@@ -570,7 +570,7 @@ theorem rok_constVal (f : Func) (v : Val) : OkR (cellFree · = true) (constVal f
 
 theorem rok_enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) :
     OkR (cellFree · = true) (enumCast f t safe v) := by
-  unfold enumCast; repeat' split
+  unfold enumCast Zig.enumOf; repeat' split
   all_goals first | exact rok_stuck | exact rok_throw | exact rok_pure rfl
 
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has

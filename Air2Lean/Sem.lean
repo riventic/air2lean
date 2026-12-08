@@ -182,14 +182,18 @@ theorem litBV_eq_ofInt (w : Nat) (n : Int) : litBV w n = BitVec.ofInt w n := by
     conv => rhs; rw [this]
     rw [BitVec.ofInt_natCast]
 
+/-- The integer type of an instruction's result, or `none`. -/
+def intTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
+  match tyOf f t with
+  | .int s w => some (s, w)
+  | _ => none
+
 /-- The integer tag type of the enum type `t`: its signedness and width. An enum value is its tag,
 a `Value.int` of this type (as its bytes in memory and `@intFromEnum` are); the environment's type
 tells the two apart. -/
 def enumTag? (f : Func) (t : TyId) : Option (Bool × Nat) :=
   match tyOf f t with
-  | .enum _ tag _ _ => match tyOf f tag with
-    | .int s w => some (s, w)
-    | _ => none
+  | .enum _ tag _ _ => intTy? f tag
   | _ => none
 
 /-- Is the integer `v` a tag with a name among `fields` (`is_named_enum_value`)? -/
@@ -361,22 +365,15 @@ def Value.errWrap : Value → Result Value
   | .errName n => pure (.errErr n)
   | _ => stuck
 
-/-- The integer type of an instruction's result, or `none`. -/
-def intTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
-  match tyOf f t with
-  | .int s w => some (s, w)
-  | _ => none
-
 /-- The value of the enum type `t` whose tag is the integer `v` (`@enumFromInt`, a cast to an
 enum): `v` must be a named tag of an exhaustive enum, or fit the tag type of a non-exhaustive
 one; otherwise Sema's `invalidEnumValue` panic for a cast that checks it (`intcast_safe`,
-`bit_cast_safe`), illegal behaviour for one that does not (`Zig.enumOf`). -/
+`bit_cast_safe`), illegal behaviour for one that does not: `Zig.enumOf`, as the generated code. -/
 def enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) : Result Value :=
   match tyOf f t, enumTag? f t with
   | .enum _ _ exhaustive fields, some (s, w) =>
-    if (if exhaustive then fields.any (·.2 == v) else Zig.val s (litBV w v) == v) then
-      pure (.int s w (litBV w v))
-    else throw (.ifSafe safe .panic)
+    Zig.enumOf (if (if exhaustive then fields.any (·.2 == v) else Zig.val s (litBV w v) == v) then
+      some (.int s w (litBV w v)) else none) safe
   | _, _ => stuck
 
 def arithFn (op : ArithOp) (mode : Mode) (s : Bool) {w : Nat} (a b : BitVec w) : Result (BitVec w) :=

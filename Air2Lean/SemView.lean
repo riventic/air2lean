@@ -512,7 +512,7 @@ theorem ofList_mapM_noPtr {f : Func} {V : InstId → Option (Array Value)} {args
 theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
     OkR (·.noPtr = true) (enumCast f t safe v) := by
   intro w hw
-  unfold enumCast at hw
+  unfold enumCast Zig.enumOf at hw
   repeat' split at hw
   all_goals first | (cases hw; rfl) | cases hw
 
