@@ -181,7 +181,8 @@ theorem add_not_ub (prog : Prog) (o : Oracle) :
 
 /-! ## A duplicate pointer comparison after a call: not `≼` for every oracle
 
-The rewrite before this change dropped both shapes below; the first fail-closed attempt (keep a
+Before the fix of finding 3 (docs/architecture-audit/canon-true-checks.md) the rewrite dropped
+both shapes below; the first fail-closed attempt (keep a
 pointer comparison as known only up to the next instruction that may change the memory, counted
 from its CHECK) still dropped the second. `Raw.dropTrueChecks` now keeps both (`main`). -/
 
@@ -435,7 +436,8 @@ def rawLoop (id : InstId) (body : Array RawInst) : RawInst :=
   { inst id "loop" 1 with body := body.push { inst (id + 1) "repeat" 1 with target := some id } }
 
 /-- Instructions that are not `sinkPassable` between the two pointer comparisons: each may change
-the memory, or (a block, a loop) holds a body that may. -/
+the memory, holds a body that may (a block), or (`slice_len`) is a value-only tag outside the
+allow-list `Raw.sinkPassTags`. Loops are in `otherBodies`. -/
 def notPassable : List (String × RawInst) := [
   ("a call", rawCall 30), ("a load", inst 30 "load" 2 #[.inst 0]),
   ("a store", inst 30 "store" 0 #[.inst 0, .int 2 7]), ("an alloc", inst 30 "alloc" 7),

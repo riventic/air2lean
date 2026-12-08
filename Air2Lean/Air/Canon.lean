@@ -53,8 +53,10 @@ supported version, so one translation (and the proofs over it) serves all versio
    `x <= x + y` after the `add` (it does not wrap), for unsigned `x` and `y`, or a comparison
    with the same tag and operands as an earlier check's comparison in the same body. For
    `s[a..][0..n]`, 0.15.2 checks `a <= a + n`. A duplicate of integers has the value of the
-   first wherever it is: its operands are instruction IDs and constants, and `Sem` compares
-   integers without reading the state. A duplicate of pointers is dropped only if both
+   first wherever it is: its operands are instruction IDs and constants, and on operands of an
+   integer type `Sem`'s comparison reads no state (a pointer value bound at an integer type, an
+   oracle's result say, is stuck: `Sem.ptrOperand` checks the bound type). A duplicate of
+   pointers is dropped only if both
    comparisons are in this body with nothing but `sinkPassable` instructions between the two
    COMPARISONS (where the checks are does not matter: in `cmp; call; check` the comparison ran
    before the call). `Sem` compares pointers by their addresses (`Zig.ptrAddr`), which it reads
@@ -548,11 +550,8 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
   let bodies := #[f.body] ++ all.flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   for b in bodies do
-    -- The number of instructions that may change the memory (not `sinkPassable`) before each
-    -- instruction of `b`. A comparison of integers has the same value wherever it runs; a
-    -- comparison of pointers reads their addresses from the memory, so it repeats an earlier one
-    -- only if both COMPARISONS ran in `b` with no such instruction between them (where the
-    -- checks are does not matter: `cmp; call; check` already compares before the call).
+    -- The number of instructions that are not `sinkPassable` before each instruction of `b`: a
+    -- pointer comparison repeats an earlier one only at the same count (module doc).
     let mut epoch : Nat := 0
     let mut epochs : Std.HashMap InstId Nat := {}
     for i in b do
