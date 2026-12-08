@@ -45,6 +45,7 @@ ESCAPES = Path("assurance/kernel-escapes.json")
 GATES = {
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/dispatch/CountdownProof.lean": "tests/roadmap/dispatch/check.sh",
+    "tests/roadmap/emit-large/Agree.lean": "tests/roadmap/emit-large/check.sh",
     "tests/roadmap/global-payload-pointers/GeneratedProofs.lean":
         "tests/roadmap/global-payload-pointers/check-generated.sh",
     "tests/roadmap/indirect-calls/Bridge.lean": "tests/roadmap/indirect-calls/check.sh",

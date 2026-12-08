@@ -587,7 +587,9 @@ def fragment (program : Program)
       else match shapes.find? (·.1 == f.name) with
         -- Fail closed: without the emitter's shape, its locals and loops are unknown.
         | none => .error "no emitted certificate shape (`Emit.CertShape`)"
-        | some (_, sh) =>
+        -- The semantics' run of a body has no step for a split-off continuation, so no
+        -- iteration lemma relates the parts to it.
+        | some (_, sh) => if sh.split then .error "a split body (`<fn>.part<id>` definitions)" else
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh
             pure cs
@@ -1089,6 +1091,8 @@ private def completeDecl (frag : Array Func) (shapes : Array (String × CertShap
       unless info.caps.map (·.2) == emitted.params.map (·.1) do
         throw s!"actual helper capture order disagrees with its emitted signature: {compiler.name}"
       pure (some info)
+    -- `fragment` excludes a function with a split body.
+    | .part .. => throw s!"actual split-off part has no certificate metadata: {compiler.name}"
   let positions ← emitted.params.mapM fun (name, _) => do
     let some index := compiler.params.findIdx? (fun (actual, binder) => actual == name && binder == "default")
       | throw s!"actual runtime/capture binder is absent from compiler formals: {compiler.name}.{name}"
