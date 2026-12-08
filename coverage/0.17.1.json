@@ -27718,13 +27718,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "retLoad: a result returned through the return pointer, an aggregate (stage 4)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -40354,7 +40352,7 @@
       "Air2Lean/AsmIsa.lean": "97f6c7a6c0ca65a7618b041bfeeda80ec799b21af95442effed95e6dff3d1596",
       "Air2Lean/BitCast.lean": "25afef05300c7134f86cbf8fbe5bf510d952432d470cf3bfc262d1a64f0f80c7",
       "Air2Lean/CanonCertificate.lean": "3f09c161bc368c0285fb00618cf1de1c0a0d956dd5abbcf0fa88dd7b61b3bfbb",
-      "Air2Lean/CanonSem.lean": "1934b61e7f210f3326dc79576108755a647d13077dbf8216478a7d39e6f1edc2",
+      "Air2Lean/CanonSem.lean": "18502313b0bcf1e24265d8a840e67f62d49c9442384dc97d6d8885f78b61a40a",
       "Air2Lean/Certificate.lean": "3b571e7a05be8321dcf24041cfdd60b28d01b8e2a316ce12bfbc4a9a6a357f27",
       "Air2Lean/Check.lean": "e70fa658ce4a41c8b407e8edac480f3ae4a991543224e9cae3e67c357d171069",
       "Air2Lean/Device.lean": "7e48f76d70f8f4b86b105fafa2fef56f6af37651ece3954c31deb7bb5f870aca",
@@ -40372,20 +40370,20 @@
       "Air2Lean/Program.lean": "06698b66de04617b199bee371fb306978be7d0dd3262cc13bfc8b69921bb89af",
       "Air2Lean/ProofApi.lean": "2931e739cd23e8931bcfe4f7ab5f3c946b5ec3555cf2a7d8777e29f9c1efdb6d",
       "Air2Lean/Reify.lean": "75072a1edac8f8c9de6f91ddc89423e9b0636484a43e0534c855c5bba420b7a1",
-      "Air2Lean/Renumber.lean": "e66f484af493d89bc3ba4767e374f5cabb94d43db1b2deb7871fa76226c43216",
+      "Air2Lean/Renumber.lean": "c4fa05aa0b639e516a91351016f05595e4b92371b2b451d1d30fc70d1cbc8e20",
       "Air2Lean/RenumberProgram.lean": "be460bb146f328c6e635cfaaf83fdb0305e8c1204283543ac0575c1c61810ad9",
       "Air2Lean/Revision.lean": "0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c",
-      "Air2Lean/Sem.lean": "64f2cc6b55482c3370f71b04948da8166dd7990ca9ee22a5ab9dd08b11714db5",
+      "Air2Lean/Sem.lean": "47196594908203161e72c66db76f8150f0a440eec299018f8892757547b3d4c8",
       "Air2Lean/SemAttr.lean": "5f1d6deca7e3e4c90ac401e729ac88f53a46408bc8d1f61cadba213492b372d8",
       "Air2Lean/SemCheck.lean": "40e9dacd523e0232c90afdad1d24842968dc72e849cefd2ea555097f156f9d64",
-      "Air2Lean/SemDrop.lean": "f9db4d3cdf39f19071c4f81fe9331d186820cd84ad3fd90f8338d20a8f4b173d",
-      "Air2Lean/SemFree.lean": "bb69a9a4a0563d8faff08bbe817114311743d66590472b266329a44c101ccd11",
+      "Air2Lean/SemDrop.lean": "e7b7c5551ab516711587edaa5c4263b619a72d493c1ef438bafdf572b6ec6a4e",
+      "Air2Lean/SemFree.lean": "9033b8616e20c8d5d51725bdc1d1aacee77a3aae68d64d23686e9753fb226824",
       "Air2Lean/SemItem.lean": "d8e5a904e42e90019d701638a1c52693dd740ef82805aa16526b00c40be5b301",
       "Air2Lean/SemParts.lean": "af9d5542cbf53ebbf281cbe0f3a94f949220864a8d47a8952bde0ed46ec2a9c4",
-      "Air2Lean/SemRewrite.lean": "fd30a10261150e821e7116653d388f4c396143501c7632553a5445715d3b165e",
-      "Air2Lean/SemSink.lean": "bdd32dd6c6b354cb9fe0c3c11d94b66d800c6ac1a6efcd379d356c6facd0289a",
+      "Air2Lean/SemRewrite.lean": "41c9a8974330762ad4650f0b8e3898e217d8a6f91f8635845dc7f89020d1c2dd",
+      "Air2Lean/SemSink.lean": "1966d7bd1d0aca08ee7049a89c85b8995e41670581016b14b82343036e56f0cf",
       "Air2Lean/SemUb.lean": "97df45a5c5943af3da4b913f1ae70b8d9e24b18cb328acf10386e2fcab15daae",
-      "Air2Lean/SemView.lean": "fc34ed595ff74f305ceab979f237f12281e0a14236e8c4076f8e655bf04f9b48",
+      "Air2Lean/SemView.lean": "4fea94a5b2a4acd3f7384f6d511afbea4f7036422924856ac6282c5ecf9fdace",
       "Air2Lean/SourceMap.lean": "742adb978e7d73a154728eb30467323d07308c6d76953ddf32c0447df73cd000",
       "Air2Lean/StdModels.lean": "e360db24aeae5754d85d14f22a2fd4830d82aa18dfe9fb6dfd6ba507446811e3",
       "Air2Lean/TimedCheck.lean": "62b6b519eab17b9dc452938a4c32e0aadc95676bae6164923f7be9ee6ee56acc",
@@ -40393,7 +40391,7 @@
       "zig-patch/air-json/identity.zig": "bf781b343e8df56e1fd198df0a2c463513ecec9ec232d157b35d26379449626d",
       "zig-patch/air-json/json.zig": "d0c52e1def8b30407fe7be16fb5ce8d687f4abe338a39c77d59a7310a5cbf243",
       "zig-patch/air-json/pointer-offset.zig": "426b60f70a5d49e402e97d1a6334e683715e5e4a3eac04b5bddddf38b427e01a",
-      "coverage/op-table/op-table.json": "66d71c41543605e386ea9d72dabdec2c5e24ab13beda924c1771df156e3211a0"
+      "coverage/op-table/op-table.json": "def47df2a83f421e9ed23166d4c64cbd8faea93ffbfa4be54e35f003ad1e4030"
     },
     "runtime-models": {
       "ZigLean/Asm.lean": "d5894da01f1616fabe811167bdeab985e1e8d90ee6051b306cb7c95df782ecd6",
