@@ -412,15 +412,15 @@ theorem execBody_walk
     refine Ub.trans ?_ (hg _ env)
     simp only [execBody]
     exact ih
-  case case27 =>
+  case case28 =>
     intro s w x el env ih
     simp only [cases, execSwitch]
     exact ih
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm
     simp only [cases, execSwitch, wctx, caseHit_withBody]
     exact Ub.bind_right fun hit => Ub.ite ihb ihm
-  case case29 =>
+  case case30 =>
     intro id bd env ih
     simp only [execLoop]
     exact Ub.loop _ (ub_iteration c b ih)
@@ -558,7 +558,12 @@ theorem execBody_walk
     simp only [inst, execInst, wctx, hv, evalMem_withBody]
     exact Ub.bind_right fun v => ih v
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih
+    intro i rest env p hop
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [inst, execInst, wctx, retLoadVal_withBody]
+    exact Ub.refl _
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih
     obtain ⟨id, ty, op⟩ := i
     cases op
     case call cv args =>
@@ -580,6 +585,7 @@ theorem execBody_walk
       | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
+      | exact (h19 _ rfl).elim
       | (simp only [inst, execInst, wctx, evalMem_withBody]
          exact Ub.bind_right ih)
 
