@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
-"""T03 byte-order mutants of the retained 0.17.1 s390x translation (`BigEndian/V0_17_1/S390x/Gen.lean`).
+"""T03 byte-order mutants of the retained 0.17.1 s390x translations.
 
 `generate OUT` copies the Lake library BigEndian to `OUT/<name>/BigEndian` with one mutation
-applied and prints `<name>`. Each mutant is well-typed Lean that changes only the byte order of a
-layout: a bit-pointer access with the little-endian order, or the big-endian instances not opened
-(every memory encoding little-endian under the s390x profile). check.sh builds each copy with
-`scripts/fixtures.py mutant NAME --src OUT/NAME --fails BigEndian.Proofs`: the translation builds
-and the byte-order theorems of BigEndian.Proofs (`fieldFromBytes_orders_0_17`,
-`setFieldBytes_orders_0_17`, `externToBytes_orders_0_17`) fail on it. Only then it reports the kill
-(`kill NAME`). `--self-test` checks every anchor.
+applied and prints `<name> <module>`: the module of byte-order theorems that must fail on it.
+Each mutant is well-typed Lean that changes only the byte order of a layout:
+
+* `BigEndian/V0_17_1/S390x/Gen.lean` (`big_endian.zig`): a bit-pointer access with the
+  little-endian order, or the big-endian instances not opened (every memory encoding
+  little-endian under the s390x profile). `BigEndian.Proofs` (`fieldFromBytes_orders_0_17`,
+  `setFieldBytes_orders_0_17`, `externToBytes_orders_0_17`) fails on it;
+* `BigEndian/PackedBits/V0_17_1/S390x/Gen.lean` (`packed_bits.zig`): a packed union read, or its
+  bits, at the little-endian order, or a packed struct with a float field encoded at it.
+  `BigEndian.PackedBits.V0_17_1.Proofs` (`union_s390x`, `struct_s390x`, `nested_s390x`) fails.
+
+check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
+the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
+`--self-test` checks every anchor.
 """
 from pathlib import Path
 import shutil
@@ -20,31 +27,41 @@ sys.path.insert(0, str(HERE.parents[2] / "scripts"))
 from mutation_kill_log import killed as log_kill  # noqa: E402
 LIBRARY = "BigEndian"
 GEN = "BigEndian/V0_17_1/S390x/Gen.lean"
+PACKED = "BigEndian/PackedBits/V0_17_1/S390x/Gen.lean"
+PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs"}
 
-# name -> (old, new): each `old` occurs exactly once in the retained translation.
+# name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
-    "bitptr-load-little-order": ("Zig.loadBitsOf .big (BitVec 12) 4 4 4 i16",
+    "bitptr-load-little-order": (GEN, "Zig.loadBitsOf .big (BitVec 12) 4 4 4 i16",
                                  "Zig.loadBitsOf .little (BitVec 12) 4 4 4 i16"),
-    "bitptr-store-little-order": ("Zig.storeBitsOf .big (α := BitVec 12) 4 4 4 i5 p1",
+    "bitptr-store-little-order": (GEN, "Zig.storeBitsOf .big (α := BitVec 12) 4 4 4 i5 p1",
                                   "Zig.storeBitsOf .little (α := BitVec 12) 4 4 4 i5 p1"),
-    "big-endian-instances-dropped": ("\nopen scoped Zig.BigEndian\n", "\n"),
+    "big-endian-instances-dropped": (GEN, "\nopen scoped Zig.BigEndian\n", "\n"),
+    "packed-union-get-little-order": (
+        PACKED, "def U.get_a (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.getOf .big 16",
+        "def U.get_a (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.getOf .little 16"),
+    "packed-union-bits-little-order": (
+        PACKED, "toBits u := Zig.PackedU.bitsAt .big 16", "toBits u := Zig.PackedU.bitsAt .little 16"),
+    "packed-float-struct-little-order": (
+        PACKED, "instance : Zig.Enc S where\n  size := 4\n  align := 4\n  encode v := Zig.Packed.encodeOf .big v",
+        "instance : Zig.Enc S where\n  size := 4\n  align := 4\n  encode v := Zig.Packed.encodeOf .little v"),
 }
 
 
 def mutate(source, name):
-    old, new = MUTANTS[name]
+    _, old, new = MUTANTS[name]
     if source.count(old) != 1:
         raise SystemExit(f"{name}: mutation anchor not found exactly once: {old!r}")
     return source.replace(old, new)
 
 
 def generate(out):
-    source = (HERE / GEN).read_text(encoding="utf-8")
-    for name in MUTANTS:
+    for name, (gen, _, _) in MUTANTS.items():
         target = Path(out) / name
         shutil.copytree(HERE / LIBRARY, target / LIBRARY)
-        (target / GEN).write_text(mutate(source, name), encoding="utf-8")
-        print(name)
+        (target / gen).write_text(mutate((HERE / gen).read_text(encoding="utf-8"), name),
+                                  encoding="utf-8")
+        print(name, PROOFS[gen])
 
 
 def kill(name):
@@ -55,8 +72,8 @@ def kill(name):
 
 def main(argv):
     if argv[1:] == ["--self-test"]:
-        source = (HERE / GEN).read_text(encoding="utf-8")
-        for name in MUTANTS:
+        for name, (gen, _, _) in MUTANTS.items():
+            source = (HERE / gen).read_text(encoding="utf-8")
             assert mutate(source, name) != source, name
         print(f"big-endian mutant self-test: {len(MUTANTS)}")
     elif len(argv) == 3 and argv[1] == "generate":
