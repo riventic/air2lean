@@ -127,6 +127,19 @@ theorem fields_extract_sz {N o n : Nat} {cs : Array Byte} {pre post : List (Nat 
     (Enc.fields N (pre ++ (o, cs) :: post)).extract o (o + n) = cs := by
   rw [← hs]; exact fields_extract h
 
+/-- A struct of one part that fills it: its encoding is the part's. -/
+theorem fields_whole {N : Nat} {cs : Array Byte} (hs : cs.size = N) :
+    Enc.fields N [(0, cs)] = cs := by
+  have hle : 0 + cs.size ≤ (Array.replicate N Byte.undef).size := by simp [hs]
+  show writeBytes (Array.replicate N .undef) 0 cs = cs
+  apply Array.ext_getElem?
+  intro i
+  rw [writeBytes_getElem? _ 0 cs hle i]
+  by_cases hi : i < cs.size
+  · simp [hi]
+  · simp only [Nat.zero_le, true_and, Nat.zero_add, hi, ↓reduceIte, Nat.sub_zero]
+    rw [Array.getElem?_eq_none (by simp; omega), Array.getElem?_eq_none (by omega)]
+
 /-! ## Stores over parts -/
 
 /-- Bytes written at `o`, then bytes right after them: both at `o`. -/
