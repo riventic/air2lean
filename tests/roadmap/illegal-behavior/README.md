@@ -15,6 +15,7 @@ safety check before it.
 | `aligncast.zig`, `align-air/<version>/`, `AlignCases.lean` | `@alignCast` without safety in every pointer cast shape (`*T`, `?*T`, `[*c]T`, `*allowzero T`, slices; unwrap, wrap, null conversion), exported by every supported version: each translation checks the operand's address itself (`Zig.checkAlign`), `.illegal` for a misaligned operand, and null passes |
 | `shiftguard.zig`, `shift-air/<version>/`, `ShiftCases.lean` | shifts of a 24-bit integer with Sema's shift-amount check on some paths only (one branch without safety, a checked shift before an unchecked one, two amounts), exported by every supported version: in each translation only a shift that its own check guards is total, and every other one gives `.illegal` for an amount of 24 or more; a vector shift checks the amount of every lane itself |
 | `shift_cli.py` | hand-made AIR (edits of the `shift-air` exports, every version): a signed shift amount and one wider than `Log2Int` are rejected by the checker, and a check that is not next to its `>>` does not guard it (`Zig.shrChk`) |
+| `SafetyCheck.lean` | the one recognizer of a Sema safety check (`Inst.safetyCheck?`) on hand-made instructions: Sema's shape is found, each shape near it is not, for the shift count, the float `@divExact` and the sentinel slicing; a call of `exactDivisionRemainder` outside a check is rejected |
 | `native.zig`, `native/` | what ReleaseSafe and ReleaseFast builds return for the same input classes |
 
 ```sh
