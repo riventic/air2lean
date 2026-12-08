@@ -41,9 +41,10 @@ def load(here, directory, version, stem, name):
     return json.loads((here / directory / version / f"{stem}.{name}.json").read_text())
 
 
-def check_case(translate, case, doc, message, accepted):
-    """Assert the accepted or rejected outcome of one translation."""
-    result, gen = translate(case[1], doc)
+def check_case(translate, name, case, doc, message, accepted):
+    """Assert the accepted or rejected outcome of the translation of `doc`, the function `name`;
+    `case` labels a failure."""
+    result, gen = translate(name, doc)
     if message is None:
         assert result.returncode == 0 and accepted in gen, (case, result.stderr, gen)
     else:

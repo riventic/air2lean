@@ -180,8 +180,8 @@ def main():
             doc = cli_common.load(HERE, "operand-air", version, "operands", name)
             for edit in edits:
                 edit(doc)
-            cli_common.check_case(translate, (version, name, message or accepted), doc, message,
-                                  accepted)
+            cli_common.check_case(translate, name, (version, name, message or accepted), doc,
+                                  message, accepted)
             checks += 1
     print(f"operand CLI regression: {checks} checks passed")
 

@@ -105,7 +105,7 @@ def main():
             for edit in edits:
                 edit(doc)
             case = (version, name, [edit.__name__ for edit in edits])
-            cli_common.check_case(translate, case, doc, message, accepted)
+            cli_common.check_case(translate, name, case, doc, message, accepted)
             checks += 1
 
         # `mixedShr`: the `>>` of the scope without safety checks its count, the other one is
