@@ -27,8 +27,9 @@ here = pathlib.Path(sys.argv[1])
 record = json.loads((here / 'provenance.json').read_text())
 for name, digest in record['source_sha256'].items():
     assert hashlib.sha256((here / name).read_bytes()).hexdigest() == digest, name
+# Zig 0.16.0's AIR; 0.17.1's is exports.json's (scripts/fixture-exports.py, exports.lock.json).
 files = {str(p.relative_to(here / 'air')): hashlib.sha256(p.read_bytes()).hexdigest()
-         for p in sorted((here / 'air').rglob('*.json'))}
+         for p in sorted((here / 'air' / '0.16.0').rglob('*.json'))}
 assert files == record['air_sha256'], 'AIR fixtures differ from provenance.json'
 EOF
 # The stock arena (both targets) and the patched one (upstream/arena-fix.patch, x86_64-linux).
@@ -86,8 +87,27 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   specs+=("$spec")
   for part in "$here/$spec"/*.lean; do part=${part##*/}; specs+=("$spec.${part%.lean}"); done
 done
-python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Core \
-  AllocArena.Reset "${specs[@]}" "${theorems[@]}"
+audit() {
+  python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Core \
+    AllocArena.Reset "${specs[@]}" "${theorems[@]}"
+}
+audit
+# Zig 0.17.1 (exports.json; its AIR is pinned by exports.lock.json): the stock arena on both
+# targets, translated afresh, in place of the 0.16.0 translations in a check tree
+# (scripts/check-tree.py: only the translations and what imports them are elaborated again). The
+# same library (Eval's `#guard`s, the obstructions, the specs) builds over them, and the same
+# audit holds: one proof text over both versions.
+replace=()
+for pair in "arena-linux ArenaLinux" "arena-macos ArenaMacos"; do
+  dir=${pair% *}
+  module=${pair#* }
+  "$translator" "$here/air/0.17.1/$dir" -o "$work/$module-0.17.1.lean" \
+    --namespace "AllocArena.$module" --prefix "arena." --allocator-model translated
+  replace+=(--replace "$here/AllocArena/$module.lean=$work/$module-0.17.1.lean")
+done
+tree=$repo_root/.lake/check-tree/alloc-arena-0.17.1
+python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
+(cd "$tree" && python3 -B scripts/fixtures.py build AllocArena && audit)
 bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
