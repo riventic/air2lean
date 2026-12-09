@@ -179,7 +179,8 @@ case "${1:-}" in
     AIR2LEAN_ZIG_NATIVE=$(python3 -B scripts/cas.py host-zig "$version" | tail -1)
     AIR2LEAN_ZIG_AIR=$(scripts/zig-air.sh "$version" | tail -1)
     # Failures are shrunk afterwards, one by one (`zig_gen.py shrink`): a campaign only records them.
-    export AIR2LEAN_ZIG_NATIVE AIR2LEAN_ZIG_AIR AIR2LEAN_FUZZ_SHRINK_BUDGET=${AIR2LEAN_FUZZ_SHRINK_BUDGET:-0} \
+    # scripts/translate.sh checks the patched compiler against AIR2LEAN_ZIG_VERSION.
+    export AIR2LEAN_ZIG_VERSION=$version AIR2LEAN_ZIG_NATIVE AIR2LEAN_ZIG_AIR AIR2LEAN_FUZZ_SHRINK_BUDGET=${AIR2LEAN_FUZZ_SHRINK_BUDGET:-0} \
       AIR2LEAN_FUZZ_ZIG_CACHE=${AIR2LEAN_FUZZ_ZIG_CACHE:-$out/zig-cache-$version}
     chunk=${AIR2LEAN_FUZZ_HEAVY_MAX:-50}
     mkdir -p "$out"
