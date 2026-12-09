@@ -134,8 +134,11 @@ theorem intEncExt_lawful (o : ByteOrder) (signed : Bool) (n : Nat) (c : Option N
 -- An instance, as `lawfulEnc_bitVec` is (`ZigLean/ReprCast.lean`): an integer with padding bits
 -- that the translation stores extended (`letI := Zig.intEncExt …` at its loads and stores, Zig
 -- 0.17.1) meets `fsym`'s side conditions (`LawfulEnc.size_encode`/`decode_encode`) as one
--- without padding does, with no per-width instance.
-attribute [instance] intEncExt_lawful
+-- without padding does, with no per-width instance. The instance is the one at no alignment cap,
+-- the encoding the translation emits where the target has none: instance resolution cannot
+-- discharge `capValid c = true`, so a capped encoding names `intEncExt_lawful … (some k)`.
+instance intEncExt_lawfulEnc (o : ByteOrder) (signed : Bool) (n : Nat) :
+    @LawfulEnc (BitVec n) (intEncExt o signed n) := intEncExt_lawful o signed n
 
 /-- A padding bit that is not the extension of the value is `.unspecified` (`trunc nuw`/`trunc nsw`
 poison): the bytes of the `u16` `0x0200` are no `i10` (native 0.17.1 ReleaseSafe reads 512, no
