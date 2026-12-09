@@ -237,6 +237,12 @@ def AtomicOrder.isRel : AtomicOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 
+/-- `seq_cst`: the op is in the SC order (C10: the scheduler order of SC ops, kept by the floors of
+`ZigLean/Mem/Thread.lean`). -/
+def AtomicOrder.isSc : AtomicOrder → Bool
+  | .seqCst => true
+  | _ => false
+
 /-- One write to an atomic location (RC11, `ZigLean/Mem/Thread.lean`). -/
 structure Msg where
   id : Nat
@@ -252,6 +258,10 @@ structure Msg where
   /-- The thread of an atomic store or RMW (`none` for a plain write). Ghost: it only decides
   the owner check of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`). -/
   writer : Option ThreadId := none
+  /-- Written by a `seq_cst` store or RMW (C10, `docs/research/C10.md`): a `seq_cst` load or RMW
+  reads at or after the newest such message of its location, and a `seq_cst` store goes after
+  it (`ALoc.lastSc`, `scReads`, `scSlots`). -/
+  sc : Bool := false
   deriving Repr, Inhabited
 
 /-- An atomic location: its writes in modification order. -/
