@@ -866,6 +866,21 @@
           "name": "stride_lane_loose",
           "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
+        },
+        {
+          "name": "lane_cell_base",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "lane_cell_tight",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "runtime_cell_packed",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
         }
       ]
     },

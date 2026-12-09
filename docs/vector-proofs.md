@@ -152,13 +152,26 @@ padding at this stride is rejected (`reprBitSize`: its image is not the lanes' b
 16-byte `u8` pair, eight `u32`, `f80`, seventy `bool`, bytes loaded as `u24` lanes, a vector
 struct field and an array of vectors) printed `strided-mem-x86_64-linux.txt` with the stock
 compilers of 0.14.1–0.17.1 in Debug and ReleaseSafe, and `StridedChecks.lean` checks the
-same results on the translation of each version's export (`strided.sh`). Not covered: lane
-pointers `&v[i]` and runtime-index lane stores into such a vector (rejected unless a lane of
-whole power-of-two bytes up to 0.16.0, a plain element pointer at the lane's cell), so also a
-vector initializer in memory (`const v: @Vector(2, u9) = .{ a, b }`, which Sema writes lane by
-lane through lane pointers; the fixture coerces an array instead), a CPU with
-AVX (not element-stride: only the layouts equal to the LLVM ones are accepted) and the
-`stage2_c` rows (no probe).
+same results on the translation of each version's export (`strided.sh`).
+
+Lane pointers at this stride. The backend's `load` and `store` through a lane pointer
+`*align(a:0:n:i) T` add `i * @sizeOf(T)` to the vector's address and test or set bit `i` of a
+`bool` vector (`codegen/x86_64/CodeGen.zig` of every version; 0.14.1 takes its old bit-packed
+path for COFF only, so the model needs `Target.lanePtrProbe`: x86_64-linux). `normalize`
+(`laneStrideLayout`, `Dialect.laneStridePtrs`) makes an integer or float lane pointer a
+`Layout.laneStridePtr`: the vector's address (natively `@intFromPtr(&v[2]) == @intFromPtr(&v[0])`),
+whose load or store is the lane type's at the lane's cell (`Vec.stridedEnc_cell`,
+`Vec.stridedEnc_set`); a `bool` lane pointer stays the bit-pointer of `lanePtrLayout` (the
+`bool` vector is bit-packed here too). So a vector initializer in memory, which Sema writes lane
+by lane through lane pointers, translates. Zig 0.15.2's runtime-index store (`vector_store_elem`)
+is `Zig.storeCellAt` (0.14.1's backend does not implement it, 0.16.0 rejects a runtime vector
+index). `strided_lanes.zig` (0.14.1–0.17.1: `u9`, `i9`, `u24`, `i24`, `u1`, `u8`, `i16`, eight
+`u32`, `u64`, `u65`, `u128`, `f16`, `f32`, `f64`, `f80`, `f128`, `bool` at 5, 17 and 40 lanes and
+a constant lane pointer into a global) and `strided_runtime.zig` (0.15.2) printed their
+`strided-*-x86_64-linux.txt` with the stock compilers in Debug and ReleaseSafe, and
+`StridedLanesChecks.lean`/`StridedRuntimeChecks.lean` check the same results on each version's
+translation. Not covered: a CPU with AVX (not element-stride: only the layouts equal to the LLVM
+ones are accepted) and the `stage2_c` rows (no probe).
 
 ## Lane pointers
 
