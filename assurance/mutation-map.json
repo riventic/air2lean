@@ -2988,6 +2988,10 @@
           "anchor": "theorem pushAll_not_within"
         },
         {
+          "path": "tests/roadmap/queue-adt/QueueAdt/Bounds.lean",
+          "anchor": "theorem pushAll_spec_not_within"
+        },
+        {
           "path": "tests/roadmap/sep-full/TicksCX.lean",
           "anchor": "tick_without_credit"
         }
@@ -3000,6 +3004,21 @@
         },
         {
           "name": "shift-pop-steps-short",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "pushall-final-test-unpaid",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "pushall-failed-push-unpaid",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "pushall-pushes-past-full",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
         },
@@ -3019,7 +3038,7 @@
           "category": "other"
         }
       ],
-      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. The capacity append retains (Proofs/Lists/Append.lean) is not provable as one item more than the list holds, nor as changed by an append that fails with OutOfMemory, and the retained-capacity bound fails without the half of the length that a growth adds."
+      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. pushAll's count for every implementation on every outcome (pushAllSteps) is tight, fails without the final test's credit or without the declared count of the push that fails on a full queue, and pushAll is not provable to push past a full queue. The capacity append retains (Proofs/Lists/Append.lean) is not provable as one item more than the list holds, nor as changed by an append that fails with OutOfMemory, and the retained-capacity bound fails without the half of the length that a growth adds."
     },
     "P07": {
       "categories": [],
