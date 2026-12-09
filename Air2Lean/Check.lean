@@ -226,7 +226,7 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
       throw s!"{fnName}: near line {line}: a pointer to a vector lane (vector_index) is outside \
         the subset, except a comptime lane of an integer, float or `bool` vector with a schema-12 \
         profile of Zig {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}), or for the self-hosted x86_64 backend without AVX, on \
+        ({Target.llvmBackend}), or for the self-hosted x86_64 backend, on \
         {", ".intercalate Dialect.lanePtrTargets}"
     if nullablePtrTy types layouts id && l.isVolatile then
       throw s!"{fnName}: near line {line}: volatile nullable pointers are outside the qualified pointer fragment"
@@ -2670,7 +2670,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
         ({Target.llvmBackend}), or of Zig \
         {", ".intercalate ((ZigVersion.all.filter (·.stridedStoreElem)).map toString)} for the \
-        self-hosted x86_64 backend without AVX, on {", ".intercalate Dialect.lanePtrTargets}"
+        self-hosted x86_64 backend, on {", ".intercalate Dialect.lanePtrTargets}"
     cx.memAccess line vptr
     let pty ← cx.memPtrTy line vptr
     let some (.vector _ e) := (ptrChild cx.types pty).bind (cx.types[·]?)

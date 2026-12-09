@@ -10,7 +10,7 @@ backend-independent layout elsewhere. A lane
 pointer (`vector_index`) into an integer, float or `bool` vector becomes a bit-pointer into the
 vector's integer only for an LLVM profile on a target with a vector-layouts probe
 (`Target.lanePtrProbe`: x86_64-linux, aarch64-macos, aarch64-linux), and for the self-hosted
-x86_64 backend without AVX on x86_64-linux the vector's address with the lane's cell at the
+x86_64 backend (every CPU) on x86_64-linux the vector's address with the lane's cell at the
 element stride (a `bool` lane the bit-pointer); runtime lane pointers, other backends and other
 targets stay rejected (a runtime-index lane store is `vector_store_elem`,
 `tests/roadmap/lang-long-tail`, `strided_runtime.zig`).
@@ -191,7 +191,7 @@ def main : IO Unit := do
     require (lane (laneCx of 5) 19 1 && !lane (laneCx of 5) 19 2 && !lane (laneCx of 2) 19 1)
       s!"{version}: a u32 lane pointer is not checked against its vector and lane"
   IO.println "lane pointers: one model for every Zig version and every lane width"
-  -- The self-hosted x86_64 backend without AVX (`Dialect.laneStridePtrs`): an integer or float
+  -- The self-hosted x86_64 backend (`Dialect.laneStridePtrs`): an integer or float
   -- lane pointer is the vector's address with the lane's cell at `i * @sizeOf(T)`
   -- (`Layout.laneStridePtr`, no host), a `bool` lane pointer the bit-pointer (`x86BoolEnc`).
   for version in ZigVersion.all do
@@ -217,10 +217,14 @@ def main : IO Unit := do
     -- vector's address, not the lane's cell.
     require (((laneCx x86 19).checkDeviceAccess 0 (.inst 0) 19 none).toOption.isNone)
       s!"{version}: a device access through a stage2_x86_64 lane pointer accepted"
-  -- With AVX the layout is unprobed (`stridedVectorLanes`), and so are its lane pointers.
-  let avx ← layoutsOf "stage2_x86_64" (layouts := x86Exported) (features := #["sse2", "avx"])
-  require ([12, 16, 17, 19].all fun i => !tyOk avx i && !avx[i]!.laneStridePtr && !avx[i]!.laneBitPtr)
-    "stage2_x86_64 AVX: a lane pointer is accepted"
+  -- At an AVX CPU only the alignment changes (`stridedVectorLanes`): a lane's cell stays at
+  -- `i * @sizeOf(T)`, so its lane pointers are the same lane cells and bit-pointers.
+  for features in [#["sse2", "avx"], #["sse2", "avx", "avx2", "avx512f"]] do
+    let avx ← layoutsOf "stage2_x86_64" (layouts := x86Exported) (features := features)
+    require ([12, 17, 19].all fun i => tyOk avx i && avx[i]!.laneStridePtr && !avx[i]!.laneBitPtr)
+      s!"stage2_x86_64 {features}: an integer or float lane pointer is not a lane cell"
+    require (tyOk avx 16 && avx[16]!.laneBitPtr && !avx[16]!.laneStridePtr)
+      s!"stage2_x86_64 {features}: a bool lane pointer is not the bit-pointer"
   IO.println "lane pointers: stage2_x86_64 lane cells at the element stride, bool lanes bit-pointers"
   for (backend, schema, triple) in [
       ("stage2_c", 12, "x86_64-linux.5.10...6.19-musl"), ("unverified", 11, "unverified"),

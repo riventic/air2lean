@@ -41,6 +41,11 @@ MUTANTS = {
     "runtime_cell_packed": ("StridedRuntime", "0.15.2", "StridedRuntimeChecks.lean",
                             r"\(letI : Zig\.Enc \(BitVec 9\) := [^;]*; Zig\.storeCellAt \(α := BitVec 9\) 4 2 2 ",
                             "(Zig.storeLaneAt (α := BitVec 9) 4 5 2 "),
+    # AVX-512F dropped from an array of vectors at `x86_64_v4`: the items 96 bytes apart (the
+    # AVX size of an `f80`x5 or `bool`x520 vector) instead of 128. `strided.sh` writes the
+    # `x86_64_v4` translation last into WORK/0.17.1/StridedAvx.
+    "avx512_item_stride": ("StridedAvx", "0.17.1", "StridedAvxV4Checks.lean",
+                           r"\.elem 128 ", ".elem 96 "),
 }
 
 

@@ -32,6 +32,14 @@ def placeholderMarker : String := "air2lean_emitter_placeholder"
 /-- The term an emitter arm writes for input that `Check.lean` should have rejected (MM-6). -/
 def placeholder (what : String) : String := s!"({placeholderMarker} {what.quote})"
 
+/-- The literal `#v[items]` of a `Vector`. Its length proof unfolds the item list one level
+per item, past Lean's default `maxRecDepth` (512) at a few hundred items (a `@Vector(300, bool)`
+or `[300]u8` constant), so a literal of more than 64 items raises the limit for this term
+only, in proportion to its length. -/
+def vectorLit (items : Array String) : String :=
+  let lit := s!"#v[{", ".intercalate items.toList}]"
+  if items.size ≤ 64 then lit else s!"(set_option maxRecDepth {512 + 8 * items.size} in {lit})"
+
 /-! ## Name mangling (`docs/generated-code.md` §Names) -/
 
 /-- Identifier-shaped reserved tokens from the pinned Lean parser and core notation modules.
@@ -1320,13 +1328,13 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       | none => placeholder "a union constant with no such field"
     | _ => placeholder "a union constant of another type"
   | .agg tid elems =>
-    let items (xs : Array Val) := ", ".intercalate (xs.map resolve).toList
+    let items (xs : Array Val) := vectorLit (xs.map resolve)
     match fc.tyOfId tid with
     -- A sentinel is the last item of the value (`Ty.array`).
     | .array len _ s =>
-      s!"(#v[{items (elems.extract 0 (len + if s then 1 else 0))}] : {fc.emitTyOf tid})"
+      s!"({items (elems.extract 0 (len + if s then 1 else 0))} : {fc.emitTyOf tid})"
     -- A vector has no sentinel (`docs/air-json.md`'s `elems`).
-    | .vector len _ => s!"((⟨#v[{items (elems.extract 0 len)}]⟩) : {fc.emitTyOf tid})"
+    | .vector len _ => s!"((⟨{items (elems.extract 0 len)}⟩) : {fc.emitTyOf tid})"
     | .struct _ _ fields =>
       let fm := fc.memberLookup (fc.tyOfId tid)
       let assigns := (fields.zip elems).toList.map fun ((f, _), e) =>
@@ -2885,8 +2893,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         | none => placeholder "shuffle mask reads 'b' with no second source"
       | .undef => placeholder "an `undefined` shuffle lane"
       | .value v => rv v
-    let items := ", ".intercalate (mask.map laneText).toList
-    let (env, l) := bindVal fc env inst.id s!"((⟨#v[{items}]⟩ : {fc.emitTyOf inst.ty}))"
+    let (env, l) := bindVal fc env inst.id
+      s!"((⟨{vectorLit (mask.map laneText)}⟩ : {fc.emitTyOf inst.ty}))"
     (env, some l)
   | .bit op a b =>
     let f := match op with | .and => "&&&" | .or => "|||" | .xor => "^^^"
@@ -3611,8 +3619,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .aggregateInit elems =>
     match fc.tyOfId inst.ty with
     | .array .. =>
-      let items := ", ".intercalate (elems.map rv).toList
-      let (env, l) := bindVal fc env inst.id s!"(#v[{items}] : {fc.emitTyOf inst.ty})"
+      let (env, l) := bindVal fc env inst.id s!"({vectorLit (elems.map rv)} : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>
       -- `Thread.spawn`'s `args` tuple (`docs/std-models.md` §Thread model) is the only source of
@@ -3622,8 +3629,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id s!"{term}"
       (env, some l)
     | .vector .. =>
-      let items := ", ".intercalate (elems.map rv).toList
-      let (env, l) := bindVal fc env inst.id s!"((⟨#v[{items}]⟩ : {fc.emitTyOf inst.ty}))"
+      let (env, l) := bindVal fc env inst.id s!"((⟨{vectorLit (elems.map rv)}⟩ : {fc.emitTyOf inst.ty}))"
       (env, some l)
     | _ =>
     let sname := fc.emitTyOf inst.ty

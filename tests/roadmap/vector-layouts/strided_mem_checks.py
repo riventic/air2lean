@@ -6,8 +6,8 @@ runs of the functions translated from the fixture's AIR.
   strided_mem_checks.py [FIXTURE] [--check]
 
 FIXTURE is `mem` (default: `strided_mem.zig`, `StridedChecks.lean`), `lanes` (`strided_lanes.zig`,
-`StridedLanesChecks.lean`) or `runtime` (`strided_runtime.zig`, `StridedRuntimeChecks.lean`), or
-`all`. `--check` compares with the committed file."""
+`StridedLanesChecks.lean`), `runtime` (`strided_runtime.zig`, `StridedRuntimeChecks.lean`),
+`avx-<cpu>` (`strided_avx.zig` at an AVX CPU, `StridedAvx<Cpu>Checks.lean`), or `all`. `--check` compares with the committed file."""
 import sys
 from pathlib import Path
 
@@ -62,6 +62,21 @@ FIXTURES = {
         "boolAt": [U64, BOOL],
     }),
 }
+# `strided_avx.zig` at each AVX CPU (its exports `air-strided-avx/<cpu>/<version>`): one native
+# output per CPU, Zig 0.14.1 at `sandybridge` its own (its `bool` rule needs AVX2).
+AVX_SIGNATURES = {
+    "f80x5Second": [F64],
+    "u64x5Second": [U64],
+    "bool300Second": [U64],
+    "bool520Second": [U64],
+    "u64x5Lanes": [U64],
+    "f80x5Lanes": [F64],
+    "bool300Lanes": [U64],
+}
+for cpu, checks_name in (("sandybridge", "Sandybridge"), ("sandybridge-0.14.1", "Sandybridge0141"),
+                         ("x86_64_v3", "V3"), ("x86_64_v4", "V4")):
+    FIXTURES[f"avx-{cpu}"] = ("strided_avx", f"strided-avx-x86_64-linux-{cpu}.txt",
+                              f"StridedAvx{checks_name}Checks.lean", "StridedAvx", AVX_SIGNATURES)
 
 
 def arg(text, kind):
@@ -107,7 +122,7 @@ def main():
     check = "--check" in args
     args = [a for a in args if a != "--check"]
     if len(args) > 1 or (args and args[0] not in (*FIXTURES, "all")):
-        raise SystemExit("usage: strided_mem_checks.py [mem|lanes|runtime|all] [--check]")
+        raise SystemExit(f"usage: strided_mem_checks.py [{'|'.join(FIXTURES)}|all] [--check]")
     fixtures = list(FIXTURES) if args == ["all"] else args or ["mem"]
     for fixture in fixtures:
         out = HERE / FIXTURES[fixture][2]

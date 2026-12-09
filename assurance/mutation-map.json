@@ -847,6 +847,11 @@
           "name": "runtime_cell_packed",
           "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
+        },
+        {
+          "name": "avx512_item_stride",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
         }
       ]
     },

@@ -73,7 +73,7 @@
  "src": {
   "file": "strided_avx.zig",
   "module": "strided_avx",
-  "decl_line": 100
+  "decl_line": 101
  },
  "params": [
   0
@@ -2990,60 +2990,53 @@
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 10,
-   "column": 20
+   "column": 34
   },
   {
    "id": 50,
-   "tag": "load",
-   "ty": 9,
+   "tag": "ptr_elem_ptr",
+   "ty": 3,
    "args": [
     {
-     "inst": 30
+     "inst": 2
+    },
+    {
+     "ty": 4,
+     "val": "1"
     }
    ]
   },
   {
    "id": 51,
-   "tag": "ptr_elem_ptr",
-   "ty": 17,
-   "args": [
-    {
-     "inst": 50
-    },
-    {
-     "ty": 4,
-     "val": "101"
-    }
-   ]
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 37
   },
   {
    "id": 52,
-   "tag": "load",
-   "ty": 18,
+   "tag": "ptr_cast",
+   "ty": 7,
    "args": [
     {
-     "inst": 51
+     "inst": 50
     }
    ]
   },
   {
    "id": 53,
-   "tag": "bit_and",
-   "ty": 18,
+   "tag": "load",
+   "ty": 6,
    "args": [
     {
      "inst": 52
-    },
-    {
-     "ty": 18,
-     "val": "15"
     }
    ]
   },
   {
    "id": 54,
-   "tag": "int_cast",
-   "ty": 0,
+   "tag": "bit_cast",
+   "ty": 17,
    "args": [
     {
      "inst": 53
@@ -3052,27 +3045,37 @@
   },
   {
    "id": 55,
-   "tag": "dbg_stmt",
-   "ty": 1,
-   "line": 10,
-   "column": 40
-  },
-  {
-   "id": 56,
-   "tag": "shl",
+   "tag": "int_cast",
    "ty": 0,
    "args": [
     {
      "inst": 54
+    }
+   ]
+  },
+  {
+   "id": 56,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 45
+  },
+  {
+   "id": 57,
+   "tag": "shl",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 55
     },
     {
-     "ty": 19,
+     "ty": 18,
      "val": "40"
     }
    ]
   },
   {
-   "id": 57,
+   "id": 58,
    "tag": "xor",
    "ty": 0,
    "args": [
@@ -3080,17 +3083,81 @@
      "inst": 48
     },
     {
-     "inst": 56
+     "inst": 57
     }
    ]
   },
   {
-   "id": 58,
+   "id": 59,
+   "tag": "load",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 11
+    }
+   ]
+  },
+  {
+   "id": 60,
+   "tag": "bit_cast",
+   "ty": 17,
+   "args": [
+    {
+     "inst": 59
+    }
+   ]
+  },
+  {
+   "id": 61,
+   "tag": "int_cast",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 60
+    }
+   ]
+  },
+  {
+   "id": 62,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 81
+  },
+  {
+   "id": 63,
+   "tag": "shl",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 61
+    },
+    {
+     "ty": 18,
+     "val": "41"
+    }
+   ]
+  },
+  {
+   "id": 64,
+   "tag": "xor",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 58
+    },
+    {
+     "inst": 63
+    }
+   ]
+  },
+  {
+   "id": 65,
    "tag": "add_wrap",
    "ty": 0,
    "args": [
     {
-     "inst": 57
+     "inst": 64
     },
     {
      "ty": 0,
@@ -3099,19 +3166,19 @@
    ]
   },
   {
-   "id": 59,
+   "id": 66,
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 9,
    "column": 5
   },
   {
-   "id": 60,
+   "id": 67,
    "tag": "ret_safe",
-   "ty": 20,
+   "ty": 19,
    "args": [
     {
-     "inst": 58
+     "inst": 65
     }
    ]
   }
@@ -3133,7 +3200,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 21,
+   "child": 20,
    "ptr_align": 64,
    "volatile": false,
    "allowzero": false,
@@ -3212,7 +3279,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 22,
+   "child": 21,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -3254,7 +3321,7 @@
    "k": "ptr",
    "size": "many",
    "const": true,
-   "child": 18,
+   "child": 22,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -3301,23 +3368,9 @@
    "name": "fn (*const [5]u8) u64"
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 18,
-   "ptr_align": 1,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "int",
    "signed": false,
-   "bits": 8,
+   "bits": 1,
    "abi_size": 1,
    "abi_align": 1
   },
@@ -3342,15 +3395,22 @@
   {
    "k": "array",
    "len": 128,
-   "child": 18,
+   "child": 22,
    "sentinel": false,
    "abi_size": 128,
    "abi_align": 1
   },
   {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
    "k": "array",
    "len": 8,
-   "child": 18,
+   "child": 22,
    "sentinel": false,
    "abi_size": 8,
    "abi_align": 1
@@ -3358,7 +3418,7 @@
   {
    "k": "array",
    "len": 5,
-   "child": 18,
+   "child": 22,
    "sentinel": false,
    "abi_size": 5,
    "abi_align": 1

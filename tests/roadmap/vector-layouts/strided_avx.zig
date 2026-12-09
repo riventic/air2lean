@@ -95,8 +95,9 @@ pub export fn f80x5Lanes(x: f64) u64 {
 }
 
 /// Stores through the lane pointers of lanes 3 and 299 of the second of two vectors of three
-/// hundred `bool` lanes (bits of the vector's bytes): bytes 0..7 and 32..36 and the lanes' bits
-/// of byte 37 of the second, plus the vector size.
+/// hundred `bool` lanes (bits of the vector's bytes): bytes 0..7 and 32..36 of the second, lane
+/// 299 read back through the vector and its lane pointer, plus the vector size. (Byte 37 holds
+/// lanes 296..299 and four padding bits, which the model leaves undefined: it is not read.)
 pub export fn bool300Lanes(lo: u64) u64 {
     var arr: [2]@Vector(300, bool) = .{ @splat(false), @splat(true) };
     const p = &arr[1][299];
@@ -106,5 +107,5 @@ pub export fn bool300Lanes(lo: u64) u64 {
     const size = @sizeOf(@Vector(300, bool));
     const ab: *const [2 * size]u8 = @ptrCast(&arr);
     return (word(8, ab[size .. size + 8]) ^ word(5, ab[size + 32 .. size + 37]) ^
-        @as(u64, ab[size + 37] & 0x0f) << 40) +% size;
+        @as(u64, @intFromBool(arr[1][299])) << 40 ^ @as(u64, @intFromBool(p.*)) << 41) +% size;
 }

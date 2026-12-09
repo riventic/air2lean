@@ -49,9 +49,15 @@ the images of 16 vectors around lane stores. `ModelStrided.lean` prints the same
 `ZigLean/VecStride.lean` (`Vec.stridedEnc`, `x86VecSize`) and compares them with
 `stage2-x86_64-linux.txt`, the output of the stock compilers of Zig 0.14.1, 0.15.2, 0.16.0 and
 0.17.1 (Debug and ReleaseSafe, baseline CPU, a `linux/amd64` container under Rosetta; all eight
-byte-identical).
+byte-identical). At `-mcpu=sandybridge` (AVX), `x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512F) the
+same compilers printed `stage2-x86_64-linux-<cpu>.txt` (Zig 0.14.1 at `sandybridge` its own
+`-0.14.1` file: its `bool` rule needs AVX2), which `ModelStrided.lean` gives at the CPU's
+features (`strided.sh`'s `models`); only alignments and the padding they add differ. Rosetta has
+no AVX-512: the `x86_64_v4` programs ran without executing an AVX-512 instruction, so their
+evidence is the compile-time layout (`@sizeOf`/`@alignOf`) and the images the backend wrote with
+AVX2-or-older instructions; nothing ran on AVX-512 hardware.
 
-The translator uses this layout for a `stage2_x86_64` profile without AVX
+The translator uses this layout for every `stage2_x86_64` profile, at its CPU's features
 (`docs/vector-proofs.md` §Element-stride layout). `strided_mem.zig` stores vectors of `u9`,
 `i9`, `i24`, `u8`, `u32`, `f80` and `bool` lanes (in a one-item array, a struct field or an array
 of two) and reads their bytes, or loads stored bytes as a vector; `air-strided/<version>` holds
@@ -68,6 +74,12 @@ functions (also a constant lane pointer into a global); `strided_runtime.zig`
 compiles. Their `_main.zig` programs printed `strided-lanes-x86_64-linux.txt` (four versions,
 Debug and ReleaseSafe, identical) and `strided-runtime-x86_64-linux.txt` (0.15.2), checked as
 `StridedLanesChecks.lean` and `StridedRuntimeChecks.lean` (`strided_mem_checks.py lanes|runtime`).
+`strided_avx.zig` (`air-strided-avx/<cpu>/<version>`: `sandybridge` and `x86_64_v4` for the four
+versions, `x86_64_v3` for 0.17.1 and 0.14.1) stores arrays of two vectors whose size the CPU sets
+(`f80`x5, `u64`x5, `bool`x300, `bool`x520), also through lane pointers, and reads the second
+vector's bytes; `strided_avx_main.zig` printed `strided-avx-x86_64-linux-<cpu>.txt` (four
+versions, Debug and ReleaseSafe, identical per CPU except 0.14.1 at `sandybridge`), checked as
+`StridedAvx<Cpu>Checks.lean` (`strided_mem_checks.py avx-<cpu>`).
 `strided.sh` runs every comparison and the designated mutants (`strided_mutants.py`); `--native`
 also rebuilds and reruns the programs with the stock compilers that are set.
 

@@ -135,8 +135,9 @@ itself, and a load or store through it is `Zig.loadLane`/`Zig.storeLane`, which 
 only the lane's bits of the host bytes (`docs/vector-proofs.md` §Lane pointers). Float lanes
 (`f80`), runtime lanes (0.14.1/0.15.2), other backends and other targets stay rejected.
 
-The self-hosted x86_64 backend at a CPU without AVX (`Layout.stridedLanes`) keeps integer and
-float lanes at their ABI stride (`Vec.stridedEnc`) and bit-packs `bool` lanes
+The self-hosted x86_64 backend (`Layout.stridedLanes`, at every CPU: AVX and AVX-512F change
+only the alignment, `Zig.X86VecCpu`) keeps integer and float lanes at their ABI stride
+(`Vec.stridedEnc`) and bit-packs `bool` lanes
 (`Vec.x86BoolEnc`). There a lane pointer `*align(a:0:n:i) T` of an integer or float lane on
 x86_64-linux (`Layout.laneStridePtr`) is also the vector's address, and a load or store through it
 is `Zig.load`/`Zig.store` of `T` in its storage encoding (a padded integer extended) at the
