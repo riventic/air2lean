@@ -37,6 +37,7 @@ decoded AIR:
 | Aggregates | Constants (`constAgg`), `struct_field_val` (`Value.field`), `array_elem_val` (`Value.item`: an index past the items is illegal behaviour, as `Zig.vindex`), `aggregate_init`; an argument is checked against the field and item types (`valOkIn`) |
 | Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`. So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. A big-endian or 32-bit-pointer target has no dictionary (stuck) |
 | Result through the return pointer | `ret_load` returns the value at its pointer operand (`retLoadVal`): a `load` of the pointee of the operand's type (`retLoadTy?`; no instruction type names it), from a register local's cell or from memory, before the frame ends. A pointee without bits, or without a size in the export, is stuck: a backend returns such a result without a load (`fn f() struct {} { return .{}; }` exports `ret_ptr`, `ret_load` and no store), so an undefined local or an unreadable pointer is no error there |
+| Enums | An enum value is its tag: a `Value.int` of the enum's tag type (`enumTag?`), as its bytes in memory and `@intFromEnum` are; the environment's type tells the two apart. An argument of an exhaustive enum must be a named tag (`valOk`). `==`, `!=` and `switch_br` compare tags; `is_named_enum_value` tests the name (`Value.named`). `@enumFromInt` (`intcast` to an enum) takes the source's value, a `bitcast` to an enum its bits read with the tag's signedness, and both check the result (`enumCast`, `Zig.enumOf`): a named tag of an exhaustive enum, a value that fits the tag type of a non-exhaustive one; otherwise Sema's `invalidEnumValue` panic for a checked cast (`intcast_safe`, `bit_cast_safe`) and illegal behaviour for an unchecked one. The generated code of Zig ≤0.16 translates a `bitcast` between an enum and an integer of the other signedness as a value cast (`FCtx.enumIntCast`), which is `.illegal` where the bits read differently: a conservative over-approximation of the model, not of `Sem` (no corpus function has such a cast). In memory an enum has its tag's dictionary (`enumEnc`, through `intEnc`); the bytes of a tag without a name are illegal behaviour for an exhaustive enum, as the generated `Zig.Enc` instance decodes them. `@tagName` stays outside (its result points to a global name) |
 | SSA environment | `Env : InstId → Option (TyId × Value)`: each value with its AIR type, so a memory access takes its alignment and pointee from the pointer operand's type, as AIR does |
 | Straight-line ops | `evalPure : Func → Env → Inst → Result Value` (arithmetic, comparisons, casts) and `evalMem : … → MemM Value` (loads, stores, field pointers, pointer casts and comparisons) |
 | Control flow | `execBody`/`execInst`/`execSwitch`/`execLoop : … → Zig.MM Frame Exit`, well-founded recursion over the nested bodies; `Exit` is `br target value`, `repeat target` or `ret value`; `loop` is `execLoop`, `Zig.loop` of the body |
@@ -496,7 +497,7 @@ simulation at one value of it.
   nothing, then `execFunc p o (dropFunc D F f) args = execFunc p o f args`.
 * `Drop.execFunc_drop_le`: if `D` names, besides those, only instructions that are stuck in
   every environment that binds no ID of `D` (`Drop.stuckIn`: a `bitcast` of an integer constant
-  to a type that is no integer, which is Sema's placeholder; a pointer `bitcast`, field pointer,
+  to a type that is neither an integer nor an enum, which is Sema's placeholder; a pointer `bitcast`, field pointer,
   item pointer or pointer arithmetic of an instruction in `D`; a pointer to a slice's field), then
   `execFunc p o f args ⊑ execFunc p o (dropFunc D F f) args` in `Zig.Result`'s order, whose
   bottom is `Sem.stuck`: wherever the function before the drop has a behaviour, the function
@@ -874,16 +875,22 @@ function that passes the classifier and is stuck on an input fails the run (a re
 The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
 coverage changes only with a reviewed `--update`.
 
-State (aarch64-macos; the corpus has 183 functions in 17 examples at both versions; `asm` runs
+State (aarch64-macos; the corpus has 184 functions in 17 examples at both versions; `asm` runs
 only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
-| 0.17.1 | 41 of 183 | 12300 | 10210 | 446 | 1642 | 2 | 0 | 0 |
-| 0.16.0 | 42 of 183 | 12600 | 10510 | 446 | 1642 | 2 | 0 | 0 |
+| 0.17.1 | 48 of 184 | 13377 | 11034 | 446 | 1895 | 2 | 0 | 0 |
+| 0.16.0 | 49 of 184 | 13677 | 11334 | 446 | 1895 | 2 | 0 | 0 |
 
-The 41 functions: `basic` (8), `errors` (3), `layout` (4), `options` (3), `pointers` (8),
-`recursion` (4), `slices` (9), `vectors` (2); Zig 0.16.0 also runs `layout.laneSet`. Aggregates as
+The 48 functions: `basic` (8), `errors` (3), `layout` (4), `options` (3), `pointers` (8),
+`recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
+`layout.laneSet`. Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
+`lightOf`, `next`, `prioValue`, `severity`: enum arguments, results, constants, switches,
+`@enumFromInt`, `@intFromEnum`, and an enum in a local), 1077 cases at each version (824 values,
+253 panics); their counts were added from the bounded run (`--examples variants`) to the full run
+before them. The other 22 functions with an enum keep another reason (a union, a packed struct, a
+cast, an atomic, a std handle), and `@tagName` stays outside. Aggregates as
 values added seven of them: `basic.weightedTardiness` and `basic.totalWeightedTardiness` (a struct
 argument, and a slice of structs), `pointers.copyJob` and `pointers.setOpt` (a struct and an
 optional in memory), `slices.factorial`, `slices.localArr` and `slices.sentinelArr` (array
@@ -893,18 +900,18 @@ the `ret_load` arm is compared three ways on 300 inputs per version; each of the
 functions with a `ret_load` is kept outside by another reason (a union, an enum or a std handle). No
 disagreement was found. As an end-to-end control, an interpreter with
 `is_non_null` negated gives 600 disagreements on `options.findOr` and
-`options.firstIndexPlusOne`. The 142 functions outside (0.17.1), by the stage of
+`options.firstIndexPlusOne`. The 136 functions outside (0.17.1), by the stage of
 [research/V01-V02.md](research/V01-V02.md) that removes a reason (a function counts under each of
 its reasons):
 
 | Stage | Functions | Largest reasons (functions) |
 |---|---|---|
-| 4 (enums, unions, packed structs, globals) | 85 | enum values 29, casts other than integer to integer and pointer to pointer 29, fields of packed structs and unions 23, union values 13, packed struct values 12, slicing 7, bulk memory 6, pointers to globals 5 |
+| 4 (unions, packed structs, casts, globals) | 79 | casts other than integer to integer and pointer to pointer 30, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 |
 | 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
-| 6 (atomics, threads, externals) | 30 | a call out of the program 27, std handles 24, atomics 13, indirect calls 2 |
-| not staged | 20 | volatile, allowzero, bit-packed or sentinel-terminated pointers 17, integer shifts 4 |
+| 6 (atomics, threads, externals) | 31 | a call out of the program 28, std handles 25, atomics 14, indirect calls 2 |
+| not staged | 21 | volatile, allowzero, bit-packed or sentinel-terminated pointers 18, integer shifts 4 |
 
-The run prints the full table (156 rows of `<instruction kind>: <reason>` with the functions that
+The run prints the full table (142 rows of `<instruction kind>: <reason>` with the functions that
 only this reason keeps out, and the instruction count).
 
 Commands. The whole corpus is the heavy run (the differential run of `scripts/check.sh` first;

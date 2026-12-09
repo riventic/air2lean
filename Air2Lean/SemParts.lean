@@ -67,6 +67,8 @@ theorem constAgg_run (f : Func) :
     ∀ v : Val, (constAgg f v).run = none ∨ ∃ w, (constAgg f v).run = some (.ok w)
   | .int t n => by
     simp only [constAgg]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+  | .enumTag t n => by
+    simp only [constAgg, constVal]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
   | .bool _ => by simp only [constAgg]; exact .inr ⟨_, rfl⟩
   | .void => by simp only [constAgg]; exact .inr ⟨_, rfl⟩
   | .optNull t => by
@@ -84,7 +86,7 @@ theorem constAgg_run (f : Func) :
       · exact .inr ⟨.ofList ws, ((Result.bind_run _ _).2 ws h).trans rfl⟩
     · exact .inl rfl
   | .inst .. | .float .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
-  | .enumTag .. | .unionVal .. | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
+  | .unionVal .. | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
   | .sliceConst .. => by simp only [constAgg]; exact .inl rfl
 
 theorem constAggs_run (f : Func) :
@@ -139,6 +141,19 @@ theorem decodes_encVia_of {α : Type} {P : Value → Prop} (e : Zig.Enc α) (inj
     (proj : Value → Option α) (hinj : ∀ a, P (inj a)) :
     ∀ bs v, ((encVia e inj proj).decode bs).run = some (.ok v) → P v :=
   decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) inj proj fun a _ => hinj a
+
+/-- An enum's dictionary decodes an integer, its tag. -/
+theorem decodes_enumEnc {P : Value → Prop} (s : Bool) (w : Nat) (e : Zig.Enc (BitVec w))
+    (exhaustive : Bool) (fields : Array (String × Int)) (hint : ∀ x, P (.int s w x)) :
+    ∀ bs v, ((enumEnc s w e exhaustive fields).decode bs).run = some (.ok v) → P v := by
+  intro bs v hv
+  have hv' : ((e.decode bs) >>= fun x =>
+      if !exhaustive || (Value.int s w x).named fields then (pure (.int s w x) : Zig.Result Value)
+      else throw .illegal).run = some (.ok v) := hv
+  obtain ⟨x, _, hv'⟩ := Result.bind_ok hv'
+  split at hv'
+  · cases hv'; exact hint x
+  · cases hv'
 
 /-- A decoded optional holds a payload that its payload dictionary decodes. -/
 theorem decodes_optionWith {α : Type} {P : α → Prop} {e : Zig.Enc α}
@@ -265,6 +280,8 @@ theorem constAgg_ok (f : Func) :
     ∀ (v : Val) (r : Value), (Sem.constAgg f v).run = some (.ok r) → P r
   | .int t n, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr <;> cases hr; exact h.int ..
+  | .enumTag t n, r, hr => by
+    simp only [Sem.constAgg, Sem.constVal] at hr; split at hr <;> cases hr; exact h.int ..
   | .bool b, r, hr => by simp only [Sem.constAgg] at hr; cases hr; exact h.bool _
   | .void, r, hr => by simp only [Sem.constAgg] at hr; cases hr; exact h.void
   | .optNull t, r, hr => by
@@ -279,7 +296,7 @@ theorem constAgg_ok (f : Func) :
       exact (h.ofList vs).2 (constAggs_ok f elems vs hvs)
     · cases hr
   | .inst .., r, hr | .float .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
-  | .errUnionErr .., r, hr | .errUnionOk .., r, hr | .enumTag .., r, hr | .unionVal .., r, hr
+  | .errUnionErr .., r, hr | .errUnionOk .., r, hr | .unionVal .., r, hr
   | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrOther .., r, hr | .ptrInt .., r, hr
   | .sliceConst .., r, hr => by simp only [Sem.constAgg] at hr; cases hr
 
@@ -366,6 +383,10 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
     · exact h.decodes_structEncOf he fun es hes e' he' => by
         obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
         exact ih _ _ hft
+    · split at he
+      · obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he
+        exact decodes_enumEnc _ _ _ _ _ (h.int _ _)
+      · cases he
     · cases he
 
 /-- A value loaded through `loadEnc` has `P`, when pointers and slices have it. -/

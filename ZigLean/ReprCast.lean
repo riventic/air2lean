@@ -128,6 +128,10 @@ theorem lawfulEnc_bitVec (n : Nat) : LawfulEnc (BitVec n) where
     apply intOfBytes_of_extract
     simp [padTo, Array.extract_append, intBytes_size]
 
+-- An instance for every width, so that a proof (and `fsym`'s side conditions, which use
+-- `LawfulEnc.size_encode` and `LawfulEnc.decode_encode`) treats a `u128` as a `u32`.
+attribute [instance] lawfulEnc_bitVec
+
 /-! ## Floats
 
 A float type has no `LawfulEnc` instance: a NaN's bytes are undefined (`Float.detMask`), so a load
@@ -281,7 +285,7 @@ theorem lawfulEnc_vector {α : Type} [Enc α] [LawfulEnc α] (n : Nat) : LawfulE
 /-! ## Padding: concrete cases -/
 
 section
-attribute [local instance] lawfulEnc_bitVec lawfulEnc_vector
+attribute [local instance] lawfulEnc_vector
 
 /-- No padding: `[4]u8 → u32` is the little-endian integer, and the round trip holds. -/
 theorem reprCast_bytes_u32 :
