@@ -1228,6 +1228,69 @@
       ],
       "correspondence": "model"
     },
+    "StridedLanesChecks::native_28_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_29_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_30_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_31_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_32_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_33_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_34_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_35_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_36_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "StridedLanesChecks::native_37_f80Lanes": {
       "semantics": "ieee",
       "targets": [
