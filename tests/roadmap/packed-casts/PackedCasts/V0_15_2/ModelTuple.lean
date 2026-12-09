@@ -70,9 +70,14 @@ theorem intToTri10_padding : (intToTri10 0x0000009A771234560000000000000000#128)
 theorem intToTri11_ok : (intToTri11 0x0000009A771234560000000000000000#128).run =
     some (.ok 0x9A) := by
   decide +kernel
-/-- An `i12` field: the four bits above it in its slot (3 here, not the sign's extension) are not
-read. -/
-theorem intToOdd10_upper : (intToOdd10 0x005D3ABC00000000#64).run = some (.ok 0xABC) := by
+/-- An `i12` field whose four bits above it in its slot are zero: the value. -/
+theorem intToOdd10_ok : (intToOdd10 0x005D0ABC00000000#64).run = some (.ok 0xABC) := by
+  decide +kernel
+/-- Those bits nonzero (3 here; also the sign's extension 0xF): the LLVM backend ignores them
+(natively `0xabc`), but the storage encoding of a `uN`/`iN` decodes a partial byte only when its
+bits above the integer are zero, so the model says `.unspecified`, which matches any native value
+(a conservative over-approximation, as for an `i12` item of an array). -/
+theorem intToOdd10_upper : (intToOdd10 0x005D3ABC00000000#64).run = some (.error .unspecified) := by
   decide +kernel
 
 def main : IO Unit := do
@@ -99,6 +104,6 @@ def main : IO Unit := do
   line "tup_trisToInt" (trisToInt #v[(0x123456, 0x78), (0x9ABCDE, 0xF0)])
   line "tup_intToTri10" (intToTri10 0x0000009A001234560000000000000000#128)
   line "tup_intToTri11" (intToTri11 0x0000009A001234560000000000000000#128)
-  line "tup_intToOdd10" (intToOdd10 0x005DFABC00000000#64)
+  line "tup_intToOdd10" (intToOdd10 0x005D0ABC00000000#64)
 
 end PackedCasts.V0_15_2.ModelTuple

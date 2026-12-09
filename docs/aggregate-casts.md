@@ -86,7 +86,9 @@ item's field takes: an optional, an `auto` struct or error storage there is reje
 payload is: an integer field with padding bits (`struct { u24, u8 }`, `struct { i12, u8 }`) ignores
 them on the LLVM backend and reads them as part of the value on the self-hosted x86_64 backend,
 whose model says `.unspecified` unless they are the extension (`tuple_items_x64`,
-`ModelTupleX64.lean`). A tuple anywhere else in memory stays outside the subset (`modelLayout`
+`ModelTupleX64.lean`). The LLVM model is conservative for the bits above an `iN`/`uN` in its last
+byte: it decodes the field only when they are zero and says `.unspecified` otherwise (natively
+LLVM ignores them; `ModelTuple.intToOdd10_upper`). A tuple anywhere else in memory stays outside the subset (`modelLayout`
 without `tuples`: no load, store or field pointer of one is qualified). An array of empty tuples
 cannot be exported: the Debug-built 0.14.1 and 0.15.2 compilers reach `unreachable` in Sema on
 its cast ([upstream draft](upstream/bitcast-empty-tuple-array.md)).
