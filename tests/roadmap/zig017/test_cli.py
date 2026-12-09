@@ -19,6 +19,7 @@ import copy
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -183,8 +184,16 @@ def upgraded(doc):
     return doc
 
 
-# A compiler identity in a golden file name (`scripts/normalize-air.py`'s IDENTITY_MARKER).
-IDENTITY = re.compile(r"__(anon|func|enum|opaque|union|struct)_[0-9]+")
+NORMALIZE_AIR = runpy.run_path(str(ROOT / "scripts" / "normalize-air.py"))
+
+
+def overlay_key(doc):
+    """The identity under which `scripts/normalize-air.py`'s overlay replaces a golden file: the
+    function's storage name with compiler identities normalized. The file name is not it: a name
+    outside the portable alphabet is stored hashed (`~air2lean-sha256-…`) in a newer directory and
+    literally in an older one (`atomic.Value(u32).init`)."""
+    name = NORMALIZE_AIR["IDENTITY_MARKER"].sub(r"__\1_N", doc["name"])
+    return NORMALIZE_AIR["storage_name"](name, doc)
 
 
 def golden_version(example):
@@ -199,17 +208,18 @@ def golden_version(example):
 def golden_set(example):
     """`scripts/check.sh`'s golden set of `example` on the x86_64-linux reference host: the
     shared `air/`, then the version's `air/` and `air-linux/`. A later directory replaces every
-    earlier file of a name up to compiler identities (`wake__anon_9723` by `wake__anon_11486`),
-    as `scripts/normalize-air.py`'s overlay does."""
-    files = {}
+    earlier file of the same function up to compiler identities (`wake__anon_9723` by
+    `wake__anon_11486`), as `scripts/normalize-air.py`'s overlay does (`overlay_key`)."""
+    layers = {}
     version = golden_version(example)
     for directory in (ROOT / "tests/golden" / example / "air", ROOT / "tests/golden" / version / example / "air",
                       ROOT / "tests/golden" / version / example / "air-linux"):
-        paths = sorted(directory.glob("*.json")) if directory.is_dir() else []
-        replaced = {IDENTITY.sub("", p.name) for p in paths}
-        files = {name: doc for name, doc in files.items() if IDENTITY.sub("", name) not in replaced}
-        for path in paths:
-            files[path.name] = json.loads(path.read_text())
+        layer = {}
+        for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+            doc = json.loads(path.read_text())
+            layer.setdefault(overlay_key(doc), {})[path.name] = doc
+        layers.update(layer)
+    files = {name: doc for layer in layers.values() for name, doc in layer.items()}
     if len({"profile" in doc for doc in files.values()}) > 1:
         # A golden set that mixes schema-12 and legacy files: compare it on the legacy profile.
         for name, doc in files.items():
@@ -262,6 +272,34 @@ def without_int_ext(text):
     return text
 
 
+F16_FMA_VIA_F64 = re.compile(r"Zig\.Float\.conv \.f16 <\$> Zig\.Float\.(fma(?:Rt017)?Chk) ")
+
+
+def balanced(text, i):
+    """The end of the parenthesized term that starts at `text[i]`."""
+    depth = 0
+    for j in range(i, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[j], 0)
+        if depth == 0:
+            return j + 1
+    raise AssertionError(f"unbalanced term at {i}")
+
+
+def without_f16_fma_via_f64(text):
+    """`text` with 0.17.1's x86_64 `f16` `@mulAdd` (`Dialect.f16MulAdd` `.viaF64`, PR #900: the
+    `f64` op on the widened operands, rounded to `f16`) spelled as before 0.17.1, the `f16` op."""
+    while m := F16_FMA_VIA_F64.search(text):
+        operands, i = [], m.end()
+        for k in range(3):
+            end = balanced(text, i)
+            term = text[i:end]
+            assert term.startswith("(Zig.Float.conv .f64 ") and term.endswith(")"), term
+            operands.append(term[len("(Zig.Float.conv .f64 "):-1])
+            i = end + (k < 2)
+        text = text[:m.start()] + f"Zig.Float.{m.group(1)} " + " ".join(operands) + text[i:]
+    return text
+
+
 def selectable(example, version):
     """`scripts/example-selection.sh`'s version rule (no `zig-versions` file: every version)."""
     versions = ROOT / "examples" / example / "zig-versions"
@@ -308,11 +346,13 @@ def upgrades(binary):
             assert new_head == old_head.replace('"zig_version":"0.16.0"', '"zig_version":"0.17.1"'), example
             # The intended 0.17.1 semantic changes in these goldens: LLVM stores integers with
             # padding bits extended (`Dialect.intPadding`, docs/architecture-audit/enc-exactness.md)
-            # compiler-rt f80 `@trunc` (docs/floats.md group I, `Zig.Float.truncRt017Chk`) and
-            # compiler-rt `@mulAdd` through 0.17.1's `fma.zig` (`Zig.Float.fmaRt017*` for `fmaRt*`).
+            # compiler-rt f80 `@trunc` (docs/floats.md group I, `Zig.Float.truncRt017Chk`),
+            # compiler-rt `@mulAdd` through 0.17.1's `fma.zig` (`Zig.Float.fmaRt017*` for `fmaRt*`)
+            # and an x86_64 `f16` `@mulAdd` done in `f64` (`without_f16_fma_via_f64`).
             # Anything else is a spelling bug.
             assert "Zig.intEncExt" not in old_body, example
-            new_body = without_int_ext(new_body)
+            assert not F16_FMA_VIA_F64.search(old_body), example
+            new_body = without_f16_fma_via_f64(without_int_ext(new_body))
             if "--float-semantics" in extra:
                 assert old_body.count("Zig.Float.truncChk") >= new_body.count("Zig.Float.truncRt017Chk"), example
                 new_body = new_body.replace("Zig.Float.truncRt017Chk", "Zig.Float.truncChk")
