@@ -171,7 +171,7 @@
 #                         pointers (f), slices (g), lists (h)/(at), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
 #                         vectors (ai), basic (aj)/(ar), slices (ak)/(al), pointers (am),
-#                         layout (an)/(ao)/(aq)/(as), options (ap))
+#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -1355,6 +1355,25 @@ echo "== mutation (as): a pre-0.17 program's padded integers stored extended (tr
 tree_mutation as layout Air2Lean/Air/Dialect.lean \
   '/^def intPaddingExtended :/,/^$/ s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
   '| v0_16_0 => true' check tests/roadmap/zig017/test_cli.py 'assert "Zig.intEncExt" not in old_body'
+
+echo "== mutation (au): a tagged union's payload encoded at its tag's offset (translator) ==" >&2
+# layout's copyShape stores a whole Shape and reads it back.
+tree_mutation au layout Air2Lean/Emit.lean \
+  's#({po}, {withStorageEnc#({to}, {withStorageEnc#' '({to}, {withStorageEnc'
+
+echo "== mutation (av): a pointer to a tagged union's field points at the union (translator) ==" >&2
+# layout's bumpTagged writes through a pointer to Tagged's payload.
+tree_mutation av layout Air2Lean/Emit.lean \
+  's#^    ((unionOffsets fc.types fc.layouts tag (fields.map (·.2)) fc.errBits).map (·.2)).getD 0$#    0#' \
+  '    0'
+
+echo "== mutation (aw): a packed field pointer behind a bit-pointer drops the base's bit offset (translator) ==" >&2
+# Equivalent on 0.16.0 and 0.17.1, whose bit-pointer base keeps a bit-pointer field: killed by
+# layout's bumpInner with AIR2LEAN_ZIG_VERSION=0.15.2 or 0.14.1 (a byte pointer at
+# (baseBit + fieldBit) / 8), not by the 0.16.0 mutation rows (assurance/mutation-kills.json).
+tree_mutation aw layout Air2Lean/Emit.lean \
+  's#^  | \.ptr _ _ c => fc\.fieldOffsetIn c idx (((fc\.valTyId? base)\.map fc\.bitOffset)\.getD 0)$#  | .ptr _ _ c => fc.fieldOffsetIn c idx#' \
+  '| .ptr _ _ c => fc.fieldOffsetIn c idx'
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }

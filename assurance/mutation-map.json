@@ -3976,6 +3976,9 @@
         {"name": "ap", "path": "scripts/mutate.sh", "category": "forwarding"},
         {"name": "ar", "path": "scripts/mutate.sh", "category": "forwarding"},
         {"name": "at", "path": "scripts/mutate.sh", "category": "failure-cleanup"},
+        {"name": "au", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "av", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "aw", "path": "scripts/mutate.sh", "category": "layout"},
         {
           "name": "sum-view-key",
           "path": "tests/roadmap/air-semantics/test_lean.py",
