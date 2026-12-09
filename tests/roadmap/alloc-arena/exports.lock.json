@@ -151,7 +151,7 @@
     "air/0.17.1/arena-macos/mem.isValidAlignGeneric__func_79.json": "7cf8d88c3f2edab243c738aac1e78f1da2530ab25affe8150449127be79e9ea9"
   },
   "compilers": {
-    "0.17.1": "9955e0692b08d9888314d73cd600454986304af0d35a394f7ba75cbf67b84468"
+    "0.17.1": "1230f3dadb8c15637fa98ec66e771afed7463b80233c3e6b51ebe8cda0ee652f"
   },
   "manifest_sha256": "dfaacf1672f6f40a9458642bab26f7f30ef116d950a9c8ede055d92723dd01f4",
   "schema": 1,

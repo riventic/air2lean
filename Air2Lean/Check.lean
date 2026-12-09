@@ -365,7 +365,7 @@ union the C layout (`externLayoutError?`).
 `tuples`: a tuple, at any depth, has the exporter's layout as an `auto` struct does
 (`Zig.Enc.tupleCons`). Only a Zig ≤0.16 representation `@bitCast` (`reprBitSize`) asks for it:
 elsewhere a tuple in memory is outside the subset (no load, store or field pointer of one is
-qualified). -/
+qualified). So may an `anyerror`, as the error integer holding its code (`Zig.errorCodeEnc`). -/
 partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (errBits : Nat := 16) (tuples : Bool := false) : Except String (Nat × Nat) := do
   let exported : Except String (Nat × Nat) :=
@@ -502,7 +502,12 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     let (s, a) ← modelLayout types layouts payload errBits tuples
     pure (Zig.errUnionSizeW errBits s a, Nat.max a (Zig.errCodeAlign errBits))
   | some (.errorSet none) =>
-    throw "standalone anyerror or unresolved error storage has no finite declared encoding domain"
+    -- An operand of a representation cast stores the code (`Zig.errorCodeEnc`), whose domain
+    -- is the compilation's numbering (`reprBitSize`).
+    if tuples && errCodeLayout layouts id errBits then
+      pure (Zig.errCodeSize errBits, Zig.errCodeAlign errBits)
+    else
+      throw "standalone anyerror or unresolved error storage has no finite declared encoding domain"
   | some (.errorSet (some names)) =>
     if names.isEmpty then throw "an empty standalone error domain has no runtime value"
     if names.size > 65535 then throw "an error encoding domain exceeds the 16-bit nonzero code capacity"
@@ -614,8 +619,7 @@ of the model's value). `void` has no bits. A vector of integer, float or `bool` 
 
 Otherwise the error names the part that keeps the cast outside the subset: a type without a
 guaranteed layout (`auto` struct, tagged union, slice, tuple), which `@bitCast` rejects; error
-storage (its bytes are symbolic, not the compilation's
-error codes); an optional; a pointer or optional pointer at any depth (the model's pointer bytes
+storage; an optional; a pointer or optional pointer at any depth (the model's pointer bytes
 carry provenance and are not integer bits, so a pointer-bearing representation cast fails
 closed).
 
@@ -628,15 +632,24 @@ byte, padding (`Zig.Enc.optionRepr`). `inField`: `id` is in a field of a struct 
 any depth; an optional there stays outside, since the container's own encoding decodes it, not
 the cast's flag rule (`emitStorageEnc`'s `reprOpt`). So may a tuple, at any depth below an item:
 its bits are its ABI size, its memory image the exporter's layout (`Zig.Enc.tupleCons`; `modelLayout`
-with `tuples`). An error item compiles there too and stays outside. -/
+with `tuples`). An error item compiles there too and stays outside.
+
+So may error storage (`autoItems`): an error set (`anyerror` too), an error union or an optional
+of either, as an item, an optional item's payload or an error union item's payload. Its bytes are
+the error integer holding the error's code in the compilation's numbering (`ZigLean/Mem/ErrRepr.lean`),
+so the cast needs that numbering (`errTable`: the exporter's `error-table.air2lean`) and an error
+integer without padding bits (`errBits` a multiple of 8; which bits a load reads of a padded one is
+the backend's). In a field of a struct, tuple or union it stays outside: the container's own
+encoding stores errors symbolically. -/
 partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
-    (autoItems : Bool := false) (inField : Bool := false) : Except String Nat := do
+    (autoItems : Bool := false) (inField : Bool := false) (errBits : Nat := 16)
+    (errTable : Bool := false) : Except String Nat := do
   let sizeOf (t : TyId) : Except String Nat :=
     match layouts[t]?.bind (·.size) with
     | some s => pure s
     | none => throw s!"a type without a layout in the AIR file (type {t})"
-  let recur (t : TyId) := reprBitSize types layouts t autoItems inField
-  let field (t : TyId) := reprBitSize types layouts t autoItems (inField := true)
+  let recur (t : TyId) := reprBitSize types layouts t autoItems inField errBits errTable
+  let field (t : TyId) := reprBitSize types layouts t autoItems (inField := true) errBits errTable
   -- An array item, or (`autoItems`) an optional item's payload.
   let item (c : TyId) : Except String Nat :=
     match types[c]? with
@@ -685,12 +698,26 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
       -- An item, an item's payload or a field of one (0.14.1/0.15.2): its bits are its ABI
       -- size, its memory image the exporter's layout (`Zig.Enc.tupleCons`), padding undefined.
       for t in fields do let _ ← field t
-      let _ ← modelLayout types layouts id (tuples := true)
+      let _ ← modelLayout types layouts id errBits (tuples := true)
       (8 * ·) <$> sizeOf id
   | .errorSet _ | .errorUnion .. =>
-    throw s!"error storage (type {id}; the model's error bytes are symbolic, not the \
-      compilation's error codes; Zig 0.14.1 and 0.15.2 accept an array of errors, Sema rejects \
-      it from Zig 0.16.0)"
+    if !autoItems then
+      throw s!"error storage (type {id}; Zig 0.14.1 and 0.15.2 accept an array of errors, Sema \
+        rejects it from Zig 0.16.0)"
+    else if inField then
+      throw s!"error storage in a field of a struct or union (type {id}; the container's own \
+        encoding stores errors symbolically, not as the compilation's error codes)"
+    else if !errTable then
+      throw s!"error storage (type {id}) without the compilation's error numbering (its bytes \
+        are the error codes; `error-table.air2lean`, written by the patched exporter for such a \
+        cast, docs/air-json.md §Error table)"
+    else if errBits % 8 != 0 then
+      throw s!"error storage (type {id}) with a {errBits}-bit error integer (`--error-limit`): \
+        which of its padding bits a load reads is the backend's"
+    else do
+      -- An error union's payload is decoded by the cast's dictionary, as an optional's is.
+      if let .errorUnion _ payload := ty then let _ ← item payload
+      (8 * ·) <$> sizeOf id
   | .ptr .. => throw s!"a pointer or slice (type {id}; the model's pointer bytes carry \
       provenance, not integer bits)"
   | .optional child =>
@@ -707,10 +734,11 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     else do
       -- An item on 0.14.1/0.15.2: the payload at offset 0, the flag byte at the payload's
       -- size, padding to its alignment (`Zig.Enc.optionRepr`); `Type.bitSize` is the ABI size.
-      -- The flag's offset is pinned by the exporter's payload and optional layouts.
+      -- The flag's offset is pinned by the exporter's payload and optional layouts. An optional
+      -- error set (`?E`) has no flag: null is code 0, and its layout is the error integer's.
       let _ ← item child
       let agrees (t : TyId) : Except String Bool := do
-        let (s, a) ← modelLayout types layouts t (tuples := true)
+        let (s, a) ← modelLayout types layouts t errBits (tuples := true)
         pure (layouts[t]?.map (fun l => (l.size, l.align)) == some (some s, some a))
       unless (← agrees child) && (← agrees id) do
         throw s!"an optional (type {id}) whose layout in the AIR file is not its payload's, \
@@ -2018,7 +2046,11 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         return samePayload && anames == bnames && validErrorDomainNames anames &&
           a.size.isSome && a.align.isSome && ae.size.isSome && ae.align.isSome &&
           payload.size.isSome && payload.align.isSome && a == b && ae == be : Option Bool)).getD false
-      if aty != ty && !bothErrors && !sameFiniteErrorUnion && (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
+      -- A Zig ≤0.16 representation cast decides its error storage itself (`reprBitSize`: the
+      -- compilation's codes in the items on 0.14.1/0.15.2, rejected otherwise).
+      let reprCast := cx.bitCast.any (reprCastApplies · cx.types aty ty)
+      if aty != ty && !bothErrors && !sameFiniteErrorUnion && !reprCast &&
+          (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
         cx.fail line "an opaque bitcast involving optional, aggregate or error-union error storage is outside the finite symbolic error-storage fragment"
       -- Changing only const qualification preserves the decoder and pointer
       -- representation even when the unchanged pointee graph is recursive.
@@ -2212,8 +2244,13 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
             the padding bits depends on the backend; export with a schema-12 profile of the \
             LLVM or self-hosted x86_64 backend"
         let autoItems := cx.dialect.any (·.version.bitCastAutoItems)
+        -- Error storage in the items is the error integer over the compilation's numbering.
+        if autoItems && (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
+          if cx.errorTable.isSome then
+            checkErrorTable cx.fnName cx.errorTable cx.errBits "a representation cast of error storage"
         let bitSize (t : TyId) : Except String Nat :=
-          (reprBitSize cx.types cx.layouts t autoItems).mapError fun part =>
+          (reprBitSize cx.types cx.layouts t autoItems (errBits := cx.errBits)
+            (errTable := cx.errorTable.isSome)).mapError fun part =>
             s!"{fnName}: near line {line}: a Zig ≤0.16 representation `@bitCast` involving \
               {part} is outside the subset"
         let abits ← bitSize aty

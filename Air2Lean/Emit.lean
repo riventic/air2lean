@@ -264,7 +264,9 @@ payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 
 `reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional array item, or such an
 item's optional payload, is `Zig.Enc.optionRepr`, whose flag byte other than 0 or 1 is
-`.unspecified` (`reprBitSize` admits an optional nowhere else in such a cast). -/
+`.unspecified` (`reprBitSize` admits an optional nowhere else in such a cast). Its error storage
+(an error set, `?E`, `E!T`) is the error integer holding the code in the compilation's numbering
+(`Zig.errorCodeEnc` & co. over `errorTable`, which the checker requires). -/
 partial def emitStorageEnc (structNames : Array (String × String)) (types : Array Ty)
     (errBits : Nat) (id : TyId) (layouts : Array Layout := #[]) (ptrBits : Nat := 64)
     (intExt : Option String := none) (reprOpt : Bool := false) : Option String :=
@@ -272,15 +274,26 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       (id : TyId) (layouts : Array Layout) :=
     emitStorageEnc structNames types errBits id layouts (ptrBits := ptrBits) (intExt := intExt)
       (reprOpt := reprOpt)
+  -- A representation cast's error storage: the error integer over the compilation's numbering
+  -- (`errorTable`), within the declared set (`none`: `anyerror`; `ZigLean/Mem/ErrRepr.lean`).
+  let codeEnc (name : String) (set : TyId) : Option String :=
+    let dom := match types[set]? with
+      | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})"
+      | _ => "none"
+    some s!"Zig.{name} {errBits} errorTable {dom}"
   match types[id]? with
   | some (.int signed bits) => intExtEnc intExt signed bits
   | some (.ptr size ..) =>
     if !nullablePtrTy types layouts id then none
     else if size == "slice" then some "Zig.nullableSliceEnc" else some "Zig.nullablePtrEnc"
-  | some (.errorSet (some names)) => some s!"{errOp errBits "errorEnc"} {emitErrorDomain names}"
+  | some (.errorSet names?) =>
+    if reprOpt then codeEnc "errorCodeEnc" id
+    else names?.map fun names => s!"{errOp errBits "errorEnc"} {emitErrorDomain names}"
   | some (.optional c) =>
     match types[c]? with
-    | some (.errorSet (some names)) => some s!"{errOp errBits "optionalErrorEnc"} {emitErrorDomain names}"
+    | some (.errorSet names?) =>
+      if reprOpt then codeEnc "optionalErrorCodeEnc" c
+      else names?.map fun names => s!"{errOp errBits "optionalErrorEnc"} {emitErrorDomain names}"
     | _ =>
       let payloadEnc := emitStorageEnc structNames types errBits c layouts
       if reprOpt && !(types[c]? matches some (.ptr ..)) then
@@ -294,6 +307,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     let payloadEnc := emitStorageEnc structNames types errBits payload layouts
     let enc := payloadEnc.getD
       s!"(inferInstance : Zig.Enc ({emitTy structNames types types[payload]! (ptrBits := ptrBits)}))"
+    if reprOpt then (codeEnc "errorUnionCodeEnc" set).map (s!"{·} ({enc})") else
     match types[set]? with
     | some (.errorSet (some names)) => some s!"{errOp errBits "errorUnionEnc"} {emitErrorDomain names} ({enc})"
     | _ =>

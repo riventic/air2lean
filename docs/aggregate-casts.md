@@ -70,10 +70,28 @@ part of the value, so on its profile a padding byte that is not the extension is
 On a profile that names no backend (a legacy profile) a padded integer in a repr cast is
 rejected, fail closed as `checkPaddedStorage` does for a padded integer in memory; before, such
 a cast was decoded with LLVM's encoding whatever the backend
-(`tests/roadmap/aggregate-casts/air-handwritten/reject-padded`). The other items those two versions
-accept stay rejected by name (`reject_items.zig`): an error set or error union (the model's error
-bytes are symbolic and are not the compilation's error codes; the check for symbolic error storage
-in an opaque cast rejects them first), and an optional of one of these or of a pointer.
+(`tests/roadmap/aggregate-casts/air-handwritten/reject-padded`). An optional pointer item, which those two
+versions accept too, stays rejected by name (`reject_items.zig`).
+
+So is error storage a memory reinterpretation (`error_items.zig`): an error set (`anyerror`
+too), `?E`, `E!T` or `?(E!T)` as an item, an optional item's payload or an error union item's
+payload. There an error's bytes are the error integer holding its code in the compilation's
+numbering (`ZigLean/Mem/ErrRepr.lean`: `Zig.errorCodeEnc`, `optionalErrorCodeEnc`,
+`errorUnionCodeEnc`), not the symbolic bytes the model stores elsewhere, so the cast needs that
+numbering: the patched exporter writes `error-table.air2lean` for such a cast
+(`docs/air-json.md` §Error table) and the translator rejects it without one. `?E` has no flag
+(null is code 0); `E!T` is the code and the payload at the error-union offsets (code 0: the
+payload); `?(E!T)` has its flag after the error union. Natively the cast checks no code: code 0 in
+an error set, a code without an error and the code of an error outside the item's set go on as a
+corrupt value (`==` is false, `@intFromError` returns the code, a later `switch` panics "switch on
+corrupt value"), so the model says `.unspecified` there, not `.illegal` (as for an optional's
+flag). The cast decodes every item, so such a code in an item the program never reads still
+makes the result `.unspecified` (a conservative over-approximation, `ModelErr.intToGrid_unreadCorrupt`). An error integer with padding bits (`--error-limit 1000`: a `u10`) is rejected, since which
+of them a load reads is the backend's (`reject_errwidth.zig`). Error storage in a field of a struct
+or tuple item stays outside: the container's own encoding stores errors symbolically. A
+comptime-known operand crashes the 0.14.1 and 0.15.2 compilers
+([upstream draft](upstream/bitcast-comptime-error-array.md)); the fixture's operands are runtime
+values.
 
 A tuple below an item is a memory reinterpretation too (`tuple_items.zig`): an item, an optional
 item's payload, a field of a tuple or `auto` struct item. Its bits are its ABI size and its image
@@ -180,6 +198,7 @@ exported for every version in `tests/roadmap/packed-casts`, with kernel-checked 
 x86_64-linux outputs; casts of `auto` structs, tuples and tagged unions are compile errors there.
 Sentinel arrays and arrays of `void` are exported there too (0.14.1-0.16.0), arrays of
 optionals and of tuples (0.14.1, 0.15.2) with kernel-checked results and native outputs, and
-arrays of errors (0.14.1, 0.15.2) with their rejections. Vector casts are
+arrays of error storage (0.14.1, 0.15.2) with kernel-checked results and native outputs of both
+x86_64 backends (0.15.2's Debug build uses the self-hosted one). Vector casts are
 exported for 0.14.1-0.17.1 in `tests/roadmap/lang-long-tail` (`vector_casts.zig`, with
 `std.mem.eql`'s `mem.eqlBytes`), with native probes of every version.

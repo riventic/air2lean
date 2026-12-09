@@ -375,7 +375,11 @@ function). The patched compiler writes it once, after analysis (`Compilation.upd
 `zig-patch/<version>/hook.patch`), if an exported function converts between errors and integers:
 an `int_from_error`/`error_from_int` (0.17.1), a `bitcast` between an error set and an integer
 (earlier versions), the `@errorFromInt` bound check `cmp_lt_errors_len`/`cmp_lte_errors_len`
-(whose operand the exporter writes as `args`), or a 0.14.1 `error_name`.
+(whose operand the exporter writes as `args`), or a 0.14.1 `error_name`. A `bitcast` whose operand
+or result is an array holding error storage in its items (an error set or error union item, at any
+depth through arrays and optional payloads; 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`) is such a
+conversion too: its bytes are the codes (L07, `docs/aggregate-casts.md`). The trigger is additive:
+no field changes, so the schema stays 12.
 
 | Field | Meaning |
 |---|---|

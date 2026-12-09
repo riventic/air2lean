@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.intToErrors",
+ "name": "error_items.intToGrid",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 19
+  "file": "error_items.zig",
+  "module": "error_items",
+  "decl_line": 92
  },
  "params": [
   0
@@ -89,7 +89,7 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 3,
-   "column": 13
+   "column": 16
   },
   {
    "id": 5,
@@ -101,38 +101,78 @@
     },
     {
      "ty": 5,
-     "val": "0"
+     "val": "1"
     }
    ]
   },
   {
    "id": 6,
-   "tag": "cmp_eq",
-   "ty": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 19
+  },
+  {
+   "id": 7,
+   "tag": "array_elem_val",
+   "ty": 6,
    "args": [
     {
      "inst": 5
     },
     {
-     "ty": 6,
-     "err": "A"
+     "ty": 5,
+     "val": "0"
     }
    ]
   },
   {
-   "id": 7,
+   "id": 8,
+   "tag": "bitcast",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 14
+  },
+  {
+   "id": 10,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 8,
+    "func": "error_items.ix",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 8
+    }
+   ]
+  },
+  {
+   "id": 11,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 3,
    "column": 5
   },
   {
-   "id": 8,
+   "id": 12,
    "tag": "ret_safe",
-   "ty": 7,
+   "ty": 9,
    "args": [
     {
-     "inst": 6
+     "inst": 10
     }
    ]
   }
@@ -141,12 +181,14 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 32,
-   "abi_size": 4,
-   "abi_align": 4
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
-   "k": "bool",
+   "k": "int",
+   "signed": false,
+   "bits": 8,
    "abi_size": 1,
    "abi_align": 1
   },
@@ -160,16 +202,15 @@
    "len": 2,
    "child": 4,
    "sentinel": false,
-   "abi_size": 4,
+   "abi_size": 8,
    "abi_align": 2
   },
   {
-   "k": "error_set",
-   "errors": [
-    "A",
-    "B"
-   ],
-   "abi_size": 2,
+   "k": "array",
+   "len": 2,
+   "child": 6,
+   "sentinel": false,
+   "abi_size": 4,
    "abi_align": 2
   },
   {
@@ -182,10 +223,21 @@
   {
    "k": "error_set",
    "errors": [
-    "A"
+    "A",
+    "B"
    ],
    "abi_size": 2,
    "abi_align": 2
+  },
+  {
+   "k": "error_set",
+   "any": true,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "other",
+   "name": "fn (anyerror) u8"
   },
   {
    "k": "noreturn"

@@ -41,6 +41,14 @@
       "cwd": "repo"
     },
     {
+      "out": "air/{version}/error_items",
+      "source": "error_items.zig",
+      "filter": "error_items.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
       "out": "air/{version}/opt_items_x64",
       "source": "opt_items.zig",
       "filter": "opt_items.",
@@ -103,6 +111,15 @@
       "filter": "reject_items.",
       "versions": ["0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/reject_errwidth",
+      "source": "reject_errwidth.zig",
+      "filter": "reject_errwidth.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "--error-limit", "1000", "-target", "x86_64-linux",
+               "-mcpu=baseline"],
       "cwd": "repo"
     },
     {

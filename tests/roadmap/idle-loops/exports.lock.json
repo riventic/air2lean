@@ -5,7 +5,7 @@
     "air/progress.idle.json": "3e64ccaa360182619d7a9f60c5668fa5df12a5babe4d3e57e706de6d5f51db4d"
   },
   "compilers": {
-    "0.16.0": "6da4c22f2adb91cba03e0fe12dd01e6c8cb1f23f0b3433ff440f639839a6d21b"
+    "0.16.0": "dca4ed25050d0053d3398287313804096c6a30f63ea23714fda121386758582b"
   },
   "manifest_sha256": "8e93fbd36c9cc5d1877d26e334a3dde701f2c6989840a201ffbbde3c42e9e7ae",
   "schema": 1,

@@ -101,7 +101,7 @@
     "air/fuzz_e140/~air2lean-sha256-6ba2fa53e0b901fcbd78441e5494ef04b6f761dbc40f1c8efbe90fdba47342d2.json": "584d06a79fbc9f2324519c6f8756ab0fcf75d22e47d3907d1e1e4b88f5dfcd5d"
   },
   "compilers": {
-    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
+    "0.17.1": "1230f3dadb8c15637fa98ec66e771afed7463b80233c3e6b51ebe8cda0ee652f"
   },
   "manifest_sha256": "3fbf1aeb71c16dd96920bd9994f904fc5f6547952e167de5b0fb7b8fbaa8840d",
   "schema": 1,
