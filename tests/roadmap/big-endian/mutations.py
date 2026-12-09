@@ -17,7 +17,7 @@ Each mutant is well-typed Lean that changes only the byte order of a layout:
   (lane `i` at `i * w`). `BigEndian.VectorLanes.V0_17_1.Proofs` (`lanes_s390x`) fails;
 * `BigEndian/AggBytes/V0_17_1/S390x/Gen.lean` (`agg_bytes.zig`): an optional stored, or an auto
   struct's field or a tagged union's payload encoded, at the little-endian order.
-  `BigEndian.AggBytes.V0_17_1.Proofs` (`bytes_s390x`) fails.
+  `BigEndian.AggBytes.V0_17_1.Proofs` (`bytes_s390x`, `flags_s390x`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
