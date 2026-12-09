@@ -311,6 +311,69 @@ theorem proj {m : Mem} (hb : S.BlkOk m) {k : Nat} (hk : k ≤ S.size) :
   obtain ⟨blk, hb, -, hsz, -⟩ := hb
   exact ptrProject_block_run hb rfl (by decide) (by simp [sPtr, hsz]; omega)
 
+/-! ### The struct at `main`'s start -/
+
+theorem off_add (k : Nat) : (sPtr.add k).off.toNat = k := by simp [sPtr, Ptr.add]
+
+/-- The clock of no event is below every clock. -/
+theorem le_nil (c : VClock) : VClock.le #[] c = true := by
+  unfold VClock.le VClock.get
+  simp only [Array.all_eq_true]
+  intro i _
+  simp
+
+/-- A fork's clocks: no clock gets smaller. -/
+theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : ThreadId) :
+    VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
+      (VClock.bump (cs[t]!) t))[u]!) = true := by
+  by_cases hu : u < cs.size
+  · exact (Conc.fork_clocks ht).1 u hu
+  · rw [getElem!_neg cs u hu]; exact le_nil _
+
+theorem heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : (rsum a b).heap l ≠ none := by
+  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
+  intro h'; exact absurd h' h
+
+theorem heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) : (rsum a b).heap l ≠ none := by
+  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
+  intro _; exact h
+
+/-- The bytes `a .. c` of `bs` at `a` are the bytes `a .. b` and `b .. c`. -/
+theorem split_at {bs : Array Byte} {A Sz a b c : Nat} {r : Res}
+    (h : up (bytesAt (sPtr.add a) A Sz .stack (bs.extract a c)) r) (hab : a ≤ b) (hbc : b ≤ c)
+    (hc : c ≤ bs.size) :
+    (up (bytesAt (sPtr.add a) A Sz .stack (bs.extract a b)) ⋆
+      up (bytesAt (sPtr.add b) A Sz .stack (bs.extract b c))) r := by
+  have hsz : (bs.extract a c).size = c - a := by simp; omega
+  have := up_sep ⟨bytesAt_split h.1 (k := b - a) (by omega), h.2⟩
+  have e1 : (bs.extract a c).extract 0 (b - a) = bs.extract a b := by
+    rw [Array.extract_extract]; congr 1 <;> omega
+  have e2 : (bs.extract a c).extract (b - a) (bs.extract a c).size = bs.extract b c := by
+    rw [Array.extract_extract, hsz]; congr 1 <;> omega
+  have e3 : (sPtr.add (a : Int)).add ((b - a : Nat) : Int) = sPtr.add (b : Int) := by
+    rw [Ptr.add_add]; congr 1; omega
+  rwa [e1, e2, e3] at this
+
+/-- **A shared word at the start**, of every width: no atomic location, each access to it
+happened before every thread, and the value 0, written at no clock (so before every clock). -/
+theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {blk : Block} (hW : W.b = 0)
+    (hal : (blk.addr + W.o) % nb = 0) (hsz : W.o + nb ≤ blk.bytes.size)
+    (hb : m.blocks[0]? = some blk) (hl : blk.live = true) (hk : blk.kind = .stack)
+    (hat : m.atomics = #[])
+    (hv : (intOfBytes n (blk.bytes.extract W.o (W.o + nb))).run = some (.ok 0))
+    (hfp : ∀ e ∈ m.footprint, W.Hits e → AllLe m e.clock) :
+    W.Ok m ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val (0 : BitVec n) ∧
+      ∀ c, VClock.le (W.hist m)[0]!.clock c = true := by
+  have hno : ∀ i l, ¬ W.Loc m i l := fun i l hl => by
+    have := (Word.loc_get hl).1; rw [hat] at this; simp at this
+  have hu : W.Holds m 0 := by unfold Word.Holds curBytes; rw [hW, hb]; exact hv
+  refine ⟨⟨⟨blk, by rw [hW]; exact hb, hl, hsz, hal, by rw [hk]; simp⟩,
+    fun l hl' => by rw [hat] at hl'; simp at hl', fun i l h => absurd h (hno i l),
+    fun e he hh => .inr ((hfp e he hh).on _), ⟨0, hu⟩, fun i l h => absurd h (hno i l)⟩, ?_, ?_, ?_⟩
+  · rw [Word.hist_none hno]; rfl
+  · rw [Word.hist_none hno]; exact hu
+  · intro c; rw [Word.hist_none hno]; exact le_nil c
+
 end StructLo
 
 /-- `Before` reads only the atomics (a client's step that keeps them keeps it). -/
