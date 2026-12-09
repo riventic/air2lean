@@ -25,7 +25,9 @@ Shared by `Check.lean` and `Emit.lean` (`docs/generated-code.md` §Memory):
   `byteLocalOk`, else it escapes.
 * A function is **pure** if no parameter and not the return type contains a pointer (a top-level
   `[]const T` parameter with a pointer-free `T` is allowed), no `alloc` escapes, it has no
-  pointer constant, no integer-to-pointer `bitcast` (`@ptrFromInt`) and no memory op (`memoryOp`, which includes a call to the allocator model),
+  pointer constant, no pointer value (`Func.ptrValueAt`: an instruction of pointer or optional
+  pointer type that is not a place, e.g. `@ptrFromInt` or a pointer field read out of a union)
+  and no memory op (`memoryOp`, which includes a call to the allocator model),
   and it calls only pure functions. Every other function **uses memory**.
 -/
 
@@ -356,6 +358,10 @@ def Op.isAlloc : Op → Bool
   | .alloc => true
   | _ => false
 
+def Op.isArg : Op → Bool
+  | .arg _ => true
+  | _ => false
+
 def Op.isDbg : Op → Bool
   | .dbg .. => true
   | _ => false
@@ -513,23 +519,26 @@ def Func.admitsUndefPtr (f : Func) (t : TyId) : Bool :=
   f.allocatorModel == .translated &&
     (match f.types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false)
 
-/-- The instruction `i` of `f` (`insts`: its instructions) is `@ptrFromInt`: a `bitcast` of a
-non-pointer to a pointer or optional pointer. -/
-def Func.isPtrFromInt (f : Func) (insts : Array Inst) (i : Inst) : Bool :=
-  -- A pointer or optional pointer type.
-  let ptrLike (t : Option TyId) : Bool := match t.bind (f.types[·]?) with
-    | some (.ptr ..) => true
-    | some (.optional c) => match f.types[c]? with | some (.ptr ..) => true | _ => false
-    | _ => false
-  let tyOf (v : Val) : Option TyId := match v with
-    | .inst id => (insts.find? (·.id == id)).map (·.ty)
-    | v => v.constTy?
-  match i.op with
-  | .bitcast _ a => ptrLike (some i.ty) && !ptrLike (tyOf a)
+/-- A pointer or optional pointer type: `Zig.Ptr` or `Option Zig.Ptr` in the model (a slice's
+`ptr` too: `Zig.Slice`). -/
+def ptrValueTy (types : Array Ty) (t : TyId) : Bool :=
+  match types[t]? with
+  | some (.ptr ..) => true
+  | some (.optional c) => match types[c]? with | some (.ptr ..) => true | _ => false
   | _ => false
 
-/-- The instruction `i` of `f` (`insts`: its instructions) uses memory by itself. -/
-def Func.usesMemoryAt (f : Func) (insts : Array Inst) (i : Inst) : Bool :=
+/-- The instruction `i` of `f` yields a **pointer value**: its type is a pointer or optional
+pointer (`ptrValueTy`) and it is neither a place (`roots`: `placeRoots`) nor a parameter (whose
+type `pureParam` classifies). Every operation on a pointer value reads `Zig.Mem` (its address
+`Zig.ptrAddr`, a comparison `Zig.ptrEqAddr`, a null test `Zig.ptrIsNull`, a projection
+`Zig.ptrProject`, an access `Zig.load`/`Zig.store`, an alignment check), so this is the one
+reason for every such emission (`FCtx.isPtr` in `Emit.lean`), whatever produced the value: a
+pointer field read out of a union, struct, array or optional, a cast, `@ptrFromInt`, a call. -/
+def Func.ptrValueAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : Bool :=
+  ptrValueTy f.types i.ty && !i.op.isArg && !roots.any (·.1 == i.id)
+
+/-- The instruction `i` of `f` (`roots`: its places, `placeRoots`) uses memory by itself. -/
+def Func.usesMemoryAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : Bool :=
   let values := valueOperands i.op
   memoryOp i.op f.allocatorModel || i.op.isDeviceAsm f.dialect.arch ||
   i.op.isMemAsm f.dialect.arch ||
@@ -537,8 +546,9 @@ def Func.usesMemoryAt (f : Func) (insts : Array Inst) (i : Inst) : Bool :=
   -- An admitted `undefined` pointer operand reads the oracle in `Zig.Mem` (`Zig.undefPtr`);
   -- `checkUndefOperands` admits it as a pointer operand too.
   (values ++ ptrOperands i.op).any (Val.hasUndefExcept (!f.admitsUndefPtr ·)) ||
-  -- `@ptrFromInt` resolves the address against the memory's blocks (`Zig.ptrFromAddr`).
-  f.isPtrFromInt insts i ||
+  -- A pointer value (`@ptrFromInt` resolves its address against the memory's blocks,
+  -- `Zig.ptrFromAddr`).
+  f.ptrValueAt roots i ||
   -- Nullable pointer temporaries need address observations even with no pointer
   -- parameters, no dereference and an integer/bool return.
   nullablePtrTy f.types f.layouts i.ty ||
@@ -550,7 +560,7 @@ def Func.usesMemoryAt (f : Func) (insts : Array Inst) (i : Inst) : Bool :=
 def Func.usesMemoryLocally (f : Func) : Bool :=
   let insts := f.allInsts
   !f.params.all (pureParam f.types f.layouts) || hasPtr f.types f.ret || !(escapingAllocs f).isEmpty ||
-    !f.abiCalls.isEmpty || insts.any (f.usesMemoryAt insts)
+    !f.abiCalls.isEmpty || insts.any (f.usesMemoryAt (placeRoots insts))
 
 /-- Is `id`'s value read anywhere in `f`, chasing it through a block-exit `br` that only
 forwards it as the block's own value: a call to a generic/inline std function (e.g. `fetchAdd`)
