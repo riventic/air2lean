@@ -254,7 +254,8 @@ stale) or fails with another problem.
 the load-exclusive/store-exclusive fallback returns when the comparison fails, without a
 store-exclusive, so the 16 bytes it returns (and compared) need not be one value of the cell
 (Arm ARM: an `ldxp`/`ldaxp` is single-copy atomic only with a successful `stxp`/`stlxp`). LLVM's
-inline lowering of the same `cmpxchg` stores the value back on failure for this reason. -/
+inline lowering of the same `cmpxchg` stores the value back on failure for this reason. The
+translator rejects every `cmpxchg` that reaches it (`OUTLINE_ATOMIC`, `Dialect.cas16ViaHelper`). -/
 def divergentHelpers : List (String × String) :=
   [("aarch64_cas16_", "a 16-byte exclusive load without its store-exclusive is not single-copy atomic")]
 

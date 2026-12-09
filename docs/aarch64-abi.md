@@ -481,9 +481,17 @@ Recorded on both profiles for 0.17.1, 0.16.0, 0.15.2 and 0.14.1 at every CPU of 
 row is at least the mapping except one declared divergence, printed as such and never counted as
 a match (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
 `generic+outline_atomics`), a 16-byte `cmpxchg` calls `__aarch64_cas16_*`, whose fallback returns
-an unpaired `ldaxp` when the comparison fails. The translator accepts that operation: a soundness
-finding for the maintainer ([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
-[upstream draft](upstream/outline-cas16-failure-read.md)).
+an unpaired `ldaxp` when the comparison fails
+([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
+[upstream draft](upstream/outline-cas16-failure-read.md)). The translator rejects that operation
+(`OUTLINE_ATOMIC`, `Dialect.cas16ViaHelper`): a `@cmpxchgStrong` or `@cmpxchgWeak` on a 16-byte
+cell for an aarch64 CPU with `outline_atomics` and without `lse` (`lse2` does not lift it: it makes
+`ldp`/`stp` single-copy atomic, not an exclusive pair without its store-exclusive), or for an
+aarch64 profile without CPU features. The divergence stays declared: the lowering is unchanged,
+only no translation contains it. `tests/roadmap/aarch64-abi/test_outline_atomics.py` exports
+`outline_cas16.zig` (every `cmpxchg`, load, store and RMW on the 16-byte cells and 8-byte
+controls) with each recorded version at seven CPUs and checks that exactly those `cmpxchg`s are
+rejected; its designated mutants are in `outline_mutants.py`.
 
 `tests/roadmap/aarch64-abi/test_lowering.py` checks the tokens the driver reads from LLVM
 assembly, that the recorded files pass, that each weakened row fails with its rule (an acquire or
