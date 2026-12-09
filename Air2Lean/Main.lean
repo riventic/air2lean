@@ -488,16 +488,8 @@ private def run (args : List String) : IO UInt32 := do
                 let (f, steps) ← normalizeTraced raw
                   (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
-                -- A fired rewrite is not trusted where its actual input and output are natively
-                -- bound to a generic theorem (`CanonCertificate.bound`); otherwise, or where
-                -- either does not decode, it stays (fail closed).
-                let bound : Option (Func × Func) → Bool
-                  | some (pre, post) =>
-                    match withErrorTable pre errorTable, withErrorTable post errorTable with
-                    | .ok pre, .ok post => CanonCertificate.bound pre post
-                    | _, _ => false
-                  | none => false
-                let trusted := steps.filterMap fun (name, pair) => if bound pair then none else some name
+                let trusted := if a.airCertificate.isSome then
+                  CanonCertificate.trusted (withErrorTable · errorTable) steps else #[]
                 pure (f, none, steps.map (·.1), trusted)
               : Except String (Func × Option (Nat × Func × Func) × Array String × Array String))
             times := { times with normalize := times.normalize + normalizeNs }

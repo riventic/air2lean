@@ -154,6 +154,19 @@ refinement says nothing about such a run), and the `≼` bindings `dropBound .ub
 (whether `≼` takes a rewrite off the line is the maintainer's decision). -/
 def bound (pre post : Func) : Bool := renumberBound pre post || zeroLeBound pre post
 
+/-- The fired rewrites (`normalizeTraced`'s decoded steps) that a certificate trusts: those whose
+pair, after `fix` (the compilation's error numbering), is not `bound`, or does not decode (fail
+closed). -/
+def trusted (fix : Func → Except String Func) (steps : Array (String × Option (Func × Func))) :
+    Array String :=
+  steps.filterMap fun (name, pair) =>
+    let ok := match pair with
+      | some (pre, post) => match fix pre, fix post with
+        | .ok pre, .ok post => bound pre post
+        | _, _ => false
+      | none => false
+    if ok then none else some name
+
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/
 def emit (snapshots : Array (Nat × Func × Func)) : Except String String := do

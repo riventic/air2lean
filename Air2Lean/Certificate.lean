@@ -1454,7 +1454,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
 declaration plan. Native effects/costs remain derived from `program`; declaration names,
 capture shapes and executable proof cliques come from the same emitter's `parts`.
 `genModule` defines these declarations in namespace `ns`. `canonFired` names each function's
-fired Canon rewrites (`Raw.CanonTrace.fired`, without the natively bound ones); the report
+fired Canon rewrites (`Raw.CanonTrace.steps`, without the natively bound ones); the report
 lists them as trusted-Canon, and a function without an entry fails the certificate closed. -/
 def emit (program : Program) (ns : String) (parts : EmitParts)
     (genModule : String) (metadata : Lean.Json)
