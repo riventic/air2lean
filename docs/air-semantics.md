@@ -38,6 +38,7 @@ decoded AIR:
 | Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`. So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. A big-endian or 32-bit-pointer target has no dictionary (stuck) |
 | Result through the return pointer | `ret_load` returns the value at its pointer operand (`retLoadVal`): a `load` of the pointee of the operand's type (`retLoadTy?`; no instruction type names it), from a register local's cell or from memory, before the frame ends. A pointee without bits, or without a size in the export, is stuck: a backend returns such a result without a load (`fn f() struct {} { return .{}; }` exports `ret_ptr`, `ret_load` and no store), so an undefined local or an unreadable pointer is no error there |
 | Enums | An enum value is its tag: a `Value.int` of the enum's tag type (`enumTag?`), as its bytes in memory and `@intFromEnum` are; the environment's type tells the two apart. An argument of an exhaustive enum must be a named tag (`valOk`). `==`, `!=` and `switch_br` compare tags; `is_named_enum_value` tests the name (`Value.named`). `@enumFromInt` (`intcast` to an enum) takes the source's value, a `bitcast` to an enum its bits read with the tag's signedness, and both check the result (`enumCast`, `Zig.enumOf`): a named tag of an exhaustive enum, a value that fits the tag type of a non-exhaustive one; otherwise Sema's `invalidEnumValue` panic for a checked cast (`intcast_safe`, `bit_cast_safe`) and illegal behaviour for an unchecked one. The generated code of Zig ≤0.16 translates a `bitcast` between an enum and an integer of the other signedness as a value cast (`FCtx.enumIntCast`), which is `.illegal` where the bits read differently: a conservative over-approximation of the model, not of `Sem` (no corpus function has such a cast). In memory an enum has its tag's dictionary (`enumEnc`, through `intEnc`); the bytes of a tag without a name are illegal behaviour for an exhaustive enum, as the generated `Zig.Enc` instance decodes them. `@tagName` stays outside (its result points to a global name) |
+| Pointers and addresses | `@intFromPtr`, `@ptrFromInt`, `@ptrCast` and `@alignCast` between plain pointers are `bitcast`s, each the composition of ZigLean primitives that the generated code makes for it (the `bitcast` arm of `Emit.lean`), not a second definition: a pointer's address is `Zig.ptrAddr`, the address assignment of the memory (a block's `addr` plus the offset; `.illegal` for a block that does not exist), as a `u64` on a 64-bit target (`addrOf`; `Zig.ptrAddrOf` on a 32-bit one, `.unspecified` past its address space); `@ptrFromInt` of a `usize` is `Zig.checkAddr` (address zero and a misaligned address are illegal behaviour that only Sema's checks catch) and then `Zig.ptrFromAddr`, the pointer into the block that covers the address, or one without provenance (ALC-08; every access through it is `.illegal`) (`ptrOfAddr`); a cast to a stricter alignment checks the address (`Zig.checkAlign`, `alignTo`). A `bitcast` of an integer constant to a pointer stays stuck: it is Sema's placeholder of a comptime-known local (`Raw.dropDeadAllocPlaceholders`), never `@ptrFromInt`, whose comptime result is a pointer constant. A pointer loaded from the bytes of an integer is `.illegal`, also at a valid address (decision R1, the default `Enc Ptr` that `loadAs` uses, as the generated code does; a conservative over-approximation: `SemArms` `addr.int.bytes.as.ptr`). Pointer optionals, C and `allowzero` pointers stay outside with their own reasons |
 | SSA environment | `Env : InstId → Option (TyId × Value)`: each value with its AIR type, so a memory access takes its alignment and pointee from the pointer operand's type, as AIR does |
 | Straight-line ops | `evalPure : Func → Env → Inst → Result Value` (arithmetic, comparisons, casts) and `evalMem : … → MemM Value` (loads, stores, field pointers, pointer casts and comparisons) |
 | Control flow | `execBody`/`execInst`/`execSwitch`/`execLoop : … → Zig.MM Frame Exit`, well-founded recursion over the nested bodies; `Exit` is `br target value`, `repeat target` or `ret value`; `loop` is `execLoop`, `Zig.loop` of the body |
@@ -867,10 +868,9 @@ with `Sem.kindReason` of the parameter and result types. The reasons are `Sem.ou
 the instruction kind, the types of the instruction and its operands for the value kind (a struct,
 an enum, a float, a vector, …), and the shapes that an arm takes only in part (a load or store of
 an error union or of a value with a part that has no memory dictionary outside a register local,
-a cast between an integer and a pointer, a field of a packed struct, a call out of the
-program). The decision does not follow paths:
-`layout.ptrFromAddr` is outside for its `@ptrFromInt`, although every corpus input panics before
-it. Every function outside is counted under each of its reasons, and the table is printed; a
+a cast of a pointer optional or an error set, a field of a packed struct, a call out of the
+program). The decision does not follow paths: a function is outside for an instruction that no
+corpus input reaches. Every function outside is counted under each of its reasons, and the table is printed; a
 function that passes the classifier and is stuck on an input fails the run (a reason is missing).
 The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
 coverage changes only with a reviewed `--update`.
@@ -880,12 +880,19 @@ only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
-| 0.17.1 | 48 of 184 | 13377 | 11034 | 446 | 1895 | 2 | 0 | 0 |
-| 0.16.0 | 49 of 184 | 13677 | 11334 | 446 | 1895 | 2 | 0 | 0 |
+| 0.17.1 | 52 of 184 | 14577 | 11784 | 446 | 2345 | 2 | 0 | 0 |
+| 0.16.0 | 53 of 184 | 14877 | 12084 | 446 | 2345 | 2 | 0 | 0 |
 
-The 48 functions: `basic` (8), `errors` (3), `layout` (4), `options` (3), `pointers` (8),
+The 52 functions: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
-`layout.laneSet`. Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
+`layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
+`@intFromPtr`), `align4` (`@alignCast`, whose safety check takes the address), `ptrFromAddr`
+(`@ptrFromInt` after its checks; every corpus input fails one) and `ptrRoundTrip`
+(`@ptrFromInt(@intFromPtr(p))`), 1200 cases at each version (750 values, 450 panics), added
+from the bounded run (`--examples layout`: 8 functions at 0.17.1, 9 at 0.16.0, no
+disagreement). The other 26 functions with such a cast keep another reason (atomics, std handles,
+calls out of the program, slicing, packed structs); a cast of a pointer optional, a C or
+`allowzero` pointer, or an error set keeps the casts reason. Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
 `lightOf`, `next`, `prioValue`, `severity`: enum arguments, results, constants, switches,
 `@enumFromInt`, `@intFromEnum`, and an enum in a local), 1077 cases at each version (824 values,
 253 panics); their counts were added from the bounded run (`--examples variants`) to the full run
@@ -900,13 +907,13 @@ the `ret_load` arm is compared three ways on 300 inputs per version; each of the
 functions with a `ret_load` is kept outside by another reason (a union, an enum or a std handle). No
 disagreement was found. As an end-to-end control, an interpreter with
 `is_non_null` negated gives 600 disagreements on `options.findOr` and
-`options.firstIndexPlusOne`. The 136 functions outside (0.17.1), by the stage of
+`options.firstIndexPlusOne`. The 132 functions outside (0.17.1), by the stage of
 [research/V01-V02.md](research/V01-V02.md) that removes a reason (a function counts under each of
 its reasons):
 
 | Stage | Functions | Largest reasons (functions) |
 |---|---|---|
-| 4 (unions, packed structs, casts, globals) | 79 | casts other than integer to integer and pointer to pointer 30, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 |
+| 4 (unions, packed structs, casts, globals) | 75 | casts other than integer to integer, between pointers and between a pointer and its address 26, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 |
 | 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
 | 6 (atomics, threads, externals) | 31 | a call out of the program 28, std handles 25, atomics 14, indirect calls 2 |
 | not staged | 21 | volatile, allowzero, bit-packed or sentinel-terminated pointers 18, integer shifts 4 |
