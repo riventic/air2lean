@@ -53,6 +53,7 @@ GATES = {
     "tests/roadmap/env-boundaries/StdIo.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
 }
 PLACEHOLDER = re.compile(r"\b(sorry|admit|native_decide)\b")
 # Never acceptable: the elaborator would write declarations the kernel did not check.

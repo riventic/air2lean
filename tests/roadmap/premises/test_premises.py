@@ -51,7 +51,7 @@ TITLES = {"PRF-01": "Legacy", "PRF-02": "Recorded", "PRF-03": "Gate", "ASM-01": 
           "ASM-02": "Asm hypothesis", "THR-01": "Scheduler", "SEM-01": "Semantics",
           "EXT-02": "Axiom", "TRU-01": "Kernel", "TRU-02": "Translator",
           "ALC-09": "Caller allocator", "IOM-01": "Caller Io", "ORD-06": "Memory-model adequacy",
-          "MTH-05": "No libc"}
+          "MTH-05": "No libc", "SCH-01": "Weak fairness"}
 
 PROFILE = ('-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee",'
            '"profile":{"name":"abi64-le-v1","schema":12}}\n')
@@ -71,7 +71,9 @@ def fixture_config():
         "source_axiom": ["EXT-02"],
         "runtime_modules": {"ZigLean.Basic": ["SEM-01"], "ZigLean.Sched": ["THR-01"]},
         "rules": [{"premise": "ASM-01", "scope": "closure", "pattern": "(?:^|\\.)airAsm_[0-9]+$"},
-                  {"premise": "ASM-02", "scope": "statement", "pattern": "(?:^|\\.)airAsm_[0-9]+$"}],
+                  {"premise": "ASM-02", "scope": "statement", "pattern": "(?:^|\\.)airAsm_[0-9]+$"},
+                  {"premise": "SCH-01", "scope": "closure", "pattern": "(?:^|\\.)WeakFair(?:\\.|$)"}],
+        "fairness": {"head": "EventuallyReturnsUnder", "premises": ["SCH-01"]},
         "implies": {"ASM-02": ["ASM-01"], "TRU-02": ["SEM-01"], "THR-01": ["ORD-06"]},
         "target_qualified": ["memory_model"],
         "memory_model": {"premise": "ORD-06", "concurrency": ["THR-01"],
@@ -533,6 +535,51 @@ class FixtureTests(unittest.TestCase):
         errors, _ = self.fixture.check(write=True)
         self.assertIn("Proofs/Conc/Proofs.lean: run_id makes a concurrency claim without the "
                       "memory-model adequacy premise ORD-06", errors)
+
+    def test_return_under_a_schedule_premise_needs_a_fairness_premise(self):
+        """C13, fail closed: `EventuallyReturnsUnder Fair` with a `Fair` that is neither a bound
+        variable nor a constant predicate needs a fairness premise (SCH-01)."""
+        self.fixture.files["ZigLean/Total.lean"] = """\
+            namespace Zig
+            def EventuallyReturnsUnder (Fair : (Nat → Nat) → Prop) (n : Nat) : Prop := ∀ o, Fair o → n = n
+            def Coop (o : Nat → Nat) : Prop := ∃ N, ∀ j, N ≤ j → o j = 0
+            end Zig
+            """
+        # In a module of its own: a whole-module source fallback must not discharge the check.
+        self.fixture.files["ZigLean/Fair.lean"] = """\
+            namespace Zig
+            def WeakFair (n : Nat) (o : Nat → Nat) : Prop := o n = o n
+            end Zig
+            """
+        self.fixture.config["runtime_modules"]["ZigLean.Total"] = ["THR-01"]
+        self.fixture.config["runtime_modules"]["ZigLean.Fair"] = ["THR-01"]
+        self.fixture.files["Proofs/Fair/Proofs.lean"] = """\
+            import ZigLean.Total
+            import ZigLean.Fair
+            open Zig
+            theorem generic (Fair : (Nat → Nat) → Prop) : EventuallyReturnsUnder Fair 1 := fun _ _ => rfl
+            theorem vacuous : EventuallyReturnsUnder (fun _ => False) 1 := fun _ _ => rfl
+            theorem fair : Zig.EventuallyReturnsUnder (WeakFair 1) 1 := fun _ _ => rfl
+            theorem coop : EventuallyReturnsUnder Coop 1 := fun _ _ => rfl
+            theorem inline : EventuallyReturnsUnder (fun o => o 0 = 0) 1 := fun _ _ => rfl
+            theorem named : EventuallyReturnsUnder (Fair := Coop) 1 := fun _ _ => rfl
+            theorem pinned (Fair : (Nat → Nat) → Prop) (h : Fair = fun o => o 0 = 0) :
+                EventuallyReturnsUnder Fair 1 := fun _ _ => rfl
+            theorem elsewhere (h : WeakFair 0 id) : EventuallyReturnsUnder Coop 1 := fun _ _ => rfl
+            """
+        errors, _ = self.fixture.check(write=True)
+        fairness = sorted(e for e in errors if "without a fairness premise" in e)
+        self.assertEqual(fairness, [
+            "Proofs/Fair/Proofs.lean:10: pinned states EventuallyReturnsUnder under Fair without a "
+            "fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:12: elsewhere states EventuallyReturnsUnder under Coop without a "
+            "fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:7: coop states EventuallyReturnsUnder under Coop without a "
+            "fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:8: inline states EventuallyReturnsUnder under fun o => o 0 = 0 "
+            "without a fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:9: named states EventuallyReturnsUnder under an unparsed premise "
+            "without a fairness premise (SCH-01)"])
 
     def test_concurrency_report_without_adequacy_premise_fails(self):
         self.fixture.titles["THR-01"] = "Scheduler"
