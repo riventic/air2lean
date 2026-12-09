@@ -10,6 +10,8 @@
 # an alloc that reserves nothing is rejected (mutant.sh); the admissions fail closed (test_cli.py).
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
+# Zig 0.17.1: the stock arena's clients exported by exports.json (pinned by exports.lock.json) and
+# translated afresh; the same library and audit over them in a check tree (one proof text).
 # Needs a built translator; runs no compiler. With
 # AIR2LEAN_NATIVE_ZIG (a stock Zig 0.16.0), also builds and runs native.zig against expected.txt, and
 # against expected-fixed.txt over a standard library with upstream/arena-fix.patch (needs `patch`).
@@ -32,13 +34,17 @@ files = {str(p.relative_to(here / 'air')): hashlib.sha256(p.read_bytes()).hexdig
          for p in sorted((here / 'air' / '0.16.0').rglob('*.json'))}
 assert files == record['air_sha256'], 'AIR fixtures differ from provenance.json'
 EOF
+python3 -B scripts/fixture-exports.py check alloc-arena
+translate() {  # translate VERSION DIR MODULE OUT: OUT is AllocArena.MODULE from air/VERSION/DIR
+  "$translator" "$here/air/$1/$2" -o "$4" \
+    --namespace "AllocArena.$3" --prefix "arena." --allocator-model translated
+}
 # The stock arena (both targets) and the patched one (upstream/arena-fix.patch, x86_64-linux).
 for pair in "arena-linux ArenaLinux" "arena-macos ArenaMacos" "arena-fixed-linux ArenaFixedLinux"; do
   dir=${pair% *}
   module=${pair#* }
   # The retained translation is the fresh one, byte for byte (Lake builds the retained file).
-  "$translator" "$here/air/0.16.0/$dir" -o "$work/$module.lean" \
-    --namespace "AllocArena.$module" --prefix "arena." --allocator-model translated
+  translate 0.16.0 "$dir" "$module" "$work/$module.lean"
   cmp "$work/$module.lean" "$here/AllocArena/$module.lean"
 done
 # The library: the translations, AllocArena/Eval.lean (`#guard`s), the obstructions, `reset`'s
@@ -101,8 +107,7 @@ replace=()
 for pair in "arena-linux ArenaLinux" "arena-macos ArenaMacos"; do
   dir=${pair% *}
   module=${pair#* }
-  "$translator" "$here/air/0.17.1/$dir" -o "$work/$module-0.17.1.lean" \
-    --namespace "AllocArena.$module" --prefix "arena." --allocator-model translated
+  translate 0.17.1 "$dir" "$module" "$work/$module-0.17.1.lean"
   replace+=(--replace "$here/AllocArena/$module.lean=$work/$module-0.17.1.lean")
 done
 tree=$repo_root/.lake/check-tree/alloc-arena-0.17.1
