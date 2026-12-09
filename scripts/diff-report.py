@@ -38,6 +38,8 @@ class Kind(str, Enum):
     TRAP = 'trap'
     STACK_OVERFLOW = 'stack_overflow'
     BOUNDED_NO_RESULT = 'bounded_no_result'
+    # The model call used up the runner's per-case CPU budget (tests/diff/Diff.lean `caseCpuBudgetNs`).
+    BUDGET_EXCEEDED = 'budget_exceeded'
     SEARCH_CAP = 'search_cap'
     INPUT_FAILURE = 'input_failure'
     NATIVE_HARNESS_FAILURE = 'native_harness_failure'
@@ -141,7 +143,7 @@ def wire(line):
     value = decode(line) if isinstance(line, str) else line
     if not isinstance(value, dict):
         raise Invalid('wire result must be an object')
-    tags = set(value) & {'ok', 'fail', 'diverge'}
+    tags = set(value) & {'ok', 'fail', 'diverge', 'budget_exceeded'}
     if len(tags) != 1:
         raise Invalid('wire result requires one outcome')
     if 'ok' in tags:
@@ -151,7 +153,8 @@ def wire(line):
             raise Invalid('invalid buffers')
         if 'live' in value and (type(value['live']) is not int or value['live'] < 0):
             raise Invalid('invalid live count')
-    elif set(value) != tags or ('fail' in tags and not isinstance(value['fail'], str)) or ('diverge' in tags and value['diverge'] is not True):
+    elif set(value) != tags or ('fail' in tags and not isinstance(value['fail'], str)) or any(
+            tag in tags and value[tag] is not True for tag in ('diverge', 'budget_exceeded')):
         raise Invalid('invalid terminal result')
     return value
 
@@ -194,6 +197,9 @@ def observation(line, legacy, side):
     elif kind == Kind.BOUNDED_NO_RESULT:
         if legacy != {'diverge': True}:
             raise Invalid('no-result observation lacks legacy no-result')
+    elif kind == Kind.BUDGET_EXCEEDED:
+        if legacy != {'budget_exceeded': True}:
+            raise Invalid('budget observation lacks its marker')
     elif kind == Kind.SEARCH_CAP:
         if legacy != {'fail': 'Zig.Error.capped'}:
             raise Invalid('search-cap observation lacks cap marker')
@@ -412,6 +418,9 @@ def _classify(native, model, nkind, mkind, search, host=False, values_match=None
     # an unchecked (ReleaseFast/ReleaseSmall) build may return a value the harness cannot render.
     if exclude_ub and mkind == Kind.ILLEGAL and pinned and nkind == Kind.NATIVE_HARNESS_FAILURE: return Status.ILLEGAL
     if Kind.NATIVE_HARNESS_FAILURE in (nkind,mkind): return Status.NATIVE_HARNESS_FAILURE
+    # The native call finished within its deadline; the model's ran past a CPU budget far above
+    # any terminating case (docs/outcome-accounting.md): a runaway model, not an inconclusive search.
+    if mkind == Kind.BUDGET_EXCEEDED: return Status.MISMATCH
     if values_match is None:values_match=same_value(native,model)
     if values_match:
         if nkind != mkind:return Status.MISMATCH
@@ -665,7 +674,7 @@ def compare_summary(root, examples, version, host, summary, schedule_receipts=()
         seen|=keys;exploration.receipt(path,receipt,digest)
     report_path=Path(str(summary)+'.jsonl')
     report_path.parent.mkdir(parents=True,exist_ok=True)
-    totals=Counter();legacy_totals=Counter();violations=[];eligible=0;case_count=0;written=0
+    totals=Counter();legacy_totals=Counter();violations=[];eligible=0;case_count=0;written=0;not_run_rows=[]
     cases_digest=hashlib.sha256()  # Binds the case evidence to this summary (scripts/claims.py).
     with report_path.open('wb') as out:
         def emit(row):
@@ -692,10 +701,15 @@ def compare_summary(root, examples, version, host, summary, schedule_receipts=()
                 generators=[iter(lines(path)) for path in (infile,zpath,lpath,Path(str(zpath)+'.outcomes'),Path(str(lpath)+'.outcomes'))]
                 local=Counter();statuses=Counter();count=0;per_input={bucket:Counter() for bucket in fn_pins}
                 excluded=fn_pins['unspecified'].get(fn,{})
+                # The runner stops a function at its first budget overrun (tests/diff/Diff.lean
+                # `processFile`): its later inputs have native rows and no model rows.
+                overrun=None;not_run=0
                 while True:
                     values=[next(g,None) for g in generators]
                     if all(v is None for v in values):break
-                    if any(v is None for v in values):raise Invalid('input/result/metadata row count mismatch')
+                    if overrun and values[2] is None and values[4] is None and None not in (values[0],values[1],values[3]):
+                        not_run+=1;continue
+                    if overrun or any(v is None for v in values):raise Invalid('input/result/metadata row count mismatch')
                     raw,zline,lline,zmeta,lmeta=values;decode(raw)
                     native=wire(zline);model=wire(lline)
                     nkind,_=observation(zmeta,native,'native');mkind,search=observation(lmeta,model,'model')
@@ -725,9 +739,14 @@ def compare_summary(root, examples, version, host, summary, schedule_receipts=()
                     if status==Status.MISMATCH:
                         print(f'MISMATCH (typed) {ex}.{fn} input#{count}: {raw.strip()}\n  zig:  {zline.strip()}\n  lean: {lline.strip()}',file=sys.stderr)
                     emit(row)
+                    if mkind==Kind.BUDGET_EXCEEDED:overrun=count
                 if count==0:raise Invalid('empty function inputs')
+                if not_run:
+                    not_run_rows.append({'example':ex,'function':fn,'overrun_input':overrun,'not_run':not_run})
+                    print(f'NOT RUN {ex}.{fn}: {not_run} inputs after the model budget overrun at input#{overrun}',file=sys.stderr)
                 observed=exploration.scope(ex,fn)['observed'];incomplete_search=bool(observed['capped'] or observed['bounded'])
-                for bucket,specs in ({} if fresh_seed is not None else fn_pins).items():
+                # The pins of a function cut short count inputs the model never ran.
+                for bucket,specs in ({} if fresh_seed is not None or not_run else fn_pins).items():
                     pinned=specs.get(fn,{})
                     for sha in sorted(set(pinned)|set(per_input[bucket])):
                         lo,hi,_=pinned.get(sha,(0,0,None));actual=per_input[bucket][sha]
@@ -750,7 +769,7 @@ def compare_summary(root, examples, version, host, summary, schedule_receipts=()
                          'proof_exclusions':[{'example':ex,'reason':'proof_applicability_not_evaluated','sources':sorted(str(p.relative_to(root)) for p in (root/'Proofs'/(ex[0].upper()+ex[1:])).glob('*.lean'))} for ex in examples],
                          'counts':dict(totals),'legacy_counts':dict(legacy_totals),
                          'schedule_exploration':exploration.summary(),
-                         'pin_violations':violations,'mutation_eligible':0 if setup_failures else eligible,
+                         'pin_violations':violations,'not_run':not_run_rows,'mutation_eligible':0 if setup_failures else eligible,
                          **({'fresh_input_seed':fresh_seed} if fresh_seed is not None else {}),
                          'setup_failures':setup_failures,'cases_path':str(report_path),'cases_sha256':cases_digest.hexdigest(),'runner_runtime_sources':sources}
     atomic_json(summary,result)

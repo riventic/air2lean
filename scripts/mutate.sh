@@ -170,7 +170,7 @@
 #                         (basic for (a)/(b), options for (c), floatops for (d), variants for (e),
 #                         pointers (f), slices (g), lists (h), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
-#                         vectors (ai), basic (aj), slices (ak)/(al), pointers (am),
+#                         vectors (ai), basic (aj)/(ar), slices (ak)/(al), pointers (am),
 #                         layout (an)/(ao)/(aq), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
@@ -1334,6 +1334,12 @@ echo "== mutation (aq): a pre-0.17 program's @bitCast in 0.17's logical bit orde
 tree_mutation aq layout Air2Lean/Air/Dialect.lean \
   's#^  | v0_14_1 | v0_15_2 | v0_16_0 => \.memory$#  | v0_14_1 | v0_15_2 | v0_16_0 => .logical#' \
   '| v0_16_0 => .logical' check tests/roadmap/packed-casts/check.sh ' differ: '
+
+echo "== mutation (ar): a store keeps the place's old value (translator) ==" >&2
+# The loops of basic never advance their counter: killed only through difftest's per-case CPU
+# budget (tests/diff/Diff.lean `withCpuBudget`), which types the runaway case as a mismatch.
+tree_mutation ar basic Air2Lean/Emit.lean \
+  's#^  fc.modifyPlace ptr fun _ => v$#  fc.modifyPlace ptr fun old => old#' 'fc.modifyPlace ptr fun old => old'
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
