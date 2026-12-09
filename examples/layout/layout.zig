@@ -313,6 +313,20 @@ fn wordOf(v: u32) Word {
     return .{ .int = v };
 }
 
+/// A small struct returned by value: the result goes through the return pointer (AIR `ret_ptr`,
+/// two field stores, `ret_load`) at every supported Zig version.
+pub const Rec = struct { a: u32, b: u8 };
+
+pub fn mkRec(a: u32, b: u8) Rec {
+    return .{ .a = a, .b = b };
+}
+
+/// `mkRec`'s fields combined (wrapping): the one corpus function whose callee ends in `ret_load`.
+pub fn useRec(a: u32, b: u8) u32 {
+    const r = mkRec(a, b);
+    return r.a +% r.b;
+}
+
 /// The low half of `v` (a `Word` returned by value, read through `half`).
 pub fn wordHalf(v: u32) u16 {
     return wordOf(v).half;
@@ -423,6 +437,8 @@ comptime {
     _ = &numRoundTrip;
     _ = &wordByte;
     _ = &wordHalf;
+    _ = &mkRec;
+    _ = &useRec;
     _ = &setHalf;
     _ = &regSigned;
     _ = &setRegFlags;

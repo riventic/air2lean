@@ -41,6 +41,13 @@ if '--canon-certificate' in sys.argv:
     print(json.dumps(dict(kind='canon-debug-native-binding', version=1, functions=len(docs), changed=True)))
 else:
     out.write_text(output)
+if '--canon-trace-json' in sys.argv:
+    # Every function is changed by every rewrite except $STUB_UNFIRED.
+    import os
+    rewrites = ['sinkPastChecks', 'renumber']
+    fired = [r for r in rewrites if r != os.environ.get('STUB_UNFIRED')]
+    trace = dict(rewrites=rewrites, functions=[dict(name=d['name'], fired=fired) for d in docs])
+    Path(sys.argv[sys.argv.index('--canon-trace-json') + 1]).write_text(json.dumps(trace))
 """
 
 
@@ -501,6 +508,19 @@ class SyntheticTests(unittest.TestCase):
         path = self.fx.root / "Proofs/Demo/Gen.lean"
         path.write_text(path.read_text() + "def handWritten := 1\n")
         self.assertFails("Proofs/Demo/Gen.lean [demo 0.16.0 linux]: not the fresh translation")
+
+    def test_a_canon_rewrite_no_case_exercises_fails(self):
+        with mock.patch.dict(os.environ, STUB_UNFIRED="sinkPastChecks"):
+            self.assertFails("Canon rewrite sinkPastChecks changes no function of a retranslated case")
+            # A selection is not the whole set of cases: no coverage claim.
+            status, _, err = self.fx.run("check", "--only", "Proofs/Demo")
+            self.assertEqual(status, 0, err)
+
+    def test_canon_coverage_needs_one_rewrite_list_and_a_translation(self):
+        self.assertIn("different Canon rewrites", gi.canon_coverage_errors(
+            [(("a", "renumber"), {"a", "renumber"}), (("renumber",), {"renumber"})])[0])
+        self.assertIn("coverage unknown", gi.canon_coverage_errors([])[0])
+        self.assertEqual(gi.canon_coverage_errors([(("a", "b"), {"a"}), (("a", "b"), {"b"})]), [])
 
     def test_absent_translator_certificate_fails_closed(self):
         self.fx.translator.write_text(self.fx.translator.read_text().replace(

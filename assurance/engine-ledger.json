@@ -1332,6 +1332,16 @@
    "deletion_plan": ""
   },
   {
+   "id": "residual-air-site",
+   "title": "a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line",
+   "status": "open",
+   "requester": "P08 lane p08-diag (2026-12-08; report only, nothing built)",
+   "progress": "Open, PR #993 (Phase 1 gap list). P08 asks to map failed obligations to Zig file/line, AIR instruction and contract. For a model failure this exists (counterexample bundles: candidate AIR sites with I05 spans). For a proof obligation, the `fsym.report` origin (P09-E1) names the judgment, condition, reason, rule and the command as Lean text (`program`), but nothing that identifies the AIR instruction: binders print as the walk named them (`x`), a `Zig.store` has no binder, and an inlined callee's commands look like the caller's. Mapping the text back to an instruction would be a guess, so the tooling does not do it.",
+   "request": "Each residual's origin carries the canonical AIR instruction id (and function) of the command it stopped at, from provenance the walk does not have to guess: for example the emitter names every command's binder `i<id>` (also a `Unit` one, which changes no term up to binder names) and the report reads the binder of the command's continuation, or the emitter marks commands with a reducible identity the rules see through. Which carrier is a design choice (translator output vs engine); a tool then maps id -> AIR `dbg_stmt`/`src` span as counterexample bundles do.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
    "id": "lock-start-anywhere",
    "title": "a lock's start at any point of a program: the clock, waiter and atomics premises of `FLock.Inv.make` range over the whole machine",
    "status": "closed",
@@ -2265,6 +2275,18 @@
    "request": "Either of: (a) P09-E5's update registry tried at a loop's entry too, with entry equations of a closed form (`arrMove_self`) registered by the head of the atom argument, so that `arr p w` plans `arr ?p (arrMove ?a c d c)` by `?a := w`; or same-head `@[fsym_view]`s in `viewAtoms` (a view whose conclusion has the state atom's head, tried after the direct match fails). (b) Caller and registered equations used by `solveSides` for a return's pure facts, as `wpChain` uses them for side goals. Plus, not checked: whether the planner identifies `p.elem sz 0` with `p`.",
    "workaround_sites": ["tests/roadmap/queue-adt/QueueAdt/Shift.lean"],
    "deletion_plan": "When closed: tests/roadmap/queue-adt/QueueAdt/Inv.lean becomes a `scripts/invgen.py` target (the generator already emits it, branch claude/p09-invgen), Shift.lean's `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` and Moved.lean's `moved` lemmas are deleted, `pop_spec` is a bare `fsym` with its statement unchanged, and queue-adt/check.sh runs the seeded move mutants."
+  },
+  {
+   "id": "sched-turn-copy",
+   "title": "`Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace`",
+   "status": "open",
+   "requester": "C13 lane c13-fair (2026-12-08, PR #1024)",
+   "progress": "Open. `WeakFair` (SCH-01) reads the turns of `Sched.go`, which `go` does not expose, and `ZigLean/Conc/Sched.lean` was not to be edited by this lane. So `next` (one turn) and `start` (the state before the first turn) restate `go`'s turn and `runTrace`'s prelude, and the kernel checks them against the originals (`Sched.go_succ`, `Sched.runTrace_of_start`): a change to `go` breaks the build, never silently.",
+   "request": "Define `Sched.go` as `next` repeated and `Sched.runTrace` through `start` in `ZigLean/Conc/Sched.lean` (same results by `rfl`), so the turn is written once.",
+   "workaround_sites": [
+    "ZigLean/Conc/Fair.lean"
+   ],
+   "deletion_plan": "Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean."
   }
  ],
  "mechanisms": [

@@ -34,10 +34,35 @@ input is a different key, so an entry cannot be stale; it can only be missing.
 | kind | path | key |
 | --- | --- | --- |
 | patched compiler | `zig/<version>-<key>/prefix` | the files `zig-patch/build.sh` reads for that version (`air-json/*.zig`, the hook patch, `build.sh`, `lock.sh`, `toml-get.sh`) and the version's `versions.toml` table (pinned tarball digest); the bootstrapping host Zig (binary SHA-256 and a digest of its `lib/`); host OS and architecture; `AIR2LEAN_OPTIMIZE`; the macOS `xcrun` shim. `AIR2LEAN_LLVM=1` builds are never cached. |
-| Lean outputs | `lake/` | Lake's own artifact cache (`LAKE_ARTIFACT_CACHE`, `LAKE_CACHE_DIR`). Lake looks a module up by its input hash: the module's source, the traces of all its imports, the toolchain and the build options; outputs (`.olean`, `.ilean`, `.c`, ...) are stored by their content hash. `LAKE_RESTORE_ARTIFACTS` restores every output into `.lake/build` as a read-only hard link, so tools that read `.lake/build` see a normal build. |
+| Lean outputs | `lake/` | Lake's own artifact cache (`LAKE_ARTIFACT_CACHE`, `LAKE_CACHE_DIR`). Lake looks a module up by its input hash: the module's source, the compiled outputs of its imports (not their sources: see [Source revisions](#source-revisions)), its library's `needs`, the toolchain and the build options; outputs (`.olean`, `.ilean`, `.c`, ...) are stored by their content hash. `LAKE_RESTORE_ARTIFACTS` restores every output into `.lake/build` as a read-only hard link, so tools that read `.lake/build` see a normal build. |
 | AIR export | `air/<key>` | the compiler entry's key, the export arguments and `ZIG_AIR_JSON_FILTER`, the host identity (OS, version, architecture, CPU; a native target depends on them) and every file under the root source's directory (a Zig module imports only files below its root). Only a plain `build-obj`/`build-exe`/`build-lib` of one `.zig` root with known flags into an empty output directory is cached; anything else (modules, C sources, libc, `ZIG_LIB_DIR`, a symlink under the module directory) runs uncached. |
 | native build | `native/<key>` | `scripts/diff.sh`'s stock-Zig builds (`cas.py native -- ZIG build-exe\|build-lib ARGS`): the compiler binary and its `lib/` (path, size, mtime), the arguments, the target (the host identity without `-target`) and every `.zig`/`.zon` file under each source root's directory. The output (`-femit-bin`), stdout and stderr are stored and replayed. A tree that uses `@embedFile`, `ZIG_LIB_DIR` or no `-femit-bin` runs uncached. |
 | pristine source | `src/zig-<version>-<sha256>` | the `versions.toml` tarball digest (checked before extraction) |
+
+### Source revisions
+
+A module's Lake trace holds its own source and the compiled outputs of its imports, not their
+sources: an edit that leaves an import's `.olean` as it was (a comment, a changed letter in one)
+rebuilds that import alone. A module whose elaboration reads other files is therefore keyed only
+by what Lake sees. The translator's entry points `Air2Lean.Main` and `Air2Lean.InvGenMain` record
+the SHA-256 of the sources of every imported Air2Lean and ZigLean module (`translator_revision%`,
+`runtime_revision%`, Air2Lean/Revision.lean); `scripts/certificate-query.py` requires those sources
+to be the workspace's, and source maps, module manifests and the invariant generator's records
+carry them. Before 2026-12-08 a comment edit in `Air2Lean/Air/Canon.lean` left `Air2Lean.Main`'s
+input hash as it was: the binary kept the earlier revision, and the cache restored that `Main` to
+any worktree with the same compiled imports. `lakefile.toml` now gives both modules a library of
+their own (`Air2LeanEntry`) whose `needs` are the source trees (`Air2Lean.lean` and `Air2Lean/`,
+`ZigLean.lean` and `ZigLean/`, as `input_file`/`input_dir` targets, bytes without line-ending
+normalization), and the executables `air2lean` and `air2lean-invgen` name the same `needs`, so
+both builds of a root module have one trace. Any source edit there rebuilds them, and their cache
+entries are keyed by those sources. The input targets go in `needs`: Lake 4.34 drops the trace of
+an input target named in `extraDepTargets` (its trace entry is `<nil>`).
+`tests/roadmap/build-cache/test_revision_inputs.py` checks the rule for every user of the two
+elaborators. A new elaborator that reads files has to be added there and to `lakefile.toml`.
+
+`lake build Air2Lean.Main` builds the module, not the executable: run a check with the binary only
+after `lake build air2lean` (a stale binary fails `--air-certificate` closed, `certificate workspace
+differs from the invoking binary`).
 
 The proof-fixture checks (`scripts/fixture-checks.py`) keep nothing in this cache: a unit's pass
 is recorded under a key of every input of the whole tree in `~/.cache/air2lean/fixture-checks/passes`

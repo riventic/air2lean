@@ -141,10 +141,11 @@ def vector_casts(binary):
     doc = docs["vector_casts.bytesToHalves.json"]
     doc["types"][1] = dict(doc["types"][1], len=4, abi_size=8, abi_align=8)
     reject(binary, docs, VC, "between types of 32 and 64 bits")
-    # Non-byte lanes in memory are the LLVM backend's image only: another backend is rejected.
+    # Non-byte lanes are bit-packed by the LLVM backend only: the self-hosted x86_64 backend stores
+    # each `u3` lane in a byte, so the cast would read padding and is rejected.
     docs = one("vector_casts", "vector_casts.packedLanesToInt.json")
     docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_x86_64"
-    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "LLVM backend")
+    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at the self-hosted x86_64")
 
 
 ES = ["--namespace", "ExternStorage", "--prefix", "extern_storage."]
@@ -254,9 +255,13 @@ def runtime_lanes(binary):
 def float_lanes(binary):
     docs = one("float_lanes", "float_lanes.middle.json")
     accept(binary, docs, FL)
+    # Lane pointers are bit-pointers of the LLVM layout only. (These are LLVM exports: relabelled
+    # `stage2_x86_64`, the element-stride size of `@Vector(3, f80)` already differs.)
     other = copy.deepcopy(docs)
-    other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_x86_64"
+    other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_c"
     reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
+    other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_x86_64"
+    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # Zig 0.17.1 writes `&v[k]` as a `ptr_cast` of the vector pointer to the lane pointer type
     # (`Canon.laneElemPtrs`): the same lane accesses as 0.16.0's `ptr_elem_ptr`.
     name = "float_lanes.middle.json"
@@ -270,7 +275,7 @@ def float_lanes(binary):
     assert text.split("\n", 1)[1] == accept(binary, docs, FL).split("\n", 1)[1], "0.17.1 differs from 0.16.0"
     # Another backend lays lanes out differently: no bit-pointer model.
     other = copy.deepcopy(middle)
-    other[name]["profile"]["backend"] = "stage2_x86_64"
+    other[name]["profile"]["backend"] = "stage2_c"
     reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
     # A lane pointer whose type's lane count is not its vector's (4 lanes for a 3-lane vector).
     wrong = copy.deepcopy(middle)

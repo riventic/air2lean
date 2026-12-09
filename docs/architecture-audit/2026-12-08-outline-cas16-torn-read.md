@@ -1,8 +1,8 @@
 # Soundness finding: a 16-byte `cmpxchg` through the outline-atomics helper (aarch64, `outline_atomics`)
 
 Class: SOUNDNESS (the model gives a strong `cmpxchg` atomic semantics that the compiled code does
-not have on the Arm architecture). Status: open; the fix (reject the operation, or a premise) is a
-maintainer decision. Severity: latent (see "Reachability"). Found by the `lower` rows of the T04
+not have on the Arm architecture). Status: closed by rejection (option 1; see "Status" below).
+Severity: latent (see "Reachability"). Found by the `lower` rows of the T04
 lowering probe (`tests/roadmap/aarch64-abi/lowering.zig`, `Lowering.lean`,
 [aarch64-abi.md](../aarch64-abi.md#lowering-of-atomics)).
 
@@ -89,3 +89,38 @@ atomic in practice; the finding is the architecture's, as LLVM's own lowering tr
 Recommendation: option 1 (fail closed). The rows stay as a declared divergence in
 `Lowering.lean` (`divergentHelpers`), printed, never counted as a match, and the check fails when
 they start to pass. An upstream draft: [docs/upstream/outline-cas16-failure-read.md](../upstream/outline-cas16-failure-read.md).
+
+## Status: closed by rejection (PR #1029)
+
+Coordinator decision: option 1, fail closed. The checker rejects the operation with the diagnostic
+`OUTLINE_ATOMIC` ([diagnostics.md](../diagnostics.md); `CheckCtx.checkOutlineAtomic`, predicate
+`Dialect.cas16ViaHelper`), the same mechanism as `PADDED_ATOMIC`. No premise (ORD-01 unchanged),
+model or statement changed.
+
+- **Operations**: `@cmpxchgStrong` and `@cmpxchgWeak`, every ordering pair, on every cell whose
+  atomic representation is 16 bytes (`Zig.intSize` of its bits is 16: `u128`, `i128`,
+  `enum(u128)`, a packed struct backed by `u128`, and the padded widths 65–127, which
+  `PADDED_ATOMIC` rejects first). Pointer cells are 8 bytes and never reach the helper. The
+  16-byte loads, stores and RMWs stay accepted: at every recorded CPU they are inline exclusive
+  pairs that store back (the `lower` rows), and the other helpers are at most 8 bytes (single-copy
+  atomic by themselves); `Lowering.lean` checks every one of them.
+- **CPUs**: aarch64 with `outline_atomics` and without `lse`. `lse2` does not lift it: FEAT_LSE2
+  makes an aligned `ldp`/`stp` single-copy atomic, not a load-exclusive pair without its
+  store-exclusive, and LLVM still calls the helper (`-mcpu=generic+outline_atomics+lse2` emits
+  `bl __aarch64_cas16_acq_rel`; with `+lse` it emits `caspal` inline). An aarch64 profile without
+  CPU features cannot be classified and is rejected as well. aarch64-macos (`apple_m1` has `lse`,
+  also with `+outline_atomics`: `caspal`) and every other architecture are unchanged.
+- **Evidence**: `tests/roadmap/aarch64-abi/test_outline_atomics.py` exports `outline_cas16.zig`
+  with the patched 0.17.1, 0.16.0, 0.15.2 and 0.14.1 at seven CPUs (aarch64-linux-gnu `baseline`,
+  `generic+outline_atomics`, `+lse`, `+lse2`, `generic+lse+rcpc`; aarch64-macos-none `baseline`,
+  `apple_m1+outline_atomics`): exactly the 72 wide `cmpxchg`s of the two outline CPUs without `lse`
+  are rejected, everything else is `checked`. Designated mutants `outline-atomic-ignores-features`
+  and `outline-atomic-strong-only` (`outline_mutants.py`) are killed by it.
+- **Committed translations**: none changes status. No committed AIR document has an affected
+  profile (aarch64-linux exports use `generic` without `outline_atomics`, aarch64-macos ones have
+  `lse`), and the branch translator reports `OUTLINE_ATOMIC` for none of the 545 committed AIR
+  directories; no proof rested on the unsound case.
+- **The `lower` rows**: `divergentHelpers` in `Lowering.lean` stays. The native lowering is
+  unchanged, so `__aarch64_cas16_*` is still printed as a declared divergence and the check still
+  fails if it starts to pass. The rows record what the compiler does. The rejection is the
+  translator's answer to them: no translation contains an operation that reaches that helper.

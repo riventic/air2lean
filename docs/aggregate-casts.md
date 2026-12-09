@@ -54,7 +54,8 @@ rejects at the outer type in every version, `tests/roadmap/packed-casts/compile-
 a tuple, error storage, an optional, or a pointer or optional pointer. One exception follows Sema:
 Zig 0.14.1 and 0.15.2 check only the outer types, so an *array item* may be an `auto` struct or a
 tagged union (`ZigVersion.bitCastAutoItems`); its memory image is the exporter's layout, padding
-undefined and the tag included (`tests/roadmap/packed-casts/auto_items.zig`). So may a
+undefined and the tag included (`tests/roadmap/packed-casts/auto_items.zig`). So may a tuple
+(below). So may a
 non-pointer optional (`opt_items.zig`): its payload (any such item), a flag byte at the payload's
 size, then padding, the flag's offset pinned by the exporter's layouts. It is decoded with the
 cast's own dictionary (`Zig.Enc.optionRepr`): a flag byte other than 0 or 1 is `.unspecified`.
@@ -70,11 +71,23 @@ On a profile that names no backend (a legacy profile) a padded integer in a repr
 rejected, fail closed as `checkPaddedStorage` does for a padded integer in memory; before, such
 a cast was decoded with LLVM's encoding whatever the backend
 (`tests/roadmap/aggregate-casts/air-handwritten/reject-padded`). The other items those two versions
-accept stay rejected by name (`reject_items.zig`): a tuple (the memory model has no tuple
-layout), an error set or error union (the model's error bytes are symbolic and are not the
-compilation's error codes; the check for symbolic error storage in an opaque cast rejects them
-first), and an optional of one of these or of a pointer. Pointer-bearing repr casts are rejected (fail
-closed): the model's pointer bytes carry provenance and are not integer bits, so it could not
+accept stay rejected by name (`reject_items.zig`): an error set or error union (the model's error
+bytes are symbolic and are not the compilation's error codes; the check for symbolic error storage
+in an opaque cast rejects them first), and an optional of one of these or of a pointer.
+
+A tuple below an item is a memory reinterpretation too (`tuple_items.zig`): an item, an optional
+item's payload, a field of a tuple or `auto` struct item. Its bits are its ABI size and its image
+is the exporter's layout, each field at its offset (which need not be in field order) and the
+padding undefined: `Zig.Enc.tupleCons`/`tupleLast` (`ZigLean/Mem/Tuple.lean`) build the dictionary
+of the right-nested Lean product from the last field to the first, and `modelLayout` (with
+`tuples`) checks each field's layout against its type's. A tuple field takes what an `auto` struct
+item's field takes: an optional, an `auto` struct or error storage there is rejected
+(`reject_items.zig`). A tuple anywhere else in memory stays outside the subset (`modelLayout`
+without `tuples`: no load, store or field pointer of one is qualified). An array of empty tuples
+cannot be exported: the Debug-built 0.14.1 and 0.15.2 compilers reach `unreachable` in Sema on
+its cast ([upstream draft](upstream/bitcast-empty-tuple-array.md)).
+
+Pointer-bearing repr casts are rejected (fail closed): the model's pointer bytes carry provenance and are not integer bits, so it could not
 give Zig's address there. It also rejects casts whose bit sizes differ. Enums, pointers and
 optionals on the outer side are rejected as before.
 
@@ -158,7 +171,8 @@ The native probe covers only the listed values on one host. Packed unions, float
 arrays and vectors in casts, and arrays of `auto` structs and tagged unions (0.14.1, 0.15.2), are
 exported for every version in `tests/roadmap/packed-casts`, with kernel-checked results and native
 x86_64-linux outputs; casts of `auto` structs, tuples and tagged unions are compile errors there.
-Sentinel arrays and arrays of `void` are exported there too (0.14.1-0.16.0), and arrays of
-tuples, errors and optionals (0.14.1, 0.15.2) with their rejections. Vector casts are
+Sentinel arrays and arrays of `void` are exported there too (0.14.1-0.16.0), arrays of
+optionals and of tuples (0.14.1, 0.15.2) with kernel-checked results and native outputs, and
+arrays of errors (0.14.1, 0.15.2) with their rejections. Vector casts are
 exported for 0.14.1-0.17.1 in `tests/roadmap/lang-long-tail` (`vector_casts.zig`, with
 `std.mem.eql`'s `mem.eqlBytes`), with native probes of every version.

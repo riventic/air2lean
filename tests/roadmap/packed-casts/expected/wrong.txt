@@ -27,3 +27,10 @@ opt_intToPacked: 0xffff
 # ... `?u0` with no flag byte (the payload's zero bits only), `??u8` with one shared flag:
 opt_zerosToInt: 0x0
 opt_nestedToInt: 0x1220111
+# Tuple items (0.14.1, 0.15.2) without the exporter's offsets: fields packed without padding,
+# reordered by alignment as an `auto` struct may be, an inner tuple's fields reversed, an
+# optional tuple's flag before its payload:
+tup_intToPair11: 0x44
+tup_intToWide1: 0x0
+tup_intToNested: 0x5
+tup_intToOptPair: 0xffff
