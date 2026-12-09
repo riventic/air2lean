@@ -35,21 +35,14 @@ def errOfCode (names : Array ErrName) (dom : Option ErrorDomain) (c : Nat) :
     if dom.all (·.names.contains e) then pure (some e) else throw .unspecified
   else throw .unspecified
 
-/-- The code of `e` in `names` within `dom` at width `bits`, if it has one (`intFromErrorIn`'s
-code). -/
-def codeOfErr (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain) (e : ErrName) :
-    Option Nat :=
-  match errIndex e names.toList with
-  | some i => if dom.all (·.names.contains e) && i + 1 ≤ errCapacity bits then some (i + 1) else none
-  | none => none
-
-/-- The error integer's bytes for `e` (`none`: code 0); undefined for an error without a code. -/
+/-- The error integer's bytes for `e` (`none`: code 0); undefined for an error without a code
+(`intFromErrorIn`) or outside `dom`. -/
 def codeBytes (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain) :
     Option ErrName → Array Byte
   | none => Enc.encode (0 : BitVec bits)
-  | some e => match codeOfErr bits names dom e with
-    | some c => Enc.encode (BitVec.ofNat bits c)
-    | none => Array.replicate (errCodeSize bits) .undef
+  | some e => match dom.all (·.names.contains e), (intFromErrorIn bits names e).run with
+    | true, some (.ok c) => Enc.encode c
+    | _, _ => Array.replicate (errCodeSize bits) .undef
 
 /-- The error of the error integer's bytes `bs` (`errOfCode`); undefined bytes are
 `.unspecified` (`intOfBytes`). -/

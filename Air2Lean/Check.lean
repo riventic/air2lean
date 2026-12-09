@@ -638,8 +638,8 @@ So may error storage (`autoItems`): an error set (`anyerror` too), an error unio
 of either, as an item, an optional item's payload or an error union item's payload. Its bytes are
 the error integer holding the error's code in the compilation's numbering (`ZigLean/Mem/ErrRepr.lean`),
 so the cast needs that numbering (`errTable`: the exporter's `error-table.air2lean`) and an error
-integer without padding bits (`errBits` a multiple of 8; which bits a load reads of a padded one is
-the backend's). In a field of a struct, tuple or union it stays outside: the container's own
+integer without padding bits (`errBits` = 8 · its ABI size: 8, 16 or 32; which bits a load reads
+of a padded one, a `u10` or a `u24`, is the backend's). In a field of a struct, tuple or union it stays outside: the container's own
 encoding stores errors symbolically. -/
 partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (autoItems : Bool := false) (inField : Bool := false) (errBits : Nat := 16)
@@ -711,7 +711,7 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
       throw s!"error storage (type {id}) without the compilation's error numbering (its bytes \
         are the error codes; `error-table.air2lean`, written by the patched exporter for such a \
         cast, docs/air-json.md §Error table)"
-    else if errBits % 8 != 0 then
+    else if errBits != 8 * Zig.intSize errBits then
       throw s!"error storage (type {id}) with a {errBits}-bit error integer (`--error-limit`): \
         which of its padding bits a load reads is the backend's"
     else do
@@ -2048,9 +2048,9 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
           payload.size.isSome && payload.align.isSome && a == b && ae == be : Option Bool)).getD false
       -- A Zig ≤0.16 representation cast decides its error storage itself (`reprBitSize`: the
       -- compilation's codes in the items on 0.14.1/0.15.2, rejected otherwise).
-      let reprCast := cx.bitCast.any (reprCastApplies · cx.types aty ty)
-      if aty != ty && !bothErrors && !sameFiniteErrorUnion && !reprCast &&
-          (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
+      if aty != ty && !bothErrors && !sameFiniteErrorUnion &&
+          (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) &&
+          !cx.bitCast.any (reprCastApplies · cx.types aty ty) then
         cx.fail line "an opaque bitcast involving optional, aggregate or error-union error storage is outside the finite symbolic error-storage fragment"
       -- Changing only const qualification preserves the decoder and pointer
       -- representation even when the unchanged pointee graph is recursive.
@@ -2245,9 +2245,9 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
             LLVM or self-hosted x86_64 backend"
         let autoItems := cx.dialect.any (·.version.bitCastAutoItems)
         -- Error storage in the items is the error integer over the compilation's numbering.
-        if autoItems && (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
-          if cx.errorTable.isSome then
-            checkErrorTable cx.fnName cx.errorTable cx.errBits "a representation cast of error storage"
+        if autoItems && cx.errorTable.isSome &&
+            (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
+          checkErrorTable cx.fnName cx.errorTable cx.errBits "a representation cast of error storage"
         let bitSize (t : TyId) : Except String Nat :=
           (reprBitSize cx.types cx.layouts t autoItems (errBits := cx.errBits)
             (errTable := cx.errorTable.isSome)).mapError fun part =>

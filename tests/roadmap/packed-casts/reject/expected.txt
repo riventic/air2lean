@@ -1,4 +1,6 @@
 # version source function, then the text the translator's diagnostic must contain (check.sh).
+# A function is translated alone, without the `error-table.air2lean` beside it: the error_items
+# rows check that a cast of error items fails closed without the compilation's numbering.
 0.17.1 reject_sentinel sentToInt a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
 0.17.1 reject_sentinel intToSentAt docs/upstream/bitcast-sentinel-array.md
 0.17.1 reject_sentinel nestedToInt a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
@@ -13,6 +15,8 @@
 0.14.1 reject_items tupleOptFieldToInt a Zig ≤0.16 representation `@bitCast` involving an optional in a field of a struct or union (type
 0.14.1 reject_items tupleAutoFieldToInt a Zig ≤0.16 representation `@bitCast` involving a type without a guaranteed in-memory layout (type
 0.14.1 reject_items tupleErrFieldToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a field of a struct or union (type
+0.15.2 error_items errorsToInt without the compilation's error numbering (its bytes are the error codes
+0.14.1 error_items intToOptErrorUnions without the compilation's error numbering (its bytes are the error codes
 0.15.2 reject_errwidth errorsToInt with a 10-bit error integer (`--error-limit`): which of its padding bits a load reads is the backend's
 0.14.1 reject_errwidth errorsToInt with a 10-bit error integer (`--error-limit`): which of its padding bits a load reads is the backend's
 0.15.2 reject_ptrfield readThrough packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset

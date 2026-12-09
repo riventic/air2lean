@@ -434,7 +434,7 @@
     "compile-errors/void.zig": "eb06c9069f877ae5d4c4b43c2ccd6d7a2dfd8b52fd0489fc2312cde1e2aeac5f",
     "error_items.zig": "ba8834247a57a7a3fca976e65a2aed082d652ddc8e1ce12de6e03acc24050fca",
     "logical017.zig": "e0f0bb261418d038d1a3277b8acf783fe9089ee385a78bb9364e4ea75d6a0aa6",
-    "native.zig": "e21e6d8c17b0ecfe29bd6e59fb0a5d0972af5ec1103f45ba7aafc9b07a2be1d8",
+    "native.zig": "ec0ef8af9c773d69a7d37d1ccdc65c62fe21436dc60b987b914555ff9843fcc8",
     "opt_items.zig": "095ae116b44f4926e71d573f7f58ce9db4b1085c2a55083bc8354ccdf0c16b10",
     "packed_casts.zig": "d93df00bc339b0a01b6221be3a5af52e3fb7aa2ded3985e17a54f6c585f641d9",
     "packed_eq.zig": "d1c1767d4a1e188237beacd07152730f5288c0bca84d3ed02665c46629557cc2",
