@@ -106,10 +106,12 @@ LINE_MUTANTS = {
     "wasm32-vector-usize-lane-stride-64": ("Vectors/V0_17_1/Wasm32", [
         ("Zig.storeLane (α := BitVec 32) 12 4 32 i5 p1", "Zig.storeLane (α := BitVec 32) 12 4 64 i5 p1"),
     ], "vectors-wasm32.txt", ["usizeLanes", "usizeLanesTop"]),
-    # The vector after a `usize` field at the 32-bit offset 4 on x86_64.
+    # The vector after a `usize` field at the 32-bit offset 4 on x86_64 (its store, the
+    # `@offsetOf` constant and the byte view's start).
     "x64-vector-after-usize-at-offset-4": ("Vectors/V0_17_1/X64", [
-        ("(8, Zig.Enc.encode v.v)]", "(4, Zig.Enc.encode v.v)]"),
-        ("v := ← Zig.Enc.decodeAt bs 8 }", "v := ← Zig.Enc.decodeAt bs 4 }"),
+        ("Zig.ptrProject i2 (·.add 8)", "Zig.ptrProject i2 (·.add 4)"),
+        ("i15 (·.elem 1 (8 : BitVec 64))", "i15 (·.elem 1 (4 : BitVec 64))"),
+        ("(34359738368 : BitVec 64)", "(17179869184 : BitVec 64)"),
     ], "vectors-x86_64-linux.txt", ["afterUsize"]),
 }
 
