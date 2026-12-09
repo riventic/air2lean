@@ -237,8 +237,8 @@ FIXTURES = [
         "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
         "--allocator-model", "translated"], "exact")
       for directory, variants in [INVGEN_VARIANTS["."]] for variant in variants],
-    # P04/P06: the ring-buffer queue (0.17.1).
-    ("tests/roadmap/queue-adt/QueueAdt/Gen.lean", "tests/roadmap/queue-adt/air",
+    # P04/P06: the ring-buffer queue (0.17.1; queue-adt/check.sh).
+    ("tests/roadmap/queue-adt/QueueAdt/Gen.lean", "tests/roadmap/queue-adt/air/0.17.1",
      ["--namespace", "QueueAdt", "--prefix", "queue."], "exact"),
     # P04: the finite maps behind an interface (0.17.1; map-adt/check.sh).
     ("tests/roadmap/map-adt/MapAdt/Gen.lean", "tests/roadmap/map-adt/air/0.17.1",
@@ -325,7 +325,9 @@ FIXTURES = [
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)),
         ("packed_eq", "PackedEq", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-        ("packed_eq016", "PackedEq016", ("0.16.0", "0.17.1")))
+        ("packed_eq016", "PackedEq016", ("0.16.0", "0.17.1")),
+        ("packed_const016", "PackedConst016", ("0.16.0", "0.17.1")),
+        ("zero_bits", "ZeroBits", ("0.15.2", "0.16.0", "0.17.1")))
     for v in versions
 ] + [
     # packed-casts/check.sh: the hand-written `bitcast` of zero-bit types (no compiler emits it).
@@ -420,7 +422,8 @@ FIXTURES = [
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
-         ("0.16.0", "0.17.1", "0.15.2", "0.14.1")))
+         ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
     for v in versions
 ]
 

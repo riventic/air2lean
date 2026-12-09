@@ -35,11 +35,12 @@ the same number of receipts out (`ZigLean/Sep/Full/Cost.lean`: `FTotalTriple.tic
 `not_fewer_credits`). So a client's cost bound that is stated against this contract is exact for
 every implementation: the client's own loop-body runs plus the declared counts of the calls it
 makes. An operation that runs no step declares 0 (`QueueImpl.ofStepFree`, from statements
-without credits by `FTotalTriple.credits_zero_iff`; back by `QueueImpl.push_spec_stepFree`). A
+without credits by `FTotalTriple.credits_zero_iff`). A
 client pays a call from the credits it holds: `fsym` splits the call's declared count off them and
 joins the receipts (sum laws, `docs/proof-automation.md` §Sum laws; `rotate_spec`). The loop
-client `pushAll` is still stated for the implementations whose `push` runs no step; its statement
-with the declared counts of the pushes is engine ledger #T1's remaining deletion. The count
+client `pushAll` is stated for every implementation with the declared counts of its pushes, on
+every outcome (`pushAll_spec`, `tests/roadmap/queue-adt/QueueAdt/Bounds.lean`: its loop invariant
+holds the credits of the steps left). The count
 must be a function of `C`, `xs` and the item: an
 implementation whose count depends on state that `Rep` hides (an amortized bound) is not an
 instance.
@@ -135,18 +136,6 @@ def ofStepFree (Rep : H → Nat → List α → FAssn)
   push_spec h C xs v := FTotalTriple.credits_zero_iff.mpr (hpush h C xs v)
   pop_spec h C xs := FTotalTriple.credits_zero_iff.mpr (hpop h C xs)
   len_spec h C xs := FTotalTriple.credits_zero_iff.mpr (hlen h C xs)
-
-/-- The `push` of `S` runs no step, on every queue and item. -/
-def PushStepFree (S : QueueImpl H α push pop len) : Prop :=
-  ∀ (C : Nat) (xs : List α) (v : α), S.pushSteps C xs v = 0
-
-/-- **The `push` of a queue whose `push` runs no step**, as a statement without credits. -/
-theorem push_spec_stepFree (S : QueueImpl H α push pop len) (h0 : S.PushStepFree) (h : H)
-    (C : Nat) (xs : List α) (v : α) :
-    FTotalTriple (S.Rep h C xs) (push h v) (Pushed S.Rep h C xs v) := by
-  have hs := S.push_spec h C xs v
-  rw [h0] at hs
-  exact FTotalTriple.credits_zero_iff.mp hs
 
 end QueueImpl
 

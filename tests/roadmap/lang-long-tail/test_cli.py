@@ -289,6 +289,26 @@ def float_lanes(binary):
     reject(binary, beyond, FL, "a pointer to a vector lane (vector_index)")
 
 
+# --- Pointer values (`Func.ptrValueAt`, docs/generated-code.md §Memory) ---------------------
+
+PV = ["--namespace", "PtrValues", "--prefix", "ptr_values."]
+
+
+def signature(text, name):
+    return next(line for line in text.splitlines() if line.startswith(f"def {name} "))
+
+
+def ptr_values(binary):
+    # A pointer read out of an extern union local is a pointer value: the function uses memory,
+    # although no parameter, return value or escaping local has a pointer.
+    for name in ("addrOfUnion", "fieldAddrOfUnion", "unionPtrEq", "loadThroughUnion"):
+        sig = signature(accept(binary, one("ptr_values", f"ptr_values.{name}.json"), PV), name)
+        assert ": Zig.MemM (" in sig, sig
+    # Negative: the union's integer field alone is no pointer value; the function stays pure.
+    sig = signature(accept(binary, one("ptr_values", "ptr_values.unionIntOnly.json"), PV), "unionIntOnly")
+    assert ": Zig.Result (BitVec 64)" in sig, sig
+
+
 def main():
     binary = Path(sys.argv[1]).resolve()
     error_params(binary)
@@ -298,6 +318,7 @@ def main():
     error_ints(binary)
     runtime_lanes(binary)
     float_lanes(binary)
+    ptr_values(binary)
     print("lang-long-tail test_cli: ok")
 
 
