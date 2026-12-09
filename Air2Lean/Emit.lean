@@ -1087,6 +1087,12 @@ def Rhs.weight (r : Rhs) : Nat := r.nested + if r.isPure then 0 else 1
 def Rhs.wrap (r : Rhs) (f : String → String) : Rhs := .act (f r.code) r.nested
 
 def FCtx.tyOfId (fc : FCtx) (tid : TyId) : Ty := fc.types[tid]!
+/-- The item that follows the items of a value of type `tid` made from them alone: the exported
+sentinel of an array with one (`arraySentinel?`), nothing otherwise. -/
+def FCtx.sentinelItem (fc : FCtx) (tid : TyId) : Array Val :=
+  match arraySentinel? fc.types fc.layouts tid with
+  | some (some s) => #[s]
+  | _ => #[]
 def FCtx.emitTyOf (fc : FCtx) (tid : TyId) : String :=
   emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId tid) (pureSlice := !fc.mem)
 def FCtx.storageExpr (fc : FCtx) (tid : TyId) (expr : String) (reprOpt : Bool := false) : String :=
@@ -2826,11 +2832,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindVal fc env inst.id s!"({f} {fc.tyBits inst.ty} {rv a})"
     (env, some l)
   | .splat a =>
-    -- Zig 0.17: `@splat` to an array (the checker admits no sentinel) is the array of `len`
-    -- copies of the operand; to a vector, the lane-wise splat.
-    let term := match fc.tyOfId inst.ty with
-      | .array len _ _ => s!"(Vector.replicate {len} {rv a} : {fc.emitTyOf inst.ty})"
-      | _ => s!"Zig.Vec.splat {rv a}"
+    -- Zig 0.17: `@splat` to an array is the array of `len` copies of the operand, then its
+    -- sentinel if it has one; to a vector, the lane-wise splat.
+    let term := match fc.tyOfId inst.ty, fc.sentinelItem inst.ty with
+      | .array len _ _, #[s] => s!"((Vector.replicate {len} {rv a}).push {rv s} : {fc.emitTyOf inst.ty})"
+      | .array len _ _, _ => s!"(Vector.replicate {len} {rv a} : {fc.emitTyOf inst.ty})"
+      | _, _ => s!"Zig.Vec.splat {rv a}"
     let (env, l) := bindVal fc env inst.id s!"({term})"; (env, some l)
   | .arrayToVector a =>
     let (env, l) := bindLet fc env inst.id (fc.vecOfArray a (rv a) inst.ty); (env, some l)
@@ -3595,7 +3602,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .aggregateInit elems =>
     match fc.tyOfId inst.ty with
     | .array .. =>
-      let items := ", ".intercalate (elems.map rv).toList
+      -- A sentinel follows the items (`arraySentinel?`; the checker requires its value).
+      let items := ", ".intercalate ((elems ++ fc.sentinelItem inst.ty).map rv).toList
       let (env, l) := bindVal fc env inst.id s!"(#v[{items}] : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>

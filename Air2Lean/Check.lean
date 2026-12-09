@@ -892,6 +892,16 @@ def CheckCtx.valTy? (cx : CheckCtx) (v : Val) : Option TyId :=
 def CheckCtx.fail {α : Type} (cx : CheckCtx) (line : Nat) (msg : String) : Except String α :=
   throw s!"{cx.fnName}: near line {line}: {msg}"
 
+/-- `what` makes a value of type `ty` from its items alone (`aggregate_init`, an array `splat`):
+an array with a sentinel then needs the sentinel's value (`arraySentinel?`), the value's last item
+(`Emit.lean` appends it). An export without it, or a pointer sentinel, is rejected. -/
+def CheckCtx.needSentinelValue (cx : CheckCtx) (line : Nat) (what : String) (ty : TyId) :
+    Except String Unit := do
+  if arraySentinel? cx.types cx.layouts ty matches some none then
+    cx.fail line s!"{what} of a sentinel-terminated array needs the sentinel's value, which this \
+      AIR export does not carry ('sentinel_value': only integer, float, bool, enum, error and null \
+      sentinels, docs/air-json.md)"
+
 /-- The pointee type of the pointer `ptr`. -/
 def CheckCtx.pointee? (cx : CheckCtx) (ptr : Val) : Option Ty :=
   ((cx.valTy? ptr).bind (ptrChild cx.types)).bind (cx.types[·]?)
@@ -1911,16 +1921,14 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .splat a =>
     -- From Zig 0.17.0 a runtime `@splat` to an array is also `splat`: every item is the operand,
-    -- whose type is the array's item type. The type table records only that a sentinel exists,
-    -- not its value, so a splat to a sentinel-terminated array is rejected.
+    -- whose type is the array's item type, and a sentinel follows them (the type's exported
+    -- sentinel, as for `aggregate_init`).
     match cx.types[ty]? with
     | some (.vector ..) => pure ()
-    | some (.array _ child false) =>
+    | some (.array _ child _) =>
+      cx.needSentinelValue line "splat" ty
       unless cx.valTy? a == some child do
         cx.fail line "an array splat whose operand is not of the array's item type is outside the subset"
-    | some (.array _ _ true) =>
-      cx.fail line "splat to a sentinel-terminated array (Zig 0.17.1) is outside the subset: \
-        the AIR export does not carry the sentinel value"
     | _ => cx.fail line "splat to a type other than a vector or an array is outside the subset"
     pure line
   | .permuteBits op a =>
@@ -2691,10 +2699,8 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       | _ => none
     if let some (n, item) := items then
       -- Sema passes the items of a sentinel-terminated array without the sentinel (`Air.zig`
-      -- `aggregate_init`), and the type table records only that a sentinel exists.
-      if cx.types[ty]? matches some (.array _ _ true) then
-        cx.fail line "`aggregate_init` of a sentinel-terminated array is outside the subset: the \
-          AIR export does not carry the sentinel value"
+      -- `aggregate_init`): the value's last item is the type's exported sentinel.
+      cx.needSentinelValue line "`aggregate_init`" ty
       unless elems.size == n do
         cx.fail line s!"`aggregate_init` has {elems.size} operands for the {n} items of its type"
       unless elems.all fun e => (cx.operandTy? e).any (cx.sameTy item) do
@@ -4159,6 +4165,9 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
         throw s!"{f.name}: inst {i.id}: loaded return operand is not a loadable pointer"
       unless localTypeCompatible f child f.ret do
         throw s!"{f.name}: inst {i.id}: loaded return has an incompatible result type"
+    -- The sentinel that the emitter appends to the items is checked as an operand constant.
+    | .aggregateInit _ | .splat _ =>
+      if let some (some s) := arraySentinel? f.types f.layouts i.ty then value s
     | _ => pure ()
 
 /-- The type graph reachable from emitted signatures, instructions, constants and globals.

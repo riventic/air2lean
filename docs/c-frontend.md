@@ -412,9 +412,10 @@ Closed since the 0.16.0 baseline:
   (`initializers`, `signed_ops`, `hash_table`).
 * **Array `splat`.** Zig 0.17.1 emits a runtime `@splat` to an array as the AIR tag `splat`
   with an array type (translate-c: the zero tail of a partly initialised array). The
-  translator emits `Vector.replicate len a`; a sentinel-terminated array is rejected, since the
-  export does not carry the sentinel value (`tests/roadmap/zig017`: `air/splatArray.json`,
-  `reject/splatSentinelArray.json`).
+  translator emits `Vector.replicate len a`, followed by the sentinel of a sentinel-terminated
+  array (the type's `sentinel_value`); an export without that value is rejected
+  (`tests/roadmap/zig017`: `air/splatArray.json`, `reject/splatSentinelArray.json`;
+  `tests/roadmap/illegal-behavior/sentinels.zig`).
 * **G9 (patched compiler on invalid Zig).** Not observed on 0.17.1: no translated corpus file
   fails to compile for AIR export. The two bitfield files export no function (`entry` itself is
   demoted), which the harness records as `air_export: failed` under the gate `TC-BITFIELD`.
