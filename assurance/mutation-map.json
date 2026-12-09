@@ -140,6 +140,10 @@
         {
           "path": "tests/roadmap/aarch64-abi/test_lowering.py",
           "anchor": "def test_helpers_are_checked_as_their_names_say"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
+          "anchor": "assert codes == [\"OUTLINE_ATOMIC\", \"PROFILE_FAILURE\"], codes"
         }
       ],
       "mutants": [
@@ -150,7 +154,9 @@
         {"name": "lowering-acquire-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-release-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-retry-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
-        {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"}
+        {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "outline-atomic-ignores-features", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "profile-selection"},
+        {"name": "outline-atomic-strong-only", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ]
     },
     "T05": {
