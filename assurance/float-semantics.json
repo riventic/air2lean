@@ -721,6 +721,21 @@
       ],
       "correspondence": "model"
     },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedHi_ok": {
+      "semantics": "ieee",
+      "targets": ["x86_64-linux"],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedMode_badBool": {
+      "semantics": "ieee",
+      "targets": ["x86_64-linux"],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedMode_ok": {
+      "semantics": "ieee",
+      "targets": ["x86_64-linux"],
+      "correspondence": "model"
+    },
     "PackedCasts.V0_15_2.Model::PackedCasts.V0_15_2.Model.floatField_nan": {
       "semantics": "ieee",
       "targets": [
@@ -854,6 +869,21 @@
         "aarch64-macos",
         "x86_64-linux"
       ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedHi_ok": {
+      "semantics": "ieee",
+      "targets": ["x86_64-linux"],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedMode_badBool": {
+      "semantics": "ieee",
+      "targets": ["x86_64-linux"],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedMode_ok": {
+      "semantics": "ieee",
+      "targets": ["x86_64-linux"],
       "correspondence": "model"
     },
     "PackedCasts.V0_16_0.Model::PackedCasts.V0_16_0.Model.floatField_nan": {
