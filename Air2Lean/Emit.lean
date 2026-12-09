@@ -4848,7 +4848,7 @@ def emitErrorNameOf (names : Array String) (first : Nat) (numbered : Bool) (ptrB
 /-- The bytes of the name `s` with a 0 sentinel. -/
 def nameBytes (s : String) : String :=
   let bs := s.toUTF8.toList.map (s!"{·}")
-  encodeTerm s!"#v[{", ".intercalate (bs ++ ["0"])}]" s!"Vector (BitVec 8) {bs.length + 1}"
+  encodeTerm (vectorLit (bs ++ ["0"]).toArray) s!"Vector (BitVec 8) {bs.length + 1}"
 
 /-- `mem0 σ`: the memory at program start, one block per global, at the addresses that the
 placement `σ` gives them (`Zig.Placement`, MM-1). A theorem from `mem0 σ` holds for every `σ`,

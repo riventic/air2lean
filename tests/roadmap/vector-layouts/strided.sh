@@ -52,6 +52,8 @@ fixtures=(
   "air-strided-avx/sandybridge strided_avx. StridedAvx StridedAvxSandybridgeChecks.lean 0.17.1,0.16.0,0.15.2"
   "air-strided-avx/sandybridge strided_avx. StridedAvx StridedAvxSandybridge0141Checks.lean 0.14.1"
   "air-strided-avx/x86_64_v3 strided_avx. StridedAvx StridedAvxV3Checks.lean 0.17.1,0.14.1"
+  # Last: strided_mutants.py's avx512_item_stride mutates the 0.17.1 StridedAvx translation this
+  # row leaves in the work directory.
   "air-strided-avx/x86_64_v4 strided_avx. StridedAvx StridedAvxV4Checks.lean 0.17.1,0.16.0,0.15.2,0.14.1"
 )
 for fixture in "${fixtures[@]}"; do
