@@ -164,7 +164,9 @@
 # (ar) profile selection: a pre-0.17 program's padded integers are stored extended, as from
 #     0.17.0 (Dialect.lean's `intPaddingExtended`). The differential test cannot see it (no
 #     example reads padding bits another store wrote); tests/roadmap/zig017/test_cli.py asserts
-#     that no 0.16.0 translation of an example uses the extended encoding.
+#     that an example's 0.16.0 translation uses no extended encoding and differs from its
+#     0.17.1 translation only by the intended 0.17.1 changes (an assertion failure of its
+#     `upgrades` comparison).
 # (No `compilerRt` mutation: the AIR of floatops records the host's CPU features, and the
 # translator rejects its f32 `@mulAdd` on a CPU with an FMA instruction, so the example cannot
 # be retranslated on such a host.)
@@ -1379,7 +1381,8 @@ tree_mutation aq layout Air2Lean/Air/Dialect.lean \
 echo "== mutation (ar): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
 tree_mutation ar layout Air2Lean/Air/Dialect.lean \
   '/^def intPaddingExtended/,/^$/s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
-  '| v0_16_0 => true' check tests/roadmap/zig017/test_cli.py 'Zig.intEncExt" not in old_body'
+  '| v0_16_0 => true' check tests/roadmap/zig017/test_cli.py \
+  '^AssertionError: [a-z]+: 0\.17\.1 spelling changed the translation$|^AssertionError: [a-z]+$'
 
 echo "== mutation (as): evens skips its errdefer list.deinit (generated code) ==" >&2
 tree_mutation as lists Proofs/Lists/Gen.lean \
