@@ -222,11 +222,12 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
         (only 16, 32, 64, 80, 128)"
   | .ptr size isConst child =>
     let l := layouts[id]?.getD {}
-    if l.isLanePtr && !l.laneBitPtr then
+    if l.isLanePtr && !l.laneBitPtr && !l.laneStridePtr then
       throw s!"{fnName}: near line {line}: a pointer to a vector lane (vector_index) is outside \
         the subset, except a comptime lane of an integer, float or `bool` vector with a schema-12 \
         profile of Zig {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}) on {", ".intercalate Dialect.lanePtrTargets}"
+        ({Target.llvmBackend}), or for the self-hosted x86_64 backend without AVX, on \
+        {", ".intercalate Dialect.lanePtrTargets}"
     if nullablePtrTy types layouts id && l.isVolatile then
       throw s!"{fnName}: near line {line}: volatile nullable pointers are outside the qualified pointer fragment"
     if nullablePtrTy types layouts id && l.hostSize != 0 then
@@ -1048,7 +1049,7 @@ def CheckCtx.atomicChild (cx : CheckCtx) (line : Nat) (ptr : Val) (rmw : Option 
     | cx.fail line "an atomic op through a value that is not a pointer"
   let some c := ptrChild cx.types pty
     | cx.fail line "an atomic op through a value that is not a pointer"
-  if laneBitPtrTy cx.layouts pty then
+  if lanePtrTy cx.layouts pty then
     cx.fail line "an atomic op through a vector lane pointer is outside the subset"
   if atomicPtrPointee cx.types cx.layouts c then
     -- A pointer message is the 64-bit pointer's eight bytes (`ZigLean/Mem/AtomicPtr.lean`).
@@ -1325,9 +1326,10 @@ def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String
     | cx.fail line s!"item access through pointer type {pty}, which has no items"
   checkMemTy cx.fnName cx.types cx.layouts line e cx.errBits
 
-/-- `&v[idx]` of type `ty`, a lane pointer (`Layout.laneBitPtr`) into the bit-packed vector that
-`ptr` points to: the lane type, lane count and comptime lane of `ty` must be the vector's and
-`idx`. The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits. -/
+/-- `&v[idx]` of type `ty`, a lane pointer (`lanePtrTy`) into the vector that `ptr` points to:
+the lane type, lane count and comptime lane of `ty` must be the vector's and `idx` (a
+`Layout.laneStridePtr` has no lane count: `normalize` cleared it, and its access does not read
+it). The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits or its cell. -/
 def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
     Except String Unit := do
   let pty ← cx.memPtrTy line ptr
@@ -1343,8 +1345,9 @@ def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
   let l := cx.layouts[ty]?.getD {}
   let lane := match idx with | .int _ k => if k ≥ 0 then some k.toNat else none | _ => none
   let w := ((cx.types[e]?).bind laneBits?).getD 0
-  unless ptrChild cx.types ty == some e && l.vectorIndex == lane &&
-      lane.any (· < n) && l.hostSize == (n * w + 7) / 8 do
+  unless ptrChild cx.types ty == some e && l.vectorIndex == lane && lane.any (· < n) &&
+      (if l.laneStridePtr then (cx.layouts[vec]?.any (·.stridedLanes))
+       else l.hostSize == (n * w + 7) / 8) do
     cx.fail line "a lane pointer whose type does not match its vector and comptime lane"
   checkMemTy cx.fnName cx.types cx.layouts line vec cx.errBits
 
@@ -1444,7 +1447,10 @@ def CheckCtx.checkDeviceAccess (cx : CheckCtx) (line : Nat) (p : Val) (pty : TyI
   if let .inst i := p then
     if cx.places.contains i || cx.localRoots.any (·.1 == i) then
       reject "it points into a local, not a device register"
-  if ((cx.layouts[pty]?.map (·.hostSize)).getD 0) != 0 then reject "a bit-pointer"
+  -- A lane pointer is the vector's address, not the lane's (an element-stride lane pointer has
+  -- no host: `Layout.laneStridePtr`).
+  if (cx.layouts[pty]?.any fun l => l.hostSize != 0 || l.isLanePtr) then
+    reject "a bit-pointer or a vector lane pointer"
   match (ptrChild cx.types pty).bind (cx.types[·]?) with
   | some (.int _ bits) =>
     unless [8, 16, 32, 64].contains bits do reject s!"a {bits}-bit integer register"
@@ -2383,7 +2389,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .ptrAdd _ p _ | .elemPtr p _ =>
     if let .elemPtr _ idx := op then
-      if laneBitPtrTy cx.layouts ty then
+      if lanePtrTy cx.layouts ty then
         cx.lanePtr line ty p idx
         return line
     -- The result is a pointer to an item: its child is the item type.
@@ -2700,18 +2706,25 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .vectorStoreElem vptr idx v =>
     -- Zig 0.14.1/0.15.2 `v[i] = x` with a runtime index (L09): the lane store at bit `i * w` of
-    -- the bit-packed vector (`Zig.storeLaneAt`), with the comptime lane pointers' evidence.
-    unless cx.dialect.any (·.lanePtrBitPtrs) do
+    -- the bit-packed vector (`Zig.storeLaneAt`), or of lane `i`'s cell of an element-stride
+    -- vector (`Zig.storeCellAt`; a `bool` lane at its bit), with the comptime lane pointers'
+    -- evidence (`ZigVersion.stridedStoreElem`: only a version whose backend compiles it).
+    unless cx.dialect.any fun d =>
+        d.lanePtrBitPtrs || (d.laneStridePtrs && d.version.stridedStoreElem) do
       cx.fail line s!"a runtime-index vector lane store is outside the subset, except into the \
-        bit-packed vector of a schema-12 profile of Zig \
+        vector of a schema-12 profile of Zig \
         {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}) on {", ".intercalate Dialect.lanePtrTargets}"
+        ({Target.llvmBackend}), or of Zig \
+        {", ".intercalate ((ZigVersion.all.filter (·.stridedStoreElem)).map toString)} for the \
+        self-hosted x86_64 backend without AVX, on {", ".intercalate Dialect.lanePtrTargets}"
     cx.memAccess line vptr
     let pty ← cx.memPtrTy line vptr
     let some (.vector _ e) := (ptrChild cx.types pty).bind (cx.types[·]?)
       | cx.fail line "`vector_store_elem` through a pointer that does not point to a vector"
-    unless (ptrChild cx.types pty).any fun vec => (cx.layouts[vec]?.map (·.packedLanes)).getD false do
-      cx.fail line "`vector_store_elem` into a vector without the bit-packed layout"
+    unless (ptrChild cx.types pty).any fun vec =>
+        (cx.layouts[vec]?.map fun l => l.packedLanes || l.stridedLanes).getD false do
+      cx.fail line "`vector_store_elem` into a vector without the bit-packed or the element-stride \
+        layout"
     if ((cx.types[e]?).bind laneBits?).isNone then
       cx.fail line "`vector_store_elem` into a vector of lanes other than integers, floats or `bool`"
     unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false (8 * ptrBytesOf cx.layouts)) do
@@ -3327,7 +3340,7 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
     | .elemPtr p n =>
       let (g, off) ← fixedGlobalOrigin? f insts p (fuel - 1)
       -- A lane pointer is the vector's address (`CheckCtx.lanePtr`).
-      if laneBitPtrTy f.layouts i.ty then return (g, off)
+      if lanePtrTy f.layouts i.ty then return (g, off)
       let .int _ k := n | none
       if k < 0 then none else
       let (_, child) ← globalAliasPointer? f i.ty
@@ -3638,7 +3651,7 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
     | _ => false
   match v with
   | .ptrConst pty g _ =>
-    if vectorField && laneBitPtrTy f.layouts pty then
+    if vectorField && lanePtrTy f.layouts pty then
       match (f.globals[g]?).bind (f.types[·.ty]?) with
       | some (.vector ..) => pure ()
       | _ => throw s!"{f.name}: a vector lane pointer into a global that is not a vector (a \

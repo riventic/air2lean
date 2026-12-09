@@ -59,14 +59,21 @@ The translator uses this layout for a `stage2_x86_64` profile without AVX
 (`docs/vector-proofs.md` §Element-stride layout). `strided_mem.zig` stores vectors of `u9`,
 `i9`, `i24`, `u8`, `u32`, `f80` and `bool` lanes (in a one-item array, a struct field or an array
 of two) and reads their bytes, or loads stored bytes as a vector; `air-strided/<version>` holds
-the AIR that the patched compilers of 0.14.1–0.17.1 exported from it (`scripts/zig-air.sh
-<version>` with `-ODebug -fno-error-tracing -fno-llvm -fno-lld -target x86_64-linux
--mcpu=baseline`, filter `strided_mem.`),
+the AIR that the patched compilers of 0.14.1–0.17.1 exported from it (`exports.json`:
+`-ODebug -fno-error-tracing -fno-llvm -fno-lld -target x86_64-linux -mcpu=baseline`;
+`scripts/fixture-exports.py export vector-layouts`),
 `strided_mem_main.zig` prints its results natively (`strided-mem-x86_64-linux.txt`: the stock
 compilers of the four versions, Debug and ReleaseSafe, all identical), and `StridedChecks.lean`
 (`strided_mem_checks.py`) checks those results as kernel-checked runs of each version's
-translation. `strided.sh` runs both comparisons; `--native` also rebuilds and reruns both
-programs with the stock compilers that are set.
+translation. `strided_lanes.zig` (`air-strided-lanes/<version>`) initializes vectors of integer,
+float and `bool` lanes lane by lane and stores and loads lanes through lane pointers passed to
+functions (also a constant lane pointer into a global); `strided_runtime.zig`
+(`air-strided-runtime/0.15.2`) stores at runtime indices, which only 0.15.2's self-hosted backend
+compiles. Their `_main.zig` programs printed `strided-lanes-x86_64-linux.txt` (four versions,
+Debug and ReleaseSafe, identical) and `strided-runtime-x86_64-linux.txt` (0.15.2), checked as
+`StridedLanesChecks.lean` and `StridedRuntimeChecks.lean` (`strided_mem_checks.py lanes|runtime`).
+`strided.sh` runs every comparison and the designated mutants (`strided_mutants.py`); `--native`
+also rebuilds and reruns the programs with the stock compilers that are set.
 
 The probe builds its vectors lane by lane: the 0.14.1 self-hosted backend, run under Rosetta,
 gave a wrong image for the coercion of a `[16]bool` array to a vector (`00 80` for `2d 80`; 9

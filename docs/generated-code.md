@@ -136,6 +136,17 @@ itself, and a load or store through it is `Zig.loadLane`/`Zig.storeLane`, which 
 only the lane's bits of the host bytes (`docs/vector-proofs.md` §Lane pointers). Float lanes
 (`f80`), runtime lanes (0.14.1/0.15.2), other backends and other targets stay rejected.
 
+The self-hosted x86_64 backend at a CPU without AVX (`Layout.stridedLanes`) keeps integer and
+float lanes at their ABI stride (`Vec.stridedEnc`) and bit-packs `bool` lanes
+(`Vec.x86BoolEnc`). There a lane pointer `*align(a:0:n:i) T` of an integer or float lane on
+x86_64-linux (`Layout.laneStridePtr`) is also the vector's address, and a load or store through it
+is `Zig.load`/`Zig.store` of `T` in its storage encoding (a padded integer extended) at the
+lane's cell `p.add (i * @sizeOf(T))`, at the cell's alignment (`FCtx.accessAt`); a `bool` lane
+pointer is the bit-pointer above. Zig 0.15.2's runtime-index store `v[i] = x`
+(`vector_store_elem`) there is `Zig.storeCellAt n size align p i x`: lane `i`'s cell, `.illegal`
+past the lanes (`Zig.storeLaneAt` for `bool` lanes) (`docs/vector-proofs.md` §Element-stride
+layout).
+
 ### Places
 
 A pointer into a local is a **place**: an `alloc` (a `var`, or `ret_ptr`, the local the result is built in), a field pointer of a place (`struct_field_ptr*`; `ptr_slice_len_ptr`, `ptr_slice_ptr_ptr` of a slice), or a `bitcast` of a place. If every place of an `alloc` is used only as the pointer operand of `load`, `store`, a field pointer, `bitcast`, `set_union_tag` and `ret_load` (`Air2Lean/Memory.lean`), the local is a `Locals` field plus a path of struct fields and union payloads. Any other use (a call argument, a stored value, a returned pointer, `optional_payload_ptr`, an item pointer of a local array) makes the address escape: the local is then a stack block in memory (§Memory).

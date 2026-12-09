@@ -305,7 +305,10 @@ structure Layout where
   /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend without
   AVX (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it
   is padded to 16 bytes (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
-  vector is bit-packed (`x86BoolVecSize`). Set by `normalize`, never by the exporter. -/
+  vector is bit-packed (`x86BoolVecSize`). A lane pointer `*align(a:0:n:i) T` of such a file
+  with an integer or float lane `T` (`Layout.laneStridePtr`): the vector's address, the lane's
+  cell at byte `i * @sizeOf(T)` (`normalize` clears its `hostSize`, the exporter's lane count).
+  Set by `normalize`, never by the exporter. -/
   stridedLanes : Bool := false
   /-- The profile's pointer size in bytes (`Zig.PtrWidth.bytes`): the model's size of a pointer,
   slice, `usize` and allocator in `modelLayout`. Set by `normalize` from the profile, never by the
@@ -322,7 +325,7 @@ no type). -/
 def ptrBytesOf (layouts : Array Layout) : Nat := (layouts[0]?.map (·.ptrBytes)).getD 8
 
 /-- A lane pointer (`*align(a:0:n:i) T`, `&v[i]`). The checker rejects it unless it is a
-`laneBitPtr`. -/
+`laneBitPtr` or a `laneStridePtr`. -/
 def Layout.isLanePtr (l : Layout) : Bool :=
   l.vectorIndex.isSome || l.runtimeLane
 
@@ -334,6 +337,16 @@ def Layout.laneBitPtr (l : Layout) : Bool :=
 /-- The pointer type `ty` is a `Layout.laneBitPtr` (false without a layout). -/
 def laneBitPtrTy (layouts : Array Layout) (ty : TyId) : Bool :=
   (layouts[ty]?.map (·.laneBitPtr)).getD false
+
+/-- A lane pointer into an element-stride vector (`Layout.stridedLanes`): the vector's address;
+an access reads or writes the lane `T` at byte `vectorIndex * @sizeOf(T)`. -/
+def Layout.laneStridePtr (l : Layout) : Bool :=
+  l.vectorIndex.isSome && l.stridedLanes
+
+/-- A lane pointer type whose lane is the vector's address plus the lane's place (a
+`laneBitPtr` or a `laneStridePtr`): `&v[i]` is the vector pointer itself. -/
+def lanePtrTy (layouts : Array Layout) (ty : TyId) : Bool :=
+  layouts[ty]?.any fun l => l.laneBitPtr || l.laneStridePtr
 
 /-- The bit width of a lane that a lane pointer may address: an integer's or a float's bits (a
 float lane is its bits, `Zig.Packed (Float fmt)`), 1 for `bool`. -/

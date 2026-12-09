@@ -4,8 +4,9 @@ import StridedMem.Gen
 (`strided-mem-x86_64-linux.txt`), as kernel-checked runs of the functions translated from
 `strided_mem.zig`'s AIR (`strided_mem_checks.py` writes this file). -/
 
+/-- The result of `r` run from the program's start memory (its globals). -/
 private def memoryValue {α : Type} (r : Zig.MemM α) : Option α :=
-  ((r.run {}).run.bind Except.toOption).map Prod.fst
+  ((r.run (StridedMem.mem0 .fresh)).run.bind Except.toOption).map Prod.fst
 
 theorem native_0_u9Image : (memoryValue (StridedMem.u9Image (0x0 : BitVec 16) (0x0 : BitVec 16) (0x0 : BitVec 16))).map BitVec.toNat = some 0 := by
   decide +kernel

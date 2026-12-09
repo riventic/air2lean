@@ -1543,6 +1543,153 @@
       ],
       "correspondence": "model"
     },
+    "StridedLanesChecks::native_28_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_29_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_30_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_31_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_32_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_33_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_34_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_35_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_36_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_37_f80Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_38_f80Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_39_f80Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_40_f128Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_41_f128Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_42_f128Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_18_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_19_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_20_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_21_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_22_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_23_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "Model::T04.linuxGnu_layouts": {
       "semantics": "ieee",
       "targets": [
@@ -5269,6 +5416,18 @@
       "correspondence": "model"
     },
     "tests/roadmap/vector-layouts/StridedChecks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedLanesChecks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedRuntimeChecks.lean": {
       "labels": [
         "ieee"
       ],

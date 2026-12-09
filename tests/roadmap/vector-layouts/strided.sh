@@ -5,14 +5,16 @@
 #
 # The model's lines (ModelStrided.lean) equal the recorded probe output
 # (stage2-x86_64-linux.txt). The committed AIR of strided_mem.zig (air-strided/<version>, the
-# self-hosted x86_64 backend) translates for every version, and the translated functions give the
-# recorded native results (strided-mem-x86_64-linux.txt, StridedChecks.lean), which the
-# designated mutants of strided_mutants.py fail. `--native` also
-# builds probe_strided.zig and strided_mem_main.zig with the self-hosted x86_64 backend of each
-# stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for example
+# self-hosted x86_64 backend), of strided_lanes.zig (air-strided-lanes/<version>: lane pointers)
+# and of strided_runtime.zig (air-strided-runtime/0.15.2: runtime-index lane stores) translates
+# for every version, and the translated functions give the recorded native results
+# (strided-{mem,lanes,runtime}-x86_64-linux.txt; StridedChecks.lean, StridedLanesChecks.lean,
+# StridedRuntimeChecks.lean), which the designated mutants of strided_mutants.py fail. `--native`
+# also builds probe_strided.zig and the fixtures' `_main.zig` programs with the self-hosted x86_64
+# backend of each stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for example
 # AIR2LEAN_ZIG_NATIVE_0_16, or AIR2LEAN_ZIG_NATIVE for one compiler of any version), in Debug and
 # ReleaseSafe, runs them (an x86_64-linux host, or a linux/amd64 container) and requires the
-# recorded outputs byte for byte.
+# recorded outputs byte for byte (strided_runtime_main.zig with Zig 0.15.2 only).
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -23,23 +25,48 @@ if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 "${lean_cmd[@]}" --run "$here/ModelStrided.lean" "$here/stage2-x86_64-linux.txt"
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-vector-strided.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-python3 -B "$here/strided_mem_checks.py" --check
+python3 -B "$here/strided_mem_checks.py" all --check
 base_path="$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
-versions=(0.17.1 0.16.0 0.15.2 0.14.1)
-for version in "${versions[@]}"; do
-  mkdir -p "$work/$version/StridedMem"
-  .lake/build/bin/air2lean "$here/air-strided/$version" -o "$work/$version/StridedMem/Gen.lean" \
-    --namespace StridedMem --prefix strided_mem. --allow-unqualified-build-mode
-  LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$work/$version" \
-    -o "$work/$version/StridedMem/Gen.olean" "$work/$version/StridedMem/Gen.lean"
-  # Compiled and audited (axioms, sorry, kernel replay) against this version's translation.
-  python3 -B scripts/theorem_universe.py gate "$here/StridedChecks.lean" --root "$here" \
-    --lean-path "$work/$version" --output-dir "$work/universe/$version" \
-    --replay-cache "$work/replay-cache.json"
+# Each fixture: AIR directory, function prefix, namespace, checks file, versions.
+fixtures=(
+  "air-strided strided_mem. StridedMem StridedChecks.lean 0.17.1,0.16.0,0.15.2,0.14.1"
+  "air-strided-lanes strided_lanes. StridedLanes StridedLanesChecks.lean 0.17.1,0.16.0,0.15.2,0.14.1"
+  "air-strided-runtime strided_runtime. StridedRuntime StridedRuntimeChecks.lean 0.15.2"
+)
+for fixture in "${fixtures[@]}"; do
+  read -r dir prefix namespace checks versions <<< "$fixture"
+  for version in ${versions//,/ }; do
+    mkdir -p "$work/$version/$namespace"
+    .lake/build/bin/air2lean "$here/$dir/$version" -o "$work/$version/$namespace/Gen.lean" \
+      --namespace "$namespace" --prefix "$prefix" --allow-unqualified-build-mode
+    LEAN_PATH="$work/$version:$base_path" "${lean_cmd[@]}" -R "$work/$version" \
+      -o "$work/$version/$namespace/Gen.olean" "$work/$version/$namespace/Gen.lean"
+    # Compiled and audited (axioms, sorry, kernel replay) against this version's translation.
+    python3 -B scripts/theorem_universe.py gate "$here/$checks" --root "$here" \
+      --lean-path "$work/$version" --output-dir "$work/universe/$namespace/$version" \
+      --replay-cache "$work/replay-cache.json"
+  done
+  echo "vector-layouts strided: translations of $dir ($versions) give the native results"
 done
-echo "vector-layouts strided: translations of ${versions[*]} give the native results"
-# The designated mutants (another layout or lane encoding at the stride) fail those results.
-python3 -B "$here/strided_mutants.py" "$work" 0.17.1
+# 0.14.1's self-hosted backend has no runtime-index lane store (`ZigVersion.stridedStoreElem`):
+# relabelled 0.14.1, the 0.15.2 export is rejected.
+mkdir -p "$work/relabel-0.14.1"
+python3 -B - "$here/air-strided-runtime/0.15.2" "$work/relabel-0.14.1" <<'EOF'
+import json, pathlib, sys
+for src in pathlib.Path(sys.argv[1]).glob("*.json"):
+    doc = json.loads(src.read_text())
+    doc["zig_version"] = doc["profile"]["zig_version"] = "0.14.1"
+    (pathlib.Path(sys.argv[2]) / src.name).write_text(json.dumps(doc))
+EOF
+if .lake/build/bin/air2lean "$work/relabel-0.14.1" -o "$work/relabel.lean" --namespace R \
+    --prefix strided_runtime. --allow-unqualified-build-mode 2> "$work/relabel.err"; then
+  echo "error: a 0.14.1 stage2_x86_64 runtime-index lane store is accepted" >&2; exit 1
+fi
+grep -q "runtime-index vector lane store is outside the subset" "$work/relabel.err"
+echo "vector-layouts strided: a 0.14.1 runtime-index lane store is rejected"
+# The designated mutants (another layout, lane encoding or lane cell at the stride) fail those
+# results.
+python3 -B "$here/strided_mutants.py" "$work"
 if [ "${1:-}" = --native ]; then
   # shellcheck source=scripts/rosetta.sh
   source scripts/rosetta.sh
@@ -48,8 +75,14 @@ if [ "${1:-}" = --native ]; then
       AIR2LEAN_ZIG_NATIVE_0_15 AIR2LEAN_ZIG_NATIVE_0_14; do
     zig=${!var:-}
     [ -n "$zig" ] || continue
+    probes=(probe_strided:stage2-x86_64-linux strided_mem_main:strided-mem-x86_64-linux
+      strided_lanes_main:strided-lanes-x86_64-linux)
+    # Only 0.15.2's self-hosted backend has a runtime-index lane store (`vector_store_elem`).
+    if [ "$("$zig" version)" = 0.15.2 ]; then
+      probes+=(strided_runtime_main:strided-runtime-x86_64-linux)
+    fi
     for mode in Debug ReleaseSafe; do
-      for probe in probe_strided:stage2-x86_64-linux strided_mem_main:strided-mem-x86_64-linux; do
+      for probe in "${probes[@]}"; do
         src=${probe%%:*} expected=${probe#*:}
         # shellcheck disable=SC2086 # the Rosetta link flags (scripts/rosetta.sh) are whitespace-separated
         "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -fno-llvm -fno-lld -O"$mode" \
