@@ -1308,6 +1308,22 @@
         {
           "path": "Proofs/Threads/Disjoint.lean",
           "anchor": "theorem disjoint_safe"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Detached/Witness.lean",
+          "anchor": "theorem join_after_detach_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Detached/Witness.lean",
+          "anchor": "theorem stack_read_after_exit"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Detached/Witness.lean",
+          "anchor": "theorem global_read_races"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/check.sh",
+          "anchor": "Thread.detach was admitted"
         }
       ],
       "mutants": [
@@ -1315,8 +1331,21 @@
           "name": "af",
           "path": "scripts/mutate.sh",
           "category": "invariant-transfer"
+        },
+        {
+          "name": "keep-handle",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "failure-cleanup",
+          "anchor": "\"keep-handle\": ("
+        },
+        {
+          "name": "not-released",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"not-released\": ("
         }
-      ]
+      ],
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.16.0 translation and requires the named witnesses of Detached/Witness.lean to fail."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],

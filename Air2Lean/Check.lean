@@ -4580,7 +4580,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   if let some model := stdModel? callee f.allocatorModel then
     -- A rejected row reports its own reason (`checkProgram`); a modelled one needs a review.
     if modelledStdFn callee f.allocatorModel && !model.qualifies f.dialect.version then
-      fail s!"{model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; no reviewed std source for Zig {f.dialect.version}"
+      throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
+        {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
+        no reviewed std source for Zig {f.dialect.version}"
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then

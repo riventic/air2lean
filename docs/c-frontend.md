@@ -531,7 +531,7 @@ not harness work:
    (`no_context: *anyopaque = undefined`, "an `undefined` operand is outside the subset");
    the `unordered` atomic load of a non-integer in `atomic.Mutex.unlock`; `Thread.getCpuCount` through libc's `sched_getaffinity`; and the page mapping: the
    trusted boundary `posix.mmap`/`munmap`/`mremap` (OSM-01) is qualified for Zig 0.16.0 only
-   ("no reviewed std source for Zig 0.17.1 signature"), and below it std, with libc linked,
+   ("no reviewed std source for Zig 0.17.1"), and below it std, with libc linked,
    calls musl's C functions `mmap`, `munmap`, `mremap` (variadic) and `__errno_location`,
    which no premise covers. No model is written by hand for any of this: `malloc`, `calloc`,
    `realloc` and `free` stay rejected until that code translates and OSM-01 is qualified for
