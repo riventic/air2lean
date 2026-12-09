@@ -134,6 +134,13 @@
       },
       "block_sha256": "1fdc4253493800ce4e38366b4ce6a40465c7a71ea5bfc66a83afb1ce2372205c"
     },
+    "as": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/zig017/test_cli.py"
+      },
+      "block_sha256": "640ed7ddbcbca006b7187e6a08bfb2b3010253748326082f2c3ebaca63fe8372"
+    },
     "at": {
       "killed_by": {
         "kind": "diff",
