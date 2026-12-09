@@ -210,7 +210,8 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
       fun n h => (by rw [hX0] at h; cases h), fun h => (by rw [hX0] at h; cases h),
       fun w hw => by simp [hq] at hw, fun u h => absurd (hc u) h,
       fun u => iff_of_false (by rw [hjf u]; exact Bool.false_ne_true)
-        (by rw [hX0]; show ¬ (1 ≤ u ∧ u ≤ 0); omega),
+        (fun h => by
+          rw [hX0] at h; exact absurd (Nat.le_trans h.1 h.2) (Nat.not_succ_le_zero 0)),
       fun u h => absurd h (by rw [hjf u]; exact Bool.false_ne_true)⟩
     · -- every access to `io` happened before `main`, which owned it
       obtain rfl : u = 0 := by rw [h1] at hu; omega
@@ -300,7 +301,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       bs.extract (Lo.so + k) (Lo.so + k + 4) := fun k hk => by
     rw [Array.extract_extract]; congr 1 <;> omega
   exact inv_start (own := fun _ => rnil) ho (fun _ _ => rfl) hd hdM hdRW hdNO hdB
-    ⟨A, _, hA, by simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩
+    ⟨A, _, hA, by show _ = Lo.io; simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩
     hW₁ hB₁ hN₁ hO₁ hsz (by rw [hx 0 (by omega)]; exact hS)
     (by rw [hx 4 (by omega)]; exact hE) hA hth hat hq
 
@@ -336,7 +337,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
   obtain ⟨hsz, hnone⟩ := hsk
   have hcs : m.clocks.size = m.threads.size := hL.w.csize
   have hGk : (G k).2 = {} := hnone k (Nat.le_refl _)
-  have ht0 : 0 < m.threads.size := by omega
+  have ht0 : 0 < m.threads.size := by unfold ThreadId at *; omega
   obtain ⟨hwS, hhS⟩ := hu.ws.fork_native (t := 0) (gt := false) ht0 hcs hf
   obtain ⟨hwE, hhE⟩ := hu.we.fork_native (t := 0) (gt := false) ht0 hcs hf
   have hjB : joinedB m' = joinedB m := joinedB_fork (gt := false) hf
@@ -376,7 +377,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
   have hX0 : (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) 0).2 = { ph := p₁ } := by
     rw [upd_self]; rfl
   have hXk : (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) k).2 = { ph := .lk } := by
-    rw [hGk0 k (by omega), upd_self]; rfl
+    rw [hGk0 k (by unfold ThreadId at *; omega), upd_self]; rfl
   have hXo : ∀ u, u ≠ 0 → u ≠ k →
       upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u = G u := fun u h0 hk' => by
     rw [hGk0 u h0, upd_ne _ _ hk']
@@ -386,7 +387,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
   have hI' := FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := k) (g := gO rP { ph := .lk })
       (by show (G k).2.c = _; rw [hGk]) rfl)
     (t := 0) (g := gO rM { ph := p₁ })
-    (by show (upd G k _ 0).2.c = _; rw [upd_ne _ _ (by omega)]; exact hG0c) rfl
+    (by show (upd G k _ 0).2.c = _; rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hG0c) rfl
   have hS : (C Lo).S.hist _ = (C Lo).S.hist m := hhS
   -- the threads' shape after the spawn
   have hsh : Shape (fun u => (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2)
@@ -398,26 +399,27 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
       simp only [Array.getElem?_push, hsz, ↓reduceIte]
     have hold : ∀ u, u < k → (m.threads.push { spawner := 0, joined := false, gated := false })[u]? =
         m.threads[u]? := fun u hu' => by
-      simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]
+      simp only [Array.getElem?_push]; rw [ite_eq_right (by unfold ThreadId at *; omega)]
     have hKk : Kid (fun u => (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2)
         { m with threads := m.threads.push { spawner := 0, joined := false, gated := false } } k :=
       ⟨false, hnew, by simp only [hXk, Ph.isKid], nofun⟩
     have h00 := hu.shape.1
     have hzero : ∀ j, k < j → ∀ u, j ≤ u →
         (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2 = {} := fun j hj u hu' => by
+      unfold ThreadId at *
       rw [hXo u (by omega) (by omega)]; exact hnone u (by omega)
-    refine ⟨by rw [hold 0 (by omega)]; exact h00, ?_⟩
+    refine ⟨by rw [hold 0 (by unfold ThreadId at *; omega)]; exact h00, ?_⟩
     rcases hk with ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩
     · exact .inr (.inl ⟨by simp [hsz], by simp only [hX0], hKk, fun u hu' => hzero 2 (by decide) u hu'⟩)
     · obtain ⟨-, -| ⟨-, -, ⟨j1, hr1, hk1, hf1⟩, -⟩ | ⟨-, -, -, -, -, -, -⟩⟩ := hu.shape
-      · exact absurd hsz (by omega)
+      · exact absurd hsz (by unfold ThreadId at *; omega)
       · exact .inr (.inr ⟨by simp [hsz], by simp only [hX0]; rfl, by simp only [hX0]; nofun,
           by simp only [hX0]; nofun,
           ⟨j1, by rw [hold 1 (by decide)]; exact hr1,
             by simpa only [hXo 1 (by decide) (by decide)] using hk1,
             fun h => by simpa only [hXo 1 (by decide) (by decide)] using hf1 h⟩,
           hKk, fun u hu' => hzero 3 (by decide) u hu'⟩)
-      · exact absurd hsz (by omega)
+      · exact absurd hsz (by unfold ThreadId at *; omega)
   refine ⟨rX, hL', ⟨hsh, ?_, hu.rest.congr fun _ _ => rfl, hu.blk, hwS, hwE, hI',
     by rw [hX0]; rfl, fun h => by rw [hX0] at h; exact absurd h hp₁.2.1,
     fun _ => by rw [hhE]; exact hu.ep1 (by rw [hG0]; exact hp₀.2.1),
@@ -430,7 +432,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
     fun u h => by
       rw [congrFun hjB u] at h
       have := (hu.jn u).mp h; rw [hG0] at this
-      exact absurd this (by show ¬ (1 ≤ u ∧ u ≤ 0); omega)⟩⟩
+      exact absurd (Nat.le_trans this.1 this.2) (Nat.not_succ_le_zero 0)⟩⟩
   · obtain ⟨hcl, hcn, -⟩ := Conc.fork_clocks (cs := m.clocks) (t := 0) (by rw [hcs]; exact ht0)
     exact hu.io.fork (t := 0) ht0 (by simp)
       (fun u hu => hcl u (by rw [hcs]; exact hu)) (by rw [← hcs]; exact hcn) fun _ he _ => he
@@ -442,7 +444,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
       have hu0 : u ≠ 0 := fun e => by subst e; rw [hg] at hh; cases hh
       have huk : u ≠ k := fun e => by
         subst e; have := (hL.ht (by rw [show (L Lo).ph (G u) = (G u).1.ph from rfl, hh]; decide)).1
-        omega
+        rw [hsz] at this; exact Nat.lt_irrefl _ this
       rw [hXo u hu0 huk]; exact hh
     · exact .inr ⟨by rw [hX0]; exact hp₁.1, .inr (LockWord.before_atomics rfl hb)⟩
   · by_cases e0 : u = 0
