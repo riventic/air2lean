@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 422
  },
- "instance_key": "c129341ebc179fe6d4be24dc38520508f7b48fb7a1f3efbb064d83d5b4736c52",
+ "instance_key": "4df5eb566d509405de9b061d928ba47995c2fe414eec10518669db76bf6dc4a1",
  "params": [
   0,
   1,
@@ -136,7 +136,7 @@
     "ty": 7,
     "func": "mem.Allocator.reallocAdvanced__func_783",
     "module": "std",
-    "instance_key": "bbf7731c5936d852fc53feb7bcd0380b3d366962b2e983953ab6f8d277df9eb1",
+    "instance_key": "a0c8e47c70a24d91915544191f2bf15e7f97016804c02a121d6798d844943d58",
     "noreturn": false
    },
    "args": [
@@ -198,7 +198,7 @@
    "size": "slice",
    "const": false,
    "child": 11,
-   "ptr_align": 16,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -256,7 +256,7 @@
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator, []align(16) u16, usize, usize) error{OutOfMemory}![]align(16) u16"
+   "name": "fn (mem.Allocator, []i32, usize, usize) error{OutOfMemory}![]i32"
   },
   {
    "k": "noreturn"
@@ -291,10 +291,10 @@
   },
   {
    "k": "int",
-   "signed": false,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "error_set",

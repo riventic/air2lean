@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 237
  },
- "instance_key": "9687ab7a510fa89cb1ec09a64e19ad3fb7580231cbad45bb22847d336164c428",
+ "instance_key": "19af97abb17b3beec36f545b2118ffb65147411a8a931e93e77720312492e33c",
  "params": [
   0,
   1,
@@ -113,7 +113,7 @@
    "args": [
     {
      "ty": 6,
-     "val": "-1"
+     "enum": "2"
     }
    ],
    "name": "sentinel"
@@ -260,7 +260,7 @@
      "args": [
       {
        "ty": 9,
-       "enum": "4"
+       "enum": "0"
       }
      ],
      "name": "a"
@@ -295,9 +295,9 @@
      "ty": 10,
      "callee": {
       "ty": 11,
-      "func": "mem.Allocator.allocWithSizeAndAlignment__func_698",
+      "func": "mem.Allocator.allocWithSizeAndAlignment__func_5",
       "module": "std",
-      "instance_key": "9e5db765a28c6db9149bc7ce594326b21416d7e765fe0e7678d03c2439a6864d",
+      "instance_key": "0aadb2616c4397b4959dfd917c053409d8fde795af19b98f0482fa6122137459",
       "noreturn": false
      },
      "args": [
@@ -714,7 +714,7 @@
     },
     {
      "ty": 6,
-     "val": "-1"
+     "enum": "2"
     }
    ]
   },
@@ -900,7 +900,7 @@
    "args": [
     {
      "ty": 6,
-     "val": "-1"
+     "enum": "2"
     },
     {
      "inst": 86
@@ -942,15 +942,15 @@
        "ty": 14,
        "callee": {
         "ty": 25,
-        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__func_710",
+        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__func_712",
         "module": "std",
-        "instance_key": "32f91b18353936ca48a90007510e5c37cd03c9fb24770c50a6ac8bbe11d3f89a",
+        "instance_key": "8ae4d96038892a5df455b654b0a22880830450240ad83fec63f787017c1555ea",
         "noreturn": true
        },
        "args": [
         {
          "ty": 6,
-         "val": "-1"
+         "enum": "2"
         },
         {
          "inst": 86
@@ -1063,11 +1063,27 @@
    "abi_align": 8
   },
   {
-   "k": "int",
-   "signed": true,
-   "bits": 128,
-   "abi_size": 16,
-   "abi_align": 16
+   "k": "enum",
+   "name": "kinds.E",
+   "module": "root",
+   "tag": 28,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "a",
+     "value": "0"
+    },
+    {
+     "name": "b",
+     "value": "1"
+    },
+    {
+     "name": "end",
+     "value": "2"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "error_union",
@@ -1086,7 +1102,7 @@
    "k": "enum",
    "name": "mem.Alignment",
    "module": "std",
-   "tag": 28,
+   "tag": 29,
    "exhaustive": false,
    "fields": [
     {
@@ -1130,14 +1146,14 @@
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator, usize, usize) error{OutOfMemory}![*]align(16) u8"
+   "name": "fn (mem.Allocator, usize, usize) error{OutOfMemory}![*]align(1) u8"
   },
   {
    "k": "ptr",
    "size": "many",
    "const": false,
-   "child": 29,
-   "ptr_align": 16,
+   "child": 28,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1162,7 +1178,7 @@
    "size": "many",
    "const": false,
    "child": 6,
-   "ptr_align": 16,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1204,7 +1220,7 @@
    "size": "slice",
    "const": false,
    "child": 6,
-   "ptr_align": 16,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1255,7 +1271,7 @@
    "size": "one",
    "const": false,
    "child": 6,
-   "ptr_align": 16,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1269,7 +1285,7 @@
    "size": "slice",
    "const": false,
    "child": 6,
-   "ptr_align": 16,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1280,7 +1296,7 @@
   },
   {
    "k": "other",
-   "name": "fn (i128, i128) noreturn"
+   "name": "fn (kinds.E, kinds.E) noreturn"
   },
   {
    "k": "ptr",
@@ -1313,14 +1329,14 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 6,
+   "bits": 8,
    "abi_size": 1,
    "abi_align": 1
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 8,
+   "bits": 6,
    "abi_size": 1,
    "abi_align": 1
   },

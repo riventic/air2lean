@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 4345
  },
- "instance_key": "0ed5a4626ff64cb79a595cc27d89ebfd47ffcdca20e10a8a6fb65d57a191fc2d",
+ "instance_key": "75dcc0285b4fd67c876af3bd690a4771ecff8aacc68f4f5187e92b54b39fc00f",
  "params": [
   0
  ],
@@ -588,7 +588,7 @@
    "const": true,
    "init": {
     "ty": 13,
-    "val": "9223372036854775807"
+    "null": true
    }
   }
  ],
@@ -723,9 +723,8 @@
    "name": "fn (usize, usize) noreturn"
   },
   {
-   "k": "int",
-   "signed": true,
-   "bits": 64,
+   "k": "optional",
+   "child": 15,
    "abi_size": 8,
    "abi_align": 8
   },
@@ -735,6 +734,20 @@
    "bits": 8,
    "abi_size": 1,
    "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 14,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
   }
  ]
 }

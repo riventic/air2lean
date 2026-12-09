@@ -121,7 +121,7 @@
    "ty": 2,
    "callee": {
     "ty": 5,
-    "func": "mem.Allocator.free__anon_31303",
+    "func": "mem.Allocator.free__anon_31698",
     "module": "std",
     "instance_key": "79b5404fb5ec67164fbb1e2ec1f7de7871588655be248ad1a404a289754d3009",
     "noreturn": false

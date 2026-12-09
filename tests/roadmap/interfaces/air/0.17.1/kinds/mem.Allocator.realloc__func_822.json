@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 422
  },
- "instance_key": "a4f13023a362f2eff8303a5fe43c97de3c2c08fd7e2ddd7e2965c69527b4f648",
+ "instance_key": "c129341ebc179fe6d4be24dc38520508f7b48fb7a1f3efbb064d83d5b4736c52",
  "params": [
   0,
   1,
@@ -134,9 +134,9 @@
    "ty": 3,
    "callee": {
     "ty": 7,
-    "func": "mem.Allocator.reallocAdvanced__func_827",
+    "func": "mem.Allocator.reallocAdvanced__func_825",
     "module": "std",
-    "instance_key": "8367c9b39ce8b172760ab0d8e06168b9e1a43d95734970c020912a54bd62323a",
+    "instance_key": "bbf7731c5936d852fc53feb7bcd0380b3d366962b2e983953ab6f8d277df9eb1",
     "noreturn": false
    },
    "args": [
@@ -198,7 +198,7 @@
    "size": "slice",
    "const": false,
    "child": 11,
-   "ptr_align": 8,
+   "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -256,7 +256,7 @@
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator, []?*u8, usize, usize) error{OutOfMemory}![]?*u8"
+   "name": "fn (mem.Allocator, []align(16) u16, usize, usize) error{OutOfMemory}![]align(16) u16"
   },
   {
    "k": "noreturn"
@@ -290,10 +290,11 @@
    "abi_align": 8
   },
   {
-   "k": "optional",
-   "child": 15,
-   "abi_size": 8,
-   "abi_align": 8
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
   },
   {
    "k": "error_set",
@@ -315,22 +316,22 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 16,
+     "ty": 15,
      "offset": 0
     },
     {
      "name": "resize",
-     "ty": 17,
+     "ty": 16,
      "offset": 8
     },
     {
      "name": "remap",
-     "ty": 18,
+     "ty": 17,
      "offset": 16
     },
     {
      "name": "free",
-     "ty": 19,
+     "ty": 18,
      "offset": 24
     }
    ],
@@ -340,9 +341,21 @@
   {
    "k": "ptr",
    "size": "one",
-   "const": false,
+   "const": true,
+   "child": 19,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
    "child": 20,
-   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -376,39 +389,6 @@
    "host_size": 0,
    "abi_size": 8,
    "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 23,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 24,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
   },
   {
    "k": "other",
