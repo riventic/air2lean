@@ -294,7 +294,7 @@ FB = ["--namespace", "FloatBits", "--prefix", "float_bits."]
 
 def float_bits(binary):
     # A float `@bitCast` keeps its bits: an integer of another width on the other side (which
-    # Sema never writes) is rejected, in either direction and in every version's export.
+    # Sema never writes) is rejected, in either direction, in the 0.16.0 and 0.17.1 exports.
     for version in ("0.16.0", "0.17.1"):
         docs = fixtures("float_bits", version)
         for fn in ("intOps", "floatOps"):  # f64 → u64, u64 → f64; edited to f32 ↔ u64
