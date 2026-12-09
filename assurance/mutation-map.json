@@ -34,8 +34,10 @@
           "name": "profile-name-unchecked",
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "profile-selection"
-        }
-      ]
+        },
+        {"name": "aq", "path": "scripts/mutate.sh", "category": "profile-selection"}
+      ],
+      "note": "mutate.sh (aq) changes the translator's own version facts (Air/Dialect.lean: a pre-0.17 program's @bitCast bit order), killed by tests/roadmap/packed-casts/check.sh's comparison of its fresh translations with the retained ones."
     },
     "T02": {
       "categories": ["layout"],
@@ -3975,6 +3977,14 @@
         }
       ],
       "mutants": [
+        {"name": "ai", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "aj", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "ak", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "al", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "am", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "an", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "ao", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "ap", "path": "scripts/mutate.sh", "category": "forwarding"},
         {
           "name": "sum-view-key",
           "path": "tests/roadmap/air-semantics/test_lean.py",
@@ -4106,7 +4116,7 @@
           "category": "other"
         }
       ],
-      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), and CanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The nine Canon rewrites that are still trusted (`versionTags`, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have no preservation theorem; mutations.py drops, per rewrite, the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace the preservation theorems, which stay open."
+      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), and CanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The nine Canon rewrites that are still trusted (`versionTags`, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have no preservation theorem; mutations.py drops, per rewrite, the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace the preservation theorems, which stay open. The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects."
     },
     "V03": {
       "categories": [],

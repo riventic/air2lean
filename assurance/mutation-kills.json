@@ -64,6 +64,69 @@
       },
       "block_sha256": "8139eaad94e0961dcbff60494c287985cf2eb5e8a04d60c9c5537295eb45ef3c"
     },
+    "ai": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "vectors"
+      },
+      "block_sha256": "d1861bfbeaf17dfd4cd129482dac274b12504a8fb7140a54ac95e92c4afa3f2c"
+    },
+    "aj": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "basic"
+      },
+      "block_sha256": "e911e027b978541d9581966fef9cac24179bd89070035fa0b1c12c72dd49f883"
+    },
+    "ak": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "slices"
+      },
+      "block_sha256": "576bb474324f01d458aa0ee17956e8ab5fa8b36907c0dd5ddd24c28a83b4555d"
+    },
+    "al": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "slices"
+      },
+      "block_sha256": "93dbd2a740fb4d1565be8915b7233bd1b43580e137d61cb3a060eefadfee2f80"
+    },
+    "am": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "pointers"
+      },
+      "block_sha256": "f38a8267db522ad3e2b783962ba98508b8e25ad3fc15f6ca44f31809d9520b4e"
+    },
+    "an": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "layout"
+      },
+      "block_sha256": "efc8a0204a39510768553038501ded93d3dbdb64f532b2e4c4f0aade13cf4436"
+    },
+    "ao": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "layout"
+      },
+      "block_sha256": "e5a83f5ffae7331d0dba371bd69d517d707575286f73bdfc84083306368ebd93"
+    },
+    "ap": {
+      "killed_by": {
+        "kind": "diff",
+        "target": "options"
+      },
+      "block_sha256": "549c0a90907ba5495931d1f4f3a16e89baeae30d41baf7980ee63d74aeb0da6d"
+    },
+    "aq": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/packed-casts/check.sh"
+      },
+      "block_sha256": "00ab9313e4b2e967552d79e11278809846daaec2434c8d66c5fee597e6c14227"
+    },
     "b": {
       "killed_by": {
         "kind": "diff",
