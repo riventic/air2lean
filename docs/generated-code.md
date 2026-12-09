@@ -128,9 +128,10 @@ vector is an item pointer, as for an array. Zig gives `&v[i]` of a `bool` vector
 whose lanes are not a power-of-two number of bytes the type `*align(a:0:n:i) T`: the vector's
 address, with the lane in the type (`vector_index`). For integer and `bool` lanes of an AIR file
 whose schema-12 profile names `stage2_llvm` on a target with a native vector-layouts probe
-(`Target.lanePtrProbe`: x86_64-linux, aarch64-macos, aarch64-linux), the translator makes it a
-bit-pointer into the vector's `n * w`-bit integer, as for a packed field: host `⌈n * w / 8⌉` bytes
-(LLVM's store size of the vector), bit offset `i * w`. The `ptr_elem_ptr` is the vector pointer
+(`Target.lanePtrProbe`: x86_64-linux, aarch64-macos, aarch64-linux, s390x-linux, mips64-linux),
+the translator makes it a bit-pointer into the vector's `n * w`-bit integer, as for a packed field:
+host `⌈n * w / 8⌉` bytes (LLVM's store size of the vector), bit offset `i * w` (`(n - 1 - i) * w`
+on a big-endian target, §Byte order). The `ptr_elem_ptr` is the vector pointer
 itself, and a load or store through it is `Zig.loadLane`/`Zig.storeLane`, which read or write
 only the lane's bits of the host bytes (`docs/vector-proofs.md` §Lane pointers). Float lanes
 (`f80`), runtime lanes (0.14.1/0.15.2), other backends and other targets stay rejected.
@@ -217,7 +218,7 @@ Two pointers into different blocks have the order of the model's addresses, whic
 
 ### Byte order
 
-A big-endian profile (`profile.endian = "big"`, s390x-linux, [profiles.md](profiles.md#byte-order-big-endian)) generates the same terms as a little-endian one, with three differences. The file opens `Zig.BigEndian` after its `namespace`: its scoped `Zig.Enc` instances for `BitVec n`, `Zig.Float fmt`, `Zig.Slice`, `Option Zig.Slice` and the vectors of integer or float lanes (`ZigLean/Endian.lean`) take priority over the global little-endian ones, so every struct, enum, optional, array, error-union and `extern` union encoding that the file builds from them stores integers most significant byte first. Bit-pointer accesses are `Zig.loadBitsOf .big`, `Zig.storeBitsOf .big` and `Zig.storeUndefBitsOf .big`: the host bytes in little-endian order, then the field's bits as in `ZigLean/Packed.lean`. A packed union of `w` bits uses `Zig.PackedU.getOf .big w`, `setOf`, `initOf`, `bitsAt` and `maskAt`, and its `ofBits` is `Zig.intBytesOf .big`: the little-endian ops on its value bytes reversed (`ZigLean/PackedRepr.lean`). A packed struct with a float or packed-union field encodes as `Zig.Packed.encodeOf .big`. A little-endian profile emits none of these, so its output is unchanged. Each `…Of .little` definition is the little-endian one by `rfl` (`intEncOf_little`, `loadBitsOf_little`, …).
+A big-endian profile (`profile.endian = "big"`, s390x-linux, [profiles.md](profiles.md#byte-order-big-endian)) generates the same terms as a little-endian one, with three differences. The file opens `Zig.BigEndian` after its `namespace`: its scoped `Zig.Enc` instances for `BitVec n`, `Zig.Float fmt`, `Zig.Slice`, `Option Zig.Slice` and the vectors of integer, float or `bool` lanes (`ZigLean/Endian.lean`) take priority over the global little-endian ones, so every struct, enum, optional, array, error-union and `extern` union encoding that the file builds from them stores integers most significant byte first. Bit-pointer accesses are `Zig.loadBitsOf .big`, `Zig.storeBitsOf .big` and `Zig.storeUndefBitsOf .big`: the host bytes in little-endian order, then the field's bits as in `ZigLean/Packed.lean`. Lane pointers are `Zig.loadLaneOf .big`, `Zig.storeLaneOf .big` and `Zig.storeLaneAtOf .big` the same way, lane `i` at bit `(n - 1 - i) * w`. A packed union of `w` bits uses `Zig.PackedU.getOf .big w`, `setOf`, `initOf`, `bitsAt` and `maskAt`, and its `ofBits` is `Zig.intBytesOf .big`: the little-endian ops on its value bytes reversed (`ZigLean/PackedRepr.lean`). A packed struct with a float or packed-union field encodes as `Zig.Packed.encodeOf .big`. A little-endian profile emits none of these, so its output is unchanged. Each `…Of .little` definition is the little-endian one by `rfl` (`intEncOf_little`, `loadBitsOf_little`, …).
 
 ### Globals
 

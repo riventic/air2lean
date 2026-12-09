@@ -98,6 +98,18 @@
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "error=\"a `packed union` with a field narrower than the union is outside\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=\"a vector of `f80` lanes is outside the qualified big-endian model\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "(\"reject.wideVec.json\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=\"a vector field of a packed struct or union is outside\""
         }
       ],
       "mutants": [
@@ -106,9 +118,12 @@
         {"name": "big-endian-instances-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "profile-selection"},
         {"name": "packed-union-get-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "packed-union-bits-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "packed-float-struct-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
+        {"name": "packed-float-struct-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "vector-lane-load-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "vector-lane-store-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "vector-lane-bit-little-offset", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig and packed_bits.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig and vector_lanes.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [

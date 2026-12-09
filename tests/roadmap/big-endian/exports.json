@@ -103,6 +103,30 @@
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/vector_lanes/s390x-linux",
+      "source": "vector_lanes.zig",
+      "filter": "vector_lanes.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/vector_lanes/mips64-linux",
+      "source": "vector_lanes.zig",
+      "filter": "vector_lanes.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "mips64-linux"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/vector_lanes/x86_64-linux",
+      "source": "vector_lanes.zig",
+      "filter": "vector_lanes.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
     }
   ]
 }

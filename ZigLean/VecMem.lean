@@ -608,7 +608,7 @@ theorem Vec.packBits_set {α : Type} {n w : Nat} (toBits : α → BitVec w) (v :
 vector's integer (`Air2Lean/Air/Normalize.lean`'s `lanePtrLayout`). -/
 abbrev laneHost (n w : Nat) : Nat := (n * w + 7) / 8
 
-private theorem lane_end {n w : Nat} (i : Fin n) : i * w + w ≤ n * w := by
+theorem lane_end {n w : Nat} (i : Fin n) : i * w + w ≤ n * w := by
   have := Nat.mul_le_mul_right w (show i.val + 1 ≤ n from i.isLt)
   rwa [Nat.succ_mul] at this
 
