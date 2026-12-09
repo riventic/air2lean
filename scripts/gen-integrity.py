@@ -318,7 +318,9 @@ FIXTURES = [
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)),
         ("packed_eq", "PackedEq", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-        ("packed_eq016", "PackedEq016", ("0.16.0", "0.17.1")))
+        ("packed_eq016", "PackedEq016", ("0.16.0", "0.17.1")),
+        ("packed_const016", "PackedConst016", ("0.16.0", "0.17.1")),
+        ("zero_bits", "ZeroBits", ("0.15.2", "0.16.0", "0.17.1")))
     for v in versions
 ] + [
     # packed-casts/check.sh: the hand-written `bitcast` of zero-bit types (no compiler emits it).

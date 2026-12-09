@@ -263,6 +263,38 @@ private def validationChecks : IO Unit := do
     require (exactError ((packed nestedPacked 1 value).map (fun _ => ()))
       s!"packed: packed field x value {value} does not fit its packed backing type")
       "nested packed backing wrapped"
+  -- A packed union constant as Zig 0.16+ prints it (L08): the backing integer's `w` bits.
+  let union (w : Nat) (s : String) := Raw.parsePackedUnionLit "u" w s
+  require ((union 16 "@bitCast(@as(u16, 291))").toOption == some 291) "unsigned union constant changed"
+  require ((union 12 "@bitCast(@as(i12, -5))").toOption == some 4091) "signed union constant changed"
+  require ((union 12 "@bitCast(@as(i12, 2047))").toOption == some 2047) "signed union boundary changed"
+  require ((union 16 "@fromBackingInt(65534)").toOption == some 65534) "explicit union constant changed"
+  require ((union 12 "@fromBackingInt(-5)").toOption == some 4091) "negative explicit union constant changed"
+  require (exactError ((union 16 "@bitCast(@as(u8, 3))").map (fun _ => ()))
+    "u: packed union constant @bitCast(@as(u8, 3)): backing type u8, expected u16 or i16")
+    "union constant of another backing width accepted"
+  for (w, s) in #[(16, "@bitCast(@as(u16, 65536))"), (12, "@bitCast(@as(i12, 2048))"),
+      (16, "@bitCast(@as(u16, -1))"), (16, "@fromBackingInt(65536)"), (16, "@fromBackingInt(-32769)")] do
+    require (exactError ((union w s).map (fun _ => ()))
+      s!"u: packed union constant {s} does not fit {w} bits")
+      s!"out-of-range union constant {s} accepted"
+  for s in #["291", ".{ .i = 291 }", "@bitCast(@as(u16, 291)", "@bitCast(u16, 291))",
+      "@fromBackingInt(0x10)"] do
+    require ((union 16 s).toOption.isNone) s!"malformed union constant {s} accepted"
+  -- A zero-bit type has one value (`undef` of it inside a constant is that value).
+  let zeroTypes : Array Ty := #[.int false 0, .void, .int false 8, .array 3 0 false,
+    .struct "S" "auto" #[("z", 0), ("v", 1)], .enum "E" 0 true #[("only", 0)], .array 0 2 false,
+    .struct "T" "auto" #[("a", 2)], .enum "N" 0 true #[], .tuple #[0, 1]]
+  require (Raw.zeroBitVal? zeroTypes 0 == some (.int 0 0)) "u0 has no one value"
+  require (Raw.zeroBitVal? zeroTypes 1 == some .void) "void has no one value"
+  require (Raw.zeroBitVal? zeroTypes 3 == some (.agg 3 #[.int 0 0, .int 0 0, .int 0 0])) "[3]u0 changed"
+  require (Raw.zeroBitVal? zeroTypes 4 == some (.agg 4 #[.int 0 0, .void])) "zero-bit struct changed"
+  require (Raw.zeroBitVal? zeroTypes 5 == some (.enumTag 5 0)) "enum(u0) changed"
+  require (Raw.zeroBitVal? zeroTypes 6 == some (.agg 6 #[])) "[0]u8 changed"
+  require (Raw.zeroBitVal? zeroTypes 9 == some (.agg 9 #[.int 0 0, .void])) "zero-bit tuple changed"
+  for t in [2, 7, 8, 10] do
+    require ((Raw.zeroBitVal? zeroTypes t).isNone) s!"type {t} with bits (or no value, or unknown) has one value"
+  require ((Raw.zeroBitVal? #[.struct "Cycle" "auto" #[("self", 0)]] 0).isNone) "zero-bit cycle accepted"
   require (Raw.packedWidth #[.int false 65536] 0 == some 65536) "direct wide scalar width changed"
   require (Raw.packedWidth #[.bool] 0 == some 1) "Boolean scalar width changed"
   require (Raw.packedWidth #[.void] 0 == none && Raw.packedWidth #[] 0 == none)

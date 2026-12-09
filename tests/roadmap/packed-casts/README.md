@@ -34,6 +34,8 @@ instances of `ZigLean/PackedRepr.lean` for floats, packed unions, arrays and vec
 | `sentinel_arrays.zig` | A sentinel-terminated array in a memory cast (0.14.1, 0.15.2, 0.16.0): `@bitSizeOf` counts the sentinel, which is one more item of the source's bytes and of the result. `sentInit`: 0.14.1 does not store the sentinel of an array initialized at run time, so its byte is undefined there |
 | `void_casts.zig`, `void017.zig` | Zero-bit casts: `[4]void`, `[0]u8` and `u0` in every version; `void` itself in 0.17. Sema folds them, so their exports hold no `bitcast` |
 | `packed_eq.zig`, `packed_eq016.zig` | `==` and `!=` of packed structs (every version), of packed unions and `switch` on a packed struct (0.16.0, 0.17.1): the backing integers are compared (`Zig.Packed.eq?`). A NaN field makes the result `.unspecified` (native x86_64 makes a NaN with the sign set, aarch64 without), +0 and −0 differ, a packed union's padding bits are not compared ([audit](../../../docs/architecture-audit/2026-12-08-packed-eq-nan.md)) |
+| `packed_const016.zig` | Packed-union constants as operands (0.16.0, 0.17.1): of `==`, `!=`, `switch` items and a call. The export prints them from the backing integer, `@bitCast(@as(uW, k))` or `@bitCast(@as(iW, k))`, and on 0.17 with an explicit backing integer `@fromBackingInt(k)`. Widths 3, 12 (signed backing), 16, 32 (a float field) and 128 bits. `native016.zig` prints its lines, because its syntax is an error before 0.16 |
+| `zero_bits.zig` | Constants with zero-bit fields (`u0`, `void`, `enum(u0)`, `[3]u0`) in packed, ordinary and `extern` structs (0.15.2, 0.16.0, 0.17.1). The export writes such a field as `undef`, but the field has one value and no bits, so the constant is defined (`Json.lean`'s `zeroBitVal?`). 0.14.1 is rejected (Scope) |
 | `air-handwritten/<version>/void_cast/` | The `bitcast` of zero-bit types as an instruction (0.16.0 memory cast, 0.17.1 logical cast), written by hand because no compiler emits it; retained translations `PackedCasts/<version>/VoidCast.lean`, results in `ModelVoidCast.lean` |
 | `air-handwritten/0.15.2/reject_padded/` | `opt_items.intToU24s` as a legacy (schema 11) export without its profile: a representation cast of a padded integer on a profile that names no backend is rejected |
 | `reject_lanes.zig` | Rejected: a lane pointer into a vector field of a packed struct, which 0.14.1 and 0.15.2 miscompile ([upstream draft](../../../docs/upstream/packed-vector-lane-ptr.md)) |
@@ -47,8 +49,8 @@ instances of `ZigLean/PackedRepr.lean` for floats, packed unions, arrays and vec
 | `expected/wrong.txt` | Results of wrong models (the sentinel left out of the bits, the sentinel forced to the type's, `void` with bits, bytes swapped, an optional item's flag byte elsewhere, a tuple item's fields packed, reordered or reversed, packed `==` as structural or float equality). The comparison with the model's lines and with the native output must reject each one |
 | `compile-errors/` | Casts that Sema rejects, with `expected.txt` per version. An `auto` struct, tuple or tagged union fails on every version. Arrays of `auto` structs and tagged unions fail from 0.16.0, and an `extern` struct from 0.17.0 |
 | `air/<version>/<source>/` | Patched-compiler exports (x86_64-linux, baseline, ReleaseSafe), declared in `exports.json` and pinned by `exports.lock.json` (`scripts/fixture-exports.py`) |
-| `PackedCasts/<version>/<Source>.lean` | Their retained translations (`<version>` as a name: `V0_17_1`; `<Source>` one of `PackedCasts`, `Logical017`, `VectorFields`, `AutoItems`, `OptItems`, `OptItemsX64`, `TupleItems`, `SentinelArrays`, `VoidCasts`, `Void017`) |
-| `PackedCasts/<version>/{Model,ModelLogical,ModelVector,ModelAuto,ModelOpt,ModelTuple,ModelSentinel,ModelVoid,ModelVoid017}.lean` | Kernel-checked results (`decide +kernel`) of the translations, then `main` prints `native.zig`'s lines (`ModelOptX64.lean`: theorems only). Each is written for the newest version of its source; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit) |
+| `PackedCasts/<version>/<Source>.lean` | Their retained translations (`<version>` as a name: `V0_17_1`; `<Source>` one of `PackedCasts`, `Logical017`, `VectorFields`, `AutoItems`, `OptItems`, `OptItemsX64`, `TupleItems`, `SentinelArrays`, `VoidCasts`, `Void017`, `PackedEq`, `PackedEq016`, `ZeroBits`, `PackedConst016`) |
+| `PackedCasts/<version>/{Model,ModelLogical,ModelVector,ModelAuto,ModelOpt,ModelTuple,ModelSentinel,ModelVoid,ModelVoid017,ModelEq,ModelEq016,ModelZero,ModelConst016}.lean` | Kernel-checked results (`decide +kernel`) of the translations, then `main` prints `native.zig`'s lines (`native016.zig`'s from 0.16) (`ModelOptX64.lean`: theorems only). Each is written for the newest version of its source; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit) |
 | `PackedCasts/Show.lean` | The models' formatting of results as `native.zig` prints them |
 | `native.zig`, `expected/<version>.txt` | The native program and its output (stock Zig, x86_64-linux-musl ReleaseSafe and Debug print the same) |
 
@@ -96,11 +98,11 @@ wrong model of `expected/wrong.txt` must fail the comparison.
   of its export (`opt_items_x64`, `Zig.intEncExt`) says `.unspecified` there.
 - **Not modelled** (fail closed): on a big-endian target, a packed union with a field narrower
   than the union (up to 0.15.2) and a byte pointer into a packed struct (`checkBigEndian`; this
-  fixture is little endian only, `tests/roadmap/big-endian` has the big-endian rows); a packed-union
-  constant operand on 0.16+ (the export writes it as `@bitCast(@as(uN, k))`: "constant of
-  unsupported type", so `packed_eq016.zig` compares runtime values); a `u0` field in a packed
-  aggregate constant on 0.14.1 and 0.15.2 (exported as `undef`: "a store of a value with an
-  `undefined` part").
+  fixture is little endian only, `tests/roadmap/big-endian` has the big-endian rows); on 0.14.1,
+  a constant literal that names a zero-bit field (`.z = 0`): its AIR keeps a dead field pointer
+  into a non-pointer value or a reference to an instruction it dropped ("access through a value
+  that is not a pointer", "unknown instruction ref"; `reject/expected.txt`). A zero-bit field
+  left to its default translates.
 - **NaN bits.** A NaN's bits are never the model's choice: stored to memory and read as an
   integer, in a packed field, or compared through a packed `==` or `switch`, they are
   `.unspecified` ([floats.md](../../../docs/floats.md#nan-in-memory)). A `switch` case with several

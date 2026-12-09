@@ -42,3 +42,10 @@ tup_intToPair11: 0x44
 tup_intToWide1: 0x0
 tup_intToNested: 0x5
 tup_intToOptPair: 0xffff
+# A packed-union constant (0.16+, L08) read without its sign: a negative backing literal
+# (`@as(i12, -5)`, `@fromBackingInt(-5)`) or field value taken as its magnitude:
+c_eqSigned: 0x0
+c_passConst: 0x1234
+# A zero-bit field (L08) with a bit of its own:
+z_zeroField: 0x23
+z_zeroFirst: 0x4e

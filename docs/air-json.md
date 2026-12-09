@@ -266,9 +266,9 @@ One of:
 | Shape | Meaning |
 |---|---|
 | `{"inst": 7}` | result of instruction 7 |
-| `{"ty": 3, "val": "42"}` | constant, printed by Zig (`fmtValue`): integers in decimal, `true`/`false`, `void`. |
+| `{"ty": 3, "val": "42"}` | constant, printed by Zig (`fmtValue`): integers in decimal, `true`/`false`, `void`. A packed struct constant is its backing integer in decimal (or, before 0.16, `.{ .f = v, … }`). A packed union constant from Zig 0.16 on is printed from its backing integer: `@bitCast(@as(T, k))` with `T` the backing `uW` or `iW`, or (0.17, an explicit backing integer `packed union(T)`) `@fromBackingInt(k)`; the translator takes the `W` bits of `k` (`parsePackedUnionLit`). |
 | `{"ty": 3, "fbits": "0x40490fdb"}` | float constant. `fbits`: the value `@bitCast` to an unsigned int of the same width, lowercase hex, zero-padded to `width/4` digits (`f80`: 20 digits). Read from the `InternPool` storage, not `fmtValue`. |
-| `{"ty": 3, "undef": true}` | `undefined` |
+| `{"ty": 3, "undef": true}` | `undefined`. Zig 0.15.2–0.17.1 write a zero-bit field or item of a constant (`u0`, `void`, `enum(u0)`, `[n]u0`) this way. Such a type has one value and no bits, so inside `elems` the translator reads it as that value (`zeroBitVal?`), not as an undefined part. |
 | `{"ty": 9, "func": "basic.tardiness", "module": "root", "noreturn": false}` | function and its module (§Identity). `noreturn: true` when the return type is `noreturn` (panic handlers). A generic instance also has its `instance_key` (§Instances). A generic instance with a function as a comptime argument (`Thread.spawn`'s) also has `comptime_fn` and `comptime_fn_module`: that function and its module, and `comptime_fn_instance_key` if it is a keyed instance. |
 | `{"ty": 9, "extern": "memset", "noreturn": false}` | extern function (`extern fn`, `@extern`, a function translate-c declares or demotes): its linker symbol; the file's `externs` table holds its declaration (§Extern calls). Before this form the exporter wrote `{"ty", "val": "(extern 'memset')"}`, which the translator rejected (`AIR_DECODE`). An extern that is not a function keeps the `val` form. |
 | `{"ty": 1, "err": "NotDigit"}` | error value, or an error union constant in the error state. `ty`'s `k` (`error_set` vs `error_union`) disambiguates. |

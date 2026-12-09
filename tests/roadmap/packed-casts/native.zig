@@ -1,6 +1,7 @@
 //! Prints each case of `packed_casts.zig` (and of `logical017.zig` on Zig 0.17, of
 //! `vector_fields.zig`, `auto_items.zig`, `opt_items.zig` and `tuple_items.zig` on 0.14.1/0.15.2, of `sentinel_arrays.zig` up to
-//! 0.16, of `void_casts.zig`, and of `void017.zig` on 0.17) as one
+//! 0.16, of `void_casts.zig`, of `void017.zig` on 0.17, of `packed_eq.zig`, of `packed_eq016.zig`
+//! and `packed_const016.zig` from 0.16, and of `zero_bits.zig` from 0.15) as one
 //! line `name: value` on stderr, values in hex; `Model.lean` prints the model's lines for the
 //! same cases.
 //! A float is printed as its bits. Run by `check.sh --native`.
@@ -24,6 +25,9 @@ const pe = @import("packed_eq.zig");
 /// `==` on packed unions and `switch` on packed structs exist from 0.16 on.
 const eq016 = builtin.zig_version.minor >= 16;
 const pe16 = if (eq016) @import("packed_eq016.zig") else struct {};
+/// Zero-bit fields of constants: 0.14.1's AIR for them is rejected (`reject/expected.txt`).
+const zero_bits = builtin.zig_version.minor >= 15;
+const zb = if (zero_bits) @import("zero_bits.zig") else struct {};
 
 /// `uN` of `bits` bits, for the widths here (`std.meta.Int` is gone in 0.17).
 fn Uint(comptime bits: u16) type {
@@ -53,7 +57,7 @@ fn line(name: []const u8, comptime fmt: []const u8, args: anytype) void {
     std.debug.print("{s}: " ++ fmt ++ "\n", .{name} ++ args);
 }
 
-fn hex(name: []const u8, v: anytype) void {
+pub fn hex(name: []const u8, v: anytype) void {
     line(name, "0x{x}", .{@as(Uint(@bitSizeOf(@TypeOf(v))), @bitCast(v))});
 }
 
@@ -74,7 +78,7 @@ fn vec(comptime n: usize, T: type, v: @Vector(n, T)) [n]T {
 
 /// `v` as a runtime value: LLVM must not fold `x / x` of a known `x` (its folded NaN has other
 /// bits than the hardware's).
-fn rt(comptime T: type, v: T) T {
+pub fn rt(comptime T: type, v: T) T {
     var x = v;
     return @as(*volatile T, &x).*;
 }
@@ -225,5 +229,15 @@ pub fn main() void {
         hex("u_eqPadding", @intFromBool(pe16.eqPadding(rt(u12, 0x123))));
         hex("u_switchNan", pe16.switchNan(zero));
         hex("u_switchFloat", pe16.switchFloat(rt(f32, 2.5)));
+    }
+    if (zero_bits) {
+        hex("z_zeroField", zb.zeroField());
+        hex("z_zeroDefault", zb.zeroDefault());
+        hex("z_zeroFirst", zb.zeroFirst());
+        hex("z_zeroNested", zb.zeroNested());
+        hex("z_zeroEnum", zb.zeroEnum());
+        hex("z_zeroStruct", zb.zeroStruct());
+        hex("z_zeroExtern", zb.zeroExtern());
+        hex("z_zeroArray", zb.zeroArray());
     }
 }
