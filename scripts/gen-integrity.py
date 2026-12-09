@@ -408,7 +408,8 @@ FIXTURES = [
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
-         ("0.16.0", "0.17.1", "0.15.2", "0.14.1")))
+         ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
     for v in versions
 ]
 
