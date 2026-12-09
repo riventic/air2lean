@@ -358,6 +358,7 @@ big-endian subset, the translator rejects (fails closed):
 | External model bindings | No big-endian qualification of their contracts |
 | A `packed union` with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one; from 0.16 every field has the union's width) | No big-endian evidence for a narrower field |
 | A vector of `f80` lanes | `f80` is rejected (below) |
+| A vector field of a packed struct or union (Zig 0.14.1 and 0.15.2) | Natively lane 0 is the field's high bits, the model's `Zig.Packed` puts it lowest, and 0.15.2 loses the lanes ([architecture-audit/big-endian-packed-vector-field.md](architecture-audit/big-endian-packed-vector-field.md)) |
 | A vector of 16 or more bytes in memory on s390x from Zig 0.17.1 | Its baseline CPU (`arch11`) has the vector facility, whose ABI aligns it to 8 bytes; the model aligns it to its size (the layout check; 0.14.1 to 0.16.0 use `arch8` and 16) |
 | `f80` | Software format on s390x, unqualified |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |

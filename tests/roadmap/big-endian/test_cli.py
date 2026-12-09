@@ -174,6 +174,18 @@ def check_version(binary, version):
     run(binary, bad, error="a vector of `f80` lanes is outside the qualified big-endian model",
         prefix="vector_lanes.")
     checks += 1
+    # A vector field of a packed struct (Zig 0.14.1/0.15.2 allow one) has no big-endian model:
+    # `packed_bits.S` with its 16-bit `f16` field made a `@Vector(2, u8)`.
+    name = "packed_bits.structBytes.json"
+    bad = one(packed_big, name)
+    types = bad[name]["types"]
+    u8 = next(i for i, t in enumerate(types) if t == {
+        "k": "int", "signed": False, "bits": 8, "abi_size": 1, "abi_align": 1})
+    types.append({"k": "vector", "len": 2, "child": u8, "abi_size": 2, "abi_align": 2})
+    s = next(t for t in types if t.get("name") == "packed_bits.S")
+    next(f for f in s["fields"] if f["name"] == "h")["ty"] = len(types) - 1
+    run(binary, bad, error="a vector field of a packed struct or union is outside", prefix="packed_bits.")
+    checks += 1
     # Real s390x exports outside the qualified big-endian model (`reject.zig`).
     rejects = load(version, "s390x-reject")
     for name, error in [

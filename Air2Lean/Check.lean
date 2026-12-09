@@ -3580,6 +3580,13 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
   let fail {α : Type} (what : String) : Except String α :=
     throw s!"{f.name}: {what} is outside the qualified big-endian model (`docs/profiles.md` §Byte order)"
   unless f.errorSetBits == 16 do fail s!"error_set_bits {f.errorSetBits}"
+  -- A vector field of a packed struct or union (Zig 0.14.1/0.15.2; 0.16 forbids one): its
+  -- `Zig.Packed` bits put lane 0 lowest, natively it is the field's highest lane on s390x and
+  -- mips64, and 0.15.2 loses the lanes (docs/architecture-audit/big-endian-packed-vector-field.md).
+  let vectorField (fs : Array (String × TyId)) : Except String Unit :=
+    if fs.any (fun (_, t) => f.types[t]? matches some (.vector ..)) then
+      fail "a vector field of a packed struct or union"
+    else pure ()
   for t in f.types do
     match t with
     | .float 80 => fail "`f80`"
@@ -3587,6 +3594,7 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     -- `ZigLean/PackedRepr.lean`), every field at its low bits. Zig 0.16 on gives every field the
     -- union's width; a narrower field (up to 0.15.2) has no big-endian evidence.
     | .union _ "packed" none fs =>
+      vectorField fs
       let widths := fs.map fun (_, t) => packedBits f.types t
       unless widths.all Option.isSome do fail "a `packed union` with a field of no bit width"
       unless widths.all (· == widths[0]?.join) do
@@ -3596,6 +3604,7 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     -- `bool` lanes; a lane pointer is a bit-pointer at bit `(n - 1 - i) * w` (`lanePtrLayout`).
     -- Pointer lanes have no memory image at either order (`modelLayout`).
     | .vector _ c => if f.types[c]? == some (.float 80) then fail "a vector of `f80` lanes"
+    | .struct _ "packed" fs => vectorField fs
     | _ => pure ()
   let tyOf (v : Val) : Option TyId := match v with
     | .inst id => (insts.find? (·.id == id)).map (·.ty)

@@ -106,6 +106,10 @@
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "(\"reject.wideVec.json\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=\"a vector field of a packed struct or union is outside\""
         }
       ],
       "mutants": [
