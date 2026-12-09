@@ -1462,7 +1462,14 @@
         "kind": "check",
         "target": "tests/roadmap/alloc-fba/check.sh"
       },
-      "block_sha256": "403df14b28353ecac5974e306d11c0b98509d6fffcb8cb64903e57d013d02306"
+      "block_sha256": "d90b62bc6d49061d2a4ffb555c167aebb19aa5d483194f0d1bd5686f1a534a4c"
+    },
+    "tests/roadmap/alloc-fba/mutant.sh#fba-wasm32-alloc-end-index-kept": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-fba/check.sh"
+      },
+      "block_sha256": "d90b62bc6d49061d2a4ffb555c167aebb19aa5d483194f0d1bd5686f1a534a4c"
     },
     "tests/roadmap/alloc-translated/mutant-cap.sh#default-policy-capped": {
       "killed_by": {
