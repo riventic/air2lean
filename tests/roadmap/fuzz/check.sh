@@ -184,13 +184,15 @@ case "${1:-}" in
     chunk=${AIR2LEAN_FUZZ_HEAVY_MAX:-50}
     mkdir -p "$out"
     out=$(cd -- "$out" && pwd) summary="$out/summary-$version-$profile.txt"
+    # The summary accumulates campaigns; this one's count starts after the lines already there.
+    before=$(cat "$summary" 2>/dev/null | wc -l)
     echo "campaign: Zig $version $profile seeds $start-$((start + count - 1)) at $(git rev-parse HEAD)" | tee -a "$summary"
     for ((first = start; first < start + count; first += chunk)); do
       n=$((start + count - first)); [ "$n" -le "$chunk" ] || n=$chunk
       bash "$here/check.sh" --heavy "$out/$version" "$first" "$n" "$profile" 2>&1 | tee -a "$summary" \
         | grep -E '^[a-z]+ seed [0-9]+: ' || true
     done
-    failed=$(grep -cE "^$profile seed [0-9]+: [a-z]+ failed" "$summary" || true)
+    failed=$(tail -n +"$((before + 1))" "$summary" | grep -cE "^$profile seed [0-9]+: [a-z]+ failed" || true)
     echo "campaign done: Zig $version $profile: $failed failing seeds" | tee -a "$summary"
     exit 0
     ;;

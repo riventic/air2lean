@@ -4530,11 +4530,11 @@ def cmd_recorded(args):
 
 def lean_checks(gen_text, namespace, expected):
     """#guard lines comparing the translated `entry` with the reference results."""
-    memory = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM" in gen_text
-    pure = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result" in gen_text
+    head = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : "
+    memory, pure = head + "Zig.MemM" in gen_text, head + "Zig.Result" in gen_text
     # An atomic op makes a function concurrent (`Zig.ConcM`, run by the scheduler). The program has
     # one thread, so every schedule oracle must give the same outcome: it runs under two.
-    conc = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt" in gen_text
+    conc = head + "Zig.ConcM Tgt" in gen_text
     if not (memory or pure or conc):
         raise ValueError("translated file has no entry (BitVec 32) (BitVec 32) definition")
     lines = ["", f"namespace {namespace}.FuzzCheck"]
