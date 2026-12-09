@@ -573,15 +573,21 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
            allocatorModel := raw.allocatorModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple }
 
-/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.fired`) and,
-when `renumber` fired, its input decoded (`none` if that input does not decode: `renumber` then
-stays trusted). -/
+/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.steps`), in
+pipeline order, each with its actual input and output decoded (`none` if either does not decode:
+the rewrite then stays trusted). -/
 def normalizeTraced (raw : Raw.RawFunc) (track : Bool) :
-    Except String (Func × Option Func × Array String) := do
+    Except String (Func × Array (String × Option (Func × Func))) := do
   let trace ← Raw.canonicalizeTraced raw track
-  let pre := if trace.fired.contains "renumber" then
-    (normalizeCanonical trace.input).toOption else none
-  return (← normalizeCanonical trace.afterDebug, pre, trace.fired)
+  let f ← normalizeCanonical trace.afterDebug
+  let some (_, first, _) := trace.steps[0]? | return (f, #[])
+  -- A rewrite that does not fire returns its input, so each fired rewrite's input is the output
+  -- of the one before it: each snapshot decodes once.
+  let decode (g : Raw.RawFunc) : Option Func := (normalizeCanonical g).toOption
+  let steps := (trace.steps.foldl (init := (#[], decode first)) fun (acc, pre) (name, _, post) =>
+    let post := decode post
+    (acc.push (name, do pure (← pre, ← post)), post)).1
+  return (f, steps)
 
 /-- `RawFunc → Func`. Rejects a `zig_version` outside `ZigVersion.all`. -/
 def normalize (raw : Raw.RawFunc) : Except String Func :=

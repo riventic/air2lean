@@ -347,10 +347,19 @@ theorem EUpd.arr_unfocus {k : Nat} {w : T} (hn : 0 < Enc.size T) (hk : k < vs.le
     (EUpd.up_of_heap (SizeFree.sep (SizeFree.arr _ _) (SizeFree.sep (SizeFree.pts _ _ _)
       (SizeFree.arr _ _))) fun _ _ _ hm hp => arr_reassemble hn hk hp hm)
 
+/-! The item rules are stated for an index that is a `usize` of any width (`Ptr.elemOf`, `memsetOf`,
+`memmoveOf`: 32 bits on wasm32); each 64-bit rule (`Ptr.elem`, `memset`, `memmove`) is its instance
+(the same definition at `BitVec 64`). Both are `@[fsym]` where the item pointer is an argument
+(`fsym` keys it by its head, `Ptr.elem` or `Ptr.elemOf`). In `ptrProject p (·.elem size i)` it is
+under a binder, which `fsym` unifies by unfolding: there only the any-width rule is `@[fsym]`
+(`arr_ptrProjectOf`; a 64-bit rule tried on a 32-bit item pointer unifies `BitVec 64` with
+`BitVec 32` by structure eta, ill-typed, rejected only by the kernel), and `Ptr.elemOf_64`
+normalizes the 64-bit result back to `p.elem size i`. -/
+
 /-- **Load** of an in-bounds item at the type's alignment; the array stays whole. -/
-@[fsym] theorem FTotalTriple.arr_load {i : BitVec 64} (hn : 0 < Enc.size T)
+@[fsym] theorem FTotalTriple.arr_loadOf {w : Nat} {i : BitVec w} (hn : 0 < Enc.size T)
     (hs : Enc.align T ∣ Enc.size T) (hi : i.toNat < vs.length) :
-    FTotalTriple (up (Zig.arr p vs)) (Zig.load T (Enc.align T) (p.elem (Enc.size T) i))
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load T (Enc.align T) (p.elemOf (Enc.size T) i))
       (fun v => ⟪v = vs[i.toNat]⟫ ⋆ up (Zig.arr p vs)) :=
   FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
     FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.load
@@ -361,13 +370,27 @@ theorem EUpd.arr_unfocus {k : Nat} {w : T} (hn : 0 < Enc.size T) (hk : k < vs.le
         exact ⟨r', hh', sep_lift.mpr ⟨hv, by simpa using hp'⟩⟩
 
 /-- **Store** to an in-bounds item at the type's alignment; the array stays whole. -/
-@[fsym] theorem FTotalTriple.arr_store [LawfulEnc T] {i : BitVec 64} (hn : 0 < Enc.size T)
-    (hs : Enc.align T ∣ Enc.size T) (hi : i.toNat < vs.length) (w : T) :
-    FTotalTriple (up (Zig.arr p vs)) (Zig.store (Enc.align T) (p.elem (Enc.size T) i) w)
+@[fsym] theorem FTotalTriple.arr_storeOf [LawfulEnc T] {n : Nat} {i : BitVec n}
+    (hn : 0 < Enc.size T) (hs : Enc.align T ∣ Enc.size T) (hi : i.toNat < vs.length) (w : T) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store (Enc.align T) (p.elemOf (Enc.size T) i) w)
       (fun _ => up (Zig.arr p (vs.set i.toNat w))) :=
   FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
     FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.store hn w)) fun _ =>
       EUpd.arr_unfocus hn hi
+
+/-- `arr_loadOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_load {i : BitVec 64} (hn : 0 < Enc.size T)
+    (hs : Enc.align T ∣ Enc.size T) (hi : i.toNat < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load T (Enc.align T) (p.elem (Enc.size T) i))
+      (fun v => ⟪v = vs[i.toNat]⟫ ⋆ up (Zig.arr p vs)) :=
+  FTotalTriple.arr_loadOf hn hs hi
+
+/-- `arr_storeOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_store [LawfulEnc T] {i : BitVec 64} (hn : 0 < Enc.size T)
+    (hs : Enc.align T ∣ Enc.size T) (hi : i.toNat < vs.length) (w : T) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store (Enc.align T) (p.elem (Enc.size T) i) w)
+      (fun _ => up (Zig.arr p (vs.set i.toNat w))) :=
+  FTotalTriple.arr_storeOf hn hs hi w
 
 /-- **Load** of item `0` through the array's own pointer: `arr_load` at index `0`, whose pointer
 `p.elem _ 0` the walk normalizes to `p` (`Norm.elem_zero`, also the result of `&xs[0]`,
@@ -390,13 +413,30 @@ theorem EUpd.arr_unfocus {k : Nat} {w : T} (hn : 0 < Enc.size T) (hk : k < vs.le
 /-- **Pointer to item `i ≤ vs.length`** of an owned array (one past the end included, and the
 empty array: `ptr_add`, `ptr_elem_ptr`, `slice_elem_ptr`): the memory is unchanged. The item
 size of generated code is a literal (`hsz`). -/
-@[fsym] theorem FTotalTriple.arr_ptrProject {i : BitVec 64} {size : Nat} (hsz : size = Enc.size T)
+@[fsym] theorem FTotalTriple.arr_ptrProjectOf {w : Nat} {i : BitVec w} {size : Nat}
+    (hsz : size = Enc.size T) (hi : i.toNat ≤ vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.ptrProject p (·.elemOf size i))
+      (fun r => ⟪r = p.elemOf size i⟫ ⋆ up (Zig.arr p vs)) :=
+  FTotalTriple.of_read fun m _ _ hh hp _ => by
+    have ⟨_, hp', _, hm⟩ := up_fix (SizeFree.arr p vs) hh hp
+    subst hsz
+    show (ptrProject p (·.add ((Enc.size T * i.toNat : Nat) : Int))).run m =
+      pure (p.add ((Enc.size T * i.toNat : Nat) : Int), m)
+    by_cases hz : Enc.size T * i.toNat = 0
+    · have he : p.add ((Enc.size T * i.toNat : Nat) : Int) = p := by rw [hz]; simp
+      rw [he]; exact ptrProject_same (fun x => x.add ((Enc.size T * i.toNat : Nat) : Int)) he
+    obtain ⟨A, S, K, bs, -, hbs, -, hb, -⟩ := hp'.1
+    have hpos : 0 < bs.size := by
+      rw [hbs]; exact Nat.pos_of_ne_zero fun h0 => hz (by
+        rcases Nat.mul_eq_zero.mp h0 with h1 | h1 <;> simp_all)
+    exact bytesAt_ptrProject_run hb hm (by rw [hbs]; exact Nat.mul_le_mul_left _ hi) hpos
+
+/-- `arr_ptrProjectOf` at 64 bits (not `@[fsym]`: the any-width rule matches it). -/
+theorem FTotalTriple.arr_ptrProject {i : BitVec 64} {size : Nat} (hsz : size = Enc.size T)
     (hi : i.toNat ≤ vs.length) :
     FTotalTriple (up (Zig.arr p vs)) (Zig.ptrProject p (·.elem size i))
       (fun r => ⟪r = p.elem size i⟫ ⋆ up (Zig.arr p vs)) :=
-  FTotalTriple.of_read fun _ _ _ hh hp _ =>
-    have ⟨_, hp', _, hm⟩ := up_fix (SizeFree.arr p vs) hh hp
-    hsz ▸ arr_ptrProject_run hp'.1 hm hi
+  FTotalTriple.arr_ptrProjectOf hsz hi
 
 /-- **A rule on an array from a rule on its owned bytes**: the rule turns the array's bytes into
 bytes that hold the items `vs'`; the alignment and kind are facts of the labels, which the bytes
@@ -414,10 +454,11 @@ theorem FTotalTriple.arr_of {α : Type} {c : MemM α} {vs' : List T}
     have ⟨bs', ht', hs', hv'⟩ := ht A S K bs hA hsz hv hK
     ⟨_, _, ht', hb, fun _ _ hb' => ⟨A, S, K, bs', hA, hs', hv', hb', hK⟩⟩
 
-/-- **`@memset`** of all items of an array to `w` (`memset_bytesAt`). -/
-@[fsym] theorem FTotalTriple.arr_memset [LawfulEnc T] {a : Nat} {n : BitVec 64}
+/-- **`@memset`** of all items of an array to `w` (`memsetOf_bytesAt`), the count a `usize` of
+any width. -/
+@[fsym] theorem FTotalTriple.arr_memsetOf [LawfulEnc T] {a k : Nat} {n : BitVec k}
     (ha : a ∣ Enc.align T) (hlen : n.toNat = vs.length) (w : T) :
-    FTotalTriple (up (Zig.arr p vs)) (Zig.memset a p n (some w))
+    FTotalTriple (up (Zig.arr p vs)) (Zig.memsetOf a p n (some w))
       (fun _ => up (Zig.arr p (List.replicate vs.length w))) :=
   FTotalTriple.arr_of fun A S K bs hA hsz _ hK => by
     have hw := LawfulEnc.size_encode w
@@ -426,7 +467,7 @@ theorem FTotalTriple.arr_of {α : Type} {c : MemM α} {vs' : List T}
       rw [e, Array.size_flatten_replicate, hw]
     have hall : (memsetBytes n.toNat (some w)).size = bs.size := by
       rw [hs', hsz, hlen, Nat.mul_comm]
-    have t := memset_bytesAt (q := p) (k := 0) (al := a) (A := A) (S := S) (K := K) (bs := bs)
+    have t := memsetOf_bytesAt (q := p) (k := 0) (al := a) (A := A) (S := S) (K := K) (bs := bs)
       (n := n) (v := some w) hs' (by omega)
       (by rw [Nat.add_zero]; exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA)))
       hK
@@ -436,6 +477,13 @@ theorem FTotalTriple.arr_of {α : Type} {c : MemM α} {vs' : List T}
     simp only [List.length_replicate] at hi
     rw [List.getElem_replicate, e, ← hw, Array.extract_flatten_replicate _ _ _ (by omega)]
     exact LawfulEnc.decode_encode w
+
+/-- `arr_memsetOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_memset [LawfulEnc T] {a : Nat} {n : BitVec 64}
+    (ha : a ∣ Enc.align T) (hlen : n.toNat = vs.length) (w : T) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.memset a p n (some w))
+      (fun _ => up (Zig.arr p (List.replicate vs.length w))) :=
+  FTotalTriple.arr_memsetOf ha hlen w
 
 /-- The bytes of an array after `@memmove` of `n` items from item `s` to item `d` (the source
 items' bytes written at the destination) hold `copyItems`. -/
@@ -495,22 +543,31 @@ theorem copyItems_bytes {bs : Array Byte} {d s n : Nat} (hsz : bs.size = Enc.siz
 
 /-- **`@memmove`** of `n` items from item `s` to item `d` of one array: the items are read before
 they are written, so the ranges may overlap (`copyItems`, `memmove_bytesAt_self`). The item size
-is a literal (`hsz`). -/
-@[fsym] theorem FTotalTriple.arr_memmove {a size : Nat} {d s n : BitVec 64} (hsz : size = Enc.size T)
-    (ha : a ∣ Enc.align T) (hs : Enc.align T ∣ Enc.size T)
+is a literal (`hsz`); the indices and the count are `usize`s of any width. -/
+@[fsym] theorem FTotalTriple.arr_memmoveOf {a size w : Nat} {d s n : BitVec w}
+    (hsz : size = Enc.size T) (ha : a ∣ Enc.align T) (hs : Enc.align T ∣ Enc.size T)
     (hdn : d.toNat + n.toNat ≤ vs.length) (hsn : s.toNat + n.toNat ≤ vs.length) :
-    FTotalTriple (up (Zig.arr p vs)) (Zig.memmove size a a (p.elem size d) (p.elem size s) n)
+    FTotalTriple (up (Zig.arr p vs)) (Zig.memmoveOf size a a (p.elemOf size d) (p.elemOf size s) n)
       (fun _ => up (Zig.arr p (copyItems vs d.toNat s.toNat n.toNat))) := by
   subst hsz
-  rw [Ptr.elem_eq, Ptr.elem_eq]
+  show FTotalTriple _ (Zig.memmoveOf _ a a (p.add ((Enc.size T * d.toNat : Nat) : Int))
+    (p.add ((Enc.size T * s.toNat : Nat) : Int)) n) _
   refine FTotalTriple.arr_of fun A S K bs hA hbs hv hK => ?_
   have ⟨hs', hv'⟩ := copyItems_bytes hbs hv hdn hsn
   have hdk := Nat.mul_le_mul_left (Enc.size T) hdn
   have hsk := Nat.mul_le_mul_left (Enc.size T) hsn
   rw [Nat.mul_add] at hdk hsk
   rw [Nat.mul_comm (Enc.size T) n.toNat] at hdk hsk
-  exact ⟨_, memmove_bytesAt_self (q := p) (A := A) (S := S) (K := K) (bs := bs) (by omega)
+  exact ⟨_, memmoveOf_bytesAt_self (q := p) (A := A) (S := S) (K := K) (bs := bs) (by omega)
     (by omega) (item_aligned hA ha hs) (item_aligned hA ha hs) hK, hs', hv'⟩
+
+/-- `arr_memmoveOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_memmove {a size : Nat} {d s n : BitVec 64} (hsz : size = Enc.size T)
+    (ha : a ∣ Enc.align T) (hs : Enc.align T ∣ Enc.size T)
+    (hdn : d.toNat + n.toNat ≤ vs.length) (hsn : s.toNat + n.toNat ≤ vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.memmove size a a (p.elem size d) (p.elem size s) n)
+      (fun _ => up (Zig.arr p (copyItems vs d.toNat s.toNat n.toNat))) :=
+  FTotalTriple.arr_memmoveOf hsz ha hs hdn hsn
 
 /-- An array: the block of its pointer, a nonnegative offset. -/
 @[fsym_facts] theorem Auto.facts_arr : Auto.AtomFacts (up (Zig.arr p vs)) ((∃ b, p.block = some b) ∧ 0 ≤ p.off) := by

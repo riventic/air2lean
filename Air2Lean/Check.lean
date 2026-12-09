@@ -2138,7 +2138,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     match sourceTy with
     | some aty =>
       let isPtr (t : TyId) : Bool := match cx.types[t]? with | some (.ptr ..) => true | _ => false
-      let isUsize (t : TyId) : Bool := cx.types[t]? == some (.int false 64)
+      let isUsize (t : TyId) : Bool := cx.types[t]? == some (.int false (8 * ptrBytesOf cx.layouts))
       let versioned := cx.bitCast.isSome
       let nullable (t : TyId) := nullablePtrTy cx.types cx.layouts t
       -- `?*allowzero T`/`?[*c]T` (payload and flag) is a value only: Zig 0.16.0 and 0.17.1

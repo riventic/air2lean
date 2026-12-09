@@ -598,33 +598,44 @@ def _root_.Zig.memsetBytes {α : Type} [Enc α] (n : Nat) (v : Option α) : Arra
 
 /-- **`@memset`** of `n` items at byte `k` of owned bytes, not of a `const` global: the bytes
 there become `memsetBytes n v` (`hsz`: `v`'s bytes have the item size, which `LawfulEnc` and
-undefined bytes give). -/
-theorem memset_bytesAt {α : Type} [Enc α] {n : BitVec 64} {v : Option α}
+undefined bytes give). The item count is a `usize` of any width (`memsetOf`); `memset_bytesAt`
+is its 64-bit instance. -/
+theorem memsetOf_bytesAt {α : Type} [Enc α] {w : Nat} {n : BitVec w} {v : Option α}
     (hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size α)
     (hk : k + n.toNat * Enc.size α ≤ bs.size) (ha : (A + q.off.toNat + k) % al = 0)
     (hK : K ≠ .constGlobal) :
-    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memset al (q.add k) n v)
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memsetOf al (q.add k) n v)
       (fun _ => up (bytesAt q A S K (writeBytes bs k (memsetBytes n.toNat v)))) := by
   by_cases h0 : n.toNat = 0 ∨ Enc.size α = 0
   · have e : memsetBytes n.toNat v = #[] := Array.eq_empty_of_size_eq_zero (by
       rw [hsz]; rcases h0 with h | h <;> simp [h])
     rw [e, writeBytes_empty (by omega)]
     exact of_run fun m r rF hh hp hs =>
-      ⟨(), m, r, by simp [Zig.memset, h0, zig_unfold], hh, hp, hs⟩
+      ⟨(), m, r, by simp [Zig.memsetOf, h0, zig_unfold], hh, hp, hs⟩
   have hpos : 0 < n.toNat * Enc.size α := Nat.mul_pos (by omega) (by omega)
   refine of_runEq fun m r rF hh hp hs => ⟨_, m, ?_, hh, hs,
     storeBytes_bytesAt (bs' := memsetBytes n.toNat v) (by omega) (by omega) ha hK⟩
   obtain ⟨b, blk, hacc, -⟩ := hh.bytesAt_access hp hpos hk ha
-  cases v <;> simp [Zig.memset, h0, zig_unfold, hacc, memsetBytes]
+  cases v <;> simp [Zig.memsetOf, h0, zig_unfold, hacc, memsetBytes]
+
+theorem memset_bytesAt {α : Type} [Enc α] {n : BitVec 64} {v : Option α}
+    (hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size α)
+    (hk : k + n.toNat * Enc.size α ≤ bs.size) (ha : (A + q.off.toNat + k) % al = 0)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memset al (q.add k) n v)
+      (fun _ => up (bytesAt q A S K (writeBytes bs k (memsetBytes n.toNat v)))) :=
+  memsetOf_bytesAt hsz hk ha hK
 
 /-- **`@memmove`** of `n` items of `sz` bytes from byte `j` of the owned bytes `bsrc` to byte `k`
-of the separately owned bytes `bd`, not of a `const` global. -/
-theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {bd bsrc : Array Byte}
-    {n : BitVec 64} (hkd : k + n.toNat * sz ≤ bd.size) (hjs : j + n.toNat * sz ≤ bsrc.size)
+of the separately owned bytes `bd`, not of a `const` global; the count is a `usize` of any width
+(`memmoveOf`), `memmove_bytesAt` its 64-bit instance. -/
+theorem memmoveOf_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind}
+    {bd bsrc : Array Byte} {w : Nat}
+    {n : BitVec w} (hkd : k + n.toNat * sz ≤ bd.size) (hjs : j + n.toNat * sz ≤ bsrc.size)
     (had : (A + d.off.toNat + k) % da = 0) (has : (A' + s.off.toNat + j) % sa = 0)
     (hK : K ≠ .constGlobal) :
     FTotalTriple (up (bytesAt d A S K bd) ⋆ up (bytesAt s A' S' K' bsrc))
-      (Zig.memmove sz da sa (d.add k) (s.add j) n)
+      (Zig.memmoveOf sz da sa (d.add k) (s.add j) n)
       (fun _ => up (bytesAt d A S K (writeBytes bd k (bsrc.extract j (j + n.toNat * sz)))) ⋆
         up (bytesAt s A' S' K' bsrc)) := by
   by_cases h0 : n.toNat = 0 ∨ sz = 0
@@ -632,7 +643,7 @@ theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {b
     rw [e, Nat.add_zero, show bsrc.extract j j = #[] from Array.eq_empty_of_size_eq_zero (by simp; omega),
       writeBytes_empty (by omega)]
     exact of_run fun m r rF hh hp hs =>
-      ⟨(), m, r, by simp [Zig.memmove, h0, zig_unfold], hh, hp, hs⟩
+      ⟨(), m, r, by simp [Zig.memmoveOf, h0, zig_unfold], hh, hp, hs⟩
   have hpos : 0 < n.toNat * sz := Nat.mul_pos (by omega) (by omega)
   have hsz : (bsrc.extract j (j + n.toNat * sz)).size = n.toNat * sz := by
     simp only [Array.size_extract]; omega
@@ -652,22 +663,34 @@ theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {b
   refine of_runEq fun m r rF hh hp hs => ⟨_, m, ?_, hh, hs, ht⟩
   obtain ⟨r₁, r₂, hd, rfl, h1, -⟩ := hp
   obtain ⟨b, blk, hacc, -⟩ := (Holds.split hd hh).bytesAt_access h1 hpos hkd had
-  simp [Zig.memmove, h0, zig_unfold, hacc]
+  simp [Zig.memmoveOf, h0, zig_unfold, hacc]
+
+theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {bd bsrc : Array Byte}
+    {n : BitVec 64} (hkd : k + n.toNat * sz ≤ bd.size) (hjs : j + n.toNat * sz ≤ bsrc.size)
+    (had : (A + d.off.toNat + k) % da = 0) (has : (A' + s.off.toNat + j) % sa = 0)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt d A S K bd) ⋆ up (bytesAt s A' S' K' bsrc))
+      (Zig.memmove sz da sa (d.add k) (s.add j) n)
+      (fun _ => up (bytesAt d A S K (writeBytes bd k (bsrc.extract j (j + n.toNat * sz)))) ⋆
+        up (bytesAt s A' S' K' bsrc)) :=
+  memmoveOf_bytesAt hkd hjs had has hK
 
 /-- **`@memmove`** of `n` items of `sz` bytes from byte `j` to byte `k` of the same owned bytes,
-not of a `const` global: the ranges may overlap (the bytes are read before they are written). -/
-theorem memmove_bytesAt_self {sz da sa j : Nat} {n : BitVec 64}
+not of a `const` global: the ranges may overlap (the bytes are read before they are written).
+The count is a `usize` of any width (`memmoveOf`); `memmove_bytesAt_self` is its 64-bit
+instance. -/
+theorem memmoveOf_bytesAt_self {sz da sa j : Nat} {w : Nat} {n : BitVec w}
     (hkd : k + n.toNat * sz ≤ bs.size) (hjs : j + n.toNat * sz ≤ bs.size)
     (had : (A + q.off.toNat + k) % da = 0) (has : (A + q.off.toNat + j) % sa = 0)
     (hK : K ≠ .constGlobal) :
-    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memmove sz da sa (q.add k) (q.add j) n)
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memmoveOf sz da sa (q.add k) (q.add j) n)
       (fun _ => up (bytesAt q A S K (writeBytes bs k (bs.extract j (j + n.toNat * sz))))) := by
   by_cases h0 : n.toNat = 0 ∨ sz = 0
   · have e : n.toNat * sz = 0 := by rcases h0 with h | h <;> simp [h]
     rw [e, Nat.add_zero, show bs.extract j j = #[] from Array.eq_empty_of_size_eq_zero (by simp; omega),
       writeBytes_empty (by omega)]
     exact of_run fun m r rF hh hp hs =>
-      ⟨(), m, r, by simp [Zig.memmove, h0, zig_unfold], hh, hp, hs⟩
+      ⟨(), m, r, by simp [Zig.memmoveOf, h0, zig_unfold], hh, hp, hs⟩
   have hpos : 0 < n.toNat * sz := Nat.mul_pos (by omega) (by omega)
   have ht : FTotalTriple (up (bytesAt q A S K bs))
       (Zig.loadBytes (q.add j) (n.toNat * sz) sa >>= fun x => Zig.storeBytes (q.add k) da x)
@@ -678,7 +701,15 @@ theorem memmove_bytesAt_self {sz da sa j : Nat} {n : BitVec 64}
         (by simp only [Array.size_extract]; omega) had hK
   refine of_runEq fun m r rF hh hp hs => ⟨_, m, ?_, hh, hs, ht⟩
   obtain ⟨b, blk, hacc, -⟩ := hh.bytesAt_access hp hpos hkd had
-  simp [Zig.memmove, h0, zig_unfold, hacc]
+  simp [Zig.memmoveOf, h0, zig_unfold, hacc]
+
+theorem memmove_bytesAt_self {sz da sa j : Nat} {n : BitVec 64}
+    (hkd : k + n.toNat * sz ≤ bs.size) (hjs : j + n.toNat * sz ≤ bs.size)
+    (had : (A + q.off.toNat + k) % da = 0) (has : (A + q.off.toNat + j) % sa = 0)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memmove sz da sa (q.add k) (q.add j) n)
+      (fun _ => up (bytesAt q A S K (writeBytes bs k (bs.extract j (j + n.toNat * sz))))) :=
+  memmoveOf_bytesAt_self hkd hjs had has hK
 
 end OwnedBytes
 
@@ -787,14 +818,32 @@ theorem ptrProject_of {k : Int} (hqb : q.block = some b) (h : Reaches b K P) (h0
     exact ptrProject_add_run (inBounds_of hqb hb h0 (by omega))
       (inBounds_of (p := q.add k) hqb hb (by simp [Ptr.add]; omega) (by simp [Ptr.add]; omega))
 
-/-- `ptrProject_of` for an item pointer `q.elem size i`. -/
+/-- `ptrProject_of` for an item pointer `q.elemOf size i`, the index a `usize` of any width. -/
+theorem ptrProject_elemOf_of {size w : Nat} {i : BitVec w} (hqb : q.block = some b)
+    (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
+    FTTotalTriple P (ptrProject q (·.elemOf size i)) (fun r => ⟪r = q.elemOf size i⟫ ⋆ P) :=
+  ptrProject_of (k := ((size * i.toNat : Nat) : Int)) hqb h h0 (by omega) (by omega) hk
+
+/-- `ptrProject_of` for an item pointer `q.elem size i` (`ptrProject_elemOf_of` at 64 bits). -/
 theorem ptrProject_elem_of {size : Nat} {i : BitVec 64} (hqb : q.block = some b)
     (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
-    FTTotalTriple P (ptrProject q (·.elem size i)) (fun r => ⟪r = q.elem size i⟫ ⋆ P) := by
-  have e : (fun x : Ptr => x.elem size i) = (·.add ((size * i.toNat : Nat) : Int)) := by
-    funext x; exact Ptr.elem_eq x size i
-  rw [e, Ptr.elem_eq]
-  exact ptrProject_of hqb h h0 (by omega) (by omega) hk
+    FTTotalTriple P (ptrProject q (·.elem size i)) (fun r => ⟪r = q.elem size i⟫ ⋆ P) :=
+  ptrProject_elemOf_of hqb h h0 hk
+
+/-- **`@intFromPtr`** as a `usize` of the target's width `w` (`ptrAddrOf`) of a pointer into
+block `b` at address `A`, when that address fits the target's address space (else the model
+chooses no address, `.unspecified`). -/
+theorem ptrAddrOf_of {w : PtrWidth} (hqb : q.block = some b) (h : AddrOf b A P)
+    (hfit : (A : Int) + q.off < w.bound) (h0 : 0 ≤ (A : Int) + q.off) :
+    FTTotalTriple P (Zig.ptrAddrOf w q)
+      (fun x => ⟪x.toNat = ((A : Int) + q.off).toNat⟫ ⋆ P) := by
+  unfold Zig.ptrAddrOf
+  refine bind (ptrAddr_of hqb h) fun x => lift fun hx => ?_
+  subst hx
+  rw [if_pos ⟨h0, hfit⟩]
+  refine conseq (ret (Q := fun x : BitVec w.bits => ⟪x.toNat = ((A : Int) + q.off).toNat⟫ ⋆ P) _)
+    (fun _ hh => sep_lift.mpr ⟨?_, hh⟩) (fun _ _ h => h)
+  rw [BitVec.toNat_ofInt, Int.emod_eq_of_lt h0 (by simpa [PtrWidth.bound] using hfit)]
 
 /- The owned accesses in a thread (`load`, `store`, byte reads and writes, `@memset`,
 `@memmove`) are their sequential rules with the locality of the access: `fsym` applies each
@@ -846,11 +895,24 @@ theorem ptrProject_of {k : Int} (hqb : q.block = some b) (h : Reaches b K P) (h0
     FTotalTriple P (ptrProject q (·.add k)) (fun r => ⟪r = q.add k⟫ ⋆ P) :=
   (FTTotalTriple.ptrProject_of hqb h h0 hq hk0 hk).toFTotalTriple
 
-/-- `ptrProject_of` for an item pointer `q.elem size i`. -/
+/-- `ptrProject_of` for an item pointer `q.elemOf size i`, the index a `usize` of any width. -/
+theorem ptrProject_elemOf_of {size w : Nat} {i : BitVec w} (hqb : q.block = some b)
+    (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
+    FTotalTriple P (ptrProject q (·.elemOf size i)) (fun r => ⟪r = q.elemOf size i⟫ ⋆ P) :=
+  (FTTotalTriple.ptrProject_elemOf_of hqb h h0 hk).toFTotalTriple
+
+/-- `ptrProject_of` for an item pointer `q.elem size i` (`ptrProject_elemOf_of` at 64 bits). -/
 theorem ptrProject_elem_of {size : Nat} {i : BitVec 64} (hqb : q.block = some b)
     (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
     FTotalTriple P (ptrProject q (·.elem size i)) (fun r => ⟪r = q.elem size i⟫ ⋆ P) :=
   (FTTotalTriple.ptrProject_elem_of hqb h h0 hk).toFTotalTriple
+
+/-- **`@intFromPtr`** as a `usize` of the target's width (`FTTotalTriple.ptrAddrOf_of`). -/
+theorem ptrAddrOf_of {w : PtrWidth} (hqb : q.block = some b) (h : AddrOf b A P)
+    (hfit : (A : Int) + q.off < w.bound) (h0 : 0 ≤ (A : Int) + q.off) :
+    FTotalTriple P (Zig.ptrAddrOf w q)
+      (fun x => ⟪x.toNat = ((A : Int) + q.off).toNat⟫ ⋆ P) :=
+  (FTTotalTriple.ptrAddrOf_of hqb h hfit h0).toFTotalTriple
 
 end FTotalTriple
 

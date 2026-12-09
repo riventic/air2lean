@@ -380,54 +380,85 @@ simproc [fsym_arith] keptExtract (Array.extract _ _ _) := fun e => do
   return .continue
 
 /-- Set a whole region to `n` copies of a lawful encoded value, or to undefined bytes. The
-native byte rule handles zero-sized encodings and empty ranges as well. -/
-@[fsym] theorem memsetRegion {T : Type} [Enc T] [LawfulEnc T] {n : BitVec 64}
+native byte rule handles zero-sized encodings and empty ranges as well. The count is a `usize`
+of any width (`memsetOf`); `memsetRegion` is the 64-bit instance. -/
+@[fsym] theorem memsetRegionOf {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {n : BitVec w}
     {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size) (hal : al ∣ a) :
-    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset al p n v)
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memsetOf al p n v)
       (fun _ => up (regionIn p A S K a (memsetBytes n.toNat v))) := by
   have hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size T := by
     cases v <;> simp [memsetBytes, LawfulEnc.size_encode]
   refine region_of' fun ha hK => ?_
-  have t := memset_bytesAt (q := p) (k := 0) (A := A) (S := S) (bs := bs)
+  have t := memsetOf_bytesAt (q := p) (k := 0) (A := A) (S := S) (bs := bs)
     (n := n) (v := v) hsz (by omega)
     (by simpa using Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hal (Nat.dvd_of_mod_eq_zero ha))) hK
   simpa only [Int.natCast_zero, Ptr.add_zero, writeBytes_all (hsz.trans hn)] using t
 
+@[fsym] theorem memsetRegion {T : Type} [Enc T] [LawfulEnc T] {n : BitVec 64}
+    {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size) (hal : al ∣ a) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset al p n v)
+      (fun _ => up (regionIn p A S K a (memsetBytes n.toNat v))) :=
+  memsetRegionOf hn hal
+
 /-- **`@memset(region, undefined)`** of all `n` bytes of a region: the region's bytes become
-undefined (the `@memset` of `allocBytesWithAlignment` and of `free`). -/
-@[fsym] theorem memsetUndef {n : BitVec 64} (hn : n.toNat = bs.size) :
-    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset (α := BitVec 8) 1 p n none)
+undefined (the `@memset` of `allocBytesWithAlignment` and of `free`). The count is a `usize` of
+any width; `memsetUndef` is the 64-bit instance. -/
+@[fsym] theorem memsetUndefOf {w : Nat} {n : BitVec w} (hn : n.toNat = bs.size) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memsetOf (α := BitVec 8) 1 p n none)
       (fun _ => up (regionIn p A S K a (Array.replicate n.toNat .undef))) := by
   have e : memsetBytes n.toNat (none : Option (BitVec 8)) = Array.replicate n.toNat .undef := by
     rw [memsetBytes_undef, Region.enc_size_byte, Nat.mul_one]
-  have t := memsetRegion (p := p) (A := A) (S := S) (K := K) (T := BitVec 8) (n := n) (v := none)
+  have t := memsetRegionOf (p := p) (A := A) (S := S) (K := K) (T := BitVec 8) (n := n) (v := none)
     (by simpa only [Region.enc_size_byte, Nat.mul_one] using hn) (Nat.one_dvd a)
   simpa only [e] using t
 
-/-- **Store of an item** `v` at item `i` of a region (aligned to `al`): its bytes are `v`'s. -/
+@[fsym] theorem memsetUndef {n : BitVec 64} (hn : n.toNat = bs.size) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset (α := BitVec 8) 1 p n none)
+      (fun _ => up (regionIn p A S K a (Array.replicate n.toNat .undef))) :=
+  memsetUndefOf hn
+
+/-- **Store of an item** `v` at item `i` of a region (aligned to `al`): its bytes are `v`'s. The
+index is a `usize` of any width; `regionStore` is the 64-bit instance. -/
+@[fsym] theorem regionStoreOf {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {i : BitVec w} {al : Nat}
+    (v : T) (hpos : 0 < Enc.size T) (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size)
+    (hal : al ∣ a) (halo : al ∣ Enc.size T * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elemOf (Enc.size T) i) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) := by
+  rw [Ptr.elemOf_eq]
+  exact region_of' fun hA hK => store_bytesAt v (by rw [LawfulEnc.size_encode]; exact hpos)
+    (by rw [LawfulEnc.size_encode]; exact ho) (mod_add_dvd hA hal halo) hK
+
 @[fsym] theorem regionStore {T : Type} [Enc T] [LawfulEnc T] {i : BitVec 64} {al : Nat} (v : T)
     (hpos : 0 < Enc.size T) (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
     (halo : al ∣ Enc.size T * i.toNat) :
     FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elem (Enc.size T) i) v)
-      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) := by
-  rw [Ptr.elem_eq]
-  exact region_of' fun hA hK => store_bytesAt v (by rw [LawfulEnc.size_encode]; exact hpos)
-    (by rw [LawfulEnc.size_encode]; exact ho) (mod_add_dvd hA hal halo) hK
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) :=
+  regionStoreOf v hpos ho hal halo
 
-/-- **Load of an item that a store wrote** (at item `i`, byte `o`): its value. -/
+/-- **Load of an item that a store wrote** (at item `i`, byte `o`): its value. The index is a
+`usize` of any width; `regionLoadWritten` is the 64-bit instance. -/
+@[fsym] theorem regionLoadWrittenOf {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {i : BitVec w}
+    {al o : Nat} {v : T}
+    (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
+    (hal : al ∣ a) (halo : al ∣ o) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
+      (Zig.load T al (p.elemOf (Enc.size T) i))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
+  have hw := LawfulEnc.size_encode v
+  have hs : (writeBytes bs o (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
+  rw [Ptr.elemOf_eq, hoi]
+  refine region_of fun hA _ => load_bytesAt hpos (by omega) (mod_add_dvd hA hal halo) ?_
+  have e := extract_writeBytes bs o (Enc.encode v) (by omega)
+  rw [hw] at e
+  rw [e]; exact LawfulEnc.decode_encode v
+
 @[fsym] theorem regionLoadWritten {T : Type} [Enc T] [LawfulEnc T] {i : BitVec 64} {al o : Nat} {v : T}
     (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
     (hal : al ∣ a) (halo : al ∣ o) :
     FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
       (Zig.load T al (p.elem (Enc.size T) i))
-      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
-  have hw := LawfulEnc.size_encode v
-  have hs : (writeBytes bs o (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
-  rw [Ptr.elem_eq, hoi]
-  refine region_of fun hA _ => load_bytesAt hpos (by omega) (mod_add_dvd hA hal halo) ?_
-  have e := extract_writeBytes bs o (Enc.encode v) (by omega)
-  rw [hw] at e
-  rw [e]; exact LawfulEnc.decode_encode v
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) :=
+  regionLoadWrittenOf hpos ho hoi hal halo
 
 /-- **Store of an item** `v` at byte offset `k` of a region (a pointer formed by `ptrProject`
 with `Ptr.add`). -/
@@ -499,21 +530,21 @@ theorem _root_.Zig.Region.not_overlaps {d s : Ptr} {A' S' : Nat} {K' : BlockKind
 
 /-- **`@memcpy`** of `n` items of `sz` bytes from the region `s` to the start of the separate
 region `d`: the model's checks pass (equal counts; no overlap, by separation). -/
-@[fsym] theorem memcpyRegions {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa : Nat}
-    {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
+@[fsym] theorem memcpyRegionsOf {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa w : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec w} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
     (hns : n.toNat * sz ≤ bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
     FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
-      (Zig.memcpy sz da sa d s n m)
+      (Zig.memcpyOf sz da sa d s n m)
       (fun _ => up (regionIn d A S K a (writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)))) ⋆
         up (regionIn s A' S' K' a' bsrc)) := by
   have e : n = m := BitVec.eq_of_toNat_eq hm
   subst e
   refine of_cases fun r hp => ?_
   have hov := Region.not_overlaps hnd hns (sep_up hp).1
-  have ec : Zig.memcpy sz da sa d s n n = Zig.memmove sz da sa d s n := by
-    unfold Zig.memcpy; simp [hov]
+  have ec : Zig.memcpyOf sz da sa d s n n = Zig.memmoveOf sz da sa d s n := by
+    unfold Zig.memcpyOf; simp [hov]
   obtain ⟨r₁, r₂, hd, rfl, ⟨⟨hA, hK, hb₁⟩, hk₁, hg₁⟩, ⟨⟨hA', hK', hb₂⟩, hk₂, hg₂⟩⟩ := hp
-  have t := memmove_bytesAt (d := d) (s := s) (k := 0) (j := 0) (A := A) (S := S) (K := K)
+  have t := memmoveOf_bytesAt (d := d) (s := s) (k := 0) (j := 0) (A := A) (S := S) (K := K)
     (A' := A') (S' := S') (K' := K') (bd := bd) (bsrc := bsrc) (sz := sz) (da := da) (sa := sa)
     (n := n) (by omega) (by omega) (mod_add_dvd hA hda (Nat.dvd_zero _))
     (mod_add_dvd hA' hsa (Nat.dvd_zero _)) hK
@@ -522,19 +553,39 @@ region `d`: the model's checks pass (equal counts; no overlap, by separation). -
   obtain ⟨q₁, q₂, hdq, rfl, ⟨hq₁, hk₁', hg₁'⟩, ⟨hq₂, hk₂', hg₂'⟩⟩ := h
   exact ⟨q₁, q₂, hdq, rfl, ⟨⟨hA, hK, hq₁⟩, hk₁', hg₁'⟩, ⟨⟨hA', hK', hq₂⟩, hk₂', hg₂'⟩⟩
 
-/-- `@memcpy` of a whole region onto a separate one of the same size: a copy of its bytes. -/
+/-- `@memcpy` of a whole region onto a separate one of the same size: a copy of its bytes. The
+counts are `usize`s of any width. -/
+@[fsym] theorem memcpyRegionsAllOf {d s : Ptr} {A' S' : Nat} {K' : BlockKind}
+    {a' sz da sa w : Nat} {bd bsrc : Array Byte} {n m : BitVec w} (hm : n.toNat = m.toNat)
+    (hnd : n.toNat * sz = bd.size) (hns : n.toNat * sz = bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
+      (Zig.memcpyOf sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (regionIn s A' S' K' a' bsrc)) := by
+  have e : writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)) = bsrc := by
+    rw [Array.extract_eq_self_of_le (by omega), writeBytes_all (by omega)]
+  have t := memcpyRegionsOf (d := d) (s := s) (A := A) (S := S) (K := K) (a := a) (A' := A')
+    (S' := S') (K' := K') (a' := a') (sz := sz) (da := da) (sa := sa) (bd := bd) (bsrc := bsrc)
+    (n := n) (m := m) hm (by omega) (by omega) hda hsa
+  rw [e] at t; exact t
+
+/-! `memcpyRegionsOf` and `memcpyRegionsAllOf` at 64 bits (`Zig.memcpy`). -/
+
+@[fsym] theorem memcpyRegions {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
+    (hns : n.toNat * sz ≤ bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
+      (Zig.memcpy sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a (writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)))) ⋆
+        up (regionIn s A' S' K' a' bsrc)) :=
+  memcpyRegionsOf hm hnd hns hda hsa
+
 @[fsym] theorem memcpyRegionsAll {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa : Nat}
     {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz = bd.size)
     (hns : n.toNat * sz = bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
     FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
       (Zig.memcpy sz da sa d s n m)
-      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (regionIn s A' S' K' a' bsrc)) := by
-  have e : writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)) = bsrc := by
-    rw [Array.extract_eq_self_of_le (by omega), writeBytes_all (by omega)]
-  have t := memcpyRegions (d := d) (s := s) (A := A) (S := S) (K := K) (a := a) (A' := A')
-    (S' := S') (K' := K') (a' := a') (sz := sz) (da := da) (sa := sa) (bd := bd) (bsrc := bsrc)
-    (n := n) (m := m) hm (by omega) (by omega) hda hsa
-  rw [e] at t; exact t
+      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (regionIn s A' S' K' a' bsrc)) :=
+  memcpyRegionsAllOf hm hnd hns hda hsa
 
 /-- **A store of a value over a whole owned region** of the value's size at an address aligned
 for the store: the region holds its encoding, labelled with the store's alignment (a fresh node's
@@ -645,28 +696,46 @@ by `ptrProject` or `Ptr.add`, aligned to `al`): its bytes are `v`'s. `hsz` is th
   rw [e]; exact hdec
 
 /-- **Store an item** `v` of any encoding at item `i` of a region (aligned to `al`): its bytes are
-`v`'s. -/
+`v`'s. The index is a `usize` of any width; `regionStoreEnc` is the 64-bit instance. -/
+@[fsym] theorem regionStoreEncOf {T : Type} [Enc T] {w : Nat} {i : BitVec w} {al : Nat} (v : T)
+    (hsz : (Enc.encode v).size = Enc.size T) (hpos : 0 < Enc.size T)
+    (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ Enc.size T * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elemOf (Enc.size T) i) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) := by
+  rw [Ptr.elemOf_eq]
+  exact region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
+    (by rw [hsz]; exact ho) (mod_add_dvd hA hal halo) hK
+
 @[fsym] theorem regionStoreEnc {T : Type} [Enc T] {i : BitVec 64} {al : Nat} (v : T)
     (hsz : (Enc.encode v).size = Enc.size T) (hpos : 0 < Enc.size T)
     (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
     (halo : al ∣ Enc.size T * i.toNat) :
     FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elem (Enc.size T) i) v)
-      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) := by
-  rw [Ptr.elem_eq]
-  exact region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
-    (by rw [hsz]; exact ho) (mod_add_dvd hA hal halo) hK
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) :=
+  regionStoreEncOf v hsz hpos ho hal halo
 
 /-- **Load an item a store wrote** (at item `i`, byte `o`), for a value `v` that reads back from
-its bytes (`hdec`): its value. -/
+its bytes (`hdec`): its value. The index is a `usize` of any width; `regionLoadEnc` is the 64-bit
+instance. -/
+@[fsym] theorem regionLoadEncOf {T : Type} [Enc T] {w : Nat} {i : BitVec w} {al o : Nat} {v : T}
+    (hsz : (Enc.encode v).size = Enc.size T) (hdec : Enc.decode (Enc.encode v) = pure v)
+    (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
+    (hal : al ∣ a) (halo : al ∣ o) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
+      (Zig.load T al (p.elemOf (Enc.size T) i))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
+  rw [Ptr.elemOf_eq, hoi]
+  exact regionLoadAddEnc hsz hdec hpos ho rfl hal halo
+
 @[fsym] theorem regionLoadEnc {T : Type} [Enc T] {i : BitVec 64} {al o : Nat} {v : T}
     (hsz : (Enc.encode v).size = Enc.size T) (hdec : Enc.decode (Enc.encode v) = pure v)
     (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
     (hal : al ∣ a) (halo : al ∣ o) :
     FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
       (Zig.load T al (p.elem (Enc.size T) i))
-      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
-  rw [Ptr.elem_eq, hoi]
-  exact regionLoadAddEnc hsz hdec hpos ho rfl hal halo
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) :=
+  regionLoadEncOf hsz hdec hpos ho hoi hal halo
 
 end FTotalTriple
 
