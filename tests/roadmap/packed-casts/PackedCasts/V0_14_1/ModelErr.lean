@@ -15,14 +15,18 @@ open Zig PackedCasts.V0_14_1.ErrorItems PackedCastsShow
 
 namespace PackedCasts.V0_14_1.ModelErr
 
-/-- The code of `e` in the exported compilation's numbering: code `i + 1` is `errorTable[i]`. -/
-def code (e : ErrName) : Nat := errorTable.idxOf e + 1
+/-- The code of `e` in the exported compilation's numbering (`@intFromError`,
+`intFromErrorIn`); 0 for a name outside it. -/
+def code (e : ErrName) : Nat :=
+  match (intFromErrorIn 16 errorTable e).run with
+  | some (.ok c) => c.toNat
+  | _ => 0
 
 /-- `native.zig`'s `ixs`: each 16-bit code of `x` as 1 to 4 (`A` to `D`) or 0, the code of item
 `i` in nibble `i`. -/
 def ixs {w : Nat} (x : BitVec w) : BitVec 32 :=
   let ix (c : Nat) : Nat :=
-    (([("A" : ErrName), "B", "C", "D"].zipIdx.find? fun (e, _) => code e = c).map (·.2 + 1)).getD 0
+    (([("A" : ErrName), "B", "C", "D"].findIdx? (code · = c)).map (· + 1)).getD 0
   BitVec.ofNat 32 <| (List.range (w / 16)).foldl
     (fun n i => n + ix (x.toNat / 2 ^ (16 * i) % 2 ^ 16) * 16 ^ i) 0
 
