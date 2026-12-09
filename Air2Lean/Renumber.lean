@@ -303,6 +303,7 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
         fun _ _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h; exact ih _ _ h.1
     · exact cellFree_of_valOk _ _ h
     · simp at h
 
@@ -496,7 +497,7 @@ def topVals : Op → List Val
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
-  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ => [a]
+  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .call c args => c :: args.toList
   | .aggregateInit elems => elems.toList
   | _ => []
@@ -567,6 +568,12 @@ theorem rok_errWrap (w : Value) : OkR (cellFree · = true) w.errWrap := by
 theorem rok_constVal (f : Func) (v : Val) : OkR (cellFree · = true) (constVal f v) := by
   cases v <;> simp only [constVal] <;> (try split) <;> first | exact rok_stuck | exact rok_pure rfl
 
+theorem rok_enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) :
+    OkR (cellFree · = true) (enumCast f t safe v) := by
+  unfold enumCast; repeat' split
+  all_goals try simp only [Zig.enumOf]
+  all_goals first | exact rok_stuck | exact rok_throw | exact rok_pure rfl
+
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
 theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
@@ -577,6 +584,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     implies_true, and_true] at h <;> simp only [evalPure, intBin] <;>
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
+    | exact rok_enumCast _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
