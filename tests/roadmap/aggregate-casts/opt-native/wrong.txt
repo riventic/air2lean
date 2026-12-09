@@ -1,0 +1,11 @@
+# Results of wrong models of the optional-pointer conversions (check.sh): each line, in place of
+# the model's line of that case, must differ from the retained native output of every version.
+# Null is not address 0 (`@intFromPtr`, `@ptrFromInt`):
+opt_null_addr 1
+opt_from_zero_null false
+# No ReleaseSafe check: `@ptrFromInt` and `@alignCast` without the alignment check, the unwraps
+# without the null check:
+opt_panic_misaligned_from returned
+opt_panic_null_unwrap returned
+opt_panic_null_align_unwrap returned
+opt_panic_misaligned_align_unwrap returned

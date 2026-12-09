@@ -2013,6 +2013,17 @@ jobs:
           lake build ZigLean.Sep.Full.ThreadTls ZigLean.Sep.Full.ThreadFacts
           bash tests/roadmap/thread-locals/check.sh
 
+      # C07: detached threads. The retained 0.16.0 export translates unchanged and the other
+      # versions are rejected; `detachGlobal` over every schedule; kernel witnesses on the
+      # translated code (a detached reader of a dead frame, a join after a detach, a race with a
+      # detached writer), the hand-written witnesses and the detach mutants.
+      - name: Detached threads (C07)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean.Conc.Detach ZigLean.Sep.Full.ThreadOwned ZigLean.Sep.Full.ThreadFacts
+          bash tests/roadmap/detached-threads/check.sh
+
       # C14: std's condition broadcast of every supported version translates to the code that
       # the condition contract's implementations prove (`CondImpl.broadcast_wp`). The broadcast
       # clients (`threadsync.handoffAll`, `sync.handoffAll`) are built with Lake, and the two
@@ -2746,12 +2757,6 @@ jobs:
             lake env lean --run tests/roadmap/pointer-atomics/Mutants.lean
             python3 -B scripts/mutation_kill_log.py --check tests/roadmap/pointer-atomics/Mutants.lean \
               tests/roadmap/pointer-atomics/Mutants.lean relaxed-pointer-publish free-before-join
-            # C07: detached threads and handle ownership (kernel witnesses; detach admission
-            # and emission, whose generated module must elaborate).
-            lake env lean tests/roadmap/detached-threads/Runtime.lean
-            detach_dir=$(mktemp -d "$RUNNER_TEMP/detached-threads.XXXXXX")
-            lake env lean --run tests/roadmap/detached-threads/Pipeline.lean "$detach_dir/Detached.lean"
-            lake env lean -R "$detach_dir" "$detach_dir/Detached.lean"
           fi
           # C05: sampled spurious-wake and cancelation schedules (no translation involved).
           lake env lean --run tests/roadmap/cancellation/Runtime.lean

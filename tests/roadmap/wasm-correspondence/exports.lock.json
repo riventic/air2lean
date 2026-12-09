@@ -203,8 +203,8 @@
     "air/0.17.1/x86_64-linux/~air2lean-sha256-a136c816a52aa8a6e773fc92f5a00acf79722bd774d64d97eaa9b53e07b6daa0.json": "4e1d2f1a8fb6235bc5630102949fd0620d818e2f6eb36aa18726e192928aab75"
   },
   "compilers": {
-    "0.16.0": "5b7ba648aaf746ce69278459042a3f0d110df95ed44693854738546bb926536b",
-    "0.17.1": "9955e0692b08d9888314d73cd600454986304af0d35a394f7ba75cbf67b84468"
+    "0.16.0": "6da4c22f2adb91cba03e0fe12dd01e6c8cb1f23f0b3433ff440f639839a6d21b",
+    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
   },
   "manifest_sha256": "3018dbcb56f828e856b810ec565237c60907a06d3f97358d5a2d45dd857d78fb",
   "schema": 1,
@@ -216,6 +216,11 @@
     "../pointer-width/names.zig": "e537458fdfb7004a767a4774008242c7e8e19fe5f4c1921e031cd6bbc6b8eab6",
     "../pointer-width/pointer_width.zig": "c159b677b1c4b1f29da4a45e1cb4254b6fada56952c1181cee71df70fc0823ee",
     "../pointer-width/reject.zig": "e5094f54429617b565e2a51b6e05becb9ef6b4fff2cbba669befb4a89e79984f",
+    "../pointer-width/vectors.zig": "0c7e26cbe1de716021147cdebf8146404dde79465a8200d712547fca421d2299",
+    "../pointer-width/vectors_f80.zig": "ece10d93d77aaf58563e7b9d3dd4ae978ae0eaecb759ecdfebf3aa8819822795",
+    "../pointer-width/vectors_native.zig": "d80ffa85d33d257939ce263dfa0181529b3131b13713e7fa4a341e7ff48dbcec",
+    "../pointer-width/vectors_runtime.zig": "4c146e29e82c5afbcf96d31f28f19f70f6dd173c497973aff70c70895d35f244",
+    "../pointer-width/vectors_runtime_native.zig": "fc3f42ead0b0175a097e8148fa8bc48c1f298f1008524d6d659750f256aad36e",
     "kernels.zig": "30fc82378520e60bb106073cdcf78ba67905a5a967684ff291a2b8a8803d262d"
   }
 }
