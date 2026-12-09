@@ -1630,12 +1630,6 @@ def CheckCtx.checkSentinelSlice (cx : CheckCtx) (line : Nat) (inst : Inst) : Exc
           exported sentinel value (only 8-bit integer sentinels on Zig 0.16.0 and later have \
           one); slice without the sentinel or keep runtime safety on"
 
-/-- A float constant of width `w` with bits `bits` is a NaN (any payload, quiet or signaling). -/
-def floatBitsNaN (w bits : Nat) : Bool :=
-  match floatFmtOfWidth? w with
-  | some fmt => (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN
-  | none => false
-
 /-- A NaN sentinel is rejected (fail closed, `docs/illegal-behavior.md` row 24): the sentinel of
 an array type `[N:s]T` (`Layout.sentinelValue`), or the sentinel that a Sema `sentinelMismatch`
 check compares (`ptr[0..n :s]`, as in `Allocator.allocSentinel`), when it is a float NaN of any
