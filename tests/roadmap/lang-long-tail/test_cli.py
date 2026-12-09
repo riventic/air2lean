@@ -302,11 +302,11 @@ def ptr_values(binary):
     # A pointer read out of an extern union local is a pointer value: the function uses memory,
     # although no parameter, return value or escaping local has a pointer.
     for name in ("addrOfUnion", "fieldAddrOfUnion", "unionPtrEq", "loadThroughUnion"):
-        text = accept(binary, one("ptr_values", f"ptr_values.{name}.json"), PV)
-        assert ": Zig.MemM (" in signature(text, name), signature(text, name)
+        sig = signature(accept(binary, one("ptr_values", f"ptr_values.{name}.json"), PV), name)
+        assert ": Zig.MemM (" in sig, sig
     # Negative: the union's integer field alone is no pointer value; the function stays pure.
-    text = accept(binary, one("ptr_values", "ptr_values.unionIntOnly.json"), PV)
-    assert ": Zig.Result (BitVec 64)" in signature(text, "unionIntOnly"), signature(text, "unionIntOnly")
+    sig = signature(accept(binary, one("ptr_values", "ptr_values.unionIntOnly.json"), PV), "unionIntOnly")
+    assert ": Zig.Result (BitVec 64)" in sig, sig
 
 
 def main():

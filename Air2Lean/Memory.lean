@@ -519,8 +519,8 @@ def Func.admitsUndefPtr (f : Func) (t : TyId) : Bool :=
   f.allocatorModel == .translated &&
     (match f.types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false)
 
-/-- A pointer or optional pointer type: `Zig.Ptr` or `Option Zig.Ptr` in the model (a slice's
-`ptr` too: `Zig.Slice`). -/
+/-- A pointer or optional pointer type: `Zig.Ptr` or `Option Zig.Ptr` in the model; a slice
+(`Zig.Slice`) too. -/
 def ptrValueTy (types : Array Ty) (t : TyId) : Bool :=
   match types[t]? with
   | some (.ptr ..) => true
@@ -549,8 +549,8 @@ def Func.usesMemoryAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) :
   -- A pointer value (`@ptrFromInt` resolves its address against the memory's blocks,
   -- `Zig.ptrFromAddr`).
   f.ptrValueAt roots i ||
-  -- Nullable pointer temporaries need address observations even with no pointer
-  -- parameters, no dereference and an integer/bool return.
+  -- A nullable (C/allowzero) pointer needs address observations also where it is a place,
+  -- which `ptrValueAt` does not count.
   nullablePtrTy f.types f.layouts i.ty ||
   -- A place operand that is a pointer constant is memory, not a local.
   i.op.effects.places.any Val.pointsToMem
