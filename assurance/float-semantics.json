@@ -595,6 +595,321 @@
       ],
       "correspondence": "model"
     },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedHi_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedMode_badBool": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedMode_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedHi_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedMode_badBool": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedMode_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqUnionViews_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.eqUnionViews_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.switchFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.switchNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.eqUnionViews_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.switchFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.switchNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "PackedCasts.V0_14_1.Model::PackedCasts.V0_14_1.Model.floatInPlace_ok": {
       "semantics": "ieee",
       "targets": [

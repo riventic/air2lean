@@ -387,9 +387,10 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hwd := fun W' (hW' : Two W') (h : W'.Ok m) =>
     hs.word_rmw h (two_word hW2 hW') (two_word (W := WE) (.inr rfl) hW')
   have hn' : CPh.Next ((G t).2.c) p := hn
-  have hst0 : (C.prim L).Step t G (rsum (W.cellsR m) rY) m (upd G t (L.set (C.set (G t) p) q h))
-      (rsum (W.cellsR m') rY) m' :=
-    ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, hWI, rfl⟩⟩
+  have hst0 : (C.ph (G t) = .out → L.ph (G t) ≠ .gone) →
+      (C.prim L).Step t G (rsum (W.cellsR m) rY) m (upd G t (L.set (C.set (G t) p) q h))
+        (rsum (W.cellsR m') rY) m' := fun hgo =>
+    ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, hgo⟩, hWI, rfl⟩⟩
   -- the new ghost values
   obtain ⟨G', hG'⟩ : ∃ G', G' = upd G t (L.set (C.set (G t) p) q h) := ⟨_, rfl⟩
   rw [← hG'] at hI hsi hst0 ⊢
@@ -471,7 +472,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hld : ∀ i e, p = .ld i e → (G t).2.c = .en → (WE.hist m).size = i + 1 ∧
       WE.hist m' = WE.hist m := fun i e hp hen => by
     obtain ⟨hi, hh⟩ := FCond.ld_newest (C := C) hu.lg.ehb (fun _ _ _ => rfl) (fun _ _ => rfl)
-      hst0 hu.cinv hen (by show (G' t).2.c = _; rw [hct, hp])
+      (hst0 fun h => by rw [show C.ph (G t) = .en from hen] at h; cases h) hu.cinv hen
+      (by show (G' t).2.c = _; rw [hct, hp])
     have hlt : i < (WE.hist m').size := (hI.ld t i e (by show (G' t).2.c = _; rw [hct, hp])).1
     have hh' : WE.hist m' = WE.hist m := hh
     have hi' : i = (WE.hist m).size - 1 := hi
@@ -676,7 +678,7 @@ theorem kstep (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) (G' : Th
     (hu : U G rX m) : U G' rX' m' := by
   rcases hs with ⟨hsi, hs | ⟨hci, hs⟩⟩ | hs
   · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, -, hw', hh, hL, rfl⟩⟩
+      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, -, hw', hh, hL, rfl⟩⟩
     · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hWI hI hsi
     · exact U_own hW hu hi hY hs.cells hw' hh hL rfl rfl hI hsi
   · cases hs with

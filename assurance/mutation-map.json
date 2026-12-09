@@ -701,9 +701,43 @@
         {
           "path": "tests/roadmap/byte-permutation/test_portable.py",
           "anchor": "def test_asymmetric_runtime_assertions"
+        },
+        {
+          "path": "tests/roadmap/packed-casts/expected/0.17.1.txt",
+          "anchor": "u_switchNan: unspecified"
         }
       ],
       "mutants": [
+        {
+          "name": "eqNan",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "eqNan: 0x1"
+        },
+        {
+          "name": "neNan",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "neNan: 0x0"
+        },
+        {
+          "name": "u_switchNan",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "u_switchNan: 0x1"
+        },
+        {
+          "name": "u_eqPadding",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "u_eqPadding: 0x0"
+        },
+        {
+          "name": "eqZeros",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "eqZeros: 0x1"
+        },
         {
           "name": "byte_index_off_by_one",
           "path": "tests/roadmap/byte-permutation/mutations.py",
@@ -1688,6 +1722,26 @@
       ],
       "mutants": [
         {
+          "name": "fba-resize-failure-moves-end-index",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "fba-resize-grow-keeps-end-index",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "layout"
+        },
+        {
+          "name": "fba-remap-failure-returns-pointer",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "layout"
+        },
+        {
+          "name": "fba-realloc-moved-keeps-old",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "other"
+        },
+        {
           "name": "page-remap-failure-unmaps-old",
           "path": "tests/roadmap/alloc-translated/mutant.sh",
           "category": "failure-cleanup"
@@ -1928,6 +1982,14 @@
         {
           "path": "tests/roadmap/address-reuse/Check.lean",
           "anchor": "expect \"live overlap refused\""
+        },
+        {
+          "path": "tests/roadmap/pointer-bytes/Kernel.lean",
+          "anchor": "theorem probe_null_illegal"
+        },
+        {
+          "path": "tests/roadmap/pointer-bytes/Kernel.lean",
+          "anchor": "theorem probe_nonzero_illegal"
         }
       ],
       "mutants": [
@@ -1942,9 +2004,21 @@
           "path": "tests/roadmap/address-reuse/Check.lean",
           "category": "other",
           "anchor": "mutant \"reuse-policy-ignored\""
+        },
+        {
+          "name": "integer-bytes-decode-as-pointer",
+          "path": "tests/roadmap/pointer-bytes/mutations.py",
+          "category": "other",
+          "anchor": "\"integer-bytes-decode-as-pointer\""
+        },
+        {
+          "name": "zero-bytes-decode-as-non-nullable-pointer",
+          "path": "tests/roadmap/pointer-bytes/mutations.py",
+          "category": "other",
+          "anchor": "\"zero-bytes-decode-as-non-nullable-pointer\""
         }
       ],
-      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail."
+      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
     },
     "M06": {
       "categories": [
@@ -3780,6 +3854,17 @@
         {"name": "retload-cell-at-pointer-type", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-memory-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-cast-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-cast-exhaustive-as-open", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-cast-always-safe", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-intcast-by-bits", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-bitcast-source-signedness", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-arg-unnamed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-arg-tag-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-named-negated", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-mem-unnamed-loads", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "enum-const-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "enum-const-agg-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "int-padding-extended-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-loose-as-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "int-padding-unknown-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

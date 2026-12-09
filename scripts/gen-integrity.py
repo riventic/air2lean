@@ -264,7 +264,7 @@ FIXTURES = [
      f"tests/roadmap/alloc-translated/air/0.17.1/{prog}-{target}",
      ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog in ("page", "fba") for target in ("linux", "macos")
+    for prog in ("page", "fba", "arena") for target in ("linux", "macos")
 ] + [
     # tests/roadmap/alloc-arena/check.sh: the stock arena (both targets) and the patched one.
     (f"tests/roadmap/alloc-arena/AllocArena/{module}.lean", f"tests/roadmap/alloc-arena/air/0.16.0/{d}",
@@ -316,7 +316,9 @@ FIXTURES = [
         ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-        ("void017", "Void017", ("0.17.1",)))
+        ("void017", "Void017", ("0.17.1",)),
+        ("packed_eq", "PackedEq", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+        ("packed_eq016", "PackedEq016", ("0.16.0", "0.17.1")))
     for v in versions
 ] + [
     # packed-casts/check.sh: the hand-written `bitcast` of zero-bit types (no compiler emits it).
