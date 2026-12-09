@@ -812,7 +812,7 @@ inductive PathStep where
 Original function identities remain separate from their generated Lean names. A `part` is the
 continuation of a statement list from instruction `id` on, or of switch `id`'s cases from
 `tail` on (`FCtx.cutPart`). A `prefix` is a statement list's straight-line head from instruction
-`id` on, which returns to the rest of the list (`FCtx.prefixPart`). -/
+`id` on, which returns to the rest of the list (`lowerPrefix`). -/
 inductive DeclId where
   | function (source : String)
   | loop (source : String) (id : InstId)
@@ -839,7 +839,7 @@ structure EmittedDecl where
   /-- Its body's weight (`EmittedCode.weight`, `SplitBound`). -/
   weight : Nat
   /-- A `prefix` part's constructor of the function's `Exit`, which carries its live values back
-  to the rest of its list (`FCtx.prefixPart`). -/
+  to the rest of its list (`lowerPrefix`). -/
   resume : Option String := none
 
 /-- Source text and the executable declarations referenced by that exact lowering. References
@@ -1078,11 +1078,11 @@ structure FCtx where
   split : SplitBound := {}
   /-- The source functions of this function's recursive group, when that group's `mutual` block
   is above a group bound (`DeclGroup.overLimit`): each statement list's head that calls none of
-  them is split off into a `prefix` part outside the block (`FCtx.prefixPart`). Empty: none. -/
+  them is split off into a `prefix` part outside the block (`lowerPrefix`). Empty: none. -/
   returning : Array String := #[]
-  /-- While lowering a `prefix` part's statements: the instruction it ends after and the code that
-  returns to the rest of the list (`FCtx.prefixPart`). -/
-  resumeAfter : Option (InstId × (Array (InstId × String) → EmittedCode)) := none
+  /-- While lowering a `prefix` part's statements: the instruction it ends after, its `Exit`
+  constructor and the values that constructor returns to the rest of the list (`lowerPrefix`). -/
+  resumeAfter : Option (InstId × String × List InstId) := none
 
 private def prepareSpawnFallbackMap (fallbacks : Array (String × EmittedCode)) :
     Std.HashMap String EmittedCode :=
@@ -3968,7 +3968,7 @@ tail: `<fn>.part<id>_<k>`). The caller runs it by name on its captured values (`
 the names `code` already uses). It has a loop body's monad, `Locals` and `Exit`
 (`loopSignature`), so the state and every exit pass through unchanged. Opaque code (no
 reference graph) stays inline. With `resume` (the `Exit` constructor it ends in), `code` is a
-statement list's head, split off as `<fn>.prefix<id>` (`FCtx.prefixPart`). -/
+statement list's head, split off as `<fn>.prefix<id>` (`lowerPrefix`). -/
 def FCtx.cutPart (fc : FCtx) (env : Array (InstId × String)) (cut : Cut) (code : EmittedCode)
     (resume : Option String := none) : EmittedCode :=
   match code.refs with
@@ -4157,7 +4157,10 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
 partial def lowerRest (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     (rest : List Inst) : EmittedCode :=
   match rest, fc.resumeAfter with
-  | [], some (last, resume) => if last == inst.id then resume env else lowerStmts fc env rest
+  | [], some (last, ctor, live) =>
+    if last != inst.id then lowerStmts fc env rest
+    else if live.isEmpty then .literal s!"pure .{ctor}"
+    else .literal s!"pure (.{ctor}{String.join (live.map fun id => " " ++ fc.resolveVal env (.inst id))})"
   | _, _ => lowerStmts fc env rest
 
 /-- In a recursive group above the group bounds (`FCtx.returning`): the list `insts` with its
@@ -4180,10 +4183,8 @@ partial def lowerPrefix (fc : FCtx) (env : Array (InstId × String)) (insts : Li
   let live := (head.filter fun i => used.contains i.id && !(i.op matches .arg _)).map fun i =>
     (i.id, match i.op with | .block _ | .«try» .. | .tryPtr .. => s!"v{i.id}" | _ => s!"i{i.id}")
   let ctor := s!"res{first.id}"
-  let resume (env' : Array (InstId × String)) : EmittedCode :=
-    let args := live.map fun (id, _) => " " ++ fc.resolveVal env' (.inst id)
-    EmittedCode.literal (if live.isEmpty then s!"pure .{ctor}" else s!"pure (.{ctor}{String.join args})")
-  let code := lowerStmts { fc with returning := #[], resumeAfter := some (last.id, resume) } env head
+  let code := lowerStmts { fc with returning := #[], resumeAfter := some (last.id, ctor, live.map (·.1)) }
+    env head
   guard (code.refs.isSome && code.weight > 2)
   let fields := live.zipIdx.map fun ((id, _), k) => s!" (x{k} : {fc.instLeanTy id})"
   let call := fc.cutPart env { id := first.id, insts := .pure head } code
