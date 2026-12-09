@@ -35,9 +35,10 @@
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "profile-selection"
         },
-        {"name": "aq", "path": "scripts/mutate.sh", "category": "profile-selection"}
+        {"name": "aq", "path": "scripts/mutate.sh", "category": "profile-selection"},
+        {"name": "as", "path": "scripts/mutate.sh", "category": "profile-selection"}
       ],
-      "note": "mutate.sh (aq) changes the translator's own version facts (Air/Dialect.lean: a pre-0.17 program's @bitCast bit order), killed by tests/roadmap/packed-casts/check.sh's comparison of its fresh translations with the retained ones."
+      "note": "mutate.sh (aq) and (as) change the translator's own version facts (Air/Dialect.lean: a pre-0.17 program's @bitCast bit order; its padded integers stored extended), killed by tests/roadmap/packed-casts/check.sh's comparison of its fresh translations with the retained ones and by tests/roadmap/zig017/test_cli.py's upgrade check (no 0.16.0 translation has the 0.17.1 encoding)."
     },
     "T02": {
       "categories": ["layout"],
@@ -3974,6 +3975,7 @@
         {"name": "ao", "path": "scripts/mutate.sh", "category": "layout"},
         {"name": "ap", "path": "scripts/mutate.sh", "category": "forwarding"},
         {"name": "ar", "path": "scripts/mutate.sh", "category": "forwarding"},
+        {"name": "at", "path": "scripts/mutate.sh", "category": "failure-cleanup"},
         {
           "name": "sum-view-key",
           "path": "tests/roadmap/air-semantics/test_lean.py",

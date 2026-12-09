@@ -168,10 +168,10 @@
 #   AIR2LEAN_ZIG_VERSION  Zig version: selects the default patched zig. Default: zig.default of compatibility.json (same as check.sh).
 #   AIR2LEAN_EXAMPLES     Space-separated example dirs. A mutation runs only if its example
 #                         (basic for (a)/(b), options for (c), floatops for (d), variants for (e),
-#                         pointers (f), slices (g), lists (h), asm (i), vectors (j),
+#                         pointers (f), slices (g), lists (h)/(at), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
 #                         vectors (ai), basic (aj)/(ar), slices (ak)/(al), pointers (am),
-#                         layout (an)/(ao)/(aq), options (ap))
+#                         layout (an)/(ao)/(aq)/(as), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -1335,11 +1335,26 @@ tree_mutation aq layout Air2Lean/Air/Dialect.lean \
   's#^  | v0_14_1 | v0_15_2 | v0_16_0 => \.memory$#  | v0_14_1 | v0_15_2 | v0_16_0 => .logical#' \
   '| v0_16_0 => .logical' check tests/roadmap/packed-casts/check.sh ' differ: '
 
+
 echo "== mutation (ar): a store keeps the place's old value (translator) ==" >&2
 # The loops of basic never advance their counter: killed only through difftest's per-case CPU
 # budget (tests/diff/Diff.lean `withCpuBudget`), which types the runaway case as a mismatch.
 tree_mutation ar basic Air2Lean/Emit.lean \
   's#^  fc.modifyPlace ptr fun _ => v$#  fc.modifyPlace ptr fun old => old#' 'fc.modifyPlace ptr fun old => old'
+
+echo "== mutation (at): a try's error path skips its cleanup calls (translator) ==" >&2
+# `errdefer` is the calls of a `try`'s error body in AIR: lists' `evens` then keeps its list
+# allocated when an append fails (std's ArrayListUnmanaged.deinit is not called).
+tree_mutation at lists Air2Lean/Emit.lean \
+  '/^      | \.«try» v errBody =>$/,/errStr :=/ s#^        let errStr := lowerStmts fc env errBody.toList$#        let errStr := lowerStmts fc env (errBody.toList.filter fun i => !(i.op matches .call ..))#' \
+  'errBody.toList.filter fun i => !(i.op matches .call ..)'
+
+echo "== mutation (as): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
+# No differential input reads such padding; zig017/test_cli.py's upgrade check finds the 0.17.1
+# encoding in a 0.16.0 translation.
+tree_mutation as layout Air2Lean/Air/Dialect.lean \
+  '/^def intPaddingExtended :/,/^$/ s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
+  '| v0_16_0 => true' check tests/roadmap/zig017/test_cli.py 'assert "Zig.intEncExt" not in old_body'
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
