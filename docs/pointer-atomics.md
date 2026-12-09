@@ -18,7 +18,8 @@ location.
 bytes, or eight zero bytes for `null`). A load decodes them, so the pointer that one thread
 publishes is read back by another thread with its block and offset, and an access through it
 reaches that block (or fails if the block is dead). Bytes that are not one whole pointer
-(integer bytes, `undefined`) throw `.unspecified`, as for a plain pointer load.
+throw, as for a plain pointer load: `undefined` or mixed bytes `.unspecified`, integer bytes
+`.illegal` (MM-11; zero bytes are the null of `?*T`).
 
 **Compare** (`Zig.ptrValEq`). `cmpxchg` compares pointer identities, not bare integers:
 

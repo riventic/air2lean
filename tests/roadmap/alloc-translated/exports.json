@@ -31,6 +31,22 @@
       "versions": ["0.16.0", "0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
       "closure": ["fba.*"]
+    },
+    {
+      "out": "air/{version}/arena-linux",
+      "source": "arena.zig",
+      "filter": "arena.,heap.ArenaAllocator,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["arena.*"]
+    },
+    {
+      "out": "air/{version}/arena-macos",
+      "source": "arena.zig",
+      "filter": "arena.,heap.ArenaAllocator,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
+      "closure": ["arena.*"]
     }
   ]
 }
