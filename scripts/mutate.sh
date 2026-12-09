@@ -245,18 +245,21 @@ want_mutation() {
 
 # A mismatch is evidence only if the unmutated example passes first. Run each selected
 # differential example once; proof-only labels have their own baseline below.
-diff_baselines=
-diff_baseline_for() {
-  local ex=$1 label
-  shift
+# select_example <var> <ex> <label>...: append <ex> to $<var> if it is selected and one of the
+# labels is in this run.
+select_example() {
+  local var=$1 ex=$2 label
+  shift 2
   has_example "$ex" || return 0
   for label in "$@"; do
     if want_mutation "$label"; then
-      diff_baselines="$diff_baselines $ex"
+      printf -v "$var" '%s %s' "${!var}" "$ex"
       return 0
     fi
   done
 }
+diff_baselines=
+diff_baseline_for() { select_example diff_baselines "$@"; }
 diff_baseline_for basic a b aj
 diff_baseline_for options c ap
 diff_baseline_for floatops d
@@ -281,17 +284,7 @@ fi
 # A translator mutation is compared with the committed translation: the unmutated translator
 # must reproduce it (check.sh --example writes a replacement only for a differing translation).
 translator_baselines=
-translator_baseline_for() {
-  local ex=$1 label
-  shift
-  has_example "$ex" || return 0
-  for label in "$@"; do
-    if want_mutation "$label"; then
-      translator_baselines="$translator_baselines $ex"
-      return 0
-    fi
-  done
-}
+translator_baseline_for() { select_example translator_baselines "$@"; }
 translator_baseline_for vectors ai
 translator_baseline_for basic aj
 translator_baseline_for slices ak al
