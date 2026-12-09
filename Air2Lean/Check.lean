@@ -1104,6 +1104,33 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       (ABI size {Zig.intSize bits} bytes), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
 
+/-- A `cmpxchg` (strong or weak) on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a packed
+struct backed by `u128`, a padded width up to 128 bits) on an aarch64 CPU with `outline_atomics`
+and without `lse`, or without CPU features: `Dialect.cas16ViaHelper`). LLVM calls compiler_rt's
+`__aarch64_cas16_*` there, whose fallback (always taken: `__aarch64_have_lse_atomics` is folded
+to 0) returns the pair that `ldxp`/`ldaxp` read when the comparison fails, with no
+store-exclusive after it; Arm makes that pair single-copy atomic only together with a successful
+store-exclusive, so the result can be torn
+(`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). `lse2` does not help: its
+16-byte single-copy atomicity covers `ldp`/`stp`, not exclusive pairs. Every other atomic op is
+unaffected (the `lower` rows of `tests/roadmap/aarch64-abi`): 16-byte loads, stores and RMWs are
+inline exclusive pairs that store back, and the other helpers are at most 8 bytes. -/
+def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let .cmpxchg weak ptr .. := op | return
+  let some d := cx.dialect | return
+  unless d.cas16ViaHelper do return
+  let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
+  let some bits := packedBits cx.types c | return
+  if Zig.intSize bits == 16 then
+    let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
+    let cpu := if d.features.isEmpty then "an aarch64 profile without CPU features" else
+      s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
+    cx.fail line s!"{what} on type {c}, a 16-byte atomic cell, on {cpu} is outside the subset: \
+      without `lse`, `outline_atomics` calls `__aarch64_cas16_*`, whose failure path returns an \
+      exclusive pair read without a store-exclusive, which Arm does not make single-copy atomic \
+      (docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md); build with `lse` or \
+      without `outline_atomics`"
+
 /-- The constructs whose native code under the self-hosted x86_64 backend (`stage2_x86_64`,
 Zig 0.16.0 and 0.17.1) differs from the model on legal inputs (`docs/build-modes.md`
 §stage2_x86_64, `tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig`); on a
@@ -1859,6 +1886,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkVolatile line ty op
   cx.checkPackedLayout line ty op
   cx.checkPaddedAtomic line op
+  cx.checkOutlineAtomic line op
   cx.checkStage2Backend line op
   cx.checkLongDoubleCall line op
   cx.checkMulAdd line op
@@ -5406,6 +5434,10 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     let paddedCheck := cx.checkPaddedAtomic line i.op
     log := log.record { (checkDiagnostic file f .paddedAtomic anchor) with
       category := .unsupportedSemantics } paddedCheck
+    -- So has a 16-byte `cmpxchg` through aarch64's outline-atomics helper.
+    let outlineCheck := cx.checkOutlineAtomic line i.op
+    log := log.record { (checkDiagnostic file f .outlineAtomic anchor) with
+      category := .unsupportedSemantics } outlineCheck
     match i.op with
     | .block b | .loop b =>
       let result := collectInstChecks file f cx b line log
@@ -5420,7 +5452,8 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     | .line n => line := n
     | _ =>
       if typeCheck.toOption.isSome && volatileCheck.toOption.isSome &&
-          packedCheck.toOption.isSome && paddedCheck.toOption.isSome then
+          packedCheck.toOption.isSome && paddedCheck.toOption.isSome &&
+          outlineCheck.toOption.isSome then
         let opCheck := do
           cx.checkSentinelSlice line i; cx.checkExactDivisionCall line i; checkOp cx line i.ty i.op
         log := log.record (checkDiagnostic file f .instructionFailure anchor) opCheck

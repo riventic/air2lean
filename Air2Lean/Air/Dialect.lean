@@ -373,6 +373,14 @@ def f16MulAdd (d : Dialect) : F16MulAdd :=
     (d.target?.map (·.f16MulAdd017)).getD (.viaF64 (libcall := true))
   else .viaF32
 
+/-- A 16-byte `cmpxchg` calls compiler_rt's `__aarch64_cas16_*` (an aarch64 CPU with
+`outline_atomics` and without `lse`; `lse2` does not matter), whose failure path can return a torn
+pair (`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). An aarch64 profile without
+CPU features cannot be classified and counts as one. -/
+def cas16ViaHelper (d : Dialect) : Bool :=
+  d.arch == "aarch64" &&
+    (d.features.isEmpty || (d.features.contains "outline_atomics" && !d.features.contains "lse"))
+
 /-- The backend bit-packs vector lanes in memory (`ZigLean/Vec.lean`'s `Vec.packedEnc`,
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
 def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend

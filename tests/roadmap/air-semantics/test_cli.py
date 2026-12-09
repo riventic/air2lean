@@ -106,6 +106,17 @@ def check_example(binary, ex, work):
     trusted = trusted_canon(text)
     assert sorted(trusted) == names, ex
     assert not [name for name, passes in trusted.items() if 'renumber' in passes], (ex, trusted)
+    # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
+    # and names every rewrite that fired: the trusted ones and a natively bound `renumber`.
+    traced, trace = work / f'{ex}.traced.lean', work / f'{ex}.canon-trace.json'
+    result = run(binary, ex, traced, '--canon-trace-json', str(trace))
+    assert result.returncode == 0, result.stderr
+    assert plain.read_bytes() == traced.read_bytes(), f'{ex}: --canon-trace-json changed generated Lean'
+    record = json.loads(trace.read_text())
+    assert record['rewrites'] == CANON_PASSES, record['rewrites']
+    fired = {f['name']: f['fired'] for f in record['functions']}
+    assert sorted(fired) == names, ex
+    assert {name: [p for p in passes if p != 'renumber'] for name, passes in fired.items()} == trusted, ex
     canon = work / f'{ex}.canon.json'
     result = run(binary, ex, canon, '--canon-certificate')
     assert result.returncode == 0, result.stderr
@@ -183,6 +194,10 @@ def check_flags(binary, work):
     assert twice.returncode == 1 and 'duplicate --air-certificate' in twice.stderr, twice
     twice = run(binary, 'basic', out, '--canon-certificate', '--canon-certificate')
     assert twice.returncode == 1 and 'duplicate --canon-certificate' in twice.stderr, twice
+    clash = run(binary, 'basic', out, '--canon-trace-json', str(out))
+    assert clash.returncode == 1 and '--canon-trace-json must not name another output' in clash.stderr, clash
+    clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
+    assert clash.returncode == 1 and 'cannot be combined' in clash.stderr, clash
     extra = run(binary, 'basic', out, '--canon-certificate', 'unexpected.lean')
     assert extra.returncode == 1 and 'unexpected argument' in extra.stderr, extra
     cert = str(work / 'clash.lean')
