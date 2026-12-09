@@ -15,8 +15,9 @@
 # over the 0.16.0 ones in a check tree (scripts/check-tree.py).
 # M02: the model's lines of the growths by `remap` and `realloc` (in place, moved, failed, the
 # read of a moved block's old address; Eval.lean `growLinux`, `growMacos`), and those of the fixed
-# buffer (`fbaGrowLinux`, `fbaGrowMacos`), are compared with the `page_grow` and `fba_grow` lines
-# of expected-linux.txt and expected.txt on every host. With
+# buffer (`fbaGrowLinux`, `fbaGrowMacos`) and of an `ArenaAllocator` over a fixed buffer
+# (`arenaGrowLinux`, `arenaGrowMacos`), are compared with the `page_grow`, `fba_grow` and
+# `arena_grow` lines of expected-linux.txt and expected.txt on every host. With
 # AIR2LEAN_NATIVE_ZIG (a stock Zig 0.16.0 or 0.17.1), also builds and runs native.zig and compares it with
 # expected.txt (16 KiB pages, recorded on aarch64-macos) or expected-linux.txt (4 KiB pages,
 # recorded on x86_64-linux): the output depends on the page size only, not on the OS. So the
@@ -46,7 +47,7 @@ translate() {  # translate VERSION PROG OS OUT: OUT is AllocTranslated.<module> 
 # The retained translations are the fresh ones of Zig 0.17.1, byte for byte (Lake builds the
 # retained files). The 0.16.0 ones replace them in the check tree (below).
 replace=()
-for prog in page fba; do
+for prog in page fba arena; do
   for os in linux macos; do
     m=$(module "$prog" "$os")
     translate 0.17.1 "$prog" "$os" "$work/$m.lean"
@@ -88,11 +89,15 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   python3 -B scripts/fixtures.py run "$1" AllocTranslated.Eval:AllocTranslated.Eval.growLinux \
     AllocTranslated.Eval:AllocTranslated.Eval.growMacos \
     AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowLinux \
-    AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowMacos
+    AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowMacos \
+    AllocTranslated.Eval:AllocTranslated.Eval.arenaGrowLinux \
+    AllocTranslated.Eval:AllocTranslated.Eval.arenaGrowMacos
   diff <(grep '^page_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.growLinux.txt"
   diff <(grep '^page_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.growMacos.txt"
   diff <(grep '^fba_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.fbaGrowLinux.txt"
   diff <(grep '^fba_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.fbaGrowMacos.txt"
+  diff <(grep '^arena_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.arenaGrowLinux.txt"
+  diff <(grep '^arena_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.arenaGrowMacos.txt"
 }
 prove "$work/lines"
 # The same proof text over the Zig 0.16.0 translations, in a check tree with them in place of the
