@@ -196,14 +196,36 @@ def main():
                 run(binary, bad, error=error, prefix="layouts.")
                 checks += 1
 
-    # Real wasm32 exports of operations that stay 64-bit only (`reject.zig`), every version.
+    # Real wasm32 exports of operations that stay 64-bit only (`reject.zig`), every version; its
+    # integer atomic load is the control that is admitted at 32 bits.
     for version, directory in REJECT.items():
         rejects = load(directory, version)
         for name, error in [
-            ("reject.atomicRead.json", "an atomic op is outside the 32-bit pointer model"),
+            ("reject.atomicPtrRead.json", "an atomic op on a pointer is outside the 32-bit pointer model"),
+            ("reject.asmBarrier.json", "inline assembly is outside the 32-bit pointer model"),
             ("reject.copyOf.json", "is outside the 32-bit pointer model (only create, alloc"),
         ]:
-            run(binary, one(rejects, name), error=error)
+            run(binary, one(rejects, name), error=error, prefix="reject.")
+            checks += 1
+        control = run(binary, one(rejects, "reject.atomicRead.json"), prefix="reject.")
+        assert "Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 p0" in control, control
+        checks += 1
+
+    # atomics.zig at 32 bits: an atomic op wider than wasm32's 32-bit atomics (`Target.atomicBits`;
+    # Zig itself rejects one) and a `cmpxchg` on a padded representation (`u24`) are rejected.
+    for version in ["0.17.1", "0.14.1"]:
+        atomics = load("atomics/wasm32-wasi", version)
+        for name, change, error in [
+            ("atomics.usizeAdd.json", dict(bits=64, abi_size=8, abi_align=8),
+             "64-bit integer representation is outside the wasm32-wasi model"),
+            ("atomics.usizeCas.json", dict(bits=24), "a 24-bit integer representation with padding bits"),
+        ]:
+            changed = one(atomics, name)
+            # Every `usize` (`u32`) of the function gets the changed width.
+            for ty in changed[name]["types"]:
+                if ty.get("k") == "int" and ty.get("bits") == 32 and not ty.get("signed"):
+                    ty.update(change)
+            run(binary, changed, error=error, prefix="atomics.")
             checks += 1
 
     print(f"pointer-width CLI checks passed ({checks})")

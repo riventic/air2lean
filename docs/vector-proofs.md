@@ -138,11 +138,27 @@ integer lane, and compares them with `stage2-x86_64-linux.txt`. The stock compil
 Debug and ReleaseSafe; run in a `linux/amd64` container under Rosetta) printed that file byte
 for byte. The lines cover the listed vectors at the baseline CPU only.
 
-Translator scope. None yet: `modelLayout` gives every vector the LLVM size and alignment and
-compares them with the exporter's, so a `stage2_x86_64` profile is accepted only where the two
-layouts are the same bytes (a vector of whole-byte lanes that take 9 to 16 bytes, a `bool` vector
-of up to 64 lanes) and rejected elsewhere. Not covered by the encoding: a `bool` vector of more than 64
-lanes, a CPU with AVX, and the `stage2_c` rows (no probe).
+Translator scope. A profile of the self-hosted x86_64 backend whose CPU lacks AVX
+(`Dialect.stridedVectorLanes`) marks its vector types `Layout.stridedLanes` (`normalize`).
+`modelLayout` then gives an integer or float vector `x86VecSize`/`x86VecAlign` and a `bool`
+vector `x86BoolVecSize`/`x86BoolVecAlign`, which the exporter's layout must equal, and
+`Emit.lean` passes the encoding explicitly wherever the vector is stored, also as an array item
+or a struct field: `Vec.stridedEnc` over each lane's storage encoding (`Zig.intEncExt` for an
+integer with padding bits, which this backend stores extended), and for `bool` lanes
+`Vec.x86BoolEnc`, `Vec.packedEncAt` at the x86 size (`Vec.x86BoolEnc_lawful`: it reads back as
+stored at every lane count). A Zig ≤0.16 representation cast of a vector whose lanes have
+padding at this stride is rejected (`reprBitSize`: its image is not the lanes' bits); byte and
+`bool` lanes keep it. `tests/roadmap/vector-layouts/strided_mem.zig` (`u9`, `i9`, `i24`, a
+16-byte `u8` pair, eight `u32`, `f80`, seventy `bool`, bytes loaded as `u24` lanes, a vector
+struct field and an array of vectors) printed `strided-mem-x86_64-linux.txt` with the stock
+compilers of 0.14.1–0.17.1 in Debug and ReleaseSafe, and `StridedChecks.lean` checks the
+same results on the translation of each version's export (`strided.sh`). Not covered: lane
+pointers `&v[i]` and runtime-index lane stores into such a vector (rejected unless a lane of
+whole power-of-two bytes up to 0.16.0, a plain element pointer at the lane's cell), so also a
+vector initializer in memory (`const v: @Vector(2, u9) = .{ a, b }`, which Sema writes lane by
+lane through lane pointers; the fixture coerces an array instead), a CPU with
+AVX (not element-stride: only the layouts equal to the LLVM ones are accepted) and the
+`stage2_c` rows (no probe).
 
 ## Lane pointers
 

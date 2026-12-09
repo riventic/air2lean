@@ -45,7 +45,7 @@ def runtime : Revision.Translator := runtime_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--allocator-model std|translated]\n" ++
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated]\n" ++
     "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
@@ -91,6 +91,7 @@ def help : String :=
   "                               If it cannot be built, the translation fails before any write.\n" ++
   "  --air-certificate-import <M> The module the certificates import (the generated -o file).\n" ++
   "  --canon-certificate          Check native debug-ID binding; print JSON evidence, no files.\n" ++
+  "  --canon-trace-json <json>    Also write each function's Canon rewrites that changed it (JSON).\n" ++
   "  --print-op-table             Print every known AIR tag's op, effect class and emitter route (JSON).\n" ++
   "  --print-asm-feature-table    Print the CPU features of every inline-asm instruction (JSON).\n" ++
   "  --print-asm-isa-table        Print which inline-asm allowlist entries the instruction model covers (JSON).\n" ++
@@ -147,6 +148,9 @@ structure Args where
   airCertificateImport : Option String := none
   /-- Print only the final canonicalization step's certificate, relative to `Sem`. -/
   canonCertificate : Bool := false
+  /-- `--canon-trace-json`: each function's fired Canon rewrites (`Raw.canonicalizeTraced`) and
+  the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
+  canonTraceJson : Option String := none
   /-- `--allocator-model` (default `std`; `docs/allocator-model.md`). -/
   allocatorModel : AllocatorModel := .std
 
@@ -246,7 +250,11 @@ private partial def parseArgsGo (args : List String)
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonCertificate then .error s!"duplicate --canon-certificate\n{usage}"
     else .ok { a with canonCertificate := true }
-  | ["--device-contract"] | ["--assume-asm-cpu-features"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--split-weight"] | ["--air-certificate"] | ["--air-certificate-import"] =>
+  | "--canon-trace-json" :: v :: rest => do
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    if a.canonTraceJson.isSome then .error s!"duplicate --canon-trace-json\n{usage}"
+    else .ok { a with canonTraceJson := some v }
+  | ["--device-contract"] | ["--assume-asm-cpu-features"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--split-weight"] | ["--air-certificate"] | ["--air-certificate-import"] | ["--canon-trace-json"] =>
     .error s!"missing value for {args.head!}\n{usage}"
   | v :: rest =>
     if v.startsWith "-" then .error s!"unknown option: '{v}'\n{usage}"
@@ -294,6 +302,12 @@ def parseArgs (args : List String) : Except String Args := do
       throw s!"--air-certificate must not name another output\n{usage}"
     if a.registryTemplate || a.modelRegistry.isSome then
       throw "--air-certificate cannot be combined with model registries"
+  if let some path := a.canonTraceJson then
+    if path == a.outPath.toString || a.timingJson == some path || a.sourceMapJson == some path ||
+        a.airCertificate == some path then
+      throw s!"--canon-trace-json must not name another output\n{usage}"
+    if a.registryTemplate || a.canonCertificate then
+      throw "--canon-trace-json cannot be combined with --model-registry-template or --canon-certificate"
   unless (a.ns.splitOn ".").all (fun part => !part.isEmpty && mangleField part == part) do
     throw s!"invalid --namespace '{a.ns}': use dot-separated Lean identifiers, such as My.Program\n{usage}"
   if let some p := a.profile then
@@ -448,8 +462,10 @@ private def run (args : List String) : IO UInt32 := do
       let mut profiles : Array BuildProfile := #[]
       let mut funcs : Array Func := #[]
       let mut canonSnapshots : Array (Nat × Func × Func) := #[]
-      -- Each function's fired Canon rewrites, for the AIR certificate's report.
+      -- Each function's fired Canon rewrites, for the AIR certificate's report (without a
+      -- natively bound `renumber`) and for `--canon-trace-json` (all of them).
       let mut canonFired : Array (String × Array String) := #[]
+      let mut canonTrace : Array (String × Array String) := #[]
       let mut err : Option String := none
       for (path, contents) in jsonPaths.zip rewrittenTexts do
         if err.isNone then
@@ -467,23 +483,26 @@ private def run (args : List String) : IO UInt32 := do
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable
                 let after ← withErrorTable after errorTable
-                pure (after, some (offset, before, after), #[])
+                pure (after, some (offset, before, after), #[], false)
               else
-                let (f, pre, fired) ← normalizeTraced raw (track := a.airCertificate.isSome)
+                let (f, pre, fired) ← normalizeTraced raw
+                  (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
                 -- `renumber` is not trusted where its native binding to the generic theorem
                 -- (`Renumber.execFunc_rename`) holds; otherwise it stays (fail closed).
                 let bound := match pre.map (withErrorTable · errorTable) with
                   | some (.ok pre) => CanonCertificate.renumberBound pre f
                   | _ => false
-                pure (f, none, if bound then fired.erase "renumber" else fired)
-              : Except String (Func × Option (Nat × Func × Func) × Array String))
+                pure (f, none, fired, bound)
+              : Except String (Func × Option (Nat × Func × Func) × Array String × Bool))
             times := { times with normalize := times.normalize + normalizeNs }
             match normalized with
             | .error e => err := some s!"{path}: {e}"
-            | .ok (f, snapshot, fired) =>
+            | .ok (f, snapshot, fired, bound) =>
               if let some pair := snapshot then canonSnapshots := canonSnapshots.push pair
-              else canonFired := canonFired.push (f.name, fired)
+              else
+                canonFired := canonFired.push (f.name, if bound then fired.erase "renumber" else fired)
+                canonTrace := canonTrace.push (f.name, fired)
               let f := if a.assumeNoLibc then { f with dialect := { f.dialect with noLibc := true } } else f
               let (checkedOne, checkNs) ← timed fun _ => check f device
               times := { times with check := times.check + checkNs }
@@ -644,6 +663,14 @@ private def run (args : List String) : IO UInt32 := do
             if let some (path, cert) := certificate then
               try IO.FS.writeFile path cert catch e =>
                 throw (IO.userError s!"writing AIR certificate {path}: {e}")
+            if let some path := a.canonTraceJson then
+              -- Every rewrite in pipeline order, so a reader needs no list of its own.
+              let trace := Lean.Json.mkObj [("format", .str "air2lean-canon-trace-v1"),
+                ("rewrites", Lean.toJson ((Raw.rewrites.map (·.1)).push "renumber")),
+                ("functions", .arr (canonTrace.map fun (name, fired) =>
+                  Lean.Json.mkObj [("name", .str name), ("fired", Lean.toJson fired)]))]
+              try IO.FS.writeFile path (trace.compress ++ "\n") catch e =>
+                throw (IO.userError s!"writing Canon trace {path}: {e}")
             if let some path := a.sourceMapJson then
               -- Path order matches `funcs`: every file reached emission. Records follow
               -- the same identity order as emission.
