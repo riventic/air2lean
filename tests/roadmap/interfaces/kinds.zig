@@ -54,6 +54,14 @@ const U128 = Buf(u128, @alignOf(u128), 0);
 const Bool = Buf(bool, 1, false);
 const Enum = Buf(E, 1, .end);
 
+// Integers with padding bits: Zig 0.17.1 stores the padding as the extension of the value bits,
+// Zig 0.16.0 and older leave it unspecified (`Interfaces/KindsPadSpec.lean`). The sentinels have
+// the top value bit set, so zero and sign extension differ from each other and from a cleared
+// padding.
+const U7 = Buf(u7, 1, std.math.maxInt(u7));
+const U24 = Buf(u24, 4, std.math.maxInt(u24));
+const I48 = Buf(i48, 8, -1);
+
 /// A sentinel copy of a slice: `dupeSentinel` (Zig 0.17), `dupeZ` before.
 fn copy(a: std.mem.Allocator, s: []const u8) ![:0]u8 {
     if (comptime @hasDecl(std.mem.Allocator, "dupeSentinel")) return a.dupeSentinel(u8, s, 0);
@@ -61,7 +69,7 @@ fn copy(a: std.mem.Allocator, s: []const u8) ![:0]u8 {
 }
 
 comptime {
-    for (.{ Ff, Opt, Flt, Over, S8, S16, S32, S64, S128, U128, Bool, Enum }) |B| {
+    for (.{ Ff, Opt, Flt, Over, S8, S16, S32, S64, S128, U128, Bool, Enum, U7, U24, I48 }) |B| {
         _ = &B.make;
         _ = &B.append;
         _ = &B.resize;
