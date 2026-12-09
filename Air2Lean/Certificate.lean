@@ -1104,7 +1104,8 @@ private def completeDecl (frag : Array Func) (shapes : Array (String × CertShap
         throw s!"actual helper capture order disagrees with its emitted signature: {compiler.name}"
       pure (some info)
     -- `fragment` excludes a function with a split body.
-    | .part .. => throw s!"actual split-off part has no certificate metadata: {compiler.name}"
+    | .part .. | .prefix .. =>
+      throw s!"actual split-off part has no certificate metadata: {compiler.name}"
   let positions ← emitted.params.mapM fun (name, _) => do
     let some index := compiler.params.findIdx? (fun (actual, binder) => actual == name && binder == "default")
       | throw s!"actual runtime/capture binder is absent from compiler formals: {compiler.name}.{name}"

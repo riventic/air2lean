@@ -545,11 +545,11 @@ def work (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
 - The weight of a definition counts its effects: each bind `←`, each statement that is neither a `let` nor a `pure` result, each `if`/`match`, each loop or part call; `let x ← pure e` counts none. The lowering states them as data where it writes the code (`Rhs`, `Line` and `EmittedCode.weight` in `Air2Lean/Emit.lean`): `Rhs.val e` writes `pure e` and weighs nothing, `Rhs.act e` weighs one, and a producer that writes a nested `(← …)` counts it; the emitted text is never scanned. Its depth counts nested `do` blocks. Lowering is bottom up: when a statement with nested lists would exceed the bound, its heaviest list (the deepest, for depth) is split off, until it fits. So each definition stays within the bound and the output grows linearly with the function.
 - The bound is fixed: weight 200 in `Zig.M`/`Zig.MM`, 480 in `Zig.CM`, depth 97. Each sits below the smallest shape measured to fail under Lean's default limits (a 128-load `MM` chain, weight 256; nested `CM` ifs of weight about 690; a nesting depth of about 112), and at or above every committed translation (largest weights 107 in `MM` and 459 in `CM`, depth 97), which is therefore emitted whole, byte for byte as before. `--split-weight <n>` sets both weight bounds to `n` (tests exercise the split on small functions); the default is the measured one.
 - The same cut bounds the nesting depth, so a deeply nested function no longer hits `maximum recursion depth`.
-- A recursive declaration group (an SCC of the declaration graph: functions, loops and parts that call each other) is one `mutual` block of `partial_fixpoint` definitions, and Lean elaborates and compiles the block as one command under one heartbeat budget. Its definitions share that budget, so the bound per definition does not suffice: a ring of four members that each fit times out in `«LCNF simp»`. The cost of a block grows with its total weight (the sum of its definitions' weights) and, through the fixpoint construction, with the number of its definitions; splitting does not lower it, since a part that tail-calls the group joins the block with its weight. So the translator bounds each recursive declaration group, not each definition:
+- A recursive declaration group (an SCC of the declaration graph: functions, loops and parts that call each other) is one `mutual` block of `partial_fixpoint` definitions, and Lean elaborates and compiles the block as one command under one heartbeat budget. Its definitions share that budget, so the bound per definition does not suffice: a ring of four members that each fit times out in `«LCNF simp»`. The cost of a block grows with its total weight (the sum of its definitions' weights) and, through the fixpoint construction, with the number of its definitions; a continuation part does not lower it, since a part that tail-calls the group joins the block with its weight. So the translator bounds each recursive declaration group, not each definition:
   - its total weight by 256 in `Zig.M`/`Zig.MM` and by 520 in a group with a member in `Zig.CM` (`SplitBound.groupWeight`, `groupConcWeight` in `Air2Lean/Emit.lean`), and
   - its number of definitions by 64 (`SplitBound.groupMembers`).
 
-  A group above either bound is rejected before anything is written (`RECURSIVE_GROUP_LIMIT`, [diagnostics.md](diagnostics.md)): the translator never writes a module that times out. The bounds are measured (`tests/roadmap/emit-large/measure_groups.py`, which generates rings of straight-line members, translates them with the bounds off and elaborates them under Lean's default limits; heartbeats are deterministic, so the results do not depend on machine load):
+  A source group whose block is above either bound as first lowered is lowered again with prefix parts (the next item), and a group still above a bound is rejected before anything is written (`RECURSIVE_GROUP_LIMIT`, [diagnostics.md](diagnostics.md)): the translator never writes a module that times out. The bounds are measured (`tests/roadmap/emit-large/measure_groups.py`, which generates rings of straight-line members, translates them with the bounds off and elaborates them under Lean's default limits; heartbeats are deterministic, so the results do not depend on machine load):
 
   | shape | elaborates | fails |
   |---|---|---|
@@ -562,9 +562,46 @@ def work (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   | ring of 8 `Zig.CM` members split finer (`--split-weight 8`, `6`) | 80 definitions, weight 592 | 104 definitions, weight 616 |
 
   Each bound lies about 14% under the smallest failing shape (298, 608 and 78), and the corner, both bounds at once, elaborates (81 definitions of weight 324 in `Zig.MM`, 80 of weight 592 in `Zig.CM`). The rejection is a conservative over-approximation: a group between a bound and its failing shape may still compile (a finer split lowers the cost of one heavy definition, as the last row shows), but no measured shape within the bounds fails. Every committed translation is within them (largest recursive group: weight 475 in `Zig.CM`, `heap.ArenaAllocator.alloc` in `tests/roadmap/alloc-arena`; at most 8 in `Zig.M`/`Zig.MM`), and so translates byte for byte as before. `--split-group-weight <n>` (both weight bounds) and `--split-group-members <n>` set them for a build that raises `maxHeartbeats`; `--split-weight` does not change them, since Lean's budget does not change with the split.
-- `tests/roadmap/emit-large/check.sh` checks it: the split and whole translations agree with each other and with the native run (compiled and in the kernel), the split output grows linearly (1×, 2×, 4× the same body), global-init's unchanged `fsym` proofs hold for a split `bump`, and the Q01 fuzz reproducers translate and elaborate. For recursive groups: the rings of 4 and 8 straight-line members of `clique.zig` are rejected with `RECURSIVE_GROUP_LIMIT` (both named, nothing written, the same code in `--diagnostics-json`); without the bounds they time out (the designated mutant `recursive-group-bound-ignored`); and rings of `measure_groups.py` just under each bound (one member of weight 255, eight `Zig.CM` members of weight 520, 63 definitions of weight 252) translate and elaborate under the default limits, while one statement more (weight 261) or a finer split (80 definitions) is rejected.
+- **Prefix parts.** In a source group above a bound, the head of each statement list (the longest run of statements that fall through to the next: straight-line lines, blocks a branch continues after, `try`; nothing that calls a function of the group or calls through a pointer) is split off into `<fn>.prefix<id>` (`id`: its first instruction; `lowerPrefix` in `Air2Lean/Emit.lean`), unless it weighs at most 2 (the cost of its call). It calls no group member, so it lies outside the `mutual` block, and is split further like any definition. It has the type of a part and ends in a constructor of the function's `Exit` of its own, `res<id>`, whose fields are the head's values that the rest reads; the rest runs in that constructor's arm, the shape of a block, and every other exit of the head (a `ret` in it, a `br` out of it) passes through the `e => pure e` arm unchanged:
+
+  ```lean
+  inductive tallyExit where
+    | ret (v : BitVec 32)
+    | br6
+    | res0 (x0 : BitVec 32) (x1 : BitVec 32)
+
+  def tally.prefix0 (p0 : BitVec 32) (p1 : BitVec 32) : Zig.M tallyLocals tallyExit := do
+    ...
+    | .br6 => (do
+      let i11 ← Zig.sub false p0 (1 : BitVec 32)
+      pure (.res0 i5 i11))
+    | e => pure e
+
+  mutual
+  def tally (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32) := do
+    let e ← ((do
+      match ← tally.prefix0 p0 p1 with
+      | .res0 i5 i11 => (do
+        let i12 ← Zig.call (tally i11 p1)
+        ...
+  ```
+
+  The block keeps the code around the recursive calls; a ring member's body is then a prefix call, the call and its result (weight 3). What this accepts (default bounds; the group after splitting; each elaborates under Lean's default limits, `check.sh`):
+
+  | shape | whole (first lowering) | split |
+  |---|---|---|
+  | `clique.zig`, rings of 4 and 8 members of 40 `inline for` steps | rejected | accepted: a prefix part per member, agrees with native |
+  | `measure_groups.py` `Zig.MM`, 1 member of 42 statements | 5 definitions, weight 261 | 1 definition, weight 3 |
+  | `Zig.MM`, 1 member of 26 statements, `--split-weight 3` | 80 definitions | 1 definition, weight 3 |
+  | `Zig.CM`, ring of 8 members of 40 statements | 24 definitions, weight 1656 | 8 definitions, weight 24 |
+  | `Zig.M`, ring of 8 members of 200 statements (a value passed to the call) | 88 definitions, weight 6552 | 8 definitions, weight 24 |
+  | `Zig.MM`, ring of 64 members of one statement | 64 definitions, weight 704 | 64 definitions, weight 192 |
+  | `Zig.MM`, ring of 65 members of one statement | 65 definitions | 65 definitions, weight 195: rejected (member bound) |
+
+  A group within the bounds as first lowered is emitted as before: no committed translation contains a prefix part. What still fails closed: a group of more than 64 definitions after splitting, and a group whose weight sits around its recursive calls (in the statements that call the group, or in a list whose head is too light to split off).
+- `tests/roadmap/emit-large/check.sh` checks it: the split and whole translations agree with each other and with the native run (compiled and in the kernel), the split output grows linearly (1×, 2×, 4× the same body), global-init's unchanged `fsym` proofs hold for a split `bump`, and the Q01 fuzz reproducers translate and elaborate. For recursive groups: the rings of 4 and 8 straight-line members of `clique.zig` translate with a prefix part per member outside each block, elaborate and agree with native (`CliqueAgree.lean`); without the bounds they are emitted whole and time out (the designated mutant `recursive-group-bound-ignored`); `tally.zig`'s value contract (`TallySpec.lean`, `FTotalTriple.rec_group` and `fsym`, existing rules) holds, unchanged, against its whole translation and against the one split into `tally.prefix0` (`--split-group-weight 3`), both agree with native (`TallyAgree.lean`), and the split one with its returned values swapped fails it (the designated mutant `prefix-resume-order`); and the rings of the table above translate as listed and elaborate, the 65-member ring rejected with `RECURSIVE_GROUP_LIMIT` (nothing written, the same code in `--diagnostics-json`).
 - Parts go before the definition that calls them, in the same declaration graph as loops: in a recursive group they are members of its `mutual` block with `partial_fixpoint`, and each has `zig_run`. `fsym` inlines a part call like any generated definition, so a proof about a split function is the proof about the whole one.
-- A function with a split body is outside the AIR certificate fragment (`Certificate.fragment`: "a split body"): the semantics' run of a body has no step for a continuation definition.
+- A function with a split body (a part or a prefix part) is outside the AIR certificate fragment (`Certificate.fragment`: "a split body"): the semantics' run of a body has no step for a continuation definition.
 
 ## Panics
 
