@@ -951,6 +951,12 @@ def addrChecks : List Check := [
     [.ptr (p.elem 1 2)], .err .illegal⟩,
   ⟨"addr.align.cast.looser", withBytes fun p => exec (un tPU32 tMany (.bitcast false))
     [.ptr (p.elem 1 2)], .val (.ptr ⟨some 0, 2⟩)⟩,
+  -- The bytes of an integer read as a pointer have no pointer value (decision R1, `Enc Ptr`),
+  -- even where they are a valid address (`punned`): a conservative `.illegal`.
+  ⟨"addr.int.bytes.as.ptr", (do
+      let pp ← Zig.allocStack 8 8
+      Zig.store 8 pp (4096 : BitVec 64)
+      exec (fn #[tPPU8] #[⟨1, tPU8, .load (.inst 0)⟩, ret 2 (.inst 1)]) [.ptr pp]), .err .illegal⟩,
   -- A cast to a pointer type whose alignment the export does not give asserts an unknown one.
   ⟨"addr.align.cast.unknown", withBytes fun p => exec
     { un tMany tPU8 (.bitcast false) with layouts := layouts.set! tPU8 { size := some 8, align := some 8 } }
