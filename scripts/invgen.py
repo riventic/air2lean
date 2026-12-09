@@ -31,8 +31,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
-# Houdini pruning walks, and the counted loop rule for the check of the credit-mode invariants.
-LIBRARY = ['ZigLean.Sep.Full.AutoAll', 'ZigLean.Sep.Full.Cost']
+# Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, and
+# the item-move family's closed form with its updates.
+LIBRARY = ['ZigLean.Sep.Full.AutoAll', 'ZigLean.Sep.Full.Cost', 'ZigLean.Sep.Full.ArrMove']
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -114,14 +115,9 @@ def integrity():
     return runpy.run_path(str(Path(__file__).with_name('gen-integrity.py')))
 
 
-def fingerprints(src, work):
-    """`[definition, fingerprint]` of each function of the translated module `src`: its semantic
-    fingerprint (docs/stable-generation.md) from a source map of a fresh translation of the
-    module's committed AIR (its case of scripts/gen-integrity.py), without the translator's and the
-    runtime's revisions. Those two change every fingerprint, at every translator or runtime change,
-    while only a change of what they emit or of the library's pruning changes an `Inv.lean`: the
-    input hash of the record and `check` cover them. So a fingerprint changes when the function's
-    translated AIR, a callee's, the target profile or the translation options change."""
+def sidecar(src, work):
+    """The source-map sidecar (docs/stable-generation.md) of a fresh translation of the committed
+    AIR of the translated module `src` (its case of scripts/gen-integrity.py), with the source map."""
     checks = integrity()
     cases = [case for case in checks['FIXTURES'] if case[0] == src]
     if len(cases) != 1:
@@ -130,15 +126,44 @@ def fingerprints(src, work):
     translator = os.environ.get('AIR2LEAN_TRANSLATOR', str(ROOT / '.lake/build/bin/air2lean'))
     if not os.access(translator, os.X_OK):
         sys.exit('build the translator first: lake build air2lean')
-    # (the case's translation as scripts/gen-integrity.py makes it, with the source map)
-    sidecar = work / 'Gen.source-map.json'
-    case = checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(sidecar)], mode, path)
+    side = work / 'Gen.source-map.json'
+    case = checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(side)], mode, path)
     try:
         checks['Translator'](translator, work).output(0, case)
     except ValueError as error:
         sys.exit(f'{src}: {error}')
-    semantic = checks['sibling']('semantic-fingerprints.py')
-    doc = semantic['load_sidecar'](sidecar)
+    return checks['sibling']('semantic-fingerprints.py')['load_sidecar'](side)
+
+
+def pointees(doc):
+    """`[definition, [[param, [align, [[offset, field], …]]], …]]` of each function of the sidecar
+    `doc` that has a parameter that is a single-item pointer to a struct: the compiler's type of
+    the parameter (its canonical AIR), with the pointer's alignment and the struct's fields in
+    declaration order. `air2lean-invgen --headers` reads a loop parameter that is one as a header
+    (Air2Lean/InvGen.lean `headerOf`)."""
+    out = []
+    for record in doc['functions']:
+        canonical = record['canonical']
+        types = canonical['types']
+        params = []
+        for j, ty in enumerate(canonical['params']):
+            t = types[ty]
+            if t.get('k') == 'ptr' and t.get('size') == 'one' and types[t['child']].get('k') == 'struct':
+                fields = [[f['offset'], f['name']] for f in types[t['child']]['fields']]
+                params.append([j, [t['ptr_align'], fields]])
+        if params:
+            out.append([record['definition'], params])
+    return sorted(out)
+
+
+def fingerprints(doc):
+    """`[definition, fingerprint]` of each function of the sidecar `doc` (`sidecar`): its semantic
+    fingerprint (docs/stable-generation.md), without the translator's and the
+    runtime's revisions. Those two change every fingerprint, at every translator or runtime change,
+    while only a change of what they emit or of the library's pruning changes an `Inv.lean`: the
+    input hash of the record and `check` cover them. So a fingerprint changes when the function's
+    translated AIR, a callee's, the target profile or the translation options change."""
+    semantic = integrity()['sibling']('semantic-fingerprints.py')
     unversioned = dict(doc, translator=dict(doc['translator'], revision=''),
                        runtime=dict(doc['runtime'], revision=''))
     return sorted([e['definition'], e['fingerprint']] for e in semantic['fingerprints'](unversioned).values())
@@ -174,7 +199,9 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import lean_overlay
     src = source(root, module)
-    (work / 'fingerprints.json').write_text(json.dumps(fingerprints(src, work)))
+    doc = sidecar(src, work)
+    (work / 'fingerprints.json').write_text(json.dumps(fingerprints(doc)))
+    (work / 'headers.json').write_text(json.dumps(pointees(doc)))
     # The modules the generator imports, as the fixture root gives them: the root's own modules
     # and, for a variant of a program of the Lake package, the package's modules that import them
     # (the specification module of a retranslation) are compiled here; the rest is Lake's.
@@ -197,7 +224,8 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
     overlay.link()
     result = lean_overlay.in_front(overlay.lean_path(), [
         str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
-        '--fingerprints', str(work / 'fingerprints.json'), '-o', str(out)])
+        '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
+        '-o', str(out)])
     if result.returncode:
         sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {src}')
     return out.read_bytes()
