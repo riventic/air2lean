@@ -38,5 +38,12 @@ slices.reverse
 slices.second
 slices.sentinelArr
 slices.sumZ
+variants.advance
+variants.codeOf
+variants.isUrgent
+variants.lightOf
+variants.next
+variants.prioValue
+variants.severity
 vectors.sMod
 vectors.sRem

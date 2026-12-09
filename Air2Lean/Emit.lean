@@ -1251,6 +1251,22 @@ def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
 /-- The lift of a call to a function that uses memory (`Zig.MemM`). -/
 def FCtx.callMName (fc : FCtx) : String := if fc.conc then "Zig.callMC" else "Zig.callM"
 
+/-- `v` is a packed struct or union that can hold undetermined bits (`packedHasMask`: a float or
+packed-union field, or a packed union). Its `==` (and a `switch` on it) compares bits, through
+`Zig.Packed.eq?`: the structure's own equality would compare the model's canonical NaN, or a
+packed union's padding bits, which native code does not. -/
+def FCtx.packedEqByBits (fc : FCtx) (v : Val) : Bool :=
+  match fc.valTyId? v with
+  | some t => match fc.tyOfId t with
+    | .struct _ "packed" _ | .union _ "packed" none _ => packedHasMask fc.types t
+    | _ => false
+  | none => false
+
+/-- The `Zig.Result Bool` term of `a == b` (texts) for operands of `v`'s type, if it is compared
+by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
+def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
+  if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
+
 /-- The "block" of an unnamed constant that only debug information names (`collectGlobals`): it
 has none. A pointer constant to it is a placeholder (`FCtx.resolveVal`), so a use that
 `Op.effects` missed fails to compile instead of naming another block. -/
@@ -2940,6 +2956,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | some e, _, _ => .act s!"{fc.callMName} ({e})"
       | none, .eq, some f => .act s!"{fc.callMName} ({f} {rv a} {rv b})"
       | none, .ne, some f => .act s!"{fc.callMName} (do pure (!(← {f} {rv a} {rv b})))" (nested := 1)
+      | none, .eq, none => ((fc.packedEq? a (rv a) (rv b)).map Rhs.act).getD (.val s!"({expr})")
+      | none, .ne, none => ((fc.packedEq? a (rv a) (rv b)).map
+          (fun e => Rhs.act s!"(do pure (!(← {e})))" (nested := 1))).getD (.val s!"({expr})")
       | none, _, _ => .val s!"({expr})"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .boolAnd a b => let (env, l) := bindVal fc env inst.id s!"({rv a} && {rv b})"; (env, some l)
@@ -3265,9 +3284,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else (env, none)
   | .fieldParentPtr fieldPtr idx =>
     if fc.isMemPtr fieldPtr then
-      -- A bit-pointer points to the host integer: the parent's own address.
-      let bitPtr := ((fc.valTyId? fieldPtr).map fc.hostSize).getD 0 != 0
-      let off := if bitPtr then 0 else fc.fieldOffsetOfPtrTy inst.ty idx
+      -- The parent is not a packed struct (`CheckCtx.checkPackedLayout`).
+      let off := fc.fieldOffsetOfPtrTy inst.ty idx
       let q := fc.projectExpr fieldPtr inst.ty (rv fieldPtr) s!"·.add (-({off} : Int))" (zero := off == 0)
       -- A parent with no defined layout must be a live, aligned object at `q`
       -- (`Zig.checkParent`; `docs/illegal-behavior.md` row 40).
@@ -4146,7 +4164,11 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (sw : 
   | c :: rest =>
     let sgn := if fc.valSigned v then "true" else "false"
     let rv := fc.resolveVal env
-    let itemConds := (c.items.map fun it => s!"{selector} == {rv it}").toList
+    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`). Every
+    -- item of the case is compared (the `←` are hoisted out of `||`): an `.unspecified` item makes
+    -- the case `.unspecified` even after a matching one, an over-approximation.
+    let itemConds := (c.items.map fun it =>
+      ((fc.packedEq? v selector (rv it)).map (s!"(← {·})")).getD s!"{selector} == {rv it}").toList
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList
     let cond := String.intercalate " || " (itemConds ++ rangeConds)
