@@ -50,7 +50,19 @@ WIDE_FEATURES = FEATURES + ("wide_int", "array", "slice", "optional", "struct")
 # without guards), floats, allocation through a translated allocator and generic functions.
 EXT_FEATURES = WIDE_FEATURES + ("int_width", "divmod", "shift", "checked", "conv", "bounds", "unwrap", "try",
                                 "float", "alloc", "generic")
-PROFILES = {"core": FEATURES, "wide": WIDE_FEATURES, "ext": EXT_FEATURES}
+# The lang profile: ext plus the remaining language families the translator accepts (packed structs,
+# vectors, tuples, enums, error sets, recursion, two-dimensional arrays, labelled control flow, bit
+# operations, optional pointers, bare unions, @memcpy/@memset, function pointers, sentinel arrays, an
+# ArenaAllocator, single-threaded atomics, multi-item switches and overflow builtins).
+LANG_FEATURES = EXT_FEATURES + ("packed", "vector", "tuple", "enum", "errset", "recursion", "multidim", "labels",
+                                "bitops", "optptr", "bare_union", "memcpy", "fnptr", "sentinel", "arena", "atomic",
+                                "switch_items", "overflow")
+PROFILES = {"core": FEATURES, "wide": WIDE_FEATURES, "ext": EXT_FEATURES, "lang": LANG_FEATURES}
+EXT_PROFILES = ("ext", "lang")  # the profiles with illegal behaviour, their own types and a native harness
+
+
+def is_ext(program):
+    return program.get("profile") in EXT_PROFILES
 FIELD_TY = {"x": "u32", "y": "i32"}
 # The types of a program's aggregates. core/wide use this fixed shape; an ext program draws its own
 # (`program["types"]`), with the integer and float types it computes in.
@@ -125,8 +137,9 @@ class Gen:
         self.rng = random.Random(seed)
         self.seed = seed
         self.profile = profile
-        self.ext = profile == "ext"
-        self.wide = profile in ("wide", "ext")
+        self.ext = profile in EXT_PROFILES
+        self.lang = profile == "lang"
+        self.wide = profile != "core"
         self.scalars = SCALARS if self.wide else CORE_SCALARS
         self.shape = DEFAULT_SHAPE
         self.floats = ()
@@ -185,12 +198,23 @@ class Gen:
         exp = bias + rng.randint(-4, 8) if pick < 0.85 else rng.randint(0, (1 << e) - 2)
         return ["lit", fmt, (rng.getrandbits(1) << top) | (exp << f) | rng.getrandbits(f)]
 
+    def global_decl(self, k):
+        rng = self.rng
+        ty = rng.choice(["u32", "i32"])
+        return {"name": f"g{k}", "ty": ty, "init": rng.choice([0, 1, 5, 1000, 70000])
+                if ty == "u32" else rng.choice([0, -1, 3, -70000])}
+
+    def extra_scope(self):
+        """Scope kinds of a profile's own statements (the lang profile's)."""
+        return {}
+
+    def lang_kinds(self, depth):
+        return []
+
     def program(self):
         rng = self.rng
         for k in range(rng.randint(0, 2)):
-            ty = rng.choice(["u32", "i32"])
-            self.globals.append({"name": f"g{k}", "ty": ty, "init": rng.choice([0, 1, 5, 1000, 70000])
-                                 if ty == "u32" else rng.choice([0, -1, 3, -70000])})
+            self.globals.append(self.global_decl(k))
         for k in range(rng.randint(0, 2)):
             err = rng.random() < (0.7 if self.ext else 0.5)  # ext: `try` needs two error functions
             params = [[f"p{j}", rng.choice(["u32", "i32"])] for j in range(rng.randint(0, 2))]
@@ -205,7 +229,7 @@ class Gen:
 
     def function(self, name, params, err):
         self.scope = {"vals": {n: ty for n, ty in params}, "muts": {}, "ptrs": {}, "unions": [],
-                      "arrays": [], "slices": {}, "opts": [], "structs": []}
+                      "arrays": [], "slices": {}, "opts": [], "structs": [], **self.extra_scope()}
         for g in self.globals:
             self.scope["muts"][g["name"]] = g["ty"]
         self.err = err
@@ -256,6 +280,7 @@ class Gen:
                     kinds += ["with_alloc", "with_alloc", "with_create"]
                 if self.err:
                     kinds.append("errdefer")
+            kinds += self.lang_kinds(depth)
         elif depth < 2:
             kinds.append("if")
         for _ in range(20):
@@ -617,6 +642,10 @@ class Gen:
         if self.ext:
             if ty in FLOATS:
                 return self.float_expr(ty, depth)
+            if self.lang and rng.random() < 0.3:
+                built = self.lang_expr(ty, depth)
+                if built is not None:
+                    return built
             if ty != "bool" and rng.random() < 0.4:
                 built = self.ext_expr(ty, depth)
                 if built is not None:
@@ -706,12 +735,12 @@ class Gen:
 
 
 def generate(seed, profile="core"):
-    return Gen(seed, profile).program()
+    return (LangGen if profile == "lang" else Gen)(seed, profile).program()
 
 
 # --- typechecker (the generator's invariants) --------------------------------------------
 
-EXIT = {"return", "fail", "break"}
+EXIT = {"return", "fail", "break", "fail2", "continue", "break_to", "continue_to", "break_blk"}
 CORE_CASTS = ("i2u", "widen8", "u2i", "trunc8", "intcast8")
 WIDE_STMT_TAGS = {"let_array", "arr_set", "ptr_elem", "let_slice", "for_slice", "sstore", "let_opt", "set_opt",
                   "if_opt", "let_struct", "set_field", "copy_struct", "ptr_field", "bump_struct"}
@@ -731,6 +760,8 @@ def _exits(stmt):
         return bool(stmt[3]) and bool(stmt[4]) and _block_exits(stmt[3]) and _block_exits(stmt[4])
     if tag in ("with_alloc", "with_create"):
         return _block_exits(stmt[6])
+    if tag in LANG_STMT_TAGS:
+        return lang_exits(stmt)
     return False
 
 
@@ -745,6 +776,38 @@ EXT_STMT_TAGS = {"unreach_if", "with_alloc", "with_create"}
 EXT_EXPR_TAGS = {"div", "shift", "arith", "neg", "conv", "uindex", "usindex", "unwrap", "cunreach", "try", "gcall",
                  "gpair", "grep", "gscale", "fbin", "fun", "i2f", "fconv", "f2i", "fbits"}
 FREE_MODES = ("defer", "end", "leak")
+# lang profile. Exits (`continue`, labelled `break`/`continue`, `fail2` = `return error.Other`) are
+# statements of their own; `@V` and `@E` are the static types of vector and enum expressions.
+LANG_EXIT_TAGS = {"continue", "break_to", "continue_to", "break_blk", "fail2"}
+LANG_COMPOUND = ("switch_enum", "switch2", "for_mat", "lblock", "if_optp", "with_arena")
+LANG_STMT_TAGS = {"let_packed", "set_pfield", "ptr_pfield", "set_pbits", "let_vec", "set_vec", "set_lane",
+                  "let_tuple", "set_titem", "ptr_titem", "let_enum", "set_enum", "let_eu", "let_mat", "mat_set",
+                  "ptr_row", "row_set", "let_optp", "let_bunion", "set_bunion", "memcpy", "memset", "let_sarr",
+                  "sarr_set", "atomic_rmw", "atomic_store", "cmpxchg"} | set(LANG_COMPOUND) | LANG_EXIT_TAGS
+VEC_TAGS = {"vvar", "vsplat", "vbin"}
+ENUM_TAGS = {"evar", "elit", "efrom"}
+LANG_EXPR_TAGS = {"pfield", "pbits", "vreduce", "vlane", "vall", "titem", "ovf", "eint", "catch_sw", "eu_val",
+                  "rcall", "reven", "rdown", "mindex", "rindex", "lblk", "bitop", "sat", "minmax", "iabs",
+                  "optp_deref", "bfield", "fpcall", "sindex0", "sslice", "aload"} | VEC_TAGS | ENUM_TAGS
+LANG_SHAPE_KEYS = ("packed", "vec", "tuple", "mat", "bunion", "sarr")
+LANG_GLOBAL_TYPES = ("u8", "u16", "u64", "i64")
+ATOMIC_TYPES = ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64")
+RMW_OPS = ("Xchg", "Add", "Sub", "And", "Nand", "Or", "Xor", "Max", "Min")
+ENUM_VALUES = {"a": 0, "b": 1, "c": 2, "d": 9}  # `const E = enum(u8) { a, b, c, d = 9 };`
+BIT_OPS = ("popCount", "clz", "ctz", "bitReverse", "byteSwap")
+# The name slots of lang nodes (`_refs`): (index, how).
+LANG_NAME_REFS = {
+    "set_pfield": [(1, "write")], "ptr_pfield": [(2, "addr")], "set_pbits": [(1, "write")], "pfield": [(1, "read")],
+    "pbits": [(1, "read")], "set_vec": [(1, "write")], "set_lane": [(1, "write")], "vvar": [(1, "read")],
+    "vlane": [(1, "read")], "set_titem": [(1, "write")], "ptr_titem": [(2, "addr")], "titem": [(1, "read")],
+    "set_enum": [(1, "write")], "switch_enum": [(1, "read")], "evar": [(1, "read")], "eu_val": [(1, "read")],
+    "mat_set": [(1, "write")], "ptr_row": [(2, "addr")], "row_set": [(1, "read")], "for_mat": [(1, "read")],
+    "mindex": [(1, "read")], "rindex": [(1, "read")], "let_optp": [(3, "addr")], "if_optp": [(1, "read")],
+    "optp_deref": [(1, "read")], "set_bunion": [(1, "write")], "bfield": [(1, "read")],
+    "memcpy": [(1, "write"), (3, "read")], "memset": [(1, "write")], "sarr_set": [(1, "write")],
+    "sindex0": [(1, "read")], "sslice": [(1, "read")], "atomic_rmw": [(4, "addr")], "atomic_store": [(1, "addr")],
+    "cmpxchg": [(2, "addr")], "aload": [(1, "addr")],
+}
 
 
 def infer_type(e, name_type, shape):
@@ -778,6 +841,8 @@ def infer_type(e, name_type, shape):
         return infer_type(e[2], name_type, shape)
     if tag == "fbits":
         return f"u{softfloat.width(e[1])}"
+    if tag in LANG_EXPR_TAGS:
+        return lang_infer(e, name_type, shape)
     raise TypeError_("infer")
 
 
@@ -785,10 +850,11 @@ class Checker:
     def __init__(self, program):
         self.program = program
         profile = program.get("profile", "core")
-        if profile not in PROFILES:
+        if profile not in PROFILES or (profile == "lang") != isinstance(self, LangChecker):
             raise TypeError_("profile")
-        self.ext = profile == "ext"
-        self.wide = profile in ("wide", "ext")
+        self.ext = profile in EXT_PROFILES
+        self.lang = profile == "lang"
+        self.wide = profile != "core"
         self.shape = shape_of(program)
         if ("types" in program) != self.ext:
             raise TypeError_("only an ext program has its own types")
@@ -802,7 +868,7 @@ class Checker:
             self._unique(self.top, f["name"])
         for g in program["globals"]:
             self._unique(self.top, g["name"])
-            if g["ty"] not in ("u32", "i32"):
+            if g["ty"] not in (("u32", "i32") + LANG_GLOBAL_TYPES * self.lang):
                 raise TypeError_(f"global {g['name']} type")
             self._lit(g["ty"], g["init"])
             self.globals[g["name"]] = g["ty"]
@@ -815,7 +881,8 @@ class Checker:
 
     def check_shape(self):
         shape = self.shape
-        if sorted(shape) != sorted(DEFAULT_SHAPE) or sorted(shape["fields"]) != ["x", "y"]:
+        if sorted(shape) != sorted(list(DEFAULT_SHAPE) + list(LANG_SHAPE_KEYS) * self.lang) or \
+                sorted(shape["fields"]) != ["x", "y"]:
             raise TypeError_("types")
         ints, floats = shape["ints"], shape["floats"]
         if not all(is_int(t) for t in ints) or not floats or not all(f in FLOATS for f in floats) or \
@@ -1322,18 +1389,22 @@ class Checker:
             self.expr(e[2], e[1])
 
 
+def _checker(program):
+    return (LangChecker if isinstance(program, dict) and program.get("profile") == "lang" else Checker)(program)
+
+
 def typecheck(program):
     try:
-        return Checker(program).check()
-    except (TypeError_, KeyError, IndexError, TypeError, ValueError):
+        return _checker(program).check()
+    except (TypeError_, KeyError, IndexError, TypeError, ValueError, AttributeError):
         return False
 
 
 def typecheck_error(program):
     try:
-        Checker(program).check()
+        _checker(program).check()
         return None
-    except (TypeError_, KeyError, IndexError, TypeError, ValueError) as error:
+    except (TypeError_, KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
         return f"{type(error).__name__}: {error}"
 
 
@@ -1345,11 +1416,25 @@ class _Return(Exception):
 
 
 class _Fail(Exception):
-    pass
+    def __init__(self, name="Fuzz"):
+        super().__init__(name)
+        self.name = name  # the error: `Fuzz`, or the lang profile's `Other`
 
 
 class _Break(Exception):
-    pass
+    """`break` (target None: the innermost loop) or `break :label` of a labelled loop."""
+
+    def __init__(self, target=None):
+        super().__init__(target)
+        self.target = target
+
+
+class _Continue(_Break):
+    """`continue` or `continue :label`: leaves the body like a break (defers run), resumes the loop."""
+
+
+class _BlockBreak(_Break):
+    """`break :label` of a labelled block (`target`); loops pass it on."""
 
 
 class _Panic(Exception):
@@ -1399,8 +1484,8 @@ class Machine:
             raise AssertionError("function body fell through")
         except _Return as r:
             return ("ok", r.value)
-        except _Fail:
-            return ("err", None)
+        except _Fail as fail:
+            return ("err", fail.name)
 
     def cell(self, env, name):
         for scope in reversed(env):
@@ -1768,7 +1853,7 @@ class Machine:
             status, value = self.call(e[1], [self.expr(a, env) for a in e[2]])
             if status == "err":
                 if tag == "try":
-                    raise _Fail()
+                    raise _Fail(value)
                 raise _Panic("unwrapError")
             return value
         if tag == "gcall":
@@ -1836,6 +1921,8 @@ def _var_types(program):
             elif tag == "switch_union":
                 types[node[2]["a"][0]] = "u32"
                 types[node[2]["b"][0]] = "i32"
+            elif tag in LANG_STMT_TAGS:
+                lang_var_types(node, types, shape)
         if isinstance(node, list):
             for child in node:
                 walk(child)
@@ -1853,7 +1940,7 @@ def _var_types(program):
 
 
 def inputs_of(program):
-    return EXT_INPUTS if program.get("profile") == "ext" else INPUTS
+    return EXT_INPUTS if is_ext(program) else INPUTS
 
 
 def evaluate(program):
@@ -1861,10 +1948,10 @@ def evaluate(program):
 
     core/wide: the values. ext: an outcome per input, `{"ok": value}` or `{"panic": kind}` (the
     safety check that fires first), with `"nan": true` when a float operation produced a NaN."""
-    ext = program.get("profile") == "ext"
+    ext = is_ext(program)
     results = []
     for a, b in inputs_of(program):
-        machine = Machine(program)
+        machine = (LangMachine if program.get("profile") == "lang" else Machine)(program)
         try:
             status, value = machine.call("work", [a, b])
             assert status == "ok"
@@ -1892,6 +1979,15 @@ def _refs(node, out):
     if not isinstance(node, list) or not node:
         return
     tag = node[0] if isinstance(node[0], str) else None
+    if tag in LANG_NAME_REFS:
+        # Name slots as listed; every list child (expressions, argument lists, blocks) is walked.
+        for k, how in LANG_NAME_REFS[tag]:
+            if k < len(node) and isinstance(node[k], str):
+                out.append((node[k], how))
+        for child in node[1:]:
+            if isinstance(child, (list, dict)):
+                _refs(child, out)
+        return
     if tag in ("var", "deref", "unwrap") and len(node) == 2:
         out.append((node[1], "read"))
     elif tag in ("set", "set_union") and len(node) == 4:
@@ -2299,12 +2395,12 @@ class Renderer:
     def source(self, module, expected):
         program = self.program
         profile = program.get("profile", "core")
-        wide, ext, fields = profile != "core", profile == "ext", self.shape["fields"]
+        wide, ext, fields = profile != "core", profile in EXT_PROFILES, self.shape["fields"]
         lines = [f"// Generated by tests/roadmap/fuzz/zig_gen.py from seed {program['seed']}"
                  + ("" if not wide else f" ({profile} profile)") + "; do not edit.",
                  'const std = @import("std");', "",
                  "const U = union(enum) { a: u32, b: i32 };",
-                 "const FuzzError = error{Fuzz};", ""]
+                 f"const FuzzError = {self.error_set()};", ""]
         if wide:
             lines += [f"const P = struct {{ x: {fields['x']}, y: {fields['y']} }};", ""]
         for g in program["globals"]:
@@ -2325,6 +2421,7 @@ class Renderer:
                 + ["}", ""]
         if ext:
             lines += GENERIC_SOURCE
+        lines += self.lang_source()
         for f in program["funcs"]:
             lines += self.function(f)
         if ext:
@@ -2336,6 +2433,22 @@ class Renderer:
             lines.append(f"    try std.testing.expectEqual(@as(u32, {value}), entry({a}, {b}));")
         lines += ["}", ""]
         return "\n".join(lines)
+
+    def error_set(self):
+        return "error{Fuzz}"
+
+    def lang_source(self):
+        return []
+
+    @staticmethod
+    def as_u32(ty, value):
+        """`value` of the integer type `ty` as the u32 of its low 32 bits (two's complement)."""
+        if ty == "u32":
+            return value
+        unsigned = f"@as(u{bits(ty)}, @bitCast({value}))" if ty[0] == "i" else value
+        if bits(ty) == 32:
+            return unsigned
+        return f"@as(u32, @truncate({unsigned}))" if bits(ty) > 32 else f"@as(u32, {unsigned})"
 
     @staticmethod
     def delta(ty):
@@ -2360,8 +2473,7 @@ class Renderer:
         if program["globals"]:
             lines.append("    var r = work(a, b);")
             for g in program["globals"]:
-                cast = g["name"] if g["ty"] == "u32" else f"@as(u32, @bitCast({g['name']}))"
-                lines.append(f"    r ^= {cast};")
+                lines.append(f"    r ^= {self.as_u32(g['ty'], g['name'])};")
             lines.append("    return r;")
         else:
             lines.append("    return work(a, b);")
@@ -2443,13 +2555,1686 @@ fn GPair(comptime T: type) type {
 """.splitlines()
 
 
+# --- lang profile ------------------------------------------------------------------------
+#
+# Every lang construct is a statement or expression node of its own, checked, evaluated and
+# rendered by the subclasses below; the base classes call them through `lang_*` hooks. Operands
+# of an operation with a safety check are run-time values (`Renderer.runtime`), as in ext.
+
+REC_SOURCE = """\
+fn rec(comptime T: type, n: u32, x: T) T {
+    if (n == 0) return x;
+    return rec(T, n - 1, (x *% x) -% x);
+}
+
+fn even(n: u32) bool {
+    if (n == 0) return true;
+    return odd(n - 1);
+}
+
+fn odd(n: u32) bool {
+    if (n == 0) return false;
+    return even(n - 1);
+}
+
+fn rdown(n: u32, k: u32) FuzzError!u32 {
+    if (n == k) return error.Fuzz;
+    if (n == 0) return 1;
+    return (try rdown(n - 1, k)) +% n;
+}
+""".splitlines()
+
+
+def lang_shape_ok(shape):
+    """The lang profile's own types (`types` of the program, beside the ext ones)."""
+    packed, vec, tup, mat, bun = (shape[k] for k in ("packed", "vec", "tuple", "mat", "bunion"))
+    return (sorted(packed) == ["a", "c"] and all(is_int(t) and t not in SCALARS for t in packed.values())
+            and bits(packed["a"]) + bits(packed["c"]) + 1 <= 63
+            and sorted(vec) == ["elem", "len"] and is_int(vec["elem"]) and isinstance(vec["len"], int)
+            and not isinstance(vec["len"], bool) and 2 <= vec["len"] <= 6
+            and isinstance(tup, list) and len(tup) == 2 and all(is_int(t) for t in tup)
+            and sorted(mat) == ["cols", "rows"] and all(isinstance(mat[k], int) and not isinstance(mat[k], bool)
+                                                        and 1 <= mat[k] <= 3 for k in mat)
+            and sorted(bun) == ["a", "b"] and all(is_int(t) for t in bun.values()) and bun["a"] != bun["b"]
+            and isinstance(shape["sarr"], int) and not isinstance(shape["sarr"], bool) and 1 <= shape["sarr"] <= 4)
+
+
+def packed_bits(shape):
+    return bits(shape["packed"]["a"]) + 1 + bits(shape["packed"]["c"])
+
+
+def lang_infer(e, name_type, shape):
+    tag = e[0]
+    if tag == "pfield":
+        return "bool" if e[2] == "b" else shape["packed"][e[2]]
+    if tag in ("pbits", "catch_sw", "eu_val", "rdown", "fpcall", "sslice", "iabs"):
+        return "u32"
+    if tag in ("vreduce", "vlane"):
+        return shape["vec"]["elem"]
+    if tag in ("vall", "reven"):
+        return "bool"
+    if tag in VEC_TAGS:
+        return "@V"
+    if tag in ENUM_TAGS:
+        return "@E"
+    if tag == "titem":
+        return shape["tuple"][e[2]]
+    if tag == "ovf":
+        return e[2] if e[5] == 0 else "u32"
+    if tag == "eint":
+        return "u8"
+    if tag == "rcall":
+        return e[1]
+    if tag in ("mindex", "rindex"):
+        return shape["elem"]
+    if tag == "lblk":
+        return infer_type(e[2], name_type, shape)
+    if tag == "bitop":
+        return "u32" if e[1] in ("popCount", "clz", "ctz") else e[2]
+    if tag in ("sat", "minmax"):
+        return e[2]
+    if tag in ("optp_deref", "aload"):
+        return name_type(e[1])
+    if tag == "bfield":
+        return shape["bunion"][e[2]]
+    if tag == "sindex0":
+        return "u8"
+    raise TypeError_("infer")
+
+
+def lang_var_types(node, types, shape):
+    tag = node[0]
+    if tag == "ptr_pfield" and len(node) == 4:
+        types[node[1]] = shape["packed"].get(node[3])
+    elif tag == "ptr_titem" and len(node) == 4 and node[3] in (0, 1):
+        types[node[1]] = shape["tuple"][node[3]]
+    elif tag == "atomic_rmw" and len(node) == 6:
+        types[node[1]] = types.get(node[4])
+    elif tag == "cmpxchg" and len(node) == 6:
+        types[node[1]] = types.get(node[2])
+    elif tag == "let_optp" and len(node) == 4:
+        types[node[1]] = types.get(node[3])
+    elif tag == "if_optp" and len(node) == 5:
+        types[node[2]] = types.get(node[1])
+    elif tag == "for_mat" and len(node) == 4:
+        types[node[2]] = shape["elem"]
+
+
+def _breaks_to(node, label):
+    if isinstance(node, list):
+        return node == ["break_blk", label] or any(_breaks_to(child, label) for child in node)
+    return False
+
+
+def lang_exits(stmt):
+    tag = stmt[0]
+    if tag == "switch_enum":
+        return all(_block_exits(body) for _, body in stmt[2])
+    if tag == "switch2":
+        return all(_block_exits(body) for _, body in stmt[2]) and _block_exits(stmt[3])
+    if tag == "if_optp":
+        return bool(stmt[3]) and bool(stmt[4]) and _block_exits(stmt[3]) and _block_exits(stmt[4])
+    if tag == "with_arena":
+        return _block_exits(stmt[5])
+    if tag == "lblock":  # noreturn unless something breaks out of it
+        return _block_exits(stmt[2]) and not _breaks_to(stmt[2], stmt[1])
+    return False
+
+
+def lang_bodies(s):
+    tag = s[0]
+    if tag in ("switch_enum", "switch2"):
+        return [body for _, body in s[2]] + ([s[3]] if tag == "switch2" else [])
+    if tag == "for_mat":
+        return [s[3]]
+    if tag == "lblock":
+        return [s[2]]
+    if tag == "if_optp":
+        return [s[3], s[4]]
+    return [s[5]]  # with_arena
+
+
+def lang_features(program):
+    body = json.dumps(program["funcs"])
+    found = set()
+    for feature, tags in (("packed", ("let_packed",)), ("vector", ("let_vec", "vsplat")), ("tuple", ("let_tuple",)),
+                          ("enum", ("let_enum", "efrom")), ("errset", ("fail2", "catch_sw", "eu_val")),
+                          ("recursion", ("rcall", "reven", "rdown")), ("multidim", ("let_mat",)),
+                          ("labels", ("continue", "break_to", "continue_to", "break_blk", "lblk")),
+                          ("bitops", ("bitop", "sat", "minmax", "iabs")), ("optptr", ("let_optp",)),
+                          ("bare_union", ("let_bunion",)), ("memcpy", ("memcpy", "memset")), ("fnptr", ("fpcall",)),
+                          ("sentinel", ("let_sarr",)), ("arena", ("with_arena",)),
+                          ("atomic", ("atomic_rmw", "atomic_store", "cmpxchg", "aload")),
+                          ("switch_items", ("switch2", "switch_enum")), ("overflow", ("ovf",))):
+        if any(f'["{tag}"' in body for tag in tags):
+            found.add(feature)
+    return found
+
+
+class LangGen(Gen):
+    def draw_shape(self):
+        shape = super().draw_shape()
+        rng = self.rng
+        narrow = []
+        while len(narrow) < 2:
+            ty = f"{rng.choice('ui')}{rng.randint(1, 31)}"
+            if ty not in SCALARS:
+                narrow.append(ty)
+        ints = shape["ints"]
+        a, b = rng.sample(ints + ["u32", "i32", "u8"], 2)
+        shape.update({"packed": {"a": narrow[0], "c": narrow[1]},
+                      "vec": {"len": rng.randint(2, 6), "elem": rng.choice(ints + ["u32", "u8"])},
+                      "tuple": [rng.choice(ints + ["u32"]), rng.choice(ints + ["i32"])],
+                      "mat": {"rows": rng.randint(1, 3), "cols": rng.randint(1, 3)},
+                      "bunion": {"a": a, "b": b}, "sarr": rng.randint(1, 4)})
+        return shape
+
+    def global_decl(self, k):
+        ty = self.rng.choice(("u32", "i32") + LANG_GLOBAL_TYPES)
+        return {"name": f"g{k}", "ty": ty, "init": self.int_lit(ty)[2]}
+
+    def extra_scope(self):
+        return {"packeds": [], "vecs": [], "tuples": [], "enums": [], "eus": [], "mats": [], "rows": [], "optps": {},
+                "bunions": [], "sarrs": []}
+
+    def function(self, name, params, err):
+        self.loops, self.lblocks = [], []
+        return super().function(name, params, err)
+
+    def lang_kinds(self, depth):
+        kinds = ["let_packed", "let_vec", "let_tuple", "let_enum", "let_mat", "let_optp", "let_bunion", "let_sarr",
+                 "let_eu", "set_pfield", "ptr_pfield", "set_pbits", "set_vec", "set_lane", "set_titem", "ptr_titem",
+                 "set_enum", "mat_set", "ptr_row", "row_set", "set_bunion", "memcpy", "memset", "sarr_set",
+                 "atomic_rmw", "atomic_store", "cmpxchg",
+                 # arrays and slices again: they are diluted among the lang kinds, and @memcpy needs arrays
+                 "let_array", "memcpy", "let_slice"]
+        if depth < 3:
+            kinds += ["switch_enum", "for_mat", "lblock", "if_optp", "with_arena", "switch2", "for_slice"]
+        return kinds
+
+    def block(self, depth, loop, allow_exit, in_defer=False, keep_scope=False):
+        rng = self.rng
+        saved = None if keep_scope else copy.deepcopy(self.scope)
+        stmts = [self.stmt(depth, loop, in_defer) for _ in range(rng.randint(1, 3 if depth else 5))]
+        if allow_exit and not in_defer and rng.random() < 0.35:
+            choices = [["return", self.expr("u32", 2)]]
+            if loop:
+                choices += [["break"], ["continue"]]
+            choices += [["break_to", n] for n in self.loops] + [["continue_to", n] for n in self.loops]
+            choices += [["break_blk", n] for n in self.lblocks] * 2
+            if self.err:
+                choices += [["fail"], ["fail"], ["fail2"]]
+            stmts.append(rng.choice(choices))
+        if saved is not None:
+            self.scope = saved
+        return stmts
+
+    def s_while(self, depth, loop, in_defer):
+        name = self.fresh("lp")
+        self.scope["vals"][name] = "u32"
+        self.loops.append(name)
+        body = self.block(depth + 1, True, True)
+        self.loops.pop()
+        del self.scope["vals"][name]
+        return ["while", name, self.rng.randint(0, MAX_LOOP), body]
+
+    def s_defer(self, depth, loop, in_defer, tag="defer"):
+        saved, (self.loops, self.lblocks) = (self.loops, self.lblocks), ([], [])
+        built = super().s_defer(depth, loop, in_defer, tag)
+        self.loops, self.lblocks = saved
+        return built
+
+    # statements -----------------------------------------------------------------------------
+    def _pick(self, key):
+        names = self.scope[key]
+        return self.rng.choice(sorted(names)) if names else None
+
+    def s_let_packed(self, depth, loop, in_defer):
+        name, p = self.fresh("pk"), self.shape["packed"]
+        built = ["let_packed", name, self.expr(p["a"], 2), self.expr("bool", 2), self.expr(p["c"], 2)]
+        self.scope["packeds"].append(name)
+        return built
+
+    def s_set_pfield(self, depth, loop, in_defer):
+        name = self._pick("packeds")
+        if name is None:
+            return None
+        field = self.rng.choice("abc")
+        ty = "bool" if field == "b" else self.shape["packed"][field]
+        return ["set_pfield", name, field, "=" if field == "b" else self.rng.choice(["=", "+%="]), self.expr(ty, 2)]
+
+    def s_ptr_pfield(self, depth, loop, in_defer):
+        source = self._pick("packeds")
+        if source is None:
+            return None
+        field, name = self.rng.choice("ac"), self.fresh("q")
+        self.scope["ptrs"][name] = self.shape["packed"][field]
+        return ["ptr_pfield", name, source, field]
+
+    def s_set_pbits(self, depth, loop, in_defer):
+        name = self._pick("packeds")
+        return None if name is None else ["set_pbits", name, self.expr("u32", 2)]
+
+    def vexpr(self, depth):
+        rng = self.rng
+        options = ["vsplat"] + ["vvar", "vvar"] * bool(self.scope["vecs"]) + ["vbin", "vbin"] * (depth > 0)
+        kind = rng.choice(options)
+        elem = self.shape["vec"]["elem"]
+        if kind == "vvar":
+            return ["vvar", self._pick("vecs")]
+        if kind == "vsplat":
+            return ["vsplat", self.expr(elem, depth - 1)]
+        ops = ["+%", "-%", "*%"] + (["^", "&", "|"] if elem[0] == "u" else [])
+        return ["vbin", rng.choice(ops), self.vexpr(depth - 1), self.vexpr(depth - 1)]
+
+    def s_let_vec(self, depth, loop, in_defer):
+        name, vec = self.fresh("vc"), self.shape["vec"]
+        built = ["let_vec", name, [self.expr(vec["elem"], 1) for _ in range(vec["len"])]]
+        self.scope["vecs"].append(name)
+        return built
+
+    def s_set_vec(self, depth, loop, in_defer):
+        name = self._pick("vecs")
+        return None if name is None else ["set_vec", name, self.vexpr(2)]
+
+    def s_set_lane(self, depth, loop, in_defer):
+        name, vec = self._pick("vecs"), self.shape["vec"]
+        return None if name is None else ["set_lane", name, self.rng.randrange(vec["len"]), self.expr(vec["elem"], 2)]
+
+    def s_let_tuple(self, depth, loop, in_defer):
+        name, tup = self.fresh("tu"), self.shape["tuple"]
+        built = ["let_tuple", name, self.expr(tup[0], 2), self.expr(tup[1], 2)]
+        self.scope["tuples"].append(name)
+        return built
+
+    def s_set_titem(self, depth, loop, in_defer):
+        name = self._pick("tuples")
+        if name is None:
+            return None
+        k = self.rng.randrange(2)
+        return ["set_titem", name, k, self.rng.choice(["=", "+%="]), self.expr(self.shape["tuple"][k], 2)]
+
+    def s_ptr_titem(self, depth, loop, in_defer):
+        source = self._pick("tuples")
+        if source is None:
+            return None
+        k, name = self.rng.randrange(2), self.fresh("q")
+        self.scope["ptrs"][name] = self.shape["tuple"][k]
+        return ["ptr_titem", name, source, k]
+
+    def eexpr(self, depth):
+        rng = self.rng
+        options = ["elit"] + ["evar", "evar"] * bool(self.scope["enums"]) + ["efrom", "efrom"] * (depth > 0)
+        kind = rng.choice(options)
+        if kind == "elit":
+            return ["elit", rng.choice(sorted(ENUM_VALUES))]
+        if kind == "evar":
+            return ["evar", self._pick("enums")]
+        return ["efrom", self.expr("u8", depth - 1), rng.random() < 0.6]
+
+    def s_let_enum(self, depth, loop, in_defer):
+        name = self.fresh("en")
+        built = ["let_enum", name, self.eexpr(2)]
+        self.scope["enums"].append(name)
+        return built
+
+    def s_set_enum(self, depth, loop, in_defer):
+        name = self._pick("enums")
+        return None if name is None else ["set_enum", name, self.eexpr(2)]
+
+    def s_switch_enum(self, depth, loop, in_defer):
+        name = self._pick("enums")
+        if name is None:
+            return None
+        tags = sorted(ENUM_VALUES)
+        self.rng.shuffle(tags)
+        cuts = sorted(self.rng.sample(range(1, 4), self.rng.randint(0, 3)))
+        groups = [tags[i:j] for i, j in zip([0] + cuts, cuts + [4])]
+        prongs = [[sorted(g), self.block(depth + 1, loop, k < len(groups) - 1)] for k, g in enumerate(groups)]
+        return ["switch_enum", name, prongs]
+
+    def s_let_eu(self, depth, loop, in_defer):
+        if not self.callable(True):
+            return None
+        f, name = self.rng.choice(self.callable(True)), self.fresh("eu")
+        built = ["let_eu", name, f["name"], [self.expr(t, 1) for _, t in f["params"]]]
+        self.scope["eus"].append(name)
+        return built
+
+    def s_let_mat(self, depth, loop, in_defer):
+        name, mat = self.fresh("mt"), self.shape["mat"]
+        rows = [[self.expr(self.elem, 1) for _ in range(mat["cols"])] for _ in range(mat["rows"])]
+        self.scope["mats"].append(name)
+        return ["let_mat", name, rows]
+
+    def s_mat_set(self, depth, loop, in_defer):
+        name = self._pick("mats")
+        return None if name is None else ["mat_set", name, self.index(), self.index(), self.rng.choice(["=", "+%="]),
+                                          self.expr(self.elem, 2)]
+
+    def s_ptr_row(self, depth, loop, in_defer):
+        source = self._pick("mats")
+        if source is None:
+            return None
+        name = self.fresh("rw")
+        self.scope["rows"].append(name)
+        return ["ptr_row", name, source, self.index()]
+
+    def s_row_set(self, depth, loop, in_defer):
+        name = self._pick("rows")
+        return None if name is None else ["row_set", name, self.index(), self.rng.choice(["=", "+%="]),
+                                          self.expr(self.elem, 2)]
+
+    def s_for_mat(self, depth, loop, in_defer):
+        source = self._pick("mats")
+        if source is None:
+            return None
+        cap = self.fresh("e")
+        self.scope["vals"][cap] = self.elem
+        body = self.block(depth + 1, True, True)
+        del self.scope["vals"][cap]
+        return ["for_mat", source, cap, body]
+
+    def s_lblock(self, depth, loop, in_defer):
+        label = self.fresh("lb")
+        self.lblocks.append(label)
+        body = self.block(depth + 1, loop, True)
+        self.lblocks.pop()
+        if _block_exits(body) and not _breaks_to(body, label):
+            body[-1] = ["break_blk", label]  # a block that never completes would make the code after it unreachable
+        return ["lblock", label, body]
+
+    def atomic_targets(self, ty=None):
+        return sorted(n for n, t in self.scope["muts"].items() if t in ATOMIC_TYPES and (ty is None or t == ty))
+
+    def s_let_optp(self, depth, loop, in_defer):
+        targets = sorted(n for n, t in self.scope["muts"].items() if is_int(t))
+        if not targets:
+            return None
+        name, target = self.fresh("op"), self.rng.choice(targets)
+        built = ["let_optp", name, self.expr("bool", 2), target]
+        self.scope["optps"][name] = self.scope["muts"][target]
+        return built
+
+    def s_if_optp(self, depth, loop, in_defer):
+        name = self._pick("optps")
+        if name is None:
+            return None
+        cap = self.fresh("q")
+        self.scope["ptrs"][cap] = self.scope["optps"][name]
+        then = self.block(depth + 1, loop, True)
+        del self.scope["ptrs"][cap]
+        other = self.block(depth + 1, loop, False) if self.rng.random() < 0.6 else []
+        return ["if_optp", name, cap, then, other]
+
+    def s_let_bunion(self, depth, loop, in_defer):
+        name, tag = self.fresh("bu"), self.rng.choice("ab")
+        built = ["let_bunion", name, tag, self.expr(self.shape["bunion"][tag], 2)]
+        self.scope["bunions"].append(name)
+        return built
+
+    def s_set_bunion(self, depth, loop, in_defer):
+        name, tag = self._pick("bunions"), self.rng.choice("ab")
+        return None if name is None else ["set_bunion", name, tag, self.expr(self.shape["bunion"][tag], 2)]
+
+    def s_memcpy(self, depth, loop, in_defer):
+        if not self.scope["arrays"]:
+            return None
+        rng, length = self.rng, self.alen
+        n = rng.randint(0, length)
+        return ["memcpy", rng.choice(self.scope["arrays"]), rng.randint(0, length - n), rng.choice(self.scope["arrays"]),
+                rng.randint(0, length - n), n]
+
+    def s_memset(self, depth, loop, in_defer):
+        if not self.scope["arrays"]:
+            return None
+        lo = self.rng.randint(0, self.alen)
+        return ["memset", self.rng.choice(self.scope["arrays"]), lo, self.rng.randint(lo, self.alen),
+                self.expr(self.elem, 2)]
+
+    def s_let_sarr(self, depth, loop, in_defer):
+        name = self.fresh("sa")
+        built = ["let_sarr", name, [self.expr("u8", 1) for _ in range(self.shape["sarr"])]]
+        self.scope["sarrs"].append(name)
+        return built
+
+    def s_sarr_set(self, depth, loop, in_defer):
+        name = self._pick("sarrs")
+        return None if name is None else ["sarr_set", name, self.index(), self.rng.choice(["=", "+%="]),
+                                          self.expr("u8", 2)]
+
+    def s_with_arena(self, depth, loop, in_defer):
+        name, count = self.fresh("ha"), self.rng.randint(1, 5)
+        built = ["with_arena", name, count, self.expr(self.elem, 1), self.rng.choice([0, 77])]
+        self.scope["slices"][name] = count
+        built.append(self.block(depth + 1, loop, False))
+        del self.scope["slices"][name]
+        return built
+
+    def s_atomic_rmw(self, depth, loop, in_defer):
+        targets = self.atomic_targets()
+        if not targets:
+            return None
+        rng = self.rng
+        target, name = rng.choice(targets), self.fresh("ar")
+        ty = self.scope["muts"][target]
+        built = ["atomic_rmw", name, rng.choice(RMW_OPS), rng.choice(["monotonic", "acquire", "release", "acq_rel",
+                                                                       "seq_cst"]), target, self.expr(ty, 2)]
+        self.scope["vals"][name] = ty
+        return built
+
+    def s_atomic_store(self, depth, loop, in_defer):
+        targets = self.atomic_targets()
+        if not targets:
+            return None
+        target = self.rng.choice(targets)
+        return ["atomic_store", target, self.rng.choice(["monotonic", "release", "seq_cst"]),
+                self.expr(self.scope["muts"][target], 2)]
+
+    def s_cmpxchg(self, depth, loop, in_defer):
+        targets = self.atomic_targets()
+        if not targets:
+            return None
+        target, name = self.rng.choice(targets), self.fresh("cx")
+        ty = self.scope["muts"][target]
+        expected = ["var", target] if self.rng.random() < 0.5 else self.expr(ty, 1)
+        built = ["cmpxchg", name, target, expected, self.expr(ty, 2), self.expr(ty, 1)]
+        self.scope["vals"][name] = ty
+        return built
+
+    def s_switch2(self, depth, loop, in_defer):
+        rng, covered, prongs = self.rng, set(), []
+        pool = [0, 1, 2, 3, 7, 8, 100, 127, 128, 200, 254, 255]
+        for _ in range(rng.randint(1, 3)):
+            items = []
+            for _ in range(rng.randint(1, 2)):
+                for _ in range(5):
+                    lo = rng.choice(pool)
+                    hi = lo if rng.random() < 0.5 else min(255, lo + rng.randint(1, 8))
+                    if hi > lo and not covered.intersection(range(lo, hi + 1)):
+                        items.append(["range", lo, hi])
+                    elif hi == lo and lo not in covered:
+                        items.append(lo)
+                    else:
+                        continue
+                    covered.update(range(lo, hi + 1))
+                    break
+            if items:
+                prongs.append([items, self.block(depth + 1, loop, True)])
+        if not prongs:
+            return None
+        return ["switch2", self.expr("u8", 2), prongs, self.block(depth + 1, loop, False)]
+
+    # expressions ----------------------------------------------------------------------------
+    def lang_expr(self, ty, depth):
+        rng, sc, shape = self.rng, self.scope, self.shape
+        sub = depth - 1
+        kinds = []
+        if sc["packeds"] and (ty == "bool" or ty in shape["packed"].values()):
+            kinds.append("pfield")
+        if ty == shape["vec"]["elem"]:
+            kinds += ["vlane"] * bool(sc["vecs"]) + ["vreduce"] * (depth > 0)
+        if sc["tuples"] and ty in shape["tuple"]:
+            kinds.append("titem")
+        if ty == self.elem:
+            kinds += ["mindex"] * bool(sc["mats"]) + ["rindex"] * bool(sc["rows"])
+        if any(t == ty for t in sc["optps"].values()):
+            kinds.append("optp_deref")
+        if sc["bunions"] and ty in shape["bunion"].values():
+            kinds.append("bfield")
+        if ty == "u8":
+            kinds += ["sindex0"] * bool(sc["sarrs"]) + ["eint"] * (depth > 0)
+        if ty in ATOMIC_TYPES and self.atomic_targets(ty):
+            kinds.append("aload")
+        if depth > 0:
+            if ty == "bool":
+                kinds += ["vall", "reven", "lblk"]
+            elif is_int(ty):
+                kinds += ["ovf", "rcall", "bitop", "sat", "minmax", "lblk"]
+                if ty == "u32":
+                    kinds += ["ovf", "bitop", "rdown"] + ["pbits"] * bool(sc["packeds"]) \
+                        + ["sslice"] * 3 * bool(sc["sarrs"]) + ["eu_val"] * bool(sc["eus"]) \
+                        + ["iabs"] * any(t[0] == "i" for t in self.scalars) \
+                        + ["catch_sw"] * bool(self.callable(True)) + ["fpcall"] * bool(self.callable(False))
+        if not kinds:
+            return None
+        kind = rng.choice(kinds)
+        if kind == "pfield":
+            fields = ["b"] if ty == "bool" else [f for f in "ac" if shape["packed"][f] == ty]
+            return ["pfield", self._pick("packeds"), rng.choice(fields)]
+        if kind == "vlane":
+            return ["vlane", self._pick("vecs"), rng.randrange(shape["vec"]["len"])]
+        if kind == "vreduce":
+            ops = ["Add", "Mul", "Min", "Max"] + (["And", "Or", "Xor"] if ty[0] == "u" else [])
+            return ["vreduce", rng.choice(ops), self.vexpr(sub)]
+        if kind == "titem":
+            return ["titem", self._pick("tuples"), rng.choice([k for k in (0, 1) if shape["tuple"][k] == ty])]
+        if kind == "mindex":
+            return ["mindex", self._pick("mats"), self.index(), self.index()]
+        if kind == "rindex":
+            return ["rindex", self._pick("rows"), self.index()]
+        if kind == "optp_deref":
+            return ["optp_deref", rng.choice(sorted(n for n, t in sc["optps"].items() if t == ty))]
+        if kind == "bfield":
+            return ["bfield", self._pick("bunions"), rng.choice([f for f in "ab" if shape["bunion"][f] == ty])]
+        if kind == "sindex0":
+            return ["sindex0", self._pick("sarrs"), self.index()]
+        if kind == "eint":
+            return ["eint", self.eexpr(sub)]
+        if kind == "aload":
+            return ["aload", rng.choice(self.atomic_targets(ty)), rng.choice(["monotonic", "acquire", "seq_cst"])]
+        if kind == "vall":
+            return ["vall", rng.choice(["And", "Or"]), rng.choice(["<", "==", "!=", ">="]), self.vexpr(sub),
+                    self.vexpr(sub)]
+        if kind == "reven":
+            return ["reven", self.expr("u32", sub)]
+        if kind == "lblk":
+            return ["lblk", self.expr("bool", sub), self.expr(ty, sub), self.expr(ty, sub)]
+        if kind == "ovf":  # the wrapped result, or (as a u32) the overflow bit of any type's operation
+            which = 1 if ty == "u32" and rng.random() < 0.5 else 0
+            source = rng.choice(self.scalars) if which else ty
+            return ["ovf", rng.choice(["add", "sub", "mul"]), source, self.expr(source, sub), self.expr(source, sub),
+                    which]
+        if kind == "rcall":
+            return ["rcall", ty, self.expr("u32", sub), self.expr(ty, sub)]
+        if kind == "bitop":
+            if ty == "u32" and rng.random() < 0.5:
+                source = rng.choice(self.scalars)
+                return ["bitop", rng.choice(BIT_OPS[:3]), source, self.expr(source, sub)]
+            ops = ["bitReverse"] + ["byteSwap"] * (bits(ty) % 8 == 0)
+            return ["bitop", rng.choice(ops), ty, self.expr(ty, sub)]
+        if kind == "sat":
+            ops = ["+|", "-|", "*|"] + ["<<|"] * (ty[0] == "u")
+            return ["sat", rng.choice(ops), ty, self.expr(ty, sub), self.expr(ty, sub)]
+        if kind == "minmax":
+            return ["minmax", rng.choice(["min", "max"]), ty, self.expr(ty, sub), self.expr(ty, sub)]
+        if kind == "pbits":
+            return ["pbits", self._pick("packeds")]
+        if kind == "sslice":
+            return ["sslice", self._pick("sarrs"), self.expr("u32", sub)]
+        if kind == "eu_val":
+            return ["eu_val", self._pick("eus"), self.expr("u32", sub), self.expr("u32", sub)]
+        if kind == "iabs":
+            source = rng.choice([t for t in self.scalars if t[0] == "i"])
+            return ["iabs", source, self.expr(source, sub)]
+        if kind == "catch_sw":
+            f = rng.choice(self.callable(True))
+            return ["catch_sw", f["name"], [self.expr(t, sub) for _, t in f["params"]], self.expr("u32", sub),
+                    self.expr("u32", sub)]
+        if kind == "fpcall":
+            f = rng.choice(self.callable(False))
+            g = rng.choice([h for h in self.callable(False) if h["params"] == f["params"]])
+            return ["fpcall", self.expr("bool", sub), f["name"], g["name"], [self.expr(t, sub) for _, t in f["params"]]]
+        if kind == "rdown":
+            return ["rdown", self.expr("u32", sub), self.expr("u32", sub), self.expr("u32", sub)]
+        raise ValueError(kind)
+
+
+class LangChecker(Checker):
+    def check_shape(self):
+        super().check_shape()
+        if not lang_shape_ok(self.shape):
+            raise TypeError_("types: lang")
+
+    def function(self, f):
+        self.loops, self.lblocks = [], []
+        super().function(f)
+
+    def stmt(self, s, loop, in_defer):
+        tag = s[0]
+        if tag in ("defer", "errdefer"):
+            saved, (self.loops, self.lblocks) = (self.loops, self.lblocks), ([], [])
+            super().stmt(s, loop, in_defer)
+            self.loops, self.lblocks = saved
+        elif tag == "while" and not in_defer:
+            _, name, bound, body = s
+            if not isinstance(bound, int) or isinstance(bound, bool) or not 0 <= bound <= MAX_LOOP:
+                raise TypeError_("loop bound")
+            self.scopes.append({})
+            self._declare(name, ("val", "u32"))
+            self.loops.append(name)
+            self.block(body, True, False)
+            self.loops.pop()
+            self.scopes.pop()
+        elif tag in LANG_STMT_TAGS:
+            if in_defer:
+                raise TypeError_(f"{tag} inside defer")
+            self.in_defer = False
+            self.lang_stmt(s, loop)
+        else:
+            super().stmt(s, loop, in_defer)
+
+    def _index(self, e):
+        self.pure(e)
+        self.expr(e, "u32")
+
+    def _op(self, op, ty):
+        if op not in ("=", "+%=") or (op != "=" and not is_int(ty)):
+            raise TypeError_("assignment op")
+
+    def _count(self, v, lo, hi):
+        if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+            raise TypeError_("count")
+
+    def atomic_target(self, name):
+        kind, ty = self.lookup(name)
+        if kind != "mut" or ty not in ATOMIC_TYPES:
+            raise TypeError_("atomic target")
+        return ty
+
+    def lang_stmt(self, s, loop):
+        tag, shape = s[0], self.shape
+        packed, vec, tup, mat = shape["packed"], shape["vec"], shape["tuple"], shape["mat"]
+        if tag == "continue":
+            if not loop:
+                raise TypeError_("continue outside a loop")
+        elif tag in ("break_to", "continue_to"):
+            if s[1] not in self.loops:
+                raise TypeError_("label")
+        elif tag == "break_blk":
+            if s[1] not in self.lblocks:
+                raise TypeError_("block label")
+        elif tag == "fail2":
+            if not self.err:
+                raise TypeError_("fail outside an error function")
+        elif tag == "let_packed":
+            _, name, a, b, c = s
+            self.expr(a, packed["a"])
+            self.expr(b, "bool")
+            self.expr(c, packed["c"])
+            self._declare(name, ("packed", "K"))
+        elif tag == "set_pfield":
+            _, name, field, op, e = s
+            self.need(name, "packed")
+            ty = "bool" if field == "b" else packed[field]
+            self._op(op, ty)
+            self.expr(e, ty)
+        elif tag == "ptr_pfield":
+            _, name, source, field = s
+            self.need(source, "packed")
+            if field not in ("a", "c"):
+                raise TypeError_("ptr_pfield")
+            self._declare(name, ("ptr", packed[field]))
+        elif tag == "set_pbits":
+            self.need(s[1], "packed")
+            self.expr(s[2], "u32")
+        elif tag == "let_vec":
+            _, name, elems = s
+            if not isinstance(elems, list) or len(elems) != vec["len"]:
+                raise TypeError_("vector length")
+            for e in elems:
+                self.expr(e, vec["elem"])
+            self._declare(name, ("vec", "V"))
+        elif tag == "set_vec":
+            self.need(s[1], "vec")
+            self.expr(s[2], "@V")
+        elif tag == "set_lane":
+            _, name, k, e = s
+            self.need(name, "vec")
+            self._count(k, 0, vec["len"] - 1)
+            self.expr(e, vec["elem"])
+        elif tag == "let_tuple":
+            _, name, a, b = s
+            self.expr(a, tup[0])
+            self.expr(b, tup[1])
+            self._declare(name, ("tuple", "Tu"))
+        elif tag == "set_titem":
+            _, name, k, op, e = s
+            self.need(name, "tuple")
+            self._count(k, 0, 1)
+            self._op(op, tup[k])
+            self.expr(e, tup[k])
+        elif tag == "ptr_titem":
+            _, name, source, k = s
+            self.need(source, "tuple")
+            self._count(k, 0, 1)
+            self._declare(name, ("ptr", tup[k]))
+        elif tag == "let_enum":
+            self.expr(s[2], "@E")
+            self._declare(s[1], ("enum", "E"))
+        elif tag == "set_enum":
+            self.need(s[1], "enum")
+            self.expr(s[2], "@E")
+        elif tag == "switch_enum":
+            _, name, prongs = s
+            self.need(name, "enum")
+            seen = [t for tags, _ in prongs for t in tags]
+            if sorted(seen) != sorted(ENUM_VALUES) or any(not tags for tags, _ in prongs):
+                raise TypeError_("switch_enum prongs")
+            for _, body in prongs:
+                self.block(body, loop, False)
+        elif tag == "let_eu":
+            _, name, fname, args = s
+            f = self.funcs.get(fname)
+            if f is None or not f["err"] or len(args) != len(f["params"]):
+                raise TypeError_("let_eu")
+            for arg, (_, t) in zip(args, f["params"]):
+                self.expr(arg, t)
+            self._declare(name, ("eu", "u32"))
+        elif tag == "let_mat":
+            _, name, rows = s
+            if not isinstance(rows, list) or len(rows) != mat["rows"] or \
+                    any(not isinstance(r, list) or len(r) != mat["cols"] for r in rows):
+                raise TypeError_("matrix shape")
+            for row in rows:
+                for e in row:
+                    self.expr(e, self.shape["elem"])
+            self._declare(name, ("mat", "M"))
+        elif tag == "mat_set":
+            _, name, i, j, op, e = s
+            self.need(name, "mat")
+            self._index(i)
+            self._index(j)
+            self._op(op, self.shape["elem"])
+            self.expr(e, self.shape["elem"])
+        elif tag == "ptr_row":
+            _, name, source, i = s
+            self.need(source, "mat")
+            self._index(i)
+            self._declare(name, ("row", "R"))
+        elif tag == "row_set":
+            _, name, j, op, e = s
+            self.need(name, "row")
+            self._index(j)
+            self._op(op, self.shape["elem"])
+            self.expr(e, self.shape["elem"])
+        elif tag == "for_mat":
+            _, name, cap, body = s
+            self.need(name, "mat")
+            self.scopes.append({})
+            self._declare(cap, ("val", self.shape["elem"]))
+            self.block(body, True, False)
+            self.scopes.pop()
+        elif tag == "lblock":
+            _, label, body = s
+            self._unique(self.locals, label)
+            self.lblocks.append(label)
+            self.block(body, loop, False)
+            self.lblocks.pop()
+        elif tag == "let_optp":
+            _, name, cond, target = s
+            self.expr(cond, "bool")
+            ty = self.scalar_target(target)
+            if not is_int(ty):
+                raise TypeError_("optional pointer target")
+            self._declare(name, ("optp", ty))
+        elif tag == "if_optp":
+            _, name, cap, then, other = s
+            ty = self.need(name, "optp")
+            self.scopes.append({})
+            self._declare(cap, ("ptr", ty))
+            self.block(then, loop, False)
+            self.scopes.pop()
+            self.block(other, loop, False)
+        elif tag in ("let_bunion", "set_bunion"):
+            _, name, field, e = s
+            if field not in ("a", "b"):
+                raise TypeError_("bare union field")
+            self.expr(e, shape["bunion"][field])
+            if tag == "let_bunion":
+                self._declare(name, ("bunion", "B"))
+            else:
+                self.need(name, "bunion")
+        elif tag == "memcpy":
+            _, dst, dlo, src, slo, n = s
+            length = self.need(dst, "array")
+            self.need(src, "array")
+            self._count(n, 0, length)
+            self._count(dlo, 0, length - n)
+            self._count(slo, 0, length - n)
+        elif tag == "memset":
+            _, name, lo, hi, e = s
+            length = self.need(name, "array")
+            self._count(lo, 0, length)
+            self._count(hi, lo, length)
+            self.expr(e, self.shape["elem"])
+        elif tag == "let_sarr":
+            _, name, elems = s
+            if not isinstance(elems, list) or len(elems) != shape["sarr"]:
+                raise TypeError_("sentinel array length")
+            for e in elems:
+                self.expr(e, "u8")
+            self._declare(name, ("sarr", shape["sarr"]))
+        elif tag == "sarr_set":
+            _, name, i, op, e = s
+            self.need(name, "sarr")
+            self._index(i)
+            self._op(op, "u8")
+            self.expr(e, "u8")
+        elif tag == "with_arena":
+            _, name, count, init, fail, body = s
+            self._count(count, 1, 8)
+            self._count(fail, 0, (1 << 32) - 1)
+            self.expr(init, self.shape["elem"])
+            self.scopes.append({})
+            self._declare(name, ("slice", count))
+            self.block(body, loop, False)
+            self.scopes.pop()
+        elif tag == "atomic_rmw":
+            _, name, op, order, target, e = s
+            ty = self.atomic_target(target)
+            if op not in RMW_OPS or order not in ("monotonic", "acquire", "release", "acq_rel", "seq_cst"):
+                raise TypeError_("atomic_rmw")
+            self.expr(e, ty)
+            self._declare(name, ("val", ty))
+        elif tag == "atomic_store":
+            _, target, order, e = s
+            ty = self.atomic_target(target)
+            if order not in ("monotonic", "release", "seq_cst"):
+                raise TypeError_("atomic_store order")
+            self.expr(e, ty)
+        elif tag == "cmpxchg":
+            _, name, target, expected, new, fallback = s
+            ty = self.atomic_target(target)
+            for e in (expected, new, fallback):
+                self.expr(e, ty)
+            self._declare(name, ("val", ty))
+        elif tag == "switch2":
+            _, subject, prongs, other = s
+            self.expr(subject, "u8")
+            covered = set()
+            for items, body in prongs:
+                if not items:
+                    raise TypeError_("switch prong")
+                for item in items:
+                    if isinstance(item, list):
+                        if len(item) != 3 or item[0] != "range":
+                            raise TypeError_("switch range")
+                        lo, hi = item[1], item[2]
+                        self._count(lo, 0, 254)
+                        self._count(hi, lo + 1, 255)
+                    else:
+                        self._count(item, 0, 255)
+                        lo = hi = item
+                    if covered.intersection(range(lo, hi + 1)):
+                        raise TypeError_("overlapping switch items")
+                    covered.update(range(lo, hi + 1))
+                self.block(body, loop, False)
+            if not prongs:
+                raise TypeError_("switch without prongs")
+            self.block(other, loop, False)
+        else:
+            raise TypeError_(f"statement {tag}")
+
+    def expr(self, e, ty):
+        if isinstance(e, list) and e and e[0] in LANG_EXPR_TAGS:
+            self.lang_expr(e, ty)
+        else:
+            super().expr(e, ty)
+
+    def lang_expr(self, e, ty):
+        tag, shape = e[0], self.shape
+        if tag in VEC_TAGS:
+            if ty != "@V":
+                raise TypeError_("vector type")
+            if tag == "vvar":
+                self.need(e[1], "vec")
+            elif tag == "vsplat":
+                self.expr(e[1], shape["vec"]["elem"])
+            else:
+                elem = shape["vec"]["elem"]
+                if e[1] not in ("+%", "-%", "*%") + (("^", "&", "|") if elem[0] == "u" else ()):
+                    raise TypeError_("vector op")
+                self.expr(e[2], "@V")
+                self.expr(e[3], "@V")
+            return
+        if tag in ENUM_TAGS:
+            if ty != "@E":
+                raise TypeError_("enum type")
+            if tag == "evar":
+                self.need(e[1], "enum")
+            elif tag == "elit":
+                if e[1] not in ENUM_VALUES:
+                    raise TypeError_("enum tag")
+            else:
+                self.expr(e[1], "u8")
+                if not isinstance(e[2], bool):
+                    raise TypeError_("efrom")
+            return
+        if ty != self.infer(e):
+            raise TypeError_(f"{tag} type")
+        if tag == "pfield":
+            self.need(e[1], "packed")
+            if e[2] not in ("a", "b", "c"):
+                raise TypeError_("packed field")
+        elif tag == "pbits":
+            self.need(e[1], "packed")
+        elif tag == "vreduce":
+            if e[1] not in ("Add", "Mul", "Min", "Max") + (("And", "Or", "Xor") if ty[0] == "u" else ()):
+                raise TypeError_("reduce op")
+            self.expr(e[2], "@V")
+        elif tag == "vlane":
+            self.need(e[1], "vec")
+            self._count(e[2], 0, shape["vec"]["len"] - 1)
+        elif tag == "vall":
+            if e[1] not in ("And", "Or") or e[2] not in ("<", "==", "!=", ">="):
+                raise TypeError_("vall")
+            self.expr(e[3], "@V")
+            self.expr(e[4], "@V")
+        elif tag == "titem":
+            self.need(e[1], "tuple")
+        elif tag == "ovf":
+            _, op, source, a, b, which = e
+            if op not in ("add", "sub", "mul") or not self.int_ok(source) or which not in (0, 1) or \
+                    isinstance(which, bool):
+                raise TypeError_("ovf")
+            self.expr(a, source)
+            self.expr(b, source)
+        elif tag == "eint":
+            self.expr(e[1], "@E")
+        elif tag == "catch_sw":
+            _, fname, args, a, b = e
+            f = self.funcs.get(fname)
+            if f is None or not f["err"] or len(args) != len(f["params"]):
+                raise TypeError_("catch_sw")
+            for arg, (_, t) in zip(args, f["params"]):
+                self.expr(arg, t)
+            self.expr(a, "u32")
+            self.expr(b, "u32")
+        elif tag == "eu_val":
+            self.need(e[1], "eu")
+            self.expr(e[2], "u32")
+            self.expr(e[3], "u32")
+        elif tag == "rcall":
+            if not self.int_ok(ty):
+                raise TypeError_("rcall")
+            self.expr(e[2], "u32")
+            self.expr(e[3], ty)
+        elif tag == "reven":
+            self.expr(e[1], "u32")
+        elif tag == "rdown":
+            for sub in e[1:]:
+                self.expr(sub, "u32")
+        elif tag == "mindex":
+            self.need(e[1], "mat")
+            self._index(e[2])
+            self._index(e[3])
+        elif tag == "rindex":
+            self.need(e[1], "row")
+            self._index(e[2])
+        elif tag == "lblk":
+            self.expr(e[1], "bool")
+            self.expr(e[2], ty)
+            self.expr(e[3], ty)
+        elif tag == "bitop":
+            _, op, source, a = e
+            if op not in BIT_OPS or not self.int_ok(source) or (op == "byteSwap" and bits(source) % 8):
+                raise TypeError_("bitop")
+            self.expr(a, source)
+        elif tag in ("sat", "minmax"):
+            _, op, _, a, b = e
+            if not self.int_ok(ty) or op not in (("+|", "-|", "*|") + ("<<|",) * (ty[0] == "u")
+                                                 if tag == "sat" else ("min", "max")):
+                raise TypeError_(tag)
+            self.expr(a, ty)
+            self.expr(b, ty)
+        elif tag == "iabs":
+            if not self.int_ok(e[1]) or e[1][0] != "i":
+                raise TypeError_("iabs")
+            self.expr(e[2], e[1])
+        elif tag == "optp_deref":
+            self.need(e[1], "optp")
+        elif tag == "bfield":
+            self.need(e[1], "bunion")
+        elif tag == "fpcall":
+            _, cond, f1, f2, args = e
+            a, b = self.funcs.get(f1), self.funcs.get(f2)
+            if a is None or b is None or a["err"] or b["err"] or a["params"] != b["params"] or \
+                    len(args) != len(a["params"]):
+                raise TypeError_("fpcall")
+            self.expr(cond, "bool")
+            for arg, (_, t) in zip(args, a["params"]):
+                self.expr(arg, t)
+        elif tag == "sindex0":
+            self.need(e[1], "sarr")
+            self._index(e[2])
+        elif tag == "sslice":
+            self.need(e[1], "sarr")
+            self.expr(e[2], "u32")
+        elif tag == "aload":
+            if self.atomic_target(e[1]) != ty or e[2] not in ("monotonic", "acquire", "seq_cst"):
+                raise TypeError_("aload")
+        else:
+            raise TypeError_(f"expression {tag}")
+
+
+def _clamp(ty, v):
+    lo, hi = int_range(ty)
+    return max(lo, min(hi, v))
+
+
+class LangMachine(Machine):
+    def loop_body(self, body, env, label=None):
+        """One iteration: None to go on, "break" to leave this loop; other exits propagate."""
+        try:
+            self.block(body, env)
+        except _BlockBreak:
+            raise
+        except _Continue as c:
+            if c.target not in (None, label):
+                raise
+        except _Break as b:
+            if b.target not in (None, label):
+                raise
+            return "break"
+        return None
+
+    def stmt(self, s, env, defers):
+        tag = s[0]
+        if tag == "while":
+            self.tick()
+            env.append({s[1]: [0]})
+            try:
+                while env[-1][s[1]][0] < s[2]:
+                    self.tick()
+                    if self.loop_body(s[3], env, s[1]) == "break":
+                        break
+                    env[-1][s[1]][0] += 1
+            finally:
+                env.pop()
+        elif tag == "for_slice":
+            self.tick()
+            self.each(self.cell(env, s[1])[0], s[2], s[3], env)
+        elif tag in LANG_STMT_TAGS:
+            self.tick()
+            self.lang_stmt(s, env)
+        else:
+            super().stmt(s, env, defers)
+
+    def each(self, cells, cap, body, env):
+        """`for (cells) |cap|`: the capture is the element when its iteration starts."""
+        for cell in list(cells):
+            self.tick()
+            env.append({cap: [cell[0]]})
+            try:
+                if self.loop_body(body, env) == "break":
+                    break
+            finally:
+                env.pop()
+
+    def lang_stmt(self, s, env):
+        tag, shape = s[0], self.shape
+        elem = shape["elem"]
+        if tag == "continue":
+            raise _Continue()
+        if tag == "break_to":
+            raise _Break(s[1])
+        if tag == "continue_to":
+            raise _Continue(s[1])
+        if tag == "break_blk":
+            raise _BlockBreak(s[1])
+        if tag == "fail2":
+            raise _Fail("Other")
+        if tag == "let_packed":
+            a, b, c = (self.expr(x, env) for x in s[2:5])
+            env[-1][s[1]] = [{"a": [a], "b": [b], "c": [c]}]
+        elif tag == "set_pfield":
+            ty = "bool" if s[2] == "b" else shape["packed"][s[2]]
+            self.assign(self.cell(env, s[1])[0][s[2]], s[3], ty, lambda: self.expr(s[4], env))
+        elif tag == "ptr_pfield":
+            env[-1][s[1]] = [self.cell(env, s[2])[0][s[3]]]
+        elif tag == "set_pbits":
+            value = self.expr(s[2], env) & ((1 << packed_bits(shape)) - 1)
+            fields = self.cell(env, s[1])[0]
+            a, c = shape["packed"]["a"], shape["packed"]["c"]
+            fields["a"][0] = wrap(a, value)
+            fields["b"][0] = bool(value >> bits(a) & 1)
+            fields["c"][0] = wrap(c, value >> (bits(a) + 1))
+        elif tag == "let_vec":
+            env[-1][s[1]] = [[self.expr(x, env) for x in s[2]]]
+        elif tag == "set_vec":
+            self.cell(env, s[1])[0] = self.vec(s[2], env)
+        elif tag == "set_lane":
+            value = self.expr(s[3], env)
+            self.cell(env, s[1])[0][s[2]] = value
+        elif tag == "let_tuple":
+            a = self.expr(s[2], env)
+            env[-1][s[1]] = [[[a], [self.expr(s[3], env)]]]
+        elif tag == "set_titem":
+            self.assign(self.cell(env, s[1])[0][s[2]], s[3], shape["tuple"][s[2]], lambda: self.expr(s[4], env))
+        elif tag == "ptr_titem":
+            env[-1][s[1]] = [self.cell(env, s[2])[0][s[3]]]
+        elif tag == "let_enum":
+            env[-1][s[1]] = [self.enum(s[2], env)]
+        elif tag == "set_enum":
+            self.cell(env, s[1])[0] = self.enum(s[2], env)
+        elif tag == "switch_enum":
+            value = self.cell(env, s[1])[0]
+            self.block(next(body for tags, body in s[2] if value in tags), env)
+        elif tag == "let_eu":
+            env[-1][s[1]] = [self.call(s[2], [self.expr(a, env) for a in s[3]])]
+        elif tag == "let_mat":
+            env[-1][s[1]] = [[[[self.expr(x, env)] for x in row] for row in s[2]]]
+        elif tag == "mat_set":
+            mat = shape["mat"]
+            i = self.expr(s[2], env) % mat["rows"]
+            j = self.expr(s[3], env) % mat["cols"]
+            self.assign(self.cell(env, s[1])[0][i][j], s[4], elem, lambda: self.expr(s[5], env))
+        elif tag == "ptr_row":
+            env[-1][s[1]] = [self.cell(env, s[2])[0][self.expr(s[3], env) % shape["mat"]["rows"]]]
+        elif tag == "row_set":
+            row = self.cell(env, s[1])[0]
+            cell = row[self.expr(s[2], env) % len(row)]
+            self.assign(cell, s[3], elem, lambda: self.expr(s[4], env))
+        elif tag == "for_mat":
+            # Rendered over a copy (`const snapshot = m;`): the iteration sees the values at its start.
+            snapshot = [[[c[0]] for c in row] for row in self.cell(env, s[1])[0]]
+            for row in snapshot:
+                self.each(row, s[2], s[3], env)
+        elif tag == "lblock":
+            try:
+                self.block(s[2], env)
+            except _BlockBreak as b:
+                if b.target != s[1]:
+                    raise
+        elif tag == "let_optp":
+            cond = self.expr(s[2], env)
+            env[-1][s[1]] = [self.cell(env, s[3]) if cond else None]
+        elif tag == "if_optp":
+            pointer = self.cell(env, s[1])[0]
+            if pointer is None:
+                self.block(s[4], env)
+            else:
+                env.append({s[2]: [pointer]})
+                try:
+                    self.block(s[3], env)
+                finally:
+                    env.pop()
+        elif tag in ("let_bunion", "set_bunion"):
+            value = (s[2], self.expr(s[3], env))
+            if tag == "let_bunion":
+                env[-1][s[1]] = [value]
+            else:
+                self.cell(env, s[1])[0] = value
+        elif tag == "memcpy":
+            _, dst, dlo, src, slo, n = s
+            target, source = self.cell(env, dst)[0], self.cell(env, src)[0]
+            if target is source and n and dlo < slo + n and slo < dlo + n:
+                raise _Panic("memcpyAlias")
+            values = [c[0] for c in source[slo:slo + n]]
+            for cell, value in zip(target[dlo:dlo + n], values):
+                cell[0] = value
+        elif tag == "memset":
+            value = self.expr(s[4], env)
+            for cell in self.cell(env, s[1])[0][s[2]:s[3]]:
+                cell[0] = value
+        elif tag == "let_sarr":
+            env[-1][s[1]] = [[[self.expr(x, env)] for x in s[2]]]
+        elif tag == "sarr_set":
+            cells = self.cell(env, s[1])[0]
+            self.assign(cells[self.expr(s[2], env) % len(cells)], s[3], "u8", lambda: self.expr(s[4], env))
+        elif tag == "with_arena":
+            # Its own buffer, large enough: the allocation never fails and nothing else shares it.
+            _, name, count, init, _, body = s
+            value = self.expr(init, env)
+            env.append({name: [[[value] for _ in range(count)]]})
+            try:
+                self.block(body, env)
+            finally:
+                env.pop()
+        elif tag == "atomic_rmw":
+            _, name, op, _, target, e = s
+            value = self.expr(e, env)
+            cell = self.cell(env, target)
+            ty, old = self.var_types[target], cell[0]
+            cell[0] = wrap(ty, {"Xchg": value, "Add": old + value, "Sub": old - value, "And": old & value,
+                                "Nand": ~(old & value), "Or": old | value, "Xor": old ^ value,
+                                "Max": max(old, value), "Min": min(old, value)}[op])
+            env[-1][name] = [old]
+        elif tag == "atomic_store":
+            self.cell(env, s[1])[0] = self.expr(s[3], env)
+        elif tag == "cmpxchg":
+            _, name, target, expected, new, fallback = s
+            want, value = self.expr(expected, env), self.expr(new, env)
+            cell = self.cell(env, target)
+            old = cell[0]
+            if old == want:
+                cell[0] = value
+                result = self.expr(fallback, env)
+            else:
+                result = old
+            env[-1][name] = [result]
+        elif tag == "switch2":
+            key = self.expr(s[1], env)
+
+            def hit(item):
+                return item[1] <= key <= item[2] if isinstance(item, list) else key == item
+            body = next((b for items, b in s[2] if any(hit(item) for item in items)), s[3])
+            self.block(body, env)
+        else:
+            raise ValueError(tag)
+
+    def vec(self, e, env):
+        tag = e[0]
+        if tag == "vvar":
+            return list(self.cell(env, e[1])[0])
+        if tag == "vsplat":
+            return [self.expr(e[1], env)] * self.shape["vec"]["len"]
+        ty = self.shape["vec"]["elem"]
+        a, b = self.vec(e[2], env), self.vec(e[3], env)
+        op = {"+%": lambda x, y: x + y, "-%": lambda x, y: x - y, "*%": lambda x, y: x * y,
+              "^": lambda x, y: x ^ y, "&": lambda x, y: x & y, "|": lambda x, y: x | y}[e[1]]
+        return [wrap(ty, op(x, y)) for x, y in zip(a, b)]
+
+    def enum(self, e, env):
+        tag = e[0]
+        if tag == "elit":
+            return e[1]
+        if tag == "evar":
+            return self.cell(env, e[1])[0]
+        value = self.expr(e[1], env)
+        names = {v: k for k, v in ENUM_VALUES.items()}
+        if value in names:
+            return names[value]
+        if e[2]:
+            return "a"
+        raise _Panic("invalidEnumValue")
+
+    def expr(self, e, env):
+        if e[0] in LANG_EXPR_TAGS:
+            self.tick()
+            return self.lang_expr(e, env)
+        return super().expr(e, env)
+
+    def lang_expr(self, e, env):
+        tag, shape = e[0], self.shape
+        if tag == "pfield":
+            return self.cell(env, e[1])[0][e[2]][0]
+        if tag == "pbits":
+            fields, a = self.cell(env, e[1])[0], shape["packed"]["a"]
+            c = shape["packed"]["c"]
+            value = (fields["a"][0] & ((1 << bits(a)) - 1)) | (int(fields["b"][0]) << bits(a)) \
+                | ((fields["c"][0] & ((1 << bits(c)) - 1)) << (bits(a) + 1))
+            return value & 0xFFFFFFFF
+        if tag == "vreduce":
+            ty, values = shape["vec"]["elem"], self.vec(e[2], env)
+            result = values[0]
+            for v in values[1:]:
+                result = {"Add": result + v, "Mul": result * v, "Min": min(result, v), "Max": max(result, v),
+                          "And": result & v, "Or": result | v, "Xor": result ^ v}[e[1]]
+            return wrap(ty, result)
+        if tag == "vlane":
+            return self.cell(env, e[1])[0][e[2]]
+        if tag == "vall":
+            a, b = self.vec(e[3], env), self.vec(e[4], env)
+            lanes = [{"<": x < y, "==": x == y, "!=": x != y, ">=": x >= y}[e[2]] for x, y in zip(a, b)]
+            return all(lanes) if e[1] == "And" else any(lanes)
+        if tag == "titem":
+            return self.cell(env, e[1])[0][e[2]][0]
+        if tag == "ovf":
+            _, op, ty, a, b, which = e
+            x, y = self.expr(a, env), self.expr(b, env)
+            exact = {"add": x + y, "sub": x - y, "mul": x * y}[op]
+            return wrap(ty, exact) if which == 0 else int(not fits(ty, exact))
+        if tag == "eint":
+            return ENUM_VALUES[self.enum(e[1], env)]
+        if tag == "catch_sw":
+            status, value = self.call(e[1], [self.expr(a, env) for a in e[2]])
+            if status == "ok":
+                return value
+            return self.expr(e[3] if value == "Fuzz" else e[4], env)
+        if tag == "eu_val":
+            status, value = self.cell(env, e[1])[0]
+            if status == "ok":
+                return value
+            return self.expr(e[2] if value == "Fuzz" else e[3], env)
+        if tag == "rcall":
+            ty, n, x = e[1], self.expr(e[2], env) % 6, self.expr(e[3], env)
+            for _ in range(n):
+                self.tick()
+                x = wrap(ty, x * x - x)
+            return x
+        if tag == "reven":
+            return self.expr(e[1], env) % 16 % 2 == 0
+        if tag == "rdown":
+            n, k = self.expr(e[1], env) % 6, self.expr(e[2], env) % 8
+            if k <= n:  # rdown(n, k) reaches n == k before 0
+                return self.expr(e[3], env)
+            return wrap("u32", 1 + n * (n + 1) // 2)
+        if tag == "mindex":
+            mat = shape["mat"]
+            i = self.expr(e[2], env) % mat["rows"]
+            return self.cell(env, e[1])[0][i][self.expr(e[3], env) % mat["cols"]][0]
+        if tag == "rindex":
+            row = self.cell(env, e[1])[0]
+            return row[self.expr(e[2], env) % len(row)][0]
+        if tag == "lblk":
+            return self.expr(e[2] if self.expr(e[1], env) else e[3], env)
+        if tag == "bitop":
+            _, op, ty, a = e
+            width, x = bits(ty), self.expr(a, env) & ((1 << bits(ty)) - 1)
+            if op == "popCount":
+                return bin(x).count("1")
+            if op == "clz":
+                return width - x.bit_length()
+            if op == "ctz":
+                return width if x == 0 else (x & -x).bit_length() - 1
+            if op == "bitReverse":
+                return wrap(ty, int(format(x, f"0{width}b")[::-1], 2))
+            return wrap(ty, int.from_bytes(x.to_bytes(width // 8, "little"), "big"))
+        if tag == "sat":
+            _, op, ty, a, b = e
+            x, y = self.expr(a, env), self.expr(b, env)
+            if op == "<<|":
+                return 0 if x == 0 else (int_range(ty)[1] if y >= bits(ty) else _clamp(ty, x << y))
+            return _clamp(ty, {"+|": x + y, "-|": x - y, "*|": x * y}[op])
+        if tag == "minmax":
+            x, y = self.expr(e[3], env), self.expr(e[4], env)
+            return min(x, y) if e[1] == "min" else max(x, y)
+        if tag == "iabs":
+            return abs(self.expr(e[2], env)) & 0xFFFFFFFF
+        if tag == "optp_deref":
+            pointer = self.cell(env, e[1])[0]
+            if pointer is None:
+                raise _Panic("unwrapNull")
+            return pointer[0]
+        if tag == "bfield":
+            active, value = self.cell(env, e[1])[0]
+            if active != e[2]:
+                raise _Panic("inactiveUnionField")
+            return value
+        if tag == "fpcall":
+            cond = self.expr(e[1], env)
+            args = [self.expr(a, env) for a in e[4]]
+            return self.call(e[2] if cond else e[3], args)[1]
+        if tag == "sindex0":
+            cells = self.cell(env, e[1])[0]
+            index = self.expr(e[2], env) % (len(cells) + 1)
+            return 0 if index == len(cells) else cells[index][0]
+        if tag == "sslice":
+            cells = self.cell(env, e[1])[0]
+            hi = self.expr(e[2], env) % (len(cells) + 1)
+            if hi < len(cells) and cells[hi][0] != 0:
+                raise _Panic("sentinelMismatch")
+            return hi
+        if tag == "aload":
+            return self.cell(env, e[1])[0]
+        raise ValueError(tag)
+
+
+class LangRenderer(Renderer):
+    def __init__(self, program):
+        super().__init__(program)
+        self.arenas = []
+
+        def walk(node):
+            if isinstance(node, list):
+                if len(node) == 6 and node[0] == "with_arena":
+                    self.arenas.append(node[1])
+                    self.slice_len[node[1]] = node[2]
+                for child in node:
+                    walk(child)
+            elif isinstance(node, dict):
+                for child in node.values():
+                    walk(child)
+        walk([f["body"] for f in program["funcs"]])
+        self.arena = bool(self.arenas)
+        self.heap = self.heap or self.arena
+        self.labels = set()  # loop and block labels that some break/continue names
+        for _, node in _nodes(program):
+            if _tagged(node, ("break_to", "continue_to", "break_blk")) and len(node) == 2:
+                self.labels.add(node[1])
+
+    def error_set(self):
+        return "error{ Fuzz, Other }"
+
+    def lang_source(self):
+        shape = self.shape
+        packed, vec, tup, bun = shape["packed"], shape["vec"], shape["tuple"], shape["bunion"]
+        mat = shape["mat"]
+        lines = [f"const K = packed struct {{ a: {packed['a']}, b: bool, c: {packed['c']} }};",
+                 f"const V = @Vector({vec['len']}, {vec['elem']});", f"const Tu = struct {{ {tup[0]}, {tup[1]} }};",
+                 f"const M = [{mat['rows']}][{mat['cols']}]{shape['elem']};",
+                 "const E = enum(u8) { a, b, c, d = 9 };", f"const B = union {{ a: {bun['a']}, b: {bun['b']} }};", ""]
+        lines += [f"var fuzz_abuf_{name}: [64]u128 = undefined;" for name in self.arenas]
+        return lines + [""] + REC_SOURCE + [""]
+
+    def stmt(self, s, indent, refs):
+        tag = s[0]
+        if tag == "while":
+            pad = "    " * indent
+            label = f"wl_{s[1]}: " if s[1] in self.labels else ""
+            return ([f"{pad}{{", f"{pad}    var {s[1]}: u32 = 0;",
+                     f"{pad}    {label}while ({s[1]} < {s[2]}) : ({s[1]} += 1) {{"]
+                    + self.block(s[3], indent + 2, refs) + [f"{pad}    }}", f"{pad}}}"])
+        if tag in LANG_STMT_TAGS:
+            return self.lang_stmt(s, indent, refs)
+        return super().stmt(s, indent, refs)
+
+    def addr_decl(self, pad, name, init, refs):
+        lines = [f"{pad}const {name} = {init};"]
+        if not self._uses(name, refs):
+            lines.append(f"{pad}_ = {name};")
+        return lines
+
+    def lang_stmt(self, s, indent, refs):
+        pad, tag, shape = "    " * indent, s[0], self.shape
+        mat = shape["mat"]
+        if tag == "continue":
+            return [f"{pad}continue;"]
+        if tag == "break_to":
+            return [f"{pad}break :wl_{s[1]};"]
+        if tag == "continue_to":
+            return [f"{pad}continue :wl_{s[1]};"]
+        if tag == "break_blk":
+            return [f"{pad}break :{s[1]};"]
+        if tag == "fail2":
+            return [f"{pad}return error.Other;"]
+        if tag == "let_packed":
+            init = f".{{ .a = {self.expr(s[2])}, .b = {self.expr(s[3])}, .c = {self.expr(s[4])} }}"
+            return self.decl(pad, s[1], "K", init, refs)
+        if tag in ("set_pfield", "set_titem"):
+            item = f".{s[2]}" if tag == "set_pfield" else f"[{s[2]}]"
+            return [f"{pad}{s[1]}{item} {s[3]} {self.expr(s[4])};"]
+        if tag == "ptr_pfield":
+            return self.addr_decl(pad, s[1], f"&{s[2]}.{s[3]}", refs)
+        if tag == "set_pbits":
+            return [f"{pad}{s[1]} = @bitCast(@as(u{packed_bits(shape)}, @truncate(@as(u64, {self.expr(s[2])}))));"]
+        if tag == "let_vec":
+            return self.decl(pad, s[1], "V", ".{ " + ", ".join(self.expr(x) for x in s[2]) + " }", refs)
+        if tag == "set_vec":
+            return [f"{pad}{s[1]} = {self.expr(s[2])};"]
+        if tag == "set_lane":
+            return [f"{pad}{s[1]}[{s[2]}] = {self.expr(s[3])};"]
+        if tag == "let_tuple":
+            return self.decl(pad, s[1], "Tu", f".{{ {self.expr(s[2])}, {self.expr(s[3])} }}", refs)
+        if tag == "ptr_titem":
+            return self.addr_decl(pad, s[1], f"&{s[2]}[{s[3]}]", refs)
+        if tag == "let_enum":
+            return self.decl(pad, s[1], "E", self.expr(s[2]), refs)
+        if tag == "set_enum":
+            return [f"{pad}{s[1]} = {self.expr(s[2])};"]
+        if tag == "switch_enum":
+            lines = [f"{pad}switch ({s[1]}) {{"]
+            for tags, body in s[2]:
+                lines += [f"{pad}    {', '.join('.' + t for t in tags)} => {{"] + self.block(body, indent + 2, refs) \
+                    + [f"{pad}    }},"]
+            return lines + [f"{pad}}}"]
+        if tag == "let_eu":
+            call = f"{s[2]}({', '.join(self.expr(a) for a in s[3])})"
+            if not self._uses(s[1], refs):  # Zig forbids discarding an error union with `_ =`
+                return [f"{pad}_ = {call} catch 0;"]
+            return [f"{pad}const {s[1]} = {call};"]
+        if tag == "let_mat":
+            rows = ", ".join(".{ " + ", ".join(self.expr(x) for x in row) + " }" for row in s[2])
+            return self.decl(pad, s[1], "M", f".{{ {rows} }}", refs)
+        if tag == "mat_set":
+            return [f"{pad}{s[1]}[({self.expr(s[2])} % {mat['rows']})][({self.expr(s[3])} % {mat['cols']})] "
+                    f"{s[4]} {self.expr(s[5])};"]
+        if tag == "ptr_row":
+            return self.addr_decl(pad, s[1], f"&{s[2]}[({self.expr(s[3])} % {mat['rows']})]", refs)
+        if tag == "row_set":
+            return [f"{pad}{s[1]}[({self.expr(s[2])} % {mat['cols']})] {s[3]} {self.expr(s[4])};"]
+        if tag == "for_mat":
+            self.blocks += 1
+            snap, row = f"ms{self.blocks}", f"mr{self.blocks}"
+            capture = s[2] if self._uses(s[2], refs) else "_"
+            return ([f"{pad}{{", f"{pad}    const {snap} = {s[1]};", f"{pad}    for ({snap}) |{row}| {{",
+                     f"{pad}        for ({row}) |{capture}| {{"] + self.block(s[3], indent + 3, refs)
+                    + [f"{pad}        }}", f"{pad}    }}", f"{pad}}}"])
+        if tag == "lblock":
+            label = f"{s[1]}: " if s[1] in self.labels else ""
+            return [f"{pad}{label}{{"] + self.block(s[2], indent + 1, refs) + [f"{pad}}}"]
+        if tag == "let_optp":
+            ty = self.var_types[s[3]]
+            return self.decl(pad, s[1], f"?*{ty}", f"if ({self.expr(s[2])}) &{s[3]} else null", refs)
+        if tag == "if_optp":
+            capture = s[2] if self._uses(s[2], refs) else "_"
+            lines = [f"{pad}if ({s[1]}) |{capture}| {{"] + self.block(s[3], indent + 1, refs)
+            if s[4]:
+                lines += [f"{pad}}} else {{"] + self.block(s[4], indent + 1, refs)
+            return lines + [f"{pad}}}"]
+        if tag == "let_bunion":
+            # Always a run-time `var`: Sema would reject reading an inactive field of a comptime-known value.
+            return [f"{pad}var {s[1]}: B = .{{ .{s[2]} = {self.expr(s[3])} }};", f"{pad}_ = &{s[1]};"]
+        if tag == "set_bunion":
+            return [f"{pad}{s[1]} = .{{ .{s[2]} = {self.expr(s[3])} }};"]
+        if tag == "memcpy":
+            _, dst, dlo, src, slo, n = s
+            return [f"{pad}@memcpy({dst}[{dlo}..{dlo + n}], {src}[{slo}..{slo + n}]);"]
+        if tag == "memset":
+            return [f"{pad}@memset({s[1]}[{s[2]}..{s[3]}], {self.expr(s[4])});"]
+        if tag == "let_sarr":
+            init = ".{ " + ", ".join(self.expr(x) for x in s[2]) + " }"
+            return self.decl(pad, s[1], f"[{shape['sarr']}:0]u8", init, refs)
+        if tag == "sarr_set":
+            return [f"{pad}{s[1]}[({self.expr(s[2])} % {shape['sarr']})] {s[3]} {self.expr(s[4])};"]
+        if tag == "with_arena":
+            _, name, count, init, fail, body = s
+            base, fba, arena = f"ab_{name}", f"af_{name}", f"aa_{name}"
+            return [f"{pad}{{", f"{pad}    var {base}: *[64]u128 = &fuzz_abuf_{name};", f"{pad}    _ = &{base};",
+                    f"{pad}    var {fba} = std.heap.FixedBufferAllocator.init(@as([*]u8, @ptrCast({base}))[0..1024]);",
+                    f"{pad}    var {arena} = std.heap.ArenaAllocator.init({fba}.allocator());",
+                    f"{pad}    defer {arena}.deinit();",
+                    f"{pad}    const {name} = {arena}.allocator().alloc({shape['elem']}, {count}) "
+                    f"catch return @as(u32, {fail});",
+                    f"{pad}    @memset({name}, {self.expr(init)});", f"{pad}    {{"] \
+                + self.block(body, indent + 2, refs) + [f"{pad}    }}", f"{pad}}}"]
+        if tag == "atomic_rmw":
+            _, name, op, order, target, e = s
+            ty = self.var_types[target]
+            return self.addr_decl(pad, name, f"@atomicRmw({ty}, &{target}, .{op}, {self.expr(e)}, .{order})", refs)
+        if tag == "atomic_store":
+            ty = self.var_types[s[1]]
+            return [f"{pad}@atomicStore({ty}, &{s[1]}, {self.expr(s[3])}, .{s[2]});"]
+        if tag == "cmpxchg":
+            _, name, target, expected, new, fallback = s
+            ty = self.var_types[target]
+            call = f"@cmpxchgStrong({ty}, &{target}, {self.expr(expected)}, {self.expr(new)}, .seq_cst, .seq_cst)"
+            return self.addr_decl(pad, name, f"{call} orelse {self.expr(fallback)}", refs)
+        if tag == "switch2":
+            lines = [f"{pad}switch ({self.expr(s[1])}) {{"]
+            for items, body in s[2]:
+                keys = ", ".join(f"{i[1]}...{i[2]}" if isinstance(i, list) else str(i) for i in items)
+                lines += [f"{pad}    {keys} => {{"] + self.block(body, indent + 2, refs) + [f"{pad}    }},"]
+            lines += [f"{pad}    else => {{"] + self.block(s[3], indent + 2, refs) + [f"{pad}    }},"]
+            return lines + [f"{pad}}}"]
+        raise ValueError(tag)
+
+    def expr(self, e):
+        if e[0] in LANG_EXPR_TAGS:
+            return self.lang_expr(e)
+        return super().expr(e)
+
+    def lang_expr(self, e):
+        tag, shape = e[0], self.shape
+        mat = shape["mat"]
+        if tag == "vvar":
+            return e[1]
+        if tag == "vsplat":
+            return f"@as(V, @splat({self.expr(e[1])}))"
+        if tag == "vbin":
+            return f"({self.expr(e[2])} {e[1]} {self.expr(e[3])})"
+        if tag == "elit":
+            return f"E.{e[1]}"
+        if tag == "evar":
+            return e[1]
+        if tag == "efrom":
+            if e[2]:
+                return self.runtime([("u8", self.expr(e[1]))],
+                                    lambda x: f"if ({x} == 0 or {x} == 1 or {x} == 2 or {x} == 9) "
+                                              f"@as(E, @enumFromInt({x})) else E.a")
+            return self.runtime([("u8", self.expr(e[1]))], lambda x: f"@as(E, @enumFromInt({x}))")
+        if tag == "pfield":
+            return f"{e[1]}.{e[2]}"
+        if tag == "pbits":
+            return f"@as(u32, @truncate(@as(u64, @as(u{packed_bits(shape)}, @bitCast({e[1]})))))"
+        if tag == "vreduce":
+            return f"@reduce(.{e[1]}, {self.expr(e[2])})"
+        if tag == "vlane":
+            return f"{e[1]}[{e[2]}]"
+        if tag == "vall":
+            return f"@reduce(.{e[1]}, {self.expr(e[3])} {e[2]} {self.expr(e[4])})"
+        if tag == "titem":
+            return f"{e[1]}[{e[2]}]"
+        if tag == "ovf":
+            _, op, ty, a, b, which = e
+            return self.runtime([(ty, self.expr(a)), (ty, self.expr(b))],
+                                lambda x, y: f"@{op}WithOverflow({x}, {y})[0]" if which == 0
+                                else f"@as(u32, @{op}WithOverflow({x}, {y})[1])")
+        if tag == "eint":
+            return f"@intFromEnum({self.expr(e[1])})"
+        if tag == "catch_sw":
+            call = f"{e[1]}({', '.join(self.expr(a) for a in e[2])})"
+            return f"({call} catch |err| switch (err) {{ error.Fuzz => {self.expr(e[3])}, error.Other => {self.expr(e[4])} }})"
+        if tag == "eu_val":
+            self.blocks += 1
+            v = f"ev{self.blocks}"
+            return (f"(if ({e[1]}) |{v}| {v} else |err| switch (err) {{ error.Fuzz => {self.expr(e[2])}, "
+                    f"error.Other => {self.expr(e[3])} }})")
+        if tag == "rcall":
+            return f"rec({e[1]}, ({self.expr(e[2])} % 6), {self.expr(e[3])})"
+        if tag == "reven":
+            return f"even(({self.expr(e[1])} % 16))"
+        if tag == "rdown":
+            return f"(rdown(({self.expr(e[1])} % 6), ({self.expr(e[2])} % 8)) catch {self.expr(e[3])})"
+        if tag == "mindex":
+            return f"{e[1]}[({self.expr(e[2])} % {mat['rows']})][({self.expr(e[3])} % {mat['cols']})]"
+        if tag == "rindex":
+            return f"{e[1]}[({self.expr(e[2])} % {mat['cols']})]"
+        if tag == "lblk":
+            self.blocks += 1
+            n = self.blocks
+            return f"(blk{n}: {{ if ({self.expr(e[1])}) break :blk{n} {self.expr(e[2])}; break :blk{n} {self.expr(e[3])}; }})"
+        if tag == "bitop":
+            _, op, ty, a = e
+            if op in ("popCount", "clz", "ctz"):
+                return self.runtime([(ty, self.expr(a))], lambda x: f"@as(u32, @{op}({x}))")
+            return self.runtime([(ty, self.expr(a))], lambda x: f"@{op}({x})")
+        if tag == "sat":
+            return self.runtime([(e[2], self.expr(e[3])), (e[2], self.expr(e[4]))], lambda x, y: f"({x} {e[1]} {y})")
+        if tag == "minmax":
+            return self.runtime([(e[2], self.expr(e[3])), (e[2], self.expr(e[4]))], lambda x, y: f"@{e[1]}({x}, {y})")
+        if tag == "iabs":
+            return self.runtime([(e[1], self.expr(e[2]))],
+                                lambda x: f"@as(u32, @truncate(@as(u128, @abs({x}))))")
+        if tag == "optp_deref":
+            return self.runtime([(f"?*{self.var_types[e[1]]}", e[1])], lambda p: f"{p}.?.*")
+        if tag == "bfield":
+            return self.runtime([("B", e[1])], lambda u: f"{u}.{e[2]}")
+        if tag == "fpcall":
+            return f"(if ({self.expr(e[1])}) &{e[2]} else &{e[3]})({', '.join(self.expr(a) for a in e[4])})"
+        if tag == "sindex0":
+            return f"{e[1]}[({self.expr(e[2])} % {shape['sarr'] + 1})]"
+        if tag == "sslice":
+            return self.runtime([("usize", f"{self.expr(e[2])} % {shape['sarr'] + 1}")],
+                                lambda h: f"@as(u32, @intCast({e[1]}[0..{h} :0].len))")
+        if tag == "aload":
+            return f"@atomicLoad({self.var_types[e[1]]}, &{e[1]}, .{e[2]})"
+        raise ValueError(tag)
+
+
 def module_name(program):
-    return f"fuzz_{ {'wide': 'w', 'ext': 'e'}.get(program.get('profile', 'core'), 's')}{program['seed']}"
+    return f"fuzz_{ {'wide': 'w', 'ext': 'e', 'lang': 'l'}.get(program.get('profile', 'core'), 's')}{program['seed']}"
+
+
+def _renderer(program):
+    return (LangRenderer if program.get("profile") == "lang" else Renderer)(program)
 
 
 def render(program, module=None):
     module = module or module_name(program)
-    return Renderer(program).source(module, evaluate(program))
+    return _renderer(program).source(module, evaluate(program))
 
 
 def features(program):
@@ -2473,7 +4258,7 @@ def features(program):
                          ("struct", "let_struct")):
         if f'["{tag}"' in text:
             found.add(feature)
-    if program.get("profile") == "ext":
+    if is_ext(program):
         body = json.dumps(program["funcs"])
         if any(f'"{ty}"' in body for ty in program["types"]["ints"]):
             found.add("int_width")
@@ -2485,10 +4270,12 @@ def features(program):
                               ("generic", ("gcall", "gpair", "grep", "gscale"))):
             if any(f'["{tag}"' in body for tag in tags):
                 found.add(feature)
+    if program.get("profile") == "lang":
+        found |= lang_features(program)
 
     def nested(node, depth):
         if isinstance(node, list) and node and node[0] in ("while", "switch", "switch_union", "if", "for_slice",
-                                                              "if_opt"):
+                                                              "if_opt") + LANG_COMPOUND:
             depth += 1
             if depth >= 2:
                 return True
@@ -2528,9 +4315,10 @@ def _is_block(node):
 
 
 STMT_TAGS = {"let", "set", "store", "helper", "ptr", "let_union", "set_union", "if", "while",
-             "switch", "switch_union", "defer", "errdefer", "return", "fail", "break"} | WIDE_STMT_TAGS | EXT_STMT_TAGS
+             "switch", "switch_union", "defer", "errdefer", "return", "fail", "break"} | WIDE_STMT_TAGS | EXT_STMT_TAGS \
+    | LANG_STMT_TAGS
 EXPR_TAGS = {"lit", "var", "deref", "cmp", "not", "bin", "shr", "mod", "cast", "call", "catch", "index", "sindex",
-             "orelse", "field"} | EXT_EXPR_TAGS
+             "orelse", "field"} | EXT_EXPR_TAGS | LANG_EXPR_TAGS
 
 
 def _expr_type(program, path, var_types):
@@ -2590,6 +4378,8 @@ def candidates(program):
                 inner = [s[1]]
             elif s[0] in ("with_alloc", "with_create"):
                 inner = [s[6]]
+            elif s[0] in LANG_COMPOUND:
+                inner = lang_bodies(s)
             for body in inner:
                 yield _set(program, path, block[:k] + body + block[k + 1:])
             if s[0] == "switch":
@@ -2621,7 +4411,7 @@ def candidates(program):
         if _tagged(node, ("while",)) and node[2] > 1:
             yield _set(program, path + (2,), 1)
         # Guard an unguarded operation (`false` -> `true` is shorter), and allocate less.
-        if _tagged(node, ("div", "shift", "f2i")) and node[-1] is False:
+        if _tagged(node, ("div", "shift", "f2i", "efrom")) and node[-1] is False:
             yield _set(program, path + (len(node) - 1,), True)
         if _tagged(node, ("with_alloc",)) and node[2] > 1:
             yield _set(program, path + (2,), 1)
@@ -2679,7 +4469,7 @@ def cmd_light(args):
             return 1
         for feature in features(program):
             counts[feature] += 1
-        if args.profile == "ext":
+        if args.profile in EXT_PROFILES:
             for outcome in evaluate(program):
                 kind = outcome.get("panic", "ok")
                 outcomes[kind] = outcomes.get(kind, 0) + 1
@@ -2700,15 +4490,16 @@ def write_case(program, out):
     out.mkdir(parents=True, exist_ok=True)
     module = module_name(program)
     expected = evaluate(program)
-    renderer = Renderer(program)
+    renderer = _renderer(program)
     (out / f"{module}.zig").write_text(renderer.source(module, expected))
     (out / "program.json").write_text(json.dumps(program, indent=1) + "\n")
     case = {"module": module, "inputs": inputs_of(program), "expected": expected}
-    if program.get("profile") == "ext":
+    if is_ext(program):
         # The native harness, and what the translation needs beyond the module's own functions: the
         # translated allocator's code (docs/allocator-model.md) when the program allocates.
         (out / "driver.zig").write_text(renderer.driver(module))
-        case["translate_args"] = ["--filter", f"{module}.,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+        arena = ",heap.ArenaAllocator" if getattr(renderer, "arena", False) else ""
+        case["translate_args"] = ["--filter", f"{module}.,heap.FixedBufferAllocator{arena},mem.,math.,debug.assert",
                                   "--closure", f"{module}.*", "--allocator-model", "translated"] \
             if renderer.heap else []
     (out / "expected.json").write_text(json.dumps(case) + "\n")
@@ -2739,9 +4530,12 @@ def cmd_recorded(args):
 
 def lean_checks(gen_text, namespace, expected):
     """#guard lines comparing the translated `entry` with the reference results."""
-    memory = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM" in gen_text
-    pure = f"def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result" in gen_text
-    if not (memory or pure):
+    head = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : "
+    memory, pure = head + "Zig.MemM" in gen_text, head + "Zig.Result" in gen_text
+    # An atomic op makes a function concurrent (`Zig.ConcM`, run by the scheduler). The program has
+    # one thread, so every schedule oracle must give the same outcome: it runs under two.
+    conc = head + "Zig.ConcM Tgt" in gen_text
+    if not (memory or pure or conc):
         raise ValueError("translated file has no entry (BitVec 32) (BitVec 32) definition")
     lines = ["", f"namespace {namespace}.FuzzCheck"]
     ext = any(isinstance(outcome, dict) for outcome in expected)
@@ -2753,8 +4547,19 @@ def lean_checks(gen_text, namespace, expected):
     else:
         lines.append("private def successful {α : Type} (r : Zig.Result α) : Option α := "
                      "Option.bind r Except.toOption")
+    if conc:
+        if not ext:
+            raise ValueError("a concurrent entry is compared by outcome lines (ext and lang profiles only)")
+        lines += [f"private def sched (o : Nat → Nat) (m : Zig.ConcM {namespace}.Tgt (BitVec 32)) : "
+                  "Zig.Result (BitVec 32) :=",
+                  f"  (Zig.Sched.run ⟨.any, .available⟩ (fun t => nomatch t) 100000 o m ({namespace}.mem0 .fresh)).map"
+                  " (·.1)"]
     for k, ((a, b), value) in enumerate(zip(EXT_INPUTS if ext else INPUTS, expected)):
         call = f"({namespace}.entry {a}#32 {b}#32)"
+        if conc:
+            lines += [f'#eval IO.println s!"FUZZ {k} {{outcome (sched (fun _ => 0) {call})}}"',
+                      f'#eval IO.println s!"FUZZALT {k} {{outcome (sched (fun n => n * 7 + 3) {call})}}"']
+            continue
         run = f"({call}.run' ({namespace}.mem0 .fresh))" if memory else call
         lines.append(f'#eval IO.println s!"FUZZ {k} {{outcome {run}}}"' if ext
                      else f"#guard successful {run} == some {value}#32")
@@ -2851,12 +4656,14 @@ def verify(expected, text, side):
     with the constructor the policy table gives the member. An input whose evaluation made a NaN may
     also be `.unspecified` in the model (a stored NaN's bits are undefined there, docs/floats.md)."""
     policy = panic_policy()
-    got = {}
+    got, alternative = {}, {}
     for line in text.splitlines():
         parts = line.split(" ", 2)
-        if len(parts) == 3 and parts[0] == "FUZZ" and parts[1].isdigit():
-            got[int(parts[1])] = parts[2].strip()
-    errors = []
+        if len(parts) == 3 and parts[0] in ("FUZZ", "FUZZALT") and parts[1].isdigit():
+            (got if parts[0] == "FUZZ" else alternative)[int(parts[1])] = parts[2].strip()
+    # A single-threaded concurrent entry: another schedule oracle must not change an outcome.
+    errors = [f"error: {side} input {k}: the schedule changed the outcome: {got.get(k)} and {v}"
+              for k, v in sorted(alternative.items()) if got.get(k) != v]
     for k, outcome in enumerate(expected):
         if "ok" in outcome:
             want = [f"ok {outcome['ok']}"]

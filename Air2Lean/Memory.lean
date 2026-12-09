@@ -225,7 +225,10 @@ partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) 
 /-- The `alloc`s of `f` that escape by their uses. A store of a partly `undefined` constant to a
 place makes its `alloc` escape: memory holds the undefined parts as undefined bytes
 (`undefByteRanges`). So does a store of `undefined` through a bit-pointer: memory holds the
-field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. -/
+field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. An atomic op's pointer
+makes its `alloc` escape too: the atomic ops of the model (`Zig.atomicRmwC`, …) act on memory,
+and a `Locals` field has no atomic form (Q01: `@atomicRmw(u32, &x, …)` on a local `x` reached the
+emitter's `unbound inst` placeholder). -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
@@ -235,6 +238,7 @@ def usesEscapingAllocs (f : Func) : Array InstId :=
   insts.foldl (init := #[]) fun acc i =>
     let operands := valueOperands i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
+      | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => #[p]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with
         | some source => if samePointee f.types source.ty i.ty then #[] else #[v]

@@ -123,6 +123,43 @@ theorem intLo_le_intHi (s : Bool) (n : Nat) : intLo s n ≤ intHi s n := by
     have : (0 : Int) < 2 ^ k := by exact_mod_cast Nat.two_pow_pos k
     cases s <;> simp <;> omega
 
+/-- Past the width, a larger factor `2 ^ k` saturates the same way: `clamp` of `v * 2 ^ k` does not
+depend on `k ≥ n`. -/
+theorem clamp_mul_two_pow_ge (s : Bool) (n k : Nat) (v : Int) (hk : n ≤ k) :
+    clamp s n (v * 2 ^ k) = clamp s n (v * 2 ^ n) := by
+  have hn : (0 : Int) < 2 ^ n := by exact_mod_cast Nat.two_pow_pos n
+  have hpow : (2 ^ n : Int) ≤ 2 ^ k := by exact_mod_cast Nat.pow_le_pow_right (by decide) hk
+  have hHi : intHi s n < 2 ^ n := by
+    cases s <;> cases n with
+    | zero => simp [intHi]
+    | succ j => have : (0 : Int) < 2 ^ j := by exact_mod_cast Nat.two_pow_pos j
+                simp [intHi, Int.pow_succ]; omega
+  have hLo : -(2 ^ n : Int) < intLo s n := by
+    cases s <;> cases n with
+    | zero => simp [intLo]
+    | succ j => have : (0 : Int) < 2 ^ j := by exact_mod_cast Nat.two_pow_pos j
+                simp [intLo, Int.pow_succ]; omega
+  have hLH := intLo_le_intHi s n
+  unfold clamp
+  congr 1
+  rcases Int.lt_trichotomy v 0 with hv | hv | hv
+  · have a1 : v * 2 ^ k ≤ -1 * 2 ^ k := Int.mul_le_mul_of_nonneg_right (by omega) (by omega)
+    have a2 : v * 2 ^ n ≤ -1 * 2 ^ n := Int.mul_le_mul_of_nonneg_right (by omega) (by omega)
+    rw [Int.min_eq_right (by omega), Int.min_eq_right (by omega), Int.max_eq_left (by omega),
+      Int.max_eq_left (by omega)]
+  · simp [hv]
+  · have a1 : 1 * 2 ^ k ≤ v * 2 ^ k := Int.mul_le_mul_of_nonneg_right (by omega) (by omega)
+    have a2 : 1 * 2 ^ n ≤ v * 2 ^ n := Int.mul_le_mul_of_nonneg_right (by omega) (by omega)
+    rw [Int.min_eq_left (by omega), Int.min_eq_left (by omega)]
+
+/-- `<<|` is the clamp of `a * 2 ^ b` (the exponent cap of `shlSat` changes no value). -/
+theorem shlSat_eq_clamp {m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) :
+    shlSat s a b = clamp s n (val s a * 2 ^ b.toNat) := by
+  unfold shlSat
+  by_cases h : b.toNat ≤ n
+  · rw [Nat.min_eq_left h]
+  · rw [Nat.min_eq_right (by omega), clamp_mul_two_pow_ge s n b.toNat _ (by omega)]
+
 /-- `clamp` lands in the range and equals the mathematical clamp, at every width. -/
 theorem val_clamp (s : Bool) (n : Nat) (v : Int) :
     val s (clamp s n v) = Max.max (intLo s n) (Min.min (intHi s n) v) := by

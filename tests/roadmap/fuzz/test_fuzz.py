@@ -198,6 +198,14 @@ def _ext(body, ret=("lit", "u32", 0), funcs=(), globals_=(), types=EXT_TYPES):
     return {**_program(body, ret, funcs, globals_, "ext"), "types": json.loads(json.dumps(types))}
 
 
+LANG_TYPES = {**EXT_TYPES, "packed": {"a": "u5", "c": "i9"}, "vec": {"len": 3, "elem": "u7"}, "tuple": ["u32", "i7"],
+              "mat": {"rows": 2, "cols": 3}, "bunion": {"a": "u32", "b": "i16"}, "sarr": 3}
+
+
+def _lang(body, ret=("lit", "u32", 0), funcs=(), globals_=()):
+    return {**_program(body, ret, funcs, globals_, "lang"), "types": json.loads(json.dumps(LANG_TYPES))}
+
+
 class ZigGenerator(unittest.TestCase):
     def test_generation_is_deterministic_and_well_typed(self):
         for seed in range(150):
@@ -837,6 +845,171 @@ class ZigGenerator(unittest.TestCase):
         program = _ext([["let", "x1", "i7", ["div", "rem", "i7", LIT("i7", 1), LIT("i7", 0), False]]])
         self.assertIn(True, [c["funcs"][-1]["body"][0][3][5] for c in zig_gen.candidates(program)
                              if c["funcs"][-1]["body"] and c["funcs"][-1]["body"][0][3][0] == "div"])
+
+    # --- lang profile ----------------------------------------------------------------------
+
+    def test_lang_profile_is_deterministic_well_typed_and_covers_its_features(self):
+        seen, kinds = set(), set()
+        for seed in range(300):
+            program = zig_gen.generate(seed, "lang")
+            self.assertEqual(program["profile"], "lang")
+            self.assertIsNone(zig_gen.typecheck_error(program), seed)
+            self.assertEqual(program, zig_gen.generate(seed, "lang"))
+            seen |= zig_gen.features(program)
+            if seed < 40:
+                self.assertEqual(zig_gen.render(program), zig_gen.render(json.loads(json.dumps(program))))
+            kinds |= {outcome.get("panic", "ok") for outcome in zig_gen.evaluate(program)}
+        self.assertEqual(seen, set(zig_gen.LANG_FEATURES))
+        self.assertLessEqual({"invalidEnumValue", "inactiveUnionField", "memcpyAlias", "sentinelMismatch",
+                              "unwrapNull"}, kinds)
+        self.assertLessEqual(kinds - {"ok"}, set(zig_gen.panic_policy()))
+
+    def test_old_profiles_do_not_change_with_lang(self):
+        # The lang hooks draw nothing in core/wide/ext: their seeds keep their meaning.
+        for seed in range(60):
+            for profile in ("core", "wide", "ext"):
+                text = json.dumps(zig_gen.generate(seed, profile))
+                for tag in sorted(zig_gen.LANG_STMT_TAGS | zig_gen.LANG_EXPR_TAGS):
+                    self.assertNotIn(f'["{tag}"', text)
+
+    def test_lang_constructs_are_rejected_outside_the_lang_profile(self):
+        body = [["let_enum", "en1", ["elit", "a"]]]
+        self.assertTrue(zig_gen.typecheck(_lang(body)))
+        self.assertFalse(zig_gen.typecheck(_ext(body)))
+        self.assertFalse(zig_gen.typecheck({**_lang([]), "types": EXT_TYPES}))  # lang needs its own types
+
+    def test_typecheck_rejects_invalid_lang_programs(self):
+        loop = lambda body: [["while", "lp1", 2, body]]  # noqa: E731
+        good = [loop([["continue"]]), loop([["break_to", "lp1"]]), [["lblock", "lb1", [["break_blk", "lb1"]]]],
+                [["let_array", "ar1", [LIT("i7", 0)] * 3], ["memcpy", "ar1", 0, "ar1", 1, 2]]]
+        for body in good:
+            self.assertIsNone(zig_gen.typecheck_error(_lang(body)), body)
+        bad = [
+            [["continue"]],                                                   # continue outside a loop
+            loop([["break_to", "lp9"]]),                                      # unknown loop label
+            loop([["defer", [["break_to", "lp1"]]]]),                         # no exit from a defer
+            [["lblock", "lb1", [["return", LIT("u32", 1)]]]],                 # code after a noreturn block
+            [["let_enum", "en1", ["elit", "a"]], ["switch_enum", "en1", [[["a", "b"], []]]]],  # not exhaustive
+            [["let_array", "ar1", [LIT("i7", 0)] * 3], ["memcpy", "ar1", 2, "ar1", 0, 2]],     # out of range
+            [["switch2", LIT("u8", 1), [[[["range", 0, 9]], []], [[5], []]], []]],             # overlapping items
+            [["fail2"]],                                                       # error outside an error function
+            [["let", "x1", "u7", LIT("u7", 0)], ["atomic_store", "x1", "seq_cst", LIT("u7", 1)]],  # not atomic
+        ]
+        for body in bad:
+            self.assertFalse(zig_gen.typecheck(_lang(body)), body)
+
+    def test_lang_semantics(self):
+        def run(body, ret, funcs=(), globals_=()):
+            program = _lang(body, ret, funcs, globals_)
+            self.assertIsNone(zig_gen.typecheck_error(program), body)
+            return zig_gen.evaluate(program)[0]
+
+        var = lambda name: ["var", name]  # noqa: E731
+        # Packed struct bits: a (u5) lowest, then b, then c (i9); a field pointer aliases the struct.
+        packed = [["let_packed", "pk1", LIT("u5", 3), LIT("bool", True), LIT("i9", -2)],
+                  ["ptr_pfield", "q2", "pk1", "a"], ["store", "q2", "+%=", LIT("u5", 30)]]
+        self.assertEqual(run(packed, ["pbits", "pk1"]), {"ok": 1 + (1 << 5) + (510 << 6)})
+        # Vectors wrap lane by lane; @reduce(.Add) wraps too.
+        vec = [["let_vec", "vc1", [LIT("u7", 100), LIT("u7", 100), LIT("u7", 100)]], ["set_lane", "vc1", 1, LIT("u7", 1)]]
+        self.assertEqual(run(vec, ["conv", "widen", "u7", "u32", ["vreduce", "Add", ["vvar", "vc1"]]]), {"ok": 73})
+        # continue runs the loop's continue expression; break_to leaves the outer loop.
+        loops = [["let", "x1", "u32", LIT("u32", 0)],
+                 ["while", "lp2", 4, [["if", ["cmp", "==", var("lp2"), LIT("u32", 1)], [["continue"]], []],
+                                      ["while", "lp3", 3, [["if", ["cmp", "==", var("lp2"), LIT("u32", 3)],
+                                                            [["break_to", "lp2"]], []],
+                                                           ["set", "x1", "+%=", LIT("u32", 1)]]]]]]
+        self.assertEqual(run(loops, var("x1")), {"ok": 6})
+        # A labelled block is left by its break; its defers run first.
+        block = [["let", "x1", "u32", LIT("u32", 0)],
+                 ["lblock", "lb2", [["defer", [["set", "x1", "^=", LIT("u32", 8)]]],
+                                    ["if", ["cmp", "==", var("p0"), LIT("u32", 0)], [["break_blk", "lb2"]], []],
+                                    ["set", "x1", "+%=", LIT("u32", 1)]]]]
+        self.assertEqual(run(block, var("x1")), {"ok": 8})
+        # @memcpy panics on overlapping ranges of one array, copies otherwise.
+        arr = [["let_array", "ar1", [LIT("i7", 1), LIT("i7", 2), LIT("i7", 3)]]]
+        self.assertEqual(run(arr + [["memcpy", "ar1", 0, "ar1", 1, 2]], LIT("u32", 0)), {"panic": "memcpyAlias"})
+        self.assertEqual(run(arr + [["memcpy", "ar1", 0, "ar1", 2, 1]],
+                             ["conv", "bitcast", "i32", "u32", ["conv", "widen", "i7", "i32", ["index", "ar1", LIT("u32", 0)]]]),
+                         {"ok": 3})
+        # @enumFromInt of a value that is no tag; reading the inactive field of a bare union; a sentinel slice.
+        self.assertEqual(run([["let_enum", "en1", ["efrom", LIT("u8", 5), False]]], LIT("u32", 0)),
+                         {"panic": "invalidEnumValue"})
+        self.assertEqual(run([["let_enum", "en1", ["efrom", LIT("u8", 9), False]]],
+                             ["conv", "widen", "u8", "u32", ["eint", ["evar", "en1"]]]), {"ok": 9})
+        self.assertEqual(run([["let_bunion", "bu1", "a", LIT("u32", 4)]], ["bfield", "bu1", "a"]), {"ok": 4})
+        self.assertEqual(run([["let_bunion", "bu1", "b", LIT("i16", 4)]], ["bfield", "bu1", "a"]),
+                         {"panic": "inactiveUnionField"})
+        sarr = [["let_sarr", "sa1", [LIT("u8", 1), LIT("u8", 0), LIT("u8", 2)]]]
+        self.assertEqual(run(sarr, ["sslice", "sa1", LIT("u32", 1)]), {"ok": 1})
+        self.assertEqual(run(sarr, ["sslice", "sa1", LIT("u32", 3)]), {"ok": 3})
+        self.assertEqual(run(sarr, ["sslice", "sa1", LIT("u32", 2)]), {"panic": "sentinelMismatch"})
+        # Single-threaded atomics: the old value, wrapping, Nand; a strong cmpxchg's fallback on success.
+        atomics = [["let", "x1", "u8", LIT("u8", 0xF0)], ["atomic_rmw", "ar2", "Nand", "seq_cst", "x1", LIT("u8", 0x3C)],
+                   ["cmpxchg", "cx3", "x1", LIT("u8", 0xCF), LIT("u8", 5), LIT("u8", 77)]]
+        self.assertEqual(run(atomics, ["bin", "+%", ["conv", "widen", "u8", "u32", var("ar2")],
+                                       ["conv", "widen", "u8", "u32", ["bin", "+%", var("x1"), var("cx3")]]]),
+                         {"ok": 0xF0 + 5 + 77})
+        # Errors by name: catch with a switch, an error union local, try passes the error on.
+        fallible = {"name": "f0", "params": [["p0", "u32"]], "err": True,
+                    "body": [["if", ["cmp", "==", var("p0"), LIT("u32", 0)], [["fail2"]], []]], "ret": var("p0")}
+        relay = {"name": "f1", "params": [], "err": True, "body": [], "ret": ["try", "f0", [LIT("u32", 0)]]}
+        self.assertEqual(run([], ["catch_sw", "f1", [], LIT("u32", 1), LIT("u32", 2)], [fallible, relay]), {"ok": 2})
+        self.assertEqual(run([["let_eu", "eu1", "f0", [LIT("u32", 7)]]], ["eu_val", "eu1", LIT("u32", 1), LIT("u32", 2)],
+                             [fallible]), {"ok": 7})
+        # Recursion, multi-item switches, saturation and bit counts.
+        self.assertEqual(run([], ["rdown", LIT("u32", 4), LIT("u32", 7), LIT("u32", 0)]), {"ok": 11})
+        self.assertEqual(run([], ["rdown", LIT("u32", 4), LIT("u32", 2), LIT("u32", 99)]), {"ok": 99})
+        self.assertEqual(run([], ["rcall", "u32", LIT("u32", 2), LIT("u32", 3)]), {"ok": 30})
+        switch = [["let", "x1", "u32", LIT("u32", 0)],
+                  ["switch2", LIT("u8", 5), [[[1, ["range", 4, 6]], [["set", "x1", "=", LIT("u32", 1)]]]],
+                   [["set", "x1", "=", LIT("u32", 2)]]]]
+        self.assertEqual(run(switch, var("x1")), {"ok": 1})
+        self.assertEqual(run([], ["conv", "widen", "u7", "u32", ["sat", "<<|", "u7", LIT("u7", 3), LIT("u7", 6)]]),
+                         {"ok": 127})
+        self.assertEqual(run([], ["bitop", "clz", "u7", LIT("u7", 1)]), {"ok": 6})
+        # A 2-D loop iterates a copy taken at its start.
+        mat = [["let_mat", "mt1", [[LIT("i7", 1), LIT("i7", 2), LIT("i7", 3)], [LIT("i7", 4), LIT("i7", 5), LIT("i7", 6)]]],
+               ["let", "x2", "u32", LIT("u32", 0)],
+               ["for_mat", "mt1", "e3", [["mat_set", "mt1", LIT("u32", 1), LIT("u32", 2), "=", LIT("i7", 0)],
+                                         ["set", "x2", "+%=", ["conv", "bitcast", "i32", "u32",
+                                                               ["conv", "widen", "i7", "i32", var("e3")]]]]]]
+        self.assertEqual(run(mat, var("x2")), {"ok": 21})
+
+    def test_lang_blocks_that_never_complete(self):
+        self.assertTrue(zig_gen._exits(["lblock", "lb1", [["return", LIT("u32", 0)]]]))
+        self.assertFalse(zig_gen._exits(["lblock", "lb1", [["if", LIT("bool", True), [["break_blk", "lb1"]], []],
+                                                            ["return", LIT("u32", 0)]]]))
+        for seed in range(80):
+            program = zig_gen.generate(seed, "lang")
+            for _, node in shrink.nodes(program):
+                if zig_gen._tagged(node, ("lblock",)) and len(node) == 3:
+                    self.assertFalse(zig_gen._exits(node), seed)
+
+    def test_lang_renders_labels_only_when_used(self):
+        program = _lang([["let", "x5", "u32", LIT("u32", 0)], ["while", "lp1", 2, [["break"]]],
+                         ["while", "lp2", 2, [["while", "lp3", 1, [["continue_to", "lp2"]]]]],
+                         ["lblock", "lb4", [["set", "x5", "=", LIT("u32", 1)]]]], ["var", "x5"])
+        self.assertIsNone(zig_gen.typecheck_error(program))
+        text = zig_gen.render(program)
+        self.assertIn("wl_lp2: while", text)
+        self.assertIn("continue :wl_lp2;", text)
+        self.assertNotIn("wl_lp1", text)
+        self.assertNotIn("lb4:", text)
+
+    def test_lang_shrinker_is_minimal_for_synthetic_oracle(self):
+        def panics_on_enum(program):
+            return any(outcome.get("panic") == "invalidEnumValue" for outcome in zig_gen.evaluate(program))
+
+        seeds = [s for s in range(200) if panics_on_enum(zig_gen.generate(s, "lang"))][:2]
+        self.assertTrue(seeds)
+        for seed in seeds:
+            reduced = zig_gen.shrink(zig_gen.generate(seed, "lang"), panics_on_enum)
+            self.assertTrue(panics_on_enum(reduced))
+            for candidate in zig_gen.candidates(reduced):
+                if zig_gen.typecheck(candidate) and zig_gen.size(candidate) < zig_gen.size(reduced):
+                    self.assertFalse(panics_on_enum(candidate))
+            self.assertEqual([e[2] for f in reduced["funcs"] for e in _subexpressions([f["body"], f["ret"]])
+                              if e[0] == "efrom"], [False])
 
     def test_lean_checks_follow_the_translated_signature(self):
         pure = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32) := do"

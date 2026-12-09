@@ -1,0 +1,149 @@
+{
+ "seed": 22,
+ "profile": "lang",
+ "types": {
+  "ints": [
+   "i7",
+   "u9",
+   "i33"
+  ],
+  "floats": [
+   "f32"
+  ],
+  "elem": "i7",
+  "len": 3,
+  "fields": {
+   "x": "i7",
+   "y": "u9"
+  },
+  "opt": "u9",
+  "packed": {
+   "a": "u5",
+   "c": "i9"
+  },
+  "vec": {
+   "len": 3,
+   "elem": "u7"
+  },
+  "tuple": [
+   "u32",
+   "i7"
+  ],
+  "mat": {
+   "rows": 2,
+   "cols": 3
+  },
+  "bunion": {
+   "a": "u32",
+   "b": "i16"
+  },
+  "sarr": 3
+ },
+ "globals": [],
+ "funcs": [
+  {
+   "name": "work",
+   "params": [
+    [
+     "p0",
+     "u32"
+    ],
+    [
+     "p1",
+     "u32"
+    ]
+   ],
+   "err": false,
+   "body": [
+    [
+     "let",
+     "b1",
+     "bool",
+     [
+      "vall",
+      "Or",
+      "!=",
+      [
+       "vsplat",
+       [
+        "conv",
+        "trunc",
+        "u32",
+        "u7",
+        [
+         "var",
+         "p0"
+        ]
+       ]
+      ],
+      [
+       "vsplat",
+       [
+        "conv",
+        "trunc",
+        "u32",
+        "u7",
+        [
+         "var",
+         "p1"
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     "let",
+     "m2",
+     "u7",
+     [
+      "vreduce",
+      "Mul",
+      [
+       "vsplat",
+       [
+        "conv",
+        "trunc",
+        "u32",
+        "u7",
+        [
+         "var",
+         "p0"
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     "if",
+     [
+      "var",
+      "b1"
+     ],
+     [
+      [
+       "set",
+       "m2",
+       "+%=",
+       [
+        "lit",
+        "u7",
+        1
+       ]
+      ]
+     ],
+     []
+    ]
+   ],
+   "ret": [
+    "conv",
+    "widen",
+    "u7",
+    "u32",
+    [
+     "var",
+     "m2"
+    ]
+   ]
+  }
+ ]
+}

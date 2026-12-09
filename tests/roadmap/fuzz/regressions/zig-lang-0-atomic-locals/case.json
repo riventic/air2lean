@@ -1,0 +1,9 @@
+{
+ "profile": "lang",
+ "seed": 0,
+ "found": "a probe of the lang profile's atomics, Zig 0.17.1 (docs/fuzzing.md, lang profile)",
+ "classification": "translator",
+ "summary": "An atomic op (`@atomicRmw`, `@atomicStore`, `@atomicLoad`, `@cmpxchgStrong`) through the address of a local that does not otherwise escape reached the emitter placeholder `unbound inst` (`EMITTER_PLACEHOLDER`, nothing written): the local stayed a `Locals` field, which has no atomic form, while the emitter's atomic ops act on memory. Minimal source: `var x: u32 = a; _ = @atomicRmw(u32, &x, .Add, b, .seq_cst); return x;`.",
+ "fixed": "Air2Lean/Memory.lean `usesEscapingAllocs`: an atomic op's pointer makes its `alloc` escape, so the local is a stack block in memory",
+ "expected_failure": null
+}
