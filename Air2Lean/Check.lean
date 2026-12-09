@@ -435,8 +435,14 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     let (s, a) ← modelLayout types layouts c errBits tuples
     pure ((len + if sentinel then 1 else 0) * s, a)
   | some (.vector len c) =>
-    -- The vector memory images are qualified on the 64-bit LLVM targets only (L09).
-    if pb != 8 then throw "a vector in memory is outside the 32-bit pointer model"
+    -- The lane layout is the backend's, the same at both pointer widths: L09's probe prints the
+    -- 64-bit model's images under Node's WASI too (`tests/roadmap/vector-layouts/README.md`; on
+    -- 0.17.1 an `f80` vector's alignment 8, rejected by the alignment comparison as on aarch64). The
+    -- self-hosted wasm backend keeps lanes at their ABI stride and a `bool` lane in a byte: only
+    -- LLVM's layout is observed on a 32-bit profile.
+    if pb != 8 && !(layouts[id]?.any (·.packedLanes)) then
+      throw "a vector in memory on a 32-bit profile needs the LLVM backend (stage2_llvm), whose \
+        lane layout the model encodes"
     let strided := layouts[id]?.any (·.stridedLanes)
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
@@ -894,6 +900,16 @@ def CheckCtx.valTy? (cx : CheckCtx) (v : Val) : Option TyId :=
 
 def CheckCtx.fail {α : Type} (cx : CheckCtx) (line : Nat) (msg : String) : Except String α :=
   throw s!"{cx.fnName}: near line {line}: {msg}"
+
+/-- `what` makes a value of type `ty` from its items alone (`aggregate_init`, an array `splat`):
+an array with a sentinel then needs the sentinel's value (`arraySentinel?`), the value's last item
+(`Emit.lean` appends it). An export without it, or a pointer sentinel, is rejected. -/
+def CheckCtx.needSentinelValue (cx : CheckCtx) (line : Nat) (what : String) (ty : TyId) :
+    Except String Unit := do
+  if arraySentinel? cx.types cx.layouts ty matches some none then
+    cx.fail line s!"{what} of a sentinel-terminated array needs the sentinel's value, which this \
+      AIR export does not carry ('sentinel_value': only integer, float, bool, enum, error and null \
+      sentinels, docs/air-json.md)"
 
 /-- The pointee type of the pointer `ptr`. -/
 def CheckCtx.pointee? (cx : CheckCtx) (ptr : Val) : Option Ty :=
@@ -1558,17 +1574,22 @@ def packedFieldPtr? (types : Array Ty) (layouts : Array Layout) (base : TyId) (i
 
 /-- Cross-boundary packed layout (L08): the exporter's pointer to a packed struct field (its
 `host_size` and `bit_offset`, or a byte pointer) is the one the model computes from the struct's
-field bit sizes (`packedFieldPtr?`); a mismatch is rejected, with `PACKED_LAYOUT`. Also for
-`@fieldParentPtr`, from the field pointer back to the struct pointer. -/
+field bit sizes (`packedFieldPtr?`); a mismatch is rejected, with `PACKED_LAYOUT`.
+
+`@fieldParentPtr` to a packed struct is rejected, from a bit-pointer and from a byte pointer
+alike: the LLVM backend computes another address than the struct's on every supported Zig
+version (ReleaseSafe; `docs/upstream/field-parent-ptr-packed.md`). -/
 def CheckCtx.checkPackedLayout (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
     Except String Unit := do
   let (base, field, idx) ← match op with
     | .fieldPtr b idx => match cx.valTy? b with
       | some bt => pure (bt, ty, idx)
       | none => return
-    | .fieldParentPtr f idx => match cx.valTy? f with
-      | some ft => pure (ty, ft, idx)
-      | none => return
+    | .fieldParentPtr .. =>
+      if let some (.struct name "packed" _) := (ptrChild cx.types ty).bind (cx.types[·]?) then
+        cx.fail line s!"`@fieldParentPtr` to the packed struct '{name}': the LLVM backend computes \
+          another parent address (`docs/upstream/field-parent-ptr-packed.md`)"
+      return
     | _ => return
   let some (.ptr _ _ s) := cx.types[base]? | return
   let some (.struct name "packed" fields) := cx.types[s]? | return
@@ -1909,16 +1930,14 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .splat a =>
     -- From Zig 0.17.0 a runtime `@splat` to an array is also `splat`: every item is the operand,
-    -- whose type is the array's item type. The type table records only that a sentinel exists,
-    -- not its value, so a splat to a sentinel-terminated array is rejected.
+    -- whose type is the array's item type, and a sentinel follows them (the type's exported
+    -- sentinel, as for `aggregate_init`).
     match cx.types[ty]? with
     | some (.vector ..) => pure ()
-    | some (.array _ child false) =>
+    | some (.array _ child _) =>
+      cx.needSentinelValue line "splat" ty
       unless cx.valTy? a == some child do
         cx.fail line "an array splat whose operand is not of the array's item type is outside the subset"
-    | some (.array _ _ true) =>
-      cx.fail line "splat to a sentinel-terminated array (Zig 0.17.1) is outside the subset: \
-        the AIR export does not carry the sentinel value"
     | _ => cx.fail line "splat to a type other than a vector or an array is outside the subset"
     pure line
   | .permuteBits op a =>
@@ -2666,7 +2685,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       cx.fail line "`vector_store_elem` into a vector without the bit-packed layout"
     if ((cx.types[e]?).bind laneBits?).isNone then
       cx.fail line "`vector_store_elem` into a vector of lanes other than integers, floats or `bool`"
-    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false 64) do
+    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "`vector_store_elem` with an index other than `usize`"
     if v matches .undef _ then
       cx.fail line "a store of `undefined` to a vector lane is outside the subset"
@@ -2689,10 +2708,8 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       | _ => none
     if let some (n, item) := items then
       -- Sema passes the items of a sentinel-terminated array without the sentinel (`Air.zig`
-      -- `aggregate_init`), and the type table records only that a sentinel exists.
-      if cx.types[ty]? matches some (.array _ _ true) then
-        cx.fail line "`aggregate_init` of a sentinel-terminated array is outside the subset: the \
-          AIR export does not carry the sentinel value"
+      -- `aggregate_init`): the value's last item is the type's exported sentinel.
+      cx.needSentinelValue line "`aggregate_init`" ty
       unless elems.size == n do
         cx.fail line s!"`aggregate_init` has {elems.size} operands for the {n} items of its type"
       unless elems.all fun e => (cx.operandTy? e).any (cx.sameTy item) do
@@ -3675,9 +3692,7 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
     | .fieldPtr b _ =>
       if (tyOf b).any packedPtr && hostOf i.ty == 0 then fail "a byte pointer to a packed struct field"
-    | .fieldParentPtr p _ =>
-      if packedPtr i.ty && (tyOf p).all (hostOf · == 0) then
-        fail "`@fieldParentPtr` from a byte pointer to a packed struct field"
+    -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
     | _ => pure ()
 
 /-- Is `op` a terminator: the one instruction that ends its containing body (`docs/air-json.md`
@@ -4172,6 +4187,9 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
         throw s!"{f.name}: inst {i.id}: loaded return operand is not a loadable pointer"
       unless localTypeCompatible f child f.ret do
         throw s!"{f.name}: inst {i.id}: loaded return has an incompatible result type"
+    -- The sentinel that the emitter appends to the items is checked as an operand constant.
+    | .aggregateInit _ | .splat _ =>
+      if let some (some s) := arraySentinel? f.types f.layouts i.ty then value s
     | _ => pure ()
 
 /-- The type graph reachable from emitted signatures, instructions, constants and globals.
@@ -4601,7 +4619,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   if let some model := stdModel? callee f.allocatorModel then
     -- A rejected row reports its own reason (`checkProgram`); a modelled one needs a review.
     if modelledStdFn callee f.allocatorModel && !model.qualifies f.dialect.version then
-      fail s!"{model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; no reviewed std source for Zig {f.dialect.version}"
+      throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
+        {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
+        no reviewed std source for Zig {f.dialect.version}"
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then

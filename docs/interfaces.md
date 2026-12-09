@@ -93,7 +93,9 @@ The proof side belongs to the full-state framework (on main since the arena land
   `tests/roadmap/interfaces/Interfaces/SentinelSpec.lean` (M04: a `[:0]u8` through
   `allocSentinel`, `realloc` and `free`), `Interfaces/WideSpec.lean` (the same for a `[:0]T`
   of a wider item type) and `Interfaces/KindsSpec.lean` (a non-zero sentinel, an optional pointer
-  item, a float item, an over-aligned slice, and a sentinel copy) and `Interfaces/GrowSpec.lean`
+  item, a float item, an over-aligned slice, and a sentinel copy), `Interfaces/KindsIntSpec.lean`
+  (signed integers of 8 to 128 bits, `u128`, `bool` and an `enum(u8)` as items) and
+  `Interfaces/GrowSpec.lean`
   (`realloc`, `remap` and the in-place `resize` of the sentinel slice itself, Zig 0.17.1; all
   four entries are the environment's there) and `Interfaces/RawSpec.lean` (a client of
   `rawAlloc`, `rawResize`, `rawRemap`, `rawFree` and the in-place `resize`, whose premises are
@@ -153,10 +155,10 @@ The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translati
 `Proofs/Lists/Open.lean`. `tests/roadmap/interfaces/check.sh` builds the same text over the other
 versions' translations of `examples/lists` in check trees:
 
-| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) |
-|---|---|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | build | build | build |
-| 0.14.1 | build | not claimed | not claimed |
+| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
+|---|---|---|---|---|
+| 0.17.1, 0.16.0, 0.15.2 | build | build | build | build |
+| 0.14.1 | build | not claimed | not claimed | not claimed (imports `Append`) |
 
 Zig 0.14.1 is not claimed for the allocator proofs, for two reasons found by building them
 (Lean 4.34.0, the tree of `check.sh`):

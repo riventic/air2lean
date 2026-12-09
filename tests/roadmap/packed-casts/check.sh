@@ -11,6 +11,8 @@
 #   sentinel_arrays.zig 0.14.1 0.15.2 0.16.0         (PackedCasts/<version>/SentinelArrays.lean, ModelSentinel.lean)
 #   void_casts.zig     0.14.1 0.15.2 0.16.0 0.17.1   (PackedCasts/<version>/VoidCasts.lean, ModelVoid.lean)
 #   void017.zig        0.17.1                        (PackedCasts/<version>/Void017.lean, ModelVoid017.lean)
+#   packed_eq.zig      0.14.1 0.15.2 0.16.0 0.17.1   (PackedCasts/<version>/PackedEq.lean, ModelEq.lean)
+#   packed_eq016.zig   0.16.0 0.17.1                 (PackedCasts/<version>/PackedEq016.lean, ModelEq016.lean)
 #   air-handwritten/<version>/void_cast  0.16.0 0.17.1  (PackedCasts/<version>/VoidCast.lean,
 #                                                    ModelVoidCast.lean: the `bitcast` of a zero-bit
 #                                                    type, which Sema folds and no compiler emits)
@@ -19,6 +21,7 @@
 #   reject_items.zig   0.14.1 0.15.2                 (rejected: arrays of errors, of optional errors
 #                                                    or pointers; tuple fields an item may not have)
 #   reject_ptrfield.zig 0.14.1 0.15.2                (rejected: a pointer field in a packed struct)
+#   reject_parentptr.zig 0.14.1 0.17.1               (rejected: docs/upstream/field-parent-ptr-packed.md)
 # (<version> as a name: V0_17_1). Each model is written for the newest version of its source; the
 # other versions' models are that one with the version renamed (scripts/fixtures.py instance).
 # reject/expected.txt lists every rejected function with its diagnostic; expected/wrong.txt lists
@@ -59,6 +62,8 @@ sources=(
   "sentinel_arrays:SentinelArrays:ModelSentinel:0.16.0 0.15.2 0.14.1"
   "void_casts:VoidCasts:ModelVoid:0.17.1 0.16.0 0.15.2 0.14.1"
   "void017:Void017:ModelVoid017:0.17.1"
+  "packed_eq:PackedEq:ModelEq:0.17.1 0.16.0 0.15.2 0.14.1"
+  "packed_eq016:PackedEq016:ModelEq016:0.17.1 0.16.0"
 )
 has_version() { [[ " $1 " == *" $2 "* ]]; }
 
@@ -81,7 +86,7 @@ PY
 # Negative control (`wrong_models_rejected MODEL NATIVE`, MODEL a scratch file): every wrong
 # result of expected/wrong.txt (`name: value`, `#` comments) that has a line in MODEL, put in
 # place of that line, must make `compare` fail against NATIVE. A name has one line in wrong.txt:
-# the names are the designated mutants of assurance/mutation-map.json (L07).
+# the names are the designated mutants of assurance/mutation-map.json (L07, L08).
 wrong_models_rejected() {
   local wrong name count=0 killed=()
   while IFS= read -r wrong; do
@@ -185,7 +190,11 @@ for v in 0.15.2 0.14.1; do
   theorems+=(--declaration "PackedCasts.$t.ModelOptX64.intToU24s_padding")
 done
 for t in V0_14_1 V0_15_2 V0_16_0 V0_17_1; do
-  theorems+=(--declaration "PackedCasts.$t.Model.setUnion_ok" --declaration "PackedCasts.$t.Model.floatField_nan")
+  theorems+=(--declaration "PackedCasts.$t.Model.setUnion_ok" --declaration "PackedCasts.$t.Model.floatField_nan"
+    --declaration "PackedCasts.$t.ModelEq.eqNan_unspecified" --declaration "PackedCasts.$t.ModelEq.eqZeros_bits")
+done
+for t in V0_16_0 V0_17_1; do
+  theorems+=(--declaration "PackedCasts.$t.ModelEq016.eqPadding_ok" --declaration "PackedCasts.$t.ModelEq016.switchNan_unspecified")
 done
 for t in V0_14_1 V0_15_2; do
   theorems+=(--declaration "PackedCasts.$t.ModelVector.laneSum_ok" --declaration "PackedCasts.$t.ModelAuto.unionsToInt_padding"
@@ -230,7 +239,7 @@ while read -r v src fn text; do
 done < "$dir/reject/expected.txt"
 # Every exported function of those sources has a line there.
 for v in "${versions[@]}"; do
-  for src in reject_sentinel reject_items reject_ptrfield; do
+  for src in reject_sentinel reject_items reject_ptrfield reject_parentptr; do
     [ -d "$dir/air/$v/$src" ] || continue
     for f in "$dir/air/$v/$src"/*.json; do
       fn=$(basename "$f" .json)

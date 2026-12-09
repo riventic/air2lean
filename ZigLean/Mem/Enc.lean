@@ -147,11 +147,13 @@ instance : Enc Unit where
   encode _ := #[]
   decode _ := pure ()
 
-/-- A pointer: 8 bytes that each remember the pointer. Eight integer bytes (a reinterpretation of
-integer memory as a pointer, MM-11) are the pointer to that address without a block: an access
-through it is `.illegal`, as one through `@ptrFromInt` of an address no block covers.
-TODO(MM-11): resolve the address to a live block like `ptrFromAddr` once the placement model
-(`codex/fix-address-placement`) settles provenance for exposed addresses. -/
+/-- A pointer: 8 bytes that each remember the pointer; a pointer's own bytes read back as it.
+Integer bytes (a reinterpretation of integer memory as a pointer, MM-11) are no pointer value:
+`.illegal`. This over-approximates (docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md):
+natively the bytes are the pointer to that address, illegal behaviour only at address 0 for a
+non-`allowzero` type or at an address that is not a multiple of the type's alignment, which
+`Zig.Ptr` does not know. A nullable pointer's storage (`Zig.nullablePtrEnc`, `Enc (Option Ptr)`)
+reads zero bytes as its null before this decode. -/
 instance : Enc Ptr where
   size := 8
   align := 8
@@ -159,9 +161,7 @@ instance : Enc Ptr where
   decode bs := match (bs[0]? : Option Byte) with
     | some (.ptrFrag p _) =>
       if bs.extract 0 8 == (Array.finRange 8).map (.ptrFrag p) then pure p else throw .unspecified
-    | some (.int _) => do
-      let n ← intOfBytes 64 bs
-      pure ⟨none, n.toNat⟩
+    | some (.int _) => throw .illegal
     | _ => throw .unspecified
 
 /-- The `n` bytes (`n ≤ 16`) of the model handle `h` (`Byte.handle`). -/

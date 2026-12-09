@@ -78,6 +78,20 @@ def Packed.toBits? {α : Type} {n : Nat} [Packed α n] (v : α) : Result (BitVec
   | some b => pure b
   | none => throw .unspecified
 
+/-- `==` of two packed values (a packed struct, Zig 0.14+; a packed union, 0.16+; a `switch` on
+either): Zig compares their backing integers, so the model compares their bits (`toBits?`). An
+undetermined bit (a NaN's, an undefined bit of a packed union) has no value, so the comparison is
+`.unspecified`, never the model's choice: native code compares the NaN's actual bits. A packed
+union's bits are its `w` bits, not the padding of its bytes. -/
+def Packed.eq? {α : Type} {n : Nat} [Packed α n] (a b : α) : Result Bool := do
+  pure ((← Packed.toBits? a) == (← Packed.toBits? b))
+
+/-- On values whose bits are all determined, `eq?` is the comparison of their bits. -/
+theorem Packed.eq?_of_mask {α : Type} {n : Nat} [Packed α n] {a b : α}
+    (ha : Packed.mask a = BitVec.allOnes n) (hb : Packed.mask b = BitVec.allOnes n) :
+    Packed.eq? a b = pure (Packed.toBits a == Packed.toBits b) := by
+  simp [Packed.eq?, Packed.toBits?, Packed.defBits?, ha, hb]
+
 /-! ## Defined bits
 
 A bit-pointer access reads and writes the field's bits only. Each host byte is a defined-bit
@@ -228,9 +242,10 @@ def storeLane {α : Type} {n : Nat} [Packed α n] (hostSize align bitOffset : Na
 /-- `vector_store_elem`: `v[i] = x` through a pointer `p` to a bit-packed vector of `lanes`
 lanes of `w` bits with a runtime index (Zig 0.14.1/0.15.2; 0.16.0 rejects a runtime vector
 index): the store through the lane pointer of lane `i` (`storeLane` at bit `i * w`). An index
-past the lanes is illegal behaviour; a safe build checks it first (the `outOfBounds` panic). -/
-def storeLaneAt {α : Type} {w : Nat} [Packed α w] (lanes hostSize align : Nat) (p : Ptr)
-    (i : BitVec 64) (v : α) : MemM Unit :=
+past the lanes is illegal behaviour; a safe build checks it first (the `outOfBounds` panic).
+The index is a `usize` of the profile's width (`n`: 64, or 32 on wasm32). -/
+def storeLaneAt {α : Type} {w n : Nat} [Packed α w] (lanes hostSize align : Nat) (p : Ptr)
+    (i : BitVec n) (v : α) : MemM Unit :=
   if i.toNat < lanes then storeLane hostSize align (i.toNat * w) p v else throw .illegal
 
 end Zig

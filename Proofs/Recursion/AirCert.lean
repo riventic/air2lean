@@ -492,6 +492,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -547,6 +549,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -602,6 +606,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -647,6 +653,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -692,6 +700,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1362,6 +1372,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1417,6 +1429,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1472,6 +1486,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1517,6 +1533,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1562,6 +1580,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1607,6 +1627,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2115,6 +2137,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2170,6 +2194,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2225,6 +2251,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2270,6 +2298,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2315,6 +2345,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2814,6 +2846,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2869,6 +2903,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2924,6 +2960,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2969,6 +3007,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3014,6 +3054,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat

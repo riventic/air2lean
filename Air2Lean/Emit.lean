@@ -881,6 +881,8 @@ structure EmittedDecl where
   body : String
   code : String
   refs : Array DeclId
+  /-- Its body's weight (`EmittedCode.weight`, `SplitBound`). -/
+  weight : Nat
 
 /-- Source text and the executable declarations referenced by that exact lowering. References
 are accumulated while choosing emitted arms, so discarded continuations contribute nothing. -/
@@ -921,7 +923,8 @@ def EmittedCode.declaration (body : EmittedCode) (id : DeclId) (name : String)
     (params : Array (String × String)) (header : String) : Except String EmittedDecl := do
   let some refs := body.refs
     | throw s!"opaque custom code in executable declaration '{name}' has no reference graph"
-  pure { id, name, params, body := body.code, code := header ++ body.code, refs := refs.toArray }
+  pure { id, name, params, body := body.code, code := header ++ body.code, refs := refs.toArray,
+         weight := body.weight }
 
 /-- An executable SCC in rendered declaration order. This order does not assert the order
 of Lean's indexed induction motives after elaboration. -/
@@ -938,7 +941,18 @@ the first (`Rhs.weight`), `depth` the second. The defaults are measured against 
 in `Zig.M`/`Zig.MM` a chain of 128 loads (weight 256) fails, 112 (224) passes; in `Zig.CM`, whose
 binds cost less, nested ifs of weight about 345 pass and 690 fail; a nesting depth of about 104
 passes and 112 fails. Every committed translation is within them (largest weights 107 in `MM`,
-459 in `CM`, depth 97) and so is emitted whole. -/
+459 in `CM`, depth 97) and so is emitted whole.
+
+A recursive declaration group is one `mutual` block of `partial_fixpoint` definitions, which Lean
+elaborates and compiles as one command under one heartbeat budget: its definitions do not each
+get their own. Its cost is that of one definition of their total weight, not the sum of their
+costs (`groupWeight`), and the fixpoint construction adds a cost that grows with the number of
+members alone (`groupMembers`). Splitting does not help: a part keeps its weight and joins the
+block when it tail-calls the group, so a finer split keeps the total and adds members. A group
+above either bound is rejected (`DeclGroup.overLimit`, `EmitParts.checkGroupLimits`). This is a
+conservative over-approximation: the bounds lie below the smallest measured failing shape
+(`tests/roadmap/emit-large/measure_groups.py`), and a group between them and that shape may
+still compile. -/
 structure SplitBound where
   /-- The weight bound in `Zig.M` and `Zig.MM`. -/
   weight : Nat := 200
@@ -947,7 +961,43 @@ structure SplitBound where
   /-- The nesting bound: no statement is deeper (`EmittedCode.depth`), since a child at this
   depth is split off. -/
   depth : Nat := 97
+  /-- The group weight bound: the total weight of a recursive declaration group (one `mutual`
+  block) in `Zig.M` and `Zig.MM`. It is independent of `weight`: lowering `weight`
+  (`--split-weight`) splits more, but Lean's heartbeat budget for one command stays the same.
+  Measured: the smallest failing group weighs 298 (one `MM` member, split in 6 definitions;
+  rings of 2, 4, 8 members fail at 314, 336, 376; `Zig.M` rings at 837 or more). -/
+  groupWeight : Nat := 256
+  /-- The group weight bound in `Zig.CM` (a group with a member in `Zig.CM`). Measured: the
+  smallest failing group weighs 608 (a ring of 8 members; 1, 2, 4 members fail at 613, 658,
+  628). -/
+  groupConcWeight : Nat := 520
+  /-- The member bound: the number of definitions of a recursive declaration group. Measured:
+  the smallest failing ring of members with one statement has 78 definitions (`Zig.CM`, weight
+  770; 84 in `Zig.MM`, 93 in `Zig.M`), and 64 such members pass in each. -/
+  groupMembers : Nat := 64
   deriving Inhabited, Repr
+
+/-- A recursive declaration group above a bound of `SplitBound`: the source functions it lowers,
+its total weight and member count, and the bounds it was checked against. -/
+structure GroupLimit where
+  functions : Array String
+  weight : Nat
+  members : Nat
+  weightBound : Nat
+  memberBound : Nat
+
+/-- The bound that a recursive declaration group exceeds, if any (`SplitBound`); `conc` says
+whether a source function runs in `Zig.CM`. A non-recursive group is a sequence of commands of its own
+and is bounded per definition. -/
+def DeclGroup.overLimit (group : DeclGroup) (split : SplitBound) (conc : String → Bool) :
+    Option GroupLimit := do
+  guard group.recursive
+  let weight := group.members.foldl (· + ·.weight) 0
+  let weightBound :=
+    if group.members.any (conc ·.id.sourceName) then split.groupConcWeight else split.groupWeight
+  guard (weight > weightBound || group.members.size > split.groupMembers)
+  pure { functions := (group.members.toList.map (·.id.sourceName)).eraseDups.toArray, weight,
+         members := group.members.size, weightBound, memberBound := split.groupMembers }
 
 structure FCtx where
   types : Array Ty
@@ -1139,6 +1189,12 @@ def Rhs.weight (r : Rhs) : Nat := r.nested + if r.isPure then 0 else 1
 def Rhs.wrap (r : Rhs) (f : String → String) : Rhs := .act (f r.code) r.nested
 
 def FCtx.tyOfId (fc : FCtx) (tid : TyId) : Ty := fc.types[tid]!
+/-- The item that follows the items of a value of type `tid` made from them alone: the exported
+sentinel of an array with one (`arraySentinel?`), nothing otherwise. -/
+def FCtx.sentinelItem (fc : FCtx) (tid : TyId) : Array Val :=
+  match arraySentinel? fc.types fc.layouts tid with
+  | some (some s) => #[s]
+  | _ => #[]
 def FCtx.emitTyOf (fc : FCtx) (tid : TyId) : String :=
   emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId tid) (pureSlice := !fc.mem)
 def FCtx.storageExpr (fc : FCtx) (tid : TyId) (expr : String) (reprOpt : Bool := false) : String :=
@@ -1302,6 +1358,22 @@ def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
 
 /-- The lift of a call to a function that uses memory (`Zig.MemM`). -/
 def FCtx.callMName (fc : FCtx) : String := if fc.conc then "Zig.callMC" else "Zig.callM"
+
+/-- `v` is a packed struct or union that can hold undetermined bits (`packedHasMask`: a float or
+packed-union field, or a packed union). Its `==` (and a `switch` on it) compares bits, through
+`Zig.Packed.eq?`: the structure's own equality would compare the model's canonical NaN, or a
+packed union's padding bits, which native code does not. -/
+def FCtx.packedEqByBits (fc : FCtx) (v : Val) : Bool :=
+  match fc.valTyId? v with
+  | some t => match fc.tyOfId t with
+    | .struct _ "packed" _ | .union _ "packed" none _ => packedHasMask fc.types t
+    | _ => false
+  | none => false
+
+/-- The `Zig.Result Bool` term of `a == b` (texts) for operands of `v`'s type, if it is compared
+by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
+def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
+  if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
 
 /-- The "block" of an unnamed constant that only debug information names (`collectGlobals`): it
 has none. A pointer constant to it is a placeholder (`FCtx.resolveVal`), so a use that
@@ -2862,11 +2934,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindVal fc env inst.id s!"({f} {fc.tyBits inst.ty} {rv a})"
     (env, some l)
   | .splat a =>
-    -- Zig 0.17: `@splat` to an array (the checker admits no sentinel) is the array of `len`
-    -- copies of the operand; to a vector, the lane-wise splat.
-    let term := match fc.tyOfId inst.ty with
-      | .array len _ _ => s!"(Vector.replicate {len} {rv a} : {fc.emitTyOf inst.ty})"
-      | _ => s!"Zig.Vec.splat {rv a}"
+    -- Zig 0.17: `@splat` to an array is the array of `len` copies of the operand, then its
+    -- sentinel if it has one; to a vector, the lane-wise splat.
+    let term := match fc.tyOfId inst.ty, fc.sentinelItem inst.ty with
+      | .array len _ _, #[s] => s!"((Vector.replicate {len} {rv a}).push {rv s} : {fc.emitTyOf inst.ty})"
+      | .array len _ _, _ => s!"(Vector.replicate {len} {rv a} : {fc.emitTyOf inst.ty})"
+      | _, _ => s!"Zig.Vec.splat {rv a}"
     let (env, l) := bindVal fc env inst.id s!"({term})"; (env, some l)
   | .arrayToVector a =>
     let (env, l) := bindLet fc env inst.id (fc.vecOfArray a (rv a) inst.ty); (env, some l)
@@ -2991,6 +3064,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | some e, _, _ => .act s!"{fc.callMName} ({e})"
       | none, .eq, some f => .act s!"{fc.callMName} ({f} {rv a} {rv b})"
       | none, .ne, some f => .act s!"{fc.callMName} (do pure (!(← {f} {rv a} {rv b})))" (nested := 1)
+      | none, .eq, none => ((fc.packedEq? a (rv a) (rv b)).map Rhs.act).getD (.val s!"({expr})")
+      | none, .ne, none => ((fc.packedEq? a (rv a) (rv b)).map
+          (fun e => Rhs.act s!"(do pure (!(← {e})))" (nested := 1))).getD (.val s!"({expr})")
       | none, _, _ => .val s!"({expr})"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .boolAnd a b => let (env, l) := bindVal fc env inst.id s!"({rv a} && {rv b})"; (env, some l)
@@ -3316,9 +3392,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else (env, none)
   | .fieldParentPtr fieldPtr idx =>
     if fc.isMemPtr fieldPtr then
-      -- A bit-pointer points to the host integer: the parent's own address.
-      let bitPtr := ((fc.valTyId? fieldPtr).map fc.hostSize).getD 0 != 0
-      let off := if bitPtr then 0 else fc.fieldOffsetOfPtrTy inst.ty idx
+      -- The parent is not a packed struct (`CheckCtx.checkPackedLayout`).
+      let off := fc.fieldOffsetOfPtrTy inst.ty idx
       let q := fc.projectExpr fieldPtr inst.ty (rv fieldPtr) s!"·.add (-({off} : Int))" (zero := off == 0)
       -- A parent with no defined layout must be a live, aligned object at `q`
       -- (`Zig.checkParent`; `docs/illegal-behavior.md` row 40).
@@ -3629,7 +3704,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .aggregateInit elems =>
     match fc.tyOfId inst.ty with
     | .array .. =>
-      let items := ", ".intercalate (elems.map rv).toList
+      -- A sentinel follows the items (`arraySentinel?`; the checker requires its value).
+      let items := ", ".intercalate ((elems ++ fc.sentinelItem inst.ty).map rv).toList
       let (env, l) := bindVal fc env inst.id s!"(#v[{items}] : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>
@@ -4197,7 +4273,11 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (sw : 
   | c :: rest =>
     let sgn := if fc.valSigned v then "true" else "false"
     let rv := fc.resolveVal env
-    let itemConds := (c.items.map fun it => s!"{selector} == {rv it}").toList
+    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`). Every
+    -- item of the case is compared (the `←` are hoisted out of `||`): an `.unspecified` item makes
+    -- the case `.unspecified` even after a matching one, an over-approximation.
+    let itemConds := (c.items.map fun it =>
+      ((fc.packedEq? v selector (rv it)).map (s!"(← {·})")).getD s!"{selector} == {rv it}").toList
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList
     let cond := String.intercalate " || " (itemConds ++ rangeConds)
@@ -5392,6 +5472,8 @@ structure EmitParts where
   concFuncs : Array String := #[]
   /-- Each function's certificate shape (`CertShape`). -/
   shapes : Array (String × CertShape) := #[]
+  /-- The recursive declaration groups above a bound (`DeclGroup.overLimit`). -/
+  groupLimits : Array GroupLimit := #[]
 
 /-- The modules the header imports. -/
 def EmitParts.headerImports (parts : EmitParts) : List String :=
@@ -5555,6 +5637,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let (declGroups, byOwner, recursiveIds, loweringErrors) := match lowered with
     | .ok (groups, byOwner, recursiveIds) => (groups, byOwner, recursiveIds, [])
     | .error reason => (#[], Array.replicate groupParts.size #[], {}, [placeholder reason])
+  let groupLimits := declGroups.filterMap (·.overLimit split concFuncs.contains)
   let groups := groupParts.mapIdx fun index (members, _, parts) =>
     let names := members.map (·.name)
     let callees := dedupNames (members.flatMap (calleesOf allNames refs)) |>.filter (!names.contains ·)
@@ -5586,7 +5669,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
     -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
       targets.map (·.1) ++ futures.map (·.1)
-    declNames := ownFuncNames, memFuncs, concFuncs, shapes }
+    declNames := ownFuncNames, memFuncs, concFuncs, shapes, groupLimits }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The
 CLI shares the constructed `Program` with reference semantics and certificates directly. -/
@@ -5616,19 +5699,38 @@ def placeholdersIn (src : String) : Array String :=
     let what := (part.splitOn "\"").head!
     if acc.contains what then acc else acc.push what
 
-/-- `emitWithNames`, failing closed: output that contains a `placeholder` (an arm the checker
-did not exclude) is a translation error, never a Lean term that succeeds (MM-6). -/
-def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)
-    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
-    (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false) :
-    Except String (String × Array (String × String)) := do
-  let out := emitWithNames funcs ns prefix_ floatSemantics models spawnSemantics proofApi
-  let kinds := placeholdersIn out.1
+/-- Fail closed on output that contains a `placeholder` (an arm the checker did not exclude): a
+translation error, never a Lean term that succeeds (MM-6). -/
+def checkPlaceholders (src : String) : Except String Unit := do
+  let kinds := placeholdersIn src
   unless kinds.isEmpty do
     throw s!"EMITTER_PLACEHOLDER: the input reached emitter arms that the checker should \
       exclude ({"; ".intercalate (kinds.extract 0 8).toList}); nothing was written. This is a \
       translator bug: please report the AIR input."
-  pure out
+
+/-- Fail closed on a recursive declaration group above a bound (`EmitParts.groupLimits`): Lean
+might exceed its default `maxHeartbeats` compiling its `mutual` block. -/
+def EmitParts.checkGroupLimits (p : EmitParts) : Except String Unit := do
+  if p.groupLimits.isEmpty then return
+  let blocks := p.groupLimits.toList.map fun g =>
+    let more := if g.functions.size > 8 then s!" and {g.functions.size - 8} more" else ""
+    s!"the recursive functions {", ".intercalate (g.functions.extract 0 8).toList}{more} lower \
+      to one `mutual` block of {g.members} definitions of total weight {g.weight}, above the \
+      bound for one Lean command ({g.memberBound} definitions, weight {g.weightBound})"
+  throw s!"RECURSIVE_GROUP_LIMIT: {"; ".intercalate blocks} (docs/generated-code.md#split-bodies, \
+    --split-group-weight, --split-group-members); Lean may exceed its default maxHeartbeats \
+    compiling it. Nothing was written."
+
+/-- `emitWithNames`, failing closed (`EmitParts.checkGroupLimits`, `checkPlaceholders`). -/
+def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)
+    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
+    (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false) :
+    Except String (String × Array (String × String)) := do
+  let p := emitParts funcs prefix_ floatSemantics models spawnSemantics proofApi
+  p.checkGroupLimits
+  let src := p.render ns
+  checkPlaceholders src
+  pure (src, p.declNames)
 
 /-- `emitWithNames`'s Lean source only. -/
 def emit (funcs : Array Func) (ns : String) (prefix_ : String)

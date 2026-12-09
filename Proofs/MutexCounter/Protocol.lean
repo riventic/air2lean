@@ -5,6 +5,7 @@ import ZigLean.Sep.Full.Word
 import ZigLean.Conc.Share
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The protocol of `mutexCounter`, once for every version
@@ -766,17 +767,6 @@ theorem main_counter {own : ThreadId → Res} {rX r : Res} {m : Mem} {w : Nat}
   · refine hsome (.inl ?_)
     exact (up_bytesAt_some ⟨hbA, hkn, hgh⟩ (rfl : (cPtr.add (Lo.mo + 4)).block = some 0) (0, x)).mpr
       ⟨rfl, by rw [hoff]; omega, by rw [hoff, hbs, h4]; omega⟩
-
-/-- **`main`'s free of the `Counter`** after its join: its end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} (hb : BlkOk Lo m) (hcl : m.ClocksLe)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    (proto Lo workOf).WP 0 (ConcM.liftMem (free cPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
 
 end MutexCounter
 end Zig

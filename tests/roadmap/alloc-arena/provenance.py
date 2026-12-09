@@ -35,7 +35,8 @@ record = {
                         'module identity and instance keys)',
     'patched_compiler_sha256': sha(sys.argv[1]),
     'stock_compiler_sha256': sha(sys.argv[2]),
+    # Zig 0.16.0's AIR; 0.17.1's is exports.json's (scripts/fixture-exports.py, exports.lock.json).
     'air_sha256': {str(p.relative_to(here / 'air')): sha(p)
-                   for p in sorted((here / 'air').rglob('*.json'))},
+                   for p in sorted((here / 'air' / '0.16.0').rglob('*.json'))},
 }
 (here / 'provenance.json').write_text(json.dumps(record, indent=2) + '\n')

@@ -249,6 +249,20 @@ def samePointee (types : Array Ty) (a b : TyId) : Bool :=
   | some (.ptr _ _ ca), some (.ptr _ _ cb) => ca == cb
   | _, _ => false
 
+/-- The sentinel `s` of an array `[N:s]T` (`sentinel_value`, `docs/air-json.md`), in the forms
+the exporter writes, without a type: its type is the array's item type (`SentinelItem.toVal`). So
+the layout facts hold no file-local type id, and `compatibleType` can compare them across files. -/
+inductive SentinelItem where
+  | int (v : Int)
+  /-- A float's bit pattern. -/
+  | float (bits : Nat)
+  | bool (b : Bool)
+  | enumTag (v : Int)
+  | err (name : String)
+  /-- `null` of an optional item. -/
+  | null
+  deriving Repr, Inhabited, BEq
+
 /-- The memory facts of one type (`docs/air-json.md` schema 6), in a table parallel to the
 types. `none` where the exporter did not know the layout. -/
 structure Layout where
@@ -264,6 +278,10 @@ structure Layout where
   /-- Exact comptime sentinel for a byte pointer, explicitly exported as decimal text.
   Missing in older exports; allocSentinel must not guess zero. -/
   sentinelByte : Option Nat := none
+  /-- The sentinel of an array `[N:s]T`: the item after the `N` items (`Json.lean`'s
+  `parseSentinelValue`). Missing in older exports and for a pointer sentinel; an
+  `aggregate_init` or `splat` of the array then has no meaning (`arraySentinel?`). -/
+  sentinelValue : Option SentinelItem := none
   isVolatile : Bool := false
   allowzero : Bool := false
   /-- A bit-pointer (`&packed_struct.field`): its host integer's size in bytes; else 0. -/
@@ -446,6 +464,34 @@ def Val.constTy? (v : Val) : Option TyId :=
   | .int t _ | .float t _ | .undef t | .optNull t | .optSome t _ | .err t _ | .errUnionErr t _
   | .errUnionOk t _ | .enumTag t _ | .unionVal t .. | .agg t _ | .ptrConst t .. | .ptrNull t | .ptrOther t _ | .ptrInt t _
   | .sliceConst t .. => some t
+  | _ => none
+
+/-- The constant of type `item` (the array's item type) that the sentinel stands for. -/
+def SentinelItem.toVal (item : TyId) : SentinelItem → Val
+  | .int v => .int item v
+  | .float bits => .float item bits
+  | .bool b => .bool b
+  | .enumTag v => .enumTag item v
+  | .err name => .err item name
+  | .null => .optNull item
+
+/-- A constant as a sentinel, if it has one of the sentinel forms. -/
+def SentinelItem.ofVal? : Val → Option SentinelItem
+  | .int _ v => some (.int v)
+  | .float _ bits => some (.float bits)
+  | .bool b => some (.bool b)
+  | .enumTag _ v => some (.enumTag v)
+  | .err _ name => some (.err name)
+  | .optNull _ => some .null
+  | _ => none
+
+/-- An array type with a sentinel (`[N:s]T`): `some (some s)` with its exported value
+(`Layout.sentinelValue`, as a constant of the item type), `some none` without one; `none` for
+every other type. A value of the array has `N + 1` items, `s` last, while its `aggregate_init`
+(or `splat`) passes only the `N` items (`Air.zig`). -/
+def arraySentinel? (types : Array Ty) (layouts : Array Layout) (ty : TyId) : Option (Option Val) :=
+  match types[ty]? with
+  | some (.array _ item true) => some ((layouts[ty]?).bind (·.sentinelValue) |>.map (·.toVal item))
   | _ => none
 
 /-- The member name of a default panic-handler callee, e.g. `exactDivisionRemainder` for
