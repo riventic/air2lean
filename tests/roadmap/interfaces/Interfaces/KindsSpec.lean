@@ -336,6 +336,11 @@ theorem copy_empty_spec (s : Slice) (b : BlockId) (A : Nat) (hb : s.ptr.block = 
       (copy ⟨ctx, vtp⟩ s)
       (fun r => I.own ⋆ (I.bytesResult 0 φ s.len (Enc.encode (0 : BitVec 8)) r ⋆
         (known b A ⋆ vtR vtp fns.toList)) ⋆ plain) := by
-  fsym [CAllocSpec.alloc h, Norm.mulWithOverflow_one]
+  have e : writeBytes (Array.replicate 1 .undef) 0 (Enc.encode (0 : BitVec 8)) =
+      Enc.encode (0 : BitVec 8) := by
+    simpa [Zig.writeBytes_empty] using copy_bytes (bs := #[]) (z := Enc.encode (0 : BitVec 8))
+      (m := 1) (n := 0) rfl (by fsym_arith)
+  rw [← e]
+  fsym [CAllocSpec.alloc h, Norm.mulWithOverflow_one, FTotalTriple.regionStore0]
 
 end Interfaces.KindsSpec
