@@ -112,6 +112,7 @@
     "ZigLean.Mem.Abi": ["SEM-02"],
     "ZigLean.Mem.AbiLemmas": ["SEM-02"],
     "ZigLean.Mem.Repr": ["SEM-01", "SEM-02"],
+    "ZigLean.Mem.ErrRepr": ["SEM-01", "SEM-02"],
     "ZigLean.Mem.Tuple": ["SEM-01", "SEM-02"],
     "ZigLean.Mem.NullLemmas": ["SEM-02"],
     "ZigLean.Mem.Parent": ["SEM-02"],
