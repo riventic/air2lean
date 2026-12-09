@@ -2925,35 +2925,56 @@
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "750ff1daa1907f7341e3c3e00a684fc697d1423910f787ec6b524e4a38a2351a"
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
+    },
+    "tests/roadmap/queue-adt/mutants.sh#pushall-failed-push-unpaid": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/queue-adt/check.sh"
+      },
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
+    },
+    "tests/roadmap/queue-adt/mutants.sh#pushall-final-test-unpaid": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/queue-adt/check.sh"
+      },
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
+    },
+    "tests/roadmap/queue-adt/mutants.sh#pushall-pushes-past-full": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/queue-adt/check.sh"
+      },
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
     },
     "tests/roadmap/queue-adt/mutants.sh#ring-pop-no-wrap": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "750ff1daa1907f7341e3c3e00a684fc697d1423910f787ec6b524e4a38a2351a"
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
     },
     "tests/roadmap/queue-adt/mutants.sh#ring-push-no-wrap": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "750ff1daa1907f7341e3c3e00a684fc697d1423910f787ec6b524e4a38a2351a"
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
     },
     "tests/roadmap/queue-adt/mutants.sh#shift-pop-no-move": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "750ff1daa1907f7341e3c3e00a684fc697d1423910f787ec6b524e4a38a2351a"
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
     },
     "tests/roadmap/queue-adt/mutants.sh#shift-pop-steps-short": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/queue-adt/check.sh"
       },
-      "block_sha256": "750ff1daa1907f7341e3c3e00a684fc697d1423910f787ec6b524e4a38a2351a"
+      "block_sha256": "7e73d6799eba663acffd3384e71400f2578ebe1713c619602768a8aab25d271c"
     },
     "tests/roadmap/resize-remap/mutations.py#copy-lost-prefix-and-defined-suffix": {
       "unrecorded": "mutations.py only writes patches of the retiring hand model ZigLean/Mem/Alloc.lean; no CI check applies them and runs Check.lean",
