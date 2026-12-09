@@ -1630,6 +1630,38 @@ def CheckCtx.checkSentinelSlice (cx : CheckCtx) (line : Nat) (inst : Inst) : Exc
           exported sentinel value (only 8-bit integer sentinels on Zig 0.16.0 and later have \
           one); slice without the sentinel or keep runtime safety on"
 
+/-- A NaN sentinel is rejected (fail closed, `docs/illegal-behavior.md` row 24): the sentinel of
+an array type `[N:s]T` (`Layout.sentinelValue`), or the sentinel that a Sema `sentinelMismatch`
+check compares (`ptr[0..n :s]`, as in `Allocator.allocSentinel`), when it is a float NaN of any
+width and payload. A NaN never equals itself, so natively that check always panics
+("sentinel mismatch": `allocSentinel(f32, n, std.math.nan(f32))` on 0.14.1-0.17.1, ReleaseSafe),
+and a search for the sentinel (`std.mem.len`, `indexOfSentinel`) never finds it; no buffer with
+such a sentinel has a provable contract. A pointer type's sentinel has no exported value; it only
+matters through such a check or a sentinel slicing without one, which `checkSentinelSlice`
+rejects. -/
+def checkNanSentinel (f : Func) (insts : Array Inst) : Except String Unit := do
+  for (t, id) in f.types.zipIdx do
+    if let .array _ item true := t then
+      if let (some (.float bits), some (.float w)) :=
+          ((f.layouts[id]?).bind (·.sentinelValue), f.types[item]?) then
+        if floatBitsNaN w bits then
+          throw s!"{f.name}: the array type {id} has a NaN sentinel (`[N:nan]f{w}`), which is \
+            outside the subset: a NaN never equals itself, so the sentinel can never be found or \
+            checked; use a sentinel that is not a NaN"
+  let nanConst (v : Val) : Bool := match v with
+    | .float ty bits => match f.types[ty]? with
+      | some (.float w) => floatBitsNaN w bits
+      | _ => false
+    | _ => false
+  for check in safetyChecks "sentinelMismatch" insts do
+    if let .inst id := check.ok then
+      if let some { op := .cmp .eq a b, .. } := insts.find? (·.id == id) then
+        if nanConst a || nanConst b then
+          throw s!"{f.name}: a sentinel slicing with a NaN sentinel (`ptr[0..n :nan]`, as in \
+            `allocSentinel(f, n, nan)`) is outside the subset: a NaN never equals itself, so its \
+            `sentinelMismatch` safety check always panics natively; use a sentinel that is not a \
+            NaN"
+
 /-- A call of the `exactDivisionRemainder` panic handler must be the false branch of a safety
 check (`Inst.safetyCheck?`) of a known kind (`exactDivisionChecks`): the float one, or a
 comparison of integers. The emitter finds a float `@divExact` by its check and makes its
@@ -3755,6 +3787,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
     if let .union _ _ none _ := t then
       checkMemTy f.name f.types f.layouts 0 id f.errorSetBits
   let insts := f.allInsts
+  checkNanSentinel f insts
   checkForLenFact f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,
   -- `usize`, allocation and the `@tagName`/`@errorName` slices. An integer atomic op is the same
@@ -5519,6 +5552,8 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
       log := log.record (checkDiagnostic file f .memoryFailure { idSpace := .canonical, typeId := some id })
         (checkMemTy f.name f.types f.layouts 0 id f.errorSetBits)
   let insts := index.insts
+  log := log.record { (checkDiagnostic file f .nanSentinel) with
+    category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with
     category := .unsupportedSemantics } (checkForLenFact f insts)
   let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)
