@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 468
  },
- "instance_key": "66c26d72bb76b6a734762da22ae18a0837623d22658233a990f2ea6b606cc10c",
+ "instance_key": "4e49f828ac1fb3331cb2f42d4d73e89e1e4b07e77e41dbd76ebe0fc71741b25e",
  "params": [
   0,
   1
@@ -114,7 +114,7 @@
     "ty": 6,
     "func": "mem.absorbSentinel__func_669",
     "module": "std",
-    "instance_key": "821a84e8415883b687413ebd952b46583c5f1d3d398ac702dc1d5481d39fbd45",
+    "instance_key": "c05d9e4f79b166cfae7b465795d48d91a47334e0b22301adc6697d0e21e976b5",
     "noreturn": false
    },
    "args": [
@@ -160,7 +160,7 @@
     },
     {
      "ty": 8,
-     "val": "1"
+     "val": "8"
     }
    ]
   },
@@ -410,7 +410,7 @@
    "args": [
     {
      "ty": 8,
-     "val": "1"
+     "val": "8"
     }
    ]
   },
@@ -677,7 +677,7 @@
    "size": "slice",
    "const": false,
    "child": 26,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -724,7 +724,7 @@
    "size": "slice",
    "const": false,
    "child": 26,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -735,14 +735,14 @@
   },
   {
    "k": "other",
-   "name": "fn ([:.end]kinds.E) []kinds.E"
+   "name": "fn ([:-1]i48) []i48"
   },
   {
    "k": "ptr",
    "size": "many",
    "const": false,
    "child": 26,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -977,27 +977,11 @@
    "abi_align": 8
   },
   {
-   "k": "enum",
-   "name": "kinds.E",
-   "module": "root",
-   "tag": 17,
-   "exhaustive": true,
-   "fields": [
-    {
-     "name": "a",
-     "value": "0"
-    },
-    {
-     "name": "b",
-     "value": "1"
-    },
-    {
-     "name": "end",
-     "value": "2"
-    }
-   ],
-   "abi_size": 1,
-   "abi_align": 1
+   "k": "int",
+   "signed": true,
+   "bits": 48,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "int",

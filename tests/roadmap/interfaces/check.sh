@@ -9,11 +9,41 @@
 # 0.17.1, 0.16.0 and 0.15.2 lists translations, and those that take no allocator over the 0.14.1
 # one; test_cli.py covers the rejections and the closed default. `grow` (growth of a sentinel
 # slice itself) has no 0.16.0 export and is proved over 0.17.1 only.
+#
+#   check.sh --native VERSION   build native/padded.zig (the sentinel buffers of integers with
+#                               padding bits) with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for
+#                               x86_64-linux-musl, ReleaseSafe, run it (Docker linux/amd64, unless
+#                               AIR2LEAN_X86_64_RUN is set; empty: the host) and compare its
+#                               output with expected/VERSION-x86_64-linux.txt; the default run
+#                               compares those outputs with the model's bytes
+#                               (Interfaces/KindsPadBytes.lean)
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
-python3 -B scripts/lean-deps.py --build tests/roadmap/interfaces
 here=tests/roadmap/interfaces
+if [ "${1:-}" = --native ]; then
+  [ "$#" -eq 2 ] || { echo 'usage: check.sh [--native VERSION]' >&2; exit 2; }
+  : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig of that version}"
+  # shellcheck source=../../../scripts/rosetta.sh
+  source scripts/rosetta.sh
+  work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-interfaces-native.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  # shellcheck disable=SC2086
+  "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} \
+    -femit-bin="$work/padded" "$here/native/padded.zig"
+  if [ -n "${AIR2LEAN_X86_64_RUN+set}" ]; then
+    # shellcheck disable=SC2086
+    ${AIR2LEAN_X86_64_RUN} "$work/padded" 2> "$work/padded.txt"
+  else
+    docker run --rm --platform linux/amd64 -v "$work:/w:ro" alpine:3 sh -c '/w/padded 2>&1' > "$work/padded.txt"
+  fi
+  cmp "$here/expected/$2-x86_64-linux.txt" "$work/padded.txt" ||
+    { echo "native padded.zig ($2) differs from expected/$2-x86_64-linux.txt" >&2; exit 1; }
+  echo "native padded.zig ($2) matches expected/$2-x86_64-linux.txt"
+  exit
+fi
+[ "$#" -eq 0 ] || { echo 'usage: check.sh [--native VERSION]' >&2; exit 2; }
+python3 -B scripts/lean-deps.py --build tests/roadmap/interfaces
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
@@ -74,11 +104,31 @@ for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
   # items) and the proofs of the raw entry points hold for this version's translation too
   # (0.17.1: the axioms loop below).
   if [ "$version" != 0.17.1 ]; then
-    for spec in SentinelSpec WideSpec KindsSpec KindsIntSpec RawSpec; do
+    for spec in SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec; do
       "${lean_cmd[@]}" -R "$work" "$here/Interfaces/$spec.lean" > "$work/$spec-$version.txt" 2>&1 || {
         cat "$work/$spec-$version.txt" >&2; exit 1; }
     done
   fi
+  # Integers with padding bits: one statement per encoding (Dialect.intPadding). Zig 0.17.1
+  # stores the padding extended (KindsPadExtSpec), the older versions leave it unspecified
+  # (KindsPadLooseSpec). The other encoding's statement must fail on this version's translation,
+  # exactly at the theorems whose postcondition holds a stored sentinel or item.
+  other=KindsPadExtSpec; [ "$version" = 0.17.1 ] && other=KindsPadLooseSpec
+  status=0
+  "${lean_cmd[@]}" -R "$work" "$here/Interfaces/$other.lean" > "$work/$other-$version.txt" 2>&1 || status=$?
+  python3 - "$here/Interfaces/$other.lean" "$work/$other-$version.txt" "$status" "$version" <<'PY'
+import re, sys
+source, text, status, version = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3], sys.argv[4]
+name = sys.argv[1].rsplit("/", 1)[-1]
+def theorem_at(n):
+    return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
+failed = {theorem_at(int(m.group(1))) for m in re.finditer(rf"{re.escape(name)}:(\d+):\d+: error", text)}
+want = {f"{op}{kind}_{suffix}" for kind in ("U7", "U24", "I48")
+        for op, suffix in (("make", "spec"), ("append", "grant"), ("resize", "grant"))}
+assert status != "0" and failed == want, \
+    f"{name} over the {version} translation: failing {sorted(failed)}, want {sorted(want)}\n{text[-3000:]}"
+print(f"{name}: fails over the {version} translation at the {len(want)} sentinel theorems (other padding encoding)")
+PY
   # Growth of the sentinel slice itself is proved over 0.17.1 (the axioms loop below). The std of
   # Zig 0.15.2 and 0.14.1 hands the vtable `len * sz` bytes of the `(len + 1) * sz`-byte grant
   # (`mem.sliceAsBytes`), which is outside `CAllocSpec`: the proofs must stop there, at the
@@ -95,6 +145,23 @@ for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
       [ "$(grep -c '\.len\.toNat = bs\.size$' "$work/GrowSpec-$version.txt")" = 6 ] || {
       cat "$work/GrowSpec-$version.txt" >&2; exit 1; }
   fi
+done
+# Integers with padding bits, model against native: the bytes that KindsPadExtSpec (0.17.1) and
+# KindsPadLooseSpec (older) state for each sentinel and appended item, by the translator's own
+# rule (ZigVersion.intPaddingExtended), against the recorded native run of native/padded.zig
+# (`check.sh --native VERSION`); a bit the model leaves undefined (`?`) matches either value.
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  "${lean_cmd[@]}" --run "$here/Interfaces/KindsPadBytes.lean" "$version" > "$work/padbytes-$version.txt"
+  python3 - "$work/padbytes-$version.txt" "$here/expected/$version-x86_64-linux.txt" <<'PY'
+import sys
+model, native = (open(p).read().splitlines() for p in sys.argv[1:3])
+def agrees(m, n):
+    (mn, _, mb), (nn, _, nb) = m.partition(":"), n.partition(":")
+    return mn == nn and len(mb) == len(nb) and all(a == "?" or a == b for a, b in zip(mb, nb))
+assert len(model) == len(native) and all(map(agrees, model, native)), \
+    f"{sys.argv[1]} (model) does not match {sys.argv[2]} (native):\n" + "\n".join(model)
+PY
+  echo "interfaces: padded sentinel bytes, model = native ($version, $(wc -l < "$work/padbytes-$version.txt" | tr -d ' ') items)"
 done
 # The retained translations are the fresh 0.17.1 ones (the last loop round).
 for entry in "${programs[@]}"; do
@@ -132,8 +199,8 @@ lists_tree 0.14.1 "${lists_proofs_no_allocator[@]}"
 # The proofs over the 0.17.1 translations (docs/interfaces.md, proof side), kernel-checked with
 # only the standard axioms; ClosureCX (after MixSpec, which it imports) is the counterexample to
 # using the environment's contract for a vtable of the program.
-for spec in MixSpec ClosureCX RndSpec CallbacksSpec SentinelSpec WideSpec KindsSpec KindsIntSpec GrowSpec \
-    RawSpec; do
+for spec in MixSpec ClosureCX RndSpec CallbacksSpec SentinelSpec WideSpec KindsSpec KindsIntSpec \
+    KindsPadExtSpec GrowSpec RawSpec; do
   { cat "$here/Interfaces/$spec.lean"; echo
     grep -o '^theorem [^ :({\[]*' "$here/Interfaces/$spec.lean" | while read -r _ t; do
       echo "#print axioms Interfaces.$spec.$t"; done; } > "$work/Interfaces/$spec.lean"
