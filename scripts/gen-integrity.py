@@ -395,6 +395,14 @@ FIXTURES = [
     for v in versions
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
+    # T02 check.sh: c_char.zig (`c_char` under each C ABI, unsigned on aarch64-linux).
+    (f"tests/roadmap/pointer-width/PointerWidth/CChar/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/c_char/{target}",
+     ["--namespace", f"PointerWidth.CChar.V{v.replace('.', '_')}.{ns}", "--prefix", "c_char."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"),
+                       ("A64", "aarch64-linux"))
+] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
     (f"tests/roadmap/env-boundaries/expected/EnvStd{v}.lean", f"tests/roadmap/env-boundaries/air/{zv}",
      ["--namespace", f"EnvStd{v}", "--prefix", f"{src}.",

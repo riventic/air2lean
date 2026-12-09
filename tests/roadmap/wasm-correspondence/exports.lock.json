@@ -211,6 +211,9 @@
   "sources_sha256": {
     "../pointer-width/atomics.zig": "68105a967d05da6aa6ccde88b8b7dc359279edf9f7415319ad077824101468a1",
     "../pointer-width/atomics_native.zig": "0202feabd86bd8d3e3acb2a8fd939b41821cc65b75652c5e3f2e4578d6c7223e",
+    "../pointer-width/c_char.zig": "e52ef8a48e989d6234acf5db4e7fca8bbdf7af10db582f4e2c85db40a4627376",
+    "../pointer-width/c_char_native.zig": "99f45b9f0e3de4f51159b5a4c6003af6f5f575ce72243c7902ae5a1473d64b24",
+    "../pointer-width/c_char_overflow.zig": "556aebb7007c84ca6e343d539c2b94615936c8c84842f2be833a23ac4f689b43",
     "../pointer-width/c_ints.zig": "72a8f58c410898bf5dda1909ad210b7554f0459e12bc4bf284d0bcb68709dd43",
     "../pointer-width/cptrs.zig": "8da7451eaa6299933f073eb3b88a4ba4e95c44eb3e73d55cd87a7484804b9da2",
     "../pointer-width/cptrs_misaligned.zig": "036f2b79f4f1af36b598a732037df9251df673acaf973a591f0748d7fbeeb858",

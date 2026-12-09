@@ -102,6 +102,19 @@ LINE_MUTANTS = {
         ("    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) p1\n",
          "    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) (p1.setWidth 32)\n"),
     ], "atomics-x86_64-linux.txt", ["usizeAdd", "usizeAddTop"]),
+    # aarch64-linux's unsigned `c_char` widened to `c_int` with sign extension.
+    "a64-c-char-widened-signed": ("CChar/V0_17_1/A64", [
+        ("    let i2 ← Zig.intCast false true 32 i1 (safe := false)\n    pure (.ret i2)) : Zig.M fromByteLocals",
+         "    let i2 ← Zig.intCast true true 32 i1 (safe := false)\n    pure (.ret i2)) : Zig.M fromByteLocals"),
+    ], "c_char-aarch64-linux.txt", ["fromByteHigh"]),
+    # aarch64-linux's unsigned `c_char` shifted right arithmetically.
+    "a64-c-char-shift-arithmetic": ("CChar/V0_17_1/A64", [
+        ("Zig.shr false i1 (1 : BitVec 3)", "Zig.shr true i1 (1 : BitVec 3)"),
+    ], "c_char-aarch64-linux.txt", ["shr"]),
+    # aarch64-linux's unsigned `c_char`s compared as signed bytes.
+    "a64-c-char-compare-signed": ("CChar/V0_17_1/A64", [
+        ("Zig.lt false i4 i5", "Zig.lt true i4 i5"),
+    ], "c_char-aarch64-linux.txt", ["lessHigh"]),
     # C pointer arithmetic with a 1-byte stride for `u16` items: the offset pointer is `n` bytes
     # past the base, and its item read is misaligned (n = 3) or another item (n = 4).
     "wasm32-c-pointer-u16-stride-1": ("CPtrs/V0_17_1/Wasm32", [

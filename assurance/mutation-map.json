@@ -63,6 +63,10 @@
           "anchor": "A `long long` loaded with the i386 System V alignment (4) is rejected"
         },
         {
+          "path": "tests/roadmap/pointer-width/PointerWidth/CChar/V0_17_1/Wasm32/Lines.lean",
+          "anchor": "#guard run bv succMax == \"error Zig.Error.overflow\""
+        },
+        {
           "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "a vector in memory on a 32-bit profile needs the LLVM backend"
         },
@@ -89,13 +93,16 @@
         {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "a64-c-char-widened-signed", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "a64-c-char-shift-arithmetic", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "a64-c-char-compare-signed", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-vector-usize-lane-stride-64", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-c-pointer-u16-stride-1", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors or cptrs mutant must change exactly its cases' lines against the native observation."
+      "note": "mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation."
     },
     "T03": {
       "categories": [
