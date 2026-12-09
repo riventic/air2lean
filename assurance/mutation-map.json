@@ -587,6 +587,10 @@
         {
           "path": "tests/roadmap/aggregate-casts/check.sh",
           "anchor": "the wrong model '$wrong' matches the native output"
+        },
+        {
+          "path": "tests/roadmap/lang-long-tail/test_cli.py",
+          "anchor": "def ptr_values"
         }
       ],
       "mutants": [
@@ -625,6 +629,11 @@
           "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
           "category": "other",
           "anchor": "opt_panic_misaligned_align_unwrap returned"
+        },
+        {
+          "name": "address_read_pure",
+          "path": "tests/roadmap/lang-long-tail/purity_mutants.py",
+          "category": "other"
         },
         {
           "name": "sentToInt",
@@ -800,6 +809,30 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "other",
           "anchor": "eqZeros: 0x1"
+        },
+        {
+          "name": "c_eqSigned",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_eqSigned: 0x0"
+        },
+        {
+          "name": "c_passConst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_passConst: 0x1234"
+        },
+        {
+          "name": "z_zeroField",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroField: 0x23"
+        },
+        {
+          "name": "z_zeroFirst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroFirst: 0x4e"
         },
         {
           "name": "byte_index_off_by_one",
@@ -2909,6 +2942,10 @@
           "anchor": "theorem pushAll_not_within"
         },
         {
+          "path": "tests/roadmap/queue-adt/QueueAdt/Bounds.lean",
+          "anchor": "theorem pushAll_spec_not_within"
+        },
+        {
           "path": "tests/roadmap/sep-full/TicksCX.lean",
           "anchor": "tick_without_credit"
         }
@@ -2923,9 +2960,39 @@
           "name": "shift-pop-steps-short",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "pushall-final-test-unpaid",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "pushall-failed-push-unpaid",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "pushall-pushes-past-full",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-growth-factor-dropped",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-grows-to-plus-one",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-oom-capacity-changed",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length."
+      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. pushAll's count for every implementation on every outcome (pushAllSteps) is tight, fails without the final test's credit or without the declared count of the push that fails on a full queue, and pushAll is not provable to push past a full queue. The capacity append retains (Proofs/Lists/Append.lean) is not provable as one item more than the list holds, nor as changed by an append that fails with OutOfMemory, and the retained-capacity bound fails without the half of the length that a growth adds."
     },
     "P07": {
       "categories": [],

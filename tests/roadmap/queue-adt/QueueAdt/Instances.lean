@@ -1,6 +1,7 @@
 import QueueAdt.Ring
 import QueueAdt.Shift
 import QueueAdt.Clients
+import QueueAdt.Bounds
 
 /-!
 # The clients on the ring buffer and on the shifting array (P04, P06)
@@ -37,6 +38,19 @@ theorem ring_pushAll_not_within (q : Ptr) (C : Nat) (xs ys : List (BitVec 32)) (
     (hc : CreditFree r rF) (Q : BitVec 64 → FAssn) :
     ¬ FTotalTriple ((ring q C xs ⋆ up (arr vs.ptr ys)) ⋆ credits ys.length) (pushAll q vs) Q :=
   pushAll_not_within ringQueue q C xs ys vs (fun _ _ _ => rfl) hlen hroom hh hl hseq hc Q
+
+/-- **`pushAll` on the ring buffer, on every outcome** (`pushAll_spec`, `QueueAdt/Bounds.lean`):
+it pushes the first `min ys.length (C - xs.length)` items in exactly one step more than it
+pushes. -/
+theorem ring_pushAll_spec (q : Ptr) (C : Nat) (xs ys : List (BitVec 32)) (vs : Slice)
+    (hlen : vs.len.toNat = ys.length) :
+    FTotalTriple ((ring q C xs ⋆ up (arr vs.ptr ys)) ⋆
+        credits (min ys.length (C - xs.length) + 1)) (pushAll q vs)
+      (fun r => (⟪r.toNat = min ys.length (C - xs.length)⟫ ⋆
+        (ring q C (xs ++ ys.take (min ys.length (C - xs.length))) ⋆ up (arr vs.ptr ys))) ⋆
+          spent (min ys.length (C - xs.length) + 1)) := by
+  have h := pushAll_spec ringQueue q C xs ys vs hlen
+  rwa [pushAllSteps_free ringQueue (fun _ _ _ => rfl)] at h
 
 /-- A rotation of the shifting array runs one step per item: the moves of its `pop`. -/
 theorem shift_rotateSteps (C : Nat) (xs : List (BitVec 16)) :
