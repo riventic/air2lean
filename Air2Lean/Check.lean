@@ -1555,17 +1555,22 @@ def packedFieldPtr? (types : Array Ty) (layouts : Array Layout) (base : TyId) (i
 
 /-- Cross-boundary packed layout (L08): the exporter's pointer to a packed struct field (its
 `host_size` and `bit_offset`, or a byte pointer) is the one the model computes from the struct's
-field bit sizes (`packedFieldPtr?`); a mismatch is rejected, with `PACKED_LAYOUT`. Also for
-`@fieldParentPtr`, from the field pointer back to the struct pointer. -/
+field bit sizes (`packedFieldPtr?`); a mismatch is rejected, with `PACKED_LAYOUT`.
+
+`@fieldParentPtr` to a packed struct is rejected, from a bit-pointer and from a byte pointer
+alike: the LLVM backend computes another address than the struct's on every supported Zig
+version (ReleaseSafe; `docs/upstream/field-parent-ptr-packed.md`). -/
 def CheckCtx.checkPackedLayout (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
     Except String Unit := do
   let (base, field, idx) ← match op with
     | .fieldPtr b idx => match cx.valTy? b with
       | some bt => pure (bt, ty, idx)
       | none => return
-    | .fieldParentPtr f idx => match cx.valTy? f with
-      | some ft => pure (ty, ft, idx)
-      | none => return
+    | .fieldParentPtr .. =>
+      if let some (.struct name "packed" _) := (ptrChild cx.types ty).bind (cx.types[·]?) then
+        cx.fail line s!"`@fieldParentPtr` to the packed struct '{name}': the LLVM backend computes \
+          another parent address (`docs/upstream/field-parent-ptr-packed.md`)"
+      return
     | _ => return
   let some (.ptr _ _ s) := cx.types[base]? | return
   let some (.struct name "packed" fields) := cx.types[s]? | return
@@ -3651,9 +3656,7 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
     | .fieldPtr b _ =>
       if (tyOf b).any packedPtr && hostOf i.ty == 0 then fail "a byte pointer to a packed struct field"
-    | .fieldParentPtr p _ =>
-      if packedPtr i.ty && (tyOf p).all (hostOf · == 0) then
-        fail "`@fieldParentPtr` from a byte pointer to a packed struct field"
+    -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
     | _ => pure ()
 
 /-- Is `op` a terminator: the one instruction that ends its containing body (`docs/air-json.md`

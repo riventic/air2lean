@@ -1,0 +1,38 @@
+probe [0] illegal
+probe [1] illegal
+probe [4096] illegal
+probeAlign [0] illegal
+probeAlign [4097] illegal
+probeAlign [4096] illegal
+one8 [0] illegal
+one8 [1] illegal
+one8 [4097] illegal
+one32 [0] illegal
+one32 [4097] illegal
+one32 [4098] illegal
+one32 [4096] illegal
+many64 [0] illegal
+many64 [4100] illegal
+many64 [4104] illegal
+sentinel16 [0] illegal
+sentinel16 [4097] illegal
+sentinel16 [4098] illegal
+slicePtr [0, 3] illegal
+slicePtr [4098, 3] illegal
+slicePtr [4100, 3] illegal
+structField [5, 0] illegal
+structField [5, 4097] illegal
+structField [5, 4100] illegal
+arrayItem [4096, 4097] illegal
+arrayItem [0, 4100] illegal
+arrayItem [4096, 4100] illegal
+optional32 [0] 7
+optional32 [4097] illegal
+optional32 [4100] illegal
+unionField [0] illegal
+unionField [4097] illegal
+unionField [4100] illegal
+fromBytes [0] illegal
+fromBytes [4097] illegal
+fromBytes [4100] illegal
+punned illegal

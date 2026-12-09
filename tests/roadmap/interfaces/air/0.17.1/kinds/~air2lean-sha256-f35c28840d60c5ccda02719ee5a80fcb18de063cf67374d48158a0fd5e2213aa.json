@@ -42,7 +42,7 @@
  "src": {
   "file": "kinds.zig",
   "module": "kinds",
-  "decl_line": 15
+  "decl_line": 18
  },
  "params": [
   0,
@@ -128,7 +128,7 @@
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "mem.Allocator.allocWithOptions__func_680",
+    "func": "mem.Allocator.allocWithOptions__func_791",
     "module": "std",
     "instance_key": "6a25d32edb06c5a6d62989499a8565aae8d9a42f7b7d4e92c27411492742daf0",
     "noreturn": false

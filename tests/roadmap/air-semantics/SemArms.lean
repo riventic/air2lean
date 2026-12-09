@@ -87,6 +87,16 @@ def tArrN : TyId := 41
 def tPTup : TyId := 42
 def tE : TyId := 43
 def tPE : TyId := 44
+def tL : TyId := 45
+def tPr : TyId := 46
+def tC : TyId := 47
+def tPL : TyId := 48
+def tOptL : TyId := 49
+def tPOptL : TyId := 50
+def tPPr : TyId := 51
+def tC7 : TyId := 52
+def tPC7 : TyId := 53
+def tArrL : TyId := 54
 
 /-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
 padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
@@ -108,7 +118,18 @@ def baseTypes : Array Ty := #[
   .ptr "many" false tU32, .array 2 tU8 false, .ptr "one" false tArr2, .array 2 tU8 true,
   .ptr "one" false tArrZ, .int false 7, .ptr "one" false tU7, .int true 7, .ptr "one" false tI7]
 
-def types : Array Ty := baseTypes ++ aggTypes
+/-- The enum types: the exhaustive `L = enum(u8) { red, yellow, green }`, the exhaustive
+`Pr = enum(i8) { low = -1, mid = 0, high = 5 }` (a signed tag, values out of order), the
+non-exhaustive `C = enum(u8) { ok, warn, _ }`, `?L`, and the non-exhaustive `C7 = enum(i7) { m = -1, _ }`
+(a tag with a padding bit). -/
+def enumTypes : Array Ty := #[
+  .enum "L" tU8 true #[("red", 0), ("yellow", 1), ("green", 2)],
+  .enum "Pr" tI8 true #[("low", -1), ("mid", 0), ("high", 5)],
+  .enum "C" tU8 false #[("ok", 0), ("warn", 1)], .ptr "one" false tL, .optional tL,
+  .ptr "one" false tOptL, .ptr "one" false tPr, .enum "C7" tI7 false #[("m", -1)],
+  .ptr "one" false tC7, .array 2 tL false]
+
+def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -134,7 +155,12 @@ def baseLayouts : Array Layout := #[
   ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 1, align := some 1 },
   ptrLayout 1]
 
-def layouts : Array Layout := baseLayouts ++ aggLayouts
+def enumLayouts : Array Layout := #[
+  { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }, ptrLayout 1,
+  ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }]
+
+def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -688,6 +714,104 @@ def paddedChecks : List Check := [
   bad "mem.int.padded.load.loose.set" (paddedLoad (llvm .v0_16_0)) [u8 255] .unspecified,
   stuckOn "mem.int.padded.load.unknown" (paddedLoad (.ofVersion .v0_17_1)) [u8 255]]
 
+/-! ## Enums: a value is its tag, a `Value.int` of the tag type -/
+
+def cL (n : Int) : Val := .enumTag tL n
+def cPr (n : Int) : Val := .enumTag tPr n
+def cC (n : Int) : Val := .enumTag tC n
+
+/-- `switch (l) { .green => 20, .red, .yellow => 10 }` as Sema emits it for an exhaustive enum: an
+`else` body that panics (`corruptSwitch`). -/
+def enumSwitch : Func :=
+  fn #[tL] #[⟨1, tNoret, .switchBr (.inst 0) #[
+      ⟨#[cL 2], #[], #[ret 2 (cU8 20)]⟩, ⟨#[cL 0, cL 1], #[], #[ret 3 (cU8 10)]⟩]
+    #[⟨4, tNoret, .call (.func "debug.FullPanic((function 'defaultPanic')).corruptSwitch" true none) #[]⟩,
+      ⟨5, tNoret, .unreach⟩]⟩]
+
+/-- `switch (c) { .ok => 0, .warn => 1, _ => 2 }` of the non-exhaustive `C`. -/
+def codeSwitch : Func :=
+  fn #[tC] #[⟨1, tNoret, .switchBr (.inst 0) #[
+      ⟨#[cC 0], #[], #[ret 2 (cU8 0)]⟩, ⟨#[cC 1], #[], #[ret 3 (cU8 1)]⟩] #[ret 4 (cU8 2)]⟩]
+
+/-- A local of the enum type `t` (pointer type `pt`) that is a block: the `u8` argument stored
+through a `*u8` view of it, then the local loaded as `t`. -/
+def enumBytes (t pt : TyId) : Func :=
+  fn #[tU8] #[⟨1, pt, .alloc⟩, ⟨2, tPU8, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+    load 4 t 1, ret 5 (.inst 4)]
+
+/-- `C7`'s value `m` (`-1`) stored in a block, then its one byte read as a `u8`. -/
+def paddedTag (d : Dialect) : Func :=
+  { fn #[] #[⟨0, tPC7, .alloc⟩, ⟨1, tPU8, .bitcast false (.inst 0)⟩, store 2 0 (.enumTag tC7 (-1)),
+      load 3 tU8 1, ret 4 (.inst 3)] with dialect := d }
+
+def enumChecks : List Check := [
+  -- An argument: a value of the tag type, named if the enum is exhaustive.
+  good "enum.arg" (fn #[tL] #[ret 1 (.inst 0)]) [u8 2] (u8 2),
+  stuckOn "enum.arg.unnamed" (fn #[tL] #[ret 1 (.inst 0)]) [u8 3],
+  good "enum.arg.signed" (fn #[tPr] #[ret 1 (.inst 0)]) [i8 (-1)] (i8 (-1)),
+  stuckOn "enum.arg.tag.type" (fn #[tPr] #[ret 1 (.inst 0)]) [u8 255],
+  good "enum.arg.open" (fn #[tC] #[ret 1 (.inst 0)]) [u8 200] (u8 200),
+  -- A constant: its tag at the tag type.
+  good "enum.const" (fn #[] #[ret 0 (cPr (-1))]) [] (i8 (-1)),
+  good "enum.const.opt" (fn #[] #[ret 0 (.optSome tOptL (cL 1))]) [] (.optSome (u8 1)),
+  good "enum.const.agg" (fn #[] #[ret 0 (.agg tArrL #[cL 2, cL 0])]) [] (.ofList [u8 2, u8 0]),
+  -- `==` and `!=` compare the tags.
+  good "enum.cmp.eq" (bin tL tBool (.cmp .eq)) [u8 1, u8 1] (.bool true),
+  good "enum.cmp.eq.differ" (bin tL tBool (.cmp .eq)) [u8 1, u8 2] (.bool false),
+  good "enum.cmp.ne" (bin tL tBool (.cmp .ne)) [u8 1, u8 2] (.bool true),
+  good "enum.cmp.const" (fn #[tPr] #[⟨1, tBool, .cmp .eq (.inst 0) (cPr 5)⟩, ret 2 (.inst 1)])
+    [i8 5] (.bool true),
+  good "enum.cmp.const.differ" (fn #[tPr] #[⟨1, tBool, .cmp .eq (.inst 0) (cPr 5)⟩, ret 2 (.inst 1)])
+    [i8 (-1)] (.bool false),
+  -- `switch_br` on the tag.
+  good "enum.switch.case" enumSwitch [u8 2] (u8 20),
+  good "enum.switch.items" enumSwitch [u8 1] (u8 10),
+  good "enum.switch.open.named" codeSwitch [u8 1] (u8 1),
+  good "enum.switch.open.else" codeSwitch [u8 77] (u8 2),
+  -- `@enumFromInt` (`intcast`): the integer's value must be a tag; a checked cast panics
+  -- (`invalidEnumValue`), an unchecked one is illegal.
+  good "enum.from.int" (un tU8 tL (.intCast true)) [u8 2] (u8 2),
+  bad "enum.from.int.unnamed" (un tU8 tL (.intCast true)) [u8 3] .panic,
+  bad "enum.from.int.unsafe" (un tU8 tL (.intCast false)) [u8 3] .illegal,
+  good "enum.from.int.signed" (un tI8 tPr (.intCast true)) [i8 (-1)] (i8 (-1)),
+  -- The source's value, not its bits: `255` is no tag of `Pr` (`low` is `-1`).
+  bad "enum.from.int.value" (un tU8 tPr (.intCast true)) [u8 255] .panic,
+  good "enum.from.int.open" (un tU32 tC (.intCast true)) [u32 200] (u8 200),
+  bad "enum.from.int.open.range" (un tU32 tC (.intCast true)) [u32 300] .panic,
+  -- `@intFromEnum` and other casts of the tag.
+  good "enum.to.int" (un tPr tI8 (.intCast true)) [i8 (-1)] (i8 (-1)),
+  bad "enum.to.int.range" (un tPr tU8 (.intCast true)) [i8 (-1)] .overflow,
+  good "enum.to.int.widen" (un tL tU32 (.intCast true)) [u8 2] (u32 2),
+  good "enum.to.enum" (un tL tC (.intCast true)) [u8 2] (u8 2),
+  -- `@bitCast`: the bits, read with the result's signedness; an enum result checks its tag.
+  good "enum.bitcast.to.int" (un tPr tU8 (.bitcast false)) [i8 (-1)] (u8 255),
+  good "enum.bitcast.from.int" (un tU8 tPr (.bitcast true)) [u8 255] (i8 (-1)),
+  bad "enum.bitcast.unnamed" (un tU8 tPr (.bitcast true)) [u8 1] .panic,
+  bad "enum.bitcast.unnamed.unsafe" (un tU8 tPr (.bitcast false)) [u8 1] .illegal,
+  good "enum.bitcast.open" (un tU8 tC (.bitcast false)) [u8 77] (u8 77),
+  stuckOn "enum.bitcast.width" (un tU32 tC (.bitcast false)) [u32 1],
+  -- `is_named_enum_value`.
+  good "enum.named" (un tC tBool .isNamedEnum) [u8 1] (.bool true),
+  good "enum.named.not" (un tC tBool .isNamedEnum) [u8 77] (.bool false),
+  good "enum.named.exhaustive" (un tPr tBool .isNamedEnum) [i8 5] (.bool true),
+  stuckOn "enum.named.int" (un tU8 tBool .isNamedEnum) [u8 1],
+  -- Memory: the bytes of the tag; bytes without a name are no value of an exhaustive enum.
+  good "enum.mem" (roundTrip tL tPL) [u8 2] (u8 2),
+  good "enum.mem.signed" (roundTrip tPr tPPr) [i8 (-1)] (i8 (-1)),
+  good "enum.mem.bytes" (enumBytes tL tPL) [u8 1] (u8 1),
+  bad "enum.mem.unnamed" (enumBytes tL tPL) [u8 3] .illegal,
+  good "enum.mem.bytes.signed" (enumBytes tPr tPPr) [u8 255] (i8 (-1)),
+  good "enum.mem.opt" (roundTrip tOptL tPOptL) [.optSome (u8 2)] (.optSome (u8 2)),
+  bad "enum.mem.undefined" (fn #[] #[⟨0, tPL, .alloc⟩, ⟨1, tPL, .bitcast false (.inst 0)⟩,
+    load 2 tL 1, ret 3 (.inst 2)]) [] .unspecified,
+  -- A register local holds the value.
+  good "enum.cell" (fn #[tL] #[⟨1, tPL, .alloc⟩, store 2 1 (.inst 0), load 3 tL 1, ret 4 (.inst 3)])
+    [u8 2] (u8 2),
+  -- A tag with a padding bit is stored by the dialect's rule (`intEnc`).
+  good "enum.mem.padded.extended" (paddedTag (llvm .v0_17_1)) [] (u8 255),
+  bad "enum.mem.padded.loose" (paddedTag (llvm .v0_16_0)) [] .unspecified,
+  stuckOn "enum.mem.padded.unknown" (paddedTag (fn #[] #[]).dialect) []]
+
 /-! ## Control flow -/
 
 /-- `switch (x) { 1 => 10, 2, 3 => 20, 5...7 => 30, else => 40 }`. -/
@@ -783,7 +907,7 @@ def callChecks : List Check := [
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ flowChecks ++ callChecks
+  memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks
 
 end SemArms
 

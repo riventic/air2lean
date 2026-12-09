@@ -1031,7 +1031,7 @@ theorem fitsS : (S K).Fits (proto K swOf) (U K) ok where
     intro t G rX m G' rX' m' hs hu
     rcases hs with ⟨hSI, hs | ⟨hC, hmv⟩⟩ | hs
     · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-        ⟨p, q, h, ⟨hn, hq, hms, hEp, hsg⟩, hwL, rfl⟩ | ⟨r, -, hi, -, hfs, -, hw', hh, hL, rfl⟩⟩
+        ⟨p, q, h, ⟨hn, hq, hms, hEp, hsg, -⟩, hwL, rfl⟩ | ⟨r, -, hi, -, hfs, -, hw', hh, hL, rfl⟩⟩
       · exact cstep G rY m m' t p q h W hW hn hq hms hEp hsg hwL hu hY hI hSI
       · exact U_own hW hu hi hY hfs.cells hw' hh hL rfl rfl hSI
     · cases hmv with
