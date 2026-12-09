@@ -1,0 +1,20 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "error_set_bits": 16,
+ "names": [
+  "Empty",
+  "TooLong",
+  "NoSpaceLeft",
+  "Overflow",
+  "InvalidUtf8",
+  "Utf8ExpectedContinuation",
+  "Utf8OverlongEncoding",
+  "Utf8EncodesSurrogateHalf",
+  "Utf8CodepointTooLarge",
+  "Utf8InvalidStartByte",
+  "TruncatedInput",
+  "Utf8CannotEncodeSurrogateHalf",
+  "CodepointTooLarge"
+ ]
+}
