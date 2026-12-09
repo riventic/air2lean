@@ -467,8 +467,13 @@ a `cas`), and on the path that goes on those writes took effect. On each path:
 | size | every access has the cell's size (`u24` 4 bytes, `u40` 8, `u128` 16) |
 | helpers | a helper's body passes as its name says (`__aarch64_<op><bytes>_<relax|acq|rel|acq_rel>`); `cas` as a strong `cmpxchg` |
 
-`seq_cst` is checked as `acq_rel`: the model has no SC order (ORD-03), so no theorem relies on
-more; an `ldapr` (RCpc) for a `seq_cst` load would pass. The check also fails on a missing,
+`seq_cst` is checked as `acq_rel`, so an `ldapr` (RCpc) for a `seq_cst` load would pass. Since
+C10's SC floors the model relies on more than that: a `seq_cst` store followed by a `seq_cst` load
+must not be reordered. Every recorded `seq_cst` row meets this:
+* loads use `ldar`, `ldaxp` or `caspal`, or `ldp` then `dmb ish`;
+* stores use `stlr`, `ldaxp`/`stlxp` or `caspal`, or `stp` between two `dmb ish`.
+
+Making the check reject an RCpc `seq_cst` load is open (C10). The check also fails on a missing,
 repeated or unknown row, a row of a CPU the file does not observe, an unknown mnemonic, barrier or
 encoding, a call that is not a checked helper, and a helper row nobody calls.
 

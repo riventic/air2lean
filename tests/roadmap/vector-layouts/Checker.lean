@@ -9,7 +9,8 @@ element-stride size and alignment (`x86VecSize`); byte-strided lanes keep their
 backend-independent layout elsewhere. A lane
 pointer (`vector_index`) into an integer, float or `bool` vector becomes a bit-pointer into the
 vector's integer only for an LLVM profile on a target with a vector-layouts probe
-(`Target.lanePtrProbe`: x86_64-linux, aarch64-macos, aarch64-linux); runtime lane pointers,
+(`Target.lanePtrProbe`: x86_64-linux, aarch64-macos, aarch64-linux, s390x-linux, mips64-linux;
+the big-endian ones in `tests/roadmap/big-endian/vector_lanes.zig`); runtime lane pointers,
 other backends and other targets stay rejected (a runtime-index lane store is `vector_store_elem`,
 `tests/roadmap/lang-long-tail`).
 

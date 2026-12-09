@@ -26,7 +26,7 @@ only `posix.mmap`/`munmap`/`mremap` are trusted (OSM-01), and there is no model 
 | Zig | `lib/std/heap` | status |
 |---|---|---|
 | 0.16.0 | `ArenaAllocator.zig`: lock-free (`used_list`/`free_list` atomics, `end_index` bumped by `@atomicRmw .Add`, `Node.Size` packed with a `resizing` bit) | translated (x86_64-linux, aarch64-macos); patched (`upstream/arena-fix.patch`): x86_64-linux |
-| 0.17.1 | the same implementation (only the tests differ) | translated over a `FixedBufferAllocator` child (x86_64-linux, aarch64-macos) and run against the native run (M02's growth by `remap` and `realloc`, `tests/roadmap/alloc-translated`, `arena_grow`); the proofs of this fixture are over the 0.16.0 translation only |
+| 0.17.1 | the same implementation (only the tests differ) | translated over a `FixedBufferAllocator` child (x86_64-linux, aarch64-macos) and run against the native run (M02's growth by `remap` and `realloc`, `tests/roadmap/alloc-translated`, `arena_grow`); this fixture's clients translated from their 0.17.1 AIR (`exports.json`, x86_64-linux and aarch64-macos; the arena's functions translate to the same code as 0.16.0's, the `mem.Allocator` wrappers differ), and the same library (the obstructions, the `#guard`s, `ArenaSpec`, `ArenaSpecMacos`) built and audited over them in a check tree: one proof text over both versions |
 | 0.15.2 | `arena_allocator.zig`: the older single-threaded arena (`SinglyLinkedList` of `BufNode`s, `state.end_index`) | not translated: `@fieldParentPtr` over the cyclic list (parent recovery), and translated mode is 0.16.0-only |
 
 ## Translation
