@@ -530,7 +530,9 @@ def parsePackedUnionLit (fnName : String) (w : Nat) (s : String) : Except String
 no items or of zero-bit items, a struct or tuple of zero-bit fields; `none` for any other type.
 Such a type has no bits, so an `undefined` of it is not undefined: it is that value. (Zig 0.15.2
 exports a `u0` field of a packed struct constant as `undef`; 0.15.2–0.17.1 a `u0`, `void` or
-`[n]u0` field of an ordinary struct constant.) -/
+`[n]u0` field of an ordinary struct constant.) The value counterpart of `Canon.lean`'s
+`onePossibleValue` (Zig's), for the types that have a constant form here: a union or optional
+with one value gives `none`, and the constant stays `undef` (fail closed). -/
 def zeroBitVal? (types : Array Ty) (id : TyId) : Option Val :=
   go types.size id
 where
