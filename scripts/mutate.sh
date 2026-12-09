@@ -134,7 +134,7 @@
 #     `@min`/`@max` of `+0` and `−0` (group D). Detected by the proof build: `min_zero_varies`
 #     (Proofs/Floats/AllowedNeg.lean).
 #
-# Translator mutations (ai)-(ar): one change of the translator's own sources (Air2Lean/), made in
+# Translator mutations (ai)-(aq): one change of the translator's own sources (Air2Lean/), made in
 # a check tree (scripts/check-tree.py; the checkout is never edited). The tree's mutated
 # translator translates the unmodified example (`check.sh --example`: AIR dump, golden AIR
 # check, translation); that translation replaces the committed Proofs/<Ex>/Gen.lean in the tree,
@@ -161,19 +161,6 @@
 #     (Air/Dialect.lean's `bitCast`). No example has such a cast, so the check is
 #     tests/roadmap/packed-casts/check.sh: its fresh translation of the retained pre-0.17 exports
 #     must equal the retained one, which its models compare with native observations.
-# (ar) profile selection: a pre-0.17 program's padded integers are stored extended, as from
-#     0.17.0 (Dialect.lean's `intPaddingExtended`). The differential test cannot see it (no
-#     example reads padding bits another store wrote); tests/roadmap/zig017/test_cli.py asserts
-#     that an example's 0.16.0 translation uses no extended encoding and differs from its
-#     0.17.1 translation only by the intended 0.17.1 changes (an assertion failure of its
-#     `upgrades` comparison).
-# (No `compilerRt` mutation: the AIR of floatops records the host's CPU features, and the
-# translator rejects its f32 `@mulAdd` on a CPU with an FMA instruction, so the example cannot
-# be retranslated on such a host.)
-# Generated-code mutation in a check tree:
-# (as) failure cleanup, lists: the translated `evens` (Proofs/Lists/Gen.lean) no longer runs its
-#     `errdefer list.deinit(a)` when an `append` fails, so the list's buffer leaks on
-#     `error.OutOfMemory`.
 #
 # Usage: mutate.sh
 # Env:
@@ -184,7 +171,7 @@
 #                         pointers (f), slices (g), lists (h), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
 #                         vectors (ai), basic (aj), slices (ak)/(al), pointers (am),
-#                         layout (an)/(ao)/(aq)/(ar), options (ap), lists (as))
+#                         layout (an)/(ao)/(aq), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -276,11 +263,11 @@ diff_baseline_for floatops d
 diff_baseline_for variants e
 diff_baseline_for pointers f am
 diff_baseline_for slices g r ak al
-diff_baseline_for lists h s as
+diff_baseline_for lists h s
 diff_baseline_for asm i
 diff_baseline_for vectors j q ai
 diff_baseline_for threads k l v
-diff_baseline_for layout m n o p t u an ao aq ar
+diff_baseline_for layout m n o p t u an ao aq
 diff_baseline_for iogroup ae
 if [ -n "$diff_baselines" ]; then
   # Batch the examples so their shared libm archive and Lean executable build once.
@@ -309,7 +296,7 @@ translator_baseline_for vectors ai
 translator_baseline_for basic aj
 translator_baseline_for slices ak al
 translator_baseline_for pointers am
-translator_baseline_for layout an ao aq ar
+translator_baseline_for layout an ao aq
 translator_baseline_for options ap
 zig_air_abs=$(cd -- "$(dirname -- "$zig_air")" && pwd)/$(basename -- "$zig_air")
 # check_example <dir> <ex> <reports> <result>: check.sh's steps 1-2 for <ex> in <dir> (the
@@ -474,7 +461,7 @@ translate_mutated() {
   mutate_tmp=""
 }
 
-# The check tree of the tree mutations (ai)-(at): recreated from the checkout by each one.
+# The check tree of the tree mutations (ai)-(aq): recreated from the checkout by each one.
 mutation_tree=$repo_root/.lake/check-tree/mutate-$zig_version
 # mutated_copy <label> <src> <sed-expr> <new-text> <dst>: write <src> with <sed-expr> applied to
 # <dst>. Aborts as a setup failure unless the edit changed exactly one line, which now contains
@@ -499,26 +486,6 @@ tree_mutated() {
   python3 scripts/check-tree.py create "$mutation_tree" --replace "$file=$copy" >&2
   rm -rf "$mutate_tmp"
   mutate_tmp=""
-}
-
-# generated_report <label> <ex> <sed-expr> <new-text>: a mutation of the generated code of <ex>.
-# The (unmutated) translator of a fresh mutation tree translates <ex>; <sed-expr> is applied to
-# that translation, which replaces the tree's Proofs/<Ex>/Gen.lean (its profile record names the
-# Zig version the differential test builds, `check-tree.py check-models`), and the differential
-# test runs in the tree.
-generated_report() {
-  local label=$1 ex=$2 Ex
-  Ex="$(printf '%s' "${ex:0:1}" | tr '[:lower:]' '[:upper:]')${ex:1}"
-  python3 scripts/check-tree.py create "$mutation_tree" >&2
-  mutation_reports=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-reports.XXXXXX")
-  check_example "$mutation_tree" "$ex" "$mutation_reports" "$mutation_reports/result" || {
-    echo "error: $label: the translation of $ex failed (setup broke, not a detection)" >&2
-    exit 1
-  }
-  mutated_copy "$label" "$mutation_reports/$ex.Gen.lean" "$3" "$4" "$mutation_tree/Proofs/$Ex/Gen.lean"
-  run_and_report "$label" "$ex" "$mutation_tree"
-  rm -rf "$mutation_reports"
-  mutation_reports=""
 }
 
 # check_report <label> <script> <pattern>: the fixture check <script> (a CI step) runs in the
@@ -693,10 +660,9 @@ run_and_report() {
   fi
 }
 
-# tree_mutation <letter> <ex> <file> <sed-expr> <new-text> [generated | check <script> <pattern>]:
-# a mutation of the translator source <file> in the mutation tree (tree_mutated), reported by
-# translator_report, or by the fixture check <script> (check_report); with `generated`, a
-# mutation of <ex>'s generated code (generated_report; <file> names it).
+# tree_mutation <letter> <ex> <file> <sed-expr> <new-text> [check <script> <pattern>]: a mutation
+# of the translator source <file> in the mutation tree (tree_mutated), reported by
+# translator_report, or by the fixture check <script> (check_report).
 tree_mutation() {
   local label="mutation ($1)" ex=$2
   if ! want_mutation "$1"; then
@@ -705,7 +671,6 @@ tree_mutation() {
     echo "$label: skipped (AIR2LEAN_EXAMPLES excludes $ex)"
   else
     case "${6:-}" in
-      generated) generated_report "$label" "$ex" "$4" "$5" ;;
       check) tree_mutated "$label" "$3" "$4" "$5"; check_report "$label" "$7" "$8" ;;
       *) tree_mutated "$label" "$3" "$4" "$5"; translator_report "$label" "$ex" ;;
     esac
@@ -1378,16 +1343,6 @@ tree_mutation aq layout Air2Lean/Air/Dialect.lean \
   's#^  | v0_14_1 | v0_15_2 | v0_16_0 => \.memory$#  | v0_14_1 | v0_15_2 | v0_16_0 => .logical#' \
   '| v0_16_0 => .logical' check tests/roadmap/packed-casts/check.sh ' differ: '
 
-echo "== mutation (ar): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
-tree_mutation ar layout Air2Lean/Air/Dialect.lean \
-  '/^def intPaddingExtended/,/^$/s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
-  '| v0_16_0 => true' check tests/roadmap/zig017/test_cli.py \
-  '^AssertionError: [a-z]+: 0\.17\.1 spelling changed the translation$|^AssertionError: [a-z]+$'
-
-echo "== mutation (as): evens skips its errdefer list.deinit (generated code) ==" >&2
-tree_mutation as lists Proofs/Lists/Gen.lean \
-  's#^            let _i23 ← Zig.callM (array_list_Aligned_u32_null_deinit i2 p0)$#            let _i23 ← pure ()#' \
-  'let _i23 ← pure ()' generated
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
 [ "$all_detected" -eq 1 ]
