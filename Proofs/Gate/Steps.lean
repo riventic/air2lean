@@ -53,7 +53,7 @@ theorem live_of {G : ThreadId → Gh} {m : Mem} {t : ThreadId} (hi : (proto Lo k
   have h0 : 0 < m.threads.size := by
     obtain ⟨-, ⟨hs, -⟩ | ⟨hs, -⟩ | ⟨hs, -⟩⟩ := hu.shape <;> rw [hs] <;> decide
   rcases hall 0 h0 with h | h | h
-  · rw [h.2] at hm; cases hm
+  · rw [h.2.1] at hm; cases hm
   · obtain ⟨w, hw, he⟩ := Array.any_eq_true'.mp h
     have e : w.1 = 0 := by simpa using he
     rcases hu.q w hw with hq | hq
