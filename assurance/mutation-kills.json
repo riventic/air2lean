@@ -1476,7 +1476,35 @@
         "kind": "check",
         "target": "tests/roadmap/alloc-fba/check.sh"
       },
-      "block_sha256": "403df14b28353ecac5974e306d11c0b98509d6fffcb8cb64903e57d013d02306"
+      "block_sha256": "7b2c15cb6cb53bf0fca6634ae2c9a4442e83516d080f5749bbb6d9ca1bc8d5bb"
+    },
+    "tests/roadmap/alloc-fba/mutant.sh#fba-realloc-moved-keeps-old": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-fba/check.sh"
+      },
+      "block_sha256": "7b2c15cb6cb53bf0fca6634ae2c9a4442e83516d080f5749bbb6d9ca1bc8d5bb"
+    },
+    "tests/roadmap/alloc-fba/mutant.sh#fba-remap-failure-returns-pointer": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-fba/check.sh"
+      },
+      "block_sha256": "7b2c15cb6cb53bf0fca6634ae2c9a4442e83516d080f5749bbb6d9ca1bc8d5bb"
+    },
+    "tests/roadmap/alloc-fba/mutant.sh#fba-resize-failure-moves-end-index": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-fba/check.sh"
+      },
+      "block_sha256": "7b2c15cb6cb53bf0fca6634ae2c9a4442e83516d080f5749bbb6d9ca1bc8d5bb"
+    },
+    "tests/roadmap/alloc-fba/mutant.sh#fba-resize-grow-keeps-end-index": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-fba/check.sh"
+      },
+      "block_sha256": "7b2c15cb6cb53bf0fca6634ae2c9a4442e83516d080f5749bbb6d9ca1bc8d5bb"
     },
     "tests/roadmap/alloc-translated/mutant-cap.sh#default-policy-capped": {
       "killed_by": {
