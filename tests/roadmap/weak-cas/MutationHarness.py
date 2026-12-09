@@ -12,6 +12,34 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = (ROOT / "scripts/mutate.sh").read_text()
 SOURCE_PATHS = re.findall(r'^[a-z_]+="((?:ZigLean|Proofs|tests)/[^"$]+)"$', SCRIPT, re.M)
+# The translator sources the tree mutations edit (`tree_mutation <letter> <example> <file>`).
+TRANSLATOR_PATHS = sorted(set(re.findall(r'^tree_mutation [a-z]+ [a-z]+ (Air2Lean/\S+)', SCRIPT, re.M)))
+# Mock check scripts: `check.sh --example` translates (a changed translator source changes the
+# translation), `check-tree.py create` copies the work tree with its replacements, and a named
+# fixture check fails with the comparison message when a translator source changed.
+MOCK_CHECK = '''#!/usr/bin/env bash
+set -euo pipefail
+[ "$1" = --example ] || exit 2
+if ! diff -qr "$MOCK_BASELINE/Air2Lean" Air2Lean >/dev/null; then
+  Ex="$(printf '%s' "${2:0:1}" | tr '[:lower:]' '[:upper:]')${2:1}"
+  mkdir -p "$AIR2LEAN_CHECK_REPORT_DIR" "Proofs/$Ex"
+  echo '/- mutated translator -/' >"$AIR2LEAN_CHECK_REPORT_DIR/$2.Gen.lean"
+  echo "Proofs/$Ex/Gen.lean=$AIR2LEAN_CHECK_REPORT_DIR/$2.Gen.lean" > "$3"
+fi
+'''
+MOCK_CHECK_TREE = '''import shutil, sys
+from pathlib import Path
+assert sys.argv[1] == "create"
+dest = Path(sys.argv[2])
+shutil.rmtree(dest, ignore_errors=True)
+shutil.copytree(".", dest, ignore=shutil.ignore_patterns(".lake"))
+for spec in sys.argv[4::2]:
+    path, source = spec.split("=", 1)
+    shutil.copy2(source, dest / path)
+'''
+MOCK_FIXTURE_CHECK = '''#!/usr/bin/env bash
+diff -qr "$MOCK_BASELINE/Air2Lean" Air2Lean >/dev/null || { echo 'a b differ: byte 1, line 1'; exit 1; }
+'''
 
 
 class MutationHarnessTests(unittest.TestCase):
@@ -19,11 +47,17 @@ class MutationHarnessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="weak-cas-mutation-mock-") as temporary:
             work = Path(temporary) / "repo"
             work.mkdir()
-            for relative in [*SOURCE_PATHS, "scripts/mutate.sh", "scripts/zig-default.sh", "scripts/compat.py",
-                             "compatibility.json", "scripts/mutation-shards.txt", "scripts/example-selection.sh"]:
+            for relative in [*SOURCE_PATHS, *TRANSLATOR_PATHS, "scripts/mutate.sh", "scripts/zig-default.sh",
+                             "scripts/compat.py", "compatibility.json", "scripts/mutation-shards.txt",
+                             "scripts/example-selection.sh"]:
                 dest = work / relative
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / relative, dest)
+            for relative, text in [("scripts/check.sh", MOCK_CHECK), ("scripts/check-tree.py", MOCK_CHECK_TREE),
+                                   *[(script, MOCK_FIXTURE_CHECK) for script in
+                                     re.findall(r"' check (tests/\S+) ", SCRIPT)]]:
+                (work / relative).parent.mkdir(parents=True, exist_ok=True)
+                (work / relative).write_text(text)
             for path in [*(ROOT / "examples").glob("*/*.zig"), *(ROOT / "examples").glob("*/zig-versions")]:
                 dest = work / path.relative_to(ROOT)
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -31,6 +65,7 @@ class MutationHarnessTests(unittest.TestCase):
             originals = {relative: (work / relative).read_bytes() for relative in SOURCE_PATHS}
             baseline = Path(temporary) / "baseline"
             shutil.copytree(work / "ZigLean", baseline / "ZigLean")
+            shutil.copytree(work / "Air2Lean", baseline / "Air2Lean")
             tools = Path(temporary) / "mock-tools"
             tools.mkdir()
             # The mock translation is a pure function of the Zig source (mutate.sh aborts when a

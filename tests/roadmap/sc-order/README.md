@@ -16,21 +16,26 @@ release/acquire and `seq_cst`.
 
 `Sc.lean`'s `oracle` enumerates every candidate execution of a litmus test (reads-from and
 modification order) and keeps the RC11-consistent ones (Lahav et al., PLDI 2017: coherence, no
-thin air, `psc` acyclic; release sequences as in C++20). It is compared, over the family `family`
-(11 shapes in 5 order variants, the mixed `sb` and `mp+rs`), with the model:
+thin air, `psc` acyclic; release sequences as in C++20). A `cmpxchg` is a read event, plus a
+write event when it succeeds. The oracle is compared with the model over the family `family`:
+* 11 shapes in 5 order variants;
+* the mixed `sb` and `mp+rs`;
+* four `cmpxchg` shapes in 3 variants;
+* two exchange shapes in 2 variants.
 
+The comparison checks three things:
 * the model never misses an RC11 outcome;
-* without `seq_cst` the outcome sets are equal;
-* with `seq_cst` the model's set equals RC11's for the program with every `seq_cst` read as
-  `acq_rel` (premise ORD-03), and the tests where that differs from RC11 are a recorded list
-  (`sb`, `r`, `2+2w`, `rwc`, `iriw` with `seq_cst`). C10's phase 2 (the SC floors) must empty
-  that list and change nothing else.
+* every test without `cmpxchg` has equal outcome sets. The SC floors of C10's phase 2 are in the
+  model, so this includes `seq_cst`;
+* the tests where the model allows more are a recorded list: `sb+cas-r` and `sb+cas-fail` with a
+  `seq_cst` `cmpxchg`, outcome `00`. `cmpxchg` keeps the `acq_rel` reading (premise ORD-03),
+  because its floor needs the failure order in its counts.
 
 **What it is not.** The oracle is test evidence. It is not a judgment, not a semantics the
 proofs use, and not part of the trusted base: no theorem depends on it. Its checks are `#guard`s
 run by the interpreter over a finite family, not kernel proofs, and they show agreement for these
 tests only, not for all programs (that is the simulation lemma of C10's phase 5). It has no fences
-(Zig has none), no RMW or `cmpxchg` and no non-atomic accesses yet.
+(Zig has none), no RMW other than `cmpxchg` and exchange, and no non-atomic accesses yet.
 
 Run: `bash tests/roadmap/sc-order/check.sh` (through `scripts/build-guard.py`).
 Observe: `python3 scripts/weak-ordering.py observe --suite sc-order --zig ZIG --target TRIPLE
