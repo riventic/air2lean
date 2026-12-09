@@ -480,5 +480,21 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res}
     rw [upd_comm G _ _ hk0, upd_upd]
   rwa [he] at hi'
 
+/-- **`main`'s first spawn** (`pre → one`): waiter 1 at `lk`. -/
+theorem inv_spawn1 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
+    (hi : (proto Lo kidOf).inv G m) (hg : G 0 = gO rM { ph := .pre })
+    (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
+    c = 1 ∧ ∃ rP, plain rP ∧
+      (proto Lo kidOf).inv (upd (upd G 1 (gO rP { ph := .lk })) 0 (gO rM { ph := .one })) m' :=
+  inv_spawn (.inl ⟨rfl, rfl, rfl⟩) hp hi hg hf
+
+/-- **`main`'s second spawn** (`one → run`): waiter 2 at `lk`. -/
+theorem inv_spawn2 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
+    (hi : (proto Lo kidOf).inv G m) (hg : G 0 = gO rM { ph := .one })
+    (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
+    c = 2 ∧ ∃ rP, plain rP ∧
+      (proto Lo kidOf).inv (upd (upd G 2 (gO rP { ph := .lk })) 0 (gO rM { ph := .run })) m' :=
+  inv_spawn (.inr ⟨rfl, rfl, rfl⟩) hp hi hg hf
+
 end Gate
 end Zig
