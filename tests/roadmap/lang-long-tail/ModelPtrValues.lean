@@ -27,18 +27,18 @@ example : BitVec 64 → MemM (BitVec 32) := loadThroughUnion
 example : BitVec 64 → MemM Unit := storeThroughUnion
 example : BitVec 64 → Result (BitVec 64) := unionIntOnly
 
-def show {α : Type} (f : α → String) : Except Error α → String
+def showOutcome {α : Type} (f : α → String) : Except Error α → String
   | .ok v => f v
   | .error e => s!"model-error {repr e}"
 
 def runM {α : Type} (f : α → String) (r : MemM α) : String :=
   match (r.run (mem0 .fresh)).run with
-  | some v => show (f ·.1) v
+  | some v => showOutcome (fun p => f p.1) v
   | none => "model-none"
 
 def runR {α : Type} (f : α → String) (r : Result α) : String :=
   match r.run with
-  | some v => show f v
+  | some v => showOutcome f v
   | none => "model-none"
 
 def inputs : List Nat := [0, 1, 7, 0xffffffff]
