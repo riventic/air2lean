@@ -253,6 +253,48 @@
       },
       "block_sha256": "e278547cdd0d0752a00408531d1f2f475cc9b29442bea30edbfc17476343f9fa"
     },
+    "tests/roadmap/aggregate-casts/opt-native/wrong.txt#opt_from_zero_null": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aggregate-casts/check.sh"
+      },
+      "block_sha256": "4a26c6790fe27b5fcb4858847cd03af80f3d872a81d3af607a17853cd1252409"
+    },
+    "tests/roadmap/aggregate-casts/opt-native/wrong.txt#opt_null_addr": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aggregate-casts/check.sh"
+      },
+      "block_sha256": "4a26c6790fe27b5fcb4858847cd03af80f3d872a81d3af607a17853cd1252409"
+    },
+    "tests/roadmap/aggregate-casts/opt-native/wrong.txt#opt_panic_misaligned_align_unwrap": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aggregate-casts/check.sh"
+      },
+      "block_sha256": "4a26c6790fe27b5fcb4858847cd03af80f3d872a81d3af607a17853cd1252409"
+    },
+    "tests/roadmap/aggregate-casts/opt-native/wrong.txt#opt_panic_misaligned_from": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aggregate-casts/check.sh"
+      },
+      "block_sha256": "4a26c6790fe27b5fcb4858847cd03af80f3d872a81d3af607a17853cd1252409"
+    },
+    "tests/roadmap/aggregate-casts/opt-native/wrong.txt#opt_panic_null_align_unwrap": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aggregate-casts/check.sh"
+      },
+      "block_sha256": "4a26c6790fe27b5fcb4858847cd03af80f3d872a81d3af607a17853cd1252409"
+    },
+    "tests/roadmap/aggregate-casts/opt-native/wrong.txt#opt_panic_null_unwrap": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aggregate-casts/check.sh"
+      },
+      "block_sha256": "4a26c6790fe27b5fcb4858847cd03af80f3d872a81d3af607a17853cd1252409"
+    },
     "tests/roadmap/air-semantics/CanonBinding.lean#debug-one-bad-item": {
       "killed_by": {
         "kind": "check",

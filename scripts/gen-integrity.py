@@ -91,6 +91,9 @@ import canon_certification  # noqa: E402
 FIXTURES = [
     ("tests/roadmap/aggregate-casts/AggregateCasts/Gen.lean", "tests/roadmap/aggregate-casts/air/0.16.0",
      ["--namespace", "AggregateCasts", "--prefix", "aggregate_casts."], "exact"),
+    ("tests/roadmap/aggregate-casts/AggregateCasts/OptPointers.lean",
+     "tests/roadmap/aggregate-casts/air-opt/0.17.1",
+     ["--namespace", "AggregateCasts.OptPointers", "--prefix", "opt_pointers."], "exact"),
     # Retained qualification artifact (its manifest.json pins the hash).
     ("tests/roadmap/bitops/qualified/0.16.0/Gen.lean", "tests/roadmap/bitops/qualified/0.16.0/air",
      ["--namespace", "Bitops", "--prefix", "bitops."], "exact"),
