@@ -245,7 +245,7 @@ theorem Win1.step {G G' : ThreadId → γ} {rX rX' : Res} {m m' : Mem} {t : Thre
     (hap : ∀ W, (W = C.S ∨ W = C.Ep) → W.ApartL L.toLockWord)
     (hst : (C.prim L).Step t G rX m G' rX' m') : C.Win1 L G' m' := by
   have hI := hsub.1
-  obtain ⟨W, rY, hW, rfl, rfl, hY, hI', ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, hWI, rfl⟩ |
+  obtain ⟨W, rY, hW, rfl, rfl, hY, hI', ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ |
     ⟨r, -, hL, -, hfs, hcW, -, -, hL', rfl⟩⟩ := id hst
   rotate_left
   · -- the own part: the same places, the same writes

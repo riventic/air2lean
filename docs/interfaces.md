@@ -93,7 +93,9 @@ The proof side belongs to the full-state framework (on main since the arena land
   `tests/roadmap/interfaces/Interfaces/SentinelSpec.lean` (M04: a `[:0]u8` through
   `allocSentinel`, `realloc` and `free`), `Interfaces/WideSpec.lean` (the same for a `[:0]T`
   of a wider item type) and `Interfaces/KindsSpec.lean` (a non-zero sentinel, an optional pointer
-  item, a float item, an over-aligned slice, and a sentinel copy) and `Interfaces/GrowSpec.lean`
+  item, a float item, an over-aligned slice, and a sentinel copy), `Interfaces/KindsIntSpec.lean`
+  (signed integers of 8 to 128 bits, `u128`, `bool` and an `enum(u8)` as items) and
+  `Interfaces/GrowSpec.lean`
   (`realloc`, `remap` and the in-place `resize` of the sentinel slice itself, Zig 0.17.1; all
   four entries are the environment's there) and `Interfaces/RawSpec.lean` (a client of
   `rawAlloc`, `rawResize`, `rawRemap`, `rawFree` and the in-place `resize`, whose premises are
