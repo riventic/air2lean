@@ -70,7 +70,7 @@ The schema vocabulary is fixed independently of message text:
 
 | Field | Values |
 | --- | --- |
-| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER` |
+| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER` |
 | `phase` | `cli`, `input`, `decode`, `canonicalize`, `normalize`, `check`, `program`, `profile` |
 | `category` | `malformed_input`, `unsupported_semantics`, `validation_failure`, `resource_limit`, `io_failure`, `skipped_prerequisite` |
 | `anchor.id_space` | `unavailable`, `exported`, `canonical` |
@@ -96,6 +96,17 @@ comparison; a signed `.Max`/`.Min` is also wrong with zero padding (a negative c
 as a large unsigned value; [upstream/padded-rmw-minmax.md](upstream/padded-rmw-minmax.md)). Use an
 integer whose width is a power-of-two number of bytes. It replaces
 the generic `INSTRUCTION_FAILURE` check of that instruction.
+
+`OUTLINE_ATOMIC` (phase `check`, category `unsupported_semantics`, canonical instruction anchor)
+marks a `@cmpxchgStrong`/`@cmpxchgWeak` on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a
+packed struct backed by `u128`) for an aarch64 CPU with `outline_atomics` and without `lse`, or
+for an aarch64 profile without CPU features. LLVM calls compiler_rt's `__aarch64_cas16_*` there,
+whose fallback returns an exclusive pair read without a store-exclusive when the comparison fails:
+Arm does not make that read single-copy atomic, so the result can be torn
+([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
+[aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)). `lse2` does not lift it. Build with `lse`
+(`-mcpu=…+lse`) or without `outline_atomics`. It replaces the generic `INSTRUCTION_FAILURE` check
+of that instruction.
 
 `ASM_VOLATILE_EFFECT` (phase `check`, category `unsupported_semantics`, canonical instruction
 anchor) marks inline asm that is neither on the reviewed allowlist (`Air2Lean/AsmAllowlist.lean`)
