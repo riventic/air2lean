@@ -811,15 +811,22 @@ inductive PathStep where
 /-- The identity of an executable declaration after loop extraction and body splitting.
 Original function identities remain separate from their generated Lean names. A `part` is the
 continuation of a statement list from instruction `id` on, or of switch `id`'s cases from
-`tail` on (`FCtx.cutPart`). -/
+`tail` on (`FCtx.cutPart`). A `prefix` is a statement list's straight-line head from instruction
+`id` on, which returns to the rest of the list (`FCtx.prefixPart`). -/
 inductive DeclId where
   | function (source : String)
   | loop (source : String) (id : InstId)
   | part (source : String) (id : InstId) (tail : Option Nat)
+  | «prefix» (source : String) (id : InstId)
   deriving BEq, DecidableEq, Hashable, Repr
 
 def DeclId.sourceName : DeclId → String
-  | .function source | .loop source _ | .part source _ _ => source
+  | .function source | .loop source _ | .part source _ _ | .prefix source _ => source
+
+/-- A definition split off a body: a continuation `part` or a returning `prefix`. -/
+def DeclId.isSplit : DeclId → Bool
+  | .part .. | .prefix .. => true
+  | _ => false
 
 /-- One actual lowered definition, including its source-bound signature and unwrapped body. -/
 structure EmittedDecl where
@@ -831,6 +838,9 @@ structure EmittedDecl where
   refs : Array DeclId
   /-- Its body's weight (`EmittedCode.weight`, `SplitBound`). -/
   weight : Nat
+  /-- A `prefix` part's constructor of the function's `Exit`, which carries its live values back
+  to the rest of its list (`FCtx.prefixPart`). -/
+  resume : Option String := none
 
 /-- Source text and the executable declarations referenced by that exact lowering. References
 are accumulated while choosing emitted arms, so discarded continuations contribute nothing. -/
@@ -1063,6 +1073,13 @@ structure FCtx where
   naScope : Bool := false
   /-- The bound above which a statement list is split off into a `part` definition. -/
   split : SplitBound := {}
+  /-- The source functions of this function's recursive group, when that group's `mutual` block
+  is above a group bound (`DeclGroup.overLimit`): each statement list's head that calls none of
+  them is split off into a `prefix` part outside the block (`FCtx.prefixPart`). Empty: none. -/
+  returning : Array String := #[]
+  /-- While lowering a `prefix` part's statements: the instruction it ends after and the code that
+  returns to the rest of the list (`FCtx.prefixPart`). -/
+  resumeAfter : Option (InstId × (Array (InstId × String) → EmittedCode)) := none
 
 private def prepareSpawnFallbackMap (fallbacks : Array (String × EmittedCode)) :
     Std.HashMap String EmittedCode :=
@@ -3947,22 +3964,25 @@ def Cut.ofList (insts : List Inst) : Option Cut :=
 tail: `<fn>.part<id>_<k>`). The caller runs it by name on its captured values (`partCaptures`,
 the names `code` already uses). It has a loop body's monad, `Locals` and `Exit`
 (`loopSignature`), so the state and every exit pass through unchanged. Opaque code (no
-reference graph) stays inline. -/
-def FCtx.cutPart (fc : FCtx) (env : Array (InstId × String)) (cut : Cut) (code : EmittedCode) :
-    EmittedCode :=
+reference graph) stays inline. With `resume` (the `Exit` constructor it ends in), `code` is a
+statement list's head, split off as `<fn>.prefix<id>` (`FCtx.prefixPart`). -/
+def FCtx.cutPart (fc : FCtx) (env : Array (InstId × String)) (cut : Cut) (code : EmittedCode)
+    (resume : Option String := none) : EmittedCode :=
   match code.refs with
   | none => code
   | some _ =>
     let caps := cut.extra.foldl (init := fc.partCaptures env cut.insts.get.toArray) fun acc (n, ty) =>
       if acc.any (·.1 == n) then acc else acc.push (n, ty)
-    let name := s!"{fc.fnName}.part{cut.id}" ++ (cut.tail.map (s!"_{·}")).getD ""
+    let (id, name) := match resume with
+      | some _ => (DeclId.prefix fc.sourceName cut.id, s!"{fc.fnName}.prefix{cut.id}")
+      | none => (DeclId.part fc.sourceName cut.id cut.tail,
+        s!"{fc.fnName}.part{cut.id}" ++ (cut.tail.map (s!"_{·}")).getD "")
     let binders := String.join (caps.toList.map fun (n, ty) => s!"({n} : {ty}) ")
     let header := s!"def {name} {fc.extBinder}{binders}: {fc.monad} {fc.localsName} {fc.exitName} := "
-    let id := DeclId.part fc.sourceName cut.id cut.tail
     match (code.mapCode fun c => "do\n" ++ indent 2 c).declaration id name caps header with
     | .ok decl =>
       { EmittedCode.withRefs (String.intercalate " " (name :: caps.toList.map (·.1))) #[id] with
-        weight := 1, parts := code.parts.push decl }
+        weight := 1, parts := code.parts.push { decl with resume } }
     | .error _ => code
 
 /-- One nested list of a statement: its cut (`none`: it cannot be split off), the environment
@@ -4009,6 +4029,20 @@ def FCtx.fitNode (fc : FCtx) (own : Nat) (children : Array Child)
   let fitted := fc.fitChildren own children
   .node (render (fitted.map (·.code))) own (fitted.zip (children.map (·.nested)))
 
+/-- A statement that a `prefix` part can hold (`lowerPrefix`): it falls through to the next
+statement (a straight-line line, a block that a branch continues after, a `try`; not a
+terminator or a loop, which never do), and nothing in it calls a function of the recursive
+group (`FCtx.returning`) or calls through a pointer, which might. -/
+def FCtx.prefixable (fc : FCtx) (i : Inst) : Bool :=
+  let fallsThrough := !isTerminating i.op && match i.op with
+    | .loop _ | .loopSwitchBr .. => false
+    | .block _ => (fc.branchTargetSet.getD {}).contains i.id
+    | _ => true
+  fallsThrough && (flattenInst #[] i).all fun j => match j.op with
+    | .call (.func name _ spawnFn) _ => !fc.returning.contains name && !spawnFn.any fc.returning.contains
+    | .call .. => false
+    | _ => true
+
 mutual
 
 /-- Translate an instruction sequence into a `Zig.M _ Exit` do-block body (as source text,
@@ -4021,6 +4055,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
   match insts with
   | [] => EmittedCode.literal (placeholder "a body without a terminator")
   | inst :: rest =>
+    if let some code := lowerPrefix fc env insts then code else
     -- With `noalias` parameters (or a caller that has them), each instruction that can touch
     -- memory is followed by the mark of its roots (`Zig.naMark`), which checks its accesses.
     let mark := fc.naMarkOf inst.id
@@ -4043,7 +4078,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
             | _ =>
               let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
               (env.push (inst.id, vname), s!".br{inst.id} {vname}")
-          let restStr := lowerStmts fc restEnv rest
+          let restStr := lowerRest fc restEnv inst rest
           fc.fitNode 1
             #[⟨Cut.ofList body.toList, env, innerRaw, true⟩, ⟨Cut.ofList rest, restEnv, restStr, true⟩]
             fun xs => s!"match ← {fc.ascribedDo xs[0]!} with\n| {pat} => {doBlock xs[1]!}\n| e => pure e"
@@ -4073,7 +4108,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         -- `try` on `!void`: nothing reads the payload.
         let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
         let restEnv := env.push (inst.id, vname)
-        let restStr := lowerStmts fc restEnv rest
+        let restStr := lowerRest fc restEnv inst rest
         fc.fitNode 1
           #[⟨Cut.ofList errBody.toList, env, errStr, true⟩, ⟨Cut.ofList rest, restEnv, restStr, true⟩]
           fun xs => s!"match {fc.resolveVal env v} with\n\
@@ -4086,7 +4121,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         let errStr := lowerStmts fc env errBody.toList
         let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
         let restEnv := env.push (inst.id, vname)
-        let restStr := lowerStmts fc restEnv rest
+        let restStr := lowerRest fc restEnv inst rest
         let tryFn := match fc.pointeeOf p with
           | .errorUnion set _ => match fc.tyOfId set with
             | .errorSet (some names) => s!"{errOp fc.errBits "finiteTryPayloadPtr"} {emitErrorDomain names}"
@@ -4108,11 +4143,57 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         -- The mark is one effect; the line carries its own weight.
         let markWeight := if mark.isEmpty then 0 else 1
         let own := (lineOpt.map (·.weight)).getD 0 + markWeight
-        let restStr := (fc.fitChildren own #[⟨Cut.ofList rest, env', lowerStmts fc env' rest, false⟩])[0]!
+        let restStr := (fc.fitChildren own #[⟨Cut.ofList rest, env', lowerRest fc env' inst rest, false⟩])[0]!
         let restStr := if mark.isEmpty then restStr else restStr.mapCode fun s => s!"{mark}\n{s}"
         match lineOpt with
         | some line => .node s!"{line.code}\n{restStr.code}" markWeight #[(line, false), (restStr, false)]
         | none => { restStr with weight := own + restStr.weight }
+
+/-- The rest of a statement list after `inst`: the code that returns from a `prefix` part, if
+`inst` ends one (`FCtx.resumeAfter`), else its statements. -/
+partial def lowerRest (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
+    (rest : List Inst) : EmittedCode :=
+  match rest, fc.resumeAfter with
+  | [], some (last, resume) => if last == inst.id then resume env else lowerStmts fc env rest
+  | _, _ => lowerStmts fc env rest
+
+/-- In a recursive group above the group bounds (`FCtx.returning`): the list `insts` with its
+head split off into a `prefix` part, which calls no function of the group and so lies outside
+the group's `mutual` block. The head is the longest run of statements that fall through to the
+next (`FCtx.prefixable`). The part ends in a constructor of `Exit` of its own, `res<id>`, which
+carries the head's values that the rest reads, and the rest runs in that constructor's arm: the
+shape of a block, `match ← <fn>.prefix<id> … with | .res<id> … => rest | e => pure e`, where
+every other exit of the head passes on unchanged. `none`: no head, or one too light to pay for
+its call (weight at most 2, the residue's match and call). -/
+partial def lowerPrefix (fc : FCtx) (env : Array (InstId × String)) (insts : List Inst) :
+    Option EmittedCode := do
+  guard !fc.returning.isEmpty
+  let head := insts.takeWhile fc.prefixable
+  let first ← head.head?
+  let last ← head.getLast?
+  let rest := insts.drop head.length
+  -- The head's own values that the rest reads; the rest reads them under these names.
+  let used := fc.freeVarIds rest.toArray
+  let live := (head.filter fun i => used.contains i.id && !(i.op matches .arg _)).map fun i =>
+    (i.id, match i.op with | .block _ | .«try» .. | .tryPtr .. => s!"v{i.id}" | _ => s!"i{i.id}")
+  let ctor := s!"res{first.id}"
+  let resume (env' : Array (InstId × String)) : EmittedCode :=
+    let args := live.map fun (id, _) => " " ++ fc.resolveVal env' (.inst id)
+    EmittedCode.literal (if live.isEmpty then s!"pure .{ctor}" else s!"pure (.{ctor}{String.join args})")
+  let code := lowerStmts { fc with returning := #[], resumeAfter := some (last.id, resume) } env head
+  guard (code.refs.isSome && code.weight > 2)
+  let fields := live.zipIdx.map fun ((id, _), k) => s!" (x{k} : {fc.instLeanTy id})"
+  let call := fc.cutPart env { id := first.id, insts := .pure head } code
+    (resume := some s!"  | {ctor}{String.join fields}")
+  -- A parameter (`arg`) is in scope in the rest under its own name.
+  let params := head.filterMap fun i => match i.op with
+    | .arg idx => some (i.id, s!"p{idx}")
+    | _ => none
+  let restEnv := env ++ params.toArray ++ live.toArray
+  let pat := String.join (s!".{ctor}" :: live.map (" " ++ ·.2))
+  pure <| fc.fitNode 1
+    #[⟨none, env, call, false⟩, ⟨Cut.ofList rest, restEnv, lowerStmts fc restEnv rest, true⟩]
+    fun xs => s!"match ← {xs[0]!} with\n| {pat} => {doBlock xs[1]!}\n| e => pure e"
 
 /-- The one instruction ending a body: `br`/`repeat`/`ret`/`unreach`/`trap`/`cond_br`/
 `switch_br`/a noreturn call. -/
@@ -4341,6 +4422,8 @@ def lowerFunctionBody (fc : FCtx) (localsName exitName : String)
   -- `ret` is the only constructor when the function has no block/loop control flow at all
   -- (empty `brTargets`/`repTargets`): a wildcard arm after it is then unreachable, which Lean
   -- rejects as a "Redundant alternative" error rather than a warning, so it must be omitted.
+  -- A `prefix` part's own constructor (`lowerPrefix`) never reaches the end either.
+  let hasNonRetExit := hasNonRetExit || bodyStr.parts.any (·.resume.isSome)
   let matchLines :=
     [s!"  {retArm}"] ++ (if hasNonRetExit then ["  | _ => throw .panic"] else [])
   -- The owner check of a mutex unlock (`ownerCheckedUnlocks`): before any other step.
@@ -4464,13 +4547,14 @@ private def emitOneFunctionWithFallbackMap (f : Func)
     (concFuncs : Array String := #[]) (spawnSemantics : SpawnSemantics := .available)
     (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[])
     (recursive : Bool) (ticks : TickPolicy) (device : Option DeviceContract := none)
-    (naCallee : Bool := false) (envFuncs : Array String := #[]) (split : SplitBound := {}) :
-    FuncParts :=
+    (naCallee : Bool := false) (envFuncs : Array String := #[]) (split : SplitBound := {})
+    (returning : Array String := #[]) : FuncParts :=
   let fc := mkFCtxUnprepared f structNames funcNames floatSemantics memFuncs globalIds concFuncs
     rawFuncs
   let fc := { fc with osEnv := envFuncs.contains f.name }
   let fc := { fc with fnBlocks := fnBlocks, spawnSemantics := spawnSemantics, spawnFallbacks := spawnFallbacks, spawnFallbackMap := some spawnFallbackMap, recursive, ticks,
-                      deviceContract := device.isSome, deviceAsms := device, split }.prepareInstUses
+                      deviceContract := device.isSome, deviceAsms := device, split,
+                      returning }.prepareInstUses
   -- Only a function that uses memory can access memory during the call: a pure one has none,
   -- and its slice parameters are read by the caller. A function that one with `noalias`
   -- parameters may call (`naCallee`) marks its accesses for the caller's scope.
@@ -4494,22 +4578,26 @@ private def emitOneFunctionWithFallbackMap (f : Func)
   let escaping := fc.escaping
   let localsStr := emitLocalsStruct structNames f.types localsName allocs escaping fc.mem
     fc.dispatchTys fc.byteLocals fc.ptrBits
-  let exitStr := emitExitInductive structNames f.types exitName f.ret blTys brT repT fc.mem
-    fc.dispatchTys fc.rawRet fc.ptrBits
   -- Every `loop` in the function, innermost first: `flattenInst`/`Func.allInsts` visits a node
   -- before its children (pre-order), so a parent loop always precedes a nested one; reversing
   -- flips that to child-before-parent, which is what "the inner loop's def is emitted before
   -- the outer one" needs (`docs/generated-code.md` §Loops).
   let loops := (allInsts.filter fun i => match i.op with | .loop _ | .loopSwitchBr .. => true | _ => false).reverse
-  let hasNonRetExit := !brT.isEmpty || !repT.isEmpty || !fc.dispatchTys.isEmpty
-  let functionBody := lowerFunctionBody fc localsName exitName f.ret f.body hasNonRetExit
-    (fc.conc && ownerCheckedUnlocks.contains f.name)
-  let functionHeader := interfacePremiseMarker f ++ emitFunctionHeader fc leanName f.params f.ret
   let loopParts := loops.map fun inst =>
     let (name, params, header) := fc.loopSignature inst
     let body := lowerLoopBody fc inst
     -- `declaration`'s code is `header ++ body.code` whether or not it has a reference graph.
     (header ++ body.code, body, body.declaration (.loop f.name inst.id) name params header)
+  -- The `Exit` constructor of each `prefix` part (`lowerPrefix`), in the loops and the body.
+  let loopResumes := (loopParts.flatMap (·.2.1.parts)).filterMap (·.resume)
+  let hasNonRetExit := !brT.isEmpty || !repT.isEmpty || !fc.dispatchTys.isEmpty ||
+    !loopResumes.isEmpty
+  let functionBody := lowerFunctionBody fc localsName exitName f.ret f.body hasNonRetExit
+    (fc.conc && ownerCheckedUnlocks.contains f.name)
+  let resumes := loopResumes ++ functionBody.parts.filterMap (·.resume)
+  let exitStr := emitExitInductive structNames f.types exitName f.ret blTys brT repT fc.mem
+    fc.dispatchTys fc.rawRet fc.ptrBits ++ String.join (resumes.toList.map ("\n" ++ ·))
+  let functionHeader := interfacePremiseMarker f ++ emitFunctionHeader fc leanName f.params f.ret
   let params := f.params.mapIdx fun i ty => (s!"p{i}", fc.emitTyOf ty)
   let entry := functionBody.declaration (.function f.name) leanName params functionHeader
   let functionCode := functionHeader ++ functionBody.code
@@ -5513,18 +5601,15 @@ def emitProgramParts (program : Program) (prefix_ : String)
   -- The step ticks, from the same table as the certificate's (`Program.tickPolicies`). Every
   -- source function has an entry.
   let tickPolicies : Std.HashMap String TickPolicy := Std.HashMap.ofList program.tickPolicies.toList
-  let groupParts := program.groups.map fun (members, recursive) =>
+  let emitGroup (members : Array Func) (recursive : Bool) (returning : Array String) :=
     (members, recursive, members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames floatSemantics memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
-        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split)
-  let shapes := groupParts.flatMap fun (members, _, parts) =>
-    (members.toList.zip parts).toArray.map fun (f, p) => (f.name,
-      { p.ctx.certShape with split := p.decls.toOption.any (·.any (·.id matches .part ..)) })
-  let sourceOwners : Std.HashMap String Nat := groupParts.zipIdx.foldl
-    (fun owners ((members, _, _), index) =>
+        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split returning)
+  let sourceOwners : Std.HashMap String Nat := program.groups.zipIdx.foldl
+    (fun owners ((members, _), index) =>
       members.foldl (fun owners f => owners.insert f.name index) owners) {}
-  let lowered : Except String
+  let lowerGroups (groupParts : Array (Array Func × Bool × List FuncParts)) : Except String
       (Array DeclGroup × Array (Array DeclGroup) × Std.HashSet DeclId) := do
     let decls ← groupParts.foldlM (init := #[]) fun decls (_, _, parts) => do
       parts.foldlM (init := decls) fun decls part => do
@@ -5552,6 +5637,24 @@ def emitProgramParts (program : Program) (prefix_ : String)
       if group.recursive then
         for decl in group.members do recursiveIds := recursiveIds.insert decl.id
     pure (groups, byOwner, recursiveIds)
+  let firstParts := program.groups.map fun (members, recursive) => emitGroup members recursive #[]
+  let first := lowerGroups firstParts
+  -- A source group whose `mutual` block is above a group bound is lowered again with the heads of
+  -- its statement lists split off into `prefix` parts outside the block (`lowerPrefix`). Every
+  -- other group keeps its first lowering, so a program within the bounds is emitted unchanged.
+  let overOwners := match first with
+    | .ok (groups, _, _) => groups.filterMap fun (group : DeclGroup) =>
+        if (group.overLimit split concFuncs.contains).isNone then none
+        else group.members[0]?.bind (sourceOwners[·.id.sourceName]?)
+    | .error _ => #[]
+  let groupParts := if overOwners.isEmpty then firstParts else
+    firstParts.zipIdx.map fun (parts@(members, recursive, _), index) =>
+      if overOwners.contains index then emitGroup members recursive (members.map (·.name))
+      else parts
+  let lowered := if overOwners.isEmpty then first else lowerGroups groupParts
+  let shapes := groupParts.flatMap fun (members, _, parts) =>
+    (members.toList.zip parts).toArray.map fun (f, p) => (f.name,
+      { p.ctx.certShape with split := p.decls.toOption.any (·.any (·.id.isSplit)) })
   let (declGroups, byOwner, recursiveIds, loweringErrors) := match lowered with
     | .ok (groups, byOwner, recursiveIds) => (groups, byOwner, recursiveIds, [])
     | .error reason => (#[], Array.replicate groupParts.size #[], {}, [placeholder reason])
