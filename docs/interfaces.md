@@ -159,10 +159,10 @@ The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translati
 `Proofs/Lists/Open.lean`. `tests/roadmap/interfaces/check.sh` builds the same text over the other
 versions' translations of `examples/lists` in check trees:
 
-| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) |
-|---|---|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | build | build | build |
-| 0.14.1 | build | not claimed | not claimed |
+| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
+|---|---|---|---|---|
+| 0.17.1, 0.16.0, 0.15.2 | build | build | build | build |
+| 0.14.1 | build | not claimed | not claimed | not claimed (imports `Append`) |
 
 Zig 0.14.1 is not claimed for the allocator proofs, for two reasons found by building them
 (Lean 4.34.0, the tree of `check.sh`):

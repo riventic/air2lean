@@ -690,6 +690,22 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
         return .int tyId n
       | _ => parseLeafVal fnName tyId ty s
 
+/-- The `sentinel_value` of type entry `id` (`docs/air-json.md`) into its layout
+(`Layout.sentinelValue`): on an array with a sentinel only, a constant of the item type of a
+form the exporter writes there (an integer, float, `bool`, enum, error or `null`), kept without
+its type id (`SentinelItem`). -/
+def parseSentinelValue (fnName : String) (types : Array Ty) (id : TyId) (j : Json) (l : Layout) :
+    Except String Layout := do
+  let some sj := optField j "sentinel_value" | return l
+  let some (.array _ item true) := types[id]?
+    | throw s!"{fnName}: type {id}: 'sentinel_value' on a type other than an array with a sentinel"
+  let v ← parseVal fnName types sj
+  let some s := SentinelItem.ofVal? v
+    | throw s!"{fnName}: type {id}: 'sentinel_value' must be an integer, float, bool, enum, error \
+        or null constant"
+  checkConstType fnName types item v
+  return { l with sentinelValue := some s }
+
 /-- One lane of a shuffle mask: `{"a": i}`, `{"b": i}`, `{"u": true}`, or `{"v": Ref}`
 (`docs/air-json.md`). -/
 def parseMaskLane (fnName : String) (types : Array Ty) (j : Json) : Except String ShuffleLane := do
@@ -884,6 +900,8 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
       throw s!"{name}: type i0 does not exist in Zig {v}"
   validateTypeGraph name types
   let layouts ← typesJ.mapM parseLayout
+  let layouts ← (typesJ.zip layouts).zipIdx.mapM fun ((tj, l), id) =>
+    parseSentinelValue name types id tj l
   let paramsJ ← (← j.getObjVal? "params").getArr?
   let params ← paramsJ.mapM Json.getNat?
   let noalias ← match optField j "noalias" with

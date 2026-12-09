@@ -36,6 +36,9 @@ print(*sets.pop())' "$case_dir/exports.json")
 read -ra versions <<<"$version_list"
 [ "${#versions[@]}" -gt 0 ] || { echo 'exports.json exports big_endian.zig for no version' >&2; exit 1; }
 pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_64)
+# The fixtures with their own translations, proofs and endian-aware native test: library:source.
+fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes)
+tests=("${fixtures[@]#*:}")
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
@@ -71,19 +74,20 @@ case "${1:---check}" in
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-$abi" \
         -femit-bin="$work/native-$arch" "$case_dir/native.zig"
       # The endian-aware tests of names.zig (`@tagName`, `@errorName`, a stored name's length
-      # bytes) and packed_bits.zig (packed unions, packed structs with a float field).
-      for test in names packed_bits; do
+      # bytes), packed_bits.zig (packed unions, packed structs with a float field) and
+      # vector_lanes.zig (vectors in memory, lane pointers).
+      for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
       done
       # mips64 runs through the Docker VM's qemu-mips64 binfmt handler (concurrency.sh).
-      [ "$arch" != mips64 ] || for bin in native names packed_bits; do
+      [ "$arch" != mips64 ] || for bin in native "${tests[@]}"; do
         python3 "$case_dir/elf-abiversion.py" "$work/$bin-$arch"
       done
       run "$arch" "native-$arch" > "$work/native-$arch.txt"
       diff -u "$case_dir/observed/$version-$arch-linux-musl-ReleaseSafe.txt" "$work/native-$arch.txt"
       echo "native $arch-linux-$abi ($version) matches the retained observation ($(wc -l < "$work/native-$arch.txt" | tr -d " ") lines)"
-      for test in names packed_bits; do run "$arch" "$test-$arch"; done
+      for test in "${tests[@]}"; do run "$arch" "$test-$arch"; done
     done
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check|--native VERSION]' >&2; exit 2; } ;;
@@ -121,10 +125,11 @@ for v in "${versions[@]}"; do
   diff <(unversioned "$gen/S390x/Gen.lean") <(unversioned "$gen/X64/Gen.lean") \
     | grep '^[<>]' | sed -E 's/^([<>]) .*air2lean-profile.*/\1 PROFILE/' > "$work/gen-$v.diff" || true
   cmp "$work/gen-$v.diff" "$case_dir/expected-gen.diff"
-  # names.zig (`@tagName`, `@errorName`) and packed_bits.zig (packed unions, packed structs with
-  # a float field): the retained translations are the fresh ones, and the version's proofs
-  # (BigEndian.<Lib>.<V>.Proofs, built with the library) are the written 0.17.1 ones renamed.
-  for fixture in Names:names PackedBits:packed_bits; do
+  # names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
+  # float field) and vector_lanes.zig (vectors in memory): the retained translations are the
+  # fresh ones, and the version's proofs (BigEndian.<Lib>.<V>.Proofs, built with the library) are
+  # the written 0.17.1 ones renamed.
+  for fixture in "${fixtures[@]}"; do
     lib=${fixture%%:*} src=${fixture#*:}
     for pair in "${pairs[@]}"; do
       ns=$(cut -d: -f1 <<<"$pair")

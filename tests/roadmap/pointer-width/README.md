@@ -81,6 +81,32 @@ theorem: wasm32 has no memory-model qualification (premise ORD-06, `memory_model
 translations. Two mutants of `mutations.py` change the lines of their cases: an eight-byte store
 of the four-byte wasm32 `usize` word, and a 32-bit RMW on the x86_64 word.
 
+`vectors.zig` (vectors in memory at both widths) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and
+0.14.1 for the same three targets (`exports.json`). Each function stores a vector in a one-item
+array, a struct field or an array of two and reads bytes of its image, loads stored bytes as a
+vector, or writes a lane through a comptime lane pointer: `usize` and `isize` lanes (4 bytes on
+wasm32, 8 on x86_64), bit-packed `u9` and `u24` lanes, a `bool` lane flipped in place, a vector
+after a `usize` field (offset 4 or 8), `u8` lanes with padding and `f32` lanes. It reads no
+padding byte: the model leaves padding undefined (`.unspecified`). `PointerWidth/Vectors/<version>/<target>/Lines.lean`
+(written for 0.17.1 wasm32-freestanding, instantiated) prints `vectors_native.zig`'s lines, and
+`check.sh` compares them with `observed/vectors-wasm32.txt` and `observed/vectors-x86_64-linux.txt`
+(stock Zig 0.17.1 to 0.14.1 under Node's WASI and on x86_64-linux, identical across versions;
+four lines differ by width). The lane layouts themselves are the 64-bit model's: L09's probe
+(`../vector-layouts/probe.zig`) under Node's WASI prints `aarch64-macos-ReleaseSafe.txt` with Zig
+0.16.0, 0.15.2 and 0.14.1 (ReleaseSafe and Debug), and with 0.17.1
+`../vector-layouts/wasm32-wasi-0.17.1.txt`, which differs only in `f80x2` (alignment 8, the
+lanes at a 16-byte stride: the 0.17.1 divergence of `docs/aarch64-abi.md`). `vectors_f80.zig`
+(wasm32-wasi, every version) is that case: admitted on 0.16.0 and 0.15.2, rejected by the layout
+comparison on 0.17.1 (the vector) and 0.14.1 (its `f80` lane, alignment 8). The self-hosted wasm
+backend (`-fno-llvm`) keeps integer lanes at their ABI stride and a `bool` lane in a byte, so a
+vector in memory on a 32-bit profile needs `stage2_llvm` (`test_cli.py`). `vectors_runtime.zig`
+(Zig 0.15.2 and 0.14.1, the same three targets; later versions reject a runtime index into these
+vectors) stores a `u9` and a `bool` lane at a runtime `usize` index (`vector_store_elem`,
+`Zig.storeLaneAt`, whose index is a `usize` of either width); `PointerWidth/VectorsRuntime/<version>/<target>/Lines.lean`
+matches `observed/vectors_runtime-*.txt` (the same lines at both widths). Two mutants change
+their cases' lines: a `usize` lane stored at the 64-bit stride on wasm32, and the vector after the
+`usize` field at offset 4 on x86_64.
+
 `layouts.zig` has `extern` structs and unions whose offsets depend on the target and on explicit
 field alignments (natural, `align(1)`, `align(16)`, a zero-sized field, nested structs and
 arrays). It is exported for wasm32-freestanding (0.17.1, 0.16.0) and x86_64-linux (0.17.1,
@@ -102,7 +128,8 @@ python3 -B scripts/fixture-exports.py verify pointer-width   # exports.json, eve
 
 `--native` runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
 comptime layout asserts for wasm32-freestanding, and runs the wasm32-wasi test binary under
-Node's WASI (`run-wasi.mjs`); it runs `atomics_native.zig` under Node's WASI and on x86_64-linux
-(directly on such a host, else in Docker `linux/amd64`) and compares both with the observations.
+Node's WASI (`run-wasi.mjs`); it runs `atomics_native.zig` and `vectors_native.zig` under Node's
+WASI and on x86_64-linux (directly on such a host, else in Docker `linux/amd64`) and compares both
+with the observations, and runs L09's vector-layouts probe under Node's WASI.
 This qualifies the recorded layouts and the boundary
 behavior on those targets; it is not a binary correspondence claim for the generated model.
