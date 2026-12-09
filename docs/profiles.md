@@ -400,7 +400,8 @@ test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `agg_bytes.
 bytes of a `?u32`, a `?u64`, a `union(enum)`, an auto-layout struct and an optional of it, read
 through a pointer cast, and an optional and a union read back from stored bytes:
 `BigEndian.AggBytes.<version>.Proofs`; a payload's bytes take the profile's order at the
-exported offsets, a flag or tag byte is its own integer; its test also passes with the stock 0.15.2
+exported offsets, a flag byte is its own integer, a `u1` tag's byte only from Zig 0.17 (up to 0.16
+its padding bits are undefined); its test also passes with the stock 0.15.2
 and 0.14.1 compilers). An error union's bytes are rejected on every profile (its error code is
 symbolic storage: `reject.zig` `errorUnionByte`).
 `concurrency.sh` does the same for atomics, futexes, threads and the
