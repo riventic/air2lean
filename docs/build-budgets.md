@@ -174,7 +174,19 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   declared bound, at most 11000 (`PROCESS_MIB`, under the 12 GiB
   per-process watchdog). A part over its charge is stopped and run again once at that bound
   (`stopped_run` in its report; for a part without `--log` the stopped run's output is
-  dropped). The enclosing guards leave a running part's processes out of their sums.
+  dropped). The enclosing guards leave a part's processes out of their sums. A part's guard
+  publishes a cover (its pid in `<lock>.d/leaf-covers/`, flock-held) before its workload starts
+  and holds it until it is done, across a run again; a cover stays 300 s (`LEAF_GRACE`) after the
+  first read that finds it no longer held. An enclosing guard notes the time, reads the process
+  table, then the covers, and decides on that table only when this took at most 300 s (a
+  report counts the others in `slow_samples`). So a
+  process is charged to the enclosing guard only if no cover covered it at any time between the
+  two reads that bracket its table. Before (2026-12-08), the guard read only the parts' entries
+  in `<lock>.d/leaves/`, which a part removes when it ends: a part that stopped its Lean at its
+  charge and removed its entry between the enclosing guard's table and that read left a process
+  of several GB in the table and none of its roots, and the enclosing elastic guard stopped the
+  whole build with `rss_limit` (exit 125). A part of a checkout before covers still publishes only
+  that entry, so it keeps that window.
 - **Lean processes.** `--lean-processes SYSROOT` (SYSROOT: `lean --print-prefix`) makes every
   Lean elaboration of the workload a part: Lake takes its Lean from a sysroot of links to the
   toolchain whose `bin/lean` runs each elaboration of a `.lean` file as

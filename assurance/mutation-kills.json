@@ -197,6 +197,20 @@
       },
       "block_sha256": "2cedf87bae4be8a55f889b02bca57965adafee56a141ef9e52576db0219714cf"
     },
+    "tests/roadmap/aarch64-abi/outline_mutants.py#outline-atomic-ignores-features": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_outline_atomics.py"
+      },
+      "block_sha256": "f6c16da95c4dfde1754c76dbe3a9a73077700f8c9d693c6a3e5ed7555c29c951"
+    },
+    "tests/roadmap/aarch64-abi/outline_mutants.py#outline-atomic-strong-only": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_outline_atomics.py"
+      },
+      "block_sha256": "f6c16da95c4dfde1754c76dbe3a9a73077700f8c9d693c6a3e5ed7555c29c951"
+    },
     "tests/roadmap/aarch64-abi/test_lowering.py#lowering-acquire-unchecked": {
       "killed_by": {
         "kind": "check",
