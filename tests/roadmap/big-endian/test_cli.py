@@ -188,6 +188,14 @@ def check_version(binary, version):
     run(binary, bad, error="a vector of `f80` lanes is outside the qualified big-endian model",
         prefix="vector_lanes.")
     checks += 1
+    # Aggregates' bytes (`agg_bytes.zig`): built from the big-endian instances at the exported
+    # offsets (the auto struct `A` puts `b` at 0, `c` at 4, `a` at 6), the same layout on x86_64.
+    agg = {t: run(binary, load(version, f"agg_bytes/{t}"), prefix="agg_bytes.")
+           for t in ("s390x-linux", "x86_64-linux")}
+    assert "open scoped Zig.BigEndian" in agg["s390x-linux"] and "Zig.BigEndian" not in agg["x86_64-linux"]
+    for text in agg.values():
+        assert "Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]" in text
+    checks += 1
     # Real s390x exports outside the qualified big-endian model (`reject.zig`).
     rejects = load(version, "s390x-reject")
     for name, error in [
@@ -196,6 +204,7 @@ def check_version(binary, version):
         ("reject.u128Bytes.json", "the memory model gives type"),
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
+        ("reject.errorUnionByte.json", "a pointer cast exposing symbolic error storage as numeric or opaque bytes"),
         # Translated on 0.16.0 (`reject.zig`).
         ("reject.wideVec.json", None if version == "0.16.0" else "the memory model gives type"),
     ]:

@@ -1,0 +1,411 @@
+-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"muslabi64","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"mips64r2","endian":"big","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["fp64","gp64","mips1","mips2","mips3","mips32","mips32r2","mips3_32","mips3_32r2","mips4","mips4_32","mips4_32r2","mips5","mips5_32r2","mips64","mips64r2"],"float_mode":"per-instruction","name":"abi64-be-v1","pointer_bits":64,"schema":12,"target_triple":"mips64-linux.5.10...6.19-muslabi64","zig_version":"0.16.0"}}
+import ZigLean
+
+
+namespace BigEndian.AggBytes.V0_16_0.Mips64
+
+open scoped Zig.BigEndian
+
+inductive UTag where
+  | a
+  | b
+  deriving Repr, Inhabited, DecidableEq
+
+def UTag.toBits : UTag → BitVec 1
+  | .a => (0 : BitVec 1)
+  | .b => (1 : BitVec 1)
+
+def UTag.ofInt? (v : Int) : Option UTag :=
+  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+
+def UTag.isNamed (_ : UTag) : Bool := true
+
+instance : Zig.Packed UTag 1 where
+  toBits := UTag.toBits
+  ofBits b := (UTag.ofInt? (Zig.val false b)).getD default
+  valid b := (UTag.ofInt? (Zig.val false b)).isSome
+
+instance : Zig.Enc UTag where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 1 ← Zig.Enc.decode bs
+    match UTag.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+inductive U where
+  | a (v : BitVec 32)
+  | b (v : BitVec 16)
+  | undef_a (v : BitVec 32) (written : List String)
+  | undef_b (v : BitVec 16) (written : List String)
+  deriving Repr, Inhabited, DecidableEq
+
+def U.tag : U → UTag
+  | .a _ => .a
+  | .undef_a _ _ => .a
+  | .b _ => .b
+  | .undef_b _ _ => .b
+
+def U.get_a : U → Zig.Result (BitVec 32)
+  | .a v => pure v
+  | .undef_a _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def U.modify_a (g : BitVec 32 → BitVec 32) : U → U
+  | .a v => .a (g v)
+  | .undef_a v w => .undef_a (g v) w
+  | _ => .undef_a (g default) []
+
+def U.setTag_a : U → U
+  | .a v => .a v
+  | .undef_a v w => .undef_a v w
+  | _ => .undef_a default []
+
+def U.set_a (v : BitVec 32) (_ : U) : U := .a v
+
+def U.get_b : U → Zig.Result (BitVec 16)
+  | .b v => pure v
+  | .undef_b _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def U.modify_b (g : BitVec 16 → BitVec 16) : U → U
+  | .b v => .b (g v)
+  | .undef_b v w => .undef_b (g v) w
+  | _ => .undef_b (g default) []
+
+def U.setTag_b : U → U
+  | .b v => .b v
+  | .undef_b v w => .undef_b v w
+  | _ => .undef_b default []
+
+def U.set_b (v : BitVec 16) (_ : U) : U := .b v
+
+instance : Zig.Enc U where
+  size := 8
+  align := 4
+  encode v := match v with
+    | .a x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
+    | .b x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
+    | .undef_a _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
+    | .undef_b _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
+  decode bs := do
+    let t : UTag ← Zig.Enc.decodeAt bs 4
+    match t with
+    | .a => pure (.a (← Zig.Enc.decodeAt bs 0))
+    | .b => pure (.b (← Zig.Enc.decodeAt bs 0))
+
+structure A where
+  a : BitVec 8
+  b : BitVec 32
+  c : BitVec 16
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc A where
+  size := 8
+  align := 4
+  encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]
+  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 6, b := ← Zig.Enc.decodeAt bs 0, c := ← Zig.Enc.decodeAt bs 4 }
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+
+structure optional64ByteLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive optional64ByteExit where
+  | ret (v : BitVec 8)
+  | br7
+
+def optional64Byte (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s2 ← Zig.allocStack 16 8
+  let e ← ((do
+    let i2 ← pure (← get).v
+    let i3 ← pure (some p0)
+    Zig.store (α := Option (BitVec 64)) 8 i2 i3
+    let i5 ← pure (i2)
+    let i6 ← pure (Zig.lt false p1 (16 : BitVec 64))
+    match ← ((do
+      if i6 then (do
+        pure .br7)
+      else (do
+        throw .outOfBounds)) : Zig.MM optional64ByteLocals optional64ByteExit) with
+    | .br7 => (do
+      let i12 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i5.elem 1 p1))
+      pure (.ret i12))
+    | e => pure e) : Zig.MM optional64ByteLocals optional64ByteExit).run' { (default : optional64ByteLocals) with v := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] optional64Byte
+
+structure optionalByteLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive optionalByteExit where
+  | ret (v : BitVec 8)
+  | br4 (v : Option (BitVec 32))
+  | br12
+
+def optionalByte (p0 : BitVec 32) (p1 : Bool) (p2 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s3 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i3 ← pure (← get).v
+    match ← ((do
+      if p1 then (do
+        let i6 ← pure (some p0)
+        pure (.br4 i6))
+      else (do
+        pure (.br4 none))) : Zig.MM optionalByteLocals optionalByteExit) with
+    | .br4 v4 => (do
+      Zig.store (α := Option (BitVec 32)) 4 i3 v4
+      let i10 ← pure (i3)
+      let i11 ← pure (Zig.lt false p2 (8 : BitVec 64))
+      match ← ((do
+        if i11 then (do
+          pure .br12)
+        else (do
+          throw .outOfBounds)) : Zig.MM optionalByteLocals optionalByteExit) with
+      | .br12 => (do
+        let i17 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p2 >>= fun _ => Zig.load (BitVec 8) 1 (i10.elem 1 p2))
+        pure (.ret i17))
+      | e => pure e)
+    | e => pure e) : Zig.MM optionalByteLocals optionalByteExit).run' { (default : optionalByteLocals) with v := s3 }
+  Zig.free s3
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] optionalByte
+
+structure optionalFromBytesLocals where
+  bytes : Zig.Ptr
+  deriving Inhabited
+
+inductive optionalFromBytesExit where
+  | ret (v : BitVec 32)
+  | br23 (v : BitVec 32)
+
+def optionalFromBytes (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 8) (p4 : BitVec 8) : Zig.MemM (BitVec 32) := do
+  let s5 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i5 ← pure (← get).bytes
+    let i6 ← pure i5
+    Zig.store (α := BitVec 8) 4 i6 p0
+    let i8 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (1 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i8 p1
+    let i10 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (2 : BitVec 64)))
+    Zig.store (α := BitVec 8) 2 i10 p2
+    let i12 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (3 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i12 p3
+    let i14 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (4 : BitVec 64)))
+    Zig.store (α := BitVec 8) 4 i14 p4
+    let i16 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (5 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i16 (0 : BitVec 8)
+    let i18 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (6 : BitVec 64)))
+    Zig.store (α := BitVec 8) 2 i18 (0 : BitVec 8)
+    let i20 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (7 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i20 (0 : BitVec 8)
+    let i22 ← pure (i5)
+    match ← ((do
+      let i24 ← Zig.load (Option (BitVec 32)) 4 i22
+      let i25 ← pure ((i24).isSome)
+      if i25 then (do
+        let i27 ← Zig.optPayload i24
+        pure (.br23 i27))
+      else (do
+        pure (.br23 (7 : BitVec 32)))) : Zig.MM optionalFromBytesLocals optionalFromBytesExit) with
+    | .br23 v23 => (do
+      pure (.ret v23))
+    | e => pure e) : Zig.MM optionalFromBytesLocals optionalFromBytesExit).run' { (default : optionalFromBytesLocals) with bytes := s5 }
+  Zig.free s5
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] optionalFromBytes
+
+structure optionalStructByteLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive optionalStructByteExit where
+  | ret (v : BitVec 8)
+  | br14
+
+def optionalStructByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s4 ← Zig.allocStack 12 4
+  let e ← ((do
+    let i4 ← pure (← get).v
+    let i5 ← Zig.optSetSome (A) i4
+    let i6 ← Zig.callM (Zig.ptrProject i5 (·.add 6))
+    Zig.store (α := BitVec 8) 1 i6 p0
+    let i8 ← pure i5
+    Zig.store (α := BitVec 32) 4 i8 p1
+    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))
+    Zig.store (α := BitVec 16) 2 i10 p2
+    let i12 ← pure (i4)
+    let i13 ← pure (Zig.lt false p3 (12 : BitVec 64))
+    match ← ((do
+      if i13 then (do
+        pure .br14)
+      else (do
+        throw .outOfBounds)) : Zig.MM optionalStructByteLocals optionalStructByteExit) with
+    | .br14 => (do
+      let i19 ← Zig.callM (Zig.checkIndex (12 : BitVec 64) p3 >>= fun _ => Zig.load (BitVec 8) 1 (i12.elem 1 p3))
+      pure (.ret i19))
+    | e => pure e) : Zig.MM optionalStructByteLocals optionalStructByteExit).run' { (default : optionalStructByteLocals) with v := s4 }
+  Zig.free s4
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] optionalStructByte
+
+structure structByteLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive structByteExit where
+  | ret (v : BitVec 8)
+  | br13 (v : BitVec 64)
+  | br20
+
+def structByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : BitVec 8) (p4 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s5 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i5 ← pure (← get).v
+    let i6 ← Zig.callM (Zig.ptrProject i5 (·.add 6))
+    Zig.store (α := BitVec 8) 1 i6 p0
+    let i8 ← pure i5
+    Zig.store (α := BitVec 32) 4 i8 p1
+    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))
+    Zig.store (α := BitVec 16) 2 i10 p2
+    let i12 ← pure (i5)
+    match ← ((do
+      if p3 == (1 : BitVec 8) then (do
+        pure (.br13 (0 : BitVec 64)))
+      else (do
+        if p3 == (2 : BitVec 8) then (do
+          pure (.br13 (4 : BitVec 64)))
+        else (do
+          pure (.br13 (6 : BitVec 64))))) : Zig.MM structByteLocals structByteExit) with
+    | .br13 v13 => (do
+      let i18 ← Zig.add false v13 p4
+      let i19 ← pure (Zig.lt false i18 (8 : BitVec 64))
+      match ← ((do
+        if i19 then (do
+          pure .br20)
+        else (do
+          throw .outOfBounds)) : Zig.MM structByteLocals structByteExit) with
+      | .br20 => (do
+        let i25 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) i18 >>= fun _ => Zig.load (BitVec 8) 1 (i12.elem 1 i18))
+        pure (.ret i25))
+      | e => pure e)
+    | e => pure e) : Zig.MM structByteLocals structByteExit).run' { (default : structByteLocals) with v := s5 }
+  Zig.free s5
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] structByte
+
+structure unionByteLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive unionByteExit where
+  | ret (v : BitVec 8)
+  | br4
+  | br17
+
+def unionByte (p0 : BitVec 32) (p1 : Bool) (p2 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s3 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i3 ← pure (← get).v
+    match ← ((do
+      if p1 then (do
+        Zig.store (α := UTag) 1 (i3.add 4) UTag.a
+        let i7 ← pure i3
+        Zig.store (α := BitVec 32) 4 i7 p0
+        pure .br4)
+      else (do
+        Zig.store (α := UTag) 1 (i3.add 4) UTag.b
+        let i11 ← pure i3
+        let i12 ← pure (Zig.trunc 16 p0)
+        Zig.store (α := BitVec 16) 2 i11 i12
+        pure .br4)) : Zig.MM unionByteLocals unionByteExit) with
+    | .br4 => (do
+      let i15 ← pure (i3)
+      let i16 ← pure (Zig.lt false p2 (8 : BitVec 64))
+      match ← ((do
+        if i16 then (do
+          pure .br17)
+        else (do
+          throw .outOfBounds)) : Zig.MM unionByteLocals unionByteExit) with
+      | .br17 => (do
+        let i22 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p2 >>= fun _ => Zig.load (BitVec 8) 1 (i15.elem 1 p2))
+        pure (.ret i22))
+      | e => pure e)
+    | e => pure e) : Zig.MM unionByteLocals unionByteExit).run' { (default : unionByteLocals) with v := s3 }
+  Zig.free s3
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] unionByte
+
+structure unionFromBytesLocals where
+  bytes : Zig.Ptr
+  deriving Inhabited
+
+inductive unionFromBytesExit where
+  | ret (v : BitVec 32)
+  | br25 (v : BitVec 32)
+
+def unionFromBytes (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 8) (p4 : BitVec 8) : Zig.MemM (BitVec 32) := do
+  let s5 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i5 ← pure (← get).bytes
+    let i6 ← pure i5
+    Zig.store (α := BitVec 8) 4 i6 p0
+    let i8 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (1 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i8 p1
+    let i10 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (2 : BitVec 64)))
+    Zig.store (α := BitVec 8) 2 i10 p2
+    let i12 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (3 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i12 p3
+    let i14 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (4 : BitVec 64)))
+    Zig.store (α := BitVec 8) 4 i14 p4
+    let i16 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (5 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i16 (0 : BitVec 8)
+    let i18 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (6 : BitVec 64)))
+    Zig.store (α := BitVec 8) 2 i18 (0 : BitVec 8)
+    let i20 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (7 : BitVec 64)))
+    Zig.store (α := BitVec 8) 1 i20 (0 : BitVec 8)
+    let i22 ← pure (i5)
+    let i23 ← Zig.load (U) 4 i22
+    let i24 ← pure (U.tag i23)
+    match ← ((do
+      match i24 with
+      | .a => (do
+        let i29 ← Zig.callR (U.get_a i23)
+        pure (.br25 i29))
+      | .b => (do
+        pure (.br25 (9 : BitVec 32)))) : Zig.MM unionFromBytesLocals unionFromBytesExit) with
+    | .br25 v25 => (do
+      pure (.ret v25))
+    | e => pure e) : Zig.MM unionFromBytesLocals unionFromBytesExit).run' { (default : unionFromBytesLocals) with bytes := s5 }
+  Zig.free s5
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] unionFromBytes
+
+end BigEndian.AggBytes.V0_16_0.Mips64

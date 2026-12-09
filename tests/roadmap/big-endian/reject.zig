@@ -19,6 +19,15 @@ pub fn vecFromBytes(x: @Vector(2, u32), b: [8]u8) u32 {
     return @reduce(.Add, v);
 }
 
+/// Byte `i` of an error union in memory: its error code is symbolic storage (`Byte.errFrag`), and
+/// exposing it as bytes needs finalized error ordinals, rejected for every profile (`agg_bytes.zig`
+/// reads the other aggregates' bytes).
+pub fn errorUnionByte(x: u32, i: usize) u8 {
+    var v: error{Bad}!u32 = x;
+    const b: *const [@sizeOf(error{Bad}!u32)]u8 = @ptrCast(&v);
+    return b[i];
+}
+
 /// A 16-byte vector in memory. From Zig 0.17.1 s390x's baseline CPU (`arch11`) has the vector
 /// facility, whose ABI aligns it to 8 bytes; the model aligns it to its size
 /// (`Zig.packedVecLayout`): a layout mismatch, rejected. Up to 0.16.0 (`arch8`) it is 16-byte
@@ -51,6 +60,7 @@ comptime {
     _ = &atomicU12;
     _ = &vecByte;
     _ = &vecFromBytes;
+    _ = &errorUnionByte;
     _ = &wideVec;
     _ = &f80Add;
     _ = &u128Bytes;

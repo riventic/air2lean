@@ -129,9 +129,12 @@
         {"name": "packed-float-struct-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "vector-lane-load-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "vector-lane-store-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "vector-lane-bit-little-offset", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
+        {"name": "vector-lane-bit-little-offset", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-optional-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-union-payload-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig and vector_lanes.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig and agg_bytes.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
