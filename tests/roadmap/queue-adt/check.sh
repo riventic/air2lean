@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# P04/P06: the two queues of queue.zig (Zig 0.17.1) against the queue contract
-# Zig.Full.QueueImpl (ZigLean/Sep/Full/Queue.lean). The retained AIR is its fixture's export
-# (exports.lock.json) and the retained translation QueueAdt/Gen.lean is the fresh one, byte for
-# byte; the ring buffer (QueueAdt/Ring.lean) and the shifting array (QueueAdt/Shift.lean, its pop
-# in exactly xs.length steps) prove the contract, each operation one fsym walk; the clients
+# P04/P06: the two queues of queue.zig against the queue contract Zig.Full.QueueImpl
+# (ZigLean/Sep/Full/Queue.lean), over the translations of Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1.
+# The retained AIR is its fixture's export (exports.lock.json, one directory per version) and the
+# retained translation QueueAdt/Gen.lean is the fresh 0.17.1 one, byte for byte; the ring buffer
+# (QueueAdt/Ring.lean) and the shifting array (QueueAdt/Shift.lean, its pop in exactly xs.length
+# steps) prove the contract, each operation one fsym walk; the clients
 # rotate, rotateShift and pushAll are proved for every contract over the operations they call
 # (QueueAdt/Clients.lean), pushAll with its exact step count under the capacity premise
 # (`pushAll_exact`, `pushAll_steps`, tight by `pushAll_not_within`); QueueAdt/Instances.lean
-# instantiates them. Every theorem of the library depends on the standard axioms
-# only. Seeded mutants must fail their proofs (mutants.sh). Every Lean file is a module of the
-# fixture's library QueueAdt (tests/roadmap/lakefile.toml), built by Lake with what it imports
+# instantiates them. The same proof text holds over every version's translation (0.17.1 in the
+# checkout, the others in a check tree each). Every theorem of the library depends on the standard
+# axioms only. Seeded mutants must fail their proofs (mutants.sh). Every Lean file is a module of
+# the fixture's library QueueAdt (tests/roadmap/lakefile.toml), built by Lake with what it imports
 # (scripts/fixtures.py; run it under scripts/build-guard.py). Needs a built translator; runs no
 # patched compiler. With AIR2LEAN_NATIVE_ZIG (a stock Zig 0.17.1), also builds and runs
 # native.zig and compares it with expected.txt.
@@ -23,10 +25,22 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-queue-adt.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 # The retained AIR is the export of queue.zig that exports.lock.json pins.
 python3 -B scripts/fixture-exports.py check queue-adt
-# The retained translation is the fresh one, byte for byte (Lake builds the retained file).
-"$translator" "$here/air" -o "$work/Gen.lean" --namespace QueueAdt --prefix queue.
-cmp "$work/Gen.lean" "$here/QueueAdt/Gen.lean"
+versions=(0.17.1 0.16.0 0.15.2 0.14.1)  # exports.json's; the first is the retained translation's
+for version in "${versions[@]}"; do
+  "$translator" "$here/air/$version" -o "$work/Gen-$version.lean" --namespace QueueAdt --prefix queue.
+done
+# The retained translation is the fresh 0.17.1 one, byte for byte (Lake builds the retained file).
+cmp "$work/Gen-0.17.1.lean" "$here/QueueAdt/Gen.lean"
 python3 -B scripts/fixtures.py build QueueAdt ZigLean.Sep.Full.Queue
+# The same proofs over the other versions' translations, in a check tree each (the tree clones
+# the checkout's build: only Gen and the proofs rebuild there). 0.15.2 and 0.14.1 read a slice's
+# length by loading the whole slice where 0.16.0 and later load the length field alone.
+for version in "${versions[@]:1}"; do
+  tree=$repo_root/.lake/check-tree/queue-adt-$version
+  python3 -B scripts/check-tree.py create "$tree" \
+    --replace "$here/QueueAdt/Gen.lean=$work/Gen-$version.lean"
+  (cd "$tree" && python3 -B scripts/fixtures.py build QueueAdt)
+done
 # Axioms of every theorem of the library, from the built environment: only the standard ones.
 # Named: the theorems, and `ringQueue`, a definition (a `QueueImpl` whose fields are proofs).
 named=()
