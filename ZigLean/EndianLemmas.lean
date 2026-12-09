@@ -101,6 +101,12 @@ theorem intEncExt_lawful (o : ByteOrder) (signed : Bool) (n : Nat) :
   rw [(intEncOf_lawful o (8 * intSize n)).size_encode]
   exact intSize_eight_mul_intSize n
 
+-- An instance, as `lawfulEnc_bitVec` is (`ZigLean/ReprCast.lean`): an integer with padding bits
+-- that the translation stores extended (`letI := Zig.intEncExt …` at its loads and stores, Zig
+-- 0.17.1) meets `fsym`'s side conditions (`LawfulEnc.size_encode`/`decode_encode`) as one
+-- without padding does, with no per-width instance.
+attribute [instance] intEncExt_lawful
+
 /-- A padding bit that is not the extension of the value is `.unspecified` (`trunc nuw`/`trunc nsw`
 poison): the bytes of the `u16` `0x0200` are no `i10` (native 0.17.1 ReleaseSafe reads 512, no
 `i10` at all), and those of the `u32` `0x01000005` no `u24`. -/

@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 468
  },
- "instance_key": "fcd8d69c9aac416c1b0611ec8c04bc07f51641b1a46128d70e3453d0afb1f1f6",
+ "instance_key": "9170b95486c6b61ff7790e55894eed809fabb86659ec15e50b8b3f5254c9369e",
  "params": [
   0,
   1
@@ -114,7 +114,7 @@
     "ty": 5,
     "func": "mem.absorbSentinel__func_772",
     "module": "std",
-    "instance_key": "8b6677a127b4399425869d170293dd5ff7e9788842ed2f3ae05f158a3b965d0f",
+    "instance_key": "a3c9005c2cee4d5531f7e150e1913c6039b3597828636114789016fcbb38664d",
     "noreturn": false
    },
    "args": [
@@ -160,7 +160,7 @@
     },
     {
      "ty": 7,
-     "val": "1"
+     "val": "8"
     }
    ]
   },
@@ -410,7 +410,7 @@
    "args": [
     {
      "ty": 7,
-     "val": "1"
+     "val": "8"
     }
    ]
   },
@@ -677,7 +677,7 @@
    "size": "slice",
    "const": false,
    "child": 25,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -721,14 +721,14 @@
   },
   {
    "k": "other",
-   "name": "fn ([]i8) []i8"
+   "name": "fn ([]i64) []i64"
   },
   {
    "k": "ptr",
    "size": "many",
    "const": false,
    "child": 25,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -965,9 +965,9 @@
   {
    "k": "int",
    "signed": true,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "int",
