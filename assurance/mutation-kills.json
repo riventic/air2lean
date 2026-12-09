@@ -3598,6 +3598,27 @@
       },
       "block_sha256": "b780a56c479d53f1f91c1b59c28830c7eb28c0e9d256e0a17594d927df4af3f8"
     },
+    "tests/roadmap/threadsync-versions/mutations.py#unlock-drops-wake": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/threadsync-versions/check.sh"
+      },
+      "block_sha256": "1fc25b9aae3b95b7b911825f7aa31b421171a55f430e9af726de1b7c591b2525"
+    },
+    "tests/roadmap/threadsync-versions/mutations.py#wake-wrong-clamp": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/threadsync-versions/check.sh"
+      },
+      "block_sha256": "1fc25b9aae3b95b7b911825f7aa31b421171a55f430e9af726de1b7c591b2525"
+    },
+    "tests/roadmap/threadsync-versions/mutations.py#wake-wrong-op": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/threadsync-versions/check.sh"
+      },
+      "block_sha256": "1fc25b9aae3b95b7b911825f7aa31b421171a55f430e9af726de1b7c591b2525"
+    },
     "tests/roadmap/try-pointers/mutate-offset.py#payload8-success-offset": {
       "killed_by": {
         "kind": "check",

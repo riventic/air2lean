@@ -1872,6 +1872,21 @@
           "name": "gate-broadcast-is-signal",
           "path": "tests/roadmap/cond-broadcast/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "wake-wrong-op",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "wake-wrong-clamp",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unlock-drops-wake",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
         }
       ]
     },
