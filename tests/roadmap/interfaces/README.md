@@ -114,7 +114,10 @@ size of its encoding, nothing else. `copy_grant` is the same for a sentinel copy
 `fitted`; instances in `GrowSpec`).
 
 `check.sh` also runs the designated mutants of the translated allocator wrappers
-(`tests/roadmap/callbacks/mutants.py`, root `sentinel`): the unchanged `SentinelSpec` and
-`WideSpec` reject each one.
+(`tests/roadmap/callbacks/mutants.py`, root `sentinel`): the unchanged `SentinelSpec`,
+`WideSpec`, `GrowSpec`, `RawSpec`, `KindsSpec` and `KindsIntSpec` reject each one. The
+`KindsIntSpec` mutants break what an integer-like instance adds: a signed sentinel
+(`kindsint-s8-sentinel-is-zero`), the 16-byte alignment of `u128`/`i128`
+(`kindsint-u128-alignment-is-eight`) and an enum tag (`kindsint-enum-sentinel-is-a`).
 
 Re-export (needs the patched compilers): `scripts/fixture-exports.py export interfaces`.

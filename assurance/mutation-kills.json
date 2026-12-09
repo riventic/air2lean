@@ -2064,154 +2064,175 @@
         "kind": "check",
         "target": "tests/roadmap/callbacks/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#env_read_constant": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-effects/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#grow-absorb-omits-sentinel": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#kinds-copy-omits-sentinel": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#kinds-ff-sentinel-is-zero": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#kinds-flt-sentinel-is-negative-zero": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#kinds-opt-sentinel-is-non-null": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#kinds-over-alignment-is-natural": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
+    },
+    "tests/roadmap/callbacks/mutants.py#kindsint-enum-sentinel-is-a": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
+    },
+    "tests/roadmap/callbacks/mutants.py#kindsint-s8-sentinel-is-zero": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
+    },
+    "tests/roadmap/callbacks/mutants.py#kindsint-u128-alignment-is-eight": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#model_arm_dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/callbacks/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#raw-free-alignment-is-one": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#region_guard_dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-effects/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#region_write_dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-effects/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#sentinel-alloc-omits-extra-byte": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#sentinel-realloc-failure-clobbers-old": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#sentinel-realloc-move-omits-copy": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#sentinel-stored-at-item-0": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#unknown_admitted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/callbacks/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#wide-alloc-alignment-is-one": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#wide-alloc-bytes-are-item-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#wide-free-bytes-are-item-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#wide-realloc-bytes-are-item-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/callbacks/mutants.py#wide-sentinel-at-byte-n": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "fd81a615f229c4c3f8cdd87bf67bd3b54eb1d643da61d5e41f3d48eb79e06cdd"
+      "block_sha256": "22bd60c8f4f37981943d99dc210cbcf61d4ae205e246449bfb878851dcc7efd9"
     },
     "tests/roadmap/cancellation/Runtime.lean#cancel-is-await": {
       "killed_by": {
