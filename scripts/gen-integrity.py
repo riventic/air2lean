@@ -380,11 +380,16 @@ FIXTURES = [
     for v in ("0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
-    # T02 check.sh: atomics.zig (atomic operations at both pointer widths) per Zig version and target.
-    (f"tests/roadmap/pointer-width/PointerWidth/Atomics/V{v.replace('.', '_')}/{ns}/Gen.lean",
-     f"tests/roadmap/pointer-width/air/{v}/atomics/{target}",
-     ["--namespace", f"PointerWidth.Atomics.V{v.replace('.', '_')}.{ns}", "--prefix", "atomics."], "exact")
-    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    # T02 check.sh: atomics.zig (atomic operations), vectors.zig (vectors in memory) and
+    # vectors_runtime.zig (runtime-index lane stores) at both pointer widths, per Zig version and
+    # target.
+    (f"tests/roadmap/pointer-width/PointerWidth/{d}/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/{stem}/{target}",
+     ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
+    for stem, d, versions in (("atomics", "Atomics", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                              ("vectors", "Vectors", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                              ("vectors_runtime", "VectorsRuntime", ("0.14.1", "0.15.2")))
+    for v in versions
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.

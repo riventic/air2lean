@@ -432,8 +432,14 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     let (s, a) ← modelLayout types layouts c errBits tuples
     pure ((len + if sentinel then 1 else 0) * s, a)
   | some (.vector len c) =>
-    -- The vector memory images are qualified on the 64-bit LLVM targets only (L09).
-    if pb != 8 then throw "a vector in memory is outside the 32-bit pointer model"
+    -- The lane layout is the backend's, the same at both pointer widths: L09's probe prints the
+    -- 64-bit model's images under Node's WASI too (`tests/roadmap/vector-layouts/README.md`; on
+    -- 0.17.1 an `f80` vector's alignment 8, rejected by the alignment comparison as on aarch64). The
+    -- self-hosted wasm backend keeps lanes at their ABI stride and a `bool` lane in a byte: only
+    -- LLVM's layout is observed on a 32-bit profile.
+    if pb != 8 && !(layouts[id]?.any (·.packedLanes)) then
+      throw "a vector in memory on a 32-bit profile needs the LLVM backend (stage2_llvm), whose \
+        lane layout the model encodes"
     let strided := layouts[id]?.any (·.stridedLanes)
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
@@ -2676,7 +2682,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       cx.fail line "`vector_store_elem` into a vector without the bit-packed layout"
     if ((cx.types[e]?).bind laneBits?).isNone then
       cx.fail line "`vector_store_elem` into a vector of lanes other than integers, floats or `bool`"
-    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false 64) do
+    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "`vector_store_elem` with an index other than `usize`"
     if v matches .undef _ then
       cx.fail line "a store of `undefined` to a vector lane is outside the subset"
