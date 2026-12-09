@@ -237,6 +237,12 @@ def AtomicOrder.isRel : AtomicOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 
+/-- `seq_cst`: the op is in the SC order (C10: the scheduler order of SC ops, kept by the floors of
+`ZigLean/Mem/Thread.lean`). -/
+def AtomicOrder.isSc : AtomicOrder → Bool
+  | .seqCst => true
+  | _ => false
+
 /-- One write to an atomic location (RC11, `ZigLean/Mem/Thread.lean`). -/
 structure Msg where
   id : Nat
@@ -252,6 +258,10 @@ structure Msg where
   /-- The thread of an atomic store or RMW (`none` for a plain write). Ghost: it only decides
   the owner check of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`). -/
   writer : Option ThreadId := none
+  /-- Written by a `seq_cst` store or RMW (C10, `docs/research/C10.md`): a `seq_cst` load or RMW
+  reads at or after the newest such message of its location, and a `seq_cst` store goes after
+  it (`ALoc.lastSc`, `scReads`, `scSlots`). -/
+  sc : Bool := false
   deriving Repr, Inhabited
 
 /-- An atomic location: its writes in modification order. -/
@@ -728,8 +738,11 @@ def raceAt (fp : Array FootprintEntry) (clock : VClock) (block : BlockId) (off l
 /-- Only the main thread can run: it is the current thread and every spawned thread has been
 joined. Then no recorded access is concurrent with the current one: the main thread's own
 accesses happened before, and a join merged each joined thread's clock (which covers that
-thread's accesses and, through its own joins, its children's) into the joiner's. -/
-def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all (·.joined)
+thread's accesses and, through its own joins, its children's) into the joiner's. A `released`
+record (a detach, or a Linux `clone` thread's exit) is consumed without that merge, so it does
+not count as joined: after `Thread.detach` the detached thread's accesses are still concurrent
+with `main`'s (`docs/architecture-audit/2026-12-08-detached-solo-race.md`). -/
+def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all fun r => r.joined && !r.released
 
 /-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo`. In
 every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none` when `m.solo`

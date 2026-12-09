@@ -165,13 +165,13 @@
     "air/0.17.1/slices/slices.factorial.json": "be2e0b52cd5302b8ec42f17b948f77bace4551705aca4ec74d4f67d1f3cbb7ba",
     "air/0.17.1/slices/slices.failName.json": "0867abd26de896ab8010f9238f36084765534075404439c5ccfb3b385c4af951",
     "air/0.17.1/slices/slices.fill.json": "893a9fd7a739fd6901bf38f6bc7d51cc37116116a1e8dc6517335254c3736efe",
-    "air/0.17.1/slices/slices.indexOfScalar.json": "cac87118effaca95d9307057f432fd176f5eddc514f3dc0f9a71cea9ee4669d8",
+    "air/0.17.1/slices/slices.indexOfScalar.json": "d707335f5cf5ba9657b04ccb951e7102b72806cc8d39a43e22975c0264a4656a",
     "air/0.17.1/slices/slices.lenOr.json": "3979b60614ee113032ae0712b26f5f80cb2eaa163a3bc0bbbd03840fe38e9144",
     "air/0.17.1/slices/slices.localArr.json": "69f3f3817e03ad973e1277d28e553a4b75670c67f0ba373aa0f23833eed26f4b",
     "air/0.17.1/slices/slices.prevItem.json": "a98c7cf9fc8dc46cbe8495f07a6864d2590b60f980b79cf649de7d108baf5a80",
     "air/0.17.1/slices/slices.reverse.json": "c2c1f0108478caa154d1fdd18415d506968740780ce24c8c7715b2f686a5b403",
     "air/0.17.1/slices/slices.second.json": "bc32ba91adf74906db941cfdbd6eaab27f34a159e4d6f0268270b986354a2eea",
-    "air/0.17.1/slices/slices.sentinelArr.json": "45ed919cea69177e4acdeb9dfa7b75077e186f2784f19dbe127d4f9e6e515eed",
+    "air/0.17.1/slices/slices.sentinelArr.json": "9299ecb6a39aa7a2c2c9c1ae5e6309680794f07b30ef2bbd76fefd1b7476c694",
     "air/0.17.1/slices/slices.subZ.json": "180e532a72814203174ef72fe0a3c8796fd73c9b60cd9b1dc4acf517c021cb0b",
     "air/0.17.1/slices/slices.sumMid.json": "0b99e1c5cbd09efe708e546c277d5af56650e54952206cf2ff3ce15ce82d5fa3",
     "air/0.17.1/slices/slices.sumSlice.json": "a9851f8001ec1103492e3fb35e084dcd329a2c9a60e22725cff7d82e1afdb9e5",
@@ -264,7 +264,7 @@
     "air/0.17.1/vectors/vectors.xorLanes.json": "1120f6082663c64e64de5eb9576219e131e2c08968f9f1bbb6d863f0f3241757"
   },
   "compilers": {
-    "0.17.1": "9955e0692b08d9888314d73cd600454986304af0d35a394f7ba75cbf67b84468"
+    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
   },
   "manifest_sha256": "8964981a7174e4dad371d548f629271f3d0e9caeabf1de8e435b95e67b0f8318",
   "schema": 1,

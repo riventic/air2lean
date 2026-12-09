@@ -81,7 +81,11 @@ only; ReleaseFast stays unqualified, [build-modes.md](build-modes.md)), and stoc
 aarch64-linux-gnu; CI runs it on its x86_64-linux host and compares that output too. The Linux ABI
 probe (`tests/roadmap/abi-probes/probe.zig`, `scripts/abi-probe.py`) adds the layouts of
 `@Vector(4, u9)`, `@Vector(3, u24)`, `@Vector(2, u40)` and `@Vector(5, bool)` and three packed
-memory images to its exact contract.
+memory images to its exact contract. Built for wasm32-wasi and run under Node's WASI, the probe
+prints the same lines with stock Zig 0.16.0, 0.15.2 and 0.14.1, and with 0.17.1 all but `f80x2`
+(`vector-layouts/wasm32-wasi-0.17.1.txt`): the 32-bit profile has the same layout, and a 32-bit
+profile admits a vector in memory only with `stage2_llvm`, since the self-hosted wasm backend
+keeps lanes at their ABI stride (T02, `tests/roadmap/pointer-width/vectors.zig`).
 
 Translator scope. The checker (`Check.lean`'s `modelLayout`) admits a vector with non-byte or
 ABI-padded lanes in memory only when the AIR file's schema-12 profile names `stage2_llvm`

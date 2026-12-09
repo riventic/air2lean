@@ -32,3 +32,16 @@ sentInit: 0x7030211
 voidsToInt: 0x0
 intToVoids: 0x4
 emptyToInt: 0x0
+eqFloat: 0x1
+eqZeros: 0x0
+eqNan: unspecified
+neNan: unspecified
+eqUnionNegNan: unspecified
+eqUnionViews: 0x1
+eqInt: 0x1
+eqIntNe: 0x0
+u_eqUnionNegNan: unspecified
+u_eqUnionViews: 0x1
+u_eqPadding: 0x1
+u_switchNan: unspecified
+u_switchFloat: 0x2
