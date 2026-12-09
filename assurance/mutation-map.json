@@ -802,6 +802,30 @@
           "anchor": "eqZeros: 0x1"
         },
         {
+          "name": "c_eqSigned",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_eqSigned: 0x0"
+        },
+        {
+          "name": "c_passConst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_passConst: 0x1234"
+        },
+        {
+          "name": "z_zeroField",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroField: 0x23"
+        },
+        {
+          "name": "z_zeroFirst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroFirst: 0x4e"
+        },
+        {
           "name": "byte_index_off_by_one",
           "path": "tests/roadmap/byte-permutation/mutations.py",
           "category": "layout"
