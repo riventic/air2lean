@@ -266,14 +266,23 @@ def intExtEnc (intExt : Option String) (signed : Bool) (bits : Nat) (cap : Optio
       some s!"Zig.intEncExt {o} {signed} {bits}{capArg cap}" else none
   | none => none
 
+/-- The dictionary of a `bits`-bit integer at byte order `order` under the alignment cap `cap`
+(`Zig.intEncOf`); `none` without a cap: the registered instance. -/
+def intCapEnc (order : String) (bits : Nat) (cap : Option Nat) : Option String :=
+  cap.map fun c => s!"Zig.intEncOf {order} {bits} (some {c})"
+
+/-- The `encode`/`decode` functions of an explicit dictionary `enc`, else the registered
+instance's. -/
+def encDecOf : Option String → String × String
+  | some enc => (s!"({enc}).encode", s!"({enc}).decode")
+  | none => ("Zig.Enc.encode", "Zig.Enc.decode")
+
 /-- The storage dictionary of the integer type `id` (`uN`/`iN`): `intExtEnc`, or under the
-profile's alignment cap (`alignCapBelow`) `Zig.intEncOf` at the profile's byte order `order`;
-`none`: the registered instance. -/
+profile's alignment cap (`alignCapBelow`) `intCapEnc`; `none`: the registered instance. -/
 def intStorageEnc (intExt : Option String) (order : String) (layouts : Array Layout) (id : TyId)
     (signed : Bool) (bits : Nat) : Option String :=
   let cap := alignCapBelow layouts id (Zig.intAlign bits)
-  (intExtEnc intExt signed bits cap).orElse fun _ =>
-    cap.map fun c => s!"Zig.intEncOf {order} {bits} (some {c})"
+  (intExtEnc intExt signed bits cap).orElse fun _ => intCapEnc order bits cap
 
 /-- An explicit type-indexed storage dictionary. No instance for `String` is registered.
 Named aggregate dictionaries choose these recursively for their fields. At a non-default
@@ -348,14 +357,16 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   -- the same size and alignment.
   | some (.vector n c) =>
     if !(layouts[id]?.any (·.stridedLanes)) then
-      match types[c]? with
-      | some .bool => (alignCapBelow layouts id (Zig.boolVecLayout n)).map fun k =>
-        s!"Zig.Vec.boolEncOf {order} {n} (some {k})"
-      | some (.int _ bits) => (alignCapBelow layouts id (Zig.packedVecLayout n bits)).map fun k =>
-        s!"Zig.Vec.packedEncOf {order} {n} {bits} id id (some {k})"
-      | some (.float bits) => (alignCapBelow layouts id (Zig.packedVecLayout n bits)).map fun k =>
-        s!"Zig.Vec.floatEncOf {order} .f{bits} {n} (some {k})"
-      | _ => none
+      -- The natural alignment (`Check.modelLayout`) and the capped encoding.
+      let capped : Option (Nat × String) := match types[c]? with
+        | some .bool => some (Zig.boolVecLayout n, s!"Zig.Vec.boolEncOf {order} {n}")
+        | some (.int _ bits) =>
+          some (Zig.packedVecLayout n bits, s!"Zig.Vec.packedEncOf {order} {n} {bits} id id")
+        | some (.float bits) =>
+          some (Zig.packedVecLayout n bits, s!"Zig.Vec.floatEncOf {order} .f{bits} {n}")
+        | _ => none
+      capped.bind fun (natural, enc) =>
+        (alignCapBelow layouts id natural).map fun k => s!"{enc} (some {k})"
     else match types[c]? with
       | some .bool => some s!"Zig.Vec.x86BoolEnc {n}"
       | some (.int _ bits) | some (.float bits) =>
@@ -523,7 +534,7 @@ def rawUnionInit (u layout : String) (size : Nat) (v t : String) (bigBits : Opti
 the size, alignment and field offsets from the exporter. -/
 def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
   let ptrBits := 8 * ptrBytesOf s.srcLayouts
-  let order := if s.bigEndian then ".big" else ".little"
+  let order := Dialect.orderTermOf s.bigEndian
   let emitTy (structNames : Array (String × String)) (types : Array Ty) (ty : Ty) :=
     emitTy structNames types ty (ptrBits := ptrBits)
   let withStorageEnc (structNames : Array (String × String)) (types : Array Ty) (errBits : Nat)
@@ -569,9 +580,7 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
     -- `Zig.intSizeAt` of it.
     let bits := fields.foldl (fun acc (_, t) => acc + (packedBits s.srcTypes t).getD 0) 0
     let cap := (s.layout.alignCap).filter (· < Zig.intAlign bits)
-    let (encF, decF) := match cap with
-      | some c => (s!"(Zig.intEncOf {order} {bits} (some {c})).encode", s!"(Zig.intEncOf {order} {bits} (some {c})).decode")
-      | none => ("Zig.Enc.encode", "Zig.Enc.decode")
+    let (encF, decF) := encDecOf (intCapEnc order bits cap)
     let encode := if fields.any (packedHasMask s.srcTypes ·.2) then s!"Zig.Packed.encodeOf {order} v{capArg cap}"
       else s!"{encF} (Zig.Packed.toBits v)"
     String.intercalate "\n" (head ++
@@ -594,9 +603,7 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
       else ["    pure ⟨b⟩"]
     -- A tag with padding bits that the dialect stores extended (`Zig.intEncExt`), or under the
     -- profile's alignment cap (`intStorageEnc`).
-    let (encF, decF) := match intStorageEnc s.intExt order s.srcLayouts tag signed bits with
-      | some enc => (s!"({enc}).encode", s!"({enc}).decode")
-      | none => ("Zig.Enc.encode", "Zig.Enc.decode")
+    let (encF, decF) := encDecOf (intStorageEnc s.intExt order s.srcLayouts tag signed bits)
     String.intercalate "\n" (head ++
       [s!"  encode v := {encF} v.{hn "toBits"}", "  decode bs := do",
        s!"    let b : BitVec {bits} ← {decF} bs"] ++ dec)
@@ -609,7 +616,7 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
   let withStorageEnc (structNames : Array (String × String)) (types : Array Ty) (errBits : Nat)
       (id : TyId) (expr : String) (layouts : Array Layout) :=
     withStorageEnc structNames types errBits id expr layouts (ptrBits := ptrBits) (intExt := s.intExt)
-      (order := if s.bigEndian then ".big" else ".little")
+      (order := Dialect.orderTermOf s.bigEndian)
   let tyStr (id : TyId) : String := emitTy structNames s.srcTypes s.srcTypes[id]!
   let n := s.leanName
   let fm := memberLookup s.ty (structNames.map (·.2))

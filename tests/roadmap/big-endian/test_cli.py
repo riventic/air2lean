@@ -19,19 +19,17 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def exported_versions():
-    """Every Zig version `exports.json` exports `big_endian.zig` and `reject.zig` for (one set)."""
+def exported_versions(*sources):
+    """Every Zig version `exports.json` exports `sources` for (one set)."""
     entries = json.loads((HERE / "exports.json").read_text())["exports"]
-    sets = {tuple(e["versions"]) for e in entries if e["source"] in ("big_endian.zig", "reject.zig")}
+    sets = {tuple(e["versions"]) for e in entries if e["source"] in sources}
     if len(sets) != 1:
-        raise SystemExit(f"exports.json: big_endian.zig and reject.zig differ in their versions: {sets}")
+        raise SystemExit(f"exports.json: {', '.join(sources)} differ in their versions: {sets}")
     return sets.pop()
 
 
-VERSIONS = exported_versions()
-# Every Zig version `exports.json` exports `wide_align.zig` for.
-CAP_VERSIONS = sorted({v for e in json.loads((HERE / "exports.json").read_text())["exports"]
-                       if e["source"] == "wide_align.zig" for v in e["versions"]})
+VERSIONS = exported_versions("big_endian.zig", "reject.zig")
+CAP_VERSIONS = exported_versions("wide_align.zig")
 
 
 def load(version, target):
@@ -220,7 +218,8 @@ def check_caps(binary, version):
     assert ("Zig.Vec.packedEncOf .big 4 32 id id (some 8)" in wide) == (version == "0.17.1")
     mips = run(binary, load(version, "wide_align/mips64-linux"), prefix="wide_align.")
     assert ("(some 8)" in mips) == (version == "0.14.1") and "Zig.floatEncOf" not in mips
-    assert "(some " not in run(binary, load(version, "wide_align/x86_64-linux"), prefix="wide_align.")
+    # A cap is the last argument `(some c)` of an encoding; an optional value is `(some (…))`.
+    assert "(some 8)" not in run(binary, load(version, "wide_align/x86_64-linux"), prefix="wide_align.")
     return 3
 
 

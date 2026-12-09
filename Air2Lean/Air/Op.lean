@@ -293,7 +293,8 @@ structure Layout where
   slice, `usize` and allocator in `modelLayout`. Set by `normalize` from the profile, never by the
   exporter, as `packedLanes`. -/
   ptrBytes : Nat := 8
-  /-- The profile's cap on this type's natural alignment (`Dialect.alignCap`): an integer's,
+  /-- The profile's cap on this type's natural alignment (`Dialect.intAlignCap`, `f128AlignCap`,
+  `vecAlignCap`): an integer's,
   a packed type's backing integer's, `f128`'s or a vector's; `none` where the target has none
   below the reference model's (`Zig.capAlign`, `ZigLean/Endian.lean`). The model's layout
   (`modelLayout`) and storage encoding (`emitStorageEnc`) take it. Set by `normalize` from the

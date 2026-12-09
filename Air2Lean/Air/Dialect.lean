@@ -213,7 +213,7 @@ inductive F16MulAdd where
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
 sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
 are 16/16) under the target's alignment caps (`intAlign8`, `longDoubleAlign`, `vecAlign8`;
-`Dialect.alignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
+`Dialect.intAlignCap`, `f128AlignCap`, `vecAlignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
 structure Target where
   arch : String
   os : String
@@ -363,30 +363,34 @@ def intPadding (d : Dialect) : IntPadding :=
     if d.version.intPaddingExtended then .extended else .loose
   else .unknown
 
+/-- A byte order as a `Zig.ByteOrder` term. -/
+def orderTermOf (bigEndian : Bool) : String := if bigEndian then ".big" else ".little"
+
 /-- The profile's byte order as a `Zig.ByteOrder` term. -/
-def orderTerm (d : Dialect) : String := if d.bigEndian then ".big" else ".little"
+def orderTerm (d : Dialect) : String := orderTermOf d.bigEndian
 
 /-- The byte order term of `Zig.intEncExt` if integers with padding bits are stored extended
 (`IntPadding.extended`), else `none`. -/
 def intExtOrder? (d : Dialect) : Option String :=
-  if d.intPadding == .extended then some (if d.bigEndian then ".big" else ".little") else none
+  if d.intPadding == .extended then some d.orderTerm else none
 
 /-- The qualified target; `none` for a legacy profile (the x86_64 reference model). -/
 def target? (d : Dialect) : Option Target := Target.find? d.arch d.os
 
+/-- The 8-byte alignment cap where the target's version list `vs` holds this version. -/
+def alignCap8 (d : Dialect) (vs : Target → List ZigVersion) : Option Nat :=
+  if d.target?.any fun t => (vs t).contains d.version then some 8 else none
+
 /-- The cap on an integer's alignment at this version (`Target.intAlign8`), if any. -/
-def intAlignCap (d : Dialect) : Option Nat :=
-  if d.target?.any (·.intAlign8.contains d.version) then some 8 else none
+def intAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.intAlign8)
 
 /-- The cap on `f128`'s alignment (`Target.longDoubleAlign`), if below the reference 16. -/
 def f128AlignCap (d : Dialect) : Option Nat :=
-  match d.target? with
-  | some t => if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
-  | none => none
+  d.target?.bind fun t =>
+    if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
 
 /-- The cap on a vector's alignment at this version (`Target.vecAlign8`), if any. -/
-def vecAlignCap (d : Dialect) : Option Nat :=
-  if d.target?.any (·.vecAlign8.contains d.version) then some 8 else none
+def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)
 
 /-- The target's float rules; the reference for a legacy profile. -/
 def floatRules (d : Dialect) : FloatRules := (d.target?.map (·.floatRules)).getD .reference

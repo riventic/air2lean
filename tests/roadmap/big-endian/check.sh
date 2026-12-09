@@ -28,22 +28,23 @@ set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 case_dir=tests/roadmap/big-endian
-# The Zig versions exports.json exports big_endian.zig for.
-version_list=$(python3 -B -c 'import json, sys
-sets = {tuple(e["versions"]) for e in json.load(open(sys.argv[1]))["exports"] if e["source"] == "big_endian.zig"}
-assert len(sets) == 1, f"big_endian.zig entries differ in their versions: {sets}"
-print(*sets.pop())' "$case_dir/exports.json")
-read -ra versions <<<"$version_list"
+# Each source of exports.json with each Zig version it is exported for, one `source version` line;
+# every entry of a source has the same versions.
+exports_table=$(python3 -B -c 'import json, sys
+sets = {}
+for e in json.load(open(sys.argv[1]))["exports"]:
+    sets.setdefault(e["source"], set()).add(tuple(e["versions"]))
+for source, vs in sorted(sets.items()):
+    assert len(vs) == 1, f"{source} entries differ in their versions: {vs}"
+    for v in sorted(vs.pop()):
+        print(source, v)' "$case_dir/exports.json")
+# The Zig versions exports.json exports SOURCE.zig for (`wide_align.zig`: every supported version).
+versions_of() { awk -v s="$1.zig" '$1 == s { print $2 }' <<<"$exports_table"; }
+read -ra versions <<<"$(versions_of big_endian | tr '\n' ' ')"
 [ "${#versions[@]}" -gt 0 ] || { echo 'exports.json exports big_endian.zig for no version' >&2; exit 1; }
 pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_64)
 # The fixtures with their own translations, proofs and endian-aware native test: library:source.
 fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes WideAlign:wide_align)
-# The Zig versions exports.json exports SOURCE for (`wide_align.zig`: every supported version).
-versions_of() {
-  python3 -B -c 'import json, sys
-print(*sorted({v for e in json.load(open(sys.argv[1]))["exports"] if e["source"] == sys.argv[2] for v in e["versions"]}))' \
-    "$case_dir/exports.json" "$1.zig"
-}
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
@@ -51,7 +52,7 @@ case "${1:---check}" in
     # The endian-aware tests of the fixtures exported by this version.
     tests=()
     for fixture in "${fixtures[@]}"; do
-      [[ " $(versions_of "${fixture#*:}") " = *" $version "* ]] && tests+=("${fixture#*:}")
+      if versions_of "${fixture#*:}" | grep -qxF "$version"; then tests+=("${fixture#*:}"); fi
     done
     [ "${#tests[@]}" -gt 0 ] || { echo "no fixture is exported by Zig $version" >&2; exit 2; }
     # big_endian.zig's native output is compared where an observation is retained.

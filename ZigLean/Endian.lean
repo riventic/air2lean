@@ -24,7 +24,7 @@ Pointer and error bytes are symbolic (`Byte.ptrFrag p i`, `Byte.errFrag e i`): `
 byte's position in the stored value, and no integer read accepts such a byte. Their encodings are
 the same at both orders; the order of their fragments is not observable.
 
-The target's alignment cap is the second parameter of these encodings (`capAlign`): a target may
+The target's alignment cap is the last parameter of these encodings (`capAlign`): a target may
 align an integer, a float or a vector below its natural alignment, and the ABI size of an integer
 follows (`intSizeAt`). `none` is the reference model (x86_64) by `rfl`.
 -/
@@ -58,7 +58,7 @@ end ByteOrder
 /-! ## Alignment caps
 
 A target caps the natural alignment of some types (`tests/roadmap/big-endian/wide_align.zig`,
-`docs/profiles.md` §Alignment): Zig aligns an integer to its byte count rounded up to a power of
+`docs/profiles.md` §Alignment caps): Zig aligns an integer to its byte count rounded up to a power of
 two, at most `std.Target.cMaxIntAlignment` (16 on x86_64, 8 on s390x and, up to Zig 0.14.1, on
 mips64); `f128` to C's `long double` (8 on s390x); a vector to its size, at most 8 on s390x from
 Zig 0.17.0 (its baseline CPU has the vector facility). `c` is that cap, `none` where the target

@@ -3622,7 +3622,8 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
   -- in 4) where the dialect stores integers extended (Zig 0.17.1, `Dialect.intPadding`): natively
   -- the zero-extended ABI integer, so at big endian the padding comes first; the model's packed
   -- encodings put the value bytes first (docs/architecture-audit/big-endian-packed-padding.md).
-  let paddedPacked (id : TyId) : Bool := f.dialect.intPadding == .extended &&
+  let extended := f.dialect.intPadding == .extended
+  let paddedPacked (id : TyId) : Bool := extended &&
     (packedBits f.types id).any fun w => ((f.layouts[id]?).bind (·.size)).any ((w + 7) / 8 < ·)
   for (t, id) in f.types.zipIdx do
     match t with
