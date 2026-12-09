@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 210 rows, 76 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 212 rows, 78 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -50,6 +50,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [carve-size-probes](#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | arena-retain (retaining reset over wpts headers) | - | - |
 | [chain-case-unfold](#row-chain-case-unfold) | A recursive list predicate unfolded by the case the loop tests | arena-retain (loop78 of the retaining reset) | `tests/roadmap/alloc-arena/ArenaSpec/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean` | replace the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one uniform `fsym` walk, drop the local `fsym_atom` attribute and delete `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean) if no other proof uses them, once fsym unfolds a recursive list predicate by the case the step tests. |
 | [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns | P09 | - | - |
+| [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line | P08 lane p08-diag (2026-12-08; report only, nothing built) | - | - |
 | [cond-start-anywhere](#row-cond-start-anywhere) | a condition's start at any point of a program: `FCond.Inv.start` asks an empty futex queue and the condition's words `Ok` at every thread | lane lock-start (2026-11-25), the rest of #lock-start-anywhere; `FRw.Base.start` (RwLockStart.lean) and `RwProd.start` (RwProdStart.lean) inherit it | - | - |
 | [recursive-group-total](#row-recursive-group-total) | Generic total correctness of a recursive function group | L8b-1 tick coverage (Task 09); P03/stack | `Proofs/Pointers/Sep.lean` | Proofs/Pointers/Sep.lean (#617): the private `addDown_group`, which `addDown_total` applies, closes the postcondition by hand after fsym: `EUpd.of_imp`, two `sep_left_comm_eq` reorderings and `congrArg (BitVec.ofNat 64)` with `addDown_sum_step`, because fsym's frame planner cannot match `pts p 8 v` against `pts p 8 v'` when the values are equal only by arithmetic. Missing fsym capability: matching values that are equal by arithmetic (a kernel-checked value-congruence step in the frame planner, or an existential postcondition `∃ y, ⟪y.toNat = x.toNat + sumDown n.toNat⟫ ⋆ pts p 8 y` closed by `fsym_arith`). This capability is separate from this row's generic recursive-group rule (which is why no row of its own tracks it yet: open one when the engine work starts); delete that hand block from `addDown_group` and this site when it lands, and do not close this row while the site stays. |
 | [T1](#row-t1) | credits n is not split for tick_credit | stack-ac lane (codex/stack-ac-ticks) | `ZigLean/Sep/Full/Queue.lean`, `tests/roadmap/queue-adt/QueueAdt/Clients.lean` | Done 2026-12-04: `RotatedPaid`/`rotated_of_paid` (Clients.lean) deleted, `rotate_spec`/`rotateShift_spec` by `fsym [S.push_spec, S.pop_spec]` directly. Left: delete `QueueImpl.PushStepFree` and `QueueImpl.push_spec_stepFree` (Queue.lean), and restate `pushAll_exact`/`pushAll_total`/`pushAll_steps`/`pushAll_not_within` without the `h0` premise for `ys.length + 1` plus the declared counts of the pushes. |
@@ -97,6 +98,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [typed-cell-other-elem](#row-typed-cell-other-elem) | a store or load at another element type under a typed cell (`*u32` as `*[4]u8`; L04 payload view) | fsym-engine lane for L04 (2026-12-04; report only, nothing built) | - | No workaround in the tree: L04's register entry lists `a payload accessed at another element type` under Remaining. When closed: fixtures for `*u32` as `*[4]u8` under an owned union in tests/roadmap/sep-auto and the L04 lifetimes fixture, and that line of assurance/register/L04.md goes. |
 | [struct-rest-copies](#row-struct-rest-copies) | Per-client copies of the struct-on-the-stack rest plumbing | C14 lane c14-gate2 (2026-12-08, PR 2b of the two-waiter broadcast client) | `Proofs/Handoff/Protocol.lean`, `Proofs/MutexCounter/Protocol.lean`, `Proofs/SemCounter/Protocol.lean`, `Proofs/SemCounter/Mem.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Sync/SnapshotCache.lean` | Migrate each site to `StructLo` (its layout gives `st : StructLo`, as `Gate.Layout.st`), one client per PR; the row closes when no site keeps its own `IoRest`, `Rest`, `BlkOk`, `blk_of`, `cells_same` or `res_eq`. |
 | [prim-step-live](#row-prim-step-live) | A primitive's code step does not say that the stepping thread is live | C14 lane c14-gate4 (2026-12-08, PR 2b of the two-waiter broadcast client, #1028) | - | Close when the admission carries the fact and `Proofs/Gate` keeps the joined waiters' clocks in `U` (with `main`'s join count, which `U` needs for `Thread.joinValid` at each join). |
+| [sched-turn-copy](#row-sched-turn-copy) | `Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace` | C13 lane c13-fair (2026-12-08, PR #1024) | `ZigLean/Conc/Fair.lean` | Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean. |
 
 ## Closed rows
 
@@ -1560,6 +1562,15 @@ Progress: pending maintainer approval
 
 Request: `@[fsym_upd]` ghost-update registry keyed by heads, tried at returns; generalizes caller updates (9f); replaces #64–#67 workarounds with the bump-ledger family
 
+<a id="row-residual-air-site"></a>
+### #residual-air-site a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line
+
+Status: **open**. Requester: P08 lane p08-diag (2026-12-08; report only, nothing built).
+
+Progress: Open, PR #993 (Phase 1 gap list). P08 asks to map failed obligations to Zig file/line, AIR instruction and contract. For a model failure this exists (counterexample bundles: candidate AIR sites with I05 spans). For a proof obligation, the `fsym.report` origin (P09-E1) names the judgment, condition, reason, rule and the command as Lean text (`program`), but nothing that identifies the AIR instruction: binders print as the walk named them (`x`), a `Zig.store` has no binder, and an inlined callee's commands look like the caller's. Mapping the text back to an instruction would be a guess, so the tooling does not do it.
+
+Request: Each residual's origin carries the canonical AIR instruction id (and function) of the command it stopped at, from provenance the walk does not have to guess: for example the emitter names every command's binder `i<id>` (also a `Unit` one, which changes no term up to binder names) and the report reads the binder of the command's continuation, or the emitter marks commands with a reducible identity the rules see through. Which carrier is a design choice (translator output vs engine); a tool then maps id -> AIR `dbg_stmt`/`src` span as counterexample bundles do.
+
 <a id="row-lock-start-anywhere"></a>
 ### #lock-start-anywhere a lock's start at any point of a program: the clock, waiter and atomics premises of `FLock.Inv.make` range over the whole machine
 
@@ -2532,3 +2543,16 @@ Progress: Open; blocks `gatePair`'s second join and its read of `n` (C14 item 2)
 Request: Add `t < m.threads.size ∧ joinedB m t = false` to the code-step alternative of `FPrim.ofWords.Step` (as `PartTick` has it), discharged where the rules take a code step (the running thread is current and in the condition's or event's code, so its lock place is not `gone`: `FLock.Inv.ht`). A framework change (`FPrim`, `FCond`, `FEvent` rules): maintainer decision.
 
 Deletion plan: Close when the admission carries the fact and `Proofs/Gate` keeps the joined waiters' clocks in `U` (with `main`'s join count, which `U` needs for `Thread.joinValid` at each join).
+
+<a id="row-sched-turn-copy"></a>
+### #sched-turn-copy `Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace`
+
+Status: **open**. Requester: C13 lane c13-fair (2026-12-08, PR #1024).
+
+Progress: Open. `WeakFair` (SCH-01) reads the turns of `Sched.go`, which `go` does not expose, and `ZigLean/Conc/Sched.lean` was not to be edited by this lane. So `next` (one turn) and `start` (the state before the first turn) restate `go`'s turn and `runTrace`'s prelude, and the kernel checks them against the originals (`Sched.go_succ`, `Sched.runTrace_of_start`): a change to `go` breaks the build, never silently.
+
+Request: Define `Sched.go` as `next` repeated and `Sched.runTrace` through `start` in `ZigLean/Conc/Sched.lean` (same results by `rfl`), so the turn is written once.
+
+Workaround sites: `ZigLean/Conc/Fair.lean`
+
+Deletion plan: Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean.
