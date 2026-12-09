@@ -1616,7 +1616,7 @@ theorem wp_proj {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
     (proto pushOf).WP t (ConcM.liftMem (ptrProject p f) : ConcM Tgt Ptr) Q G m n := by
   obtain ⟨b, hpb, hbk, h0, h16⟩ := Solo.InBlk.spec hp
   have hb : b = 0 ∨ b = 1 ∨ b = 2 := by omega
-  obtain ⟨-, -, -, h0', h16'⟩ := Solo.InBlk.spec hfp
+  obtain ⟨b', -, -, h0', h16'⟩ := Solo.InBlk.spec hfp
   exact WP.liftMem_pure (Inv.proj hi hb hpb h0 hfb h0' h16 h16') rfl h
 
 /-- Pusher `u` reads a field of its `PushCtx`: the bytes at offset `o` are those of `v₀` (`hq`).
