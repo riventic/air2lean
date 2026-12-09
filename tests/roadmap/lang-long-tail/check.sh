@@ -38,6 +38,7 @@ fixtures=(
   "runtime_lanes RuntimeLanes"
   "float_lanes FloatLanes"
   "float_lanes_aarch64 FloatLanes"
+  "float_bits FloatBits"
   "lane_values LaneValues"
   "lane_shapes LaneShapes"
 )

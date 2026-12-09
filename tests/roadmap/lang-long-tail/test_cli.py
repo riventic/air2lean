@@ -289,6 +289,23 @@ def float_lanes(binary):
     reject(binary, beyond, FL, "a pointer to a vector lane (vector_index)")
 
 
+FB = ["--namespace", "FloatBits", "--prefix", "float_bits."]
+
+
+def float_bits(binary):
+    # A float `@bitCast` keeps its bits: an integer of another width on the other side (which
+    # Sema never writes) is rejected, in either direction and in every version's export.
+    for version in ("0.16.0", "0.17.1"):
+        docs = fixtures("float_bits", version)
+        for fn in ("intOps", "floatOps"):  # f64 → u64, u64 → f64; edited to f32 ↔ u64
+            name, doc = next((n, d) for n, d in docs.items() if d["name"] == f"float_bits.Bits(f64,u64).{fn}")
+            accept(binary, {name: doc}, FB)
+            edited = copy.deepcopy(doc)
+            edited["types"] = [dict(t, bits=32, abi_size=4, abi_align=4) if t.get("k") == "float" else t
+                               for t in edited["types"]]
+            reject(binary, {name: edited}, FB, "a `@bitCast` between an integer or float of")
+
+
 def main():
     binary = Path(sys.argv[1]).resolve()
     error_params(binary)
@@ -298,6 +315,7 @@ def main():
     error_ints(binary)
     runtime_lanes(binary)
     float_lanes(binary)
+    float_bits(binary)
     print("lang-long-tail test_cli: ok")
 
 
