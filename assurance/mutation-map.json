@@ -65,6 +65,14 @@
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "a vector in memory on a 32-bit profile needs the LLVM backend"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "error=\"a bitcast between an optional pointer (`?*T`) and another type\""
+        },
+        {
+          "path": "tests/roadmap/pointer-width/PointerWidth/CPtrs/V0_17_1/Wasm32/Lines.lean",
+          "anchor": "#guard run bool (cWordIsNull 2) == \"error Zig.Error.panic\""
         }
       ],
       "mutants": [
@@ -82,9 +90,12 @@
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-vector-usize-lane-stride-64", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
-        {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"}
+        {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-c-pointer-u16-stride-1", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics or vectors mutant must change exactly its cases' lines against the native observation."
+      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors or cptrs mutant must change exactly its cases' lines against the native observation."
     },
     "T03": {
       "categories": [
