@@ -321,6 +321,7 @@ FIXTURES = [
         ("auto_items", "AutoItems", ("0.14.1", "0.15.2")),
         ("opt_items", "OptItems", ("0.14.1", "0.15.2")),
         ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
+        ("error_items", "ErrorItems", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)),
