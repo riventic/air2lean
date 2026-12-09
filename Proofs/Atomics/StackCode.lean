@@ -270,8 +270,7 @@ theorem loop_body (u : ThreadId) (s : K.σp) (G : ThreadId → Gh) (m : Mem) (d 
   obtain ⟨hc, g, hi, hg⟩ := h
   rw [K.pbody_eq, bodyOf]
   -- the pusher is thread 1 or 2 (the invariant): the walk is of each, with its literal pointers
-  -- (split here: the walk's entry does not split a fact after `hc`, ledger #wp-entry-renamed-hyp)
-  obtain rfl | rfl := (pusher_facts hi hg hc).1 <;>
+  have hu := (pusher_facts hi hg hc).1
   fsym [wp_tick (pushOf := K.pushOf), wp_proj (pushOf := K.pushOf), wp_ctxS (pushOf := K.pushOf),
     wp_ctxN (pushOf := K.pushOf), wp_next (pushOf := K.pushOf), wp_cas (pushOf := K.pushOf),
     K.pagain_rep, K.pagain_stop, loopInv, loopPost, Gh.pushing]
