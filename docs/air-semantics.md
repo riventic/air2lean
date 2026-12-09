@@ -864,10 +864,9 @@ with `Sem.kindReason` of the parameter and result types. The reasons are `Sem.ou
 the instruction kind, the types of the instruction and its operands for the value kind (a struct,
 an enum, a float, a vector, …), and the shapes that an arm takes only in part (a load or store of
 an error union or of a value with a part that has no memory dictionary outside a register local,
-a cast between an integer and a pointer, a field of a packed struct, a call out of the
-program). The decision does not follow paths:
-`layout.ptrFromAddr` is outside for its `@ptrFromInt`, although every corpus input panics before
-it. Every function outside is counted under each of its reasons, and the table is printed; a
+a cast of a pointer optional or an error set, a field of a packed struct, a call out of the
+program). The decision does not follow paths: a function is outside for an instruction that no
+corpus input reaches. Every function outside is counted under each of its reasons, and the table is printed; a
 function that passes the classifier and is stuck on an input fails the run (a reason is missing).
 The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
 coverage changes only with a reviewed `--update`.
@@ -877,12 +876,19 @@ only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
-| 0.17.1 | 48 of 184 | 13377 | 11034 | 446 | 1895 | 2 | 0 | 0 |
-| 0.16.0 | 49 of 184 | 13677 | 11334 | 446 | 1895 | 2 | 0 | 0 |
+| 0.17.1 | 52 of 184 | 14577 | 11784 | 446 | 2345 | 2 | 0 | 0 |
+| 0.16.0 | 53 of 184 | 14877 | 12084 | 446 | 2345 | 2 | 0 | 0 |
 
-The 48 functions: `basic` (8), `errors` (3), `layout` (4), `options` (3), `pointers` (8),
+The 52 functions: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
-`layout.laneSet`. Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
+`layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
+`@intFromPtr`), `align4` (`@alignCast`, whose safety check takes the address), `ptrFromAddr`
+(`@ptrFromInt` after its checks; every corpus input fails one) and `ptrRoundTrip`
+(`@ptrFromInt(@intFromPtr(p))`), 1200 cases at each version (750 values, 450 panics), added
+from the bounded run (`--examples layout`: 8 functions at 0.17.1, 9 at 0.16.0, no
+disagreement). The other 26 functions with such a cast keep another reason (atomics, std handles,
+calls out of the program, slicing, packed structs); a cast of a pointer optional, a C or
+`allowzero` pointer, or an error set keeps the casts reason. Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
 `lightOf`, `next`, `prioValue`, `severity`: enum arguments, results, constants, switches,
 `@enumFromInt`, `@intFromEnum`, and an enum in a local), 1077 cases at each version (824 values,
 253 panics); their counts were added from the bounded run (`--examples variants`) to the full run
@@ -897,13 +903,13 @@ the `ret_load` arm is compared three ways on 300 inputs per version; each of the
 functions with a `ret_load` is kept outside by another reason (a union, an enum or a std handle). No
 disagreement was found. As an end-to-end control, an interpreter with
 `is_non_null` negated gives 600 disagreements on `options.findOr` and
-`options.firstIndexPlusOne`. The 136 functions outside (0.17.1), by the stage of
+`options.firstIndexPlusOne`. The 132 functions outside (0.17.1), by the stage of
 [research/V01-V02.md](research/V01-V02.md) that removes a reason (a function counts under each of
 its reasons):
 
 | Stage | Functions | Largest reasons (functions) |
 |---|---|---|
-| 4 (unions, packed structs, casts, globals) | 79 | casts other than integer to integer and pointer to pointer 30, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 |
+| 4 (unions, packed structs, casts, globals) | 75 | casts other than integer to integer, between pointers and between a pointer and its address 26, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 |
 | 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
 | 6 (atomics, threads, externals) | 31 | a call out of the program 28, std handles 25, atomics 14, indirect calls 2 |
 | not staged | 21 | volatile, allowzero, bit-packed or sentinel-terminated pointers 18, integer shifts 4 |

@@ -26,7 +26,9 @@ The fragment:
   (`Zig.allocStack`) freed when the function returns; `load`/`store` of an integer, `bool` or
   pointer go through `Zig.load`/`Zig.store` at the pointer type's alignment (`store` of
   `undefined`: `Zig.storeUndef`); `struct_field_ptr` of a non-`packed` struct is
-  `Zig.ptrProject` by the field's offset; a pointer `bitcast` keeps the pointer; `==`/`!=` and
+  `Zig.ptrProject` by the field's offset; a pointer `bitcast` keeps the pointer (checking a
+  stricter alignment), `@intFromPtr` is its address and `@ptrFromInt` the pointer at an address
+  (§Pointers and addresses); `==`/`!=` and
   the order of two pointers compare their addresses (`Zig.ptrEqAddr`, `Zig.ptrLt`, `Zig.ptrLe`);
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
