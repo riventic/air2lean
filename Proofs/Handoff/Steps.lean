@@ -83,18 +83,8 @@ theorem R_eq {Y Y' : ThreadId → X} (hv : (Y' 1).ph.hasV = (Y 1).ph.hasV)
 no write, no queue entry, and `t`'s place and claim stay those of `out` (`FCond.Inv.frame`). -/
 theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
     (hI : (C Lo).Inv (L Lo) G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    (C Lo).Inv (L Lo) (upd G t g) m := by
-  have hcg : (C Lo).ph g = .out := h₁
-  have hct : (C Lo).ph (G t) = .out := h₀
-  refine hI.frame rfl rfl rfl rfl rfl (fun w hw _ _ => hw) (Nat.le_refl _)
-    (fun _ => VClock.le_refl _)
-    (fun h => by rw [hcg, hct] at h; rcases h with h | h <;> cases h)
-    (fun _ _ h => by rw [hcg] at h; cases h) (fun _ _ _ _ h => by rw [hcg] at h; cases h)
-    (fun h => by obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [hct] at h'; cases h')
-    (fun h => by rw [hcg] at h; cases h) (fun h => by rw [hcg] at h; cases h)
-    (fun h => absurd hcg h)
-    (hI.cnt_frame rfl rfl (fun _ => rfl) (fun _ _ _ h => h) (by rw [hcg, hct]) (by rw [hcg, hct])
-      (by simp [FCond.cl, hcg, hct, FCond.regCl, CPh.incN]))
+    (C Lo).Inv (L Lo) (upd G t g) m :=
+  hI.out_upd h₀ h₁
 
 /-- **A change of thread `t`'s program place** at the same memory, out of the condition's and
 the event's code: `U` holds with the new ghost value `g₁` given its fields that read the

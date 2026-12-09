@@ -80,11 +80,12 @@ echo 'condition broadcast gate passed: 0.15.2, 0.16.0 and 0.17.1 translate to th
 # `sync.handoffAll` (0.16.0; 0.17.1 through its case theorems) `Io.Condition.broadcast`; each is
 # proved from the condition contract (`CondImpl.broadcast_wp`), `sync`'s once for every
 # translation and implementation (`Proofs/Handoff/IoCode.lean`). `sync.gatePair` (two waiters, one
-# broadcast) has the kernel-computed run `gatePair_completes`, under a schedule in which both
-# waiters sleep before the gate opens. Their mutants are each built in a check tree and rejected
-# in the client's module. Lake's own search path only (as the check trees).
+# broadcast; 0.16.0, 0.17.1 through its case theorems) is proved the same way
+# (`Proofs/Gate/IoCode.lean`) and has the kernel-computed run `gatePair_completes`, under a
+# schedule in which both waiters sleep before the gate opens. Their mutants are each built in a
+# check tree and rejected in the client's module. Lake's own search path only (as the check trees).
 python3 -B "$here/mutations.py" --self-test
 env -u LEAN_PATH lake build Proofs.Threadsync.Handoff Proofs.Sync.Handoff Proofs.Sync.HandoffCases \
-  Proofs.Sync.Gate
+  Proofs.Sync.Gate Proofs.Sync.GateCases
 env -u LEAN_PATH python3 -B "$here/mutations.py" run "$work"
-echo 'condition broadcast client gate passed: the handoffAll clients are proved, gatePair completes; their mutants are rejected'
+echo 'condition broadcast client gate passed: the handoffAll and gatePair clients are proved, gatePair completes; their mutants are rejected'

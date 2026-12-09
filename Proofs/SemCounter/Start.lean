@@ -398,18 +398,8 @@ theorem R_eq_of {Y Y' : ThreadId → X} (hh : held (fun u => (Y' u).ph) = held (
 (`FCond.Inv.frame`). -/
 theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
     (hI : C.Inv L G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    C.Inv L (upd G t g) m := by
-  have hcg : C.ph g = .out := h₁
-  have hct : C.ph (G t) = .out := h₀
-  refine hI.frame rfl rfl rfl rfl rfl (fun w hw _ _ => hw) (Nat.le_refl _)
-    (fun _ => VClock.le_refl _)
-    (fun h => by rw [hcg, hct] at h; rcases h with h | h <;> cases h)
-    (fun _ _ h => by rw [hcg] at h; cases h) (fun _ _ _ _ h => by rw [hcg] at h; cases h)
-    (fun h => by obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [hct] at h'; cases h')
-    (fun h => by rw [hcg] at h; cases h) (fun h => by rw [hcg] at h; cases h)
-    (fun h => absurd hcg h)
-    (hI.cnt_frame rfl rfl (fun _ => rfl) (fun _ _ _ h => h) (by rw [hcg, hct]) (by rw [hcg, hct])
-      (by simp [FCond.cl, hcg, hct, FCond.regCl, CPh.incN]))
+    C.Inv L (upd G t g) m :=
+  hI.out_upd h₀ h₁
 
 /-- **A change of `t`'s part keeps `U`**, at the same memory: the places stay. -/
 theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Res} (hu : U G rX m) :
