@@ -1938,63 +1938,84 @@
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#bitptr-load-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#bitptr-store-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
+    },
+    "tests/roadmap/big-endian/mutations.py#capped-u128-little-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#packed-float-struct-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#packed-union-bits-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#packed-union-get-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
+    },
+    "tests/roadmap/big-endian/mutations.py#u136-array-cap-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
+    },
+    "tests/roadmap/big-endian/mutations.py#u136-load-cap-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#vector-lane-bit-little-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#vector-lane-load-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/big-endian/mutations.py#vector-lane-store-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "be05e7fe0b4b951e3d8c34342bc0e330d63e22fec3ce93df1e0ded9bbd31ed65"
+      "block_sha256": "c43a78d9ba44c5741d8a0c031ea2f020475435d32964002b62b1f4618967092b"
     },
     "tests/roadmap/bitops/mutations.py#clz_is_ctz": {
       "killed_by": {

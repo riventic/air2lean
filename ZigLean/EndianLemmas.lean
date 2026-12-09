@@ -13,6 +13,7 @@ Proof-only (it imports `ZigLean/Mem/Lemmas.lean` through `ZigLean.ReprCast`), so
 * `intEncOf_lawful`, `sliceEncOf_lawful`, `optSliceEncOf_lawful`: integers of every width,
   slices and optional slices read back as stored; `floatEncOf_decode_encode`: so does a float
   that is not a NaN; `intEncExt_lawful`: so does an integer stored with its padding extended;
+  each at every alignment cap (`capValid`; `intSizeAt_eight_mul`: a capped size is whole bytes);
 * `floatEncOf_nan_int`, `floatEncOf_decode_encode_nan`: a stored NaN's bytes are undefined, so
   an integer or float read of them is `.unspecified` (`docs/architecture-audit/nan-bits.md`);
 * `Vec.packedEncOf_lawful`: a vector reads back as stored, whenever its lanes' bits do;
@@ -43,22 +44,28 @@ theorem intOfBytesOf_padTo (o : ByteOrder) {n : Nat} (v : BitVec n) (size : Nat)
     rw [this, Array.reverse_reverse]
     exact intOfBytes_intBytes v
 
-/-- Integers of every width read back as stored, at both orders. -/
-theorem intEncOf_lawful (o : ByteOrder) (n : Nat) : @LawfulEnc (BitVec n) (intEncOf o n) := by
-  letI := intEncOf o n
+/-- The value bytes fit the ABI size under every alignment cap. -/
+theorem intBytes_le_intSizeAt (c : Option Nat) (n : Nat) : (n + 7) / 8 ≤ intSizeAt c n :=
+  le_alignUp _ _
+
+/-- Integers of every width read back as stored, at both orders and every alignment cap. -/
+theorem intEncOf_lawful (o : ByteOrder) (n : Nat) (c : Option Nat := none) :
+    @LawfulEnc (BitVec n) (intEncOf o n c) := by
+  letI := intEncOf o n c
   refine ⟨fun v => ?_, fun v => intOfBytesOf_padTo o v _⟩
-  show (padTo (intSize n) (intBytesOf o v)).size = intSize n
+  show (padTo (intSizeAt c n) (intBytesOf o v)).size = intSizeAt c n
   simp [padTo, intBytesOf, intBytes_size]
-  have := intBytes_le_intSize n
+  have := intBytes_le_intSizeAt c n
   omega
 
 /-- An integer with padding bits stored and loaded as Zig 0.17.1 does (`intEncExt`) reads back as
-stored, at both orders and both signednesses. -/
-theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : BitVec n) :
-    (intEncExt o signed n).decode ((intEncExt o signed n).encode v) = pure v := by
-  have hle : n ≤ 8 * intSize n := by
-    have := intBytes_le_intSize n; omega
-  have hv : (intExtend signed (8 * intSize n) v).setWidth n = v := by
+stored, at both orders, both signednesses and every alignment cap. -/
+theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : BitVec n)
+    (c : Option Nat := none) :
+    (intEncExt o signed n c).decode ((intEncExt o signed n c).encode v) = pure v := by
+  have hle : n ≤ 8 * intSizeAt c n := by
+    have := intBytes_le_intSizeAt c n; omega
+  have hv : (intExtend signed (8 * intSizeAt c n) v).setWidth n = v := by
     cases signed
     · simp [intExtend, BitVec.setWidth_setWidth_of_le _ hle]
     · apply BitVec.eq_of_getElem_eq
@@ -66,11 +73,12 @@ theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : B
       simp only [intExtend, if_true, BitVec.getElem_setWidth]
       rw [← BitVec.getLsbD_eq_getElem, BitVec.getLsbD_signExtend]
       simp [hi, Nat.lt_of_lt_of_le hi hle]
-  have hd := (intEncOf_lawful o (8 * intSize n)).decode_encode (intExtend signed (8 * intSize n) v)
+  have hd := (intEncOf_lawful o (8 * intSizeAt c n) c).decode_encode
+    (intExtend signed (8 * intSizeAt c n) v)
   show (do
-      let x ← (intEncOf o (8 * intSize n)).decode
-        ((intEncOf o (8 * intSize n)).encode (intExtend signed (8 * intSize n) v))
-      if intExtend signed (8 * intSize n) (x.setWidth n) = x then pure (x.setWidth n)
+      let x ← (intEncOf o (8 * intSizeAt c n) c).decode
+        ((intEncOf o (8 * intSizeAt c n) c).encode (intExtend signed (8 * intSizeAt c n) v))
+      if intExtend signed (8 * intSizeAt c n) (x.setWidth n) = x then pure (x.setWidth n)
       else throw .unspecified : Result (BitVec n)) = pure v
   rw [hd]
   simp [hv]
@@ -92,14 +100,36 @@ theorem intSize_eight_mul_intSize (n : Nat) : intSize (8 * intSize n) = intSize 
   repeat' split
   all_goals omega
 
+/-- The same under a target's alignment cap (`capValid`: a power of two up to 16). -/
+theorem intSizeAt_eight_mul (c : Option Nat) (hc : capValid c = true) (n : Nat) :
+    intSizeAt c (8 * intSizeAt c n) = intSizeAt c n := by
+  rcases c with _ | c
+  · exact intSize_eight_mul_intSize n
+  have h : ∀ k, intSizeAt (some c) (8 * k) = alignUp k (Nat.min (intAlign (8 * k)) c) := fun k => by
+    unfold intSizeAt intAlignAt capAlign; congr 1; omega
+  rw [h]
+  generalize hk : intSizeAt (some c) n = k
+  simp only [capValid, Bool.or_eq_true, beq_iff_eq] at hc
+  have hk' : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 4 ∨ k = 8 ∨ k = 16 ∨ c ∣ k ∨ 16 ∣ k := by
+    subst hk
+    unfold intSizeAt intAlignAt capAlign intAlign alignUp
+    simp only [Nat.min_def]
+    rcases hc with ((((rfl | rfl) | rfl) | rfl) | rfl) <;> repeat' split
+    all_goals omega
+  unfold intAlign alignUp
+  simp only [Nat.min_def]
+  rcases hc with ((((rfl | rfl) | rfl) | rfl) | rfl) <;> repeat' split
+  all_goals omega
+
 /-- `intEncExt` is lawful: its image is the whole ABI integer, and reads back as stored. -/
-theorem intEncExt_lawful (o : ByteOrder) (signed : Bool) (n : Nat) :
-    @LawfulEnc (BitVec n) (intEncExt o signed n) := by
-  letI := intEncExt o signed n
-  refine ⟨fun v => ?_, fun v => intEncExt_decode_encode o signed v⟩
-  show ((intEncOf o (8 * intSize n)).encode _).size = intSize n
-  rw [(intEncOf_lawful o (8 * intSize n)).size_encode]
-  exact intSize_eight_mul_intSize n
+theorem intEncExt_lawful (o : ByteOrder) (signed : Bool) (n : Nat) (c : Option Nat := none)
+    (hc : capValid c = true := by decide) :
+    @LawfulEnc (BitVec n) (intEncExt o signed n c) := by
+  letI := intEncExt o signed n c
+  refine ⟨fun v => ?_, fun v => intEncExt_decode_encode o signed v c⟩
+  show ((intEncOf o (8 * intSizeAt c n) c).encode _).size = intSizeAt c n
+  rw [(intEncOf_lawful o (8 * intSizeAt c n) c).size_encode]
+  exact intSizeAt_eight_mul c hc n
 
 /-- A padding bit that is not the extension of the value is `.unspecified` (`trunc nuw`/`trunc nsw`
 poison): the bytes of the `u16` `0x0200` are no `i10` (native 0.17.1 ReleaseSafe reads 512, no
@@ -120,29 +150,32 @@ theorem intEncOf_i10_zero_padding :
     (Enc.decode (Enc.encode (0x0200 : BitVec 16)) : Result (BitVec 10)).run = some (.ok 0x200) := by
   decide +kernel
 
-/-- A float's encoding has the size of the format's integer, at both orders. -/
-theorem floatEncOf_size_encode (o : ByteOrder) (fmt : FloatFmt) (v : Float fmt) :
-    ((floatEncOf o fmt).encode v).size = intSize fmt.width := by
-  have := intBytes_le_intSize fmt.width
+/-- A float's encoding has the size of the format's integer, at both orders and every alignment
+cap. -/
+theorem floatEncOf_size_encode (o : ByteOrder) (fmt : FloatFmt) (v : Float fmt)
+    (c : Option Nat := none) : ((floatEncOf o fmt c).encode v).size = intSizeAt c fmt.width := by
+  have := intBytes_le_intSizeAt c fmt.width
   show (padTo _ _).size = _
   simp [padTo, maskedBytes]
   omega
 
-/-- A float that is not a NaN reads back as stored (its bits), at both orders. -/
+/-- A float that is not a NaN reads back as stored (its bits), at both orders and every alignment
+cap. -/
 theorem floatEncOf_decode_encode (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
-    (h : v.isNaN = false) : (floatEncOf o fmt).decode ((floatEncOf o fmt).encode v) = pure v := by
+    (h : v.isNaN = false) (c : Option Nat := none) :
+    (floatEncOf o fmt c).decode ((floatEncOf o fmt c).encode v) = pure v := by
   show (do pure (⟨← intOfBytesOf o fmt.width
-    (padTo (intSize fmt.width) (o.arrange (maskedBytes v.bits v.detMask))) false⟩ : Float fmt)) =
-      pure v
+    (padTo (intSizeAt c fmt.width) (o.arrange (maskedBytes v.bits v.detMask))) false⟩ :
+      Float fmt)) = pure v
   rw [Float.maskedBytes_of_not_isNaN h, ← intBytesOf, intOfBytesOf_padTo]
   rfl
 
 /-- A NaN's bytes are undefined, value and padding (`Float.detMask`): the model's canonical NaN
 stands for every NaN, and native code stores a target-specific one. -/
 theorem floatEncOf_encode_nan (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
-    (h : v.isNaN = true) :
-    (floatEncOf o fmt).encode v = Array.replicate (intSize fmt.width) .undef := by
-  have := intBytes_le_intSize fmt.width
+    (h : v.isNaN = true) (c : Option Nat := none) :
+    (floatEncOf o fmt c).encode v = Array.replicate (intSizeAt c fmt.width) .undef := by
+  have := intBytes_le_intSizeAt c fmt.width
   show padTo _ (o.arrange (maskedBytes v.bits v.detMask)) = _
   rw [Float.maskedBytes_of_isNaN h]
   cases o <;> simp [padTo, Nat.add_sub_cancel' this]
@@ -166,18 +199,19 @@ theorem intOfBytesOf_replicate_undef (o : ByteOrder) {n s : Nat} (trunc : Bool) 
 that fits them, is `.unspecified`: the model's canonical NaN bits are not derivable (the
 counterexample of `docs/architecture-audit/nan-bits.md`). -/
 theorem floatEncOf_nan_int (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt} (h : v.isNaN = true)
-    {n : Nat} (trunc : Bool) (hn : 0 < n) (hs : (n + 7) / 8 ≤ intSize fmt.width) :
-    intOfBytesOf o n ((floatEncOf o fmt).encode v) trunc = throw .unspecified := by
-  rw [floatEncOf_encode_nan o fmt h]
+    {n : Nat} (trunc : Bool) (hn : 0 < n) {c : Option Nat} (hs : (n + 7) / 8 ≤ intSizeAt c fmt.width) :
+    intOfBytesOf o n ((floatEncOf o fmt c).encode v) trunc = throw .unspecified := by
+  rw [floatEncOf_encode_nan o fmt h c]
   exact intOfBytesOf_replicate_undef o trunc hn hs
 
 /-- A stored NaN read back as a float is `.unspecified` too: the model cannot say which NaN the
 bytes hold (an over-approximation; `docs/floats.md` §NaN in memory). -/
 theorem floatEncOf_decode_encode_nan (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
-    (h : v.isNaN = true) :
-    (floatEncOf o fmt).decode ((floatEncOf o fmt).encode v) = throw .unspecified := by
-  show (do pure (⟨← intOfBytesOf o fmt.width ((floatEncOf o fmt).encode v) false⟩ : Float fmt)) = _
-  rw [floatEncOf_nan_int o fmt h false (by cases fmt <;> decide) (intBytes_le_intSize _)]
+    (h : v.isNaN = true) (c : Option Nat := none) :
+    (floatEncOf o fmt c).decode ((floatEncOf o fmt c).encode v) = throw .unspecified := by
+  show (do pure (⟨← intOfBytesOf o fmt.width ((floatEncOf o fmt c).encode v) false⟩ :
+    Float fmt)) = _
+  rw [floatEncOf_nan_int o fmt h false (by cases fmt <;> decide) (intBytes_le_intSizeAt c _)]
   rfl
 
 /-- A slice reads back as stored: its pointer, then its length at order `o`. -/
@@ -230,10 +264,13 @@ theorem optSliceEncOf_lawful (o : ByteOrder) : @LawfulEnc (Option Slice) (optSli
 
 /-! ## Vectors -/
 
-/-- A vector reads back as stored at both orders, whenever its lanes' bits do. -/
+/-- A vector reads back as stored at both orders and every alignment cap (which changes only its
+alignment), whenever its lanes' bits do. -/
 theorem Vec.packedEncOf_lawful (o : ByteOrder) {α : Type} (n w : Nat) (toBits : α → BitVec w)
-    (ofBits : BitVec w → α) (h : ∀ x, ofBits (toBits x) = x) :
-    @LawfulEnc (Vec α n) (Vec.packedEncOf o n w toBits ofBits) := by
+    (ofBits : BitVec w → α) (h : ∀ x, ofBits (toBits x) = x) (c : Option Nat := none) :
+    @LawfulEnc (Vec α n) (Vec.packedEncOf o n w toBits ofBits c) := by
+  suffices h0 : @LawfulEnc (Vec α n) (Vec.packedEncOf o n w toBits ofBits) from
+    @LawfulEnc.mk _ (Vec.packedEncOf o n w toBits ofBits c) h0.1 h0.2
   cases o with
   | little =>
     rw [Vec.packedEncOf_little]

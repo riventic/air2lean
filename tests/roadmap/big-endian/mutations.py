@@ -14,7 +14,10 @@ Each mutant is well-typed Lean that changes only the byte order of a layout:
   `BigEndian.PackedBits.V0_17_1.Proofs` (`union_s390x`, `struct_s390x`, `nested_s390x`) fails;
 * `BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean` (`vector_lanes.zig`): a lane load or store
   through a lane pointer at the little-endian order, or a lane at its little-endian bit offset
-  (lane `i` at `i * w`). `BigEndian.VectorLanes.V0_17_1.Proofs` (`lanes_s390x`) fails.
+  (lane `i` at `i * w`). `BigEndian.VectorLanes.V0_17_1.Proofs` (`lanes_s390x`) fails;
+* `BigEndian/WideAlign/V0_17_1/S390x/Gen.lean` (`wide_align.zig`): a `u136`'s alignment cap
+  dropped (32 bytes, not 24) in an array store or a load, or a capped `u128` stored at the
+  little-endian order. `BigEndian.WideAlign.V0_17_1.Proofs` (`caps_s390x`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -32,8 +35,9 @@ LIBRARY = "BigEndian"
 GEN = "BigEndian/V0_17_1/S390x/Gen.lean"
 PACKED = "BigEndian/PackedBits/V0_17_1/S390x/Gen.lean"
 LANES = "BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean"
+WIDE = "BigEndian/WideAlign/V0_17_1/S390x/Gen.lean"
 PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
-          LANES: "BigEndian.VectorLanes.V0_17_1.Proofs"}
+          LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs"}
 
 # name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
@@ -57,6 +61,15 @@ MUTANTS = {
         "Zig.storeLaneOf .little (α := BitVec 9) 5 2 18 i4 p1"),
     "vector-lane-bit-little-offset": (
         LANES, "Zig.loadLaneOf .big (BitVec 12) 5 2 24 i3", "Zig.loadLaneOf .big (BitVec 12) 5 2 0 i3"),
+    "u136-array-cap-dropped": (
+        WIDE, "Zig.Enc.vectorWith 3 (Zig.intEncExt .big false 136 (some 8))",
+        "Zig.Enc.vectorWith 3 (Zig.intEncExt .big false 136)"),
+    "u136-load-cap-dropped": (
+        WIDE, "Zig.intEncExt .big false 136 (some 8); Zig.load (BitVec 136) 8",
+        "Zig.intEncExt .big false 136; Zig.load (BitVec 136) 8"),
+    "capped-u128-little-order": (
+        WIDE, "Zig.intEncOf .big 128 (some 8); Zig.store (α := BitVec 128) 8 i1 p0)",
+        "Zig.intEncOf .little 128 (some 8); Zig.store (α := BitVec 128) 8 i1 p0)"),
 }
 
 
