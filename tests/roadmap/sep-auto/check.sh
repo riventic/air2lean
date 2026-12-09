@@ -3,6 +3,7 @@
 # small library-only examples: the arithmetic solver, walks/returns, the concurrent backend,
 # variable pointers (Facts), a large generated body (Large), and the scenarios of the retired
 # step/frame tactics and total-correctness checks (Steps, Frame, Total), range laws (Plan),
+# the checked integer divisions, remainders, negations and shifts (IntSteps),
 # sum laws (Sums: credits and receipts counted at steps and calls), the
 # region library (Region) and providers over the whole precondition (Providers: tagged shares,
 # pointer `==` across live blocks, `Within`) and the planning order with terms equal up to
