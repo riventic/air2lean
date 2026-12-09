@@ -228,6 +228,18 @@ def main():
             run(binary, changed, error=error, prefix="atomics.")
             checks += 1
 
+    # cptrs.zig at 32 bits: `@ptrFromInt` to `?*T` takes the profile's `usize`; the same export
+    # with a 64-bit integer (the 64-bit profile's `usize`) is rejected.
+    for version in ["0.17.1", "0.14.1"]:
+        name = "cptrs.cFromOptional.json"
+        changed = one(load("cptrs/wasm32-freestanding", version), name)
+        for ty in changed[name]["types"]:
+            if ty.get("k") == "int" and ty.get("bits") == 32 and not ty.get("signed"):
+                ty.update(bits=64, abi_size=8, abi_align=8)
+        run(binary, changed, error="a bitcast between an optional pointer (`?*T`) and another type",
+            prefix="cptrs.")
+        checks += 1
+
     # vectors.zig at 32 bits: only the LLVM backend's lane layout is observed (the self-hosted
     # wasm backend keeps lanes at their ABI stride and a `bool` lane in a byte), so a vector in
     # memory under another backend is rejected.
