@@ -10,8 +10,9 @@ as `Zig.lt false p0 p1`, an unsigned comparison of a signed operand, and `add_sa
 
 Each case edits a committed export of `operands.zig` for every supported version; each export
 unedited, among them `cmpErr` (two error sets, which Sema compares without a coercion), is the
-accepted control. The exception is `sentinelItems`: the `aggregate_init` of a sentinel-terminated
-array, whose sentinel Sema does not pass and the export does not carry, is rejected unedited.
+accepted control. `sentinelItems`, the `aggregate_init` of a sentinel-terminated array whose
+sentinel Sema does not pass, takes it from the type's `sentinel_value`; an export without one, or
+with one of another type, is rejected.
 Never builds or invokes compilers.
 """
 import copy
@@ -124,6 +125,29 @@ def drop_item(doc):
     inst["args"].pop()
 
 
+def sentinel_array(doc):
+    """The type entry of the function's one array with a sentinel."""
+    [ty] = [t for t in doc["types"] if t["k"] == "array" and t["sentinel"]]
+    return ty
+
+
+def drop_sentinel_value(doc):
+    """The export of an exporter without `sentinel_value`."""
+    del sentinel_array(doc)["sentinel_value"]
+
+
+def sentinel_of_other_type(doc):
+    """`sentinel_value` of an item type with the other signedness."""
+    ty = sentinel_array(doc)
+    value = ty["sentinel_value"]
+    value["ty"] = add_type(doc, flip_sign(copy.deepcopy(doc["types"][value["ty"]])))
+
+
+def sentinel_on_plain_array(doc):
+    """The sentinel's value on an array type without a sentinel."""
+    sentinel_array(doc)["sentinel"] = False
+
+
 AGREE = "operands of two types are outside the subset"
 RESULT = "result must have its operands' type"
 
@@ -166,9 +190,14 @@ CASES = [
     ("arrayItems", [], None, "#v[p0, p0]"),
     ("arrayItems", [other_sign(0)], "`aggregate_init` operands must have the item type", None),
     ("arrayItems", [drop_item], "`aggregate_init` has 1 operands for the 2 items", None),
-    # Sema passes no sentinel item and the export has no sentinel value: rejected unedited.
-    ("sentinelItems", [], "`aggregate_init` of a sentinel-terminated array is outside the subset",
-     None),
+    # Sema passes no sentinel item: the type's `sentinel_value` follows the items. Without it (an
+    # older export) the value is unknown; one of another type than the item is malformed.
+    ("sentinelItems", [], None, "#v[p0, p0, (7 : BitVec 32)]"),
+    ("sentinelItems", [drop_sentinel_value], "`aggregate_init` of a sentinel-terminated array "
+     "needs the sentinel's value", None),
+    ("sentinelItems", [sentinel_of_other_type], "constant does not match type", None),
+    ("sentinelItems", [sentinel_on_plain_array], "'sentinel_value' on a type other than an array "
+     "with a sentinel", None),
 ]
 
 

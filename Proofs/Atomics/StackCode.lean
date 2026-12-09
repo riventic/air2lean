@@ -114,11 +114,12 @@ def tailValOf {Stk : Type} [Enc Stk] (nextOf : Stk → Vector (BitVec 32) 3)
     else throw .outOfBounds
   else throw .outOfBounds
 
-/-- After `main`'s end: its result is 210 or 120, and `main` is at its frees. -/
+/-- After `main`'s end: its result is 210 or 120, and `main` is at its frees with its three
+blocks (`End`, `end_of_ld`). -/
 def tailPost (pushOf : Tgt → Option Ptr) (ret : Except ErrName (BitVec 32) → E) (r : E × σ)
     (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   (r.1 = ret (.ok 210) ∨ r.1 = ret (.ok 120)) ∧ m.current = 0 ∧
-    (proto pushOf).inv (upd G 0 .ld) m
+    (proto pushOf).inv (upd G 0 .ld) m ∧ End (2 + 1) m
 
 /-- `main` in normal form: the three blocks (the `Stack`, the two `PushCtx`; the locals `init`
 hold their pointers, `sOf`, `c1Of`, `c2Of`), the stores of their fields (`avInit 0`: the head's
@@ -269,8 +270,7 @@ theorem loop_body (u : ThreadId) (s : K.σp) (G : ThreadId → Gh) (m : Mem) (d 
   obtain ⟨hc, g, hi, hg⟩ := h
   rw [K.pbody_eq, bodyOf]
   -- the pusher is thread 1 or 2 (the invariant): the walk is of each, with its literal pointers
-  -- (split here: the walk's entry does not split a fact after `hc`, ledger #wp-entry-renamed-hyp)
-  obtain rfl | rfl := (pusher_facts hi hg hc).1 <;>
+  have hu := (pusher_facts hi hg hc).1
   fsym [wp_tick (pushOf := K.pushOf), wp_proj (pushOf := K.pushOf), wp_ctxS (pushOf := K.pushOf),
     wp_ctxN (pushOf := K.pushOf), wp_next (pushOf := K.pushOf), wp_cas (pushOf := K.pushOf),
     K.pagain_rep, K.pagain_stop, loopInv, loopPost, Gh.pushing]
@@ -311,7 +311,8 @@ theorem tailPtrOf_wp (hi : (proto pushOf).inv (upd G 0 .ld) m) (hc : m.current =
     (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
     (proto pushOf).WP 0 ((tailPtrOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
   rw [tailPtrOf]
-  fsym [wp_proj (pushOf := pushOf), wp_rd (pushOf := pushOf), tailPost]
+  fsym [wp_proj (pushOf := pushOf), wp_rd (pushOf := pushOf), end_of_ld (pushOf := pushOf),
+    tailPost]
 
 /-- **`main`'s end from the loaded `Stack`** (`tailValOf`), for a type that decodes as a `Stack`
 (`StackDec`). -/
@@ -320,7 +321,7 @@ theorem tailValOf_wp {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32)
     (hv : (v = 2 ∧ Nexts m 0 1) ∨ (v = 1 ∧ Nexts m 2 0)) :
     (proto pushOf).WP 0 ((tailValOf nextOf ret sPtr v).run s) (tailPost pushOf ret) G m d := by
   rw [tailValOf]
-  fsym [wp_whole (pushOf := pushOf) hD, wp_vidx (pushOf := pushOf) (nextOf := nextOf), tailPost]
+  fsym [wp_whole (pushOf := pushOf) hD, end_of_ld (pushOf := pushOf), tailPost]
 
 end Tail
 
@@ -334,18 +335,15 @@ theorem tail_wp {s : K.σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec
   · rw [ht]; exact tailValOf_wp hD hi hc hv
 
 /-- **`main`**, from the start memory of a translation with no globals: its three blocks and
-their fields (`Start`), the protocol's start (`start_inv`) and the spawns, the joins, the
-acquire load of the head, the reads of `next`, the frees. -/
+their fields (the library's `Solo.Start` over `stackL`), the protocol's start (`start_inv`) and
+the spawns, the joins, the acquire load of the head, the reads of `next`, the frees. -/
 theorem main_wp (σ₀ : Placement) (d : Nat) :
     (proto K.pushOf).WP 0 K.main QM G0 { Mem.ofGlobals σ₀ [] with current := 0 } d := by
-  have hs := Start.init σ₀
+  have hs := Solo.Start.init stackL σ₀
   rw [K.main_eq, mainOf]
-  fsym [wp_salloc (pushOf := K.pushOf), wp_sproj (pushOf := K.pushOf),
-    wp_sstore (pushOf := K.pushOf) (α := K.AV), wp_sstore (pushOf := K.pushOf) (α := BitVec 32),
-    wp_sstore (pushOf := K.pushOf) (α := Ptr), start_inv (pushOf := K.pushOf),
+  fsym [stackL, start_inv (pushOf := K.pushOf),
     wp_spawn (pushOf := K.pushOf), wp_join1 (pushOf := K.pushOf), wp_join2 (pushOf := K.pushOf),
-    wp_top (pushOf := K.pushOf), K.tail_wp, end_of_ld (pushOf := K.pushOf),
-    wp_free (pushOf := K.pushOf),
+    wp_top (pushOf := K.pushOf), K.tail_wp, End.freeable, End.free,
     K.hsw, K.s_init, K.c1_init, K.c2_init, K.avInit_zero, K.av0_bytes, K.fin_ret, QM,
     Gh.before, Gh.after, tailPost]
 
