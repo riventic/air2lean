@@ -193,6 +193,12 @@ def floatFmtOfWidth? : Nat → Option Zig.FloatFmt
   | 128 => some .f128
   | _ => none
 
+/-- A float constant of width `w` with bits `bits` is a NaN (any payload, quiet or signaling). -/
+def floatBitsNaN (w bits : Nat) : Bool :=
+  match floatFmtOfWidth? w with
+  | some fmt => (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN
+  | none => false
+
 /-- The NaN float constants in the constant `v`: the byte offset (from `base`), bit width and
 bits of each, each at the type the constant carries. A float's memory encoding leaves a NaN's
 bits undefined (`Zig.Float.detMask`, `ZigLean/Mem/Enc.lean`), because the model's NaN results
@@ -207,12 +213,7 @@ partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) 
   match v with
   | .float ty bits =>
     match types[ty]? with
-    | some (.float w) =>
-      match floatFmtOfWidth? w with
-      | some fmt =>
-        if (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN then
-          #[(base, w, bits)] else #[]
-      | none => #[]
+    | some (.float w) => if floatBitsNaN w bits then #[(base, w, bits)] else #[]
     | _ => #[]
   | .agg ty elems =>
     match aggParts? types layouts ty elems.size with

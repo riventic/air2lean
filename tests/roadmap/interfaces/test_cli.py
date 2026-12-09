@@ -74,7 +74,16 @@ def main(exe):
             result = run(exe, rnd, out, "--prefix", "rnd.", "--model-registry", registry(tmp, RANDOM))
             assert result.returncode == 0, result.stderr
             assert "Zig.callC (Zig.extCall (Ext.call0 " in out.read_text()
-            checks += 4
+            # A NaN sentinel is rejected (`NAN_SENTINEL`): the array's `sentinel_value` and the
+            # `sentinelMismatch` check of `allocSentinel(f32, n, nan)`, which natively always panics.
+            nansent = HERE / "air" / version / "nansent"
+            rejects(run(exe, nansent, out, "--prefix", "nansent.", *translated), "NaN sentinel")
+            result = subprocess.run([str(exe), "--diagnostics-json", str(nansent), *translated],
+                                    capture_output=True, text=True, timeout=300)
+            nan = {d["function"].split("__")[0] for d in json.loads(result.stdout)["diagnostics"]
+                   if d["code"] == "NAN_SENTINEL"}
+            assert nan == {"nansent.arrayNan", "mem.Allocator.allocWithOptionsRetAddr"}, (version, nan)
+            checks += 6
         # Rejections (fail closed), on the 0.17.1 exports.
         lists = HERE / "air" / "0.17.1" / "lists"
         rnd = HERE / "air" / "0.17.1" / "rnd"
