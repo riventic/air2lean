@@ -70,7 +70,7 @@ The schema vocabulary is fixed independently of message text:
 
 | Field | Values |
 | --- | --- |
-| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER` |
+| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT` |
 | `phase` | `cli`, `input`, `decode`, `canonicalize`, `normalize`, `check`, `program`, `profile` |
 | `category` | `malformed_input`, `unsupported_semantics`, `validation_failure`, `resource_limit`, `io_failure`, `skipped_prerequisite` |
 | `anchor.id_space` | `unavailable`, `exported`, `canonical` |
@@ -121,6 +121,16 @@ is a successful no-op in the logic (`docs/architecture-audit/memory-model.md`, M
 rejects the output before writing it and check-only mode runs the same gate (with the default emission options, since it takes no emission flags), so both modes
 agree. It is a translator bug: every known arm has a checker rule
 (`tests/roadmap/emitter-placeholders`).
+
+`RECURSIVE_GROUP_LIMIT` (phase `program`, category `resource_limit`) marks a program with a
+recursive declaration group, one `mutual` block, above the measured bounds for one Lean command:
+total weight 256 (520 with a member in `Zig.CM`) or 64 definitions
+([generated-code.md](generated-code.md#split-bodies)). Lean shares one heartbeat budget among
+the block's definitions and may fail to compile it (`(deterministic) timeout at «LCNF simp»`),
+so the CLI rejects the program before writing anything, naming every such group, and check-only
+mode runs the same gate with the default bounds. The rejection is conservative: the bounds lie
+under the smallest measured failing group. `--split-group-weight` and `--split-group-members`
+raise them for a build that raises `maxHeartbeats`.
 
 `diagnostics_observed` counts attempted diagnostic additions; it is not the total
 number of blockers in the inputs. Dependency reporting stops once truncated.

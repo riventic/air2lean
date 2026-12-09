@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
 """The generated loop invariants (P09, docs/invariant-synthesis.md): every committed `Inv.lean`.
 
-    python3 -B scripts/invgen.py check|write [INV_LEAN...]
+    python3 -B scripts/invgen.py check|write [--offline] [INV_LEAN...]
+
+`--offline` runs it again with the network disabled (`offline_argv`: macOS `sandbox-exec` denying
+every network operation, Linux `unshare` into a new network namespace, `linux_prefixes`) and,
+inside, first checks that no route leaves the machine (`network_disabled`); where no route leaves
+already (a container without network) it runs as it is, and otherwise, without a sandbox, it fails. The generator's
+hint producers are local only (docs/invariant-synthesis.md, decision 4), so the files must be
+reproduced byte for byte with the network disabled: scripts/preflight.sh, scripts/regen.py's
+`invgen` check and the fixture checks run `check --offline`.
 
 `TARGETS` lists each `Inv.lean` with the fixture root it is elaborated under (`lean -R`), the
 translated module it is generated from and that module's namespace. For each target (all, or the
@@ -23,6 +31,7 @@ import functools
 import json
 import os
 import runpy
+import socket
 import subprocess
 import sys
 import tempfile
@@ -31,8 +40,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
-# Houdini pruning walks, and the counted loop rule for the check of the credit-mode invariants.
-LIBRARY = ['ZigLean.Sep.Full.AutoAll', 'ZigLean.Sep.Full.Cost']
+# Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, and
+# the item-move family's closed form with its updates.
+LIBRARY = ['ZigLean.Sep.Full.AutoAll', 'ZigLean.Sep.Full.Cost', 'ZigLean.Sep.Full.ArrMove']
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -114,14 +124,9 @@ def integrity():
     return runpy.run_path(str(Path(__file__).with_name('gen-integrity.py')))
 
 
-def fingerprints(src, work):
-    """`[definition, fingerprint]` of each function of the translated module `src`: its semantic
-    fingerprint (docs/stable-generation.md) from a source map of a fresh translation of the
-    module's committed AIR (its case of scripts/gen-integrity.py), without the translator's and the
-    runtime's revisions. Those two change every fingerprint, at every translator or runtime change,
-    while only a change of what they emit or of the library's pruning changes an `Inv.lean`: the
-    input hash of the record and `check` cover them. So a fingerprint changes when the function's
-    translated AIR, a callee's, the target profile or the translation options change."""
+def sidecar(src, work):
+    """The source-map sidecar (docs/stable-generation.md) of a fresh translation of the committed
+    AIR of the translated module `src` (its case of scripts/gen-integrity.py), with the source map."""
     checks = integrity()
     cases = [case for case in checks['FIXTURES'] if case[0] == src]
     if len(cases) != 1:
@@ -130,15 +135,44 @@ def fingerprints(src, work):
     translator = os.environ.get('AIR2LEAN_TRANSLATOR', str(ROOT / '.lake/build/bin/air2lean'))
     if not os.access(translator, os.X_OK):
         sys.exit('build the translator first: lake build air2lean')
-    # (the case's translation as scripts/gen-integrity.py makes it, with the source map)
-    sidecar = work / 'Gen.source-map.json'
-    case = checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(sidecar)], mode, path)
+    side = work / 'Gen.source-map.json'
+    case = checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(side)], mode, path)
     try:
         checks['Translator'](translator, work).output(0, case)
     except ValueError as error:
         sys.exit(f'{src}: {error}')
-    semantic = checks['sibling']('semantic-fingerprints.py')
-    doc = semantic['load_sidecar'](sidecar)
+    return checks['sibling']('semantic-fingerprints.py')['load_sidecar'](side)
+
+
+def pointees(doc):
+    """`[definition, [[param, [align, [[offset, field], …]]], …]]` of each function of the sidecar
+    `doc` that has a parameter that is a single-item pointer to a struct: the compiler's type of
+    the parameter (its canonical AIR), with the pointer's alignment and the struct's fields in
+    declaration order. `air2lean-invgen --headers` reads a loop parameter that is one as a header
+    (Air2Lean/InvGen.lean `headerOf`)."""
+    out = []
+    for record in doc['functions']:
+        canonical = record['canonical']
+        types = canonical['types']
+        params = []
+        for j, ty in enumerate(canonical['params']):
+            t = types[ty]
+            if t.get('k') == 'ptr' and t.get('size') == 'one' and types[t['child']].get('k') == 'struct':
+                fields = [[f['offset'], f['name']] for f in types[t['child']]['fields']]
+                params.append([j, [t['ptr_align'], fields]])
+        if params:
+            out.append([record['definition'], params])
+    return sorted(out)
+
+
+def fingerprints(doc):
+    """`[definition, fingerprint]` of each function of the sidecar `doc` (`sidecar`): its semantic
+    fingerprint (docs/stable-generation.md), without the translator's and the
+    runtime's revisions. Those two change every fingerprint, at every translator or runtime change,
+    while only a change of what they emit or of the library's pruning changes an `Inv.lean`: the
+    input hash of the record and `check` cover them. So a fingerprint changes when the function's
+    translated AIR, a callee's, the target profile or the translation options change."""
+    semantic = integrity()['sibling']('semantic-fingerprints.py')
     unversioned = dict(doc, translator=dict(doc['translator'], revision=''),
                        runtime=dict(doc['runtime'], revision=''))
     return sorted([e['definition'], e['fingerprint']] for e in semantic['fingerprints'](unversioned).values())
@@ -174,7 +208,9 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import lean_overlay
     src = source(root, module)
-    (work / 'fingerprints.json').write_text(json.dumps(fingerprints(src, work)))
+    doc = sidecar(src, work)
+    (work / 'fingerprints.json').write_text(json.dumps(fingerprints(doc)))
+    (work / 'headers.json').write_text(json.dumps(pointees(doc)))
     # The modules the generator imports, as the fixture root gives them: the root's own modules
     # and, for a variant of a program of the Lake package, the package's modules that import them
     # (the specification module of a retranslation) are compiled here; the rest is Lake's.
@@ -197,17 +233,86 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
     overlay.link()
     result = lean_overlay.in_front(overlay.lean_path(), [
         str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
-        '--fingerprints', str(work / 'fingerprints.json'), '-o', str(out)])
+        '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
+        '-o', str(out)])
     if result.returncode:
         sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {src}')
     return out.read_bytes()
 
 
+# Set in the environment of the run that `--offline` starts inside the sandbox.
+OFFLINE_ENV = 'AIR2LEAN_INVGEN_OFFLINE'
+
+# macOS: the sandbox profile of `sandbox-exec`, everything allowed but the network.
+MACOS_PROFILE = '(version 1)(allow default)(deny network*)'
+
+
+def linux_prefixes():
+    """The ways to start a command in a new network namespace (whose only interface is a loopback
+    that is down), in order: directly as root (a container); in a user namespace, which needs no
+    privilege where the kernel admits unprivileged user namespaces; and through `sudo` without a
+    password, back to this user (`setpriv`) with this `PATH`, where it does not (Ubuntu 24.04's
+    AppArmor restriction, as on the CI runners)."""
+    if os.geteuid() == 0:
+        return [['unshare', '--net', '--']]
+    return [['unshare', '--user', '--map-root-user', '--net', '--'],
+            ['sudo', '-n', '-E', 'unshare', '--net', '--', 'setpriv', f'--reuid={os.getuid()}',
+             f'--regid={os.getgid()}', '--init-groups', '--', 'env', f'PATH={os.environ.get("PATH", "")}', f'{OFFLINE_ENV}=1']]
+
+
+def starts(prefix):
+    """The sandbox `prefix` starts here: it runs `true`."""
+    try:
+        return subprocess.run([*prefix, 'true'], capture_output=True).returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+def offline_argv(argv, platform=None, starts=starts):
+    """`argv` run with the network disabled on `platform` (default: this one), or None if there is
+    no sandbox for it (on Linux, none of `linux_prefixes` starts)."""
+    platform = platform or sys.platform
+    if platform == 'darwin':
+        return ['sandbox-exec', '-p', MACOS_PROFILE, *argv]
+    if platform.startswith('linux'):
+        return next(([*prefix, *argv] for prefix in linux_prefixes() if starts(prefix)), None)
+    return None
+
+
+def network_disabled():
+    """No route leaves the machine: a UDP socket cannot be connected to TEST-NET-1 (RFC 5737,
+    never routed). A UDP `connect` only picks a route and sends nothing, so this probe sends no
+    packet either way."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(('192.0.2.1', 9))
+    except OSError:
+        # (a sandbox may already refuse the socket itself)
+        return True
+    return False
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('mode', choices=['check', 'write'])
+    parser.add_argument('--offline', action='store_true',
+                        help='run with the network disabled (fails where there is no sandbox)')
     parser.add_argument('paths', nargs='*', help='Inv.lean files of TARGETS (default: all)')
-    args = parser.parse_args(argv)
+    # (intermixed: before Python 3.12, `check --offline PATH` leaves `PATH` unparsed otherwise)
+    args = parser.parse_intermixed_args(argv)
+    # (where the network is off already, as in a container without one, no sandbox is needed)
+    if args.offline and not os.environ.get(OFFLINE_ENV) and not network_disabled():
+        inner = [sys.executable, '-B', str(Path(__file__).resolve()), args.mode, *args.paths]
+        wrapped = offline_argv(inner)
+        if wrapped is None:
+            sys.exit(f'--offline: no network sandbox on {sys.platform}')
+        try:
+            code = subprocess.run(wrapped, env=dict(os.environ, **{OFFLINE_ENV: '1'})).returncode
+        except FileNotFoundError as error:
+            sys.exit(f'--offline: {error}')
+        sys.exit(code)
+    if os.environ.get(OFFLINE_ENV) and not network_disabled():
+        sys.exit('--offline: the sandbox left the network enabled')
     known = {target[0]: target for target in TARGETS}
     unknown = [p for p in args.paths if p not in known]
     if unknown:

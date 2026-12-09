@@ -34,8 +34,10 @@
           "name": "profile-name-unchecked",
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "profile-selection"
-        }
-      ]
+        },
+        {"name": "aq", "path": "scripts/mutate.sh", "category": "profile-selection"}
+      ],
+      "note": "mutate.sh (aq) changes the translator's own version facts (Air/Dialect.lean: a pre-0.17 program's @bitCast bit order), killed by tests/roadmap/packed-casts/check.sh's comparison of its fresh translations with the retained ones."
     },
     "T02": {
       "categories": ["layout"],
@@ -59,6 +61,10 @@
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "A `long long` loaded with the i386 System V alignment (4) is rejected"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "a vector in memory on a 32-bit profile needs the LLVM backend"
         }
       ],
       "mutants": [
@@ -74,9 +80,11 @@
         {"name": "wasm32-long-long-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
-        {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
+        {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-vector-usize-lane-stride-64", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics mutant must change exactly its cases' lines against the native observation."
+      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics or vectors mutant must change exactly its cases' lines against the native observation."
     },
     "T03": {
       "categories": [
@@ -98,6 +106,18 @@
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "error=\"a `packed union` with a field narrower than the union is outside\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=\"a vector of `f80` lanes is outside the qualified big-endian model\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "(\"reject.wideVec.json\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=\"a vector field of a packed struct or union is outside\""
         }
       ],
       "mutants": [
@@ -106,9 +126,12 @@
         {"name": "big-endian-instances-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "profile-selection"},
         {"name": "packed-union-get-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "packed-union-bits-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "packed-float-struct-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
+        {"name": "packed-float-struct-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "vector-lane-load-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "vector-lane-store-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "vector-lane-bit-little-offset", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig and packed_bits.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig and vector_lanes.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
@@ -560,9 +583,58 @@
         {
           "path": "tests/roadmap/packed-casts/compile-errors/expected.txt",
           "anchor": "0.14.1 auto_struct.zig error"
+        },
+        {
+          "path": "tests/roadmap/aggregate-casts/check.sh",
+          "anchor": "the wrong model '$wrong' matches the native output"
+        },
+        {
+          "path": "tests/roadmap/lang-long-tail/test_cli.py",
+          "anchor": "def ptr_values"
         }
       ],
       "mutants": [
+        {
+          "name": "opt_null_addr",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_null_addr 1"
+        },
+        {
+          "name": "opt_from_zero_null",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_from_zero_null false"
+        },
+        {
+          "name": "opt_panic_misaligned_from",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_misaligned_from returned"
+        },
+        {
+          "name": "opt_panic_null_unwrap",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_null_unwrap returned"
+        },
+        {
+          "name": "opt_panic_null_align_unwrap",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_null_align_unwrap returned"
+        },
+        {
+          "name": "opt_panic_misaligned_align_unwrap",
+          "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
+          "category": "other",
+          "anchor": "opt_panic_misaligned_align_unwrap returned"
+        },
+        {
+          "name": "address_read_pure",
+          "path": "tests/roadmap/lang-long-tail/purity_mutants.py",
+          "category": "other"
+        },
         {
           "name": "sentToInt",
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
@@ -737,6 +809,30 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "other",
           "anchor": "eqZeros: 0x1"
+        },
+        {
+          "name": "c_eqSigned",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_eqSigned: 0x0"
+        },
+        {
+          "name": "c_passConst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_passConst: 0x1234"
+        },
+        {
+          "name": "z_zeroField",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroField: 0x23"
+        },
+        {
+          "name": "z_zeroFirst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroFirst: 0x4e"
         },
         {
           "name": "byte_index_off_by_one",
@@ -1308,6 +1404,22 @@
         {
           "path": "Proofs/Threads/Disjoint.lean",
           "anchor": "theorem disjoint_safe"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Detached/Witness.lean",
+          "anchor": "theorem join_after_detach_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Detached/Witness.lean",
+          "anchor": "theorem stack_read_after_exit"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Detached/Witness.lean",
+          "anchor": "theorem global_read_races"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/check.sh",
+          "anchor": "Thread.detach was admitted"
         }
       ],
       "mutants": [
@@ -1315,8 +1427,21 @@
           "name": "af",
           "path": "scripts/mutate.sh",
           "category": "invariant-transfer"
+        },
+        {
+          "name": "keep-handle",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "failure-cleanup",
+          "anchor": "\"keep-handle\": ("
+        },
+        {
+          "name": "not-released",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"not-released\": ("
         }
-      ]
+      ],
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.16.0 translation and requires the named witnesses of Detached/Witness.lean to fail."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],
@@ -1417,11 +1542,6 @@
           "category": "other"
         },
         {
-          "name": "sc-outcome-check-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
           "name": "model-outcome-check-dropped",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
@@ -1447,12 +1567,37 @@
           "category": "other"
         },
         {
-          "name": "ord03-reading-dropped",
+          "name": "rc11-atomicity-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "sc-read-floor-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "sc-write-floor-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "sc-rmw-read-floor-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "release-store-sets-sc",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rmw-write-unmarked",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
         }
       ],
-      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracles (the sequentially consistent interleavings and the axiomatic RC11 oracle with ORD-03's reading of `seq_cst` as `acq_rel`) and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
+      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that."
     },
     "C11": {
       "categories": [
@@ -2830,9 +2975,24 @@
           "name": "pushall-pushes-past-full",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "append-growth-factor-dropped",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-grows-to-plus-one",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-oom-capacity-changed",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. pushAll's count for every implementation on every outcome (pushAllSteps) is tight, fails without the final test's credit or without the declared count of the push that fails on a full queue, and pushAll is not provable to push past a full queue."
+      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. pushAll's count for every implementation on every outcome (pushAllSteps) is tight, fails without the final test's credit or without the declared count of the push that fails on a full queue, and pushAll is not provable to push past a full queue. The capacity append retains (Proofs/Lists/Append.lean) is not provable as one item more than the list holds, nor as changed by an append that fails with OutOfMemory, and the retained-capacity bound fails without the half of the length that a growth adds."
     },
     "P07": {
       "categories": [],
@@ -3892,6 +4052,14 @@
         }
       ],
       "mutants": [
+        {"name": "ai", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "aj", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "ak", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "al", "path": "scripts/mutate.sh", "category": "operand-order"},
+        {"name": "am", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "an", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "ao", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "ap", "path": "scripts/mutate.sh", "category": "forwarding"},
         {
           "name": "sum-view-key",
           "path": "tests/roadmap/air-semantics/test_lean.py",
@@ -4023,7 +4191,7 @@
           "category": "other"
         }
       ],
-      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), and CanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The nine Canon rewrites that are still trusted (`versionTags`, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have no preservation theorem; mutations.py drops, per rewrite, the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace the preservation theorems, which stay open."
+      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), and CanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The nine Canon rewrites that are still trusted (`versionTags`, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have no preservation theorem; mutations.py drops, per rewrite, the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace the preservation theorems, which stay open. The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects."
     },
     "V03": {
       "categories": [],
@@ -4303,13 +4471,18 @@
         {
           "path": "tests/roadmap/fuzz/test_fuzz.py",
           "anchor": "def test_typecheck_rejects_invalid_programs"
+        },
+        {
+          "path": "tests/roadmap/emit-large/check.sh",
+          "anchor": "no RECURSIVE_GROUP_LIMIT rejection"
         }
       ],
       "mutants": [
         {"name": "fuzz-typecheck-unreachable-code-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "fuzz-typecheck-literal-range-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "fuzz-typecheck-shadowing-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "fuzz-eval-compound-assignment-order", "path": "tests/roadmap/mutation-map/mutants.py", "category": "operand-order"}
+        {"name": "fuzz-eval-compound-assignment-order", "path": "tests/roadmap/mutation-map/mutants.py", "category": "operand-order"},
+        {"name": "recursive-group-bound-ignored", "path": "tests/roadmap/emit-large/mutants.sh", "category": "other"}
       ]
     },
     "Q02": {

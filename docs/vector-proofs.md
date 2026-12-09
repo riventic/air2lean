@@ -81,7 +81,11 @@ only; ReleaseFast stays unqualified, [build-modes.md](build-modes.md)), and stoc
 aarch64-linux-gnu; CI runs it on its x86_64-linux host and compares that output too. The Linux ABI
 probe (`tests/roadmap/abi-probes/probe.zig`, `scripts/abi-probe.py`) adds the layouts of
 `@Vector(4, u9)`, `@Vector(3, u24)`, `@Vector(2, u40)` and `@Vector(5, bool)` and three packed
-memory images to its exact contract.
+memory images to its exact contract. Built for wasm32-wasi and run under Node's WASI, the probe
+prints the same lines with stock Zig 0.16.0, 0.15.2 and 0.14.1, and with 0.17.1 all but `f80x2`
+(`vector-layouts/wasm32-wasi-0.17.1.txt`): the 32-bit profile has the same layout, and a 32-bit
+profile admits a vector in memory only with `stage2_llvm`, since the self-hosted wasm backend
+keeps lanes at their ABI stride (T02, `tests/roadmap/pointer-width/vectors.zig`).
 
 Translator scope. The checker (`Check.lean`'s `modelLayout`) admits a vector with non-byte or
 ABI-padded lanes in memory only when the AIR file's schema-12 profile names `stage2_llvm`
@@ -232,9 +236,11 @@ host bytes, so two threads that write different lanes of one vector through lane
 the model (`.illegal`): a conservative over-approximation where the backend stores only the lane.
 
 Scope. The lane layout is LLVM's (LangRef: a vector of non-byte lanes is laid out as its
-bit-cast integer, lane 0 in the low bits on little-endian targets); the translator admits it
-only where the probe runs natively (`Target.lanePtrProbe`): an LLVM-backend profile on x86_64-linux,
-aarch64-macos or aarch64-linux (the `load`/`pad` rows of its T04 files, [aarch64-abi.md](aarch64-abi.md)).
+bit-cast integer, lane 0 in the low bits on little-endian targets and in the high bits on
+big-endian ones); the translator admits it only where the probe runs natively
+(`Target.lanePtrProbe`): an LLVM-backend profile on x86_64-linux, aarch64-macos or aarch64-linux
+(the `load`/`pad` rows of its T04 files, [aarch64-abi.md](aarch64-abi.md)), s390x-linux or
+mips64-linux (`tests/roadmap/big-endian/vector_lanes.zig`, [profiles.md](profiles.md#byte-order-big-endian)).
 Other LLVM targets, the self-hosted x86_64 and C backends, legacy schema-11 files, runtime lane
 pointers that are read (0.14.1/0.15.2) stay rejected. An `undefined` store through a lane pointer is rejected (a packed field takes `Zig.storeUndefBits`; a lane has no such store).
 

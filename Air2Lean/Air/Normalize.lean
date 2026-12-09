@@ -514,13 +514,21 @@ vector's address, with the vector's integer of `n * w` bits as its host (`⌈n *
 LLVM's store size) and the lane at bit `i * w`. `packedLanes` marks it. This is every lane
 pointer type, of every lane width: up to 0.16.0 only lanes that are not a power-of-two number of
 whole bytes have one (`&v[i]` of a `u32` lane is a plain `*u32` there), Zig 0.17.1 types every
-`&v[i]` so. Any other lane pointer keeps its layout, which the checker rejects. -/
-def lanePtrLayout (types : Array Ty) (child : TyId) (l : Layout) : Layout :=
+`&v[i]` so. Any other lane pointer keeps its layout, which the checker rejects.
+
+On a big-endian target (`endian`) lane 0 is the integer's most significant lane, so lane `i` is at
+bit `(n - 1 - i) * w` (`Zig.laneBitOf`, `ZigLean/Endian.lean`; `tests/roadmap/big-endian`'s
+`vector_lanes.zig` on s390x and mips64). -/
+def lanePtrLayout (endian : Endian) (types : Array Ty) (child : TyId) (l : Layout) : Layout :=
   match l.vectorIndex, types[child]? with
   | some lane, some t =>
     let w := (laneBits? t).getD 0
     if w == 0 || l.bitOffset != 0 || lane ≥ l.hostSize then l
-    else { l with hostSize := (l.hostSize * w + 7) / 8, bitOffset := lane * w, packedLanes := true }
+    else
+      let bitOffset := match endian with
+        | .little => lane * w
+        | .big => (l.hostSize - 1 - lane) * w
+      { l with hostSize := (l.hostSize * w + 7) / 8, bitOffset, packedLanes := true }
   | _, _ => l
 
 /-- E02: the address of an `extern fn` (`&ext_visit`, a named `extern` global of function type)
@@ -556,7 +564,7 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
     | some (.vector ..) => { l with packedLanes, stridedLanes }
-    | some (.ptr "one" _ c) => if laneBitPtrs then lanePtrLayout raw.types c l else l
+    | some (.ptr "one" _ c) => if laneBitPtrs then lanePtrLayout dialect.endian raw.types c l else l
     | _ => l
   return { dialect, name := raw.name, params := raw.params, ret := raw.ret,
            body, types := raw.types, layouts,
@@ -565,15 +573,21 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
            allocatorModel := raw.allocatorModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple }
 
-/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.fired`) and,
-when `renumber` fired, its input decoded (`none` if that input does not decode: `renumber` then
-stays trusted). -/
+/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.steps`), in
+pipeline order, each with its actual input and output decoded (`none` if either does not decode:
+the rewrite then stays trusted). -/
 def normalizeTraced (raw : Raw.RawFunc) (track : Bool) :
-    Except String (Func × Option Func × Array String) := do
+    Except String (Func × Array (String × Option (Func × Func))) := do
   let trace ← Raw.canonicalizeTraced raw track
-  let pre := if trace.fired.contains "renumber" then
-    (normalizeCanonical trace.input).toOption else none
-  return (← normalizeCanonical trace.afterDebug, pre, trace.fired)
+  let f ← normalizeCanonical trace.afterDebug
+  let some (_, first, _) := trace.steps[0]? | return (f, #[])
+  -- A rewrite that does not fire returns its input, so each fired rewrite's input is the output
+  -- of the one before it: each snapshot decodes once.
+  let decode (g : Raw.RawFunc) : Option Func := (normalizeCanonical g).toOption
+  let steps := (trace.steps.foldl (init := (#[], decode first)) fun (acc, pre) (name, _, post) =>
+    let post := decode post
+    (acc.push (name, do pure (← pre, ← post)), post)).1
+  return (f, steps)
 
 /-- `RawFunc → Func`. Rejects a `zig_version` outside `ZigVersion.all`. -/
 def normalize (raw : Raw.RawFunc) : Except String Func :=
