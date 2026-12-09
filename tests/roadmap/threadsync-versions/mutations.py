@@ -17,7 +17,9 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
 - `wake-wrong-clamp`: its `math.cast(i32, c) orelse maxInt(i32)` falls back to `maxInt(i32) - 1`:
   for `c > maxInt(i32)` the count is not `LinuxWakeCode.count c`.
 - `unlock-drops-wake`: `Thread.Mutex.FutexImpl.unlock` of a contended mutex (state 3) wakes no
-  waiter (a lost wake-up): `ThreadMutex.mutexCode` (`ThreadMutexCode.futexUnlock_eq`) has no proof.
+  waiter (a lost wake-up): `ThreadMutex.mutexCode` (`ThreadMutexCode.futexUnlock_eq`) has no proof
+  (Lean gives up on the equation with a deterministic heartbeat timeout), so `lock_wp`,
+  `lock_wp_resource` and `unlock_wp`, stated through it, are undefined.
 """
 from pathlib import Path
 import re
@@ -51,7 +53,8 @@ MUTANTS = {
                           r"^ *let _i\d+ ← Zig\.callC \(Thread_Futex_wake i\d+ \(1 : BitVec 32\)\)\n",
                           lambda line: "",
                           "Proofs.Threadsync.ThreadMutex", ["Proofs.Threadsync.Futex"],
-                          ["mutexCode"]),
+                          # the instance, and the theorems stated through it (then undefined)
+                          ["mutexCode", "lock_wp", "lock_wp_resource", "unlock_wp"]),
 }
 # Lake prints a Lean error as `error: FILE:LINE:COL: message`; lean_mutant reads `FILE:LINE:COL: error`.
 LAKE_ERROR = re.compile(r"^error: (\S+?):(\d+):(\d+): ", re.M)
