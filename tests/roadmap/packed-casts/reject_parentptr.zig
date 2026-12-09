@@ -10,10 +10,11 @@ pub fn parentOfBits(p: *align(4:4:4) u8) *P {
     return @fieldParentPtr("b", p);
 }
 
-/// A byte-aligned field: a byte pointer up to 0.15.2, a bit-pointer from 0.16.0.
+/// A byte-aligned field: a byte pointer up to 0.15.2, a bit-pointer from 0.16.0. A runtime
+/// operand: of `&q.a` itself Sema folds the parent to `&q`.
 var q: Q = .{ .a = 1, .b = 2, .c = 3 };
-pub fn parentOfByte() *Q {
-    return @fieldParentPtr("a", &q.a);
+pub fn parentOfByte(p: @TypeOf(&q.a)) *Q {
+    return @fieldParentPtr("a", p);
 }
 
 comptime {

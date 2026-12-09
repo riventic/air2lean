@@ -42,46 +42,64 @@
  "src": {
   "file": "reject_parentptr.zig",
   "module": "reject_parentptr",
-  "decl_line": 15
+  "decl_line": 16
  },
- "params": [],
+ "params": [
+  0
+ ],
  "noalias": [],
- "ret": 0,
+ "ret": 1,
  "body": [
   {
    "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
    "tag": "dbg_stmt",
-   "ty": 1,
+   "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 1,
-   "tag": "ret_safe",
-   "ty": 2,
+   "id": 2,
+   "tag": "field_parent_ptr",
+   "ty": 3,
    "args": [
     {
-     "ty": 0,
-     "ptr": {
-      "global": 0,
-      "off": 0
-     }
+     "inst": 0
+    }
+   ],
+   "index": 0
+  },
+  {
+   "id": 3,
+   "tag": "ptr_cast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 2
     }
    ]
-  }
- ],
- "globals": [
+  },
   {
-   "name": "reject_parentptr.q",
-   "module": "root",
-   "ty": 3,
-   "const": false,
-   "threadlocal": false,
-   "extern": false,
-   "init": {
-    "ty": 3,
-    "val": "197121"
-   }
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 5,
+   "tag": "ret_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
   }
  ],
  "types": [
@@ -89,7 +107,23 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 3,
+   "child": 5,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 4,
+   "bit_offset": 0,
+   "vector_index": null,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 6,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -105,7 +139,28 @@
    "abi_align": 1
   },
   {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 6,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
    "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "struct",
@@ -115,26 +170,19 @@
    "fields": [
     {
      "name": "a",
-     "ty": 4
+     "ty": 5
     },
     {
      "name": "b",
-     "ty": 4
+     "ty": 5
     },
     {
      "name": "c",
-     "ty": 5
+     "ty": 7
     }
    ],
    "abi_size": 4,
    "abi_align": 4
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
   },
   {
    "k": "int",

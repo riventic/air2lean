@@ -42,59 +42,54 @@
  "src": {
   "file": "reject_parentptr.zig",
   "module": "reject_parentptr",
-  "decl_line": 15
+  "decl_line": 16
  },
- "params": [],
+ "params": [
+  0
+ ],
  "noalias": [],
- "ret": 0,
+ "ret": 1,
  "body": [
   {
    "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
    "tag": "dbg_stmt",
-   "ty": 1,
+   "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 1,
-   "tag": "ret_safe",
-   "ty": 2,
+   "id": 2,
+   "tag": "field_parent_ptr",
+   "ty": 1,
    "args": [
     {
-     "ty": 0,
-     "ptr": {
-      "global": 0,
-      "off": 0
-     }
+     "inst": 0
+    }
+   ],
+   "index": 0
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 4,
+   "tag": "ret_safe",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 2
     }
    ]
-  }
- ],
- "globals": [
-  {
-   "name": "reject_parentptr.q",
-   "module": "root",
-   "ty": 3,
-   "const": false,
-   "threadlocal": false,
-   "extern": false,
-   "init": {
-    "ty": 3,
-    "elems": [
-     {
-      "ty": 4,
-      "val": "1"
-     },
-     {
-      "ty": 4,
-      "val": "2"
-     },
-     {
-      "ty": 5,
-      "val": "3"
-     }
-    ]
-   }
   }
  ],
  "types": [
@@ -102,7 +97,21 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 3,
+   "child": 4,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 5,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -121,6 +130,13 @@
    "k": "noreturn"
   },
   {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
    "k": "struct",
    "name": "reject_parentptr.Q",
    "module": "root",
@@ -136,18 +152,11 @@
     },
     {
      "name": "c",
-     "ty": 5
+     "ty": 6
     }
    ],
    "abi_size": 4,
    "abi_align": 4
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
   },
   {
    "k": "int",
