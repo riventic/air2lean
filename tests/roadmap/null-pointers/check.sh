@@ -76,6 +76,9 @@ python3 -B scripts/mutation_kill_log.py --check tests/roadmap/null-pointers/chec
   tests/roadmap/null-pointers/classify_mutant.py ptrIsNull-inverted
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   "$translator" "$here/air/$version" -o "$work/Gen-$version.lean" --namespace NullableNative --prefix 'nullpointers.'
+  # The retained translation of the newest export (scripts/gen-integrity.py retranslates it: its
+  # functions are the ones `sinkPastChecks` rewrites).
+  if [ "$version" = 0.17.1 ]; then cmp "$work/Gen-$version.lean" "$here/NullableNative/Gen.lean"; fi
   cat "$here/Runner.lean" >> "$work/Gen-$version.lean"
   lake env lean --run "$work/Gen-$version.lean" > "$work/lean-$version.txt"
   diff -u "$here/expected/$version.txt" "$work/lean-$version.txt"
