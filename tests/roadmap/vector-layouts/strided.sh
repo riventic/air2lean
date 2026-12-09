@@ -3,13 +3,16 @@
 #
 #   strided.sh [--native]
 #
-# The model's lines (ModelStrided.lean) equal the recorded probe output
-# (stage2-x86_64-linux.txt). The committed AIR of strided_mem.zig (air-strided/<version>, the
-# self-hosted x86_64 backend), of strided_lanes.zig (air-strided-lanes/<version>: lane pointers)
-# and of strided_runtime.zig (air-strided-runtime/0.15.2: runtime-index lane stores) translates
-# for every version, and the translated functions give the recorded native results
-# (strided-{mem,lanes,runtime}-x86_64-linux.txt; StridedChecks.lean, StridedLanesChecks.lean,
-# StridedRuntimeChecks.lean), which the designated mutants of strided_mutants.py fail. `--native`
+# The model's lines (ModelStrided.lean) equal the recorded probe outputs
+# (stage2-x86_64-linux*.txt: the baseline CPU and three AVX CPUs). The committed AIR of
+# strided_mem.zig (air-strided/<version>, the
+# self-hosted x86_64 backend), of strided_lanes.zig (air-strided-lanes/<version>: lane
+# pointers), of strided_runtime.zig (air-strided-runtime/0.15.2: runtime-index lane stores) and of
+# strided_avx.zig (air-strided-avx/<cpu>/<version>: the AVX CPUs) translates for every version,
+# and the translated functions give the recorded native results
+# (strided-{mem,lanes,runtime}-x86_64-linux.txt, strided-avx-x86_64-linux-<cpu>.txt;
+# StridedChecks.lean, StridedLanesChecks.lean, StridedRuntimeChecks.lean,
+# StridedAvx<Cpu>Checks.lean), which the designated mutants of strided_mutants.py fail. `--native`
 # also builds probe_strided.zig and the fixtures' `_main.zig` programs with the self-hosted x86_64
 # backend of each stock Zig compiler that is set (AIR2LEAN_ZIG_NATIVE_<major>_<minor>, for example
 # AIR2LEAN_ZIG_NATIVE_0_16, or AIR2LEAN_ZIG_NATIVE for one compiler of any version), in Debug and
@@ -22,7 +25,21 @@ here=tests/roadmap/vector-layouts
 python3 -B scripts/lean-deps.py --build "$here/ModelStrided.lean"
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
-"${lean_cmd[@]}" --run "$here/ModelStrided.lean" "$here/stage2-x86_64-linux.txt"
+# Each recorded probe output with its CPU's vector features (ModelStrided.lean's arguments):
+# the baseline CPU, sandybridge (AVX; Zig 0.14.1's `bool` rule needs AVX2), x86_64_v3 (AVX2) and
+# x86_64_v4 (AVX-512F).
+models=(
+  "stage2-x86_64-linux.txt"
+  "stage2-x86_64-linux-sandybridge.txt avx bool-avx"
+  "stage2-x86_64-linux-sandybridge-0.14.1.txt avx"
+  "stage2-x86_64-linux-x86_64_v3.txt avx bool-avx"
+  "stage2-x86_64-linux-x86_64_v4.txt avx bool-avx avx512f"
+)
+for model in "${models[@]}"; do
+  read -r observed features <<< "$model"
+  # shellcheck disable=SC2086 # the features are separate arguments
+  "${lean_cmd[@]}" --run "$here/ModelStrided.lean" "$here/$observed" $features
+done
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-vector-strided.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B "$here/strided_mem_checks.py" all --check
@@ -32,6 +49,12 @@ fixtures=(
   "air-strided strided_mem. StridedMem StridedChecks.lean 0.17.1,0.16.0,0.15.2,0.14.1"
   "air-strided-lanes strided_lanes. StridedLanes StridedLanesChecks.lean 0.17.1,0.16.0,0.15.2,0.14.1"
   "air-strided-runtime strided_runtime. StridedRuntime StridedRuntimeChecks.lean 0.15.2"
+  "air-strided-avx/sandybridge strided_avx. StridedAvx StridedAvxSandybridgeChecks.lean 0.17.1,0.16.0,0.15.2"
+  "air-strided-avx/sandybridge strided_avx. StridedAvx StridedAvxSandybridge0141Checks.lean 0.14.1"
+  "air-strided-avx/x86_64_v3 strided_avx. StridedAvx StridedAvxV3Checks.lean 0.17.1,0.14.1"
+  # Last: strided_mutants.py's avx512_item_stride mutates the 0.17.1 StridedAvx translation this
+  # row leaves in the work directory.
+  "air-strided-avx/x86_64_v4 strided_avx. StridedAvx StridedAvxV4Checks.lean 0.17.1,0.16.0,0.15.2,0.14.1"
 )
 for fixture in "${fixtures[@]}"; do
   read -r dir prefix namespace checks versions <<< "$fixture"
@@ -43,7 +66,7 @@ for fixture in "${fixtures[@]}"; do
       -o "$work/$version/$namespace/Gen.olean" "$work/$version/$namespace/Gen.lean"
     # Compiled and audited (axioms, sorry, kernel replay) against this version's translation.
     python3 -B scripts/theorem_universe.py gate "$here/$checks" --root "$here" \
-      --lean-path "$work/$version" --output-dir "$work/universe/$namespace/$version" \
+      --lean-path "$work/$version" --output-dir "$work/universe/$dir/$version" \
       --replay-cache "$work/replay-cache.json"
   done
   echo "vector-layouts strided: translations of $dir ($versions) give the native results"
@@ -90,6 +113,26 @@ if [ "${1:-}" = --native ]; then
           -femit-bin="$work/$src-$var-$mode"
         "$work/$src-$var-$mode" 2> "$work/$src-$var-$mode.txt"
         cmp "$work/$src-$var-$mode.txt" "$here/$expected.txt"
+      done
+      # The probe at the AVX CPUs (Zig 0.14.1's sandybridge output: its `bool` rule needs AVX2).
+      for cpu in sandybridge x86_64_v3 x86_64_v4; do
+        expected=stage2-x86_64-linux-$cpu
+        if [ "$cpu" = sandybridge ] && [ "$("$zig" version)" = 0.14.1 ]; then
+          expected=$expected-0.14.1
+        fi
+        # shellcheck disable=SC2086 # the Rosetta link flags (scripts/rosetta.sh) are whitespace-separated
+        "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -fno-llvm -fno-lld -O"$mode" \
+          -target x86_64-linux -mcpu="$cpu" "$here/probe_strided.zig" \
+          -femit-bin="$work/probe-$cpu-$var-$mode"
+        "$work/probe-$cpu-$var-$mode" 2> "$work/probe-$cpu-$var-$mode.txt"
+        cmp "$work/probe-$cpu-$var-$mode.txt" "$here/$expected.txt"
+        expected=strided-avx-x86_64-linux-${expected#stage2-x86_64-linux-}
+        # shellcheck disable=SC2086 # the Rosetta link flags (scripts/rosetta.sh) are whitespace-separated
+        "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -fno-llvm -fno-lld -O"$mode" \
+          -target x86_64-linux -mcpu="$cpu" "$here/strided_avx_main.zig" \
+          -femit-bin="$work/avx-$cpu-$var-$mode"
+        "$work/avx-$cpu-$var-$mode" 2> "$work/avx-$cpu-$var-$mode.txt"
+        cmp "$work/avx-$cpu-$var-$mode.txt" "$here/$expected.txt"
       done
       ran=1
     done

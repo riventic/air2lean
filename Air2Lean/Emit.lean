@@ -32,6 +32,14 @@ def placeholderMarker : String := "air2lean_emitter_placeholder"
 /-- The term an emitter arm writes for input that `Check.lean` should have rejected (MM-6). -/
 def placeholder (what : String) : String := s!"({placeholderMarker} {what.quote})"
 
+/-- The literal `#v[items]` of a `Vector`. Its length proof unfolds the item list one level
+per item, past Lean's default `maxRecDepth` (512) at a few hundred items (a `@Vector(300, bool)`
+or `[300]u8` constant), so a literal of more than 64 items raises the limit for this term
+only, in proportion to its length. -/
+def vectorLit (items : Array String) : String :=
+  let lit := s!"#v[{", ".intercalate items.toList}]"
+  if items.size ≤ 64 then lit else s!"(set_option maxRecDepth {512 + 8 * items.size} in {lit})"
+
 /-! ## Name mangling (`docs/generated-code.md` §Names) -/
 
 /-- Identifier-shaped reserved tokens from the pinned Lean parser and core notation modules.
@@ -320,14 +328,15 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   -- bit-packed at that backend's size (`Zig.Vec.x86BoolEnc`). `Check.lean`'s `modelLayout` gives
   -- the same size and alignment.
   | some (.vector n c) =>
-    if !(layouts[id]?.any (·.stridedLanes)) then none
+    let l := layouts[id]?.getD {}
+    if !l.stridedLanes then none
     else match types[c]? with
-      | some .bool => some s!"Zig.Vec.x86BoolEnc {n}"
+      | some .bool => some s!"Zig.Vec.x86BoolEnc {n} {Zig.x86BoolVecAlign l.x86VecCpu n}"
       | some (.int _ bits) | some (.float bits) =>
         let lane := emitTy structNames types types[c]! (ptrBits := ptrBits)
         let laneEnc := (emitStorageEnc structNames types errBits c layouts).getD
           s!"(inferInstance : Zig.Enc ({lane}))"
-        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign n (Zig.intSize bits)}"
+        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign l.x86VecCpu n (Zig.intSize bits)}"
       | _ => none
   | _ => none
 
@@ -1391,13 +1400,13 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       | none => placeholder "a union constant with no such field"
     | _ => placeholder "a union constant of another type"
   | .agg tid elems =>
-    let items (xs : Array Val) := ", ".intercalate (xs.map resolve).toList
+    let items (xs : Array Val) := vectorLit (xs.map resolve)
     match fc.tyOfId tid with
     -- A sentinel is the last item of the value (`Ty.array`).
     | .array len _ s =>
-      s!"(#v[{items (elems.extract 0 (len + if s then 1 else 0))}] : {fc.emitTyOf tid})"
+      s!"({items (elems.extract 0 (len + if s then 1 else 0))} : {fc.emitTyOf tid})"
     -- A vector has no sentinel (`docs/air-json.md`'s `elems`).
-    | .vector len _ => s!"((⟨#v[{items (elems.extract 0 len)}]⟩) : {fc.emitTyOf tid})"
+    | .vector len _ => s!"((⟨{items (elems.extract 0 len)}⟩) : {fc.emitTyOf tid})"
     | .struct _ _ fields =>
       let fm := fc.memberLookup (fc.tyOfId tid)
       let assigns := (fields.zip elems).toList.map fun ((f, _), e) =>
@@ -2957,8 +2966,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         | none => placeholder "shuffle mask reads 'b' with no second source"
       | .undef => placeholder "an `undefined` shuffle lane"
       | .value v => rv v
-    let items := ", ".intercalate (mask.map laneText).toList
-    let (env, l) := bindVal fc env inst.id s!"((⟨#v[{items}]⟩ : {fc.emitTyOf inst.ty}))"
+    let (env, l) := bindVal fc env inst.id
+      s!"((⟨{vectorLit (mask.map laneText)}⟩ : {fc.emitTyOf inst.ty}))"
     (env, some l)
   | .bit op a b =>
     let f := match op with | .and => "&&&" | .or => "|||" | .xor => "^^^"
@@ -3688,8 +3697,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     match fc.tyOfId inst.ty with
     | .array .. =>
       -- A sentinel follows the items (`arraySentinel?`; the checker requires its value).
-      let items := ", ".intercalate ((elems ++ fc.sentinelItem inst.ty).map rv).toList
-      let (env, l) := bindVal fc env inst.id s!"(#v[{items}] : {fc.emitTyOf inst.ty})"
+      let items := (elems ++ fc.sentinelItem inst.ty).map rv
+      let (env, l) := bindVal fc env inst.id s!"({vectorLit items} : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>
       -- `Thread.spawn`'s `args` tuple (`docs/std-models.md` §Thread model) is the only source of
@@ -3699,8 +3708,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id s!"{term}"
       (env, some l)
     | .vector .. =>
-      let items := ", ".intercalate (elems.map rv).toList
-      let (env, l) := bindVal fc env inst.id s!"((⟨#v[{items}]⟩ : {fc.emitTyOf inst.ty}))"
+      let (env, l) := bindVal fc env inst.id s!"((⟨{vectorLit (elems.map rv)}⟩ : {fc.emitTyOf inst.ty}))"
       (env, some l)
     | _ =>
     let sname := fc.emitTyOf inst.ty
@@ -4926,7 +4934,7 @@ def emitErrorNameOf (names : Array String) (first : Nat) (numbered : Bool) (ptrB
 /-- The bytes of the name `s` with a 0 sentinel. -/
 def nameBytes (s : String) : String :=
   let bs := s.toUTF8.toList.map (s!"{·}")
-  encodeTerm s!"#v[{", ".intercalate (bs ++ ["0"])}]" s!"Vector (BitVec 8) {bs.length + 1}"
+  encodeTerm (vectorLit (bs ++ ["0"]).toArray) s!"Vector (BitVec 8) {bs.length + 1}"
 
 /-- `mem0 σ`: the memory at program start, one block per global, at the addresses that the
 placement `σ` gives them (`Zig.Placement`, MM-1). A theorem from `mem0 σ` holds for every `σ`,
