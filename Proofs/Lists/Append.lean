@@ -33,8 +33,8 @@ constant global, whose address is known (`docs/sep-full-state.md`).
   bytes, none for `cap = 0`): the same with room, `growTo (xs.length + 1)` on a full list, the
   same list and buffer on `error.OutOfMemory`. `append_bounded`: every `append` keeps the
   capacity within `capBound n = n + n / 2 + 33` items on every outcome, so a list built from
-  `.empty` by `append`s retains at most `4 * capBound n` bytes. `append_pos` and `append_zero`
-  are their weakenings. The capacity is a count of the model's bytes, not native memory.
+  `.empty` by `append`s retains at most `4 * capBound n` bytes. `append_spec` is a weakening of `append_cap_spec`.
+  The capacity is a count of the model's bytes, not native memory.
 
 These are `CTriple`s (partial correctness, no panic): the contract `CAllocSpec` is one, so a
 client of an arbitrary allocator gets no more. The generated code is walked by `fsym` with the
@@ -397,20 +397,6 @@ theorem append_pos_cap (p ptr : Ptr) (len cap : BitVec 64) (xs : List (BitVec 32
   fsym [precise_pos ctx vtp fns I e φ (h := h)]
   all_goals (apply ItemsOk.push v <;> first | assumption | fsym_arith)
 
-/-- `append` to a list with a granted buffer. -/
-theorem append_pos (p ptr : Ptr) (len cap : BitVec 64) (xs : List (BitVec 32))
-    (v : BitVec 32) (hlen : len.toNat = xs.length) (hle : xs.length ≤ cap.toNat)
-    (hc4 : 4 * cap.toNat < 2 ^ 64) (hcap : cap.toNat ≠ 0)
-    (hfit : I.fits (4 * growTo (xs.length + 1)) 2)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ ((up (pts p 8 (hdrVal ptr len cap)) ⋆ buf I φ ptr cap xs) ⋆
-        vtR vtp fns.toList)))
-      (array_list_Aligned_u32_null_append p ⟨ctx, vtp⟩ v)
-      (fun r => I.own ⋆ (I.fee φ ⋆ (appended I φ p xs v r ⋆ vtR vtp fns.toList))) :=
-  (append_pos_cap ctx vtp fns I e φ p ptr len cap xs v hlen hle hc4 hcap hfit h).post
-    fun _ _ h => sep_mono_right (fun _ h => sep_mono_right (fun _ h =>
-      sep_mono_left (fun _ h => appended_of_cap I φ h) h) h) h
-
 -- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
 /-- `append` to a list without a buffer, with the capacity it retains. -/
@@ -429,43 +415,6 @@ theorem append_zero_cap (p ptr : Ptr) (len cap : BitVec 64) (xs : List (BitVec 3
   all_goals first
     | exact ItemsOk.push v (ItemsOk.of_length (by fsym_arith)) (by fsym_arith) (by fsym_arith)
     | exact ItemsOk.of_length (by fsym_arith)
-
-/-- `append` to a list without a buffer. -/
-theorem append_zero (p ptr : Ptr) (len cap : BitVec 64) (xs : List (BitVec 32)) (v : BitVec 32)
-    (hcap : cap.toNat = 0) (hlen : len.toNat = xs.length) (hle : xs.length ≤ cap.toNat)
-    (hfit : I.fits (4 * growTo (xs.length + 1)) 2)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ ((up (pts p 8 (hdrVal ptr len cap)) ⋆ buf I φ ptr cap xs) ⋆
-        vtR vtp fns.toList)))
-      (array_list_Aligned_u32_null_append p ⟨ctx, vtp⟩ v)
-      (fun r => I.own ⋆ (I.fee φ ⋆ (appended I φ p xs v r ⋆ vtR vtp fns.toList))) :=
-  (append_zero_cap ctx vtp fns I e φ p ptr len cap xs v hcap hlen hle hfit h).post
-    fun _ _ h => sep_mono_right (fun _ h => sep_mono_right (fun _ h =>
-      sep_mono_left (fun _ h => appended_of_cap I φ h) h) h) h
-
-/-- **`append`** takes a fee and gives `xs ++ [v]`, or `error.OutOfMemory` and the same list,
-and the fee back, for every allocator that meets the contract and takes the request of the grown
-capacity (`growTo`, in every translation). -/
-theorem append_spec (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
-    (hfit : I.fits (4 * growTo (xs.length + 1)) 2)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ (alist I φ p xs ⋆ vtR vtp fns.toList)))
-      (array_list_Aligned_u32_null_append p ⟨ctx, vtp⟩ v)
-      (fun r => I.own ⋆ (I.fee φ ⋆ (appended I φ p xs v r ⋆ vtR vtp fns.toList))) := by
-  refine CTriple.pre (P := FAssn.ex fun ptr => FAssn.ex fun len : BitVec 64 =>
-      FAssn.ex fun cap : BitVec 64 =>
-      ⟪len.toNat = xs.length ∧ xs.length ≤ cap.toNat ∧ 4 * cap.toNat < 2 ^ 64⟫ ⋆
-      (I.own ⋆ (I.fee φ ⋆ ((up (pts p 8 (hdrVal ptr len cap)) ⋆ buf I φ ptr cap xs) ⋆
-        vtR vtp fns.toList))))
-    (CTriple.ex fun ptr => CTriple.ex fun len => CTriple.ex fun cap =>
-      CTriple.lift fun ⟨hlen, hle, hc4⟩ => ?_) fun _ h => ?_
-  · by_cases hcap : cap.toNat = 0
-    · exact append_zero ctx vtp fns I e φ p ptr len cap xs v hcap hlen hle hfit h
-    · exact append_pos ctx vtp fns I e φ p ptr len cap xs v hlen hle hc4 hcap hfit h
-  · obtain ⟨r₁, r₂, hd, rfl, h1, r₃, r₄, hd', rfl, h3, r₅, r₆, hd'', rfl, ⟨ptr, len, cap, h5⟩, h6⟩ := h
-    obtain ⟨hf, h5⟩ := Full.sep_lift.mp h5
-    exact ⟨ptr, len, cap, Full.sep_lift.mpr ⟨hf, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3,
-      r₅, r₆, hd'', rfl, h5, h6⟩⟩
 
 /-- **`append` with the capacity it retains** (P06): from the list `xs` in a buffer of `c` items,
 `xs ++ [v]` in a buffer of `c` items when there was room and of `growTo (xs.length + 1)` items
@@ -492,6 +441,31 @@ theorem append_cap_spec (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32) (c : N
     obtain ⟨hf, h5⟩ := Full.sep_lift.mp h5
     exact ⟨ptr, len, cap, Full.sep_lift.mpr ⟨hf, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3,
       r₅, r₆, hd'', rfl, h5, h6⟩⟩
+
+omit [Ext] in
+/-- A weakening of the list's part of `append`'s pre- and postconditions, between the allocator's
+share and fee and the vtable. -/
+theorem around_mono {A B : FAssn} (hab : ∀ r, A r → B r) {r : Res}
+    (h : (I.own ⋆ (I.fee φ ⋆ (A ⋆ vtR vtp fns.toList))) r) :
+    (I.own ⋆ (I.fee φ ⋆ (B ⋆ vtR vtp fns.toList))) r :=
+  sep_mono_right (fun _ h => sep_mono_right (fun _ h => sep_mono_left hab h) h) h
+
+/-- **`append`** takes a fee and gives `xs ++ [v]`, or `error.OutOfMemory` and the same list,
+and the fee back, for every allocator that meets the contract and takes the request of the grown
+capacity (`growTo`, in every translation). -/
+theorem append_spec (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
+    (hfit : I.fits (4 * growTo (xs.length + 1)) 2)
+    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ (alist I φ p xs ⋆ vtR vtp fns.toList)))
+      (array_list_Aligned_u32_null_append p ⟨ctx, vtp⟩ v)
+      (fun r => I.own ⋆ (I.fee φ ⋆ (appended I φ p xs v r ⋆ vtR vtp fns.toList))) := by
+  refine CTriple.pre
+    (P := FAssn.ex fun c => I.own ⋆ (I.fee φ ⋆ (alistCap I φ p xs c ⋆ vtR vtp fns.toList)))
+    (CTriple.ex fun c => (append_cap_spec ctx vtp fns I e φ p xs v c hfit h).post fun _ _ h =>
+      around_mono vtp fns I φ (fun _ h => appended_of_cap I φ h) h) fun _ h => ?_
+  obtain ⟨r₁, r₂, hd, rfl, h1, r₃, r₄, hd', rfl, h3, r₅, r₆, hd'', rfl, h5, h6⟩ := h
+  obtain ⟨c, h5⟩ := cap_of_alist I φ h5
+  exact ⟨c, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3, r₅, r₆, hd'', rfl, h5, h6⟩
 
 /-! ## A bound on the retained capacity, kept by every `append` -/
 
@@ -559,8 +533,7 @@ theorem append_bounded (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
       (I.own ⋆ (I.fee φ ⋆ (alistCap I φ p xs c ⋆ vtR vtp fns.toList))))
     (CTriple.ex fun c => CTriple.lift fun hc =>
       (append_cap_spec ctx vtp fns I e φ p xs v c hfit h).post fun _ _ h =>
-        sep_mono_right (fun _ h => sep_mono_right (fun _ h =>
-          sep_mono_left (fun _ h => bounded_of_cap I φ hc h) h) h) h) fun _ h => ?_
+        around_mono vtp fns I φ (fun _ h => bounded_of_cap I φ hc h) h) fun _ h => ?_
   obtain ⟨r₁, r₂, hd, rfl, h1, r₃, r₄, hd', rfl, h3, r₅, r₆, hd'', rfl, ⟨ptr, len, cap, h5⟩, h6⟩ := h
   obtain ⟨⟨hb, hf⟩, h5⟩ := Full.sep_lift.mp h5
   exact ⟨cap.toNat, Full.sep_lift.mpr ⟨hb, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3, r₅, r₆, hd'',
