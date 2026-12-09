@@ -375,9 +375,8 @@ theorem Vec.boolEncOf_lawful (o : ByteOrder) (n : Nat) :
 
 instance {n : Nat} : @LawfulEnc (Vec Bool n) (Vec.boolEncOf .big n) := Vec.boolEncOf_lawful .big n
 
-private theorem lane_end_rev {n w : Nat} (i : Fin n) : (n - 1 - i) * w + w ≤ n * w := by
-  have := Nat.mul_le_mul_right w (show n - 1 - i.val + 1 ≤ n by omega)
-  rwa [Nat.succ_mul] at this
+private theorem lane_end_rev {n w : Nat} (i : Fin n) : (n - 1 - i) * w + w ≤ n * w :=
+  lane_end (⟨n - 1 - i, by omega⟩ : Fin n)
 
 /-- The packed integer of a vector at `.big` is that of its lanes reversed. -/
 private theorem packBitsOf_big {α : Type} {n : Nat} (w : Nat) (toBits : α → BitVec w)

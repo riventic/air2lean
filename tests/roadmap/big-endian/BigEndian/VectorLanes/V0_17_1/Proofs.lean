@@ -135,7 +135,8 @@ theorem lanes_x64 :
       some (.ok ⟨#v[0xbeef, 0x8000, 3]⟩) ∧
     ((X64.arrayLane v12 ⟨#v[0x111, 0x456, 0x789]⟩).run' (X64.mem0 .fresh)).run =
       some (.ok 0x456) ∧
-    ((X64.buildDown 1 2 0x100 0x1ff).run' (X64.mem0 .fresh)).run = some (.error .unspecified) ∧
+    ((X64.buildDown 1 2 0x100 0x1ff).run' (X64.mem0 .fresh)).run =
+      some (.error .unspecified) ∧
     ((X64.buildUp 1 2 0x100 0x1ff).run' (X64.mem0 .fresh)).run =
       some (.ok ⟨#v[1, 2, 0x100, 0x1ff]⟩) ∧
     ((X64.buildInit 1 2 0x100 0x1ff).run' (X64.mem0 .fresh)).run =

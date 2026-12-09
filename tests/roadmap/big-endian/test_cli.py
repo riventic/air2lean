@@ -154,6 +154,19 @@ def check_version(binary, version):
     run(binary, bad, error="a `packed union` with a field narrower than the union is outside",
         prefix="packed_bits.")
     checks += 1
+    # A vector field of a packed struct (Zig 0.14.1/0.15.2 allow one) has no big-endian model
+    # (docs/architecture-audit/big-endian-packed-vector-field.md): `packed_bits.S` with its 16-bit
+    # `f16` field made a `@Vector(2, u8)`.
+    name = "packed_bits.structBytes.json"
+    bad = one(packed_big, name)
+    types = bad[name]["types"]
+    types.append({"k": "vector", "len": 2, "child": next(i for i, t in enumerate(types) if t == {
+        "k": "int", "signed": False, "bits": 8, "abi_size": 1, "abi_align": 1}),
+        "abi_size": 2, "abi_align": 2})
+    s = next(t for t in types if t.get("name") == "packed_bits.S")
+    next(f for f in s["fields"] if f["name"] == "h")["ty"] = len(types) - 1
+    run(binary, bad, error="a vector field of a packed struct or union is outside", prefix="packed_bits.")
+    checks += 1
     # Vectors in memory (`vector_lanes.zig`): lane accesses at `.big`, lane 0 at the integer's
     # high bits; the little-endian translation unchanged.
     lanes_big = load(version, "vector_lanes/s390x-linux")
@@ -169,22 +182,11 @@ def check_version(binary, version):
     # big-endian layout): `vector_lanes.u9Lane` with its lane type made `f80`.
     name = "vector_lanes.u9Lane.json"
     bad = one(lanes_big, name)
-    u9 = next(i for i, t in enumerate(bad[name]["types"]) if t.get("k") == "int" and t.get("bits") == 9)
+    u9 = next(i for i, t in enumerate(bad[name]["types"]) if t.get("k") == "int" and t.get("bits") == 9
+              and not t.get("signed"))
     bad[name]["types"][u9] = {"k": "float", "bits": 80, "abi_size": 16, "abi_align": 8}
     run(binary, bad, error="a vector of `f80` lanes is outside the qualified big-endian model",
         prefix="vector_lanes.")
-    checks += 1
-    # A vector field of a packed struct (Zig 0.14.1/0.15.2 allow one) has no big-endian model:
-    # `packed_bits.S` with its 16-bit `f16` field made a `@Vector(2, u8)`.
-    name = "packed_bits.structBytes.json"
-    bad = one(packed_big, name)
-    types = bad[name]["types"]
-    u8 = next(i for i, t in enumerate(types) if t == {
-        "k": "int", "signed": False, "bits": 8, "abi_size": 1, "abi_align": 1})
-    types.append({"k": "vector", "len": 2, "child": u8, "abi_size": 2, "abi_align": 2})
-    s = next(t for t in types if t.get("name") == "packed_bits.S")
-    next(f for f in s["fields"] if f["name"] == "h")["ty"] = len(types) - 1
-    run(binary, bad, error="a vector field of a packed struct or union is outside", prefix="packed_bits.")
     checks += 1
     # Real s390x exports outside the qualified big-endian model (`reject.zig`).
     rejects = load(version, "s390x-reject")

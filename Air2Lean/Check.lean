@@ -3600,8 +3600,8 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
 
 /-- A big-endian profile (T03, `ZigLean/Endian.lean`) parameterizes the byte order of
 integers, floats, slices, enums, packed structs and unions (their backing integer and bit-pointer
-hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every aggregate built from
-them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
+hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
+aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
 memory except the futex word, so they are the same at both orders. The rest is unqualified on a
 big-endian target and fails closed (`docs/profiles.md` §Byte order). -/
 def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
