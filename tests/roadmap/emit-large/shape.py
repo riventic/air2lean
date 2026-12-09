@@ -3,12 +3,15 @@
 
     shape.py --whole GEN.lean FN require that FN is one definition (no part)
     shape.py --split GEN.lean FN require that FN has parts
+    shape.py --prefix GEN.lean N require N `prefix` parts, each outside every `mutual` block, and
+                                 every definition in a `mutual` block calling one
     shape.py --scaling GEN.lean  require that the `chain` bodies of scale1, scale2, scale4 (1, 2
                                  and 4 times the same steps) grow linearly: total lines and parts
                                  in proportion, the largest single definition bounded
 
-A function's definitions are its own `def <fn> ` and every `def <fn>.part<...>`. `@fn` names
-the function that `fn` calls (emit_large.zig's `chain` instance).
+A function's definitions are its own `def <fn> ` and every `def <fn>.part<...>` and
+`def <fn>.prefix<...>`. `@fn` names the function that `fn` calls (emit_large.zig's `chain`
+instance).
 """
 import re
 import sys
@@ -42,7 +45,8 @@ def resolve(text, fn):
 
 def shape(text, fn):
     name = resolve(text, fn)
-    own = {k: v for k, v in defs(text).items() if k == name or k.startswith(name + ".part")}
+    own = {k: v for k, v in defs(text).items()
+           if k == name or k.startswith((name + ".part", name + ".prefix"))}
     if name not in own:
         raise SystemExit(f"error: no definition {name}")
     return {"name": name, "defs": len(own), "parts": len(own) - 1, "lines": sum(own.values()),
@@ -63,6 +67,19 @@ def main(argv):
         if not ok:
             raise SystemExit("error: the split translation does not grow linearly")
         print("scaling: linear")
+        return 0
+    if len(argv) == 3 and argv[0] == "--prefix":
+        text = open(argv[1]).read()
+        blocks = re.findall(r"^mutual\n(.*?)^end$", text, re.S | re.M)
+        prefixes = [k for k in defs(text) if re.search(r"\.prefix\d+$", k)]
+        inside = [k for k in prefixes if any(f"def {k} " in b for b in blocks)]
+        members = [b2 for b in blocks for b2 in re.split(r"^(?=def )", b, flags=re.M)
+                   if b2.startswith("def ")]
+        bare = [m.split()[1] for m in members if not re.search(r"\.prefix\d+ ", m)]
+        print({"prefixes": len(prefixes), "blocks": len(blocks), "members": len(members)})
+        if len(prefixes) != int(argv[2]) or inside or bare or not blocks:
+            raise SystemExit(f"error: prefix parts {prefixes}, in a block {inside}, "
+                             f"block members without one {bare}")
         return 0
     if len(argv) == 3 and argv[0] in ("--whole", "--split"):
         x = shape(open(argv[1]).read(), argv[2])

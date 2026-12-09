@@ -4202,7 +4202,7 @@
         },
         {
           "path": "tests/roadmap/emit-large/check.sh",
-          "anchor": "no RECURSIVE_GROUP_LIMIT rejection"
+          "anchor": "no RECURSIVE_GROUP_LIMIT diagnostic"
         }
       ],
       "mutants": [
@@ -4210,7 +4210,8 @@
         {"name": "fuzz-typecheck-literal-range-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "fuzz-typecheck-shadowing-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "fuzz-eval-compound-assignment-order", "path": "tests/roadmap/mutation-map/mutants.py", "category": "operand-order"},
-        {"name": "recursive-group-bound-ignored", "path": "tests/roadmap/emit-large/mutants.sh", "category": "other"}
+        {"name": "recursive-group-bound-ignored", "path": "tests/roadmap/emit-large/mutants.sh", "category": "other"},
+        {"name": "prefix-resume-order", "path": "tests/roadmap/emit-large/mutants.sh", "category": "operand-order"}
       ]
     },
     "Q02": {

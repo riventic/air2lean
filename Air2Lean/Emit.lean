@@ -905,9 +905,12 @@ A recursive declaration group is one `mutual` block of `partial_fixpoint` defini
 elaborates and compiles as one command under one heartbeat budget: its definitions do not each
 get their own. Its cost is that of one definition of their total weight, not the sum of their
 costs (`groupWeight`), and the fixpoint construction adds a cost that grows with the number of
-members alone (`groupMembers`). Splitting does not help: a part keeps its weight and joins the
-block when it tail-calls the group, so a finer split keeps the total and adds members. A group
-above either bound is rejected (`DeclGroup.overLimit`, `EmitParts.checkGroupLimits`). This is a
+members alone (`groupMembers`). A continuation `part` does not help: it keeps its weight and
+joins the block when it tail-calls the group, so a finer split keeps the total and adds members.
+So a source group whose block is above either bound is lowered again with the head of each
+statement list that calls no group member split off into a `prefix` part (`lowerPrefix`), which
+lies outside the block; the block keeps the rest, the code around the recursive calls. A group
+still above a bound is rejected (`DeclGroup.overLimit`, `EmitParts.checkGroupLimits`). This is a
 conservative over-approximation: the bounds lie below the smallest measured failing shape
 (`tests/roadmap/emit-large/measure_groups.py`), and a group between them and that shape may
 still compile. -/

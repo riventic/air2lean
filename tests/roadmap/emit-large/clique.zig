@@ -1,8 +1,9 @@
 // Recursive groups (docs/generated-code.md §Split bodies): `clique4` and `clique8` enter a ring of
 // 4 and 8 straight-line functions, each of which calls the next one last, so the members of a
-// ring form one recursive group, one `mutual` block. Each body is split to the weight bound of one
-// definition, but a block's definitions share one heartbeat budget: each ring is above the group
-// bounds, and the translator rejects it (RECURSIVE_GROUP_LIMIT, check.sh).
+// ring form one recursive group, one `mutual` block. A block's definitions share one heartbeat
+// budget: as first lowered each ring is above the group bounds, so the head of each member's body
+// (its steps, the `if`, the call's arguments) is split off into a `prefix` part outside the block
+// (check.sh, CliqueAgree.lean).
 const std = @import("std");
 
 var g: u32 = 0;
