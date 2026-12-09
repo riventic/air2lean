@@ -34,31 +34,23 @@ def linuxWake : LinuxWakeCode Tgt where
   fault := os_linux_E__enum_1.FAULT
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
-  op := Zig.Packed.toBits
-    ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true, realtime := false,
-       _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
-  σi := Thread_Futex_LinuxImpl_wakeLocals
-  Ei := Thread_Futex_LinuxImpl_wakeExit
-  imid := .br9
-  iret := .ret
-  ik
-    | .br9 => pure .ret
-    | e => pure e
-  ifin
-    | .ret => pure ()
-    | _ => throw .panic
   impl := Thread_Futex_LinuxImpl_wake
-  impl_eq _ _ := by
-    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; exact rfl
-  σ := Thread_Futex_wakeLocals
-  E := Thread_Futex_wakeExit
-  ret := .ret
-  fin
-    | .ret => pure ()
-    | _ => throw .panic
+  -- the steps of `Threadsync.Futex.linuxWake` (`Proofs/Threadsync/Futex.lean`)
+  impl_eq _ c := by
+    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
+      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
+      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
+    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
+      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
+        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
+        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
   wake := Thread_Futex_wake
   wake_eq _ _ := by
-    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, Norm.ite_bind]; exact rfl
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: an acquire `or(1)`). -/
 def mutexCode : ThreadMutexCode Tgt where
@@ -151,31 +143,23 @@ def linuxWake : LinuxWakeCode Tgt where
   fault := os_linux_E__enum_1.FAULT
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
-  op := Zig.Packed.toBits
-    ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true, realtime := false,
-       _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
-  σi := Thread_Futex_LinuxImpl_wakeLocals
-  Ei := Thread_Futex_LinuxImpl_wakeExit
-  imid := .br9
-  iret := .ret
-  ik
-    | .br9 => pure .ret
-    | e => pure e
-  ifin
-    | .ret => pure ()
-    | _ => throw .panic
   impl := Thread_Futex_LinuxImpl_wake
-  impl_eq _ _ := by
-    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; exact rfl
-  σ := Thread_Futex_wakeLocals
-  E := Thread_Futex_wakeExit
-  ret := .ret
-  fin
-    | .ret => pure ()
-    | _ => throw .panic
+  -- the steps of `Threadsync.Futex.linuxWake` (`Proofs/Threadsync/Futex.lean`)
+  impl_eq _ c := by
+    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
+      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
+      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
+    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
+      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
+        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
+        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
   wake := Thread_Futex_wake
   wake_eq _ _ := by
-    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, Norm.ite_bind]; exact rfl
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: a weak acquire `cmpxchg 0 → 1`). -/
 def mutexCode : ThreadMutexCode Tgt where
