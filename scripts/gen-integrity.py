@@ -365,10 +365,11 @@ FIXTURES = [
      ["--namespace", f"PointerWidth.{ns}", "--prefix", "pointer_width."], "exact")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
-    # T02 check.sh: pointer_width.zig exported by Zig 0.17.1.
-    (f"tests/roadmap/pointer-width/PointerWidth/V0_17_1/{ns}/Gen.lean",
-     f"tests/roadmap/pointer-width/air/0.17.1/pointer_width/{target}",
-     ["--namespace", f"PointerWidth.V0_17_1.{ns}", "--prefix", "pointer_width."], "exact")
+    # T02 check.sh: pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1.
+    (f"tests/roadmap/pointer-width/PointerWidth/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/pointer_width/{target}",
+     ["--namespace", f"PointerWidth.V{v.replace('.', '_')}.{ns}", "--prefix", "pointer_width."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # T02 check.sh: names.zig (`@tagName`, `@errorName`) and c_ints.zig (the C integer types,
@@ -377,20 +378,29 @@ FIXTURES = [
      f"tests/roadmap/pointer-width/air/{v}/{stem}/{target}",
      ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
     for stem, d in (("names", "Names"), ("c_ints", "CInts"))
-    for v in ("0.16.0", "0.17.1")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
-    # T02 check.sh: atomics.zig (atomic operations), vectors.zig (vectors in memory) and
-    # vectors_runtime.zig (runtime-index lane stores) at both pointer widths, per Zig version and
-    # target.
+    # T02 check.sh: atomics.zig (atomic operations), vectors.zig (vectors in memory),
+    # vectors_runtime.zig (runtime-index lane stores) and cptrs.zig (C and allowzero pointers as
+    # values) at both pointer widths, per Zig version and target.
     (f"tests/roadmap/pointer-width/PointerWidth/{d}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/pointer-width/air/{v}/{stem}/{target}",
      ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
     for stem, d, versions in (("atomics", "Atomics", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
                               ("vectors", "Vectors", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-                              ("vectors_runtime", "VectorsRuntime", ("0.14.1", "0.15.2")))
+                              ("vectors_runtime", "VectorsRuntime", ("0.14.1", "0.15.2")),
+                              ("cptrs", "CPtrs", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
     for v in versions
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: c_char.zig (`c_char` under each C ABI, unsigned on aarch64-linux).
+    (f"tests/roadmap/pointer-width/PointerWidth/CChar/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/c_char/{target}",
+     ["--namespace", f"PointerWidth.CChar.V{v.replace('.', '_')}.{ns}", "--prefix", "c_char."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"),
+                       ("A64", "aarch64-linux"))
 ] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
     (f"tests/roadmap/env-boundaries/expected/EnvStd{v}.lean", f"tests/roadmap/env-boundaries/air/{zv}",
