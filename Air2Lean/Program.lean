@@ -80,159 +80,92 @@ def reachableBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
   let table := successorTable nodes key successors
   reachableCore (nodes.map key) (successorsIn table) name
 
+/-- Tarjan's walk over node positions (`sccVisit`). `index` holds the preorder number plus one
+(0: unvisited); `comp` the component of every finished member, `flags` the recursive flag of
+every component in completion order. -/
+private structure SccState where
+  index : Array Nat
+  low : Array Nat
+  onStack : Array Bool
+  stack : Array Nat
+  comp : Array Nat
+  post : Array Nat
+  flags : Array Bool
+  counter : Nat
+
+/-- Pop the component of `root` off the Tarjan stack as component `id`; returns its size. -/
+private def sccPop (root id : Nat) : Nat → SccState → Nat → SccState × Nat
+  | 0, s, size => (s, size)
+  | fuel + 1, s, size =>
+    match s.stack.back? with
+    | none => (s, size)
+    | some w =>
+      let s := { s with stack := s.stack.pop, onStack := s.onStack.set! w false,
+                        comp := s.comp.set! w id }
+      if w == root then (s, size + 1) else sccPop root id fuel s (size + 1)
+
+/-- Tarjan's depth-first walk from position `v`, in successor order. A descent enters an
+unvisited position, so `positions + 1` fuel never runs out. A component completes at its root,
+the member where the walk entered it, which is its last member in DFS post-order. -/
+@[nospecialize] private def sccVisit (succ : Array (Array Nat)) :
+    Nat → Nat → SccState → SccState
+  | 0, _, s => s
+  | fuel + 1, v, s =>
+    let s := { s with index := s.index.set! v (s.counter + 1), low := s.low.set! v (s.counter + 1),
+                      counter := s.counter + 1, onStack := s.onStack.set! v true,
+                      stack := s.stack.push v }
+    let s := succ[v]!.foldl (init := s) fun s w =>
+      if s.index[w]! == 0 then
+        let s := sccVisit succ fuel w s
+        let low := min s.low[v]! s.low[w]!
+        { s with low := s.low.set! v low }
+      else if s.onStack[w]! then
+        let low := min s.low[v]! s.index[w]!
+        { s with low := s.low.set! v low }
+      else s
+    let s := { s with post := s.post.push v }
+    if s.low[v]! == s.index[v]! then
+      let (s, size) := sccPop v s.flags.size s.stack.size s 0
+      { s with flags := s.flags.push (size > 1 || succ[v]!.contains v) }
+    else s
+
+/-- The components over node positions. A key stands for its first node (`successorsIn`), and a
+successor outside the keys is dropped (`successorTable`); each key is resolved to its position
+once, and the walk then indexes arrays by position. -/
+private def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
+    Array (Array Nat × Bool) :=
+  let positions := keys.size
+  let first (k : κ) : Option Nat := keys.findIdx? (· == k)
+  let succ := succs.map fun ks => dedupKeys (ks.filterMap first)
+  let init : SccState :=
+    { index := .replicate positions 0, low := .replicate positions 0,
+      onStack := .replicate positions false, stack := #[], comp := .replicate positions 0,
+      post := #[], flags := #[], counter := 0 }
+  -- The roots are the keys in node order; a repeated key is already visited at its first node.
+  let s := keys.zipIdx.foldl (init := init) fun s (k, i) =>
+    if s.index[i]! == 0 && first k == some i then sccVisit succ (positions + 1) i s else s
+  s.post.foldl (init := s.flags.map fun flag => (#[], flag)) fun groups v =>
+    groups.modify s.comp[v]! fun (members, flag) => (members.push v, flag)
+
 /-- Ordered strongly connected components, with the original DFS ordering. A component is
 emitted at its last member in DFS post-order; members retain that post-order. The Boolean is
-true exactly for a multi-node component or a positive self-path. One derived adjacency table
-is shared by reachability and ordering. -/
+true exactly for a multi-node component or a positive self-path. Tarjan's algorithm over node
+positions: linear in nodes and edges after one resolution of every key, a scan of the keys
+(they have only `BEq`, which the kernel evaluates). -/
 def callGroupsBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
     (successors : α → Array κ) : Array (Array α × Bool) :=
-  let keys := nodes.map key
-  let table := successorTable nodes key successors
-  let next := successorsIn table
-  let reach := keys.map fun n => (n, reachableCore keys next n)
-  let reaches (a b : κ) : Bool :=
-    ((reach.find? (·.1 == a)).map (·.2.contains b)).getD false
-  let order := topoOrderCore nodes key next
-  -- A group is complete at its last member in DFS post-order (the member where the DFS entered
-  -- the group), and everything that the group calls is finished before that point.
-  let (_, groups) := order.foldl (init := ((#[] : Array κ), (#[] : Array (Array α × Bool))))
-    fun (done, groups) node =>
-      let name := key node
-      let done := done.push name
-      let members := order.filter fun other =>
-        key other == name || (reaches name (key other) && reaches (key other) name)
-      if members.all (fun member => done.contains (key member)) &&
-          !groups.any (fun group => group.1.any (fun member => key member == name)) then
-        (done, groups.push (members, members.size > 1 || reaches name name))
-      else (done, groups)
-  groups
+  (sccCore (nodes.map key) (nodes.map successors)).map fun (members, recursive) =>
+    (members.filterMap (nodes[·]?), recursive)
 
-/-- The adjacency table depends only on the projected node fields. -/
-private theorem successorTable_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : B → Array K) :
-    successorTable (nodes.map project) key next =
-      successorTable nodes (fun x => key (project x)) (fun x => next (project x)) := by
-  simp only [successorTable, Array.map_map, Function.comp_def]
-
-/-- Naturality of the existing bounded walk, with its fuel left unchanged. -/
-private theorem topoVisitCore_visit_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : K → Array K)
-    (fuel : Nat) (visited : Array K) (order : Array A) (name : K) :
-    topoVisitCore.visit (nodes.map project) key next fuel
-        (visited, order.map project) name =
-      let r := topoVisitCore.visit nodes (fun x => key (project x)) next fuel
-        (visited, order) name
-      (r.1, r.2.map project) := by
-  induction fuel generalizing visited order name with
-  | zero => rfl
-  | succ fuel ih =>
-    by_cases hseen : visited.contains name
-    · simp only [topoVisitCore.visit, hseen, if_pos]
-    · simp only [topoVisitCore.visit, hseen, Bool.false_eq_true, ite_false,
-        Array.find?_map, Function.comp_def]
-      cases hfind : nodes.find? (fun x => key (project x) == name) with
-      | none => simp only [hfind, Option.map_none]
-      | some node =>
-        simp only [hfind, Option.map_some]
-        let liftState : Array K × Array A → Array K × Array B :=
-          fun state => (state.1, state.2.map project)
-        have hfold :
-            (next name).foldl (topoVisitCore.visit (nodes.map project) key next fuel)
-                (visited.push name, order.map project) =
-              liftState ((next name).foldl
-                (topoVisitCore.visit nodes (fun x => key (project x)) next fuel)
-                (visited.push name, order)) := by
-          exact Array.foldl_hom liftState
-            (xs := next name) (init := (visited.push name, order))
-            (g₁ := topoVisitCore.visit nodes (fun x => key (project x)) next fuel)
-            (g₂ := topoVisitCore.visit (nodes.map project) key next fuel)
-            (fun state target => by
-              rcases state with ⟨seen, ordered⟩
-              exact ih seen ordered target)
-        rw [hfold]
-        simp only [liftState, Array.map_push]
-
-private theorem topoVisitCore_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : K → Array K)
-    (visited : Array K) (order : Array A) (name : K) :
-    topoVisitCore (nodes.map project) key next (visited, order.map project) name =
-      let r := topoVisitCore nodes (fun x => key (project x)) next (visited, order) name
-      (r.1, r.2.map project) := by
-  simpa only [topoVisitCore, Array.size_map] using
-    topoVisitCore_visit_map nodes project key next (nodes.size + 1) visited order name
-
-private theorem topoOrderCore_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : K → Array K) :
-    topoOrderCore (nodes.map project) key next =
-      (topoOrderCore nodes (fun x => key (project x)) next).map project := by
-  let liftState : Array K × Array A → Array K × Array B :=
-    fun state => (state.1, state.2.map project)
-  have hfold := Array.foldl_hom liftState
-    (xs := nodes.map (fun x => key (project x)))
-    (init := (#[], #[]))
-    (g₁ := topoVisitCore nodes (fun x => key (project x)) next)
-    (g₂ := topoVisitCore (nodes.map project) key next)
-    (fun state target => by
-      rcases state with ⟨seen, ordered⟩
-      exact topoVisitCore_map nodes project key next seen ordered target)
-  simpa only [topoOrderCore, Array.map_map, Function.comp_def, liftState, Array.map_empty]
-    using congrArg Prod.snd hfold
-
-/-- Mapping node payloads preserves the existing ordered components. Keys, successors,
-fuel, ordering and the recursive flag all come from the same graph computation. -/
+/-- Mapping node payloads preserves the existing ordered components: the walk sees only the keys
+and successors, and the members are the nodes at its positions. -/
 theorem callGroupsBy_map {A B K : Type} [BEq K]
     (nodes : Array A) (project : A → B) (key : B → K) (next : B → Array K) :
     callGroupsBy (nodes.map project) key next =
       (callGroupsBy nodes (fun x => key (project x)) (fun x => next (project x))).map
         (fun (members, recursive) => (members.map project, recursive)) := by
-  simp only [callGroupsBy, successorTable_map, Array.map_map, Function.comp_def,
-    topoOrderCore_map]
-  rw [Array.foldl_map]
-  let liftGroups :
-      Array K × Array (Array A × Bool) → Array K × Array (Array B × Bool) :=
-    fun state =>
-      (state.1, state.2.map (fun (members, recursive) => (members.map project, recursive)))
-  let keys := nodes.map (fun node => key (project node))
-  let nextOf := successorsIn
-    (successorTable nodes (fun node => key (project node)) (fun node => next (project node)))
-  let reach := nodes.map fun node =>
-    (key (project node), reachableCore keys nextOf (key (project node)))
-  let reaches (a b : K) : Bool :=
-    ((reach.find? (·.1 == a)).map (·.2.contains b)).getD false
-  let order := topoOrderCore nodes (fun node => key (project node)) nextOf
-  let stepA : Array K × Array (Array A × Bool) → A →
-      Array K × Array (Array A × Bool) := fun (done, groups) node =>
-    let name := key (project node)
-    let done := done.push name
-    let members := order.filter fun other =>
-      key (project other) == name ||
-        (reaches name (key (project other)) && reaches (key (project other)) name)
-    if members.all (fun member => done.contains (key (project member))) &&
-        !groups.any (fun group => group.1.any (fun member => key (project member) == name)) then
-      (done, groups.push (members, members.size > 1 || reaches name name))
-    else (done, groups)
-  let stepB : Array K × Array (Array B × Bool) → A →
-      Array K × Array (Array B × Bool) := fun (done, groups) node =>
-    let name := key (project node)
-    let done := done.push name
-    let members := (order.map project).filter fun other =>
-      key other == name || (reaches name (key other) && reaches (key other) name)
-    if members.all (fun member => done.contains (key member)) &&
-        !groups.any (fun group => group.1.any (fun member => key member == name)) then
-      (done, groups.push (members, members.size > 1 || reaches name name))
-    else (done, groups)
-  change (order.foldl stepB (#[], #[])).2 =
-    ((order.foldl stepA (#[], #[])).2.map
-      (fun (members, recursive) => (members.map project, recursive)))
-  have hfold := Array.foldl_hom liftGroups
-    (xs := order) (init := (#[], #[])) (g₁ := stepA) (g₂ := stepB)
-    (fun state node => by
-      rcases state with ⟨done, groups⟩
-      simp only [stepA, stepB, liftGroups, Array.filter_map, Array.any_map, Array.all_map,
-        Array.map_map, Function.comp_def, Array.map_push]
-      simp only [Array.size_map]
-      split <;> simp_all only [Array.map_push, Bool.false_eq_true, ite_false, ite_true])
-  simpa only [liftGroups, Array.map_empty] using congrArg Prod.snd hfold
+  simp only [callGroupsBy, Array.map_map, Function.comp_def, Array.getElem?_map,
+    Array.map_filterMap]
 
 end Graph
 
