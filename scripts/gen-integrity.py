@@ -336,11 +336,13 @@ FIXTURES = [
      ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.VoidCast", "--prefix", "void_cast."], "exact")
     for v in ("0.16.0", "0.17.1")
 ] + [
-    # packed-casts/check.sh: opt_items.zig for the self-hosted x86_64 backend (opt-in mode).
-    (f"tests/roadmap/packed-casts/PackedCasts/V{v.replace('.', '_')}/OptItemsX64.lean",
-     f"tests/roadmap/packed-casts/air/{v}/opt_items_x64",
-     ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.OptItemsX64", "--prefix", "opt_items.",
+    # packed-casts/check.sh: opt_items.zig and tuple_items.zig for the self-hosted x86_64
+    # backend (opt-in mode).
+    (f"tests/roadmap/packed-casts/PackedCasts/V{v.replace('.', '_')}/{ns}.lean",
+     f"tests/roadmap/packed-casts/air/{v}/{src}_x64",
+     ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}.",
       "--allow-unqualified-build-mode"], "exact")
+    for src, ns in (("opt_items", "OptItemsX64"), ("tuple_items", "TupleItemsX64"))
     for v in ("0.14.1", "0.15.2")
 ] + [
     # nan-bits/check.sh (docs/architecture-audit/nan-bits.md): one translation per version.

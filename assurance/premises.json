@@ -80,6 +80,7 @@
     "ZigLean.Vec": ["SEM-01"],
     "ZigLean.VecMem": ["SEM-01", "SEM-02"],
     "ZigLean.ReprCast": ["SEM-01", "SEM-02"],
+    "ZigLean.ReprCastTuple": ["SEM-01", "SEM-02"],
     "ZigLean.VecCast": ["SEM-01", "SEM-02"],
     "ZigLean.VecStride": ["SEM-01", "SEM-02"],
     "ZigLean.PackedLemmas": ["SEM-01", "SEM-02"],

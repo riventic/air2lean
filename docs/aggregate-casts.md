@@ -82,7 +82,13 @@ padding undefined: `Zig.Enc.tupleCons`/`tupleLast` (`ZigLean/Mem/Tuple.lean`) bu
 of the right-nested Lean product from the last field to the first, and `modelLayout` (with
 `tuples`) checks each field's layout against its type's. A tuple field takes what an `auto` struct
 item's field takes: an optional, an `auto` struct or error storage there is rejected
-(`reject_items.zig`). A tuple anywhere else in memory stays outside the subset (`modelLayout`
+(`reject_items.zig`). A field is decoded with the profile's storage encoding, as an optional's
+payload is: an integer field with padding bits (`struct { u24, u8 }`, `struct { i12, u8 }`) ignores
+them on the LLVM backend and reads them as part of the value on the self-hosted x86_64 backend,
+whose model says `.unspecified` unless they are the extension (`tuple_items_x64`,
+`ModelTupleX64.lean`). The LLVM model is conservative for the bits above an `iN`/`uN` in its last
+byte: it decodes the field only when they are zero and says `.unspecified` otherwise (natively
+LLVM ignores them; `ModelTuple.intToOdd10_upper`). A tuple anywhere else in memory stays outside the subset (`modelLayout`
 without `tuples`: no load, store or field pointer of one is qualified). An array of empty tuples
 cannot be exported: the Debug-built 0.14.1 and 0.15.2 compilers reach `unreachable` in Sema on
 its cast ([upstream draft](upstream/bitcast-empty-tuple-array.md)).
@@ -100,6 +106,14 @@ optionals on the outer side are rejected as before.
   `reprCast α y = pure x`. This needs `LawfulEnc` of both types. The module provides
   `lawfulEnc_bitVec` (every width) and `lawfulEnc_vector` (arrays of lawful items).
   `reprCast_self` covers casting a value to its own type.
+- Tuples (`ZigLean/ReprCastTuple.lean`, proof-only too): `Enc.tupleLast_lawful` and
+  `Enc.tupleCons_lawful` make a tuple's dictionary lawful
+  when each field's is, each field lies inside the tuple and the fields do not overlap. The last
+  is `Enc.Ignores` (the later fields do not read the bytes of an earlier one), which
+  `Enc.tupleLast_ignores` and `Enc.tupleCons_ignores` discharge from the offsets alone. A tuple
+  with padding is lawful too (its padding is undefined in the image and read by no field); only
+  the round trip with an integer needs no padding, as for every other type
+  (`reprCast_tuples_u64`: `[2]struct { u8, u8, u16 } ↔ u64`).
 - `intOfBytes_undef`, `reprCast_int_undef`: an integer that needs an undefined byte throws
   `.unspecified`.
 - Concrete cases: `[4]u8 ↔ u32` round-trips. `[2]u24 → u56` throws because it needs item 0's
