@@ -608,7 +608,7 @@ theorem Vec.packBits_set {α : Type} {n w : Nat} (toBits : α → BitVec w) (v :
 vector's integer (`Air2Lean/Air/Normalize.lean`'s `lanePtrLayout`). -/
 abbrev laneHost (n w : Nat) : Nat := (n * w + 7) / 8
 
-private theorem lane_end {n w : Nat} (i : Fin n) : i * w + w ≤ n * w := by
+theorem lane_end {n w : Nat} (i : Fin n) : i * w + w ≤ n * w := by
   have := Nat.mul_le_mul_right w (show i.val + 1 ≤ n from i.isLt)
   rwa [Nat.succ_mul] at this
 
@@ -750,13 +750,13 @@ theorem Vec.load_storeLane_vec {α : Type} {n w : Nat} [Packed α w]
 store through the comptime lane pointer of that lane: the theorems on `storeLane` above
 (`Vec.storeLane_vec`, `Vec.load_storeLane_vec`) apply to it. -/
 theorem storeLaneAt_lt {α : Type} {w : Nat} [Packed α w] {lanes hostSize align : Nat} {p : Ptr}
-    {i : BitVec 64} (v : α) (h : i.toNat < lanes) :
+    {n : Nat} {i : BitVec n} (v : α) (h : i.toNat < lanes) :
     storeLaneAt lanes hostSize align p i v = storeLane hostSize align (i.toNat * w) p v := by
   simp [storeLaneAt, h]
 
 /-- An index past the lanes is illegal behaviour (a safe build panics before the store). -/
 theorem storeLaneAt_ge {α : Type} {w : Nat} [Packed α w] {lanes hostSize align : Nat} {p : Ptr}
-    {i : BitVec 64} (v : α) (h : lanes ≤ i.toNat) :
+    {n : Nat} {i : BitVec n} (v : α) (h : lanes ≤ i.toNat) :
     storeLaneAt lanes hostSize align p i v = throw .illegal := by
   simp [storeLaneAt, Nat.not_lt.mpr h]
 
