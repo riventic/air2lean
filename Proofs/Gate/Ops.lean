@@ -307,12 +307,13 @@ theorem U_join1 {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {r : Res} (hu : U 
         fun _ => by simp only [hg0 1 (by decide), hf]⟩,
       ?_, fun u hu' => by
         have := hy u hu'; simp only [hg0 u (by unfold ThreadId at *; omega)] at this ⊢; exact this⟩)⟩,
-    fun e he hr => ?_, hu.rest.congr fun _ _ => by rw [hm'],
-    hu.blk.of_block fun _ _ hb => by rw [hbl]; exact hb, hwS, hwE, hI, by rw [upd_self]; rfl,
+    fun e he hr => ?_, hu.rest.congr fun _ _ => (by subst hm'; rfl),
+    hu.blk.of_block (fun _ blk hb => ⟨blk, by rw [hbl]; exact hb, rfl, rfl, rfl⟩), hwS, hwE, hI,
+    (by rw [upd_self]; rfl),
     fun h => (by rw [upd_self] at h; cases h),
-    fun h => (by rw [upd_self] at h; exact absurd h (by decide)),
+    fun h => (by rw [upd_self] at h; cases h),
     (by have := hu.epB; rw [h0] at this; rw [upd_self, hhE, FCond.lastS_congr hS]; exact this),
-    fun u hc => ?_, fun h => (by rw [upd_self] at h; exact absurd h (by decide)),
+    fun u hc => ?_, fun h => (by rw [upd_self] at h; cases h),
     fun n h => (by rw [upd_self] at h; cases h),
     fun _ => (FCond.Sated.congr hS).mpr (hu.sat (by rw [h0])),
     fun w hw => by rw [hwt] at hw; rw [hkL, hkE]; exact hu.q w hw, fun u hc => ?_, fun u => ?_,
@@ -343,12 +344,14 @@ theorem U_join1 {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {r : Res} (hu : U 
     · rw [hjB u e]
       have := hu.jn u; rw [h0] at this
       rw [this]; show 1 ≤ u ∧ u ≤ 0 ↔ 1 ≤ u ∧ u ≤ 1
+      unfold ThreadId at *
       constructor <;> intro h <;> omega
   · by_cases e : u = 1
     · subst e; exact h10
     · rw [hjB u e] at hj'
       have := ((hu.jn u).mp hj').2; rw [h0] at this
-      exact absurd (show u ≤ 0 from this) (by have := ((hu.jn u).mp hj').1; omega)
+      have h1 := ((hu.jn u).mp hj').1
+      exact absurd (show u ≤ 0 from this) (by unfold ThreadId at *; omega)
 
 /-- **`main`'s join of waiter 1** at `jn`: it takes the waiter's part, and waiter 1 is joined
 (`jd = 1`, `U_join1`). The join is valid: no waiter is joined before it (`jn`). -/
