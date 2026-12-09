@@ -649,11 +649,11 @@ theorem Shape.unjoined {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : Threa
   · exact hn (by unfold ThreadId at *; omega)
   · rcases (by unfold ThreadId at *; omega : u = 1 ∨ 2 ≤ u) with e | e
     · exact hk 1 hk1 e.symm
-    · exact hn (by omega)
+    · exact hn (by rw [hs]; exact e)
   · rcases (by unfold ThreadId at *; omega : u = 1 ∨ u = 2 ∨ 3 ≤ u) with e | e | e
     · exact hk 1 hk1 e.symm
     · exact hk 2 hk2 e.symm
-    · exact hn (by omega)
+    · exact hn (by rw [hs]; exact e)
 
 /-- A thread at a waiting place of the condition is one of the two waiters (`xc`, `places`). -/
 theorem U.kid_of_waits {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {u : ThreadId}
@@ -1042,8 +1042,10 @@ theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
   obtain ⟨hc, hlv, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
   subst hrX
-  exact (fun hs => U_own_native (.inl rfl) hu hi hY hs (fun _ _ => rfl) hi' rfl rfl
-    (hu.jc_fstep hs (by rw [hc]; exact (hi.ht_or hlv).2))) (FStepIn.ticked _ _)
+  have hst : FStepIn (rsum ((L Lo).wordR m) (rsum (Lo.WS.cellsR m) rY)).heap.erase m _ :=
+    FStepIn.ticked _ _
+  exact U_own_native (.inl rfl) hu hi hY hst (fun _ _ => rfl) hi' rfl rfl
+    (hu.jc_fstep hst (by rw [hc]; exact (hi.ht_or hlv).2))
 
 /-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=

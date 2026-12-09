@@ -19,7 +19,9 @@ structure `allCode`, whose producer equation states the contract's `broadcast` a
 `broadcast-dropped` is a wrong program (a lost wake-up: the main thread can wait for good), which
 the proof and the kernel-computed run `handoffAll_completes` both reject. `gatePair` has two
 waiters, so its `gate-broadcast-is-signal` is a wrong program: the kernel-computed run
-`gatePair_completes` puts both waiters to sleep before the gate opens, and the signal wakes one.
+`gatePair_completes` puts both waiters to sleep before the gate opens, and the signal wakes one;
+the proof for every schedule rejects it too (the code structure `code`, whose `gateOpen` equation
+states the contract's `broadcast`).
 """
 from pathlib import Path
 import re
@@ -54,11 +56,12 @@ CLIENTS = [
      "names": {"is-signal": ("io-broadcast-is-signal", []),
                "dropped": ("io-broadcast-dropped", ["handoffAll_completes"])}},
     # Two waiters: under the schedule of `gatePair_completes` both sleep before the gate opens,
-    # and a signal wakes one of them, so `main`'s join waits for good (a deadlock).
+    # and a signal wakes one of them, so `main`'s join waits for good (a deadlock). The code
+    # structure `code` states the contract's `broadcast` in `gateOpen`'s equation.
     {"gen": "Proofs/Sync/Gen.lean", "fn": "gateOpen", "client": "Proofs.Sync.Gate",
      "imports": ["Proofs.Sync.Cond"],
      "broadcast": "Io_Condition_broadcast", "signal": "Io_Condition_signal",
-     "proof": [],
+     "proof": ["code", "gatePair_spec", "gatePair_safe"],
      "names": {"is-signal": ("gate-broadcast-is-signal", ["gatePair_completes"])}},
 ]
 
