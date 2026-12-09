@@ -83,54 +83,54 @@ nonvacuity_witness Interfaces.WideSpec.make64_spec := by
 -- start (`granted_admissible`: 4, 8 and 16 bytes at alignment `2 ^ 1`, `2 ^ 2`, `2 ^ 3`);
 -- `resize` grows it to two items.
 nonvacuity_witness Interfaces.WideSpec.append16_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 4 1(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 4 1 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 0, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, fits16 A1 A0 γ (by decide) (by decide),
+    by simp [hbs], by simp [hbs], fits16 A1 A0 γ (by decide) (by simp),
     fba_spec A1 A0 γ, CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.resize16_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 4 1(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 4 1 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 2, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, by decide, fits16 A1 A0 γ (by decide) (by decide), fba_spec A1 A0 γ,
+    by simp [hbs], by simp [hbs], by simp, fits16 A1 A0 γ (by decide) (by simp), fba_spec A1 A0 γ,
     CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.release16_spec := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 4 1(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 4 1 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, fba_spec A1 A0 γ, CAdmit.of h⟩
+    by simp [hbs], by simp [hbs], fba_spec A1 A0 γ, CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.append32_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 8 2(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 8 2 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 0, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, fits16 A1 A0 γ (by decide) (by decide),
+    by simp [hbs], by simp [hbs], fits16 A1 A0 γ (by decide) (by simp),
     fba_spec A1 A0 γ, CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.resize32_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 8 2(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 8 2 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 2, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, by decide, fits16 A1 A0 γ (by decide) (by decide), fba_spec A1 A0 γ,
+    by simp [hbs], by simp [hbs], by simp, fits16 A1 A0 γ (by decide) (by simp), fba_spec A1 A0 γ,
     CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.release32_spec := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 8 2(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 8 2 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, fba_spec A1 A0 γ, CAdmit.of h⟩
+    by simp [hbs], by simp [hbs], fba_spec A1 A0 γ, CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.append64_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 16 3(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 16 3 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 0, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, fits16 A1 A0 γ (by decide) (by decide),
+    by simp [hbs], by simp [hbs], fits16 A1 A0 γ (by decide) (by simp),
     fba_spec A1 A0 γ, CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.resize64_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 16 3(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 16 3 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 2, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, by decide, fits16 A1 A0 γ (by decide) (by decide), fba_spec A1 A0 γ,
+    by simp [hbs], by simp [hbs], by simp, fits16 A1 A0 γ (by decide) (by simp), fba_spec A1 A0 γ,
     CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.WideSpec.release64_spec := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 16 3(by decide) (by decide) (by decide)
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 16 3 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, fba_spec A1 A0 γ, CAdmit.of h⟩
+    by simp [hbs], by simp [hbs], fba_spec A1 A0 γ, CAdmit.of h⟩
 
 end ListsFba.Wide

@@ -69,18 +69,18 @@ nonvacuity_witness Interfaces.SentinelSpec.make_spec := by
 nonvacuity_witness Interfaces.SentinelSpec.append_grant := by
   obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 2 0 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 0, bs,
-    by rw [hbs]; decide, by decide, fits16 A1 A0 γ (by decide) (by decide), fba_spec A1 A0 γ,
+    by simp [hbs], by simp, fits16 A1 A0 γ (by decide) (by simp), fba_spec A1 A0 γ,
     CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.SentinelSpec.resize_grant := by
   obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 2 0 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 2, bs,
-    by rw [hbs]; decide, by decide, by decide, fits16 A1 A0 γ (by decide) (by decide),
+    by simp [hbs], by simp, by simp, fits16 A1 A0 γ (by decide) (by simp),
     fba_spec A1 A0 γ, CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.SentinelSpec.release_spec := by
   obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 2 0 (by decide) (by decide) (by decide)
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, bs,
-    by rw [hbs]; decide, by rw [hbs]; decide, fba_spec A1 A0 γ, CAdmit.of h⟩
+    by simp [hbs], by simp [hbs], fba_spec A1 A0 γ, CAdmit.of h⟩
 
 end ListsFba.Sentinel
