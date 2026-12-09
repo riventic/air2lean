@@ -32,7 +32,8 @@ class Outcome(str, Enum):
     HARDWARE_TRAP = 'hardware_trap'
     # The selected stack budget ran out (`Zig.Error.stackOverflow`, MM-5).
     STACK_OVERFLOW = 'stack_overflow'
-    # Tests only observe scheduler fuel exhaustion (`bounded_no_result`); it is not divergence.
+    # Tests only observe scheduler fuel exhaustion (`bounded_no_result`) or a spent per-case CPU
+    # budget (`budget_exceeded`); neither is divergence.
     DIVERGENCE = 'divergence'
     SEARCH_CAP = 'search_cap'
 
@@ -49,7 +50,7 @@ INCOMPLETE = frozenset({Outcome.SEARCH_CAP, Outcome.DIVERGENCE, Outcome.UNSPECIF
 # Why each blocking outcome refuses an absence claim; reports name every class found.
 REFUSAL_REASONS = {
     Outcome.SEARCH_CAP: 'capped schedule search',
-    Outcome.DIVERGENCE: 'fuel-bounded no-result run',
+    Outcome.DIVERGENCE: 'fuel- or budget-bounded no-result run',
     Outcome.UNSPECIFIED: 'unspecified result',
     Outcome.UNSPECIFIED_TIMER: 'unsupported timer',
     Outcome.UNSUPPORTED: 'unsupported semantics',
@@ -81,6 +82,8 @@ DIFF_KINDS = {
     'trap': Outcome.HARDWARE_TRAP,
     'stack_overflow': Outcome.STACK_OVERFLOW,
     'bounded_no_result': Outcome.DIVERGENCE,
+    # No result within the runner's per-case CPU budget: divergence is not established either.
+    'budget_exceeded': Outcome.DIVERGENCE,
     'search_cap': Outcome.SEARCH_CAP,
     'native_panic': None,
     'native_signal': None,

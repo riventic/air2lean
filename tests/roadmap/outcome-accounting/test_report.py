@@ -354,6 +354,44 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(data['counts'],{'bounded_no_result':1})
         self.assertEqual(data['mutation_eligible'],0)
 
+    def test_spent_model_budget_is_a_mismatch_and_mutation_evidence(self):
+        self.seed({'ok':1},{'budget_exceeded':True},K.VALUE,K.BUDGET_EXCEEDED)
+        code,data=self.compare()
+        self.assertEqual((code,data['counts'],data['mutation_eligible']),(1,{'mismatch':1},1))
+        self.assertEqual(data['not_run'],[])
+        # Against a native call that did not finish either, it is the native harness failure.
+        self.seed({'fail':'unknown'},{'budget_exceeded':True},K.NATIVE_HARNESS_FAILURE,K.BUDGET_EXCEEDED)
+        self.assertEqual(self.compare()[1]['counts'],{'native_harness_failure':1})
+        # The marker binds the kind both ways.
+        self.seed({'ok':1},{'diverge':True},K.VALUE,K.BUDGET_EXCEEDED)
+        with self.assertRaises(REPORT.Invalid):self.compare()
+        self.seed({'ok':1},{'budget_exceeded':True},K.VALUE,K.BOUNDED_NO_RESULT)
+        with self.assertRaises(REPORT.Invalid):self.compare()
+
+    def test_inputs_after_a_budget_overrun_are_not_run_not_compared(self):
+        # The runner stops a function at its overrun: model rows end there, native rows do not.
+        self.seed({'ok':1},{'budget_exceeded':True},K.VALUE,K.BUDGET_EXCEEDED)
+        base=self.root/'tests/diff'
+        (base/'basic/inputs/foo.jsonl').write_text('[1]\n[2]\n[3]\n')
+        native=base/'out/zig/basic/foo.jsonl'
+        native.write_text('{"ok":1}\n'*3)
+        Path(str(native)+'.outcomes').write_text((json.dumps({'schema':1,'kind':'value','legacy':{'ok':1}})+'\n')*3)
+        # A pin on a later input is not checked: the model never ran it.
+        (base/'basic/unspecified.txt').write_text('foo '+REPORT.hashlib.sha256(b'[3]\n').hexdigest()+' 1 pinned\n')
+        code,data=self.compare()
+        self.assertEqual((code,data['counts'],data['mutation_eligible']),(1,{'mismatch':1},1))
+        self.assertEqual(data['not_run'],[{'example':'basic','function':'foo','overrun_input':1,'not_run':2}])
+        self.assertEqual(data['pin_violations'],[])
+        # A model row after an overrun is corrupt output, and a short model file without one is too.
+        model=base/'out/lean/basic/foo.jsonl'
+        model.write_text('{"budget_exceeded":true}\n{"ok":1}\n')
+        Path(str(model)+'.outcomes').write_text(json.dumps({'schema':1,'kind':'budget_exceeded','legacy':{'budget_exceeded':True}})+'\n'
+                                                +json.dumps({'schema':1,'kind':'value','legacy':{'ok':1}})+'\n')
+        with self.assertRaises(REPORT.Invalid):self.compare()
+        model.write_text('{"ok":1}\n')
+        Path(str(model)+'.outcomes').write_text(json.dumps({'schema':1,'kind':'value','legacy':{'ok':1}})+'\n')
+        with self.assertRaises(REPORT.Invalid):self.compare()
+
     def test_any_unmatched_no_result_branch_blocks_semantic_detection(self):
         self.seed({'ok':2},{'ok':1},K.VALUE,K.VALUE,self.search('bounded',True))
         self.assertEqual(self.compare()[1]['mutation_eligible'],0)
@@ -754,7 +792,7 @@ class Outcomes(unittest.TestCase):
         (scripts/'diff.sh').write_text(diff)
         source=(ROOT/'scripts/mutate.sh').read_text();start=source.index('kill_log() {');end=source.index('\nall_detected=',start)
         runner=self.root/'mutant.sh'
-        runner.write_text(('AIR2LEAN_MUTATION_REPORT_DIR='+str(self.root/'retained')+'\n' if retain else '')+'set -euo pipefail\ncd "$(dirname "$0")"\nmutations_run=0\nconc_lean=\"$PWD/ZigLean/Conc.lean\"\nconc_backup=\"$PWD/Conc.before.lean\"\nrequire_mutated() { :; }\n'+source[start:end]+'\nrun_and_report "mutation (x)" basic\necho "RESULT=$detected"\n')
+        runner.write_text(('AIR2LEAN_MUTATION_REPORT_DIR='+str(self.root/'retained')+'\n' if retain else '')+'set -euo pipefail\ncd "$(dirname "$0")"\nrepo_root=$PWD\nmutations_run=0\nconc_lean=\"$PWD/ZigLean/Conc.lean\"\nconc_backup=\"$PWD/Conc.before.lean\"\nrequire_mutated() { :; }\n'+source[start:end]+'\nrun_and_report "mutation (x)" basic\necho "RESULT=$detected"\n')
         result=subprocess.run(['bash',str(runner)],capture_output=True,text=True,timeout=3)
         self.assertEqual(conc.read_bytes(),original,'WeakCas proof import was not restored')
         return result
