@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # T02 pointer-width fixtures. `--export DIR` writes fresh AIR of pointer_width.zig and
 # reject.zig (Zig 0.16.0) for every profile with a patched compiler; names.zig and c_ints.zig
-# (0.17.1, 0.16.0) and the 0.17.1 exports of pointer_width.zig and reject.zig are declared in
-# exports.json and pinned by exports.lock.json (scripts/fixture-exports.py verify|export pointer-width).
+# (0.17.1, 0.16.0), atomics.zig (0.17.1 to 0.14.1) and the 0.17.1 exports of pointer_width.zig
+# and reject.zig are declared in exports.json and pinned by exports.lock.json
+# (scripts/fixture-exports.py verify|export pointer-width).
 # `--native` runs the sources' layout/boundary/name tests on the host and under wasm32-wasi
-# (Node WASI). The default re-translates the retained AIR, compares
-# it with the retained Gen.lean files byte for byte and checks the proofs and rejections.
+# (Node WASI), and atomics_native.zig under Node's WASI and on x86_64-linux (Docker off such a
+# host). The default re-translates the retained AIR, compares it with the retained Gen.lean
+# files byte for byte, checks the proofs and rejections, and compares the atomics model's lines
+# with the native observations.
 # Needs `lake build ZigLean Air2Lean air2lean ZigLean.Mem.WidthLemmas`. All tool invocations
 # must run in the root's serialized build queue.
 set -euo pipefail
@@ -50,6 +53,25 @@ case "${1:---check}" in
         -femit-bin="$wasm_dir/test.wasm" "$s"
       node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/test.wasm"
     done
+    # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
+    # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
+    # directly, else in Docker linux/amd64).
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+      -femit-bin="$wasm_dir/atomics.wasm" "$case_dir/atomics_native.zig"
+    node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/atomics.wasm" 2> "$wasm_dir/wasm32.txt"
+    diff -u "$case_dir/observed/atomics-wasm32.txt" "$wasm_dir/wasm32.txt"
+    source scripts/rosetta.sh
+    # shellcheck disable=SC2086
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
+      ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/atomics-x64" "$case_dir/atomics_native.zig"
+    if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
+      "$wasm_dir/atomics-x64" 2> "$wasm_dir/x64.txt"
+    else
+      docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 /w/atomics-x64 \
+        > "$wasm_dir/x64.txt" 2>&1
+    fi
+    diff -u "$case_dir/observed/atomics-x86_64-linux.txt" "$wasm_dir/x64.txt"
+    echo "atomics_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi and x86_64-linux match the observations"
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check|--native|--export OUTPUT_DIR]' >&2; exit 2 ;;
@@ -122,9 +144,30 @@ for dir in "$case_dir"/air/*/layouts/*; do
   "$translator" "$dir" -o "$work/Layouts-$v-$t.lean" --namespace Layouts --prefix layouts.
   "${lean_cmd[@]}" "$work/Layouts-$v-$t.lean"
 done
+# atomics.zig (atomic ops at both widths) per Zig version of exports.json and target: the model's
+# lines (PointerWidth/Atomics/<V>/<T>/Lines.lean, written for 0.17.1 wasm32-freestanding and
+# instantiated for the others; 24 scheduler oracles per case) are the native observation of the
+# target's width (observed/atomics-<wasm32|x86_64-linux>.txt; `--native` re-observes it).
+for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  V="V${v//./_}"
+  for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
+    IFS=: read -r ns t observed <<<"$pair"
+    gen="PointerWidth/Atomics/$V/$ns/Gen.lean"
+    mkdir -p "$(dirname "$work/$gen")"
+    "$translator" "$case_dir/air/$v/atomics/$t" -o "$work/$gen" \
+      --namespace "PointerWidth.Atomics.$V.$ns" --prefix atomics.
+    cmp "$work/$gen" "$case_dir/$gen"
+    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+    [ "$V/$ns" = V0_17_1/Wasm32 ] || python3 -B scripts/fixtures.py instance \
+      "$case_dir/PointerWidth/Atomics/V0_17_1/Wasm32/Lines.lean" --subst "V0_17_1=$V" --subst "Wasm32=$ns"
+    "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/Atomics/$V/$ns/Lines.lean" > "$work/atomics.txt"
+    diff -u "$case_dir/observed/atomics-$observed.txt" "$work/atomics.txt"
+    echo "atomics $v $t: the model's $(wc -l < "$work/atomics.txt" | tr -d ' ') lines match the native observation"
+  done
+done
 # Layout, overflow and bounds mutants of the retained translations (mutations.py): each builds,
 # and its proofs (PointerWidth.Proofs or PointerWidth.CInts.V0_17_1.Proofs) fail in the theorems
-# of the changed fact.
+# of the changed fact; the atomics mutants change exactly their cases' lines.
 python3 -B "$case_dir/mutations.py" --self-test
 python3 -B "$case_dir/mutations.py" run "$work"
 python3 "$case_dir/test_cli.py" "$translator"

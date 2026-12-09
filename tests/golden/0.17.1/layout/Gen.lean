@@ -202,6 +202,11 @@ instance : Zig.Enc Reg where
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 1 bs⟩
 
+structure Rec where
+  a : BitVec 32
+  b : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
 structure Point where
   x : BitVec 32
   y : BitVec 32
@@ -1053,6 +1058,23 @@ def maskStore (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
 
 attribute [zig_run] maskStore
 
+structure mkRecLocals where
+  local2 : Rec
+  deriving Inhabited
+
+inductive mkRecExit where
+  | ret (v : Rec)
+
+def mkRec (p0 : BitVec 32) (p1 : BitVec 8) : Zig.Result (Rec) := do
+  let e ← ((do
+    modify (fun s => { s with local2 := { s.local2 with a := p0 } })
+    modify (fun s => { s with local2 := { s.local2 with b := p1 } })
+    pure (.ret (← get).local2)) : Zig.M mkRecLocals mkRecExit).run' (default : mkRecLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] mkRec
+
 structure nibSignedLocals where
   deriving Inhabited
 
@@ -1454,6 +1476,25 @@ def twice (p0 : Bool) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   | _ => throw .panic
 
 attribute [zig_run] twice
+
+structure useRecLocals where
+  deriving Inhabited
+
+inductive useRecExit where
+  | ret (v : BitVec 32)
+
+def useRec (p0 : BitVec 32) (p1 : BitVec 8) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let i2 ← Zig.call (mkRec p0 p1)
+    let i3 ← pure ((i2).a)
+    let i4 ← pure ((i2).b)
+    let i5 ← Zig.intCast false false 32 i4 (safe := false)
+    let i6 ← pure (Zig.addWrap i3 i5)
+    pure (.ret i6)) : Zig.M useRecLocals useRecExit).run' (default : useRecLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] useRec
 
 structure wordArgLocals where
   deriving Inhabited
