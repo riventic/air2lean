@@ -1,0 +1,20 @@
+direct
+empty: null null null null null null
+put true true true beyond false
+three: 10 null 20 30 null null
+swap 0 2 true swap 0 1 false
+swapped: 20 null 10 30 null null
+bump 3 true bump 1 true bump 5 false
+bumped: 20 1 10 31 null null
+put 1 true bump 1 true
+wrapped: 20 0 10 31 null null
+bits
+empty: null null null null null null
+put true true true beyond false
+three: 10 null 20 30 null null
+swap 0 2 true swap 0 1 false
+swapped: 20 null 10 30 null null
+bump 3 true bump 1 true bump 5 false
+bumped: 20 1 10 31 null null
+put 1 true bump 1 true
+wrapped: 20 0 10 31 null null

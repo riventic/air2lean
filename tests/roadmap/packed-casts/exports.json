@@ -90,6 +90,14 @@
       "cwd": "repo"
     },
     {
+      "out": "air/{version}/tuple_items",
+      "source": "tuple_items.zig",
+      "filter": "tuple_items.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
       "out": "air/{version}/reject_items",
       "source": "reject_items.zig",
       "filter": "reject_items.",

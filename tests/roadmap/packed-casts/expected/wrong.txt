@@ -35,3 +35,10 @@ neNan: 0x0
 u_switchNan: 0x1
 u_eqPadding: 0x0
 eqZeros: 0x1
+# Tuple items (0.14.1, 0.15.2) without the exporter's offsets: fields packed without padding,
+# reordered by alignment as an `auto` struct may be, an inner tuple's fields reversed, an
+# optional tuple's flag before its payload:
+tup_intToPair11: 0x44
+tup_intToWide1: 0x0
+tup_intToNested: 0x5
+tup_intToOptPair: 0xffff

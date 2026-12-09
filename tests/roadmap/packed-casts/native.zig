@@ -1,5 +1,5 @@
 //! Prints each case of `packed_casts.zig` (and of `logical017.zig` on Zig 0.17, of
-//! `vector_fields.zig`, `auto_items.zig` and `opt_items.zig` on 0.14.1/0.15.2, of `sentinel_arrays.zig` up to
+//! `vector_fields.zig`, `auto_items.zig`, `opt_items.zig` and `tuple_items.zig` on 0.14.1/0.15.2, of `sentinel_arrays.zig` up to
 //! 0.16, of `void_casts.zig`, and of `void017.zig` on 0.17) as one
 //! line `name: value` on stderr, values in hex; `Model.lean` prints the model's lines for the
 //! same cases.
@@ -14,6 +14,7 @@ const vector_fields = builtin.zig_version.minor <= 15;
 const vf = if (vector_fields) @import("vector_fields.zig") else struct {};
 const ai = if (vector_fields) @import("auto_items.zig") else struct {};
 const oi = if (vector_fields) @import("opt_items.zig") else struct {};
+const ti = if (vector_fields) @import("tuple_items.zig") else struct {};
 /// Sentinel arrays cast as memory up to 0.16; 0.17 is rejected (`reject_sentinel.zig`).
 const memory = builtin.zig_version.minor <= 16;
 const sa = if (memory) @import("sentinel_arrays.zig") else struct {};
@@ -40,7 +41,9 @@ fn Uint(comptime bits: u16) type {
         48 => u48,
         64 => u64,
         80 => u80,
+        96 => u96,
         128 => u128,
+        192 => u192,
         else => @compileError("add the width"),
     };
 }
@@ -143,6 +146,27 @@ pub fn main() void {
         hex("opt_intToPacked", oi.intToPacked(0x0001_ABC5_0000_0000));
         hex("opt_intToAuto", oi.intToAuto(0x0001_0005_0010_0000_0000_0000));
         hex("opt_intToVector", oi.intToVector((1 << 128) | 0x4444_4444_3333_3333_2222_2222_1111_1111));
+        // `tuple_items.zig`: a padding byte makes the model's integer `unspecified`.
+        hex("tup_pairsToInt", ti.pairsToInt(.{ .{ 0x11, 0x2233 }, .{ 0x44, 0x5566 } }));
+        hex("tup_intToPair11", ti.intToPair11(0x5566_0044_2233_0011));
+        hex("tup_intToPair00", ti.intToPair00(0x5566_0044_2233_0011));
+        hex("tup_widesToInt", ti.widesToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));
+        hex("tup_intToWide1", ti.intToWide1((0x1234_5678 << 128) | (0x5A << 64)));
+        hex("tup_intToWide2", ti.intToWide2((0x1234_5678 << 128) | (0x5A << 64)));
+        hex("tup_nestedToInt", ti.nestedToInt(.{ .{ .{ 1, 2 }, 0x0304 }, .{ .{ 5, 6 }, 0x0708 } }));
+        hex("tup_intToNested", ti.intToNested(0x0708_0605_0304_0201));
+        hex("tup_mixedToInt", ti.mixedToInt(.{.{ .{ 1, 2 }, true, .low, 1.0, .{ .a = 3, .b = 4 }, .{ .lo = 5, .hi = 6 } }}));
+        const mixed: u96 = (0xA5 << 80) | (0x3F80_0000 << 32) | (0x02 << 24);
+        hex("tup_intToMixedF", ti.intToMixedF(mixed));
+        hex("tup_intToMixedHi", ti.intToMixedHi(mixed));
+        hex("tup_intToMixedMode", @intFromEnum(ti.intToMixedMode(mixed)));
+        hex("tup_onesToInt", ti.onesToInt(.{ .{0x1122_3344}, .{0x5566_7788} }));
+        hex("tup_intToOne1", ti.intToOne1(0x5566_7788_1122_3344));
+        hex("tup_optPairsToInt", ti.optPairsToInt(.{ .{ 0x11, 0x2233 }, null }));
+        hex("tup_intToOptPair", ti.intToOptPair((0x01 << 80) | (0xBEEF << 64)));
+        hex("tup_intToOptPairNull", ti.intToOptPair(0xBEEF << 64));
+        hex("tup_holdersToInt", ti.holdersToInt(.{ .{ .t = .{ 1, 2 }, .c = 3 }, .{ .t = .{ 4, 5 }, .c = 6 } }));
+        hex("tup_intToHolder", ti.intToHolder(0xCAFE << 64));
     }
     if (logical) {
         hex("nestedToInt", l17.nestedToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));

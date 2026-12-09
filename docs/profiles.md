@@ -313,7 +313,10 @@ follows the profile's `fullfp16` feature and Zig version (`Dialect.f16MulAdd`,
 [aarch64-abi.md](aarch64-abi.md#muladd-and-other-cpus)). The declared divergences are outside the
 translation: a noncanonical `f80` operand is `.unspecified` (`softF80Chk`), the pre-0.16.0 `@sqrt`
 is the `f64`-precision helper, and `cmpxchg` and `.Max`/`.Min` on a padded width are rejected
-(`PADDED_ATOMIC`).
+(`PADDED_ATOMIC`). A 16-byte `cmpxchg` on a CPU with `outline_atomics` and without `lse` is
+rejected (`OUTLINE_ATOMIC`): compiler_rt's `__aarch64_cas16_*` can return a torn pair when the
+comparison fails ([aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)). Neither baseline CPU
+has `outline_atomics`.
 
 ## Byte order (big endian)
 
