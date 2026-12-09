@@ -41,8 +41,9 @@ namespace Interfaces.KindsPadLooseSpec
 open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Kinds
 
 /-- The bytes of `v` as Zig 0.16.0 and older store a `uN`/`iN` with padding bits: the value
-bits, the padding undefined. -/
-abbrev loose {n : Nat} (v : BitVec n) : Array Byte := (Zig.intEncOf .little n).encode v
+bits, the padding undefined: the plain `Enc (BitVec n)` the translation uses (`intEncOf .little n`
+by `intEncOf_little`, `rfl`), spelled as that instance so `fsym` and `lawfulEnc_bitVec` see it. -/
+abbrev loose {n : Nat} (v : BitVec n) : Array Byte := Enc.encode v
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
