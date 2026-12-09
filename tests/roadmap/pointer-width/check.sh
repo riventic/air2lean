@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # T02 pointer-width fixtures. `--export DIR` writes fresh AIR of pointer_width.zig and
 # reject.zig (Zig 0.16.0) for every profile with a patched compiler; names.zig and c_ints.zig
-# (0.17.1, 0.16.0), atomics.zig (0.17.1 to 0.14.1) and the 0.17.1 exports of pointer_width.zig
+# (0.17.1, 0.16.0), atomics.zig, vectors.zig and vectors_f80.zig (0.17.1 to 0.14.1) and the
+# 0.17.1 exports of pointer_width.zig
 # and reject.zig are declared in exports.json and pinned by exports.lock.json
 # (scripts/fixture-exports.py verify|export pointer-width).
 # `--native` runs the sources' layout/boundary/name tests on the host and under wasm32-wasi
@@ -56,10 +57,14 @@ case "${1:---check}" in
     # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
     # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
     # directly, else in Docker linux/amd64).
-    # The same for cptrs_native.zig; cptrs_misaligned.zig (the model's `#guard`: a panic) must
-    # panic with "incorrect alignment" on both.
+    # The same for vectors_native.zig, cptrs_native.zig, and with Zig 0.15.2 or 0.14.1 for
+    # vectors_runtime_native.zig (later versions reject its runtime lane index);
+    # cptrs_misaligned.zig (the model's `#guard`: a panic) must panic with "incorrect alignment"
+    # on both.
     source scripts/rosetta.sh
+    natives=(atomics vectors cptrs)
     zig_version=$("$AIR2LEAN_ZIG_NATIVE" version)
+    case "$zig_version" in 0.15.2|0.14.1) natives+=(vectors_runtime) ;; esac
     on_x64() {  # on_x64 BINARY: run an x86_64-linux binary, its stderr and stdout on stdout
       if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
         "$1" 2>&1
@@ -67,14 +72,14 @@ case "${1:---check}" in
         docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 "/w/$(basename "$1")" 2>&1
       fi
     }
-    for s in atomics_native cptrs_native cptrs_misaligned; do
+    for s in "${natives[@]/%/_native}" cptrs_misaligned; do
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
         -femit-bin="$wasm_dir/$s.wasm" "$case_dir/$s.zig"
       # shellcheck disable=SC2086
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
         ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/$s-x64" "$case_dir/$s.zig"
     done
-    for s in atomics cptrs; do
+    for s in "${natives[@]}"; do
       node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/${s}_native.wasm" 2> "$wasm_dir/$s-wasm32.txt"
       diff -u "$case_dir/observed/$s-wasm32.txt" "$wasm_dir/$s-wasm32.txt"
       on_x64 "$wasm_dir/${s}_native-x64" > "$wasm_dir/$s-x64.txt"
@@ -90,6 +95,15 @@ case "${1:---check}" in
     fi
     grep -q 'incorrect alignment' "$wasm_dir/mis-x64.txt"
     echo "cptrs_misaligned.zig ($zig_version): panics on wasm32-wasi and x86_64-linux"
+    # L09's vector-layouts probe under Node's WASI: 0.17.1 prints its record, the older versions
+    # aarch64-macos-ReleaseSafe.txt (the 64-bit model's lines).
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+      -femit-bin="$wasm_dir/probe.wasm" tests/roadmap/vector-layouts/probe.zig
+    node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/probe.wasm" 2> "$wasm_dir/probe.txt"
+    record=tests/roadmap/vector-layouts/aarch64-macos-ReleaseSafe.txt
+    [ "$zig_version" != 0.17.1 ] || record=tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt
+    diff -u "$record" "$wasm_dir/probe.txt"
+    echo "vector-layouts probe ($zig_version): wasm32-wasi prints $record"
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check|--native|--export OUTPUT_DIR]' >&2; exit 2 ;;
@@ -166,10 +180,17 @@ done
 # lines (PointerWidth/Atomics/<V>/<T>/Lines.lean, written for 0.17.1 wasm32-freestanding and
 # instantiated for the others; 24 scheduler oracles per case) are the native observation of the
 # target's width (observed/atomics-<wasm32|x86_64-linux>.txt; `--native` re-observes it).
-# cptrs.zig (C and allowzero pointers as values at both widths) likewise:
+# vectors.zig (vectors in memory at both widths) likewise: PointerWidth/Vectors/<V>/<T>/Lines.lean
+# against observed/vectors-<wasm32|x86_64-linux>.txt. The lane layouts are the 64-bit model's on
+# wasm32 too: L09's probe under Node's WASI (vector-layouts/wasm32-wasi-0.17.1.txt; 0.16.0 to
+# 0.14.1 print aarch64-macos-ReleaseSafe.txt) except 0.17.1's `f80x2` (rejected, test_cli.py).
+# vectors_runtime.zig (runtime-index lane stores, Zig 0.15.2 and 0.14.1) likewise, its Lines.lean
+# written for 0.15.2. cptrs.zig (C and allowzero pointers as values at both widths) likewise:
 # PointerWidth/CPtrs/<V>/<T>/Lines.lean against observed/cptrs-<wasm32|x86_64-linux>.txt; its
 # `#guard`s are the misaligned-address rejections.
 for source in atomics:Atomics:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
+    vectors:Vectors:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
+    vectors_runtime:VectorsRuntime:0.15.2:"0.15.2 0.14.1" \
     cptrs:CPtrs:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1"; do
   IFS=: read -r stem dir written versions <<<"$source"
   W="V${written//./_}"
@@ -191,6 +212,7 @@ for source in atomics:Atomics:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
     done
   done
 done
+"${lean_cmd[@]}" --run tests/roadmap/vector-layouts/Model.lean tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt --skip f80x2
 # Layout, overflow and bounds mutants of the retained translations (mutations.py): each builds,
 # and its proofs (PointerWidth.Proofs or PointerWidth.CInts.V0_17_1.Proofs) fail in the theorems
 # of the changed fact; the atomics mutants change exactly their cases' lines.

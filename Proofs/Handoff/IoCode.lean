@@ -318,7 +318,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     U_holdStep (Lo := ioLo), vOf_ready,
     wp_unlockM (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩,
     wp_ewait (Lo := ioLo) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ _,
-    wp_join (Lo := ioLo) (prodOf := K.prodOf), wp_free (Lo := ioLo) (prodOf := K.prodOf),
+    wp_join (Lo := ioLo) (prodOf := K.prodOf), Mem.Freeable.of_clocksLe,
     joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.zE_bytes, K.k_stop, tailOf,
     K.fin_ret, loopInv, loopPost, hb]
 

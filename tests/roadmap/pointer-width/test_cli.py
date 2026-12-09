@@ -27,7 +27,7 @@ def load(target, version="0.16.0"):
     return {p.name: json.loads(p.read_text()) for p in sorted((HERE / "air" / version / target).glob("*.json"))}
 
 
-def run(binary, documents, error=None, prefix="pointer_width."):
+def run(binary, documents, error=None, prefix="pointer_width.", extra=()):
     with tempfile.TemporaryDirectory(prefix="air2lean-pointer-width-") as directory:
         directory = Path(directory)
         air = directory / "air"
@@ -37,7 +37,7 @@ def run(binary, documents, error=None, prefix="pointer_width."):
         out = directory / "out.lean"
         out.write_text("sentinel\n")
         result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "PW",
-                                 "--prefix", prefix], text=True, capture_output=True, check=False)
+                                 "--prefix", prefix, *extra], text=True, capture_output=True, check=False)
         if error is not None:
             assert result.returncode != 0, (error, result.stdout)
             assert error in result.stderr, (error, result.stderr)
@@ -238,6 +238,26 @@ def main():
                 ty.update(bits=64, abi_size=8, abi_align=8)
         run(binary, changed, error="a bitcast between an optional pointer (`?*T`) and another type",
             prefix="cptrs.")
+        checks += 1
+
+    # vectors.zig at 32 bits: only the LLVM backend's lane layout is observed (the self-hosted
+    # wasm backend keeps lanes at their ABI stride and a `bool` lane in a byte), so a vector in
+    # memory under another backend is rejected.
+    for version in ["0.17.1", "0.14.1"]:
+        vectors = load("vectors/wasm32-wasi", version)
+        for name in ["vectors.u9Image.json", "vectors.u24Load.json", "vectors.u8x3Pair.json"]:
+            changed = one(vectors, name)
+            changed[name]["profile"]["backend"] = "stage2_wasm"
+            run(binary, changed, error="a vector in memory on a 32-bit profile needs the LLVM backend",
+                prefix="vectors.", extra=["--allow-unqualified-build-mode"])
+            checks += 1
+    # vectors_f80.zig: `@Vector(2, f80)` in memory on wasm32 is the 64-bit model's bit-packed
+    # layout in 0.16.0 and 0.15.2 (admitted); 0.17.1 aligns it to 8 and 0.14.1 a scalar `f80` to 8
+    # (both rejected by the layout comparison).
+    for version, error in [("0.17.1", "size 32 and alignment 32, the compiler 32 and 8"),
+                           ("0.16.0", None), ("0.15.2", None),
+                           ("0.14.1", "size 16 and alignment 16, the compiler 16 and 8")]:
+        run(binary, load("vectors_f80/wasm32-wasi", version), error=error, prefix="vectors_f80.")
         checks += 1
 
     print(f"pointer-width CLI checks passed ({checks})")

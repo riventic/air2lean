@@ -1623,12 +1623,12 @@ theorem noRace_of {m : Mem} {b o len : Nat} {k : AccessKind}
 theorem solo_false_of {m : Mem} {t : ThreadId} {r : ThreadRec} (h : m.threads[t]? = some r)
     (hj : r.joined = false) : m.solo = false := by
   unfold Mem.solo
-  have : m.threads.all (·.joined) = false := by
+  have : (m.threads.all fun r => r.joined && !r.released) = false := by
     apply Bool.eq_false_iff.mpr
     intro hall
     obtain ⟨hlt, heq⟩ := Array.getElem?_eq_some_iff.mp h
     have := (Array.all_eq_true.mp hall) t hlt
-    simp only [heq, hj] at this
+    simp only [heq, hj, Bool.false_and] at this
     exact Bool.false_ne_true this
   simp [this]
 

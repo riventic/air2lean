@@ -324,8 +324,17 @@ T03 parameterizes the byte order (`Zig.ByteOrder`, `ZigLean/Endian.lean`). A big
 stores the little-endian value bytes in reverse order: most significant byte first, so the
 partly used byte of a `uN` with `N % 8 ≠ 0` comes first; padding up to the ABI size follows the
 value bytes at both orders. Floats, enums, a slice's length, a packed struct's backing integer, a
-packed union's backing integer (every field at its low bits) and a whole-byte vector lane are
-stored as such integers; a vector's lane 0 comes first. The undetermined bits of a packed value (a
+packed union's backing integer (every field at its low bits) and a vector's packed lanes are
+stored as such integers. A vector in memory is the `n * w`-bit integer of its lanes with lane 0 the
+most significant (`Zig.Vec.packedEncOf .big`, `Vec.boolEncOf`): for whole-byte lanes lane 0's
+bytes come first, for others (`u9`, `u12`, `bool`) the integer's partly used byte comes first, as
+the native probe printed for Zig 0.14.1 to 0.17.1 on s390x and mips64 (all eight identical). A lane
+pointer `&v[i]` is a bit-pointer into that integer at bit `(n - 1 - i) * w` (`Zig.laneBitOf`,
+`Zig.loadLaneOf`/`storeLaneOf .big`). A `Byte` holds a defined low prefix, so a lane written into
+an undefined vector above undefined bits of a byte is lost and the vector reads `.unspecified`
+(never a wrong value): an undefined vector filled lane 0 first, as Zig writes a runtime
+initializer `.{ a, b }` of non-byte-aligned lanes, is `.unspecified` at big endian (and the last
+lane first at little endian). The undetermined bits of a packed value (a
 float field's NaN) are undefined bits of the backing integer at its order (`Zig.Packed.encodeOf`).
 A packed union at `.big` is the little-endian one with its value bytes reversed
 (`Zig.PackedU.leBytes`, `getOf`/`setOf`/`initOf`/`bitsAt`/`maskAt`, `ZigLean/PackedRepr.lean`). A bit-pointer
@@ -351,12 +360,13 @@ big-endian subset, the translator rejects (fails closed):
 | An atomic op on an integer representation of more than 8 bits that is not a whole number of bytes (`u12`) | The big-endian atomic ops are the little-endian ones under a byte swap (`ZigLean/Conc/Endian.lean`) |
 | External model bindings | No big-endian qualification of their contracts |
 | A `packed union` with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one; from 0.16 every field has the union's width) | No big-endian evidence for a narrower field |
-| Vectors of `bool`, pointer or non-byte-multiple lanes | Bit-packed lane order is unqualified at big endian |
-| A lane pointer (`vector_index`): from Zig 0.17.1 on every `&v[i]`, so a single lane of a vector in memory that is read, written or initialized (`v[i]`, `v[i] = x`, `.{ a, b }` of runtime values) | Not a byte-order rule: lane pointers are admitted for the lane probe's targets only, none of them big-endian ([vector-proofs.md](vector-proofs.md), Scope) |
+| A vector of `f80` lanes | `f80` is rejected (below) |
+| A vector field of a packed struct or union (Zig 0.14.1 and 0.15.2) | Natively lane 0 is the field's high bits, the model's `Zig.Packed` puts it lowest, and 0.15.2 loses the lanes ([architecture-audit/big-endian-packed-vector-field.md](architecture-audit/big-endian-packed-vector-field.md)) |
+| A vector of 16 or more bytes in memory on s390x from Zig 0.17.1 | Its baseline CPU (`arch11`) has the vector facility, whose ABI aligns it to 8 bytes; the model aligns it to its size (the layout check; 0.14.1 to 0.16.0 use `arch8` and 16) |
 | `f80` | Software format on s390x, unqualified |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |
-| Byte pointers into packed structs, `@fieldParentPtr` from them | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
+| Byte pointers into packed structs (`@fieldParentPtr` to a packed struct is rejected at both orders: [upstream draft](upstream/field-parent-ptr-packed.md)) | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
 
 Integer atomics and futex words are admitted at both orders. The atomic messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read as a little-endian integer, so
@@ -383,7 +393,10 @@ s390x-linux-musl (under qemu emulation), mips64-linux-muslabi64 (qemu) and x86_6
 order, [bitcast-semantics.md](bitcast-semantics.md)); memory views keep the target's order.
 `packed_bits.zig` (packed unions, packed structs with a float or packed-union field), exported by
 the same versions for the same targets, has kernel-evaluated facts on each translation
-(`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target.
+(`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target;
+so has `vector_lanes.zig` (vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes
+stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`, whose
+test also passes with the stock 0.15.2 and 0.14.1 compilers).
 `concurrency.sh` does the same for atomics, futexes, threads and the
 allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary

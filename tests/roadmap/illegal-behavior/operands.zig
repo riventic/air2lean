@@ -2,7 +2,7 @@
 //! operands are guaranteed to be the same type"). `operand_cli.py` edits each version's export
 //! so that the operands (or the result) disagree, which no Zig source gives, and requires the
 //! checker to reject it (`CheckCtx.checkOperandTypes`); each export unedited is the accepted
-//! control, except `sentinelItems`.
+//! control.
 
 pub fn cmpLt(a: u8, b: u8) bool {
     return a < b;
@@ -74,7 +74,7 @@ pub fn arrayItems(a: i32, i: usize) i32 {
 }
 
 /// `aggregate_init` of a sentinel-terminated array: Sema passes the items without the sentinel,
-/// whose value the export does not carry, so the checker rejects it in every version.
+/// whose value the type entry carries (`sentinel_value`); `sentinels.zig` has the whole family.
 pub fn sentinelItems(a: i32, i: usize) i32 {
     const items = [_:7]i32{ a, a };
     return items[i];

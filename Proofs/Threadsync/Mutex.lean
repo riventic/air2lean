@@ -163,7 +163,7 @@ theorem main_spec (σ : Placement) (d : Nat) :
   -- at the spawn; `work`; the join of the kid, the load of the `Counter`, the free
   fsym [FTriple.allocStack', inv_start (Lo := lo) (workOf := workOf),
     inv_spawn (Lo := lo) (workOf := workOf), work_spec, inv_end (Lo := lo) (workOf := workOf),
-    wp_join (Lo := lo) (workOf := workOf), wp_counter, wp_free (Lo := lo) (workOf := workOf),
+    wp_join (Lo := lo) (workOf := workOf), wp_counter, Mem.Freeable.of_clocksLe,
     joinedAll_of_threads]
 
 /-! ## The results -/
