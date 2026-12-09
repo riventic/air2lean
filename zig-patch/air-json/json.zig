@@ -2154,6 +2154,17 @@ const W = struct {
         try w.j.write(module);
     }
 
+    /// An array sentinel that `writeRef` writes without a new entry in the `globals` or `externs`
+    /// table, which `writeFunc` has written before `types`: the sentinel of an integer, float,
+    /// `bool`, enum or error-set item, or a `null` one. A pointer sentinel has no `sentinel_value`.
+    fn tableFreeSentinel(zcu: *Zcu, s: Value) bool {
+        return switch (s.typeOf(zcu).zigTypeTag(zcu)) {
+            .int, .float, .bool, .@"enum", .error_set => true,
+            .optional => s.isNull(zcu),
+            else => false,
+        };
+    }
+
     /// Write one full type entry (this type's array element in `types`). Child types are
     /// written via `writeTypeRef`, i.e. as IDs, never nested inline.
     fn writeTypeEntry(w: *W, ty: Type) Error!void {
@@ -2250,6 +2261,14 @@ const W = struct {
                 try w.writeTypeRef(ty.childType(zcu));
                 try w.field("sentinel");
                 try w.j.write(ty.sentinel(zcu) != null);
+                // The sentinel's value, the item that follows the `len` items in memory and that
+                // an `aggregate_init` or `splat` of the array does not pass (`Air.zig`).
+                if (ty.sentinel(zcu)) |s| {
+                    if (tableFreeSentinel(zcu, s)) {
+                        try w.field("sentinel_value");
+                        try w.writeRef(Air.internedToRef(s.toIntern()));
+                    }
+                }
             },
             .vector => {
                 try w.j.write("vector");

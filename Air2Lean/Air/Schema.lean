@@ -102,7 +102,8 @@ def typeKeys : String → Option (List Key)
       opt "ptr_align" .nat, req "volatile" .bool, req "allowzero" .bool,
       req "address_space" .str, req "sentinel" .bool, opt "sentinel_byte" .str,
       req "host_size" .nat, opt "bit_offset" .nat, opt "vector_index" .lane]
-  | "array" => some [req "len" .nat, req "child" .nat, req "sentinel" .bool]
+  | "array" => some [req "len" .nat, req "child" .nat, req "sentinel" .bool,
+      opt "sentinel_value" .obj]
   | "vector" => some [req "len" .nat, req "child" .nat]
   | "optional" => some [req "child" .nat]
   | "error_union" => some [req "error" .nat, req "payload" .nat]
@@ -360,6 +361,7 @@ def checkType (path : String) (j : Json) : Except String Unit := do
   let some keys := typeKeys k | throw s!"{path}: unknown type kind '{k}'"
   checkKeys path (layoutKeys ++ keys) j
   for f in (← items path j "fields") do checkKeys s!"{path} field" (fieldKeys k) f
+  if let some s := child? j "sentinel_value" then checkRef s!"{path} sentinel_value" s
   for e in (← items path j "errors") do
     unless Shape.str.accepts e do throw s!"{path}: errors must be strings"
 

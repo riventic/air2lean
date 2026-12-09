@@ -39,7 +39,11 @@ probe line covers only the listed vectors on the host that printed it. Stock Zig
 the same lines in the three modes on x86_64-linux (a `linux/amd64` container), and on
 aarch64-macos and aarch64-linux except `f80x2` (`--skip f80x2`: the declared divergence of
 `docs/aarch64-abi.md`, rejected by the translator); `lanes.zig`'s and `lane_reads.zig`'s tests pass
-with it on the three targets.
+with it on the three targets. Compiled for wasm32-wasi and run under Node's WASI, stock Zig
+0.16.0, 0.15.2 and 0.14.1 print `aarch64-macos-ReleaseSafe.txt` (ReleaseSafe and Debug), and
+0.17.1 prints `wasm32-wasi-0.17.1.txt`, the same lines except `f80x2` (as on aarch64): the T02
+32-bit profile admits vectors in memory and lane pointers with this evidence
+(`../pointer-width/check.sh`, which also runs `Model.lean wasm32-wasi-0.17.1.txt --skip f80x2`).
 
 ## Element stride
 

@@ -357,6 +357,7 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/bitops/qualified/{version}/air': 'tests/roadmap/bitops/qualified/0.16.0/manifest.json',
     'tests/roadmap/spawn-failure/air/{version}': 'tests/roadmap/spawn-failure/air/provenance.json',
     'tests/roadmap/thread-locals/air/{version}': 'tests/roadmap/thread-locals/README.md',
+    'tests/roadmap/detached-threads/air/{version}': 'tests/roadmap/detached-threads/README.md',
     'tests/roadmap/futures/air/{version}': 'tests/roadmap/futures/check.sh',
     'tests/roadmap/pointer-width/air/{version}/x86_64-linux': 'tests/roadmap/pointer-width/README.md',
     'tests/roadmap/vector-layouts/air/{version}': 'tests/roadmap/vector-layouts/README.md',
@@ -369,9 +370,10 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/volatile-effects/air-asm/{version}': 'tests/roadmap/volatile-effects/air-asm/provenance.json',
     'tests/roadmap/extern-calls/air/{version}': 'tests/roadmap/extern-calls/provenance.json',
     'tests/roadmap/noreturn-variants/air/{version}': 'tests/roadmap/noreturn-variants/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    # Zig 0.16.0's hand export (provenance.json); 0.17.1's is the fixture's exports.json.
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
     # B10 L08: patched-compiler exports with their qualification records.
     'tests/roadmap/packed-fields/air-fresh/{version}/llvm': 'tests/roadmap/packed-fields/compiler-provenance.json',
     'tests/roadmap/packed-fields/air-fresh/{version}/x86_64': 'tests/roadmap/packed-fields/compiler-provenance.json',
@@ -420,6 +422,16 @@ NON_COMPILER_AIR = {
     'tests/roadmap/pointer-width/air/{version}/atomics/wasm32-freestanding':
         'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
     'tests/roadmap/pointer-width/air/{version}/atomics/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_runtime/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_runtime/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_f80/wasm32-wasi':
         'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
     'tests/roadmap/pointer-width/air/{version}/wasm32-reject':
         'wasm32 compiler export of rejected forms (reject.zig, README), not this inventory',

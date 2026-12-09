@@ -44,7 +44,7 @@ theorem main_spec [Zig.Os.HasEnv] (σ : Placement) (d : Nat) :
   have := FOwned.start0_facts (σ := σ) (m := mem0 σ) rfl
   unfold waitGroup
   fsym [inv_of_box, inv_spawn1, inv_spawn2, WP.liftMem_pure (projI _ _) rfl, wp_startMany,
-    wp_wgWait, wp_read, wp_join1, wp_join2, wp_free, joinedAll_of_threads]
+    wp_wgWait, wp_read, wp_join1, wp_join2, Mem.Freeable.intro, joinedAll_of_threads]
 
 /-! ## The results -/
 

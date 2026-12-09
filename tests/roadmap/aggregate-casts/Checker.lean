@@ -141,10 +141,13 @@ def main : IO Unit := do
     require (rejects "0.17.1" s d "of a sentinel-terminated array (type 16)")
       s!"0.17.1: sentinel cast {s} → {d}: {result "0.17.1" s d}"
     require (!accepts "" s d) s!"\"\": sentinel cast {s} → {d} is accepted"
-  -- An array of tuples compiles on 0.14.1 and 0.15.2 only; the memory model has no tuple layout.
-  for v in ["0.14.1", "0.15.2", "0.16.0"] do
-    require (rejects v 20 5 "involving a tuple (type 6") s!"{v}: [1]tuple → u64: {result v 20 5}"
-    require (rejects v 5 20 "involving a tuple (type 6") s!"{v}: u64 → [1]tuple: {result v 5 20}"
+  -- An array of tuples compiles on 0.14.1 and 0.15.2 only, where it is a memory reinterpretation
+  -- at the exporter's tuple layout (`Zig.Enc.tupleCons`, `packed-casts/tuple_items.zig`);
+  -- 0.16.0 rejects it by name.
+  for v in ["0.14.1", "0.15.2"] do
+    require (accepts v 20 5 && accepts v 5 20) s!"{v}: [1]tuple ↔ u64: {result v 20 5}"
+  require (rejects "0.16.0" 20 5 "involving a tuple (type 6") s!"0.16.0: [1]tuple → u64: {result "0.16.0" 20 5}"
+  require (rejects "0.16.0" 5 20 "involving a tuple (type 6") s!"0.16.0: u64 → [1]tuple: {result "0.16.0" 5 20}"
   -- Zero-bit types: `[4]void` ↔ `u0` in every version, `void` itself from 0.17.
   for v in ["0.14.1", "0.15.2", "0.16.0", "0.17.1"] do
     require (accepts v 22 23) s!"{v}: [4]void → u0 is rejected: {result v 22 23}"
