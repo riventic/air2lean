@@ -58,7 +58,7 @@ CODES = {"CLI_ARGUMENTS", "INPUT_READ", "INPUT_LIMIT", "JSON_SYNTAX", "AIR_DECOD
          "CALLEE_MISSING", "CALLEE_BLOCKED", "CALLEE_AMBIGUOUS", "CALLEE_EXTERN_UNBOUND",
          "PREREQUISITE_SKIPPED",
          "VOLATILE_ACCESS", "PACKED_LAYOUT", "PADDED_ATOMIC",
-         "ASM_VOLATILE_EFFECT", "EMITTER_PLACEHOLDER"}
+         "OUTLINE_ATOMIC", "ASM_VOLATILE_EFFECT", "EMITTER_PLACEHOLDER"}
 
 
 # --- corpus ------------------------------------------------------------------------------
@@ -534,7 +534,8 @@ def cmd_run(args):
 
 def cmd_replay(args):
     binary = Path(args.binary).resolve(strict=True)
-    cases = sorted(p for p in REGRESSIONS.iterdir() if p.is_dir()) if REGRESSIONS.is_dir() else []
+    # `seed-*`: malformed-AIR cases. `zig-*` are generated-program reproducers (check.sh --regressions).
+    cases = sorted(p for p in REGRESSIONS.glob("seed-*") if p.is_dir())
     bad = 0
     for case in cases:
         meta = json.loads((case / "case.json").read_text())

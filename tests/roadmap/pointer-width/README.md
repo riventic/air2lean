@@ -60,7 +60,26 @@ target to label a float theorem with.
 `test_cli.py` checks the translations' runtime names, that an exported pointer layout of
 the other width is rejected (the model's sizes come from the profile), that
 `pointer_bits` must match the triple, that the name functions use the profile's slice type,
-and the rejections of atomics and `Allocator.dupe` on wasm32, for every exported version.
+and the wasm32 rejections of `reject.zig` (a pointer atomic, inline assembly, `Allocator.dupe`;
+its integer atomic load is the admitted control) for every exported version, and, on changed
+copies of the `atomics.zig` exports, of an atomic op wider than wasm32's 32 bits and of a
+`cmpxchg` on a padded (`u24`) representation.
+
+`atomics.zig` (atomic ops at both widths) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1
+for the same three targets (`exports.json`). Each function works on a global word: `usize`
+RMWs, `cmpxchg` (strong, and weak with a mismatching expected value) and `std.atomic.Value`
+wrap at the target's width, the stored `usize` has the target's size, and the 8-, 16- and
+32-bit, signed `.Max`/`.Min`, enum, `bool` and packed-struct ops behave the same on both.
+`PointerWidth/Atomics/<version>/<target>/Lines.lean` runs every case of the translation under 24
+scheduler oracles (each must give the same result) and prints `atomics_native.zig`'s lines; it
+is written for 0.17.1 wasm32-freestanding and instantiated for the others (`scripts/fixtures.py
+instance`). `check.sh` compares the lines with `observed/atomics-wasm32.txt` (both wasm32
+translations; Node's WASI runs wasm32-wasi, wasm32-freestanding has no runner) and
+`observed/atomics-x86_64-linux.txt`; five lines differ between the widths. This fixture states no
+theorem: wasm32 has no memory-model qualification (premise ORD-06, `memory_model.unqualified` in
+`assurance/premises.json`), so `scripts/premises.py` fails a concurrency theorem about these
+translations. Two mutants of `mutations.py` change the lines of their cases: an eight-byte store
+of the four-byte wasm32 `usize` word, and a 32-bit RMW on the x86_64 word.
 
 `layouts.zig` has `extern` structs and unions whose offsets depend on the target and on explicit
 field alignments (natural, `align(1)`, `align(16)`, a zero-sized field, nested structs and
@@ -83,5 +102,7 @@ python3 -B scripts/fixture-exports.py verify pointer-width   # exports.json, eve
 
 `--native` runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
 comptime layout asserts for wasm32-freestanding, and runs the wasm32-wasi test binary under
-Node's WASI (`run-wasi.mjs`). This qualifies the recorded layouts and the boundary
+Node's WASI (`run-wasi.mjs`); it runs `atomics_native.zig` under Node's WASI and on x86_64-linux
+(directly on such a host, else in Docker `linux/amd64`) and compares both with the observations.
+This qualifies the recorded layouts and the boundary
 behavior on those targets; it is not a binary correspondence claim for the generated model.

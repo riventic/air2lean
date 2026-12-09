@@ -116,7 +116,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Target and build profiles | [PRF-01](#prf-01) [PRF-02](#prf-02) [PRF-03](#prf-03) [PRF-04](#prf-04) [PRF-05](#prf-05) |
 | Allocator policies | [ALC-01](#alc-01) [ALC-02](#alc-02) [ALC-03](#alc-03) [ALC-04](#alc-04) [ALC-05](#alc-05) [ALC-08](#alc-08) [ALC-09](#alc-09) [ALC-10](#alc-10) |
 | Io interface | [IOM-01](#iom-01) |
-| Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-06](#thr-06) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) |
+| Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-06](#thr-06) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
 | Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) |
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
@@ -490,6 +490,26 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: `ZigLean/Sep/Full/Event.lean` (`EventImpl`),
   [soundness-2026-10-14.md](architecture-audit/soundness-2026-10-14.md) (S6 finding 4).
 
+<a id="sch-01"></a>
+### SCH-01 — Weak fairness of the scheduler
+
+- Kind: environment.
+- Statement: over the run's trace, a thread that is ready at every turn from some turn on is
+  picked at some later turn. It is a hypothesis of a progress theorem, never a property of the
+  model: every oracle stays a legal schedule and the safety theorems quantify over all of them.
+  It supersedes THR-09 (whose `Cooperative` implies nothing about fairness). Native reading:
+  default time-sharing classes; false for `SCHED_FIFO`/real-time and for SIGSTOP-ed threads. It
+  says nothing about time.
+- Derived from: `ZigLean.Conc.Fair` (`Zig.Sched.WeakFair env dispatch main m0 o`, over the turns
+  of `Sched.go`: one window of turns per thread and start turn serves every fuel); token
+  `WeakFair`. The maintainer decision of 2026-10-12 (ROADMAP.md) approved it as the one
+  scheduler progress premise; no futex fairness and no strong fairness of the wake choice (so no
+  starvation freedom of one waiter) are assumed.
+- Sources: [C13.md](research/C13.md) (the native probe
+  [c13-probe](research/c13-probe/): a relocking thread takes 96% of the acquisitions of an
+  `Io.Mutex`-style futex lock, and a futex wait returns with `EINTR` unwoken),
+  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`).
+
 ## Memory ordering
 
 <a id="ord-01"></a>
@@ -565,8 +585,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   no-load-buffering axiom is ORD-02. LLVM's optimizer is assumed to respect the C++11 model.
   The qualified targets are the record's `targets`: x86_64-linux, aarch64-macos and
   aarch64-linux. The premise is stated for no other target. The record's `unqualified` list
-  names the known ones and what each lacks: wasm32 (the translator rejects atomics, threads and
-  futexes), and s390x-linux and mips64-linux (the translator accepts them on the big-endian
+  names the known ones and what each lacks: wasm32 (the translator accepts integer atomics but
+  rejects threads and futexes; there is no mapping argument or evidence for wasm's threads
+  memory model), and s390x-linux and mips64-linux (the translator accepts them on the big-endian
   profile, PRF-05, but there is no hardware model, mapping argument or hardware evidence). A
   theorem over a generated module that records no target (PRF-01, PRF-03) carries the premise
   for the qualified targets only (`unrecorded`).

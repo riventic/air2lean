@@ -30,6 +30,8 @@ lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
 lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
+lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
+  tests/roadmap/aarch64-abi/expected/*/aarch64-linux-gnu-ReleaseSafe.txt
 python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py'
 python3 tests/roadmap/aarch64-abi/test_float_atomics.py .lake/build/bin/air2lean
 python3 tests/roadmap/aarch64-abi/test_mul_add.py .lake/build/bin/air2lean
@@ -37,7 +39,7 @@ python3 tests/roadmap/aarch64-abi/test_mul_add.py .lake/build/bin/air2lean
 
 ## Probes
 
-`observe` and `check` build and run three things:
+`observe` and `check` build these programs (and run all but the last):
 
 - `tests/roadmap/aarch64-abi/probe.zig` prints:
   - metadata and the features that affect floats and atomics (`lse`, `lse2`,
@@ -77,6 +79,9 @@ python3 tests/roadmap/aarch64-abi/test_mul_add.py .lake/build/bin/air2lean
   weak; `F80_OPS`): one `f80atomic` row each with Sema's error (`zig`), the LLVM backend's
   error (`llvm`), or, if it runs, whether the cell and the returned value are those of the op
   without atomics (`runs cell=model|other result=model|other`). See §Atomic `f80`.
+- `tests/roadmap/aarch64-abi/lowering.zig`, compiled to assembly only (not run) at the baseline
+  and each other CPU: one `lower` row per atomic operation, width, ordering and CPU with its
+  instructions, and one per outline-atomics helper called. See §Lowering of atomics.
 
 ## Expected results and compare
 
@@ -418,6 +423,76 @@ An aarch64 profile must have the `fp_armv8` feature (`Target.requiredFeatures`):
 every float operation is a soft-float call, which the aarch64 rules do not describe, and the
 translator rejects the profile.
 
+## Lowering of atomics
+
+The litmus rows show outcome sets; they do not show which instructions each ordering compiles to.
+The `lower` rows do, for every atomic operation, width and ordering at every CPU of the profile.
+ORD-06 rests on the standard C11-to-ARMv8 mapping, which is proved sound for RC11; these rows check
+that the compiled code is at least that mapping.
+
+`tests/roadmap/aarch64-abi/lowering.zig` exports one function per operation the compiler accepts:
+`@atomicLoad` and `@atomicStore` at each ordering (`unordered` included), each `@atomicRmw`
+operation at each ordering, `@cmpxchgStrong` and `@cmpxchgWeak` at each accepted pair of
+orderings; on `u8`, `u16`, `u24`, `u32`, `u40`, `u64` and `u128` cells, and on `i8` to `i128` for
+`.Max`/`.Min`: 581 functions. Operands and results go in registers, so the only memory accesses
+besides the frame are the cell's. `observe` builds it with `-femit-asm` at the baseline and at
+each CPU of `CPUS`, and writes one row per function and CPU:
+
+```
+lower <cpu> <kind> <type> <op> <orderings> <tokens>
+lower baseline rmw u32 Add acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Add acq_rel bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics helper aarch64_ldadd4_acq_rel cbz>L0 inst:38e00020 ret L0: …
+```
+
+A token is an access of the cell with the class of its data register, an encoded instruction
+(`.inst`, as compiler_rt's helpers write their LSE instructions), a barrier, a branch to a numbered
+label, a label, a call or a jump out, `ret` or `clrex`. Frame accesses and accesses of a global are
+left out, as is every instruction that neither accesses memory nor changes control. For every
+outline-atomics helper a CPU's functions call, a `helper` row records its body from compiler_rt's
+assembly at the same target and CPU (built as a ReleaseSafe object; the helpers are inline
+assembly, the same text in every mode).
+
+`tests/roadmap/aarch64-abi/Lowering.lean` (Lean core only) checks every path of every row from its
+entry to a `ret`. A branch back to a place already on the path is a retry and ends the path; it
+must be conditional, every write between its target and it must be conditional (a store-exclusive,
+a `cas`), and on the path that goes on those writes took effect. On each path:
+
+| Rule | Accepted |
+| --- | --- |
+| one atomic access does the operation, after reads only | a single read or write of the cell's size (16-byte `ldp`/`stp` only with `lse2`); an exclusive pair (exclusive load, then store-exclusive); one LSE, `cas`, `casp` or `swp` instruction; a call of a checked helper |
+| it took effect | a read-modify-write, a store and a strong `cmpxchg` never end with a store-exclusive whose retry branch does not follow it; a weak `cmpxchg` may, but not with a 16-byte pair; a lone exclusive load of 16 bytes is never atomic |
+| acquire (`acquire`, `acq_rel`, `seq_cst`; a `cmpxchg` if either ordering has it) | the read is `ldar`, `ldapr`, `ldaxr`/`ldaxp` or an `a` variant, or a `dmb ish`/`dmb ishld` follows it |
+| release (`release`, `acq_rel`, `seq_cst`) | the write is `stlr`, `stlxr`/`stlxp` or an `l` variant, or a `dmb ish` comes before it |
+| size | every access has the cell's size (`u24` 4 bytes, `u40` 8, `u128` 16) |
+| helpers | a helper's body passes as its name says (`__aarch64_<op><bytes>_<relax|acq|rel|acq_rel>`); `cas` as a strong `cmpxchg` |
+
+`seq_cst` is checked as `acq_rel`: the model has no SC order (ORD-03), so no theorem relies on
+more; an `ldapr` (RCpc) for a `seq_cst` load would pass. The check also fails on a missing,
+repeated or unknown row, a row of a CPU the file does not observe, an unknown mnemonic, barrier or
+encoding, a call that is not a checked helper, and a helper row nobody calls.
+
+Recorded on both profiles for 0.17.1, 0.16.0, 0.15.2 and 0.14.1 at every CPU of `CPUS`. Every
+row is at least the mapping except one declared divergence, printed as such and never counted as
+a match (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
+`generic+outline_atomics`), a 16-byte `cmpxchg` calls `__aarch64_cas16_*`, whose fallback returns
+an unpaired `ldaxp` when the comparison fails
+([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
+[upstream draft](upstream/outline-cas16-failure-read.md)). The translator rejects that operation
+(`OUTLINE_ATOMIC`, `Dialect.cas16ViaHelper`): a `@cmpxchgStrong` or `@cmpxchgWeak` on a 16-byte
+cell for an aarch64 CPU with `outline_atomics` and without `lse` (`lse2` does not lift it: it makes
+`ldp`/`stp` single-copy atomic, not an exclusive pair without its store-exclusive), or for an
+aarch64 profile without CPU features. The divergence stays declared: the lowering is unchanged,
+only no translation contains it. `tests/roadmap/aarch64-abi/test_outline_atomics.py` exports
+`outline_cas16.zig` (every `cmpxchg`, load, store and RMW on the 16-byte cells and 8-byte
+controls) with each recorded version at seven CPUs and checks that exactly those `cmpxchg`s are
+rejected; its designated mutants are in `outline_mutants.py`.
+
+`tests/roadmap/aarch64-abi/test_lowering.py` checks the tokens the driver reads from LLVM
+assembly, that the recorded files pass, that each weakened row fails with its rule (an acquire or
+release dropped, `ldp` without `lse2`, a store-exclusive without its retry, …) and that the
+designated mutants `lowering-*-unchecked` of the check are killed.
+
 ## Per-profile observations (every recorded Zig version, ReleaseSafe)
 
 The two expected files differ only in these lines:
@@ -467,7 +542,8 @@ Not covered:
 - weak orderings (`monotonic` message passing, relaxed store buffering): outcomes are
   allowed, not forced, so nothing deterministic can be recorded; the model's weak-memory
   semantics is in `ZigLean/Conc/WeakCas.lean` (`docs/weak-cas.md`);
-- instruction-level ordering strength (LDAR/STLR vs LL/SC);
+- the lowering of atomics at CPUs other than `CPUS`, and of atomics on `bool`, enum, pointer and
+  float cells (§Lowering of atomics covers the integer cells);
 - the futex cases listed as not probed in §Futex;
 - the `-mcpu` features other than those of the profile's `CPUS` (§`@mulAdd` and other CPUs).
   A profile with another feature set is translated by the same rules, without a native

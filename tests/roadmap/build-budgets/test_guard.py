@@ -1386,6 +1386,138 @@ os._exit(0)
         source = "import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner
         return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer)
 
+    def test_a_sub_admission_that_ends_between_the_process_table_and_the_leaf_roots_is_not_charged_to_the_enclosing_guard(self):
+        # The enclosing guard reads the process table, then the leaf roots (`run`, `outside_leaves`).
+        # A part that stops its Lean at its charge and unregisters (`release`) in between leaves the
+        # table showing its 320 MiB process and `leaves/` without its guard: before covers the
+        # enclosing guard (limit ELASTIC_BASE_MIB) counted them as its own and stopped with
+        # rss_limit (125), killing the build. Its cover still holds it (`leaf_roots`). Injected: the
+        # entry goes right after the first table that shows the block.
+        leaves = self.root / "shared.lock.d" / "leaves"
+        unregistered = []
+        real = guard.processes
+        def processes_then_unregister(*args, **kwargs):
+            rows = real(*args, **kwargs)
+            # Only once the part is registered (other processes of the host may be large too).
+            if not unregistered and leaves.is_dir() and any(row["rss_kib"] > 300 * 1024 for row in rows.values()):
+                unregistered.extend(entry.unlink() or entry.name for entry in leaves.iterdir())
+            return rows
+        source = ("import os, time; block = os.urandom(1 << 20) * 320; time.sleep(3)")
+        inner = self.sub_args(source, "--charge-mib", "2048", "--rss-mib", "11000")
+        args, _, _ = self.command("import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner,
+                                  "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "20")
+        with mock.patch.object(guard, "processes", processes_then_unregister):
+            outer = guard.run(guard.parse_args(args[2:]))
+        self.assertTrue(unregistered, "the injection never ran: no table showed the block")
+        self.assertEqual((outer["outcome"], outer["exit_code"]), ("success", 0), json.dumps(outer["budget"]))
+
+    @staticmethod
+    def covers(lock_directory):
+        return sorted(path for path in (lock_directory / "leaf-covers").iterdir() if not path.name.startswith("."))
+
+    @staticmethod
+    def let_go(path):
+        """Whether no guard holds this cover any more."""
+        with path.open("rb") as handle:
+            return guard.try_flock(handle, fcntl.LOCK_EX)
+
+    def test_a_sub_admission_that_is_done_between_the_process_table_and_the_leaf_roots_is_not_charged_to_the_enclosing_guard(self):
+        # The window a leaf entry alone leaves even when read consistently: the part's guard is
+        # done altogether (its cover no longer held) between the enclosing guard's table and its
+        # read of the roots, while that table still shows the part's 320 MiB process. The read
+        # that finds the cover free stamps it, and it stays LEAF_GRACE more (`leaf_roots`), so the
+        # process is still left out. Injected: after the first table that shows the block, wait
+        # until the part's guard has let its cover go.
+        directory = self.root / "shared.lock.d"
+        released = []
+        real = guard.processes
+        def under(rows, pid, root):
+            while pid in rows and pid not in (root, 1):
+                pid = rows[pid]["parent"]
+            return pid == root
+        def processes_then_wait(*args, **kwargs):
+            rows = real(*args, **kwargs)
+            covers = self.covers(directory) if (directory / "leaf-covers").is_dir() else []
+            parts = {json.loads(path.read_text())["pid"] for path in covers}
+            # The block in the part's tree (other processes of the host may be large too).
+            if not released and any(row["rss_kib"] > 300 * 1024 and under(rows, pid, part)
+                                    for pid, row in rows.items() for part in parts):
+                self.wait_for(lambda: all(self.let_go(path) for path in covers), "the part kept its cover")
+                released.extend(covers)
+            return rows
+        source = "import os, time; block = os.urandom(1 << 20) * 320; time.sleep(1)"
+        inner = self.sub_args(source, "--charge-mib", "2048", "--rss-mib", "11000")
+        args, _, _ = self.command("import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner,
+                                  "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "20")
+        with mock.patch.object(guard, "processes", processes_then_wait):
+            outer = guard.run(guard.parse_args(args[2:]))
+        self.assertTrue(released, "the injection never ran: no table showed the block")
+        self.assertEqual((outer["outcome"], outer["exit_code"]), ("success", 0), json.dumps(outer["budget"]))
+        self.assertIsInstance(json.loads(released[0].read_text())["ended"], float)  # stamped, still there
+
+    def test_a_cover_stays_a_leaf_root_for_the_grace_after_it_is_let_go(self):
+        directory = self.root / "shared.lock.d"
+        directory.mkdir()
+        cover = [guard.publish_cover(directory)]
+        [path] = self.covers(directory)
+        self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
+        self.assertIsNone(json.loads(path.read_text())["ended"])  # held: never stamped
+        guard.close_cover(cover)
+        self.assertEqual(guard.leaf_roots(directory), {os.getpid()})  # the first read that finds it free stamps it
+        ended = json.loads(path.read_text())["ended"]
+        with mock.patch.object(guard.time, "monotonic", return_value=ended + guard.LEAF_GRACE):
+            self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
+        self.assertEqual(json.loads(path.read_text())["ended"], ended)  # stamped once
+        with mock.patch.object(guard.time, "monotonic", return_value=ended + guard.LEAF_GRACE + 1):
+            self.assertEqual(guard.leaf_roots(directory), set())
+        self.assertFalse(path.exists())
+        # A stamp more than LEAF_GRACE ahead of the clock is from before a reboot; a malformed
+        # cover nobody holds covers nothing.
+        (directory / "leaf-covers" / "old").write_text(json.dumps({"pid": 1, "ended": ended + 2 * guard.LEAF_GRACE}))
+        (directory / "leaf-covers" / "bad").write_text("[]")
+        (directory / "leaf-covers" / "bad-end").write_text(json.dumps({"pid": 1, "ended": "never"}))
+        self.assertEqual(guard.leaf_roots(directory), set())
+        self.assertEqual(self.covers(directory), [])
+
+    def test_an_enclosing_guard_decides_on_no_table_whose_sample_outlasted_the_grace(self):
+        # A cover let go before the sample may be removed LEAF_GRACE after: a sample that took
+        # longer could miss it, so its table is not decided on. With no grace every sample takes
+        # longer: the elastic guard's own 320 MiB, over its limit, is never charged.
+        source = "import os, time; block = os.urandom(1 << 20) * 320; time.sleep(0.5)"
+        args, _, _ = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB)
+        with mock.patch.object(guard, "LEAF_GRACE", -1):
+            outer = guard.run(guard.parse_args(args[2:]))
+        self.assertEqual((outer["outcome"], outer["samples"]), ("success", 0))
+        self.assertGreater(outer["slow_samples"], 0)
+        outer = guard.run(guard.parse_args(args[2:]))
+        self.assertEqual(outer["outcome"], "rss_limit")
+
+    def test_a_sub_admission_run_again_keeps_its_guard_covered_between_the_runs(self):
+        # A part stopped at its charge releases its admission (its `leaves/` entry goes) and waits
+        # for one at its declared bound. Its guard process stays covered meanwhile: an enclosing
+        # guard reading the roots then leaves it out. Injected: the roots read as the run again starts.
+        lock = self.root / "shared.lock"
+        directory = self.root / "shared.lock.d"
+        os.environ[guard.INHERIT] = json.dumps({"pid": os.getpid(), "lock": str(lock), "workspace": str(self.root),
+                                                "budget_mib": 13312, "elastic": {"id": "elastic-1"}})
+        seen = []
+        real = guard.run
+        def run(a, retry_of=None, cover=None):
+            if retry_of:
+                seen.append((guard.leaf_roots(directory), guard.held_entries(directory / "leaves"),
+                             [handle.closed for handle in cover]))
+            return real(a, retry_of, cover)
+        source = "block = bytearray(320 << 20); import time; time.sleep(0.5)"
+        args = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800")
+        with mock.patch.object(guard, "run", run):
+            report = guard.guarded(guard.parse_args(args[2:]))
+        self.assertEqual((report["outcome"], "stopped_run" in report), ("success", True), json.dumps(report))
+        self.assertEqual(seen, [({os.getpid()}, {}, [False])])
+        # Done, it lets the cover go: it stays a root LEAF_GRACE more.
+        [path] = self.covers(directory)
+        self.assertTrue(self.let_go(path))
+        self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
+
     def test_a_sub_admission_holds_its_own_slots_outside_the_enclosing_sum(self):
         # It allocates 320 MiB inside an elastic guard limited to ELASTIC_BASE_MIB: the enclosing
         # guard leaves it out of its sum, and the free slots show the base (1) and the charge (2) held.
@@ -1762,8 +1894,12 @@ os._exit(0)
         args, report_path, log = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                               "--timeout", "30", "--lean-processes", str(toolchain))
         result = subprocess.run(args, capture_output=True, text=True, timeout=40)
-        self.assertEqual(result.returncode, 0, log.read_text() + result.stderr)
         parts = {path.name.split(".")[0]: json.loads(path.read_text()) for path in reports.iterdir()}
+        outer = json.loads(report_path.read_text()) if report_path.is_file() else None
+        # A failure shows what every guard saw (the outer's own outcome, each part's outcome and stopped run).
+        self.assertEqual(result.returncode, 0, json.dumps(
+            {"outer": outer and {key: outer.get(key) for key in ("outcome", "exit_code", "peak_sampled_rss_kib", "budget")},
+             "parts": parts}, indent=1) + log.read_text() + result.stderr)
         charge = math.ceil(guard.CHARGE_MARGIN * 800)
         small, big = parts["Small"], parts["Big"]
         self.assertEqual((small["outcome"], small["admission"]["charge_mib"]), ("success", charge))
