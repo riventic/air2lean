@@ -949,8 +949,10 @@ def addrChecks : List Check := [
     .val (.ptr ⟨some 0, 0⟩)⟩,
   ⟨"addr.align.cast.misaligned", withBytes fun p => exec (un tMany tPU32 (.bitcast false))
     [.ptr (p.elem 1 2)], .err .illegal⟩,
-  ⟨"addr.align.cast.looser", withBytes fun p => exec (un tPU32 tMany (.bitcast false))
-    [.ptr (p.elem 1 2)], .val (.ptr ⟨some 0, 2⟩)⟩,
+  -- To an alignment of 2, at an odd offset: no check, so a check of the result's alignment fails.
+  ⟨"addr.align.cast.looser", withBytes fun p =>
+    exec { un tPU32 tMany (.bitcast false) with layouts := layouts.set! tMany (ptrLayout 2) }
+    [.ptr (p.elem 1 1)], .val (.ptr ⟨some 0, 1⟩)⟩,
   -- The bytes of an integer read as a pointer have no pointer value (decision R1, `Enc Ptr`),
   -- even where they are a valid address (`punned`): a conservative `.illegal`.
   ⟨"addr.int.bytes.as.ptr", (do
