@@ -11,7 +11,8 @@ a hand-built raw function on which the rewrite's own condition decides the outco
 * a rewrite that drops, forwards or moves an instruction must leave unchanged a function that
   differs from its pattern in exactly the condition that makes the rewrite meaning-preserving
   (a read before the copy's store, a write between a load and its item read, a signed `0 <= x`,
-  a read placeholder or lane pointer, a load that is no pointer formation);
+  a pointer comparison repeated after a call, a read placeholder or lane pointer, a load that is
+  no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
   stays, an `arg` takes its runtime slot, a call receives the error return trace).
 
@@ -114,6 +115,23 @@ def signedCheck : RawFunc :=
   fn .v0_15_2 #[tI32] #[arg 0 tI32 0, inst 1 "cmp_lte" tBool #[.int tI32 0, .inst 0], check 2 1,
     ret 6 (.int tU8 0)]
 
+/-- Two pointers compared with `cmp_lt`, `early`, that comparison's check, `between`, then the same
+comparison and its check. -/
+def ptrDup (between : Array RawInst) (early : Array RawInst := #[]) : RawFunc :=
+  fn .v0_15_2 #[tPU8, tPU8] (#[arg 0 tPU8 0, arg 1 tPU8 1, inst 2 "cmp_lt" tBool #[.inst 0, .inst 1]] ++
+    early ++ #[check 3 2] ++ between ++
+    #[inst 10 "cmp_lt" tBool #[.inst 0, .inst 1], check 11 10, ret 15 (.int tU8 0)])
+
+def callG (id : InstId) : RawInst := { inst id "call" tVoid with callee := some (.func "canon.g" false) }
+
+/-- A call between the two pointer comparisons' checks: the call may move a block, so the second
+comparison may differ from the first. -/
+def ptrDupPastCall : RawFunc := ptrDup #[callG 7]
+
+/-- The call between the first comparison and its check: the first comparison ran before the
+call, the second after it. -/
+def ptrDupCompareBeforeCall : RawFunc := ptrDup #[] #[callG 7]
+
 /-- A load through a C pointer, a safety check, then the loaded value: the load is no pointer
 formation (it reads the memory), so it stays before the check. -/
 def loadBeforeCheck : RawFunc :=
@@ -144,6 +162,8 @@ def checks : List (String × Bool) := [
   unchanged "forwardReadOnlyCopies.read.before.store" forwardReadOnlyCopies readBeforeStore,
   unchanged "itemReads.write.between" itemReads writeBetween,
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
+  unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,
+  unchanged "dropTrueChecks.ptr.compared.before.call" dropTrueChecks ptrDupCompareBeforeCall,
   unchanged "sinkPastChecks.load" sinkPastChecks loadBeforeCheck,
   unchanged "sinkPastChecks.call" sinkPastChecks formationBeforeCall]
 

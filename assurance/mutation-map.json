@@ -46,7 +46,11 @@
         },
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
-          "anchor": "an atomic op is outside the 32-bit pointer model"
+          "anchor": "an atomic op on a pointer is outside the 32-bit pointer model"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "64-bit integer representation is outside the wasm32-wasi model"
         },
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
@@ -68,9 +72,11 @@
         {"name": "x64-c-long-narrowing-unchecked", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "x64-c-int-widening-zero-extends", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-long-long-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
-        {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"}
+        {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact."
+      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics mutant must change exactly its cases' lines against the native observation."
     },
     "T03": {
       "categories": [
@@ -128,6 +134,10 @@
         {
           "path": "tests/roadmap/aarch64-abi/test_lowering.py",
           "anchor": "def test_helpers_are_checked_as_their_names_say"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
+          "anchor": "assert codes == [\"OUTLINE_ATOMIC\", \"PROFILE_FAILURE\"], codes"
         }
       ],
       "mutants": [
@@ -138,7 +148,9 @@
         {"name": "lowering-acquire-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-release-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-retry-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
-        {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"}
+        {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "outline-atomic-ignores-features", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "profile-selection"},
+        {"name": "outline-atomic-strong-only", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ]
     },
     "T05": {
@@ -652,9 +664,33 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "layout",
           "anchor": "opt_nestedToInt: 0x1220111"
+        },
+        {
+          "name": "tup_intToPair11",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToPair11: 0x44"
+        },
+        {
+          "name": "tup_intToWide1",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToWide1: 0x0"
+        },
+        {
+          "name": "tup_intToNested",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToNested: 0x5"
+        },
+        {
+          "name": "tup_intToOptPair",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToOptPair: 0xffff"
         }
       ],
-      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
+      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
     },
     "L08": {
       "categories": [
@@ -745,6 +781,10 @@
         {
           "path": "tests/roadmap/lang-long-tail/test_cli.py",
           "anchor": "def float_lanes"
+        },
+        {
+          "path": "tests/roadmap/vector-layouts/Checker.lean",
+          "anchor": "stage2_x86_64 with AVX: an element-stride vector is accepted"
         }
       ],
       "mutants": [
@@ -781,6 +821,16 @@
         {
           "name": "lane_constant_offset",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "stride_as_packed",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "stride_lane_loose",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
         }
       ]
@@ -2543,6 +2593,18 @@
         {
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "anchor": "shift-pop-no-move rejected (the shifting array's pop_spec fails for a pop that moves no cell)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-direct-put-no-flag rejected (Direct's put fails the contract when it sets no flag)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-bits-get-bit-zero rejected (Bits' get fails the contract when it tests the wrong bit)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-swap-premise-dropped rejected (swap's result needs both keys present)"
         }
       ],
       "mutants": [
@@ -2560,9 +2622,24 @@
           "name": "shift-pop-no-move",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "map-direct-put-no-flag",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-bits-get-bit-zero",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-swap-premise-dropped",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell."
+      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence."
     },
     "P05": {
       "categories": [],
@@ -3838,6 +3915,16 @@
         },
         {
           "name": "true-check-signed-dropped",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-check-ptr-past-call",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-check-ptr-epoch-at-check",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
