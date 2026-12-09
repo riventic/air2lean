@@ -140,6 +140,8 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
       else if (field j "len").isOk then throw "a slice argument for a pointer parameter"
       else do pure (.ptr (← ptrOf j))
     | some (.optional c) => if j.isNull then pure .optNone else do pure (.optSome (← argOf f n c j))
+    -- An enum is its tag value (`common.zig`'s `parseArg`), a value of its tag type.
+    | some (.enum _ tag _ _) => argOf f n tag j
     -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
     | some (.struct _ _ fields) => do
       pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))

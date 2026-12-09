@@ -10,8 +10,9 @@ one width-dependent fact of one translation (the in-memory layout of a pointer, 
 extern struct of C integers, the overflow of an addition, a C integer conversion, a bounds check
 or an allocation size); it is killed only when the
 proofs fail in exactly the theorems that state the fact (`broken`), never by an import or a type
-error. Only then it reports the kill (`kill`). A mutant of an atomics translation
-(`LINE_MUTANTS`, `PointerWidth/Atomics/V0_17_1/{Wasm32,X64}/Gen.lean`, which have no theorem)
+error. Only then it reports the kill (`kill`). A mutant of an atomics or a vectors translation
+(`LINE_MUTANTS`, `PointerWidth/{Atomics,Vectors,CPtrs}/V0_17_1/{Wasm32,X64}/Gen.lean`, which have no
+theorem)
 is killed when its `Lines.lean` runs and exactly the lines of its cases differ from the native
 observation. `--self-test` checks every anchor.
 """
@@ -114,6 +115,30 @@ LINE_MUTANTS = {
     "a64-c-char-compare-signed": ("CChar/V0_17_1/A64", [
         ("Zig.lt false i4 i5", "Zig.lt true i4 i5"),
     ], "c_char-aarch64-linux.txt", ["lessHigh"]),
+    # C pointer arithmetic with a 1-byte stride for `u16` items: the offset pointer is `n` bytes
+    # past the base, and its item read is misaligned (n = 3) or another item (n = 4).
+    "wasm32-c-pointer-u16-stride-1": ("CPtrs/V0_17_1/Wasm32", [
+        ("(·.elemOf 2 p0))", "(·.elemOf 1 p0))"),
+    ], "cptrs-wasm32.txt", ["cAddDiff", "cAddDiffEnd"]),
+    # `@intFromPtr` of a null `?*T` at 32 bits gives 1, not 0.
+    "wasm32-optional-null-address-one": ("CPtrs/V0_17_1/Wasm32", [
+        ("Zig.optPtrAddrOf .w32 v2", "(v2).elim (pure 1) (Zig.ptrAddrOf .w32)"),
+    ], "cptrs-wasm32.txt", ["optAddrNull"]),
+    # A C pointer to address zero converted to `?[*]T` as `some`, not `null`.
+    "wasm32-c-null-to-optional-some": ("CPtrs/V0_17_1/Wasm32", [
+        ("Zig.callM (Zig.ptrToOptional i1)", "pure (some i1)"),
+    ], "cptrs-wasm32.txt", ["cToOptionalNull"]),
+    # A `usize` vector lane at the 64-bit stride on wasm32: lane 1 lands on lane 2's bits.
+    "wasm32-vector-usize-lane-stride-64": ("Vectors/V0_17_1/Wasm32", [
+        ("Zig.storeLane (α := BitVec 32) 12 4 32 i5 p1", "Zig.storeLane (α := BitVec 32) 12 4 64 i5 p1"),
+    ], "vectors-wasm32.txt", ["usizeLanes", "usizeLanesTop"]),
+    # The vector after a `usize` field at the 32-bit offset 4 on x86_64 (its store, the
+    # `@offsetOf` constant and the byte view's start).
+    "x64-vector-after-usize-at-offset-4": ("Vectors/V0_17_1/X64", [
+        ("Zig.ptrProject i2 (·.add 8)", "Zig.ptrProject i2 (·.add 4)"),
+        ("i15 (·.elem 1 (8 : BitVec 64))", "i15 (·.elem 1 (4 : BitVec 64))"),
+        ("(34359738368 : BitVec 64)", "(17179869184 : BitVec 64)"),
+    ], "vectors-x86_64-linux.txt", ["afterUsize"]),
 }
 
 

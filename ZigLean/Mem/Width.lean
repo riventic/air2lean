@@ -67,8 +67,7 @@ def ptrFrags (w : PtrWidth) (p : Ptr) : Array Byte :=
   ((Array.finRange 8).extract 0 w.bytes).map (.ptrFrag p)
 
 /-- A pointer of width `w`: `w.bytes` bytes that each remember the pointer. As for `Enc Ptr`
-(MM-11), `w.bytes` integer bytes read as a pointer give the pointer to that address without a
-block. -/
+(MM-11), integer bytes read as a pointer are no pointer value: `.illegal`. -/
 @[instance_reducible] def ptrEnc (w : PtrWidth) : Enc Ptr where
   size := w.bytes
   align := w.bytes
@@ -76,9 +75,7 @@ block. -/
   decode bs := match (bs[0]? : Option Byte) with
     | some (.ptrFrag p _) =>
       if bs.extract 0 w.bytes == ptrFrags w p then pure p else throw .unspecified
-    | some (.int _) => do
-      let n ← intOfBytes w.bits bs
-      pure ⟨none, n.toNat⟩
+    | some (.int _) => throw .illegal
     | _ => throw .unspecified
 
 /-- `?*T` of width `w`: `null` is address 0, `w.bytes` zero bytes. -/
@@ -210,6 +207,15 @@ converted address fits. -/
 def ptrAddrOf (w : PtrWidth) (p : Ptr) : MemM (BitVec w.bits) := do
   let a ← ptrAddr p
   if 0 ≤ a ∧ a < w.bound then pure (BitVec.ofInt w.bits a) else throw .unspecified
+
+/-- `@intFromPtr` of `?*T` on a target of width `w`: null is 0, a pointer `ptrAddrOf`. -/
+def optPtrAddrOf (w : PtrWidth) : Option Ptr → MemM (BitVec w.bits)
+  | none => pure 0
+  | some p => ptrAddrOf w p
+
+theorem optPtrAddrOf_none (w : PtrWidth) : optPtrAddrOf w none = pure 0 := rfl
+
+theorem optPtrAddrOf_some (w : PtrWidth) (p : Ptr) : optPtrAddrOf w (some p) = ptrAddrOf w p := rfl
 
 /-! ## Allocation arithmetic -/
 

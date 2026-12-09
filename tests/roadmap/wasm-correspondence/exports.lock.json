@@ -203,8 +203,8 @@
     "air/0.17.1/x86_64-linux/~air2lean-sha256-a136c816a52aa8a6e773fc92f5a00acf79722bd774d64d97eaa9b53e07b6daa0.json": "4e1d2f1a8fb6235bc5630102949fd0620d818e2f6eb36aa18726e192928aab75"
   },
   "compilers": {
-    "0.16.0": "5b7ba648aaf746ce69278459042a3f0d110df95ed44693854738546bb926536b",
-    "0.17.1": "9955e0692b08d9888314d73cd600454986304af0d35a394f7ba75cbf67b84468"
+    "0.16.0": "6da4c22f2adb91cba03e0fe12dd01e6c8cb1f23f0b3433ff440f639839a6d21b",
+    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
   },
   "manifest_sha256": "3018dbcb56f828e856b810ec565237c60907a06d3f97358d5a2d45dd857d78fb",
   "schema": 1,
@@ -215,10 +215,18 @@
     "../pointer-width/c_char_native.zig": "99f45b9f0e3de4f51159b5a4c6003af6f5f575ce72243c7902ae5a1473d64b24",
     "../pointer-width/c_char_overflow.zig": "556aebb7007c84ca6e343d539c2b94615936c8c84842f2be833a23ac4f689b43",
     "../pointer-width/c_ints.zig": "72a8f58c410898bf5dda1909ad210b7554f0459e12bc4bf284d0bcb68709dd43",
+    "../pointer-width/cptrs.zig": "8da7451eaa6299933f073eb3b88a4ba4e95c44eb3e73d55cd87a7484804b9da2",
+    "../pointer-width/cptrs_misaligned.zig": "036f2b79f4f1af36b598a732037df9251df673acaf973a591f0748d7fbeeb858",
+    "../pointer-width/cptrs_native.zig": "8e0c901bc54f70a669e75fda30f2e03d039d6bc716ee163feecb76f76c559338",
     "../pointer-width/layouts.zig": "a9a5ae7483f404676be7c45fbf9611ed21adeb9222878302b39356948702559a",
     "../pointer-width/names.zig": "e537458fdfb7004a767a4774008242c7e8e19fe5f4c1921e031cd6bbc6b8eab6",
     "../pointer-width/pointer_width.zig": "c159b677b1c4b1f29da4a45e1cb4254b6fada56952c1181cee71df70fc0823ee",
     "../pointer-width/reject.zig": "e5094f54429617b565e2a51b6e05becb9ef6b4fff2cbba669befb4a89e79984f",
+    "../pointer-width/vectors.zig": "0c7e26cbe1de716021147cdebf8146404dde79465a8200d712547fca421d2299",
+    "../pointer-width/vectors_f80.zig": "ece10d93d77aaf58563e7b9d3dd4ae978ae0eaecb759ecdfebf3aa8819822795",
+    "../pointer-width/vectors_native.zig": "d80ffa85d33d257939ce263dfa0181529b3131b13713e7fa4a341e7ff48dbcec",
+    "../pointer-width/vectors_runtime.zig": "4c146e29e82c5afbcf96d31f28f19f70f6dd173c497973aff70c70895d35f244",
+    "../pointer-width/vectors_runtime_native.zig": "fc3f42ead0b0175a097e8148fa8bc48c1f298f1008524d6d659750f256aad36e",
     "kernels.zig": "30fc82378520e60bb106073cdcf78ba67905a5a967684ff291a2b8a8803d262d"
   }
 }
