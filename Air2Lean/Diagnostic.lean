@@ -13,7 +13,8 @@ inductive Code where
   | constantFailure | signatureFailure | modelFailure | programFailure | profileFailure
   | duplicateFunction | calleeMissing | calleeBlocked | calleeAmbiguous | calleeExternUnbound
   | prerequisiteSkipped
-  | volatileAccess | packedLayout | paddedAtomic | asmVolatileEffect | emitterPlaceholder
+  | volatileAccess | packedLayout | paddedAtomic | outlineAtomic | asmVolatileEffect
+  | emitterPlaceholder
   deriving BEq, Repr
 
 def Code.text : Code → String
@@ -45,6 +46,7 @@ def Code.text : Code → String
   | .volatileAccess => "VOLATILE_ACCESS"
   | .packedLayout => "PACKED_LAYOUT"
   | .paddedAtomic => "PADDED_ATOMIC"
+  | .outlineAtomic => "OUTLINE_ATOMIC"
   | .asmVolatileEffect => "ASM_VOLATILE_EFFECT"
   | .emitterPlaceholder => "EMITTER_PLACEHOLDER"
 

@@ -66,6 +66,7 @@ OUTSIDE = {
     'tests/roadmap/aarch64-abi/test_float_atomics.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_futex.py': LAKE,
     'tests/roadmap/aarch64-abi/test_mul_add.py': SELF_TEST,
+    'tests/roadmap/aarch64-abi/test_outline_atomics.py': SELF_TEST,
     'tests/roadmap/air-semantics/test_cli.py': ARGUMENT,
     'tests/roadmap/air-semantics/test_lean.py': ARGUMENT,
     'tests/roadmap/alloc-arena/test_cli.py': ARGUMENT,
