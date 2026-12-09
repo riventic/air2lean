@@ -181,7 +181,7 @@ echo 'end PointerWidth.Rules' >> "$work/RulesShort.lean"
 if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
   echo "pointer-width: copy4 from a 3-byte source was proved at 32 bits" >&2; exit 1
 fi
-grep -q "RulesShort.lean:[0-9]*:[0-9]*: error" "$work/rules-short.out" \
+grep -q "RulesShort.lean:[0-9]*:[0-9]*: error: unsolved goals" "$work/rules-short.out" \
   || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4" >&2; exit 1; }
 # pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1 (exports.json): the same proofs,
 # instantiated from the 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace
