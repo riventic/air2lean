@@ -266,6 +266,10 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog in ("page", "fba", "arena") for target in ("linux", "macos")
 ] + [
+    # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
+    ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
+     ["--namespace", "Detached", "--prefix", "detached."], "exact"),
+] + [
     # tests/roadmap/alloc-arena/check.sh: the stock arena (both targets) and the patched one.
     (f"tests/roadmap/alloc-arena/AllocArena/{module}.lean", f"tests/roadmap/alloc-arena/air/0.16.0/{d}",
      ["--namespace", f"AllocArena.{module}", "--prefix", "arena.", "--allocator-model", "translated"], "exact")
