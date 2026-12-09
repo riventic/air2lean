@@ -165,8 +165,7 @@ instance : PrefixDecode Unit where
 instance : PrefixDecode Ptr where
   decode_prefix bs _ := by
     simp only [Enc.decode, Enc.size]
-    simp only [getElem?_extract_prefix (by decide : 0 < 8), extract_extract_prefix (Nat.le_refl 8),
-      intOfBytes_prefix (by decide : (64 + 7) / 8 ≤ 8)]
+    simp only [getElem?_extract_prefix (by decide : 0 < 8), extract_extract_prefix (Nat.le_refl 8)]
 
 instance : PrefixDecode Slice where
   decode_prefix bs _ := by

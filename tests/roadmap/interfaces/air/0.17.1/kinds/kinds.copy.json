@@ -42,7 +42,7 @@
  "src": {
   "file": "kinds.zig",
   "module": "kinds",
-  "decl_line": 45
+  "decl_line": 58
  },
  "params": [
   0,

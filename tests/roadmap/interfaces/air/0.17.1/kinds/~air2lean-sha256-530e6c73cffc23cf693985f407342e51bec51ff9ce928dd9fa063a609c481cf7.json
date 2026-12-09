@@ -42,7 +42,7 @@
  "src": {
   "file": "kinds.zig",
   "module": "kinds",
-  "decl_line": 22
+  "decl_line": 25
  },
  "params": [
   0,
@@ -327,7 +327,7 @@
    "ty": 14,
    "callee": {
     "ty": 15,
-    "func": "mem.Allocator.realloc__func_667",
+    "func": "mem.Allocator.realloc__func_780",
     "module": "std",
     "instance_key": "c129341ebc179fe6d4be24dc38520508f7b48fb7a1f3efbb064d83d5b4736c52",
     "noreturn": false
@@ -1036,7 +1036,7 @@
        "ty": 18,
        "callee": {
         "ty": 25,
-        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__func_668",
+        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__func_781",
         "module": "std",
         "instance_key": "33fe0f2be09c32db158938922db0e4635239c66f5bacd2a49a38df43373144e6",
         "noreturn": true

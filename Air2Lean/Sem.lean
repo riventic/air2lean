@@ -182,6 +182,25 @@ theorem litBV_eq_ofInt (w : Nat) (n : Int) : litBV w n = BitVec.ofInt w n := by
     conv => rhs; rw [this]
     rw [BitVec.ofInt_natCast]
 
+/-- The integer type of an instruction's result, or `none`. -/
+def intTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
+  match tyOf f t with
+  | .int s w => some (s, w)
+  | _ => none
+
+/-- The integer tag type of the enum type `t`: its signedness and width. An enum value is its tag,
+a `Value.int` of this type (as its bytes in memory and `@intFromEnum` are); the environment's type
+tells the two apart. -/
+def enumTag? (f : Func) (t : TyId) : Option (Bool × Nat) :=
+  match tyOf f t with
+  | .enum _ tag _ _ => intTy? f tag
+  | _ => none
+
+/-- Is the integer `v` a tag with a name among `fields` (`is_named_enum_value`)? -/
+def Value.named (fields : Array (String × Int)) : Value → Bool
+  | .int _ w x => fields.any fun (_, n) => litBV w n == x
+  | _ => false
+
 /-- An optional type whose payload is not a pointer (a pointer optional `?*T` is an address,
 outside the fragment). -/
 def plainOpt (f : Func) (t : TyId) : Bool :=
@@ -204,11 +223,14 @@ def errUnionIn (f : Func) (t : TyId) (name : String) : Bool :=
   | some (.errorUnion s _) => errIn f s name
   | _ => false
 
-/-- The payload of an optional or error-union constant: an integer, `bool` or `void`. -/
+/-- The payload of an optional or error-union constant: an integer, an enum, `bool` or `void`. -/
 def constVal (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
     | _ => stuck
+  | .enumTag t n => match enumTag? f t with
+    | some (s, w) => pure (.int s w (litBV w n))
+    | none => stuck
   | .bool b => pure (.bool b)
   | .void => pure .void
   | _ => stuck
@@ -258,6 +280,7 @@ def constAgg (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
     | _ => stuck
+  | v@(.enumTag ..) => constVal f v
   | .bool b => pure (.bool b)
   | .void => pure .void
   | .optNull t => if plainOpt f t then pure .optNone else stuck
@@ -280,7 +303,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | .inst id => match env id with
     | some (_, v) => pure v
     | none => stuck
-  | v@(.int ..) | v@(.bool _) | v@.void => constVal f v
+  | v@(.int ..) | v@(.enumTag ..) | v@(.bool _) | v@.void => constVal f v
   | .optNull t => if plainOpt f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constVal f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
@@ -342,11 +365,16 @@ def Value.errWrap : Value → Result Value
   | .errName n => pure (.errErr n)
   | _ => stuck
 
-/-- The integer type of an instruction's result, or `none`. -/
-def intTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
-  match tyOf f t with
-  | .int s w => some (s, w)
-  | _ => none
+/-- The value of the enum type `t` whose tag is the integer `v` (`@enumFromInt`, a cast to an
+enum): `v` must be a named tag of an exhaustive enum, or fit the tag type of a non-exhaustive
+one; otherwise Sema's `invalidEnumValue` panic for a cast that checks it (`intcast_safe`,
+`bit_cast_safe`), illegal behaviour for one that does not: `Zig.enumOf`, as the generated code. -/
+def enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) : Result Value :=
+  match tyOf f t, enumTag? f t with
+  | .enum _ _ exhaustive fields, some (s, w) =>
+    Zig.enumOf (if (if exhaustive then fields.any (·.2 == v) else Zig.val s (litBV w v) == v) then
+      some (.int s w (litBV w v)) else none) safe
+  | _, _ => stuck
 
 def arithFn (op : ArithOp) (mode : Mode) (s : Bool) {w : Nat} (a b : BitVec w) : Result (BitVec w) :=
   match op, mode with
@@ -485,7 +513,11 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       match ← operand f env a with
       | .int s₁ _ x => pure (.int s₂ m (← Zig.intCast s₁ s₂ m x safe))
       | _ => stuck
-    | none => stuck
+    -- `@enumFromInt`: the integer's value (an enum source is its tag) as a tag of the result.
+    | none => do
+      match ← operand f env a with
+      | .int s₁ _ x => enumCast f i.ty safe (Zig.val s₁ x)
+      | _ => stuck
   | .trunc a => match intTy? f i.ty with
     | some (s₂, m) => do
       match ← operand f env a with
@@ -510,11 +542,20 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       (← operand f env a).errGetErr else stuck
   | .wrapErrPayload a => if isErrorUnion f i.ty then do pure (.errOk (← operand f env a)) else stuck
   | .wrapErr a => if isErrorUnion f i.ty then do (← operand f env a).errWrap else stuck
-  -- `@bitCast` between integers of one width: the same bits (any other `bitcast` of a value is
-  -- outside the fragment; a pointer `bitcast` is `evalMem`'s).
-  | .bitcast _ a => match intTy? f i.ty with
-    | some (s, w) => do pure (.int s w (← (← operand f env a).asInt w))
-    | none => stuck
+  -- `@bitCast` between integers and enums of one width: the same bits, read with the result's
+  -- signedness (an enum result checks its tag, `enumCast`); any other `bitcast` of a value is
+  -- outside the fragment (a pointer `bitcast` is `evalMem`'s).
+  | .bitcast safe a => match intTy? f i.ty, enumTag? f i.ty with
+    | some (s, w), _ => do pure (.int s w (← (← operand f env a).asInt w))
+    | none, some (s, w) => do enumCast f i.ty safe (Zig.val s (← (← operand f env a).asInt w))
+    | none, none => stuck
+  -- `is_named_enum_value`: does the tag have a name?
+  | .isNamedEnum a => match tyOf f ((operandTy env a).getD 0), enumTag? f ((operandTy env a).getD 0) with
+    | .enum _ _ _ fields, some (_, w) => do
+      let v ← operand f env a
+      let _ ← v.asInt w
+      pure (.bool (v.named fields))
+    | _, _ => stuck
   -- Aggregates as values: structs (not `packed`), tuples and arrays.
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
       (← operand f env a).field idx else stuck
@@ -662,6 +703,8 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .struct _ layout fields, w => layout != "packed" && w.hasCount fields.size && w.noCell
   | .tuple fields, w => w.hasCount fields.size && w.noCell
   | .array len _ sentinel, w => w.hasCount (len + if sentinel then 1 else 0) && w.noCell
+  -- An enum by its tag (the tag type is `valOkIn`'s): a named one if the enum is exhaustive.
+  | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields
   | _, _ => false
 
 /-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T`;
@@ -686,6 +729,7 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
       w.hasCount fields.size && (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft x
     | some (.array len c sentinel), w =>
       w.hasCount (len + if sentinel then 1 else 0) && (w.items?.getD []).all fun x => valOkIn f n c x
+    | some ty@(.enum _ tag _ _), w => valOkIn f n tag w && valOk ty w
     | some ty, w => valOk ty w
     | none, _ => false
 
@@ -750,6 +794,20 @@ def structEncOf (l : Option Layout) (n : Nat) (encs : Option (List (Zig.Enc Valu
     | .optSome v => some (some v)
     | _ => none
 
+/-- An enum whose tag is `uN`/`iN` with the dictionary `e` (`intEnc`): the bytes of its tag. The
+bytes of a tag without a name are no value of an exhaustive enum: illegal behaviour, as the
+generated `instance : Zig.Enc E` decodes them. -/
+@[instance_reducible] def enumEnc (s : Bool) (w : Nat) (e : Zig.Enc (BitVec w)) (exhaustive : Bool)
+    (fields : Array (String × Int)) : Zig.Enc Value where
+  size := e.size
+  align := e.align
+  encode v := match v with
+    | .int _ w' x => if h : w' = w then e.encode (x.cast h) else Array.replicate e.size .undef
+    | _ => Array.replicate e.size .undef
+  decode bs := do
+    let x ← e.decode bs
+    if !exhaustive || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal
+
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
 generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
 instance. One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
@@ -808,14 +866,17 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       else structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft.2)
     | some (.tuple fields) =>
       structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft)
+    | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
+      | some (.int s w) => (intEnc f s w).map fun e => enumEnc s w e exhaustive fields
+      | _ => none
     | _ => none
 
-/-- The memory dictionary of an aggregate type (`aggCount?`), an optional or a slice: the kinds
-that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are the
+/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice or an enum: the
+kinds that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are the
 little-endian ones with 64-bit pointers; another target has none. -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
-  else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t then
+  else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t || (enumTag? f t).isSome then
     encOf f.noBody (f.types.size + 1) t
   else none
 
@@ -1191,7 +1252,7 @@ def outside? : Op → Option String
   | .sliceLen .. | .sliceElemVal .. | .ptrAdd .. | .elemPtr .. | .ptrElemVal .. | .slicePtr ..
   | .call .. | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr ..
   | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
-  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. => none
+  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. | .isNamedEnum .. => none
   -- Floats (stage 5, `Zig.Float`, the FLT premises).
   | .divFloat .. => some "float division (stage 5)"
   | .sqrt .. => some "float square root (stage 5)"
@@ -1214,7 +1275,6 @@ def outside? : Op → Option String
     some "overflow builtins return a tuple, an aggregate (stage 4)"
   -- Enums and unions (stage 4).
   | .unionTag .. | .unionInit .. | .setUnionTag .. => some "unions (stage 4)"
-  | .isNamedEnum .. => some "enums (stage 4)"
   | .tagName .. => some "enum and union tag names (stage 4)"
   | .errorName .. => some "error names need the compilation's error numbering (stage 4)"
   | .errorsLenLe .. => some "error codes need the compilation's error numbering (stage 4)"
@@ -1271,7 +1331,8 @@ def kindReason (f : Func) : Nat → TyId → Option String
       if layout == "packed" then some "packed struct values (stage 4)"
       else fields.toList.findSome? fun ft => kindReason f n ft.2
     | some (.tuple fields) => fields.toList.findSome? (kindReason f n)
-    | some (.enum ..) => some "enum values (stage 4)"
+    | some (.enum ..) =>
+      if (enumTag? f t).isSome then none else some "enum values whose tag is no integer (not staged)"
     | some (.union ..) => some "union values (stage 4)"
     | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
       some "std handles: allocator, thread, io, future (stage 6)"
@@ -1280,15 +1341,15 @@ def kindReason (f : Func) : Nat → TyId → Option String
 /-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or
 `none`: it takes an integer, `bool` or `void`. -/
 def payloadReason : Val → Option String
-  | .int .. | .bool _ | .void => none
-  | _ => some "optional and error-union constants with a payload that is no integer, `bool` or `void` (stage 4)"
+  | .int .. | .enumTag .. | .bool _ | .void => none
+  | _ => some "optional and error-union constants with a payload that is no integer, enum, `bool` or `void` (stage 4)"
 
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
 `store` only: `storeOk`). -/
 def constReason (storeOk inAgg : Bool) : Val → Option String
-  | .int .. | .bool _ | .void | .optNull _ => none
+  | .int .. | .enumTag .. | .bool _ | .void | .optNull _ => none
   -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction, error or
   -- `undefined` inside.
   | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
@@ -1304,7 +1365,6 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
     else if storeOk then none else some "`undefined` operands (not staged)"
   | .float .. => some "float values (stage 5)"
   | .func .. => some "function values: indirect calls (stage 6)"
-  | .enumTag .. => some "enum values (stage 4)"
   | .unionVal .. => some "union values (stage 4)"
   | .agg _ ⟨elems⟩ => constReasons elems
   | .ptrConst .. => some "pointers to globals (stage 4)"
@@ -1329,7 +1389,7 @@ def opVals : Op → List Val
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
-  | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ => [a]
+  | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
@@ -1357,6 +1417,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
   | some (.struct ..) | some (.tuple _) | some (.array ..) =>
     if (encFor f t).isSome then none
     else some "aggregates in memory with a part that has no memory encoding (stage 4)"
+  | some (.enum ..) => if (encFor f t).isSome then none
+    else some "an enum in memory whose tag has no memory encoding at this target (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
@@ -1367,6 +1429,8 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     List String :=
   let valued (t : TyId) : Bool := (kindReason f (f.types.size + 1) t).isNone
   let isInt (t : TyId) : Bool := (intTy? f t).isSome
+  -- An integer or an enum (whose value is its tag).
+  let isTag (t : TyId) : Bool := (intTy? f t).isSome || (enumTag? f t).isSome
   let cell : Val → Bool
     | .inst a => isAlloc a && regAlloc f a
     | _ => false
@@ -1387,14 +1451,17 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
         "or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
-  | .cmp _ a _ => operand a (fun t => isInt t || f.types[t]? matches some .bool || f.plainPtr t)
+  | .cmp _ a _ => operand a (fun t => isTag t || f.types[t]? matches some .bool || f.plainPtr t)
       "comparisons of slices, optionals and errors (stage 4)"
-  | .switchBr v .. => operand v isInt "a switch on a `bool` or an error (stage 4)"
+  | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
-      operand a (fun t => (isInt t && isInt i.ty) || (f.plainPtr t && f.plainPtr i.ty))
+      operand a (fun t => (isTag t && isTag i.ty) || (f.plainPtr t && f.plainPtr i.ty))
         "casts other than integer to integer and pointer to pointer (stage 4)"
-  | .intCast _ a | .trunc a => if !valued i.ty then [] else
+  | .intCast _ a => if !valued i.ty then [] else
+      operand a (fun t => isTag t && isTag i.ty) "integer casts of values that are not integers (stage 4)"
+  | .trunc a => if !valued i.ty then [] else
       operand a (fun t => isInt t && isInt i.ty) "integer casts of values that are not integers (stage 4)"
+  | .isNamedEnum a => operand a (fun t => (enumTag? f t).isSome) "`is_named_enum_value` of a value that is no enum"
   | .fieldPtr base idx => operand base (fun t => (f.fieldOffset? t idx).isSome)
       "fields of packed structs and unions (stage 4)"
   -- A union and a `packed` struct have no value kind (`kindReason`); an error union's or a
