@@ -560,10 +560,17 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let packedLanes := dialect.packedVectorLanes
   let stridedLanes := dialect.stridedVectorLanes
   let laneBitPtrs := dialect.lanePtrBitPtrs
+  -- The target's alignment caps (`Layout.alignCap`): an integer's (a packed struct's backing
+  -- integer's), `f128`'s, a vector's.
+  let intCap := dialect.intAlignCap
+  let f128Cap := dialect.f128AlignCap
+  let vecCap := dialect.vecAlignCap
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
-    | some (.vector ..) => { l with packedLanes, stridedLanes }
+    | some (.int ..) | some (.struct _ "packed" _) => { l with alignCap := intCap }
+    | some (.float 128) => { l with alignCap := f128Cap }
+    | some (.vector ..) => { l with packedLanes, stridedLanes, alignCap := vecCap }
     | some (.ptr "one" _ c) => if laneBitPtrs then lanePtrLayout dialect.endian raw.types c l else l
     | _ => l
   return { dialect, name := raw.name, params := raw.params, ret := raw.ret,

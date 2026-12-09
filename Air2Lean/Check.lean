@@ -10,6 +10,7 @@ import Air2Lean.AsmContract
 import ZigLean.Mem.Enc
 import ZigLean.Mem.ErrWidth
 import ZigLean.Vec
+import ZigLean.Endian
 import Air2Lean.Device
 import Air2Lean.AsmAllowlist
 import Air2Lean.AsmIsa
@@ -387,10 +388,12 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
           {a}, the compiler {s'} and {a'}"
       pure (s, a)
     | _ => throw s!"type {t}, a field of {owner}, has no layout in the AIR file"
+  -- The profile's alignment cap of the type (`Layout.alignCap`, `Zig.capAlign`).
+  let cap := (layouts[id]?.bind (·.alignCap))
   match types[id]? with
-  | some (.int _ bits) => pure (Zig.intSize bits, Zig.intAlign bits)
+  | some (.int _ bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .bool => pure (1, 1)
-  | some (.float bits) => pure (Zig.intSize bits, Zig.intAlign bits)
+  | some (.float bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .void => pure (0, 1)
   | some .noreturn => throw "noreturn has no values and no storage"
   -- A C/allowzero pointer is stored with `Zig.nullablePtrEnc` (null = eight zero bytes).
@@ -448,17 +451,17 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       -- The self-hosted x86_64 backend: every lane at its ABI stride (`Zig.Vec.stridedEnc`).
       if strided then return (Zig.x86VecSize len s, Zig.x86VecAlign len s)
       -- The size check compares the rest with the exporter's.
-      if byteStridedLane types c then return (Zig.vecLayout len s, Zig.vecLayout len s)
+      if byteStridedLane types c then return (Zig.vecLayout len s, Zig.capAlign cap (Zig.vecLayout len s))
       -- Non-byte (`u9`) or ABI-padded (`u24`, `u40`, `f80`) lanes: bit-packed (`Zig.Vec.packedEnc`),
       -- as observed for the LLVM backend only.
       unless (layouts[id]?.map (·.packedLanes)).getD false do
         throw "a vector in memory with non-byte-width or ABI-padded lanes needs a schema-12 \
           profile with the LLVM backend (stage2_llvm), whose bit-packed lane layout the model \
           encodes"
-      pure (Zig.packedVecLayout len bits, Zig.packedVecLayout len bits)
+      pure (Zig.packedVecLayout len bits, Zig.capAlign cap (Zig.packedVecLayout len bits))
     | some .bool =>
       if strided then pure (Zig.x86BoolVecSize len, Zig.x86BoolVecAlign len)
-      else pure (Zig.boolVecLayout len, Zig.boolVecLayout len)
+      else pure (Zig.boolVecLayout len, Zig.capAlign cap (Zig.boolVecLayout len))
     | _ => throw "a vector of a type other than an integer, a float or `bool`"
   | some (.enum _ tag _ _) =>
     let _ ← modelLayout types layouts tag errBits tuples
@@ -469,7 +472,7 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       let some bits := packedBits types id | throw s!"packed struct '{name}' with a field other \
         than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector \
         of these"
-      return (Zig.intSize bits, Zig.intAlign bits)
+      return (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
     let fieldLayouts ← fields.mapM fun (_, fty) => field s!"struct '{name}'" fty
     let offsets := (layouts[id]?.map (·.offsets)).getD #[]
     if offsets.size != fields.size then
@@ -3632,7 +3635,20 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     if fs.any (fun (_, t) => f.types[t]? matches some (.vector ..)) then
       fail "a vector field of a packed struct or union"
     else pure ()
-  for t in f.types do
+  -- A packed struct or union whose backing integer has whole padding bytes (`u24`: 3 value bytes
+  -- in 4) where the dialect stores integers extended (Zig 0.17.1, `Dialect.intPadding`): natively
+  -- the zero-extended ABI integer, so at big endian the padding comes first; the model's packed
+  -- encodings put the value bytes first (docs/architecture-audit/big-endian-packed-padding.md).
+  let extended := f.dialect.intPadding == .extended
+  let paddedPacked (id : TyId) : Bool := extended &&
+    (packedBits f.types id).any fun w => ((f.layouts[id]?).bind (·.size)).any ((w + 7) / 8 < ·)
+  for (t, id) in f.types.zipIdx do
+    match t with
+    | .struct _ "packed" _ | .union _ "packed" none _ =>
+      if paddedPacked id then
+        fail "a packed struct or union whose backing integer has padding bytes, stored extended \
+          (Zig 0.17)"
+    | _ => pure ()
     match t with
     | .float 80 => fail "`f80`"
     -- A packed union is its backing integer at the profile's order (`Zig.PackedU.getOf`, …,
