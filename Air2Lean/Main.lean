@@ -485,8 +485,8 @@ private def run (args : List String) : IO UInt32 := do
       let mut profiles : Array BuildProfile := #[]
       let mut funcs : Array Func := #[]
       let mut canonSnapshots : Array (Nat × Func × Func) := #[]
-      -- Each function's fired Canon rewrites, for the AIR certificate's report (without a
-      -- natively bound `renumber`) and for `--canon-trace-json` (all of them).
+      -- Each function's fired Canon rewrites, for the AIR certificate's report (without the
+      -- natively bound ones, `CanonCertificate.bound`) and for `--canon-trace-json` (all of them).
       let mut canonFired : Array (String × Array String) := #[]
       let mut canonTrace : Array (String × Array String) := #[]
       let mut err : Option String := none
@@ -506,25 +506,22 @@ private def run (args : List String) : IO UInt32 := do
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable
                 let after ← withErrorTable after errorTable
-                pure (after, some (offset, before, after), #[], false)
+                pure (after, some (offset, before, after), #[], #[])
               else
-                let (f, pre, fired) ← normalizeTraced raw
+                let (f, steps) ← normalizeTraced raw
                   (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
-                -- `renumber` is not trusted where its native binding to the generic theorem
-                -- (`Renumber.execFunc_rename`) holds; otherwise it stays (fail closed).
-                let bound := match pre.map (withErrorTable · errorTable) with
-                  | some (.ok pre) => CanonCertificate.renumberBound pre f
-                  | _ => false
-                pure (f, none, fired, bound)
-              : Except String (Func × Option (Nat × Func × Func) × Array String × Bool))
+                let trusted := if a.airCertificate.isSome then
+                  CanonCertificate.trusted (withErrorTable · errorTable) steps else #[]
+                pure (f, none, steps.map (·.1), trusted)
+              : Except String (Func × Option (Nat × Func × Func) × Array String × Array String))
             times := { times with normalize := times.normalize + normalizeNs }
             match normalized with
             | .error e => err := some s!"{path}: {e}"
-            | .ok (f, snapshot, fired, bound) =>
+            | .ok (f, snapshot, fired, trusted) =>
               if let some pair := snapshot then canonSnapshots := canonSnapshots.push pair
               else
-                canonFired := canonFired.push (f.name, if bound then fired.erase "renumber" else fired)
+                canonFired := canonFired.push (f.name, trusted)
                 canonTrace := canonTrace.push (f.name, fired)
               let f := if a.assumeNoLibc then { f with dialect := { f.dialect with noLibc := true } } else f
               let (checkedOne, checkNs) ← timed fun _ => check f device

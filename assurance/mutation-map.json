@@ -621,6 +621,10 @@
         {
           "path": "tests/roadmap/aggregate-casts/check.sh",
           "anchor": "the wrong model '$wrong' matches the native output"
+        },
+        {
+          "path": "tests/roadmap/lang-long-tail/test_cli.py",
+          "anchor": "def ptr_values"
         }
       ],
       "mutants": [
@@ -659,6 +663,11 @@
           "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
           "category": "other",
           "anchor": "opt_panic_misaligned_align_unwrap returned"
+        },
+        {
+          "name": "address_read_pure",
+          "path": "tests/roadmap/lang-long-tail/purity_mutants.py",
+          "category": "other"
         },
         {
           "name": "sentToInt",
@@ -785,9 +794,21 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "layout",
           "anchor": "tup_intToOptPair: 0xffff"
+        },
+        {
+          "name": "tup_intToTri11",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToTri11: 0x0"
+        },
+        {
+          "name": "tup_intToOdd10",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToOdd10: 0x5d"
         }
       ],
-      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
+      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first, a tuple's padded integer field without its padding or after the next field). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
     },
     "L08": {
       "categories": [
@@ -834,6 +855,30 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "other",
           "anchor": "eqZeros: 0x1"
+        },
+        {
+          "name": "c_eqSigned",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_eqSigned: 0x0"
+        },
+        {
+          "name": "c_passConst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "c_passConst: 0x1234"
+        },
+        {
+          "name": "z_zeroField",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroField: 0x23"
+        },
+        {
+          "name": "z_zeroFirst",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "z_zeroFirst: 0x4e"
         },
         {
           "name": "byte_index_off_by_one",
@@ -1543,11 +1588,6 @@
           "category": "other"
         },
         {
-          "name": "sc-outcome-check-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
           "name": "model-outcome-check-dropped",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
@@ -1573,12 +1613,37 @@
           "category": "other"
         },
         {
-          "name": "ord03-reading-dropped",
+          "name": "rc11-atomicity-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "sc-read-floor-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "sc-write-floor-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "sc-rmw-read-floor-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "release-store-sets-sc",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rmw-write-unmarked",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
         }
       ],
-      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracles (the sequentially consistent interleavings and the axiomatic RC11 oracle with ORD-03's reading of `seq_cst` as `acq_rel`) and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
+      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that."
     },
     "C11": {
       "categories": [
@@ -2937,9 +3002,24 @@
           "name": "shift-pop-steps-short",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "append-growth-factor-dropped",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-grows-to-plus-one",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-oom-capacity-changed",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length."
+      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. The capacity append retains (Proofs/Lists/Append.lean) is not provable as one item more than the list holds, nor as changed by an append that fails with OutOfMemory, and the retained-capacity bound fails without the half of the length that a growth adds."
     },
     "P07": {
       "categories": [],

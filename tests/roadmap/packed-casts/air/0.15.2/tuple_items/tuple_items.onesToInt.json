@@ -42,7 +42,7 @@
  "src": {
   "file": "tuple_items.zig",
   "module": "tuple_items",
-  "decl_line": 78
+  "decl_line": 84
  },
  "params": [
   0

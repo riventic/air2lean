@@ -9,7 +9,7 @@
 # supported Zig version (0.17.1, 0.16.0, 0.15.2, 0.14.1) translates to its retained translation
 # (`retained_of` below); each elaborates and its model lines equal the committed native output
 # of its version; the proofs check; the negative tests reject and the semantic mutants
-# (mutants.py) are killed. `--native` also runs each probe
+# (mutants.py) and the classification mutants (purity_mutants.py) are killed. `--native` also runs each probe
 # with the stock Zig compilers named by AIR2LEAN_ZIG_NATIVE_<major>_<minor> (for example
 # AIR2LEAN_ZIG_NATIVE_0_16) that are set, and compares their output with the model.
 set -euo pipefail
@@ -40,6 +40,7 @@ fixtures=(
   "float_lanes_aarch64 FloatLanes"
   "lane_values LaneValues"
   "lane_shapes LaneShapes"
+  "ptr_values PtrValues"
 )
 versions=(0.17.1 0.16.0 0.15.2 0.14.1)
 # The retained translation of a version: LangLongTail/<Key>-<version>.lean where the version's
@@ -120,6 +121,7 @@ for entry in "${fixtures[@]}"; do
 done
 python3 "$here/test_cli.py" "$translator"
 python3 "$here/mutants.py" "$work/mutants"
+python3 "$here/purity_mutants.py" "$work/purity-mutants"
 # --native: build each probe with the stock compiler of every version that is set, for
 # x86_64-linux with the export's flags (the error numbering is per compilation and target, so
 # this needs an x86_64-linux host), run it and compare its output with the model.
