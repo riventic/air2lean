@@ -348,8 +348,13 @@ theorem EUpd.arr_unfocus {k : Nat} {w : T} (hn : 0 < Enc.size T) (hk : k < vs.le
       (SizeFree.arr _ _))) fun _ _ _ hm hp => arr_reassemble hn hk hp hm)
 
 /-! The item rules are stated for an index that is a `usize` of any width (`Ptr.elemOf`, `memsetOf`,
-`memmoveOf`: 32 bits on wasm32); each 64-bit rule (`Ptr.elem`, `memset`, `memmove`) is its instance.
-The 64-bit one is registered after, so it is tried first on a 64-bit item pointer. -/
+`memmoveOf`: 32 bits on wasm32); each 64-bit rule (`Ptr.elem`, `memset`, `memmove`) is its instance
+(the same definition at `BitVec 64`). Both are `@[fsym]` where the item pointer is an argument
+(`fsym` keys it by its head, `Ptr.elem` or `Ptr.elemOf`). In `ptrProject p (·.elem size i)` it is
+under a binder, which `fsym` unifies by unfolding: there only the any-width rule is `@[fsym]`
+(`arr_ptrProjectOf`; a 64-bit rule tried on a 32-bit item pointer unifies `BitVec 64` with
+`BitVec 32` by structure eta, ill-typed, rejected only by the kernel), and `Ptr.elemOf_64`
+normalizes the 64-bit result back to `p.elem size i`. -/
 
 /-- **Load** of an in-bounds item at the type's alignment; the array stays whole. -/
 @[fsym] theorem FTotalTriple.arr_loadOf {w : Nat} {i : BitVec w} (hn : 0 < Enc.size T)
@@ -426,8 +431,8 @@ size of generated code is a literal (`hsz`). -/
         rcases Nat.mul_eq_zero.mp h0 with h1 | h1 <;> simp_all)
     exact bytesAt_ptrProject_run hb hm (by rw [hbs]; exact Nat.mul_le_mul_left _ hi) hpos
 
-/-- `arr_ptrProjectOf` at 64 bits. -/
-@[fsym] theorem FTotalTriple.arr_ptrProject {i : BitVec 64} {size : Nat} (hsz : size = Enc.size T)
+/-- `arr_ptrProjectOf` at 64 bits (not `@[fsym]`: the any-width rule matches it). -/
+theorem FTotalTriple.arr_ptrProject {i : BitVec 64} {size : Nat} (hsz : size = Enc.size T)
     (hi : i.toNat ≤ vs.length) :
     FTotalTriple (up (Zig.arr p vs)) (Zig.ptrProject p (·.elem size i))
       (fun r => ⟪r = p.elem size i⟫ ⋆ up (Zig.arr p vs)) :=

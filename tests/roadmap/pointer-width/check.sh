@@ -172,6 +172,17 @@ for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
   "${lean_cmd[@]}" -R "$work" -o "$work/PointerWidth/$ns/Gen.olean" "$work/PointerWidth/$ns/Gen.lean"
 done
 "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Proofs.lean"
+# The width-generic fsym rules: one proof of `copy4` for the three translations (Rules.lean).
+# Negative: with a 3-byte source the 4-byte `@memcpy` is not provable at 32 bits.
+"${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Rules.lean"
+sed -e 's/(hs : bs.size = 4)/(hs : bs.size = 3)/' -e '/theorem copy4_wasi/,$d' \
+  "$case_dir/PointerWidth/Rules.lean" > "$work/RulesShort.lean"
+echo 'end PointerWidth.Rules' >> "$work/RulesShort.lean"
+if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
+  echo "pointer-width: copy4 from a 3-byte source was proved at 32 bits" >&2; exit 1
+fi
+grep -q "RulesShort.lean:[0-9]*:[0-9]*: error" "$work/rules-short.out" \
+  || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4" >&2; exit 1; }
 # pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1 (exports.json): the same proofs,
 # instantiated from the 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace
 # deeper.

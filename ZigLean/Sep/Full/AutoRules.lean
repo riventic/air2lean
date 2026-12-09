@@ -543,11 +543,12 @@ theorem decode_write_full {U : Type} [Enc U] {bs cs : Array Byte} {N : Nat} {v :
 
 -- Rules registered later are tried first: `ptrProject_elem_of` before `ptrProject_of`, which
 -- also matches `(·.elem size i)` by unfolding and would leave the item pointer as `p.add k`
--- (no longer the `p.elem size i` of the array rules, `Full/Arr`); likewise `ptrProject_elem_of`
--- before the any-width `ptrProject_elemOf_of`, so a 64-bit item pointer stays `p.elem size i`.
+-- (no longer the item pointer of the array rules, `Full/Arr`). The item rules are the any-width
+-- ones (`ptrProject_elemOf_of`, a 64-bit `p.elem size i` by unfolding): a 64-bit rule tried on a
+-- 32-bit item pointer would unify `BitVec 64` with `BitVec 32` by structure eta, ill-typed.
 attribute [fsym] FTotalTriple.load FTotalTriple.store FTotalTriple.ptrAddr_of
   FTotalTriple.ptrAddrOf_of FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of
-  FTotalTriple.ptrProject_of FTotalTriple.ptrProject_elemOf_of FTotalTriple.ptrProject_elem_of
+  FTotalTriple.ptrProject_of FTotalTriple.ptrProject_elemOf_of
 
 /-- The size of written bytes, for the arithmetic solver (a region written after its
 allocation, or twice). -/
@@ -972,7 +973,8 @@ theorem elemOf_zero (p : Ptr) (size : Nat) {w : Nat} : p.elemOf size (0 : BitVec
 
 attribute [fsym_norm] StateT.run'_eq StateT.run_bind StateT.run_pure Norm.run_callM Norm.run_callR
   Norm.run_liftM Norm.run_liftR Norm.run_ite Norm.ite_bind Norm.run_throw Norm.throw_bind
-  Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero elemOf_zero Norm.run_get Norm.run_modify
+  Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero elemOf_zero Ptr.elemOf_64
+  Norm.run_get Norm.run_modify
   Norm.add_zero_ptr bind_assoc pure_bind map_pure bind_map_left map_bind Norm.beq_true_iff
   bind_pure_unit Zig.isNonErr Zig.isErr Bool.not_false Bool.not_true Bool.false_eq_true
   Norm.isSome_ite Norm.elim_bind unwrapPayload_ok unwrapErr_error

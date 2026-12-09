@@ -62,8 +62,9 @@ any pointer, MM-3). -/
   rw [e]
   exact FTotalTriple.of_read fun m _ _ _ _ _ => ptrProject_id p m
 
-/-- `ptrProject_elemOf_zero` at 64 bits (`Ptr.elem`). -/
-@[fsym] theorem ptrProject_elem_zero {P : FAssn} {p : Ptr} {s : Nat} {i : BitVec 64} (hi : i.toNat = 0) :
+/-- `ptrProject_elemOf_zero` at 64 bits (`Ptr.elem`). Not `@[fsym]`: the any-width rule matches a
+64-bit item pointer (`AutoRules`, the pointer rules). -/
+theorem ptrProject_elem_zero {P : FAssn} {p : Ptr} {s : Nat} {i : BitVec 64} (hi : i.toNat = 0) :
     FTotalTriple P (ptrProject p (·.elem s i)) (fun q => ⟪q = p⟫ ⋆ P) :=
   ptrProject_elemOf_zero hi
 

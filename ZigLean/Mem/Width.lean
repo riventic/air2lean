@@ -152,6 +152,8 @@ The same terms as the 64-bit operations, for an index or count of any width. Eac
 /-- `Ptr.elem` for a `usize` of `n` bits. -/
 @[inline] def Ptr.elemOf (p : Ptr) (size : Nat) {n : Nat} (i : BitVec n) : Ptr := p.add (size * i.toNat)
 
+theorem Ptr.elemOf_64 (p : Ptr) (size : Nat) (i : BitVec 64) : p.elemOf size i = p.elem size i := rfl
+
 /-- `Ptr.elemSub` for a `usize` of `n` bits. -/
 @[inline] def Ptr.elemSubOf (p : Ptr) (size : Nat) {n : Nat} (i : BitVec n) : Ptr :=
   p.add (-(size * i.toNat))
