@@ -2834,6 +2834,7 @@
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#eqNan": {
@@ -2849,26 +2850,44 @@
         "target": "tests/roadmap/packed-casts/check.sh"
       },
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#floatsToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#intToSentAt3": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#intToVoids": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#neNan": {
@@ -2877,110 +2896,214 @@
         "target": "tests/roadmap/packed-casts/check.sh"
       },
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#nestedToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_arraysToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_intToPacked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_intToU16s": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_intToU24s": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_nestedToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_u8sToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_zerosToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#roundTrip": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#sentItem3": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#sentToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToNested": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+    },
+    "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToOdd10": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/packed-casts/check.sh"
+      },
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToOptPair": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToPair11": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+    },
+    "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToTri11": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/packed-casts/check.sh"
+      },
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToWide1": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#u_eqPadding": {
@@ -2996,20 +3119,37 @@
         "target": "tests/roadmap/packed-casts/check.sh"
       },
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#voidsToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#wideToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
+<<<<<<< HEAD
       "block_sha256": "8ca4d60ebba82dcfe3a6af07bd79a5b9e4706117988ad3015028498140bdd18d"
+||||||| 2975555b6
+      "block_sha256": "2030b0fbbe7d6a620de639f120042b3134de736dbf3a5815c0be8785714c039c"
+=======
+      "block_sha256": "0bcf28e11c646f4814661ee3008644481e3fdd0893f66249e6e41c9bc9b6567e"
+>>>>>>> origin/claude/l07-next
     },
     "tests/roadmap/pointer-atomics/Mutants.lean#free-before-join": {
       "killed_by": {

@@ -177,6 +177,23 @@ def intToNested (p0 : BitVec 64) : Zig.Result (BitVec 8) := do
 
 attribute [zig_run] intToNested
 
+structure intToOdd10Locals where
+  deriving Inhabited
+
+inductive intToOdd10Exit where
+  | ret (v : BitVec 12)
+
+def intToOdd10 (p0 : BitVec 64) : Zig.Result (BitVec 12) := do
+  let e ← ((do
+    let i1 ← (letI : Zig.Enc (Vector (BitVec 12 × BitVec 8) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 12)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (Vector (BitVec 12 × BitVec 8) 2) (p0 : BitVec 64))
+    let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
+    let i3 ← pure ((i2).1)
+    pure (.ret i3)) : Zig.M intToOdd10Locals intToOdd10Exit).run' (default : intToOdd10Locals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] intToOdd10
+
 structure intToOne1Locals where
   deriving Inhabited
 
@@ -255,6 +272,40 @@ def intToPair11 (p0 : BitVec 64) : Zig.Result (BitVec 16) := do
   | .ret v => pure v
 
 attribute [zig_run] intToPair11
+
+structure intToTri10Locals where
+  deriving Inhabited
+
+inductive intToTri10Exit where
+  | ret (v : BitVec 24)
+
+def intToTri10 (p0 : BitVec 128) : Zig.Result (BitVec 24) := do
+  let e ← ((do
+    let i1 ← (letI : Zig.Enc (Vector (BitVec 24 × BitVec 8) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 24)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (Vector (BitVec 24 × BitVec 8) 2) (p0 : BitVec 128))
+    let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
+    let i3 ← pure ((i2).1)
+    pure (.ret i3)) : Zig.M intToTri10Locals intToTri10Exit).run' (default : intToTri10Locals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] intToTri10
+
+structure intToTri11Locals where
+  deriving Inhabited
+
+inductive intToTri11Exit where
+  | ret (v : BitVec 8)
+
+def intToTri11 (p0 : BitVec 128) : Zig.Result (BitVec 8) := do
+  let e ← ((do
+    let i1 ← (letI : Zig.Enc (Vector (BitVec 24 × BitVec 8) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 24)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (Vector (BitVec 24 × BitVec 8) 2) (p0 : BitVec 128))
+    let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
+    let i3 ← pure ((i2).2)
+    pure (.ret i3)) : Zig.M intToTri11Locals intToTri11Exit).run' (default : intToTri11Locals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] intToTri11
 
 structure intToWide1Locals where
   deriving Inhabited
@@ -364,6 +415,21 @@ def pairsToInt (p0 : Vector (BitVec 8 × BitVec 16) 2) : Zig.Result (BitVec 64) 
   | .ret v => pure v
 
 attribute [zig_run] pairsToInt
+
+structure trisToIntLocals where
+  deriving Inhabited
+
+inductive trisToIntExit where
+  | ret (v : BitVec 128)
+
+def trisToInt (p0 : Vector (BitVec 24 × BitVec 8) 2) : Zig.Result (BitVec 128) := do
+  let e ← ((do
+    let i1 ← (letI : Zig.Enc (Vector (BitVec 24 × BitVec 8) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 24)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (BitVec 128) (p0 : Vector (BitVec 24 × BitVec 8) 2))
+    pure (.ret i1)) : Zig.M trisToIntLocals trisToIntExit).run' (default : trisToIntLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] trisToInt
 
 structure widesToIntLocals where
   deriving Inhabited
