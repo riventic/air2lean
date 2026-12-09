@@ -2,7 +2,7 @@ import ZigLean.Conc.RunResult
 import ZigLean.Conc.Base.WeakCas
 import ZigLean.Conc.Lemmas
 import ZigLean.Mem.Witness
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The lock-free stack of `examples/atomics`: the protocol, for every translation
@@ -33,8 +33,8 @@ schedule gives an error (`stackPush_safe`).
   below their pusher's clock, so the acquire load after the joins reads the newest message.
 
 The end of `main` has two translations: 0.16.0 and 0.17.1 read `next[k]` through a pointer into
-the `Stack` (`wp_rd`); 0.15.2 loads the whole `Stack` and indexes its `next` (`wp_whole`,
-`wp_vidx`).
+the `Stack` (`wp_rd`); 0.15.2 loads the whole `Stack` and indexes its `next` (`wp_whole`, then
+the library's `WP.liftMem_vindex`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto
@@ -1718,8 +1718,7 @@ theorem wp_rload {σ : Type} {s : σ} {u : ThreadId} {G : ThreadId → Gh} {m : 
       Q G m n := by
   have hu : u = 1 ∨ u = 2 :=
     (thr_kid (hi : Inv _ m).thr (by rw [upd_self]; exact .inr (.inl ⟨u, rfl⟩))).1
-  simp only [atomicLoadC, StateT.run_bind]
-  refine WP.bind (WP.pickC fun k hk => ⟨Gh.start u, hi, fun G₁ m₁ hg₁ hi₁ c hcr => ?_⟩)
+  refine WP.atomicLoadC fun k hk => ⟨Gh.start u, hi, fun G₁ m₁ hg₁ hi₁ _ c hcr => ?_⟩
   have hact : Act G₁ u := .inr ⟨hu, by rw [hg₁]; intro hd; cases hd⟩
   have hi₁' : Inv G₁ { m₁ with current := u } := (hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ u) hact
   have hk₁ : Kid u (G₁ u) := by rw [hg₁]; exact .inl rfl
@@ -1980,12 +1979,9 @@ theorem wp_top {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
       ((v = 2 ∧ Nexts m' 0 1) ∨ (v = 1 ∧ Nexts m' 2 0)) → Q (v, s) G₁ m' k) :
     (proto pushOf).WP 0 ((atomicLoadC (n := 32) .acquire 4 sPtr : CM Tgt σ (BitVec 32)).run s)
       Q G m n := by
-  simp only [atomicLoadC, StateT.run_bind]
-  refine WP.bind (WP.pickC fun k hk => ⟨Gh.ld, hi, fun G₁ m₁ hg₁ hi₁ c hcr => ?_⟩)
+  refine WP.atomicLoadC fun k hk => ⟨Gh.ld, hi, fun G₁ m₁ hg₁ hi₁ ht c hcr => ?_⟩
   have hi₁' : Inv G₁ { m₁ with current := 0 } :=
     (hi₁ : Inv G₁ m₁).grow (growsAt_current m₁ 0) (.inl rfl)
-  have ht : ({ m₁ with current := 0 } : Mem).current < ({ m₁ with current := 0 } : Mem).threads.size := by
-    show 0 < _; rw [ld_size hi₁'.thr hg₁]; decide
   refine WP.callMC (fun e he => (rload_noErr hi₁' ht (.inl rfl) hcr e he).elim) fun v m₂ hl => ?_
   obtain ⟨hc₂, hth₂, hi₂, a, b, hab, rfl, hnb, hna⟩ := step_top hi₁' hg₁ rfl hl
   refine ⟨by rw [hth₂], h k hk G₁ m₂ _ hc₂ (by rw [← hg₁, upd_same]; exact hi₂) ?_⟩
@@ -2035,56 +2031,45 @@ theorem wp_whole {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 3}
   obtain ⟨hst, rfl, hi'⟩ := step_whole hD hi hg hc hn0 hn.n1 hn.n2 hl
   exact ⟨rfl, h (m.recordAt 0 0 (Enc.size Stk) .read) st hc hi' (hn.congr rfl) hst⟩
 
-/-- **`main` reads `next[k]` of a loaded `Stack`** (`vindex`, with its bounds check). The step
-uses no fact of the protocol: a library rule for `vindex` is ledger #wp-module-step-rules (as
-for `wp_free` and the opening of `wp_rload` and `wp_top`). -/
-theorem wp_vidx {Stk : Type} {nextOf : Stk → Vector (BitVec 32) 3} {st : Stk} {t : ThreadId}
-    {G : ThreadId → Gh} {m : Mem} {n k : Nat} {w1 w2 : BitVec 32}
-    (hst : nextOf st = #v[0, w1, w2]) (hk : (k == 1 || k == 2) = true)
-    {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : (k = 1 → Q w1 G m n) ∧ (k = 2 → Q w2 G m n)) :
-    (proto pushOf).WP t (ConcM.liftMem (StateT.lift (vindex (nextOf st) (BitVec.ofNat 64 k)) :
-      MemM (BitVec 32)) : ConcM Tgt (BitVec 32)) Q G m n := by
-  have hk : k = 1 ∨ k = 2 := by simpa only [Bool.or_eq_true, beq_iff_eq] using hk
-  rw [hst]
-  rcases hk with rfl | rfl
-  · exact WP.liftMem_pure (v := w1) (m' := m) rfl rfl (h.1 rfl)
-  · exact WP.liftMem_pure (v := w2) (m' := m) rfl rfl (h.2 rfl)
-
 /-! ### `main`'s end -/
 
-/-- `main` after its reads: every thread is joined, every access happened before `main`'s clock,
-and its first `k` blocks are live stack blocks. -/
+/-- `main` after its reads: every thread is joined, every clock is below `main`'s, and its first
+`k` blocks are live stack blocks. -/
 structure End (k : Nat) (m : Mem) : Prop where
-  cur : m.current = 0
   live : ∀ b, b < k → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧ blk.kind = .stack
-  le : ∀ e ∈ m.footprint, VClock.le e.clock (m.clocks[0]!) = true
+  le : m.ClocksLe
   joined : joinedAll 0 m
 
 /-- After its reads `main` is at its end, with its three blocks (`End (2 + 1)`: the form of
-`wp_free`'s premise for the last block, 2). -/
+`End.freeable`'s premise for the last block, 2). -/
 theorem end_of_ld {G : ThreadId → Gh} {m : Mem} (hi : (proto pushOf).inv (upd G 0 .ld) m)
     (hc : m.current = 0) : End (2 + 1) m := by
   have hi' : Inv (upd G 0 .ld) m := hi
   have hg : upd G 0 Gh.ld 0 = .ld := upd_self _ _ _
-  refine ⟨hc, fun b hb => ?_, ld_le hi' hg, joinedAll_ld hi'.thr hg⟩
-  rcases (by omega : b = 0 ∨ b = 1 ∨ b = 2) with rfl | rfl | rfl
-  · obtain ⟨blk, h1, h2, -, h4, -⟩ := hi'.b0; exact ⟨blk, h1, h2, h4⟩
-  · obtain ⟨blk, h1, h2, -, h4, -⟩ := hi'.b1; exact ⟨blk, h1, h2, h4⟩
-  · obtain ⟨blk, h1, h2, -, h4, -⟩ := hi'.b2; exact ⟨blk, h1, h2, h4⟩
+  have hs := ld_size hi'.thr hg
+  refine ⟨fun b hb => ?_, .of_threads hi'.thr.2.1 fun u hu => ?_, joinedAll_ld hi'.thr hg⟩
+  · rcases (by omega : b = 0 ∨ b = 1 ∨ b = 2) with rfl | rfl | rfl
+    · obtain ⟨blk, h1, h2, -, h4, -⟩ := hi'.b0; exact ⟨blk, h1, h2, h4⟩
+    · obtain ⟨blk, h1, h2, -, h4, -⟩ := hi'.b1; exact ⟨blk, h1, h2, h4⟩
+    · obtain ⟨blk, h1, h2, -, h4, -⟩ := hi'.b2; exact ⟨blk, h1, h2, h4⟩
+  · rw [hc]
+    rcases (by omega : u = 0 ∨ u = 1 ∨ u = 2) with rfl | rfl | rfl
+    · exact VClock.le_refl _
+    · exact hi'.join.1 (.inr hg)
+    · exact hi'.join.2 hg
 
-/-- **A free of `main`'s last block** at its end: the block's end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n b : Nat} (he : End (b + 1) m)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop} (h : ∀ m', End b m' → Q () G m' n) :
-    (proto pushOf).WP 0 (ConcM.liftMem (free ⟨some b, 0⟩) : ConcM Tgt Unit) Q G m n := by
+/-- At its end `main` may free its last block (`WP.liftMem_free`). -/
+theorem End.freeable {m : Mem} {b : Nat} (he : End (b + 1) m) : m.Freeable b := by
   obtain ⟨blk, hblk, hl, hkd⟩ := he.live b (by omega)
-  have hnr : m.freeRaces b blk.bytes.size = false :=
-    freeRaces_of_clock fun e hm _ _ _ => by rw [he.cur]; exact he.le e hm
-  refine WP.liftMem (fun e h' => (free_noErr hblk hl hnr (by rw [hkd]; nofun) e h').elim)
-    fun _ m' hf => ?_
-  obtain ⟨b', blk', hb', -, rfl⟩ := free_ok hf
+  exact .of_clocksLe hblk hl (by rw [hkd]; nofun) he.le
+
+/-- After the free of its last block `main` is at its end with one block less. -/
+theorem End.free {m m' : Mem} {b : Nat} {x : Unit}
+    (h : ((Zig.free ⟨some b, 0⟩).run m).run = some (.ok (x, m'))) (he : End (b + 1) m) :
+    End b m' := by
+  obtain ⟨b', blk', hb', -, rfl⟩ := free_ok h
   cases hb'
-  refine ⟨rfl, h _ ⟨he.cur, fun c hc => ?_, he.le, he.joined⟩⟩
+  refine ⟨fun c hc => ?_, he.le, he.joined⟩
   obtain ⟨blk₂, h1, h2, h3⟩ := he.live c (by omega)
   exact ⟨blk₂, by
     simp only [Array.set!_eq_setIfInBounds]
