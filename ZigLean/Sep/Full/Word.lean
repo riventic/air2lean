@@ -1347,12 +1347,14 @@ theorem Ok.load_noErr_native {m : Mem} {c : Nat} {ord : AtomicOrder} (hw : W.Ok 
   simp only [Bool.false_eq_true, ↓reduceIte] at ha' hl
   rw [ha] at ha'; cases ha'
   obtain ⟨h0, _, hval⟩ := hw.opts_native ht hcs rfl hl
-  have hne := readOpts_ne (li := li) h0
-  have hcnt : loadCount n ord nb W.ptr m = (readOpts m₁ li false).size := by
+  have hne := scReads_readOpts_ne (sc := ord.isSc) (rmw := false) (li := li) h0
+  have hcnt : loadCount n ord nb W.ptr m =
+      (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
     unfold loadCount; rw [optCount_eq hp]
-  have hc : c < (readOpts m₁ li false).size := by rw [hcnt] at hcr; omega
+  have hc : c < (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
+    rw [hcnt] at hcr; omega
   exact ⟨_, Array.getElem?_eq_getElem hc,
-    hval _ (readOpts_lt (Array.getElem?_eq_getElem hc))⟩
+    hval _ (readOpts_lt (scReads_getElem? (Array.getElem?_eq_getElem hc)))⟩
 
 /-- All admitted RMW selectors and signed operations are error-free natively. -/
 theorem Ok.rmw_noErr_native {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
@@ -1369,10 +1371,10 @@ theorem Ok.rmw_noErr_native {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
   obtain ⟨h0, hchain, hval⟩ := hw.opts_native ht hcs rfl hl
   have hro := readOpts_chain h0 hchain
   have hcnt : rmwCount n ord nb W.ptr m = 1 := by
-    unfold rmwCount; rw [optCount_eq hp, hro]; rfl
+    unfold rmwCount; rw [optCount_eq hp, hro, scReads_newest h0]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
   subst hc0
-  exact ⟨(m₁.atomics[li]!).msgs.size - 1, by rw [hro]; rfl, hval _ (by omega)⟩
+  exact ⟨(m₁.atomics[li]!).msgs.size - 1, by rw [hro, scReads_newest h0]; rfl, hval _ (by omega)⟩
 
 /-- All admitted strong-CAS selectors are error-free, including the write marking step. -/
 theorem Ok.cas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
