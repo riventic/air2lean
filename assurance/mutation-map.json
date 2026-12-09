@@ -701,9 +701,43 @@
         {
           "path": "tests/roadmap/byte-permutation/test_portable.py",
           "anchor": "def test_asymmetric_runtime_assertions"
+        },
+        {
+          "path": "tests/roadmap/packed-casts/expected/0.17.1.txt",
+          "anchor": "u_switchNan: unspecified"
         }
       ],
       "mutants": [
+        {
+          "name": "eqNan",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "eqNan: 0x1"
+        },
+        {
+          "name": "neNan",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "neNan: 0x0"
+        },
+        {
+          "name": "u_switchNan",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "u_switchNan: 0x1"
+        },
+        {
+          "name": "u_eqPadding",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "u_eqPadding: 0x0"
+        },
+        {
+          "name": "eqZeros",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "other",
+          "anchor": "eqZeros: 0x1"
+        },
         {
           "name": "byte_index_off_by_one",
           "path": "tests/roadmap/byte-permutation/mutations.py",

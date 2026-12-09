@@ -43,3 +43,16 @@ voidToInt: 0x0
 intToVoid: void
 emptyToVoid: void
 voidToVoids: 0x3
+eqFloat: 0x1
+eqZeros: 0x0
+eqNan: unspecified
+neNan: unspecified
+eqUnionNegNan: unspecified
+eqUnionViews: 0x1
+eqInt: 0x1
+eqIntNe: 0x0
+u_eqUnionNegNan: unspecified
+u_eqUnionViews: 0x1
+u_eqPadding: 0x1
+u_switchNan: unspecified
+u_switchFloat: 0x2
