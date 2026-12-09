@@ -7,8 +7,9 @@
 # 0.17.1 translations are the retained ones byte for byte, and the proofs over them
 # (Interfaces/*Spec.lean) check; the list proofs (Proofs/Lists, with M03's Policy and P04's
 # Container and its clients) build over the 0.17.1, 0.16.0 and 0.15.2 lists translations, and those
-# that take no allocator over the 0.14.1 one; test_cli.py covers the rejections and the closed default. `grow` (growth of a sentinel
-# slice itself) has no 0.16.0 export and is proved over 0.17.1 only.
+# that take no allocator over the 0.14.1 one; test_cli.py covers the rejections and the closed
+# default. `grow` (growth of a sentinel slice itself) has no 0.16.0 export and is proved over
+# 0.17.1 only.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
