@@ -16,7 +16,7 @@
 #     `mutual` block above the measured group bounds as first lowered, translate with their
 #     heads in `prefix` parts outside the block, elaborate and agree with native
 #     (CliqueAgree.lean); without the bounds they time out (mutants.sh). tally.zig's one contract
-#     (Tally.lean, fsym) holds against its whole and its split translation, and both agree with
+#     (TallySpec.lean, fsym) holds against its whole and its split translation, and both agree with
 #     native (TallyAgree.lean); a prefix part returning its values out of order fails it
 #     (mutants.sh). Rings of measure_groups.py within the bounds stay whole, rings above them are
 #     split, and a ring still above the member bound after splitting is rejected with
@@ -114,8 +114,10 @@ python3 -B "$here/shape.py" --prefix "$work/Clique/Gen.lean" 12
 bash "$here/mutants.sh" "$translator" "$work/clique-air" "$work" "${lean_cmd[@]}"
 
 # One contract over a whole and a split recursive body: tally.zig translated at the default
-# bounds (whole) and with the group weight bound below its body (`tally.prefix0`); Tally.lean,
-# the same file, elaborates against each (fsym, existing rules) and checks the native results.
+# bounds (whole) and with the group weight bound below its body (`tally.prefix0`); TallySpec.lean,
+# the same file, elaborates against each (fsym, existing rules), and TallyAgree.lean checks the
+# native results. (The proof file is not `Tally.lean`: a module `Tally` beside the gate's
+# `Tally.Gen` would make Lean look for `Tally.Gen` in the gate's own output directory.)
 mkdir "$work/tally-air"
 ZIG_AIR_JSON_DIR="$work/tally-air" ZIG_AIR_JSON_FILTER="tally." "$AIR2LEAN_ZIG_AIR" build-obj \
   -fno-emit-bin -OReleaseSafe -fno-error-tracing -target x86_64-linux -mcpu=baseline "$here/tally.zig"
@@ -128,7 +130,7 @@ for variant in whole split; do
   else python3 -B "$here/shape.py" --prefix "$work/$variant/Tally/Gen.lean" 1; fi
   "${lean_cmd[@]}" -R "$work/$variant" -o "$work/$variant/Tally/Gen.olean" "$work/$variant/Tally/Gen.lean"
   # Compiled and audited (axioms, sorry, kernel replay) against this translation.
-  python3 -B scripts/theorem_universe.py gate "$here/Tally.lean" --root "$here" \
+  python3 -B scripts/theorem_universe.py gate "$here/TallySpec.lean" --root "$here" \
     --lean-path "$work/$variant" --output-dir "$work/universe-tally-$variant"
   LEAN_PATH="$work/$variant:$LEAN_PATH" "${lean_cmd[@]}" -R "$here" "$here/TallyAgree.lean"
 done

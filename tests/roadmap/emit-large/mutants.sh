@@ -11,7 +11,7 @@
 #     `prefix-resume-order` takes the split translation of tally.zig (SPLIT_ROOT/Tally/Gen.lean)
 #     and swaps the two values its `prefix` part returns in its `res<id>` constructor, a
 #     `lowerPrefix` whose returned values and the rest's pattern disagree on their order (both are
-#     `BitVec 32`, so the module still elaborates). Killed only by Tally.lean failing against it.
+#     `BitVec 32`, so the module still elaborates). Killed only by TallySpec.lean failing against it.
 set -euo pipefail
 if [ "${1:-}" = --prefix-order ]; then
   split=$2 work=$3
@@ -28,10 +28,10 @@ EOF
   "$@" -R "$work/prefix-mutant" -o "$work/prefix-mutant/Tally/Gen.olean" "$work/prefix-mutant/Tally/Gen.lean"
   status=0
   LEAN_PATH="$work/prefix-mutant:$LEAN_PATH" "$@" -R tests/roadmap/emit-large \
-    tests/roadmap/emit-large/Tally.lean >"$work/prefix-mutant/lean.log" 2>&1 || status=$?
-  if [ "$status" -eq 0 ] || ! grep -q 'Tally.lean:[0-9]*:[0-9]*: error' "$work/prefix-mutant/lean.log"; then
+    tests/roadmap/emit-large/TallySpec.lean >"$work/prefix-mutant/lean.log" 2>&1 || status=$?
+  if [ "$status" -eq 0 ] || ! grep -q 'TallySpec.lean:[0-9]*:[0-9]*: error' "$work/prefix-mutant/lean.log"; then
     cat "$work/prefix-mutant/lean.log" >&2
-    echo "emit-large: mutant $mutant was not killed by Tally.lean (status $status)" >&2
+    echo "emit-large: mutant $mutant was not killed by TallySpec.lean (status $status)" >&2
     exit 1
   fi
   python3 -B scripts/mutation_kill_log.py --check tests/roadmap/emit-large/check.sh \

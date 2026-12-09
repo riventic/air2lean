@@ -1,6 +1,6 @@
 // A recursive function whose straight-line head (docs/generated-code.md §Split bodies) is split
 // off into a `prefix` part when its group is above the group weight bound: check.sh translates
-// it whole (default bounds) and split (--split-group-weight 3), and Tally.lean proves one value
+// it whole (default bounds) and split (--split-group-weight 3), and TallySpec.lean proves one value
 // contract, unchanged, against both translations with `fsym`. No `inline for`: the head is a
 // straight line, a block (the `if`) and the argument of the recursive call.
 const std = @import("std");
@@ -20,7 +20,7 @@ comptime {
     _ = &run;
 }
 
-// The native results (check.sh --native); Tally.lean checks the same values.
+// The native results (check.sh --native); TallyAgree.lean checks the same values.
 test "native results" {
     const cases = [_][3]u32{
         // d, x, run(d, x)

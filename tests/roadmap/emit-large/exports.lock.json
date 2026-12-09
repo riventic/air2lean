@@ -111,6 +111,6 @@
     "fuzz/fuzz_e108.zig": "11011ad73e2f383ae49492931d7dee5ddfb8371d2a18d1f52413a23a06c7c426",
     "fuzz/fuzz_e127.zig": "e8dec168b401b76ada1867e0a900d578f2f66c489be0210b6130e706d86bdbc5",
     "fuzz/fuzz_e140.zig": "0db88fe72d6600269740fcb812a28c2651cb328f2d8e4ce3fc8c92510fbba589",
-    "tally.zig": "3488f74f1af743e5f234bd46397ebdc69ce9abfadeab55ee7d8db600fda0c632"
+    "tally.zig": "692044cb87eff53f132b6cf633da266a1fa82cbb73acd753cf57574170079083"
   }
 }
