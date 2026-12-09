@@ -14,8 +14,10 @@ their primitive at the OS wake (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.wp
   so it wakes at most `min(max_waiters, 2^31 − 1)` threads; the count the kernel returns is not an
   errno (`errno_nonneg`), so the `else => unreachable` of std's `switch` is not reached. The walk
   is `LinuxWakeCode.wake_wp` (`ZigLean/Sep/Full/ThreadFutex.lean`), once for every program; this
-  file gives the program's code as its instance (`linuxWake`). Every Linux golden case has its
-  own instance in `Proofs/Threadsync/MutexCases.lean`.
+  file gives the program's code as its instance (`linuxWake`). The instance's proofs name no
+  exit, block or `FUTEX_OP` of the translation, so the same text holds for 0.15.2 (`@min` and two
+  casts, a packed `FUTEX_OP`) and 0.14.1 (`math.cast(i32, …) orelse maxInt(i32)`, the literal
+  op `129`). Every Linux golden case has its own instance in `Proofs/Threadsync/MutexCases.lean`.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full
@@ -46,31 +48,27 @@ def linuxWake : LinuxWakeCode Tgt where
   fault := os_linux_E__enum_1.FAULT
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
-  op := Zig.Packed.toBits
-    ({ cmd := os_linux_FUTEX_COMMAND.WAKE, «private» := true, realtime := false,
-       _reserved := (0 : BitVec 23) } : os_linux_FUTEX_OP)
-  σi := Thread_Futex_LinuxImpl_wakeLocals
-  Ei := Thread_Futex_LinuxImpl_wakeExit
-  imid := .br9
-  iret := .ret
-  ik
-    | .br9 => pure .ret
-    | e => pure e
-  ifin
-    | .ret => pure ()
-    | _ => throw .panic
   impl := Thread_Futex_LinuxImpl_wake
-  impl_eq _ _ := by
-    simp only [Thread_Futex_LinuxImpl_wake, LinuxWakeCode.implOf, pure_bind]; exact rfl
-  σ := Thread_Futex_wakeLocals
-  E := Thread_Futex_wakeExit
-  ret := .ret
-  fin
-    | .ret => pure ()
-    | _ => throw .panic
+  -- The same steps for every translation: the generated binds, exits and matches normalized
+  -- (`fsym_norm`), each version's clamp rewritten to `count c` (`LinuxWakeCode.min_count`, …: a
+  -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
+  -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
+  -- `WAKE | PRIVATE` by `rfl`.
+  impl_eq _ c := by
+    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
+      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
+      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
+    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
+      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
+        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
+        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
   wake := Thread_Futex_wake
   wake_eq _ _ := by
-    simp only [Thread_Futex_wake, LinuxWakeCode.wakeOf, pure_bind, Norm.ite_bind]; exact rfl
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
 /-- **`Thread.Futex.wake(p, c)`** (Linux, `c ≠ 0`) at a live word `p`: the OS wake of up to
 `wakeLimit v` waiters at `p`'s private key, where `v = min(c, maxInt(i32))`; it returns after a
