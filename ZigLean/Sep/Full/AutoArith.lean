@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.AutoAttr
 import ZigLean.Mem.Lemmas
+import ZigLean.Mem.Width
 import ZigLean.Range
 
 /-!
@@ -240,6 +241,15 @@ end Values
 @[fsym_arith] theorem off_elem (p : Ptr) (s : Nat) (i : BitVec 64) :
     (p.elem s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
 @[fsym_arith] theorem block_elem (p : Ptr) (s : Nat) (i : BitVec 64) : (p.elem s i).block = p.block := rfl
+/-- An item pointer whose index is a `usize` of any width (`Ptr.elemOf`). -/
+@[fsym_arith] theorem off_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemOf s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
+@[fsym_arith] theorem block_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemOf s i).block = p.block := rfl
+
+/-- `Ptr.elemOf` as `Ptr.add` (`Ptr.elem_eq` for an index of any width). -/
+theorem _root_.Zig.Ptr.elemOf_eq (p : Ptr) (size : Nat) {w : Nat} (i : BitVec w) :
+    p.elemOf size i = p.add ((size * i.toNat : Nat) : Int) := rfl
 
 /-! ## The simp set -/
 

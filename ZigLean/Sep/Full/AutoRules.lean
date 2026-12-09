@@ -543,10 +543,11 @@ theorem decode_write_full {U : Type} [Enc U] {bs cs : Array Byte} {N : Nat} {v :
 
 -- Rules registered later are tried first: `ptrProject_elem_of` before `ptrProject_of`, which
 -- also matches `(·.elem size i)` by unfolding and would leave the item pointer as `p.add k`
--- (no longer the `p.elem size i` of the array rules, `Full/Arr`).
+-- (no longer the `p.elem size i` of the array rules, `Full/Arr`); likewise `ptrProject_elem_of`
+-- before the any-width `ptrProject_elemOf_of`, so a 64-bit item pointer stays `p.elem size i`.
 attribute [fsym] FTotalTriple.load FTotalTriple.store FTotalTriple.ptrAddr_of
-  FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of FTotalTriple.ptrProject_of
-  FTotalTriple.ptrProject_elem_of
+  FTotalTriple.ptrAddrOf_of FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of
+  FTotalTriple.ptrProject_of FTotalTriple.ptrProject_elemOf_of FTotalTriple.ptrProject_elem_of
 
 /-- The size of written bytes, for the arithmetic solver (a region written after its
 allocation, or twice). -/
@@ -690,8 +691,9 @@ theorem opt_not_isNone {α : Type _} {o : Option α} (h : ¬o.isNone = true) : �
 theorem opt_isNone_false {α : Type _} {o : Option α} (h : o.isNone = false) : ∃ a, o = some a :=
   Option.isSome_iff_exists.mp (by cases o <;> simp_all)
 
-/-- A slice's end check (`s[start..][0..len]`) within the source's length. -/
-@[fsym] theorem checkSliceEnd_of {srcLen start len : BitVec 64} {extra : Nat}
+/-- A slice's end check (`s[start..][0..len]`) within the source's length, for a `usize` of any
+width. -/
+@[fsym] theorem checkSliceEnd_of {n : Nat} {srcLen start len : BitVec n} {extra : Nat}
     (h : start.toNat + len.toNat + extra ≤ srcLen.toNat) :
     FTotalTriple P (checkSliceEnd srcLen start len extra) (fun _ => P) := by
   unfold checkSliceEnd; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
@@ -963,9 +965,14 @@ attribute [fsym_norm] alloc_stack_eq
 theorem unwrapPayload_ok {α : Type} (v : α) : Zig.unwrapPayload (.ok v : Except ErrName α) = pure v := rfl
 theorem unwrapErr_error {α : Type} (e : ErrName) : Zig.unwrapErr (.error e : Except ErrName α) = pure e := rfl
 
+/-- Item `0` of a pointer, the index a `usize` of any width: the pointer (`Norm.elem_zero` at
+64 bits). -/
+theorem elemOf_zero (p : Ptr) (size : Nat) {w : Nat} : p.elemOf size (0 : BitVec w) = p := by
+  simp [Ptr.elemOf, Ptr.add]
+
 attribute [fsym_norm] StateT.run'_eq StateT.run_bind StateT.run_pure Norm.run_callM Norm.run_callR
   Norm.run_liftM Norm.run_liftR Norm.run_ite Norm.ite_bind Norm.run_throw Norm.throw_bind
-  Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero Norm.run_get Norm.run_modify
+  Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero elemOf_zero Norm.run_get Norm.run_modify
   Norm.add_zero_ptr bind_assoc pure_bind map_pure bind_map_left map_bind Norm.beq_true_iff
   bind_pure_unit Zig.isNonErr Zig.isErr Bool.not_false Bool.not_true Bool.false_eq_true
   Norm.isSome_ite Norm.elim_bind unwrapPayload_ok unwrapErr_error

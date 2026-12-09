@@ -38,21 +38,33 @@ open FAssn
   rw [hm, Int.emod_eq_of_lt (by omega) (by omega)]
   simp
 
-/-- `@memcpy` of no items: nothing. -/
-@[fsym] theorem memcpy_zero {P : FAssn} {sz da sa : Nat} {d s : Ptr} {n m : BitVec 64}
-    (hn : n.toNat = 0) (hm : m.toNat = 0) : FTotalTriple P (Zig.memcpy sz da sa d s n m) (fun _ => P) := by
-  have e : Zig.memcpy sz da sa d s n m = pure () := by
+/-- `@memcpy` of no items, the counts `usize`s of any width (`memcpyOf`): nothing. -/
+@[fsym] theorem memcpyOf_zero {P : FAssn} {sz da sa w : Nat} {d s : Ptr} {n m : BitVec w}
+    (hn : n.toNat = 0) (hm : m.toNat = 0) :
+    FTotalTriple P (Zig.memcpyOf sz da sa d s n m) (fun _ => P) := by
+  have e : Zig.memcpyOf sz da sa d s n m = pure () := by
     have : n = m := BitVec.eq_of_toNat_eq (by omega)
     subst this
-    simp [Zig.memcpy, Zig.memmove, Ptr.overlaps, hn]
+    simp [Zig.memcpyOf, Zig.memmoveOf, Ptr.overlaps, hn]
   rw [e]; exact FTotalTriple.ret (Q := fun _ => P) ()
 
-/-- The pointer to item `0`: the pointer itself (formed for any pointer, MM-3). -/
-@[fsym] theorem ptrProject_elem_zero {P : FAssn} {p : Ptr} {s : Nat} {i : BitVec 64} (hi : i.toNat = 0) :
-    FTotalTriple P (ptrProject p (·.elem s i)) (fun q => ⟪q = p⟫ ⋆ P) := by
-  have e : (fun x : Ptr => x.elem s i) = fun x => x := by
-    funext x; simp [Ptr.elem, hi, Ptr.add]
+/-- `memcpyOf_zero` at 64 bits (`Zig.memcpy`). -/
+@[fsym] theorem memcpy_zero {P : FAssn} {sz da sa : Nat} {d s : Ptr} {n m : BitVec 64}
+    (hn : n.toNat = 0) (hm : m.toNat = 0) : FTotalTriple P (Zig.memcpy sz da sa d s n m) (fun _ => P) :=
+  memcpyOf_zero hn hm
+
+/-- The pointer to item `0`, the index a `usize` of any width: the pointer itself (formed for
+any pointer, MM-3). -/
+@[fsym] theorem ptrProject_elemOf_zero {P : FAssn} {p : Ptr} {s w : Nat} {i : BitVec w}
+    (hi : i.toNat = 0) : FTotalTriple P (ptrProject p (·.elemOf s i)) (fun q => ⟪q = p⟫ ⋆ P) := by
+  have e : (fun x : Ptr => x.elemOf s i) = fun x => x := by
+    funext x; simp [Ptr.elemOf, hi, Ptr.add]
   rw [e]
   exact FTotalTriple.of_read fun m _ _ _ _ _ => ptrProject_id p m
+
+/-- `ptrProject_elemOf_zero` at 64 bits (`Ptr.elem`). -/
+@[fsym] theorem ptrProject_elem_zero {P : FAssn} {p : Ptr} {s : Nat} {i : BitVec 64} (hi : i.toNat = 0) :
+    FTotalTriple P (ptrProject p (·.elem s i)) (fun q => ⟪q = p⟫ ⋆ P) :=
+  ptrProject_elemOf_zero hi
 
 end Zig.Full

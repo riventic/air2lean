@@ -8,8 +8,9 @@ no access races with) has one rule for every protocol: it is stated once here, a
 `AutoWP.lean` are, on the step's normal form `ConcM.liftMem x` (`docs/proof-automation.md`, a
 thread's run in a protocol), and registered for `fsym` (`AutoAll` imports this module).
 
-- `WP.liftMem_vindex`: `vindex` of a vector value at an index below its length (as
-  `vindex_step` of a thread's walk); its value as a fact. An item of a literal vector
+- `WP.liftMem_vindexOf`: `vindexOf` of a vector value at an index (a `usize` of any width)
+  below its length (as `vindexOf_step` of a thread's walk); its value as a fact.
+  `WP.liftMem_vindex` is its 64-bit instance. An item of a literal vector
   (`#v[a, b, c][2]`) is normalized to the item (`fsym_norm`, `fsym_arith`).
 - `WP.liftMem_free`: the free of a block that may be freed (`Mem.Freeable`: live, no `const`
   global, its end races with no access). A client proves `Mem.Freeable` by a lemma passed to
@@ -32,13 +33,20 @@ variable {Tgt γ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → 
 /-- **An item of a vector value** (`vindex`, as `vindex_step` of a thread's walk) at an index
 below its length: no stop, its value as a fact. The vector is read through `ha`: a fact of the
 context that gives its value (`nextOf st = #v[…]` of a loaded struct, which the walk does not
-substitute: its left side is no local), else the vector itself (`rfl`). -/
+substitute: its left side is no local), else the vector itself (`rfl`). The index is a `usize`
+of any width (`vindexOf`); `WP.liftMem_vindex` is the 64-bit instance. -/
+theorem WP.liftMem_vindexOf {k w : Nat} {a b : Vector α k} {i : BitVec w}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ha : a = b) (hlt : i.toNat < k)
+    (h : ∀ r, r = b[i.toNat] → Q r G m n) :
+    P.WP t (ConcM.liftMem (StateT.lift (vindexOf a i) : MemM α) : ConcM Tgt α) Q G m n :=
+  WP.liftMem_pure (v := b[i.toNat]) (m' := m) (by subst ha; unfold vindexOf; rw [dif_pos hlt]; rfl)
+    rfl (h _ rfl)
+
 theorem WP.liftMem_vindex {k : Nat} {a b : Vector α k} {i : BitVec 64}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ha : a = b) (hlt : i.toNat < k)
     (h : ∀ r, r = b[i.toNat] → Q r G m n) :
     P.WP t (ConcM.liftMem (StateT.lift (vindex a i) : MemM α) : ConcM Tgt α) Q G m n :=
-  WP.liftMem_pure (v := b[i.toNat]) (m' := m) (by subst ha; unfold vindex; rw [dif_pos hlt]; rfl)
-    rfl (h _ rfl)
+  WP.liftMem_vindexOf ha hlt h
 
 -- an item of a literal vector is that item (`#v[a, b, c][2]` is `c`)
 attribute [fsym_norm, fsym_arith] Vector.getElem_mk List.getElem_toArray List.getElem_cons_zero
@@ -89,7 +97,7 @@ theorem WP.liftMem_free {b : Nat} {Q : Unit → (ThreadId → γ) → Mem → Na
   cases he
   exact ⟨rfl, h _ hr⟩
 
-attribute [fsym] WP.liftMem_vindex WP.liftMem_free
+attribute [fsym] WP.liftMem_vindexOf WP.liftMem_vindex WP.liftMem_free
 
 end Proto
 end Conc
