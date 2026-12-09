@@ -125,7 +125,9 @@ agree. It is a translator bug: every known arm has a checker rule
 `RECURSIVE_GROUP_LIMIT` (phase `program`, category `resource_limit`) marks a program with a
 recursive declaration group, one `mutual` block, above the measured bounds for one Lean command:
 total weight 256 (520 with a member in `Zig.CM`) or 64 definitions
-([generated-code.md](generated-code.md#split-bodies)). Lean shares one heartbeat budget among
+([generated-code.md](generated-code.md#split-bodies)), even after the heads of its statement
+lists are split off into `prefix` parts outside the block; the report gives the group as split
+(for example a ring of more than 64 members). Lean shares one heartbeat budget among
 the block's definitions and may fail to compile it (`(deterministic) timeout at «LCNF simp»`),
 so the CLI rejects the program before writing anything, naming every such group, and check-only
 mode runs the same gate with the default bounds. The rejection is conservative: the bounds lie
