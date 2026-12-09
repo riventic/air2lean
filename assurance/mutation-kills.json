@@ -2073,6 +2073,20 @@
       },
       "block_sha256": "a35538a12974ffbdd6243c33e219d4e8cb2b9209aaa496f49d5d336bc43f94fc"
     },
+    "tests/roadmap/detached-threads/mutations.py#keep-handle": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/detached-threads/check.sh"
+      },
+      "block_sha256": "aecb08c5c14e4fd9f2754ae1920863a03dd84064d6bb11c425c4248bd5f64a0c"
+    },
+    "tests/roadmap/detached-threads/mutations.py#not-released": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/detached-threads/check.sh"
+      },
+      "block_sha256": "aecb08c5c14e4fd9f2754ae1920863a03dd84064d6bb11c425c4248bd5f64a0c"
+    },
     "tests/roadmap/dispatch/mutations.py#dropped_capture": {
       "killed_by": {
         "kind": "check",

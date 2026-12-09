@@ -40,7 +40,10 @@ def classify : Option (Except Error (BitVec 32 × Mem)) → Out
 options) and `0` afterwards. -/
 def pick (cs : List Nat) : Nat → Nat := fun i => cs.getD i 0
 
-def run (cs : List Nat) (main : ConcM Tgt (BitVec 32)) : Out :=
+/-- Irreducible for the elaborator only: the kernel evaluates it, and a refuted witness (a mutant,
+`mutations.py`) reports at once instead of `decide`'s diagnosis evaluating the run again in `whnf`
+(above 12 GB). -/
+@[irreducible] def run (cs : List Nat) (main : ConcM Tgt (BitVec 32)) : Out :=
   classify (Sched.run ⟨.any, .available⟩ dispatch 64 (pick cs) main (mem0 .fresh)).run
 
 def yield : ConcM Tgt Unit := ConcM.sync (Tgt := Tgt) .yield
