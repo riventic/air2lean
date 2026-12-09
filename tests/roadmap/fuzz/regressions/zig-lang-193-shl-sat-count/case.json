@@ -1,0 +1,9 @@
+{
+ "profile": "lang",
+ "seed": 193,
+ "found": "heavy campaign, Zig 0.17.1, lang seed 193 (docs/fuzzing.md, lang profile); reduced by hand",
+ "classification": "model",
+ "summary": "`a <<| b` with a wide count (`u97`, `b = 2^96`) translated and elaborated, but evaluating the model aborted Lean (`INTERNAL PANIC: Nat.pow exponent is too big`): `Zig.shlSat` computed `val a * 2 ^ b.toNat`. No wrong value (the definition is mathematically the clamp), but the model could not be run on such a count.",
+ "fixed": "ZigLean/Basic.lean `shlSat`: the exponent is capped at the width (`2 ^ min b n`), which saturates the same way; ZigLean/Lemmas.lean `shlSat_eq_clamp` proves it equal to the uncapped clamp",
+ "expected_failure": null
+}

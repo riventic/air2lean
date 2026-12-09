@@ -186,7 +186,8 @@ case "${1:-}" in
     mkdir -p "$out"
     out=$(cd -- "$out" && pwd) summary="$out/summary-$version-$profile.txt"
     # The summary accumulates campaigns; this one's count starts after the lines already there.
-    before=$(cat "$summary" 2>/dev/null | wc -l)
+    before=0
+    [ ! -f "$summary" ] || before=$(wc -l <"$summary")
     echo "campaign: Zig $version $profile seeds $start-$((start + count - 1)) at $(git rev-parse HEAD)" | tee -a "$summary"
     for ((first = start; first < start + count; first += chunk)); do
       n=$((start + count - first)); [ "$n" -le "$chunk" ] || n=$chunk
