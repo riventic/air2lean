@@ -1682,6 +1682,26 @@
       ],
       "mutants": [
         {
+          "name": "fba-resize-failure-moves-end-index",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "fba-resize-grow-keeps-end-index",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "layout"
+        },
+        {
+          "name": "fba-remap-failure-returns-pointer",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "layout"
+        },
+        {
+          "name": "fba-realloc-moved-keeps-old",
+          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "category": "other"
+        },
+        {
           "name": "page-remap-failure-unmaps-old",
           "path": "tests/roadmap/alloc-translated/mutant.sh",
           "category": "failure-cleanup"
