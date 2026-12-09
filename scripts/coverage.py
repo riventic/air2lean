@@ -369,9 +369,10 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/volatile-effects/air-asm/{version}': 'tests/roadmap/volatile-effects/air-asm/provenance.json',
     'tests/roadmap/extern-calls/air/{version}': 'tests/roadmap/extern-calls/provenance.json',
     'tests/roadmap/noreturn-variants/air/{version}': 'tests/roadmap/noreturn-variants/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    # Zig 0.16.0's hand export (provenance.json); 0.17.1's is the fixture's exports.json.
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
     # B10 L08: patched-compiler exports with their qualification records.
     'tests/roadmap/packed-fields/air-fresh/{version}/llvm': 'tests/roadmap/packed-fields/compiler-provenance.json',
     'tests/roadmap/packed-fields/air-fresh/{version}/x86_64': 'tests/roadmap/packed-fields/compiler-provenance.json',
