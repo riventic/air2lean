@@ -784,7 +784,7 @@
         },
         {
           "path": "tests/roadmap/vector-layouts/Checker.lean",
-          "anchor": "stage2_x86_64 with AVX: an element-stride vector is accepted"
+          "anchor": "stage2_x86_64 with AVX: a 16-byte aligned f80x2 is accepted"
         }
       ],
       "mutants": [
