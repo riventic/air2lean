@@ -680,7 +680,9 @@ backend):
   field that a substitution put in place of a local, whose value a fact then fixes
   (`m.current = 1`, after `hc : m.current = u` replaced `u`), is that value in the goal and the
   hypotheses, as the local's would be (`fieldValues`; `entry_renamed_hyp`); other facts of a
-  field (`m.threads = #[…]`) stay equations.
+  field (`m.threads = #[…]`) stay equations. A conjunction `A ?x ∧ B ?x` whose first part a fact fixed wrongly (it
+  leaves goals) is tried the other way round, kept if that leaves fewer goals and none with an
+  unknown (`and_second_first`).
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)

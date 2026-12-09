@@ -1266,4 +1266,17 @@ theorem entry_renamed_hyp {Tgt γ : Type} (P : Proto Tgt γ) (x : ConcM Tgt Nat)
     P.WP u x Q G m n := by
   fsym [r1, r2]
 
+/-- A thread's end state: a flag and a fact. -/
+def Ended (f : Nat → Nat) (S : Nat → Prop) (g : Nat) : Prop := f g = 0 ∧ S g
+
+/-- **A conjunction's first part fixed wrongly by a fact** (`wpGoal`): `Ended f S ?g` takes `hb`
+(the newest fact `f _ = 0`, another thread's) and leaves `S b` and `I b`; the second part first
+takes `I a`, and `Ended f S a` follows (`Threadsync.WG.finish_spec`'s `proto.fin ?g ∧ proto.inv …`
+once its invariant is split at entry). -/
+theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (f : Nat → Nat) (S I : Nat → Prop) (a b : Nat) (hI : I a) (hS : S a)
+    (ha : f a = 0) (hb : f b = 0) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ g, Ended f S g ∧ I g) G m n := by
+  fsym
+
 end SepAuto.WP

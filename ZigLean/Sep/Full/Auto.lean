@@ -9020,13 +9020,38 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     g.assign (← mkAppM ``And.intro #[a, b])
     let (x, y) := if hasWP (t.getArg! 0) then (b, a) else (a, b)
     let unknowns := (← instantiateMVars (← x.mvarId!.getType)).hasExprMVar
+    let s0 ← saveState
+    let walk0 ← (← caches).saveWalk
     let lx ← wpGoal x.mvarId! user extra fuel noCases
     let ly ← wpGoal y.mvarId! user extra fuel noCases
     -- (a first part left with unknowns that the second part fixed: again, `L.ph (g' ?r) = .holds`
     -- before `L.part (g' ?r) = L.part (G t)`)
     let lx ← if unknowns && !lx.isEmpty then eachBranch lx id (wpGoal · user extra fuel noCases)
       else pure lx
-    return lx ++ ly
+    let left := lx ++ ly
+    -- (a first part with unknowns that a fact fixed wrongly, left with goals: the second part
+    -- first, if that leaves fewer goals and none with an unknown; `proto.fin ?g` took a fact of
+    -- another thread's ghost value, `proto.inv (upd G' t ?g) m'` gives the thread's own. Not
+    -- for a part with a walk, which is walked once.)
+    if !unknowns || lx.isEmpty || hasWP (← instantiateMVars (← y.mvarId!.getType)) then
+      return left
+    let sA ← saveState
+    let walkA ← (← caches).saveWalk
+    s0.restore
+    walk0
+    let other? ← try
+        let ly ← wpGoal y.mvarId! user extra fuel noCases
+        let lx ← wpGoal x.mvarId! user extra fuel noCases
+        let l := ly ++ lx
+        if l.length < left.length &&
+            !(← l.anyM fun m => return (← instantiateMVars (← m.getType)).hasExprMVar) then
+          pure (some l)
+        else pure none
+      catch _ => pure none
+    if let some l := other? then return l
+    sA.restore
+    walkA
+    return left
   if t.isConstOf ``True then g.assign (mkConst ``True.intro); return []
   -- a disjunction (a post over branches that end in different states): a side that is proved
   -- whole, else the solver on the disjunction
