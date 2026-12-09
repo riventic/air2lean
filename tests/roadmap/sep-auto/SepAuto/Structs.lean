@@ -637,4 +637,66 @@ example (b : BlockId) (A : Nat) (X R : FAssn) : True := by
       throwError "ordinary multi-atom request changed"
   trivial
 
+/-! ## An exhaustive enum's `LawfulEnc` from its tag (`LawfulEnc.ofTag`)
+
+The shape the translator emits for an exhaustive `enum(u8)` (`Air2Lean/Emit.lean`), with no
+`LawfulEnc` instance: `fsym` derives it (`enumLawfulEnc?`). `Skew` decodes the tag of `.b` as
+`.a`, so its encoding does not read back and gets no law: the store fails closed. -/
+
+inductive Tri where
+  | a
+  | b
+  | c
+  deriving Repr, Inhabited, DecidableEq
+
+def Tri.toBits : Tri → BitVec 8
+  | .a => (0 : BitVec 8)
+  | .b => (1 : BitVec 8)
+  | .c => (2 : BitVec 8)
+
+def Tri.ofInt? (v : Int) : Option Tri :=
+  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else Option.none
+
+instance : Zig.Enc Tri where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    match Tri.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+theorem store_enum (q : Ptr) (v w : Tri) :
+    FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+  fsym
+
+inductive Skew where
+  | a
+  | b
+  deriving Repr, Inhabited, DecidableEq
+
+def Skew.toBits : Skew → BitVec 8
+  | .a => (0 : BitVec 8)
+  | .b => (1 : BitVec 8)
+
+def Skew.ofInt? (v : Int) : Option Skew :=
+  if v = 0 then Option.some .a else if v = 1 then Option.some .a else Option.none
+
+instance : Zig.Enc Skew where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    match Skew.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+example (q : Ptr) (v w : Skew) : True := by
+  fail_if_success
+    have bad : FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+      fsym
+  trivial
+
 end SepAuto.Structs

@@ -1272,6 +1272,16 @@
    "deletion_plan": ""
   },
   {
+   "id": "enum-lawful-enc",
+   "title": "LawfulEnc of generated exhaustive enums",
+   "status": "closed",
+   "requester": "M04 enum sentinel items (lane m04-finish, 2026-12-09; coordinator decision: derive on demand, no emitted instance)",
+   "progress": "DONE on claude/m04-enum: no translator change. One generic theorem `LawfulEnc.ofTag` (ZigLean/Mem/Lemmas.lean: an enum whose encoding writes its tag with a lawful tag encoding and whose decoding reads the tag and names each value's own) and the engine's `enumLawfulEnc?` (Auto.lean, a case of `lawfulEncOf?`): the tag encoding, tag function and the decoding's continuation are read off the enum's `Enc` instance by `rfl`, the tag's law is synthesized, and each value's tag by cases. Non-exhaustive enums (structures of their bits) and enums whose decoding does not name each value's tag get none (fail closed). Cost at the use site, synthetic enums in the emitted shape, Mac: 3 items 0.02 s, 32 0.08 s, 64 0.1 s, 120 0.5 s. Regression: sep-auto Structs (`store_enum`, `Skew` fails closed); KindsIntSpec's hand-written `LawfulEnc E` removed. Open translator gap (not the engine): an exhaustive enum of 128 or more items does not elaborate (the emitted `ofInt?` if-chain reaches the maximum recursion depth; real 0.17.1 export of an `enum(u8)` of 128 items).",
+   "request": "**The translator's exhaustive enums have no `LawfulEnc` instance**, so a sentinel or item of an enum type stored through a region rule needs a hand-written instance per enum (`Interfaces/KindsIntSpec.lean`'s `instance : LawfulEnc E`).",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
    "id": "79",
    "title": "Struct pts to field words entailment",
    "status": "closed",

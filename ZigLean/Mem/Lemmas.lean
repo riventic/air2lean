@@ -1085,6 +1085,24 @@ class LawfulEnc (α : Type) [Enc α] : Prop where
   size_encode : ∀ v : α, (Enc.encode v).size = Enc.size α
   decode_encode : ∀ v : α, Enc.decode (Enc.encode v) = pure v
 
+/-- **An exhaustive enum is lawful when its tag is.** The translator's `Enc` of an exhaustive
+enum (`Air2Lean/Emit.lean`) writes the tag `toBits v` with the tag's encoding `tagEnc` and reads
+a tag with it, then names the value through the continuation `k` (`ofInt?` of the tag, `.illegal`
+for a tag that names no value). If the tag's encoding reads back and each value's tag names that
+value, the enum reads back. `fsym` instantiates it for every exhaustive enum
+(`ZigLean/Sep/Full/Auto.lean`, `lawfulEncOf?`): `hsize`, `henc` and `hdec` by `rfl` from the
+instance, `hk` value by value. -/
+theorem LawfulEnc.ofTag {α : Type} {n : Nat} (tagEnc : Enc (BitVec n)) (htag : @LawfulEnc _ tagEnc)
+    [Enc α] (toBits : α → BitVec n) (k : BitVec n → Result α)
+    (hsize : Enc.size α = tagEnc.size)
+    (henc : ∀ v : α, Enc.encode v = tagEnc.encode (toBits v))
+    (hdec : ∀ bs, (Enc.decode bs : Result α) = tagEnc.decode bs >>= k)
+    (hk : ∀ v, k (toBits v) = pure v) : LawfulEnc α where
+  size_encode v := by rw [henc, hsize]; exact @LawfulEnc.size_encode _ tagEnc htag _
+  decode_encode v := by
+    rw [hdec, henc, @LawfulEnc.decode_encode _ tagEnc htag]
+    exact hk v
+
 /-- `NoRace` only reads `footprint`/`clocks`/`current`, none of which `Mem.write` touches. -/
 theorem noRace_write {m : Mem} {b' : BlockId} {blk' : Block} {o' : Nat} {bs : Array Byte}
     {block : BlockId} {off len : Nat} {kind : AccessKind} :
