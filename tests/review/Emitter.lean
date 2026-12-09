@@ -393,6 +393,17 @@ example : ((Graph.topoOrderBy graphKeyed Prod.fst Prod.snd).map Prod.fst) = #[2,
       (members.map Prod.fst, recursive)) = #[(#[2, 1], true), (#[3], false)] := by
   decide +kernel
 
+/-- Components complete at their root in DFS post-order and list their members in it: a self
+loop is recursive, a repeated key stands for its first node, and a component entered through
+an already finished one is its own. -/
+private def graphComponents : Array (Nat × Array Nat) :=
+  #[(1, #[2]), (2, #[3, 1]), (3, #[3]), (4, #[1, 5]), (5, #[4]), (6, #[]), (2, #[6])]
+
+example : ((Graph.callGroupsBy graphComponents Prod.fst Prod.snd).map fun (members, recursive) =>
+      (members.map Prod.fst, recursive)) =
+    #[(#[3], true), (#[2, 1], true), (#[5, 4], true), (#[6], false)] := by
+  decide +kernel
+
 example : Graph.callGroupsBy (#[] : Array (Nat × Array Nat)) Prod.fst Prod.snd = #[] ∧
     Graph.reachableBy graphKeyed Prod.fst Prod.snd 99 = #[] := by decide +kernel
 
