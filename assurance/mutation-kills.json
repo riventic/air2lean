@@ -2500,6 +2500,27 @@
       },
       "block_sha256": "a4c0eda0238158e975337a535a50036221d8e0bb2e220a5c38d9edfeb5611132"
     },
+    "tests/roadmap/interfaces/append-mutants.sh#append-grows-to-plus-one": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "b903e90a2c466fb7c20f106b76590108ab062062bc7f7e2131ce4296e8219d08"
+    },
+    "tests/roadmap/interfaces/append-mutants.sh#append-growth-factor-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "b903e90a2c466fb7c20f106b76590108ab062062bc7f7e2131ce4296e8219d08"
+    },
+    "tests/roadmap/interfaces/append-mutants.sh#append-oom-capacity-changed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "b903e90a2c466fb7c20f106b76590108ab062062bc7f7e2131ce4296e8219d08"
+    },
     "tests/roadmap/lang-long-tail/mutants.py#error_numbering_guessed": {
       "killed_by": {
         "kind": "check",
