@@ -3071,10 +3071,12 @@ jobs:
       - name: Build threadsync proofs (0.14.1 translations)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
         run: |
-          for os in '' -linux-aarch64; do
-            python3 scripts/check-tree.py create ".lake/check-tree/0.14.1$os" \
-              --replace "Proofs/Threadsync/Gen.lean=tests/golden/0.14.1/threadsync/Gen$os.lean"
-            (cd ".lake/check-tree/0.14.1$os" && lake build Proofs.Threadsync.Futex Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Mutex Proofs.Threadsync.WaitGroup)
+          # Not .lake/check-tree/0.14.1: that is scripts/check.sh's build tree of this row.
+          for os in linux linux-aarch64; do
+            gen=Gen-$os.lean; [ "$os" = linux ] && gen=Gen.lean
+            python3 scripts/check-tree.py create ".lake/check-tree/0.14.1-threadsync-$os" \
+              --replace "Proofs/Threadsync/Gen.lean=tests/golden/0.14.1/threadsync/$gen"
+            (cd ".lake/check-tree/0.14.1-threadsync-$os" && lake build Proofs.Threadsync.Futex Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Mutex Proofs.Threadsync.WaitGroup)
           done
 
       # `sync` is a case family: its 0.17.1 translation is its own module
