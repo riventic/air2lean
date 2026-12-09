@@ -93,16 +93,16 @@ private structure SccState where
   flags : Array Bool
   counter : Nat
 
-/-- Pop the component of `root` off the Tarjan stack as component `id`; returns its size. -/
-private def sccPop (root id : Nat) : Nat → SccState → Nat → SccState × Nat
-  | 0, s, size => (s, size)
-  | fuel + 1, s, size =>
+/-- Pop the component of `root` off the Tarjan stack as component `id`. -/
+private def sccPop (root id : Nat) : Nat → SccState → SccState
+  | 0, s => s
+  | fuel + 1, s =>
     match s.stack.back? with
-    | none => (s, size)
+    | none => s
     | some w =>
       let s := { s with stack := s.stack.pop, onStack := s.onStack.set! w false,
                         comp := s.comp.set! w id }
-      if w == root then (s, size + 1) else sccPop root id fuel s (size + 1)
+      if w == root then s else sccPop root id fuel s
 
 /-- Tarjan's depth-first walk from position `v`, in successor order. A descent enters an
 unvisited position, so `positions + 1` fuel never runs out. A component completes at its root,
@@ -125,18 +125,20 @@ the member where the walk entered it, which is its last member in DFS post-order
       else s
     let s := { s with post := s.post.push v }
     if s.low[v]! == s.index[v]! then
-      let (s, size) := sccPop v s.flags.size s.stack.size s 0
-      { s with flags := s.flags.push (size > 1 || succ[v]!.contains v) }
+      let depth := s.stack.size
+      let s := sccPop v s.flags.size depth s
+      { s with flags := s.flags.push (depth - s.stack.size > 1 || succ[v]!.contains v) }
     else s
 
 /-- The components over node positions. A key stands for its first node (`successorsIn`), and a
 successor outside the keys is dropped (`successorTable`); each key is resolved to its position
-once, and the walk then indexes arrays by position. -/
+once, and the walk then indexes arrays by position. A repeated successor is not removed: the
+walk finds it visited, and its lowpoint update is idempotent. -/
 private def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
     Array (Array Nat × Bool) :=
   let positions := keys.size
   let first (k : κ) : Option Nat := keys.findIdx? (· == k)
-  let succ := succs.map fun ks => dedupKeys (ks.filterMap first)
+  let succ := succs.map (·.filterMap first)
   let init : SccState :=
     { index := .replicate positions 0, low := .replicate positions 0,
       onStack := .replicate positions false, stack := #[], comp := .replicate positions 0,
