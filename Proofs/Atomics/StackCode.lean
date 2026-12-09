@@ -336,15 +336,13 @@ theorem tail_wp {s : K.σ} {G : ThreadId → Gh} {m : Mem} {d : Nat} {v : BitVec
   · rw [ht]; exact tailValOf_wp hD hi hc hv
 
 /-- **`main`**, from the start memory of a translation with no globals: its three blocks and
-their fields (`Start`), the protocol's start (`start_inv`) and the spawns, the joins, the
-acquire load of the head, the reads of `next`, the frees. -/
+their fields (the library's `Solo.Start` over `stackL`), the protocol's start (`start_inv`) and
+the spawns, the joins, the acquire load of the head, the reads of `next`, the frees. -/
 theorem main_wp (σ₀ : Placement) (d : Nat) :
     (proto K.pushOf).WP 0 K.main QM G0 { Mem.ofGlobals σ₀ [] with current := 0 } d := by
-  have hs := Start.init σ₀
+  have hs := Solo.Start.init stackL σ₀
   rw [K.main_eq, mainOf]
-  fsym [wp_salloc (pushOf := K.pushOf), wp_sproj (pushOf := K.pushOf),
-    wp_sstore (pushOf := K.pushOf) (α := K.AV), wp_sstore (pushOf := K.pushOf) (α := BitVec 32),
-    wp_sstore (pushOf := K.pushOf) (α := Ptr), start_inv (pushOf := K.pushOf),
+  fsym [stackL, start_inv (pushOf := K.pushOf),
     wp_spawn (pushOf := K.pushOf), wp_join1 (pushOf := K.pushOf), wp_join2 (pushOf := K.pushOf),
     wp_top (pushOf := K.pushOf), K.tail_wp, End.freeable, End.free,
     K.hsw, K.s_init, K.c1_init, K.c2_init, K.avInit_zero, K.av0_bytes, K.fin_ret, QM,

@@ -27,6 +27,7 @@ import ZigLean.Sep.Full.TSum
 import ZigLean.Sep.Full.ListSeg
 import ZigLean.VecMem
 import ZigLean.ReprCast
+import ZigLean.Sep.Full.WPSolo
 
 /-!
 # The proof framework in one import (`docs/proof-framework.md`)

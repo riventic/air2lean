@@ -3,6 +3,7 @@ import ZigLean.Conc.Base.WeakCas
 import ZigLean.Conc.Lemmas
 import ZigLean.Mem.Witness
 import ZigLean.Sep.Full.WPSteps
+import ZigLean.Sep.Full.WPSolo
 
 /-!
 # The lock-free stack of `examples/atomics`: the protocol, for every translation
@@ -1525,49 +1526,10 @@ theorem whole_noErr {Stk : Type} [Enc Stk] {nextOf : Stk → Vector (BitVec 32) 
 
 /-! ## `main` before its spawns -/
 
-/-- `main` before its spawns: alone (`Solo`), with the first `k` of its three 16-byte blocks (the
-`Stack`, aligned to 4; the two `PushCtx`, aligned to 8) and the fields `fs` that it stored:
-`(b, o, bs)` is the bytes `bs` at offset `o` of block `b`. (The module's block layout is fixed
-here; a library `Start` over any layout, with its rules, is ledger #wp-solo-start.) -/
-structure Start (k : Nat) (fs : List (Nat × Nat × Array Byte)) (m : Mem) : Prop extends Solo m where
-  size : m.blocks.size = k
-  blk : ∀ b, b < k → BlkAt m b 16 (if b = 0 then 4 else 8)
-  flds : ∀ f ∈ fs, f.2.1 + f.2.2.size ≤ 16 ∧ curBytes m f.1 f.2.1 f.2.2.size = f.2.2
-
-/-- The start memory of a translation with no globals: `main` alone, no block. -/
-theorem Start.init (σ₀ : Placement) : Start 0 [] { Mem.ofGlobals σ₀ [] with current := 0 } where
-  toSolo := ⟨rfl, rfl, rfl, rfl, fun e he => by simp [Mem.ofGlobals] at he⟩
-  size := rfl
-  blk := fun b hb => by omega
-  flds := fun f hf => by cases hf
-
-/-- The next block of `main`. -/
-theorem Start.alloc {k : Nat} {m : Mem} (hs : Start k [] m) {al : Nat}
-    (hal : al = if k = 0 then 4 else 8) : Start (k + 1) [] (m.afterAlloc .stack 16 al) where
-  toSolo := ⟨hs.at0, hs.thr, hs.clk, hs.cur, hs.fp⟩
-  size := by simp [Mem.afterAlloc, hs.size]
-  blk := fun b hb => by
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hb with h | rfl
-    · exact (hs.blk b h).afterAlloc _ _ _
-    · subst hal
-      have := BlkAt.alloc m 16 (if b = 0 then 4 else 8) (by split <;> decide)
-      rwa [hs.size] at this
-  flds := fun f hf => by cases hf
-
-/-- `p` points into one of the first `k` 16-byte blocks (one past the end included). -/
-def InBlk (k : Nat) (p : Ptr) : Bool :=
-  match p.block with
-  | some b => decide (b < k) && decide (0 ≤ p.off) && decide (p.off ≤ 16)
-  | none => false
-
-theorem InBlk.spec {k : Nat} {p : Ptr} (h : InBlk k p = true) :
-    ∃ b : Nat, p.block = some b ∧ b < k ∧ 0 ≤ p.off ∧ p.off ≤ 16 := by
-  unfold InBlk at h
-  split at h
-  · rename_i b hb
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨b, hb, h.1.1, h.1.2, h.2⟩
-  · cases h
+/-- `main`'s block layout: three 16-byte blocks, the `Stack` aligned to 4 and the two `PushCtx`
+aligned to 8. Before its spawns `main` is at the library's `Solo.Start stackL` (its blocks and
+the fields it stored), walked by the library's rules (`WP.liftMem_startAlloc`, …). -/
+def stackL (b : Nat) : Nat × Nat := (16, if b = 0 then 4 else 8)
 
 /-- The start: before its spawns, `main` holds the invariant with the ghost value `pre`. -/
 def G0 : ThreadId → Gh := fun u => if u = 0 then .pre else .none
@@ -1649,12 +1611,13 @@ theorem wp_tick {u : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh
 /-- **A field pointer** into one of the three blocks (`ptrProject`, MM-3): its value. -/
 theorem wp_proj {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat} {g : Gh}
     (hi : (proto pushOf).inv (upd G t g) m) {p : Ptr} {f : Ptr → Ptr}
-    (hp : InBlk 3 p = true) (hfp : InBlk 3 (f p) = true) (hfb : (f p).block = p.block)
+    (hp : Solo.InBlk stackL 3 p = true) (hfp : Solo.InBlk stackL 3 (f p) = true)
+    (hfb : (f p).block = p.block)
     {Q : Ptr → (ThreadId → Gh) → Mem → Nat → Prop} (h : Q (f p) G m n) :
     (proto pushOf).WP t (ConcM.liftMem (ptrProject p f) : ConcM Tgt Ptr) Q G m n := by
-  obtain ⟨b, hpb, hbk, h0, h16⟩ := InBlk.spec hp
+  obtain ⟨b, hpb, hbk, h0, h16⟩ := Solo.InBlk.spec hp
   have hb : b = 0 ∨ b = 1 ∨ b = 2 := by omega
-  obtain ⟨-, -, -, h0', h16'⟩ := InBlk.spec hfp
+  obtain ⟨b', -, -, h0', h16'⟩ := Solo.InBlk.spec hfp
   exact WP.liftMem_pure (Inv.proj hi hb hpb h0 hfb h0' h16 h16') rfl h
 
 /-- Pusher `u` reads a field of its `PushCtx`: the bytes at offset `o` are those of `v₀` (`hq`).
@@ -1783,84 +1746,9 @@ theorem init_kid {tgt : Tgt} {g : Gh} (hg : (proto pushOf).init tgt g) {u : Thre
 
 /-! ### `main` before its spawns -/
 
-/-- **A block of `main`** (`allocStack`): the next of its three blocks. It throws only
-`.stackOverflow`. -/
-theorem wp_salloc {G : ThreadId → Gh} {m : Mem} {n k sz al : Nat} (hs : Start k [] m)
-    (hsz : sz = 16) (hal : al = if k = 0 then 4 else 8)
-    {Q : Ptr → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', Start (k + 1) [] m' → Q ⟨some k, 0⟩ G m' n) :
-    (proto pushOf).WP 0 (ConcM.liftMem (allocStack sz al) : ConcM Tgt Ptr) Q G m n := by
-  subst hsz
-  refine WP.liftMem (fun e he => .inr (alloc_err he)) fun q m' ha => ?_
-  obtain ⟨rfl, rfl⟩ := alloc_ok ha
-  have := h _ (hs.alloc hal)
-  rw [← hs.size] at this
-  exact ⟨rfl, this⟩
-
-/-- **A field pointer** into a block of `main` before its spawns. -/
-theorem wp_sproj {G : ThreadId → Gh} {m : Mem} {n k : Nat} {fs : List (Nat × Nat × Array Byte)}
-    (hs : Start k fs m) {p : Ptr} {f : Ptr → Ptr}
-    (hp : InBlk k p = true) (hfp : InBlk k (f p) = true) (hfb : (f p).block = p.block)
-    {Q : Ptr → (ThreadId → Gh) → Mem → Nat → Prop} (h : Q (f p) G m n) :
-    (proto pushOf).WP 0 (ConcM.liftMem (ptrProject p f) : ConcM Tgt Ptr) Q G m n := by
-  obtain ⟨b, hpb, hbk, h0, h16⟩ := InBlk.spec hp
-  obtain ⟨-, -, -, h0', h16'⟩ := InBlk.spec hfp
-  obtain ⟨blk, hblk, -, hsz, -⟩ := hs.blk b hbk
-  exact WP.liftMem_pure (ptrProject_run f hfb (inBounds_of hpb hblk h0 (by omega))
-    (inBounds_of (hfb.trans hpb) hblk h0' (by omega))) rfl h
-
-/-- **A store of `main` before its spawns** into one of its blocks, at bytes that hold no field
-yet (`hd`): the field it stored (`solo_store`). -/
-theorem wp_sstore {α : Type} [Enc α] {G : ThreadId → Gh} {m : Mem} {n k a : Nat}
-    {fs : List (Nat × Nat × Array Byte)} (hs : Start k fs m) {p : Ptr} {v : α}
-    (hp : InBlk k p = true) (hfit : p.off.toNat + (Enc.encode v).size ≤ 16)
-    (hal : (if p.block = some 0 then 4 else 8) % a = 0 ∧ p.off.toNat % a = 0)
-    (hd : fs.all (fun f => f.1 != p.block.getD 0 || decide (f.2.1 + f.2.2.size ≤ p.off.toNat) ||
-      decide (p.off.toNat + (Enc.encode v).size ≤ f.2.1)) = true)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', Start k ((p.block.getD 0, p.off.toNat, Enc.encode v) :: fs) m' → Q () G m' n) :
-    (proto pushOf).WP 0 (ConcM.liftMem (store a p v) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨b, hpb, hbk, h0, -⟩ := InBlk.spec hp
-  have hpe : p = ⟨some b, ((p.off.toNat : Nat) : Int)⟩ := by
-    cases p; simp only at hpb h0 ⊢; rw [hpb, Int.toNat_of_nonneg h0]
-  have hbd : p.block.getD 0 = b := by rw [hpb]; rfl
-  have hblk := hs.blk b hbk
-  have hal' : ∀ A : Nat, A % (if b = 0 then 4 else 8) = 0 → (A + p.off.toNat) % a = 0 := by
-    intro A hA
-    have e : (if p.block = some 0 then 4 else 8 : Nat) = if b = 0 then 4 else 8 := by
-      rw [hpb]; simp only [Option.some.injEq]
-    rw [e] at hal
-    exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add
-      (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal.1) (Nat.dvd_of_mod_eq_zero hA))
-      (Nat.dvd_of_mod_eq_zero hal.2))
-  rw [hpe]
-  refine WP.liftMem (fun e he => (solo_store_noErr hs.toSolo hblk hfit hal' e he).elim)
-    fun _ m' hst => ?_
-  obtain ⟨hs', hk, -, h1, h2⟩ := solo_store hs.toSolo hblk hfit hal' hst
-  refine ⟨by rw [hs'.thr, hs.thr], h _
-    { toSolo := hs'
-      size := (store_runFacts hst).2.2.2.2.2.2.2.trans hs.size
-      blk := fun b' hb' => hk _ _ _ (hs.blk b' hb')
-      flds := fun f hf => ?_ }⟩
-  rcases List.mem_cons.mp hf with rfl | hf
-  · exact ⟨hfit, by rw [hbd]; exact h1⟩
-  · have hdf := List.all_eq_true.mp hd f hf
-    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hdf
-    rw [hbd] at hdf
-    have hin := (hs.flds f hf).1
-    refine ⟨hin, ?_⟩
-    rw [h2 f.1 f.2.1 f.2.2.size (by
-      by_cases hfb : f.1 = b
-      · rcases hdf with (hne | hle) | hle
-        · exact absurd hfb hne
-        · exact .inr ⟨hfb, hin, .inr hle⟩
-        · exact .inr ⟨hfb, hin, .inl hle⟩
-      · exact .inl (Ne.symm hfb))]
-    exact (hs.flds f hf).2
-
 /-- **The protocol's start**: `main` with its three blocks and their fields stored (the head 0,
-`next[0] = 0`, the two `PushCtx`) holds the invariant at `pre`. -/
-theorem start_inv {m : Mem} {fs : List (Nat × Nat × Array Byte)} (hs : Start 3 fs m)
+`next[0] = 0`, the two `PushCtx`; the library's `Solo.Start`) holds the invariant at `pre`. -/
+theorem start_inv {m : Mem} {fs : List (Nat × Nat × Array Byte)} (hs : Solo.Start stackL 3 fs m)
     (hh : (0, 0, Enc.encode (0 : BitVec 32)) ∈ fs) (hn : (0, 4, Enc.encode (0 : BitVec 32)) ∈ fs)
     (h1s : (1, 0, Enc.encode sPtr) ∈ fs) (h1n : (1, 8, Enc.encode (1 : BitVec 32)) ∈ fs)
     (h2s : (2, 0, Enc.encode sPtr) ∈ fs) (h2n : (2, 8, Enc.encode (2 : BitVec 32)) ∈ fs) :
