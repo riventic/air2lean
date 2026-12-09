@@ -381,22 +381,12 @@ theorem locIdx_noErr_owned {m : Mem} {h : Heap} {b o len : Nat} (ho : m.Owns m.c
 /-! ## Sequential choices: the newest message, a write at the end -/
 
 theorem readOpts_zero {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (readOpts m li false)[0]? = some ((m.atomics[li]!).msgs.size - 1) := by
-  have hf := floorPos_lt h
-  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
-    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
-  unfold readOpts
-  rw [← Array.getElem?_toList]
-  simp [hk, List.range_succ_eq_map, List.filter_cons]
+    (readOpts m li false)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
+  readOpts_newest h
 
 theorem writeSlots_zero {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (writeSlots m li)[0]? = some (m.atomics[li]!).msgs.size := by
-  have hf := floorPos_lt h
-  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
-    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
-  unfold writeSlots
-  rw [← Array.getElem?_toList]
-  simp [hk, List.range_succ_eq_map, List.filter_cons]
+    (writeSlots m li)[0]? = some (m.atomics[li]!).msgs.size :=
+  writeSlots_end h
 
 theorem lastBytes_eq {l : ALoc} (h : 0 < l.msgs.size) :
     (l.msgs[l.msgs.size - 1]!).bytes = ALoc.lastBytes l := by
@@ -1056,7 +1046,7 @@ theorem atomicLoad_run (p : Ptr) (v : BitVec 64) (ord : AtomicOrder) {m : Mem} {
       simp only [Bool.false_eq_true, ↓reduceIte] at ha'
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc8.symm.trans ha')
       obtain ⟨hz, hbytes, -⟩ := hnewest li m₁ hl
-      exact ⟨_, hz, v, by rw [hbytes, hv]; rfl⟩
+      exact ⟨_, scReads_zero_of hz, v, by rw [hbytes, hv]; rfl⟩
   ·
       obtain ⟨b', blk', o', li, m₁, pos, ha', -, hl, hpos, hw, hm'⟩ := atomicLoadAt_ok hrun
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc8.symm.trans ha')
@@ -1253,7 +1243,7 @@ theorem atomicStore_run (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) {m : Mem
     · obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := storePrep_ok hp
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
       obtain ⟨hz, -⟩ := hpost li m₁ hl
-      exact (Array.getElem?_eq_some_iff.mp hz).1
+      exact (Array.getElem?_eq_some_iff.mp (scSlots_zero_of hz)).1
   ·
       obtain ⟨b', blk', o', li, m₁, slot, ha', -, hl, hslot, hm'⟩ := atomicStoreAt_ok hrun
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')

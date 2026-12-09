@@ -133,10 +133,17 @@ always `@ptrCast`, `@intFromPtr` or `@ptrFromInt`, which 0.17.0's redefinition o
 not touch. 0.17.1 writes the same instructions with their own tags (`ptr_cast`, `int_from_ptr`,
 `ptr_from_int`; `Air2Lean/Air/Canon.lean` renames them to `bitcast`): for
 `@intFromPtr(p)`, `@ptrFromInt(n)`, `@ptrCast(p)` and `@ptrCast(@alignCast(p))` on `?*T` the two
-versions' AIR differs in these tag names only. The 0.17.1 evidence is the translated
+versions' AIR differs in these tag names only. `opt_pointers.zig` (the four conversions and
+`@ptrCast(@alignCast(p))` from `?*u8`) is exported by every supported version
+(`tests/roadmap/aggregate-casts/air-opt/<version>`), and the four exports translate to the same
+text apart from the profile header (`AggregateCasts/OptPointers.lean`, the 0.17.1 one). Its
+theorems (`AggregateCasts/OptProofs.lean`: the null rules, the misaligned `@ptrFromInt` and
+`@alignCast` panics, unwrap of a nonzero address) therefore hold for every version, and its model
+lines (`OptModel.lean`) equal the native x86_64-linux output of every version, ReleaseSafe and
+Debug (`opt_probe.zig` runs the exported functions themselves; `opt_panic.zig` runs each
+panicking case in its own process; `check.sh --native-opt VERSION`). The translated
 `std.heap.PageAllocator` (`tests/roadmap/alloc-translated`: `map` takes `@intFromPtr` of the
-`?[*]u8` hint and `@ptrFromInt`s the derived hint), whose 0.17.1 translation equals 0.16.0's
-there and is compared with the native run.
+`?[*]u8` hint and `@ptrFromInt`s the derived hint) uses the same rules on 0.17.1.
 
 ## Evidence
 

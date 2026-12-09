@@ -581,7 +581,17 @@ backend):
   part (`WP.liftMem_fowned`, partial, and `WP.liftMem_fownedT`, total), a pure step
   (`WP.liftMem_liftR`; a checked `+`/`-`/`*` without overflow, `WP.liftMem_add`/`_sub`/`_mul`,
   with its value as a fact, as `add_step`/`sub_step` of a thread's walk; a bounds check of an
-  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`. A protocol's own rules are passed with its arguments:
+  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`; and (`Full/WPSteps.lean`) an item
+  of a vector value (`WP.liftMem_vindex`, the vector's value taken from a fact of the context,
+  `nextOf st = #v[…]`) and the free of a block that may be freed (`WP.liftMem_free`; its premise
+  `Mem.Freeable` by a caller's lemma: `Mem.Freeable.of_clocksLe` at `main`'s end after its
+  joins, `Mem.Freeable.intro` with a fact of `Mem.freeRaces`); and (`Full/WPSolo.lean`) `main`
+  before its spawns, alone with its stack blocks (`Solo.Start L k fs m` over a client's block
+  layout `L`): its allocations, field pointers and stores (`WP.liftMem_startAlloc`,
+  `WP.liftMem_startProj`, `WP.liftMem_startStore`); a client gives `Solo.Start.init L` and its
+  `start_inv`. An atomic load's pick and load are opened by `WP.atomicLoadC`
+  (`ZigLean/Conc/WeakCas.lean`, beside `WP.cmpxchgWeakC`) in a protocol's rule. A protocol's own
+  rules are passed with its arguments:
   the steps of a lock's code (`Full/LockRules.lean`: `wp_casOn hP S hS`, …), a contract
   (`MutexImpl.lock_wp`), a loop with its invariant (`WP.loop _ _ inv meas post step`), a step whose
   run a protocol lemma gives (`WP.liftMem_pure h`), a call of a concurrent function by its
@@ -605,6 +615,13 @@ backend):
   only completely: all its side goals proved, its segments walked without goals left. So of the
   holder's next places given, the one whose resource the step's post gives is taken. A rule whose
   command is determined and of another head than the step is not unfolded to compare.
+* **Rule order.** The caller's rules for a command are tried in order, each first only
+  completely: its side goals proved, its segments walked with no goal left. Only if none applies
+  so is the first one that failed only there applied with those goals left to the caller; then
+  the registered rules, as before. Two caller rules for one command can so be told apart by
+  closed premises (a spawn of one target or another; regressions `SepAuto.WP`
+  `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
+  library's.
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a
@@ -667,7 +684,20 @@ backend):
   (`m'.current = t` substitutes `t`) is replaced by its value (`refreshUser`). The branches of a
   disjunction are split before either is walked, and each may substitute the same local by a
   value of its own: each branch is walked with the substitutions of its own branch
-  (`eachBranch`; regression `SepAuto.WP` `sibling_values`).
+  (`eachBranch`; regression `SepAuto.WP` `sibling_values`). At entry the hypotheses are split in
+  the context's order; one that splitting an earlier one renamed (a substitution reverts and
+  reintroduces the facts that mention its local) is split as its new local (`liveFVar?`), and a
+  field that a substitution put in place of a local, whose value a fact then fixes
+  (`m.current = 1`, after `hc : m.current = u` replaced `u`), is that value in the goal and the
+  hypotheses, as the local's would be (`fieldValues`; `entry_renamed_hyp`); other facts of a
+  field (`m.threads = #[…]`) stay equations. A conjunction `A ?x ∧ B ?x` whose first part a fact fixed wrongly (it
+  leaves goals) is tried the other way round, kept if that leaves fewer goals and none with an
+  unknown (`and_second_first`).
+* **An unreachable case** (an `∃` the walk would pick a witness for, a goal `False`, a panic) is
+  closed by `refute`: Lean's `contradiction` with the hypotheses read up to reducible unfolding
+  (`False` and empty types, `p` and `¬p`, `a ≠ a`, two constructors, a closed fact `decide`
+  refutes). A fact behind a user definition (`U32At m 0 0 0`, decoded bytes of a symbolic memory)
+  is not evaluated; a clash it hides is the arithmetic's or a rule's (`refute_reducible`).
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)

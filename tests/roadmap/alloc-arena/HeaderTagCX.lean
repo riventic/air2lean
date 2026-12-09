@@ -34,7 +34,7 @@ open FAssn
 def z8 : Array Byte := Array.replicate 8 (.int 0)
 def z16 : Array Byte := Array.replicate 16 (.int 0)
 def blk0 : Block := { bytes := z16, align := 16, kind := .heap, live := true, addr := 16 }
-def msg0 : Msg := Msg.mk 0 z16 #[] #[] none none
+def msg0 : Msg := { id := 0, bytes := z16, clock := #[], relClock := #[] }
 /-- The stale location: a 16-byte atomic object over the whole node header. -/
 def loc0 : ALoc := ALoc.mk 0 0 16 #[msg0]
 def m0 : Mem := { blocks := #[blk0], atomics := #[loc0], nextMsg := 1 }

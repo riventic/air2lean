@@ -26,11 +26,11 @@
     "tovec/air/0.17.1/tovec.toVecU24.json": "fc46747995c05d9705cc90971aa0d15b124a509f3038298467f082a0ff109899",
     "tovec/air/0.17.1/tovec.toVecU64.json": "b321f93908a06182926559313fc71e6afe6aadffa811035307aaafbfeafcf7e3",
     "tovec/air/0.17.1/tovec.toVecU8.json": "ba5e55b709f7fb77e8e6b3f5f8c060cab2c5b98ccc664063d065d3144787decf",
-    "tovec/air/0.17.1/tovec.toVecZ16.json": "dfb48d9da4a95e384efdee52f02c75090b8e86897f70200fad518375d9a803db",
-    "tovec/air/0.17.1/tovec.toVecZ8.json": "297b9f8f8757440b0168fb4aeb273fcb4dd810b0768aa241ad6eb45dd719a7a9"
+    "tovec/air/0.17.1/tovec.toVecZ16.json": "9eba307286bd710c5768684a404c15dd868c82182a0f70147278dcf96a976bae",
+    "tovec/air/0.17.1/tovec.toVecZ8.json": "c486ada55d0e02082b2e981092eb90b44f9a9c8b54706f59f78826263ba30bee"
   },
   "compilers": {
-    "0.17.1": "9955e0692b08d9888314d73cd600454986304af0d35a394f7ba75cbf67b84468"
+    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
   },
   "manifest_sha256": "63e0d148cb6313f7c38d418c653ab99ef99b01b631e1a59fd42b81b8b9e12ecd",
   "schema": 1,
