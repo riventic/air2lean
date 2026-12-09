@@ -12,7 +12,11 @@
 #     (tests/roadmap/global-init/GlobalInit/Proofs.lean, `unfold bump; fsym`) elaborate against it.
 #   - The Q01 fuzz reproducers (ext seeds 108 and 140, seed 127 of the old profile), whose single
 #     translated function exceeded the code generator's heartbeats, translate and elaborate.
-#   --native   zig test emit_large.zig with a stock Zig 0.17.1 (AIR2LEAN_ZIG_NATIVE)
+#   - Recursive groups: clique.zig's two rings of straight-line recursive functions, each one
+#     `mutual` block above the measured group bounds, are rejected with RECURSIVE_GROUP_LIMIT (CLI
+#     and --diagnostics-json); without the bounds they time out (mutants.sh). Rings of
+#     measure_groups.py just under each bound translate and elaborate; one step over is rejected.
+#   --native   zig test emit_large.zig and clique.zig with a stock Zig 0.17.1 (AIR2LEAN_ZIG_NATIVE)
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -21,6 +25,7 @@ case "${1:-}" in
   --native)
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig 0.17.1}"
     "$AIR2LEAN_ZIG_NATIVE" test "$here/emit_large.zig" -OReleaseSafe
+    "$AIR2LEAN_ZIG_NATIVE" test "$here/clique.zig" -OReleaseSafe
     exit 0 ;;
   '') ;;
   *) echo 'usage: check.sh [--native]' >&2; exit 2 ;;
@@ -81,4 +86,69 @@ for seed in 108 140 127; do
   python3 -B "$here/shape.py" --split "$work/$ns/Gen.lean" work
   "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
 done
+
+# Recursive groups (docs/generated-code.md §Split bodies). A recursive declaration group is one
+# `mutual` block; one above the measured bounds (measure_groups.py) is rejected before anything is
+# written. clique.zig's rings of 4 and 8 straight-line members are: in the CLI, with both rings
+# named, and in check-only mode.
+mkdir "$work/clique-air"
+ZIG_AIR_JSON_DIR="$work/clique-air" ZIG_AIR_JSON_FILTER="clique." "$AIR2LEAN_ZIG_AIR" build-obj \
+  -fno-emit-bin -OReleaseSafe -fno-error-tracing -target x86_64-linux -mcpu=baseline "$here/clique.zig"
+status=0
+"$translator" "$work/clique-air" -o "$work/Clique.lean" --namespace Clique --prefix clique. \
+  >"$work/clique.log" 2>&1 || status=$?
+status_json=0
+"$translator" --diagnostics-json "$work/clique-air" >"$work/clique.json" || status_json=$?
+python3 -B - "$status" "$work/clique.log" "$work/Clique.lean" "$status_json" "$work/clique.json" <<'EOF' \
+  || { cat "$work/clique.log" >&2; echo 'emit-large: no RECURSIVE_GROUP_LIMIT rejection' >&2; exit 1; }
+import json, os, re, sys
+status, log, out, status_json, report = sys.argv[1:]
+text = open(log).read()
+assert status == "1" and not os.path.exists(out), (status, 'nothing written')
+assert text.startswith("RECURSIVE_GROUP_LIMIT: "), text
+rings = re.findall(r"the recursive functions (clique\.member\d)", text)
+assert sorted(set(rings)) == ["clique.member4", "clique.member8"], rings
+hits = [d for d in json.load(open(report))["diagnostics"] if d["code"] == "RECURSIVE_GROUP_LIMIT"]
+assert status_json == "1" and hits and all(
+    (d["phase"], d["category"]) == ("program", "resource_limit") for d in hits), (status_json, hits)
+EOF
+# Without the bounds clique.zig's rings time out (the designated mutant, mutants.sh).
+bash "$here/mutants.sh" "$translator" "$work/clique-air" "$work" "${lean_cmd[@]}"
+
+# Rings just under each bound translate and elaborate under Lean's default limits, and one
+# statement more, or a finer split, is rejected: `ring MODE MEMBERS STEPS SPLIT DEFINITIONS WEIGHT
+# OK`, the ring of measure_groups.py (SPLIT: a --split-weight, or - for the default; DEFINITIONS
+# and WEIGHT: the group the translator reports).
+ring() {
+  local mode=$1 members=$2 steps=$3 split=$4 defs=$5 weight=$6 ok=$7
+  local name=Ring$mode$members$steps${split/-/d}
+  local d=$work/$name
+  mkdir "$d" "$d/air"
+  python3 -B "$here/measure_groups.py" --zig "$mode" "$members" "$steps" >"$d/ring.zig"
+  (cd "$d" && ZIG_AIR_JSON_DIR="$d/air" ZIG_AIR_JSON_FILTER="ring." \
+    "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
+    -target x86_64-linux -mcpu=baseline ring.zig)
+  local args=("$d/air" --namespace "$name" --prefix ring.)
+  [ "$split" = - ] || args+=(--split-weight "$split")
+  # The group's size: the report of a rejection at the smallest bounds.
+  "$translator" "${args[@]}" -o "$d/Size.lean" --split-group-weight 2 \
+    --split-group-members 1 >"$d/size.log" 2>&1 || true
+  grep -q "\`mutual\` block of $defs definitions of total weight $weight," "$d/size.log" \
+    || { cat "$d/size.log" >&2; echo "emit-large: $name is not $defs/$weight" >&2; exit 1; }
+  status=0
+  "$translator" "${args[@]}" -o "$d/Gen.lean" >"$d/gen.log" 2>&1 || status=$?
+  if [ "$ok" = ok ]; then
+    [ "$status" -eq 0 ] || { cat "$d/gen.log" >&2; exit 1; }
+    "${lean_cmd[@]}" -R "$work" "$d/Gen.lean"
+  else
+    [ "$status" -eq 1 ] && grep -q "^RECURSIVE_GROUP_LIMIT: .* above the bound for one Lean command \
+(64 definitions, weight 256)" "$d/gen.log" && [ ! -e "$d/Gen.lean" ] \
+      || { cat "$d/gen.log" >&2; echo "emit-large: $name not rejected" >&2; exit 1; }
+  fi
+}
+ring mm 1 41 - 5 255 ok          # the weight bound: one member, the shape that fails first (298)
+ring mm 1 42 - 5 261 reject
+ring cm 8 12 - 8 520 ok          # the `Zig.CM` weight bound: eight members (fail at 608)
+ring mm 1 31 4 63 252 ok         # both bounds at once: 63 light definitions at weight 252
+ring mm 1 26 3 80 239 reject     # the member bound alone
 echo "emit-large: ok"
