@@ -208,6 +208,20 @@ def ptrAddrOf (w : PtrWidth) (p : Ptr) : MemM (BitVec w.bits) := do
   let a ← ptrAddr p
   if 0 ≤ a ∧ a < w.bound then pure (BitVec.ofInt w.bits a) else throw .unspecified
 
+/-- `@returnAddress()` on a target of width `w`: the low `w.bits` bits of `returnAddress`'s
+arbitrary word (still any value). -/
+def returnAddressOf (w : PtrWidth) : MemM (BitVec w.bits) :=
+  (·.setWidth w.bits) <$> returnAddress
+
+/-- `@intFromPtr` of `?*T` on a target of width `w`: null is 0, a pointer `ptrAddrOf`. -/
+def optPtrAddrOf (w : PtrWidth) : Option Ptr → MemM (BitVec w.bits)
+  | none => pure 0
+  | some p => ptrAddrOf w p
+
+theorem optPtrAddrOf_none (w : PtrWidth) : optPtrAddrOf w none = pure 0 := rfl
+
+theorem optPtrAddrOf_some (w : PtrWidth) (p : Ptr) : optPtrAddrOf w (some p) = ptrAddrOf w p := rfl
+
 /-! ## Allocation arithmetic -/
 
 /-- `zeroAllocPtr` on a target of width `w`: the highest address with the alignment. -/
