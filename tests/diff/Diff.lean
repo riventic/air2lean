@@ -247,8 +247,6 @@ def processFile (ex name : String) (step : Json → IO Observation) : IO Unit :=
   let inPath := "tests/diff/" ++ ex ++ "/inputs/" ++ name ++ ".jsonl"
   let outPath := "tests/diff/out/lean/" ++ ex ++ "/" ++ name ++ ".jsonl"
   let raw ← IO.FS.lines inPath
-  let finish : IO Unit :=
-    IO.FS.withFile finishedPath .append fun f => f.putStrLn fn
   let overrun ← IO.FS.withFile outPath .write fun h =>
     IO.FS.withFile (outPath ++ ".outcomes") .write fun metadata => do
       let mut index := 0
@@ -278,7 +276,7 @@ def processFile (ex name : String) (step : Json → IO Observation) : IO Unit :=
         h.putStrLn out.line
         metadata.putStrLn out.metadata.compress
       return false
-  finish
+  IO.FS.withFile finishedPath .append fun f => f.putStrLn fn
   if overrun then IO.Process.exit 3
 
 def runScale : IO Unit :=
