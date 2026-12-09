@@ -1280,3 +1280,42 @@ theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : 
   fsym
 
 end SepAuto.WP
+
+namespace SepAuto.WP
+
+attribute [local irreducible] Proto.WP
+
+/-- A value that a user definition computes (a decode of bytes, `U32At` of
+`Proofs/Atomics/StackInv.lean`). -/
+def decoded (x : Nat) : Option Nat := (none : Option Nat).map (· + x)
+
+open Lean Meta Elab Tactic Zig.Full.Auto in
+/-- **The unreachable-case check reads hypotheses reducibly** (`refute`, ledger
+wp-contradiction-whnf): a clash of constructors that only unfolding `decoded` shows is not
+looked for (Lean's `contradiction` reduces each hypothesis and each side of an equation with
+`whnfD`: 3 to 5 s per decoded fact of a symbolic memory); the same clash stated is found. -/
+theorem refute_reducible (x : Nat) (h : decoded x = some 0) (h' : (none : Option Nat) = some x) :
+    True := by
+  run_tac do
+    let goal := fun (drop : Name) => do
+      let g ← mkFreshExprSyntheticOpaqueMVar (mkConst ``False)
+      g.mvarId!.clear (← getLocalDeclFromUserName drop).fvarId
+    if ← refute (← goal `h') then throwError "refute_reducible: `decoded` unfolded"
+    unless ← refute (← goal `h) do throwError "refute_reducible: the stated clash not found"
+  trivial
+
+/-- In a walk: the `∃` of the post and its side goal `False` (`2 = 1` simplified) with the fact
+about `decoded x` in the context (the walk of `StackCode.loop_body`). -/
+theorem refute_walk {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n x : Nat) (R : Nat → Prop) (h : decoded x = some 0) (hR : R 2) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ v, (v = 1 ∨ v = 2) ∧ R v) G m n := by
+  fsym
+
+/-- … and still closes a case whose hypotheses clash (`False`, constructors, `p` and `¬p`). -/
+theorem refute_cases {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (R : Nat → Prop) (o : Option Nat) :
+    (o = none → o = some 1 → P.WP t (pure ()) (fun _ _ _ _ => ∃ v, R v) G m n) ∧
+    (R 0 → ¬R 0 → P.WP t (pure ()) (fun _ _ _ _ => ∃ v, R v ∧ v = 1) G m n) := by
+  constructor <;> intros <;> fsym
+
+end SepAuto.WP

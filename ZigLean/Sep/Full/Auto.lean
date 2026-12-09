@@ -575,6 +575,28 @@ def closeWith (g : MVarId) (tac : Syntax) : TacticM Bool := do
     s.restore; return false
   catch _ => s.restore; return false
 
+/-- The unreachable-case check of the `WP` walk: `contradiction` with every hypothesis read up to
+reducible unfolding (a hypothesis `False` or of another empty type, `p` and `¬p`, `a ≠ a`, an
+equation of two constructors, a closed fact that `decide` refutes). Lean's `contradiction`
+reduces each hypothesis and each side of an equation with default transparency, which evaluates
+a fact of decoded bytes of a symbolic memory (ledger wp-contradiction-whnf). -/
+def refute (g : MVarId) : MetaM Bool := g.withContext do
+  let s ← saveState
+  try
+    if ← withReducible (g.contradictionCore { emptyType := false }) then return true
+    -- (an empty type: `False`, `Empty`, as `whnfR` shows it; Lean's check reduces every
+    -- hypothesis with `whnfD` and splits an indexed family, `Eq` of a decode among them)
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let .const c _ := (← whnfR (← instantiateMVars d.type)).getAppFn | continue
+      let some (.inductInfo info) := (← getEnv).find? c | continue
+      unless info.ctors.isEmpty && info.numIndices == 0 do continue
+      -- (no constructor: no case)
+      discard <| g.cases d.fvarId
+      return true
+    return false
+  catch _ => s.restore; return false
+
 /-- `e` is `2 ^ x` (natural numbers, `x` not a literal). -/
 def isSymPow (e : Expr) : Bool :=
   e.isAppOfArity ``HPow.hPow 6 && (e.getAppArgs[4]!.nat? == some 2) &&
@@ -9002,7 +9024,7 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     return ← wpGoal g user extra fuel noCases
   if t.isAppOfArity ``Exists 2 then
     -- (an unreachable case needs no witness)
-    if ← closeWith g (← `(tactic| contradiction)) then return []
+    if ← refute g then return []
     let (β, p) := (t.getArg! 0, t.getArg! 1)
     let w ← mkFreshExprMVar β
     let g' ← mkFreshExprSyntheticOpaqueMVar (mkApp p w).headBeta
@@ -9090,7 +9112,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
       catch _ => pure ()
       s.restore
   if t.isFalse then
-    if ← closeWith g (← `(tactic| contradiction)) then return []
+    if ← refute g then return []
   -- Local function premises stay on the pure no-case path: no provider/program search,
   -- hypothesis splitting or forward saturation. Ordinary callers keep their existing path.
   if noCases then
@@ -9401,7 +9423,7 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if isThrow x then
     let s ← saveState
     let g' ← g.exfalso
-    if ← closeWith g' (← `(tactic| contradiction)) <||> arithCore g' then return []
+    if ← refute g' <||> arithCore g' then return []
     -- (the goal stays the panic's, not the `False` that `exfalso` assigned it to)
     s.restore
     trace[fsym] "reachable panic"

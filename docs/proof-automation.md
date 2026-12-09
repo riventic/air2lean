@@ -693,6 +693,11 @@ backend):
   field (`m.threads = #[…]`) stay equations. A conjunction `A ?x ∧ B ?x` whose first part a fact fixed wrongly (it
   leaves goals) is tried the other way round, kept if that leaves fewer goals and none with an
   unknown (`and_second_first`).
+* **An unreachable case** (an `∃` the walk would pick a witness for, a goal `False`, a panic) is
+  closed by `refute`: Lean's `contradiction` with the hypotheses read up to reducible unfolding
+  (`False` and empty types, `p` and `¬p`, `a ≠ a`, two constructors, a closed fact `decide`
+  refutes). A fact behind a user definition (`U32At m 0 0 0`, decoded bytes of a symbolic memory)
+  is not evaluated; a clash it hides is the arithmetic's or a rule's (`refute_reducible`).
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
