@@ -544,12 +544,12 @@ jobs:
             mutate: false
           - zig: "0.14.1"
             part: "golden"
-            examples: "basic errors floatops floats layout options pointers recursion variants"
+            examples: "basic errors floatops floats layout options pointers recursion threadsync variants"
             full: false
             mutate: false
           - zig: "0.14.1"
             part: "lean"
-            examples: "basic errors floatops floats layout options pointers recursion variants"
+            examples: "basic errors floatops floats layout options pointers recursion threadsync variants"
             full: false
             mutate: false
           - zig: "0.16.0"

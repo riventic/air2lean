@@ -68,7 +68,7 @@ From `examples/*/zig-versions` through `scripts/example-selection.sh` (x86_64). 
 | `slices` | yes | yes | yes | — |
 | `sync` | yes | yes | — | — |
 | `threads` | yes | yes | yes | — |
-| `threadsync` | — | — | yes | — |
+| `threadsync` | — | — | yes | yes |
 | `variants` | yes | yes | yes | yes |
 | `vectors` | yes | yes | yes | — |
 
