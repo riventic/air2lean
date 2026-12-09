@@ -181,8 +181,16 @@ a constant lane pointer into a global) and `strided_runtime.zig` (0.15.2) printe
 `strided-*-x86_64-linux.txt` with the stock compilers in Debug and ReleaseSafe, and
 `StridedLanesChecks.lean`/`StridedRuntimeChecks.lean` check the same results on each version's
 translation. A lane's cell offset `i * @sizeOf(T)` does not depend on the CPU, so lane pointers
-translate at the AVX CPUs too (`strided_avx.zig`'s lane stores, below). Not covered: the
-`stage2_c` rows (probed, not modelled).
+translate at the AVX CPUs too. `strided_avx.zig` (exports at `sandybridge` and `x86_64_v4` for
+the four versions, `x86_64_v3` for 0.17.1 and 0.14.1) stores arrays of two `f80`x5, `u64`x5,
+`bool`x300 and `bool`x520 vectors, also through lane pointers, and reads the second vector's
+bytes, so its results depend on the CPU's sizes; `strided_avx_main.zig` printed
+`strided-avx-x86_64-linux-<cpu>.txt` with the stock compilers (Debug and ReleaseSafe, identical per
+CPU except Zig 0.14.1 at `sandybridge`), and `StridedAvx<Cpu>Checks.lean` checks the same results
+on each translation (mutant `avx512_item_stride`). A byte that holds a `bool` vector's last lanes
+and its padding bits is undefined in the model past the lanes (`Vec.x86BoolEnc`), so a program
+that reads it as a `u8` gets `.unspecified`, where natively the padding has some value: a
+conservative over-approximation. Not covered: the `stage2_c` rows (probed, not modelled).
 
 ## Lane pointers
 
