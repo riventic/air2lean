@@ -104,3 +104,11 @@ eqUnionNegNan: unspecified
 eqUnionViews: 0x1
 eqInt: 0x1
 eqIntNe: 0x0
+z_zeroField: 0x93
+z_zeroDefault: 0x65
+z_zeroFirst: 0xa7
+z_zeroNested: 0x3c
+z_zeroEnum: 0xf1
+z_zeroStruct: 0x123b
+z_zeroExtern: 0x123b
+z_zeroArray: 0x9

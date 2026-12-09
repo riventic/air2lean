@@ -2703,6 +2703,13 @@
       },
       "block_sha256": "8d6fda43b5fdcff7948dae828b0f5772bbea80e52c720e62343ae87c4da0b3c4"
     },
+    "tests/roadmap/lang-long-tail/purity_mutants.py#address_read_pure": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/lang-long-tail/check.sh"
+      },
+      "block_sha256": "7f5a0ea051c4a45b56373b788f670547b38d28ed640fb713268bacd7d169ad1a"
+    },
     "tests/roadmap/local-parent/mutations.py#lost_outer_alias": {
       "killed_by": {
         "kind": "check",
@@ -2897,196 +2904,210 @@
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
+    },
+    "tests/roadmap/packed-casts/expected/wrong.txt#c_eqSigned": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/packed-casts/check.sh"
+      },
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
+    },
+    "tests/roadmap/packed-casts/expected/wrong.txt#c_passConst": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/packed-casts/check.sh"
+      },
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#eqNan": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#eqZeros": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#floatsToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#intToSentAt3": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#intToVoids": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#neNan": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#nestedToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_arraysToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_intToPacked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_intToU16s": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_intToU24s": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_nestedToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_u8sToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#opt_zerosToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#roundTrip": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#sentItem3": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#sentToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToNested": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
-    },
-    "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToOdd10": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/packed-casts/check.sh"
-      },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToOptPair": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToPair11": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
-    },
-    "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToTri11": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/packed-casts/check.sh"
-      },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#tup_intToWide1": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#u_eqPadding": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#u_switchNan": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#voidsToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#wideToInt": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/packed-casts/check.sh"
       },
-      "block_sha256": "edb1dd24ec619c5d332a44f6e6e3e4a815804b98762f3a63798495bcc3c2dfda"
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
+    },
+    "tests/roadmap/packed-casts/expected/wrong.txt#z_zeroField": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/packed-casts/check.sh"
+      },
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
+    },
+    "tests/roadmap/packed-casts/expected/wrong.txt#z_zeroFirst": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/packed-casts/check.sh"
+      },
+      "block_sha256": "a8c0d28e36d6a634ce51fb995f1f499853cc3440a7275a658dcdf1f4e4c20ea9"
     },
     "tests/roadmap/pointer-atomics/Mutants.lean#free-before-join": {
       "killed_by": {
