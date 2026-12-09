@@ -494,8 +494,8 @@ def _run_bounded(argv, cwd, limits, *, merged, env=None):
         def kill_group():
             try:
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            except (ProcessLookupError, PermissionError):
+                pass  # gone, or only zombies (macOS answers EPERM); wait() reaps the leader
             child.wait()
         def size():
             return sum(os.fstat(log.fileno()).st_size for log in logs)
@@ -514,11 +514,14 @@ def _run_bounded(argv, cwd, limits, *, merged, env=None):
                 kill_group()
             else:
                 # A wrapper exiting before its helpers finish has not completed the stage.
+                members = True  # EPERM too: members that cannot be signalled are still there (fail closed)
                 try:
                     os.killpg(child.pid, 0)
                 except ProcessLookupError:
+                    members = False
+                except PermissionError:
                     pass
-                else:
+                if members:
                     kill_group()
                     failure = 'descendants'
         except BaseException:

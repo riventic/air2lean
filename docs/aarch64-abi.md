@@ -24,12 +24,14 @@ python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-linux-g
 python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-macos-none
 # Any host:
 python3 scripts/aarch64-abi.py compare --target aarch64-linux-gnu OBSERVED.txt
-lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Conc.Sched \
+lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
   Air2Lean.Air.Dialect
 lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
 lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
+lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
+  tests/roadmap/aarch64-abi/expected/*/aarch64-linux-gnu-ReleaseSafe.txt
 python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py'
 python3 tests/roadmap/aarch64-abi/test_float_atomics.py .lake/build/bin/air2lean
 python3 tests/roadmap/aarch64-abi/test_mul_add.py .lake/build/bin/air2lean
@@ -37,7 +39,7 @@ python3 tests/roadmap/aarch64-abi/test_mul_add.py .lake/build/bin/air2lean
 
 ## Probes
 
-`observe` and `check` build and run three things:
+`observe` and `check` build these programs (and run all but the last):
 
 - `tests/roadmap/aarch64-abi/probe.zig` prints:
   - metadata and the features that affect floats and atomics (`lse`, `lse2`,
@@ -77,6 +79,9 @@ python3 tests/roadmap/aarch64-abi/test_mul_add.py .lake/build/bin/air2lean
   weak; `F80_OPS`): one `f80atomic` row each with Sema's error (`zig`), the LLVM backend's
   error (`llvm`), or, if it runs, whether the cell and the returned value are those of the op
   without atomics (`runs cell=model|other result=model|other`). See §Atomic `f80`.
+- `tests/roadmap/aarch64-abi/lowering.zig`, compiled to assembly only (not run) at the baseline
+  and each other CPU: one `lower` row per atomic operation, width, ordering and CPU with its
+  instructions, and one per outline-atomics helper called. See §Lowering of atomics.
 
 ## Expected results and compare
 
@@ -198,8 +203,9 @@ For each case `Futex.lean` runs the model's row on the same arguments under the 
 results. A choice among more than four options (the `2^31 + 1` results of a macOS wait) is cut
 to its first four, which only removes outcomes. The native value must be one of these outcomes.
 The check fails on a missing, repeated, unknown or malformed row and on a file of the other
-profile. `Model.lean` requires the profile's number of `futex` rows (79 on aarch64-linux-gnu,
-35 on aarch64-macos-none). When `Futex.lean` is elaborated, it checks that no case's run stops
+profile. `Model.lean` requires the profile's number of `futex` rows (88 on aarch64-linux-gnu,
+39 on aarch64-macos-none) and of `unfair` rows (none on aarch64-linux-gnu, 14 on
+aarch64-macos-none; §`os_unfair_lock`). When `Futex.lean` is elaborated, it checks that no case's run stops
 at its cap of 4000 schedules, and that the model excludes a list of values (`forbidden`: a wake
 above its limit, a wake of a sleeper in the other domain, a success where the kernel must
 fail).
@@ -226,6 +232,7 @@ anonymous memory, as a shared key needs it in the model):
 | three sleepers, `val` 1, 0, `0xffffffff` | three non-zero returns, each 1 | the same (`Linux.wakeLimit`: `val ≤ 0` wakes one) |
 | three sleepers, `val` 2 and `2^31 - 1` | the returns sum to 3, none above `val` | the same |
 | a shared sleeper and a private WAKE of all, and the reverse | 0, then the sleeper's own domain wakes it | the same (the key has the domain) |
+| one sleeper (private or shared, with or without a 60 s timeout) sent `SIG.IO` until it returns | `-EINTR` | among the outcomes (OSG-01: `tgkill` wakes a sleeper with `EINTR`) |
 
 **aarch64-macos-none**, `__ulock_wait2` and `__ulock_wait` with `COMPARE_AND_WAIT | NO_ERRNO`,
 `__ulock_wake` with and without `WAKE_ALL`:
@@ -240,6 +247,17 @@ anonymous memory, as a shared key needs it in the model):
 | one sleeper (either wait call, with or without a timeout), wake of one or all | the wake returns 0, the wait 0 | among the outcomes |
 | three sleepers, wake of one, each after the last woken waiter returned | three successes; every wait returns a non-negative code | among the outcomes |
 | three sleepers, `WAKE_ALL` | only successes; every wait returns a non-negative code | among the outcomes |
+| one sleeper (either wait call, with or without a 60 s timeout) sent `SIG.IO` until it returns | `-EINTR` | among the outcomes (OSG-01: `pthread_kill`) |
+
+**`EINTR`.** The probe installs a no-op `SIG.IO` handler without `SA_RESTART` (flags 0, an empty
+mask), as std's `Io.Threaded.init` does, and the main thread sends `SIG.IO` to the waiter
+(`tgkill`, `pthread_kill`) every 200 µs until its one wait returns; the word stays the expected
+value and nothing wakes it. A signal before the waiter sleeps runs the handler and is gone, and
+the next one finds it asleep, so the first return is forced. `Futex.lean` runs the same: the
+waiter, two signals and a join, over every schedule (`eintrRun`; a run whose two signals both
+come before the wait deadlocks). Its outcomes are `-EINTR`, 0 (a spurious return, which OSF-01
+allows: a conservative extra outcome) and, on macOS, the wait's other result codes; it excludes
+`-ETIMEDOUT` from an untimed wait (`forbidden`). Another signal, or a handler with `SA_RESTART`, is outside the model (OSG-01).
 
 Both profiles also record `futex mutex 4x20000=80000`: four threads take a lock built on the
 two calls alone (Drepper's three-state mutex) 20 000 times each around a plain counter. No
@@ -266,17 +284,65 @@ model still refuses it, and never counts it as a match:
 | Linux WAIT and WAKE, private and shared, at the word's address with bit 63 set | `-EFAULT` |
 | macOS `__ulock_wait2` and `__ulock_wait` at an unmapped address (8) | `-EFAULT` |
 
+**File-backed shared keys** (aarch64-linux-gnu). One page of an unlinked file in `/tmp` is mapped
+`MAP_SHARED` twice, at `a` and `b`: two addresses, one inode and page offset. The five `file`
+rows are also **refused by the model**, at their first call: `Os.mmap` has no row for a file
+mapping (OSM-01 admits only `MAP_PRIVATE | MAP_ANONYMOUS`), so it says `.unspecified`, and no
+block of the model lies on a file-backed page or aliases another (`Linux.fileRun`). `Futex.lean`
+prints each as `refused by the model (.unspecified, not a match)`:
+
+| Case | Native |
+| --- | --- |
+| `file_alias_read`: a store of 7 at `a`, read at `b` | 7 |
+| `file_shared_alias`: a shared waiter at `a`, a shared WAKE at `b` repeated until it returns | the wake returns 1, the wait 0 (one key) |
+| `file_private_alias`: a private waiter at `a`, a private WAKE of all at `b`, then one at `a` | 0, then 1; the wait 0 (a private key is the address) |
+| `file_fork_shared`: a child (`clone` with `SIGCHLD`, a fork) waits shared at `a`; the parent repeats a shared WAKE at `b` until the child exits | the wake returns 1, the child's wait 0 |
+| `file_fork_private`: the child waits private at `a` (100 ms timeout); the parent repeats a private WAKE at `a` | no wake returns non-zero; the child's wait `-ETIMEDOUT` (a private key is the address space too) |
+
+A shared key on such a page is the inode and offset, which the model's `FutexKey` (the domain and
+the `usize` address) does not carry; modelling it needs file mappings in OSM-01 first.
+
+### `os_unfair_lock`
+
+std's `Thread.Mutex.DarwinImpl` (0.14.1 and 0.15.2, also inside `DebugImpl`) calls
+`c.os_unfair_lock_trylock`, `_lock` and `_unlock` on `oul: c.os_unfair_lock`; 0.16.0 and 0.17.1
+only declare these functions (their `Io` mutexes use the futex rows). No OS row models the lock:
+the translator binds the three calls to premise THR-06's contract (`osUnfairLockC`,
+`osUnfairUnlockC`, `osUnfairTryLockC` in `ZigLean/Conc/Call.lean`), whose rows are an open
+maintainer decision. The `unfair` rows are native observations only, the same for the four
+versions; `Futex.lean` requires each one, well formed, and prints it as `not modelled (no OS row;
+THR-06, not a match)`. `port` is the owner's Mach port name (`pthread_mach_thread_np`):
+
+| Case | Native |
+| --- | --- |
+| `trylock_free`, `trylock_held` (by the owner), `trylock_other` (another thread) | `true`, `false`, `false` |
+| `word_held`, `word_free` | `port`, `0` |
+| `word_contended`: the word while a second thread blocks in the lock (`thread_info`: waiting) | `port&~1` (the no-waiters bit clear) |
+| `ulock_wait_contended`, `ulock_wake_contended`: `__ulock_wait2`/`__ulock_wake` with `COMPARE_AND_WAIT` at that word | `-EDOM` (-33) |
+| `word_released`: after the unlock, and the second thread's lock and unlock | `0` |
+| in a child process: `control` (lock, unlock, another thread's lock and unlock), `unlock_unowned` (another thread unlocks), `unlock_free`, `lock_recursive` | `exit0`, then `signal9` each (the C library ends the process) |
+| `mutex`: four threads, 20 000 rounds each around a plain counter | `4x20000=80000` |
+
+Two of these differ from THR-06's contract, which models the word as `0` or `1`
+(`osUnfairLockC`'s `cmpxchg` 0 → 1; `Proofs/Threadsync/Variant.lean`, `mutexC = 1`): natively a
+held word is the owner's port name, also `port&~1` while a thread blocks. A translated 0.15.2
+program that reads the word (`m.lock(); return m.impl.oul._os_unfair_lock_opaque;`) returns 1
+in the model and the port name natively. That is a soundness finding against THR-06
+([audit note](architecture-audit/2026-12-08-os-unfair-lock-word.md)), reported
+for the maintainer's decision on those rows; nothing here changes the contract. The `-EDOM`
+rows are the known gap of a `COMPARE_AND_WAIT` ulock at a `Thread.Mutex` word (STD-06,
+[audit S6 finding 4](architecture-audit/soundness-2026-10-14.md)), now observed natively.
+
 Every row is the same on every run, so the rows are part of the expected file. A threaded case
 records only what does not depend on when its sleepers fall asleep: the waker repeats its call
 until every waiter has returned, and with three sleepers the returns are recorded only where
 each one is forced (a limit of one), else their sum. A case that does not end within 10 s
 prints `stuck`, which is a mismatch.
 
-Not probed: `EINTR` (the probe sends no signal); a shared key on a file-backed page (the model
-refuses it); how a wake above one splits over sleepers that are all asleep (the probe cannot
-know when a thread sleeps); `os_unfair_lock` and the `EDOM` gap at a `std.Thread.Mutex` word
-(STD-06, [audit S6 finding 4](architecture-audit/soundness-2026-10-14.md)); `std.Thread.Futex`,
-`std.Thread.Mutex` and `Io.Threaded`, which are translated std code over these rows.
+Not probed: a signal other than `SIG.IO` with std's handler, or a handler with `SA_RESTART`
+(outside OSG-01); how a wake above one splits over sleepers that are all asleep (the probe cannot
+know when a thread sleeps); `std.Thread.Futex`, `std.Thread.Mutex` and `Io.Threaded`, which are
+translated std code over these rows.
 
 ### Zig 0.17.1
 
@@ -357,6 +423,76 @@ An aarch64 profile must have the `fp_armv8` feature (`Target.requiredFeatures`):
 every float operation is a soft-float call, which the aarch64 rules do not describe, and the
 translator rejects the profile.
 
+## Lowering of atomics
+
+The litmus rows show outcome sets; they do not show which instructions each ordering compiles to.
+The `lower` rows do, for every atomic operation, width and ordering at every CPU of the profile.
+ORD-06 rests on the standard C11-to-ARMv8 mapping, which is proved sound for RC11; these rows check
+that the compiled code is at least that mapping.
+
+`tests/roadmap/aarch64-abi/lowering.zig` exports one function per operation the compiler accepts:
+`@atomicLoad` and `@atomicStore` at each ordering (`unordered` included), each `@atomicRmw`
+operation at each ordering, `@cmpxchgStrong` and `@cmpxchgWeak` at each accepted pair of
+orderings; on `u8`, `u16`, `u24`, `u32`, `u40`, `u64` and `u128` cells, and on `i8` to `i128` for
+`.Max`/`.Min`: 581 functions. Operands and results go in registers, so the only memory accesses
+besides the frame are the cell's. `observe` builds it with `-femit-asm` at the baseline and at
+each CPU of `CPUS`, and writes one row per function and CPU:
+
+```
+lower <cpu> <kind> <type> <op> <orderings> <tokens>
+lower baseline rmw u32 Add acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Add acq_rel bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics helper aarch64_ldadd4_acq_rel cbz>L0 inst:38e00020 ret L0: …
+```
+
+A token is an access of the cell with the class of its data register, an encoded instruction
+(`.inst`, as compiler_rt's helpers write their LSE instructions), a barrier, a branch to a numbered
+label, a label, a call or a jump out, `ret` or `clrex`. Frame accesses and accesses of a global are
+left out, as is every instruction that neither accesses memory nor changes control. For every
+outline-atomics helper a CPU's functions call, a `helper` row records its body from compiler_rt's
+assembly at the same target and CPU (built as a ReleaseSafe object; the helpers are inline
+assembly, the same text in every mode).
+
+`tests/roadmap/aarch64-abi/Lowering.lean` (Lean core only) checks every path of every row from its
+entry to a `ret`. A branch back to a place already on the path is a retry and ends the path; it
+must be conditional, every write between its target and it must be conditional (a store-exclusive,
+a `cas`), and on the path that goes on those writes took effect. On each path:
+
+| Rule | Accepted |
+| --- | --- |
+| one atomic access does the operation, after reads only | a single read or write of the cell's size (16-byte `ldp`/`stp` only with `lse2`); an exclusive pair (exclusive load, then store-exclusive); one LSE, `cas`, `casp` or `swp` instruction; a call of a checked helper |
+| it took effect | a read-modify-write, a store and a strong `cmpxchg` never end with a store-exclusive whose retry branch does not follow it; a weak `cmpxchg` may, but not with a 16-byte pair; a lone exclusive load of 16 bytes is never atomic |
+| acquire (`acquire`, `acq_rel`, `seq_cst`; a `cmpxchg` if either ordering has it) | the read is `ldar`, `ldapr`, `ldaxr`/`ldaxp` or an `a` variant, or a `dmb ish`/`dmb ishld` follows it |
+| release (`release`, `acq_rel`, `seq_cst`) | the write is `stlr`, `stlxr`/`stlxp` or an `l` variant, or a `dmb ish` comes before it |
+| size | every access has the cell's size (`u24` 4 bytes, `u40` 8, `u128` 16) |
+| helpers | a helper's body passes as its name says (`__aarch64_<op><bytes>_<relax|acq|rel|acq_rel>`); `cas` as a strong `cmpxchg` |
+
+`seq_cst` is checked as `acq_rel`: the model has no SC order (ORD-03), so no theorem relies on
+more; an `ldapr` (RCpc) for a `seq_cst` load would pass. The check also fails on a missing,
+repeated or unknown row, a row of a CPU the file does not observe, an unknown mnemonic, barrier or
+encoding, a call that is not a checked helper, and a helper row nobody calls.
+
+Recorded on both profiles for 0.17.1, 0.16.0, 0.15.2 and 0.14.1 at every CPU of `CPUS`. Every
+row is at least the mapping except one declared divergence, printed as such and never counted as
+a match (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
+`generic+outline_atomics`), a 16-byte `cmpxchg` calls `__aarch64_cas16_*`, whose fallback returns
+an unpaired `ldaxp` when the comparison fails
+([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
+[upstream draft](upstream/outline-cas16-failure-read.md)). The translator rejects that operation
+(`OUTLINE_ATOMIC`, `Dialect.cas16ViaHelper`): a `@cmpxchgStrong` or `@cmpxchgWeak` on a 16-byte
+cell for an aarch64 CPU with `outline_atomics` and without `lse` (`lse2` does not lift it: it makes
+`ldp`/`stp` single-copy atomic, not an exclusive pair without its store-exclusive), or for an
+aarch64 profile without CPU features. The divergence stays declared: the lowering is unchanged,
+only no translation contains it. `tests/roadmap/aarch64-abi/test_outline_atomics.py` exports
+`outline_cas16.zig` (every `cmpxchg`, load, store and RMW on the 16-byte cells and 8-byte
+controls) with each recorded version at seven CPUs and checks that exactly those `cmpxchg`s are
+rejected; its designated mutants are in `outline_mutants.py`.
+
+`tests/roadmap/aarch64-abi/test_lowering.py` checks the tokens the driver reads from LLVM
+assembly, that the recorded files pass, that each weakened row fails with its rule (an acquire or
+release dropped, `ldp` without `lse2`, a store-exclusive without its retry, …) and that the
+designated mutants `lowering-*-unchecked` of the check are killed.
+
 ## Per-profile observations (every recorded Zig version, ReleaseSafe)
 
 The two expected files differ only in these lines:
@@ -406,7 +542,8 @@ Not covered:
 - weak orderings (`monotonic` message passing, relaxed store buffering): outcomes are
   allowed, not forced, so nothing deterministic can be recorded; the model's weak-memory
   semantics is in `ZigLean/Conc/WeakCas.lean` (`docs/weak-cas.md`);
-- instruction-level ordering strength (LDAR/STLR vs LL/SC);
+- the lowering of atomics at CPUs other than `CPUS`, and of atomics on `bool`, enum, pointer and
+  float cells (§Lowering of atomics covers the integer cells);
 - the futex cases listed as not probed in §Futex;
 - the `-mcpu` features other than those of the profile's `CPUS` (§`@mulAdd` and other CPUs).
   A profile with another feature set is translated by the same rules, without a native

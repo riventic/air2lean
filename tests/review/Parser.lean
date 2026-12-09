@@ -245,6 +245,40 @@ def main (args : List String) : IO Unit := do
     "a function global's name is not renamed with its function"
   require ((init.getObjValAs? String "name").toOption == some wrapName)
     "a name inside a global's initial value was renamed"
+  -- The export table is renumbered with the functions: a record names its function as the
+  -- function's own file does. The linker symbol is not an identity. A record of a function
+  -- outside the program gets the next number, never one that a function of the program has
+  -- (compiler number 1 here, which is also the new number of `user__struct_7.wrap`).
+  let exportRecord (symbol function : String) := obj [("name", .str symbol), ("linkage", .str "strong"),
+    ("visibility", .str "default"),
+    ("function", obj [("module", .str "root"), ("name", .str function), ("cc", .str "x86_64_sysv")])]
+  let exportTable := obj [("schema", num 12), ("zig_version", .str "0.17.1"), ("exports", .arr #[
+    exportRecord "wrap__struct_7.sym" wrapName, exportRecord "other" "user__struct_1.wrap"])]
+  let wrapFile := obj [("name", .str wrapName), ("types", .arr #[])]
+  let (_, wrapTexts, some tableText) :=
+      Anon.renumberAllWithTable #[wrapFile.compress] (some exportTable.compress)
+    | throw (IO.userError "renumbered export table: no table")
+  require (wrapTexts == Anon.renumberAll #[wrapFile.compress])
+    "an export table changed the numbering of the functions"
+  let .ok records := Raw.parseExportTable tableText |>.map (·.records)
+    | throw (IO.userError "renumbered export table: does not parse")
+  require (records.map (·.name) == #["wrap__struct_7.sym", "other"]) "an export's linker symbol was renamed"
+  require (records.map (·.function.map (·.1)) ==
+      #[some (Identity.key (some "root") "user__struct_1.wrap"),
+        some (Identity.key (some "root") "user__struct_2.wrap")])
+    "an export record does not name its function as the function's file does"
+  require ((Anon.renumberAllWithTable #[wrapFile.compress] (some "not JSON")).2.2 == some "not JSON")
+    "a malformed export table was rewritten"
+  -- Zig 0.17.1 spells a generic instance `__func_`: file and record are read alike.
+  let funcFile := obj [("name", .str "generic__func_99"), ("zig_version", .str "0.17.1"), ("types", .arr #[])]
+  let funcTable := obj [("schema", num 12), ("zig_version", .str "0.17.1"),
+    ("exports", .arr #[exportRecord "sym" "generic__func_99"])]
+  let (_, _, some funcTableText) :=
+      Anon.renumberAllWithTable #[funcFile.compress] (some funcTable.compress)
+    | throw (IO.userError "renumbered export table: no table")
+  require ((Raw.parseExportTable funcTableText).toOption.map (·.records.map (·.function.map (·.1))) ==
+      some #[some (Identity.key (some "root") "generic__anon_1")])
+    "a 0.17.1 export record does not name its generic instance as the instance's file does"
   let inputs := #[identities.compress, enumNames.compress, "invalid JSON"]
   let individual := ["__anon_", "__struct_", "__enum_", "__union_", "__opaque_"].foldl
     (fun texts marker => Anon.renumberAnon texts marker) inputs

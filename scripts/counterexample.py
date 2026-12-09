@@ -59,7 +59,7 @@ UNSOLVED_REASONS = {
 }
 SETUP_REASONS = {'input_failure', 'native_harness_failure', 'replay_error', 'lean_error'}
 GOAL_UNSOLVED = {'bounded': 'search_exhausted', 'no_result': 'bounded_no_result', 'timeout': 'timeout',
-                 'no_input': 'no_input_satisfies_precondition', 'unsupported': 'unsupported'}
+                 'no_input': 'no_input_satisfies_precondition', 'unsupported': 'unsupported', 'unspecified': 'unspecified_result'}
 
 
 def verdict(*, kind=None, status=None, automation=None, replay=None, tree=None, goal=None):
@@ -222,7 +222,8 @@ def localize(root, example, function, failure, ctor, air_dir=None):
         for path in sorted(air_dir.glob('*.json')):
             doc = REPORT.decode(CLI.read_bytes(path).decode('utf-8'))
             if isinstance(doc, dict) and isinstance(doc.get('name'), str): docs[doc['name']] = (path, doc)
-    name = next((n for n in docs if n.rpartition('.')[2] == function and n.startswith(example + '.')), None) or \
+    # The function of the example (`queue.Ring.push` for the Lean `Ring_push`), else one of another module.
+    name = next((n for n in docs if n.startswith(example + '.') and EVAL.mangle(example + '.', n) == function), None) or \
         next((n for n in docs if n.rpartition('.')[2] == function), None)
     out = dict(function=name, air_dir=str(air_dir.relative_to(root)) if air_dir.is_relative_to(root) else str(air_dir),
                localization='candidate_sites' if failure in SITE_FAILURES else 'function_only',
@@ -320,32 +321,39 @@ def shown(root, path):
 
 def air_path(root, example, function, air_dir=None):
     """The function's exported AIR document (its type table resolves the value kinds), or None."""
-    path = (Path(air_dir) if air_dir else root/'tests/golden'/example/'air')/f'{example}.{function}.json'
-    return path if path.is_file() else None
+    folder = Path(air_dir) if air_dir else root/'tests/golden'/example/'air'
+    path = folder/f'{example}.{function}.json'
+    if path.is_file(): return path
+    # A declaration inside a type: `queue.Ring.push.json` is the Lean `Ring_push`.
+    found = [p for p in sorted(folder.glob(f'{example}.*.json')) if EVAL.mangle(f'{example}.', p.name[:-len('.json')]) == function]
+    return found[0] if len(found) == 1 else None
 
 
-def read_signature(gen, function, air):
-    """(generated Lean text, EVAL.Signature) of `function`, resolved against the AIR document at `air` (or None)."""
+def read_signature(gen, function, air, lengths=None):
+    """(generated Lean text, EVAL.Signature) of `function`, resolved against the AIR document at `air` (or None);
+    `lengths` names the item count of each `[*]T` parameter."""
     text = Path(gen).read_text()
     doc = REPORT.decode(CLI.read_bytes(air).decode('utf-8')) if air is not None else None
-    return text, EVAL.signature(text, function, doc)
+    return text, EVAL.signature(text, function, doc, lengths)
 
 
-def eval_request(root, path, air, example, function, sig, args, spec, pre, expected):
-    return dict(gen=shown(root, path), gen_sha256=EVAL.sha256(path), air=shown(root, air) if air else None,
-                air_sha256=EVAL.sha256(air) if air else None, example=example, function=function, args=list(args),
-                spec=spec, pre=pre, signedness='air' if sig.typed else 'assumed_unsigned', expected=expected)
+def eval_request(root, path, air, example, function, sig, args, spec, pre, expected, lengths=None):
+    out = dict(gen=shown(root, path), gen_sha256=EVAL.sha256(path), air=shown(root, air) if air else None,
+               air_sha256=EVAL.sha256(air) if air else None, example=example, function=function, args=list(args),
+               spec=spec, pre=pre, signedness='air' if sig.typed else 'assumed_unsigned', expected=expected)
+    if lengths: out['lengths'] = dict(lengths)
+    return out
 
 
-def lean_request(root, example, function, raw_input, expected_line, *, gen=None, spec=None, pre=None, air_dir=None):
+def lean_request(root, example, function, raw_input, expected_line, *, gen=None, spec=None, pre=None, air_dir=None, lengths=None):
     """A replay request for a function the Lean evaluator covers. Raises EVAL.Unsupported with the reason
     when the function or the input row is outside it."""
     path = gen_path(root, example, gen)
     if not path.is_file(): raise EVAL.Unsupported(f'no generated Lean at {path}')
     air = air_path(root, example, function, air_dir)
-    _, sig = read_signature(path, function, air)
+    _, sig = read_signature(path, function, air, lengths)
     return eval_request(root, path, air, example, function, sig, sig.parse_args(raw_input), spec, pre,
-                        dict(line=expected_line, violation=spec is not None))
+                        dict(line=expected_line, violation=spec is not None), lengths)
 
 
 def lean_block(request):
@@ -361,14 +369,18 @@ def request_signature(root, request):
     if not path.is_file() or EVAL.sha256(path) != request['gen_sha256']: raise EVAL.Unsupported('generated Lean changed or is missing')
     if air is not None and (not air.is_file() or EVAL.sha256(air) != request.get('air_sha256')):
         raise EVAL.Unsupported('the AIR document changed or is missing')
-    text, sig = read_signature(path, request['function'], air)
+    lengths = request.get('lengths')
+    if lengths is not None and not (isinstance(lengths, dict) and all(isinstance(v, str) for v in lengths.values())):
+        raise EVAL.Unsupported('malformed item counts')
+    text, sig = read_signature(path, request['function'], air, lengths)
     return path, text, sig, sig.parse_args(request['args'])
 
 
 def lean_evaluate(root, request, timeout, runner=None, given=None):
-    """One fresh Lean process on the request's input: `status='ok'` with the observation and whether the
-    postcondition is violated, else `timeout`/`error`. With `given` (a recorded outcome) the function is not
-    called and the postcondition is decided on that outcome."""
+    """One fresh Lean process on the request's input: `status='ok'` with the observation, whether the
+    postcondition is violated and whether the outcome decides nothing (`unspecified`), else `timeout`/`error`.
+    With `given` (a recorded outcome) the function is not called and the postcondition is decided on that
+    outcome."""
     try:
         path, text, sig, args = request_signature(root, request)
         driver = EVAL.driver(EVAL.namespace_of(text), sig, [tuple(args)], spec=request['spec'], pre=request['pre'], print_all=True,
@@ -380,8 +392,9 @@ def lean_evaluate(root, request, timeout, runner=None, given=None):
     lines = {l[0]: l for l in out['lines']}
     if 'N' in lines: observed = dict(line='{"diverge":true}', kind='bounded_no_result')
     elif 'O' in lines: observed = dict(line=lines['O'][2], kind=EVAL.obs_kind(lines['O'][2]))
+    elif 'U' in lines: observed = dict(line=None, kind='unspecified')    # the contents of a place before the call
     else: return dict(status='error', detail='no observation (the input does not satisfy the precondition)')
-    return dict(status='ok', observed=observed, violated='V' in lines)
+    return dict(status='ok', observed=observed, violated='V' in lines, unspecified='U' in lines)
 
 
 def lean_confirm(root, request, timeout, runner=None):
@@ -405,7 +418,7 @@ comptime {{ _ = target; }} // analyze the target's `export fn`s
 pub const panic = common.panic;
 {decl}
 const Args = std.meta.ArgsTuple(@TypeOf({ref}));
-const args: Args = .{{ {args} }};
+{args}
 pub fn main() !void {{
     var gpa_state = std.heap.DebugAllocator(.{{}}){{}};
     defer _ = gpa_state.deinit();
@@ -413,7 +426,7 @@ pub fn main() !void {{
     try common.makePath("tests/diff/out/zig/target");
     try common.forEachLine(gpa, "target", "{function}", struct {{
         fn call(_: std.mem.Allocator, _: []std.json.Value, writer: anytype) !void {{
-            const outcome = try common.forkCall(Args, args, {ref}, {quote});
+{setup}            const outcome = try {call};
             try common.writeResult(writer, outcome);
         }}
     }}.call);
@@ -422,30 +435,53 @@ pub fn main() !void {{
 ZIG_IDENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
 
 
-def native_request(root, source, function):
-    """A Zig-side replay request for the `export fn`/`pub fn` `function` of `source`. Raises EVAL.Unsupported."""
+def zig_path(path):
+    """Whether `path` is a declaration path of identifiers (`Ring.push`)."""
+    return isinstance(path, str) and all(ZIG_IDENT.fullmatch(p) for p in path.split('.'))
+
+
+def native_request(root, source, function, path=None):
+    """A Zig-side replay request for the `export fn`/`pub fn` `function` of `source`, or for the `pub fn` at the
+    declaration path `path` (`Ring.push`, a function inside a type: the Lean `Ring_push`). Raises EVAL.Unsupported."""
     source = Path(source)
     source = source if source.is_absolute() else root/source
     if not source.is_file() or not ZIG_IDENT.fullmatch(function): raise EVAL.Unsupported(f'no Zig function {function} in {source}')
     text = source.read_text()
+    out = dict(source=shown(root, source), source_sha256=EVAL.sha256(source), function=function)
+    if path is not None and '.' in path:
+        # Zig resolves the path itself (`target.Ring.push`); a missing or private declaration fails the native build.
+        if not zig_path(path) or not re.search(r'^\s*pub\s+fn\s+' + re.escape(path.split('.')[-1]) + r'\s*\(', text, re.M):
+            raise EVAL.Unsupported(f'no `pub fn` {path} in {source}')
+        return dict(out, decl='pub', path=path)
     exported = re.search(r'^\s*export\s+fn\s+' + re.escape(function) + r'\s*\(', text, re.M)
     public = re.search(r'^\s*pub\s+fn\s+' + re.escape(function) + r'\s*\(', text, re.M)
     if bool(exported) == bool(public): raise EVAL.Unsupported(f'{function} is not exactly one `export fn` or `pub fn` of {source}')
-    return dict(source=shown(root, source), source_sha256=EVAL.sha256(source), function=function, decl='export' if exported else 'pub')
+    return dict(out, decl='export' if exported else 'pub')
 
 
 def harness_text(request, sig, args):
     """The harness that calls the function on `args`: each value is a Zig literal of its kind, typed by the
-    function's own parameter types (`std.meta.ArgsTuple`)."""
+    function's own parameter types (`std.meta.ArgsTuple`). A function over places gets its buffers made in the
+    call (16-byte aligned, typed by the places into them) and its outcome with their bytes after the call
+    (`common.forkCallBufs`), as a differential memory row."""
     function = request['function']
     if request['decl'] == 'export':
         # An `export fn` of another module is reached through its C-ABI declaration.
-        ref, params = function, ', '.join(f'p{k}: {t.extern()}' for k, t in enumerate(sig.types))
+        ref, params = function, ', '.join(f'p{k}: {t.extern()}' for k, (_, t) in enumerate(sig.params))
         decl = f'extern fn {function}({params}) {sig.ret.extern()};'
     else:
-        ref, decl = 'target.' + function, ''
-    return HARNESS.format(decl=decl, function=function, ref=ref, args=', '.join(t.zig(v) for t, v in zip(sig.types, args)),
-                          quote=str(sig.wide).lower())
+        path = request.get('path', function)
+        if not zig_path(path): raise EVAL.Unsupported(f'malformed declaration path {path!r}')
+        ref, decl = 'target.' + path, ''
+    quote = str(sig.wide).lower()
+    if sig.frame is None:
+        values = 'const args: Args = .{ ' + ', '.join(t.zig(v) for t, v in zip(sig.types, args)) + ' };'
+        setup, call = '', f'common.forkCall(Args, args, {ref}, {quote})'
+    else:
+        values, setup = '', ''.join(f'            {line}\n' for line in sig.frame.harness(args[0]))
+        bufs = ', '.join(f'r{k}' for k in range(len(args[0]['bufs'])))
+        call = f'common.forkCallBufs(Args, args, {ref}, {quote}, &.{{ {bufs} }})'
+    return HARNESS.format(decl=decl, function=function, ref=ref, args=values, setup=setup, call=call)
 
 
 def native_matches(native_line, model_line):
@@ -485,24 +521,100 @@ def native_confirm(root, request, lean, zig, model_line, timeout):
         out = temp/'tests/diff/out/zig/target'/f"{request['function']}.jsonl"
         lines = out.read_text().splitlines() if ran.returncode == 0 and out.is_file() else []
     if len(lines) != 1: return dict(status='error', zig_version=version, detail=f'native harness exit {ran.returncode}: {len(lines)} output lines')
-    same = native_matches(lines[0], model_line)
-    return dict(status='verified' if same else 'not_reproduced', zig_version=version, observed=dict(line=lines[0]), model_line=model_line)
+    observed = dict(line=lines[0])
+    if sig.frame and sig.frame.nested:
+        # Where the harness put each buffer: the places stored in them are compared relocated.
+        bases = {int(r): int(a) for r, a in BUFFER_BASE.findall(ran.stderr)}
+        if sorted(bases) != list(range(len(args[0]['bufs']))): return dict(status='error', zig_version=version, detail='the harness did not report its buffers')
+        observed['bases'] = [bases[r] for r in range(len(bases))]
+        try: same = nested_matches(sig.frame, args[0], lines[0], model_line, observed['bases'])
+        except EVAL.Mismatch: same = False
+    else: same = native_matches(lines[0], model_line)
+    return dict(status='verified' if same else 'not_reproduced', zig_version=version, observed=observed, model_line=model_line)
 
 
-def native_postcondition(root, lean, native_line, timeout, runner=None):
+# `std.debug.print` of the harness of a frame with places stored in memory: the address of each input buffer.
+BUFFER_BASE = re.compile(r'^A2LBUF (\d+) (\d+)$', re.M)
+# One byte of a model buffer (`A2LEval.byteStr`): a pointer fragment, a partly defined byte or a (partly) known byte.
+MODEL_TOKEN = re.compile(r'pp|\([0-9a-f]{2}:[0-9a-f]{2}\)|[0-9a-f?]{2}')
+
+
+def native_bufs(bufs, sizes):
+    """The bytes of the native buffers after the call (`forkCallBufs`), one per input buffer of `sizes` bytes."""
+    if not (isinstance(bufs, list) and len(bufs) == len(sizes) and all(
+            isinstance(b, str) and REPORT.NATIVE_BUFFER.fullmatch(b) and len(b) == 2 * n for b, n in zip(bufs, sizes))):
+        raise EVAL.Mismatch(f'the native buffers {bufs!r} are not the input buffers after the call')
+    return [list(bytes.fromhex(b)) for b in bufs]
+
+
+def relocate(frame, v, raw, bases):
+    """Where each place stored in the native buffers `raw` (bytes after the call) points: `[buffer, offset]` in the
+    input buffers (at `bases`), or None for an address outside them. The order is `frame.pointers(v)`."""
+    sizes, out = frame.region_bytes(v), []
+    for r, o in frame.pointers(v):
+        addr = int.from_bytes(bytes(raw[r][o:o + 8]), 'little')
+        inside = [b for b, base in enumerate(bases) if base <= addr < base + sizes[b]]
+        ends = [b for b, base in enumerate(bases) if addr == base + sizes[b]]   # one past the end (an empty slice)
+        hit = inside or (ends if len(ends) == 1 else [])
+        out.append([hit[0], addr - bases[hit[0]]] if hit else None)
+    return out
+
+
+def without_pointers(tokens, words):
+    """A buffer's bytes (a list of tokens) without the pointer words at the byte offsets `words`."""
+    drop = {o + k for o in words for k in range(8)}
+    return ''.join(t for i, t in enumerate(tokens) if i not in drop)
+
+
+def nested_matches(frame, v, native_line, model_line, bases):
+    """The differential comparison of a frame whose buffers hold places: every stored place points to the same place
+    on both sides (the native address relocated into the input buffers), and the rest agrees as for any outcome."""
+    native, model = REPORT.decode(native_line), REPORT.decode(model_line)
+    if not (isinstance(native, dict) and isinstance(model, dict)): return False
+    if 'ok' not in native or 'ok' not in model: return native_matches(native_line, model_line)
+    sizes = frame.region_bytes(v)
+    raw = native_bufs(native.get('bufs'), sizes)
+    targets = relocate(frame, v, raw, bases)
+    if model.pop('ptrs', None) != targets: return False
+    # Only a word that points into the buffers on both sides is compared as a place; any other word (a place outside
+    # them, an integer, undefined bytes) keeps its bytes, which then must agree as bytes.
+    words = {}
+    for (r, o), t in zip(frame.pointers(v), targets):
+        if t is not None: words.setdefault(r, []).append(o)
+    mbufs = model.get('bufs')
+    if not (isinstance(mbufs, list) and len(mbufs) == len(raw) and all(isinstance(b, str) for b in mbufs)): return False
+    model_tokens = [MODEL_TOKEN.findall(b) for b in mbufs]
+    if any(''.join(t) != b for t, b in zip(model_tokens, mbufs)): return False
+    native['bufs'] = [without_pointers([f'{x:02x}' for x in bs], words.get(r, [])) for r, bs in enumerate(raw)]
+    model['bufs'] = [without_pointers(t, words.get(r, [])) for r, t in enumerate(model_tokens)]
+    return native_matches(json.dumps(native), json.dumps(model))
+
+
+def native_postcondition(root, lean, native_line, timeout, runner=None, bases=None):
     """Decide the request's postcondition on the outcome the native program returned: the line is read as a
     value of the result type (or as the `Zig.Error` of its panic kind) and bound to `r` in a fresh Lean
     process, which does not call the model. `status`: violated, holds, undecided, timeout or error."""
     try:
-        _, _, sig, _ = request_signature(root, lean)
+        _, _, sig, args = request_signature(root, lean)
         native = REPORT.decode(native_line)
-        if isinstance(native, dict) and list(native) == ['ok']: given = ('ok', sig.ret.parse(native['ok'], sig.wide))
+        # A function over places returns its value and the bytes of its buffers after the call.
+        keys = ['ok', 'bufs'] if sig.frame else ['ok']
+        if isinstance(native, dict) and list(native) == keys:
+            given = ('ok', sig.ret.parse(native['ok'], sig.wide))
+            if sig.frame: given += (native_bufs(native['bufs'], sig.frame.region_bytes(args[0])),)
+            if sig.frame and sig.frame.nested:
+                # The places stored in the buffers, relocated: one outside the input buffers has no model value.
+                targets = relocate(sig.frame, args[0], given[2], bases) if isinstance(bases, list) else None
+                if targets is None or None in targets:
+                    return dict(status='undecided', detail='a place stored in the native buffers points outside them')
+                given += (targets,)
         elif isinstance(native, dict) and REPORT.PANICS.get(native.get('fail')) in EVAL.ERRORS: given = ('error', REPORT.PANICS[native['fail']])
         else: return dict(status='undecided', detail=f'the native outcome {native_line} is no outcome of the model')
     except EVAL.Mismatch as error: return dict(status='undecided', detail=f'the native outcome is no value of the result type: {error}')
     except (EVAL.Unsupported, Invalid) as error: return dict(status='error', detail=str(error))
     out = lean_evaluate(root, lean, timeout, runner, given=given)
     if out['status'] != 'ok': return out
+    if out['unspecified']: return dict(status='undecided', detail='the postcondition is undecided on the native outcome (unspecified contents or NaN)')
     return dict(status='violated' if out['violated'] else 'holds', outcome=out['observed']['line'])
 
 
@@ -519,7 +631,8 @@ def confirm(root, replay, timeout, zig=None, runner=None):
     if outcome['status'] != 'verified': return dict(outcome, zig_native=dict(native, status='not_run'))
     result = native_confirm(root, native['request'], request, zig or default_zig(), outcome['observed']['line'], timeout)
     if result['status'] == 'verified' and request.get('spec') is not None:
-        post = result['postcondition'] = native_postcondition(root, request, result['observed']['line'], timeout, runner)
+        post = result['postcondition'] = native_postcondition(root, request, result['observed']['line'], timeout, runner,
+                                                              result['observed'].get('bases'))
         if post['status'] != ('violated' if request['expected']['violation'] else 'holds'):
             result['status'] = post['status'] if post['status'] in ('timeout', 'error') else 'not_reproduced'
     status = {'verified': 'verified', 'not_reproduced': 'not_reproduced', 'timeout': 'timeout'}.get(result['status'], 'error')
@@ -530,7 +643,10 @@ def with_native(root, info, zig_source, function):
     """Attach the Zig-side replay request of `zig_source` to a lean_sequential block."""
     if zig_source is None: return info
     try:
-        request = native_request(root, zig_source, function)
+        air = info['request'].get('air')
+        name = REPORT.decode(CLI.read_bytes(root/air).decode('utf-8')).get('name') if air else None
+        prefix = EVAL.translation_prefix(name, function)
+        request = native_request(root, zig_source, function, name[len(prefix):] if prefix else None)
         _, _, sig, args = request_signature(root, info['request'])
         harness_text(request, sig, args)                  # an `export fn` takes C-ABI kinds only
     except EVAL.Unsupported as error: raise Invalid(f'{zig_source}: {error}') from None
@@ -650,10 +766,12 @@ def minimize(evaluate, types, row, line):
 
 
 def goal_bundle(root, example, function, spec, pre=None, *, gen=None, max_inputs=4096, seed=0, timeout=300,
-                replay=True, air_dir=None, runner=None, zig_source=None, zig=None):
-    """Search small inputs for a violation of `spec`; the violation is replayed in a fresh Lean process."""
+                replay=True, air_dir=None, runner=None, zig_source=None, zig=None, lengths=None):
+    """Search small inputs for a violation of `spec`; the violation is replayed in a fresh Lean process.
+    `lengths`: {`[*]T` parameter: the parameter holding its item count}."""
     path = gen_path(root, example, gen)
     source = dict(kind='lean_goal_search', gen=str(path), spec=spec, pre=pre, max_inputs=max_inputs, seed=seed, timeout=timeout)
+    if lengths: source['lengths'] = dict(lengths)
     common = dict(root=root, source=source, example=example, function=function, input_index=None, input_value=None,
                   input_sha256=None, observed=None, air_dir=air_dir, statement=spec)
 
@@ -661,13 +779,13 @@ def goal_bundle(root, example, function, spec, pre=None, *, gen=None, max_inputs
         return bundle(judgement=verdict(goal=goal), **common)
     air = air_path(root, example, function, air_dir)
     try:
-        text, sig = read_signature(path, function, air)
+        text, sig = read_signature(path, function, air, lengths)
         namespace = EVAL.namespace_of(text)
     except (EVAL.Unsupported, Invalid, OSError) as error:
         source['detail'] = str(error)
         return without_violation('unsupported')
     source.update(gen_sha256=EVAL.sha256(path), signedness='air' if sig.typed else 'assumed_unsigned', params=[n for n, _ in sig.params],
-                  param_types=[t.lean for t in sig.types], result_type=sig.ret.lean)
+                  param_types=[t.lean for _, t in sig.params], result_type=sig.ret.lean)
     rows, exhaustive = EVAL.inputs(sig.types, max_inputs, seed)
     source.update(candidate_inputs=len(rows), exhaustive_domain=exhaustive)
     driver = EVAL.driver(namespace, sig, rows, spec=spec, pre=pre)
@@ -677,15 +795,17 @@ def goal_bundle(root, example, function, spec, pre=None, *, gen=None, max_inputs
         source['detail'] = out['detail']
         return bundle(judgement=verdict(automation='lean_error'), **common)
     summary = next((l for l in out['lines'] if l[0] == 'S'), None)
-    if summary is None:
-        source['detail'] = 'driver printed no summary'
+    if summary is None or len(summary) != 6:
+        source['detail'] = 'driver printed no summary' if summary is None else f'malformed summary {summary!r}'
         return bundle(judgement=verdict(automation='lean_error'), **common)
-    checked, skipped, no_result, violations = map(int, summary[1:5])
-    source.update(checked=checked, skipped_by_precondition=skipped, no_result=no_result)
+    checked, skipped, no_result, violations, unspecified = map(int, summary[1:])
+    source.update(checked=checked, skipped_by_precondition=skipped, no_result=no_result, unspecified=unspecified)
     hit = next((l for l in out['lines'] if l[0] == 'V'), None)
     if hit is None:
         if checked == 0: return without_violation('no_input')
         if no_result: return without_violation('no_result')
+        # An unspecified outcome (a NaN, undefined contents) is no evidence either way: not even an exhausted domain is clean.
+        if unspecified: return without_violation('unspecified')
         return without_violation('exhaustive' if exhaustive else 'bounded')
     index, row, line = int(hit[1]), rows[int(hit[1])], hit[2]   # the first violation in the order of EVAL.row_key
     if exhaustive: source['minimization'] = dict(status='smallest_of_domain', rounds=0)
@@ -695,8 +815,8 @@ def goal_bundle(root, example, function, spec, pre=None, *, gen=None, max_inputs
             root, path, EVAL.driver(namespace, sig, cands, spec=spec, pre=pre), timeout=timeout, **(dict(runner=runner) if runner else {})),
             sig.types, row, line)
         if source['minimization']['rounds_with_progress']: index = None
-    raw = list(row)
-    request = eval_request(root, path, air, example, function, sig, raw, spec, pre, dict(line=line, violation=True))
+    raw = sig.raw(row)
+    request = eval_request(root, path, air, example, function, sig, list(row), spec, pre, dict(line=line, violation=True), lengths)
     info = with_native(root, lean_block(request), zig_source, function)
     if replay: info.update(confirm(root, info, timeout, zig, runner))
     common.update(input_value=raw, input_sha256=hashlib.sha256(json.dumps(raw, separators=(',', ':')).encode()).hexdigest(),
@@ -771,7 +891,7 @@ def replay_block(request, expected, binary):
 
 
 def case_bundle(root, summary, example, function, index, *, replay=False, binary=None, timeout=60, air_dir=None,
-                zig_source=None, zig=None, difftest=None, spec=None, pre=None, runner=None):
+                zig_source=None, zig=None, difftest=None, spec=None, pre=None, runner=None, lengths=None):
     difftest = difftest or root/DIFFTEST
     data = REPORT.read_summary(summary)
     if data.get('complete') is not True: raise Invalid('incomplete differential summary')
@@ -809,21 +929,23 @@ def case_bundle(root, summary, example, function, index, *, replay=False, binary
     violated = None
     if spec is not None and replay_info is not None: raise Invalid('--spec needs a sequential case')
     if replay_info is None:
-        try: request = lean_request(root, example, function, raw_input, model_line, spec=spec, pre=pre, air_dir=air_dir)
+        # A memory row (`{"bufs":…}`) without a stated postcondition keeps the row replay of both production runners.
+        try: request = None if spec is None and zig_source is None and isinstance(raw_input, dict) else lean_request(
+            root, example, function, raw_input, model_line, spec=spec, pre=pre, air_dir=air_dir, lengths=lengths)
         except EVAL.Unsupported as error:
-            # A stated postcondition is decided by the Lean evaluator; outside its value kinds nothing is guessed.
+            # A stated postcondition is decided by the Lean evaluator; outside its kinds nothing is guessed.
             if spec is not None: raise Invalid(f'--spec: {error}') from None
             request = None
         if request is not None and spec is not None:
             # Decide the postcondition on this row; the replay below repeats it in fresh processes.
             probe = lean_evaluate(root, request, timeout, runner)
             if probe['status'] == 'error': raise Invalid(f"--spec: {probe['detail']}")
-            violated = probe['violated'] if probe['status'] == 'ok' else 'timeout'
+            violated = ('unspecified' if probe['unspecified'] else probe['violated']) if probe['status'] == 'ok' else 'timeout'
             request['expected']['violation'] = violated is True
             source.update(spec=spec, pre=pre, postcondition={True: 'violated', False: 'holds'}.get(violated, 'undecided'))
         if request is not None:
             replay_info = with_native(root, lean_block(request), zig_source, function)
-            if replay and violated != 'timeout': replay_info.update(confirm(root, replay_info, timeout, zig, runner))
+            if replay and violated not in ('timeout', 'unspecified'): replay_info.update(confirm(root, replay_info, timeout, zig, runner))
         elif search is None and zig_source is None:
             # Any other sequential shape: rerun the example's production runners on this row.
             row_request = diff_row_request(root, example, function, index, native_line, model_line)
@@ -839,6 +961,7 @@ def case_bundle(root, summary, example, function, index, *, replay=False, binary
     # A Lean replay re-evaluates the model side only; the native line stays recorded evidence from the diff run.
     # A violated stated postcondition is the failure of the case; one that holds leaves the differential verdict.
     if violated == 'timeout': judgement = verdict(automation='timeout')
+    elif violated == 'unspecified': judgement = verdict(automation='unspecified_result')
     elif violated: judgement = verdict(goal='violated', replay=replay_info['status'])
     else: judgement = verdict(status=case['status'], replay=replay_info['status'])
     return bundle(root, source=source, example=example, function=function, input_index=index, input_value=raw_input,
@@ -941,6 +1064,8 @@ def parser():
     goal.add_argument('--no-replay', action='store_true'); goal.add_argument('--timeout', type=int, default=300)
     for sub in (case, goal):
         sub.add_argument('--zig-source', type=Path, help='Zig file defining --function: also replay the native program on the input')
+        sub.add_argument('--len', action='append', default=[], metavar='PTR=COUNT',
+                         help='a [*]T parameter and the parameter holding its item count (repeatable)')
     rep = subs.add_parser('replay', help='re-run a bundle; exit 0 reproduced, 1 not reproduced, 2 unsolved, 3 setup')
     rep.add_argument('--bundle', type=Path, required=True)
     for sub in (case, rep):
@@ -960,11 +1085,17 @@ def execute(args, root=ROOT):
     if getattr(args, 'interpret', False): args.binary = root/'scripts/schedules-interpreted.sh'
     if args.command == 'replay':
         return replay_bundle(root, args.bundle, args.binary, args.timeout, args.native_zig, args.difftest)
+    lengths = {}
+    for item in getattr(args, 'len', ()):
+        ptr, sep, count = item.partition('=')
+        if not sep or not REPORT.IDENT.fullmatch(ptr) or not REPORT.IDENT.fullmatch(count) or ptr in lengths:
+            raise Invalid(f'--len {item}: expected PTR=COUNT, two parameter names, each pointer once')
+        lengths[ptr] = count
     if args.command == 'goal-search':
         if not 0 < args.max_inputs <= EVAL.MAX_CASES: raise Invalid(f'max-inputs must be in 1..{EVAL.MAX_CASES}')
         data = goal_bundle(root, args.example, args.function, args.spec, args.pre, gen=args.gen, max_inputs=args.max_inputs,
                            seed=args.seed, timeout=args.timeout, replay=not args.no_replay, air_dir=args.air_dir,
-                           zig_source=args.zig_source, zig=args.native_zig)
+                           zig_source=args.zig_source, zig=args.native_zig, lengths=lengths or None)
         if 'command' in data['replay']:
             data['replay']['command'] = [str(args.output) if c == '<this bundle>' else c for c in data['replay']['command']]
         REPORT.atomic_json(args.output, data)
@@ -977,7 +1108,8 @@ def execute(args, root=ROOT):
     else:
         data = case_bundle(root, args.summary, args.example, args.function, args.input_index, replay=args.replay,
                            binary=args.binary, timeout=args.timeout, air_dir=args.air_dir,
-                           zig_source=args.zig_source, zig=args.native_zig, difftest=args.difftest, spec=args.spec, pre=args.pre)
+                           zig_source=args.zig_source, zig=args.native_zig, difftest=args.difftest, spec=args.spec, pre=args.pre,
+                           lengths=lengths or None)
     if 'command' in data['replay']:
         data['replay']['command'] = [str(args.output) if c == '<this bundle>' else c for c in data['replay']['command']]
     REPORT.atomic_json(args.output, data)

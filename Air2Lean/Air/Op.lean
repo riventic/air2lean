@@ -284,6 +284,11 @@ structure Layout where
   `normalize` rewrote to the bit-pointer into the vector's integer (`lanePtrLayout`).
   Set by `normalize`, never by the exporter; other backends lay out lanes differently. -/
   packedLanes : Bool := false
+  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend without
+  AVX (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it
+  is padded to 16 bytes (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
+  vector is bit-packed (`x86BoolVecSize`). Set by `normalize`, never by the exporter. -/
+  stridedLanes : Bool := false
   /-- The profile's pointer size in bytes (`Zig.PtrWidth.bytes`): the model's size of a pointer,
   slice, `usize` and allocator in `modelLayout`. Set by `normalize` from the profile, never by the
   exporter, as `packedLanes`. -/
@@ -587,7 +592,8 @@ inductive Op where
   /-- `not` on an integer (bitwise) or a `bool` (logical); `Emit` looks at the type. -/
   | not (a : Val)
   | neg (a : Val)
-  /-- `@abs`. Float-only in the subset (`Check.lean` rejects an integer `abs`). -/
+  /-- `@abs`: of a float, the float; of an integer, the unsigned integer of its width
+  (`Check.lean` `checkOperandTypes`). -/
   | abs (a : Val)
   | shift (op : ShiftOp) (a b : Val)
   | cmp (op : CmpOp) (a b : Val)
@@ -770,6 +776,46 @@ structure Inst where
   op : Op
 
 end
+
+/-- `insts` without its debug instructions (`dbg_stmt`, `dbg_var_*`), which do nothing. -/
+def withoutDebug (insts : Array Inst) : Array Inst :=
+  insts.filter fun i => !(i.op matches .line _ | .dbg ..)
+
+/-- A safety check as Sema emits it (`Sema.addSafetyCheck`): `ok` is the checked condition,
+`member` the default panic handler that runs when it is false (`panicMember?`), `call` that
+call's instruction. -/
+structure SafetyCheck where
+  ok : Val
+  member : String
+  call : InstId
+
+/-- `i` is a Sema safety check: a block whose only instruction branches on a condition and
+whose false branch does nothing but call a default panic handler, marked `noreturn`, and end in
+`unreach`. Debug instructions do not count. Control reaches the instructions after the block
+only through the true branch.
+
+A rule that translates an operation differently because a check covers it
+(`FCtx.shiftCountGuarded`, `exactDivisionChecks`, `sentinelCheckedSlices`) asks this
+recognizer for the check and then only examines `ok`. It is the shape of the checks those
+rules need (`shiftRhsTooBig`, `exactDivisionRemainder`, `sentinelMismatch`) and of most others;
+some handlers are called from other shapes (`unwrapError` after more instructions,
+`corruptSwitch` and `reachedUnreachable` from a `switch` or a plain branch), which this does
+not find. `Raw.checkCond?` (`Air2Lean/Air/Canon.lean`) is the rewrite pass's own, on raw
+instructions: it asks for the true branch and not for a handler. -/
+def Inst.safetyCheck? (i : Inst) : Option SafetyCheck :=
+  match i.op with
+  | .block body => match withoutDebug body with
+    | #[⟨_, _, .condBr ok _ els⟩] => match withoutDebug els with
+      | #[⟨call, _, .call (.func name true ..) _⟩, ⟨_, _, .unreach⟩] =>
+        (panicMember? name).map fun member => { ok, member, call }
+      | _ => none
+    | _ => none
+  | _ => none
+
+/-- The safety checks with the panic handler `member` among `insts` (a function's flat
+instruction list finds every one). -/
+def safetyChecks (member : String) (insts : Array Inst) : Array SafetyCheck :=
+  insts.filterMap fun i => i.safetyCheck?.filter (·.member == member)
 
 /-- A global that a pointer constant points into: a container-level `var` or `const` (`name`),
 or an unnamed constant such as a string literal. -/

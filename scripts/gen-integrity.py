@@ -19,6 +19,10 @@ and requires the committed file to equal the fresh output:
 A tracked generated module that no rule covers fails. EXCEPTIONS lists each reviewed file
 that is not current translator output, with its reason; no Lean module may import one.
 
+The comparison sees a Canon rewrite only through a function it changes, so every translation
+also writes its Canon trace (`--canon-trace-json`) and `check` without `--only` fails on a
+rewrite of the translator that changes no function of any case (`canon_coverage_errors`).
+
 `attest [PATH ...]` (default: every tracked generated module) is the check for evidence
 consumers (proof receipts, theorem inventory records): each file must equal (as above) a fresh
 translation of one of its own cases. Verification never replaces a committed module
@@ -112,6 +116,12 @@ FIXTURES = [
      ["--namespace", "TryPointers", "--prefix", "try_pointers."], "exact"),
     ("tests/roadmap/try-pointers/aliases/TryAliases/Gen.lean", "tests/roadmap/try-pointers/aliases/air/0.16.0",
      ["--namespace", "TryAliases", "--prefix", "try_aliases."], "exact"),
+    # The only committed AIR whose functions `sinkPastChecks` and `errTraces` rewrite
+    # (`canon_coverage_errors`).
+    ("tests/roadmap/null-pointers/NullableNative/Gen.lean", "tests/roadmap/null-pointers/air/0.17.1",
+     ["--namespace", "NullableNative", "--prefix", "nullpointers."], "exact"),
+    ("tests/roadmap/error-tracing/ErrorTracing/Gen.lean", "tests/roadmap/error-tracing/air/0.17.1",
+     ["--namespace", "ErrorTracing"], "exact"),
     ("tests/roadmap/undef-locals/UndefLocals/Gen.lean", "tests/roadmap/undef-locals/air/0.16.0",
      ["--namespace", "UndefLocals", "--prefix", "undef_locals."], "exact"),
     ("tests/roadmap/undef-operands/UndefOperands/Gen.lean", "tests/roadmap/undef-operands/air/0.16.0",
@@ -227,6 +237,11 @@ FIXTURES = [
     # P04/P06: the ring-buffer queue (0.17.1).
     ("tests/roadmap/queue-adt/QueueAdt/Gen.lean", "tests/roadmap/queue-adt/air",
      ["--namespace", "QueueAdt", "--prefix", "queue."], "exact"),
+    # P04: the finite maps behind an interface (0.17.1; map-adt/check.sh).
+    ("tests/roadmap/map-adt/MapAdt/Gen.lean", "tests/roadmap/map-adt/air/0.17.1",
+     ["--namespace", "MapAdt", "--prefix", "map.", "--profile", "abi64-le-v1",
+      "--allocator-model", "translated", "--model-registry",
+      "tests/roadmap/map-adt/registry-map.json"], "exact"),
     ("tests/roadmap/thread-locals/ThreadLocals/Gen.lean", "tests/roadmap/thread-locals/air/0.16.0",
      ["--namespace", "ThreadLocals", "--prefix", "thread_locals."], "exact"),
     ("tests/roadmap/vector-layouts/Lanes/Gen.lean", "tests/roadmap/vector-layouts/air/0.16.0",
@@ -279,10 +294,12 @@ FIXTURES = [
     for v in ("0.15.2", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
-    # T03 check.sh: names.zig (`@tagName`, `@errorName`) per Zig version and target.
-    (f"tests/roadmap/big-endian/BigEndian/Names/V{v.replace('.', '_')}/{ns}/Gen.lean",
-     f"tests/roadmap/big-endian/air/{v}/names/{target}",
-     ["--namespace", f"BigEndian.Names.V{v.replace('.', '_')}.{ns}", "--prefix", "names."], "exact")
+    # T03 check.sh: names.zig (`@tagName`, `@errorName`) and packed_bits.zig (packed unions, packed
+    # structs with a float field) per Zig version and target.
+    (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
+     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
+    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"))
     for v in ("0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -296,6 +313,7 @@ FIXTURES = [
         ("vector_fields", "VectorFields", ("0.14.1", "0.15.2")),
         ("auto_items", "AutoItems", ("0.14.1", "0.15.2")),
         ("opt_items", "OptItems", ("0.14.1", "0.15.2")),
+        ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)))
@@ -351,6 +369,13 @@ FIXTURES = [
      ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
     for stem, d in (("names", "Names"), ("c_ints", "CInts"))
     for v in ("0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: atomics.zig (atomic operations at both pointer widths) per Zig version and target.
+    (f"tests/roadmap/pointer-width/PointerWidth/Atomics/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/atomics/{target}",
+     ["--namespace", f"PointerWidth.Atomics.V{v.replace('.', '_')}.{ns}", "--prefix", "atomics."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
@@ -873,6 +898,9 @@ class Translator:
     def __init__(self, binary, work):
         self.binary, self.work, self.done = binary, Path(work), {}
         self.arguments = {}
+        # Per case: the translator's Canon rewrite list and the rewrites that changed a function
+        # (`--canon-trace-json`), for `canon_coverage_errors`.
+        self.canon = {}
 
     def output(self, index, case):
         """The fresh output bytes, or raise ValueError with the translator's message."""
@@ -899,13 +927,18 @@ class Translator:
             legacy = ["--profile", "legacy-abi64-le"] if "--profile" not in case.args and all(
                 json.loads(f.read_bytes()).get("schema", 0) < 12 for f in air.glob("*.json")) else []
             arguments = [str(air), "-o", str(out), *legacy, *case.args]
-            result = subprocess.run([self.binary, *arguments], capture_output=True, text=True)
+            trace = self.work / f"canon{index}.json"
+            result = subprocess.run([self.binary, *arguments, "--canon-trace-json", str(trace)],
+                                    capture_output=True, text=True)
             if result.returncode != 0 or not out.is_file():
                 message = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
                 self.done[index] = ValueError(f"AIR does not translate: {message.splitlines()[0][:300]}")
             else:
                 self.done[index] = out.read_bytes()
                 self.arguments[index] = arguments
+                record = json.loads(trace.read_bytes())
+                self.canon[index] = (tuple(record["rewrites"]),
+                                     {name for function in record["functions"] for name in function["fired"]})
         if isinstance(self.done[index], ValueError):
             raise self.done[index]
         return self.done[index]
@@ -977,7 +1010,25 @@ def run_check(translator, cases, only, case_only=False):
             errors.append(f"{case.path} [{case.label}]: not the fresh translation ({difference})")
         else:
             print(f"ok {case.label}: {case.path}", file=sys.stderr)
+    if not only and not case_only:
+        errors += canon_coverage_errors(translator.canon.values())
     return errors
+
+
+def canon_coverage_errors(traces):
+    """A Canon rewrite of the translator that changes no function of any case is reported: the
+    comparison cannot see a change to it. (Changing a function is necessary, not sufficient: the
+    emitted Lean may not depend on what the rewrite changed.)"""
+    traces = list(traces)
+    if not traces:
+        return ["no case translated: Canon rewrite coverage unknown"]
+    rewrites = {names for names, _ in traces}
+    if len(rewrites) != 1:
+        return [f"the cases' translations list different Canon rewrites: {sorted(rewrites)}"]
+    fired = set().union(*(names for _, names in traces))
+    return [f"Canon rewrite {name} changes no function of a retranslated case, so this check cannot "
+            "see a change to it: enroll a translation whose AIR it rewrites"
+            for name in next(iter(rewrites)) if name not in fired]
 
 
 def run_write(translator, cases, only):

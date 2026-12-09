@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "models": [],
+  "interfaces": [
+    {
+      "interface": "map.Map",
+      "struct": "map.Map",
+      "contract": "Zig.Full.mapGetPre",
+      "premise": "EXT-05"
+    }
+  ]
+}

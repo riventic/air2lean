@@ -43,8 +43,46 @@ def cases : IO Unit := do
           (if cn ≥ 24 then .error .overflow else if dn < 24 then .ok (shl <<< dn)
             else .error .illegal)
 
+/-- Vector shifts: the guard is decided for a scalar shift only, so every lane checks its own
+amount. `<<` has Sema's check of all lanes before it, which gives `.overflow` first; `>>` has
+it after the shift, so an amount out of range is `.illegal` (over-approximating the panic), as
+without the check. -/
+def vectorCases : IO Unit := do
+  let vec {w : Nat} (f : Fin 4 → BitVec w) : Vec (BitVec w) 4 := ⟨Vector.ofFn f⟩
+  let xs : List Nat := [0x800001, 0xABCDEF, 0xFFFFFF, 1]
+  for cs in [[0, 1, 2, 3], [23, 0, 7, 16], [24, 0, 0, 0], [0, 0, 0, 24], [3, 31, 5, 30],
+      [23, 23, 23, 23], [31, 31, 31, 31]] do
+    let x : Vec (BitVec 24) 4 := vec fun i => BitVec.ofNat 24 xs[i.val]!
+    let c : Vec (BitVec 5) 4 := vec fun i => BitVec.ofNat 5 cs[i.val]!
+    let row := s!"{xs} by {cs}"
+    let inRange := cs.all (· < 24)
+    let shl : Vec (BitVec 24) 4 := vec fun i => x.lanes[i] <<< cs[i.val]!
+    let sar : Vec (BitVec 24) 4 := vec fun i => x.lanes[i].sshiftRight cs[i.val]!
+    check s!"vecShl {row}" (vecShl x c) (if inRange then .ok shl else .error .overflow)
+    check s!"vecShr {row}" (vecShr x c) (if inRange then .ok sar else .error .illegal)
+    check s!"vecUnsafe {row}" (vecUnsafe x c) (if inRange then .ok shl else .error .illegal)
+
+/-- `<<|` is defined for every count: the product, clamped to the operand's range. The count's
+type differs by version (`satConst`: the operand's signed type on 0.14.1; `satWide`: limited to
+the operand's type on 0.14.1, the `u32` itself later); the values do not. Both widths are powers
+of two: for another one Zig 0.14.1 adds its shift-amount check to `<<|`. -/
+def saturatingCases : IO Unit := do
+  for xn in [0, 1, 0x0FFFFFFF, 0x10000000, 0x7FFFFFFF, 0x80000000, 0xF0000000, 0xFFFFFFFF] do
+    let product : Int := (BitVec.ofNat 32 xn).toInt * 8
+    let clamped : Int :=
+      if product < -(2 ^ 31) then -(2 ^ 31) else if product > 2 ^ 31 - 1 then 2 ^ 31 - 1 else product
+    check s!"satConst {xn}" (satConst (BitVec.ofNat 32 xn)) (.ok (BitVec.ofInt 32 clamped))
+  for xn in [0, 1, 0x0FFF, 0x1000, 0x7FFF, 0x8000, 0xFFFF] do
+    for cn in [0, 1, 4, 15, 16, 31, 32, 255, 256, 0x10001, 0xFFFFFFFF] do
+      -- A count of 16 or more shifts every set bit out.
+      let product := xn * 2 ^ (if cn < 16 then cn else 16)
+      check s!"satWide {xn} by {cn}" (satWide (BitVec.ofNat 16 xn) (BitVec.ofNat 32 cn))
+        (.ok (BitVec.ofNat 16 (if product > 0xFFFF then 0xFFFF else product)))
+
 end ShiftCases
 
 def main : IO Unit := do
   ShiftCases.cases
+  ShiftCases.vectorCases
+  ShiftCases.saturatingCases
   IO.println "illegal-behavior shift guards passed"

@@ -31,6 +31,9 @@ of a vector in memory: a lane pointer from Zig 0.17.1 on, rejected at big endian
 | `names.zig`, `air/<version>/names/<target>/` | `@tagName` (an exhaustive enum and a non-exhaustive `enum(u16)`) and `@errorName`, and a name slice stored in memory read back byte by byte; its test is endian-aware |
 | `BigEndian/Names/<version>/<target>/Gen.lean` | Their retained translations |
 | `BigEndian/Names/<version>/Proofs.lean` | Kernel-evaluated facts on each target: the name's length and bytes, the sentinel at index `len`, out of bounds after it, no name for an unnamed tag, and the stored length's least significant byte (byte 7 at big endian, byte 0 at little endian). Written for 0.17.1; the 0.16.0 file is that one renamed (`scripts/fixtures.py instance ... --write` after an edit) |
+| `packed_bits.zig`, `air/<version>/packed_bits/<target>/` | Packed unions (16-bit and `u12`, with an integer, float and packed struct field) and packed structs with a float field or a packed union field: their bytes in memory, stored whole and through bit-pointers, and field reads; its test is endian-aware |
+| `BigEndian/PackedBits/<version>/<target>/Gen.lean` | Their retained translations |
+| `BigEndian/PackedBits/<version>/Proofs.lean` | Kernel-evaluated facts on each target: the bytes and field values the native test expects, and the model's undefined bytes (a NaN field's, a `u12` union's padding). Written for 0.17.1, the 0.16.0 file is that one renamed |
 
 `ZigLean/Endian.lean` parameterizes the byte order; `ZigLean/EndianLemmas.lean` (proof-only)
 proves the integer, float, slice, optional-slice and vector round trips at both orders and the

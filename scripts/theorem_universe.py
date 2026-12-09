@@ -45,6 +45,7 @@ ESCAPES = Path("assurance/kernel-escapes.json")
 GATES = {
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/dispatch/CountdownProof.lean": "tests/roadmap/dispatch/check.sh",
+    "tests/roadmap/emit-large/Agree.lean": "tests/roadmap/emit-large/check.sh",
     "tests/roadmap/global-payload-pointers/GeneratedProofs.lean":
         "tests/roadmap/global-payload-pointers/check-generated.sh",
     "tests/roadmap/indirect-calls/Bridge.lean": "tests/roadmap/indirect-calls/check.sh",
@@ -52,6 +53,7 @@ GATES = {
     "tests/roadmap/env-boundaries/StdIo.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
 }
 PLACEHOLDER = re.compile(r"\b(sorry|admit|native_decide)\b")
 # Never acceptable: the elaborator would write declarations the kernel did not check.

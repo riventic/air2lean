@@ -31,6 +31,8 @@
     "Gen": "tests/roadmap/global-payload-pointers/check.sh writes Gen.lean at gate time from a fresh export.",
     "DeadlineActual.Gen": "tests/roadmap/deadline-futex/root-selected.sh translates the selected fresh export into DeadlineActual/Gen.lean.",
     "ErrorWidth16.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 16-bit fixtures into ErrorWidth16/Gen.lean.",
+    "EmitLarge.Gen": "tests/roadmap/emit-large/check.sh translates a fresh export of emit_large.zig into EmitLarge/Gen.lean (the default split bound).",
+    "EmitLargeSplit.Gen": "tests/roadmap/emit-large/check.sh translates the same export with --split-weight 4 into EmitLargeSplit/Gen.lean.",
     "ErrorWidth8.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 8-bit fixtures into ErrorWidth8/Gen.lean.",
     "ErrorWidth10.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 10-bit fixtures into ErrorWidth10/Gen.lean.",
     "ErrorWidth17.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 17-bit fixtures into ErrorWidth17/Gen.lean.",
@@ -39,7 +41,8 @@
     "ThreadTuplesFallible.Gen": "tests/roadmap/thread-tuples/check.sh translates the committed AIR with --spawn-policy fallible into ThreadTuplesFallible/Gen.lean at gate time.",
     "EnvStd15.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.15.2 std I/O AIR into EnvStd15/Gen.lean with the ENV-03 registry.",
     "EnvStd16.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.16.0 std I/O AIR into EnvStd16/Gen.lean with the ENV-03 registry.",
-    "EnvStd17.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.17.1 std I/O AIR into EnvStd17/Gen.lean with the ENV-03 registry."
+    "EnvStd17.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.17.1 std I/O AIR into EnvStd17/Gen.lean with the ENV-03 registry.",
+    "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {
@@ -109,6 +112,7 @@
     "ZigLean.Mem.Abi": ["SEM-02"],
     "ZigLean.Mem.AbiLemmas": ["SEM-02"],
     "ZigLean.Mem.Repr": ["SEM-01", "SEM-02"],
+    "ZigLean.Mem.Tuple": ["SEM-01", "SEM-02"],
     "ZigLean.Mem.NullLemmas": ["SEM-02"],
     "ZigLean.Mem.Parent": ["SEM-02"],
     "ZigLean.Mem.Noalias": ["SEM-02"],
@@ -147,6 +151,7 @@
     "ZigLean.Conc.PtrAtomicLemmas": ["ORD-05", "THR-08"],
     "ZigLean.Conc.Progress": ["THR-07"],
     "ZigLean.Conc.Total": ["THR-07", "SEM-04"],
+    "ZigLean.Conc.Fair": ["THR-01"],
     "ZigLean.Conc.Returns": ["THR-08", "SEM-04"],
     "ZigLean.Conc.RunInv": ["THR-08"],
     "ZigLean.Conc.TimedSched": ["TMR-02", "THR-05"],
@@ -218,6 +223,7 @@
     "ZigLean.Sep.Full.Conc": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Full.Const": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Full.Dispatch": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
+    "ZigLean.Sep.Full.MapIface": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Full.AllocBridge": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Full.Init": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01", "STK-01", "STK-02"],
     "ZigLean.Sep.Full.WitnessStart": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
@@ -263,6 +269,7 @@
     "ZigLean.Sep.Full.WordRules": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.LockSteps": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.Event": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
+    "ZigLean.Sep.Full.IoEvent": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.TSum": [],
     "ZigLean.Sep.Full.CondInv": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.Cond": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
@@ -299,7 +306,9 @@
     "ZigLean.Os.Malloc": ["OSM-02"],
     "ZigLean.Sep.Full.Malloc": ["OSM-02"],
     "ZigLean.Conc.OsRules": ["OSF-01", "OSF-02", "OST-01", "OST-02", "OSG-01"],
-    "ZigLean.Sep.Full.OsFutex": ["THR-01", "THR-08", "OSF-01", "OSF-02", "OSG-01"]
+    "ZigLean.Sep.Full.OsFutex": ["THR-01", "THR-08", "OSF-01", "OSF-02", "OSG-01"],
+    "ZigLean.Sep.Full.ThreadFutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
+    "ZigLean.Sep.Full.ThreadMutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"]
   },
   "tactic_modules": {
     "fsym": ["ZigLean.Sep.Full.AutoAll"]
@@ -309,8 +318,7 @@
     {"premise": "ALC-02", "scope": "closure", "pattern": "(?:^|\\.)[Aa]llocPolicy\\.(?:maxBytes|failures|fails|budget)$"},
     {"premise": "ALC-03", "scope": "closure", "pattern": "(?:^|\\.)remap|Remap(?!Mode)"},
     {"premise": "ALC-04", "scope": "closure", "pattern": "allocSentinel|freeSentinel"},
-    {"premise": "ALC-05", "scope": "closure", "pattern": "(?:^|\\.)realloc|reallocSentinel|appendSentinel"},
-    {"premise": "ALC-06", "scope": "closure", "pattern": "vtableAlloc|vtableResize|vtableRemap|vtableFree|rawAlignOk"},
+    {"premise": "ALC-05", "scope": "closure", "pattern": "(?:^|\\.)realloc"},
     {"premise": "ALC-08", "scope": "closure", "pattern": "withPlacement|(?:^|\\.)liveBlock$"},
     {"premise": "SEM-04", "scope": "closure", "pattern": "^sep_(?:step|steps|unfold|intro|ret|close|split)$"},
     {"premise": "THR-02", "scope": "closure", "pattern": "(?:^|\\.)(?:spawnC|joinC)$|spawnInit"},
@@ -322,6 +330,7 @@
     {"premise": "THR-09", "scope": "closure", "pattern": "(?:^|\\.)Cooperative(?:\\.|$)"},
     {"premise": "THR-10", "scope": "closure", "pattern": "(?:^|\\.)detachC$|transferHandle|(?:^|\\.)Thread\\.detach$"},
     {"premise": "THR-12", "scope": "closure", "pattern": "set_wp_resource$|(?:^|\\.)EventImpl\\.set_wp$"},
+    {"premise": "SCH-01", "scope": "closure", "pattern": "(?:^|\\.)WeakFair(?:\\.|$)"},
     {"premise": "ORD-01", "scope": "closure", "pattern": "atomic(?:Load|Store|Rmw)|cmpxchg|AtomicOrder|RmwOp"},
     {"premise": "ORD-03", "scope": "closure", "pattern": "seqCst"},
     {"premise": "ORD-04", "scope": "closure", "pattern": "cmpxchgWeak|WeakCas"},
@@ -359,13 +368,13 @@
     {"premise": "OSG-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:interrupt|Linux\\.tgkill|Darwin\\.pthread_kill)$"},
     {"premise": "OSM-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.Darwin\\.(?:malloc|free|malloc_size)$"}
   ],
+  "fairness": {"head": "EventuallyReturnsUnder", "premises": ["SCH-01", "THR-09"]},
   "implies": {
     "DEV-01": ["SEM-02"],
     "ALC-02": ["ALC-01"],
     "ALC-03": ["ALC-01"],
     "ALC-04": ["ALC-01"],
     "ALC-05": ["ALC-01", "ALC-03"],
-    "ALC-06": ["ALC-01", "ALC-03"],
     "ALC-09": ["ALC-01"],
     "ALC-01": ["STD-01"],
     "THR-02": ["THR-01", "STD-02"],
@@ -378,6 +387,7 @@
     "THR-10": ["THR-02", "STD-03"],
     "THR-11": ["STD-09"],
     "THR-12": ["THR-01"],
+    "SCH-01": ["THR-01"],
     "TMR-02": ["STD-10"],
     "THR-08": ["THR-01"],
     "ORD-01": ["ORD-02", "ORD-06"],
@@ -472,7 +482,7 @@
       }
     },
     "unqualified": {
-      "wasm32-freestanding": "The translator rejects atomics, threads and futexes on wasm32 (T02, docs/profiles.md); no theorem carries a concurrency premise for it.",
+      "wasm32-freestanding": "The translator accepts integer atomics on wasm32 but rejects threads and futexes (T02, docs/generated-code.md#pointer-width); there is no mapping argument or evidence for wasm's threads memory model: tests/roadmap/pointer-width compares the model's lines with native output (Node WASI) and states no theorem. No theorem carries a concurrency premise for it.",
       "wasm32-wasi": "As wasm32-freestanding.",
       "s390x-linux": "The translator accepts atomics, futexes, threads and the allocator model on the big-endian profile (T03, PRF-05, docs/profiles.md §Byte order), but the target has no memory-model qualification: no theorem or claim may carry ORD-06 for it (target binding). Missing: a hardware memory model of z/Architecture with an argument that LLVM's SystemZ lowering of atomics is a mapping proved sound for RC11 (the cited proofs cover x86-TSO, ARMv7, ARMv8, POWER and RISC-V, not z/Architecture), and litmus evidence from the hardware. tests/roadmap/big-endian/observed/concurrency-*-s390x-linux.txt are schedule-independent results run under qemu user-mode emulation: they check the byte order of the atomic model, not the hardware's memory ordering.",
       "mips64-linux": "As s390x-linux: accepted by the translator (T03), no memory-model qualification, so no theorem or claim may carry ORD-06 for it. Missing: a hardware memory model of MIPS64 (the architecture has no published axiomatic model) with an argument that LLVM's Mips lowering of atomics (LL/SC, sync) is a mapping proved sound for RC11, and litmus evidence from the hardware. tests/roadmap/big-endian/observed/concurrency-*-mips64-linux.txt are qemu user-mode runs, as for s390x-linux."

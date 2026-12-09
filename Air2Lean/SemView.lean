@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemParts
 import ZigLean.Mem.Lemmas
 
 /-!
@@ -105,7 +105,18 @@ theorem UpToReads.refl (m : Mem) : UpToReads m m where
 def Value.noPtr : Value → Bool
   | .ptr _ => false
   | .optSome v | .errOk v => v.noPtr
+  | .aggCons v t => v.noPtr && t.noPtr
   | _ => true
+
+/-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
+theorem noPtr_partWise : PartWise (·.noPtr = true) where
+  int _ _ _ := rfl
+  bool _ := rfl
+  void := rfl
+  optNone := rfl
+  optSome _ h := h
+  nil := rfl
+  cons a b := by simp only [Value.noPtr, Bool.and_eq_true]
 
 def FrOk (fr : Frame) : Prop := fr.blocks = [] ∧ ∀ k v, fr.cells k = some v → v.noPtr = true
 
@@ -411,6 +422,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
   | int t n => exact constVal_noPtr f (.int t n) w hw
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
+  | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw
   | _ =>
     simp only [operand] at hw
     repeat' split at hw
@@ -486,6 +498,15 @@ theorem memFree_liftPure {α β : Type} {P : β → Prop} (r : Result α) (g : �
     rw [StateT.run_bind, StateT.run_lift]
     simp only [StateT.run_pure, bind_assoc, pure_bind, bind_pure_comp, Functor.map_map, Function.comp_def]⟩
 
+/-- `aggregate_init`: the aggregate of operands without a pointer has none. -/
+theorem ofList_mapM_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
+    {env : Env} (h : EnvOk f V args env) (l : List Val) :
+    OkR (·.noPtr = true) (do pure (.ofList (← l.mapM (operand f env))) : Result Value) := by
+  intro r hr
+  obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr
+  cases hr
+  exact (noPtr_partWise.ofList vs).2 (Result.mapM_ok _ _ vs hvs fun a _ => operand_noPtr h a)
+
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -495,11 +516,14 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact okR_throw
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
+    | exact ofList_mapM_noPtr h _
     | ((with_reducible apply okR_bind); intro _)
     | (exact optGet_ok ‹_›)
     | (exact errGet_ok ‹_›)
     | exact errGetErr_ok
     | exact errWrap_ok
+    | (exact noPtr_partWise.field _ _ ‹_›)
+    | (exact noPtr_partWise.item _ _ ‹_›)
     | split)
 
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
@@ -660,11 +684,11 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
     simp only [roBody, Bool.and_eq_true] at hro
     simp only [execBody]
     exact ih hro.1 hro.2 henv
-  case case27 =>
+  case case28 =>
     intro s w x el env ih _ hel henv
     simp only [execSwitch]
     exact ih hel henv
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm hc hel henv
     simp only [roCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -672,7 +696,7 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
       split
       · exact ihb hc.1 henv
       · exact ihm hc.2 hel henv
-  case case29 =>
+  case case30 =>
     intro id body env ih hb henv
     simp only [execLoop, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     exact sim_loop _ (ih hb henv)
@@ -867,7 +891,20 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
       · cases hv; exact hitems _ (Array.getElem_mem _)
       · cases hv
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 ih hro hrest henv
+    intro i rest env p hop hro hrest henv
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, retLoadVal]
+    refine sim_bind (P := fun v : Value => v.noPtr = true) ?_ fun v hv => sim_pure hv
+    cases (operandTy env p).bind (retLoadTy? f) with
+    | none => exact sim_liftR _ fun _ h => by cases h
+    | some t =>
+      refine sim_bind (sim_liftR _ (operand_noPtr henv p)) fun w _ => ?_
+      cases w with
+      | cell k =>
+        exact sim_bind (sim_get (P := FrOk) fun _ h => h) fun fr hfr => sim_liftR _ (cellRead_ok hfr _ k)
+      | _ => exact sim_liftMem (evalMem_memFree henv _ trivial)
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i
     have hri := roNested_inst hro
     have hop := roInst_evalMem hri fun k idx h => h17 k idx h
@@ -893,6 +930,7 @@ theorem execBody_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
       | (exfalso; apply h16; rfl)
       | (exfalso; apply h17; rfl)
       | (exfalso; apply h18; rfl)
+      | (exfalso; apply h19; rfl)
       | (simp only [execInst]
          exact sim_bind (sim_liftMem (evalMem_memFree henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
@@ -964,13 +1002,6 @@ theorem VClock.le_bump_mono {a b : VClock} (t : Nat) (h : VClock.le a b = true) 
   split
   · have := h t; omega
   · exact h i
-
-theorem Result.map_ok_inv {α β : Type} {f : α → β} {x : Result α} {b : β}
-    (h : (f <$> x).run = some (.ok b)) : ∃ a, x.run = some (.ok a) ∧ f a = b := by
-  rw [← bind_pure_comp] at h
-  obtain ⟨a, ha, hb⟩ := Result.bind_ok h
-  cases hb
-  exact ⟨a, ha, rfl⟩
 
 /-- `mapM` of a lifted pure function over `Array.range n` in memory: the memory is unchanged and
 each item is the function's value. -/

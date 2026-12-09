@@ -46,7 +46,11 @@
         },
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
-          "anchor": "an atomic op is outside the 32-bit pointer model"
+          "anchor": "an atomic op on a pointer is outside the 32-bit pointer model"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "64-bit integer representation is outside the wasm32-wasi model"
         },
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
@@ -68,9 +72,11 @@
         {"name": "x64-c-long-narrowing-unchecked", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "x64-c-int-widening-zero-extends", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-long-long-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
-        {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"}
+        {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact."
+      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics mutant must change exactly its cases' lines against the native observation."
     },
     "T03": {
       "categories": [
@@ -88,14 +94,21 @@
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "(\"reject.atomicU12.json\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=\"a `packed union` with a field narrower than the union is outside\""
         }
       ],
       "mutants": [
         {"name": "bitptr-load-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "bitptr-store-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "big-endian-instances-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "profile-selection"}
+        {"name": "big-endian-instances-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "profile-selection"},
+        {"name": "packed-union-get-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "packed-union-bits-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "packed-float-struct-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained s390x translation; check.sh runs Diff.lean against each mutant and requires a full run whose output differs from the committed s390x observation."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig and packed_bits.zig; check.sh builds each mutant and requires the byte-order theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
@@ -113,13 +126,31 @@
         {
           "path": "tests/roadmap/weak-ordering/test_weak.py",
           "anchor": "def test_load_buffering_is_a_rejected_shape"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "def test_weakened_rows_fail"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "def test_helpers_are_checked_as_their_names_say"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
+          "anchor": "assert codes == [\"OUTLINE_ATOMIC\", \"PROFILE_FAILURE\"], codes"
         }
       ],
       "mutants": [
         {"name": "abi-probe-layout-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "layout"},
         {"name": "abi-probe-pointer-width-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "layout"},
         {"name": "abi-probe-features-unordered", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "abi-probe-pair-version-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
+        {"name": "abi-probe-pair-version-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "lowering-acquire-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-release-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-retry-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "outline-atomic-ignores-features", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "profile-selection"},
+        {"name": "outline-atomic-strong-only", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ]
     },
     "T05": {
@@ -633,9 +664,33 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "layout",
           "anchor": "opt_nestedToInt: 0x1220111"
+        },
+        {
+          "name": "tup_intToPair11",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToPair11: 0x44"
+        },
+        {
+          "name": "tup_intToWide1",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToWide1: 0x0"
+        },
+        {
+          "name": "tup_intToNested",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToNested: 0x5"
+        },
+        {
+          "name": "tup_intToOptPair",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tup_intToOptPair: 0xffff"
         }
       ],
-      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
+      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
     },
     "L08": {
       "categories": [
@@ -726,6 +781,10 @@
         {
           "path": "tests/roadmap/lang-long-tail/test_cli.py",
           "anchor": "def float_lanes"
+        },
+        {
+          "path": "tests/roadmap/vector-layouts/Checker.lean",
+          "anchor": "stage2_x86_64 with AVX: an element-stride vector is accepted"
         }
       ],
       "mutants": [
@@ -762,6 +821,16 @@
         {
           "name": "lane_constant_offset",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "stride_as_packed",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "stride_lane_loose",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
         }
       ]
@@ -1327,9 +1396,29 @@
           "name": "missing-test-accepted",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "rc11-sc-axiom-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rc11-coherence-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rc11-release-acquire-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "ord03-reading-dropped",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracle of the sequentially consistent outcomes and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
+      "note": "The `seq_cst` semantics is not implemented (docs/research/C10.md), so it has no mutants: a model that treats `seq_cst` as release/acquire is what main has today, and tests/roadmap/sc-order/Sc.lean records by `#guard` that no litmus outcome separates the two (premise ORD-03). The mutants cover what exists: Sc.lean's executable oracles (the sequentially consistent interleavings and the axiomatic RC11 oracle with ORD-03's reading of `seq_cst` as `acq_rel`) and its check of the native observations. Mutants of the semantics (a dropped SC floor, an SC write placed before the newest SC message) are due with the implementation."
     },
     "C11": {
       "categories": [
@@ -1533,6 +1622,11 @@
           "name": "io-broadcast-dropped",
           "path": "tests/roadmap/cond-broadcast/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "gate-broadcast-is-signal",
+          "path": "tests/roadmap/cond-broadcast/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -1567,9 +1661,27 @@
         {
           "path": "tests/roadmap/resize-remap/Check.lean",
           "anchor": "failed remap changed bytes, capacity or lifetime"
+        },
+        {
+          "path": "tests/roadmap/alloc-translated/expected-linux.txt",
+          "anchor": "page_grow_stale remap fault realloc fault"
+        },
+        {
+          "path": "tests/roadmap/alloc-translated/expected-linux.txt",
+          "anchor": "page_grow_enomem remap ok 4 realloc ok 4"
         }
       ],
       "mutants": [
+        {
+          "name": "page-remap-failure-unmaps-old",
+          "path": "tests/roadmap/alloc-translated/mutant.sh",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "page-remap-keeps-old-length",
+          "path": "tests/roadmap/alloc-translated/mutant.sh",
+          "category": "layout"
+        },
         {
           "name": "failure-mutates-old",
           "path": "tests/roadmap/resize-remap/mutations.py",
@@ -1595,7 +1707,8 @@
           "path": "tests/roadmap/resize-remap/mutations.py",
           "category": "other"
         }
-      ]
+      ],
+      "note": "The page-* mutants mutate the translated PageAllocator's realloc (alloc-translated/AllocTranslated/PageLinux.lean) and are rejected by the unchanged PageSpec.remap_spec: a failed mremap that unmaps the old mapping, and an mremap asked for the old page count. Their negative tests are the native lines of the translated allocator: the old address of a moved block faults, and a growth the kernel refuses returns the old block (4 bytes). The resize-remap entries test the hand-written byte remap policy of the std model, which is to be deleted (docs/allocator-model.md, step 4); they go with it."
     },
     "M03": {
       "categories": [
@@ -1755,9 +1868,34 @@
           "name": "raw-free-alignment-is-one",
           "path": "tests/roadmap/callbacks/mutants.py",
           "category": "layout"
+        },
+        {
+          "name": "kinds-ff-sentinel-is-zero",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-opt-sentinel-is-non-null",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-flt-sentinel-is-negative-zero",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-over-alignment-is-natural",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "kinds-copy-omits-sentinel",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "layout"
         }
       ],
-      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec. The negative tests are over the contract (Interfaces/RawNeg.lean: a raw call without a precondition has no proof); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
+      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: a raw call without a precondition has no proof, each statement's output pinned by #guard_msgs to its obstruction); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
     },
     "M05": {
       "categories": [
@@ -2435,6 +2573,18 @@
         {
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "anchor": "shift-pop-no-move rejected (the shifting array's pop_spec fails for a pop that moves no cell)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-direct-put-no-flag rejected (Direct's put fails the contract when it sets no flag)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-bits-get-bit-zero rejected (Bits' get fails the contract when it tests the wrong bit)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-swap-premise-dropped rejected (swap's result needs both keys present)"
         }
       ],
       "mutants": [
@@ -2452,9 +2602,24 @@
           "name": "shift-pop-no-move",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "map-direct-put-no-flag",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-bits-get-bit-zero",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-swap-premise-dropped",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell."
+      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence."
     },
     "P05": {
       "categories": [],
@@ -2669,7 +2834,11 @@
         },
         {
           "path": "tests/roadmap/counterexamples/test_goal.py",
-          "anchor": "def test_a_slice_the_function_writes_is_rejected_with_the_reason"
+          "anchor": "def test_a_pointer_result_is_rejected_with_the_reason"
+        },
+        {
+          "path": "tests/roadmap/counterexamples/test_goal.py",
+          "anchor": "def test_a_nan_result_is_never_a_counterexample"
         },
         {
           "path": "tests/roadmap/counterexamples/test_row.py",
@@ -3570,7 +3739,39 @@
           "name": "panic-null-as-illegal",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
-        }
+        },
+        {"name": "agg-field-next-for-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
+        {"name": "agg-field-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-sentinel-as-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
+        {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-count-sentinel-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "agg-const-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-arg-field-types-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-arg-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-arg-item-types-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-cell-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-enc-offsets-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "agg-dec-offsets-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "agg-store-undef-noop", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-store-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-endian-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "opt-dec-some-as-none", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-bitless-loaded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "retload-no-layout-loaded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "retload-returns-void", "path": "tests/roadmap/air-semantics/mutations.py", "category": "forwarding"},
+        {"name": "retload-cell-at-pointer-type", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-memory-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "int-padding-extended-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "int-padding-loose-as-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "int-padding-unknown-as-loose", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "int-padding-signedness-flipped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-load-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-store-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-store-undef-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"}
       ],
       "note": "Two kinds of mutants. test_lean.py changes one operator of the AIR a committed certificate embeds (Proofs/<Ex>/AirCert.lean) and requires the certificate to fail in that function's theorem. mutations.py changes one arm of the interpreter itself (Air2Lean/Sem.lean) per mutant, over every family of arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons, casts, optionals and error unions, memory, control flow, calls and panic names): the mutated module must still build, SemArms.lean must fail the named checks, and for the arms a committed certificate exercises the certificate must fail in the named theorems. Not mutated, because Sem.lean's own theorems reject the change before any check runs: the block and loop exit arms (`execBody_ok`), the argument check of `execFunc` (`argsOk_cons`, `valOk_int`) and the `Value` accessors (their `rfl` lemmas). The order in which a frame's blocks are freed is not observable in the model (`Zig.free` accepts any live block), so its mutant is equivalent and not designated. The value kinds outside the fragment have no semantics to mutate."
     },
@@ -3698,7 +3899,22 @@
           "category": "other"
         },
         {
+          "name": "true-check-ptr-past-call",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-check-ptr-epoch-at-check",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "sink-any-nullable-operand",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "sink-past-call",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         }

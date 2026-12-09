@@ -747,9 +747,10 @@ register have merged.
 
 The list of what `fsym` still lacks, with the workaround sites and their deletion plans, is data too:
 `assurance/engine-ledger.json` (one record per row), rendered to `docs/engine-ledger.md` by
-`scripts/engine-ledger.py generate` (`scripts/regen.sh`, step `engine-ledger`). `scripts/engine-ledger.py
-check` runs in `scripts/preflight.sh` (tests: `tests/roadmap/engine-ledger`) and fails on a malformed row, a
-stale view, a `ledger #N` citation in a tracked `.lean`/`.md`/`.py` file whose row does not exist, and a
+`scripts/engine-ledger.py generate` (`scripts/regen.sh`, step `engine-ledger`), which also writes the row
+count after ROADMAP.md's link to the ledger (`(N rows: O open, C closed)`; never edit it by hand).
+`scripts/engine-ledger.py check` runs in `scripts/preflight.sh` (tests: `tests/roadmap/engine-ledger`) and
+fails on a malformed row, a stale view or row count, a `ledger #N` citation in a tracked `.lean`/`.md`/`.py` file whose row does not exist, and a
 closed row cited next to the word "workaround" (the workaround is still there). A PR that adds a workaround
 adds or cites its row; a PR that deletes the last workaround of a row closes it. Rows of two PRs are separate
 records in one file; after a merge conflict take both sides and run `generate`.
@@ -970,7 +971,9 @@ gated without an edit. A test that cannot run there (it takes a built translator
 report as an argument, starts `lake`, or uses build outputs when it finds them) is entered in the
 script's `OUTSIDE` table with what it needs and stays where it runs: its CI step, its fixture's
 `check.sh` (`scripts/fixture-checks.sh`), or the full `scripts/preflight.sh`. Of those, the tests
-with an offline `--self-test` mode run in that mode. `scripts/unit-tests.py --list` prints where
+with an offline `--self-test` mode run in that mode. An `OUTSIDE` test that nothing runs is an error:
+a workflow or a script must name its path, a shell script in its directory its file name, or a
+`unittest discover -s` its directory. `scripts/unit-tests.py --list` prints where
 each test stands. A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
 and has failed (`scripts/par.py`, `Job.timeout_s`), so a hung test fails the gate. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
 scripts, which likewise start no Lean and no compiler.

@@ -1,0 +1,15 @@
+usizeAdd: 1
+usizeAddTop: 2
+usizeSub: 4294967294
+isizeMaxMin: -2147483648
+usizeCas: 4294967295
+usizeCasWeak: 4294967295
+usizeBytes: 1144
+valueFetch: 1
+u8Nand: 207
+u16Bits: 27957
+u32MaxXchg: 7
+i32Min: -7
+enumOps: 16
+boolOps: 2
+packedOps: 23610
