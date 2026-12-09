@@ -2498,8 +2498,25 @@ where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) :=
   if L.hasExprMVar || L.hasFVar then return none
   return some (L, pcs)
 
-/-- An instance of `ty = LawfulEnc U inst`: synthesized, or for a struct (`inst` its `Enc`) from
-its layout (`lawfulEncOf?` above); cached per run. -/
+/-- The `LawfulEnc` of an exhaustive enum `U` (an inductive of constructors without fields, as
+the translator emits one) by `LawfulEnc.ofTag`: the tag's encoding, its law (synthesized), the
+tag function and the decoding's continuation read off `U`'s `Enc` instance by `rfl`, and each
+value's tag by cases. A non-exhaustive enum (a structure of its bits) or a tag encoding without
+a law gets none. -/
+def enumLawfulEnc? (U : Expr) : TacticM (Option Expr) := do
+  let .const tn _ := (← whnfR U).getAppFn | return none
+  unless ← isEnumType tn do return none
+  let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
+  let g ← mkFreshExprSyntheticOpaqueMVar (mkApp2 (mkConst ``LawfulEnc) U inst)
+  let tac ← `(tactic| (
+    refine Zig.LawfulEnc.ofTag _ (by exact inferInstance) _ _ rfl (fun _ => rfl) (fun _ => rfl) ?_
+    intro v; cases v <;> rfl))
+  unless ← closeWith g.mvarId! tac do return none
+  return some (← instantiateMVars g)
+
+/-- An instance of `ty = LawfulEnc U inst`: synthesized, for an exhaustive enum from its tag
+(`enumLawfulEnc?`), or for a struct (`inst` its `Enc`) from its layout (`lawfulEncOf?` above);
+cached per run. -/
 partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
   let ty ← instantiateMVars ty
   if let some i ← trySynth? ty then return some i
@@ -2511,6 +2528,7 @@ partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) :
     try go (ty.getArg! 0) catch ex => do
       trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
 where go (U : Expr) : TacticM (Option Expr) := do
+  if let some i ← enumLawfulEnc? U then return some i
   let some (L, pcs) ← structLayoutOf? U | return none
   let some fs ← structFields? U | return none
   let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)

@@ -499,13 +499,10 @@ theorem releaseBool_spec (s : Slice) (bs : Array Byte) (hlen : s.len.toNat + 1 =
   unfold Buf_bool_1_false_release mem_Allocator_free__anon_feae2fbd6468
   fsym [free_undef h]
 
-/-! ## `Enum`: `[:.end]E`, an exhaustive `enum(u8)`, 1 byte at alignment `2 ^ 0` -/
+/-! ## `Enum`: `[:.end]E`, an exhaustive `enum(u8)`, 1 byte at alignment `2 ^ 0`
 
-/-- The instance's fact about its encoding: a tag is one byte and reads back as stored (the
-generated decoding rejects only a byte that names no tag). -/
-instance : LawfulEnc E where
-  size_encode v := by cases v <;> decide +kernel
-  decode_encode v := by apply ExceptT.ext; cases v <;> decide +kernel
+`fsym` derives `E`'s `LawfulEnc` from its tag (`LawfulEnc.ofTag`, `lawfulEncOf?`): no instance
+here. -/
 
 /-- `a.free(s)` of a `[]E`: the grant goes back. -/
 theorem freeEnum_spec (s : Slice) (bs : Array Byte) (hlen : s.len.toNat = bs.size)
