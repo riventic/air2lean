@@ -259,22 +259,6 @@ EXT_LET = re.compile(r"\(letI : Zig\.Enc \(BitVec (\d+)\) := Zig\.intEncExt \.(?
 EXT_ENC = re.compile(r"\(Zig\.intEncExt \.(?:little|big) (?:true|false) \d+\)\.(encode|decode)\b")
 
 
-def without_int_ext(text):
-    """`text` with 0.17.1's extended encoding of integers with padding bits (`Zig.intEncExt`,
-    `Dialect.intPadding`) replaced by the default instance, as a 0.16.0 translation spells it."""
-    text = EXT_ENC.sub(r"Zig.Enc.\1", text)
-    while m := EXT_LET.search(text):
-        depth, i = 1, m.end()
-        while depth:
-            depth += {"(": 1, ")": -1}.get(text[i], 0)
-            i += 1
-        text = text[:m.start()] + text[m.end():i - 1] + text[i:]
-    return text
-
-
-F16_FMA_VIA_F64 = re.compile(r"Zig\.Float\.conv \.f16 <\$> Zig\.Float\.(fma(?:Rt017)?Chk) ")
-
-
 def balanced(text, i):
     """The end of the parenthesized term that starts at `text[i]`."""
     depth = 0
@@ -283,6 +267,19 @@ def balanced(text, i):
         if depth == 0:
             return j + 1
     raise AssertionError(f"unbalanced term at {i}")
+
+
+def without_int_ext(text):
+    """`text` with 0.17.1's extended encoding of integers with padding bits (`Zig.intEncExt`,
+    `Dialect.intPadding`) replaced by the default instance, as a 0.16.0 translation spells it."""
+    text = EXT_ENC.sub(r"Zig.Enc.\1", text)
+    while m := EXT_LET.search(text):
+        end = balanced(text, m.start())
+        text = text[:m.start()] + text[m.end():end - 1] + text[end:]
+    return text
+
+
+F16_FMA_VIA_F64 = re.compile(r"Zig\.Float\.conv \.f16 <\$> Zig\.Float\.(fma(?:Rt017)?Chk) ")
 
 
 def without_f16_fma_via_f64(text):
