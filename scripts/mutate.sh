@@ -243,6 +243,20 @@ want_mutation() {
   return 1
 }
 
+# Mutations of a rule that only some Zig versions' AIR reaches (`label:version,...`): on every
+# other version the mutated translator emits the same code (an equivalent mutant), so the
+# mutation is not run there. (aw): 0.16.0+ keep a packed field behind a bit-pointer base a
+# bit-pointer, whose byte offset is 0 (Emit.lean `.structFieldPtr`).
+version_mutations="aw:0.14.1,0.15.2"
+on_version() {
+  local entry
+  for entry in $version_mutations; do
+    [ "${entry%%:*}" = "$1" ] || continue
+    case ",${entry#*:}," in *",$zig_version,"*) return 0 ;; *) return 1 ;; esac
+  done
+  return 0
+}
+
 # A mismatch is evidence only if the unmutated example passes first. Run each selected
 # differential example once; proof-only labels have their own baseline below.
 # select_example <var> <ex> <label>...: append <ex> to $<var> if it is selected and one of the
@@ -252,7 +266,7 @@ select_example() {
   shift 2
   has_example "$ex" || return 0
   for label in "$@"; do
-    if want_mutation "$label"; then
+    if want_mutation "$label" && on_version "$label"; then
       printf -v "$var" '%s %s' "${!var}" "$ex"
       return 0
     fi
@@ -660,6 +674,8 @@ tree_mutation() {
   local label="mutation ($1)" ex=$2
   if ! want_mutation "$1"; then
     echo "$label: skipped (not in this shard)"
+  elif ! on_version "$1"; then
+    echo "$label: skipped (equivalent on Zig $zig_version: version_mutations)"
   elif ! has_example "$ex"; then
     echo "$label: skipped (AIR2LEAN_EXAMPLES excludes $ex)"
   else
