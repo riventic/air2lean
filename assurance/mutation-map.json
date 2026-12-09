@@ -2757,9 +2757,24 @@
           "name": "shift-pop-steps-short",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "append-growth-factor-dropped",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-grows-to-plus-one",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-oom-capacity-changed",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length."
+      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. The capacity append retains (Proofs/Lists/Append.lean) is not provable as one item more than the list holds, nor as changed by an append that fails with OutOfMemory, and the retained-capacity bound fails without the half of the length that a growth adds."
     },
     "P07": {
       "categories": [],

@@ -128,6 +128,9 @@ if ! grep -q '^def array_list_ArrayListAlignedUnmanaged_u32_null_append ' "$work
   exit 1
 fi
 lists_tree 0.14.1 "${lists_proofs_no_allocator[@]}"
+# P06: the capacity `append` retains (append_cap_spec, append_bounded) is not provable for the
+# designated mutants of its statement and bound.
+bash "$here/append-mutants.sh"
 # The proofs over the 0.17.1 translations (docs/interfaces.md, proof side), kernel-checked with
 # only the standard axioms; ClosureCX (after MixSpec, which it imports) is the counterexample to
 # using the environment's contract for a vtable of the program.
