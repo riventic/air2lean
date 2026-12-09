@@ -204,9 +204,10 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
         LawfulEnc.decode_encode _, hO.1, by decide⟩, hO.2.1, hO.2.2⟩⟩
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, hX0, fun u hu => hXu u (by unfold ThreadId at *; omega)⟩⟩,
       fun e he hr => .inr fun u hu => ?_, ⟨rIO, ⟨A', bs, hA', hbs, hdec, hio'⟩, hIOoff, rfl⟩,
-      ⟨blk, hblk, hl, hS, hK⟩, hwsOk, hweOk, hI, by rw [hc]; rfl, fun h => by rw [hX0] at h; cases h,
-      fun _ => hwez, ?_, fun u h => by rw [hc u] at h; cases h, fun _ j hj _ => .inl ?_,
-      fun n h => by rw [hX0] at h; cases h, fun h => by rw [hX0] at h; cases h,
+      ⟨blk, hblk, hl, hS, hK⟩, hwsOk, hweOk, hI, (by rw [hc]; rfl),
+      fun h => (by rw [hX0] at h; cases h),
+      fun _ => hwez, ?_, fun u h => (by rw [hc u] at h; cases h), fun _ j hj _ => .inl ?_,
+      fun n h => (by rw [hX0] at h; cases h), fun h => (by rw [hX0] at h; cases h),
       fun w hw => by simp [hq] at hw, fun u h => absurd (hc u) h,
       fun u => iff_of_false (by rw [hjf u]; exact Bool.false_ne_true)
         (by rw [hX0]; show ¬ (1 ≤ u ∧ u ≤ 0); omega),
@@ -422,7 +423,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
     fun _ => by rw [hhE]; exact hu.ep1 (by rw [hG0]; exact hp₀.2.1),
     by have := hu.epB; rw [hG0] at this; rw [upd_self, hhE, FCond.lastS_congr hS]; exact this,
     fun _ _ => by rw [hX0]; exact hp₁.1, fun _ j hj hr => ?_,
-    fun n h => by rw [hX0] at h; cases h, fun h => by rw [hX0] at h; exact absurd h hp₁.2.2.1,
+    fun n h => (by rw [hX0] at h; cases h), fun h => by rw [hX0] at h; exact absurd h hp₁.2.2.1,
     fun w hw => hu.q w hw, fun u hu' => ?_,
     fun u => by
       rw [congrFun hjB u, hX0]; have := hu.jn u; rw [hG0] at this; exact this,
