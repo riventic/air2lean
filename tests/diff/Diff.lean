@@ -952,6 +952,22 @@ def runLayout : IO Unit := do
   processMem ex m0 "shapeArea" (fun g a => return Layout.shapeArea (← ptrOf g a[0]!))
     fun _ v => natStr v false
   processMem ex m0 "growCircle" (fun g a => return Layout.growCircle (← ptrOf g a[0]!)) unitStr
+  -- A `Shape` value from `[kind, a, b]`, as tests/diff/layout/harness.zig's `shapeOf`.
+  let shapeOf (k x y : Int) : Layout.Shape :=
+    match k with
+    | 0 => .circle (bv 32 x)
+    | 1 => .rect { w := bv 16 x, h := bv 16 y }
+    | _ => .none
+  processMem ex m0 "copyShape" (fun g a => do
+    return Layout.copyShape (← ptrOf g a[0]!)
+      (shapeOf (← getInt a[1]!) (← getInt a[2]!) (← getInt a[3]!)))
+    fun _ v => natStr v false
+  processMem ex m0 "bumpTagged"
+    (fun g a => return Layout.bumpTagged (← ptrOf g a[0]!) (bv 8 (← getInt a[1]!)))
+    fun _ v => natStr v false
+  processMem ex m0 "bumpInner" (fun g a => do
+    return Layout.bumpInner (← ptrOf g a[0]!) (bv 16 (← getInt a[1]!)) (bv 8 (← getInt a[2]!)))
+    fun _ v => natStr v false
   processMem ex m0 "bumpDigit" (fun _ a => return Layout.bumpDigit (bv 8 (← getInt a[0]!)))
     fun _ v => natStr v false
   processMem ex m0 "setNum" (fun g a => do

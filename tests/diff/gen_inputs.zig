@@ -2738,6 +2738,55 @@ fn genLayout(rng: std.Random) !void {
             try writer.print(",{d}]}}\n", .{rng.int(u6)});
         }
     }
+    try genLayoutUnionPtrs();
+}
+
+/// copyShape, bumpTagged and bumpInner, from their own stream (`policyPrng`), so that the
+/// inputs of every function before them stay byte-identical.
+fn genLayoutUnionPtrs() !void {
+    var prng = policyPrng("layout union pointers");
+    const rng = prng.random();
+    // copyShape(p: *Shape, s: Shape): a 12-byte buffer at offset 0 or 4 (`Shape` is 8 bytes,
+    // align 4); `s` as `[kind, a, b]` (0 `.circle = a`, 1 `.rect = .{ .w = a, .h = b }`,
+    // 2 `.none`), each kind in a third of the lines.
+    {
+        var file = try openLayout("copyShape");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            try writeBufs(writer, &.{Bytes.random(rng, 12)});
+            try writePtr(writer, 0, 4 * rng.uintLessThan(usize, 2));
+            const kind = i % 3;
+            const a: u32 = if (kind == 1) rng.int(u16) else edgyU32(rng);
+            try writer.print(",{d},{d},{d}]}}\n", .{ kind, a, rng.int(u16) });
+        }
+    }
+    // bumpTagged(p: *Tagged, d: u8): `Tagged` is 8 bytes (the u32 tag at 0, the payload at 4) in
+    // a 12-byte buffer at offset 0 or 4; the tag is 0 (`.byte`) or 1 (`.pair`).
+    {
+        var file = try openLayout("bumpTagged");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            var b = Bytes.random(rng, 12);
+            const off = 4 * rng.uintLessThan(usize, 2);
+            b.setU32(off, @intCast(i % 2));
+            try writeBufs(writer, &.{b});
+            try writePtr(writer, 0, off);
+            try writer.print(",{d}]}}\n", .{rng.int(u8)});
+        }
+    }
+    // bumpInner(o: *Outer, bits: u16, d: u8): a 4-byte buffer at offset 0 or 2.
+    {
+        var file = try openLayout("bumpInner");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |_| {
+            try writeBufs(writer, &.{Bytes.random(rng, 4)});
+            try writePtr(writer, 0, 2 * rng.uintLessThan(usize, 2));
+            try writer.print(",{d},{d}]}}\n", .{ rng.int(u16), rng.int(u8) });
+        }
+    }
 }
 
 // --- examples/vectors: the other lane-wise ops ---------------------------------------------
