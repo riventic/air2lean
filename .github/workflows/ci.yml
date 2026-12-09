@@ -544,12 +544,12 @@ jobs:
             mutate: false
           - zig: "0.14.1"
             part: "golden"
-            examples: "basic errors floatops floats layout options pointers recursion variants"
+            examples: "basic errors floatops floats layout options pointers recursion threadsync variants"
             full: false
             mutate: false
           - zig: "0.14.1"
             part: "lean"
-            examples: "basic errors floatops floats layout options pointers recursion variants"
+            examples: "basic errors floatops floats layout options pointers recursion threadsync variants"
             full: false
             mutate: false
           - zig: "0.16.0"
@@ -2032,6 +2032,13 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-broadcast/check.sh
 
+      # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
+      # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
+      # a check tree, must fail in the proof module of their code. Version-independent: one row.
+      - name: Threadsync 0.14.1 mutants (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: bash tests/roadmap/threadsync-versions/check.sh
+
       # Translation and input/output hash checks; declared proof goals remain unverified.
       - name: Project manifest regressions and example translation
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' }}
@@ -3061,6 +3068,21 @@ jobs:
             --replace Proofs/Threadsync/Gen.lean=tests/golden/0.15.2/threadsync/Gen-linux-aarch64.lean
           cd .lake/check-tree/0.15.2-linux-aarch64
           lake build Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Cond Proofs.Threadsync.Handoff Proofs.Threadsync.Mutex
+
+      # 0.14.1 (x86_64-linux and aarch64-linux; 0.14.1 has no aarch64-macos host): the futex,
+      # mutex, event and wait-group proofs hold for its translations too (`Thread.Futex.wake`
+      # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`/`Handoff` name
+      # `Thread.Condition.FutexImpl.wait`'s generated loops, which 0.14.1 numbers differently.
+      - name: Build threadsync proofs (0.14.1 translations)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
+        run: |
+          # Not .lake/check-tree/0.14.1: that is scripts/check.sh's build tree of this row.
+          for os in linux linux-aarch64; do
+            gen=Gen-$os.lean; [ "$os" = linux ] && gen=Gen.lean
+            python3 scripts/check-tree.py create ".lake/check-tree/0.14.1-threadsync-$os" \
+              --replace "Proofs/Threadsync/Gen.lean=tests/golden/0.14.1/threadsync/$gen"
+            (cd ".lake/check-tree/0.14.1-threadsync-$os" && lake build Proofs.Threadsync.Futex Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Mutex Proofs.Threadsync.WaitGroup)
+          done
 
       # `sync` is a case family: its 0.17.1 translation is its own module
       # (Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean), and its `Io.Mutex` and `Io.Condition`
