@@ -618,7 +618,7 @@ def selection(root, examples, version, host):
     return rows
 
 def source_hashes(root):
-    paths=[root/name for name in ('scripts/diff.sh','scripts/diff-report.py','tests/diff/Diff.lean','tests/diff/Outcome.lean','tests/diff/common.zig','tests/diff/ScheduleSearch.lean','tests/diff/Concurrent.lean','tests/diff/Schedules.lean','scripts/schedules.py')]
+    paths=[root/name for name in ('scripts/diff.sh','scripts/diff-report.py','tests/diff/Diff.lean','tests/diff/Outcome.lean','tests/diff/common.zig','tests/diff/ScheduleSearch.lean','tests/diff/Concurrent.lean','tests/diff/Schedules.lean','scripts/schedules.py','tests/diff/cpuclock/cpuclock.c')]
     paths+=sorted((root/'ZigLean').rglob('*.lean'))
     paths+=sorted((root/'Proofs').rglob('*.lean'))
     paths+=sorted((root/'tests/diff').rglob('*.zig'))
