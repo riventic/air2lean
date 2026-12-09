@@ -325,6 +325,21 @@ theorem clocks (hs : C.MStep W t m m') (u : Nat) :
   | wake c cs h => rw [Proto.modify_ok h]; exact VClock.le_refl _
   | _ => exact VClock.le_refl _
 
+/-- Only the stepping thread's clock changes. -/
+theorem others (hs : C.MStep W t m m') {u : Nat} (hu : u ≠ t) :
+    m'.clocks[u]! = m.clocks[u]! := by
+  cases hs with
+  | @op M hw hc hop _ _ =>
+    have hs : FStepIn (fun _ => none) { m with current := t } m' := by
+      exact Word.actualRun_fstep hw hc (fun _ _ _ => rfl) hop
+    exact hs.others u hu
+  | @sleep M hw hc hr _ _ =>
+    subst M
+    exact (Word.record_fstep (hF := fun _ => none) (k := .atomicRead)
+      hw hc (fun _ _ _ => rfl)).others u hu
+  | wake c cs h => rw [Proto.modify_ok h]
+  | _ => rfl
+
 theorem cells (hs : C.MStep W t m m') {l : Zig.Loc} (hl : ¬ W.In l) : m'.heap l = m.heap l := by
   cases hs with
   | @op M hw hc hop _ _ =>

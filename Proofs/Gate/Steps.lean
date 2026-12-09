@@ -63,7 +63,7 @@ theorem live_of {G : ThreadId → Gh} {m : Mem} {t : ThreadId} (hi : (proto Lo k
       have hw1 : ((G 0).2.c).waits = true := by
         rw [← e]; show ((C Lo).ph (G w.1)).waits = true; rw [h1]; rfl
       rw [hu.places] at hw1; cases hw1
-  · exact hj (by rw [h.2])
+  · exact hj h.2.1
 
 /-- **A waiter's sleep at the condition** is no deadlock (`hlive` of `CondImpl.wait_wp`): with a
 registered waiter and no signal, `main` has not broadcast (`sat`: `signals = waiters ≥ 1`). -/
@@ -108,7 +108,8 @@ theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g�
     (hsnap : ∀ n, (upd G t g₁ 0).2.sz = some n → (upd G t g₁ 0).2.ph = .bc ∧ 0 < n ∧
       ∀ p, n - 1 ≤ p → p + 1 < ((C Lo).S.hist m).size →
         FCond.wOf ((C Lo).S.hist m)[p + 1]! ≤ FCond.wOf ((C Lo).S.hist m)[p]!)
-    (hsat : (upd G t g₁ 0).2.ph = .jn → (C Lo).Sated m) :
+    (hsat : (upd G t g₁ 0).2.ph = .jn → (C Lo).Sated m)
+    (hjd : (upd G t g₁ 0).2.jd = (upd G t g₀ 0).2.jd) :
     U Lo (upd G t g₁) rX m := by
   have hI := FCond.Inv.out_upd (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
   rw [upd_upd] at hI
@@ -117,7 +118,8 @@ theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g�
     · rw [e, upd_self, upd_self, hc₀, hc₁]
     · rw [upd_ne _ _ e, upd_ne _ _ e]
   refine ⟨hsh, hu.io, hu.rest, hu.blk, hu.ws, hu.we, hI, by rw [hcu]; exact hu.places, hhold,
-    hep1, by rw [hcu]; exact hu.epB, hent, hreg, hsnap, hsat, hu.q, fun u hu' => ?_⟩
+    hep1, by rw [hcu]; exact hu.epB, hent, hreg, hsnap, hsat, hu.q, fun u hu' => ?_,
+    fun u => by rw [hjd]; exact hu.jn u, hu.jc⟩
   by_cases e : u = t
   · rw [e, upd_self] at hu'; exact absurd hc₁ hu'
   · rw [upd_ne _ _ e] at hu' ⊢; have := hu.xc u; rw [upd_ne _ _ e] at this; exact this hu'
@@ -196,7 +198,7 @@ theorem U_hl {G : ThreadId → Gh} {rX rX' : Res} {m : Mem} {rM rL rL' : Res}
         simp only [upd_ne _ _ (by unfold ThreadId at *; omega : u ≠ 0)] at this ⊢; exact this⟩)⟩
     (fun _ => by rw [upd_self]; rfl) (fun _ => hu.ep1 (by rw [upd_self]; rfl))
     (fun u hc => ?_) (fun _ j hj hr => ?_) (fun n h => by rw [upd_self] at h; cases h)
-    (fun h => by rw [upd_self] at h; cases h)
+    (fun h => by rw [upd_self] at h; cases h) (by rw [upd_self, upd_self]; rfl)
   · by_cases e : u = 0
     · rw [e, upd_self] at hc; cases hc
     · rw [upd_ne _ _ e] at hc
@@ -224,7 +226,7 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m : Mem} {a₀ a₁ : FLG} {x�
     (hsnap : ∀ n, x₁.sz = some n → x₁.ph = .bc ∧ 0 < n ∧
       ∀ p, n - 1 ≤ p → p + 1 < ((C Lo).S.hist m).size →
         FCond.wOf ((C Lo).S.hist m)[p + 1]! ≤ FCond.wOf ((C Lo).S.hist m)[p]!)
-    (hsat : x₁.ph = .jn → (C Lo).Sated m) :
+    (hsat : x₁.ph = .jn → (C Lo).Sated m) (hjd : x₁.jd = x₀.jd) :
     U Lo (upd G 0 (a₁, x₁)) rX m := by
   have hm0 : x₀.ph.isMain = true := by
     have := hu.shape.main; simpa only [upd_self] using this
@@ -255,7 +257,7 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m : Mem} {a₀ a₁ : FLG} {x�
       rw [upd_self, hp₀] at this
       exact .inl (this.resolve_right fun h => by cases h.1))
     (fun n h => by rw [upd_self] at h ⊢; exact hsnap n h)
-    (fun h => by rw [upd_self] at h; exact hsat h)
+    (fun h => by rw [upd_self] at h; exact hsat h) (by rw [upd_self, upd_self]; exact hjd)
 
 /-- `main`'s store of `open` holding the mutex (`hl → opn`; the obligation of `FLock.Fits.wp_hold`
 after `U_stepIn`). -/
@@ -263,7 +265,7 @@ theorem U_opn {G : ThreadId → Gh} {rX : Res} {m : Mem} {rM r : Res}
     (hu : U Lo (upd G 0 (gH rM r { ph := .hl })) rX m) :
     U Lo (upd G 0 (gH rM r { ph := .opn })) rX m :=
   U_main hu rfl rfl rfl rfl rfl (fun h => by cases h) (fun _ => rfl) (fun _ h => by cases h)
-    (fun h => by cases h)
+    (fun h => by cases h) rfl
 
 /-- `main` after its `unlock` at `opn`: out of the mutex, before its `broadcast`. -/
 theorem inv_out {G : ThreadId → Gh} {m : Mem} {rM : Res}
@@ -271,7 +273,7 @@ theorem inv_out {G : ThreadId → Gh} {m : Mem} {rM : Res}
     (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .out })) m :=
   inv_relabel hi rfl (R_upd0 rfl) fun _ _ hu =>
     U_main hu rfl rfl rfl rfl rfl (fun h => by cases h) (fun _ => rfl) (fun _ h => by cases h)
-      (fun h => by cases h)
+      (fun h => by cases h) rfl
 
 /-- `main` at its `broadcast`'s call takes the snapshot of the state's writes (`snap`). -/
 theorem inv_bc {G : ThreadId → Gh} {m : Mem} {rM : Res}
@@ -282,7 +284,7 @@ theorem inv_bc {G : ThreadId → Gh} {m : Mem} {rM : Res}
       (fun n h => by
         obtain rfl := Option.some.inj h
         exact ⟨rfl, hu.cinv.spos, fun p hp1 hp2 => by omega⟩)
-      (fun h => by cases h)
+      (fun h => by cases h) rfl
 
 /-- `main` after its `broadcast` (with any snapshot), the state sated (`bc_sated`): to its joins. -/
 theorem inv_jn {G : ThreadId → Gh} {m : Mem} {rM : Res} {z : Option Nat}
@@ -290,7 +292,7 @@ theorem inv_jn {G : ThreadId → Gh} {m : Mem} {rM : Res} {z : Option Nat}
     (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .jn })) m :=
   inv_relabel hi rfl (R_upd0 rfl) fun _ _ hu =>
     U_main hu rfl rfl rfl rfl rfl (fun h => by cases h) (fun h => by cases h)
-      (fun _ h => by cases h) (fun _ => hs)
+      (fun _ h => by cases h) (fun _ => hs) rfl
 
 /-! ## The waiters' places -/
 
@@ -342,6 +344,7 @@ theorem U_kid {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {a₀ a�
     (fun u hc => ?_) (fun hb j hj hr => ?_)
     (fun n h => by rw [h0] at h ⊢; have := hu.snap n; rw [h0] at this; exact this h)
     (fun h => by rw [h0] at h; have := hu.sat; rw [h0] at this; exact this h)
+    (by rw [h0, h0])
   · rw [h0]
     by_cases e : u = t
     · rw [e, upd_self] at hc; rw [hc₁] at hc; cases hc
@@ -448,7 +451,7 @@ theorem cwait_ok {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rK rL : Res} (h
     hU.ws, hU.we, hI, by rw [h0]; exact hU.places, by rw [h0]; exact hU.hold,
     by rw [h0]; exact hU.ep1, by rw [h0]; exact hU.epB, fun u hc => ?_,
     fun hb j hj hr => ?_, by rw [h0]; exact hU.snap, by rw [h0]; exact hU.sat, hU.q,
-    fun u hu' => ?_⟩
+    fun u hu' => ?_, by rw [h0]; exact hU.jn, hU.jc⟩
   · by_cases e : u = t
     · rw [e, upd_self] at hfr; rcases hfr with h | h <;> cases h
     · rw [hX u e]

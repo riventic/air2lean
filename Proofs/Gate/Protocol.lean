@@ -151,11 +151,13 @@ def counted : Ph → Bool
 end Ph
 
 /-- A thread's places (module doc). `sz` is `main`'s call snapshot inside its `broadcast`: the
-number of the state's writes at the call. -/
+number of the state's writes at the call; `jd` is the number of `main`'s joins done (the joined
+waiters are `1 .. jd`). -/
 structure X where
   ph : Ph := .none
   c : CPh := .out
   sz : Option Nat := none
+  jd : Nat := 0
 
 abbrev Gh := FLG × X
 
@@ -253,6 +255,13 @@ structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
   q : ∀ w ∈ m.waiters, w.2 = (L Lo).key m ∨ w.2 = Lo.WE.key m
   /-- A thread in the condition's code is a waiter in its loop or `main` in its `broadcast`. -/
   xc : ∀ u, (G u).2.c ≠ .out → (G u).2.ph = .wl ∨ (u = 0 ∧ (G u).2.ph = .bc)
+  /-- The joined waiters are the first `jd` (`main`'s joins done): the join of each is valid
+  (`Thread.joinValid`). -/
+  jn : ∀ u, joinedB m u = true ↔ 1 ≤ u ∧ u ≤ (G 0).2.jd
+  /-- A joined waiter's clock is below `main`'s: it takes no step (`FCond.prim_step_unjoined`,
+  `FLock.Inv.ht`), so `main` takes the mutex's free resource at its last join
+  (`FLock.Inv.take`). -/
+  jc : ∀ u, joinedB m u = true → VClock.le (m.clocks[u]!) (m.clocks[0]!) = true
 
 variable {Tgt : Type}
 
@@ -262,7 +271,7 @@ def proto (kidOf : Tgt → Option Ptr) : Proto Tgt Gh where
   init tgt g := kidOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin }
   strict := true
-  joins g := g.1.ph = .out ∧ g.2 = { ph := .jn }
+  joins g := g.1.ph = .out ∧ g.2.ph = .jn ∧ g.2.c = .out
 
 /-- `main`'s post: the result, and every thread joined. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
@@ -344,10 +353,13 @@ theorem U.congrHist {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U
       ((G 0).2.ph.preLock ∧ ((∃ u, (G' u).1.ph = .holds ∧
           VClock.le ((C Lo).S.hist m)[j]!.clock (m'.clocks[u]!) = true) ∨
         (L Lo).Before m' ((C Lo).S.hist m)[j]!.clock)))
-    (q : ∀ w ∈ m'.waiters, w.2 = (L Lo).key m' ∨ w.2 = Lo.WE.key m') :
+    (q : ∀ w ∈ m'.waiters, w.2 = (L Lo).key m' ∨ w.2 = Lo.WE.key m')
+    (hth : m'.threads = m.threads)
+    (jc : ∀ u, joinedB m u = true → VClock.le (m'.clocks[u]!) (m'.clocks[0]!) = true) :
     U Lo G' rX' m' := by
   have hS : (C Lo).S.hist m' = (C Lo).S.hist m := hhS
   have hL : (C Lo).lastS m' = (C Lo).lastS m := FCond.lastS_congr hS
+  have hj : ∀ u, joinedB m' u = joinedB m u := fun u => by unfold joinedB; rw [hth]
   refine ⟨shape, io, rest, blk, ws, we, cinv, by rw [hX 0]; exact hu.places,
     fun h => by rw [hX 0] at h; exact hold h,
     fun h => by rw [hX 0] at h; rw [hhE]; exact hu.ep1 h,
@@ -357,11 +369,27 @@ theorem U.congrHist {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U
     fun n h => by
       rw [hX 0] at h ⊢; rw [hS]; exact hu.snap n h,
     fun h => by rw [hX 0] at h; exact (FCond.Sated.congr hS).mpr (hu.sat h), q,
-    fun u h => by rw [hX u] at h ⊢; exact hu.xc u h⟩
+    fun u h => by rw [hX u] at h ⊢; exact hu.xc u h,
+    fun u => by rw [hj, hX 0]; exact hu.jn u, fun u h => jc u (by rw [← hj]; exact h)⟩
+
+/-- **A joined waiter's clock stays below `main`'s** over a step of a thread `t` that was not
+joined, which changes only `t`'s clock and does not lower `main`'s. -/
+theorem U.jc_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} (hu : U Lo G rX m)
+    (ht : joinedB m t = false) (hoth : ∀ u, u ≠ t → m'.clocks[u]! = m.clocks[u]!)
+    (h0 : VClock.le (m.clocks[0]!) (m'.clocks[0]!) = true) :
+    ∀ u, joinedB m u = true → VClock.le (m'.clocks[u]!) (m'.clocks[0]!) = true := fun u hj => by
+  have hne : u ≠ t := fun e => by subst e; rw [ht] at hj; cases hj
+  rw [hoth u hne]; exact VClock.le_trans (hu.jc u hj) h0
+
+/-- `U.jc_step` over a framed native step of the current thread. -/
+theorem U.jc_fstep {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {hF hR : Heap} (hu : U Lo G rX m)
+    (hs : FStepIn hF m m' hR) (ht : joinedB m m.current = false) :
+    ∀ u, joinedB m u = true → VClock.le (m'.clocks[u]!) (m'.clocks[0]!) = true :=
+  hu.jc_step ht hs.others (hs.clock 0)
 
 /-- **A step of the lock's code keeps `U`** (`FLock.Fits.stable`). -/
 theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p : LPh) (h : Res)
-    (hok : ok (G t)) (hn : ((L Lo).ph (G t)).next p = true) (_ : (L Lo).Inv G rX m)
+    (hok : ok (G t)) (hn : ((L Lo).ph (G t)).next p = true) (hi : (L Lo).Inv G rX m)
     (hu : U Lo G rX m) (hs : (L Lo).Step t m m')
     (hrel : (L Lo).ph (G t) = .holds → p ≠ .holds → (L Lo).Before m' (m.clocks[t]!))
     (_ : (L Lo).Transfer G rX m m' t p h) : U Lo (upd G t ((L Lo).set (G t) p h)) rX m' := by
@@ -373,7 +401,8 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   refine hu.congrHist hX hhS hhE ?_ (fun e he hr => ?_)
     (hu.rest.congr fun l hl => hs.heap (cw_notL Lo hl)) (StructLo.BlkOk.lstep rfl hu.blk hs)
     hwS hwE (hu.cinv.lstep hu.ws hu.we (apS Lo) (apE Lo) (weKey_ne Lo m) hok.1 hna (fun _ _ _ => rfl) hs)
-    (fun hh => ?_) (fun h0 j hj hr => ?_) (fun w hw => ?_)
+    (fun hh => ?_) (fun h0 j hj hr => ?_) (fun w hw => ?_) hs.threads
+    (hu.jc_step (hi.ht (LPh.ne_gone_of_next hn)).2 hs.others (hs.clocks 0))
   · have : (fun u => (upd G t ((L Lo).set (G t) p h) u).2) = fun u => (G u).2 := funext hX
     rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
   · rcases hs.fp e he with h' | ⟨-, ho', -⟩
@@ -411,7 +440,8 @@ theorem atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu : U
   ⟨hu.shape, hu.io, hu.rest, hu.blk, wordOk _ hu.ws, wordOk _ hu.we,
     hu.cinv.stay (m' := { m with current := t }) rfl rfl rfl rfl rfl (fun _ hw _ => hw)
       (fun _ _ h => h) (Nat.le_refl _) (fun _ => VClock.le_refl _),
-    hu.places, hu.hold, hu.ep1, hu.epB, hu.ent, hu.reg, hu.snap, hu.sat, hu.q, hu.xc⟩
+    hu.places, hu.hold, hu.ep1, hu.epB, hu.ent, hu.reg, hu.snap, hu.sat, hu.q, hu.xc, hu.jn,
+    hu.jc⟩
 
 /-! ## A step of a thread on its own part -/
 
@@ -431,7 +461,9 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
     (hok : ∀ i l, (L Lo).Loc m i l → l.len = 4) (hrest : Lo.st.Rest rX' m')
     (hbk : Lo.st.BlkOk m') (hwS : Lo.WS.Ok m') (hwE : Lo.WE.Ok m')
     (hhS : Lo.WS.hist m' = Lo.WS.hist m) (hhE : Lo.WE.hist m' = Lo.WE.hist m)
-    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX' m' := by
+    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph)
+    (hjc : ∀ u, joinedB m u = true → VClock.le (m'.clocks[u]!) (m'.clocks[0]!) = true) :
+    U Lo (upd G t g) rX' m' := by
   have hX' : ∀ u, (upd G t g u).2 = (G u).2 := fun u => by
     by_cases e : u = t
     · subst e; rw [upd_self, hX]
@@ -450,7 +482,7 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
       (fun w hw _ => .inl (by rw [hs.waiters] at hw; exact hw))
       (fun _ _ _ h => by rw [hs.woken]; exact h) (Nat.le_of_eq (by rw [hs.threads])) hs.clock)
     (fun h => by rw [hP' 0]; exact hu.hold h) (fun h0 j hj hr => ?_)
-    (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE]; exact hu.q w hw)
+    (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE]; exact hu.q w hw) hs.threads hjc
   · have : (fun u => (upd G t g u).2) = fun u => (G u).2 := funext hX'
     rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
   · rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
@@ -478,7 +510,8 @@ invariant after it pins the `Gate`. -/
 theorem U_stepIn {G G₀ G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     (hu : U Lo G rX m) (hi : (L Lo).Inv G₀ rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).heap.erase m m') (hi' : (L Lo).Inv G' rX m')
-    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX m' := by
+    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) (hj : joinedB m m.current = false) :
+    U Lo (upd G t g) rX m' := by
   have hcs := StructLo.cells_same hu.blk hi' hu.rest
   have facts : ∀ (W : Word 32 4), (∀ l, W.In l → Lo.CW l) → W.Ok m →
       W.Ok m' ∧ W.hist m' = W.hist m := by
@@ -495,7 +528,7 @@ theorem U_stepIn {G G₀ G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Thre
     (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
     (fun x h1 h2 => StructLo.frame_word hi h1 h2)
     (fun i l hl => (hi.w.loc.ok i l hl).1)
-    (hu.rest.congr hcs) (StructLo.blk_of hi' hu.rest) hwS hwE hhS hhE hX hph
+    (hu.rest.congr hcs) (StructLo.blk_of hi' hu.rest) hwS hwE hhS hhE hX hph (hu.jc_fstep hs hj)
 
 /-- Transport an own-part step that keeps the word's cells (up to `Cell.norm`). -/
 theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
@@ -505,7 +538,8 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hs : FStepIn (rsum ((L Lo).wordR m) (rsum (W.cellsR m) rY)).heap.erase m m')
     (hcW : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hi' : (L Lo).Inv (upd G t g) (rsum (W.cellsR m') rY) m')
-    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) :
+    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph)
+    (hjc : ∀ u, joinedB m u = true → VClock.le (m'.clocks[u]!) (m'.clocks[0]!) = true) :
     U Lo (upd G t g) (rsum (W.cellsR m') rY) m' := by
   have hWb := two_cw hW2
   obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
@@ -544,7 +578,7 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
   exact U_frame_native hu hs
     (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
     (fun x h1 h2 => StructLo.frame_word hi h1 h2)
-    (fun i l hl => (hi.w.loc.ok i l hl).1) hrest hbk' hwS hwE hhS hhE hX hph
+    (fun i l hl => (hi.w.loc.ok i l hl).1) hrest hbk' hwS hwE hhS hhE hX hph hjc
 
 /-! ## The threads' places -/
 
@@ -598,6 +632,28 @@ theorem Shape.kid {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
     · exact .inl rfl
     · exact .inr rfl
     · rw [hu (u + 3) (Nat.le_add_left 3 u)] at hp; exact absurd hp (by decide)
+
+/-- A thread not at a waiter's end was not joined (`Kid`). -/
+theorem Shape.unjoined {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
+    (hu : (Y u).ph ≠ .fin) : joinedB m u = false := by
+  have hk : ∀ v, Kid Y m v → v = u → joinedB m u = false := fun v ⟨j, hj, -, hf⟩ e => by
+    subst e; unfold joinedB; rw [hj]
+    cases j
+    · simp
+    · exact absurd (hf rfl) hu
+  have hn : m.threads.size ≤ u → joinedB m u = false := fun hs => by
+    unfold joinedB; rw [Array.getElem?_eq_none hs]; simp
+  by_cases h0 : u = 0
+  · subst h0; simp [joinedB]
+  obtain ⟨-, ⟨hs, -⟩ | ⟨hs, -, hk1, -⟩ | ⟨hs, -, -, -, hk1, hk2, -⟩⟩ := h
+  · exact hn (by unfold ThreadId at *; omega)
+  · rcases (by unfold ThreadId at *; omega : u = 1 ∨ 2 ≤ u) with e | e
+    · exact hk 1 hk1 e.symm
+    · exact hn (by omega)
+  · rcases (by unfold ThreadId at *; omega : u = 1 ∨ u = 2 ∨ 3 ≤ u) with e | e | e
+    · exact hk 1 hk1 e.symm
+    · exact hk 2 hk2 e.symm
+    · exact hn (by omega)
 
 /-- A thread at a waiting place of the condition is one of the two waiters (`xc`, `places`). -/
 theorem U.kid_of_waits {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {u : ThreadId}
@@ -661,9 +717,18 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     (hEp : (C Lo).Ep.hist m' = (C Lo).Ep.hist m ∨
       ∃ q n h, (C Lo).ph (G t) = .inc q n h ∧ p = .wk n q h)
     (hsg : (C Lo).SigStep t ((C Lo).ph (G t)) p m m')
-    (hI : (C Lo).Inv (L Lo) (upd G t ((L Lo).set ((C Lo).set (G t) p) q h)) m') :
+    (hI : (C Lo).Inv (L Lo) (upd G t ((L Lo).set ((C Lo).set (G t) p) q h)) m')
+    (hlv : (G t).2.c = .out → joinedB m t = false) :
     U Lo (upd G t ((L Lo).set ((C Lo).set (G t) p) q h)) (rsum (W.cellsR m') rY) m' := by
   have hW2 : Two Lo W := hW
+  -- the stepping thread was not joined: out of the condition's code by `hlv`, inside it a waiter
+  -- in its loop (not at its end) or `main`
+  have hjt : joinedB m t = false := by
+    by_cases hc : (G t).2.c = .out
+    · exact hlv hc
+    · rcases hu.xc t hc with h' | ⟨rfl, -⟩
+      · exact hu.shape.unjoined (by show (G t).2.ph ≠ .fin; rw [h']; decide)
+      · simp [joinedB]
   -- what the step does to the memory (`FCond.MStep.*`)
   have hth := hs.threads
   have hclk := hs.clocks
@@ -684,10 +749,12 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hXt : (G' t).2 = { (G t).2 with c := p } := by rw [hG', upd_self]; rfl
   have hct : (G' t).2.c = p := by rw [hXt]
   have hLt : (G' t).1.ph = q := by rw [hG', upd_self]; rfl
-  have hph : ∀ u, (G' u).2.ph = (G u).2.ph ∧ (G' u).2.sz = (G u).2.sz := fun u => by
+  have hph : ∀ u, (G' u).2.ph = (G u).2.ph ∧ (G' u).2.sz = (G u).2.sz ∧
+      (G' u).2.jd = (G u).2.jd := fun u => by
     by_cases e : u = t
-    · subst e; rw [hXt]; exact ⟨rfl, rfl⟩
-    · rw [hG u e]; exact ⟨rfl, rfl⟩
+    · subst e; rw [hXt]; exact ⟨rfl, rfl, rfl⟩
+    · rw [hG u e]; exact ⟨rfl, rfl, rfl⟩
+  have hjB : ∀ u, joinedB m' u = joinedB m u := fun u => by unfold joinedB; rw [hth]
   have hcw : ∀ u, ((G' u).2.c).waits = true → ((G u).2.c).waits = true := fun u hw => by
     by_cases e : u = t
     · subst e; rw [hct] at hw; exact CPh.Next.waits hn hw
@@ -769,7 +836,9 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       fun l _ hw => hs.cells hw,
     hu.blk.of_block fun _ _ hb => hs.block hb, (hwd _ (.inl rfl) hu.ws).1,
     (hwd _ (.inr rfl) hu.we).1, hI, ?_, fun h0 => ?_, fun h1 => ?_, ?_, fun u h0 => ?_,
-    fun h0 j hj hr => ?_, fun n hn => ?_, fun h1 => ?_, fun w hw => ?_, fun u hu' => ?_⟩
+    fun h0 j hj hr => ?_, fun n hn => ?_, fun h1 => ?_, fun w hw => ?_, fun u hu' => ?_,
+    fun u => by rw [hjB, (hph 0).2.2]; exact hu.jn u,
+    fun u hj => hu.jc_step hjt (fun _ e => hs.others e) (hclk 0) u (by rw [← hjB]; exact hj)⟩
   · -- shape
     refine Shape.congr hu.shape hth (fun u => (hph u).1) fun u hfr => ?_
     by_cases e : u = t
@@ -920,7 +989,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
         have hc := hnew x e hlt
         exact .inr ⟨hu.ent t hc, .inl ⟨t, hcrH hc, VClock.le_refl _⟩⟩
   · -- snap: no registration while `main` is in its `broadcast`
-    rw [(hph 0).2] at hn
+    rw [(hph 0).2.1] at hn
     obtain ⟨hbc, hn0, hle⟩ := hu.snap n hn
     have hl : (G 0).2.ph.preLock = false := by rw [hbc]; rfl
     refine ⟨by rw [(hph 0).1]; exact hbc, hn0, fun p hp1 hp2 => ?_⟩
@@ -964,16 +1033,17 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
     U Lo (upd G t ((L Lo).setPart (G t) r)) rX m := by
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
   subst rX
-  exact U_own_native (.inl rfl) hu hi hY (FStepIn.refl _ _) (fun _ _ => rfl) hi' rfl rfl
+  exact U_own_native (.inl rfl) hu hi hY (FStepIn.refl _ _) (fun _ _ => rfl) hi' rfl rfl hu.jc
 
 /-- A tick keeps `U` (a native framed step on the thread's own part). -/
 theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
     (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
-  obtain ⟨_, _, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
+  obtain ⟨hc, hlv, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
   subst hrX
   exact U_own_native (.inl rfl) hu hi hY (FStepIn.ticked _ _) (fun _ _ => rfl) hi' rfl rfl
+    (hu.jc_fstep (FStepIn.ticked _ _) (by rw [hc]; exact (hi.ht_or hlv).2))
 
 /-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
@@ -994,7 +1064,7 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
     omega
   toFits := { fitsL with
   kfin g h := by show g.2.c = _; rw [h.2]
-  kjoins g h := by show g.2.c = _; rw [h.2]
+  kjoins g h := h.2.2
   sub _ _ _ hu := ⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl
     · exact ⟨hu.ws, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_cw) hu.rest⟩
@@ -1021,10 +1091,12 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
   kstep := by
     intro t G rX m G' rX' m' hs hu
     rcases hs with hs | hs
-    · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
-      · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI
-      · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl
+    · have hlv := FCond.prim_step_unjoined hs
+      rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
+      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, hat, hi, hc, hs, hcW, -, -, hL, rfl⟩⟩
+      · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI fun h => (hlv h).2
+      · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl (hu.jc_fstep hs.cells
+          (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2))
     · exact tickStable t G rX m G' rX' m' hs hu }
 
 /-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch

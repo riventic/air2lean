@@ -41,10 +41,12 @@ variable {Lo : Layout} {Tgt : Type} {kidOf : Tgt → Option Ptr}
 read-shared, the condition's words and the futex queue stay. -/
 theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat}
     (hu : U Lo G rX m) (hcs : m.clocks.size = m.threads.size) (hc : m.current = t)
-    (ht : t < m.threads.size) (hio : n ≤ Lo.io) :
+    (ht : t < m.threads.size) (hj : joinedB m t = false) (hio : n ≤ Lo.io) :
     U Lo G rX (m.recordAt 0 0 n .read) := by
   have hok := Lo.ok
   have hclk := Conc.recordAt_le m 0 0 n .read
+  have hoth : ∀ u, u ≠ t → (m.recordAt 0 0 n .read).clocks[u]! = m.clocks[u]! := fun u hu => by
+    simp only [Mem.recordAt]; rw [Proto.getElem!_set!_ite, if_neg fun h => hu (h.1.trans hc)]
   obtain ⟨hwS, hhS⟩ := hu.ws.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
     (.inr (.inl (show 0 + n ≤ Lo.so by omega)))
   obtain ⟨hwE, hhE⟩ := hu.we.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
@@ -52,7 +54,7 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
   refine hu.congrHist (fun _ => rfl) hhS hhE hu.shape (hu.io.read (hc ▸ ht) hcs 0 0 n)
     (hu.rest.congr fun _ _ => rfl) hu.blk hwS hwE
     (hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (Nat.le_refl _) hclk)
-    hu.hold (fun h0 j hj hr => ?_) hu.q
+    hu.hold (fun h0 j hj hr => ?_) hu.q rfl (hu.jc_step hj hoth (hclk 0))
   rcases hu.reg h0 j hj hr with h' | ⟨hlk, h'⟩
   · exact .inl (VClock.le_trans h' (hclk 0))
   · refine .inr ⟨hlk, ?_⟩
@@ -193,10 +195,10 @@ theorem U_holdStep {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} 
     (hu : U Lo (upd G t (gH rp rL x₀)) rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).owned m m'
       ((rsum ((L Lo).wordR m) rX).shared.inter hO))
-    (hL : (L Lo).Inv G' rX m') :
+    (hL : (L Lo).Inv G' rX m') (hc : m.current = t) :
     U Lo (upd G t (gH rp r x₀)) rX m' := by
   have := U_stepIn (g := gH rp r x₀) hu hiL hs.cells hL (by rw [upd_self]; rfl)
-    (by rw [upd_self]; rfl)
+    (by rw [upd_self]; rfl) (by rw [hc]; exact (hiL.ht (by rw [upd_self]; exact (by decide : LPh.holds ≠ LPh.gone))).2)
   rwa [upd_upd] at this
 
 /-- **`main`'s store of `open`** holding the mutex (`hl → opn`). -/
@@ -205,9 +207,9 @@ theorem U_openStore {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem}
     (hu : U Lo (upd G 0 (gH rM rL { ph := .hl })) rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).owned m m'
       ((rsum ((L Lo).wordR m) rX).shared.inter hO))
-    (hL : (L Lo).Inv G' rX m') :
+    (hL : (L Lo).Inv G' rX m') (hc : m.current = 0) :
     U Lo (upd G 0 (gH rM r { ph := .opn })) rX m' :=
-  U_opn (U_holdStep hiL hu hs hL)
+  U_opn (U_holdStep hiL hu hs hL hc)
 
 /-- **A waiter's store of `n + 1`** holding the mutex (`wl → cnt`). -/
 theorem U_cntStore {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} {t : ThreadId}
@@ -216,9 +218,9 @@ theorem U_cntStore {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} 
     (hu : U Lo (upd G t (gH rK rL { ph := .wl })) rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).owned m m'
       ((rsum ((L Lo).wordR m) rX).shared.inter hO))
-    (hL : (L Lo).Inv G' rX m') :
+    (hL : (L Lo).Inv G' rX m') (hc : m.current = t) :
     U Lo (upd G t (gH rK r { ph := .cnt })) rX m' :=
-  U_cnt (kid_ne ht) (U_holdStep hiL hu hs hL)
+  U_cnt (kid_ne ht) (U_holdStep hiL hu hs hL hc)
 
 /-- `n` is at most 2. -/
 theorem nOf_le (Y : ThreadId → X) : nOf Y ≤ 2 := by
