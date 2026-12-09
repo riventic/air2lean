@@ -473,7 +473,7 @@ inductive mem_Allocator_alloc__anon_a8254a5f2b74Exit where
 
 def mem_Allocator_alloc__anon_a8254a5f2b74 (p0 : mem_Allocator) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Zig.Slice32)) := do
   let e ← ((do
-    let i2 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+    let i2 ← Zig.callM (Zig.returnAddressOf .w32)
     match ← ((do
       let i4 ← Zig.callM (mem_Allocator_allocWithSizeAndAlignment__anon_7dd50ecc7524 p0 p1 i2)
       match i4 with
@@ -597,7 +597,7 @@ inductive mem_Allocator_alignedAlloc__anon_2a88cf2ae8bfExit where
 
 def mem_Allocator_alignedAlloc__anon_2a88cf2ae8bf (p0 : mem_Allocator) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Zig.Slice32)) := do
   let e ← ((do
-    let i2 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+    let i2 ← Zig.callM (Zig.returnAddressOf .w32)
     match ← ((do
       let i4 ← Zig.callM (mem_Allocator_allocWithSizeAndAlignment__anon_e53df6854c23 p0 p1 i2)
       match i4 with
@@ -807,7 +807,7 @@ def mem_Allocator_free__anon_fde0a0a56281 (p0 : mem_Allocator) (p1 : Zig.Slice32
       let _i11 ← pure i3.len
       Zig.callM (Zig.memsetOf (α := BitVec 8) 1 i3.ptr i3.len none)
       let i13 ← Zig.callR (mem_Alignment_fromByteUnits (4 : BitVec 32))
-      let i14 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+      let i14 ← Zig.callM (Zig.returnAddressOf .w32)
       match ← ((do
         let i16 ← pure ((p0).vtable)
         let i17 ← Zig.callM (Zig.ptrProject i16 (·.add 12))
@@ -917,7 +917,7 @@ def mem_Allocator_free__anon_1e60e7ef40f5 (p0 : mem_Allocator) (p1 : Zig.Slice32
       let _i11 ← pure i3.len
       Zig.callM (Zig.memsetOf (α := BitVec 8) 1 i3.ptr i3.len none)
       let i13 ← Zig.callR (mem_Alignment_fromByteUnits (1 : BitVec 32))
-      let i14 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+      let i14 ← Zig.callM (Zig.returnAddressOf .w32)
       match ← ((do
         let i16 ← pure ((p0).vtable)
         let i17 ← Zig.callM (Zig.ptrProject i16 (·.add 12))
@@ -1246,7 +1246,7 @@ inductive mem_Allocator_realloc__anon_af0c43114565Exit where
 
 def mem_Allocator_realloc__anon_af0c43114565 (p0 : mem_Allocator) (p1 : Zig.Slice32) (p2 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Zig.Slice32)) := do
   let e ← ((do
-    let i3 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+    let i3 ← Zig.callM (Zig.returnAddressOf .w32)
     let i4 ← Zig.callM (mem_Allocator_reallocAdvanced__anon_0df1ef68623e p0 p1 p2 i3)
     pure (.ret i4)) : Zig.MM mem_Allocator_realloc__anon_af0c43114565Locals mem_Allocator_realloc__anon_af0c43114565Exit).run' (default : mem_Allocator_realloc__anon_af0c43114565Locals)
   match e with
@@ -1430,7 +1430,7 @@ inductive mem_Allocator_create__anon_8f6a81b88324Exit where
 
 def mem_Allocator_create__anon_8f6a81b88324 (p0 : mem_Allocator) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
   let e ← ((do
-    let i1 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+    let i1 ← Zig.callM (Zig.returnAddressOf .w32)
     let i2 ← Zig.callM (mem_Allocator_allocBytesWithAlignment__anon_80f1bacd6751 p0 (4 : BitVec 32) i1)
     match i2 with
     | .error _ => (do
@@ -1460,7 +1460,7 @@ def mem_Allocator_destroy__anon_7fa4accb9a56 (p0 : mem_Allocator) (p1 : Zig.Ptr)
     let i4 ← pure (i3)
     let i5 ← pure (⟨i4, (4 : BitVec 32)⟩ : Zig.Slice32)
     let i6 ← Zig.callR (mem_Alignment_fromByteUnits (4 : BitVec 32))
-    let i7 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+    let i7 ← Zig.callM (Zig.returnAddressOf .w32)
     match ← ((do
       let i9 ← pure ((p0).vtable)
       let i10 ← Zig.callM (Zig.ptrProject i9 (·.add 12))
@@ -1786,7 +1786,7 @@ inductive mem_Allocator_allocSentinel__anon_79cb42d26607Exit where
 
 def mem_Allocator_allocSentinel__anon_79cb42d26607 (p0 : mem_Allocator) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Zig.Slice32)) := do
   let e ← ((do
-    let i2 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+    let i2 ← Zig.callM (Zig.returnAddressOf .w32)
     let i3 ← Zig.callM (mem_Allocator_allocWithOptionsRetAddr__anon_f1027707f9a6 p0 p1 i2)
     let i4 ← pure (i3)
     pure (.ret i4)) : Zig.MM mem_Allocator_allocSentinel__anon_79cb42d26607Locals mem_Allocator_allocSentinel__anon_79cb42d26607Exit).run' (default : mem_Allocator_allocSentinel__anon_79cb42d26607Locals)
@@ -1841,7 +1841,7 @@ def mem_Allocator_free__anon_4cd0e3a7c1bf (p0 : mem_Allocator) (p1 : Zig.Slice32
       let _i11 ← pure i3.len
       Zig.callM (Zig.memsetOf (α := BitVec 8) 1 i3.ptr i3.len none)
       let i13 ← Zig.callR (mem_Alignment_fromByteUnits (1 : BitVec 32))
-      let i14 ← Zig.callM (do let w ← Zig.returnAddress; pure (w.setWidth 32))
+      let i14 ← Zig.callM (Zig.returnAddressOf .w32)
       match ← ((do
         let i16 ← pure ((p0).vtable)
         let i17 ← Zig.callM (Zig.ptrProject i16 (·.add 12))

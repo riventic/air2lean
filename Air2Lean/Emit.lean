@@ -3605,9 +3605,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .line _ => (env, none)
   | .dbg _ _ => (env, none)
   | .retAddr =>
-    -- A 32-bit `usize`: the low half of the oracle's word (still any value).
+    -- A 32-bit `usize`: the low half of the oracle's word (`Zig.returnAddressOf`, still any value).
     let word := if fc.ptrBits == 64 then "Zig.returnAddress"
-      else s!"(do let w ← Zig.returnAddress; pure (w.setWidth {fc.ptrBits}))"
+      else s!"(Zig.returnAddressOf {fc.ptrWidthTerm})"
     let (env, l) := bindAct fc env inst.id s!"{fc.callMName} {word}"
     (env, some l)
   | .asm source _ clobbers outputs inputs =>
