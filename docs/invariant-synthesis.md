@@ -473,7 +473,11 @@ Measured as in the table above. "Hand-written" means lines in files that are nei
   `end_index` back for a slice that is not the last one) get no invariant that checks. The generator reports residual goals and the
   build fails.
 * **Determinism**: `scripts/regen.sh` twice gives byte-identical `Inv.lean` files, with the
-  network disabled.
+  network disabled. Checked: `scripts/invgen.py check --offline` reproduces every committed
+  `Inv.lean` inside a sandbox without network (macOS `sandbox-exec`, Linux `unshare --net`, as
+  root, in a user namespace or through `sudo -n`), after probing that no route leaves the machine,
+  runs as it is where none leaves already (a container without network), and fails otherwise; preflight,
+  `regen.py`'s `invgen` check and the fixture checks run it so.
 * **Cost**: generation at most 15 minutes per module on the development Mac with a warm cache;
   proofs within their current heartbeat budgets.
 
