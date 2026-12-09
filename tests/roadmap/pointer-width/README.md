@@ -81,6 +81,36 @@ theorem: wasm32 has no memory-model qualification (premise ORD-06, `memory_model
 translations. Two mutants of `mutations.py` change the lines of their cases: an eight-byte store
 of the four-byte wasm32 `usize` word, and a 32-bit RMW on the x86_64 word.
 
+`c_char.zig` (`c_char` under each C ABI) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1 for
+aarch64-linux-gnu, where `c_char` is unsigned (AAPCS64), and for the three targets above, where
+it is signed. The AIR names no C type: each export has its target's byte, so one source gives
+each target's behavior: widening a byte to `c_int` (255 or -1), `maxInt`/`minInt`, a right shift
+(logical or arithmetic), ordering, wrapping and checked increments, and a `strcmp`-style sign.
+`PointerWidth/CChar/<version>/<target>/Lines.lean` (written for 0.17.1 wasm32-freestanding and
+instantiated, `A64` for aarch64-linux) prints `c_char_native.zig`'s lines, and `check.sh`
+compares them with `observed/c_char-<wasm32|x86_64-linux|aarch64-linux>.txt`. Its `#guard` is the
+negative case: the checked increment of `maxInt(c_char)` fails with `overflow`, as
+`c_char_overflow.zig` panics natively. Three mutants of `mutations.py` change the lines of their
+cases on aarch64-linux: a sign-extending widening, an arithmetic shift and a signed comparison.
+
+`cptrs.zig` (C and `allowzero` pointers as values at both widths) is exported by Zig 0.17.1,
+0.16.0, 0.15.2 and 0.14.1 for the same three targets. Its pointers are made from addresses
+(`@ptrFromInt`, up to `maxInt(usize)`) or from locals and are never stored in memory: null tests
+of `[*c]u8` and `[*c]u32`, offsets of a C pointer into an array and its item read, ordering and
+equality, `*allowzero` and `[*]allowzero` pointers, conversions between C and optional pointers
+(address zero is `null`), `@intFromPtr` of `?*T`, and dereferencing, indexing and unwrapping a C
+pointer to a local. `PointerWidth/CPtrs/<version>/<target>/Lines.lean` prints
+`cptrs_native.zig`'s lines from the translation (written for 0.17.1 wasm32-freestanding and
+instantiated), and `check.sh` compares them with `observed/cptrs-wasm32.txt` and
+`observed/cptrs-x86_64-linux.txt`. Its `#guard`s are the negative cases: a `[*c]u32` or
+`*allowzero u32` made from the misaligned address 2 panics (the safe build's alignment check), as
+`cptrs_misaligned.zig` does natively. Arithmetic on a pointer made from an address, which points
+into no object, is `.illegal` in the model at both widths (a conservative over-approximation), so
+the offsets are tested on locals. `test_cli.py` rejects a 32-bit `@ptrFromInt` to `?*T` whose
+operand has the 64-bit profile's `usize`. Three mutants of `mutations.py` change the lines of their
+cases: a 1-byte stride for `[*c]u16`, a null `?*T` whose address is 1, and a C null pointer
+converted to a non-null optional. C/allowzero pointers *in memory* stay 64-bit only.
+
 `vectors.zig` (vectors in memory at both widths) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and
 0.14.1 for the same three targets (`exports.json`). Each function stores a vector in a one-item
 array, a struct field or an array of two and reads bytes of its image, loads stored bytes as a
@@ -128,8 +158,12 @@ python3 -B scripts/fixture-exports.py verify pointer-width   # exports.json, eve
 
 `--native` runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
 comptime layout asserts for wasm32-freestanding, and runs the wasm32-wasi test binary under
-Node's WASI (`run-wasi.mjs`); it runs `atomics_native.zig` and `vectors_native.zig` under Node's
-WASI and on x86_64-linux (directly on such a host, else in Docker `linux/amd64`) and compares both
-with the observations, and runs L09's vector-layouts probe under Node's WASI.
+Node's WASI (`run-wasi.mjs`); it runs `atomics_native.zig`, `vectors_native.zig` and
+`cptrs_native.zig` under Node's WASI and on x86_64-linux (directly on such a host, else in Docker
+`linux/amd64`) and compares both with the observations, requires `cptrs_misaligned.zig` to panic
+with "incorrect alignment" on both, and runs L09's vector-layouts probe under Node's WASI; it
+runs `c_char_native.zig` under Node's WASI, on x86_64-linux and on aarch64-linux (Docker
+`linux/arm64` off such a host), and requires `c_char_overflow.zig` to panic with "integer
+overflow" on all three.
 This qualifies the recorded layouts and the boundary
 behavior on those targets; it is not a binary correspondence claim for the generated model.

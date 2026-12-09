@@ -57,29 +57,80 @@ case "${1:---check}" in
     # atomics_native.zig: wasm32-wasi under Node's WASI (the observation of both wasm32
     # translations; wasm32-freestanding has no runner) and x86_64-linux (on an x86_64-linux host
     # directly, else in Docker linux/amd64).
-    # The same for vectors_native.zig, and with Zig 0.15.2 or 0.14.1 for
-    # vectors_runtime_native.zig (later versions reject its runtime lane index).
+    # The same for vectors_native.zig, cptrs_native.zig, and with Zig 0.15.2 or 0.14.1 for
+    # vectors_runtime_native.zig (later versions reject its runtime lane index);
+    # cptrs_misaligned.zig (the model's `#guard`: a panic) must panic with "incorrect alignment"
+    # on both.
     source scripts/rosetta.sh
-    natives=(atomics vectors)
+    natives=(atomics vectors cptrs)
     zig_version=$("$AIR2LEAN_ZIG_NATIVE" version)
     case "$zig_version" in 0.15.2|0.14.1) natives+=(vectors_runtime) ;; esac
-    for s in "${natives[@]}"; do
+    on_x64() {  # on_x64 BINARY: run an x86_64-linux binary, its stderr and stdout on stdout
+      if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
+        "$1" 2>&1
+      else
+        docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 "/w/$(basename "$1")" 2>&1
+      fi
+    }
+    for s in "${natives[@]/%/_native}" cptrs_misaligned; do
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
-        -femit-bin="$wasm_dir/$s.wasm" "$case_dir/${s}_native.zig"
-      node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/$s.wasm" 2> "$wasm_dir/$s-wasm32.txt"
-      diff -u "$case_dir/observed/$s-wasm32.txt" "$wasm_dir/$s-wasm32.txt"
+        -femit-bin="$wasm_dir/$s.wasm" "$case_dir/$s.zig"
       # shellcheck disable=SC2086
       "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline \
-        ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/$s-x64" "$case_dir/${s}_native.zig"
-      if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
-        "$wasm_dir/$s-x64" 2> "$wasm_dir/$s-x64.txt"
-      else
-        docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 "/w/$s-x64" \
-          > "$wasm_dir/$s-x64.txt" 2>&1
-      fi
+        ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$wasm_dir/$s-x64" "$case_dir/$s.zig"
+    done
+    for s in "${natives[@]}"; do
+      node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/${s}_native.wasm" 2> "$wasm_dir/$s-wasm32.txt"
+      diff -u "$case_dir/observed/$s-wasm32.txt" "$wasm_dir/$s-wasm32.txt"
+      on_x64 "$wasm_dir/${s}_native-x64" > "$wasm_dir/$s-x64.txt"
       diff -u "$case_dir/observed/$s-x86_64-linux.txt" "$wasm_dir/$s-x64.txt"
       echo "${s}_native.zig ($zig_version): wasm32-wasi and x86_64-linux match the observations"
     done
+    if node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/cptrs_misaligned.wasm" 2> "$wasm_dir/mis.txt"; then
+      echo 'cptrs_misaligned.zig did not panic on wasm32-wasi' >&2; exit 1
+    fi
+    grep -q 'incorrect alignment' "$wasm_dir/mis.txt"
+    if on_x64 "$wasm_dir/cptrs_misaligned-x64" > "$wasm_dir/mis-x64.txt"; then
+      echo 'cptrs_misaligned.zig did not panic on x86_64-linux' >&2; exit 1
+    fi
+    grep -q 'incorrect alignment' "$wasm_dir/mis-x64.txt"
+    echo "cptrs_misaligned.zig ($zig_version): panics on wasm32-wasi and x86_64-linux"
+    # c_char_native.zig under Node's WASI, on x86_64-linux and on aarch64-linux (directly on such
+    # a host, else in Docker linux/arm64); c_char_overflow.zig must panic on all three.
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+      -femit-bin="$wasm_dir/c_char.wasm" "$case_dir/c_char_native.zig"
+    node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/c_char.wasm" 2> "$wasm_dir/c_char-wasm32.txt"
+    diff -u "$case_dir/observed/c_char-wasm32.txt" "$wasm_dir/c_char-wasm32.txt"
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
+      -femit-bin="$wasm_dir/c_char_overflow.wasm" "$case_dir/c_char_overflow.zig"
+    if node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/c_char_overflow.wasm" 2> "$wasm_dir/overflow.txt"; then
+      echo 'c_char_overflow.zig did not panic on wasm32-wasi' >&2; exit 1
+    fi
+    grep -q 'integer overflow' "$wasm_dir/overflow.txt"
+    for pair in x86_64:amd64:x86_64-linux aarch64:arm64:aarch64-linux; do
+      IFS=: read -r arch platform observed <<<"$pair"
+      link=""
+      [ "$arch" != x86_64 ] || link=${AIR2LEAN_ROSETTA_LINK_FLAGS:-}
+      for s in c_char_native c_char_overflow; do
+        # shellcheck disable=SC2086
+        "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-musl" -mcpu=baseline \
+          $link -femit-bin="$wasm_dir/$s-$arch" "$case_dir/$s.zig"
+      done
+      run_linux() {  # run_linux BINARY OUT: its stderr in OUT
+        if [ "$(uname -s)-$(uname -m)" = "Linux-$arch" ]; then
+          "$wasm_dir/$1" 2> "$2"
+        else
+          docker run --rm --platform "linux/$platform" -v "$wasm_dir:/w:ro" alpine:3 "/w/$1" 2> "$2"
+        fi
+      }
+      run_linux "c_char_native-$arch" "$wasm_dir/c_char-$arch.txt"
+      diff -u "$case_dir/observed/c_char-$observed.txt" "$wasm_dir/c_char-$arch.txt"
+      if run_linux "c_char_overflow-$arch" "$wasm_dir/overflow-$arch.txt"; then
+        echo "c_char_overflow.zig did not panic on $observed" >&2; exit 1
+      fi
+      grep -q 'integer overflow' "$wasm_dir/overflow-$arch.txt"
+    done
+    echo "c_char_native.zig ($("$AIR2LEAN_ZIG_NATIVE" version)): wasm32-wasi, x86_64-linux and aarch64-linux match the observations; c_char_overflow.zig panics on each"
     # L09's vector-layouts probe under Node's WASI: 0.17.1 prints its record, the older versions
     # aarch64-macos-ReleaseSafe.txt (the 64-bit model's lines).
     "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-wasi \
@@ -170,16 +221,25 @@ done
 # wasm32 too: L09's probe under Node's WASI (vector-layouts/wasm32-wasi-0.17.1.txt; 0.16.0 to
 # 0.14.1 print aarch64-macos-ReleaseSafe.txt) except 0.17.1's `f80x2` (rejected, test_cli.py).
 # vectors_runtime.zig (runtime-index lane stores, Zig 0.15.2 and 0.14.1) likewise, its Lines.lean
-# written for 0.15.2.
-for source in atomics:Atomics:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
-    vectors:Vectors:0.17.1:"0.17.1 0.16.0 0.15.2 0.14.1" \
-    vectors_runtime:VectorsRuntime:0.15.2:"0.15.2 0.14.1"; do
-  IFS=: read -r stem dir written versions <<<"$source"
+# written for 0.15.2. cptrs.zig (C and allowzero pointers as values at both widths) likewise:
+# PointerWidth/CPtrs/<V>/<T>/Lines.lean against observed/cptrs-<wasm32|x86_64-linux>.txt; its
+# `#guard`s are the misaligned-address rejections.
+# c_char.zig (`c_char` under each C ABI) likewise, also for aarch64-linux (unsigned `c_char`):
+# PointerWidth/CChar/<V>/<T>/Lines.lean against observed/c_char-<target>.txt; its `#guard` is the
+# overflow of `maxInt(c_char)`.
+# Each source: STEM:DIR:WRITTEN-VERSION:VERSIONS:TARGETS (NAMESPACE,TRIPLE-DIR,OBSERVATION).
+three="Wasm32,wasm32-freestanding,wasm32 Wasi,wasm32-wasi,wasm32 X64,x86_64-linux,x86_64-linux"
+for source in "atomics:Atomics:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three" \
+    "vectors:Vectors:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three" \
+    "vectors_runtime:VectorsRuntime:0.15.2:0.15.2 0.14.1:$three" \
+    "cptrs:CPtrs:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three" \
+    "c_char:CChar:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three A64,aarch64-linux,aarch64-linux"; do
+  IFS=: read -r stem dir written versions targets <<<"$source"
   W="V${written//./_}"
   for v in $versions; do
     V="V${v//./_}"
-    for pair in Wasm32:wasm32-freestanding:wasm32 Wasi:wasm32-wasi:wasm32 X64:x86_64-linux:x86_64-linux; do
-      IFS=: read -r ns t observed <<<"$pair"
+    for target in $targets; do
+      IFS=, read -r ns t observed <<<"$target"
       gen="PointerWidth/$dir/$V/$ns/Gen.lean"
       mkdir -p "$(dirname "$work/$gen")"
       "$translator" "$case_dir/air/$v/$stem/$t" -o "$work/$gen" \
