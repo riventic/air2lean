@@ -64,7 +64,23 @@
         },
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "error=\"`@errorName` is rejected for Zig 0.14.1: it reads out of bounds\""
+        },
+        {
+          "path": "tests/roadmap/pointer-width/PointerWidth/CChar/V0_17_1/Wasm32/Lines.lean",
+          "anchor": "#guard run bv succMax == \"error Zig.Error.overflow\""
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "a vector in memory on a 32-bit profile needs the LLVM backend"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "error=\"a bitcast between an optional pointer (`?*T`) and another type\""
+        },
+        {
+          "path": "tests/roadmap/pointer-width/PointerWidth/CPtrs/V0_17_1/Wasm32/Lines.lean",
+          "anchor": "#guard run bool (cWordIsNull 2) == \"error Zig.Error.panic\""
         }
       ],
       "mutants": [
@@ -81,10 +97,19 @@
         {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-0141-usize-add-wraps", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-0141-c-long-add-unsigned", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-0141-error-name-length-plus-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "a64-c-char-widened-signed", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "a64-c-char-shift-arithmetic", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "a64-c-char-compare-signed", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-vector-usize-lane-stride-64", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
-        {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"}
+        {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-c-pointer-u16-stride-1", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64 translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics or vectors mutant must change exactly its cases' lines against the native observation."
+      "note": "mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation."
     },
     "T03": {
       "categories": [
@@ -2968,9 +2993,24 @@
           "name": "shift-pop-steps-short",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "append-growth-factor-dropped",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-grows-to-plus-one",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "append-oom-capacity-changed",
+          "path": "tests/roadmap/interfaces/append-mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length."
+      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. The capacity append retains (Proofs/Lists/Append.lean) is not provable as one item more than the list holds, nor as changed by an append that fails with OutOfMemory, and the retained-capacity bound fails without the half of the length that a growth adds."
     },
     "P07": {
       "categories": [],
