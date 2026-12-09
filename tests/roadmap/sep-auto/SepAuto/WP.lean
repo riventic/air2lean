@@ -1226,3 +1226,57 @@ theorem equation_fields_definition (a b : Nat) : True := by
   trivial
 
 end SepAuto.WP
+
+namespace SepAuto.WP
+
+attribute [local irreducible] Proto.WP
+
+/-- **Two rules on one command, told apart by a closed premise** (`wpWalk`, ledger
+wp-rule-first-match): the first unifies, but its premise `A` is not provable; the second applies
+completely and is taken. The first is not applied with `A` left. -/
+theorem rule_complete_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (x : ConcM Tgt Nat)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) (A B : Prop) (hB : B)
+    (r1 : ∀ Q G m n, A → Q 1 G m n → P.WP t x Q G m n)
+    (r2 : ∀ Q G m n, B → Q 2 G m n → P.WP t x Q G m n) :
+    P.WP t x (fun v _ _ _ => v = 2) G m n := by
+  fsym [r1, r2]
+
+/-- A fact that `fsym` does not prove: no hypothesis has it. -/
+structure Hidden : Prop where
+  intro ::
+
+/-- … and with no rule that applies completely, the first one that failed only at its side
+goals is applied with them left (`Hidden`), not a later one (whose `A` nothing proves). -/
+theorem rule_partial_last {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (x : ConcM Tgt Nat)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) (A : Prop)
+    (r1 : ∀ Q G m n, Hidden → Q 1 G m n → P.WP t x Q G m n)
+    (r2 : ∀ Q G m n, A → Q 1 G m n → P.WP t x Q G m n) :
+    P.WP t x (fun v _ _ _ => v = 1) G m n := by
+  fsym [r1, r2]
+  guard_target =ₛ Hidden
+  exact .intro
+
+/-- **A fact that an earlier substitution renamed** (`wpEntry`, ledger wp-entry-renamed-hyp):
+`hc` substitutes `u` and reintroduces `hu` under a new local; `hu` is still split, and each case
+walks with its literal thread. -/
+theorem entry_renamed_hyp {Tgt γ : Type} (P : Proto Tgt γ) (x : ConcM Tgt Nat)
+    (Q : Nat → (ThreadId → γ) → Mem → Nat → Prop) (G : ThreadId → γ) (m : Mem) (n : Nat)
+    (u : ThreadId) (hc : m.current = u) (hu : u = 1 ∨ u = 2)
+    (r1 : P.WP 1 x Q G m n) (r2 : P.WP 2 x Q G m n) :
+    P.WP u x Q G m n := by
+  fsym [r1, r2]
+
+/-- A thread's end state: a flag and a fact. -/
+def Ended (f : Nat → Nat) (S : Nat → Prop) (g : Nat) : Prop := f g = 0 ∧ S g
+
+/-- **A conjunction's first part fixed wrongly by a fact** (`wpGoal`): `Ended f S ?g` takes `hb`
+(the newest fact `f _ = 0`, another thread's) and leaves `S b` and `I b`; the second part first
+takes `I a`, and `Ended f S a` follows (`Threadsync.WG.finish_spec`'s `proto.fin ?g ∧ proto.inv …`
+once its invariant is split at entry). -/
+theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (f : Nat → Nat) (S I : Nat → Prop) (a b : Nat) (hI : I a) (hS : S a)
+    (ha : f a = 0) (hb : f b = 0) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ g, Ended f S g ∧ I g) G m n := by
+  fsym
+
+end SepAuto.WP
