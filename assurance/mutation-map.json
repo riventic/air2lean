@@ -560,9 +560,18 @@
         {
           "path": "tests/roadmap/packed-casts/compile-errors/expected.txt",
           "anchor": "0.14.1 auto_struct.zig error"
+        },
+        {
+          "path": "tests/roadmap/lang-long-tail/test_cli.py",
+          "anchor": "def float_bits"
         }
       ],
       "mutants": [
+        {
+          "name": "float_bits_operands_swapped",
+          "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "operand-order"
+        },
         {
           "name": "sentToInt",
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
@@ -2125,7 +2134,8 @@
       ],
       "mutants": [
         {"name": "ag", "path": "scripts/mutate.sh", "category": "other"},
-        {"name": "ah", "path": "scripts/mutate.sh", "category": "other"}
+        {"name": "ah", "path": "scripts/mutate.sh", "category": "other"},
+        {"name": "float_bits_nan_exposed", "path": "tests/roadmap/lang-long-tail/mutants.py", "category": "other"}
       ],
       "note": "The clients isNan_allowed/clamp_allowed survive a collapsed relation (a stronger hypothesis still proves them); the negative theorems that variation is real kill both mutants."
     },

@@ -55,6 +55,17 @@ MUTANTS = {
     "lane_constant_offset": ("LaneShapes", "lane_shapes",
                              r"Zig\.storeLane \(α := BitVec 9\) 5 2 18 \(⟨some 0, 0⟩ : Zig\.Ptr\) i3",
                              "Zig.storeLane (α := BitVec 9) 5 2 9 (⟨some 0, 0⟩ : Zig.Ptr) i3", "0.17.1"),
+    # F04: `@bitCast` of an `f64` to `u64` reads a NaN's stored bits instead of `.unspecified`
+    # (Zig leaves them open), against the stock 0.17.1 probe.
+    "float_bits_nan_exposed": ("FloatBits", "float_bits",
+                               r"(def Bits_f64_u64_intOps [^\n]*\n[^\n]*\n\s*let i2 ← )"
+                               r"Zig\.Float\.toBits\? p1",
+                               r"\g<1>pure p1.bits", "0.17.1"),
+    # L07: the second operand of an `f128` comparison reinterprets the first one's bits.
+    "float_bits_operands_swapped": ("FloatBits", "float_bits",
+                                    r"(def Bits_f128_u128_floatLess [^\n]*\n[^\n]*\n[^\n]*\n"
+                                    r"\s*let i3 ← pure \(\(Zig\.Float\.ofBits )p1",
+                                    r"\g<1>p0"),
 }
 
 

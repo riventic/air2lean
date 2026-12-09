@@ -50,14 +50,12 @@ theorem bits32_nan (hc : Bits32 bits32) (x : Zig.F32) (h : x.isNaN) :
   rw [hc]
   unfold Zig.Float.toBits?
   simp [h]
-  rfl
 
 /-- `@bitCast` of a non-NaN float to an integer is exactly its bits. -/
 theorem bits32_ok (hc : Bits32 bits32) (x : Zig.F32) (h : ¬ x.isNaN) : bits32 x = pure x.bits := by
   rw [hc]
   unfold Zig.Float.toBits?
   simp [h]
-  rfl
 
 /-- `toByte` (`@intFromFloat` to `u8`, safety on) of a float whose exact value lies in `(-1, 256)`
 succeeds, returning the truncation-toward-zero of that value. -/

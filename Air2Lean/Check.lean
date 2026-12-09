@@ -2216,6 +2216,16 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         | some (.int ..) => "int"
         | _ => "other"
       if aty == ty then return line
+      -- Integers and floats (`Zig.Float.toBits?`/`ofBits`, or the operand itself between
+      -- integers) keep their bits: Sema requires equal `@bitSizeOf`, and the emitted cast has
+      -- no other width to give.
+      let scalarBits (t : TyId) : Option Nat := match cx.types[t]? with
+        | some (.int _ b) | some (.float b) => some b
+        | _ => none
+      if let (some abits, some bbits) := (scalarBits aty, scalarBits ty) then
+        unless abits == bbits do
+          cx.fail line s!"a `@bitCast` between an integer or float of {abits} bits and one of \
+            {bbits} bits is outside the subset (Sema requires equal `@bitSizeOf`)"
       -- `void` has a bit representation from Zig 0.17 only (the logical path above).
       if cx.types[aty]? == some .void || cx.types[ty]? == some .void then
         cx.fail line "a `@bitCast` to or from `void` is outside the subset (Sema rejects it \

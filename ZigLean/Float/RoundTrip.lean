@@ -407,8 +407,9 @@ private theorem exists_pack (x : Float fmt) :
     Float.eq_pack_fields x, ?_⟩
   cases fmt with
   | f80 =>
-    simp only [Float.isPseudoDenormalF80, restW_eq_fracBits_succ_f80,
-      show FloatFmt.f80.fracBits = 63 from rfl, Nat.shiftRight_eq_div_pow]
+    rw [restW_eq_fracBits_succ_f80]
+    simp only [Float.isPseudoDenormalF80, show FloatFmt.f80.fracBits = 63 from rfl,
+      Nat.shiftRight_eq_div_pow]
     congr 2
     have := Nat.mod_add_div (x.bits.toNat) (2 ^ 64)
     omega
