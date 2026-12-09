@@ -1146,7 +1146,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I -B tests/roadmap/air-semantics/test_cli.py "$PWD/.lake/build/bin/air2lean"
-          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
+          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
           # The drop, sink and true-check theorems' kernel-checked boundaries and the controls of
           # their native bindings (each fails on a wrong outcome). Their imports are built from the
@@ -1164,7 +1164,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |
           set -euo pipefail
-          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main
+          lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/mutations.py --jobs 2
 
       - name: Stable scalar proof API regressions
@@ -1699,6 +1699,20 @@ jobs:
       - name: Reject float atomics on the aarch64 profiles
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_atomics.py "$PWD/.lake/build/bin/air2lean"
+
+      # A 16-byte cmpxchg on an aarch64 CPU with outline_atomics and without lse calls
+      # __aarch64_cas16_*, whose failure path can return a torn pair: rejected with OUTLINE_ATOMIC
+      # (docs/diagnostics.md). Fresh exports of outline_cas16.zig at each CPU, each matrix version.
+      - name: Reject 16-byte cmpxchg through aarch64 outline atomics
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && !matrix.mutate }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_outline_atomics.py --self-test
+          python3 -B tests/roadmap/aarch64-abi/outline_mutants.py --self-test
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_outline_atomics.py \
+            "$PWD/.lake/build/bin/air2lean" --zig-air "$AIR2LEAN_ZIG_AIR"
 
       # T04: the term emitted for a `@mulAdd` on every qualified target, recorded Zig version,
       # `fullfp16` setting and float mode (the native `fma` and `cpu` rows: docs/aarch64-abi.md),

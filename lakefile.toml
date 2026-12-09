@@ -118,6 +118,37 @@ globs = [
 [[lean_lib]]
 name = "Air2Lean"
 
+# The translator's entry points record the SHA-256 of the sources of their imported Air2Lean and
+# ZigLean modules (`translator_revision%`, `runtime_revision%`, Air2Lean/Revision.lean). Lake
+# rebuilds a module when an import's compiled output changes, not its source, so these modules
+# also depend on both source trees (`needs`; Lake 4.34 drops the trace of an input target named in
+# `extraDepTargets`): an edit that leaves every .olean as it was (a comment) rebuilds them, and the
+# shared cache keys them by those sources (docs/build-cache.md#source-revisions). Lake assigns a
+# module to the last library that matches it, so this one owns them; each executable built from
+# one names the same `needs`, so both builds of it have one trace.
+[[lean_lib]]
+name = "Air2LeanEntry"
+roots = ["Air2Lean.Main", "Air2Lean.InvGenMain"]
+needs = ["Air2LeanRoot", "Air2LeanSources", "ZigLeanRoot", "ZigLeanSources"]
+
+[[input_file]]
+name = "Air2LeanRoot"
+path = "Air2Lean.lean"
+
+[[input_dir]]
+name = "Air2LeanSources"
+path = "Air2Lean"
+filter = {extension = ["lean"]}
+
+[[input_file]]
+name = "ZigLeanRoot"
+path = "ZigLean.lean"
+
+[[input_dir]]
+name = "ZigLeanSources"
+path = "ZigLean"
+filter = {extension = ["lean"]}
+
 [[lean_lib]]
 name = "Proofs"
 globs = ["Proofs.+"]
@@ -138,6 +169,7 @@ supportInterpreter = true
 [[lean_exe]]
 name = "air2lean"
 root = "Air2Lean.Main"
+needs = ["Air2LeanRoot", "Air2LeanSources", "ZigLeanRoot", "ZigLeanSources"]
 
 # The offline invariant generator (docs/invariant-synthesis.md): reads a translated module's
 # loops and writes their invariants and measures as plain definitions. Untrusted.
@@ -145,3 +177,4 @@ root = "Air2Lean.Main"
 name = "air2lean-invgen"
 root = "Air2Lean.InvGenMain"
 supportInterpreter = true
+needs = ["Air2LeanRoot", "Air2LeanSources", "ZigLeanRoot", "ZigLeanSources"]
