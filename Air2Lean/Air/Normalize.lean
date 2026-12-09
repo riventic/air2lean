@@ -523,6 +523,20 @@ def lanePtrLayout (types : Array Ty) (child : TyId) (l : Layout) : Layout :=
     else { l with hostSize := (l.hostSize * w + 7) / 8, bitOffset := lane * w, packedLanes := true }
   | _, _ => l
 
+/-- The layout of a lane pointer `*align(a:0:n:i) T` into an element-stride vector
+(`Dialect.laneStridePtrs`). An integer or float lane: the vector's address with the lane's cell at
+byte `i * @sizeOf(T)` (`Layout.laneStridePtr`; `hostSize`, the exporter's lane count `n`, cleared:
+the access is not a bit-pointer's). A `bool` lane: the bit-pointer of `lanePtrLayout` (the
+backend bit-packs a `bool` vector, `Zig.Vec.x86BoolEnc`). Any other lane pointer (a lane past `n`,
+a vector field of a packed struct) keeps its layout, which the checker rejects. -/
+def laneStrideLayout (types : Array Ty) (child : TyId) (l : Layout) : Layout :=
+  match l.vectorIndex, types[child]? with
+  | some _, some .bool => lanePtrLayout types child l
+  | some lane, some t =>
+    if (laneBits? t).isNone || l.bitOffset != 0 || lane ≥ l.hostSize then l
+    else { l with hostSize := 0, stridedLanes := true }
+  | _, _ => l
+
 /-- E02: the address of an `extern fn` (`&ext_visit`, a named `extern` global of function type)
 is a code address at the symbol's linker identity. It becomes the function block of the extern
 callee `extern:<symbol>` (`externSymbol?`), so it enters the callable-address table (`fnRefs`)
@@ -552,11 +566,18 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let packedLanes := dialect.packedVectorLanes
   let stridedLanes := dialect.stridedVectorLanes
   let laneBitPtrs := dialect.lanePtrBitPtrs
+  let laneStridePtrs := dialect.laneStridePtrs
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
-    | some (.vector ..) => { l with packedLanes, stridedLanes }
-    | some (.ptr "one" _ c) => if laneBitPtrs then lanePtrLayout raw.types c l else l
+    | some (.vector ..) =>
+      { l with packedLanes, stridedLanes, x86Avx := stridedLanes && dialect.x86VecAvx,
+               x86BoolAvx := stridedLanes && dialect.x86VecBoolAvx,
+               x86Avx512f := stridedLanes && dialect.x86VecAvx512f }
+    | some (.ptr "one" _ c) =>
+      if laneBitPtrs then lanePtrLayout raw.types c l
+      else if laneStridePtrs then laneStrideLayout raw.types c l
+      else l
     | _ => l
   return { dialect, name := raw.name, params := raw.params, ret := raw.ret,
            body, types := raw.types, layouts,

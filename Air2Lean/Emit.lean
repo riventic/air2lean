@@ -32,6 +32,14 @@ def placeholderMarker : String := "air2lean_emitter_placeholder"
 /-- The term an emitter arm writes for input that `Check.lean` should have rejected (MM-6). -/
 def placeholder (what : String) : String := s!"({placeholderMarker} {what.quote})"
 
+/-- The literal `#v[items]` of a `Vector`. Its length proof unfolds the item list one level
+per item, past Lean's default `maxRecDepth` (512) at a few hundred items (a `@Vector(300, bool)`
+or `[300]u8` constant), so a literal of more than 64 items raises the limit for this term
+only, in proportion to its length. -/
+def vectorLit (items : Array String) : String :=
+  let lit := s!"#v[{", ".intercalate items.toList}]"
+  if items.size ≤ 64 then lit else s!"(set_option maxRecDepth {512 + 8 * items.size} in {lit})"
+
 /-! ## Name mangling (`docs/generated-code.md` §Names) -/
 
 /-- Identifier-shaped reserved tokens from the pinned Lean parser and core notation modules.
@@ -320,14 +328,15 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   -- bit-packed at that backend's size (`Zig.Vec.x86BoolEnc`). `Check.lean`'s `modelLayout` gives
   -- the same size and alignment.
   | some (.vector n c) =>
-    if !(layouts[id]?.any (·.stridedLanes)) then none
+    let l := layouts[id]?.getD {}
+    if !l.stridedLanes then none
     else match types[c]? with
-      | some .bool => some s!"Zig.Vec.x86BoolEnc {n}"
+      | some .bool => some s!"Zig.Vec.x86BoolEnc {n} {Zig.x86BoolVecAlign l.x86VecCpu n}"
       | some (.int _ bits) | some (.float bits) =>
         let lane := emitTy structNames types types[c]! (ptrBits := ptrBits)
         let laneEnc := (emitStorageEnc structNames types errBits c layouts).getD
           s!"(inferInstance : Zig.Enc ({lane}))"
-        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign n (Zig.intSize bits)}"
+        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign l.x86VecCpu n (Zig.intSize bits)}"
       | _ => none
   | _ => none
 
@@ -1335,13 +1344,13 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       | none => placeholder "a union constant with no such field"
     | _ => placeholder "a union constant of another type"
   | .agg tid elems =>
-    let items (xs : Array Val) := ", ".intercalate (xs.map resolve).toList
+    let items (xs : Array Val) := vectorLit (xs.map resolve)
     match fc.tyOfId tid with
     -- A sentinel is the last item of the value (`Ty.array`).
     | .array len _ s =>
-      s!"(#v[{items (elems.extract 0 (len + if s then 1 else 0))}] : {fc.emitTyOf tid})"
+      s!"({items (elems.extract 0 (len + if s then 1 else 0))} : {fc.emitTyOf tid})"
     -- A vector has no sentinel (`docs/air-json.md`'s `elems`).
-    | .vector len _ => s!"((⟨#v[{items (elems.extract 0 len)}]⟩) : {fc.emitTyOf tid})"
+    | .vector len _ => s!"((⟨{items (elems.extract 0 len)}⟩) : {fc.emitTyOf tid})"
     | .struct _ _ fields =>
       let fm := fc.memberLookup (fc.tyOfId tid)
       let assigns := (fields.zip elems).toList.map fun ((f, _), e) =>
@@ -1777,6 +1786,23 @@ def FCtx.itemTyId (fc : FCtx) (v : Val) : TyId :=
 /-- The size in bytes of the type `tid` (the exporter's `abi_size`). -/
 def FCtx.sizeOf (fc : FCtx) (tid : TyId) : Nat := (fc.layouts[tid]?.bind (·.size)).getD 0
 
+/-- The lane pointer type `ptrTy` into an element-stride vector (`Layout.laneStridePtr`): the byte
+offset of its lane's cell from the vector's address, `i * @sizeOf(T)`, and the alignment of that
+cell at the pointer's `align(a)`: `gcd a off` (`a` at offset 0). -/
+def FCtx.laneCell? (fc : FCtx) (ptrTy : TyId) : Option (Nat × Nat) := do
+  let l ← fc.layouts[ptrTy]?
+  let i ← if l.laneStridePtr then l.vectorIndex else none
+  let off := i * fc.sizeOf ((ptrChild fc.types ptrTy).getD 0)
+  pure (off, Nat.gcd (l.ptrAlign.getD 1) off)
+
+/-- The address and alignment of an access through `ptr` (the term `p`): the lane's cell for a
+lane pointer into an element-stride vector (`laneCell?`; the pointer is the vector's address),
+else `p` at the pointer's `align(N)`. -/
+def FCtx.accessAt (fc : FCtx) (ptr : Val) (p : String) : String × Nat :=
+  match (fc.valTyId? ptr).bind fc.laneCell? with
+  | some (off, align) => (if off == 0 then p else s!"({p}.add {off})", align)
+  | none => (p, fc.ptrAlign ptr)
+
 /-- The alignment of an access to an item of `v`: the pointer's `align(N)`, at most the item's own
 alignment (item 1 of an `align(8)` pointer to `u32` is only 4-aligned). -/
 def FCtx.itemAlign (fc : FCtx) (v : Val) : Nat :=
@@ -1911,7 +1937,9 @@ def FCtx.loadMem (fc : FCtx) (ptr : Val) (p : String) : String :=
       let f := if fc.laneBitPtr t then "Zig.loadLane" else fc.bitsFn "loadBits"
       s!"{f} ({fc.pointeeTy ptr}) {fc.hostSize t} {fc.ptrAlign ptr} \
         {fc.bitOffset t} {p}"
-    else fc.pointeeStorageExpr ptr s!"Zig.load ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {p}"
+    else
+      let (p, align) := fc.accessAt ptr p
+      fc.pointeeStorageExpr ptr s!"Zig.load ({fc.pointeeTy ptr}) {align} {p}"
   | none => s!"Zig.load ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {p}"
 
 /-- A use of the instruction `x` that takes its value as `Zig.Bytes T`: a `struct_field_val` of a
@@ -2881,8 +2909,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         | none => placeholder "shuffle mask reads 'b' with no second source"
       | .undef => placeholder "an `undefined` shuffle lane"
       | .value v => rv v
-    let items := ", ".intercalate (mask.map laneText).toList
-    let (env, l) := bindVal fc env inst.id s!"((⟨#v[{items}]⟩ : {fc.emitTyOf inst.ty}))"
+    let (env, l) := bindVal fc env inst.id
+      s!"((⟨{vectorLit (mask.map laneText)}⟩ : {fc.emitTyOf inst.ty}))"
     (env, some l)
   | .bit op a b =>
     let f := match op with | .and => "&&&" | .or => "|||" | .xor => "^^^"
@@ -3337,7 +3365,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         let host := ((fc.valTyId? ptr).map fc.hostSize).getD 0
         let child := ((fc.valTyId? ptr).bind (ptrChild fc.types)).getD 0
         let size := if host != 0 then host else fc.sizeOf child
-        (env, some <| .act s!"Zig.loadDiscardBytes {size} {fc.ptrAlign ptr} {rv ptr}")
+        let (p, align) := fc.accessAt ptr (rv ptr)
+        (env, some <| .act s!"Zig.loadDiscardBytes {size} {align} {p}")
       else
         let (env, l) := bindAct fc env inst.id (fc.loadMem ptr (rv ptr)); (env, some l)
     else
@@ -3357,9 +3386,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else if fc.isMemPtr ptr && fc.isVolatileVal ptr then
       (env, some <| .act s!"Zig.vstore {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr} {rv v}")
     else if fc.isMemPtr ptr then
-      let (ty, align) := (fc.pointeeTy ptr, fc.ptrAlign ptr)
+      -- A lane pointer into an element-stride vector stores at its lane's cell (`accessAt`).
+      let (ty, (p, align)) := (fc.pointeeTy ptr, fc.accessAt ptr (rv ptr))
       -- A copy of a value with undefined parts: its bytes (`rawUseOk`).
-      if isRaw then (env, some <| .act s!"Zig.storeBytes {rv ptr} {align} {rv v}") else
+      if isRaw then (env, some <| .act s!"Zig.storeBytes {p} {align} {rv v}") else
       let ptrTy? := fc.valTyId? ptr
       let host := (ptrTy?.map fc.hostSize).getD 0
       let bitOff := (ptrTy?.map fc.bitOffset).getD 0
@@ -3368,10 +3398,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | .undef _ =>
         if host != 0 then
           let bits := ((ptrTy?.bind (ptrChild fc.types)).bind (packedBits fc.types)).getD 0
-          (env, some <| .act s!"{fc.bitsFn "storeUndefBits"} {bits} {host} {align} {bitOff} {rv ptr}")
+          (env, some <| .act s!"{fc.bitsFn "storeUndefBits"} {bits} {host} {align} {bitOff} {p}")
         else
         -- `undefined`: every byte of the value becomes undefined.
-        (env, some <| .act (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {rv ptr}"))
+        (env, some <| .act (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
       -- Partly `undefined`: one store of the value's bytes, with the bytes of each `undefined`
       -- item or field undefined (`undefByteRanges`; `Check.lean` rejects any other shape).
       | v =>
@@ -3383,18 +3413,18 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
             let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
             let bytes := ranges.foldl (init := (fc.nanConstBytes? v enc).getD enc) fun acc (off, len) =>
               s!"(Zig.writeBytes ({acc}) {off} (Array.replicate {len} .undef))"
-            (env, some <| .act (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {rv ptr} {align} {bytes}"))
+            (env, some <| .act (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}"))
           | none => (env, some <| .act (placeholder "a store of a partly undefined value"))
         else
         if host != 0 then
           let f := if ptrTy?.any fc.laneBitPtr then "Zig.storeLane"
             else fc.bitsFn "storeBits"
-          (env, some <| .act s!"{f} (α := {ty}) {host} {align} {bitOff} {rv ptr} {rv v}")
+          (env, some <| .act s!"{f} (α := {ty}) {host} {align} {bitOff} {p} {rv v}")
         else
           -- A constant with a NaN: its bytes, with the NaN constants' exact bits.
           let store := match fc.nanConstBytes? v s!"Zig.Enc.encode ({rv v} : {ty})" with
-            | some bytes => s!"Zig.storeBytes {rv ptr} {align} {bytes}"
-            | none => s!"Zig.store (α := {ty}) {align} {rv ptr} {rv v}"
+            | some bytes => s!"Zig.storeBytes {p} {align} {bytes}"
+            | none => s!"Zig.store (α := {ty}) {align} {p} {rv v}"
           (env, some <| .act (fc.pointeeStorageExpr ptr store))
     -- A wholly `undefined` value reaches a place only as a store no read observes
     -- (`deadUndefStores`; any other is a stack block or a byte local): filler.
@@ -3458,9 +3488,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindLet fc env inst.id
       (fc.projectExpr p inst.ty (rv p) s!"·.{f} {size} {rv n}" (zero := size == 0 || n matches .int _ 0))
     (env, some l)
-  -- `&v[i]` of a bit-packed vector: the vector's address; the lane is in the type.
+  -- `&v[i]` of a lane pointer type (bit-packed or element-stride vector): the vector's address;
+  -- the lane is in the type.
   | .elemPtr p i =>
-    if fc.laneBitPtr inst.ty then
+    if lanePtrTy fc.layouts inst.ty then
       let (env, l) := bindVal fc env inst.id (rv p); (env, some l)
     else
     let size := fc.sizeOf ((ptrChild fc.types inst.ty).getD 0)
@@ -3560,12 +3591,23 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .errorName a =>
     let (env, l) := bindAct fc env inst.id (fc.liftR s!"errorNameOf {rv a}"); (env, some l)
   | .vectorStoreElem vptr idx v =>
-    -- `v[i] = x` with a runtime index (0.14.1/0.15.2, L09): the lane store at bit `i * w`.
-    match (fc.valTyId? vptr).bind (ptrChild fc.types) |>.bind (fc.types[·]?) with
+    -- `v[i] = x` with a runtime index (0.14.1/0.15.2, L09): the lane store at bit `i * w`, or
+    -- in lane `i`'s cell of an element-stride vector (`Layout.stridedLanes`; a `bool` vector is
+    -- bit-packed there too).
+    let vec? := (fc.valTyId? vptr).bind (ptrChild fc.types)
+    match vec?.bind (fc.types[·]?) with
     | some (.vector n e) =>
       match (fc.types[e]?).bind laneBits? with
-      | some w => (env, some <| .act s!"Zig.storeLaneAt (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
-          {fc.ptrAlign vptr} {rv vptr} {rv idx} {rv v}")
+      | some w =>
+        let strided := vec?.any fun vec => fc.layouts[vec]?.any (·.stridedLanes)
+        if strided && fc.types[e]? != some .bool then
+          let size := fc.sizeOf e
+          let store := s!"Zig.storeCellAt (α := {fc.emitTyOf e}) {n} {size} \
+            {Nat.gcd (fc.ptrAlign vptr) size} {rv vptr} {rv idx} {rv v}"
+          (env, some <| .act (fc.storageExpr e store))
+        else
+          (env, some <| .act s!"Zig.storeLaneAt (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
+            {fc.ptrAlign vptr} {rv vptr} {rv idx} {rv v}")
       | none => (env, some <| .act (placeholder "a vector_store_elem lane without a bit width"))
     | _ => (env, some <| .act (placeholder "a vector_store_elem through a non-vector pointer"))
   | .errorsLenLe a =>
@@ -3595,8 +3637,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .aggregateInit elems =>
     match fc.tyOfId inst.ty with
     | .array .. =>
-      let items := ", ".intercalate (elems.map rv).toList
-      let (env, l) := bindVal fc env inst.id s!"(#v[{items}] : {fc.emitTyOf inst.ty})"
+      let (env, l) := bindVal fc env inst.id s!"({vectorLit (elems.map rv)} : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>
       -- `Thread.spawn`'s `args` tuple (`docs/std-models.md` §Thread model) is the only source of
@@ -3606,8 +3647,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id s!"{term}"
       (env, some l)
     | .vector .. =>
-      let items := ", ".intercalate (elems.map rv).toList
-      let (env, l) := bindVal fc env inst.id s!"((⟨#v[{items}]⟩ : {fc.emitTyOf inst.ty}))"
+      let (env, l) := bindVal fc env inst.id s!"((⟨{vectorLit (elems.map rv)}⟩ : {fc.emitTyOf inst.ty}))"
       (env, some l)
     | _ =>
     let sname := fc.emitTyOf inst.ty
@@ -4830,7 +4870,7 @@ def emitErrorNameOf (names : Array String) (first : Nat) (numbered : Bool) (ptrB
 /-- The bytes of the name `s` with a 0 sentinel. -/
 def nameBytes (s : String) : String :=
   let bs := s.toUTF8.toList.map (s!"{·}")
-  encodeTerm s!"#v[{", ".intercalate (bs ++ ["0"])}]" s!"Vector (BitVec 8) {bs.length + 1}"
+  encodeTerm (vectorLit (bs ++ ["0"]).toArray) s!"Vector (BitVec 8) {bs.length + 1}"
 
 /-- `mem0 σ`: the memory at program start, one block per global, at the addresses that the
 placement `σ` gives them (`Zig.Placement`, MM-1). A theorem from `mem0 σ` holds for every `σ`,

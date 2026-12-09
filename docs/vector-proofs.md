@@ -104,13 +104,15 @@ stride, as in the array `[n]T` (`@Vector(4, u9)`: four 2-byte lanes; `@Vector(2,
 | Backend | Alignment | Size |
 |---|---|---|
 | `stage2_x86_64`, integer or float lanes | 16 at the baseline CPU (32 with AVX above 16 bytes, 64 with AVX-512 above 32 bytes); 1 for no lanes | `n * @sizeOf(T)` rounded up to the alignment |
-| `stage2_x86_64`, `bool` lanes (bit-packed, lane `i` is bit `i`) | `⌈n / 8⌉` rounded up to a power of 2 up to 64 lanes, 16 above (32 with AVX2 above 128 lanes, 64 with AVX-512 above 256) | `⌈n / 8⌉` rounded up to the alignment |
+| `stage2_x86_64`, `bool` lanes (bit-packed, lane `i` is bit `i`) | `⌈n / 8⌉` rounded up to a power of 2 up to 64 lanes, 16 above (32 above 128 lanes with AVX, with AVX2 in Zig 0.14.1; 64 with AVX-512 above 256) | `⌈n / 8⌉` rounded up to the alignment |
 | `stage2_c` | the lane's | `n * @sizeOf(T)` |
 
-The table is Zig 0.14.1's `src/Type.zig`; the probe below confirms the baseline `stage2_x86_64`
-rows for Zig 0.14.1–0.17.1, and nothing here confirms the AVX thresholds or the `stage2_c` row.
-`ZigLean/VecStride.lean` has the baseline `stage2_x86_64` rows (`x86VecAlign`, `x86VecSize`,
-`x86BoolVecAlign`, `x86BoolVecSize`) and one encoding for every row with a byte stride:
+The table is Zig's `src/Type.zig`; the probe below confirms the `stage2_x86_64` rows for Zig
+0.14.1–0.17.1 at the baseline CPU, `sandybridge` (AVX without AVX2: Zig 0.14.1's `bool` rule
+differs here), `x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512F), and nothing here confirms the
+`stage2_c` row. `ZigLean/VecStride.lean` has the `stage2_x86_64` rows (`x86VecAlign`,
+`x86VecSize`, `x86BoolVecAlign`, `x86BoolVecSize` at a CPU's `X86VecCpu`: `avx`, `avx512f` and
+the `bool` rule's `boolAvx`) and one encoding for every row with a byte stride:
 `Vec.stridedEnc n align` is the image of the array of the lanes (any lane encoding `Enc α`),
 then undefined padding bytes up to its size, `n * Enc.size α` rounded up to `align`.
 
@@ -136,12 +138,20 @@ bytes of an a5-filled vector after a store through `&v[i]` (only lane `i`'s cell
 integer lane, and compares them with `stage2-x86_64-linux.txt`. The stock compilers of Zig
 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (`-fno-llvm -fno-lld -target x86_64-linux -mcpu=baseline`,
 Debug and ReleaseSafe; run in a `linux/amd64` container under Rosetta) printed that file byte
-for byte. The lines cover the listed vectors at the baseline CPU only.
+for byte. At `-mcpu=sandybridge`, `x86_64_v3` and `x86_64_v4` they printed
+`stage2-x86_64-linux-sandybridge.txt` (0.15.2–0.17.1; Zig 0.14.1
+`stage2-x86_64-linux-sandybridge-0.14.1.txt`), `stage2-x86_64-linux-x86_64_v3.txt` and
+`stage2-x86_64-linux-x86_64_v4.txt` byte for byte, which `ModelStrided.lean` gives at those CPUs'
+`X86VecCpu`: only the alignments and the padding they add differ from the baseline lines. Rosetta
+has no AVX-512, so the `x86_64_v4` programs ran without executing an AVX-512 instruction (the
+backend emitted none on their paths); the layouts are compile-time constants either way, and
+nothing was run on AVX-512 hardware.
 
-Translator scope. A profile of the self-hosted x86_64 backend whose CPU lacks AVX
-(`Dialect.stridedVectorLanes`) marks its vector types `Layout.stridedLanes` (`normalize`).
-`modelLayout` then gives an integer or float vector `x86VecSize`/`x86VecAlign` and a `bool`
-vector `x86BoolVecSize`/`x86BoolVecAlign`, which the exporter's layout must equal, and
+Translator scope. A profile of the self-hosted x86_64 backend (`Dialect.stridedVectorLanes`)
+marks its vector types `Layout.stridedLanes`, with its CPU's `avx`, `avx512f` and the `bool`
+rule's feature (`Layout.x86Avx`, `x86Avx512f`, `x86BoolAvx`; `normalize`). `modelLayout` then
+gives an integer or float vector `x86VecSize`/`x86VecAlign` and a `bool` vector
+`x86BoolVecSize`/`x86BoolVecAlign` at that `X86VecCpu`, which the exporter's layout must equal, and
 `Emit.lean` passes the encoding explicitly wherever the vector is stored, also as an array item
 or a struct field: `Vec.stridedEnc` over each lane's storage encoding (`Zig.intEncExt` for an
 integer with padding bits, which this backend stores extended), and for `bool` lanes
@@ -152,13 +162,35 @@ padding at this stride is rejected (`reprBitSize`: its image is not the lanes' b
 16-byte `u8` pair, eight `u32`, `f80`, seventy `bool`, bytes loaded as `u24` lanes, a vector
 struct field and an array of vectors) printed `strided-mem-x86_64-linux.txt` with the stock
 compilers of 0.14.1–0.17.1 in Debug and ReleaseSafe, and `StridedChecks.lean` checks the
-same results on the translation of each version's export (`strided.sh`). Not covered: lane
-pointers `&v[i]` and runtime-index lane stores into such a vector (rejected unless a lane of
-whole power-of-two bytes up to 0.16.0, a plain element pointer at the lane's cell), so also a
-vector initializer in memory (`const v: @Vector(2, u9) = .{ a, b }`, which Sema writes lane by
-lane through lane pointers; the fixture coerces an array instead), a CPU with
-AVX (not element-stride: only the layouts equal to the LLVM ones are accepted) and the
-`stage2_c` rows (no probe).
+same results on the translation of each version's export (`strided.sh`).
+
+Lane pointers at this stride. The backend's `load` and `store` through a lane pointer
+`*align(a:0:n:i) T` add `i * @sizeOf(T)` to the vector's address and test or set bit `i` of a
+`bool` vector (`codegen/x86_64/CodeGen.zig` of every version; 0.14.1 takes its old bit-packed
+path for COFF only, so the model needs `Target.lanePtrProbe`: x86_64-linux). `normalize`
+(`laneStrideLayout`, `Dialect.laneStridePtrs`) makes an integer or float lane pointer a
+`Layout.laneStridePtr`: the vector's address (natively `@intFromPtr(&v[2]) == @intFromPtr(&v[0])`),
+whose load or store is the lane type's at the lane's cell (`Vec.stridedEnc_cell`,
+`Vec.stridedEnc_set`); a `bool` lane pointer stays the bit-pointer of `lanePtrLayout` (the
+`bool` vector is bit-packed here too). So a vector initializer in memory, which Sema writes lane
+by lane through lane pointers, translates. Zig 0.15.2's runtime-index store (`vector_store_elem`)
+is `Zig.storeCellAt` (0.14.1's backend does not implement it, 0.16.0 rejects a runtime vector
+index). `strided_lanes.zig` (0.14.1–0.17.1: `u9`, `i9`, `u24`, `i24`, `u1`, `u8`, `i16`, eight
+`u32`, `u64`, `u65`, `u128`, `f16`, `f32`, `f64`, `f80`, `f128`, `bool` at 5, 17 and 40 lanes and
+a constant lane pointer into a global) and `strided_runtime.zig` (0.15.2) printed their
+`strided-*-x86_64-linux.txt` with the stock compilers in Debug and ReleaseSafe, and
+`StridedLanesChecks.lean`/`StridedRuntimeChecks.lean` check the same results on each version's
+translation. A lane's cell offset `i * @sizeOf(T)` does not depend on the CPU, so lane pointers
+translate at the AVX CPUs too. `strided_avx.zig` (exports at `sandybridge` and `x86_64_v4` for
+the four versions, `x86_64_v3` for 0.17.1 and 0.14.1) stores arrays of two `f80`x5, `u64`x5,
+`bool`x300 and `bool`x520 vectors, also through lane pointers, and reads the second vector's
+bytes, so its results depend on the CPU's sizes; `strided_avx_main.zig` printed
+`strided-avx-x86_64-linux-<cpu>.txt` with the stock compilers (Debug and ReleaseSafe, identical per
+CPU except Zig 0.14.1 at `sandybridge`), and `StridedAvx<Cpu>Checks.lean` checks the same results
+on each translation (mutant `avx512_item_stride`). A byte that holds a `bool` vector's last lanes
+and its padding bits is undefined in the model past the lanes (`Vec.x86BoolEnc`), so a program
+that reads it as a `u8` gets `.unspecified`, where natively the padding has some value: a
+conservative over-approximation. Not covered: the `stage2_c` rows (probed, not modelled).
 
 ## Lane pointers
 

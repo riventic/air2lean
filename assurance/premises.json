@@ -42,7 +42,10 @@
     "EnvStd15.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.15.2 std I/O AIR into EnvStd15/Gen.lean with the ENV-03 registry.",
     "EnvStd16.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.16.0 std I/O AIR into EnvStd16/Gen.lean with the ENV-03 registry.",
     "EnvStd17.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.17.1 std I/O AIR into EnvStd17/Gen.lean with the ENV-03 registry.",
-    "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean."
+    "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean.",
+    "StridedLanes.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_lanes.zig of each version into StridedLanes/Gen.lean.",
+    "StridedRuntime.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_runtime.zig (Zig 0.15.2) into StridedRuntime/Gen.lean.",
+    "StridedAvx.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {

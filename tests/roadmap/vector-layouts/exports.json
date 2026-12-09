@@ -1,0 +1,46 @@
+{
+  "exports": [
+    {
+      "out": "air-strided/{version}",
+      "source": "strided_mem.zig",
+      "filter": "strided_mem.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-ODebug", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-strided-lanes/{version}",
+      "source": "strided_lanes.zig",
+      "filter": "strided_lanes.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-ODebug", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-strided-runtime/{version}",
+      "source": "strided_runtime.zig",
+      "filter": "strided_runtime.",
+      "versions": ["0.15.2"],
+      "args": ["-ODebug", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-strided-avx/sandybridge/{version}",
+      "source": "strided_avx.zig",
+      "filter": "strided_avx.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-ODebug", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-target", "x86_64-linux", "-mcpu=sandybridge"]
+    },
+    {
+      "out": "air-strided-avx/x86_64_v3/{version}",
+      "source": "strided_avx.zig",
+      "filter": "strided_avx.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-ODebug", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-target", "x86_64-linux", "-mcpu=x86_64_v3"]
+    },
+    {
+      "out": "air-strided-avx/x86_64_v4/{version}",
+      "source": "strided_avx.zig",
+      "filter": "strided_avx.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-ODebug", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-target", "x86_64-linux", "-mcpu=x86_64_v4"]
+    }
+  ]
+}
