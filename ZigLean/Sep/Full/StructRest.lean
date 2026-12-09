@@ -366,7 +366,7 @@ theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {blk : Block} (hW : W.b
       ∀ c, VClock.le (W.hist m)[0]!.clock c = true := by
   have hno : ∀ i l, ¬ W.Loc m i l := fun i l hl => by
     have := (Word.loc_get hl).1; rw [hat] at this; simp at this
-  have hu : W.Holds m 0 := by unfold Word.Holds curBytes; rw [hW, hb]; exact hv
+  have hu : W.Holds m 0 := by unfold Word.Holds Proto.curBytes; rw [hW, hb]; exact hv
   refine ⟨⟨⟨blk, by rw [hW]; exact hb, hl, hsz, hal, by rw [hk]; simp⟩,
     fun l hl' => by rw [hat] at hl'; simp at hl', fun i l h => absurd h (hno i l),
     fun e he hh => .inr ((hfp e he hh).on _), ⟨0, hu⟩, fun i l h => absurd h (hno i l)⟩, ?_, ?_, ?_⟩
