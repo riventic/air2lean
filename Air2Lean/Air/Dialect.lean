@@ -241,8 +241,11 @@ structure Target where
   abis : List String := []
   /-- A native run of the vector-layouts probe (`tests/roadmap/vector-layouts/probe.zig`: lane
   images, and loads/stores through comptime lane pointers) is checked against the model on this
-  target: x86_64-linux in the test job, aarch64-macos (L09's record) and aarch64-linux (the `load`
-  and `pad` rows of the T04 files). `Dialect.lanePtrBitPtrs` needs it. -/
+  target: x86_64-linux in the test job, aarch64-macos (L09's record), aarch64-linux (the `load`
+  and `pad` rows of the T04 files) and wasm32 (under Node's WASI, every version:
+  `tests/roadmap/vector-layouts/README.md`); s390x-linux and mips64-linux:
+  `tests/roadmap/big-endian`'s `vector_lanes.zig` (lane images, lane loads and stores, at every
+  version under qemu). `Dialect.lanePtrBitPtrs` needs it. -/
   lanePtrProbe : Bool := false
   deriving Repr, BEq
 
@@ -265,15 +268,17 @@ def Target.qualified : List Target := [
     requiredFeatures := ["fp_armv8"], atomicBits := 128,
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64 },
+    f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64, lanePtrProbe := true },
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    f16MulAdd017 := .viaF32, atomicBits := 64 },
+    f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
+  -- `lanePtrProbe`: the probe runs under Node's WASI; LLVM lays out wasm32-freestanding the same
+  -- (one data layout for both OSes).
   { arch := "wasm32", os := "freestanding", pointerBits := 32, endian := .little,
-    longDoubleBits := 128, f16MulAdd017 := .viaF64MulAdd, atomicBits := 32 },
+    longDoubleBits := 128, f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true },
   { arch := "wasm32", os := "wasi", pointerBits := 32, endian := .little, longDoubleBits := 128,
-    f16MulAdd017 := .viaF64MulAdd, atomicBits := 32 }]
+    f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true }]
 
 /-- The qualified target of an architecture and OS name, if any. -/
 def Target.find? (arch os : String) : Option Target :=

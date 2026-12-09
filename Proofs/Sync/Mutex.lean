@@ -122,7 +122,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   fsym [FTriple.allocStack', inv_start (Lo := lo) (workOf := workOf),
     inv_spawn (Lo := lo) (workOf := workOf), work_spec, inv_end (Lo := lo) (workOf := workOf),
     wp_join (Lo := lo) (workOf := workOf), WP.liftMem_pure (proj (Lo := lo) _ _) rfl,
-    wp_free (Lo := lo) (workOf := workOf), joinedAll_of_threads]
+    Mem.Freeable.of_clocksLe, joinedAll_of_threads]
 
 /-! ## The results -/
 

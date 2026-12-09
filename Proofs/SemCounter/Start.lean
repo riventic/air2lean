@@ -1,5 +1,6 @@
 import Proofs.SemCounter.Ops
 import ZigLean.Sep.Full.Local
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The start and the end of `semaphoreCounter`'s protocol
@@ -15,7 +16,8 @@ import ZigLean.Sep.Full.Local
   before the kid, whose clock is its parent's).
 - **The ends** (`inv_end`): after `semWork` (two increments, no permit) `main` goes to its join
   and the kid ends (`gone`). **`main`'s join** (`wp_join`) takes `n`, then 4, back from the lock
-  (`FLock.Inv.take`), and **`main`'s free** (`wp_free`) ends the `SemCounter`.
+  (`FLock.Inv.take`), and **`main`'s free** (the library's `WP.liftMem_free`) ends the
+  `SemCounter`.
 -/
 
 namespace Zig
@@ -876,17 +878,6 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   · obtain rfl : i = 0 := by omega
     rw [Array.getElem?_eq_getElem (by omega)] at h00
     rw [Option.some.inj h00]
-
-/-- **`main`'s free of the `SemCounter`** after its join: its end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} (hb : BlkOk m) (hcl : m.ClocksLe)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    (proto semOf).WP 0 (ConcM.liftMem (free cPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
 
 end SemCounter
 end Zig

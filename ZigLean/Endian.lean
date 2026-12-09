@@ -138,8 +138,9 @@ theorem optSliceEncOf_little : optSliceEncOf .little = (inferInstance : Enc (Opt
 A vector in memory is the integer of its packed lanes (`Vec.packBits`). At `.big` the first lane
 is the most significant: the lanes are packed in reverse order, then stored as a big-endian
 integer. For lanes of a whole number of bytes this is lane 0's big-endian bytes first, then lane 1's,
-…, as LLVM stores `<n x iW>` on a big-endian target. The translator admits big-endian vectors in
-memory only with such lanes (`Check.lean`). -/
+…, as LLVM stores `<n x iW>` on a big-endian target. For other lanes (`u9`, `u12`, `bool`) the
+integer's partly used byte comes first, as natively at every supported Zig version
+(`tests/roadmap/big-endian/vector_lanes.zig` on s390x and mips64). -/
 
 /-- The packed integer of the lanes of `v` at order `o`. -/
 def Vec.packBitsOf (o : ByteOrder) {α : Type} {n : Nat} (w : Nat) (toBits : α → BitVec w)
@@ -178,6 +179,60 @@ undefined (`Float.detMask`). -/
 
 theorem Vec.floatEncOf_little (fmt : FloatFmt) (n : Nat) :
     Vec.floatEncOf .little fmt n = (inferInstance : Enc (Vec (Float fmt) n)) := rfl
+
+/-- `@Vector(n, bool)` at order `o`: `Vec.packedEncOf` of the lanes' bits. -/
+@[reducible] def Vec.boolEncOf (o : ByteOrder) (n : Nat) : Enc (Vec Bool n) :=
+  Vec.packedEncOf o n 1 boolBit (· == 1#1)
+
+theorem Vec.boolEncOf_little (n : Nat) :
+    Vec.boolEncOf .little n = (inferInstance : Enc (Vec Bool n)) := rfl
+
+/-! ## Lane pointers
+
+A lane pointer `&v[i]` into a bit-packed vector is a bit-pointer whose host is the vector's
+packed integer (`Zig.loadLane`, `ZigLean/Packed.lean`). At `.big` lane `i` of `n` lanes of `w`
+bits sits at bit `(n - 1 - i) * w` of that integer (`laneBitOf`, the translator's
+`lanePtrLayout`), and the access reads the host bytes in little-endian order (`ByteOrder.arrange`)
+as `loadBitsOf` does. -/
+
+/-- The bit offset of lane `i` of `n` lanes of `w` bits in their packed integer at order `o`. -/
+def laneBitOf (o : ByteOrder) (n w i : Nat) : Nat :=
+  match o with
+  | .little => i * w
+  | .big => (n - 1 - i) * w
+
+/-- `loadLane` at order `o`. -/
+def loadLaneOf (o : ByteOrder) (α : Type) {n : Nat} [Packed α n] (hostSize align bitOffset : Nat)
+    (p : Ptr) : MemM α := do
+  let bs ← loadBytes p hostSize align
+  let bs := o.arrange bs
+  if laneDefined bs bitOffset n then Packed.ofBits? (BitVec.ofNat n (hostVal bs >>> bitOffset))
+  else throw .unspecified
+
+/-- `storeLane` at order `o`. -/
+def storeLaneOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (hostSize align bitOffset : Nat)
+    (p : Ptr) (v : α) : MemM Unit := do
+  let bs ← loadBytes p hostSize align
+  storeBytes p align
+    (o.arrange ((o.arrange bs).mapIdx fun k b => b.setLane k bitOffset n (Packed.toBits v).toNat))
+
+/-- `storeLaneAt` at order `o`: the store through the lane pointer of lane `i`. -/
+def storeLaneAtOf (o : ByteOrder) {α : Type} {w : Nat} [Packed α w] (lanes hostSize align : Nat)
+    (p : Ptr) (i : BitVec 64) (v : α) : MemM Unit :=
+  if i.toNat < lanes then storeLaneOf o hostSize align (laneBitOf o lanes w i.toNat) p v
+  else throw .illegal
+
+theorem loadLaneOf_little (α : Type) {n : Nat} [Packed α n] (hostSize align bitOffset : Nat)
+    (p : Ptr) : loadLaneOf .little α hostSize align bitOffset p = loadLane α hostSize align bitOffset p :=
+  rfl
+
+theorem storeLaneOf_little {α : Type} {n : Nat} [Packed α n] (hostSize align bitOffset : Nat)
+    (p : Ptr) (v : α) :
+    storeLaneOf .little hostSize align bitOffset p v = storeLane hostSize align bitOffset p v := rfl
+
+theorem storeLaneAtOf_little {α : Type} {w : Nat} [Packed α w] (lanes hostSize align : Nat)
+    (p : Ptr) (i : BitVec 64) (v : α) :
+    storeLaneAtOf .little lanes hostSize align p i v = storeLaneAt lanes hostSize align p i v := rfl
 
 /-! ## Bit-pointers
 
@@ -232,6 +287,7 @@ scoped instance (priority := 20000) encVecBitVec {w n : Nat} : Enc (Vec (BitVec 
   Vec.packedEncOf .big n w id id
 scoped instance (priority := 20000) encVecFloat {fmt : FloatFmt} {n : Nat} : Enc (Vec (Float fmt) n) :=
   Vec.floatEncOf .big fmt n
+scoped instance (priority := 20000) encVecBool {n : Nat} : Enc (Vec Bool n) := Vec.boolEncOf .big n
 end BigEndian
 
 end Zig

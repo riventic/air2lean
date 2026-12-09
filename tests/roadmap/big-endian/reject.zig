@@ -4,8 +4,7 @@ const std = @import("std");
 
 /// Byte `i` of a vector in memory: a pointer cast between a vector and another pointee is
 /// illegal behaviour (a vector has no defined byte layout; docs/illegal-behavior.md), rejected
-/// for every profile. The vector is stored whole, so that the cast is the first rejection
-/// (`vecLanes`).
+/// for every profile. The vector is stored whole, so that the cast is the first rejection.
 pub fn vecByte(x: @Vector(2, u16), i: usize) u8 {
     var v = x;
     const bytes: *const [4]u8 = @ptrCast(&v);
@@ -20,15 +19,14 @@ pub fn vecFromBytes(x: @Vector(2, u32), b: [8]u8) u32 {
     return @reduce(.Add, v);
 }
 
-/// A vector initialized lane by lane from runtime values, and a lane read from memory. Zig
-/// 0.17.1 accesses each lane through a lane pointer (`&v[i]`, `vector_index`), which is
-/// modelled only for the targets of the lane probe (docs/vector-proofs.md, Scope: no big-endian
-/// one): rejected. Zig 0.16.0 accesses a whole-byte lane through a plain element pointer:
-/// translated (`test_cli.py` checks both).
-pub fn vecLanes(a: u16, b: u16) u16 {
-    var v: @Vector(2, u16) = .{ a, b };
+/// A 16-byte vector in memory. From Zig 0.17.1 s390x's baseline CPU (`arch11`) has the vector
+/// facility, whose ABI aligns it to 8 bytes; the model aligns it to its size
+/// (`Zig.packedVecLayout`): a layout mismatch, rejected. Up to 0.16.0 (`arch8`) it is 16-byte
+/// aligned: translated (`test_cli.py` checks both).
+pub fn wideVec(x: @Vector(4, u32)) u32 {
+    var v = x;
     _ = &v;
-    return v[1];
+    return v[2];
 }
 
 /// A big-endian atomic op on a representation that is neither at most one byte nor a whole
@@ -39,18 +37,6 @@ pub fn atomicU12(p: *u12) u12 {
 
 pub fn f80Add(a: f80, b: f80) f80 {
     return a + b;
-}
-
-pub fn boolLanes(a: bool, b: bool) bool {
-    var v: @Vector(2, bool) = .{ a, b };
-    const p: *@Vector(2, bool) = &v;
-    return p.*[0];
-}
-
-pub fn nibbleLanes(a: u4, b: u4) u4 {
-    var v: @Vector(2, u4) = .{ a, b };
-    const p: *@Vector(2, u4) = &v;
-    return p.*[1];
 }
 
 /// `u128` is 8-byte aligned on s390x, 16 in the model: a layout mismatch of the `u128` in
@@ -65,9 +51,7 @@ comptime {
     _ = &atomicU12;
     _ = &vecByte;
     _ = &vecFromBytes;
-    _ = &vecLanes;
+    _ = &wideVec;
     _ = &f80Add;
-    _ = &boolLanes;
-    _ = &nibbleLanes;
     _ = &u128Bytes;
 }
