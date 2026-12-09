@@ -2793,7 +2793,7 @@
       "categories": [],
       "negative_tests": [
         {
-          "path": "tests/roadmap/queue-adt/QueueAdt/Clients.lean",
+          "path": "tests/roadmap/queue-adt/QueueAdt/Bounds.lean",
           "anchor": "theorem pushAll_not_within"
         },
         {
@@ -2832,7 +2832,7 @@
           "category": "other"
         }
       ],
-      "note": "pushAll's step count ys.length + 1 is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. pushAll's count for every implementation on every outcome (pushAllSteps) is tight, fails without the final test's credit or without the declared count of the push that fails on a full queue, and pushAll is not provable to push past a full queue."
+      "note": "pushAll's step count ys.length + 1 plus the declared counts of the pushes is tight (one credit fewer does not pay it) and is not provable when the capacity premise is weakened to xs.length <= C; the shifting array's pop is not paid by one credit fewer than its declared count xs.length. pushAll's count for every implementation on every outcome (pushAllSteps) is tight, fails without the final test's credit or without the declared count of the push that fails on a full queue, and pushAll is not provable to push past a full queue."
     },
     "P07": {
       "categories": [],

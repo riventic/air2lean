@@ -3,10 +3,9 @@ import QueueAdt.Clients
 /-!
 # `pushAll` with its step count, for every queue implementation and on every outcome (P06)
 
-`QueueAdt/Clients.lean` proves `pushAll`'s exact count for the implementations whose `push` runs
-no step and under the capacity premise. Here it is stated for **every** contract over the
-generated operations (`S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count`), with the
-declared counts of the pushes in the bound, and on every outcome:
+`pushAll` is stated for **every** contract over the generated operations (`S : QueueImpl Ptr
+(BitVec 32) Ring_push Ring_pop Ring_count`, `QueueAdt/Clients.lean`), with the declared counts of
+the pushes in the bound, and on every outcome:
 
 * `pushAllSteps S C xs ys`: the steps of `pushAll` of `ys` onto the queue `xs` of capacity `C`.
   Each item costs one run of the loop's body and the declared count of its `push`
@@ -16,11 +15,11 @@ declared counts of the pushes in the bound, and on every outcome:
   number, and pays exactly `pushAllSteps S C xs ys` credits, returning as many receipts. No
   capacity premise: when the queue fills, the run that fails (`error.Full`, caught by the
   `catch break`) still has its exact, bounded cost, and the queue holds the items pushed before.
-* `pushAll_room`: **under the capacity premise `xs.length + ys.length ≤ C`** every item is pushed,
+* `pushAll_exact`: **under the capacity premise `xs.length + ys.length ≤ C`** every item is pushed,
   for `ys.length + 1` credits (one body run per item and the final test) plus the declared counts
-  of the pushes (`pushesSteps`).
-* `pushAll_spec_steps` reads the count off a run, `pushAll_spec_not_within` shows that it is
-  tight (one credit fewer does not pay it).
+  of the pushes (`pushesSteps`); `pushAll_total` is its plain-mode statement.
+* `pushAll_spec_steps`, `pushAll_steps` read the counts off a run, `pushAll_spec_not_within`,
+  `pushAll_not_within` show that they are tight (one credit fewer does not pay them).
 
 The proof uses the contract only (`S.push_spec`): the loop is walked by the library's ghost-measure
 loop rule (`FTotalTriple.loop_ghost`) with an invariant that holds the credits of the steps left,
@@ -239,7 +238,7 @@ theorem pushAll_spec (hlen : vs.len.toNat = ys.length) :
 /-- **`pushAll` under the capacity premise** `xs.length + ys.length ≤ C`, for every queue
 implementation: every item is pushed, for `ys.length + 1` credits (one body run per item and the
 final test) plus the declared counts of the pushes, and as many receipts. -/
-theorem pushAll_room (hlen : vs.len.toNat = ys.length) (hroom : xs.length + ys.length ≤ C) :
+theorem pushAll_exact (hlen : vs.len.toNat = ys.length) (hroom : xs.length + ys.length ≤ C) :
     FTotalTriple ((S.Rep q C xs ⋆ up (arr vs.ptr ys)) ⋆
         credits (ys.length + 1 + pushesSteps S C xs ys)) (pushAll q vs)
       (fun r => (⟪r = vs.len⟫ ⋆ (S.Rep q C (xs ++ ys) ⋆ up (arr vs.ptr ys))) ⋆
@@ -250,6 +249,40 @@ theorem pushAll_room (hlen : vs.len.toNat = ys.length) (hroom : xs.length + ys.l
   exact h.post fun _ _ h => sep_mono_left (fun _ h => by
     obtain ⟨hr, h⟩ := sep_lift.mp h
     exact sep_lift.mpr ⟨BitVec.eq_of_toNat_eq (by omega), h⟩) h
+
+/-- `pushAll` under the capacity premise in the plain mode (no meter), from the cost statement. -/
+theorem pushAll_total (hlen : vs.len.toNat = ys.length) (hroom : xs.length + ys.length ≤ C) :
+    FTotalTriple ((S.Rep q C xs ⋆ up (arr vs.ptr ys)) ⋆ plain) (pushAll q vs)
+      (fun r => ((⟪r = vs.len⟫ ⋆ (S.Rep q C (xs ++ ys) ⋆ up (arr vs.ptr ys))) ⋆
+        spent (ys.length + 1 + pushesSteps S C xs ys)) ⋆ plain) :=
+  (pushAll_exact S q C xs ys vs hlen hroom).of_credits_plain
+
+/-- **`pushAll` under the capacity premise runs exactly `ys.length + 1` steps plus the declared
+counts of its pushes**: from any credit-free start `m` that holds the queue and the slice (`r`)
+and a frame `rF`, it returns the slice's length after exactly that many steps, and the live bytes
+of its final memory are the frame's and a part `r'` that holds the queue with every item pushed. -/
+theorem pushAll_steps (hlen : vs.len.toNat = ys.length) (hroom : xs.length + ys.length ≤ C)
+    {m : Mem} {r rF : Res} (hh : Holds m r rF) (hl : (S.Rep q C xs ⋆ up (arr vs.ptr ys)) r)
+    (hseq : m.FSeq) (hc : CreditFree r rF) :
+    ∃ m', (pushAll q vs).run m = pure (vs.len, m') ∧
+      m'.ticks = m.ticks + (ys.length + 1 + pushesSteps S C xs ys) ∧
+      ∃ r', FHeap.Disjoint r'.heap rF.heap ∧
+        SMatch m' (r'.heap ∪ rF.heap) (r'.gh.add rF.gh).share ∧
+        (S.Rep q C (xs ++ ys) ⋆ up (arr vs.ptr ys)) r' ∧ m'.FSeq := by
+  obtain ⟨v, m', hr, ht, r', hd', hm, hq, hs'⟩ :=
+    (pushAll_exact S q C xs ys vs hlen hroom).ticks_eq_post hh hl hseq hc
+  obtain ⟨rfl, hl'⟩ := sep_lift.mp hq
+  exact ⟨m', hr, ht, r', hd', hm, hl', hs'⟩
+
+/-- **The bound of `pushAll` under the capacity premise is tight**: from any credit-free start that
+holds the queue and the slice, one credit fewer does not pay it, whatever the postcondition. -/
+theorem pushAll_not_within (hlen : vs.len.toNat = ys.length) (hroom : xs.length + ys.length ≤ C)
+    {m : Mem} {r rF : Res} (hh : Holds m r rF) (hl : (S.Rep q C xs ⋆ up (arr vs.ptr ys)) r)
+    (hseq : m.FSeq) (hc : CreditFree r rF) (Q : BitVec 64 → FAssn) :
+    ¬ FTotalTriple ((S.Rep q C xs ⋆ up (arr vs.ptr ys)) ⋆
+      credits (ys.length + pushesSteps S C xs ys)) (pushAll q vs) Q :=
+  FTotalTriple.not_fewer_credits (pushAll_exact S q C xs ys vs hlen hroom) (by omega)
+    hh hl hseq hc
 
 /-- **`pushAll` runs exactly `pushAllSteps S C xs ys` steps**: from any credit-free start `m` that
 holds the queue and the slice (`r`) and a frame `rF`, it returns the number of items pushed after

@@ -94,12 +94,14 @@ implementation's update at its return. `QueueAdt/Clients.lean` proves the genera
 every contract over the operations they call, with `S.Rep` opaque and the contract's
 specifications as the only rules: `rotate_spec`/`rotateShift_spec` (the front item moves to the
 back in the declared steps of the `pop` and the `push`; the `catch unreachable` of its `push` is
-not reached) and, for P06, `pushAll_exact`: under the capacity premise
-`xs.length + ys.length ≤ C`, `pushAll` pushes every item of the slice for `ys.length + 1` credits
-and as many receipts, for every implementation whose `push` runs no step (`pushAll_steps`:
-exactly that many steps of a run; `pushAll_not_within`: `ys.length` credits do not pay it). A
-loop over an operation of a nonzero count needs `fsym` to split `credits` at the call (engine
-ledger #T1). The counts are loop-body runs of the model (SEM-05), not CPU time. `check.sh`
+not reached) and, for P06, `pushAll_spec` (`QueueAdt/Bounds.lean`): `pushAll` pushes the first
+`min ys.length (C - xs.length)` items for exactly `pushAllSteps S C xs ys` credits (one body run
+and the declared count of the push per item; a full queue ends the loop at the push that fails),
+and `pushAll_exact`: under the capacity premise `xs.length + ys.length ≤ C` every item, for
+`ys.length + 1` credits plus the declared counts of the pushes (`pushAll_steps`: exactly that
+many steps of a run; `pushAll_not_within`: one credit fewer does not pay it). The loop's
+invariant holds the credits of the steps left, and `fsym` splits each call's declared count off
+them. The counts are loop-body runs of the model (SEM-05), not CPU time. `check.sh`
 retranslates the retained AIR, audits the axioms, runs five seeded mutants (`mutants.sh`: a ring
 push or pop that does not wrap, a shifting pop that moves nothing or is stated one credit short,
 the capacity premise weakened) and compares the native run with `expected.txt`. The sequence
