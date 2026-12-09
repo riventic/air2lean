@@ -565,15 +565,19 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
            allocatorModel := raw.allocatorModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple }
 
-/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.fired`) and,
-when `renumber` fired, its input decoded (`none` if that input does not decode: `renumber` then
-stays trusted). -/
+/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.fired`), in
+pipeline order, each with its actual input and output decoded (`none` if either does not decode:
+the rewrite then stays trusted). `renumber`'s output is the result itself. -/
 def normalizeTraced (raw : Raw.RawFunc) (track : Bool) :
-    Except String (Func × Option Func × Array String) := do
+    Except String (Func × Array (String × Option (Func × Func))) := do
   let trace ← Raw.canonicalizeTraced raw track
-  let pre := if trace.fired.contains "renumber" then
-    (normalizeCanonical trace.input).toOption else none
-  return (← normalizeCanonical trace.afterDebug, pre, trace.fired)
+  let f ← normalizeCanonical trace.afterDebug
+  let decoded (pre post : Raw.RawFunc) : Option (Func × Func) :=
+    (do pure (← normalizeCanonical pre, ← normalizeCanonical post) : Except String _).toOption
+  let steps := trace.steps.map fun (name, pre, post) => (name, decoded pre post)
+  let renumber := if trace.fired.contains "renumber" then
+    #[("renumber", (normalizeCanonical trace.input).toOption.map (·, f))] else #[]
+  return (f, steps ++ renumber)
 
 /-- `RawFunc → Func`. Rejects a `zig_version` outside `ZigVersion.all`. -/
 def normalize (raw : Raw.RawFunc) : Except String Func :=

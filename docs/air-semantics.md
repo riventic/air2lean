@@ -288,7 +288,7 @@ ranking are decoding, not rewriting) and `≈` is:
 | 0 `versionTags`, 4 `argRanks` | part of `decode` | — |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
-| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. `x <= x + y` and a duplicate comparison: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`; the rewrite stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
+| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. `x <= x + y` and a duplicate comparison: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
@@ -298,18 +298,22 @@ ranking are decoding, not rewriting) and `≈` is:
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
-that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs);
-the other rewrites stay trusted. The drop theorems
+that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs) and
+the `0 <= x` checks of `dropTrueChecks`; the other rewrites stay trusted. The drop theorems
 ([below](#generic-drop-theorems-and-native-binding)) are proved and their native binding exists
-(`CanonCertificate.dropBound`), but no certificate report uses it yet: no rewrite leaves a
-`trusted-Canon` line by them.
+(`CanonCertificate.dropBound`), but the report does not use it: for the placeholders the
+refinement is vacuous (the function before is stuck at every placeholder it runs), and the other
+drops hold only up to `≼`, which takes no rewrite off the line unless the maintainer decides so.
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`
 compares each rewrite's whole `RawFunc` output with its input, so any change counts, and
-`renumber` fires whenever it moves an ID. The line omits `renumber` for a function whose native
-binding to the renaming theorem holds, and keeps it (trusted) where the binding fails or the
-input of `renumber` does not decode. These are the Canon rewrites a certified function trusts;
+`renumber` fires whenever it moves an ID; it keeps each fired rewrite's actual input and output
+(`CanonTrace.steps`, and `input` for `renumber`). The line omits a rewrite whose decoded input and
+output pass `CanonCertificate.bound`, whichever rewrite made them: an equality
+(`renumberBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
+excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no binding holds or where its
+input or output does not decode. These are the Canon rewrites a certified function trusts;
 a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
 trusted base for every function ([§Trusted base](#trusted-base-of-a-certificate)).

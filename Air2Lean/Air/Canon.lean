@@ -980,6 +980,9 @@ structure CanonTrace extends RenumberTrace where
   /-- The rewrites (module doc) whose output differs from their input in any `RawFunc` field,
   by their function names, in pipeline order. -/
   fired : Array String
+  /-- Each fired rewrite before `renumber` (with `track`), with its actual input and output. The
+  certificate path binds a pair to a generic theorem where it can (`CanonCertificate.bound`). -/
+  steps : Array (String × RawFunc × RawFunc)
 
 /-- The rewrites before `renumber` (module doc), in pipeline order, with the names
 `CanonTrace.fired` reports (`tests/roadmap/air-semantics/test_cli.py` `CANON_PASSES` lists the
@@ -996,14 +999,16 @@ def rewrites : Array (String × (RawFunc → Except String RawFunc)) := #[
 `track`, the rewrites that fired. A rewrite is compared as a whole `RawFunc`, so any change it
 makes counts; without `track` (the ordinary path) nothing is compared and `fired` is empty. -/
 def canonicalizeTraced (f : RawFunc) (track : Bool) : Except String CanonTrace := do
-  let step (s : RawFunc × Array String) (r : String × (RawFunc → Except String RawFunc)) :
-      Except String (RawFunc × Array String) := do
+  let step (s : RawFunc × Array (String × RawFunc × RawFunc))
+      (r : String × (RawFunc → Except String RawFunc)) :
+      Except String (RawFunc × Array (String × RawFunc × RawFunc)) := do
     let g ← r.2 s.1
-    pure (g, if track && g != s.1 then s.2.push r.1 else s.2)
-  let (f, fired) ← rewrites.foldlM step (f, #[])
+    pure (g, if track && g != s.1 then s.2.push (r.1, s.1, g) else s.2)
+  let (f, steps) ← rewrites.foldlM step (f, #[])
   validateRefs f
   let trace := renumberTraced f
-  pure { toRenumberTrace := trace, input := f,
+  let fired := steps.map (·.1)
+  pure { toRenumberTrace := trace, input := f, steps,
          fired := if track && trace.afterDebug != f then fired.push "renumber" else fired }
 
 /-- The ordinary and certificate paths share the complete canonicalization pipeline. -/

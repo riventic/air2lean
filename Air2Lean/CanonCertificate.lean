@@ -140,6 +140,20 @@ def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
 /-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
 def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
 
+/-- A fired Canon rewrite's actual decoded input `pre` and output `post` are natively bound
+(TRU-02) to a generic theorem that takes the rewrite off the certificate report's
+`trusted-Canon` line (docs/air-semantics.md §Canonicalization), whichever rewrite made `post`:
+
+* an equality: `renumberBound` (`Renumber.execFunc_rename`);
+* the refinement `⊑`, where the function before is stuck only on values that Sema's typing
+  excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of
+  the constant's width).
+
+Not here: `dropBound .le`, whose function before is stuck at every placeholder that it runs (the
+refinement says nothing about such a run), and the `≼` bindings `dropBound .ub` and `sinkBound`
+(whether `≼` takes a rewrite off the line is the maintainer's decision). -/
+def bound (pre post : Func) : Bool := renumberBound pre post || zeroLeBound pre post
+
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/
 def emit (snapshots : Array (Nat × Func × Func)) : Except String String := do
