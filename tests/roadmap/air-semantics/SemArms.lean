@@ -918,6 +918,9 @@ def fn32 (params : Array TyId) (body : Array Inst) : Func :=
 def loadAt (rt : TyId) : Func :=
   fn #[tU64] #[⟨1, rt, .bitcast false (.inst 0)⟩, ⟨2, tU8, .load (.inst 1)⟩, ret 3 (.inst 2)]
 
+/-- `f(p) = @intFromPtr(p)` on a 32-bit target. -/
+def addr32 : Func := fn32 #[tMany] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)]
+
 def addrChecks : List Check := [
   -- `@intFromPtr`: the address of the block plus the offset.
   ⟨"addr.of.ptr", withBytes fun p => exec (un tMany tU64 (.bitcast false)) [.ptr (p.elem 1 2)],
@@ -925,10 +928,8 @@ def addrChecks : List Check := [
   good "addr.of.ptr.noblock" (un tMany tU64 (.bitcast false)) [.ptr ⟨none, 77⟩] (u64 77),
   bad "addr.of.ptr.dangling" (un tMany tU64 (.bitcast false)) [.ptr ⟨some 3, 0⟩] .illegal,
   -- On a 32-bit target `usize` is `u32`, and an address past its range has no value.
-  good "addr.of.ptr.w32" (fn32 #[tMany] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
-    [.ptr ⟨none, 77⟩] (u32 77),
-  bad "addr.of.ptr.w32.wide" (fn32 #[tMany] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
-    [.ptr ⟨none, 4294967301⟩] .unspecified,
+  good "addr.of.ptr.w32" addr32 [.ptr ⟨none, 77⟩] (u32 77),
+  bad "addr.of.ptr.w32.wide" addr32 [.ptr ⟨none, 4294967301⟩] .unspecified,
   stuckOn "addr.of.ptr.width" (un tMany tU32 (.bitcast false)) [.ptr ⟨none, 77⟩],
   -- `@ptrFromInt`: the pointer into the block that covers the address, after the checks.
   ⟨"addr.to.ptr", withBytes fun _ => exec (loadAt tMany) [u64 4097], .val (u8 20)⟩,
@@ -949,7 +950,11 @@ def addrChecks : List Check := [
   ⟨"addr.align.cast.misaligned", withBytes fun p => exec (un tMany tPU32 (.bitcast false))
     [.ptr (p.elem 1 2)], .err .illegal⟩,
   ⟨"addr.align.cast.looser", withBytes fun p => exec (un tPU32 tMany (.bitcast false))
-    [.ptr (p.elem 1 2)], .val (.ptr ⟨some 0, 2⟩)⟩]
+    [.ptr (p.elem 1 2)], .val (.ptr ⟨some 0, 2⟩)⟩,
+  -- A cast to a pointer type whose alignment the export does not give asserts an unknown one.
+  ⟨"addr.align.cast.unknown", withBytes fun p => exec
+    { un tMany tPU8 (.bitcast false) with layouts := layouts.set! tPU8 { size := some 8, align := some 8 } }
+    [.ptr p], .stuck⟩]
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
