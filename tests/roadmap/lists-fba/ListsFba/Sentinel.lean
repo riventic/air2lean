@@ -15,8 +15,8 @@ for the list theorems (`ListsFba.Witness`):
   of `SentinelSpec` has a satisfiable allocator premise.
 * `Interfaces.SentinelSpec.make_spec.nonvacuous`: `make` of one item, with the precondition at
   program start (`ListsFba.make_admissible`; the empty list joins the frame).
-* `append_grant.nonvacuous`, `resize_grant.nonvacuous`, `release_spec.nonvacuous`: an empty
-  buffer whose one-byte grant the real allocator made (`ListsFba.granted_admissible`: its `alloc`
+* `append_grant.nonvacuous`, `resize_grant.nonvacuous`, `release_spec.nonvacuous`: a buffer of
+  one item whose two-byte grant the real allocator made (`ListsFba.granted_admissible`: its `alloc`
   run from program start returns a grant, `AllocFba.FBA.fthread_alloc_room`).
 -/
 
@@ -63,21 +63,24 @@ nonvacuity_witness Interfaces.SentinelSpec.make_spec := by
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half, 1, by decide,
     fits16 A1 A0 γ (by decide) (by decide), fba_spec A1 A0 γ, h⟩
 
--- `append`, `resize` and `release` of an empty buffer: its grant of one byte (the sentinel's) is
--- the real allocator's, after its `alloc` ran from program start (`granted_admissible`).
+-- `append`, `resize` and `release` of a buffer of one item: its grant of two bytes (the item's
+-- and the sentinel's) is the real allocator's, after its `alloc` ran from program start
+-- (`granted_admissible`); `resize` grows it to two items.
 nonvacuity_witness Interfaces.SentinelSpec.append_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 1 0 (by decide) (by decide) (by decide)
-  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 0⟩, 0, bs, hbs.symm,
-    by simp, fits16 A1 A0 γ (by decide) (by simp), fba_spec A1 A0 γ, CAdmit.of h⟩
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 2 0 (by decide) (by decide) (by decide)
+  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 0, bs,
+    by rw [hbs]; decide, by decide, fits16 A1 A0 γ (by decide) (by decide), fba_spec A1 A0 γ,
+    CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.SentinelSpec.resize_grant := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 1 0 (by decide) (by decide) (by decide)
-  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 0⟩, 1, bs, hbs.symm,
-    by simp, by decide, fits16 A1 A0 γ (by decide) (by decide), fba_spec A1 A0 γ, CAdmit.of h⟩
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible 2 0 (by decide) (by decide) (by decide)
+  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, 2, bs,
+    by rw [hbs]; decide, by decide, by decide, fits16 A1 A0 γ (by decide) (by decide),
+    fba_spec A1 A0 γ, CAdmit.of h⟩
 
 nonvacuity_witness Interfaces.SentinelSpec.release_spec := by
-  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 1 0 (by decide) (by decide) (by decide)
-  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 0⟩, bs, hbs.symm,
-    by rw [hbs]; decide, fba_spec A1 A0 γ, CAdmit.of h⟩
+  obtain ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible' 2 0 (by decide) (by decide) (by decide)
+  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half.half, ⟨p, 1⟩, bs,
+    by rw [hbs]; decide, by rw [hbs]; decide, fba_spec A1 A0 γ, CAdmit.of h⟩
 
 end ListsFba.Sentinel
