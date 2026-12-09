@@ -91,6 +91,9 @@ import canon_certification  # noqa: E402
 FIXTURES = [
     ("tests/roadmap/aggregate-casts/AggregateCasts/Gen.lean", "tests/roadmap/aggregate-casts/air/0.16.0",
      ["--namespace", "AggregateCasts", "--prefix", "aggregate_casts."], "exact"),
+    ("tests/roadmap/aggregate-casts/AggregateCasts/OptPointers.lean",
+     "tests/roadmap/aggregate-casts/air-opt/0.17.1",
+     ["--namespace", "AggregateCasts.OptPointers", "--prefix", "opt_pointers."], "exact"),
     # Retained qualification artifact (its manifest.json pins the hash).
     ("tests/roadmap/bitops/qualified/0.16.0/Gen.lean", "tests/roadmap/bitops/qualified/0.16.0/air",
      ["--namespace", "Bitops", "--prefix", "bitops."], "exact"),
@@ -271,7 +274,11 @@ FIXTURES = [
      f"tests/roadmap/alloc-translated/air/0.17.1/{prog}-{target}",
      ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog in ("page", "fba") for target in ("linux", "macos")
+    for prog in ("page", "fba", "arena") for target in ("linux", "macos")
+] + [
+    # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
+    ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
+     ["--namespace", "Detached", "--prefix", "detached."], "exact"),
 ] + [
     # tests/roadmap/alloc-arena/check.sh: the stock arena (both targets) and the patched one.
     (f"tests/roadmap/alloc-arena/AllocArena/{module}.lean", f"tests/roadmap/alloc-arena/air/0.16.0/{d}",
@@ -301,12 +308,12 @@ FIXTURES = [
     for v in ("0.15.2", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
-    # T03 check.sh: names.zig (`@tagName`, `@errorName`) and packed_bits.zig (packed unions, packed
-    # structs with a float field) per Zig version and target.
+    # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
+    # structs with a float field) and vector_lanes.zig (vectors in memory) per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"))
+    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"), ("VectorLanes", "vector_lanes"))
     for v in ("0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -323,7 +330,9 @@ FIXTURES = [
         ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-        ("void017", "Void017", ("0.17.1",)))
+        ("void017", "Void017", ("0.17.1",)),
+        ("packed_eq", "PackedEq", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+        ("packed_eq016", "PackedEq016", ("0.16.0", "0.17.1")))
     for v in versions
 ] + [
     # packed-casts/check.sh: the hand-written `bitcast` of zero-bit types (no compiler emits it).
@@ -363,10 +372,11 @@ FIXTURES = [
      ["--namespace", f"PointerWidth.{ns}", "--prefix", "pointer_width."], "exact")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
-    # T02 check.sh: pointer_width.zig exported by Zig 0.17.1.
-    (f"tests/roadmap/pointer-width/PointerWidth/V0_17_1/{ns}/Gen.lean",
-     f"tests/roadmap/pointer-width/air/0.17.1/pointer_width/{target}",
-     ["--namespace", f"PointerWidth.V0_17_1.{ns}", "--prefix", "pointer_width."], "exact")
+    # T02 check.sh: pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1.
+    (f"tests/roadmap/pointer-width/PointerWidth/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/pointer_width/{target}",
+     ["--namespace", f"PointerWidth.V{v.replace('.', '_')}.{ns}", "--prefix", "pointer_width."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # T02 check.sh: names.zig (`@tagName`, `@errorName`) and c_ints.zig (the C integer types,
@@ -375,15 +385,29 @@ FIXTURES = [
      f"tests/roadmap/pointer-width/air/{v}/{stem}/{target}",
      ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
     for stem, d in (("names", "Names"), ("c_ints", "CInts"))
-    for v in ("0.16.0", "0.17.1")
-    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
-] + [
-    # T02 check.sh: atomics.zig (atomic operations at both pointer widths) per Zig version and target.
-    (f"tests/roadmap/pointer-width/PointerWidth/Atomics/V{v.replace('.', '_')}/{ns}/Gen.lean",
-     f"tests/roadmap/pointer-width/air/{v}/atomics/{target}",
-     ["--namespace", f"PointerWidth.Atomics.V{v.replace('.', '_')}.{ns}", "--prefix", "atomics."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: atomics.zig (atomic operations), vectors.zig (vectors in memory),
+    # vectors_runtime.zig (runtime-index lane stores) and cptrs.zig (C and allowzero pointers as
+    # values) at both pointer widths, per Zig version and target.
+    (f"tests/roadmap/pointer-width/PointerWidth/{d}/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/{stem}/{target}",
+     ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
+    for stem, d, versions in (("atomics", "Atomics", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                              ("vectors", "Vectors", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                              ("vectors_runtime", "VectorsRuntime", ("0.14.1", "0.15.2")),
+                              ("cptrs", "CPtrs", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
+    for v in versions
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: c_char.zig (`c_char` under each C ABI, unsigned on aarch64-linux).
+    (f"tests/roadmap/pointer-width/PointerWidth/CChar/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/c_char/{target}",
+     ["--namespace", f"PointerWidth.CChar.V{v.replace('.', '_')}.{ns}", "--prefix", "c_char."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"),
+                       ("A64", "aarch64-linux"))
 ] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
     (f"tests/roadmap/env-boundaries/expected/EnvStd{v}.lean", f"tests/roadmap/env-boundaries/air/{zv}",

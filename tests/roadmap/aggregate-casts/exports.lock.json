@@ -1,5 +1,25 @@
 {
   "air_sha256": {
+    "air-opt/0.14.1/opt_pointers.optAddr.json": "25f643d63cd77a3769d12086336adff0170412695cbe87955015c09477ff9ceb",
+    "air-opt/0.14.1/opt_pointers.optAlignUnwrap.json": "bac7c8d4568ad00ea66a4489cc4009330509550689204a8db5c40e0db30de5dd",
+    "air-opt/0.14.1/opt_pointers.optFromAddr.json": "0ac6b7cd64084cfe1d6a44fa732f0c777a32db6472605e182474ec7e29ebc657",
+    "air-opt/0.14.1/opt_pointers.optUnwrap.json": "ab29e260757dacc3a3546b4cb1c1f926798315c382296d229e84188e93725364",
+    "air-opt/0.14.1/opt_pointers.ptrWrap.json": "716e25914b3a768ceb45e1f6f7e3462b33e5d428d4cd279c33db7764b2a83504",
+    "air-opt/0.15.2/opt_pointers.optAddr.json": "277930ebd31f79dbb9596657c3af38cd2102524d3c0bbd678e288bf97fc141df",
+    "air-opt/0.15.2/opt_pointers.optAlignUnwrap.json": "67c8b2726061d5a1bb35c9a1afb987840ca9379d0c97ce0c5c8094d7d16f6dec",
+    "air-opt/0.15.2/opt_pointers.optFromAddr.json": "d2bd5bbce5da3460c5a11a56bf5b68543a94b0b45f8af937162fa108f97d7faf",
+    "air-opt/0.15.2/opt_pointers.optUnwrap.json": "db52ad750afcf8900f1aa066dcc4c3f74b9e33452fbfc0fe6e11c29873c86eca",
+    "air-opt/0.15.2/opt_pointers.ptrWrap.json": "68f910204b8370f7a9358565485bde650bba4e8c05fa8945d0b1257a6974f09d",
+    "air-opt/0.16.0/opt_pointers.optAddr.json": "71862b7f1570c740d70cfde7504982634f6f12d0c547572e0f01bf9bed610743",
+    "air-opt/0.16.0/opt_pointers.optAlignUnwrap.json": "25ce4ac1fab8bb1ffa3fc1817a344072f8ec15860326e26565460c98ba395f36",
+    "air-opt/0.16.0/opt_pointers.optFromAddr.json": "35eb95c2fe087f9c81b8cd7123b1d5691bd352e36daa77374aeaf5fc57dffc2e",
+    "air-opt/0.16.0/opt_pointers.optUnwrap.json": "549ba67681894d88b3be9ff3f6f891f2ef5d7f4d189f5f7f79202dcd740d2e62",
+    "air-opt/0.16.0/opt_pointers.ptrWrap.json": "45ae2ab182d54201c39027feeaffafd3e9e7c96fd2f41c4657f3b97215bd59bf",
+    "air-opt/0.17.1/opt_pointers.optAddr.json": "d582d372eeffa6452fbb5930913b0a3eae342b83fe961fcc22b7d70e8e83d110",
+    "air-opt/0.17.1/opt_pointers.optAlignUnwrap.json": "4ef78dbf9ed233719c759d622e7c78abc8b417d322ea5ed53c24a8a79740bfbb",
+    "air-opt/0.17.1/opt_pointers.optFromAddr.json": "8d5cd93d3c3febe90ea631646a82e6c4e04aa8be390c99376dbf2e3dd3d66d64",
+    "air-opt/0.17.1/opt_pointers.optUnwrap.json": "c0f84ecdcb8f11cea3b100d418a8f39c3402a56d3539bbd6e5bc93d68cdc5c1d",
+    "air-opt/0.17.1/opt_pointers.ptrWrap.json": "e58cc58a4d15fa78ead9bed69be73a92b2854153bf9addb03b6b9e6723258775",
     "air/0.14.1/aggregate_casts.bytesToPadded.json": "fb9564221e96a0d06fa15ef9f5f64e6ca083b0c21dba52a3d74479adedc1ff9f",
     "air/0.14.1/aggregate_casts.bytesToU32.json": "425217398eec487b47c5fa006a805525b2ba3934ae832d80cd9b54fbb66adceb",
     "air/0.14.1/aggregate_casts.optAddr.json": "7b52a8cd87a1d43f2098dff5459b4f214ff1c71d37c0af64305d5aea95f8235d",
@@ -44,14 +64,18 @@
     "air/0.16.0/aggregate_casts.u64ToPair.json": "4b8d2111e2054366cbd0ed2d6d1346fc2145d1875bc71444e70a9d785e85aee7"
   },
   "compilers": {
-    "0.14.1": "3086fbca57219075e9bcd4b54545bdf1c2e5c68874438240509996448bbdcd64",
-    "0.15.2": "c0a21cb182aa405cb8c7de76742680c870527ad485ac2d625c1c65e2d3f758e4",
-    "0.16.0": "5b7ba648aaf746ce69278459042a3f0d110df95ed44693854738546bb926536b"
+    "0.14.1": "97f78e50fb815563c07c7b6fae2b78a2c9ae63d3da89bf5ba1a26f9f3d7c2531",
+    "0.15.2": "cfc956d16c127d2a0be83886e2fce4fc3e120712d68f4cd480e5d5eed3ec0674",
+    "0.16.0": "6da4c22f2adb91cba03e0fe12dd01e6c8cb1f23f0b3433ff440f639839a6d21b",
+    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
   },
-  "manifest_sha256": "c36bf4c1779e2f54eaf2fc4f1a115a641f270e98072f8ee2d831072b40f10a10",
+  "manifest_sha256": "1a34e28c6eebaa6e435abe5fcc4571b25e7a2161c064700d99338f632df76067",
   "schema": 1,
   "sources_sha256": {
     "aggregate_casts.zig": "3373596dd38d170ac8a777e9d7f035143437d0ded0921e470fd90deec24d98d9",
+    "opt_panic.zig": "6bd6e615ccc51ea0726366911f2fb886609d92b118b4db063ce71e97a9afdeaf",
+    "opt_pointers.zig": "e81fd4bd7d8954ddff7cc9b61b0948206394a2a1045b0ecdef03c9a4a6bf9a27",
+    "opt_probe.zig": "ae292760031942c6a7bb5d02689135006f068bae85014fec39e3148bf57b36c0",
     "probe.zig": "82707e3192b272e80b7669ff01ab123e23fd1e8e7de24edbaf4ee9560cee4aca"
   }
 }

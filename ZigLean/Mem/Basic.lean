@@ -728,8 +728,11 @@ def raceAt (fp : Array FootprintEntry) (clock : VClock) (block : BlockId) (off l
 /-- Only the main thread can run: it is the current thread and every spawned thread has been
 joined. Then no recorded access is concurrent with the current one: the main thread's own
 accesses happened before, and a join merged each joined thread's clock (which covers that
-thread's accesses and, through its own joins, its children's) into the joiner's. -/
-def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all (·.joined)
+thread's accesses and, through its own joins, its children's) into the joiner's. A `released`
+record (a detach, or a Linux `clone` thread's exit) is consumed without that merge, so it does
+not count as joined: after `Thread.detach` the detached thread's accesses are still concurrent
+with `main`'s (`docs/architecture-audit/2026-12-08-detached-solo-race.md`). -/
+def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all fun r => r.joined && !r.released
 
 /-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo`. In
 every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none` when `m.solo`

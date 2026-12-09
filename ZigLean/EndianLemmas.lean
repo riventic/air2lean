@@ -2,6 +2,7 @@ import ZigLean.Endian
 import ZigLean.ReprCast
 import ZigLean.PackedLemmas
 import ZigLean.PackedRepr
+import ZigLean.VecMem
 
 /-!
 # Byte order: round trips (T03)
@@ -358,5 +359,115 @@ theorem PackedU.initOf_big_u16 :
     (PackedU.setOf .big 16 (PackedU.initOf .big 16 2 0x1234#16) 0xABCD#16).toArray =
       #[.int 0xAB, .int 0xCD] := by
   decide +kernel
+
+/-! ## Vectors of `bool` and lane pointers
+
+A vector's host at order `o` holds the packed integer of its lanes, lane 0 the most significant
+at `.big` (`Vec.packBitsOf`); a lane pointer's access (`loadLaneOf`, `storeLaneOf`) reads and writes
+the lane at `laneBitOf o n w i`. At `.little` these are `Vec.loadLane_vec`/`Vec.storeLane_vec`;
+at `.big` the host put in little-endian order is the little-endian host of the reversed lanes,
+whose lane `n - 1 - i` is lane `i`. -/
+
+/-- A `bool` vector reads back as stored at both orders. -/
+theorem Vec.boolEncOf_lawful (o : ByteOrder) (n : Nat) :
+    @LawfulEnc (Vec Bool n) (Vec.boolEncOf o n) :=
+  Vec.packedEncOf_lawful o n 1 boolBit (· == 1#1) fun b => by cases b <;> decide
+
+instance {n : Nat} : @LawfulEnc (Vec Bool n) (Vec.boolEncOf .big n) := Vec.boolEncOf_lawful .big n
+
+private theorem lane_end_rev {n w : Nat} (i : Fin n) : (n - 1 - i) * w + w ≤ n * w :=
+  lane_end (⟨n - 1 - i, by omega⟩ : Fin n)
+
+/-- The packed integer of a vector at `.big` is that of its lanes reversed. -/
+private theorem packBitsOf_big {α : Type} {n : Nat} (w : Nat) (toBits : α → BitVec w)
+    (v : Vec α n) : Vec.packBitsOf .big w toBits v = (⟨v.lanes.reverse⟩ : Vec α n).packBits w toBits :=
+  rfl
+
+/-- Lane `i` of a vector is lane `n - 1 - i` of its lanes reversed. -/
+private theorem laneOf_packBitsOf_big {α : Type} {n w : Nat} (toBits : α → BitVec w) (v : Vec α n)
+    (i : Fin n) :
+    BitVec.ofNat w ((Vec.packBitsOf .big w toBits v).toNat >>> ((n - 1 - i) * w)) =
+      toBits v.lanes[i] := by
+  rw [packBitsOf_big, Vec.packBits_toNat]
+  show laneOf w _ (n - 1 - i) = _
+  rw [laneOf_packLanes _ _ (by simp; omega)]
+  simp only [List.getElem_map, Vector.getElem_toList, Vector.getElem_reverse,
+    show n - 1 - (n - 1 - i) = i by omega, Fin.getElem_fin]
+
+/-- A load through the lane pointer `&v[i]` at order `o` reads lane `i` of the vector whose bytes
+at that order are at its host. -/
+theorem Vec.loadLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w] (v : Vec α n)
+    (i : Fin n) (hvalid : Packed.valid (α := α) (Packed.toBits v.lanes[i]) = true)
+    {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block} {off : Nat}
+    (h : m.access p (laneHost n w) a = pure (b, blk, off))
+    (hv : blk.bytes.extract off (off + laneHost n w) =
+      intBytesOf o (Vec.packBitsOf o w Packed.toBits v))
+    (hr : NoRace m b off (laneHost n w) .read) :
+    (loadLaneOf o α (laneHost n w) a (laneBitOf o n w i) p).run m =
+      pure (Packed.ofBits (Packed.toBits v.lanes[i]), m.readAt blk b off (laneHost n w) .read) := by
+  cases o with
+  | little => exact Vec.loadLane_vec v i hvalid h hv hr
+  | big =>
+    have hvalid' : Packed.valid (α := α) (Packed.toBits v.lanes[(i : Nat)]) = true := hvalid
+    have hlane := laneOf_packBitsOf_big Packed.toBits v i
+    simp only [Fin.getElem_fin] at hlane
+    simp only [loadLaneOf, laneBitOf, StateT.run_bind, loadBytes_read h (fun _ => rfl) hr]
+    simp [hv, intBytesOf, ByteOrder.arrange, hvalid', laneDefined_intBytes _ (lane_end_rev i),
+      hostVal_intBytes, hlane, Packed.ofBits?, pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind,
+      ExceptT.bindCont, StateT.run, liftM, monadLift, MonadLift.monadLift, StateT.lift]
+
+/-- Writing lane `i` of a vector writes lane `n - 1 - i` of its lanes reversed. -/
+private theorem reverse_set {α : Type} {n : Nat} (v : Vec α n) (i : Fin n) (x : α) :
+    (⟨(v.set i x).lanes.reverse⟩ : Vec α n) =
+      (⟨v.lanes.reverse⟩ : Vec α n).set ⟨n - 1 - i, by omega⟩ x := by
+  simp only [Vec.set, Vec.mk.injEq]
+  apply Vector.ext
+  intro j hj
+  simp only [Vector.getElem_reverse, Vector.getElem_set]
+  split <;> split <;> first | rfl | omega
+
+/-- A store through the lane pointer `&v[i]` at order `o` writes the host bytes, at that order, of
+the vector with lane `i` replaced, and no other byte. -/
+theorem Vec.storeLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w] (v : Vec α n)
+    (i : Fin n) (x : α) {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block} {off : Nat}
+    (h : m.access p (laneHost n w) a = pure (b, blk, off))
+    (hv : blk.bytes.extract off (off + laneHost n w) =
+      intBytesOf o (Vec.packBitsOf o w Packed.toBits v))
+    (hK : blk.kind ≠ .constGlobal)
+    (hr : NoRace m b off (laneHost n w) .read)
+    (hw : NoRace (m.recordAt b off (laneHost n w) .read) b off (laneHost n w) .write) :
+    (storeLaneOf o (laneHost n w) a (laneBitOf o n w i) p x).run m =
+      pure ((), ((m.recordAt b off (laneHost n w) .read).recordAt b off (laneHost n w) .write).write
+        b blk off (intBytesOf o (Vec.packBitsOf o w Packed.toBits (v.set i x)))) := by
+  cases o with
+  | little => exact Vec.storeLane_vec v i x h hv hK hr hw
+  | big =>
+    let r : Vec α n := ⟨v.lanes.reverse⟩
+    let j : Fin n := ⟨n - 1 - i, by omega⟩
+    have hbs : ByteOrder.big.arrange ((ByteOrder.big.arrange
+        (blk.bytes.extract off (off + laneHost n w))).mapIdx
+          (fun k c => c.setLane k ((n - 1 - i) * w) w (Packed.toBits x).toNat)) =
+        intBytesOf .big (Vec.packBitsOf .big w Packed.toBits (v.set i x)) := by
+      rw [hv]
+      simp only [intBytesOf, ByteOrder.arrange, Array.reverse_reverse]
+      congr 1
+      rw [intBytes_setLane _ _ (lane_end_rev i)]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      rw [packBitsOf_big, packBitsOf_big, reverse_set, BitVec.toNat_ofNat,
+        Vec.packBits_set _ r j x]
+      exact Nat.mod_eq_of_lt (setBits_lt (BitVec.isLt _) (lane_end_rev i))
+    have hsize : (intBytesOf .big (Vec.packBitsOf .big w Packed.toBits (v.set i x))).size =
+        laneHost n w := by
+      simp [intBytesOf, intBytes]
+    have hst := storeBytes_run (m := m.recordAt b off (laneHost n w) .read) (p := p) (a := a)
+      (bs := intBytesOf .big (Vec.packBitsOf .big w Packed.toBits (v.set i x))) (kind := .write)
+      (by rw [hsize]; exact access_recordAt.trans h) hK (by rwa [hsize])
+    rw [hsize] at hst
+    rw [storeLaneOf, StateT.run_bind, loadBytes_run h hK hr, pure_bind]
+    dsimp only
+    simp only [laneBitOf]
+    rw [hbs]
+    exact hst
 
 end Zig

@@ -581,7 +581,17 @@ backend):
   part (`WP.liftMem_fowned`, partial, and `WP.liftMem_fownedT`, total), a pure step
   (`WP.liftMem_liftR`; a checked `+`/`-`/`*` without overflow, `WP.liftMem_add`/`_sub`/`_mul`,
   with its value as a fact, as `add_step`/`sub_step` of a thread's walk; a bounds check of an
-  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`. A protocol's own rules are passed with its arguments:
+  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`; and (`Full/WPSteps.lean`) an item
+  of a vector value (`WP.liftMem_vindex`, the vector's value taken from a fact of the context,
+  `nextOf st = #v[…]`) and the free of a block that may be freed (`WP.liftMem_free`; its premise
+  `Mem.Freeable` by a caller's lemma: `Mem.Freeable.of_clocksLe` at `main`'s end after its
+  joins, `Mem.Freeable.intro` with a fact of `Mem.freeRaces`); and (`Full/WPSolo.lean`) `main`
+  before its spawns, alone with its stack blocks (`Solo.Start L k fs m` over a client's block
+  layout `L`): its allocations, field pointers and stores (`WP.liftMem_startAlloc`,
+  `WP.liftMem_startProj`, `WP.liftMem_startStore`); a client gives `Solo.Start.init L` and its
+  `start_inv`. An atomic load's pick and load are opened by `WP.atomicLoadC`
+  (`ZigLean/Conc/WeakCas.lean`, beside `WP.cmpxchgWeakC`) in a protocol's rule. A protocol's own
+  rules are passed with its arguments:
   the steps of a lock's code (`Full/LockRules.lean`: `wp_casOn hP S hS`, …), a contract
   (`MutexImpl.lock_wp`), a loop with its invariant (`WP.loop _ _ inv meas post step`), a step whose
   run a protocol lemma gives (`WP.liftMem_pure h`), a call of a concurrent function by its
