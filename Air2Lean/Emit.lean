@@ -3077,13 +3077,11 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       (env, some l)
     else if srcOptPtr && isInt (fc.tyOfId inst.ty) then
       -- `@intFromPtr` of `?*T`: null is 0; at 32 bits a pointer's address must fit
-      -- (`Zig.ptrAddrOf`, as for `*T`).
-      if fc.ptrBits == 64 || fc.tyBits inst.ty != fc.ptrBits then
-        let expr := s!"{fc.callMName} (do pure (BitVec.ofInt {fc.tyBits inst.ty} (← Zig.optPtrAddr {rv a})))"
-        let (env, l) := bindAct fc env inst.id expr (nested := 1); (env, some l)
-      else
-        let expr := s!"{fc.callMName} (({rv a}).elim (pure 0) (Zig.ptrAddrOf {fc.ptrWidthTerm}))"
-        let (env, l) := bindAct fc env inst.id expr; (env, some l)
+      -- (`Zig.optPtrAddrOf`, as `Zig.ptrAddrOf` for `*T`).
+      let expr := if fc.ptrBits == 64 || fc.tyBits inst.ty != fc.ptrBits then
+          Rhs.act s!"{fc.callMName} (do pure (BitVec.ofInt {fc.tyBits inst.ty} (← Zig.optPtrAddr {rv a})))" (nested := 1)
+        else .act s!"{fc.callMName} (Zig.optPtrAddrOf {fc.ptrWidthTerm} {rv a})"
+      let (env, l) := bindLet fc env inst.id expr; (env, some l)
     else if isInt (fc.valTy a) && optSinglePtrTy fc.types fc.layouts inst.ty then
       -- `@ptrFromInt` to `?*T`: 0 is null.
       let expr := s!"{fc.callMName} ({fc.checkAddr inst.ty false (rv a)}Zig.optPtrFromAddr ({rv a}).toNat)"
@@ -5271,7 +5269,7 @@ def wasm32Open (funcs : Array Func) : List String :=
 width-parameterized form (`ZigLean/Mem/Width.lean`). `Main` refuses such an output. -/
 def width64Names : List String :=
   ["Zig.readSlice ", "Zig.memset ", "Zig.memmove ", "Zig.len ", "Zig.index ", "Zig.vindex ",
-   "Zig.ptrAddr ", "Zig.Allocator.alloc ", "Zig.Allocator.create ", "Zig.Allocator.free ",
+   "Zig.ptrAddr ", "Zig.optPtrAddr ", "Zig.Allocator.alloc ", "Zig.Allocator.create ", "Zig.Allocator.free ",
    "Zig.Allocator.freeSentinel ", ".elem ", ".elemSub ",
    -- The unchecked-illegal-behaviour checks exist for the 64-bit model only: a 32-bit program
    -- that needs one is refused, not translated without the check. (`checkAddr` takes the

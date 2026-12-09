@@ -398,7 +398,7 @@ def optAddr (p0 : Bool) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       else (do
         pure (.br2 none))) : Zig.MM optAddrLocals optAddrExit) with
     | .br2 v2 => (do
-      let i14 ← Zig.callM ((v2).elim (pure 0) (Zig.ptrAddrOf .w32))
+      let i14 ← Zig.callM (Zig.optPtrAddrOf .w32 v2)
       pure (.ret i14))
     | e => pure e) : Zig.MM optAddrLocals optAddrExit).run' (default : optAddrLocals)
   match e with

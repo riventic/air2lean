@@ -108,7 +108,7 @@ LINE_MUTANTS = {
     ], "cptrs-wasm32.txt", ["cAddDiff", "cAddDiffEnd"]),
     # `@intFromPtr` of a null `?*T` at 32 bits gives 1, not 0.
     "wasm32-optional-null-address-one": ("CPtrs/V0_17_1/Wasm32", [
-        ("(v2).elim (pure 0) (Zig.ptrAddrOf .w32)", "(v2).elim (pure 1) (Zig.ptrAddrOf .w32)"),
+        ("Zig.optPtrAddrOf .w32 v2", "(v2).elim (pure 1) (Zig.ptrAddrOf .w32)"),
     ], "cptrs-wasm32.txt", ["optAddrNull"]),
     # A C pointer to address zero converted to `?[*]T` as `some`, not `null`.
     "wasm32-c-null-to-optional-some": ("CPtrs/V0_17_1/Wasm32", [

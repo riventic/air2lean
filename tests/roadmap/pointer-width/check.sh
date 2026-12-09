@@ -81,11 +81,13 @@ case "${1:---check}" in
       diff -u "$case_dir/observed/$s-x86_64-linux.txt" "$wasm_dir/$s-x64.txt"
       echo "${s}_native.zig ($zig_version): wasm32-wasi and x86_64-linux match the observations"
     done
-    if node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/cptrs_misaligned.wasm" 2> "$wasm_dir/mis.txt" \
-        || on_x64 "$wasm_dir/cptrs_misaligned-x64" > "$wasm_dir/mis-x64.txt"; then
-      echo 'cptrs_misaligned.zig did not panic' >&2; exit 1
+    if node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/cptrs_misaligned.wasm" 2> "$wasm_dir/mis.txt"; then
+      echo 'cptrs_misaligned.zig did not panic on wasm32-wasi' >&2; exit 1
     fi
     grep -q 'incorrect alignment' "$wasm_dir/mis.txt"
+    if on_x64 "$wasm_dir/cptrs_misaligned-x64" > "$wasm_dir/mis-x64.txt"; then
+      echo 'cptrs_misaligned.zig did not panic on x86_64-linux' >&2; exit 1
+    fi
     grep -q 'incorrect alignment' "$wasm_dir/mis-x64.txt"
     echo "cptrs_misaligned.zig ($zig_version): panics on wasm32-wasi and x86_64-linux"
     exit ;;
