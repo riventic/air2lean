@@ -63,6 +63,10 @@
           "anchor": "A `long long` loaded with the i386 System V alignment (4) is rejected"
         },
         {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "error=\"`@errorName` is rejected for Zig 0.14.1: it reads out of bounds\""
+        },
+        {
           "path": "tests/roadmap/pointer-width/PointerWidth/CChar/V0_17_1/Wasm32/Lines.lean",
           "anchor": "#guard run bv succMax == \"error Zig.Error.overflow\""
         },
@@ -93,6 +97,9 @@
         {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-0141-usize-add-wraps", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-0141-c-long-add-unsigned", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-0141-error-name-length-plus-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "a64-c-char-widened-signed", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "a64-c-char-shift-arithmetic", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "a64-c-char-compare-signed", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},

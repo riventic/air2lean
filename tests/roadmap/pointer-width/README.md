@@ -20,25 +20,28 @@ has 12 (wasm32) or 24 (x86_64) bytes, with `restLen` and `setFirst` reading the 
 and the pointer at their target offsets. `ZigLean/Mem/WidthLemmas.lean` proves the encodings
 of both widths round-trip and that every `.w64` definition is the 64-bit model.
 
-Zig 0.17.1 exports of `pointer_width.zig` (`air/0.17.1/pointer_width/<target>/`) and of
-`reject.zig` (`air/0.17.1/reject/wasm32-freestanding/`) are declared in `exports.json`.
-`PointerWidth/V0_17_1/<Wasm32|Wasi|X64>/Gen.lean` are their translations, and
-`PointerWidth/V0_17_1/Proofs.lean` is `PointerWidth/Proofs.lean` one namespace deeper
+Zig 0.17.1, 0.15.2 and 0.14.1 exports of `pointer_width.zig` (`air/<version>/pointer_width/<target>/`)
+and the 0.17.1 export of `reject.zig` (`air/0.17.1/reject/wasm32-freestanding/`) are declared in
+`exports.json`. `PointerWidth/<V>/<Wasm32|Wasi|X64>/Gen.lean` are their translations, and
+`PointerWidth/<V>/Proofs.lean` is `PointerWidth/Proofs.lean` one namespace deeper
 (`scripts/fixtures.py instance … --subst PointerWidth=PointerWidth.V0_17_1`): the 0.16.0 file
 stays the written one because the T05 wasm-correspondence claims name its theorems.
 
 `names.zig` (`@tagName` of an exhaustive and a non-exhaustive enum, `@errorName`, a byte read
-through a name) is declared in `exports.json` for Zig 0.17.1 and 0.16.0 and the same three
+through a name) is declared in `exports.json` for Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1 and the
+same three
 targets (`air/<version>/names/<target>/`, pinned by `exports.lock.json`). A name is a
 `[:0]const u8` into a static block of `mem0`: `Zig.Slice32` on wasm32, `Zig.Slice` on x86_64.
 `PointerWidth/Names/V0_17_1/Proofs.lean` proves for all three translations that the returned
 length is the name's byte count, the bytes read through the slice are the name, index `len`
 reads the sentinel and `len + 1` is out of bounds, and an unnamed non-exhaustive value panics;
-`V0_16_0/Proofs.lean` is the same file for the 0.16.0 translations (`scripts/fixtures.py
-instance`).
+`V0_16_0/Proofs.lean`, `V0_15_2/Proofs.lean` and `V0_14_1/Proofs.lean` are the same file for
+those versions' translations (`scripts/fixtures.py instance`). Zig 0.14.1's `@errorName` reads
+out of bounds for an error code of 2^15 or more, so its translation needs the export's error
+table (`error-table.air2lean`); without it the translator rejects the function (`test_cli.py`).
 
 `c_ints.zig` covers the C integer types and the pointer-sized integers of the three profiles
-(`exports.json`: Zig 0.17.1 and 0.16.0, `air/<version>/c_ints/<target>/`): a checked increment
+(`exports.json`: Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1, `air/<version>/c_ints/<target>/`): a checked increment
 of each of `c_char`, `c_short`, `c_ushort`, `c_int`, `c_uint`, `c_long`, `c_ulong`,
 `c_longlong`, `c_ulonglong` and `isize`; `@mulWithOverflow` on `c_ulong`; `isize` negation; the
 `c_long` → `c_int` narrowing (the same width on wasm32, a checked truncation on x86_64), the
@@ -52,8 +55,9 @@ needs no C-specific rule. `PointerWidth/CInts/V0_17_1/Proofs.lean` proves, for a
 each of the three translations, every operation equal to one width-generic specification
 (`ZigLean/Mem/WidthLemmas.lean` §Integer widths) at its target's width, with concrete boundary
 cases where the profiles differ (`c_long`'s maximum overflows on wasm32 only), and the stored
-layouts of the integer structs through the field reads; `V0_16_0/Proofs.lean` is its 0.16.0
-instance (`scripts/fixtures.py instance`). The `long double` functions are translated and their
+layouts of the integer structs through the field reads; `V0_16_0/Proofs.lean`,
+`V0_15_2/Proofs.lean` and `V0_14_1/Proofs.lean` are its instances (`scripts/fixtures.py
+instance`). The `long double` functions are translated and their
 types and layout checked by `test_cli.py` only: `assurance/float-semantics.json` has no wasm32
 target to label a float theorem with.
 
@@ -158,7 +162,9 @@ python3 -B scripts/fixture-exports.py verify pointer-width   # exports.json, eve
 
 `--native` runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
 comptime layout asserts for wasm32-freestanding, and runs the wasm32-wasi test binary under
-Node's WASI (`run-wasi.mjs`); it runs `atomics_native.zig`, `vectors_native.zig` and
+Node's WASI (`run-wasi.mjs`) and the x86_64-linux one (directly on such a host, else in Docker
+`linux/amd64`); on macOS the host tests of Zig 0.15.2 and 0.14.1 do not link with the current
+SDK, so those versions run on a Linux host. It runs `atomics_native.zig`, `vectors_native.zig` and
 `cptrs_native.zig` under Node's WASI and on x86_64-linux (directly on such a host, else in Docker
 `linux/amd64`) and compares both with the observations, requires `cptrs_misaligned.zig` to panic
 with "incorrect alignment" on both, and runs L09's vector-layouts probe under Node's WASI; it

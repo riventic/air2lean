@@ -82,6 +82,21 @@ MUTANTS = {
         ("Zig.Enc.fields 24 [(0, Zig.Enc.encode v.c), (8, Zig.Enc.encode v.ll), (16, Zig.Enc.encode v.us), (20, Zig.Enc.encode v.ul)]",
          "Zig.Enc.fields 28 [(0, Zig.Enc.encode v.c), (8, Zig.Enc.encode v.ll), (16, Zig.Enc.encode v.us), (24, Zig.Enc.encode v.ul)]"),
     ], ["layout_sizes", "mixed_w32", "setMixedUs_w32"]),
+    # The Zig 0.14.1 exports (the instantiated proofs of `PointerWidth/V0_14_1`,
+    # `CInts/V0_14_1`, `Names/V0_14_1`): the `usize` increment wraps; `c_long` is incremented as
+    # unsigned; 0.14.1's `@errorName` (from the compilation's error table) is one byte too long.
+    "wasm32-0141-usize-add-wraps": ("V0_14_1/Wasm32", [
+        ("let i1 ← Zig.add false p0 (1 : BitVec 32)", "let i1 ← pure (Zig.addWrap p0 (1 : BitVec 32))"),
+    ], ["succ_w32", "succ_boundary"]),
+    "wasm32-0141-c-long-add-unsigned": ("CInts/V0_14_1/Wasm32", [
+        ("def longSucc (p0 : BitVec 32) : Zig.Result (BitVec 32) := do\n  let e ← ((do\n"
+         "    let i1 ← Zig.add true p0 (1 : BitVec 32)",
+         "def longSucc (p0 : BitVec 32) : Zig.Result (BitVec 32) := do\n  let e ← ((do\n"
+         "    let i1 ← Zig.add false p0 (1 : BitVec 32)"),
+    ], ["longSucc_w32", "succ_boundary"]),
+    "wasm32-0141-error-name-length-plus-one": ("Names/V0_14_1/Wasm32", [
+        ("BitVec.ofNat 32 e.utf8ByteSize⟩", "BitVec.ofNat 32 (e.utf8ByteSize + 1)⟩"),
+    ], ["faultName_w32"]),
 }
 
 
