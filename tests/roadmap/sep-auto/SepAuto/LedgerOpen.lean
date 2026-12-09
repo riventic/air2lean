@@ -118,4 +118,13 @@ example (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
 
 end Os
 
+/-! ## Row arith-rem-divisor-bound: a remainder by a symbolic divisor -/
+
+/-- A remainder by a nonzero divisor that is not a literal is below it (the rank step of the
+`gcd` recursion, `Proofs/Recursion/Proofs.lean`): the solver has no bound for it. -/
+example (x y r : BitVec 32) (hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat) : True := by
+  fail_if_success
+    have : r.toNat < y.toNat := by fsym_arith
+  trivial
+
 end SepAuto.LedgerOpen

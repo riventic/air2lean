@@ -85,6 +85,14 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Full/AutoConc.lean`: the concurrent backend's rules (`C.step` & co., the oracle
   pick, indirect calls), the `fsym_norm` lemmas of concurrent bodies, the atomic rules as
   `@[fsym]` rules, and sequential rules that concurrent code reaches (`@ptrFromInt`, `@divExact`).
+* `ZigLean/Sep/Full/IntSteps.lean`: the step rules of the other checked integer operations, each
+  for both signednesses and every width: `@mod`, `@divFloor`, `@divCeil`, signed `/`,
+  `@divExact` and `@rem`, negation, the checked shifts of a width that is not a power of two
+  (`shlChk`, `shrChk`) and `@shlExact`/`@shrExact`. Each premise is the model's own condition (a
+  nonzero divisor, not `minInt / -1`, a count below the width, an exact result); an unsigned
+  result is stated by its value, a signed one as an equation. The signed-overflow and
+  shift-count conditions are in `fsym_arith` as values, so the generated guards prove them
+  (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
 * `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
@@ -821,6 +829,14 @@ decides (two offsets in blocks of unknown addresses), and its failure only withh
 context's `maxHeartbeats`; wherever in the probe it runs out (in `omega`, or in a step around it
 such as the rewrite of a split term), the probe fails, while the context's own limit still ends
 the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
+
+A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
+become `decide`s, and an equation of two decisions the equivalence of their propositions
+(`Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`
+decides; an equivalence with a constant side is the other side (`iff_true` and its three
+siblings). A recursive step's `(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b` closes in the walk
+(the parity group of `Proofs/Recursion/Proofs.lean`). Regression: `SepAuto/Arith.lean`,
+`BoolResults`.
 
 An **implication** (a loop invariant's `⟪s.it = none → x0 = none⟫` at the next iteration) is
 proved with its premise as a fact (a premise the facts refute, `some N = none`, closes it); an
