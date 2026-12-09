@@ -133,7 +133,12 @@ waiter goes `away`, and only a registered waiter comes back from it: a thread in
 primitive's futex wait does not step in this one's code), the epoch's writes (they change only
 at a signaller's `epoch += 1`, its step `inc q n h → wk n q h`), and the waiter's load and
 registration and a signaller's entry and post as the code takes them (`SigStep`); it carries the
-lock's word invariant before it. A thread steps on its own part (a stack block of the condition's
+lock's word invariant before it. A step from `out` is by a thread that is not `gone` from the lock
+(`signal`, `broadcast` and `wait` run out of the lock's code or holding it), so with the lock's
+word invariant it is not joined (`prim_step_unjoined`: a client keeps a fact about a joined
+thread, e.g. its clock, over every step of the condition). Inside the busy code the lock place
+follows from `Inv.crit`/`Inv.lp`; a registered waiter's (`reg`) is not stated (its rules take
+none). A thread steps on its own part (a stack block of the condition's
 code) out of the lock's code or holding the lock. -/
 abbrev prim (L : FLock γ) : FPrim γ :=
   FPrim.ofWords L C.toFPlace .out (fun p => p.busy = false) (fun (_ : Unit) g => C.sx g)
@@ -145,7 +150,8 @@ abbrev prim (L : FLock γ) : FPrim γ :=
           h = rnil)) ∧
       C.MStep W t m m' ∧
       (C.Ep.hist m' = C.Ep.hist m ∨ ∃ q n h, C.ph g = .inc q n h ∧ p = .wk n q h) ∧
-      C.SigStep t (C.ph g) p m m')
+      C.SigStep t (C.ph g) p m m' ∧
+      (C.ph g = .out → L.ph g ≠ .gone))
     (fun q => q = .out ∨ q = .holds)
 
 /-- **The window** (module doc): every registered waiter on its way to its futex wait
@@ -167,6 +173,26 @@ variable {C}
 /-- A step that keeps the place is not a signaller's entry or post. -/
 theorem SigStep.refl {t : ThreadId} (a : CPh) (m m' : Mem) : C.SigStep t a a m m' := by
   cases a <;> trivial
+
+/-- **A step of the condition by a thread out of its code is by a live thread** (`prim`): it
+exists and was not joined. A step of its code from `out` is by a thread not `gone` from the lock,
+whose lock's word invariant before the step makes it live (`LockWord.WInv.live`); a step on its
+own part is out of the lock's code or holding the lock (`FLock.Inv.ht`). So a client's rest keeps
+a fact about a joined thread at `out` (its clock below `main`'s between two joins) over every step
+of the condition (`Fits.kstep`). -/
+theorem prim_step_unjoined {L : FLock γ} {G G' : ThreadId → γ} {rX rX' : Res} {m m' : Mem}
+    {t : ThreadId} (hs : (C.prim L).Step t G rX m G' rX' m') (hout : C.ph (G t) = .out) :
+    t < m.threads.size ∧ joinedB m t = false := by
+  obtain ⟨-, -, -, -, -, -, -, ⟨-, -, -, ⟨-, -, -, -, -, hgo⟩, hwL, -⟩ |
+    ⟨-, hat, hL, -⟩⟩ := hs
+  · exact hwL.live t (hgo hout)
+  · exact hL.ht (by rcases hat with h | h <;> rw [h] <;> decide)
+
+/-- A thread joined at `out` takes no step of the condition (`prim_step_unjoined`). -/
+theorem prim_step_not_joined {L : FLock γ} {G G' : ThreadId → γ} {rX rX' : Res} {m m' : Mem}
+    {t : ThreadId} (hout : C.ph (G t) = .out) (hj : joinedB m t = true) :
+    ¬ (C.prim L).Step t G rX m G' rX' m' := fun hs => by
+  rw [(prim_step_unjoined hs hout).2] at hj; cases hj
 
 /-- **A signaller's post is its own new write** (for a client's rest `U`, `Fits.kstep`): a step
 of the condition's code (`prim`) by `t` from `sl sh c` to `inc q n h`, from a state with the
@@ -220,7 +246,7 @@ theorem ld_newest {L : FLock γ} {t : ThreadId} {G G' : ThreadId → γ} {rX rX'
     (hI : C.Inv L G m) {i : Nat} {e : BitVec 32} (hg : C.ph (G t) = .en)
     (hg' : C.ph (G' t) = .ld i e) :
     i = (C.Ep.hist m).size - 1 ∧ C.Ep.hist m' = C.Ep.hist m := by
-  obtain ⟨W, rY, -, rfl, rfl, -, hI', ⟨p, q, h, ⟨-, -, -, hEp, hsg⟩, hw, rfl⟩ |
+  obtain ⟨W, rY, -, rfl, rfl, -, hI', ⟨p, q, h, ⟨-, -, -, hEp, hsg, -⟩, hw, rfl⟩ |
     ⟨r, -, -, -, -, -, -, -, -, rfl⟩⟩ := hst
   · have hp : p = .ld i e := by
       have := hg'; rw [upd_self, hphl] at this; exact (C.ph_set _ _).symm.trans this
@@ -606,19 +632,20 @@ theorem _root_.Zig.Full.FLock.Fits.keyE (hC : L.Fits (C.prim L) P U ok) {G : Thr
   ((hC.wRest (.inr rfl)) _ _ _ hU).1.key_of_addrs h
 
 /-- After a step of the condition's code by `t` (`g`, new place `p`) that keeps `t`'s lock
-place: the protocol's invariant, from the lock's invariant after the step, the rest and the lock's
-word invariant before it, and the condition's invariant after it. -/
+place (from `out` not `gone`): the protocol's invariant, from the lock's invariant after the step,
+the rest and the lock's word invariant before it, and the condition's invariant after it. -/
 theorem _root_.Zig.Full.FLock.Fits.backC (hC : L.Fits (C.prim L) P U ok)
     {G₁ : ThreadId → γ}
     {rY : Res} {m₁ m' : Mem} {g : γ} {p : CPh} {W : Word 32 4}
-    (hW : W = C.S ∨ W = C.Ep) (hg₁ : G₁ t = g) (hn : CPh.Next (C.ph g) p)
+    (hW : W = C.S ∨ W = C.Ep) (hg₁ : G₁ t = g) (hgo : C.ph g = .out → L.ph g ≠ .gone)
+    (hn : CPh.Next (C.ph g) p)
     (hsg : C.SigStep t (C.ph g) p m₁ m')
     (hU : U G₁ (rsum (W.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
     (hY : ∀ l, W.In l → rY.heap l = none) (hs : C.MStep W t m₁ m')
     (hEp : C.Ep.hist m' = C.Ep.hist m₁ ∨ ∃ q n h, C.ph g = .inc q n h ∧ p = .wk n q h)
     (hL : L.Inv G₁ (rsum (W.cellsR m') rY) m') (hI : C.Inv L (upd G₁ t (C.set g p)) m') :
     P.inv (upd G₁ t (C.set g p)) m' :=
-  hC.back hW hg₁ ⟨hn, .inl ⟨rfl, rfl⟩, hs, hEp, hsg⟩ hU hwL hY hL hI
+  hC.back hW hg₁ ⟨hn, .inl ⟨rfl, rfl⟩, hs, hEp, hsg, hgo⟩ hU hwL hY hL hI
 
 /-- **A thread enters the wait** (`out` → `en`) holding the mutex: `hroom`, fewer than `65535`
 waiters are registered (the state's `u16` count; a protocol bounds its waiters); `hent`, the
@@ -677,7 +704,7 @@ theorem wp_ldEp (hC : L.Fits (C.prim L) P U ok) (hg : C.ph g = .en)
       obtain ⟨hI, hnq⟩ := hC.atOp hU (by rw [hg₁, hgh]; decide) (by rw [hg₁, hgh]; decide)
         (by rw [hg₁, hgh]; decide) hop.waiters hL
       have hcr : (C.ph (G₁ t)).crit = true := by rw [hg₁, hg]; rfl
-      refine h k hk G₁ m' b j (hop.current.trans hc₁) (hC.backC (.inr rfl) hg₁
+      refine h k hk G₁ m' b j (hop.current.trans hc₁) (hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun)
         (by rw [hg]; exact True.intro) (by rw [hg]; exact hfl) hU hwL hY hms (.inl hh) hL ?_)
       have hI' := hI.quiet (t := t) (g' := C.set g (.ld j b)) (m' := m')
         (by rw [hg₁, hg]; trivial) (by rw [C.ph_set]; trivial)
@@ -720,7 +747,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReg (hC : L.Fits (C.prim L) P U ok)
   have hsw := hI.s_le_w
   unfold wOf at hroom hsw; unfold sOf at hsw
   rw [hold] at hroom hsw
-  refine ⟨⟨hroom, hsw⟩, hC.backC (.inl rfl) hg₁ (by rw [hg]; exact ⟨rfl, rfl, rfl⟩)
+  refine ⟨⟨hroom, hsw⟩, hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun)
+    (by rw [hg]; exact ⟨rfl, rfl, rfl⟩)
     (by rw [hg]; exact ⟨rfl, _, hh⟩) hU hwL hY hms (.inl (hC.keepE hU hms)) hL ?_⟩
   exact hI.register (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh
     (by rw [hold]; exact FEvent.rmwEnt_val) (VClock.le_refl _) (hC.keepE hU hms) hop.waiters
@@ -804,7 +832,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadS (hC : L.Fits (C.prim L) P U ok)
   by_cases hs : b.toNat / 65536 = 0
   · have hp : afterRead i jr e b = .reg i jr false e := by simp [afterRead, hs]
     rw [hp]
-    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩) (by rw [hg]; exact True.intro)
+    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩)
+      (by rw [hg]; exact True.intro)
       hU hwL hY hms (.inl hE) hL (hI.loopBack (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh hE
         hop.waiters hop.woken hop.threads hk hkL hop.clock hj hfl
         (by unfold sOf; rw [val_of hv]; exact hs))
@@ -813,7 +842,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadS (hC : L.Fits (C.prim L) P U ok)
     have hI' := hI.stay hh hE hk hkL (by rw [hop.waiters])
       (fun w hw _ => by rw [hop.waiters] at hw; exact hw)
       (fun u _ hw => by rw [hop.woken]; exact hw) (by rw [hop.threads]; exact Nat.le_refl _) hop.clock
-    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (CPh.Next.refl _) (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
+    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (by rw [hg]; nofun) (CPh.Next.refl _)
+      (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
       (by rw [set_of rfl, ← hg₁, upd_same]; exact hI')
     rwa [set_of rfl] at this
 
@@ -892,8 +922,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterConsume (hC : L.Fits (C.prim L) P U ok)
   obtain ⟨hw1, hs1⟩ := consume_val hs hok
   have hxv : (Word.rmwEnt m' t ord (C.lastS m₁) (exp - 0x10001)).Val (exp - 0x10001) :=
     FEvent.rmwEnt_val
-  exact hC.backC (.inl rfl) hg₁ (by rw [hg]; exact True.intro) (by rw [hg]; exact True.intro) hU hwL hY hms
-    (.inl (hC.keepE hU hms)) hL (hI.consume (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh
+  exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+    (by rw [hg]; exact True.intro) hU hwL hY hms (.inl (hC.keepE hU hms)) hL (hI.consume (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh
       (by rw [val_of hxv]; exact hxv) (by unfold wOf; rw [val_of hxv, val_of hv]; exact hw1)
       (by unfold sOf; rw [val_of hxv, val_of hv]; exact hs1)
       (hC.keepE hU hms) hop.waiters hop.woken hop.threads (hC.keyE hU hms.addrs)
@@ -1129,6 +1159,7 @@ theorem _root_.Zig.Full.FLock.Fits.enterSl (hC : L.Fits (C.prim L) P U ok) {G : 
         VClock.le_refl _⟩) rfl rfl
   rw [upd_upd] at hI'
   have := hC.backC (.inl rfl) (upd_self G t g) (p := .sl (C.S.hist m) (m.clocks[t]!))
+    (fun _ => by rcases hgo with h | h <;> rw [h] <;> decide)
     (by rw [hgx]; exact True.intro) (by rw [hgx]; exact ⟨rfl, rfl⟩) hU hL.w hY .same (.inl rfl) hL
     (by rw [upd_upd]; exact hI')
   rwa [upd_upd] at this
@@ -1174,8 +1205,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadSl (hC : L.Fits (C.prim L) P U ok)
     obtain ⟨-, hnq⟩ := hC.atOp hU (by rcases hlp with h | h <;> rw [h] <;> decide)
       (by rcases hlp with h | h <;> rw [h] <;> decide)
       (by rcases hlp with h | h <;> rw [h] <;> decide) hop.waiters hL
-    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; exact True.intro) (by rw [hg]; exact True.intro) hU hwL hY hms
-      (.inl hE) hL (hI.quiet (t := t) (g' := C.set g .out) (m' := m') (by rw [hgt]; trivial)
+    exact hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+      (by rw [hg]; exact True.intro) hU hwL hY hms (.inl hE) hL (hI.quiet (t := t) (g' := C.set g .out) (m' := m') (by rw [hgt]; trivial)
         (by rw [C.ph_set]; trivial) hh hE hop.waiters hop.woken hop.threads hop.clock hnq
         (fun i e h => by rw [C.ph_set] at h; cases h) (fun h => by rw [C.ph_set] at h; cases h)
         (fun h => absurd (C.ph_set _ _) h) (fun _ _ h => by rw [C.ph_set] at h; cases h) hk hkL)
@@ -1184,7 +1215,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadSl (hC : L.Fits (C.prim L) P U ok)
     have hI' := hI.stay hh hE hk hkL (by rw [hop.waiters])
       (fun w hw _ => by rw [hop.waiters] at hw; exact hw)
       (fun u _ hw => by rw [hop.woken]; exact hw) (by rw [hop.threads]; exact Nat.le_refl _) hop.clock
-    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (CPh.Next.refl _) (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
+    have := hC.backC (p := C.ph g) (.inl rfl) hg₁ (by rw [hg]; nofun) (CPh.Next.refl _)
+      (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL
       (by rw [set_of rfl, ← hg₁, upd_same]; exact hI')
     rwa [set_of rfl] at this
 
@@ -1276,7 +1308,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterPost (hC : L.Fits (C.prim L) P U ok)
     · refine .inr ⟨rfl, hpos, ?_⟩
       rw [hprev]; unfold sOf; rw [hxval, hold]; exact hps
     · exact .inl (by unfold Served wOf sOf; rw [hxval]; exact hall rfl)
-  · refine hC.backC (.inl rfl) hg₁ (by rw [hg]; exact True.intro) (by rw [hg]; exact ⟨rfl, _, hh⟩)
+  · refine hC.backC (.inl rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+      (by rw [hg]; exact ⟨rfl, _, hh⟩)
       hU hwL hY hms (.inl hE) hL ?_
     exact hI.post hgt (by rw [C.ph_set]) (by rw [hC.lph, ← hg₁]; exact hlp)
       (by rw [C.sx_set, ← hg₁]; exact hsx) hh (by rw [hxval]; exact hxv)
@@ -1362,7 +1395,7 @@ theorem wp_bump (hC : L.Fits (C.prim L) P U ok) {q nw : Nat} {sh : Array Word.En
       have hms : C.MStep C.Ep t m₁ m' := mstep_op hc₁ hw₀ hct
         (by rcases hrun with ⟨c₀, hr⟩; exact .inr (.inl ⟨c₀, _, _, _, _, _, hr⟩)) hw' (.inr ⟨_, _, hh⟩)
       have hI := hC.wInv _ _ _ hU
-      exact h k hk G₁ m' old (hop.current.trans hc₁) (hC.backC (.inr rfl) hg₁
+      exact h k hk G₁ m' old (hop.current.trans hc₁) (hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun)
         (by rw [hg]; exact ⟨rfl, rfl, rfl⟩) (by rw [hg]; exact True.intro) hU hwL hY hms (.inr ⟨_, _, _, hg, rfl⟩) hL
         (hI.bump (by rw [hg₁]; exact hg) (by rw [C.ph_set]) (by rw [hC.lph, hg₁])
           (fun h' => by rw [C.sx_set, ← hg₁]; exact h') rfl hv hh (hC.keepS hU hms) hop.waiters
@@ -1386,7 +1419,8 @@ theorem _root_.Zig.Full.FLock.Fits.afterWakeEp (hC : L.Fits (C.prim L) P U ok)
   have hEh : C.Ep.hist m' = C.Ep.hist m₁ := by rw [hm']; rfl
   have hSh : C.S.hist m' = C.S.hist m₁ := by rw [hm']; rfl
   exact ⟨by rw [hm'], (hI.snap t sh (by rw [hg₁, hg]; rfl)).extend (.of_eq hSh),
-    hC.backC (.inr rfl) hg₁ (by rw [hg]; exact True.intro) (by rw [hg]; exact True.intro) hU hwL hY
+    hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact True.intro)
+      (by rw [hg]; exact True.intro) hU hwL hY
       (.wake c cs hw)
       (.inl hEh) (by rw [hcl]; exact hL)
       (hI.wake (by rw [hg₁]; exact hg) (C.ph_set _ _) hc hw)⟩
@@ -1474,7 +1508,8 @@ theorem _root_.Zig.Full.FLock.Fits.liveC (hC : L.Fits (C.prim L) P U ok) {G : Th
 /-- A read at a word of the condition by `t` (`g`), which stays where it is. -/
 theorem _root_.Zig.Full.FLock.Fits.afterReadC (hC : L.Fits (C.prim L) P U ok)
     {G₁ : ThreadId → γ} {rY : Res} {m₁ m' : Mem} {W : Word 32 4} (hW : W = C.S ∨ W = C.Ep)
-    (hg₁ : G₁ t = g) (hU : U G₁ (rsum (W.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
+    (hg₁ : G₁ t = g) (hgo : C.ph g = .out → L.ph g ≠ .gone)
+    (hU : U G₁ (rsum (W.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
     (hY : ∀ l, W.In l → rY.heap l = none) (hms : C.MStep W t m₁ m')
     (hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) → FStepIn hF m₁ m')
     (hL : L.Inv G₁ (rsum (W.cellsR m') rY) m') (hh : W.hist m' = W.hist m₁) :
@@ -1488,7 +1523,7 @@ theorem _root_.Zig.Full.FLock.Fits.afterReadC (hC : L.Fits (C.prim L) P U ok)
     rcases hW with rfl | rfl
     · exact hC.keepE hU hms
     · exact hh
-  have := hC.backC hW hg₁ (CPh.Next.refl _) (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL (by
+  have := hC.backC hW hg₁ hgo (CPh.Next.refl _) (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL (by
     rw [C.set_self, ← hg₁, upd_same]
     exact (hC.wInv _ _ _ hU).stay hS hE (hC.keyE hU hms.addrs) (hwL.blk.key_of_addrs hms.addrs)
       (by rw [hop.waiters])
@@ -1512,7 +1547,8 @@ theorem _root_.Zig.Full.FLock.Fits.retEp (hC : L.Fits (C.prim L) P U ok) {i jr :
     (show L.ph (G₁ t) ≠ .wait by rw [hg₁, hgo]; decide)
     (show L.ph (G₁ t) ≠ .away by rw [hg₁, hgo]; decide)
     (show L.ph (G₁ t) ≠ .holdsAway by rw [hg₁, hgo]; decide))
-  exact hC.backC (.inr rfl) hg₁ (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩) (by rw [hg]; exact True.intro)
+  exact hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun) (by rw [hg]; exact ⟨rfl, Nat.le_refl _⟩)
+    (by rw [hg]; exact True.intro)
     hU hL.w hY .same (.inl rfl) hL
     ((hC.wInv _ _ _ hU).ret (by rw [hg₁, hg]) (C.ph_set _ _) rfl rfl rfl rfl rfl rfl
       (fun _ _ => rfl) hnq
@@ -1568,7 +1604,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
     have := hF.wStep (G := upd G t g) (rY := rY) (m := m) (m' := m) (t := t) (p := C.ph g)
       (q := .away) (h := rnil) (.inr rfl) ⟨by rw [upd_self]; exact CPh.Next.refl _,
         .inr ⟨.inl (by rw [upd_self]; exact hgo), .inr ⟨rfl, hw⟩, rfl⟩, .same, .inl rfl,
-        by rw [upd_self]; exact SigStep.refl _ _ _⟩
+        by rw [upd_self]; exact SigStep.refl _ _ _, fun h => by rw [upd_self, hg] at h; cases h⟩
       hU hwL hY (by rw [upd_self, C.set_self]; exact hI')
     rwa [upd_self, C.set_self, upd_upd] at this
   · -- no deadlock
@@ -1596,7 +1632,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
     have hst := hF.wStep (G := G₁) (rY := rY) (m := m₁) (t := t) (p := C.ph (G₁ t))
       (q := L.ph (G₁ t)) (h := L.held (G₁ t)) (.inr rfl)
       ⟨CPh.Next.refl _, .inl ⟨rfl, rfl⟩, .sleep hw₀ hct hrecord hh hok₂, .inl hh,
-        SigStep.refl _ _ _⟩ hU hwL hY (by
+        SigStep.refl _ _ _, fun h => by rw [ht hg₁] at h; cases h⟩ hU hwL hY (by
         rw [C.set_self, L.set_self, upd_same, ← hk]
         exact hI₁.sleep (ht hg₁) hv (by rw [hop.woken]; exact hwk)
           (qd_false (by rw [hop.waiters]; exact hnq)) (by rw [hg₁, L.ph_set]) hwin)
@@ -1635,7 +1671,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
       (p := afterWait i jr e) (q := .out) (h := rnil) (.inr rfl)
       ⟨by rw [ht hg₁]; exact ⟨rfl, Nat.le_refl _⟩,
         .inr ⟨.inr ⟨by rw [hg₁, L.ph_set], by rw [ht hg₁]; rfl⟩, .inl rfl, rfl⟩, hms, .inl hEh,
-        by rw [ht hg₁]; trivial⟩ hU hwL hY (by
+        by rw [ht hg₁]; trivial, fun h => by rw [ht hg₁] at h; cases h⟩ hU hwL hY (by
         rw [hgq]
         have := hI.ret (t := t) (g' := C.set g (afterWait i jr e)) (ht hg₁) (C.ph_set _ _) hSh hEh
           hwait hms.threads (Mem.wordKey_of_blocks hbl _ _ _) (Mem.wordKey_of_blocks hbl _ _ _) hwk
@@ -1695,7 +1731,8 @@ theorem wp_osWaitEp (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
         (.inl hl) hc₁ hi₁ o)
     (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁)
     (fun G₁ rY m₁ m' hg₁ hc₁ hU hwL hY hh hw' hw₀ hct hrun hA _hS hL => by
-      have := hF.afterReadC (.inr rfl) hg₁ hU hwL hY (mstep_op hc₁ hw₀ hct
+      have := hF.afterReadC (.inr rfl) hg₁ (fun h => by rw [hg] at h; cases h)
+        hU hwL hY (mstep_op hc₁ hw₀ hct
         (by rcases hrun with ⟨c, v, hr⟩; exact .inl ⟨c, _, _, hr⟩) hw' (.inl hh)) hA hL hh
       rwa [← hg₁, upd_same] at this)
     ha hl hs hb h
@@ -1718,7 +1755,7 @@ theorem wp_loadEp (hC : L.Fits (C.prim L) P U ok) {i jr : Nat} {e : BitVec 32}
         (by rcases hrun with ⟨c, hr⟩; exact .inl ⟨c, _, _, hr⟩) hw' (.inl hh)
       have hI := hC.wInv _ _ _ hU
       have ht : C.ph (G₁ t) = .reg i jr true e := by rw [hg₁, hg]
-      exact h k hk G₁ m' b j (hop.current.trans hc₁) (hC.backC (.inr rfl) hg₁
+      exact h k hk G₁ m' b j (hop.current.trans hc₁) (hC.backC (.inr rfl) hg₁ (by rw [hg]; nofun)
         (by rw [hg]; exact ⟨rfl, hI.ep_floor ht hfl⟩) (by rw [hg]; exact True.intro) hU hwL hY hms (.inl hh) hL
         (hI.reload ht (C.ph_set _ _) hj hv (hacq rfl) (hC.keepS hU hms) hh hop.waiters
           (fun u _ hw => by rw [hop.woken]; exact hw) hop.threads (hC.keyE hU hms.addrs)
