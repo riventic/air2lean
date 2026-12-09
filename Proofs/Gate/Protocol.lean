@@ -636,7 +636,7 @@ theorem Shape.kid {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
 /-- A thread not at a waiter's end was not joined (`Kid`). -/
 theorem Shape.unjoined {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
     (hu : (Y u).ph ≠ .fin) : joinedB m u = false := by
-  have hk : ∀ v, Kid Y m v → v = u → joinedB m u = false := fun v ⟨j, hj, -, hf⟩ e => by
+  have hk : ∀ v, Kid Y m v → v = u → joinedB m u = false := fun v ⟨j, hj, _, hf⟩ e => by
     subst e; unfold joinedB; rw [hj]
     cases j
     · simp
@@ -1042,8 +1042,8 @@ theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
   obtain ⟨hc, hlv, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
   subst hrX
-  exact U_own_native (.inl rfl) hu hi hY (FStepIn.ticked _ _) (fun _ _ => rfl) hi' rfl rfl
-    (hu.jc_fstep (FStepIn.ticked _ _) (by rw [hc]; exact (hi.ht_or hlv).2))
+  exact (fun hs => U_own_native (.inl rfl) hu hi hY hs (fun _ _ => rfl) hi' rfl rfl
+    (hu.jc_fstep hs (by rw [hc]; exact (hi.ht_or hlv).2))) (FStepIn.ticked _ _)
 
 /-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
