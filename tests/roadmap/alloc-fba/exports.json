@@ -7,6 +7,14 @@
       "versions": ["0.16.0", "0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["client.*"]
+    },
+    {
+      "out": "air/{version}/client-wasm32",
+      "source": "client.zig",
+      "filter": "client.,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-wasi"],
+      "closure": ["client.*"]
     }
   ]
 }

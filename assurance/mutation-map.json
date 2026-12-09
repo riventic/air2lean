@@ -64,6 +64,14 @@
         },
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "is outside the 32-bit pointer model (only create, alloc"
+        },
+        {
+          "path": "tests/roadmap/alloc-fba/check.sh",
+          "anchor": "a 64-bit @returnAddress on wasm32 was accepted"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "error=\"`@errorName` is rejected for Zig 0.14.1: it reads out of bounds\""
         },
         {
@@ -97,6 +105,7 @@
         {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "fba-wasm32-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "wasm32-0141-usize-add-wraps", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-0141-c-long-add-unsigned", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-0141-error-name-length-plus-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
@@ -109,7 +118,7 @@
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation."
+      "note": "mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
     },
     "T03": {
       "categories": [

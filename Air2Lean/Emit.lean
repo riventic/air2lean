@@ -3543,7 +3543,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- the `slice_ptr` of a slice or an array pointer cast to a many-pointer.
     let (base, start) := match fc.opOf? p with
       | some (.ptrAdd false b s) => (b, rv s)
-      | _ => (p, "(0 : BitVec 64)")
+      | _ => (p, s!"(0 : BitVec {fc.ptrBits})")
     -- The source's item count, and whether a sentinel follows its items.
     -- A many-item pointer cast to `[*]T` has no length (`FCtx.itemCount?`).
     let srcLen : Option (String × Bool) := match fc.opOf? base with
@@ -3684,7 +3684,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .line _ => (env, none)
   | .dbg _ _ => (env, none)
   | .retAddr =>
-    let (env, l) := bindAct fc env inst.id s!"{fc.callMName} Zig.returnAddress"
+    -- A 32-bit `usize`: the low half of the oracle's word (`Zig.returnAddressOf`, still any value).
+    let word := if fc.ptrBits == 64 then "Zig.returnAddress"
+      else s!"(Zig.returnAddressOf {fc.ptrWidthTerm})"
+    let (env, l) := bindAct fc env inst.id s!"{fc.callMName} {word}"
     (env, some l)
   | .asm source _ clobbers outputs inputs =>
     let entry? := inst.op.asmAllowEntry? fc.targetArch
@@ -5351,11 +5354,12 @@ def width64Names : List String :=
   ["Zig.readSlice ", "Zig.memset ", "Zig.memmove ", "Zig.len ", "Zig.index ", "Zig.vindex ",
    "Zig.ptrAddr ", "Zig.optPtrAddr ", "Zig.Allocator.alloc ", "Zig.Allocator.create ", "Zig.Allocator.free ",
    "Zig.Allocator.freeSentinel ", ".elem ", ".elemSub ",
-   -- The unchecked-illegal-behaviour checks exist for the 64-bit model only: a 32-bit program
-   -- that needs one is refused, not translated without the check. (`checkAddr` takes the
-   -- address as a `Nat`: tested at 32 bits by tests/roadmap/pointer-width/cptrs.zig.)
-   "Zig.memcpy ", "Zig.checkSliceEnd ",
-   "Zig.checkSentinelByte ", "Zig.checkAlign ", "Zig.checkParent "]
+   -- Checks of unchecked illegal behaviour not yet tested at 32 bits (`memcpy` and
+   -- `checkSentinelByte` take 64-bit counts): a 32-bit program that needs one is refused, not
+   -- translated without the check. (`checkAlign` and `checkSliceEnd` are tested at 32 bits by
+   -- tests/roadmap/alloc-fba, wasm32; `checkAddr` takes the address as a `Nat` and is tested at
+   -- 32 bits by tests/roadmap/pointer-width/cptrs.zig.)
+   "Zig.memcpy ", "Zig.checkSentinelByte ", "Zig.checkParent "]
 
 /-- `Zig.Slice` as a whole identifier (not `Zig.Slice32`/`Zig.SliceOf`), or a name of
 `width64Names`, in a 32-bit translation's source. -/

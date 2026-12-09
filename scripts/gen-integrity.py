@@ -261,6 +261,13 @@ FIXTURES = [
     ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
      ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
 ] + [
+    # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
+    (f"tests/roadmap/alloc-fba/AllocFba/Wasm32/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/alloc-fba/air/{v}/client-wasm32",
+     ["--namespace", f"AllocFba.Wasm32.V{v.replace('.', '_')}.Gen", "--prefix", "client.",
+      "--allocator-model", "translated"], "exact")
+    for v in ("0.16.0", "0.17.1")
+] + [
     # tests/roadmap/alloc-translated/check.sh: the Zig 0.17.1 translations (0.16.0's are checked in
     # a check tree).
     (f"tests/roadmap/alloc-translated/AllocTranslated/{prog.title()}{target.title()}.lean",
