@@ -1296,12 +1296,12 @@ fi
 
 echo "== mutation (ai): integer @divTrunc/@rem/@mod operands swapped (translator) ==" >&2
 tree_mutation ai vectors Air2Lean/Emit.lean \
-  's#^        s!"{f} {sgn} {rv a} {rv b}"$#        s!"{f} {sgn} {rv b} {rv a}"#' '{f} {sgn} {rv b} {rv a}'
+  's#s!"{f} {sgn} {rv a} {rv b}"#s!"{f} {sgn} {rv b} {rv a}"#' '{f} {sgn} {rv b} {rv a}'
 
 echo "== mutation (aj): a checked integer op's operands swapped (translator) ==" >&2
 tree_mutation aj basic Air2Lean/Emit.lean \
-  's#^          | _, .checked => s!"{fn} {sgn} {rv a} {rv b}"$#          | _, .checked => s!"{fn} {sgn} {rv b} {rv a}"#' \
-  '.checked => s!"{fn} {sgn} {rv b} {rv a}"'
+  's#.checked => .act s!"{fn} {sgn} {rv a} {rv b}"#.checked => .act s!"{fn} {sgn} {rv b} {rv a}"#' \
+  '.checked => .act s!"{fn} {sgn} {rv b} {rv a}"'
 
 echo "== mutation (ak): @memcpy's source and destination swapped (translator) ==" >&2
 tree_mutation ak slices Air2Lean/Emit.lean \
@@ -1328,8 +1328,7 @@ tree_mutation ao layout Air2Lean/Emit.lean \
 
 echo "== mutation (ap): wrap_optional forwards no payload (translator) ==" >&2
 tree_mutation ap options Air2Lean/Emit.lean \
-  's#^  | .wrapOptional a => let (env, l) := bindLet fc env inst.id s!"pure (some {rv a})"; (env, some l)$#  | .wrapOptional _ => let (env, l) := bindLet fc env inst.id s!"pure (none : {fc.emitTyOf inst.ty})"; (env, some l)#' \
-  'pure (none : {fc.emitTyOf inst.ty})'
+  's#s!"(some {rv a})"#s!"(none : {fc.emitTyOf inst.ty})"#' 's!"(none : {fc.emitTyOf inst.ty})"'
 
 echo "== mutation (aq): a pre-0.17 program's @bitCast in 0.17's logical bit order (translator profile) ==" >&2
 tree_mutation aq layout Air2Lean/Air/Dialect.lean \
