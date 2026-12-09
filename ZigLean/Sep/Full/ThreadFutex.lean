@@ -62,7 +62,7 @@ end LinuxWakeCode
 version's translation of it must be, up to the program's `os.linux.E` and `errnoFromSyscall`.
 The equations are between programs, so a translation's locals, exits, block numbering, the way it
 clamps the count and the way it spells the futex op are its own: `impl_eq` and `wake_eq` are
-proved over its code (`Proofs/Threadsync/Futex.lean`, `wakeCode_eqs`). -/
+proved over its code (`Threadsync.Futex.linuxWake`, `Proofs/Threadsync/Futex.lean`). -/
 structure LinuxWakeCode (Tgt : Type) where
   /-- `os.linux.E` with the values std's `switch` names, and `errnoFromSyscall`: a result that is
   not negative as an `isize` is `SUCCESS`. -/
@@ -99,6 +99,7 @@ theorem lt_count {j : Nat} (hj : j ≤ 2 ^ 31 - 1) :
   rw [BitVec.slt, hi]
   exact decide_eq_false (by show ¬ ((j : Int) < (0 : BitVec 64).toInt); simp)
 
+/-- `count c` as a number. -/
 theorem count_toNat (c : BitVec 32) : (count c).toNat = Min.min c.toNat (2 ^ 31 - 1) := by
   rw [count, BitVec.toNat_ofNat]; omega
 
@@ -142,10 +143,6 @@ theorem count_of_not_gt {c : BitVec 32} (h : Zig.gt false c (2147483647 : BitVec
     simpa [Zig.gt, Zig.lt, BitVec.ult] using h
   apply BitVec.eq_of_toNat_eq
   rw [count_toNat]; omega
-
-/-- A generated function's pure `Result` step in a concurrent function is no step. -/
-theorem lift_pure {σ α : Type} (x : α) : (monadLift (pure x : Result α) : CM Tgt σ α) = pure x :=
-  rfl
 
 /-- The cast of `math.cast(i32, c)` (0.14.1) of a `c ≤ maxInt(i32)` keeps it. -/
 theorem intCastSigned_of_not_gt {c : BitVec 32} {safe : Bool}
