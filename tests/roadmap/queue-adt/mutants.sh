@@ -105,8 +105,7 @@ echo "queue-adt mutant: shift-pop-steps-short rejected (the shifting array's pop
 bounds_mutant() {  # NAME OLD NEW: Bounds.lean with every OLD replaced by NEW must fail
   mkdir -p "$work/$1/QueueAdt"
   mutate "$here/QueueAdt/Bounds.lean" "" "$2" "$3" "$work/$1/QueueAdt/Bounds.lean"
-  cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Window.lean" "$here/QueueAdt/Ring.lean" \
-    "$here/QueueAdt/Clients.lean" "$work/$1/QueueAdt/"
+  cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Clients.lean" "$work/$1/QueueAdt/"
   python3 -B scripts/fixtures.py mutant "$1" --src "$work/$1" --fails QueueAdt.Bounds
 }
 bounds_mutant pushall-final-test-unpaid '| _, [] => 1' '| _, [] => 0'
@@ -115,7 +114,8 @@ bounds_mutant pushall-failed-push-unpaid \
   '1 + S.pushSteps C xs y + if xs.length < C then pushAllSteps C (xs ++ [y]) ys else 0' \
   '1 + if xs.length < C then S.pushSteps C xs y + pushAllSteps C (xs ++ [y]) ys else 0'
 echo "queue-adt mutant: pushall-failed-push-unpaid rejected (the push that fails on a full queue is paid its declared count)"
-bounds_mutant pushall-pushes-past-full 'min ys.length (C - xs.length)' 'ys.length'
+bounds_mutant pushall-pushes-past-full 'r.2.n.toNat = min ys.length (C - xs.length)⟫' \
+  'r.2.n.toNat = ys.length⟫'
 echo "queue-adt mutant: pushall-pushes-past-full rejected (on a queue that fills pushAll pushes only as many items as there is room for)"
 python3 -B scripts/mutation_kill_log.py --check tests/roadmap/queue-adt/check.sh "$here/mutants.sh" \
   ring-push-no-wrap ring-pop-no-wrap pushall-capacity-premise-dropped shift-pop-no-move \

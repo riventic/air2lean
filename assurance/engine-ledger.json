@@ -1416,6 +1416,18 @@
    "deletion_plan": "Done 2026-12-04: `RotatedPaid`/`rotated_of_paid` (Clients.lean) deleted, `rotate_spec`/`rotateShift_spec` by `fsym [S.push_spec, S.pop_spec]` directly. Left: delete `QueueImpl.PushStepFree` and `QueueImpl.push_spec_stepFree` (Queue.lean), and restate `pushAll_exact`/`pushAll_total`/`pushAll_steps`/`pushAll_not_within` without the `h0` premise for `ys.length + 1` plus the declared counts of the pushes."
   },
   {
+   "id": "branch-end-hyp-contradiction",
+   "title": "a branch whose fact contradicts a context hypothesis is not refuted at its end",
+   "status": "open",
+   "requester": "p06-bounds lane (claude/p06-bounds, QueueAdt/Bounds.lean all_step_full)",
+   "progress": "Open. Found 2026-12-09.",
+   "request": "In `QueueAdt.all_step_full` the context holds `hc : ¬ (xs ++ ys.take s.n.toNat).length < C`, and the walk of `pushAll.loop5` calls `S.push_spec`, whose `.ok` outcome (`QueueImpl.Pushed`) adds the fact `(xs ++ List.take s.n.toNat ys).length < C`. `fsym` walks that branch to its end and stops with an `EUpd` goal to the loop's repeat post (no credits are left to pay it), instead of refuting the branch from the fact and `hc` (the same atom, `P` and `¬ P`). Needed: the walk refutes a branch whose new facts contradict a hypothesis of the context (by the arithmetic solver over the context, at the case split or at the branch's end). Related: #1020 (the unreachable-case check reads hypotheses reducibly).",
+   "workaround_sites": [
+    "tests/roadmap/queue-adt/QueueAdt/Bounds.lean"
+   ],
+   "deletion_plan": "Delete the trailing `all_goals exact (hc ‹_›).elim` after `fsym [S.push_spec]` in `all_step_full` (QueueAdt/Bounds.lean) once the walk refutes the branch."
+  },
+  {
    "id": "T2",
    "title": "plain atom: tick_plain receipt dropped (bare fsym)",
    "status": "closed",

@@ -1,5 +1,4 @@
 import QueueAdt.Clients
-import QueueAdt.Ring
 
 /-!
 # `pushAll` with its step count, for every queue implementation and on every outcome (P06)
@@ -73,6 +72,18 @@ theorem pushesSteps_free (h0 : ∀ C xs v, S.pushSteps C xs v = 0) (C : Nat) :
   | _, [] => rfl
   | xs, y :: ys => by rw [pushesSteps, h0, pushesSteps_free h0 C (xs ++ [y]) ys]
 
+/-- A `push` that runs no step: `pushAll` runs one body per item it pushes and one more (the push
+that fails, or the final test). -/
+theorem pushAllSteps_free (h0 : ∀ C xs v, S.pushSteps C xs v = 0) (C : Nat) :
+    ∀ (xs ys : List α), pushAllSteps S C xs ys = min ys.length (C - xs.length) + 1
+  | _, [] => by simp [pushAllSteps]
+  | xs, y :: ys => by
+    rw [pushAllSteps, h0, List.length_cons]
+    split
+    · rw [pushAllSteps_free h0 C (xs ++ [y]) ys, List.length_append, List.length_singleton]
+      omega
+    · omega
+
 end Steps
 
 variable (S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count) (q : Ptr) (C : Nat)
@@ -114,7 +125,6 @@ theorem restSteps_succ {k m : Nat} (hk : k < ys.length) (hm : m + 1 = ys.length 
 theorem restSteps_zero : restSteps S C xs ys 0 = 1 := by
   simp [restSteps, pushAllSteps]
 
-include S q C xs ys vs in
 /-- A body run with an item left and room for it: the tick, the `push` and the steps after it. -/
 theorem all_step_room (s : pushAllLocals) (m : Nat) (hk : s.n.toNat < ys.length)
     (hm : m + 1 = ys.length - s.n.toNat) (hc : xs.length + s.n.toNat < C)
@@ -131,7 +141,6 @@ theorem all_step_room (s : pushAllLocals) (m : Nat) (hk : s.n.toNat < ys.length)
   unfold pushAll.loop5 floopNext allInv
   fsym [S.push_spec, pushed_take_upd S q C xs ys]
 
-include S q C xs ys vs in
 /-- A body run with an item left and no room for it: the tick and the `push`, which fails; the
 loop ends with the items pushed so far. -/
 theorem all_step_full (s : pushAllLocals) (m : Nat) (hk : s.n.toNat < ys.length)
@@ -151,7 +160,6 @@ theorem all_step_full (s : pushAllLocals) (m : Nat) (hk : s.n.toNat < ys.length)
   -- `fsym` does not read off the context at the branch's end)
   all_goals exact (hc ‹_›).elim
 
-include S q C xs ys vs in
 /-- The last body run: the final test, and the loop ends with every item pushed. -/
 theorem all_step_last (s : pushAllLocals) (hk : s.n.toNat = ys.length)
     (hroom : s.n.toNat = 0 ∨ xs.length + s.n.toNat ≤ C) (hle : 1 ≤ pushAllSteps S C xs ys)
@@ -163,7 +171,6 @@ theorem all_step_last (s : pushAllLocals) (hk : s.n.toNat = ys.length)
   unfold pushAll.loop5 floopNext allInv allPost
   fsym
 
-include S q C xs ys vs in
 /-- **One run of `pushAll`'s loop body** from the invariant, on every outcome. -/
 theorem all_step (hlen : vs.len.toNat = ys.length) (s : pushAllLocals) (n : Nat) :
     FTotalTriple (allInv S q C xs ys vs s n) ((pushAll.loop5 q vs).run s)
@@ -271,32 +278,5 @@ theorem pushAll_spec_not_within (hlen : vs.len.toNat = ys.length) {m : Mem} {r r
       (pushAll q vs) Q :=
   FTotalTriple.not_fewer_credits (pushAll_spec S q C xs ys vs hlen)
     (by have := pushAllSteps_pos S C xs ys; omega) hh hl hseq hc
-
-/-! ## The ring buffer: one step per item pushed and one more -/
-
-/-- A `push` that runs no step: `pushAll` runs one body per item it pushes and one more (the push
-that fails, or the final test). -/
-theorem pushAllSteps_free {H α : Type} {push : H → α → MemM (Except ErrName Unit)}
-    {pop : H → MemM (Option α)} {len : H → MemM (BitVec 64)} (S : QueueImpl H α push pop len)
-    (h0 : ∀ C xs v, S.pushSteps C xs v = 0) (C : Nat) :
-    ∀ (xs ys : List α), pushAllSteps S C xs ys = min ys.length (C - xs.length) + 1
-  | _, [] => by simp [pushAllSteps]
-  | xs, y :: ys => by
-    rw [pushAllSteps, h0, List.length_cons]
-    split
-    · rw [pushAllSteps_free S h0 C (xs ++ [y]) ys, List.length_append, List.length_singleton]
-      omega
-    · omega
-
-/-- **`pushAll` on the ring buffer, on every outcome**: it pushes the first
-`min ys.length (C - xs.length)` items in exactly one step more than it pushes. -/
-theorem ring_pushAll_spec (hlen : vs.len.toNat = ys.length) :
-    FTotalTriple ((ring q C xs ⋆ up (arr vs.ptr ys)) ⋆
-        credits (min ys.length (C - xs.length) + 1)) (pushAll q vs)
-      (fun r => (⟪r.toNat = min ys.length (C - xs.length)⟫ ⋆
-        (ring q C (xs ++ ys.take (min ys.length (C - xs.length))) ⋆ up (arr vs.ptr ys))) ⋆
-          spent (min ys.length (C - xs.length) + 1)) := by
-  have h := pushAll_spec ringQueue q C xs ys vs hlen
-  rwa [pushAllSteps_free ringQueue (fun _ _ _ => rfl)] at h
 
 end QueueAdt
