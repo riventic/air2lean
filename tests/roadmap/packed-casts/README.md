@@ -35,7 +35,7 @@ instances of `ZigLean/PackedRepr.lean` for floats, packed unions, arrays and vec
 | `void_casts.zig`, `void017.zig` | Zero-bit casts: `[4]void`, `[0]u8` and `u0` in every version; `void` itself in 0.17. Sema folds them, so their exports hold no `bitcast` |
 | `packed_eq.zig`, `packed_eq016.zig` | `==` and `!=` of packed structs (every version), of packed unions and `switch` on a packed struct (0.16.0, 0.17.1): the backing integers are compared (`Zig.Packed.eq?`). A NaN field makes the result `.unspecified` (native x86_64 makes a NaN with the sign set, aarch64 without), +0 and −0 differ, a packed union's padding bits are not compared ([audit](../../../docs/architecture-audit/2026-12-08-packed-eq-nan.md)) |
 | `packed_const016.zig` | Packed-union constants as operands (0.16.0, 0.17.1): of `==`, `!=`, `switch` items and a call. The export prints them from the backing integer, `@bitCast(@as(uW, k))` or `@bitCast(@as(iW, k))`, and on 0.17 with an explicit backing integer `@fromBackingInt(k)`. Widths 3, 12 (signed backing), 16, 32 (a float field) and 128 bits. `native016.zig` prints its lines, because its syntax is an error before 0.16 |
-| `zero_bits.zig` | Constants with zero-bit fields (`u0`, `void`, `enum(u0)`, `[3]u0`) in packed, ordinary and `extern` structs (0.15.2, 0.16.0, 0.17.1). The export writes such a field as `undef`, but the field has one value and no bits, so the constant is defined (`Json.lean`'s `zeroBitVal?`). 0.14.1 is rejected (Scope) |
+| `zero_bits.zig` | Constants with zero-bit fields (`u0`, `void`, `enum(u0)`, `[3]u0`) in packed, ordinary and `extern` structs (0.15.2, 0.16.0, 0.17.1). The export writes such a field as `undef`, but the field has one value and no bits, so the constant is defined (`Json.lean`'s `zeroBitVal?`). 0.14.1 is not exported (Scope) |
 | `air-handwritten/<version>/void_cast/` | The `bitcast` of zero-bit types as an instruction (0.16.0 memory cast, 0.17.1 logical cast), written by hand because no compiler emits it; retained translations `PackedCasts/<version>/VoidCast.lean`, results in `ModelVoidCast.lean` |
 | `air-handwritten/0.15.2/reject_padded/` | `opt_items.intToU24s` as a legacy (schema 11) export without its profile: a representation cast of a padded integer on a profile that names no backend is rejected |
 | `reject_lanes.zig` | Rejected: a lane pointer into a vector field of a packed struct, which 0.14.1 and 0.15.2 miscompile ([upstream draft](../../../docs/upstream/packed-vector-lane-ptr.md)) |
@@ -101,8 +101,9 @@ wrong model of `expected/wrong.txt` must fail the comparison.
   fixture is little endian only, `tests/roadmap/big-endian` has the big-endian rows); on 0.14.1,
   a constant literal that names a zero-bit field (`.z = 0`): its AIR keeps a dead field pointer
   into a non-pointer value or a reference to an instruction it dropped ("access through a value
-  that is not a pointer", "unknown instruction ref"; `reject/expected.txt`). A zero-bit field
-  left to its default translates.
+  that is not a pointer", "unknown instruction ref 4"; `scripts/validate-air.py` rejects the
+  export too, so `zero_bits.zig` is not exported for 0.14.1). A zero-bit field left to its
+  default translates.
 - **NaN bits.** A NaN's bits are never the model's choice: stored to memory and read as an
   integer, in a packed field, or compared through a packed `==` or `switch`, they are
   `.unspecified` ([floats.md](../../../docs/floats.md#nan-in-memory)). A `switch` case with several

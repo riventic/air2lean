@@ -14,7 +14,7 @@
 #   packed_eq.zig      0.14.1 0.15.2 0.16.0 0.17.1   (PackedCasts/<version>/PackedEq.lean, ModelEq.lean)
 #   packed_eq016.zig   0.16.0 0.17.1                 (PackedCasts/<version>/PackedEq016.lean, ModelEq016.lean)
 #   zero_bits.zig      0.15.2 0.16.0 0.17.1          (PackedCasts/<version>/ZeroBits.lean, ModelZero.lean;
-#                                                    0.14.1: rejected, reject/expected.txt)
+#                                                    0.14.1: invalid AIR, not exported, README.md)
 #   packed_const016.zig 0.16.0 0.17.1                (PackedCasts/<version>/PackedConst016.lean,
 #                                                    ModelConst016.lean; native016.zig prints its lines)
 #   air-handwritten/<version>/void_cast  0.16.0 0.17.1  (PackedCasts/<version>/VoidCast.lean,

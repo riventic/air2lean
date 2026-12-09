@@ -25,7 +25,7 @@ const pe = @import("packed_eq.zig");
 /// `==` on packed unions and `switch` on packed structs exist from 0.16 on.
 const eq016 = builtin.zig_version.minor >= 16;
 const pe16 = if (eq016) @import("packed_eq016.zig") else struct {};
-/// Zero-bit fields of constants: 0.14.1's AIR for them is rejected (`reject/expected.txt`).
+/// Zero-bit fields of constants: 0.14.1's AIR for them is invalid (README.md §Scope).
 const zero_bits = builtin.zig_version.minor >= 15;
 const zb = if (zero_bits) @import("zero_bits.zig") else struct {};
 

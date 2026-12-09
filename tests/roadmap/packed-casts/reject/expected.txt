@@ -29,13 +29,3 @@
 0.17.1 reject_parentptr parentOfByte `@fieldParentPtr` to the packed struct 'reject_parentptr.Q': the LLVM backend computes another parent address
 0.14.1 reject_parentptr parentOfBits `@fieldParentPtr` to the packed struct 'reject_parentptr.P': the LLVM backend computes another parent address
 0.14.1 reject_parentptr parentOfByte `@fieldParentPtr` to the packed struct 'reject_parentptr.Q': the LLVM backend computes another parent address
-# Zig 0.14.1's AIR for a constant literal that names a zero-bit field (`.z = 0`) keeps a dead
-# field pointer into a non-pointer value, or a reference to an instruction it dropped (README.md
-# §Scope); `zeroDefault` (the field left to its default) translates.
-0.14.1 zero_bits zeroField access through a value that is not a pointer
-0.14.1 zero_bits zeroFirst access through a value that is not a pointer
-0.14.1 zero_bits zeroNested unknown instruction ref 4
-0.14.1 zero_bits zeroEnum access through a value that is not a pointer
-0.14.1 zero_bits zeroStruct access through a value that is not a pointer
-0.14.1 zero_bits zeroExtern access through a value that is not a pointer
-0.14.1 zero_bits zeroArray access through a value that is not a pointer

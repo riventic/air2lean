@@ -2,8 +2,10 @@
 //! `enum(u0)` or `[n]u0` field has one value and no bits. The export writes such a field of a
 //! constant as `undef` (a packed struct's on 0.15.2, an ordinary struct's on every version from
 //! 0.15.2); it is the field's one value, not an undefined part (`Json.lean`'s `zeroBitVal?`).
-//! (0.14.1 writes these fields as `0`, but its AIR for such a literal has a field pointer into a
-//! non-pointer, which the translator rejects: `reject/expected.txt`.)
+//! (0.14.1 writes these fields as `0`, but its AIR for such a literal keeps a dead field pointer
+//! into a non-pointer value or a reference to an instruction it dropped: the translator rejects
+//! it, and `scripts/validate-air.py` rejects the export, so 0.14.1 is not exported: README.md
+//! §Scope.)
 pub const Z = packed struct { a: u4, z: u0, b: u4 };
 pub const ZD = packed struct { a: u4, z: u0 = 0, b: u4 };
 pub const ZV = packed struct { z: u0, a: u8 };

@@ -42,7 +42,7 @@
  "src": {
   "file": "zero_bits.zig",
   "module": "zero_bits",
-  "decl_line": 24
+  "decl_line": 26
  },
  "params": [],
  "noalias": [],
