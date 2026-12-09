@@ -2703,6 +2703,13 @@
       },
       "block_sha256": "8d6fda43b5fdcff7948dae828b0f5772bbea80e52c720e62343ae87c4da0b3c4"
     },
+    "tests/roadmap/lang-long-tail/purity_mutants.py#address_read_pure": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/lang-long-tail/check.sh"
+      },
+      "block_sha256": "7f5a0ea051c4a45b56373b788f670547b38d28ed640fb713268bacd7d169ad1a"
+    },
     "tests/roadmap/local-parent/mutations.py#lost_outer_alias": {
       "killed_by": {
         "kind": "check",

@@ -587,6 +587,10 @@
         {
           "path": "tests/roadmap/aggregate-casts/check.sh",
           "anchor": "the wrong model '$wrong' matches the native output"
+        },
+        {
+          "path": "tests/roadmap/lang-long-tail/test_cli.py",
+          "anchor": "def ptr_values"
         }
       ],
       "mutants": [
@@ -625,6 +629,11 @@
           "path": "tests/roadmap/aggregate-casts/opt-native/wrong.txt",
           "category": "other",
           "anchor": "opt_panic_misaligned_align_unwrap returned"
+        },
+        {
+          "name": "address_read_pure",
+          "path": "tests/roadmap/lang-long-tail/purity_mutants.py",
+          "category": "other"
         },
         {
           "name": "sentToInt",
