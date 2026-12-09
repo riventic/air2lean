@@ -211,9 +211,9 @@ inductive F16MulAdd where
 
 /-- A target that the memory model admits: the architecture and OS components of the Zig
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
-sizes and alignments are the same on every qualified target (`Zig.intSize`/`Zig.intAlign`;
-`f80` and `f128` are 16/16); the exporter writes `c_longdouble` as the float of
-`longDoubleBits` bits. -/
+sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
+are 16/16) under the target's alignment caps (`intAlign8`, `longDoubleAlign`, `vecAlign8`;
+`Dialect.alignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
 structure Target where
   arch : String
   os : String
@@ -221,6 +221,16 @@ structure Target where
   endian : Endian
   /-- `c_longdouble` (Zig's `cTypeBitSize(.longdouble)`). -/
   longDoubleBits : Nat
+  /-- The Zig versions at which an integer (and a packed type's backing integer) aligns to at
+  most 8 bytes, not 16 (Zig's `cMaxIntAlignment`): s390x at every version, mips64 at 0.14.1
+  (later versions give it 16). The native layouts: `tests/roadmap/big-endian/wide_align.zig`. -/
+  intAlign8 : List ZigVersion := []
+  /-- C's `long double` alignment, which Zig gives `f128` when `long double` is `f128`
+  (`longDoubleBits = 128`): 8 on s390x. -/
+  longDoubleAlign : Nat := 16
+  /-- The Zig versions at which a vector aligns to at most 8 bytes, not its size: s390x from 0.17
+  (whatever the CPU: `-mcpu=arch8` too). -/
+  vecAlign8 : List ZigVersion := []
   floatRules : FloatRules := .reference
   /-- An `f16` `@mulAdd` from Zig 0.17.1 (`ZigVersion.f16MulAddThroughF64`) on a CPU without an
   `f16` multiply-add: LLVM's `f64` `fma`, a routine on x86_64 and an instruction on aarch64
@@ -267,11 +277,12 @@ def Target.qualified : List Target := [
     requiredFeatures := ["fp_armv8"], atomicBits := 128,
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
+    intAlign8 := ZigVersion.all, longDoubleAlign := 8, vecAlign8 := [.v0_17_1],
     f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64, lanePtrProbe := true },
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
+    intAlign8 := [.v0_14_1], f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
   { arch := "wasm32", os := "freestanding", pointerBits := 32, endian := .little,
     longDoubleBits := 128, f16MulAdd017 := .viaF64MulAdd, atomicBits := 32 },
   { arch := "wasm32", os := "wasi", pointerBits := 32, endian := .little, longDoubleBits := 128,
@@ -352,6 +363,9 @@ def intPadding (d : Dialect) : IntPadding :=
     if d.version.intPaddingExtended then .extended else .loose
   else .unknown
 
+/-- The profile's byte order as a `Zig.ByteOrder` term. -/
+def orderTerm (d : Dialect) : String := if d.bigEndian then ".big" else ".little"
+
 /-- The byte order term of `Zig.intEncExt` if integers with padding bits are stored extended
 (`IntPadding.extended`), else `none`. -/
 def intExtOrder? (d : Dialect) : Option String :=
@@ -359,6 +373,20 @@ def intExtOrder? (d : Dialect) : Option String :=
 
 /-- The qualified target; `none` for a legacy profile (the x86_64 reference model). -/
 def target? (d : Dialect) : Option Target := Target.find? d.arch d.os
+
+/-- The cap on an integer's alignment at this version (`Target.intAlign8`), if any. -/
+def intAlignCap (d : Dialect) : Option Nat :=
+  if d.target?.any (·.intAlign8.contains d.version) then some 8 else none
+
+/-- The cap on `f128`'s alignment (`Target.longDoubleAlign`), if below the reference 16. -/
+def f128AlignCap (d : Dialect) : Option Nat :=
+  match d.target? with
+  | some t => if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
+  | none => none
+
+/-- The cap on a vector's alignment at this version (`Target.vecAlign8`), if any. -/
+def vecAlignCap (d : Dialect) : Option Nat :=
+  if d.target?.any (·.vecAlign8.contains d.version) then some 8 else none
 
 /-- The target's float rules; the reference for a legacy profile. -/
 def floatRules (d : Dialect) : FloatRules := (d.target?.map (·.floatRules)).getD .reference

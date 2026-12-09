@@ -23,6 +23,10 @@ take priority over the global little-endian ones (`docs/generated-code.md` §Byt
 Pointer and error bytes are symbolic (`Byte.ptrFrag p i`, `Byte.errFrag e i`): `i` names the
 byte's position in the stored value, and no integer read accepts such a byte. Their encodings are
 the same at both orders; the order of their fragments is not observable.
+
+The target's alignment cap is the second parameter of these encodings (`capAlign`): a target may
+align an integer, a float or a vector below its natural alignment, and the ABI size of an integer
+follows (`intSizeAt`). `none` is the reference model (x86_64) by `rfl`.
 -/
 
 namespace Zig
@@ -51,6 +55,36 @@ theorem arrange_arrange (o : ByteOrder) (bs : Array Byte) : o.arrange (o.arrange
 
 end ByteOrder
 
+/-! ## Alignment caps
+
+A target caps the natural alignment of some types (`tests/roadmap/big-endian/wide_align.zig`,
+`docs/profiles.md` §Alignment): Zig aligns an integer to its byte count rounded up to a power of
+two, at most `std.Target.cMaxIntAlignment` (16 on x86_64, 8 on s390x and, up to Zig 0.14.1, on
+mips64); `f128` to C's `long double` (8 on s390x); a vector to its size, at most 8 on s390x from
+Zig 0.17.0 (its baseline CPU has the vector facility). `c` is that cap, `none` where the target
+has none below the reference model's. -/
+
+/-- The alignment `a` under the cap `c`. -/
+def capAlign : Option Nat → Nat → Nat
+  | none, a => a
+  | some c, a => Nat.min a c
+
+/-- The alignment of `uN`/`iN` under the cap `c` (`intAlign` at `none`). -/
+def intAlignAt (c : Option Nat) (n : Nat) : Nat := capAlign c (intAlign n)
+
+/-- The ABI size of `uN`/`iN` under the cap `c`: the byte count rounded up to the alignment
+(`intSize` at `none`, by `rfl`). -/
+def intSizeAt (c : Option Nat) (n : Nat) : Nat := alignUp ((n + 7) / 8) (intAlignAt c n)
+
+@[simp] theorem capAlign_none (a : Nat) : capAlign none a = a := rfl
+@[simp] theorem intSizeAt_none (n : Nat) : intSizeAt none n = intSize n := rfl
+@[simp] theorem intAlignAt_none (n : Nat) : intAlignAt none n = intAlign n := rfl
+
+/-- A cap a target can have: a power of two up to 16 (`std.Target.cMaxIntAlignment`), or none. -/
+def capValid : Option Nat → Bool
+  | none => true
+  | some c => c == 1 || c == 2 || c == 4 || c == 8 || c == 16
+
 /-! ## Integers and floats -/
 
 /-- The value bytes of `v` at order `o` (`intBytes` at `.little`). -/
@@ -65,11 +99,13 @@ theorem intBytesOf_little {n : Nat} (v : BitVec n) : intBytesOf .little v = intB
 theorem intOfBytesOf_little (n : Nat) (bs : Array Byte) (t : Bool) :
     intOfBytesOf .little n bs t = intOfBytes n bs t := rfl
 
-/-- `uN`/`iN` at order `o`: the value bytes, then undefined padding up to `intSize n`. -/
-@[instance_reducible] def intEncOf (o : ByteOrder) (n : Nat) : Enc (BitVec n) where
-  size := intSize n
-  align := intAlign n
-  encode v := padTo (intSize n) (intBytesOf o v)
+/-- `uN`/`iN` at order `o` and alignment cap `c`: the value bytes, then undefined padding up to
+`intSizeAt c n`. -/
+@[instance_reducible] def intEncOf (o : ByteOrder) (n : Nat) (c : Option Nat := none) :
+    Enc (BitVec n) where
+  size := intSizeAt c n
+  align := intAlignAt c n
+  encode v := padTo (intSizeAt c n) (intBytesOf o v)
   decode bs := intOfBytesOf o n bs false
 
 /-- The little-endian instance is the existing `Enc (BitVec n)` (`ZigLean/Mem/Enc.lean`). -/
@@ -86,22 +122,24 @@ the whole ABI integer, zero- or sign-extended (`FuncGen.store`), so every byte i
 `trunc nuw`/`trunc nsw` (`FuncGen.load`), which is poison unless the padding is that extension.
 A decode therefore needs every bit defined and the padding equal to the extension of the value
 bits, else `.unspecified`. Up to 0.16.0 a load ignores the padding and a store leaves it
-unspecified: `intEncOf`. -/
-@[instance_reducible] def intEncExt (o : ByteOrder) (signed : Bool) (n : Nat) : Enc (BitVec n) where
-  size := intSize n
-  align := intAlign n
-  encode v := (intEncOf o (8 * intSize n)).encode (intExtend signed (8 * intSize n) v)
+unspecified: `intEncOf`. The ABI integer is the one of the size under the cap `c`. -/
+@[instance_reducible] def intEncExt (o : ByteOrder) (signed : Bool) (n : Nat)
+    (c : Option Nat := none) : Enc (BitVec n) where
+  size := intSizeAt c n
+  align := intAlignAt c n
+  encode v := (intEncOf o (8 * intSizeAt c n) c).encode (intExtend signed (8 * intSizeAt c n) v)
   decode bs := do
-    let x ← (intEncOf o (8 * intSize n)).decode bs
+    let x ← (intEncOf o (8 * intSizeAt c n) c).decode bs
     let v := x.setWidth n
-    if intExtend signed (8 * intSize n) v = x then pure v else throw .unspecified
+    if intExtend signed (8 * intSizeAt c n) v = x then pure v else throw .unspecified
 
-/-- A float at order `o`: the bytes of its bits as an integer of the same width, a NaN's bits
-undefined (`Float.detMask`). -/
-@[instance_reducible] def floatEncOf (o : ByteOrder) (fmt : FloatFmt) : Enc (Float fmt) where
-  size := intSize fmt.width
-  align := intAlign fmt.width
-  encode v := padTo (intSize fmt.width) (o.arrange (maskedBytes v.bits v.detMask))
+/-- A float at order `o` and alignment cap `c`: the bytes of its bits as an integer of the same
+width, a NaN's bits undefined (`Float.detMask`). -/
+@[instance_reducible] def floatEncOf (o : ByteOrder) (fmt : FloatFmt) (c : Option Nat := none) :
+    Enc (Float fmt) where
+  size := intSizeAt c fmt.width
+  align := intAlignAt c fmt.width
+  encode v := padTo (intSizeAt c fmt.width) (o.arrange (maskedBytes v.bits v.detMask))
   decode bs := do pure ⟨← intOfBytesOf o fmt.width bs false⟩
 
 theorem floatEncOf_little (fmt : FloatFmt) :
@@ -156,11 +194,11 @@ def Vec.unpackBitsOf (o : ByteOrder) {α : Type} (n w : Nat) (ofBits : BitVec w 
   | .little => ⟨Vector.ofFn fun i => ofBits (laneOf w x i)⟩
   | .big => ⟨(Vector.ofFn fun i => ofBits (laneOf w x i)).reverse⟩
 
-/-- `Vec.packedEnc` at order `o`. -/
+/-- `Vec.packedEnc` at order `o` and alignment cap `c` (the size stays `packedVecLayout`). -/
 @[reducible] def Vec.packedEncOf (o : ByteOrder) {α : Type} (n w : Nat) (toBits : α → BitVec w)
-    (ofBits : BitVec w → α) : Enc (Vec α n) where
+    (ofBits : BitVec w → α) (c : Option Nat := none) : Enc (Vec α n) where
   size := packedVecLayout n w
-  align := packedVecLayout n w
+  align := capAlign c (packedVecLayout n w)
   encode v := padTo (packedVecLayout n w) (intBytesOf o (Vec.packBitsOf o w toBits v))
   decode bs := do
     let x ← intOfBytesOf o (n * w) bs false
@@ -172,8 +210,9 @@ theorem Vec.packedEncOf_little {α : Type} (n w : Nat) (toBits : α → BitVec w
 
 /-- `@Vector(n, fW)` at order `o`: `Vec.packedEncOf` of the lanes' bits, a NaN lane's bits
 undefined (`Float.detMask`). -/
-@[reducible] def Vec.floatEncOf (o : ByteOrder) (fmt : FloatFmt) (n : Nat) : Enc (Vec (Float fmt) n) :=
-  { Vec.packedEncOf o n fmt.width Float.bits Float.mk with
+@[reducible] def Vec.floatEncOf (o : ByteOrder) (fmt : FloatFmt) (n : Nat) (c : Option Nat := none) :
+    Enc (Vec (Float fmt) n) :=
+  { Vec.packedEncOf o n fmt.width Float.bits Float.mk c with
     encode v := padTo (packedVecLayout n fmt.width) (o.arrange
       (maskedBytes (Vec.packBitsOf o fmt.width Float.bits v) (Vec.packBitsOf o fmt.width Float.detMask v))) }
 
@@ -181,8 +220,8 @@ theorem Vec.floatEncOf_little (fmt : FloatFmt) (n : Nat) :
     Vec.floatEncOf .little fmt n = (inferInstance : Enc (Vec (Float fmt) n)) := rfl
 
 /-- `@Vector(n, bool)` at order `o`: `Vec.packedEncOf` of the lanes' bits. -/
-@[reducible] def Vec.boolEncOf (o : ByteOrder) (n : Nat) : Enc (Vec Bool n) :=
-  Vec.packedEncOf o n 1 boolBit (· == 1#1)
+@[reducible] def Vec.boolEncOf (o : ByteOrder) (n : Nat) (c : Option Nat := none) : Enc (Vec Bool n) :=
+  Vec.packedEncOf o n 1 boolBit (· == 1#1) c
 
 theorem Vec.boolEncOf_little (n : Nat) :
     Vec.boolEncOf .little n = (inferInstance : Enc (Vec Bool n)) := rfl
