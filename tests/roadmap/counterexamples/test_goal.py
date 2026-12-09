@@ -120,6 +120,12 @@ def pl (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : W) (p3 : Zig.Ptr) (p4 : BitVec 64) 
 def op (p0 : Option (Zig.Ptr)) : Zig.MemM (Unit) := do
   pure ()
 
+def nq (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Slice) : Zig.MemM (Unit) := do
+  pure ()
+
+def ns (p0 : Zig.Slice) : Zig.MemM (Unit) := do
+  pure ()
+
 def pr (p0 : Zig.Ptr) : Zig.Result (Unit) := do
   pure ()
 end K
@@ -139,18 +145,21 @@ KINDS_TYPES = [
     dict(k='optional', child=3),                                                            # 11
     dict(k='error_set', errors=['Bad', 'Worse']),                                           # 12
     dict(k='error_union', error=12, payload=11),                                            # 13
-    dict(k='ptr', size='slice', const=False, child=0, sentinel=False),                      # 14
+    dict(k='ptr', size='slice', const=False, child=0, sentinel=False, abi_size=16, abi_align=8),   # 14
     dict(k='union', name='k.Raw', layout='extern', fields=[dict(name='int', ty=0)]),        # 15
     dict(k='float', bits=32),                                                               # 16
     dict(k='bool'),                                                                         # 17
     dict(k='int', signed=False, bits=64),                                                   # 18
     dict(k='ptr', size='slice', const=True, child=0, sentinel=False),                       # 19
-    dict(k='ptr', size='one', const=False, child=3, sentinel=False),                        # 20
-    dict(k='struct', name='k.W', layout='auto', fields=[dict(name='buf', ty=14), dict(name='n', ty=0)]),  # 21
+    dict(k='ptr', size='one', const=False, child=3, sentinel=False, abi_size=8, abi_align=8),   # 20
+    dict(k='struct', name='k.W', layout='auto', fields=[dict(name='buf', ty=14, offset=0), dict(name='n', ty=0, offset=16)],
+         abi_size=24, abi_align=8),                                                         # 21
     dict(k='ptr', size='many', const=False, child=0, sentinel=False),                       # 22
     dict(k='vector', len=2, child=16),                                                      # 23
     dict(k='optional', child=20),                                                           # 24
-    dict(k='ptr', size='one', const=True, child=20, sentinel=False),                        # 25 (a pointer to a pointer)
+    dict(k='ptr', size='one', const=True, child=20, sentinel=False, abi_size=8),            # 25 (a pointer to a pointer)
+    dict(k='ptr', size='one', const=False, child=21, sentinel=False, abi_size=8),           # 26 (a pointer to a struct holding a slice)
+    dict(k='ptr', size='slice', const=False, child=21, sentinel=False, abi_size=16),        # 27 (a slice of them)
 ]
 
 
@@ -163,6 +172,15 @@ PLACES_AIR = kinds_air([20, 14, 21, 22, 18], 23, 'k.pl')
 
 def places(lengths=(('p3', 'p4'),)):
     return EVAL.signature(KINDS_GEN, 'pl', PLACES_AIR, dict(lengths) if lengths is not None else None)
+
+
+def held():
+    """`nq (p0 : *W) (p1 : *const *P) (p2 : []u8)` (W holds a slice) and one input frame of it."""
+    sig = EVAL.signature(KINDS_GEN, 'nq', kinds_air([26, 25, 14], 7, 'k.nq'))
+    v = sig.parse_args({'bufs': [{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 2}, 'n': 3}]}, {'items': [7, 8, 9]},
+                                 {'items': [{'buf': 3, 'off': 0}]}, {'items': [{'x': 1, 'at': None}]}],
+                        'args': [{'buf': 0, 'off': 0}, {'buf': 2, 'off': 0}, {'buf': 1, 'off': 0, 'len': 3}]})[0]
+    return sig, v
 
 
 class Kinds(unittest.TestCase):
@@ -187,7 +205,7 @@ class Kinds(unittest.TestCase):
         for function, air, reason in [
                 ('op', kinds_air([24], 7, 'k.op'), 'inside an optional'),                    # ?*T
                 ('pr', kinds_air([20], 7), 'outside a Zig.MemM function'),
-                ('pl', kinds_air([25, 14, 21, 22, 18], 23, 'k.pl'), 'a place holding a ptr'),   # **T
+                ('ns', kinds_air([27], 7, 'k.ns'), 'a slice or [*]T of items holding places'),   # []W, W holding a slice
                 ('g', kinds_air([22], 7), 'a many pointer is not covered'),                 # the Lean and the AIR form differ
                 ('pl', kinds_air([20, 14, 21, 22, 18], 23), 'translation prefix is unknown'),   # a named item type needs it
                 ('h', kinds_air([15], 16), 'does not line up with the AIR union'),
@@ -354,7 +372,7 @@ class Kinds(unittest.TestCase):
                          [('p0', 'p0', 'one', None), ('p1', 'p1', 'slice', None), ('p2_buf', 'p2.buf', 'slice', None), ('p3', 'p3', 'many', 4)])
         self.assertEqual(frame.items, (self.p, EVAL.Int(8, False)))                   # the item type P, then u8
         self.assertEqual((frame.slots[0].place.item_size, frame.slots[1].place.item_size), (4, 1))
-        self.assertEqual(frame.slots[2].zig_type(), 'std.meta.Child(common.FieldType(common.FieldType(Args, 2), 0))')
+        self.assertEqual(frame.slots[2].zig_type(frame), 'std.meta.Child(common.FieldType(common.FieldType(Args, 2), 0))')
         for lengths, reason in [(None, 'needs its item count'), ({'p3': 'p9'}, 'needs its item count'), ({'p3': 'p0'}, 'is not an integer'),
                                 ({'p3': 'p4', 'p1': 'p4'}, 'names no [*]T parameter')]:
             with self.subTest(lengths=lengths):
@@ -416,6 +434,82 @@ class Kinds(unittest.TestCase):
         self.assertIn(dict(v, args=v['args'][:4] + [0]), below)                       # p3 one item shorter: p4 follows
         longer = dict(v, bufs=[v['bufs'][0], {'items': [1, 2, 3, 4]}])
         self.assertIn(v, frame.shrinks(longer))                                       # the item after every place goes
+
+    def test_places_held_in_memory(self):
+        """A `*T` whose item holds places (a struct holding a slice, a `*const *P`): the places its item holds are
+        slots of the frame, chosen with their own item type, read through the item, and relocated on the native side."""
+        sig, v = held()
+        frame = sig.frame
+        self.assertTrue(frame.nested)
+        self.assertEqual([(s.name, s.lean, s.parent, s.place.form) for s in frame.slots],
+                         [('p0', 'p0', None, 'one'), ('p0_buf', '.buf', 0, 'slice'), ('p1', 'p1', None, 'one'),
+                          ('p1_at', '', 2, 'one'), ('p2', 'p2', None, 'slice')])
+        self.assertEqual(EVAL.depth(frame.slots[0].place.child), 1)
+        self.assertEqual(EVAL.pointer_offsets(frame.slots[0].place.child), [0])        # W: its slice's pointer word
+        # A holder whose stored places cannot be relocated (no field offsets, a 32-bit pointer) is rejected at once.
+        for t21 in [dict(KINDS_TYPES[21], fields=[dict(name='buf', ty=14), dict(name='n', ty=0)]), None]:
+            types = list(KINDS_TYPES)
+            if t21: types[21] = t21
+            else: types[14] = dict(KINDS_TYPES[14], abi_size=8)
+            with self.subTest(types=t21):
+                with self.assertRaises(EVAL.Unsupported):
+                    EVAL.signature(KINDS_GEN, 'nq', dict(params=[26, 25, 14], ret=7, types=types, name='k.nq'))
+        rows, _ = EVAL.inputs(sig.types, 300, 5)
+        shared = set()
+        for (row,) in rows:
+            self.assertEqual(sig.parse_args(json.loads(json.dumps(row))), [row])       # every candidate is a memory row
+            w, buf, p2 = (frame.window(row, frame.slots[k]) for k in (0, 1, 4))
+            self.assertEqual(len(row['bufs'][w[0]]['items']), 1)                       # an item holding places: alone in its buffer
+            shared.add(buf[0] == p2[0])
+            self.assertEqual([r for r, _ in frame.pointers(row)], [w[0], frame.window(row, frame.slots[2])[0]])
+        self.assertEqual(shared, {True, False})                                       # p0.buf and p2 (both u8) may share a buffer
+        self.assertEqual(frame.window(v, frame.slots[1]), (1, 1, 2))
+        self.assertEqual(frame.pointers(v), [(0, 0), (2, 0)])
+        self.assertEqual(frame.flat(v)[-5:], [2, 0, 0, 2, 0])                         # the stored places, after the arguments
+        self.assertIn(dict(v, bufs=[{'items': [{'buf': {'buf': 1, 'off': 1, 'len': 1}, 'n': 3}]}] + v['bufs'][1:]), frame.shrinks(v))
+        for bad in [{'bufs': [[0] * 24, [7]], 'args': [{'buf': 0, 'off': 0}, {'buf': 0, 'off': 0}, {'buf': 1, 'off': 0, 'len': 1}]},  # bytes
+                    {'bufs': [{'items': [{'buf': {'buf': 5, 'off': 0, 'len': 0}, 'n': 0}]}, {'items': [{'buf': 2, 'off': 0}]},
+                              {'items': [{'x': 1, 'at': None}]}], 'args': [{'buf': 0, 'off': 0}, {'buf': 1, 'off': 0}, {'buf': 0, 'off': 0, 'len': 0}]}]:
+            with self.subTest(bad=bad):
+                with self.assertRaises(EVAL.Mismatch): sig.parse_args(bad)
+        # The harness makes a buffer after those its items point into, and reports where each buffer is.
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        pub = Path(temp.name)/'pub.zig'; pub.write_text('pub fn nq() void {}\n')
+        text = CX.harness_text(CX.native_request(pub.parent, pub, 'nq'), sig, [v])
+        self.assertLess(text.index('var reg1:'), text.index('var reg0:'))
+        self.assertLess(text.index('var reg3:'), text.index('var reg2:'))
+        self.assertIn('.{ .{ .@"buf" = @ptrCast(@alignCast(r1[1..3])), .@"n" = 3 } }', text)
+        self.assertIn('std.debug.print("A2LBUF 3 {d}\\n", .{@intFromPtr(r3.ptr)});', text)
+        self.assertIn('std.meta.Child(common.FieldType(std.meta.Child(common.FieldType(Args, 0)), 0))', text)   # p0.buf's item type
+        # The driver reads a held place through its holder's item, before and after the call.
+        driver = EVAL.driver('K', sig, [(v,)], spec="p0_buf' = p0_buf")
+        for part in ['(Zig.load (K.W) 1 p0 >>= fun h1 => List.toArray <$> A2LEval.items (α := BitVec 8) h1.buf.ptr h1.buf.len.toNat)',
+                     '(Zig.load (Zig.Ptr) 1 p1 >>= fun h3 => Zig.load (K.P) 1 h3)', 'A2LEval.positions np l',
+                     'A2LEval.obsMem r m1 nb ps', 'A2LEval.ptrsStr m n ps']:
+            self.assertIn(part, driver)
+        given = EVAL.driver('K', sig, [(v,)], spec='True', given=[('ok', None, [[0] * 24, [7, 8, 9], [0] * 8, [1, 0, 0, 0]], [[1, 1], [3, 0]])])
+        self.assertIn('A2LEval.patch (A2LEval.withBufs m0 A2LEval.G gbufs) (ps.zip gptrs)', given)
+        self.assertIn(',2,1,1,3,0"', given)
+
+    def test_native_places_are_relocated(self):
+        sig, v = held()
+        bases = [0x1000, 0x2000, 0x3000, 0x4000]
+        word = lambda a: list(a.to_bytes(8, 'little'))
+        raw = [word(0x2001) + [2] + [0] * 7 + [3] + [0] * 7, [7, 8, 9], word(0x4000), [1, 0, 0, 0]]
+        self.assertEqual(CX.relocate(sig.frame, v, raw, bases), [[1, 1], [3, 0]])
+        self.assertEqual(CX.relocate(sig.frame, v, [word(0x2003)] + raw[1:2] + [word(0x9000)] + raw[3:], bases), [[1, 3], None])  # one past the end; outside
+        native = json.dumps({'ok': None, 'bufs': [bytes(b).hex() for b in raw]})
+        pp = 'pp' * 8
+        model = {'ok': None, 'bufs': [pp + '02' + '00' * 7 + '03' + '00' * 7, '070809', pp, '01000000'], 'ptrs': [[1, 1], [3, 0]]}
+        self.assertTrue(CX.nested_matches(sig.frame, v, native, json.dumps(model), bases))
+        for other in [dict(model, ptrs=[[1, 2], [3, 0]]),                              # the model's place points elsewhere
+                      dict(model, bufs=model['bufs'][:1] + ['070909'] + model['bufs'][2:]),   # a byte differs
+                      dict(model, ptrs=[[1, 1]])]:                                    # one stored place fewer
+            with self.subTest(model=other):
+                self.assertFalse(CX.nested_matches(sig.frame, v, native, json.dumps(other), bases))
+        # A word outside the buffers on both sides is compared as bytes: a model pointer never equals the native bytes.
+        outside = json.dumps({'ok': None, 'bufs': [bytes(b).hex() for b in raw[:2] + [word(0x9000)] + raw[3:]]})
+        self.assertFalse(CX.nested_matches(sig.frame, v, outside, json.dumps(dict(model, ptrs=[[1, 1], None])), bases))
 
     def test_many_pointers_with_one_count_share_it(self):
         u8 = EVAL.Int(8, False)
@@ -839,6 +933,18 @@ SHAPE_ARGS = {'magnitude': dict(pre='p0.isNaN = false'), 'double': dict(lengths=
               'clear': dict(pre='p0.used.toNat ≤ p0_data.size')}
 
 
+def export_and_translate(source, out, namespace):
+    """Export the Zig file `source` with the patched compiler into `out/air/<version>` and translate it to
+    `out/Gen.lean` (prefix: the file's name); the AIR directory."""
+    subprocess.run(['bash', str(FIXTURE/'export.sh'), ZIG_AIR, str(out/'air'), str(source)], check=True, capture_output=True,
+                   text=True, timeout=600)
+    (air,) = (out/'air').iterdir()
+    result = subprocess.run([str(AIR2LEAN), str(air), '-o', str(out/'Gen.lean'), '--namespace', namespace,
+                             '--prefix', Path(source).stem + '.'], capture_output=True, text=True, cwd=ROOT)
+    assert result.returncode == 0, result.stderr
+    return air
+
+
 @unittest.skipUnless(ZIG_AIR and ZIG_NATIVE and AIR2LEAN.is_file(), 'needs AIR2LEAN_ZIG_AIR, AIR2LEAN_ZIG_NATIVE and a built air2lean')
 class Shapes(unittest.TestCase):
     """native/shapes.zig end to end: exported by the patched compiler, translated, searched, minimized, and
@@ -847,12 +953,7 @@ class Shapes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(); cls.dir = Path(cls.temp.name)
-        subprocess.run(['bash', str(FIXTURE/'export.sh'), ZIG_AIR, str(cls.dir/'air'), 'shapes.zig'], check=True, capture_output=True,
-                       text=True, timeout=600)
-        (cls.air,) = (cls.dir/'air').iterdir()
-        result = subprocess.run([str(AIR2LEAN), str(cls.air), '-o', str(cls.dir/'Gen.lean'), '--namespace', 'Shapes', '--prefix', 'shapes.'],
-                                capture_output=True, text=True, cwd=ROOT)
-        assert result.returncode == 0, result.stderr
+        cls.air = export_and_translate(FIXTURE/'shapes.zig', cls.dir, 'Shapes')
 
     @classmethod
     def tearDownClass(cls):
@@ -933,6 +1034,96 @@ class Shapes(unittest.TestCase):
         # One that does not depend on which NaN it is decides every input.
         data = self.search('magnitude', 'r.map Zig.Float.isNaN = .ok true', pre='p0.isNaN = true')
         self.assertEqual((data['classification'], data['reason'], data['source']['unspecified']), ('unsolved', 'search_exhausted', 0))
+
+
+# The queue contract `Zig.Full.QueueImpl` (ZigLean/Sep/Full/Queue.lean) of tests/roadmap/queue-adt, stated over the
+# contents of the queue `p0` (its header) and of its buffer `p0_items`, before and after the call: the ring's
+# representation `QueueAdt.ring` (QueueAdt/Ring.lean; `window` of QueueAdt/Window.lean) and the shifting array's.
+RING = dict(
+    pre='p0.head.toNat ≤ p0_items.size - 1 ∧ p0.len.toNat ≤ p0_items.size',
+    ok="p0_items'.size = p0_items.size ∧ p0'.head.toNat ≤ p0_items'.size - 1 ∧ p0'.len.toNat ≤ p0_items'.size",
+    xs='((p0_items.toList ++ p0_items.toList).drop p0.head.toNat).take p0.len.toNat',
+    xs2="((p0_items'.toList ++ p0_items'.toList).drop p0'.head.toNat).take p0'.len.toNat")
+SHIFT = dict(pre='p0.len.toNat ≤ p0_items.size', ok="p0_items'.size = p0_items.size ∧ p0'.len.toNat ≤ p0_items'.size",
+             xs='p0_items.toList.take p0.len.toNat', xs2="p0_items'.toList.take p0'.len.toNat")
+# `QueueImpl.Pushed` and `QueueImpl.Popped`.
+PUSHED = ('(r = .ok (.ok ()) ∧ p0.len.toNat < p0_items.size ∧ {ok} ∧ {xs2} = {xs} ++ [p1]) ∨ '
+          '(r = .ok (.error "Full") ∧ p0.len.toNat = p0_items.size ∧ {ok} ∧ {xs2} = {xs})')
+POPPED = '(r = .ok none ∧ {xs} = [] ∧ {ok} ∧ {xs2} = []) ∨ (r.toOption.join.isSome ∧ {xs} = r.toOption.join.toList ++ {xs2} ∧ {ok})'
+# The client `pushAll` pushes every item when the queue has room for all of them (QueueAdt/Clients.lean).
+PUSH_ALL = 'r = .ok (BitVec.ofNat 64 p1.size)'
+ROOM = RING['pre'] + ' ∧ p0.len.toNat + p1.size ≤ p0_items.size'
+# The Zig counterparts of the seeded mutants of tests/roadmap/queue-adt/mutants.sh whose proof fails because the
+# program is wrong: (Zig text, its replacement, the operation, its contract and representation).
+QUEUE_MUTANTS = {
+    'ring-push-no-wrap': ('else q.len - room;', 'else q.len;', 'Ring_push', PUSHED, RING),
+    'ring-pop-no-wrap': ('q.head = if (next == q.items.len) 0 else next;', 'q.head = next;', 'Ring_pop', POPPED, RING),
+    'shift-pop-no-move': ('while (i < q.len) : (i += 1) q.items[i - 1] = q.items[i];', 'while (i < q.len) : (i += 1) {}',
+                          'Shift_pop', POPPED, SHIFT),
+}
+QUEUE = ROOT/'tests/roadmap/queue-adt/queue.zig'
+
+
+@unittest.skipUnless(ZIG_AIR and ZIG_NATIVE and AIR2LEAN.is_file(), 'needs AIR2LEAN_ZIG_AIR, AIR2LEAN_ZIG_NATIVE and a built air2lean')
+class Queue(unittest.TestCase):
+    """A failed queue check gives a reproducible case: the queue of tests/roadmap/queue-adt (every operation takes a
+    pointer to a header holding its buffer slice) with the bug of a proof mutant yields a minimal counterexample to
+    the queue contract that the native program reproduces; the correct queue yields none."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(); cls.dir = Path(cls.temp.name)
+        cls.built = {}
+        for name, (old, new, *_) in [('queue', ('', '')), *QUEUE_MUTANTS.items()]:
+            src = cls.dir/name/'queue.zig'; src.parent.mkdir()
+            text = QUEUE.read_text()
+            assert not old or text.count(old) == 1, (name, old)
+            src.write_text(text.replace(old, new) if old else text)
+            cls.built[name] = (src, export_and_translate(src, src.parent, 'QueueAdt'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def search(self, name, function, spec, pre):
+        src, air = self.built[name]
+        return CX.goal_bundle(ROOT, 'queue', function, spec, pre=pre, gen=src.parent/'Gen.lean', air_dir=air, max_inputs=4096,
+                              timeout=900, zig_source=src, zig=ZIG_NATIVE)
+
+    def test_each_wrong_queue_yields_a_minimal_counterexample_that_the_native_program_reproduces(self):
+        for name, (_, _, function, contract, rep) in QUEUE_MUTANTS.items():
+            with self.subTest(mutant=name):
+                data = self.search(name, function, contract.format(**rep), rep['pre'])
+                self.assertEqual((data['classification'], data['reason'], (data['contract'] or {}).get('id')),
+                                 ('counterexample', 'replayed_failure', 'postcondition'), (data['source'], data['replay']))
+                self.assertIn(data['source']['minimization']['status'], ('locally_minimal', 'smallest_of_domain'))
+                native = data['replay']['zig_native']
+                self.assertEqual((data['replay']['status'], native['status'], native['postcondition']['status']),
+                                 ('verified', 'verified', 'violated'))
+                self.assertEqual(native['request']['path'], function.replace('_', '.'))
+                self.assertTrue(data['is_program_bug_evidence'])
+                # The input is a queue: a header alone in its buffer, holding a window of another buffer.
+                frame = data['input']
+                header = frame['bufs'][frame['args'][0]['buf']]['items']
+                self.assertEqual(len(header), 1)
+                self.assertNotEqual(header[0]['items']['buf'], frame['args'][0]['buf'])
+
+    def test_the_correct_queue_has_none(self):
+        for function, contract, rep in [('Ring_push', PUSHED, RING), ('Ring_pop', POPPED, RING), ('Shift_pop', POPPED, SHIFT)]:
+            with self.subTest(function=function):
+                data = self.search('queue', function, contract.format(**rep), rep['pre'])
+                self.assertEqual((data['classification'], data['reason']), ('unsolved', 'search_exhausted'), data['source'])
+                self.assertGreater(data['source']['checked'], 0)
+                self.assertFalse(data['is_program_bug_evidence'])
+
+    def test_a_client_statement_without_its_premise_has_a_counterexample(self):
+        """The mutant `pushall-capacity-premise-dropped`: without room for every item, `pushAll` does not push them all."""
+        data = self.search('queue', 'pushAll', PUSH_ALL, RING['pre'])
+        self.assertEqual((data['classification'], data['replay']['zig_native']['postcondition']['status']),
+                         ('counterexample', 'violated'), data['replay'])
+        data = self.search('queue', 'pushAll', PUSH_ALL, ROOM)
+        self.assertEqual((data['classification'], data['reason']), ('unsolved', 'search_exhausted'), data['source'])
+
 
 if __name__ == '__main__':
     unittest.main()

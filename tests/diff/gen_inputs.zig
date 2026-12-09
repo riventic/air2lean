@@ -2935,6 +2935,15 @@ fn genVecMem(rng: std.Random) !void {
             try writer.print(",{d}]}}\n", .{edgyU32(rng)});
         }
     }
+    // useRec(a: u32, b: u8): its own PRNG, so no other layout input moves.
+    {
+        var rec_prng = policyPrng("layout useRec");
+        const rec_rng = rec_prng.random();
+        var file = try openLayout("useRec");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |_| try writer.print("{{\"bufs\":[],\"args\":[{d},{d}]}}\n", .{ edgyU32(rec_rng), rec_rng.int(u8) });
+    }
 }
 
 /// divmod(a: u32, b: u32): edges of `a` with small and large `b`, random fill with `b > 0`, then

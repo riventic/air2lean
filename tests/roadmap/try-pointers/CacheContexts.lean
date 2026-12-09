@@ -65,7 +65,7 @@ def main (args : List String) : IO Unit := do
     let (env, line) := emitScalar bare #[(0, "p0")] load
     require (env.any (·.1 == 1) == reads) "direct bare scalar emission lost a used load binding"
     let some line := line | throw (IO.userError "direct load emission vanished")
-    require (((line.splitOn "Zig.loadDiscardBytes").length > 1) == !reads)
+    require (((line.code.splitOn "Zig.loadDiscardBytes").length > 1) == !reads)
       "direct bare emission confused used and unused loads"
     require (emitStmts bare #[] f.body.toList == emitStmts prepared #[] f.body.toList)
       "public statement emission differs between bare and prepared contexts"
