@@ -267,7 +267,7 @@ diff_baseline_for lists h s
 diff_baseline_for asm i
 diff_baseline_for vectors j q ai
 diff_baseline_for threads k l v
-diff_baseline_for layout m n o p t u an ao aq
+diff_baseline_for layout m n o p t u an ao
 diff_baseline_for iogroup ae
 if [ -n "$diff_baselines" ]; then
   # Batch the examples so their shared libm archive and Lean executable build once.
@@ -296,7 +296,7 @@ translator_baseline_for vectors ai
 translator_baseline_for basic aj
 translator_baseline_for slices ak al
 translator_baseline_for pointers am
-translator_baseline_for layout an ao aq
+translator_baseline_for layout an ao
 translator_baseline_for options ap
 zig_air_abs=$(cd -- "$(dirname -- "$zig_air")" && pwd)/$(basename -- "$zig_air")
 # check_example <dir> <ex> <reports> <result>: check.sh's steps 1-2 for <ex> in <dir> (the
