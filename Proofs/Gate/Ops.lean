@@ -235,11 +235,13 @@ theorem nOf_cnt {G : ThreadId → Gh} {t : ThreadId} {g₀ g₁ : Gh} (ht : t = 
 
 /-! ## A waiter's end and `main`'s free -/
 
-/-- **A waiter's end** (`QKid`): it is `gone` at `fin` and spawned no thread. -/
+/-- **A waiter's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
+read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
 theorem qkid {t : ThreadId} (ht : t = 1 ∨ t = 2) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    {rK : Res} (hi : (proto Lo kidOf).inv (upd G t (⟨.gone, rK, rnil⟩, { ph := .fin })) m) :
+    {rK : Res} (hrp : ∀ l, rK.shared l = none)
+    (hi : (proto Lo kidOf).inv (upd G t (⟨.gone, rK, rnil⟩, { ph := .fin })) m) :
     (proto Lo kidOf).QKid t () G m d := by
-  refine ⟨_, hi, ⟨rfl, rfl⟩, fun _ => ?_⟩
+  refine ⟨_, hi, ⟨rfl, rfl, hrp⟩, fun _ => ?_⟩
   obtain ⟨rX, -, hu⟩ := hi
   exact joinedAll_of_main (spawners hu.shape) (Nat.pos_of_ne_zero (kid_ne ht))
 
@@ -297,8 +299,8 @@ theorem U_join1 {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {r : Res} (hu : U 
   have hI := (hu.cinv.stay hS hhE hkE hkL (by rw [hwt]) (fun w hw _ => by rw [hwt] at hw; exact hw)
     (fun _ _ h => by rw [hm']; exact h) (Nat.le_of_eq hsz.symm) hclk).out_upd
     (t := 0) (g := gO r { ph := .jn, jd := 1 }) (by show (G 0).2.c = _; rw [h0]) rfl
-  refine ⟨⟨by rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_neg (by decide)]
-      exact h00, .inr (.inr ⟨by rw [hsz, hs3], by simp [gO, Ph.isMain], by simp [gO],
+  refine ⟨⟨by rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds,
+      if_neg (by decide)]; exact h00, .inr (.inr ⟨by rw [hsz, hs3], by simp [gO, Ph.isMain], by simp [gO],
       by simp [gO], ⟨true, by
         rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_pos rfl,
           if_pos h1lt] <;> rfl, by simp only [hg0 1 (by decide), hf, Ph.isKid],
@@ -374,11 +376,13 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     join_run (m := { m₁ with current := 0 }) hr1' rfl rfl, fun m' hj => ?_⟩⟩
   let g := gO (rsum rM ((L Lo).own G₁ m₁ 1)) { ph := .jn, jd := 1 }
   have hl := hL.join (t := 0) (u := 1) (g := g) (by decide) (by decide) (by rw [hg]; rfl)
-    hfin.1 hj (by rw [hg]; rfl) rfl rfl fun r hR => by
+    hfin.1 hj (by rw [hg]; rfl) rfl rfl (fun r hR => by
       show R Lo (fun u => (upd G₁ 0 g u).2) r
-      rw [R_upd0 (g₀ := G₁ 0) (congrArg (fun x : X => x.ph.hasOpen) hX0.symm), upd_same]
-      exact hR
-  have hU := U_join1 (r := rsum rM ((L Lo).own G₁ m₁ 1)) hu hX0 hfin.2 hL.w.csize hj
+      rw [R_upd0 (g₀ := G₁ 0) (by show g.2.ph.hasOpen = _; rw [hX0]; rfl), upd_same]
+      exact hR)
+    fun l => .inr (hL.own_unshared (by rw [show (L Lo).ph (G₁ 1) = .gone from hfin.1]; rfl)
+      hfin.2.2 l)
+  have hU := U_join1 (r := rsum rM ((L Lo).own G₁ m₁ 1)) hu hX0 hfin.2.1 hL.w.csize hj
   have hc : m'.current = 0 := by obtain ⟨_, _, _, hm'⟩ := join_eq hj; rw [hm']
   exact h k G₁ m' _ hk hc ⟨rX, hl, hU⟩
 
@@ -402,7 +406,7 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     ⟨hs3, -, -, -, ⟨j1, hr1, -, hf1⟩, ⟨j2, hr2, -, -⟩, -⟩⟩ := hu.shape
   · change (G₁ 0).2 = _ at hy0; rw [hX0] at hy0; cases hy0
   · change (G₁ 0).2.ph = _ at hy0; rw [hX0] at hy0; cases hy0
-  have hj1 : joinedB m₁ 1 = true := (hu.jn 1).mpr ⟨Nat.le_refl _, by rw [hX0]⟩
+  have hj1 : joinedB m₁ 1 = true := (hu.jn 1).mpr ⟨Nat.le_refl _, by rw [hX0]; exact Nat.le_refl _⟩
   obtain rfl : j1 = true := by
     cases j1
     · unfold joinedB at hj1; rw [hr1] at hj1; simp at hj1
@@ -439,9 +443,11 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     · subst e; rw [upd_self, hX0] <;> rfl
     · rw [upd_ne _ _ e]
   have hL' := hL.join (t := 0) (u := 2) (g := g) (by decide) (by decide) (by rw [hg]; rfl)
-    hfin.1 hj (by rw [hg]; rfl) rfl rfl fun r hR => by
+    hfin.1 hj (by rw [hg]; rfl) rfl rfl (fun r hR => by
       show R Lo (fun u => (upd G₁ 0 g u).2) r
-      rw [hX]; exact hR
+      rw [hX]; exact hR)
+    fun l => .inr (hL.own_unshared (by rw [show (L Lo).ph (G₁ 2) = .gone from hfin.1]; rfl)
+      hfin.2.2 l)
   -- the mutex is free: `main` is out, waiter 2 gone, waiter 1 joined
   have hF : (L Lo).Free (upd G₁ 0 g) := by
     intro u hu'
@@ -469,7 +475,7 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     rw [hX] at hR'
     have e : R Lo (fun u => (G₁ u).2) = (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
         up (pts (sPtr.add Lo.oo) 1 true)) := by
-      simp only [R, nOf, hp1, hfin.2, hX0] <;> rfl
+      simp only [R, nOf, hp1, hfin.2.1, hX0] <;> rfl
     rw [e] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
     (fun r (h : r = rL) => by subst h; exact hR2) h) hsep) (StructLo.blk_of hL' hu.rest) hcl

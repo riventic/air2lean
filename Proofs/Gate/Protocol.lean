@@ -269,7 +269,7 @@ variable {Tgt : Type}
 def proto (kidOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
   init tgt g := kidOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
-  fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin }
+  fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin } ∧ ∀ l, g.1.part.shared l = none
   strict := true
   joins g := g.1.ph = .out ∧ g.2.ph = .jn ∧ g.2.c = .out
 
@@ -1065,7 +1065,7 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
     show (Lo.WE.hist m).size ≤ _
     omega
   toFits := { fitsL with
-  kfin g h := by show g.2.c = _; rw [h.2]
+  kfin g h := by show g.2.c = _; rw [h.2.1]
   kjoins g h := h.2.2
   sub _ _ _ hu := ⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl

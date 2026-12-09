@@ -289,7 +289,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.kidOf).init tgt g) 
     (by rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
         exact inv_cur u hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
-  exact qkid hu12 hi'
+  exact qkid hu12 (FAssn.Unshared.plain rp hpP) hi'
 
 /-! ## `main` -/
 
