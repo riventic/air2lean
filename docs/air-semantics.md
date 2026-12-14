@@ -154,7 +154,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
-| Byte locals, aggregates, unions, enums, floats, vectors, globals, atomics, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Floats (interpreter only) | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*` at `--float-semantics ieee` | none yet (`Sem.Value.float` holds the generated `Zig.Float fmt`) | interpreter arms with the generated code's `Zig.Float` functions and its version and target selections ([§Floats](#floats)); not certified; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod`, libm functions and vectors stay outside |
+| Byte locals, aggregates, unions, enums, vectors, globals, atomics, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -232,6 +233,38 @@ the allocation order on both sides. A register local's field starts at its defau
 cell starts undefined, so a register must be set by the instruction after its `alloc`. The
 loop lemmas map every register into the frame, so registers must also be allocated before
 every loop.
+
+### Floats
+
+A float is `Sem.Value.float fmt x`, the bits `x : Zig.Float fmt` that the generated code holds
+(`f16`, `f32`, `f64`, `f80`, `f128`). Each float arm calls the `Zig.Float` function that
+`Emit.lean` writes for the instruction at `--float-semantics ieee`, the semantics a proof
+assumes ([floats.md](floats.md)), with the same selections by the function's dialect:
+
+* `@sqrt` of an `f128` before Zig 0.16.0 rounds through `f64` (`sqrtF128ViaF64`), and of an `f80`
+  on aarch64 before 0.16.0 too (`sqrtF80ViaF64`);
+* `@mulAdd` is the fused instruction on aarch64 (`fmaFused`) and `fmaChk` elsewhere; an `f16`
+  goes by `Dialect.f16MulAdd` (fused, through `f32`, or the `f64` operation of the extended
+  operands);
+* on aarch64 an operation that reads an `f80` operand is `Zig.Float.softF80Chk` over its `f80`
+  operands (`emitScalarGuarded`): a noncanonical encoding is `.unspecified`; `neg`, `abs` and the
+  bit reinterpretations read none;
+* the `.unspecified` guards of the model are the arms' own: `@min`/`@max` of `±0`
+  (`minChk`/`maxChk`), group C of `@floor`/…/`@round` and of `@floatCast` (`floorChk`, `convChk`).
+
+A NaN that an operation makes is the model's canonical NaN, so its bits are not native: a
+`@bitCast` of a NaN to an integer is `.unspecified` (`Float.toBits?`), and its bytes in memory are
+undefined (`Enc (Float fmt)`). A float constant and a float in memory written as an integer keep
+their bits. A float in memory has ZigLean's dictionary when the export lays its type out as the
+integer of its width (`Sem.floatEnc`); under an alignment cap (`f128` on some targets) the
+generated code uses a capped encoding that the interpreter does not model, and the access is
+stuck with a reason.
+
+Outside: the float `div_trunc`, `div_floor`, `div_ceil`, `div_exact`, `rem` and `mod` (the model of
+`div_trunc` depends on the translator's `@divExact` analysis, `exactFloatDivs`), the libm functions
+(`Zig.Float.libm` is an uninterpreted extern oracle), and float vectors. An example translated with
+`--float-semantics compiler-rt` (`floatops`) has another model; `conformance.py` keeps it outside
+with a reason of its own.
 
 ### Pure-function slices
 

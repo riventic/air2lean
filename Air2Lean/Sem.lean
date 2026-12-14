@@ -34,6 +34,8 @@ The fragment:
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
   two wraps, `try`;
+* floats (`Zig.Float`, §Floats): arithmetic, `@mulAdd`, `@sqrt`, rounding, comparisons and
+  conversions as the generated code computes them at `--float-semantics ieee`;
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
 * debug instructions have no effect.
 
