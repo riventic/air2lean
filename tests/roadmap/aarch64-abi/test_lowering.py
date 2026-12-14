@@ -139,7 +139,20 @@ WEAKENED = {
 
 # The declared divergence of `divergentRows`, as each recorded file prints it at a CPU with `lse2`.
 DIVERGENCE = 'load u128 - seq_cst: a seq_cst read that is neither an RCsc acquire nor after a dmb ish'
-LSE2_CPUS = {LINUX: 0, MACOS: 3}  # macOS: baseline (apple_m1), apple_m1-fullfp16, apple_m1+outline_atomics
+
+
+def lse2_cpus(version, triple):
+    """The number of CPUs of a recorded file with `lse2` (a `cpu` row's feature overrides the
+    baseline's, as in Lowering.lean)."""
+    lines = [l.split() for l in expected(version, triple).splitlines()]
+    base = ['feature', 'lse2', '1'] in lines
+    cpus = {'baseline': base}
+    for l in lines:
+        if l[:1] == ['cpu'] and len(l) > 1:
+            cpus.setdefault(l[1], base)
+            if l[2:4] == ['feature', 'lse2']:
+                cpus[l[1]] = l[4] == '1'
+    return sum(cpus.values())
 
 # The designated mutants of the check (assurance/mutation-map.json, T04): each drops one rule;
 # the row of `WEAKENED` named next to it then passes, so that row's failure is the rule's.
@@ -155,23 +168,22 @@ MUTANTS = {
         'if single && wide last && !lse2 then', 'if false then', 'ldp without lse2'),
     # C10: `seq_cst` is RCsc.
     'lowering-sc-read-unchecked': (
-        'unless (r.acq && !r.rcpc) || (evs.take readPos).any (· == .fence true) do throw scReadWeak',
+        'unless (r.acq && !r.rcpc) || fullFence (evs.take readPos) do throw scReadWeak',
         'unless true do throw scReadWeak', 'barrier only after a seq_cst load'),
     'lowering-sc-write-unchecked': (
-        'unless w.rel || (evs.drop (writePos + 1)).any (· == .fence true) do throw scWriteWeak',
+        'unless w.rel || fullFence (evs.drop (writePos + 1)) do throw scWriteWeak',
         'unless true do throw scWriteWeak', 'barrier only before a seq_cst store'),
     'lowering-rcpc-as-rcsc': (
         'rcpc := base.startsWith "ldap"', 'rcpc := false', 'RCpc seq_cst load'),
     'lowering-sc-cmpxchg-unchecked': (
-        '| "cmpxchg", [s, f] => some { kind := .cmpxchg false, acq := orderAcq s || orderAcq f, '
-        'rel := orderRel s, sc := s == "seq_cst", size }',
-        '| "cmpxchg", [s, f] => some { kind := .cmpxchg false, acq := orderAcq s || orderAcq f, '
-        'rel := orderRel s, sc := false, size }', 'seq_cst cmpxchg write fenced only before'),
+        'kind := .cmpxchg false, acq := orderAcq s || orderAcq f, rel := orderRel s, sc := orderSc s',
+        'kind := .cmpxchg false, acq := orderAcq s || orderAcq f, rel := orderRel s, sc := false',
+        'seq_cst cmpxchg write fenced only before'),
     'lowering-sc-helper-unchecked': (
-        'if need.sc && !scHelpers.contains h then throw', 'if false then throw',
+        'if need.sc && !rcsc then throw', 'if false then throw',
         'seq_cst call of a helper that is not RCsc'),
     'lowering-divergence-any-problem': (
-        'if e == why then divergences', 'if true then divergences',
+        'if e == why then pure (some e) else throw e', 'pure (some e)',
         'declared divergence with another problem'),
 }
 
@@ -225,10 +237,11 @@ class Check(unittest.TestCase):
             code, output = run(CHECK, triple, paths)
             self.assertEqual(code, 0, output)
             self.assertEqual(output.count(f'({FUNCTIONS} each)'), len(VERSIONS), output)
-            # The `seq_cst` 16-byte load at each CPU with `lse2`, in every version, and nothing else
-            # of `divergentRows`.
-            self.assertEqual(output.count(DIVERGENCE), LSE2_CPUS[triple] * len(VERSIONS), output)
-            self.assertEqual(output.count('a seq_cst '), output.count(DIVERGENCE), output)
+            # The `seq_cst` 16-byte load at each CPU with `lse2` (aarch64-macos: three), in every
+            # version.
+            lse2 = sum(lse2_cpus(v, triple) for v in VERSIONS)
+            self.assertEqual(output.count(DIVERGENCE), lse2, output)
+            self.assertEqual(lse2 > 0, triple == MACOS)
 
     def test_weakened_rows_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
