@@ -411,15 +411,15 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
     refine ⟨by rw [hold 0 (by unfold ThreadId at *; omega)]; exact h00, ?_⟩
     rcases hk with ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩
     · exact .inr (.inl ⟨by simp [hsz], by simp only [hX0], hKk, fun u hu' => hzero 2 (by decide) u hu'⟩)
-    · obtain ⟨-, -| ⟨-, -, ⟨j1, hr1, hk1, hf1⟩, -⟩ | ⟨-, -, -, -, -, -, -⟩⟩ := hu.shape
-      · exact absurd hsz (by unfold ThreadId at *; omega)
+    · obtain ⟨-, ⟨hs, -⟩ | ⟨-, -, ⟨j1, hr1, hk1, hf1⟩, -⟩ | ⟨hs, -⟩⟩ := hu.shape
+      · exact absurd (hsz.symm.trans hs) (by decide)
       · exact .inr (.inr ⟨by simp [hsz], by simp only [hX0]; rfl, by simp only [hX0]; nofun,
           by simp only [hX0]; nofun,
           ⟨j1, by rw [hold 1 (by decide)]; exact hr1,
             by simpa only [hXo 1 (by decide) (by decide)] using hk1,
             fun h => by simpa only [hXo 1 (by decide) (by decide)] using hf1 h⟩,
           hKk, fun u hu' => hzero 3 (by decide) u hu'⟩)
-      · exact absurd hsz (by unfold ThreadId at *; omega)
+      · exact absurd (hsz.symm.trans hs) (by decide)
   refine ⟨rX, hL', ⟨hsh, ?_, hu.rest.congr fun _ _ => rfl, hu.blk, hwS, hwE, hI',
     by rw [hX0]; rfl, fun h => by rw [hX0] at h; exact absurd h hp₁.2.1,
     fun _ => by rw [hhE]; exact hu.ep1 (by rw [hG0]; exact hp₀.2.1),
