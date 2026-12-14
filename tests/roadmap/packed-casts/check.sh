@@ -252,8 +252,9 @@ while read -r v src fn text; do
   case $v in ''|'#'*) continue ;; esac
   mkdir "$work/reject-air"
   cp "$dir/air/$v/$src/$src.$fn.json" "$work/reject-air/"
-  # The error numbering of the compilation, when the exporter wrote it (error items).
-  if [ -e "$dir/air/$v/$src/error-table.air2lean" ]; then cp "$dir/air/$v/$src/error-table.air2lean" "$work/reject-air/"; fi
+  # `reject_errwidth` is rejected for its error integer, which needs the compilation's numbering
+  # to get that far; the other rows are translated without it (reject/expected.txt).
+  if [ "$src" = reject_errwidth ]; then cp "$dir/air/$v/$src/error-table.air2lean" "$work/reject-air/"; fi
   if out=$("$translator" "$work/reject-air" -o "$work/reject.lean" --namespace Reject --prefix "$src." 2>&1); then
     echo "$src.$fn ($v) translated, expected a rejection" >&2; exit 1
   fi

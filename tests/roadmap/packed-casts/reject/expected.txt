@@ -1,6 +1,7 @@
 # version source function, then the text the translator's diagnostic must contain (check.sh).
-# A function is translated alone, without the `error-table.air2lean` beside it: the error_items
-# rows check that a cast of error items fails closed without the compilation's numbering.
+# A function is translated alone, without the `error-table.air2lean` beside it (except
+# reject_errwidth, whose rows need it): the error_items rows check that a cast of error items fails
+# closed without the compilation's numbering.
 0.17.1 reject_sentinel sentToInt a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
 0.17.1 reject_sentinel intToSentAt docs/upstream/bitcast-sentinel-array.md
 0.17.1 reject_sentinel nestedToInt a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
