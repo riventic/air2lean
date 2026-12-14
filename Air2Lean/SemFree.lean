@@ -150,8 +150,8 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
-      | simp only [evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase,
-          operand_off h f, operandTy_off h, hf]
+      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, sliceOperand,
+          indexOperand, itemBase, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
 
 end Off

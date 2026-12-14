@@ -211,11 +211,12 @@ theorem cellFree_eq_noCell : ∀ v : Value, cellFree v = v.noCell
   | .optSome v | .errOk v => by simp only [cellFree, Value.noCell, cellFree_eq_noCell v]
   | .aggCons a b => by simp only [cellFree, Value.noCell, cellFree_eq_noCell a, cellFree_eq_noCell b]
   | .cell _ | .int .. | .bool _ | .void | .ptr _ | .slice _ | .optNone | .errErr _ | .errName _
-  | .aggNil => rfl
+  | .aggNil | .float .. => rfl
 
 /-- `cellFree` of an aggregate is `cellFree` of its parts (`Sem.PartWise`). -/
 theorem cellFree_partWise : PartWise (cellFree · = true) where
   int _ _ _ := rfl
+  float _ _ := rfl
   bool _ := rfl
   void := rfl
   optNone := rfl
@@ -271,7 +272,7 @@ theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v 
     simp only [renV, renV_of_cellFree ρ h.1, renV_of_cellFree ρ h.2]
   | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
-  | .errName _, _ => rfl
+  | .errName _, _ | .float .., _ => rfl
 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
@@ -498,6 +499,10 @@ def topVals : Op → List Val
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
   | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
+  | .divFloat a b => [a, b]
+  | .mulAdd a b c => [a, b, c]
+  | .neg a | .abs a | .sqrt a | .floatRound _ a | .floatConv a | .floatFromInt a
+  | .intFromFloat _ a => [a]
   | .call c args => c :: args.toList
   | .aggregateInit elems => elems.toList
   | _ => []
@@ -539,7 +544,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase, h]
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, sliceOperand,
+      indexOperand, itemBase, h]
 
 /-! ## Values without cell names -/
 
@@ -587,7 +593,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     OkR (cellFree · = true) (evalPure f E i) := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies,
-    implies_true, and_true] at h <;> simp only [evalPure, intBin] <;>
+    implies_true, and_true] at h <;> simp only [evalPure, intBin, floatBin, floatUn] <;>
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
     | exact rok_enumCast _ _ _ _

@@ -129,7 +129,19 @@ def enumTypes : Array Ty := #[
   .ptr "one" false tOptL, .ptr "one" false tPr, .enum "C7" tI7 false #[("m", -1)],
   .ptr "one" false tC7, .array 2 tL false]
 
-def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes
+def tF16 : TyId := 55
+def tF32 : TyId := 56
+def tF64 : TyId := 57
+def tF80 : TyId := 58
+def tF128 : TyId := 59
+def tPF64 : TyId := 60
+def tOptF32 : TyId := 61
+
+/-- The float types, `*f64` and `?f32`. -/
+def floatTypes : Array Ty := #[
+  .float 16, .float 32, .float 64, .float 80, .float 128, .ptr "one" false tF64, .optional tF32]
+
+def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes ++ floatTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -160,7 +172,12 @@ def enumLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }, ptrLayout 1,
   ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }]
 
-def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts
+def floatLayouts : Array Layout := #[
+  { size := some 2, align := some 2 }, { size := some 4, align := some 4 },
+  { size := some 8, align := some 8 }, { size := some 16, align := some 16 },
+  { size := some 16, align := some 16 }, ptrLayout 8, { size := some 8, align := some 4 }]
+
+def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -964,10 +981,137 @@ def addrChecks : List Check := [
     { un tMany tPU8 (.bitcast false) with layouts := layouts.set! tPU8 { size := some 8, align := some 8 } }
     [.ptr p], .stuck⟩]
 
+/-! ## Floats
+
+A float is its bits; the literals are IEEE encodings written out (`f64` `1.0` is
+`0x3FF0000000000000`), the expected results computed independently with exact rationals. The
+model's NaN is the canonical quiet NaN (`f64` `0x7FF8000000000000`, `f80` `0x7FFFC000000000000000`). -/
+
+def fv (fmt : Zig.FloatFmt) (bits : Nat) : Value := .float fmt ⟨BitVec.ofNat fmt.width bits⟩
+def d (bits : Nat) : Value := fv .f64 bits
+def s32 (bits : Nat) : Value := fv .f32 bits
+
+def d1 := d 0x3FF0000000000000
+def d2 := d 0x4000000000000000
+def d3 := d 0x4008000000000000
+def dHalf3 := d 0x3FF8000000000000
+def dNaN := d 0x7FF8000000000000
+def dNaNp := d 0x7FF8000000000001
+
+/-- `f` with the dialect `dl`. -/
+def withDialect (dl : Dialect) (f : Func) : Func := { f with dialect := dl }
+
+def aarch64 : Dialect := { Dialect.ofVersion .v0_17_1 with arch := "aarch64", os := "macos" }
+
+/-- `op` on `f64` `(1, 2)`, `(2, 2)` and `(2, 1)`. -/
+def fcmpRow (label : String) (op : CmpOp) (lt eq gt : Bool) : List Check := [
+  good s!"float.cmp.{label}.less" (bin tF64 tBool (.cmp op)) [d1, d2] (.bool lt),
+  good s!"float.cmp.{label}.equal" (bin tF64 tBool (.cmp op)) [d2, d2] (.bool eq),
+  good s!"float.cmp.{label}.greater" (bin tF64 tBool (.cmp op)) [d2, d1] (.bool gt)]
+
+/-- `f(p, x) = (p.* = x; p.*)` on an 8-byte block. -/
+def storeLoadF64 (f : Func) (x : Value) : Zig.MemM Value := do
+  let p ← Zig.allocStack 8 8
+  exec f [.ptr p, x]
+
+def roundTripF64 : Func := fn #[tPF64, tF64] #[store 2 0 (.inst 1), load 3 tF64 0, ret 4 (.inst 3)]
+
+def mulAdd (t : TyId) : Func :=
+  fn #[t, t, t] #[⟨3, t, .mulAdd (.inst 0) (.inst 1) (.inst 2)⟩, ret 4 (.inst 3)]
+
+def floatChecks : List Check := [
+  -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
+  good "float.add" (bin tF64 tF64 (.arith .add .checked)) [d1, d2] d3,
+  good "float.sub" (bin tF64 tF64 (.arith .sub .wrap)) [d3, d1] d2,
+  good "float.mul" (bin tF64 tF64 (.arith .mul .checked)) [dHalf3, d2] d3,
+  good "float.add.rounds" (bin tF32 tF32 (.arith .add .checked)) [s32 0x4B800000, s32 0x3F800000]
+    (s32 0x4B800000),
+  good "float.mul.nan" (bin tF64 tF64 (.arith .mul .checked)) [d 0, d 0x7FF0000000000000] dNaN,
+  stuckOn "float.add.format" (fn #[tF32, tF32] #[⟨2, tF64, .arith .add .checked (.inst 0) (.inst 1)⟩,
+    ret 3 (.inst 2)]) [s32 0x3F800000, s32 0x3F800000],
+  good "float.div" (bin tF64 tF64 .divFloat) [d3, d2] dHalf3,
+  good "float.div.zero" (bin tF64 tF64 .divFloat) [d1, d 0] (d 0x7FF0000000000000),
+  good "float.max" (bin tF64 tF64 (.minMax true)) [d1, d2] d2,
+  good "float.min" (bin tF64 tF64 (.minMax false)) [d1, d2] d1,
+  good "float.max.nan" (bin tF64 tF64 (.minMax true)) [dNaN, d1] d1,
+  bad "float.max.zeros" (bin tF64 tF64 (.minMax true)) [d 0, d 0x8000000000000000] .unspecified,
+  -- `@mulAdd` rounds once: `(1 + 2⁻³⁰)² - (1 + 2⁻²⁹)` is `2⁻⁶⁰`, where a rounded product gives 0.
+  good "float.muladd" (mulAdd tF64) [d 0x3FF0000000400000, d 0x3FF0000000400000, d 0xBFF0000000800000]
+    (d 0x3C30000000000000),
+  -- `f16`: through `f64` from Zig 0.17.1 (the legacy profile: x86_64's routine), through `f32` before.
+  good "float.muladd.f16.f64" (mulAdd tF16) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687),
+  good "float.muladd.f16.f32" (withDialect (.ofVersion .v0_16_0) (mulAdd tF16))
+    [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4688),
+  -- The sign-bit operations keep a NaN's payload.
+  good "float.neg" (un tF64 tF64 .neg) [d1] (d 0xBFF0000000000000),
+  good "float.neg.nan" (un tF64 tF64 .neg) [dNaNp] (d 0xFFF8000000000001),
+  good "float.abs" (un tF64 tF64 .abs) [d 0xC000000000000000] d2,
+  good "float.sqrt" (un tF64 tF64 .sqrt) [d 0x4010000000000000] d2,
+  good "float.sqrt.negative" (un tF64 tF64 .sqrt) [d 0xBFF0000000000000] dNaN,
+  -- `f128` `@sqrt(2)`: correctly rounded from Zig 0.16.0, through `f64` before.
+  good "float.sqrt.f128" (un tF128 tF128 .sqrt) [fv .f128 0x40000000000000000000000000000000]
+    (fv .f128 0x3fff6a09e667f3bcc908b2fb1366ea95),
+  good "float.sqrt.f128.legacy" (withDialect (.ofVersion .v0_15_2) (un tF128 tF128 .sqrt))
+    [fv .f128 0x40000000000000000000000000000000] (fv .f128 0x3fff6a09e667f3bcd000000000000000),
+  good "float.floor" (un tF64 tF64 (.floatRound .floor)) [dHalf3] d1,
+  good "float.ceil" (un tF64 tF64 (.floatRound .ceil)) [dHalf3] d2,
+  good "float.trunc" (un tF64 tF64 (.floatRound .trunc)) [d 0xBFF8000000000000] (d 0xBFF0000000000000),
+  good "float.round" (un tF64 tF64 (.floatRound .round)) [d 0x4004000000000000] d3,
+  -- Conversions.
+  good "float.conv.narrow" (un tF64 tF32 .floatConv) [d 0x3FB999999999999A] (s32 0x3DCCCCCD),
+  good "float.conv.widen" (un tF32 tF64 .floatConv) [s32 0x3F800000] d1,
+  -- An `f80` pseudo-denormal has no defined `f128` extension.
+  bad "float.conv.f80.pseudo" (un tF80 tF128 .floatConv) [fv .f80 0x00008000000000000000] .unspecified,
+  good "float.from.int.signed" (un tI8 tF64 .floatFromInt) [i8 (-3)] (d 0xC008000000000000),
+  good "float.from.int.unsigned" (un tU8 tF32 .floatFromInt) [u8 255] (s32 0x437F0000),
+  good "float.to.int" (un tF64 tI8 (.intFromFloat true)) [d 0xC004000000000000] (i8 (-2)),
+  bad "float.to.int.overflow" (un tF64 tU8 (.intFromFloat true)) [d 0x4072C00000000000] .overflow,
+  bad "float.to.int.overflow.unsafe" (un tF64 tU8 (.intFromFloat false)) [d 0x4072C00000000000] .illegal,
+  bad "float.to.int.nan" (un tF64 tU8 (.intFromFloat true)) [dNaN] .illegal,
+  -- Comparisons: a NaN is unordered, `-0 == +0`.
+  good "float.cmp.nan.eq" (bin tF64 tBool (.cmp .eq)) [dNaN, dNaN] (.bool false),
+  good "float.cmp.nan.ne" (bin tF64 tBool (.cmp .ne)) [dNaN, dNaN] (.bool true),
+  good "float.cmp.nan.lt" (bin tF64 tBool (.cmp .lt)) [dNaN, d1] (.bool false),
+  good "float.cmp.zeros" (bin tF64 tBool (.cmp .eq)) [d 0, d 0x8000000000000000] (.bool true),
+  -- `@bitCast` between a float and an integer of its width; a NaN has no bits.
+  good "float.bitcast.to.int" (un tF32 tU32 (.bitcast false)) [s32 0x3F800000] (u32 0x3F800000),
+  good "float.bitcast.of.int" (un tU64 tF64 (.bitcast false)) [u64 0x3FF0000000000000] d1,
+  bad "float.bitcast.nan" (un tF64 tU64 (.bitcast false)) [dNaNp] .unspecified,
+  stuckOn "float.bitcast.width" (un tF64 tU32 (.bitcast false)) [d1],
+  -- Constants are their bits, NaN payloads included.
+  good "float.const" (fn #[] #[ret 0 (.float tF64 0x7FF8000000000001)]) [] dNaNp,
+  good "float.const.opt" (fn #[] #[ret 0 (.optSome tOptF32 (.float tF32 0x3FC00000))]) []
+    (.optSome (s32 0x3FC00000)),
+  good "float.wrap.optional" (un tF32 tOptF32 .wrapOptional) [s32 0x3FC00000] (.optSome (s32 0x3FC00000)),
+  stuckOn "float.arg.format" (fn #[tF64] #[ret 1 (.inst 0)]) [s32 0x3F800000],
+  -- Memory: the bits as an integer of the width; a NaN's bytes are undefined.
+  ⟨"float.mem.round.trip", storeLoadF64 roundTripF64 dHalf3, .val dHalf3⟩,
+  ⟨"float.mem.nan", storeLoadF64 roundTripF64 dNaNp, .err .unspecified⟩,
+  ⟨"float.mem.int.bytes", (do
+      let p ← Zig.allocStack 8 8
+      Zig.store 8 p (0x3FF8000000000000 : BitVec 64)
+      exec (fn #[tPF64] #[load 1 tF64 0, ret 2 (.inst 1)]) [.ptr p]), .val dHalf3⟩,
+  -- Under an alignment cap the generated code has another encoding: not modelled.
+  ⟨"float.mem.capped", storeLoadF64 { roundTripF64 with
+      layouts := layouts.set! tF64 { size := some 8, align := some 4 } } dHalf3, .stuck⟩,
+  -- On aarch64 `f80` is soft-float: an operation on a noncanonical encoding (here an unnormal) is
+  -- unspecified, except a sign-bit operation. On x86_64 the unnormal is a NaN.
+  good "float.f80.unnormal" (bin tF80 tF80 (.arith .add .checked))
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] (fv .f80 0x7FFFC000000000000000),
+  bad "float.f80.unnormal.aarch64" (withDialect aarch64 (bin tF80 tF80 (.arith .add .checked)))
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified,
+  good "float.f80.unnormal.aarch64.neg" (withDialect aarch64 (un tF80 tF80 .neg))
+    [fv .f80 0x3FFF0000000000000000] (fv .f80 0xBFFF0000000000000000),
+  -- Integer division operations of floats are outside (their model depends on `@divExact`).
+  stuckOn "float.div.trunc" (bin tF64 tF64 (.div .divTrunc)) [d3, d2]] ++
+  fcmpRow "lt" .lt true false false ++ fcmpRow "le" .le true true false ++
+  fcmpRow "gt" .gt false false true ++ fcmpRow "ge" .ge false true true ++
+  fcmpRow "eq" .eq false true false ++ fcmpRow "ne" .ne true false true
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks
+  addrChecks ++ floatChecks
 
 end SemArms
 
