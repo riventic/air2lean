@@ -1408,7 +1408,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"THR-01", "THR-02", "THR-08", "ORD-01", "ORD-02", "ORD-06", "TRU-02", "PRF-01"},
                              set(counter))
         # `Deadline.init` is translated with `std.time.Timer` over `clock_gettime` (OSK-01).
-        self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/Deadline.lean", "Threadsync.dinit_eq"))
+        self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/DeadlineInit.lean", "Threadsync.dinit_eq"))
         # Linux selects FutexImpl. The Darwin attribution comes only from the conservative
         # runtime-source fallback, rather than elaborating the inactive DarwinImpl block.
         lock = self.entries[("Proofs/Threadsync/ThreadMutex.lean", "Threadsync.ThreadMutex.lock_wp")]

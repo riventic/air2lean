@@ -1,4 +1,4 @@
-import Proofs.Threadsync.Deadline
+import Proofs.Threadsync.DeadlineInit
 import ZigLean.Sep.Full.Event
 import ZigLean.Conc.RunResult
 
