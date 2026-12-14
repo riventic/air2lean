@@ -212,6 +212,9 @@ def floatTy? (f : Func) (t : TyId) : Option FloatFmt :=
   | .float n => floatFmt? n
   | _ => none
 
+-- The certificates' `simp` set reduces a float arm's type test as it does `intTy?`'s.
+attribute [air_sem] floatTy? floatFmt?
+
 /-- The integer tag type of the enum type `t`: its signedness and width. An enum value is its tag,
 a `Value.int` of this type (as its bytes in memory and `@intFromEnum` are); the environment's type
 tells the two apart. -/
@@ -366,6 +369,9 @@ integer: a float's through `Zig.Float.toBits?` (a NaN has none: `.unspecified`).
 def Value.bitsOf (w : Nat) : Value → Result (BitVec w)
   | .float fmt x => if h : fmt.width = w then do pure ((← Zig.Float.toBits? x).cast h) else stuck
   | v => v.asInt w
+
+@[air_sem] theorem Value.bitsOf_int (w : Nat) (s : Bool) (n : Nat) (x : BitVec n) :
+    (Value.int s n x).bitsOf w = (Value.int s n x).asInt w := rfl
 
 /-! ## Floats
 

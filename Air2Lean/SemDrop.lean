@@ -368,7 +368,8 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases a
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      simp only [evalMem, ptrOperand_int, evalPure, h.1, h.2.1, h.2.2, usizeOf?]
+      obtain ⟨⟨hi, he⟩, hf⟩ := h
+      simp only [evalMem, ptrOperand_int, evalPure, hi, he, hf, usizeOf?]
       split
       · split <;> rfl
       · split
