@@ -4245,7 +4245,7 @@
           "anchor": "unbound \"wrong function metadata\""
         },
         {
-          "name": "version-tags-int-and-as-bool",
+          "name": "bool-ops-int-and-as-bool",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

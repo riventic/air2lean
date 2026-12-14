@@ -64,13 +64,13 @@ def certificate_sets(text):
 
 
 # The Canon rewrites in pipeline order (Air2Lean/Air/Canon.lean `canonicalizeTraced`).
-CANON_PASSES = ['versionTags', 'argRanks', 'errTraces', 'dropDeadAllocPlaceholders',
-                'dropDeadRuntimeLanePtrs', 'forwardReadOnlyCopies', 'itemReads', 'dropTrueChecks',
-                'sinkPastChecks', 'renumber']
+CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces',
+                'dropDeadAllocPlaceholders', 'dropDeadRuntimeLanePtrs', 'forwardReadOnlyCopies',
+                'itemReads', 'dropTrueChecks', 'sinkPastChecks', 'renumber']
 
 # The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
 # line (`CanonCertificate.bound`).
-BOUND_REWRITES = {'renumber', 'dropTrueChecks'}
+BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps'}
 
 
 def trusted_canon(text):

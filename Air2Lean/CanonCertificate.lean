@@ -1,3 +1,4 @@
+import Air2Lean.CanonBoolOps
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
@@ -140,11 +141,19 @@ def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
 /-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
 def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
 
+/-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
+`pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
+The theorem is an equality without obligation; a `bool` vector's rename is not its, so it fails
+the comparison. -/
+def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre) post
+
 /-- A fired Canon rewrite's actual decoded input `pre` and output `post` are natively bound
 (TRU-02) to a generic theorem that takes the rewrite off the certificate report's
 `trusted-Canon` line (docs/air-semantics.md §Canonicalization), whichever rewrite made `post`:
 
-* an equality: `renumberBound` (`Renumber.execFunc_rename`);
+* an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
+  rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
+  (`BoolOps.execFunc_boolOps`);
 * the refinement `⊑`, where the function before is stuck only on values that Sema's typing
   excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of
   the constant's width).
@@ -152,7 +161,9 @@ def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre
 Not here: `dropBound .le`, whose function before is stuck at every placeholder that it runs (the
 refinement says nothing about such a run), and the `≼` bindings `dropBound .ub` and `sinkBound`
 (whether `≼` takes a rewrite off the line is the maintainer's decision). -/
-def bound (pre post : Func) : Bool := renumberBound pre post || zeroLeBound pre post
+def bound (pre post : Func) : Bool :=
+  renumberBound pre post || zeroLeBound pre post ||
+  boolOpsBound pre post
 
 /-- The fired rewrites (`normalizeTraced`'s decoded steps) that a certificate trusts: those whose
 pair, after `fix` (the compilation's error numbering), is not `bound`, or does not decode (fail

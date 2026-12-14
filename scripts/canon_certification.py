@@ -54,6 +54,9 @@ GENERIC_ROOTS = {
     "Air2Lean.SemCheck": frozenset(f"Air2Lean.TrueCheck.{name}" for name in (
         "execBody_dropCheck", "execBody_trueHead", "execFunc_trueCheck", "evalMem_zeroLe",
         "execFunc_zeroLe")),
+    # Zig 0.17.1's `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps`), in `=`.
+    "Air2Lean.CanonBoolOps": frozenset(f"Air2Lean.BoolOps.{name}" for name in (
+        "execInst_boolOp", "execBody_boolHead", "execFunc_boolOps")),
 }
 MODULES = tuple(GENERIC_ROOTS)
 
