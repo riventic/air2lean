@@ -38,7 +38,8 @@ walking the generated program `c` (`docs/proof-automation.md`); a thread's run i
   left to the caller.
 * **Branches**: an `if` whose condition (or its negation) is proved takes one side; otherwise
   both are walked with the condition as a fact. A `match`/`Option.elim` on a variable is split by
-  cases. A `throw` must be unreachable: the context is refuted, else the goal is left.
+  cases. A `throw` must be unreachable: the context is refuted, else the goal is left. A return
+  that is not closed is closed too when the context is refuted.
 * **Returns** `pure v`: the goal becomes the frame-preserving update `EUpd P (Q v)`, which
   `fsym` closes when `Q v` is the precondition up to its existentials (found by unification),
   its facts (by the arithmetic solver), `Junk` (which absorbs `up` atoms) and AC of `⋆`;
@@ -7894,6 +7895,14 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let some (xs, g') ← observing? (g.generalize #[{ expr := v, xName? := `r, hName? := `hr }])
       | return none
     return some (← casesWalk g' (.fvar xs[0]!) user extra fuel)
+  -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
+  let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
+    let s ← saveState
+    try
+      let [g'] ← evalTacticAt (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g | throwError "x"
+      if ← close g' then return true
+      s.restore; return false
+    catch _ => s.restore; return false
   -- return
   if c.isAppOfArity ``Pure.pure 4 then
     let v := c.appArg!
@@ -7952,6 +7961,14 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if part?.isNone then part? := some (← saveState, left)
     let wanted ← (← caches).wanted.get
     s.restore
+    -- a branch whose facts contradict the context (a call's outcome `⟪xs.length < C⟫` under a
+    -- hypothesis `¬ xs.length < C`) is unreachable, whatever its return leaves: the context
+    -- refuted reducibly, else by the arithmetic solver's probe (ledger
+    -- #branch-end-hyp-contradiction)
+    if ← ofFalse fun g' => do
+        if ← refute g' then return true
+        arithCore g' (quick := true) then
+      return []
     -- a returned value of an enumeration (a `Bool` expression `n ≤ len`, not a constructor) that
     -- the postcondition matches on: split it, each case a return of a constructor (ledger
     -- #return-bool-split), as a `match` of the program on a term. Kept only if it closes the
@@ -7977,13 +7994,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return left
   -- panic: the branch must be unreachable
   if isThrow c then
-    let s ← saveState
-    try
-      let [g'] ← evalTacticAt (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g | throwError "x"
-      if ← closeWith g' (← `(tactic| contradiction)) then return []
-      if ← arithCore g' then return []
-      s.restore
-    catch _ => s.restore
+    if ← ofFalse fun g' => do
+        if ← closeWith g' (← `(tactic| contradiction)) then return true
+        arithCore g' then
+      return []
     if let some r ← moreFacts then return r
     trace[fsym] "reachable panic"
     return ← Report.leave g [g] "panic_not_refuted" "reachability" (some c)
