@@ -168,7 +168,7 @@ def main : IO Unit := do
     require (modelSize? types l 20 == some (if capped then 24 else 32))
       s!"{triple} {version}: u192's ABI size is not the capped one"
     require (byteStridedLane types l 20 == capped && storesPaddedInt types l 20 == !capped &&
-        fillsAbiSize types l 20 192 == capped)
+        fillsAbiSize types l 20 == capped)
       s!"{triple} {version}: u192 lanes are byte-strided, or u192 is unpadded, off the cap"
   IO.println "capped ABI sizes: u192 lanes byte-strided where integers align to 8"
   -- Lane pointers (`vector_index`): bit-pointers into the vector's integer.

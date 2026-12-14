@@ -448,8 +448,8 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       if bits == 0 then throw "a vector of zero-bit lanes in memory is outside the subset"
       -- The self-hosted x86_64 backend: every lane at its ABI stride (`Zig.Vec.stridedEnc`).
       if strided then return (Zig.x86VecSize cpu len s, Zig.x86VecAlign cpu len s)
-      -- Lanes that fill their (capped) ABI size (`byteStridedLane`) at a byte stride; the size
-      -- check compares the rest with the exporter's.
+      -- Lanes that fill their capped ABI size `s` (`fillsAbiSize`, `byteStridedLane`) at a byte
+      -- stride; the size check compares the rest with the exporter's.
       if bits == 8 * s then return (Zig.vecLayout len s, Zig.capAlign cap (Zig.vecLayout len s))
       -- Non-byte (`u9`) or ABI-padded (`u24`, `u40`, `f80`) lanes: bit-packed (`Zig.Vec.packedEnc`),
       -- as observed for the LLVM backend only.
@@ -551,19 +551,22 @@ float's and a packed struct's is `Zig.intSizeAt` under the profile's alignment c
 def modelSize? (types : Array Ty) (layouts : Array Layout) (id : TyId) : Option Nat :=
   (modelLayout types layouts id).toOption.map (·.1)
 
-/-- The `bits`-bit integer representation of the type `id` (an integer, a float, an enum's tag,
-a packed type's backing integer: `packedBits`) fills its ABI size (`modelSize?`), so it has no
-padding bits: `u8`, `u32`, `f64`, and where the target aligns integers to 8 (s390x) `u192` too.
-`false` where the model has no layout for the type (padded: fail closed). -/
-def fillsAbiSize (types : Array Ty) (layouts : Array Layout) (id : TyId) (bits : Nat) : Bool :=
-  modelSize? types layouts id == some (bits / 8) && bits % 8 == 0
+/-- The integer representation of the type `id` (an integer, a float, an enum's tag, a packed
+type's backing integer: `packedBits`) fills its ABI size (`modelSize?`), so it has no padding
+bits: `u8`, `u32`, `f64`, and where the target aligns integers to 8 (s390x) `u192` too. `false`
+where the model has no layout for the type (padded: fail closed). `modelLayout`'s vector rule is
+the same test on the lane's size. -/
+def fillsAbiSize (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
+  match packedBits types id, modelSize? types layouts id with
+  | some bits, some size => bits == 8 * size
+  | _, _ => false
 
 /-- An integer or float lane type whose bits fill its ABI size (`fillsAbiSize`): a vector of it is
 its lanes at a byte stride on every backend. Other lanes (`u9`, `u24`, `f80`, `u192` where
 integers align to 16) are bit-packed (`Zig.Vec.packedEnc`). -/
 def byteStridedLane (types : Array Ty) (layouts : Array Layout) (lane : TyId) : Bool :=
   match types[lane]? with
-  | some (.int _ bits) | some (.float bits) => bits != 0 && fillsAbiSize types layouts lane bits
+  | some (.int _ bits) | some (.float bits) => bits != 0 && fillsAbiSize types layouts lane
   | _ => false
 
 /-- The tag and payload offsets of a tagged union with the tag type `tag` and the field types
@@ -598,7 +601,7 @@ partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : Ty
   if fuel == 0 then false else
   let go (c : TyId) := storesPaddedInt types layouts c (fuel - 1)
   match types[id]? with
-  | some (.int _ bits) => !fillsAbiSize types layouts id bits
+  | some (.int ..) => !fillsAbiSize types layouts id
   | some (.enum _ tag _ _) => go tag
   | some (.array _ c _) | some (.optional c) | some (.future c) => go c
   | some (.errorUnion _ p) => go p
@@ -695,7 +698,7 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     | some (.int _ bits) | some (.float bits) =>
       -- At an element stride (`Layout.stridedLanes`) the image is the lanes' bits only if each
       -- lane fills its ABI size; a `u9` or `f80` lane is followed by padding there.
-      if (layouts[id]?.any (·.stridedLanes)) && !fillsAbiSize types layouts child bits then
+      if (layouts[id]?.any (·.stridedLanes)) && !fillsAbiSize types layouts child then
         throw s!"a vector of lanes with padding at the self-hosted x86_64 backend's element \
           stride (type {id}; its image is not its lanes' bits)"
       pure (len * bits)
@@ -1127,7 +1130,9 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
   -- byte, 0 or 1, in both the model and the native code.
   if cx.types[c]? == some .bool then return
   let some bits := packedBits cx.types c | return
-  unless fillsAbiSize cx.types cx.layouts c bits do
+  -- Padding bits where `bits` does not fill the ABI size the model gives `c` (`fillsAbiSize`).
+  let size? := modelSize? cx.types cx.layouts c
+  unless size?.any (bits == 8 * ·) do
     -- A signed `.Max`/`.Min` is wrong even with zero padding (natively on 0.14.1-0.17.1,
     -- x86_64 and aarch64; `docs/upstream/padded-rmw-minmax.md`): LLVM gets the sign-extended
     -- operand but the cell's raw bytes, so a negative cell orders as a large unsigned value.
@@ -1140,7 +1145,7 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       else
         "the native op compares the whole ABI cell, padding included, which the model leaves \
         undefined"
-    let size := match modelSize? cx.types cx.layouts c with
+    let size := match size? with
       | some s => s!"ABI size {s} bytes"
       | none => "no modelled ABI size"
     cx.fail line s!"{what} on type {c}, a {bits}-bit integer representation with padding bits \
@@ -1163,9 +1168,13 @@ def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except 
   let some d := cx.dialect | return
   unless d.cas16ViaHelper do return
   let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
-  -- The cell is the ABI size the model gives `c` (`modelSize?`); none: rejected (fail closed).
   if (packedBits cx.types c).isNone then return
-  if (modelSize? cx.types cx.layouts c).all (· == 16) then
+  -- The cell is the ABI size the model gives `c` (`modelSize?`); a 16-byte cell, or one without a
+  -- modelled size (fail closed), is rejected.
+  let sixteen := match modelSize? cx.types cx.layouts c with
+    | some s => s == 16
+    | none => true
+  if sixteen then
     let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
     let cpu := if d.features.isEmpty then "an aarch64 profile without CPU features" else
       s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
