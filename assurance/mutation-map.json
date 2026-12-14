@@ -1593,6 +1593,10 @@
         {
           "path": "tests/roadmap/sc-order/mutations.py",
           "anchor": "\"sb-mixed-line-missing\""
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "'RCpc seq_cst load': (MACOS"
         }
       ],
       "mutants": [
@@ -1665,9 +1669,15 @@
           "name": "rmw-write-unmarked",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
-        }
+        },
+        {"name": "lowering-sc-read-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-sc-write-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-rcpc-as-rcsc", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-sc-cmpxchg-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-sc-helper-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-divergence-any-problem", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"}
       ],
-      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that."
+      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py."
     },
     "C11": {
       "categories": [

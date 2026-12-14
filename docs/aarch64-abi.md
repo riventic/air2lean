@@ -464,22 +464,37 @@ a `cas`), and on the path that goes on those writes took effect. On each path:
 | it took effect | a read-modify-write, a store and a strong `cmpxchg` never end with a store-exclusive whose retry branch does not follow it; a weak `cmpxchg` may, but not with a 16-byte pair; a lone exclusive load of 16 bytes is never atomic |
 | acquire (`acquire`, `acq_rel`, `seq_cst`; a `cmpxchg` if either ordering has it) | the read is `ldar`, `ldapr`, `ldaxr`/`ldaxp` or an `a` variant, or a `dmb ish`/`dmb ishld` follows it |
 | release (`release`, `acq_rel`, `seq_cst`) | the write is `stlr`, `stlxr`/`stlxp` or an `l` variant, or a `dmb ish` comes before it |
+| RCsc (`seq_cst`; a `cmpxchg` if its success ordering is) | the read (not a store's) is `ldar`, `ldaxr`/`ldaxp` or an `a` variant (not `ldapr`/`ldapur`), or a `dmb ish` comes before it; the write (not a load's write-back) is a release, or a `dmb ish` follows it; a called helper's body passes this too |
 | size | every access has the cell's size (`u24` 4 bytes, `u40` 8, `u128` 16) |
 | helpers | a helper's body passes as its name says (`__aarch64_<op><bytes>_<relax|acq|rel|acq_rel>`); `cas` as a strong `cmpxchg` |
 
-`seq_cst` is checked as `acq_rel`, so an `ldapr` (RCpc) for a `seq_cst` load would pass. Since
-C10's SC floors the model relies on more than that: a `seq_cst` store followed by a `seq_cst` load
-must not be reordered. Every recorded `seq_cst` row meets this:
-* loads use `ldar`, `ldaxp` or `caspal`, or `ldp` then `dmb ish`;
-* stores use `stlr`, `ldaxp`/`stlxp` or `caspal`, or `stp` between two `dmb ish`.
+Why RCsc: C10's SC floors make the model forbid store buffering between `seq_cst` operations
+(`sb` in `tests/roadmap/sc-order`), so a `seq_cst` write and a later `seq_cst` read of another cell
+must stay in order. The Arm architecture orders a write before a later read only when the write is
+a Store-Release and the read a Load-Acquire (`ldar`; a Load-AcquirePC `ldapr` may be satisfied
+first), or when a `dmb ish` lies between them. Every operation is compiled alone and can follow any
+other, so the rule asks each for its own half, and every pair of rows that passes it is ordered:
+release then RCsc acquire, or a `dmb ish` after the write or before the read. A `dmb ishld` does not
+order a write before a read and does not count. A `cmpxchg`'s read is held to the rule on its
+failure path too, more than RC11 needs for a weaker failure ordering; every recorded row meets it.
 
-Making the check reject an RCpc `seq_cst` load is open (C10). The check also fails on a missing,
-repeated or unknown row, a row of a CPU the file does not observe, an unknown mnemonic, barrier or
-encoding, a call that is not a checked helper, and a helper row nobody calls.
+The check also fails on a missing, repeated or unknown row, a row of a CPU the file does not
+observe, an unknown mnemonic, barrier or encoding (`ldiapp`, `ldlar`, `dmb ishst`, …), a call that
+is not a checked helper, and a helper row nobody calls.
 
 Recorded on both profiles for 0.17.1, 0.16.0, 0.15.2 and 0.14.1 at every CPU of `CPUS`. Every
-row is at least the mapping except one declared divergence, printed as such and never counted as
-a match (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
+row is at least the mapping except two declared divergences, printed as such and never counted as
+a match; the check fails when one passes or fails with another problem.
+
+The first (`divergentRows`, open): with `lse2` (aarch64-macos-none's `baseline` `apple_m1`,
+`apple_m1-fullfp16` and `apple_m1+outline_atomics`; no aarch64-linux-gnu CPU of `CPUS` has it) a
+`seq_cst` 16-byte load is `ldp` then `dmb ish`. The barrier orders the read before later accesses,
+but nothing orders it after an earlier `seq_cst` store, which is a bare `stlr` for 1 to 8 bytes:
+`@atomicStore(u64, &x, 1, .seq_cst)` then `@atomicLoad(u128, &y, .seq_cst)` can show store buffering,
+which the SC floors exclude. The translator still accepts the operation
+([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md)).
+
+The second (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
 `generic+outline_atomics`), a 16-byte `cmpxchg` calls `__aarch64_cas16_*`, whose fallback returns
 an unpaired `ldaxp` when the comparison fails
 ([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
@@ -494,8 +509,10 @@ controls) with each recorded version at seven CPUs and checks that exactly those
 rejected; its designated mutants are in `outline_mutants.py`.
 
 `tests/roadmap/aarch64-abi/test_lowering.py` checks the tokens the driver reads from LLVM
-assembly, that the recorded files pass, that each weakened row fails with its rule (an acquire or
-release dropped, `ldp` without `lse2`, a store-exclusive without its retry, …) and that the
+assembly, that the recorded files pass with exactly the declared divergences, that each weakened
+row fails with its rule (an acquire or release dropped, an RCpc or only trailing-fenced `seq_cst`
+read, a `seq_cst` write fenced only before, a `seq_cst` call of a helper that is not RCsc, `ldp`
+without `lse2`, a store-exclusive without its retry, a stale divergence, …) and that the
 designated mutants `lowering-*-unchecked` of the check are killed.
 
 ## Per-profile observations (every recorded Zig version, ReleaseSafe)
