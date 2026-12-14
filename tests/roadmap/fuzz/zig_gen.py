@@ -22,6 +22,7 @@ evaluation) is check.sh --heavy.
 import argparse
 import copy
 import json
+import os
 from pathlib import Path
 import random
 import re
@@ -1445,8 +1446,30 @@ class _Panic(Exception):
         self.kind = kind
 
 
+class _Illegal(_Panic):
+    """Illegal behaviour that no native safety check reports reliably (`LEGACY_CHECKS`): the
+    native outcome of the input is unconstrained, the model's is `.illegal`. `kind` names the
+    check that later versions make."""
+
+
+# The Zig versions whose Sema checks three operations as Zig 0.14.1 does (its src/Sema.zig), not as
+# later versions do:
+# - `@intCast` of a value out of range panics `castTruncatedData` when the destination has fewer
+#   value bits than the source, else (a negative value to an unsigned type) `negativeToUnsigned`;
+#   later versions have one `integerOutOfBounds`.
+# - `<<|` checks its count like the other shifts: a count of the width or more panics
+#   `shiftRhsTooBig` when the width is not a power of two; later versions saturate.
+# - `@intFromFloat` converts first and then checks the round trip, so an integer part out of range
+#   is a poison value the optimizer may let through: native code panics, panics elsewhere or crashes.
+#   The model says `.illegal` (`int_from_float`, docs/floats.md).
+LEGACY_CHECKS = ("0.14.1",)
+
+
 class Machine:
-    def __init__(self, program, fuel=200000):
+    def __init__(self, program, fuel=200000, zig=None):
+        # `zig`: the Zig version whose safety checks the evaluation follows (`LEGACY_CHECKS`);
+        # `None` is the newest.
+        self.legacy = zig in LEGACY_CHECKS
         self.var_types = _var_types(program)
         self.shape = shape_of(program)
         self.funcs = {f["name"]: f for f in program["funcs"]}
@@ -1814,7 +1837,7 @@ class Machine:
         if whole == "inf" or not fits(ty, whole):
             if guarded:
                 return 0
-            raise _Panic("integerPartOutOfBounds")
+            raise (_Illegal if self.legacy else _Panic)("integerPartOutOfBounds")
         return whole
 
     def ext_expr(self, e, env):
@@ -1836,7 +1859,10 @@ class Machine:
         if tag == "conv":
             value = self.expr(e[4], env)
             if e[1] == "intcast" and not fits(e[3], value):
-                raise _Panic("integerOutOfBounds")
+                if not self.legacy:
+                    raise _Panic("integerOutOfBounds")
+                value_bits = lambda ty: bits(ty) - (ty[0] == "i")  # noqa: E731
+                raise _Panic("castTruncatedData" if value_bits(e[3]) < value_bits(e[2]) else "negativeToUnsigned")
             return wrap(e[3], value)
         if tag in ("uindex", "usindex"):
             cells = self.cell(env, e[1])[0]
@@ -1943,15 +1969,17 @@ def inputs_of(program):
     return EXT_INPUTS if is_ext(program) else INPUTS
 
 
-def evaluate(program):
-    """Expected `entry(a, b)` for each input pair; globals reset on each entry.
+def evaluate(program, zig=None):
+    """Expected `entry(a, b)` for each input pair under Zig `zig`'s safety checks (`None`: the
+    newest); globals reset on each entry.
 
     core/wide: the values. ext: an outcome per input, `{"ok": value}` or `{"panic": kind}` (the
-    safety check that fires first), with `"nan": true` when a float operation produced a NaN."""
+    safety check that fires first) or `{"illegal": kind}` (unchecked illegal behaviour, `_Illegal`),
+    with `"nan": true` when a float operation produced a NaN."""
     ext = is_ext(program)
     results = []
     for a, b in inputs_of(program):
-        machine = (LangMachine if program.get("profile") == "lang" else Machine)(program)
+        machine = (LangMachine if program.get("profile") == "lang" else Machine)(program, zig=zig)
         try:
             status, value = machine.call("work", [a, b])
             assert status == "ok"
@@ -1961,7 +1989,7 @@ def evaluate(program):
         except _Panic as panic:
             if not ext:
                 raise
-            outcome = {"panic": panic.kind}
+            outcome = {"illegal" if isinstance(panic, _Illegal) else "panic": panic.kind}
         if machine.nan_seen:
             outcome["nan"] = True
         results.append(outcome if ext else value)
@@ -3916,7 +3944,10 @@ class LangMachine(Machine):
             _, op, ty, a, b = e
             x, y = self.expr(a, env), self.expr(b, env)
             if op == "<<|":
-                return 0 if x == 0 else (int_range(ty)[1] if y >= bits(ty) else _clamp(ty, x << y))
+                width = bits(ty)
+                if self.legacy and y >= width and width & (width - 1):
+                    raise _Panic("shiftRhsTooBig")
+                return 0 if x == 0 else (int_range(ty)[1] if y >= width else _clamp(ty, x << y))
             return _clamp(ty, {"+|": x + y, "-|": x - y, "*|": x * y}[op])
         if tag == "minmax":
             x, y = self.expr(e[3], env), self.expr(e[4], env)
@@ -4485,11 +4516,12 @@ def cmd_light(args):
     return 0
 
 
-def write_case(program, out):
+def write_case(program, out, zig=None):
+    """The case files of `program`; its reference outcomes follow Zig `zig`'s safety checks."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     module = module_name(program)
-    expected = evaluate(program)
+    expected = evaluate(program, zig)
     renderer = _renderer(program)
     (out / f"{module}.zig").write_text(renderer.source(module, expected))
     (out / "program.json").write_text(json.dumps(program, indent=1) + "\n")
@@ -4507,12 +4539,12 @@ def write_case(program, out):
 
 
 def cmd_emit(args):
-    print(write_case(generate(args.seed, args.profile), args.out))
+    print(write_case(generate(args.seed, args.profile), args.out, args.zig_version))
     return 0
 
 
 def cmd_case(args):
-    print(write_case(json.loads(Path(args.program).read_text()), args.out))
+    print(write_case(json.loads(Path(args.program).read_text()), args.out, args.zig_version))
     return 0
 
 
@@ -4654,18 +4686,32 @@ def verify(expected, text, side):
 
     native: `ok <value>` or `panic <member>`, exactly. lean: `ok <value>` or `fail Zig.Error.<ctor>`
     with the constructor the policy table gives the member. An input whose evaluation made a NaN may
-    also be `.unspecified` in the model (a stored NaN's bits are undefined there, docs/floats.md)."""
+    also be `.unspecified` in the model (a stored NaN's bits are undefined there, docs/floats.md).
+    Unchecked illegal behaviour (`{"illegal": ...}`): any native outcome, `.illegal` in the model. A
+    native harness that ended early (a `FUZZEXIT <status>` line, `check.sh`) must have ended at such
+    an input; the later inputs have no native outcome."""
     policy = panic_policy()
-    got, alternative = {}, {}
+    got, alternative, exit_status = {}, {}, None
     for line in text.splitlines():
         parts = line.split(" ", 2)
         if len(parts) == 3 and parts[0] in ("FUZZ", "FUZZALT") and parts[1].isdigit():
             (got if parts[0] == "FUZZ" else alternative)[int(parts[1])] = parts[2].strip()
+        elif len(parts) == 2 and parts[0] == "FUZZEXIT":
+            exit_status = parts[1]
     # A single-threaded concurrent entry: another schedule oracle must not change an outcome.
     errors = [f"error: {side} input {k}: the schedule changed the outcome: {got.get(k)} and {v}"
               for k, v in sorted(alternative.items()) if got.get(k) != v]
-    for k, outcome in enumerate(expected):
-        if "ok" in outcome:
+    end = len(expected)
+    if exit_status is not None:
+        end = next(k for k in range(len(expected) + 1) if k not in got)
+        if end == len(expected) or "illegal" not in expected[end]:
+            errors.append(f"error: {side} harness ended at input {end} with status {exit_status}")
+    for k, outcome in enumerate(expected[:end]):
+        if "illegal" in outcome:
+            if side == "native":
+                continue
+            want = ["fail Zig.Error.illegal"]
+        elif "ok" in outcome:
             want = [f"ok {outcome['ok']}"]
         elif side == "native":
             want = [f"panic {outcome['panic']}"]
@@ -4690,7 +4736,7 @@ def cmd_shrink(args):
 
     def fails(candidate):
         with tempfile.TemporaryDirectory(prefix="air2lean-q01-zig-") as tmp:
-            write_case(candidate, tmp)
+            write_case(candidate, tmp, args.zig_version)
             command = args.command.replace("{dir}", shlex.quote(tmp))
             # Exit 1 means "reproduces" (check.sh --reproduces); a kill, a usage error or a signal is not.
             return subprocess.run(command, shell=True, check=False).returncode == 1
@@ -4699,7 +4745,7 @@ def cmd_shrink(args):
         print("the program does not fail; nothing to shrink")
         return 1
     reduced = shrink(program, fails, budget=args.budget)
-    write_case(reduced, args.out)
+    write_case(reduced, args.out, args.zig_version)
     print(f"shrunk {size(program)[0]} -> {size(reduced)[0]} bytes of AST: {args.out}")
     return 0
 
@@ -4711,7 +4757,11 @@ def main(argv=None):
     light.add_argument("--seeds", type=int, default=300)
     light.add_argument("--start", type=int, default=0)
     light.add_argument("--profile", choices=sorted(PROFILES), default="core")
-    emit = sub.add_parser("emit")
+    # The reference outcomes follow this Zig version's safety checks (`LEGACY_CHECKS`).
+    zig_version = argparse.ArgumentParser(add_help=False)
+    zig_version.add_argument("--zig-version", default=os.environ.get("AIR2LEAN_ZIG_VERSION") or None,
+                             help="Zig version of the native and AIR compilers (default: AIR2LEAN_ZIG_VERSION, else the newest)")
+    emit = sub.add_parser("emit", parents=[zig_version])
     emit.add_argument("seed", type=int)
     emit.add_argument("out")
     emit.add_argument("--profile", choices=sorted(PROFILES), default="core")
@@ -4721,14 +4771,15 @@ def main(argv=None):
     checks.add_argument("namespace")
     checks.add_argument("out")
     checks.add_argument("--seed-bug", choices=sorted(CONTROL_BUGS), help="rewrite the translation first (control)")
-    case = sub.add_parser("case", help="write the case files of a program AST (a committed or shrunk program.json)")
+    case = sub.add_parser("case", parents=[zig_version],
+                          help="write the case files of a program AST (a committed or shrunk program.json)")
     case.add_argument("program")
     case.add_argument("out")
     recorded_ = sub.add_parser("recorded", help="the recorded result of a committed reproducer's case.json")
     recorded_.add_argument("case")
     control = sub.add_parser("control", help="list the seeded model bugs, or write the control case to OUT_DIR")
     control.add_argument("out", nargs="?")
-    shrink_ = sub.add_parser("shrink")
+    shrink_ = sub.add_parser("shrink", parents=[zig_version])
     shrink_.add_argument("program")
     shrink_.add_argument("--command", required=True, help="shell command; {dir} is the case directory")
     shrink_.add_argument("--budget", type=int, default=2000)

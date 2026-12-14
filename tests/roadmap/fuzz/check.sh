@@ -7,8 +7,10 @@
 #                                    native test, AIR export + translation, Lean evaluation. ext and lang
 #                                    also compare illegal behaviour: the native safety panic and the model's error
 #   --reproduces CASE_DIR STAGE      exit 1 iff STAGE (native|translate|lean) is the first failing stage
-# --heavy needs AIR2LEAN_ZIG_NATIVE (stock Zig) and AIR2LEAN_ZIG_AIR (patched Zig). It runs
-# compilers and Lean sequentially; wrap the whole invocation in one scripts/build-guard.py.
+# --heavy needs AIR2LEAN_ZIG_NATIVE (stock Zig) and AIR2LEAN_ZIG_AIR (patched Zig), and
+# AIR2LEAN_ZIG_VERSION for a version other than the newest (the reference outcomes follow its safety
+# checks, zig_gen.py LEGACY_CHECKS; --campaign sets it). It runs compilers and Lean sequentially;
+# wrap the whole invocation in one scripts/build-guard.py.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -52,12 +54,16 @@ first_failure() {
 # AIR2LEAN_FUZZ_X86_IMAGE (a linux/amd64 Docker image without an ENTRYPOINT; the harness is static),
 # the harness is also cross-built for x86_64-linux, the translation's target, and run in a
 # `--platform linux/amd64` container (Rosetta on Apple silicon, docs/rosetta.md).
+# A harness that ends early (a crash after unchecked illegal behaviour, Zig 0.14.1's `@intFromFloat`)
+# gets a `FUZZEXIT <status>` line; `verify` accepts it only at an input whose reference outcome is
+# unchecked illegal behaviour.
 native_ext() {
-  local dir=$1 cache
+  local dir=$1 cache status=0
   cache=${AIR2LEAN_FUZZ_ZIG_CACHE:-$dir/zig-cache}
   "$AIR2LEAN_ZIG_NATIVE" build-exe "$dir/driver.zig" -OReleaseSafe -femit-bin="$dir/driver" \
     --cache-dir "$cache" --global-cache-dir "$cache" || return 1
-  "$dir/driver" 2>"$dir/native.out" || return 1
+  "$dir/driver" 2>"$dir/native.out" || status=$?
+  [ "$status" = 0 ] || echo "FUZZEXIT $status" >>"$dir/native.out"
   python3 "$here/zig_gen.py" verify native "$dir/expected.json" "$dir/native.out" || return 1
   [ -n "${AIR2LEAN_FUZZ_X86_IMAGE:-}" ] || return 0
   # The Mac cannot tell what the Docker engine is; -z norelro is harmless elsewhere.
@@ -65,9 +71,15 @@ native_ext() {
   "$AIR2LEAN_ZIG_NATIVE" build-exe "$dir/driver.zig" -OReleaseSafe -target x86_64-linux -mcpu=baseline \
     ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -femit-bin="$dir/driver-x86_64-linux" \
     --cache-dir "$cache" --global-cache-dir "$cache" || return 1
+  status=0
   docker run --rm --platform linux/amd64 -v "$dir:/case:ro" "$AIR2LEAN_FUZZ_X86_IMAGE" \
-    /case/driver-x86_64-linux 2>"$dir/native-x86_64-linux.out" \
-    || { echo 'error: the x86_64-linux harness did not run to completion'; return 1; }
+    /case/driver-x86_64-linux 2>"$dir/native-x86_64-linux.out" || status=$?
+  # 125-127: Docker could not start the harness.
+  case "$status" in
+    0) ;;
+    125|126|127) echo 'error: the x86_64-linux harness did not run'; return 1 ;;
+    *) echo "FUZZEXIT $status" >>"$dir/native-x86_64-linux.out" ;;
+  esac
   python3 "$here/zig_gen.py" verify native "$dir/expected.json" "$dir/native-x86_64-linux.out" || return 1
 }
 

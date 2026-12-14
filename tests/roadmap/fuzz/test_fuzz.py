@@ -823,6 +823,43 @@ class ZigGenerator(unittest.TestCase):
                       '(Fuzze1.mem0 .fresh))}"', text)
         self.assertNotIn("#guard", text)
 
+    def test_zig_0_14_1_safety_checks(self):
+        """The reference follows Zig 0.14.1's Sema where it checks differently (LEGACY_CHECKS)."""
+        def run(program, zig):
+            self.assertIsNone(zig_gen.typecheck_error(program))
+            return zig_gen.evaluate(program, zig)[0]
+
+        cast = lambda src, dst, v: _ext([], ret=("conv", "widen", dst, "u32", ["conv", "intcast", src, dst, LIT(src, v)]))  # noqa: E731
+        # One `integerOutOfBounds` later; 0.14.1 tells a narrowing (fewer value bits) from a sign loss.
+        self.assertEqual(run(cast("i33", "u9", -1), None), {"panic": "integerOutOfBounds"})
+        self.assertEqual(run(cast("i33", "u9", -1), "0.14.1"), {"panic": "castTruncatedData"})
+        self.assertEqual(run(cast("i7", "u9", -1), "0.14.1"), {"panic": "negativeToUnsigned"})
+        self.assertEqual(run(cast("u32", "u9", 600), "0.14.1"), {"panic": "castTruncatedData"})
+        self.assertEqual(run(cast("u32", "u9", 6), "0.14.1"), {"ok": 6})
+        # `<<|` checks its count in 0.14.1 when the width is not a power of two.
+        shl = lambda ty, c: _lang([], ret=("conv", "widen", ty, "u32", ["sat", "<<|", ty, LIT(ty, 1), LIT(ty, c)]))  # noqa: E731
+        self.assertEqual(run(shl("u7", 7), None), {"ok": 127})
+        self.assertEqual(run(shl("u7", 7), "0.14.1"), {"panic": "shiftRhsTooBig"})
+        self.assertEqual(run(shl("u7", 6), "0.14.1"), {"ok": 64})
+        self.assertEqual(run(shl("u8", 9), "0.14.1"), {"ok": 255})
+        # 0.14.1's `@intFromFloat` converts before its check: out of range is unchecked illegal behaviour.
+        to_int = _ext([], ret=("conv", "bitcast", "i32", "u32", ["conv", "widen", "i7", "i32",
+                                                                  ["f2i", "f32", "i7", LIT("f32", 0x42800000), False]]))
+        self.assertEqual(run(to_int, None), {"panic": "integerPartOutOfBounds"})
+        self.assertEqual(run(to_int, "0.14.1"), {"illegal": "integerPartOutOfBounds"})
+        # Such an input has any native outcome, a harness that crashed at it included (`FUZZEXIT`), and
+        # `.illegal` in the model; a harness that ended at any other input is a mismatch.
+        expected = [{"ok": 5}, {"illegal": "integerPartOutOfBounds"}, {"ok": 1}]
+        self.assertEqual(zig_gen.verify(expected, "FUZZ 0 ok 5\nFUZZ 1 ok 77\nFUZZ 2 ok 1\n", "native"), [])
+        self.assertEqual(zig_gen.verify(expected, "FUZZ 0 ok 5\nFUZZEXIT 139\n", "native"), [])
+        errors = zig_gen.verify(expected, "FUZZEXIT 139\n", "native")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("harness ended at input 0 with status 139", errors[0])
+        self.assertEqual(len(zig_gen.verify(expected, "FUZZ 0 ok 5\nFUZZ 1 ok 7\nFUZZ 2 ok 1\nFUZZEXIT 1\n", "native")), 1)
+        lean = "FUZZ 0 ok 5\nFUZZ 1 fail Zig.Error.illegal\nFUZZ 2 ok 1\n"
+        self.assertEqual(zig_gen.verify(expected, lean, "lean"), [])
+        self.assertEqual(len(zig_gen.verify(expected, lean.replace("illegal", "overflow"), "lean")), 1)
+
     def test_ext_shrinker_is_minimal_for_synthetic_oracle(self):
         def panics_on_division(program):
             return any(outcome.get("panic") == "divideByZero" for outcome in zig_gen.evaluate(program))
