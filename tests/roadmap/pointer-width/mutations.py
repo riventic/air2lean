@@ -11,7 +11,7 @@ extern struct of C integers, the overflow of an addition, a C integer conversion
 or an allocation size); it is killed only when the
 proofs fail in exactly the theorems that state the fact (`broken`), never by an import or a type
 error. Only then it reports the kill (`kill`). A mutant of an atomics or a vectors translation
-(`LINE_MUTANTS`, `PointerWidth/{Atomics,Vectors}/V0_17_1/{Wasm32,X64}/Gen.lean`, which have no
+(`LINE_MUTANTS`, `PointerWidth/{Atomics,Vectors,CPtrs}/V0_17_1/{Wasm32,X64}/Gen.lean`, which have no
 theorem)
 is killed when its `Lines.lean` runs and exactly the lines of its cases differ from the native
 observation. `--self-test` checks every anchor.
@@ -82,6 +82,21 @@ MUTANTS = {
         ("Zig.Enc.fields 24 [(0, Zig.Enc.encode v.c), (8, Zig.Enc.encode v.ll), (16, Zig.Enc.encode v.us), (20, Zig.Enc.encode v.ul)]",
          "Zig.Enc.fields 28 [(0, Zig.Enc.encode v.c), (8, Zig.Enc.encode v.ll), (16, Zig.Enc.encode v.us), (24, Zig.Enc.encode v.ul)]"),
     ], ["layout_sizes", "mixed_w32", "setMixedUs_w32"]),
+    # The Zig 0.14.1 exports (the instantiated proofs of `PointerWidth/V0_14_1`,
+    # `CInts/V0_14_1`, `Names/V0_14_1`): the `usize` increment wraps; `c_long` is incremented as
+    # unsigned; 0.14.1's `@errorName` (from the compilation's error table) is one byte too long.
+    "wasm32-0141-usize-add-wraps": ("V0_14_1/Wasm32", [
+        ("let i1 ← Zig.add false p0 (1 : BitVec 32)", "let i1 ← pure (Zig.addWrap p0 (1 : BitVec 32))"),
+    ], ["succ_w32", "succ_boundary"]),
+    "wasm32-0141-c-long-add-unsigned": ("CInts/V0_14_1/Wasm32", [
+        ("def longSucc (p0 : BitVec 32) : Zig.Result (BitVec 32) := do\n  let e ← ((do\n"
+         "    let i1 ← Zig.add true p0 (1 : BitVec 32)",
+         "def longSucc (p0 : BitVec 32) : Zig.Result (BitVec 32) := do\n  let e ← ((do\n"
+         "    let i1 ← Zig.add false p0 (1 : BitVec 32)"),
+    ], ["longSucc_w32", "succ_boundary"]),
+    "wasm32-0141-error-name-length-plus-one": ("Names/V0_14_1/Wasm32", [
+        ("BitVec.ofNat 32 e.utf8ByteSize⟩", "BitVec.ofNat 32 (e.utf8ByteSize + 1)⟩"),
+    ], ["faultName_w32"]),
 }
 
 
@@ -102,6 +117,32 @@ LINE_MUTANTS = {
         ("    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) p1\n",
          "    let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 8 (⟨some 8, 0⟩ : Zig.Ptr) (p1.setWidth 32)\n"),
     ], "atomics-x86_64-linux.txt", ["usizeAdd", "usizeAddTop"]),
+    # aarch64-linux's unsigned `c_char` widened to `c_int` with sign extension.
+    "a64-c-char-widened-signed": ("CChar/V0_17_1/A64", [
+        ("    let i2 ← Zig.intCast false true 32 i1 (safe := false)\n    pure (.ret i2)) : Zig.M fromByteLocals",
+         "    let i2 ← Zig.intCast true true 32 i1 (safe := false)\n    pure (.ret i2)) : Zig.M fromByteLocals"),
+    ], "c_char-aarch64-linux.txt", ["fromByteHigh"]),
+    # aarch64-linux's unsigned `c_char` shifted right arithmetically.
+    "a64-c-char-shift-arithmetic": ("CChar/V0_17_1/A64", [
+        ("Zig.shr false i1 (1 : BitVec 3)", "Zig.shr true i1 (1 : BitVec 3)"),
+    ], "c_char-aarch64-linux.txt", ["shr"]),
+    # aarch64-linux's unsigned `c_char`s compared as signed bytes.
+    "a64-c-char-compare-signed": ("CChar/V0_17_1/A64", [
+        ("Zig.lt false i4 i5", "Zig.lt true i4 i5"),
+    ], "c_char-aarch64-linux.txt", ["lessHigh"]),
+    # C pointer arithmetic with a 1-byte stride for `u16` items: the offset pointer is `n` bytes
+    # past the base, and its item read is misaligned (n = 3) or another item (n = 4).
+    "wasm32-c-pointer-u16-stride-1": ("CPtrs/V0_17_1/Wasm32", [
+        ("(·.elemOf 2 p0))", "(·.elemOf 1 p0))"),
+    ], "cptrs-wasm32.txt", ["cAddDiff", "cAddDiffEnd"]),
+    # `@intFromPtr` of a null `?*T` at 32 bits gives 1, not 0.
+    "wasm32-optional-null-address-one": ("CPtrs/V0_17_1/Wasm32", [
+        ("Zig.optPtrAddrOf .w32 v2", "(v2).elim (pure 1) (Zig.ptrAddrOf .w32)"),
+    ], "cptrs-wasm32.txt", ["optAddrNull"]),
+    # A C pointer to address zero converted to `?[*]T` as `some`, not `null`.
+    "wasm32-c-null-to-optional-some": ("CPtrs/V0_17_1/Wasm32", [
+        ("Zig.callM (Zig.ptrToOptional i1)", "pure (some i1)"),
+    ], "cptrs-wasm32.txt", ["cToOptionalNull"]),
     # A `usize` vector lane at the 64-bit stride on wasm32: lane 1 lands on lane 2's bits.
     "wasm32-vector-usize-lane-stride-64": ("Vectors/V0_17_1/Wasm32", [
         ("Zig.storeLane (α := BitVec 32) 12 4 32 i5 p1", "Zig.storeLane (α := BitVec 32) 12 4 64 i5 p1"),

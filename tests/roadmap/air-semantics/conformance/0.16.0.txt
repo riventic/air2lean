@@ -9,10 +9,14 @@ basic.weightedTardiness
 errors.digitOrZero
 errors.parseDigit
 errors.sumDigits
+layout.addrEq
+layout.align4
 layout.asConst
 layout.dropConst
 layout.floatBits
 layout.laneSet
+layout.ptrFromAddr
+layout.ptrRoundTrip
 layout.useRec
 options.find
 options.findOr

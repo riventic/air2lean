@@ -50,6 +50,15 @@
       "cwd": "repo"
     },
     {
+      "out": "air/{version}/tuple_items_x64",
+      "source": "tuple_items.zig",
+      "filter": "tuple_items.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-target", "x86_64-linux-musl",
+               "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
       "out": "air/{version}/reject_lanes",
       "source": "reject_lanes.zig",
       "filter": "reject_lanes.",
@@ -134,6 +143,22 @@
       "source": "packed_eq016.zig",
       "filter": "packed_eq016.",
       "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/packed_const016",
+      "source": "packed_const016.zig",
+      "filter": "packed_const016.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/zero_bits",
+      "source": "zero_bits.zig",
+      "filter": "zero_bits.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "cwd": "repo"
     }

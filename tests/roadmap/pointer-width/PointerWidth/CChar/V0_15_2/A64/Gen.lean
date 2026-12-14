@@ -1,0 +1,159 @@
+-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"gnu","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"generic","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["enable_select_opt","ete","fp_armv8","fuse_adrp_add","fuse_aes","neon","trbe","use_postra_scheduler"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"aarch64-linux.5.10...6.16-gnu.2.31","zig_version":"0.15.2"}}
+import ZigLean
+
+
+namespace PointerWidth.CChar.V0_15_2.A64
+
+structure cmpFirstLocals where
+  deriving Inhabited
+
+inductive cmpFirstExit where
+  | ret (v : BitVec 32)
+  | br7 (v : BitVec 32)
+
+def cmpFirst (p0 : BitVec 8) (p1 : BitVec 8) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let i2 ← pure (p0)
+    let i3 ← Zig.intCast false true 32 i2 (safe := false)
+    let i4 ← pure (p1)
+    let i5 ← Zig.intCast false true 32 i4 (safe := false)
+    let i6 ← Zig.sub true i3 i5
+    match ← ((do
+      let i8 ← pure (i6)
+      let i9 ← pure (Zig.gt true i8 (0 : BitVec 32))
+      let i10 ← pure (if i9 then 1 else 0 : BitVec 1)
+      let i11 ← Zig.intCast false true 32 i10 (safe := false)
+      let i12 ← pure (i6)
+      let i13 ← pure (Zig.lt true i12 (0 : BitVec 32))
+      let i14 ← pure (if i13 then 1 else 0 : BitVec 1)
+      let i15 ← Zig.intCast false true 32 i14 (safe := false)
+      let i16 ← Zig.sub true i11 i15
+      pure (.br7 i16)) : Zig.M cmpFirstLocals cmpFirstExit) with
+    | .br7 v7 => (do
+      pure (.ret v7))
+    | e => pure e) : Zig.M cmpFirstLocals cmpFirstExit).run' (default : cmpFirstLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] cmpFirst
+
+structure fromByteLocals where
+  deriving Inhabited
+
+inductive fromByteExit where
+  | ret (v : BitVec 32)
+
+def fromByte (p0 : BitVec 8) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let i1 ← pure (p0)
+    let i2 ← Zig.intCast false true 32 i1 (safe := false)
+    pure (.ret i2)) : Zig.M fromByteLocals fromByteExit).run' (default : fromByteLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] fromByte
+
+structure lessLocals where
+  deriving Inhabited
+
+inductive lessExit where
+  | ret (v : Bool)
+
+def less (p0 : BitVec 8) (p1 : BitVec 8) : Zig.Result (Bool) := do
+  let e ← ((do
+    let i2 ← pure (p0)
+    let i3 ← pure (p1)
+    let i4 ← pure (i2)
+    let i5 ← pure (i3)
+    let i6 ← pure (Zig.lt false i4 i5)
+    pure (.ret i6)) : Zig.M lessLocals lessExit).run' (default : lessLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] less
+
+structure rangeLocals where
+  deriving Inhabited
+
+inductive rangeExit where
+  | ret (v : BitVec 32)
+
+def range  : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    pure (.ret (255000 : BitVec 32))) : Zig.M rangeLocals rangeExit).run' (default : rangeLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] range
+
+structure shrLocals where
+  deriving Inhabited
+
+inductive shrExit where
+  | ret (v : BitVec 8)
+
+def shr (p0 : BitVec 8) : Zig.Result (BitVec 8) := do
+  let e ← ((do
+    let i1 ← pure (p0)
+    let i2 ← pure (Zig.shr false i1 (1 : BitVec 3))
+    let i3 ← pure (i2)
+    pure (.ret i3)) : Zig.M shrLocals shrExit).run' (default : shrLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] shr
+
+structure succLocals where
+  deriving Inhabited
+
+inductive succExit where
+  | ret (v : BitVec 8)
+
+def succ (p0 : BitVec 8) : Zig.Result (BitVec 8) := do
+  let e ← ((do
+    let i1 ← pure (p0)
+    let i2 ← Zig.add false i1 (1 : BitVec 8)
+    let i3 ← pure (i2)
+    pure (.ret i3)) : Zig.M succLocals succExit).run' (default : succLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] succ
+
+structure succMaxLocals where
+  c : BitVec 8
+  deriving Inhabited
+
+inductive succMaxExit where
+  | ret (v : BitVec 8)
+
+def succMax  : Zig.Result (BitVec 8) := do
+  let e ← ((do
+    modify (fun s => { s with c := (255 : BitVec 8) })
+    let i2 ← pure ((← get).c)
+    let i3 ← Zig.add false i2 (1 : BitVec 8)
+    pure (.ret i3)) : Zig.M succMaxLocals succMaxExit).run' (default : succMaxLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] succMax
+
+structure wrapSuccLocals where
+  deriving Inhabited
+
+inductive wrapSuccExit where
+  | ret (v : BitVec 8)
+
+def wrapSucc (p0 : BitVec 8) : Zig.Result (BitVec 8) := do
+  let e ← ((do
+    let i1 ← pure (p0)
+    let i2 ← pure (Zig.addWrap i1 (1 : BitVec 8))
+    let i3 ← pure (i2)
+    pure (.ret i3)) : Zig.M wrapSuccLocals wrapSuccExit).run' (default : wrapSuccLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] wrapSucc
+
+end PointerWidth.CChar.V0_15_2.A64

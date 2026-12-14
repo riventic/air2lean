@@ -905,9 +905,69 @@ def callChecks : List Check := [
   stuckOn "call.arg.count" (fn #[tU8] #[ret 1 (.inst 0)]) [u8 1, u8 2],
   stuckOn "call.arg.error.unknown" (fn #[tEU] #[ret 1 (cU8 0)]) [.errErr "Z"]]
 
+/-! ## Pointers and addresses
+
+The first block of the empty memory is at address 4096 (the fresh placement), so the four bytes of
+`withBytes` are at 4096 … 4099. -/
+
+/-- A function of a 32-bit target (`usize` is `u32`). -/
+def fn32 (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with dialect := { Dialect.ofVersion .v0_17_1 with ptrBytes := 4 } }
+
+/-- `f(n) = (@ptrFromInt(n) : rt).*`, read as a `u8`. -/
+def loadAt (rt : TyId) : Func :=
+  fn #[tU64] #[⟨1, rt, .bitcast false (.inst 0)⟩, ⟨2, tU8, .load (.inst 1)⟩, ret 3 (.inst 2)]
+
+/-- `f(p) = @intFromPtr(p)` on a 32-bit target. -/
+def addr32 : Func := fn32 #[tMany] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)]
+
+def addrChecks : List Check := [
+  -- `@intFromPtr`: the address of the block plus the offset.
+  ⟨"addr.of.ptr", withBytes fun p => exec (un tMany tU64 (.bitcast false)) [.ptr (p.elem 1 2)],
+    .val (u64 4098)⟩,
+  good "addr.of.ptr.noblock" (un tMany tU64 (.bitcast false)) [.ptr ⟨none, 77⟩] (u64 77),
+  bad "addr.of.ptr.dangling" (un tMany tU64 (.bitcast false)) [.ptr ⟨some 3, 0⟩] .illegal,
+  -- On a 32-bit target `usize` is `u32`, and an address past its range has no value.
+  good "addr.of.ptr.w32" addr32 [.ptr ⟨none, 77⟩] (u32 77),
+  bad "addr.of.ptr.w32.wide" addr32 [.ptr ⟨none, 4294967301⟩] .unspecified,
+  stuckOn "addr.of.ptr.width" (un tMany tU32 (.bitcast false)) [.ptr ⟨none, 77⟩],
+  -- `@ptrFromInt`: the pointer into the block that covers the address, after the checks.
+  ⟨"addr.to.ptr", withBytes fun _ => exec (loadAt tMany) [u64 4097], .val (u8 20)⟩,
+  ⟨"addr.round.trip", withBytes fun p => exec (fn #[tMany] #[⟨1, tU64, .bitcast false (.inst 0)⟩,
+      ⟨2, tMany, .bitcast false (.inst 1)⟩, ⟨3, tU8, .load (.inst 2)⟩, ret 4 (.inst 3)])
+      [.ptr (p.elem 1 3)], .val (u8 40)⟩,
+  good "addr.to.ptr.noblock" (un tU64 tPU32 (.bitcast false)) [u64 8] (.ptr ⟨none, 8⟩),
+  bad "addr.to.ptr.null" (un tU64 tMany (.bitcast false)) [u64 0] .illegal,
+  bad "addr.to.ptr.misaligned" (un tU64 tPU32 (.bitcast false)) [u64 4097] .illegal,
+  bad "addr.to.ptr.noblock.load" (loadAt tMany) [u64 4097] .illegal,
+  stuckOn "addr.to.ptr.width" (un tU32 tMany (.bitcast false)) [u32 8],
+  -- A `bitcast` of an integer constant to a pointer is Sema's placeholder: no meaning.
+  stuckOn "addr.to.ptr.const" { fn #[] #[⟨0, tMany, .bitcast false (cIdx 8)⟩, ret 1 (.inst 0)] with
+    ret := tMany } [],
+  -- `@alignCast` checks the address against a stricter alignment, and no other pointer cast does.
+  ⟨"addr.align.cast", withBytes fun p => exec (un tMany tPU32 (.bitcast false)) [.ptr p],
+    .val (.ptr ⟨some 0, 0⟩)⟩,
+  ⟨"addr.align.cast.misaligned", withBytes fun p => exec (un tMany tPU32 (.bitcast false))
+    [.ptr (p.elem 1 2)], .err .illegal⟩,
+  -- To an alignment of 2, at an odd offset: no check, so a check of the result's alignment fails.
+  ⟨"addr.align.cast.looser", withBytes fun p =>
+    exec { un tPU32 tMany (.bitcast false) with layouts := layouts.set! tMany (ptrLayout 2) }
+    [.ptr (p.elem 1 1)], .val (.ptr ⟨some 0, 1⟩)⟩,
+  -- The bytes of an integer read as a pointer have no pointer value (decision R1, `Enc Ptr`),
+  -- even where they are a valid address (`punned`): a conservative `.illegal`.
+  ⟨"addr.int.bytes.as.ptr", (do
+      let pp ← Zig.allocStack 8 8
+      Zig.store 8 pp (4096 : BitVec 64)
+      exec (fn #[tPPU8] #[⟨1, tPU8, .load (.inst 0)⟩, ret 2 (.inst 1)]) [.ptr pp]), .err .illegal⟩,
+  -- A cast to a pointer type whose alignment the export does not give asserts an unknown one.
+  ⟨"addr.align.cast.unknown", withBytes fun p => exec
+    { un tMany tPU8 (.bitcast false) with layouts := layouts.set! tPU8 { size := some 8, align := some 8 } }
+    [.ptr p], .stuck⟩]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks
+  memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
+  addrChecks
 
 end SemArms
 

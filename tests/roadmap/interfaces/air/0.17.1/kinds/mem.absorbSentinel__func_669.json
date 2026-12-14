@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 4792
  },
- "instance_key": "821a84e8415883b687413ebd952b46583c5f1d3d398ac702dc1d5481d39fbd45",
+ "instance_key": "c05d9e4f79b166cfae7b465795d48d91a47334e0b22301adc6697d0e21e976b5",
  "params": [
   0
  ],
@@ -246,7 +246,7 @@
    "size": "slice",
    "const": false,
    "child": 10,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -260,7 +260,7 @@
    "size": "slice",
    "const": false,
    "child": 10,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -342,7 +342,7 @@
    "size": "many",
    "const": false,
    "child": 10,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -355,34 +355,11 @@
    "k": "noreturn"
   },
   {
-   "k": "enum",
-   "name": "kinds.E",
-   "module": "root",
-   "tag": 11,
-   "exhaustive": true,
-   "fields": [
-    {
-     "name": "a",
-     "value": "0"
-    },
-    {
-     "name": "b",
-     "value": "1"
-    },
-    {
-     "name": "end",
-     "value": "2"
-    }
-   ],
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
    "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "signed": true,
+   "bits": 48,
+   "abi_size": 8,
+   "abi_align": 8
   }
  ]
 }

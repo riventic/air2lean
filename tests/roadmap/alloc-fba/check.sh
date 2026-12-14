@@ -28,6 +28,39 @@ translate() {  # translate VERSION OUT
 # The retained translation is the fresh one, byte for byte (Lake builds the retained file).
 translate 0.17.1 "$work/Gen.lean"
 cmp "$work/Gen.lean" "$here/AllocFba/Gen.lean"
+# The wasm32-wasi exports at the 32-bit pointer width (AllocFba/Wasm32/<V>/Gen.lean); their
+# Eval.lean (`#guard`s: the native results, expected.txt) is written for 0.17.1 and instantiated.
+for v in 0.17.1 0.16.0; do
+  V="V${v//./_}"
+  "$translator" "$here/air/$v/client-wasm32" -o "$work/Gen-wasm32-$v.lean" \
+    --namespace "AllocFba.Wasm32.$V.Gen" --prefix client. --allocator-model translated
+  cmp "$work/Gen-wasm32-$v.lean" "$here/AllocFba/Wasm32/$V/Gen.lean"
+done
+python3 -B scripts/fixtures.py instance "$here/AllocFba/Wasm32/V0_17_1/Eval.lean" --subst V0_17_1=V0_16_0
+# Negative: at 32 bits `@returnAddress` is a 32-bit `usize`; the same export with a 64-bit one
+# (the 64-bit profile's type) is rejected.
+cp -R "$here/air/0.17.1/client-wasm32" "$work/retaddr64"
+python3 - "$work/retaddr64/mem.Allocator.alloc__func_0.json" <<'EOF'
+import json, sys
+path = sys.argv[1]
+doc = json.load(open(path))
+doc["types"].append({"k": "int", "signed": False, "bits": 64, "abi_size": 8, "abi_align": 8})
+def walk(x):
+    if isinstance(x, dict):
+        if x.get("tag") == "ret_addr":
+            x["ty"] = len(doc["types"]) - 1
+        for v in x.values(): walk(v)
+    elif isinstance(x, list):
+        for v in x: walk(v)
+walk(doc["body"])
+json.dump(doc, open(path, "w"))
+EOF
+if "$translator" "$work/retaddr64" -o "$work/retaddr64.lean" --namespace X --prefix client. \
+    --allocator-model translated 2> "$work/retaddr64.err"; then
+  echo "alloc-fba: a 64-bit @returnAddress on wasm32 was accepted" >&2; exit 1
+fi
+grep -q "@returnAddress must have type usize" "$work/retaddr64.err" \
+  || { cat "$work/retaddr64.err" >&2; echo "alloc-fba: wrong rejection of the 64-bit @returnAddress" >&2; exit 1; }
 # Axioms of every theorem of the proof modules, from the built environment: only the standard ones.
 # Named: the theorems, and `FBA.ledger`, a definition (a `ResetLedger` whose fields are proofs).
 named=()
@@ -58,5 +91,10 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
     --global-cache-dir "$work/cache" -femit-bin="$work/native"
   "$work/native" 2> "$work/native.txt"
   diff "$here/expected.txt" "$work/native.txt"
+  # The same results on wasm32-wasi (32-bit usize and slices), under Node's WASI.
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -target wasm32-wasi "$here/native.zig" \
+    --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native.wasm"
+  node --no-warnings tests/roadmap/pointer-width/run-wasi.mjs "$work/native.wasm" 2> "$work/native-wasm32.txt"
+  diff "$here/expected.txt" "$work/native-wasm32.txt"
 fi
 echo "alloc-fba: ok"

@@ -248,4 +248,13 @@ def storeLaneAt {α : Type} {w n : Nat} [Packed α w] (lanes hostSize align : Na
     (i : BitVec n) (v : α) : MemM Unit :=
   if i.toNat < lanes then storeLane hostSize align (i.toNat * w) p v else throw .illegal
 
+/-- `vector_store_elem` into an element-stride vector (the self-hosted x86_64 backend, Zig
+0.15.2; `ZigLean/VecStride.lean`'s `Vec.stridedEnc`): `v[i] = x` through a pointer `p` to a vector
+of `lanes` lanes stores `x` in lane `i`'s cell, the `size` bytes at byte `i * size`, as a lane
+pointer of lane `i` does. An index past the lanes is illegal behaviour; a safe build checks it
+first (the `outOfBounds` panic). -/
+def storeCellAt {α : Type} [Enc α] (lanes size align : Nat) (p : Ptr) (i : BitVec 64) (v : α) :
+    MemM Unit :=
+  if i.toNat < lanes then store align (p.elem size i) v else throw .illegal
+
 end Zig

@@ -82,7 +82,7 @@ class Committed(Scratch):
     def test_matrix_reflects_register_and_selection(self):
         doc = (ROOT/'docs/support-matrix.md').read_text()
         threadsync, asm = example_cells(doc, 'threadsync'), example_cells(doc, 'asm')
-        self.assertEqual([threadsync[v] for v in ('0.16.0', '0.15.2', '0.14.1')], ['—', 'yes', '—'])
+        self.assertEqual([threadsync[v] for v in ('0.16.0', '0.15.2', '0.14.1')], ['—', 'yes', 'yes'])
         self.assertEqual([asm[v] for v in ('0.16.0', '0.15.2', '0.14.1')], ['yes', 'yes', '—'])
         self.assertIn('| `asm` (x86_64 only) |', doc)
         self.assertIn('| D: Documentation | D01, D02, D03, D04 | — | — | — |', doc)
@@ -246,12 +246,12 @@ class Agreement(Scratch):
         self.assertProblem('default Zig versions disagree', code=2)
 
     def test_ci_example_list_must_match_selection(self):
-        self.edit('.github/workflows/ci.yml', 'pointers recursion variants"',
-                  'pointers recursion slices variants"')
+        self.edit('.github/workflows/ci.yml', 'pointers recursion threadsync variants"',
+                  'pointers recursion slices threadsync variants"')
         self.assertProblem('CI 0.14.1 examples')
 
     def test_readme_examples_table_names_every_example(self):
-        self.edit('README.md', '| `threadsync` (0.15.2) |', '| (0.15.2) |')
+        self.edit('README.md', '| `threadsync` (0.14.1, 0.15.2) |', '| (0.14.1, 0.15.2) |')
         self.assertProblem('README.md examples table omits `threadsync`')
 
     def test_plan_open_work_repeats_no_completed_work(self):

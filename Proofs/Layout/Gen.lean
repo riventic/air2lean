@@ -29,6 +29,96 @@ instance : Zig.Enc Word where
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩
 
+inductive TaggedTag where
+  | byte
+  | pair
+  deriving Repr, Inhabited, DecidableEq
+
+def TaggedTag.toBits : TaggedTag → BitVec 32
+  | .byte => (0 : BitVec 32)
+  | .pair => (1 : BitVec 32)
+
+def TaggedTag.ofInt? (v : Int) : Option TaggedTag :=
+  if v = 0 then Option.some .byte else if v = 1 then Option.some .pair else Option.none
+
+def TaggedTag.isNamed (_ : TaggedTag) : Bool := true
+
+instance : Zig.Packed TaggedTag 32 where
+  toBits := TaggedTag.toBits
+  ofBits b := (TaggedTag.ofInt? (Zig.val false b)).getD default
+  valid b := (TaggedTag.ofInt? (Zig.val false b)).isSome
+
+instance : Zig.Enc TaggedTag where
+  size := 4
+  align := 4
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 32 ← Zig.Enc.decode bs
+    match TaggedTag.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+inductive Tagged where
+  | byte (v : BitVec 8)
+  | pair (v : Vector (BitVec 8) 2)
+  | undef_byte (v : BitVec 8) (written : List String)
+  | undef_pair (v : Vector (BitVec 8) 2) (written : List String)
+  deriving Repr, Inhabited, DecidableEq
+
+def Tagged.tag : Tagged → TaggedTag
+  | .byte _ => .byte
+  | .undef_byte _ _ => .byte
+  | .pair _ => .pair
+  | .undef_pair _ _ => .pair
+
+def Tagged.get_byte : Tagged → Zig.Result (BitVec 8)
+  | .byte v => pure v
+  | .undef_byte _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Tagged.modify_byte (g : BitVec 8 → BitVec 8) : Tagged → Tagged
+  | .byte v => .byte (g v)
+  | .undef_byte v w => .undef_byte (g v) w
+  | _ => .undef_byte (g default) []
+
+def Tagged.setTag_byte : Tagged → Tagged
+  | .byte v => .byte v
+  | .undef_byte v w => .undef_byte v w
+  | _ => .undef_byte default []
+
+def Tagged.set_byte (v : BitVec 8) (_ : Tagged) : Tagged := .byte v
+
+def Tagged.get_pair : Tagged → Zig.Result (Vector (BitVec 8) 2)
+  | .pair v => pure v
+  | .undef_pair _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Tagged.modify_pair (g : Vector (BitVec 8) 2 → Vector (BitVec 8) 2) : Tagged → Tagged
+  | .pair v => .pair (g v)
+  | .undef_pair v w => .undef_pair (g v) w
+  | _ => .undef_pair (g default) []
+
+def Tagged.setTag_pair : Tagged → Tagged
+  | .pair v => .pair v
+  | .undef_pair v w => .undef_pair v w
+  | _ => .undef_pair default []
+
+def Tagged.set_pair (v : Vector (BitVec 8) 2) (_ : Tagged) : Tagged := .pair v
+
+instance : Zig.Enc Tagged where
+  size := 8
+  align := 4
+  encode v := match v with
+    | .byte x => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag), (4, Zig.Enc.encode x)]
+    | .pair x => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag), (4, Zig.Enc.encode x)]
+    | .undef_byte _ _ => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag)]
+    | .undef_pair _ _ => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag)]
+  decode bs := do
+    let t : TaggedTag ← Zig.Enc.decodeAt bs 0
+    match t with
+    | .byte => pure (.byte (← Zig.Enc.decodeAt bs 4))
+    | .pair => pure (.pair (← Zig.Enc.decodeAt bs 4))
+
 inductive ShapeTag where
   | circle
   | rect
@@ -233,6 +323,40 @@ instance : Zig.Enc Pair where
   encode v := Zig.Enc.encode (Zig.Packed.toBits v)
   decode bs := do
     let b : BitVec 6 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+structure Inner where
+  a : BitVec 4
+  b : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Inner 12 where
+  toBits v := ((Zig.Packed.toBits v.a).setWidth 12 <<< 0) ||| ((Zig.Packed.toBits v.b).setWidth 12 <<< 4)
+  ofBits b := { a := Zig.Packed.get b 0, b := Zig.Packed.get b 4 }
+
+instance : Zig.Enc Inner where
+  size := 2
+  align := 2
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 12 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+structure Outer where
+  lo : BitVec 4
+  mid : Inner
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Outer 16 where
+  toBits v := ((Zig.Packed.toBits v.lo).setWidth 16 <<< 0) ||| ((Zig.Packed.toBits v.mid).setWidth 16 <<< 4)
+  ofBits b := { lo := Zig.Packed.get b 0, mid := Zig.Packed.get b 4 }
+
+instance : Zig.Enc Outer where
+  size := 2
+  align := 2
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 16 ← Zig.Enc.decode bs
     Zig.Packed.ofBits? b
 
 inductive NumTag where
@@ -635,6 +759,24 @@ def bump (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
 
 attribute [zig_run] bump
 
+structure bumpB__anon_1ede8521fb2aLocals where
+  deriving Inhabited
+
+inductive bumpB__anon_1ede8521fb2aExit where
+  | ret
+
+def bumpB__anon_1ede8521fb2a (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i2 ← pure p0
+    let i3 ← Zig.loadBits (BitVec 8) 2 2 8 i2
+    let i4 ← pure (Zig.addWrap i3 p1)
+    Zig.storeBits (α := BitVec 8) 2 2 8 i2 i4
+    pure .ret) : Zig.MM bumpB__anon_1ede8521fb2aLocals bumpB__anon_1ede8521fb2aExit).run' (default : bumpB__anon_1ede8521fb2aLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] bumpB__anon_1ede8521fb2a
+
 structure digitLocals where
   deriving Inhabited
 
@@ -709,6 +851,26 @@ def bumpDigit (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
 
 attribute [zig_run] bumpDigit
 
+structure bumpInnerLocals where
+  deriving Inhabited
+
+inductive bumpInnerExit where
+  | ret (v : BitVec 16)
+
+def bumpInner (p0 : Zig.Ptr) (p1 : BitVec 16) (p2 : BitVec 8) : Zig.MemM (BitVec 16) := do
+  let e ← ((do
+    let i3 ← Zig.Packed.ofBits? (α := Outer) p1
+    Zig.store (α := Outer) 2 p0 i3
+    let i5 ← pure p0
+    let _i6 ← Zig.callM (bumpB__anon_1ede8521fb2a i5 p2)
+    let i7 ← Zig.load (Outer) 2 p0
+    let i8 ← pure (Zig.Packed.toBits i7)
+    pure (.ret i8)) : Zig.MM bumpInnerLocals bumpInnerExit).run' (default : bumpInnerLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] bumpInner
+
 structure bumpPairLocals where
   deriving Inhabited
 
@@ -731,6 +893,37 @@ def bumpPair (p0 : Zig.Ptr) (p1 : BitVec 6) : Zig.MemM (BitVec 3) := do
 
 attribute [zig_run] bumpPair
 
+structure bumpTaggedLocals where
+  deriving Inhabited
+
+inductive bumpTaggedExit where
+  | ret (v : BitVec 8)
+
+def bumpTagged (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (BitVec 8) := do
+  let e ← ((do
+    let i2 ← Zig.load (Tagged) 4 p0
+    let i3 ← pure (Tagged.tag i2)
+    match i3 with
+    | .byte => (do
+      let i7 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+      let i8 ← Zig.load (BitVec 8) 1 i7
+      let i9 ← pure (Zig.addWrap i8 p1)
+      Zig.store (α := BitVec 8) 1 i7 i9
+      let i11 ← Zig.load (BitVec 8) 1 i7
+      pure (.ret i11))
+    | .pair => (do
+      let i13 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+      let i14 ← pure i13
+      let i15 ← Zig.load (BitVec 8) 1 i14
+      let i16 ← pure (Zig.addWrap i15 p1)
+      Zig.store (α := BitVec 8) 1 i14 i16
+      let i18 ← Zig.callM (Zig.load (BitVec 8) 1 (i13.elem 1 (1 : BitVec 64)))
+      pure (.ret i18))) : Zig.MM bumpTaggedLocals bumpTaggedExit).run' (default : bumpTaggedLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] bumpTagged
+
 structure byteToFlagsLocals where
   deriving Inhabited
 
@@ -745,6 +938,60 @@ def byteToFlags (p0 : BitVec 8) : Zig.Result (Flags) := do
   | .ret v => pure v
 
 attribute [zig_run] byteToFlags
+
+structure shapeAreaLocals where
+  deriving Inhabited
+
+inductive shapeAreaExit where
+  | ret (v : BitVec 32)
+  | br3 (v : BitVec 32)
+
+def shapeArea (p0 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    let i1 ← Zig.load (Shape) 4 p0
+    let i2 ← pure (Shape.tag i1)
+    match ← ((do
+      match i2 with
+      | .circle => (do
+        let i7 ← Zig.callR (Shape.get_circle i1)
+        let i8 ← pure (Zig.mulWrap (3 : BitVec 32) i7)
+        let i9 ← pure (Zig.mulWrap i8 i7)
+        pure (.br3 i9))
+      | .rect => (do
+        let i11 ← Zig.callR (Shape.get_rect i1)
+        let i12 ← pure ((i11).w)
+        let i13 ← Zig.intCast false false 32 i12 (safe := false)
+        let i14 ← pure ((i11).h)
+        let i15 ← Zig.intCast false false 32 i14 (safe := false)
+        let i16 ← pure (Zig.mulWrap i13 i15)
+        pure (.br3 i16))
+      | .none => (do
+        pure (.br3 (0 : BitVec 32)))) : Zig.MM shapeAreaLocals shapeAreaExit) with
+    | .br3 v3 => (do
+      pure (.ret v3))
+    | e => pure e) : Zig.MM shapeAreaLocals shapeAreaExit).run' (default : shapeAreaLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] shapeArea
+
+structure copyShapeLocals where
+  deriving Inhabited
+
+inductive copyShapeExit where
+  | ret (v : BitVec 32)
+
+def copyShape (p0 : Zig.Ptr) (p1 : Shape) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    Zig.store (α := Shape) 4 p0 p1
+    let i3 ← pure (p0)
+    let i4 ← Zig.callM (shapeArea i3)
+    pure (.ret i4)) : Zig.MM copyShapeLocals copyShapeExit).run' (default : copyShapeLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] copyShape
 
 structure ctlModeLocals where
   deriving Inhabited
@@ -1413,43 +1660,6 @@ def setRegFlags (p0 : Zig.Ptr) (p1 : Flags) : Zig.MemM (BitVec 8) := do
   | .ret v => pure v
 
 attribute [zig_run] setRegFlags
-
-structure shapeAreaLocals where
-  deriving Inhabited
-
-inductive shapeAreaExit where
-  | ret (v : BitVec 32)
-  | br3 (v : BitVec 32)
-
-def shapeArea (p0 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
-  let e ← ((do
-    let i1 ← Zig.load (Shape) 4 p0
-    let i2 ← pure (Shape.tag i1)
-    match ← ((do
-      match i2 with
-      | .circle => (do
-        let i7 ← Zig.callR (Shape.get_circle i1)
-        let i8 ← pure (Zig.mulWrap (3 : BitVec 32) i7)
-        let i9 ← pure (Zig.mulWrap i8 i7)
-        pure (.br3 i9))
-      | .rect => (do
-        let i11 ← Zig.callR (Shape.get_rect i1)
-        let i12 ← pure ((i11).w)
-        let i13 ← Zig.intCast false false 32 i12 (safe := false)
-        let i14 ← pure ((i11).h)
-        let i15 ← Zig.intCast false false 32 i14 (safe := false)
-        let i16 ← pure (Zig.mulWrap i13 i15)
-        pure (.br3 i16))
-      | .none => (do
-        pure (.br3 (0 : BitVec 32)))) : Zig.MM shapeAreaLocals shapeAreaExit) with
-    | .br3 v3 => (do
-      pure (.ret v3))
-    | e => pure e) : Zig.MM shapeAreaLocals shapeAreaExit).run' (default : shapeAreaLocals)
-  match e with
-  | .ret v => pure v
-  | _ => throw .panic
-
-attribute [zig_run] shapeArea
 
 structure twiceLocals where
   deriving Inhabited
