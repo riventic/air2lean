@@ -256,14 +256,15 @@ SEM = {
                                  '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck',
                                  'const.errunion.unknown'),
     # Memory: loads and stores of blocks and register locals, fields, items.
-    'store-dropped': one('    storeAs f env q a v\n    pure .void', '    pure .void',
+    'store-dropped': one('      storeAs f env q a v\n      pure .void', '      pure .void',
                          'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step'])),
     'store-undef-keeps-bytes': one('    | .int s w => storeUndefInt f s w p align', '    | .int _ _ => pure ()',
                                    'mem.block.store.undef'),
-    'load-address-off-by-one': one('    loadAs f i.ty q a\n  | .store p v', '    loadAs f i.ty (q.add 1) a\n  | .store p v',
+    'load-address-off-by-one': one('      loadAs f i.ty q a\n  -- Through a bit-pointer',
+                                   '      loadAs f i.ty (q.add 1) a\n  -- Through a bit-pointer',
                                    'mem.block mem.field.a', ('Pointers', ['addTo_step'])),
-    'field-offset-zero': one('    | some off, true => do pure (.ptr (← Zig.ptrProject q (·.add off)))',
-                             '    | some _, true => do pure (.ptr (← Zig.ptrProject q (·.add 0)))',
+    'field-offset-zero': one('    | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))',
+                             '    | some _ => do pure (.ptr (← Zig.ptrProject q (·.add 0)))',
                              'mem.field.a mem.field.b', ('Pointers', ['dueOf_step'])),
     'ptr-add-sub-swapped': one('(if sub then (·.elemSub size k) else (·.elem size k))',
                                '(if sub then (·.elem size k) else (·.elemSub size k))', 'mem.ptr.add mem.ptr.sub'),
@@ -382,13 +383,14 @@ SEM = {
     'agg-arg-field-types-unchecked': one(
         '        (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x\n',
         '        (fields.toList.zip (w.items?.getD [])).all fun (_, _) => true\n', 'agg.arg.type'),
-    'agg-arg-count-unchecked': one('      layout != "packed" && w.hasCount fields.size &&\n',
-                                   '      layout != "packed" && w.items?.isSome &&\n', 'agg.arg.count'),
+    'agg-arg-count-unchecked': one(
+        '      (layout != "packed" || (packedStruct? f t).isSome) && w.hasCount fields.size &&\n',
+        '      (layout != "packed" || (packedStruct? f t).isSome) && w.items?.isSome &&\n', 'agg.arg.count'),
     'agg-arg-item-types-unchecked': one('(w.items?.getD []).all fun x => valOkIn f n c x\n',
                                         '(w.items?.getD []).all fun _ => true\n', 'agg.arg.item.type'),
     'agg-cell-count-unchecked': one(
-        '  | .struct _ layout fields, w => layout != "packed" && w.hasCount fields.size && w.noCell\n',
-        '  | .struct _ layout _, w => layout != "packed" && w.noCell\n', 'mem.agg.cell.type'),
+        '  | .struct _ _ fields, w => w.hasCount fields.size && w.noCell\n',
+        '  | .struct _ _ _, w => w.noCell\n', 'mem.agg.cell.type'),
     # Aggregates in memory: the dictionaries of `encOf` and the accesses through them.
     'agg-enc-offsets-ignored': one('(parts.zip vs).map fun (part, w) => (part.1, part.2.encode w))',
                                    '(parts.zip vs).map fun (part, w) => (0, part.2.encode w))',
@@ -449,6 +451,49 @@ SEM = {
     'int-padding-store-undef-unchecked': one('  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => StateT.lift stuck\n',
                                              '  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => @Zig.storeUndef (BitVec w) Zig.instEncBitVec align p\n',
                                              'mem.int.padded.store.undef.unknown'),
+    # Packed structs: their bits (`structPacked`, `enumPacked`), `@bitCast`, `==`, constants, and
+    # bit-pointer accesses (`bitPtr?`, `packedFieldOffset?`, `Zig.loadBits`, `Zig.storeBits`).
+    'packed-fields-at-bit-zero': one('  | d :: ds, o => (d, o) :: packedOffsets ds (o + d.bits)',
+                                     '  | d :: ds, o => (d, o) :: packedOffsets ds o',
+                                     'packed.bitcast.from.int packed.bitcast.to.int packed.const packed.mem.byte'),
+    'packed-enum-unnamed-valid': one('    valid := fun b => !exhaustive || (Value.int s w b).named fields }',
+                                     '    valid := fun _ => true }', 'packed.bitcast.enum.unnamed'),
+    'packed-bitcast-unchecked': one('      @Zig.Packed.ofBits? Value d₂.bits d₂.inst (b.cast h)',
+                                    '      pure (@Zig.Packed.ofBits Value d₂.bits d₂.inst (b.cast h))',
+                                    'packed.bitcast.enum.unnamed'),
+    'packed-eq-always': one('  if d.ok x && d.ok y then @Zig.Packed.eq? Value d.bits d.inst x y else stuck',
+                            '  if d.ok x && d.ok y then pure true else stuck', 'packed.cmp.ne packed.cmp.eq.differ'),
+    'packed-ne-as-eq': one('      | some d, .ne => do pure (.bool (!(← packedEq d x (← operand f env b))))',
+                           '      | some d, .ne => do pure (.bool (← packedEq d x (← operand f env b)))',
+                           'packed.cmp.ne'),
+    'packed-const-zero': one('  | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (litBV d.bits n))',
+                             '  | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (litBV d.bits 0))',
+                             'packed.const'),
+    'packed-arg-no-value': one(
+        '      (layout != "packed" || (packedStruct? f t).isSome) && w.hasCount fields.size &&\n',
+        '      layout != "packed" && w.hasCount fields.size &&\n', 'packed.field packed.cmp.eq'),
+    'bitptr-load-at-bit-zero': one('      @Zig.loadBits Value d.bits d.inst host a off q',
+                                   '      @Zig.loadBits Value d.bits d.inst host a 0 q',
+                                   'packed.bitptr.load packed.bitptr.load.bool'),
+    'bitptr-store-at-bit-zero': one(
+        '    if d.ok x then @Zig.storeBits Value d.bits d.inst host align off q x else StateT.lift stuck',
+        '    if d.ok x then @Zig.storeBits Value d.bits d.inst host align 0 q x else StateT.lift stuck',
+        'packed.bitptr.store'),
+    'bitptr-store-undef-whole-host': one('  | .undef _ => Zig.storeUndefBits d.bits host align off q',
+                                         '  | .undef _ => Zig.storeUndefBits (8 * host) host align 0 q',
+                                         'packed.bitptr.store.undef'),
+    'bitptr-field-offset-unchecked': one(
+        '    if hostOk && off == bit && bit + fd.bits ≤ 8 * host then some 0 else none',
+        '    if hostOk && bit + fd.bits ≤ 8 * host then some 0 else none', 'packed.bitptr.offset.mismatch'),
+    'packed-byte-field-offset-zero': one('    then some (bit / 8) else none', '    then some 0 else none',
+                                         'packed.byteptr'),
+    'bitptr-lane-unknown-accepted': one(
+        '        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)',
+        '        !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)', 'packed.bitptr.lane.unknown'),
+    'bitptr-in-memory-no-value': one(
+        '  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))',
+        '  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p))',
+        'packed.bitptr.in.mem'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check

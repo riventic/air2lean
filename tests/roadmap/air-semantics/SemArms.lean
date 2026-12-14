@@ -1046,6 +1046,7 @@ def packedChecks : List Check := [
   -- A constant is the value of its backing integer.
   good "packed.const" (pfn #[] #[ret 0 (.int pkQ 165)]) [] (pkq 5 false 10),
   stuckOn "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0)]) [],
+  stuckOn "packed.init.float" (pfn #[] #[⟨0, pkF, .aggregateInit #[.float pkF32 0]⟩, ret 1 (.inst 0)]) [],
   good "packed.cmp.eq" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 false 10] (.bool true),
   good "packed.cmp.ne" (pbin pkQ tBool (.cmp .ne)) [pkq 5 false 10, pkq 5 true 10] (.bool true),
   good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),

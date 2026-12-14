@@ -704,7 +704,8 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       let _ ← v.asInt w
       pure (.bool (v.named fields))
     | _, _ => stuck
-  -- Aggregates as values: structs (not `packed`), tuples and arrays.
+  -- Aggregates as values: structs (a `packed` one with a dictionary, `packedStruct?`), tuples
+  -- and arrays.
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
       (← operand f env a).field idx else stuck
   | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
