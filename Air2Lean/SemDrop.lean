@@ -337,6 +337,14 @@ theorem bind_lift_stuck {α β : Type} {x : Result α}
   · simp only [ExceptT.run_bind, h]; rfl
   · simp only [ExceptT.run_bind, h]; rfl
 
+/-- An integer constant is no array or vector: `evalPure`'s `bitcast` of it to a type other than
+an integer or enum is stuck (`laneCast`). -/
+theorem laneCast_int (f : Func) (env : Env) (t ty : TyId) (n : Int) :
+    (do laneCast f ((operandTy env (.int t n)).getD 0) ty (← operand f env (.int t n)) : Result Value) =
+      stuck := by
+  simp only [operandTy, Val.constTy?, Option.getD_some, operand, constVal]
+  cases h : tyOf f t <;> (try simp only [laneCast, h, pure_bind]) <;> rfl
+
 theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
@@ -368,7 +376,7 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases a
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      simp only [evalMem, ptrOperand_int, evalPure, h.1, h.2, usizeOf?]
+      simp only [evalMem, ptrOperand_int, evalPure, h.1, h.2, usizeOf?, laneCast_int]
       split
       · split <;> rfl
       · split

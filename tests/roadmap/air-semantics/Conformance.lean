@@ -145,6 +145,12 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
     -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
     | some (.struct _ _ fields) => do
       pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
+    -- A vector is a JSON array of its lanes, lane 0 first (`common.zig`'s `vectorFromJson`).
+    | some (.vector len c) => match j with
+      | .arr xs =>
+        if xs.size != len then throw "a vector argument with another number of lanes" else do
+          pure (.ofList (← xs.toList.mapM (argOf f n c)))
+      | _ => throw "a vector argument that is no array"
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the
@@ -256,14 +262,18 @@ partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (Strin
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
   | _, .errName _ | _, .cell _ => none
-  -- A struct is `{"<field>":<value>,…}` in field order (`common.zig`'s `renderPayload`); an
-  -- array or a tuple as a result has no rendering there.
+  -- A struct is `{"<field>":<value>,…}` in field order and a vector `[<lane>,…]` lane 0 first
+  -- (`common.zig`'s `renderPayload`); an array or a tuple as a result has no rendering there.
   | t, w => match f.types[t]?, w.items? with
     | some (.struct _ _ fields), some vs =>
       if fields.size != vs.length then none else do
         let parts ← (fields.toList.zip vs).mapM fun ((name, ft), v) => do
           pure ("\"" ++ name ++ "\":" ++ (← valueStr f m ft v).1)
         pure ("{" ++ ",".intercalate parts ++ "}", false)
+    | some (.vector len c), some vs =>
+      if len != vs.length then none else do
+        let parts ← vs.mapM fun v => do pure (← valueStr f m c v).1
+        pure ("[" ++ ",".intercalate parts ++ "]", false)
     | _, _ => none
 
 /-- `Outcome.lean`'s kind of a model error. -/

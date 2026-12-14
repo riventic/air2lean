@@ -340,6 +340,31 @@ theorem decodes_structEncOf {l : Option Layout} {n : Nat} {encs : Option (List (
     · cases he
   · cases he
 
+/-- A decoded vector is the aggregate of its decoded lanes, each made by `inj`. -/
+theorem decodes_vecEnc {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : α → Value)
+    (proj : Value → Option α) (hinj : ∀ a, P (inj a)) :
+    ∀ bs v, ((vecEnc n e inj proj).decode bs).run = some (.ok v) → P v :=
+  decodes_encVia_of _ _ _ fun v => (h.ofList _).2 fun x hx => by
+    obtain ⟨a, _, rfl⟩ := List.mem_map.1 hx
+    exact hinj a
+
+/-- A vector of integer or `bool` lanes (`vecEncOf`) decodes values with `P`. -/
+theorem decodes_vecEncOf {f : Func} {t : TyId} {n : Nat} {c : TyId} {e : Zig.Enc Value}
+    (he : vecEncOf f t n c = some e) : ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+  unfold vecEncOf at he
+  have he' := Option.eq_some_of_filter_eq_some he
+  unfold vecLaneEnc at he'
+  split at he'
+  · split at he'
+    · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 he'
+      exact h.decodes_vecEnc _ _ _ _ (h.int _ _)
+    · split at he'
+      · cases he'
+        exact h.decodes_vecEnc _ _ _ _ (h.int _ _)
+      · cases he'
+  · split at he' <;> cases he' <;> exact h.decodes_vecEnc _ _ _ _ h.bool
+  · cases he'
+
 /-- A value that a memory dictionary of `encOf` decodes has `P`, when pointers and slices have
 it. -/
 theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : Func) :
@@ -375,6 +400,7 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
         · cases he
     · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
       exact decodes_encVia (decodes_vectorWith (ih _ _ he') _) _ _ fun v hv => (h.ofList _).2 hv
+    · exact h.decodes_vecEncOf he
     · split at he
       · cases he
       · exact h.decodes_structEncOf he fun es hes e' he' => by

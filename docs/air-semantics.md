@@ -577,8 +577,8 @@ pointer, and `Sem` checks its index against the vector's count where the pointer
 the function after returns (`CanonDrop.lanePtr_not_refined`). For an index inside the count the
 function before is stuck at the lane pointer, whose exported type is a bit-pointer
 (`CanonDrop.lanePtr_in_range`); the theorem does not use that (`CanonDrop.lanePtrPlain_ub`: the
-same drop with a lane pointer type that `Sem` reads as a plain pointer, where the unread pointer
-has a value; `CanonDrop.lanePtrAt_ub` is the instance for every type of the dropped pointer). The
+same drop with a lane pointer type that `Sem` reads as a plain pointer; `CanonDrop.lanePtrAt_ub`
+is the instance for every type of the dropped pointer). The
 theorem is general: any pointer formation that nothing reads may go, and the rewrite's output is
 one instance (`CanonDrop.lanePtr_ub`). The same eager check made
 `itemReads` change `Sem.execFunc` when the `load` was not directly after its item pointer
