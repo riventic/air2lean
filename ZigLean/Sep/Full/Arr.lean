@@ -14,7 +14,7 @@ import ZigLean.Sep.Full.Region
 * **Step rules** (`@[fsym]`): `FTotalTriple.arr_load` and `FTotalTriple.arr_store` of an
   in-bounds item `p.elem (Enc.size T) i` at the type's alignment, keeping the whole array, and
   `arr_load_zero`/`arr_store_zero` of item `0` through `p` itself (the form `fsym_norm` gives
-  `p.elem _ 0`, `Norm.elem_zero`); `arr_ptrProject` (the pointer to an item, one past the end
+  `p.elem _ 0`, `Norm.elem_zero`); `arr_ptrProjectOf` (the pointer to an item, one past the end
   and the empty array included);
   `arr_memset` (all items) and `arr_memmove` (ranges that may overlap), both from the rules on
   owned bytes (`arr_of`); the facts of an array (`facts_arr`) and its extent for pointer
@@ -394,7 +394,7 @@ normalizes the 64-bit result back to `p.elem size i`. -/
 
 /-- **Load** of item `0` through the array's own pointer: `arr_load` at index `0`, whose pointer
 `p.elem _ 0` the walk normalizes to `p` (`Norm.elem_zero`, also the result of `&xs[0]`,
-`ptrProject_elem_zero`). -/
+`ptrProject_elemOf_zero`). -/
 @[fsym] theorem FTotalTriple.arr_load_zero (hn : 0 < Enc.size T) (hs : Enc.align T ∣ Enc.size T)
     (hi : 0 < vs.length) :
     FTotalTriple (up (Zig.arr p vs)) (Zig.load T (Enc.align T) p)
@@ -574,7 +574,7 @@ is a literal (`hsz`); the indices and the count are `usize`s of any width. -/
   rintro r ⟨⟨-, -, -, -, -, -, -, ⟨b, hb, h0, -⟩, -⟩, -⟩; exact ⟨⟨b, hb⟩, h0⟩
 
 /-- A nonempty array owns its bytes: its block is live from the array on and reaches one past its
-last item (for pointer formation `&xs[i]`, `ptrProject_elem_of`, through `Reaches.of_live`). -/
+last item (for pointer formation `&xs[i]`, `ptrProject_elemOf_of`, through `Reaches.of_live`). -/
 @[fsym_provider] theorem Live.arr {b : BlockId} (hpb : p.block = some b) (hn : 0 < Enc.size T)
     (hl : 0 < vs.length) :
     Live b p.off.toNat (p.off.toNat + Enc.size T * vs.length) (up (Zig.arr p vs)) :=

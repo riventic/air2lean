@@ -11,7 +11,7 @@ copies no items with `@memcpy` when the old buffer is empty. The checked `*` is 
 pointer:
 
 * `addSat_false`: the value of an unsigned `+|` (an `fsym_arith` equation).
-* `ptrProject_elem_zero`: the pointer to item `0` is the pointer itself; formed for any pointer
+* `ptrProject_elemOf_zero`: the pointer to item `0` is the pointer itself; formed for any pointer
   (MM-3), so it needs no ownership.
 * `memcpy_zero`: `@memcpy` of no items does nothing, whatever the pointers are.
 

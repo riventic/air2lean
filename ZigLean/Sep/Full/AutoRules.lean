@@ -541,11 +541,10 @@ theorem decode_write_full {U : Type} [Enc U] {bs cs : Array Byte} {N : Nat} {v :
 
 /-! ## Memory and pointer rules -/
 
--- Rules registered later are tried first: `ptrProject_elem_of` before `ptrProject_of`, which
+-- Rules registered later are tried first: `ptrProject_elemOf_of` before `ptrProject_of`, which
 -- also matches `(·.elem size i)` by unfolding and would leave the item pointer as `p.add k`
--- (no longer the item pointer of the array rules, `Full/Arr`). The item rules are the any-width
--- ones (`ptrProject_elemOf_of`, a 64-bit `p.elem size i` by unfolding): a 64-bit rule tried on a
--- 32-bit item pointer would unify `BitVec 64` with `BitVec 32` by structure eta, ill-typed.
+-- (no longer the item pointer of the array rules, `Full/Arr`). Only the any-width item rule is
+-- registered; it matches a 64-bit `p.elem size i` by unfolding (why: `Full/Arr`, the item rules).
 attribute [fsym] FTotalTriple.load FTotalTriple.store FTotalTriple.ptrAddr_of
   FTotalTriple.ptrAddrOf_of FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of
   FTotalTriple.ptrProject_of FTotalTriple.ptrProject_elemOf_of
