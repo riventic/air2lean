@@ -445,8 +445,9 @@ const Compat = struct {
     /// resolved by `Type.resolveLayout`, and that of a tuple, array, vector, optional or error
     /// union through the types it holds by value (a tuple's entry decides its field offsets
     /// before its field types are written). A struct or union whose resolution is under way (a
-    /// `*_wip` status: this function is analysed inside that resolution) is left as it is,
-    /// since Sema would report it as a dependency loop; its entry then has no layout, and the
+    /// `*_wip` status: this function is analysed inside that resolution), or a packed struct
+    /// whose field types are not known yet (it has no such status), is left as it is, since
+    /// Sema would report it as a dependency loop; its entry then has no layout, and the
     /// translator rejects an export elsewhere that differs from it.
     fn ensureLayout(pt: Zcu.PerThread, ty: Type) void {
         const zcu = pt.zcu;
@@ -455,9 +456,15 @@ const Compat = struct {
             switch (ip.indexToKey(ty.toIntern())) {
                 .struct_type => {
                     const s = ip.loadStructType(ty.toIntern());
-                    const flags = s.flagsUnordered(ip);
-                    if (s.haveLayout(ip) or flags.field_types_wip or flags.alignment_wip or flags.layout_wip)
-                        return;
+                    if (s.haveLayout(ip)) return;
+                    if (s.layout == .@"packed") {
+                        // No `*_wip` flags: once its field types are known, its layout is the
+                        // backing integer, computed from their bit sizes alone.
+                        if (!s.haveFieldTypes(ip)) return;
+                    } else {
+                        const flags = s.flagsUnordered(ip);
+                        if (flags.field_types_wip or flags.alignment_wip or flags.layout_wip) return;
+                    }
                 },
                 .union_type => switch (ip.loadUnionType(ty.toIntern()).flagsUnordered(ip).status) {
                     .none, .have_field_types => {},

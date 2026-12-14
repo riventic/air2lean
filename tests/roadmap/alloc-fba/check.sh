@@ -77,14 +77,17 @@ check_library() {  # the library, including creation/domain controls and AllocFb
     AllocFba.Wrappers AllocFba.Creation AllocFba.CreationDomain "${named[@]}"
 }
 check_library
-# The same proof text over the Zig 0.16.0 translation, in a check tree with it in place of the
-# retained one (scripts/check-tree.py: the tree clones the root build). The allocator's entries
-# (`heap_FixedBufferAllocator_*`) translate to the same code in both versions; 0.16.0's wrappers
-# push no result slot and frame the stack token (Wrappers.lean, "Stack room").
-tree=$repo_root/.lake/check-tree/alloc-fba-0.16.0
-translate 0.16.0 "$work/Gen-0.16.0.lean"
-python3 -B scripts/check-tree.py create "$tree" --replace "$here/AllocFba/Gen.lean=$work/Gen-0.16.0.lean"
-(cd "$tree" && check_library)
+# The same proof text over the Zig 0.16.0, 0.15.2 and 0.14.1 translations, each in a check tree
+# with it in place of the retained one (scripts/check-tree.py: the tree clones the root build).
+# The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code in every
+# version; the wrappers before 0.17.1 push no result slot and frame the stack token (Wrappers.lean,
+# "Stack room"). 0.14.1's AIR is of client-0.14.1/client.zig (its `alignedAlloc` API).
+for v in 0.16.0 0.15.2 0.14.1; do
+  tree=$repo_root/.lake/check-tree/alloc-fba-$v
+  translate "$v" "$work/Gen-$v.lean"
+  python3 -B scripts/check-tree.py create "$tree" --replace "$here/AllocFba/Gen.lean=$work/Gen-$v.lean"
+  (cd "$tree" && check_library)
+done
 bash "$here/mutant.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   "$AIR2LEAN_NATIVE_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe "$here/native.zig" --cache-dir "$work/cache" \
