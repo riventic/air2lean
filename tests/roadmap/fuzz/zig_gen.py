@@ -88,6 +88,11 @@ def bits(ty):
     return int(ty[1:])
 
 
+def value_bits(ty):
+    """The bits of an integer type that hold its magnitude: the sign bit of a signed type aside."""
+    return bits(ty) - (ty[0] == "i")
+
+
 def int_range(ty):
     return (-(1 << (bits(ty) - 1)), (1 << (bits(ty) - 1)) - 1) if ty[0] == "i" else (0, (1 << bits(ty)) - 1)
 
@@ -1861,7 +1866,6 @@ class Machine:
             if e[1] == "intcast" and not fits(e[3], value):
                 if not self.legacy:
                     raise _Panic("integerOutOfBounds")
-                value_bits = lambda ty: bits(ty) - (ty[0] == "i")  # noqa: E731
                 raise _Panic("castTruncatedData" if value_bits(e[3]) < value_bits(e[2]) else "negativeToUnsigned")
             return wrap(e[3], value)
         if tag in ("uindex", "usindex"):
