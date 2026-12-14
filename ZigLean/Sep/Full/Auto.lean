@@ -38,8 +38,8 @@ walking the generated program `c` (`docs/proof-automation.md`); a thread's run i
   left to the caller.
 * **Branches**: an `if` whose condition (or its negation) is proved takes one side; otherwise
   both are walked with the condition as a fact. A `match`/`Option.elim` on a variable is split by
-  cases. A `throw` must be unreachable: the context is refuted, else the goal is left. A return
-  that is not closed is closed too when the context is refuted.
+  cases. A `throw` must be unreachable: the context is refuted, else the goal is left. A branch
+  where the walk would stop is closed too when the context is refuted.
 * **Returns** `pure v`: the goal becomes the frame-preserving update `EUpd P (Q v)`, which
   `fsym` closes when `Q v` is the precondition up to its existentials (found by unification),
   its facts (by the arithmetic solver), `Junk` (which absorbs `up` atoms) and AC of `⋆`;
@@ -7903,6 +7903,14 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if ← close g' then return true
       s.restore; return false
     catch _ => s.restore; return false
+  -- a branch whose context is contradictory (a call's outcome `⟪xs.length < C⟫` under a
+  -- hypothesis `¬ xs.length < C`): unreachable, wherever the walk stops on it (a return it does
+  -- not close, a command without a rule, a loop invariant without a plan). The context refuted
+  -- reducibly, else by the arithmetic solver's probe; only a stop pays for it (ledger
+  -- #branch-end-hyp-contradiction)
+  let unreachable : TacticM Bool := ofFalse fun g' => do
+    if ← refute g' then return true
+    arith g' (quick := true)
   -- return
   if c.isAppOfArity ``Pure.pure 4 then
     let v := c.appArg!
@@ -7961,14 +7969,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if part?.isNone then part? := some (← saveState, left)
     let wanted ← (← caches).wanted.get
     s.restore
-    -- a branch whose facts contradict the context (a call's outcome `⟪xs.length < C⟫` under a
-    -- hypothesis `¬ xs.length < C`) is unreachable, whatever its return leaves: the context
-    -- refuted reducibly, else by the arithmetic solver's probe (ledger
-    -- #branch-end-hyp-contradiction)
-    if ← ofFalse fun g' => do
-        if ← refute g' then return true
-        arithCore g' (quick := true) then
-      return []
+    -- (before the value's split, the extra facts and the views: a refuted branch costs no walk)
+    if ← unreachable then return []
     -- a returned value of an enumeration (a `Bool` expression `n ≤ len`, not a constructor) that
     -- the postcondition matches on: split it, each case a return of a constructor (ledger
     -- #return-bool-split), as a `match` of the program on a term. Kept only if it closes the
@@ -8157,6 +8159,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       restoreArith
       return left ++ (← walk k user extra (fuel - 1))
     if let some r ← viewed (← (← caches).wanted.get) then return r
+    if ← unreachable then return []
     return ← Report.leave g [g] "no_rule" "program" (some x) (plans := ← (← caches).plans.get)
   -- a body's `match` on a variable as the command (`StateT.run (match x with …) s`: a callee's
   -- result, `.error`/`.ok`, ledger #20/#35): split the variable (after a rule about the `match`)
@@ -8246,6 +8249,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if let some (x', e) ← rebaseLitPtr? P x then
         return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
           (fuel - 1)
+      if ← unreachable then return []
       Report.stopMessage m!"fsym: {why}{indentExpr x}\nwith the precondition{indentExpr P}"
       return ← Report.leave g [g] "invariant_not_established" "loop_entry" (some x)
         (plans := ← (← caches).plans.get)
@@ -8302,6 +8306,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
+  if ← unreachable then return []
   Report.stopMessage m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}"
   return ← Report.leave g [g] "no_rule" "program" (some x) (plans := ← (← caches).plans.get)
 

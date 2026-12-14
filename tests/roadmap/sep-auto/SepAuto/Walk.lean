@@ -268,6 +268,15 @@ theorem branch_arith_refuted (Rep : List Nat → FAssn) (push : MemM (Except Err
       (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
   fsym [h]
 
+/-- … and a branch that stops at a command without a rule (`c`, of which nothing is known). -/
+theorem branch_no_rule_refuted (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit))
+    (c : MemM Bool) (C : Nat) (xs : List Nat) (v : Nat)
+    (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v)) (hc : ¬ xs.length < C) :
+    FTotalTriple (Rep xs)
+      (do let r ← push; match r with | .ok _ => c | .error _ => pure false)
+      (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+  fsym [h]
+
 set_option linter.unusedVariables false in
 /-- Rejected: without the hypothesis, the `.ok` branch is reachable and its return is left. -/
 example (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit)) (C : Nat) (xs : List Nat)
