@@ -127,6 +127,30 @@
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/wide_align/s390x-linux",
+      "source": "wide_align.zig",
+      "filter": "wide_align.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/wide_align/mips64-linux",
+      "source": "wide_align.zig",
+      "filter": "wide_align.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "mips64-linux"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/wide_align/x86_64-linux",
+      "source": "wide_align.zig",
+      "filter": "wide_align.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
     }
   ]
 }

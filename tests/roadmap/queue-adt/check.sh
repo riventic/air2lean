@@ -7,7 +7,9 @@
 # steps) prove the contract, each operation one fsym walk; the clients
 # rotate, rotateShift and pushAll are proved for every contract over the operations they call
 # (QueueAdt/Clients.lean), pushAll with its exact step count under the capacity premise
-# (`pushAll_exact`, `pushAll_steps`, tight by `pushAll_not_within`); QueueAdt/Instances.lean
+# (`pushAll_exact`, `pushAll_steps`, tight by `pushAll_not_within`), and for every implementation
+# with the declared counts of its pushes on every outcome, a full queue included (QueueAdt/Bounds.lean:
+# `pushAll_spec`, `pushAll_room`, tight by `pushAll_spec_not_within`); QueueAdt/Instances.lean
 # instantiates them. The same proof text holds over every version's translation (0.17.1 in the
 # checkout, the others in a check tree each). Every theorem of the library depends on the standard
 # axioms only. Seeded mutants must fail their proofs (mutants.sh). Every Lean file is a module of
@@ -47,7 +49,8 @@ named=()
 for name in push_spec pop_spec count_spec ringQueue rotate_spec pushAll_exact pushAll_total \
     pushAll_steps pushAll_not_within ring_rotate ring_pushAll_exact ring_pushAll_not_within \
     Shift.push_spec Shift.pop_spec Shift.count_spec shiftQueue rotateShift_spec \
-    shift_rotateSteps shift_rotate; do
+    shift_rotateSteps shift_rotate pushAll_spec pushAll_room pushAll_spec_steps \
+    pushAll_spec_not_within ring_pushAll_spec; do
   named+=(--declaration "QueueAdt.$name")
 done
 python3 -B scripts/fixtures.py audit --library QueueAdt "${named[@]}"

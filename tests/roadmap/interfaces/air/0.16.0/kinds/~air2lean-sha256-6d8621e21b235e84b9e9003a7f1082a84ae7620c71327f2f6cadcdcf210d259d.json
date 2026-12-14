@@ -128,7 +128,7 @@
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "mem.Allocator.allocSentinel__anon_26746",
+    "func": "mem.Allocator.allocSentinel__anon_27142",
     "module": "std",
     "instance_key": "8f9c9a7e8d927155ab0411c6eda458c431b82ab46bffc236ee73216e89a4d94b",
     "noreturn": false

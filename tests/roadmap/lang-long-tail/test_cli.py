@@ -239,8 +239,13 @@ def runtime_lanes(binary):
     accept(binary, docs, RL)
     # The lane store follows the LLVM backend's bit-packed layout: another backend is rejected.
     other = copy.deepcopy(docs)
-    other["runtime_lanes.setU9.json"]["profile"]["backend"] = "stage2_x86_64"
+    other["runtime_lanes.setU9.json"]["profile"]["backend"] = "stage2_c"
     reject(binary, other, RL + ["--allow-unqualified-build-mode"], "runtime-index vector lane store")
+    # The self-hosted x86_64 backend stores in the lane's cell at the element stride
+    # (`vector-layouts/strided_runtime.zig`); relabelled, this LLVM export's bit-packed vector
+    # size is not that layout's.
+    other["runtime_lanes.setU9.json"]["profile"]["backend"] = "stage2_x86_64"
+    reject(binary, other, RL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # A runtime lane pointer that is read is not dropped and stays rejected.
     read = copy.deepcopy(docs)
     doc = read["runtime_lanes.setU9.json"]

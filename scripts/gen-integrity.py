@@ -261,6 +261,13 @@ FIXTURES = [
     ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
      ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
 ] + [
+    # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
+    (f"tests/roadmap/alloc-fba/AllocFba/Wasm32/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/alloc-fba/air/{v}/client-wasm32",
+     ["--namespace", f"AllocFba.Wasm32.V{v.replace('.', '_')}.Gen", "--prefix", "client.",
+      "--allocator-model", "translated"], "exact")
+    for v in ("0.16.0", "0.17.1")
+] + [
     # tests/roadmap/alloc-translated/check.sh: the Zig 0.17.1 translations (0.16.0's are checked in
     # a check tree).
     (f"tests/roadmap/alloc-translated/AllocTranslated/{prog.title()}{target.title()}.lean",
@@ -302,12 +309,16 @@ FIXTURES = [
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
-    # structs with a float field) and vector_lanes.zig (vectors in memory) per Zig version and target.
+    # structs with a float field), vector_lanes.zig (vectors in memory) and wide_align.zig (the
+    # targets' alignment caps) per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"), ("VectorLanes", "vector_lanes"))
-    for v in ("0.16.0", "0.17.1")
+    for lib, src, versions in (("Names", "names", ("0.16.0", "0.17.1")),
+                               ("PackedBits", "packed_bits", ("0.16.0", "0.17.1")),
+                               ("VectorLanes", "vector_lanes", ("0.16.0", "0.17.1")),
+                               ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
+    for v in versions
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # L07/L08 packed-casts/check.sh: one translation per source and version.
@@ -336,11 +347,13 @@ FIXTURES = [
      ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.VoidCast", "--prefix", "void_cast."], "exact")
     for v in ("0.16.0", "0.17.1")
 ] + [
-    # packed-casts/check.sh: opt_items.zig for the self-hosted x86_64 backend (opt-in mode).
-    (f"tests/roadmap/packed-casts/PackedCasts/V{v.replace('.', '_')}/OptItemsX64.lean",
-     f"tests/roadmap/packed-casts/air/{v}/opt_items_x64",
-     ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.OptItemsX64", "--prefix", "opt_items.",
+    # packed-casts/check.sh: opt_items.zig and tuple_items.zig for the self-hosted x86_64
+    # backend (opt-in mode).
+    (f"tests/roadmap/packed-casts/PackedCasts/V{v.replace('.', '_')}/{ns}.lean",
+     f"tests/roadmap/packed-casts/air/{v}/{src}_x64",
+     ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}.",
       "--allow-unqualified-build-mode"], "exact")
+    for src, ns in (("opt_items", "OptItemsX64"), ("tuple_items", "TupleItemsX64"))
     for v in ("0.14.1", "0.15.2")
 ] + [
     # nan-bits/check.sh (docs/architecture-audit/nan-bits.md): one translation per version.

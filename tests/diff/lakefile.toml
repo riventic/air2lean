@@ -24,10 +24,16 @@ name = "ScheduleSearch"
 name = "libm"
 path = "out/libm/air2lean_libm.a"
 
+# The thread CPU clock of the per-case budget (tests/diff/cpuclock/cpuclock.c, Diff.lean
+# `withCpuBudget`), built by scripts/diff.sh beside the libm archive and linked the same way.
+[[input_file]]
+name = "cpuclock"
+path = "out/cpuclock/air2lean_cpuclock.a"
+
 [[lean_exe]]
 name = "difftest"
 root = "Diff"
-moreLinkObjs = ["libm"]
+moreLinkObjs = ["libm", "cpuclock"]
 
 [[lean_lib]]
 name = "Concurrent"
