@@ -33,8 +33,9 @@ variable {α : Type}
 def arrMove (w : List α) (x₀ d x : Nat) : List α :=
   w.take (x₀ - d) ++ ((w.drop x₀).take (x - x₀) ++ w.drop (x - d))
 
-/-- **At the entry** no item has moved. -/
-theorem arrMove_self (w : List α) (x₀ d : Nat) : arrMove w x₀ d x₀ = w := by
+/-- **At the entry** no item has moved. In the list normal form (`fsym_arith`): the planner reads
+an invariant's `arr p (arrMove ?w x₀ d x₀)` at its loop's entry as `arr p ?w`. -/
+@[fsym_arith] theorem arrMove_self (w : List α) (x₀ d : Nat) : arrMove w x₀ d x₀ = w := by
   simp only [arrMove, Nat.sub_self, List.take_zero, List.nil_append, List.take_append_drop]
 
 @[fsym_arith] theorem length_arrMove {w : List α} {x₀ d x : Nat} (hd : d ≤ x₀) (h0 : x₀ ≤ x)

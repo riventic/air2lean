@@ -4340,9 +4340,28 @@ def ctorHnf? (q p : Expr) : MetaM (Option Expr) := do
   let some p' ← withBudget probeCaseBudget (some <$> whnfD p) | return none
   return if p'.getAppFn.isConstOf c && p'.getAppNumArgs == q.getAppNumArgs then some p' else none
 
+/-- A closed form with unknowns that is not a constructor application nor a number (an
+invariant's array `arrMove ?w x₀ d x₀` at its loop's entry, ledger #p09-closed-form-entry): its
+normal form in the solver's simp set (`fsym_arith`, there the closed form's entry equation
+`arrMove_self`), if that differs. The unknowns stay as they are (a new metavariable depth: simp
+never assigns them); the caller proves the match it gives (`proveEq` normalizes the same way). -/
+def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
+  let .const c _ := q.getAppFn | return none
+  unless q.hasExprMVar && !(← getEnv).isConstructor c do return none
+  let ty ← whnfR (← inferType q)
+  if ty.isSort || ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
+    return none
+  let (ctx, procs) ← arithSimpCtx
+  let s ← saveState
+  try
+    let q' ← withNewMCtxDepth do instantiateMVars (← fsimp q ctx procs).1.expr
+    return if q' == q then none else some q'
+  catch _ => s.restore; return none
+
 /-- Unify a pattern atom `q` (with metavariables) with `p` argument by argument; a
-`BitVec.ofNat w ?m` against a value `v` takes `?m := v.toNat`. Arguments that still differ
-must be provably equal (checked by the caller). -/
+`BitVec.ofNat w ?m` against a value `v` takes `?m := v.toNat`; a closed form with unknowns is
+read in its normal form (`closedFormNorm?`). Arguments that still differ must be provably equal
+(checked by the caller). -/
 partial def matchArgs (q p : Expr) : MetaM Bool := do
   let q ← instantiateMVars q
   if q.isAppOfArity ``BitVec.ofNat 2 && q.appArg!.isMVar && !p.isAppOfArity ``BitVec.ofNat 2 then
@@ -4358,6 +4377,7 @@ partial def matchArgs (q p : Expr) : MetaM Bool := do
   -- a constructor of the pattern against the value's head normal form (`ctorHnf?`); the caller
   -- proves the match (`proveEq`)
   if let some p' ← ctorHnf? q p then return ← matchArgs q p'
+  if let some q' ← closedFormNorm? q then return ← matchArgs q' p
   return !q.hasExprMVar && !(← inferType q).isSort
 
 /-- The planner's state: the atoms of the resource and `EUpd P₀ (sepOf ats)`. -/
