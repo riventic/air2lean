@@ -640,29 +640,26 @@ theorem escapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     undefAllocs_ren hρ, Array.filter_map, Function.comp_def, contains_ren hρ, byteLocalOk_ren hρ,
     Array.map_append]
 
-theorem isPtrFromInt_ren (hρ : Inj ρ) (f : Func) (insts : Array Inst) (i : Inst) :
-    (renFunc ρ f).isPtrFromInt (insts.map (renInst ρ)) (renInst ρ i) = f.isPtrFromInt insts i := by
-  rcases i with ⟨id, ty, op⟩
-  simp only [Func.isPtrFromInt, renInst_op, renInst_ty]
-  cases op <;> try rfl
-  case bitcast s v =>
-    cases v <;> try rfl
-    case inst x =>
-      (simp only [renOp, renFlat, renVal, find?_id_ren hρ, Option.map_map, Function.comp_def,
-        renInst_ty]) <;> rfl
+theorem isArg_renOp (op : Op) : (renOp ρ op).isArg = op.isArg := by
+  cases op <;> rfl
 
-theorem usesMemoryAt_ren (hρ : Inj ρ) (f : Func) (insts : Array Inst) (i : Inst) :
-    (renFunc ρ f).usesMemoryAt (insts.map (renInst ρ)) (renInst ρ i) = f.usesMemoryAt insts i := by
+theorem ptrValueAt_ren (hρ : Inj ρ) (f : Func) (roots : Array (InstId × InstId)) (i : Inst) :
+    (renFunc ρ f).ptrValueAt (roots.map (ren2 ρ)) (renInst ρ i) = f.ptrValueAt roots i := by
+  simp only [Func.ptrValueAt, renInst_op, renInst_ty, renInst_id, renFunc_types, isArg_renOp,
+    Array.any_map, Function.comp_def, ren2, beq_ren hρ]
+
+theorem usesMemoryAt_ren (hρ : Inj ρ) (f : Func) (roots : Array (InstId × InstId)) (i : Inst) :
+    (renFunc ρ f).usesMemoryAt (roots.map (ren2 ρ)) (renInst ρ i) = f.usesMemoryAt roots i := by
   (simp only [Func.usesMemoryAt, renInst_op, renInst_ty, memoryOp, effectsIn_renOp, effects_renOp,
     renEffects, isDeviceAsm_renOp, isMemAsm_renOp, valueOperands_renOp, ptrOperands_renOp,
     ← Array.map_append, Array.any_map, Function.comp_def, pointsToMem_ren, hasUndefExcept_ren,
-    isPtrFromInt_ren hρ]) <;> rfl
+    ptrValueAt_ren hρ]) <;> rfl
 
 /-- **Renaming keeps a function's local memory use** (`Func.usesMemoryLocally`). -/
 theorem usesMemoryLocally_ren (hρ : Inj ρ) (f : Func) :
     (renFunc ρ f).usesMemoryLocally = f.usesMemoryLocally := by
   (simp only [Func.usesMemoryLocally, escapingAllocs_ren hρ, isEmpty_map, allInsts_renFunc,
-    Array.any_map, Function.comp_def, usesMemoryAt_ren hρ]) <;> rfl
+    placeRoots_ren hρ, Array.any_map, Function.comp_def, usesMemoryAt_ren hρ]) <;> rfl
 
 end Memory
 

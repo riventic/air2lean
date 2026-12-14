@@ -40,6 +40,20 @@ for spec in sys.argv[4::2]:
 MOCK_FIXTURE_CHECK = '''#!/usr/bin/env bash
 diff -qr "$MOCK_BASELINE/Air2Lean" Air2Lean >/dev/null || { echo 'a b differ: byte 1, line 1'; exit 1; }
 '''
+# A Python fixture check (mutate.sh runs it with python3): fails with the kill pattern of every
+# mutation that names it when a translator source changed.
+MOCK_FIXTURE_CHECK_PY = '''import filecmp, os, sys
+def same(a, b):
+    c = filecmp.dircmp(a, b)
+    return not (c.left_only or c.right_only or c.diff_files or c.funny_files) and all(
+        same(os.path.join(a, d), os.path.join(b, d)) for d in c.common_dirs)
+if not same(os.path.join(os.environ["MOCK_BASELINE"], "Air2Lean"), "Air2Lean"):
+    print(%r)
+    sys.exit(1)
+'''
+VERSION_GATED = re.findall(r'([a-z]+):[0-9.,]+', re.search(r'^version_mutations="([^"]*)"$', SCRIPT, re.M).group(1))
+# The mutations' fixture checks: (script, the kill pattern mutate.sh greps for).
+FIXTURE_CHECKS = re.findall(r"' check (tests/\S+) '([^']*)'", SCRIPT)
 
 
 class MutationHarnessTests(unittest.TestCase):
@@ -54,8 +68,8 @@ class MutationHarnessTests(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / relative, dest)
             for relative, text in [("scripts/check.sh", MOCK_CHECK), ("scripts/check-tree.py", MOCK_CHECK_TREE),
-                                   *[(script, MOCK_FIXTURE_CHECK) for script in
-                                     re.findall(r"' check (tests/\S+) ", SCRIPT)]]:
+                                   *[(script, MOCK_FIXTURE_CHECK_PY % pattern if script.endswith(".py")
+                                      else MOCK_FIXTURE_CHECK) for script, pattern in FIXTURE_CHECKS]]:
                 (work / relative).parent.mkdir(parents=True, exist_ok=True)
                 (work / relative).write_text(text)
             for path in [*(ROOT / "examples").glob("*/*.zig"), *(ROOT / "examples").glob("*/zig-versions")]:
@@ -127,7 +141,11 @@ esac
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 selected = (ROOT / "scripts/mutation-shards.txt").read_text().splitlines()[shard - 1].split()
                 detected = re.findall(r'^mutation \(([a-z]+)\): detected', result.stdout, re.M)
-                self.assertEqual(set(detected), set(selected))
+                # A mutation of a rule the default version's AIR does not reach is skipped, never
+                # run as a survivor (mutate.sh `version_mutations`).
+                equivalent = re.findall(r'^mutation \(([a-z]+)\): skipped \(equivalent on Zig', result.stdout, re.M)
+                self.assertLessEqual(set(equivalent), set(VERSION_GATED))
+                self.assertEqual(set(detected) | set(equivalent), set(selected))
                 self.assertIn("baseline", events)
                 self.assertIn("differential", events)
                 # Shard 2 contains only differential mutations; every other shard

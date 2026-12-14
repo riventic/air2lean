@@ -15,6 +15,12 @@ pub const Mixed = struct { [2]u8, bool, Mode, f32, Ext, Bits };
 pub const One = struct { u32 };
 /// A tuple as a field of an `auto` struct item.
 pub const Holder = struct { t: Pair, c: u8 };
+/// Integer fields with padding bits: a `u24` in its 4-byte slot (one padding byte) and an `i12`
+/// in its 2-byte slot (four bits above it). How a load reads them is the backend's
+/// (`Dialect.intPadding`): LLVM ignores them, the self-hosted x86_64 backend reads them as part
+/// of the value (`air/<version>/tuple_items_x64`, `ModelTupleX64.lean`).
+pub const Tri = struct { u24, u8 };
+pub const Odd = struct { i12, u8 };
 
 pub fn pairsToInt(a: [2]Pair) u64 {
     return @bitCast(a);
@@ -103,7 +109,33 @@ pub fn intToHolder(x: u96) u16 {
     return a[1].t[1];
 }
 
+/// The `u24` fields' padding bytes are undefined: the integer is `.unspecified` in the model.
+pub fn trisToInt(a: [2]Tri) u128 {
+    return @bitCast(a);
+}
+
+/// Field 0 of item 1 (bytes 8-10); byte 11 is its padding.
+pub fn intToTri10(x: u128) u24 {
+    const a: [2]Tri = @bitCast(x);
+    return a[1][0];
+}
+
+pub fn intToTri11(x: u128) u8 {
+    const a: [2]Tri = @bitCast(x);
+    return a[1][1];
+}
+
+/// Field 0 of item 1 (bytes 4-5, the low 12 bits).
+pub fn intToOdd10(x: u64) i12 {
+    const a: [2]Odd = @bitCast(x);
+    return a[1][0];
+}
+
 comptime {
+    _ = &trisToInt;
+    _ = &intToTri10;
+    _ = &intToTri11;
+    _ = &intToOdd10;
     _ = &pairsToInt;
     _ = &intToPair11;
     _ = &intToPair00;

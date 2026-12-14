@@ -744,17 +744,20 @@ theorem rload_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} {ord : AtomicOrder
   obtain ⟨rfl, rfl, -, -⟩ := acc_head hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_head hir.head hl
   have hl0 : ({ m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-  have hcount : loadCount 32 ord 4 sPtr m = (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := optCount_eq hp
-  have hne : 0 < (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := readOpts_ne (by rw [hl0]; exact hfl.pos)
+  have hcount : loadCount 32 ord 4 sPtr m = (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 false)).size := optCount_eq hp
+  have hne : 0 < (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 false)).size :=
+    scReads_readOpts_ne (rmw := false) (by rw [hl0]; exact hfl.pos)
   rw [hcount] at hcr
-  have hc : c < (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } 0 false).size := by
+  have hc : c < (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } 0 false)).size := by
     rcases hcr with h | ⟨h0, -⟩
     · exact h
     · exact absurd h0 (Nat.pos_iff_ne_zero.mp hne)
-  refine ⟨_, Array.getElem?_eq_getElem hc, ?_⟩
-  have hlt := readOpts_lt (Array.getElem?_eq_getElem hc)
+  obtain ⟨pos, hpos⟩ : ∃ pos, (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 false))[c]? = some pos := ⟨_, Array.getElem?_eq_getElem hc⟩
+  refine ⟨pos, hpos, ?_⟩
+  have hlt := readOpts_lt (scReads_getElem? hpos)
   rw [hl0] at hlt ⊢
   exact hfl.val hlt
 
@@ -1992,10 +1995,5 @@ nonvacuity_witness ctxN_dec := ⟨G0, memW, 1, memW_inv, .inl rfl, trivial⟩
 nonvacuity_witness u32_blk :=
   ⟨Witness.mem1 (Enc.encode (0 : BitVec 32)), Witness.blk (Enc.encode (0 : BitVec 32)), 0, 0, rfl,
     by with_unfolding_all rfl, trivial⟩
-
--- For an importer, the bytes of a `u32` are a fact of the rules (as `fsym_atom` above, for
--- Lean's own searches: a walk's `contradiction` reduces every hypothesis, here to a decode of
--- bytes; ledger #wp-contradiction-whnf).
-attribute [irreducible] U32At
 
 end Atomics.Stack

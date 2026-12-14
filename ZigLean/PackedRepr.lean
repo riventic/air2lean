@@ -116,10 +116,12 @@ def PackedU.maskAt (o : ByteOrder) (w : Nat) (bs : Array Byte) : BitVec w :=
 
 /-! ## Memory images with undetermined bits -/
 
-/-- The memory image of `v` at byte order `o`: its backing integer's `intSize n` bytes, each bit
-defined where `Packed.mask` says, then undefined padding. -/
-def Packed.encodeOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (v : α) : Array Byte :=
-  padTo (intSize n) (o.arrange (Packed.bytes v))
+/-- The memory image of `v` at byte order `o` and alignment cap `c` (`intSizeAt`): its backing
+integer's `intSizeAt c n` bytes, each bit defined where `Packed.mask` says, then undefined
+padding. -/
+def Packed.encodeOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (v : α)
+    (c : Option Nat := none) : Array Byte :=
+  padTo (intSizeAt c n) (o.arrange (Packed.bytes v))
 
 /-! ## `@bitCast` through the bits -/
 

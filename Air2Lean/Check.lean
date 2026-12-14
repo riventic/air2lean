@@ -10,6 +10,7 @@ import Air2Lean.AsmContract
 import ZigLean.Mem.Enc
 import ZigLean.Mem.ErrWidth
 import ZigLean.Vec
+import ZigLean.Endian
 import Air2Lean.Device
 import Air2Lean.AsmAllowlist
 import Air2Lean.AsmIsa
@@ -222,11 +223,12 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
         (only 16, 32, 64, 80, 128)"
   | .ptr size isConst child =>
     let l := layouts[id]?.getD {}
-    if l.isLanePtr && !l.laneBitPtr then
+    if l.isLanePtr && !l.laneBitPtr && !l.laneStridePtr then
       throw s!"{fnName}: near line {line}: a pointer to a vector lane (vector_index) is outside \
         the subset, except a comptime lane of an integer, float or `bool` vector with a schema-12 \
         profile of Zig {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}) on {", ".intercalate Dialect.lanePtrTargets}"
+        ({Target.llvmBackend}), or for the self-hosted x86_64 backend, on \
+        {", ".intercalate Dialect.lanePtrTargets}"
     if nullablePtrTy types layouts id && l.isVolatile then
       throw s!"{fnName}: near line {line}: volatile nullable pointers are outside the qualified pointer fragment"
     if nullablePtrTy types layouts id && l.hostSize != 0 then
@@ -356,6 +358,10 @@ def externLayoutError? (fields : Array (Nat × Nat)) (size align : Nat) : Option
       alignment {align}"
   return none
 
+/-- The CPU features that set an element-stride vector's alignment (`Layout.x86Avx` …). -/
+def Layout.x86VecCpu (l : Layout) : Zig.X86VecCpu :=
+  { avx := l.x86Avx, boolAvx := l.x86BoolAvx, avx512f := l.x86Avx512f }
+
 /-- The size and alignment that the memory model (`ZigLean/Mem/Enc.lean`) gives the type `id`,
 or an error naming what the model cannot encode yet. A struct and an enum take the exporter's
 values: their encodings are generated from the exporter's offsets. A field of a struct or of an
@@ -387,10 +393,12 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
           {a}, the compiler {s'} and {a'}"
       pure (s, a)
     | _ => throw s!"type {t}, a field of {owner}, has no layout in the AIR file"
+  -- The profile's alignment cap of the type (`Layout.alignCap`, `Zig.capAlign`).
+  let cap := (layouts[id]?.bind (·.alignCap))
   match types[id]? with
-  | some (.int _ bits) => pure (Zig.intSize bits, Zig.intAlign bits)
+  | some (.int _ bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .bool => pure (1, 1)
-  | some (.float bits) => pure (Zig.intSize bits, Zig.intAlign bits)
+  | some (.float bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .void => pure (0, 1)
   | some .noreturn => throw "noreturn has no values and no storage"
   -- A C/allowzero pointer is stored with `Zig.nullablePtrEnc` (null = eight zero bytes).
@@ -441,24 +449,25 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       throw "a vector in memory on a 32-bit profile needs the LLVM backend (stage2_llvm), whose \
         lane layout the model encodes"
     let strided := layouts[id]?.any (·.stridedLanes)
+    let cpu := ((layouts[id]?).map (·.x86VecCpu)).getD {}
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
       let (s, _) ← modelLayout types layouts c errBits tuples
       if bits == 0 then throw "a vector of zero-bit lanes in memory is outside the subset"
       -- The self-hosted x86_64 backend: every lane at its ABI stride (`Zig.Vec.stridedEnc`).
-      if strided then return (Zig.x86VecSize len s, Zig.x86VecAlign len s)
+      if strided then return (Zig.x86VecSize cpu len s, Zig.x86VecAlign cpu len s)
       -- The size check compares the rest with the exporter's.
-      if byteStridedLane types c then return (Zig.vecLayout len s, Zig.vecLayout len s)
+      if byteStridedLane types c then return (Zig.vecLayout len s, Zig.capAlign cap (Zig.vecLayout len s))
       -- Non-byte (`u9`) or ABI-padded (`u24`, `u40`, `f80`) lanes: bit-packed (`Zig.Vec.packedEnc`),
       -- as observed for the LLVM backend only.
       unless (layouts[id]?.map (·.packedLanes)).getD false do
         throw "a vector in memory with non-byte-width or ABI-padded lanes needs a schema-12 \
           profile with the LLVM backend (stage2_llvm), whose bit-packed lane layout the model \
           encodes"
-      pure (Zig.packedVecLayout len bits, Zig.packedVecLayout len bits)
+      pure (Zig.packedVecLayout len bits, Zig.capAlign cap (Zig.packedVecLayout len bits))
     | some .bool =>
-      if strided then pure (Zig.x86BoolVecSize len, Zig.x86BoolVecAlign len)
-      else pure (Zig.boolVecLayout len, Zig.boolVecLayout len)
+      if strided then pure (Zig.x86BoolVecSize cpu len, Zig.x86BoolVecAlign cpu len)
+      else pure (Zig.boolVecLayout len, Zig.capAlign cap (Zig.boolVecLayout len))
     | _ => throw "a vector of a type other than an integer, a float or `bool`"
   | some (.enum _ tag _ _) =>
     let _ ← modelLayout types layouts tag errBits tuples
@@ -469,7 +478,7 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       let some bits := packedBits types id | throw s!"packed struct '{name}' with a field other \
         than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector \
         of these"
-      return (Zig.intSize bits, Zig.intAlign bits)
+      return (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
     let fieldLayouts ← fields.mapM fun (_, fty) => field s!"struct '{name}'" fty
     let offsets := (layouts[id]?.map (·.offsets)).getD #[]
     if offsets.size != fields.size then
@@ -1076,7 +1085,7 @@ def CheckCtx.atomicChild (cx : CheckCtx) (line : Nat) (ptr : Val) (rmw : Option 
     | cx.fail line "an atomic op through a value that is not a pointer"
   let some c := ptrChild cx.types pty
     | cx.fail line "an atomic op through a value that is not a pointer"
-  if laneBitPtrTy cx.layouts pty then
+  if lanePtrTy cx.layouts pty then
     cx.fail line "an atomic op through a vector lane pointer is outside the subset"
   if atomicPtrPointee cx.types cx.layouts c then
     -- A pointer message is the 64-bit pointer's eight bytes (`ZigLean/Mem/AtomicPtr.lean`).
@@ -1353,9 +1362,10 @@ def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String
     | cx.fail line s!"item access through pointer type {pty}, which has no items"
   checkMemTy cx.fnName cx.types cx.layouts line e cx.errBits
 
-/-- `&v[idx]` of type `ty`, a lane pointer (`Layout.laneBitPtr`) into the bit-packed vector that
-`ptr` points to: the lane type, lane count and comptime lane of `ty` must be the vector's and
-`idx`. The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits. -/
+/-- `&v[idx]` of type `ty`, a lane pointer (`lanePtrTy`) into the vector that `ptr` points to:
+the lane type, lane count and comptime lane of `ty` must be the vector's and `idx` (a
+`Layout.laneStridePtr` has no lane count: `normalize` cleared it, and its access does not read
+it). The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits or its cell. -/
 def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
     Except String Unit := do
   let pty ← cx.memPtrTy line ptr
@@ -1371,8 +1381,9 @@ def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
   let l := cx.layouts[ty]?.getD {}
   let lane := match idx with | .int _ k => if k ≥ 0 then some k.toNat else none | _ => none
   let w := ((cx.types[e]?).bind laneBits?).getD 0
-  unless ptrChild cx.types ty == some e && l.vectorIndex == lane &&
-      lane.any (· < n) && l.hostSize == (n * w + 7) / 8 do
+  unless ptrChild cx.types ty == some e && l.vectorIndex == lane && lane.any (· < n) &&
+      (if l.laneStridePtr then (cx.layouts[vec]?.any (·.stridedLanes))
+       else l.hostSize == (n * w + 7) / 8) do
     cx.fail line "a lane pointer whose type does not match its vector and comptime lane"
   checkMemTy cx.fnName cx.types cx.layouts line vec cx.errBits
 
@@ -1472,7 +1483,10 @@ def CheckCtx.checkDeviceAccess (cx : CheckCtx) (line : Nat) (p : Val) (pty : TyI
   if let .inst i := p then
     if cx.places.contains i || cx.localRoots.any (·.1 == i) then
       reject "it points into a local, not a device register"
-  if ((cx.layouts[pty]?.map (·.hostSize)).getD 0) != 0 then reject "a bit-pointer"
+  -- A lane pointer is the vector's address, not the lane's (an element-stride lane pointer has
+  -- no host: `Layout.laneStridePtr`).
+  if (cx.layouts[pty]?.any fun l => l.hostSize != 0 || l.isLanePtr) then
+    reject "a bit-pointer or a vector lane pointer"
   match (ptrChild cx.types pty).bind (cx.types[·]?) with
   | some (.int _ bits) =>
     unless [8, 16, 32, 64].contains bits do reject s!"a {bits}-bit integer register"
@@ -1657,6 +1671,38 @@ def CheckCtx.checkSentinelSlice (cx : CheckCtx) (line : Nat) (inst : Inst) : Exc
         throw s!"{cx.fnName}: near line {line}: sentinel slicing without a safety check needs the \
           exported sentinel value (only 8-bit integer sentinels on Zig 0.16.0 and later have \
           one); slice without the sentinel or keep runtime safety on"
+
+/-- A NaN sentinel is rejected (fail closed, `docs/illegal-behavior.md` row 24): the sentinel of
+an array type `[N:s]T` (`Layout.sentinelValue`), or the sentinel that a Sema `sentinelMismatch`
+check compares (`ptr[0..n :s]`, as in `Allocator.allocSentinel`), when it is a float NaN of any
+width and payload. A NaN never equals itself, so natively that check always panics
+("sentinel mismatch": `allocSentinel(f32, n, std.math.nan(f32))` on 0.14.1-0.17.1, ReleaseSafe),
+and a search for the sentinel (`std.mem.len`, `indexOfSentinel`) never finds it; no buffer with
+such a sentinel has a provable contract. A pointer type's sentinel has no exported value; it only
+matters through such a check or a sentinel slicing without one, which `checkSentinelSlice`
+rejects. -/
+def checkNanSentinel (f : Func) (insts : Array Inst) : Except String Unit := do
+  for (t, id) in f.types.zipIdx do
+    if let .array _ item true := t then
+      if let (some (.float bits), some (.float w)) :=
+          ((f.layouts[id]?).bind (·.sentinelValue), f.types[item]?) then
+        if floatBitsNaN w bits then
+          throw s!"{f.name}: the array type {id} has a NaN sentinel (`[N:nan]f{w}`), which is \
+            outside the subset: a NaN never equals itself, so the sentinel can never be found or \
+            checked; use a sentinel that is not a NaN"
+  let nanConst (v : Val) : Bool := match v with
+    | .float ty bits => match f.types[ty]? with
+      | some (.float w) => floatBitsNaN w bits
+      | _ => false
+    | _ => false
+  for check in safetyChecks "sentinelMismatch" insts do
+    if let .inst id := check.ok then
+      if let some { op := .cmp .eq a b, .. } := insts.find? (·.id == id) then
+        if nanConst a || nanConst b then
+          throw s!"{f.name}: a sentinel slicing with a NaN sentinel (`ptr[0..n :nan]`, as in \
+            `allocSentinel(f, n, nan)`) is outside the subset: a NaN never equals itself, so its \
+            `sentinelMismatch` safety check always panics natively; use a sentinel that is not a \
+            NaN"
 
 /-- A call of the `exactDivisionRemainder` panic handler must be the false branch of a safety
 check (`Inst.safetyCheck?`) of a known kind (`exactDivisionChecks`): the float one, or a
@@ -2170,7 +2216,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     match sourceTy with
     | some aty =>
       let isPtr (t : TyId) : Bool := match cx.types[t]? with | some (.ptr ..) => true | _ => false
-      let isUsize (t : TyId) : Bool := cx.types[t]? == some (.int false 64)
+      let isUsize (t : TyId) : Bool := cx.types[t]? == some (.int false (8 * ptrBytesOf cx.layouts))
       let versioned := cx.bitCast.isSome
       let nullable (t : TyId) := nullablePtrTy cx.types cx.layouts t
       -- `?*allowzero T`/`?[*c]T` (payload and flag) is a value only: Zig 0.16.0 and 0.17.1
@@ -2388,7 +2434,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .ptrAdd _ p _ | .elemPtr p _ =>
     if let .elemPtr _ idx := op then
-      if laneBitPtrTy cx.layouts ty then
+      if lanePtrTy cx.layouts ty then
         cx.lanePtr line ty p idx
         return line
     -- The result is a pointer to an item: its child is the item type.
@@ -2496,7 +2542,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- Only `Raw.admitRetAddr` (translated mode) produces it; std mode keeps the marker.
     unless cx.allocatorModel == .translated do
       cx.fail line "@returnAddress is admitted only under --allocator-model translated"
-    unless cx.types[ty]? == some (.int false 64) do
+    unless cx.types[ty]? == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "@returnAddress must have type usize"
     pure line
   | .asm source isVolatile clobbers outputs inputs =>
@@ -2705,18 +2751,25 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .vectorStoreElem vptr idx v =>
     -- Zig 0.14.1/0.15.2 `v[i] = x` with a runtime index (L09): the lane store at bit `i * w` of
-    -- the bit-packed vector (`Zig.storeLaneAt`), with the comptime lane pointers' evidence.
-    unless cx.dialect.any (·.lanePtrBitPtrs) do
+    -- the bit-packed vector (`Zig.storeLaneAt`), or of lane `i`'s cell of an element-stride
+    -- vector (`Zig.storeCellAt`; a `bool` lane at its bit), with the comptime lane pointers'
+    -- evidence (`ZigVersion.stridedStoreElem`: only a version whose backend compiles it).
+    unless cx.dialect.any fun d =>
+        d.lanePtrBitPtrs || (d.laneStridePtrs && d.version.stridedStoreElem) do
       cx.fail line s!"a runtime-index vector lane store is outside the subset, except into the \
-        bit-packed vector of a schema-12 profile of Zig \
+        vector of a schema-12 profile of Zig \
         {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}) on {", ".intercalate Dialect.lanePtrTargets}"
+        ({Target.llvmBackend}), or of Zig \
+        {", ".intercalate ((ZigVersion.all.filter (·.stridedStoreElem)).map toString)} for the \
+        self-hosted x86_64 backend, on {", ".intercalate Dialect.lanePtrTargets}"
     cx.memAccess line vptr
     let pty ← cx.memPtrTy line vptr
     let some (.vector _ e) := (ptrChild cx.types pty).bind (cx.types[·]?)
       | cx.fail line "`vector_store_elem` through a pointer that does not point to a vector"
-    unless (ptrChild cx.types pty).any fun vec => (cx.layouts[vec]?.map (·.packedLanes)).getD false do
-      cx.fail line "`vector_store_elem` into a vector without the bit-packed layout"
+    unless (ptrChild cx.types pty).any fun vec =>
+        (cx.layouts[vec]?.map fun l => l.packedLanes || l.stridedLanes).getD false do
+      cx.fail line "`vector_store_elem` into a vector without the bit-packed or the element-stride \
+        layout"
     if ((cx.types[e]?).bind laneBits?).isNone then
       cx.fail line "`vector_store_elem` into a vector of lanes other than integers, floats or `bool`"
     unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false (8 * ptrBytesOf cx.layouts)) do
@@ -3332,7 +3385,7 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
     | .elemPtr p n =>
       let (g, off) ← fixedGlobalOrigin? f insts p (fuel - 1)
       -- A lane pointer is the vector's address (`CheckCtx.lanePtr`).
-      if laneBitPtrTy f.layouts i.ty then return (g, off)
+      if lanePtrTy f.layouts i.ty then return (g, off)
       let .int _ k := n | none
       if k < 0 then none else
       let (_, child) ← globalAliasPointer? f i.ty
@@ -3643,7 +3696,7 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
     | _ => false
   match v with
   | .ptrConst pty g _ =>
-    if vectorField && laneBitPtrTy f.layouts pty then
+    if vectorField && lanePtrTy f.layouts pty then
       match (f.globals[g]?).bind (f.types[·.ty]?) with
       | some (.vector ..) => pure ()
       | _ => throw s!"{f.name}: a vector lane pointer into a global that is not a vector (a \
@@ -3669,7 +3722,20 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     if fs.any (fun (_, t) => f.types[t]? matches some (.vector ..)) then
       fail "a vector field of a packed struct or union"
     else pure ()
-  for t in f.types do
+  -- A packed struct or union whose backing integer has whole padding bytes (`u24`: 3 value bytes
+  -- in 4) where the dialect stores integers extended (Zig 0.17.1, `Dialect.intPadding`): natively
+  -- the zero-extended ABI integer, so at big endian the padding comes first; the model's packed
+  -- encodings put the value bytes first (docs/architecture-audit/big-endian-packed-padding.md).
+  let extended := f.dialect.intPadding == .extended
+  let paddedPacked (id : TyId) : Bool := extended &&
+    (packedBits f.types id).any fun w => ((f.layouts[id]?).bind (·.size)).any ((w + 7) / 8 < ·)
+  for (t, id) in f.types.zipIdx do
+    match t with
+    | .struct _ "packed" _ | .union _ "packed" none _ =>
+      if paddedPacked id then
+        fail "a packed struct or union whose backing integer has padding bytes, stored extended \
+          (Zig 0.17)"
+    | _ => pure ()
     match t with
     | .float 80 => fail "`f80`"
     -- A packed union is its backing integer at the profile's order (`Zig.PackedU.getOf`, …,
@@ -3792,6 +3858,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
     if let .union _ _ none _ := t then
       checkMemTy f.name f.types f.layouts 0 id f.errorSetBits
   let insts := f.allInsts
+  checkNanSentinel f insts
   checkForLenFact f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,
   -- `usize`, allocation and the `@tagName`/`@errorName` slices. An integer atomic op is the same
@@ -4646,11 +4713,14 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then
-    -- `ZigLean/Mem/Width.lean` parameterizes create/alloc/alignedAlloc/destroy/free.
+    -- `ZigLean/Mem/Width.lean` parameterizes create/alloc/alignedAlloc/destroy/free of the
+    -- hand-written std model, which is not extended (CLAUDE.md); the translated allocators run
+    -- at any width.
     if usizeBits != 64 && !(fn == .create || fn == .alloc || fn == .alignedAlloc ||
         fn == .destroy || fn == .free) then
       throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model \
-        (only create, alloc, alignedAlloc, destroy and free are width-parameterized)"
+        (only create, alloc, alignedAlloc, destroy and free are width-parameterized in the std \
+        model; --allocator-model translated translates the allocator's own code)"
     count (if fn == .create then 1 else if fn == .remap || fn == .realloc then 3 else 2)
     require (argTy 0 == some .allocator) "allocator argument"
     if fn == .create || fn == .alloc || fn == .alignedAlloc || fn == .allocSentinel || fn == .dupe ||
@@ -5553,6 +5623,8 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
       log := log.record (checkDiagnostic file f .memoryFailure { idSpace := .canonical, typeId := some id })
         (checkMemTy f.name f.types f.layouts 0 id f.errorSetBits)
   let insts := index.insts
+  log := log.record { (checkDiagnostic file f .nanSentinel) with
+    category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with
     category := .unsupportedSemantics } (checkForLenFact f insts)
   let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)

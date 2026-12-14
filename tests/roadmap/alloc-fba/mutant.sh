@@ -22,6 +22,10 @@
 #                                       not free the old one: the old block stays live and the
 #                                       second fee does not come back (AllocFba.Wrappers,
 #                                       `reallocAdvanced_spec`, `realloc_spec`). M02.
+#   fba-wasm32-alloc-end-index-kept     the first mutation in the wasm32 translation
+#                                       (AllocFba/Wasm32/V0_17_1, the 4-byte `end_index` store): its
+#                                       evaluation no longer gives the native results
+#                                       (AllocFba.Wasm32.V0_17_1.Eval's `#guard`s). T02.
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
 # anywhere, under scripts/build-guard.py.
@@ -83,3 +87,20 @@ while read -r name module; do
 done < "$work/mutants"
 # Q02: the kills of the designated mutants (assurance/mutation-map.json, M01 and M02).
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" "${mutants[@]}"
+# The same `alloc` mutation of the wasm32 translation (T02, the 4-byte `end_index` store): its
+# evaluation no longer gives the native results (AllocFba/Wasm32/V0_17_1/Eval.lean's `#guard`s).
+mkdir -p "$work/wasm32/AllocFba/Wasm32/V0_17_1"
+python3 - "$here/AllocFba/Wasm32/V0_17_1/Gen.lean" "$work/wasm32/AllocFba/Wasm32/V0_17_1/Gen.lean" <<'EOF'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+text = open(src).read()
+start = text.index("def heap_FixedBufferAllocator_alloc ")
+store = "          Zig.store (α := BitVec 32) 4 i41 i30\n"
+at = text.index(store, start)
+assert at < text.index("\ndef ", start + 1), "the end_index store is not in alloc"
+open(dst, "w").write(text[:at] + text[at + len(store):])
+EOF
+cp "$here/AllocFba/Wasm32/V0_17_1/Eval.lean" "$work/wasm32/AllocFba/Wasm32/V0_17_1/"
+python3 -B scripts/fixtures.py mutant alloc-fba-wasm32 --src "$work/wasm32" --fails AllocFba.Wasm32.V0_17_1.Eval
+echo "alloc-fba wasm32 mutant: rejected (the evaluation differs from the native results)"
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" 'fba-wasm32-alloc-end-index-kept'

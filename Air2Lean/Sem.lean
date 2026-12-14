@@ -26,7 +26,9 @@ The fragment:
   (`Zig.allocStack`) freed when the function returns; `load`/`store` of an integer, `bool` or
   pointer go through `Zig.load`/`Zig.store` at the pointer type's alignment (`store` of
   `undefined`: `Zig.storeUndef`); `struct_field_ptr` of a non-`packed` struct is
-  `Zig.ptrProject` by the field's offset; a pointer `bitcast` keeps the pointer; `==`/`!=` and
+  `Zig.ptrProject` by the field's offset; a pointer `bitcast` keeps the pointer (checking a
+  stricter alignment), `@intFromPtr` is its address and `@ptrFromInt` the pointer at an address
+  (§Pointers and addresses); `==`/`!=` and
   the order of two pointers compare their addresses (`Zig.ptrEqAddr`, `Zig.ptrLt`, `Zig.ptrLe`);
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
@@ -929,9 +931,48 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
 
+/-! ## Pointers and addresses
+
+`@intFromPtr`, `@ptrFromInt`, `@ptrCast` and `@alignCast` between plain pointers are `bitcast`s.
+Each is the composition of ZigLean primitives that the generated code makes for it (the
+`bitcast` arm of `Air2Lean/Emit.lean`): an address is `Zig.ptrAddr`, the address assignment of
+the memory (SEM-02, SEM-07); a pointer from an address is `Zig.ptrFromAddr`, the provenance of the
+block that covers it (ALC-08), after `Zig.checkAddr`; a stricter alignment is `Zig.checkAlign`. -/
+
+/-- The target's pointer width when `t` is its `usize`, the integer of `@intFromPtr` and
+`@ptrFromInt`; `none` for every other type. -/
+def usizeOf? (f : Func) (t : TyId) : Option PtrWidth :=
+  match intTy? f t with
+  | some (false, w) =>
+    if w = 64 ∧ f.dialect.ptrBytes = 8 then some .w64
+    else if w = 32 ∧ f.dialect.ptrBytes = 4 then some .w32
+    else none
+  | _ => none
+
+/-- `@intFromPtr` of `p` at the pointer width `w`, as the generated code computes it: on a 64-bit
+target the address as a `u64` (`BitVec.ofInt` of `Zig.ptrAddr`), on a 32-bit one
+`Zig.ptrAddrOf`, which leaves an address past the 32-bit address space unspecified. -/
+def addrOf (p : Zig.Ptr) : PtrWidth → MemM Value
+  | .w64 => do pure (.int false 64 (BitVec.ofInt 64 (← Zig.ptrAddr p)))
+  | .w32 => do pure (.int false 32 (← Zig.ptrAddrOf .w32 p))
+
+/-- `@ptrFromInt` of the address `n` to a plain pointer of alignment `align`: address zero and a
+misaligned address are illegal behaviour that only Sema's checks catch (`Zig.checkAddr`), and the
+pointer has the provenance of the block that covers `n`, or none (`Zig.ptrFromAddr`, ALC-08). -/
+def ptrOfAddr (align n : Nat) : MemM Value := do
+  Zig.checkAddr align true n
+  pure (.ptr (← Zig.ptrFromAddr n))
+
+/-- A cast of the pointer `q` of alignment `a` to a pointer type of alignment `b`: to a stricter
+alignment (`@alignCast`) a misaligned address is illegal behaviour that only Sema's check catches
+(`Zig.checkAlign`); otherwise the pointer is unchanged. -/
+def alignTo (a b : Nat) (q : Zig.Ptr) : MemM Value := do
+  if a < b then Zig.checkAlign b q
+  pure (.ptr q)
+
 /-- The value of an instruction that may access memory but has no control flow and makes no
-call: the straight-line operations (`evalPure`), `load`, `store`, `struct_field_ptr`, a pointer
-`bitcast` and pointer comparisons. -/
+call: the straight-line operations (`evalPure`), `load`, `store`, `struct_field_ptr`, the
+pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`) and pointer comparisons. -/
 def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   match i.op with
   | .load p => do
@@ -946,11 +987,32 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     match (operandTy env base).bind (f.fieldOffset? · idx), f.plainPtr i.ty with
     | some off, true => do pure (.ptr (← Zig.ptrProject q (·.add off)))
     | _, _ => StateT.lift stuck
+  -- To a plain pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
+  -- of an integer constant to a pointer is Sema's placeholder for a comptime-known local
+  -- (`Raw.dropDeadAllocPlaceholders`), not `@ptrFromInt` (a comptime address is a pointer
+  -- constant): it is stuck, as a pointer cast of an integer is.
   | .bitcast _ a =>
-    if f.plainPtr i.ty then do
-      let (q, _) ← StateT.lift (ptrOperand f env a)
-      pure (.ptr q)
-    else StateT.lift (evalPure f env i)
+    if f.plainPtr i.ty then
+      match ptrAlignOf f i.ty with
+      | none => StateT.lift stuck
+      | some b =>
+        -- A `usize` that no constant gives (a typed constant has `constTy?`): an instruction.
+        match a.constTy?, (operandTy env a).bind (usizeOf? f) with
+        | none, some w => do
+          ptrOfAddr b (← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)).toNat
+        | _, _ => do
+          let (q, al) ← StateT.lift (ptrOperand f env a)
+          alignTo al b q
+    else
+      -- `@intFromPtr` of a plain pointer.
+      match operandTy env a with
+      | some t =>
+        if f.plainPtr t then
+          match usizeOf? f i.ty with
+          | some w => do addrOf (← StateT.lift (ptrOperand f env a)).1 w
+          | none => StateT.lift (evalPure f env i)
+        else StateT.lift (evalPure f env i)
+      | none => StateT.lift (evalPure f env i)
   -- Pointer arithmetic is `getelementptr inbounds` (`Zig.ptrProject`, MM-3) by items of the
   -- result's pointee.
   | .ptrAdd sub p n => do
@@ -1455,8 +1517,17 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       "comparisons of slices, optionals and errors (stage 4)"
   | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
-      operand a (fun t => (isTag t && isTag i.ty) || (f.plainPtr t && f.plainPtr i.ty))
-        "casts other than integer to integer and pointer to pointer (stage 4)"
+      let usize (t : TyId) : Bool := (usizeOf? f t).isSome
+      operand a (fun t => (isTag t && isTag i.ty) ||
+          ((f.plainPtr t || usize t) && f.plainPtr i.ty) || (f.plainPtr t && usize i.ty))
+        "casts other than integer to integer, between pointers and between a pointer and its address (stage 4)" ++
+      (if !f.plainPtr i.ty then []
+        else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
+        else match a with
+          | .inst _ => []
+          | _ => if (valTy tyOf a).any usize
+              then ["a `bitcast` of an integer constant to a pointer: Sema's placeholder of a comptime-known local (no meaning)"]
+              else [])
   | .intCast _ a => if !valued i.ty then [] else
       operand a (fun t => isTag t && isTag i.ty) "integer casts of values that are not integers (stage 4)"
   | .trunc a => if !valued i.ty then [] else
@@ -2486,7 +2557,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
-  Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt
+  Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT

@@ -81,6 +81,10 @@ tup_intToOptPair: 0xbeef
 tup_intToOptPairNull: 0xffff
 tup_holdersToInt: 0x600050004000300020001
 tup_intToHolder: 0xcafe
+tup_trisToInt: 0xf0009abcde0000007800123456
+tup_intToTri10: 0x123456
+tup_intToTri11: 0x9a
+tup_intToOdd10: 0xabc
 err_errorsToInt: 0x21
 err_intToErrors: 0x21
 err_intToErrorsZero: unspecified

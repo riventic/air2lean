@@ -85,6 +85,14 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Full/AutoConc.lean`: the concurrent backend's rules (`C.step` & co., the oracle
   pick, indirect calls), the `fsym_norm` lemmas of concurrent bodies, the atomic rules as
   `@[fsym]` rules, and sequential rules that concurrent code reaches (`@ptrFromInt`, `@divExact`).
+* `ZigLean/Sep/Full/IntSteps.lean`: the step rules of the other checked integer operations, each
+  for both signednesses and every width: `@mod`, `@divFloor`, `@divCeil`, signed `/`,
+  `@divExact` and `@rem`, negation, the checked shifts of a width that is not a power of two
+  (`shlChk`, `shrChk`) and `@shlExact`/`@shrExact`. Each premise is the model's own condition (a
+  nonzero divisor, not `minInt / -1`, a count below the width, an exact result); an unsigned
+  result is stated by its value, a signed one as an equation. The signed-overflow and
+  shift-count conditions are in `fsym_arith` as values, so the generated guards prove them
+  (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
 * `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
@@ -615,6 +623,13 @@ backend):
   only completely: all its side goals proved, its segments walked without goals left. So of the
   holder's next places given, the one whose resource the step's post gives is taken. A rule whose
   command is determined and of another head than the step is not unfolded to compare.
+* **Rule order.** The caller's rules for a command are tried in order, each first only
+  completely: its side goals proved, its segments walked with no goal left. Only if none applies
+  so is the first one that failed only there applied with those goals left to the caller; then
+  the registered rules, as before. Two caller rules for one command can so be told apart by
+  closed premises (a spawn of one target or another; regressions `SepAuto.WP`
+  `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
+  library's.
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a
@@ -677,7 +692,20 @@ backend):
   (`m'.current = t` substitutes `t`) is replaced by its value (`refreshUser`). The branches of a
   disjunction are split before either is walked, and each may substitute the same local by a
   value of its own: each branch is walked with the substitutions of its own branch
-  (`eachBranch`; regression `SepAuto.WP` `sibling_values`).
+  (`eachBranch`; regression `SepAuto.WP` `sibling_values`). At entry the hypotheses are split in
+  the context's order; one that splitting an earlier one renamed (a substitution reverts and
+  reintroduces the facts that mention its local) is split as its new local (`liveFVar?`), and a
+  field that a substitution put in place of a local, whose value a fact then fixes
+  (`m.current = 1`, after `hc : m.current = u` replaced `u`), is that value in the goal and the
+  hypotheses, as the local's would be (`fieldValues`; `entry_renamed_hyp`); other facts of a
+  field (`m.threads = #[…]`) stay equations. A conjunction `A ?x ∧ B ?x` whose first part a fact fixed wrongly (it
+  leaves goals) is tried the other way round, kept if that leaves fewer goals and none with an
+  unknown (`and_second_first`).
+* **An unreachable case** (an `∃` the walk would pick a witness for, a goal `False`, a panic) is
+  closed by `refute`: Lean's `contradiction` with the hypotheses read up to reducible unfolding
+  (`False` and empty types, `p` and `¬p`, `a ≠ a`, two constructors, a closed fact `decide`
+  refutes). A fact behind a user definition (`U32At m 0 0 0`, decoded bytes of a symbolic memory)
+  is not evaluated; a clash it hides is the arithmetic's or a rule's (`refute_reducible`).
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
@@ -831,6 +859,14 @@ decides (two offsets in blocks of unknown addresses), and its failure only withh
 context's `maxHeartbeats`; wherever in the probe it runs out (in `omega`, or in a step around it
 such as the rewrite of a split term), the probe fails, while the context's own limit still ends
 the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
+
+A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
+become `decide`s, and an equation of two decisions the equivalence of their propositions
+(`Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`
+decides; an equivalence with a constant side is the other side (`iff_true` and its three
+siblings). A recursive step's `(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b` closes in the walk
+(the parity group of `Proofs/Recursion/Proofs.lean`). Regression: `SepAuto/Arith.lean`,
+`BoolResults`.
 
 An **implication** (a loop invariant's `⟪s.it = none → x0 = none⟫` at the next iteration) is
 proved with its premise as a fact (a premise the facts refute, `some N = none`, closes it); an

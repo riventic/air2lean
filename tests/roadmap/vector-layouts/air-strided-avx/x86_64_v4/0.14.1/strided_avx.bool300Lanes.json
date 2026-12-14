@@ -1,0 +1,3559 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.14.1",
+  "backend": "stage2_x86_64",
+  "cpu": "x86_64_v4",
+  "features": [
+   "64bit",
+   "allow_light_256_bit",
+   "avx",
+   "avx2",
+   "avx512bw",
+   "avx512cd",
+   "avx512dq",
+   "avx512f",
+   "avx512vl",
+   "bmi",
+   "bmi2",
+   "cmov",
+   "crc32",
+   "cx16",
+   "cx8",
+   "evex512",
+   "f16c",
+   "false_deps_popcnt",
+   "fast_15bytenop",
+   "fast_gather",
+   "fast_scalar_fsqrt",
+   "fast_shld_rotate",
+   "fast_variable_crosslane_shuffle",
+   "fast_variable_perlane_shuffle",
+   "fast_vector_fsqrt",
+   "fma",
+   "fxsr",
+   "idivq_to_divl",
+   "lzcnt",
+   "macrofusion",
+   "mmx",
+   "movbe",
+   "nopl",
+   "popcnt",
+   "prefer_256_bit",
+   "sahf",
+   "slow_3ops_lea",
+   "sse",
+   "sse2",
+   "sse3",
+   "sse4_1",
+   "sse4_2",
+   "ssse3",
+   "vzeroupper",
+   "x87",
+   "xsave"
+  ],
+  "build_mode": "Debug",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "strided_avx.bool300Lanes",
+ "module": "root",
+ "src": {
+  "file": "strided_avx.zig",
+  "module": "strided_avx",
+  "decl_line": 101
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 0,
+ "export": {
+  "name": "bool300Lanes",
+  "cc": "x86_64_sysv"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "alloc",
+   "ty": 2
+  },
+  {
+   "id": 7,
+   "tag": "store",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "ty": 3,
+     "elems": [
+      {
+       "ty": 4,
+       "elems": [
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        },
+        {
+         "ty": 5,
+         "val": "false"
+        }
+       ]
+      },
+      {
+       "ty": 4,
+       "elems": [
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        },
+        {
+         "ty": 5,
+         "val": "true"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "dbg_var_ptr",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 2
+    }
+   ],
+   "name": "arr"
+  },
+  {
+   "id": 9,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 19
+  },
+  {
+   "id": 10,
+   "tag": "ptr_elem_ptr",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "ty": 7,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 22
+  },
+  {
+   "id": 12,
+   "tag": "ptr_elem_ptr",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 10
+    },
+    {
+     "ty": 7,
+     "val": "299"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 12
+    }
+   ],
+   "name": "p"
+  },
+  {
+   "id": 14,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 15,
+   "tag": "bit_and",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "ty": 0,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "tag": "cmp_neq",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 15
+    },
+    {
+     "ty": 0,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 12
+    },
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 5,
+   "column": 19
+  },
+  {
+   "id": 19,
+   "tag": "ptr_elem_ptr",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "ty": 7,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 5,
+   "column": 22
+  },
+  {
+   "id": 21,
+   "tag": "ptr_elem_ptr",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 19
+    },
+    {
+     "ty": 7,
+     "val": "3"
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 21
+    }
+   ],
+   "name": "q"
+  },
+  {
+   "id": 23,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 6,
+   "column": 5
+  },
+  {
+   "id": 24,
+   "tag": "bit_and",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "ty": 0,
+     "val": "2"
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "tag": "cmp_neq",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 24
+    },
+    {
+     "ty": 0,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 21
+    },
+    {
+     "inst": 25
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 8,
+   "column": 37
+  },
+  {
+   "id": 28,
+   "tag": "bitcast",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "tag": "alloc",
+   "ty": 11
+  },
+  {
+   "id": 30,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 29
+    },
+    {
+     "inst": 28
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "tag": "bitcast",
+   "ty": 12,
+   "args": [
+    {
+     "inst": 29
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 28
+    }
+   ],
+   "name": "ab"
+  },
+  {
+   "id": 33,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 9,
+   "column": 23
+  },
+  {
+   "id": 34,
+   "tag": "load",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 31
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "tag": "bitcast",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 34
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "tag": "ptr_add",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 35
+    },
+    {
+     "ty": 7,
+     "val": "64"
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "tag": "bitcast",
+   "ty": 14,
+   "args": [
+    {
+     "inst": 36
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "tag": "cmp_lte",
+   "ty": 5,
+   "args": [
+    {
+     "ty": 7,
+     "val": "72"
+    },
+    {
+     "ty": 7,
+     "val": "128"
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "tag": "block",
+   "ty": 1,
+   "body": [
+    {
+     "id": 42,
+     "tag": "cond_br",
+     "ty": 15,
+     "args": [
+      {
+       "inst": 38
+      }
+     ],
+     "then": [
+      {
+       "id": 43,
+       "tag": "br",
+       "ty": 15,
+       "target": 41,
+       "args": [
+        {
+         "ty": 1,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 39,
+       "tag": "call",
+       "ty": 15,
+       "callee": {
+        "ty": 16,
+        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "ty": 7,
+         "val": "72"
+        },
+        {
+         "ty": 7,
+         "val": "128"
+        }
+       ]
+      },
+      {
+       "id": 40,
+       "tag": "unreach",
+       "ty": 15
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 9,
+   "column": 17
+  },
+  {
+   "id": 46,
+   "tag": "call",
+   "ty": 0,
+   "callee": {
+    "ty": 17,
+    "func": "strided_avx.word__anon_330",
+    "module": "root",
+    "instance_key": "d8178e8e8c561f190f39aa49916b9ee308d6fc9ac6ae7309c4f503fedcdfb13a",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 37
+    }
+   ]
+  },
+  {
+   "id": 47,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 9,
+   "column": 55
+  },
+  {
+   "id": 48,
+   "tag": "load",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 31
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "tag": "bitcast",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 48
+    }
+   ]
+  },
+  {
+   "id": 50,
+   "tag": "ptr_add",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 49
+    },
+    {
+     "ty": 7,
+     "val": "96"
+    }
+   ]
+  },
+  {
+   "id": 51,
+   "tag": "bitcast",
+   "ty": 18,
+   "args": [
+    {
+     "inst": 50
+    }
+   ]
+  },
+  {
+   "id": 52,
+   "tag": "cmp_lte",
+   "ty": 5,
+   "args": [
+    {
+     "ty": 7,
+     "val": "101"
+    },
+    {
+     "ty": 7,
+     "val": "128"
+    }
+   ]
+  },
+  {
+   "id": 55,
+   "tag": "block",
+   "ty": 1,
+   "body": [
+    {
+     "id": 56,
+     "tag": "cond_br",
+     "ty": 15,
+     "args": [
+      {
+       "inst": 52
+      }
+     ],
+     "then": [
+      {
+       "id": 57,
+       "tag": "br",
+       "ty": 15,
+       "target": 55,
+       "args": [
+        {
+         "ty": 1,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 53,
+       "tag": "call",
+       "ty": 15,
+       "callee": {
+        "ty": 16,
+        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "ty": 7,
+         "val": "101"
+        },
+        {
+         "ty": 7,
+         "val": "128"
+        }
+       ]
+      },
+      {
+       "id": 54,
+       "tag": "unreach",
+       "ty": 15
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 59,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 9,
+   "column": 49
+  },
+  {
+   "id": 60,
+   "tag": "call",
+   "ty": 0,
+   "callee": {
+    "ty": 19,
+    "func": "strided_avx.word__anon_18006",
+    "module": "root",
+    "instance_key": "1292130f2f51d2f977852cc8f09981ed3bda38b8b9a95d498fcece3c4b97fdb3",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 51
+    }
+   ]
+  },
+  {
+   "id": 61,
+   "tag": "xor",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 46
+    },
+    {
+     "inst": 60
+    }
+   ]
+  },
+  {
+   "id": 62,
+   "tag": "load",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 63,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 34
+  },
+  {
+   "id": 64,
+   "tag": "array_elem_val",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 62
+    },
+    {
+     "ty": 7,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 65,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 37
+  },
+  {
+   "id": 66,
+   "tag": "array_elem_val",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 64
+    },
+    {
+     "ty": 7,
+     "val": "299"
+    }
+   ]
+  },
+  {
+   "id": 67,
+   "tag": "bitcast",
+   "ty": 20,
+   "args": [
+    {
+     "inst": 66
+    }
+   ]
+  },
+  {
+   "id": 68,
+   "tag": "intcast",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 67
+    }
+   ]
+  },
+  {
+   "id": 69,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 45
+  },
+  {
+   "id": 70,
+   "tag": "shl",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 68
+    },
+    {
+     "ty": 21,
+     "val": "40"
+    }
+   ]
+  },
+  {
+   "id": 71,
+   "tag": "xor",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 61
+    },
+    {
+     "inst": 70
+    }
+   ]
+  },
+  {
+   "id": 72,
+   "tag": "load",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 12
+    }
+   ]
+  },
+  {
+   "id": 73,
+   "tag": "bitcast",
+   "ty": 20,
+   "args": [
+    {
+     "inst": 72
+    }
+   ]
+  },
+  {
+   "id": 74,
+   "tag": "intcast",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 73
+    }
+   ]
+  },
+  {
+   "id": 75,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 81
+  },
+  {
+   "id": 76,
+   "tag": "shl",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 74
+    },
+    {
+     "ty": 21,
+     "val": "41"
+    }
+   ]
+  },
+  {
+   "id": 77,
+   "tag": "xor",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 71
+    },
+    {
+     "inst": 76
+    }
+   ]
+  },
+  {
+   "id": 78,
+   "tag": "add_wrap",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 77
+    },
+    {
+     "ty": 0,
+     "val": "64"
+    }
+   ]
+  },
+  {
+   "id": 79,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 9,
+   "column": 5
+  },
+  {
+   "id": 80,
+   "tag": "ret_safe",
+   "ty": 15,
+   "args": [
+    {
+     "inst": 78
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 3,
+   "ptr_align": 64,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "array",
+   "len": 2,
+   "child": 4,
+   "sentinel": false,
+   "abi_size": 128,
+   "abi_align": 64
+  },
+  {
+   "k": "vector",
+   "len": 300,
+   "child": 5,
+   "abi_size": 64,
+   "abi_align": 64
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 4,
+   "ptr_align": 64,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 5,
+   "ptr_align": 64,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 300,
+   "bit_offset": 0,
+   "vector_index": 299,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 5,
+   "ptr_align": 64,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 300,
+   "bit_offset": 0,
+   "vector_index": 3,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 22,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 10,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 10,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": true,
+   "child": 23,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 24,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn (usize, usize) noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn (*const [8]u8) u64"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 25,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*const [5]u8) u64"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 6,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 128,
+   "child": 23,
+   "sentinel": false,
+   "abi_size": 128,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 8,
+   "child": 23,
+   "sentinel": false,
+   "abi_size": 8,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 5,
+   "child": 23,
+   "sentinel": false,
+   "abi_size": 5,
+   "abi_align": 1
+  }
+ ]
+}
