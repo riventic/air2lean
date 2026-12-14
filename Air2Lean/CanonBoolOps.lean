@@ -53,21 +53,19 @@ theorem execInst_boolOp (f : Func) (c : Ctx) (hc : ∃ b, c.func = f.withBody b)
     execInst c ⟨x, t, op⟩ rest env = execInst c ⟨x, t, boolOp f t op⟩ rest env := by
   obtain ⟨b, hb⟩ := hc
   have hty : tyOf c.func t = tyOf f t := by rw [hb]; rfl
-  unfold boolOp
-  split
-  · split
-    · rename_i a₁ b₁ hbool
+  cases op <;> try rfl
+  case bit bo a₁ b₁ =>
+    cases bo <;> try rfl
+    case and =>
+      cases hT : tyOf f t <;> simp only [boolOp, hT]
       rw [execInst_quiet c x t rest env (op := .bit .and a₁ b₁) rfl,
         execInst_quiet c x t rest env (op := .boolAnd a₁ b₁) rfl]
-      simp only [evalMem, evalPure, hty, hbool]
-    · rfl
-  · split
-    · rename_i a₁ b₁ hbool
+      simp only [evalMem, evalPure, hty, hT]
+    case or =>
+      cases hT : tyOf f t <;> simp only [boolOp, hT]
       rw [execInst_quiet c x t rest env (op := .bit .or a₁ b₁) rfl,
         execInst_quiet c x t rest env (op := .boolOr a₁ b₁) rfl]
-      simp only [evalMem, evalPure, hty, hbool]
-    · rfl
-  · rfl
+      simp only [evalMem, evalPure, hty, hT]
 
 /-- **The rename of the head keeps a list's run**, in every context that runs `f` with some
 body and every environment. -/
