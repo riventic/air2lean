@@ -7,11 +7,12 @@ The backends that do not bit-pack a vector's lanes (`ZigLean/Vec.lean`'s `Vec.pa
 LLVM backend's layout) keep each integer or float lane at its ABI stride, as the array `[n]T`
 does, and pad the vector to its alignment (Zig's `Type.abiSize`/`abiAlignment`):
 
-* `stage2_x86_64`: the alignment is 16 at the baseline CPU (`x86VecAlign`; 32 or 64 with AVX or
-  AVX-512, which `x86VecAlign` does not cover) and the size is the lanes' `n * @sizeOf(T)` bytes
-  rounded up to it (`x86VecSize`). A `bool` vector is bit-packed there too: `⌈n / 8⌉` bytes at a
-  power-of-two alignment up to 64 lanes (`x86BoolVecAlign`, `x86BoolVecSize`; the LLVM layout
-  `boolVecLayout`, `x86BoolVec_eq`), and 16-byte aligned above;
+* `stage2_x86_64`: the alignment is 16, or 32 above 16 bytes with AVX and 64 above 32 bytes with
+  AVX-512 (`x86VecAlign` at the CPU's `X86VecCpu`), and the size is the lanes' `n * @sizeOf(T)`
+  bytes rounded up to it (`x86VecSize`). A `bool` vector is bit-packed there too: `⌈n / 8⌉` bytes
+  at a power-of-two alignment up to 64 lanes (`x86BoolVecAlign`, `x86BoolVecSize`; the LLVM
+  layout `boolVecLayout` at every CPU, `x86BoolVec_eq`), 16-byte aligned above, 32 above 128
+  lanes with AVX (AVX2 in Zig 0.14.1) and 64 above 256 lanes with AVX-512;
 * `stage2_c`: the array's size and alignment.
 
 `Vec.stridedEnc n align` is that encoding for any lane encoding `Enc α` and any alignment: the
@@ -34,9 +35,10 @@ image at `x86BoolVecSize`, `Vec.packedEncAt`); this file has the proofs.
   `v.set i x`: it replaces lane `i` and no other byte (`Vec.set_lane_ne`).
 
 Evidence: `tests/roadmap/vector-layouts/probe_strided.zig` (the stock compilers of Zig
-0.14.1–0.17.1, `-fno-llvm`, x86_64-linux) against `ModelStrided.lean`
-(`docs/vector-proofs.md` §Element-stride layout). The translator uses these encodings for a
-profile of the self-hosted x86_64 backend without AVX (`Dialect.stridedVectorLanes`):
+0.14.1–0.17.1, `-fno-llvm`, x86_64-linux, at the baseline CPU, `sandybridge`, `x86_64_v3` and
+`x86_64_v4`) against `ModelStrided.lean` (`docs/vector-proofs.md` §Element-stride layout). The
+translator uses these encodings for a profile of the self-hosted x86_64 backend
+(`Dialect.stridedVectorLanes`):
 `tests/roadmap/vector-layouts/strided_mem.zig`.
 -/
 
@@ -45,10 +47,15 @@ namespace Zig
 /-! ## Layout -/
 
 /-- Up to 64 lanes, a `bool` vector has the LLVM backend's size and alignment. -/
-theorem x86BoolVec_eq {n : Nat} (h0 : 0 < n) (h : n ≤ 64) :
-    x86BoolVecSize n = boolVecLayout n ∧ x86BoolVecAlign n = boolVecLayout n := by
+theorem x86BoolVec_eq (cpu : X86VecCpu) {n : Nat} (h0 : 0 < n) (h : n ≤ 64) :
+    x86BoolVecSize cpu n = boolVecLayout n ∧ x86BoolVecAlign cpu n = boolVecLayout n := by
+  have hcpu : x86BoolVecAlign cpu n = x86BoolVecAlign {} n := by
+    have h1 : ¬ 256 < n := by omega
+    have h2 : ¬ 128 < n := by omega
+    simp [x86BoolVecAlign, h1, h2]
   have key : ∀ k < 65, 0 < k →
-      x86BoolVecSize k = boolVecLayout k ∧ x86BoolVecAlign k = boolVecLayout k := by decide
+      x86BoolVecSize {} k = boolVecLayout k ∧ x86BoolVecAlign {} k = boolVecLayout k := by decide
+  simp only [x86BoolVecSize, hcpu]
   exact key n (by omega) h0
 
 /-- The LLVM layout is `Vec.packedEncAt` at `packedVecLayout`. -/
@@ -82,10 +89,15 @@ theorem Vec.packedEncAt_lawful {α : Type} (n w size align : Nat) (toBits : α �
     simp [h]
 
 /-- A `bool` vector of the self-hosted x86_64 backend reads back as stored, at every lane count. -/
-theorem Vec.x86BoolEnc_lawful (n : Nat) : @LawfulEnc (Vec Bool n) (Vec.x86BoolEnc n) :=
+theorem Vec.x86BoolEnc_lawful (n align : Nat) :
+    @LawfulEnc (Vec Bool n) (Vec.x86BoolEnc n align) :=
   Vec.packedEncAt_lawful n 1 _ _ boolBit (· == 1#1) (fun b => by cases b <;> rfl) (by
-    simp only [x86BoolVecSize, Nat.mul_one]
+    simp only [Nat.mul_one]
     exact le_alignUp _ _)
+
+/-- At the backend's alignment, the encoding has the backend's size. -/
+theorem Vec.x86BoolEnc_size (cpu : X86VecCpu) (n : Nat) :
+    (Vec.x86BoolEnc n (x86BoolVecAlign cpu n)).size = x86BoolVecSize cpu n := rfl
 
 /-! ## Encoding -/
 

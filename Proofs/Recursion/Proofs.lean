@@ -35,16 +35,6 @@ theorem succ_parity0 (k : Nat) : ((k + 1) % 2 == 0) = (k % 2 == 1) := by
 theorem succ_parity1 (k : Nat) : ((k + 1) % 2 == 1) = (k % 2 == 0) := by
   rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h, Nat.add_mod]
 
-private theorem parity_step0 (a b : Nat) (h : a + 1 = b) :
-    (a % 2 == 1) = (b % 2 == 0) := by
-  subst b
-  exact (succ_parity0 a).symm
-
-private theorem parity_step1 (a b : Nat) (h : a + 1 = b) :
-    (a % 2 == 0) = (b % 2 == 1) := by
-  subst b
-  exact (succ_parity1 a).symm
-
 open Zig Zig.Full Zig.Full.FAssn
 
 /-- A tag selects the generated member; both members take every 32-bit unsigned input. -/
@@ -61,19 +51,15 @@ private def parityRank : ParityInvocation → Nat
   | .inl n | .inr n => n.toNat
 
 /-- The generated mutual group terminates with its parity result and preserves every frame.
-The rank is a termination measure, not a model of the native stack (STK-01). -/
+The rank is a termination measure, not a model of the native stack (STK-01). The step's
+parity agreements (`(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b`) are arithmetic: `fsym`
+reads `Bool` results as propositions (`ZigLean/Range.lean`). -/
 private theorem parity_total (a : ParityInvocation) :
     FTotalTriple emp (parityCode a) (fun v => ⟪v = parityValue a⟫) := by
   refine FTotalTriple.rec_group parityCode (fun _ => emp)
     (fun a v => ⟪v = parityValue a⟫) parityRank ?_ a
   intro a smaller
   fsym
-  all_goals
-    have hone : (1#32).toNat = 1 := rfl
-    simp only [parityValue]
-    first
-    | apply parity_step0; omega
-    | apply parity_step1; omega
 
 theorem isEven_total (n : BitVec 32) :
     FTotalTriple emp (StateT.lift (isEven n) : MemM Bool)

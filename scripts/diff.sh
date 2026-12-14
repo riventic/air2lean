@@ -273,6 +273,11 @@ EOF
   # shellcheck disable=SC2086  # $target_flags are flags
   stock_zig build-exe -OReleaseSafe -mcpu=baseline ${AIR2LEAN_DIFF_TARGET:+-target "$AIR2LEAN_DIFF_TARGET"} ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} \
     -femit-bin="$native_dir/libm_selfcheck" tests/diff/libm/selfcheck.zig "$native_dir/air2lean_libm.a"
+  # The Lean side's thread CPU clock (tests/diff/cpuclock/cpuclock.c), linked into difftest like
+  # the libm archive. -OReleaseFast: a C file of a safe build mode would need the UBSan runtime.
+  # shellcheck disable=SC2086  # $target_flags are flags
+  stock_zig build-lib -static -OReleaseFast -lc $target_flags --name air2lean_cpuclock \
+    -femit-bin="$native_dir/air2lean_cpuclock.a" tests/diff/cpuclock/cpuclock.c
 
   printf '%s\n' "$native_stamp" > "$native_dir/air2lean-native.txt"
 fi
@@ -285,8 +290,9 @@ echo "== running zig harnesses ==" >&2
 # shellcheck disable=SC2086  # $examples is a space-separated list
 python3 scripts/par.py --mem-mib 512 -- "$native_dir/{}" ::: $examples
 diff_phase=build_libm
-mkdir -p tests/diff/out/libm
+mkdir -p tests/diff/out/libm tests/diff/out/cpuclock
 cp "$native_dir/air2lean_libm.a" tests/diff/out/libm/air2lean_libm.a
+cp "$native_dir/air2lean_cpuclock.a" tests/diff/out/cpuclock/air2lean_cpuclock.a
 echo "== libm self-check ==" >&2
 "$native_dir/libm_selfcheck"
 
@@ -303,8 +309,16 @@ diff_phase=check_models
 # shellcheck disable=SC2086  # $examples is a space-separated list
 python3 scripts/check-tree.py check-models "$zig_version" $examples
 diff_phase=run_model
-# Diff.lean runs only the examples this script compares.
-AIR2LEAN_EXAMPLES="$examples" tests/diff/.lake/build/bin/difftest
+# Diff.lean runs only the examples this script compares. A model case that uses up its CPU budget
+# ends the run with status 3 after writing that case (`processFile`); the next run resumes after
+# every function it finished. Each such run finishes at least one more function, so this ends.
+model_status=0
+AIR2LEAN_EXAMPLES="$examples" tests/diff/.lake/build/bin/difftest || model_status=$?
+while [ "$model_status" -eq 3 ]; do
+  model_status=0
+  AIR2LEAN_EXAMPLES="$examples" AIR2LEAN_DIFF_RESUME=1 tests/diff/.lake/build/bin/difftest || model_status=$?
+done
+[ "$model_status" -eq 0 ] || exit "$model_status"
 
 # Compare: scripts/diff-report.py is the one classifier. It types every case, prints a "MISMATCH
 # (typed)" line per mismatch, the per-function, per-example and "TOTAL:" counter lines (every typed

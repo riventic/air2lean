@@ -28,23 +28,36 @@ set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 case_dir=tests/roadmap/big-endian
-# The Zig versions exports.json exports big_endian.zig for.
-version_list=$(python3 -B -c 'import json, sys
-sets = {tuple(e["versions"]) for e in json.load(open(sys.argv[1]))["exports"] if e["source"] == "big_endian.zig"}
-assert len(sets) == 1, f"big_endian.zig entries differ in their versions: {sets}"
-print(*sets.pop())' "$case_dir/exports.json")
-read -ra versions <<<"$version_list"
+# Each source of exports.json with each Zig version it is exported for, one `source version` line;
+# every entry of a source has the same versions.
+exports_table=$(python3 -B -c 'import json, sys
+sets = {}
+for e in json.load(open(sys.argv[1]))["exports"]:
+    sets.setdefault(e["source"], set()).add(tuple(e["versions"]))
+for source, vs in sorted(sets.items()):
+    assert len(vs) == 1, f"{source} entries differ in their versions: {vs}"
+    for v in sorted(vs.pop()):
+        print(source, v)' "$case_dir/exports.json")
+# The Zig versions exports.json exports SOURCE.zig for (`wide_align.zig`: every supported version).
+versions_of() { awk -v s="$1.zig" '$1 == s { print $2 }' <<<"$exports_table"; }
+read -ra versions <<<"$(versions_of big_endian | tr '\n' ' ')"
 [ "${#versions[@]}" -gt 0 ] || { echo 'exports.json exports big_endian.zig for no version' >&2; exit 1; }
 pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_64)
 # The fixtures with their own translations, proofs and endian-aware native test: library:source.
-fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes)
-tests=("${fixtures[@]#*:}")
+fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes WideAlign:wide_align)
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
     version=$2
-    [ -f "$case_dir/observed/$version-x86_64-linux-musl-ReleaseSafe.txt" ] ||
-      { echo "no retained observation for Zig $version" >&2; exit 2; }
+    # The endian-aware tests of the fixtures exported by this version.
+    tests=()
+    for fixture in "${fixtures[@]}"; do
+      if versions_of "${fixture#*:}" | grep -qxF "$version"; then tests+=("${fixture#*:}"); fi
+    done
+    [ "${#tests[@]}" -gt 0 ] || { echo "no fixture is exported by Zig $version" >&2; exit 2; }
+    # big_endian.zig's native output is compared where an observation is retained.
+    observed=true
+    [ -f "$case_dir/observed/$version-x86_64-linux-musl-ReleaseSafe.txt" ] || observed=false
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig of that version}"
     [ "$("$AIR2LEAN_ZIG_NATIVE" version)" = "$version" ] ||
       { echo "AIR2LEAN_ZIG_NATIVE is not Zig $version" >&2; exit 1; }
@@ -71,22 +84,28 @@ case "${1:---check}" in
       arch=$(cut -d: -f3 <<<"$pair")
       abi=musl
       [ "$arch" = mips64 ] && abi=muslabi64
-      "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-$abi" \
-        -femit-bin="$work/native-$arch" "$case_dir/native.zig"
+      bins=("${tests[@]}")
+      if $observed; then
+        "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-$abi" \
+          -femit-bin="$work/native-$arch" "$case_dir/native.zig"
+        bins+=(native)
+      fi
       # The endian-aware tests of names.zig (`@tagName`, `@errorName`, a stored name's length
-      # bytes), packed_bits.zig (packed unions, packed structs with a float field) and
-      # vector_lanes.zig (vectors in memory, lane pointers).
+      # bytes), packed_bits.zig (packed unions, packed structs with a float field),
+      # vector_lanes.zig (vectors in memory, lane pointers) and wide_align.zig (alignment caps).
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
       done
       # mips64 runs through the Docker VM's qemu-mips64 binfmt handler (concurrency.sh).
-      [ "$arch" != mips64 ] || for bin in native "${tests[@]}"; do
+      [ "$arch" != mips64 ] || for bin in "${bins[@]}"; do
         python3 "$case_dir/elf-abiversion.py" "$work/$bin-$arch"
       done
-      run "$arch" "native-$arch" > "$work/native-$arch.txt"
-      diff -u "$case_dir/observed/$version-$arch-linux-musl-ReleaseSafe.txt" "$work/native-$arch.txt"
-      echo "native $arch-linux-$abi ($version) matches the retained observation ($(wc -l < "$work/native-$arch.txt" | tr -d " ") lines)"
+      if $observed; then
+        run "$arch" "native-$arch" > "$work/native-$arch.txt"
+        diff -u "$case_dir/observed/$version-$arch-linux-musl-ReleaseSafe.txt" "$work/native-$arch.txt"
+        echo "native $arch-linux-$abi ($version) matches the retained observation ($(wc -l < "$work/native-$arch.txt" | tr -d " ") lines)"
+      fi
       for test in "${tests[@]}"; do run "$arch" "$test-$arch"; done
     done
     exit ;;
@@ -125,12 +144,16 @@ for v in "${versions[@]}"; do
   diff <(unversioned "$gen/S390x/Gen.lean") <(unversioned "$gen/X64/Gen.lean") \
     | grep '^[<>]' | sed -E 's/^([<>]) .*air2lean-profile.*/\1 PROFILE/' > "$work/gen-$v.diff" || true
   cmp "$work/gen-$v.diff" "$case_dir/expected-gen.diff"
-  # names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
-  # float field) and vector_lanes.zig (vectors in memory): the retained translations are the
-  # fresh ones, and the version's proofs (BigEndian.<Lib>.<V>.Proofs, built with the library) are
-  # the written 0.17.1 ones renamed.
-  for fixture in "${fixtures[@]}"; do
-    lib=${fixture%%:*} src=${fixture#*:}
+done
+# names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
+# float field), vector_lanes.zig (vectors in memory) and wide_align.zig (alignment caps), each at
+# the versions exports.json exports it for: the retained translations are the fresh ones, and the
+# version's proofs (BigEndian.<Lib>.<V>.Proofs, built with the library) are the written 0.17.1
+# ones renamed.
+for fixture in "${fixtures[@]}"; do
+  lib=${fixture%%:*} src=${fixture#*:}
+  for v in $(versions_of "$src"); do
+    V="V${v//./_}"
     for pair in "${pairs[@]}"; do
       ns=$(cut -d: -f1 <<<"$pair")
       t=$(cut -d: -f2 <<<"$pair")

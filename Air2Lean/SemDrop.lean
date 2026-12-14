@@ -368,13 +368,19 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases a
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      simp only [evalMem, ptrOperand_int, evalPure, h.1, h.2]
-      split <;> rfl
+      simp only [evalMem, ptrOperand_int, evalPure, h.1, h.2, usizeOf?]
+      split
+      · split <;> rfl
+      · split
+        · split <;> rfl
+        · rfl
     case inst p =>
       simp only [stuckIn] at h
-      simp only [evalMem, ptrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h)]
+      have hty : operandTy env (.inst p) = none := by simp only [operandTy, henv p h, Option.map_none]
+      simp only [evalMem, ptrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h), hty,
+        Option.bind_none]
       split
-      · rfl
+      · split <;> rfl
       · split <;> rfl
     all_goals simp [stuckIn] at h
   case fieldPtr base idx =>

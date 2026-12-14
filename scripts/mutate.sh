@@ -168,10 +168,10 @@
 #   AIR2LEAN_ZIG_VERSION  Zig version: selects the default patched zig. Default: zig.default of compatibility.json (same as check.sh).
 #   AIR2LEAN_EXAMPLES     Space-separated example dirs. A mutation runs only if its example
 #                         (basic for (a)/(b), options for (c), floatops for (d), variants for (e),
-#                         pointers (f), slices (g), lists (h), asm (i), vectors (j),
+#                         pointers (f), slices (g), lists (h)/(at), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
-#                         vectors (ai), basic (aj), slices (ak)/(al), pointers (am),
-#                         layout (an)/(ao)/(aq), options (ap))
+#                         vectors (ai), basic (aj)/(ar), slices (ak)/(al), pointers (am),
+#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -243,6 +243,20 @@ want_mutation() {
   return 1
 }
 
+# Mutations of a rule that only some Zig versions' AIR reaches (`label:version,...`): on every
+# other version the mutated translator emits the same code (an equivalent mutant), so the
+# mutation is not run there. (aw): 0.16.0+ keep a packed field behind a bit-pointer base a
+# bit-pointer, whose byte offset is 0 (Emit.lean `.structFieldPtr`).
+version_mutations="aw:0.14.1,0.15.2"
+on_version() {
+  local entry
+  for entry in $version_mutations; do
+    [ "${entry%%:*}" = "$1" ] || continue
+    case ",${entry#*:}," in *",$zig_version,"*) return 0 ;; *) return 1 ;; esac
+  done
+  return 0
+}
+
 # A mismatch is evidence only if the unmutated example passes first. Run each selected
 # differential example once; proof-only labels have their own baseline below.
 # select_example <var> <ex> <label>...: append <ex> to $<var> if it is selected and one of the
@@ -252,7 +266,7 @@ select_example() {
   shift 2
   has_example "$ex" || return 0
   for label in "$@"; do
-    if want_mutation "$label"; then
+    if want_mutation "$label" && on_version "$label"; then
       printf -v "$var" '%s %s' "${!var}" "$ex"
       return 0
     fi
@@ -660,6 +674,8 @@ tree_mutation() {
   local label="mutation ($1)" ex=$2
   if ! want_mutation "$1"; then
     echo "$label: skipped (not in this shard)"
+  elif ! on_version "$1"; then
+    echo "$label: skipped (equivalent on Zig $zig_version: version_mutations)"
   elif ! has_example "$ex"; then
     echo "$label: skipped (AIR2LEAN_EXAMPLES excludes $ex)"
   else
@@ -1334,6 +1350,46 @@ echo "== mutation (aq): a pre-0.17 program's @bitCast in 0.17's logical bit orde
 tree_mutation aq layout Air2Lean/Air/Dialect.lean \
   's#^  | v0_14_1 | v0_15_2 | v0_16_0 => \.memory$#  | v0_14_1 | v0_15_2 | v0_16_0 => .logical#' \
   '| v0_16_0 => .logical' check tests/roadmap/packed-casts/check.sh ' differ: '
+
+
+echo "== mutation (ar): a store keeps the place's old value (translator) ==" >&2
+# The loops of basic never advance their counter: killed only through difftest's per-case CPU
+# budget (tests/diff/Diff.lean `withCpuBudget`), which types the runaway case as a mismatch.
+tree_mutation ar basic Air2Lean/Emit.lean \
+  's#^  fc.modifyPlace ptr fun _ => v$#  fc.modifyPlace ptr fun old => old#' 'fc.modifyPlace ptr fun old => old'
+
+echo "== mutation (at): a try's error path skips its cleanup calls (translator) ==" >&2
+# `errdefer` is the calls of a `try`'s error body in AIR: lists' `evens` then keeps its list
+# allocated when an append fails (std's ArrayListUnmanaged.deinit is not called).
+tree_mutation at lists Air2Lean/Emit.lean \
+  '/^      | \.«try» v errBody =>$/,/errStr :=/ s#^        let errStr := lowerStmts fc env errBody.toList$#        let errStr := lowerStmts fc env (errBody.toList.filter fun i => !(i.op matches .call ..))#' \
+  'errBody.toList.filter fun i => !(i.op matches .call ..)'
+
+echo "== mutation (as): a pre-0.17 program's padded integers stored extended (translator profile) ==" >&2
+# No differential input reads such padding; zig017/test_cli.py's upgrade check finds the 0.17.1
+# encoding in a 0.16.0 translation.
+tree_mutation as layout Air2Lean/Air/Dialect.lean \
+  '/^def intPaddingExtended :/,/^$/ s#^  | v0_14_1 | v0_15_2 | v0_16_0 => false$#  | v0_14_1 | v0_15_2 | v0_16_0 => true#' \
+  '| v0_16_0 => true' check tests/roadmap/zig017/test_cli.py 'assert "Zig.intEncExt" not in old_body'
+
+echo "== mutation (au): a tagged union's payload encoded at its tag's offset (translator) ==" >&2
+# layout's copyShape stores a whole Shape and reads it back.
+tree_mutation au layout Air2Lean/Emit.lean \
+  's#({po}, {withStorageEnc#({to}, {withStorageEnc#' '({to}, {withStorageEnc'
+
+echo "== mutation (av): a pointer to a tagged union's field points at the union (translator) ==" >&2
+# layout's bumpTagged writes through a pointer to Tagged's payload.
+tree_mutation av layout Air2Lean/Emit.lean \
+  's#^    ((unionOffsets fc.types fc.layouts tag (fields.map (·.2)) fc.errBits).map (·.2)).getD 0$#    0#' \
+  '    0'
+
+echo "== mutation (aw): a packed field pointer behind a bit-pointer drops the base's bit offset (translator) ==" >&2
+# Equivalent on 0.16.0 and 0.17.1, whose bit-pointer base keeps a bit-pointer field: killed by
+# layout's bumpInner with AIR2LEAN_ZIG_VERSION=0.15.2 or 0.14.1 (a byte pointer at
+# (baseBit + fieldBit) / 8), not by the 0.16.0 mutation rows (assurance/mutation-kills.json).
+tree_mutation aw layout Air2Lean/Emit.lean \
+  's#^  | \.ptr _ _ c => fc\.fieldOffsetIn c idx (((fc\.valTyId? base)\.map fc\.bitOffset)\.getD 0)$#  | .ptr _ _ c => fc.fieldOffsetIn c idx#' \
+  '| .ptr _ _ c => fc.fieldOffsetIn c idx'
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }

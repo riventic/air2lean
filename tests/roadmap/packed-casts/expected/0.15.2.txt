@@ -81,6 +81,10 @@ tup_intToOptPair: 0xbeef
 tup_intToOptPairNull: 0xffff
 tup_holdersToInt: 0x600050004000300020001
 tup_intToHolder: 0xcafe
+tup_trisToInt: 0xf0009abcde0000007800123456
+tup_intToTri10: 0x123456
+tup_intToTri11: 0x9a
+tup_intToOdd10: 0xabc
 sentToInt: 0x7030211
 wideToInt: 0x1234000300020077
 nestedToInt: 0x506050405030211
@@ -100,3 +104,11 @@ eqUnionNegNan: unspecified
 eqUnionViews: 0x1
 eqInt: 0x1
 eqIntNe: 0x0
+z_zeroField: 0x93
+z_zeroDefault: 0x65
+z_zeroFirst: 0xa7
+z_zeroNested: 0x3c
+z_zeroEnum: 0xf1
+z_zeroStruct: 0x123b
+z_zeroExtern: 0x123b
+z_zeroArray: 0x9

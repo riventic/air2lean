@@ -19,16 +19,6 @@ pub fn vecFromBytes(x: @Vector(2, u32), b: [8]u8) u32 {
     return @reduce(.Add, v);
 }
 
-/// A 16-byte vector in memory. From Zig 0.17.1 s390x's baseline CPU (`arch11`) has the vector
-/// facility, whose ABI aligns it to 8 bytes; the model aligns it to its size
-/// (`Zig.packedVecLayout`): a layout mismatch, rejected. Up to 0.16.0 (`arch8`) it is 16-byte
-/// aligned: translated (`test_cli.py` checks both).
-pub fn wideVec(x: @Vector(4, u32)) u32 {
-    var v = x;
-    _ = &v;
-    return v[2];
-}
-
 /// A big-endian atomic op on a representation that is neither at most one byte nor a whole
 /// number of bytes (`ZigLean/Conc/Endian.lean` conjugates by a byte swap).
 pub fn atomicU12(p: *u12) u12 {
@@ -39,19 +29,21 @@ pub fn f80Add(a: f80, b: f80) f80 {
     return a + b;
 }
 
-/// `u128` is 8-byte aligned on s390x, 16 in the model: a layout mismatch of the `u128` in
-/// memory. (A by-value `@bitCast` puts it in memory up to 0.16 only: 0.17's is logical.)
-pub fn u128Bytes(x: u128) [16]u8 {
-    var v = x;
-    const bytes: *const [16]u8 = @ptrCast(&v);
-    return bytes.*;
+/// A packed struct whose backing integer has a padding byte (`u24` in 4 bytes): Zig 0.17 stores it
+/// as the zero-extended `u32`, so at big endian the padding byte comes first, where the model's
+/// packed encoding puts the value bytes (docs/architecture-audit/big-endian-packed-padding.md).
+/// Up to 0.16 the value bytes come first: translated (`test_cli.py` checks both).
+pub const P24 = packed struct(u24) { a: u8, b: u16 };
+pub fn paddedPacked(x: u24) u8 {
+    var s: P24 = @bitCast(x);
+    const b: *const [4]u8 = @ptrCast(&s);
+    return b[0];
 }
 
 comptime {
     _ = &atomicU12;
     _ = &vecByte;
     _ = &vecFromBytes;
-    _ = &wideVec;
     _ = &f80Add;
-    _ = &u128Bytes;
+    _ = &paddedPacked;
 }

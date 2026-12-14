@@ -178,6 +178,28 @@
       ]
     },
     {
+      "out": "air/ptr_values/{version}",
+      "source": "ptr_values.zig",
+      "filter": "ptr_values.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ],
+      "cwd": "repo",
+      "closure": [
+        "ptr_values.*"
+      ]
+    },
+    {
       "out": "air/runtime_lanes/{version}",
       "source": "runtime_lanes.zig",
       "filter": "runtime_lanes.",

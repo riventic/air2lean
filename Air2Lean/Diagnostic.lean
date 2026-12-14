@@ -14,7 +14,7 @@ inductive Code where
   | duplicateFunction | calleeMissing | calleeBlocked | calleeAmbiguous | calleeExternUnbound
   | prerequisiteSkipped
   | volatileAccess | packedLayout | paddedAtomic | outlineAtomic | asmVolatileEffect
-  | emitterPlaceholder | recursiveGroupLimit
+  | emitterPlaceholder | recursiveGroupLimit | nanSentinel
   deriving BEq, Repr
 
 def Code.text : Code → String
@@ -50,6 +50,7 @@ def Code.text : Code → String
   | .asmVolatileEffect => "ASM_VOLATILE_EFFECT"
   | .emitterPlaceholder => "EMITTER_PLACEHOLDER"
   | .recursiveGroupLimit => "RECURSIVE_GROUP_LIMIT"
+  | .nanSentinel => "NAN_SENTINEL"
 
 inductive Phase where
   | cli | input | decode | canonicalize | normalize | check | program | profile

@@ -137,9 +137,26 @@ def bitCastAutoItems : ZigVersion → Bool
 
 /-- Comptime lane pointers into bit-packed vectors have native evidence
 (`tests/roadmap/vector-layouts`: `probe.zig` and `lanes.zig` with the stock compiler of each
-version), so `normalize` models them as bit-pointers. A new version starts without it. -/
+version), so `normalize` models them as bit-pointers; so do those into element-stride vectors of
+the self-hosted x86_64 backend (`strided_lanes.zig`, `Dialect.laneStridePtrs`). A new version
+starts without it. -/
 def lanePtrEvidence : ZigVersion → Bool
   | v0_14_1 | v0_15_2 | v0_16_0 | v0_17_1 => true
+
+/-- The self-hosted x86_64 backend aligns a `bool` vector of more than 128 lanes to 32 bytes
+with AVX2 (Zig 0.14.1's `Type.abiAlignment`); later versions need only AVX
+(`tests/roadmap/vector-layouts/probe_strided.zig` at `sandybridge`, which has AVX but not AVX2). -/
+def x86BoolVecAvx2 : ZigVersion → Bool
+  | v0_14_1 => true
+  | v0_15_2 | v0_16_0 | v0_17_1 => false
+
+/-- The self-hosted x86_64 backend compiles a runtime-index lane store (`vector_store_elem`) into
+an element-stride vector, at lane `i`'s cell (`tests/roadmap/vector-layouts/strided_runtime.zig`).
+0.14.1's backend stops at it ("TODO implement vector_store_elem"), so no binary has one, and
+0.16.0 and later reject a runtime vector index in Sema. A new version starts without it. -/
+def stridedStoreElem : ZigVersion → Bool
+  | v0_15_2 => true
+  | v0_14_1 | v0_16_0 | v0_17_1 => false
 
 /-- The versions with `lanePtrEvidence`, newest first. -/
 def lanePtrVersions : List ZigVersion := all.filter (·.lanePtrEvidence)
@@ -211,9 +228,9 @@ inductive F16MulAdd where
 
 /-- A target that the memory model admits: the architecture and OS components of the Zig
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
-sizes and alignments are the same on every qualified target (`Zig.intSize`/`Zig.intAlign`;
-`f80` and `f128` are 16/16); the exporter writes `c_longdouble` as the float of
-`longDoubleBits` bits. -/
+sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
+are 16/16) under the target's alignment caps (`intAlign8`, `longDoubleAlign`, `vecAlign8`;
+`Dialect.intAlignCap`, `f128AlignCap`, `vecAlignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
 structure Target where
   arch : String
   os : String
@@ -221,6 +238,16 @@ structure Target where
   endian : Endian
   /-- `c_longdouble` (Zig's `cTypeBitSize(.longdouble)`). -/
   longDoubleBits : Nat
+  /-- The Zig versions at which an integer (and a packed type's backing integer) aligns to at
+  most 8 bytes, not 16 (Zig's `cMaxIntAlignment`): s390x at every version, mips64 at 0.14.1
+  (later versions give it 16). The native layouts: `tests/roadmap/big-endian/wide_align.zig`. -/
+  intAlign8 : List ZigVersion := []
+  /-- C's `long double` alignment, which Zig gives `f128` when `long double` is `f128`
+  (`longDoubleBits = 128`): 8 on s390x. -/
+  longDoubleAlign : Nat := 16
+  /-- The Zig versions at which a vector aligns to at most 8 bytes, not its size: s390x from 0.17
+  (whatever the CPU: `-mcpu=arch8` too). -/
+  vecAlign8 : List ZigVersion := []
   floatRules : FloatRules := .reference
   /-- An `f16` `@mulAdd` from Zig 0.17.1 (`ZigVersion.f16MulAddThroughF64`) on a CPU without an
   `f16` multiply-add: LLVM's `f64` `fma`, a routine on x86_64 and an instruction on aarch64
@@ -268,11 +295,12 @@ def Target.qualified : List Target := [
     requiredFeatures := ["fp_armv8"], atomicBits := 128,
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
+    intAlign8 := ZigVersion.all, longDoubleAlign := 8, vecAlign8 := [.v0_17_1],
     f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64, lanePtrProbe := true },
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
+    intAlign8 := [.v0_14_1], f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
   -- `lanePtrProbe`: the probe runs under Node's WASI; LLVM lays out wasm32-freestanding the same
   -- (one data layout for both OSes).
   { arch := "wasm32", os := "freestanding", pointerBits := 32, endian := .little,
@@ -355,13 +383,34 @@ def intPadding (d : Dialect) : IntPadding :=
     if d.version.intPaddingExtended then .extended else .loose
   else .unknown
 
+/-- A byte order as a `Zig.ByteOrder` term. -/
+def orderTermOf (bigEndian : Bool) : String := if bigEndian then ".big" else ".little"
+
+/-- The profile's byte order as a `Zig.ByteOrder` term. -/
+def orderTerm (d : Dialect) : String := orderTermOf d.bigEndian
+
 /-- The byte order term of `Zig.intEncExt` if integers with padding bits are stored extended
 (`IntPadding.extended`), else `none`. -/
 def intExtOrder? (d : Dialect) : Option String :=
-  if d.intPadding == .extended then some (if d.bigEndian then ".big" else ".little") else none
+  if d.intPadding == .extended then some d.orderTerm else none
 
 /-- The qualified target; `none` for a legacy profile (the x86_64 reference model). -/
 def target? (d : Dialect) : Option Target := Target.find? d.arch d.os
+
+/-- The 8-byte alignment cap where the target's version list `vs` holds this version. -/
+def alignCap8 (d : Dialect) (vs : Target → List ZigVersion) : Option Nat :=
+  if d.target?.any fun t => (vs t).contains d.version then some 8 else none
+
+/-- The cap on an integer's alignment at this version (`Target.intAlign8`), if any. -/
+def intAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.intAlign8)
+
+/-- The cap on `f128`'s alignment (`Target.longDoubleAlign`), if below the reference 16. -/
+def f128AlignCap (d : Dialect) : Option Nat :=
+  d.target?.bind fun t =>
+    if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
+
+/-- The cap on a vector's alignment at this version (`Target.vecAlign8`), if any. -/
+def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)
 
 /-- The target's float rules; the reference for a legacy profile. -/
 def floatRules (d : Dialect) : FloatRules := (d.target?.map (·.floatRules)).getD .reference
@@ -388,19 +437,50 @@ def cas16ViaHelper (d : Dialect) : Bool :=
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
 def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend
 
-/-- The backend keeps integer and float lanes at their ABI stride and pads a vector to 16 bytes
-(`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`; a `bool` vector bit-packed,
-`x86BoolVecSize`): the self-hosted x86_64 backend at a CPU without AVX, the layout that
-`tests/roadmap/vector-layouts/probe_strided.zig` checks. With AVX (and AVX2, AVX-512) the
-alignment of a larger vector grows; no probe covers that, so it stays outside the subset. -/
+/-- The backend keeps integer and float lanes at their ABI stride and pads a vector to its
+alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`; a `bool` vector
+bit-packed, `x86BoolVecSize`), which the CPU's `avx`, `avx512f` (`x86VecAvx`, `x86VecAvx512f`) and
+the `bool` rule's feature (`x86VecBoolAvx`) set: the self-hosted x86_64 backend, the layout that
+`tests/roadmap/vector-layouts/probe_strided.zig` checks at the baseline CPU, `sandybridge` (AVX),
+`x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512). -/
 def stridedVectorLanes (d : Dialect) : Bool :=
-  d.backend == "stage2_x86_64" && !d.features.contains "avx"
+  d.backend == "stage2_x86_64"
+
+/-- The profile's CPU has AVX: an element-stride vector of more than 16 bytes is 32-byte
+aligned (`Zig.X86VecCpu.avx`). -/
+def x86VecAvx (d : Dialect) : Bool := d.features.contains "avx"
+
+/-- The profile's CPU has the feature of the `bool` vector rule: more than 128 lanes are 32-byte
+aligned (`Zig.X86VecCpu.boolAvx`; AVX2 in Zig 0.14.1, `ZigVersion.x86BoolVecAvx2`, else AVX). -/
+def x86VecBoolAvx (d : Dialect) : Bool :=
+  d.features.contains (if d.version.x86BoolVecAvx2 then "avx2" else "avx")
+
+/-- The profile's CPU has AVX-512F: an element-stride vector of more than 32 bytes, or a `bool`
+vector of more than 256 lanes, is 64-byte aligned (`Zig.X86VecCpu.avx512f`). -/
+def x86VecAvx512f (d : Dialect) : Bool := d.features.contains "avx512f"
+
+/-- The profile's version and target have native lane-pointer evidence
+(`ZigVersion.lanePtrEvidence`, `Target.lanePtrProbe`). -/
+def lanePtrProbed (d : Dialect) : Bool :=
+  d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
 
 /-- `normalize` makes a comptime lane pointer into a bit-packed vector a bit-pointer into the
 vector's integer (`lanePtrLayout`): LLVM's layout, checked natively only on the targets with
 `Target.lanePtrProbe` and only for the versions with `ZigVersion.lanePtrEvidence`. -/
 def lanePtrBitPtrs (d : Dialect) : Bool :=
-  d.packedVectorLanes && d.version.lanePtrEvidence && (d.target?.any (·.lanePtrProbe))
+  d.packedVectorLanes && d.lanePtrProbed
+
+/-- `normalize` makes a comptime lane pointer into an element-stride vector
+(`stridedVectorLanes`) the vector's address with the lane's cell at byte `i * @sizeOf(T)` for an
+integer or float lane (`laneStrideLayout`), and the bit-pointer of `lanePtrLayout` for a `bool`
+lane: the self-hosted x86_64 backend's `load` and `store` through `*align(a:0:n:i) T` add
+`i * @sizeOf(T)` to the vector's address and test or set bit `i` of a `bool` vector
+(`codegen/x86_64/CodeGen.zig` of every version; 0.14.1 takes another path only for COFF).
+Checked natively only on the targets with `Target.lanePtrProbe`
+(`tests/roadmap/vector-layouts/strided_lanes.zig` on x86_64-linux) and only for the versions with
+`ZigVersion.lanePtrEvidence`. -/
+def laneStridePtrs (d : Dialect) : Bool :=
+  d.stridedVectorLanes && d.lanePtrProbed
 
 /-- The targets of `Target.lanePtrProbe`, for diagnostics. -/
 def lanePtrTargets : List String :=

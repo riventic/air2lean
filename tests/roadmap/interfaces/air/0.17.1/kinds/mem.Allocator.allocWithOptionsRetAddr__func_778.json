@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 237
  },
- "instance_key": "70ae4c65c7ec59660fd25f9ee2aef8e2963fd3a48bf1345b95c2299d70734918",
+ "instance_key": "1cf4491b436c02e78e74345494e75e255630883f36b6e40a2b7f1b5e26dbc95b",
  "params": [
   0,
   1,
@@ -113,7 +113,7 @@
    "args": [
     {
      "ty": 6,
-     "val": "-1"
+     "val": "9223372036854775807"
     }
    ],
    "name": "sentinel"
@@ -260,7 +260,7 @@
      "args": [
       {
        "ty": 9,
-       "enum": "0"
+       "enum": "3"
       }
      ],
      "name": "a"
@@ -295,9 +295,9 @@
      "ty": 10,
      "callee": {
       "ty": 11,
-      "func": "mem.Allocator.allocWithSizeAndAlignment__func_5",
+      "func": "mem.Allocator.allocWithSizeAndAlignment__func_103",
       "module": "std",
-      "instance_key": "0aadb2616c4397b4959dfd917c053409d8fde795af19b98f0482fa6122137459",
+      "instance_key": "9971196370c5ddfebd508c5ca98981d0752f6689bee8eab4a5bdf698f0cd626c",
       "noreturn": false
      },
      "args": [
@@ -714,7 +714,7 @@
     },
     {
      "ty": 6,
-     "val": "-1"
+     "val": "9223372036854775807"
     }
    ]
   },
@@ -900,7 +900,7 @@
    "args": [
     {
      "ty": 6,
-     "val": "-1"
+     "val": "9223372036854775807"
     },
     {
      "inst": 86
@@ -944,13 +944,13 @@
         "ty": 25,
         "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__func_767",
         "module": "std",
-        "instance_key": "edf140170e9078b99620f1552d243d18eca0bdf4c4060e7beea086ddf50091ec",
+        "instance_key": "5383ed79cdeb27595ad7571854ef74b10ac1ddb156432c3d27d575c57f1426fd",
         "noreturn": true
        },
        "args": [
         {
          "ty": 6,
-         "val": "-1"
+         "val": "9223372036854775807"
         },
         {
          "inst": 86
@@ -1065,9 +1065,9 @@
   {
    "k": "int",
    "signed": true,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "error_union",
@@ -1130,14 +1130,14 @@
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator, usize, usize) error{OutOfMemory}![*]align(1) u8"
+   "name": "fn (mem.Allocator, usize, usize) error{OutOfMemory}![*]align(8) u8"
   },
   {
    "k": "ptr",
    "size": "many",
    "const": false,
    "child": 29,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1162,7 +1162,7 @@
    "size": "many",
    "const": false,
    "child": 6,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1204,7 +1204,7 @@
    "size": "slice",
    "const": false,
    "child": 6,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1255,7 +1255,7 @@
    "size": "one",
    "const": false,
    "child": 6,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1269,19 +1269,18 @@
    "size": "slice",
    "const": false,
    "child": 6,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": true,
-   "sentinel_byte": "255",
    "host_size": 0,
    "abi_size": 16,
    "abi_align": 8
   },
   {
    "k": "other",
-   "name": "fn (i8, i8) noreturn"
+   "name": "fn (i64, i64) noreturn"
   },
   {
    "k": "ptr",
