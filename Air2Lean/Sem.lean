@@ -30,6 +30,8 @@ The fragment:
   stricter alignment), `@intFromPtr` is its address and `@ptrFromInt` the pointer at an address
   (§Pointers and addresses); `==`/`!=` and
   the order of two pointers compare their addresses (`Zig.ptrEqAddr`, `Zig.ptrLt`, `Zig.ptrLe`);
+  `@memset`, `@memcpy` and `@memmove` of slices and array pointers, slicing, `@fieldParentPtr`
+  and pointers into a slice's fields (§Bulk memory, slicing and parent pointers);
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
   two wraps, `try`;
@@ -258,15 +260,6 @@ def aggCount? (f : Func) (t : TyId) : Option Nat :=
   | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)
   | _ => none
 
-/-- The number of operands of an `aggregate_init` of the type `t`: its fields or items. An array
-with a sentinel has none: the instruction has the items without the sentinel (the exporter
-writes `arrayLen` operands, `zig-patch/air-json/json.zig`), and the sentinel's value is not in
-the exported type. (An aggregate constant has the sentinel as its last part: `constAgg`.) -/
-def initCount? (f : Func) (t : TyId) : Option Nat :=
-  match f.types[t]? with
-  | some (.array _ _ true) => none
-  | _ => aggCount? f t
-
 /-- `f` without its body: its dialect, signature, type and layout tables. A definition by
 recursion on a constant or a type (`constAgg`, `encOf`) is applied to this, never to `f`: a
 recursive definition does not unfold on a variable, so only then are its values at two functions
@@ -299,6 +292,26 @@ def constAggs (f : Func) : List Val → Result (List Value)
 termination_by structural l => l
 
 end
+
+/-- The sentinel of the array type `t` (`[n:s]T`), as the value of the constant the exporter
+gives for it (`sentinel_value`, `arraySentinel?`); `none` without a sentinel, without that
+constant, or for a constant without a value here (`constAgg`). -/
+def sentinelValue? (f : Func) (t : TyId) : Option Value :=
+  match (arraySentinel? f.types f.layouts t).join with
+  | some s => match (constAgg f.noBody s).run with
+    | some (.ok v) => some v
+    | _ => none
+  | none => none
+
+/-- The number of operands of an `aggregate_init` of the type `t`: its fields or items. An array
+with a sentinel has its items without the sentinel (the exporter writes `arrayLen` operands,
+`zig-patch/air-json/json.zig`); its value is the items, then the sentinel (`sentinelValue?`), as an
+aggregate constant has it as its last part (`constAgg`), so without the sentinel's value it has
+none. -/
+def initCount? (f : Func) (t : TyId) : Option Nat :=
+  match f.types[t]? with
+  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n
+  | _ => aggCount? f t
 
 /-- An operand's value. -/
 def operand (f : Func) (env : Env) : Val → Result Value
@@ -562,7 +575,8 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
       (← operand f env a).field idx else stuck
   | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
-      pure (.ofList (← elems.toList.mapM (operand f env))) else stuck
+      pure (.ofList ((← elems.toList.mapM (operand f env)) ++ (sentinelValue? f i.ty).toList))
+    else stuck
   | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do
       (← operand f env a).item (← (← operand f env k).asInt 64) else stuck
   | _ => stuck
@@ -970,9 +984,94 @@ def alignTo (a b : Nat) (q : Zig.Ptr) : MemM Value := do
   if a < b then Zig.checkAlign b q
   pure (.ptr q)
 
+/-! ## Bulk memory, slicing and parent pointers
+
+`@memset`, `@memcpy` and `@memmove` are `Zig.memset`, `Zig.memcpy` and `Zig.memmove` over the
+items of a slice, a pointer to an array or a many-item pointer (`itemsOperand`), as the
+generated code calls them (the `memset` and `memcpy` arms of `Air2Lean/Emit.lean`): a value is
+written through its type's memory dictionary (`itemEnc?`). A slicing is the slice of a pointer
+and a length; `@fieldParentPtr` and a pointer into a slice's field are `Zig.ptrProject`s.
+
+Where Sema's safety check is a separate instruction, the operation does not repeat it: the bounds
+of a slicing (`outOfBounds`) and, for `@memcpy` from a many-item pointer, the source's length
+(`copyLenMismatch`), which the operand no longer has. The generated code checks both itself
+(`Zig.checkSliceEnd`, the source slice's length), so it is illegal behaviour there where an
+unchecked AIR slicing past the end is not yet: a run of a safe build never reaches either. -/
+
+/-- The item type of a slice, a pointer to an array or a many-item pointer type `t`, and whether
+the type has an item count (a many-item pointer has none). -/
+def itemsTy? (f : Func) (t : TyId) : Option (TyId × Bool) :=
+  if f.plainSlice t then (pointee? f t).map (·, true)
+  else if f.plainPtr t then
+    match tyOf f t with
+    | .ptr size _ c =>
+      if size == "many" then some (c, false)
+      else match tyOf f c with
+        | .array _ item _ => some (item, true)
+        | _ => none
+    | _ => none
+  else none
+
+/-- The items of the operand `v` (`itemsTy?`): the item pointer, the item count (the slice's
+length, the array's length without its sentinel; a many-item pointer has none), the alignment of
+the operand's type and the item type. -/
+def itemsOperand (f : Func) (env : Env) (v : Val) :
+    Result (Zig.Ptr × Option (BitVec 64) × Nat × TyId) :=
+  match operandTy env v with
+  | some t =>
+    match itemsTy? f t with
+    | some (c, _) =>
+      if f.plainSlice t then do
+        let (s, a) ← sliceOperand f env v
+        pure (s.ptr, some s.len, a, c)
+      else do
+        let (q, a) ← ptrOperand f env v
+        pure (q, (countOf? f t).map fun (n, _) => BitVec.ofNat 64 n, a, c)
+    | none => stuck
+  | none => stuck
+
+/-- The memory dictionary of the items of the type `t` of a bulk memory operation: `encOf`'s, the
+one through which `loadAs` and `storeAs` read and write one value of it (little-endian with 64-bit
+pointers; another target has none). -/
+def itemEnc? (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
+  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
+  else encOf f.noBody (f.types.size + 1) t
+
+/-- The new contents of a register local stored `v`, and the item of a `@memset` to `v`:
+`undefined` makes it undefined. -/
+def cellVal (f : Func) (env : Env) : Val → Result (Option Value)
+  | .undef _ => pure none
+  | v => some <$> operand f env v
+
+/-- `@memset` of the `n` items of the type `t` at `p` (alignment `a`) to the operand `v`
+(`undefined`: every byte undefined), a value of the item type. -/
+def memsetAs (f : Func) (env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (a : Nat) (v : Val) :
+    MemM Unit :=
+  match itemEnc? f t with
+  | some e => do
+    let x ← StateT.lift (cellVal f env v)
+    if x.all (valOkIn f.noBody (f.types.size + 1) t) then @Zig.memset Value e a p n x
+    else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- The parent check of `@fieldParentPtr` to the struct type `c` at `r` (`docs/illegal-behavior.md`
+row 40): a struct with no defined layout must be a live, aligned object of its size there
+(`Zig.checkParent`); an `extern` struct needs no check. -/
+def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
+  match f.types[c]? with
+  | some (.struct _ layout _) =>
+    if layout == "extern" then pure ()
+    else if layout == "auto" then
+      match layoutOf f c with
+      | some (size, align) => Zig.checkParent size align r
+      | none => StateT.lift stuck
+    else StateT.lift stuck
+  | _ => StateT.lift stuck
+
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalPure`), `load`, `store`, `struct_field_ptr`, the
-pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`) and pointer comparisons. -/
+pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer comparisons, bulk
+memory, slicing and parent pointers. -/
 def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   match i.op with
   | .load p => do
@@ -1056,6 +1155,49 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .slicePtr sv =>
     if f.plainPtr i.ty then do pure (.ptr (← StateT.lift (sliceOperand f env sv)).1.ptr)
     else StateT.lift stuck
+  -- Bulk memory, slicing and parent pointers (§Bulk memory, slicing and parent pointers).
+  | .memset dst v => do
+    let (p, n, a, t) ← StateT.lift (itemsOperand f env dst)
+    match n with
+    | some n => do memsetAs f env t p n a v; pure .void
+    | none => StateT.lift stuck
+  -- The count is the destination's, else the source's; `@memcpy` checks the source's, if it has
+  -- one, and the overlap (`Zig.memcpy`).
+  | .memcpy move dst src => do
+    let (dp, dn, da, t) ← StateT.lift (itemsOperand f env dst)
+    let (sp, sn, sa, _) ← StateT.lift (itemsOperand f env src)
+    match dn.or sn, layoutOf f t with
+    | some n, some (size, _) => do
+      if move then Zig.memmove size da sa dp sp n else Zig.memcpy size da sa dp sp n (sn.getD n)
+      pure .void
+    | _, _ => StateT.lift stuck
+  | .fieldParentPtr fp idx => do
+    let (q, _) ← StateT.lift (ptrOperand f env fp)
+    match f.fieldOffset? i.ty idx, pointee? f i.ty, f.plainPtr i.ty with
+    | some off, some c, true => do
+      let r ← Zig.ptrProject q (·.add (-(off : Int)))
+      checkParentOf f c r
+      pure (.ptr r)
+    | _, _, _ => StateT.lift stuck
+  -- A slice in memory: its item pointer at offset 0, its length after it (`Zig.Enc Slice`).
+  | .sliceFieldPtr len p => do
+    let (q, _) ← StateT.lift (ptrOperand f env p)
+    match (operandTy env p).bind (pointee? f), f.plainPtr i.ty with
+    | some s, true =>
+      if f.plainSlice s then do
+        pure (.ptr (← Zig.ptrProject q (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
+      else StateT.lift stuck
+    | _, _ => StateT.lift stuck
+  | .slice p len => do
+    let (q, _) ← StateT.lift (ptrOperand f env p)
+    let n ← StateT.lift (indexOperand f env len)
+    if f.plainSlice i.ty then pure (.slice ⟨q, n⟩) else StateT.lift stuck
+  -- The items of an array (or vector) pointer, without a sentinel.
+  | .arrayToSlice p => do
+    let (q, _) ← StateT.lift (ptrOperand f env p)
+    match (operandTy env p).bind (countOf? f), f.plainSlice i.ty with
+    | some (n, _), true => pure (.slice ⟨q, BitVec.ofNat 64 n⟩)
+    | _, _ => StateT.lift stuck
   | .cmp op a b => do
     match ← StateT.lift (operand f env a) with
     | .ptr _ => do
@@ -1145,11 +1287,6 @@ undefined bytes read through `Zig.load`. -/
 def cellRead (t : Ty) : Option Value → Result Value
   | some v => if valOk t v then pure v else stuck
   | none => throw .unspecified
-
-/-- The new contents of a register local stored `v`: `undefined` makes it undefined. -/
-def cellVal (f : Func) (env : Env) : Val → Result (Option Value)
-  | .undef _ => pure none
-  | v => some <$> operand f env v
 
 /-- The `alloc` `a` of `f` is a register local. -/
 def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
@@ -1315,6 +1452,8 @@ def outside? : Op → Option String
   | .call .. | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr ..
   | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
   | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. | .isNamedEnum .. => none
+  | .memset .. | .memcpy .. | .fieldParentPtr .. | .sliceFieldPtr .. | .slice .. | .arrayToSlice .. =>
+    none
   -- Floats (stage 5, `Zig.Float`, the FLT premises).
   | .divFloat .. => some "float division (stage 5)"
   | .sqrt .. => some "float square root (stage 5)"
@@ -1344,11 +1483,6 @@ def outside? : Op → Option String
   | .isNullPtr .. | .optPayloadPtr .. => some "optionals in memory (stage 4)"
   | .isErrPtr .. | .errPayloadPtr .. | .errCodePtr .. | .tryPtr .. =>
     some "error unions in memory (stage 4)"
-  -- Slicing, bulk memory and field-to-parent pointers (stage 4).
-  | .slice .. | .arrayToSlice .. => some "slicing (stage 4)"
-  | .sliceFieldPtr .. => some "pointers into a slice's fields (stage 4)"
-  | .fieldParentPtr .. => some "`@fieldParentPtr` (stage 4)"
-  | .memset .. | .memcpy .. => some "bulk memory (stage 4)"
   | .loopSwitchBr .. | .switchDispatch .. => some "labeled switch loops (stage 4)"
   -- Concurrency (stage 6, `Zig.ConcM`).
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => some "atomics (stage 6)"
@@ -1456,6 +1590,8 @@ def opVals : Op → List Val
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
   | .aggregateInit elems => elems.toList
+  | .memset a b | .memcpy _ a b | .slice a b => [a, b]
+  | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]
   | _ => []
 
 /-- An operand's AIR type by the type of each instruction (`operandTy` without an environment). -/
@@ -1540,8 +1676,30 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .structFieldVal a _ => operand a (structTy f) "a field of a value that is no struct (stage 4)"
   | .arrayElemVal a _ => operand a (arrayTy f) "an item of a value that is no array (stage 4)"
   | .aggregateInit _ => if valued i.ty && (initCount? f i.ty).isNone
-      then ["an aggregate of a type that is no struct, tuple or array without a sentinel (stage 4)"]
+      then ["an aggregate of a type that is no struct, tuple or array, or of an array whose sentinel " ++
+        "has no value here (stage 4)"]
       else []
+  -- Bulk memory, slicing and parent pointers: the types their arms take.
+  | .memset dst _ => operand dst (fun t => match itemsTy? f t with
+      | some (c, counted) => counted && (itemEnc? f c).isSome
+      | none => false) "`@memset` of items without a memory encoding (stage 4)"
+  | .memcpy _ dst src =>
+    let ok := match (valTy tyOf dst).bind (itemsTy? f), (valTy tyOf src).bind (itemsTy? f) with
+      | some (c, dl), some (_, sl) => (dl || sl) && (layoutOf f c).isSome
+      | _, _ => false
+    if ok then [] else ["`@memcpy` or `@memmove` of operands that are no slices, array or many-item " ++
+      "pointers, or of items without a size (not staged)"]
+  | .fieldParentPtr _ idx =>
+    let ok := match f.fieldOffset? i.ty idx, (pointee? f i.ty).bind (f.types[·]?) with
+      | some _, some (.struct _ layout _) => f.plainPtr i.ty && (layout == "extern" ||
+          layout == "auto" && ((pointee? f i.ty).bind (layoutOf f)).isSome)
+      | _, _ => false
+    if !valued i.ty || ok then [] else ["`@fieldParentPtr` of a packed struct or a union (stage 4)"]
+  | .sliceFieldPtr _ p => operand p (fun t => (pointee? f t).any f.plainSlice && f.plainPtr i.ty)
+      "pointers into the fields of a slice that is not plain (not staged)"
+  | .slice p _ => operand p f.plainPtr "a slicing of a pointer that is not plain (not staged)"
+  | .arrayToSlice p => operand p (fun t => (countOf? f t).isSome)
+      "`array_to_slice` of a pointer that is no array pointer (not staged)"
   | _ => []
 
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs

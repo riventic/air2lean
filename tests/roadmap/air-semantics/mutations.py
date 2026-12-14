@@ -449,6 +449,28 @@ SEM = {
     'int-padding-store-undef-unchecked': one('  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => StateT.lift stuck\n',
                                              '  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => @Zig.storeUndef (BitVec w) Zig.instEncBitVec align p\n',
                                              'mem.int.padded.store.undef.unknown'),
+    # Bulk memory, slicing and parent pointers; the sentinel of an `aggregate_init`.
+    'memcpy-as-memmove': one('if move then Zig.memmove size da sa dp sp n else Zig.memcpy size da sa dp sp n (sn.getD n)',
+                             'Zig.memmove size da sa dp sp n', 'bulk.memcpy.overlap bulk.memcpy.len'),
+    'memmove-as-memcpy': one('if move then Zig.memmove size da sa dp sp n else Zig.memcpy size da sa dp sp n (sn.getD n)',
+                             'Zig.memcpy size da sa dp sp n (sn.getD n)',
+                             'bulk.memmove.overlap bulk.memmove.overlap.item'),
+    'memcpy-src-count-ignored': one('Zig.memcpy size da sa dp sp n (sn.getD n)', 'Zig.memcpy size da sa dp sp n n',
+                                    'bulk.memcpy.len'),
+    'memset-value-unchecked': one('if x.all (valOkIn f.noBody (f.types.size + 1) t) then @Zig.memset',
+                                  'if true then @Zig.memset', 'bulk.memset.type'),
+    'parent-auto-unchecked': one('      | some (size, align) => Zig.checkParent size align r\n',
+                                 '      | some _ => pure ()\n', 'parent.auto.outside'),
+    'parent-offset-ignored': one('let r ← Zig.ptrProject q (·.add (-(off : Int)))',
+                                 'let r ← Zig.ptrProject q (·.add (0 * off : Int))', 'parent.auto parent.extern'),
+    'slice-field-len-at-ptr': one('(if len then (f.dialect.ptrBytes : Int) else 0)', '(0 : Int)', 'slice.field.len'),
+    'array-to-slice-with-sentinel': one('pure (.slice ⟨q, BitVec.ofNat 64 n⟩)', 'pure (.slice ⟨q, BitVec.ofNat 64 (n + 1)⟩)',
+                                        'slice.array slice.array.sentinel'),
+    'slice-len-past-end': one('pure (.slice ⟨q, n⟩)', 'pure (.slice ⟨q, n + 1⟩)', 'slice.make.bounds'),
+    'agg-init-sentinel-dropped': one('++ (sentinelValue? f i.ty).toList))', '++ []))', 'agg.init.sentinel.value'),
+    'agg-init-sentinel-counted': one('  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n\n',
+                                     '  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n + 1\n',
+                                     'agg.init.sentinel.value agg.init.sentinel.value.items'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
