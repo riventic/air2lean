@@ -1,7 +1,6 @@
 import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.LockRules
 import ZigLean.Sep.Full.Event
-import ZigLean.Mem.Width
 
 /-!
 # Open engine-ledger rows: the smallest goal `fsym` does not close
@@ -127,37 +126,5 @@ example (x y r : BitVec 32) (hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat)
   fail_if_success
     have : r.toNat < y.toNat := by fsym_arith
   trivial
-
-/-! ## Row unify-binder-ill-typed: an ill-typed assignment under a binder -/
-
-section UnifyBinder
-open Lean Meta
-
-/-- `unifyKeyed` on the 64-bit item-pointer pattern of `ptrProject_elem_of`,
-`fun x => x.elem 1 ?i` (`?i : BitVec 64`), and the 32-bit item pointer of a wasm32 translation,
-`fun x => x.elemOf 1 (4 : BitVec 32)`: whether it unifies them, and `?i`'s value. -/
-def unifyBinderWidths : MetaM (Bool × Expr) := do
-  let bv (n : Nat) := mkApp (mkConst ``BitVec) (mkNatLit n)
-  let item (f : Expr → MetaM Expr) : MetaM Expr :=
-    withLocalDeclD `x (mkConst ``Zig.Ptr) fun x => do mkLambdaFVars #[x] (← f x)
-  let i ← mkFreshExprMVar (bv 64)
-  let pat ← item fun x => pure (mkApp3 (mkConst ``Zig.Ptr.elem) x (mkNatLit 1) i)
-  let four ← mkAppOptM ``OfNat.ofNat #[bv 32, mkRawNatLit 4, none]
-  let tgt ← item fun x => mkAppM ``Zig.Ptr.elemOf #[x, mkNatLit 1, four]
-  return (← unifyKeyed pat tgt, ← instantiateMVars i)
-
-/-- Expected failure: `unifyKeyed` unifies them, with `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }`, a
-`Fin (2 ^ 32)` in a `BitVec 64` that `Meta.check` (and the kernel, at the end of a walk)
-rejects. When the row is fixed this fails, and the check moves to `Unify.lean`. -/
-def unifyBinderIllTyped : MetaM Unit := do
-  let (ok, v) ← unifyBinderWidths
-  unless ok do throwError "unify-binder-ill-typed: no longer unified (fixed?): {v}"
-  let wellTyped ← try check v; pure true catch _ => pure false
-  if wellTyped then
-    throwError "unify-binder-ill-typed: the assignment is well-typed (fixed?): {v}"
-
-run_meta unifyBinderIllTyped
-
-end UnifyBinder
 
 end SepAuto.LedgerOpen

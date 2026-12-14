@@ -523,11 +523,29 @@ def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
   unless ← isReducible c do return none
   return (← withReducible (unfoldDefinition? e)).map (·.headBeta)
 
+/-- `isDefEq a b` for a rule's binder `a` (a `fun` or a `∀` of its command): `isDefEq` unfolds
+under it, and its structure eta can assign an unknown a value of another type, which only the
+kernel rejects at the end of the walk (`fun x => x.elem 1 ?i` with `?i : BitVec 64` against
+`fun x => x.elemOf 1 (4 : BitVec 32)` sets `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }`, a `Fin (2 ^ 32)`
+in a `BitVec 64`; ledger unify-binder-ill-typed). So every unknown of `a` that it assigns is
+type-checked (`Meta.check`, at every transparency, as the kernel), and an ill-typed one fails
+the unification (its assignments undone): the next rule is tried. -/
+def isDefEqBinder (a b : Expr) : MetaM Bool := do
+  let ms ← getMVars a
+  let s ← saveState
+  unless ← isDefEq a b do return false
+  let wellTyped ← ms.allM fun m => do
+    unless ← m.isAssigned do return true
+    try withTransparency .all (check (← instantiateMVars (.mvar m))); pure true
+    catch _ => pure false
+  unless wellTyped do s.restore
+  return wellTyped
+
 /-- Unify when the heads agree. Applications of one constant are unified argument by argument
 (without unfolding the constant when the arguments differ: `load (BitVec 64) …` against
 `load Ptr …` fails without unfolding `load`). Ground terms whose heads differ are unfolded when
 the heads are reducible (a rule stated at `StateT σ MemM` matches the generated `MM σ`, ledger
-#4). -/
+#4). A binder of the rule is unified with its assignments type-checked (`isDefEqBinder`). -/
 partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
   let ka := headKey a
   let kb := headKey b
@@ -555,7 +573,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
         for (x, y) in a.getAppArgs.zip b.getAppArgs do
           unless ← unifyKeyed x y anyGround do return false
         return true
-  isDefEq a b
+  if a.isBinding then isDefEqBinder a b else isDefEq a b
 
 /-- Unify atoms when the heads agree, without unfolding values. -/
 def unifyAtom (a b : Expr) : MetaM Bool := do
