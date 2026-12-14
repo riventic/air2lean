@@ -553,7 +553,8 @@ def aggChecks : List Check := [
   stuckOn "agg.init.sentinel.items" (fn #[tU8, tU8] #[⟨2, tArrZ,
     .aggregateInit #[.inst 0, .inst 1, cU8 0]⟩, ret 3 (.inst 2)]) [u8 3, u8 4],
   stuckOn "agg.init.count" (fn #[tU8] #[⟨1, tP, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
-  stuckOn "agg.init.packed" (fn #[tU8] #[⟨1, tK, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
+  good "agg.init.packed" (fn #[tU8] #[⟨1, tK, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7]
+    (.ofList [u8 7]),
   good "agg.item.first" (un tArr2 tU8 (.arrayElemVal · (cIdx 0))) [two (u8 3) (u8 4)] (u8 3),
   good "agg.item.last" (un tArr2 tU8 (.arrayElemVal · (cIdx 1))) [two (u8 3) (u8 4)] (u8 4),
   bad "agg.item.bounds" (un tArr2 tU8 (.arrayElemVal · (cIdx 2))) [two (u8 3) (u8 4)] .illegal,
@@ -964,10 +965,128 @@ def addrChecks : List Check := [
     { un tMany tPU8 (.bitcast false) with layouts := layouts.set! tPU8 { size := some 8, align := some 8 } }
     [.ptr p], .stuck⟩]
 
+/-! ## Packed structs and bit-pointers
+
+The packed types follow the shared table (ids from `types.size`): `Q = packed struct { a: u3,
+b: bool, c: u4 }` (one byte, `a` in the low bits), `R = packed struct { e: M, r: u6 }` with the
+exhaustive `M = enum(u2) { x, y, z }`, `F = packed struct { x: f32 }` (no `Zig.Packed` dictionary
+here: stuck), `W = packed struct { a: u4, b: u4, w: u8 }` (a whole-byte field) and the
+bit-pointers `*align(1:4:1) u4` and `*align(1:3:1) bool` into a `Q`. -/
+
+def pk (k : Nat) : TyId := types.size + k
+def pkU3 : TyId := pk 0
+def pkU4 : TyId := pk 1
+def pkQ : TyId := pk 2
+def pkPQ : TyId := pk 3
+def pkBpU4 : TyId := pk 4
+def pkBpB : TyId := pk 5
+def pkU2 : TyId := pk 6
+def pkM : TyId := pk 7
+def pkU6 : TyId := pk 8
+def pkR : TyId := pk 9
+def pkF32 : TyId := pk 10
+def pkF : TyId := pk 11
+def pkBpBad : TyId := pk 12
+def pkPBp : TyId := pk 13
+def pkW : TyId := pk 14
+def pkPW : TyId := pk 15
+def pkBpLane : TyId := pk 16
+
+def pkTypes : Array Ty := #[
+  .int false 3, .int false 4, .struct "Q" "packed" #[("a", pkU3), ("b", tBool), ("c", pkU4)],
+  .ptr "one" false pkQ, .ptr "one" false pkU4, .ptr "one" false tBool, .int false 2,
+  .enum "M" pkU2 true #[("x", 0), ("y", 1), ("z", 2)], .int false 6,
+  .struct "R" "packed" #[("e", pkM), ("r", pkU6)], .float 32, .struct "F" "packed" #[("x", pkF32)],
+  .ptr "one" false pkU4, .ptr "one" false pkBpU4,
+  .struct "W" "packed" #[("a", pkU4), ("b", pkU4), ("w", tU8)], .ptr "one" false pkW,
+  .ptr "one" false pkU4]
+
+/-- A bit-pointer `*align(1:off:host)` of an export that says it is no vector lane pointer. -/
+def bitPtrLayout (host off : Nat) : Layout :=
+  { ptrLayout 1 with hostSize := host, bitOffset := off, vectorIndexExported := true }
+
+def pkLayouts : Array Layout := #[
+  { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, ptrLayout 1, bitPtrLayout 1 4, bitPtrLayout 1 3,
+  { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 }, bitPtrLayout 1 3,
+  ptrLayout 8, { size := some 2, align := some 2 }, ptrLayout 2,
+  { bitPtrLayout 1 4 with vectorIndexExported := false }]
+
+def pfn (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with types := types ++ pkTypes, layouts := layouts ++ pkLayouts }
+
+def pun (pt rt : TyId) (op : Val → Op) : Func := pfn #[pt] #[⟨1, rt, op (.inst 0)⟩, ret 2 (.inst 1)]
+
+def pbin (pt rt : TyId) (op : Val → Val → Op) : Func :=
+  pfn #[pt, pt] #[⟨2, rt, op (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)]
+
+def pkInt (w n : Nat) : Value := .int false w (BitVec.ofNat w n)
+
+/-- A `Q { a, b, c }`. -/
+def pkq (a : Nat) (b : Bool) (c : Nat) : Value := .ofList [pkInt 3 a, .bool b, pkInt 4 c]
+
+/-- A function of a pointer parameter of type `pt`, run on byte 3 of `withBytes` (40: as a `Q`,
+`a = 0`, `b = true`, `c = 2`). -/
+def onQ (name : String) (pt : TyId) (body : Array Inst) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec (pfn #[pt] body) [.ptr (p.elem 1 3)], want⟩
+
+def packedChecks : List Check := [
+  -- `@bitCast` through the bits, field 0 lowest: 165 = 0b1010_0101.
+  good "packed.bitcast.from.int" (pun tU8 pkQ (.bitcast false)) [u8 165] (pkq 5 false 10),
+  good "packed.bitcast.to.int" (pun pkQ tU8 (.bitcast false)) [pkq 5 false 10] (u8 165),
+  good "packed.bitcast.enum" (pun tU8 pkR (.bitcast false)) [u8 6] (.ofList [pkInt 2 2, pkInt 6 1]),
+  -- Bits of an exhaustive enum field that are no named tag: illegal behaviour.
+  bad "packed.bitcast.enum.unnamed" (pun tU8 pkR (.bitcast false)) [u8 3] .illegal,
+  stuckOn "packed.bitcast.width" (pun tU32 pkQ (.bitcast false)) [u32 165],
+  good "packed.field" (pun pkQ pkU4 (.structFieldVal · 2)) [pkq 5 false 10] (pkInt 4 10),
+  good "packed.init" (pfn #[pkU3, tBool, pkU4] #[⟨3, pkQ, .aggregateInit #[.inst 0, .inst 1, .inst 2]⟩,
+    ret 4 (.inst 3)]) [pkInt 3 5, .bool false, pkInt 4 10] (pkq 5 false 10),
+  -- A constant is the value of its backing integer.
+  good "packed.const" (pfn #[] #[ret 0 (.int pkQ 165)]) [] (pkq 5 false 10),
+  stuckOn "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0)]) [],
+  good "packed.cmp.eq" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 false 10] (.bool true),
+  good "packed.cmp.ne" (pbin pkQ tBool (.cmp .ne)) [pkq 5 false 10, pkq 5 true 10] (.bool true),
+  good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),
+  stuckOn "packed.cmp.lt" (pbin pkQ tBool (.cmp .lt)) [pkq 5 false 10, pkq 5 true 10],
+  stuckOn "packed.arg.type" (pfn #[pkQ] #[ret 1 (.inst 0)]) [.ofList [u8 5, .bool false, pkInt 4 10]],
+  -- In memory a packed struct is its backing integer's bytes.
+  good "packed.mem.round.trip" (pfn #[pkQ] #[⟨1, pkPQ, .alloc⟩, ⟨2, pkPQ, .bitcast false (.inst 1)⟩,
+    store 3 2 (.inst 0), load 4 pkQ 2, ret 5 (.inst 4)]) [pkq 5 false 10] (pkq 5 false 10),
+  good "packed.mem.byte" (pfn #[pkQ] #[⟨1, pkPQ, .alloc⟩, ⟨2, pkPQ, .bitcast false (.inst 1)⟩,
+    store 3 2 (.inst 0), ⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4, ret 6 (.inst 5)])
+    [pkq 5 false 10] (u8 165),
+  -- A bit-pointer `&q.c` reads and writes bits 4 … 7 of the host byte only.
+  onQ "packed.bitptr.load" pkPQ #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩, load 2 pkU4 1, ret 3 (.inst 2)]
+    (.val (pkInt 4 2)),
+  onQ "packed.bitptr.load.bool" pkPQ #[⟨1, pkBpB, .fieldPtr (.inst 0) 1⟩, load 2 tBool 1,
+    ret 3 (.inst 2)] (.val (.bool true)),
+  onQ "packed.bitptr.store" pkPQ #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩, store 2 1 (.int pkU4 9),
+    load 3 pkQ 0, ret 4 (.inst 3)] (.val (pkq 0 true 9)),
+  -- `undefined` through a bit-pointer: only the field's bits are undefined.
+  onQ "packed.bitptr.store.undef" pkPQ #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩, store 2 1 (.undef pkU4),
+    ⟨3, pkBpB, .fieldPtr (.inst 0) 1⟩, load 4 tBool 3, ret 5 (.inst 4)] (.val (.bool true)),
+  onQ "packed.bitptr.store.undef.load" pkPQ #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩,
+    store 2 1 (.undef pkU4), load 3 pkU4 1, ret 4 (.inst 3)] (.err .unspecified),
+  -- A bit-pointer stored in a block and loaded again.
+  onQ "packed.bitptr.in.mem" pkBpU4 #[⟨1, pkPBp, .alloc⟩, ⟨2, pkPBp, .bitcast false (.inst 1)⟩,
+    store 3 2 (.inst 0), load 4 pkBpU4 2, load 5 pkU4 4, ret 6 (.inst 5)] (.val (pkInt 4 2)),
+  -- A field at a byte boundary that fills its bytes has a plain pointer: `&w.w` is byte 1.
+  ⟨"packed.byteptr", withBytes fun p => exec (pfn #[pkPW] #[⟨1, tPU8, .fieldPtr (.inst 0) 2⟩,
+    load 2 tU8 1, ret 3 (.inst 2)]) [.ptr p], .val (u8 20)⟩,
+  -- A field pointer whose type has another bit offset, or a byte pointer to a field inside a byte.
+  onQ "packed.bitptr.offset.mismatch" pkPQ #[⟨1, pkBpBad, .fieldPtr (.inst 0) 2⟩, load 2 pkU4 1,
+    ret 3 (.inst 2)] .stuck,
+  onQ "packed.byteptr.inside" pkPQ #[⟨1, tPU8, .fieldPtr (.inst 0) 2⟩, load 2 tU8 1, ret 3 (.inst 2)]
+    .stuck,
+  -- An export without `vector_index` may mean a vector lane pointer: no meaning here.
+  onQ "packed.bitptr.lane.unknown" pkBpLane #[load 1 pkU4 0, ret 2 (.inst 1)] .stuck]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks
+  addrChecks ++ packedChecks
 
 end SemArms
 
