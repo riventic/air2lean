@@ -363,6 +363,9 @@ decide whether an accepted mutated input is semantically correct. The corpus is 
 committed snapshot, so changing goldens changes what a seed generates. Reproduce a run with
 the same commit. The Zig generator covers a
 deliberately small subset: the `core` and `wide` profiles are free of illegal behaviour, and `ext`
-generates only illegal behaviour that a native safety check reports (see its exclusions above). No
-profile has recursion, threads, multi-dimensional types, allocators other than the fixed-buffer one,
-or IO. A native-stage failure can be a generator or evaluator bug rather than a translator bug.
+generates only illegal behaviour that a native safety check reports (see its exclusions above);
+`lang` adds the families of its table. No profile has threads or IO: a concurrent program's outcome
+is a schedule search, not one evaluation (the atomics of `lang` run in one thread). Two `lang`
+constructs are rejected by the translator on some seeds, fail closed (run tables below): a tuple
+whose storage is in memory, and relaxed atomics in load-buffering shape (premise ORD-02). A
+native-stage failure can be a generator or evaluator bug rather than a translator bug.
