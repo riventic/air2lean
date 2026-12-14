@@ -7,11 +7,11 @@
 # (mutant.sh). Every Lean file is a module of the fixture's library AllocFba
 # (tests/roadmap/lakefile.toml), built by Lake with what it imports (scripts/fixtures.py; run it
 # under scripts/build-guard.py). Needs a built translator; runs no compiler. The AIR is
-# exports.json's export, pinned by exports.lock.json (scripts/fixture-exports.py), of Zig 0.16.0
-# and 0.17.1. The retained translation is 0.17.1's; over 0.16.0's, in a check tree, the whole
-# library is built and audited again (README, "Zig 0.16.0 and 0.17.1"). With AIR2LEAN_NATIVE_ZIG
-# (a stock Zig 0.16.0 or 0.17.1), also builds and runs native.zig and compares it with
-# expected.txt.
+# exports.json's export, pinned by exports.lock.json (scripts/fixture-exports.py), of Zig 0.14.1,
+# 0.15.2, 0.16.0 and 0.17.1. The retained translation is 0.17.1's; over each other version's, in a
+# check tree, the whole library is built and audited again (README, "Every Zig version"). With
+# AIR2LEAN_NATIVE_ZIG (a stock Zig of a supported version), also builds and runs native.zig and
+# compares it with expected.txt.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -90,12 +90,19 @@ for v in 0.16.0 0.15.2 0.14.1; do
 done
 bash "$here/mutant.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
-  "$AIR2LEAN_NATIVE_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe "$here/native.zig" --cache-dir "$work/cache" \
+  # Zig 0.14.1 runs native.zig over the client it exports (client-0.14.1/client.zig).
+  native=$here/native.zig
+  case $("$AIR2LEAN_NATIVE_ZIG" version) in
+    0.14.*) mkdir "$work/native-0.14.1"
+            cp "$here/native.zig" "$here/client-0.14.1/client.zig" "$work/native-0.14.1/"
+            native=$work/native-0.14.1/native.zig ;;
+  esac
+  "$AIR2LEAN_NATIVE_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe "$native" --cache-dir "$work/cache" \
     --global-cache-dir "$work/cache" -femit-bin="$work/native"
   "$work/native" 2> "$work/native.txt"
   diff "$here/expected.txt" "$work/native.txt"
   # The same results on wasm32-wasi (32-bit usize and slices), under Node's WASI.
-  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -target wasm32-wasi "$here/native.zig" \
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -target wasm32-wasi "$native" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native.wasm"
   node --no-warnings tests/roadmap/pointer-width/run-wasi.mjs "$work/native.wasm" 2> "$work/native-wasm32.txt"
   diff "$here/expected.txt" "$work/native-wasm32.txt"
