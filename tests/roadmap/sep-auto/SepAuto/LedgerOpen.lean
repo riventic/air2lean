@@ -118,6 +118,27 @@ example (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
 
 end Os
 
+/-! ## Row branch-end-hyp-contradiction: a branch whose fact contradicts a hypothesis -/
+
+/-- A call's outcome by cases that exclude each other (the shape of `QueueImpl.Pushed`). -/
+def Pushed (Rep : List Nat → FAssn) (C : Nat) (xs : List Nat) (v : Nat) :
+    Except ErrName Unit → FAssn
+  | .ok _ => ⟪xs.length < C⟫ ⋆ Rep (xs ++ [v])
+  | .error _ => ⟪xs.length = C⟫ ⋆ Rep xs
+
+/-- The `.ok` outcome's fact `xs.length < C` contradicts `hc`: the walk stops at that branch's
+return with the update `EUpd (Rep (xs ++ [v])) (⟪true = false⟫ ⋆ Rep xs)` left. -/
+example (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit)) (C : Nat) (xs : List Nat)
+    (v : Nat) (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v)) (hc : ¬ xs.length < C) :
+    True := by
+  fail_if_success
+    have : FTotalTriple (Rep xs)
+        (do let r ← push; match r with | .ok _ => pure true | .error _ => pure false)
+        (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+      fsym [h]
+      done
+  trivial
+
 /-! ## Row arith-rem-divisor-bound: a remainder by a symbolic divisor -/
 
 /-- A remainder by a nonzero divisor that is not a literal is below it (the rank step of the
