@@ -1,6 +1,7 @@
 import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.LockRules
 import ZigLean.Sep.Full.Event
+import ZigLean.Sep.Full.ArrMove
 
 /-!
 # Open engine-ledger rows: the smallest goal `fsym` does not close
@@ -117,6 +118,20 @@ example (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
   trivial
 
 end Os
+
+/-! ## Row p09-closed-form-entry: an atom in closed form at a loop's entry -/
+
+/-- An array in the closed form of moved items (`arrMove`) at its entry, where nothing moved
+(`arrMove_self`), with the array's items unknown: the planner does not take `?a := w` from the
+state's `arr p w` (the same plan as a loop invariant's at the loop's entry). -/
+example (p : Ptr) (w : List (BitVec 16)) : True := by
+  fail_if_success
+    have : FTotalTriple (up (arr p w)) (pure () : MemM Unit)
+        (fun _ => FAssn.ex fun a : List (BitVec 16) =>
+          ⟪a.length = w.length⟫ ⋆ up (arr p (arrMove a 1 1 1))) := by
+      fsym
+      done
+  trivial
 
 /-! ## Row arith-rem-divisor-bound: a remainder by a symbolic divisor -/
 
