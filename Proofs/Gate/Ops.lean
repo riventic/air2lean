@@ -2,7 +2,6 @@ import Proofs.Gate.Steps
 import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The operations of `gatePair`, once for every version
@@ -25,7 +24,7 @@ lemma here, for every layout (`Layout`) and every implementation of the sync obj
   `U_join1`; `wp_join2`: waiter 2's part and the mutex's free resource, `FLock.Inv.take`, so
   `main` reads `n = 2` after the joins without the mutex; every clock is below `main`'s, waiter
   1's by `U.jc`). `main`'s free of the `Gate` is the library's `WP.liftMem_free`
-  (`Mem.Freeable.of_clocksLe`).
+  (`StructLo.BlkOk.freeable`).
 -/
 
 namespace Zig

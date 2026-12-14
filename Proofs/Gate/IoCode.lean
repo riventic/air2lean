@@ -220,6 +220,9 @@ attribute [instance] IoGateCode.encM IoGateCode.encC IoGateCode.inhw IoGateCode.
 
 -- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
 attribute [local irreducible] Proto.WP
+-- `n`'s value is an atom of the arithmetic, with its bound and next value from the shape
+-- (`nOf_le`, `nOf_cnt`): unfolded, each fact would be a sum of two case splits.
+attribute [local irreducible] nOf
 
 variable {Tgt : Type} (K : IoGateCode Tgt)
 
@@ -327,7 +330,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     inv_spawn2 (Lo := ioLo) (kidOf := K.kidOf),
     WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
     K.open_wp, wp_join1 (Lo := ioLo) (kidOf := K.kidOf), wp_join2 (Lo := ioLo) (kidOf := K.kidOf),
-    Mem.Freeable.of_clocksLe, joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.k_br,
+    StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.k_br,
     tailOf, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/

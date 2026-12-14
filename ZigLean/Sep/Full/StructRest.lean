@@ -2,6 +2,7 @@ import ZigLean.Sep.Full.Mutex
 import ZigLean.Sep.Full.Word
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Conc.Share
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # A client's struct on the stack, with sync words in the protocol's rest
@@ -18,7 +19,8 @@ words in the rest. This module states once, for every such layout and every lock
 the facts each client protocol needs about its rest: `Rest.split` (one word's cells and the
 others), `Rest.step` (after a step at one word), `Rest.congr`, `blk_of` (the extent in the rest
 pins the block), `cells_same` (a step that keeps the rest keeps the words' cells) and
-`BlkOk.lstep` (a step of the lock's code keeps the block).
+`BlkOk.lstep` (a step of the lock's code keeps the block), and `BlkOk.freeable` (`main` may free
+the struct after its joins).
 
 `Proofs/Gate/Protocol.lean` is its first client. The protocols of `handoff`
 (`Proofs/Handoff/Protocol.lean`), `mutexCounter` and the other fixture clients still carry their
@@ -271,6 +273,16 @@ theorem BlkOk.of_block {m m' : Mem} (h : S.BlkOk m)
   obtain ⟨blk, h1, h2, h3, h4⟩ := h
   obtain ⟨blk', e1, e2, e3, e4⟩ := hb _ _ h1
   exact ⟨blk', e1, by rw [e2]; exact h2, by rw [e3]; exact h3, by rw [e4]; exact h4⟩
+
+/-- The struct after a step that keeps the blocks (a load). -/
+theorem BlkOk.of_blocks {m m' : Mem} (h : S.BlkOk m) (e : m'.blocks = m.blocks) : S.BlkOk m' := by
+  unfold BlkOk at h ⊢; rw [e]; exact h
+
+/-- **The struct may be freed** once every clock is below the current thread's (`main` after its
+joins): the premise of the library's free (`WP.liftMem_free`). -/
+theorem BlkOk.freeable {m : Mem} (h : S.BlkOk m) (hc : m.ClocksLe) : m.Freeable 0 := by
+  obtain ⟨blk, h1, h2, -, h4⟩ := h
+  exact Mem.Freeable.of_clocksLe h1 h2 (by rw [h4]; nofun) hc
 
 /-- Two words whose bytes are apart: the condition of `Word.keep_op` and `FCond.MStep.word`. -/
 theorem apart_of {V V' : Word 32 4} (h : ∀ l, V'.In l → ¬ V.In l) :
