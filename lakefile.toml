@@ -37,6 +37,7 @@ globs = [
   "ZigLean.Conc.Sched",
   "ZigLean.Conc.WeakCas",
   "ZigLean.Endian",
+  "ZigLean.EndianLemmas",
   "ZigLean.Env.Host",
   "ZigLean.External",
   "ZigLean.Float.Format",
@@ -56,8 +57,10 @@ globs = [
   "ZigLean.Os.MmapRun",
   "ZigLean.Packed",
   "ZigLean.PackedLayout",
+  "ZigLean.PackedLemmas",
   "ZigLean.PackedRepr",
   "ZigLean.Range",
+  "ZigLean.ReprCast",
   "ZigLean.Sep.AllocSpec.Norm",
   "ZigLean.Sep.AllocSpec.Ops",
   "ZigLean.Sep.AllocSpec.Region",
@@ -113,6 +116,7 @@ globs = [
   "ZigLean.SimpAttr",
   "ZigLean.Union",
   "ZigLean.Vec",
+  "ZigLean.VecMem",
 ]
 
 [[lean_lib]]

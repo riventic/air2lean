@@ -6,6 +6,7 @@ import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.AutoReport
 import ZigLean.Sep.Full.Struct
 import ZigLean.PackedLayout
+import ZigLean.EndianLemmas
 import Lean.Elab.PreDefinition.PartialFixpoint.Eqns
 
 /-!
@@ -2499,19 +2500,27 @@ where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) :=
   return some (L, pcs)
 
 /-- The `LawfulEnc` of an exhaustive enum `U` (an inductive of constructors without fields, as
-the translator emits one) by `LawfulEnc.ofTag`: the tag's encoding, its law (synthesized), the
-tag function and the decoding's continuation read off `U`'s `Enc` instance by `rfl`, and each
-value's tag by cases. A non-exhaustive enum (a structure of its bits) or a tag encoding without
-a law gets none. -/
-def enumLawfulEnc? (U : Expr) : TacticM (Option Expr) := do
+the translator emits one) at its encoding `inst`, by `LawfulEnc.ofTag`: the tag's encoding, the
+tag function and the decoding's continuation are read off `inst` by `rfl`, each value's tag by
+cases, and the tag's law is an instance or, at every width and byte order, `intEncOf_lawful` (the
+integer encodings, padding bits zero) or `intEncExt_lawful` (padding bits the extension). A
+non-exhaustive enum (a structure of its bits) gets none, and so does an enum whose decoding does
+not read the tag as its encoding writes it or does not name each value's own tag. -/
+def enumLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
   let .const tn _ := (← whnfR U).getAppFn | return none
   unless ← isEnumType tn do return none
-  let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
   let g ← mkFreshExprSyntheticOpaqueMVar (mkApp2 (mkConst ``LawfulEnc) U inst)
   let tac ← `(tactic| (
-    refine Zig.LawfulEnc.ofTag _ (by exact inferInstance) _ _ rfl (fun _ => rfl) (fun _ => rfl) ?_
-    intro v; cases v <;> rfl))
-  unless ← closeWith g.mvarId! tac do return none
+    refine Zig.LawfulEnc.ofTag _ ?tag _ _ rfl (fun _ => rfl) (fun _ => rfl) ?val
+    case val => intro v; cases v <;> rfl
+    case tag => first
+      | exact inferInstance
+      | exact Zig.intEncOf_lawful .little _
+      | exact Zig.intEncOf_lawful _ _
+      | exact Zig.intEncExt_lawful _ _ _))
+  unless ← closeWith g.mvarId! tac do
+    trace[fsym] "LawfulEnc of the enum {U}: its encoding is not a lawful tag's naming each value"
+    return none
   return some (← instantiateMVars g)
 
 /-- An instance of `ty = LawfulEnc U inst`: synthesized, for an exhaustive enum from its tag
@@ -2525,10 +2534,12 @@ partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) :
   if fuel == 0 then outOfFuel; return none
   cachedSearch (·.lawful) ty do
     let s ← saveState
-    try go (ty.getArg! 0) catch ex => do
+    try
+      if let some i ← enumLawfulEnc? (ty.getArg! 0) (ty.getArg! 1) then return some i
+      go (ty.getArg! 0)
+    catch ex => do
       trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
 where go (U : Expr) : TacticM (Option Expr) := do
-  if let some i ← enumLawfulEnc? U then return some i
   let some (L, pcs) ← structLayoutOf? U | return none
   let some fs ← structFields? U | return none
   let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
