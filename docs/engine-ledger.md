@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 214 rows, 74 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 215 rows, 75 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -95,6 +95,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [typed-cell-other-elem](#row-typed-cell-other-elem) | a store or load at another element type under a typed cell (`*u32` as `*[4]u8`; L04 payload view) | fsym-engine lane for L04 (2026-12-04; report only, nothing built) | - | No workaround in the tree: L04's register entry lists `a payload accessed at another element type` under Remaining. When closed: fixtures for `*u32` as `*[4]u8` under an owned union in tests/roadmap/sep-auto and the L04 lifetimes fixture, and that line of assurance/register/L04.md goes. |
 | [p09-closed-form-entry](#row-p09-closed-form-entry) | a loop invariant with an atom in closed form (`arr p (arrMove a x₀ d x)`) is not planned at the loop's entry, nor its list equation at a return | P09 lane p09-move (S2e item moves, client `Shift_pop.loop22` of tests/roadmap/queue-adt; observed 2026-12-08 on branch claude/p09-invgen, PR #990) | `tests/roadmap/queue-adt/QueueAdt/Shift.lean` | When closed: tests/roadmap/queue-adt/QueueAdt/Inv.lean becomes a `scripts/invgen.py` target (the generator already emits it, branch claude/p09-invgen), Shift.lean's `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` and Moved.lean's `moved` lemmas are deleted, `pop_spec` is a bare `fsym` with its statement unchanged, and queue-adt/check.sh runs the seeded move mutants. |
 | [sched-turn-copy](#row-sched-turn-copy) | `Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace` | C13 lane c13-fair (2026-12-08, PR #1024) | `ZigLean/Conc/Fair.lean` | Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean. |
+| [unify-binder-ill-typed](#row-unify-binder-ill-typed) | `unifyKeyed` accepts an ill-typed assignment under a binder (a `BitVec 32` value in a `BitVec 64` unknown); only the kernel rejects the proof | T02 lane t02-alloc32 (2026-12-09, PR #1077); lane t02-widthrules (2026-12-14) | - | Nothing to delete: no workaround is in the tree. When fixed, the reproducer moves from LedgerOpen.lean to Unify.lean as a regression. |
 
 ## Closed rows
 
@@ -2576,3 +2577,14 @@ Request: Define `Sched.go` as `next` repeated and `Sched.runTrace` through `star
 Workaround sites: `ZigLean/Conc/Fair.lean`
 
 Deletion plan: Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean.
+
+<a id="row-unify-binder-ill-typed"></a>
+### #unify-binder-ill-typed `unifyKeyed` accepts an ill-typed assignment under a binder (a `BitVec 32` value in a `BitVec 64` unknown); only the kernel rejects the proof
+
+Status: **open**. Requester: T02 lane t02-alloc32 (2026-12-09, PR #1077); lane t02-widthrules (2026-12-14).
+
+Progress: Open. Under a binder `unifyKeyed` (ZigLean/Sep/Full/Auto.lean) falls back to `isDefEq`, which unfolds both sides. The 64-bit item-pointer pattern `fun x => x.elem 1 ?i` (`?i : BitVec 64`, the command of `FTotalTriple.ptrProject_elem_of`) against the 32-bit item pointer `fun x => x.elemOf 1 (4 : BitVec 32)` of a wasm32 translation unfolds to `x.add (1 * ?i.toNat)` and `x.add (1 * (4 : BitVec 32).toNat)`, and structure eta assigns `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }`: its type is `BitVec 64` by `inferType`, but its field is a `Fin (2 ^ 32)`. `unifyKeyed` returns true, the rule applies, and the kernel rejects the finished proof (`application type mismatch … Fin (2 ^ 32) … Fin (2 ^ 64) → BitVec 64`) far from the step that caused it. Not a soundness hole (the kernel checks every proof), but `fsym` fails late and obscurely instead of trying the next rule. Reproducer: tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean, section `unify-binder-ill-typed` (the assignment `unifyKeyed` makes, which `Meta.check` rejects).
+
+Request: `unifyKeyed` rejects an ill-typed assignment where it makes it: after its fallback `isDefEq` under a binder, every unknown of the two sides that it assigned is type-checked, and a mismatch is a failed unification (so the next rule is tried).
+
+Deletion plan: Nothing to delete: no workaround is in the tree. When fixed, the reproducer moves from LedgerOpen.lean to Unify.lean as a regression.
