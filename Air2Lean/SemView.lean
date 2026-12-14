@@ -301,7 +301,8 @@ def argAt (f : Func) (k : InstId) : Option (Nat × TyId) :=
 
 /-- An instruction of a function that reads memory only through viewed slices (`V`, items of type
 `VT k`): an instruction whose id is viewed is its `arg`; every `alloc` is a register; no item
-pointer or slice pointer; `slice_elem_val` only of a viewed slice; only safety-panic calls. -/
+pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
+`slice_elem_val` only of a viewed slice; only safety-panic calls. -/
 def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId) (i : Inst) : Bool :=
   (match V i.id, i.op with
     | some _, .arg idx => argAt f i.id == some (idx, i.ty)
@@ -309,6 +310,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
     | none, _ => true) &&
   match i.op with
   | .alloc => regAlloc f i.id
+  | .bitcast .. => !f.plainPtr i.ty
   | .elemPtr .. | .slicePtr _ => false
   | .sliceElemVal (.inst k) _ => (V k).isSome && i.ty == VT k
   | .sliceElemVal .. => false
@@ -553,15 +555,27 @@ theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
       (try cases hp)
     exact ⟨t, rfl, hpa⟩
 
-/-- `evalMem` of an operation other than an item pointer, slice pointer or item read does not
-touch memory when no operand is a pointer (`EnvOk`). -/
+/-- `evalMem` of an operation other than an item pointer, slice pointer, item read or `bitcast` to a
+pointer does not touch memory when no operand is a pointer (`EnvOk`). -/
 theorem evalMem_memFree {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst)
-    (hop : match i.op with | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False | _ => True) :
+    (hop : match i.op with
+      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False
+      | .bitcast .. => f.plainPtr i.ty = false
+      | _ => True) :
     MemFree (·.noPtr = true) (evalMem f env i) := by
   obtain ⟨id, ty, op⟩ := i
   have hpure := evalPure_noPtr h ⟨id, ty, op⟩
   cases op <;> simp only at hop <;> simp only [evalMem]
+  case bitcast s a =>
+    rw [if_neg (by simp [hop])]
+    split
+    · split
+      · split
+        · exact memFree_none (ptrOperand_none h _) _
+        · exact memFree_lift hpure
+      · exact memFree_lift hpure
+    · exact memFree_lift hpure
   all_goals first
     | exact memFree_lift hpure
     | exact memFree_none (ptrOperand_none h _) _
@@ -630,7 +644,10 @@ theorem roInst_view {f : Func} {V : InstId → Option (Array Value)} {VT : InstI
 call, in `evalMem`'s terms. -/
 theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId} {i : Inst}
     (h : roInst f V VT i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
-    match i.op with | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False | _ => True := by
+    match i.op with
+    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False
+    | .bitcast .. => f.plainPtr i.ty = false
+    | _ => True := by
   obtain ⟨id, ty, op⟩ := i
   unfold roInst at h
   cases op <;> simp_all

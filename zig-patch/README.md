@@ -38,6 +38,10 @@ requires this field; sentinel presence alone cannot supply the stored byte. Init
 source/native qualification is restricted to Zig 0.16.0 (0.17.1 exports the field but is not
 qualified yet). Existing 0.14.1/0.15.2 exports retain their prior sentinel-presence metadata.
 
+Every version's array types with an integer, float, `bool`, enum, error-set or `null` sentinel
+(`[N:s]T`) export `sentinel_value`, the constant `s` as a `Ref`: the item after the `N` items,
+which `aggregate_init` and an array `splat` do not pass. A pointer sentinel has none.
+
 ## Env vars
 - `ZIG_AIR_JSON_DIR` — output directory. Unset disables the exporter.
 - `ZIG_AIR_JSON_FILTER=<prefix>` — dump only functions whose fqn starts with it.

@@ -12,7 +12,7 @@
  "oldStructFieldVal": "tag 'struct_field_val' is not a Zig 0.17.1 AIR tag",
  "safeOn016": "unsupported profile.build_mode 'safe'",
  "spirv": "SPIR-V runtime arrays",
- "splatSentinelArray": "splat to a sentinel-terminated array (Zig 0.17.1) is outside the subset",
+ "splatSentinelArray": "splat of a sentinel-terminated array needs the sentinel's value",
  "subByteLane": "a pointer to a vector lane (vector_index) is outside the subset",
  "toVecLength": "`array_to_vector` between an array and a vector of another length or item type",
  "unionFromEnum": "tag 'union_from_enum': Zig 0.17.1's enum-to-tagged-union coercion is outside the subset",

@@ -251,7 +251,7 @@ def rmwBM (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array
   observeM (insertM m₂ li (pos + 1)
     { id := m₂.nextMsg, bytes, clock := cl,
       relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock),
-      rmwOf := some rd.id }) li m₂.nextMsg
+      rmwOf := some rd.id, sc := ord.isSc }) li m₂.nextMsg
 
 theorem rmwWriteBytes_ok {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bytes : Array Byte}
     {m m' : Mem} {x : Unit} (h : ((rmwWriteBytes li pos ord rd bytes).run m).run = some (.ok (x, m'))) :
@@ -286,7 +286,7 @@ theorem rmwWriteBytes_noErr {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bytes
       insertMsg li (pos + 1)
         { id, bytes, clock := cl,
           relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock),
-          rmwOf := some rd.id }
+          rmwOf := some rd.id, sc := ord.isSc }
       observe li id : MemM Unit).run m₀).run ≠ some (.error e) := by
     intro m₀ h
     rcases MemM.bind_err h with he | ⟨a, m₁, hg, h1⟩

@@ -175,6 +175,16 @@ inductive Sym where
   /-- The value at offset `k` of the node that the optional pointer `c` points to, as the
   iteration read it (`Zig.load` through `c`'s payload). -/
   | nload (c : Sym) (k : Nat)
+  /-- The field at offset `k` of the header struct that loop parameter `i` points to (`Ctx.headers`;
+  the loop only reads it, so its value at the iteration's start is its entry value). -/
+  | hfield (i k : Nat)
+  /-- The length and the item pointer of the slice that is the header field `hfield i k`. -/
+  | hlen (i k : Nat)
+  | hptr (i k : Nat)
+  /-- The pointer to item `idx` of the slice `hfield i k` (`ptr.elem size idx`). -/
+  | sitem (i k : Nat) (idx : Sym)
+  /-- Item `idx` of the slice `hfield i k` as the iteration read it, before any store to it. -/
+  | sval (i k : Nat) (idx : Sym)
   deriving Inhabited, BEq
 
 /-- `s` as a base and a constant summand. -/
@@ -200,8 +210,20 @@ partial def Sym.partialSums (s leaf : Sym) : Array Sym :=
 partial def Sym.mentions (f : Name) : Sym → Bool
   | .local g => g == f
   | .add a b | .sub a b | .lt a b | .le a b | .ne a b => a.mentions f || b.mentions f
-  | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a => a.mentions f
+  | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a
+  | .sitem _ _ a | .sval _ _ a => a.mentions f
   | _ => false
+
+/-- An access to an item of a header's slice (the item-move family): the slice `(i, k)`
+(`Sym.hfield i k`), the item's index, its value type and alignment, and the value stored (none: a
+load). -/
+structure ItemOp where
+  slice : Nat × Nat
+  idx : Sym
+  ty : Expr
+  align : Nat
+  store? : Option Sym := none
+  deriving Inhabited
 
 /-- One cell the body accesses: where it is, its value type, width and alignment, its current
 value, and whether the path stored to it. -/
@@ -285,11 +307,30 @@ structure St where
   calls : Array (Contract × Nat) := #[]
   /-- Whether the path ran an inner loop that takes steps (`execInner`). -/
   innerSteps : Bool := false
+  /-- The accesses to items of a header's slice, in order (the item-move family). -/
+  itemOps : Array ItemOp := #[]
+  /-- The loop parameters whose headers the path read (`Ctx.headers`). -/
+  hdrs : Array Nat := #[]
+  /-- The conditions the path asserted, with their outcomes: a test whose other branch fails
+  (`throw`, an index check), and a `Zig.checkIndex` (the index below the length). The reading
+  takes the path on which they hold; the walks of the step prove them from the invariant's facts
+  (a failing branch is no path of the step, so the walk must refute it). -/
+  guards : Array (Sym × Bool) := #[]
 
 /-- A path through the body and its result. -/
 structure Path where
   st : St
   res : Sym
+
+/-- A header struct that a loop parameter points to (the first struct atom, S3): the translated
+structure, the pointer's alignment, and each field at its offset of the compiler's layout, with
+the field's name and value type in the translated structure (`headersOf`). The invariant owns it
+as one cell `up (pts p align h)` at its entry value `h`. -/
+structure Header where
+  struct : Name
+  align : Nat
+  fields : Array (Nat × Name × Expr)
+  deriving Inhabited
 
 /-- The loop under analysis. -/
 structure Ctx where
@@ -302,6 +343,9 @@ structure Ctx where
   /-- The loop parameters that the body indexes as arrays (`Zig.ptrProject p (·.elem size k)`),
   with their item size: every access through one is an item (`p` itself is item `0`). -/
   arrays : Array (Nat × Nat) := #[]
+  /-- The loop parameters that point to a header struct (`headersOf`): every access through one
+  is a field of it, read only. -/
+  headers : Array (Nat × Header) := #[]
 
 /-- `e` on one line. -/
 def ppLine (e : Expr) : MetaM String :=
@@ -390,8 +434,20 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
     | .proj `Zig.Slice 1 x => some x
     | _ => if e.isAppOfArity `Zig.Slice.len 1 then some e.appArg! else none
   if let some x := len? then
-    let some i := paramIdx? ctx x | throwError "the length of a slice that is not a loop parameter"
-    return .slen i
+    if let some i := paramIdx? ctx x then return .slen i
+    let .hfield i k ← evalPure ctx st x
+      | throwError "the length of a slice that is not a loop parameter or a header's field"
+    return .hlen i k
+  -- The item pointer of a header's slice, and the pointer to one of its items.
+  let ptr? : Option Expr := match e with
+    | .proj `Zig.Slice 0 x => some x
+    | _ => if e.isAppOfArity `Zig.Slice.ptr 1 then some e.appArg! else none
+  if let some x := ptr? then
+    let .hfield i k ← evalPure ctx st x | throwError "the item pointer of a slice that is not a header's field"
+    return .hptr i k
+  if e.isAppOfArity `Zig.Ptr.elem 3 then
+    let .hptr i k ← evalPure ctx st (e.getArg! 0) | throwError "an item pointer into a value that is not a header's slice"
+    return .sitem i k (← evalPure ctx st (e.getArg! 2))
   -- A field of the locals, as a projection function or a primitive projection.
   let field? : Option (Nat × Expr) := match e with
     | .proj s i x => if s == ctx.structName then some (i, x) else none
@@ -583,6 +639,17 @@ partial def Sym.over (ok : Sym → Bool) : Sym → Bool
   | .widen a | .scale _ a => a.over ok
   | s => ok s
 
+/-- An item move (the item-move family, S2e): each iteration copies item `x` of a header's slice
+to item `x - d` (`x` the counter, going up), so the items `x₀ … x - 1` move down by `d`. -/
+structure Move where
+  /-- The slice: the header field `hfield i k`. -/
+  slice : Nat × Nat
+  d : Nat
+  /-- The items' value type and alignment. -/
+  ty : Expr
+  align : Nat
+  deriving Inhabited
+
 /-- A recognized counted loop. -/
 structure Counted where
   /-- The counter, a local. -/
@@ -606,6 +673,8 @@ structure Counted where
   plain : Bool
   /-- A path runs an inner loop that takes steps: a body run takes more than one step. -/
   innerSteps : Bool := false
+  /-- The item move of the repeating path, if it moves items (the item-move family). -/
+  move? : Option Move := none
 
 /-- `R` includes the bound: the counter passes it by one before the loop exits. -/
 def Counted.incl (c : Counted) : Bool := c.rel == .le || c.rel == .ge
@@ -629,7 +698,9 @@ def counted (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) : Met
   let reads (f : Name) : Bool := paths.any fun p =>
     (p.st.locals.zip ctx.fields).any (fun (v, g) => v.mentions f && !(g == f && v == .local f)) ||
       p.st.cells.any (·.val.mentions f) || p.st.checked.any (·.mentions f) ||
-      p.st.cond.any (·.1.mentions f) || p.res.mentions f
+      p.st.cond.any (·.1.mentions f) || p.res.mentions f ||
+      p.st.itemOps.any (fun o => o.idx.mentions f || o.store?.any (·.mentions f)) ||
+      p.st.guards.any (·.1.mentions f)
   let changed := (c.st.locals.zip ctx.fields).filter fun (v, f) => v != .local f
   let scratch := (changed.filter fun (_, f) => !reads f).map (·.2)
   -- The counter: the one local the iteration changes and reads, by 1 up or down.
@@ -671,26 +742,42 @@ def counted (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) : Met
   | .local y =>
     if y == x then throwError "a bound that is the counter"
     unless unchanged y do throwError "a bound in a local the body writes"
-  | .param _ | .lit _ | .slen _ => pure ()
+  -- (a header's field: the families only read headers)
+  | .param _ | .lit _ | .slen _ | .hfield .. => pure ()
   | .cell l => unless readOnly l do throwError "a bound in a cell the body writes"
-  | _ => throwError "a bound that is not a local, a parameter, a literal, a slice length or a cell"
+  | _ => throwError "a bound that is not a local, a parameter, a literal, a slice length, a cell or a header's field"
+  -- The item move (S2e): the repeating path loads item `x` of a header's slice and stores it to
+  -- item `x - d`, `d ≥ 1`, in a loop that counts up, and accesses no other item.
+  let move? ← match c.st.itemOps.toList with
+    | [] => pure none
+    | [ld, sto] =>
+      let (b, k) := sto.idx.split
+      unless ld.store?.isNone && ld.slice == sto.slice && ld.idx == .local x &&
+          sto.store? == some (.sval ld.slice.1 ld.slice.2 (.local x)) && ld.ty == sto.ty &&
+          ld.align == sto.align && b == .local x && k < 0 do
+        throwError "item accesses outside the item-move family (item `{x}` stored to item `{x} - d`)"
+      if down then throwError "an item move in a loop that counts down"
+      pure (some { slice := ld.slice, d := k.natAbs, ty := ld.ty, align := ld.align : Move })
+    | _ => throwError "item accesses outside the item-move family (one load and one store)"
   for p in exits do
     unless p.st.cond == some (cnd, !o) do throwError "an exit guarded by another test"
-    unless p.st.checked.isEmpty && (p.st.locals.zip ctx.fields).all (fun (v, f) => v == .local f) do
-      throwError "an exit that adds, subtracts or changes a local"
+    unless p.st.checked.isEmpty && p.st.itemOps.isEmpty &&
+        (p.st.locals.zip ctx.fields).all (fun (v, f) => v == .local f) do
+      throwError "an exit that adds, subtracts, accesses an item or changes a local"
     for cell in p.st.cells do
       unless !cell.stored && cells.any (fun (k, _) => k.loc == cell.loc && k.ty == cell.ty && k.align == cell.align) do
         throwError "an exit that writes memory or reads a cell the repeating path does not"
-  -- Every add and subtraction of the repeating path is a step of the counter or a partial sum of a
-  -- cell's new value, so the counter's bounds and the no-overflow facts cover it.
+  -- Every add and subtraction of the repeating path is a step of the counter, the index `x - d`
+  -- of an item move (above `d ≤ x₀ ≤ x`) or a partial sum of a cell's new value, so the counter's
+  -- bounds and the no-overflow facts cover it.
   for a in c.st.checked do
     let (base, k) := a.split
-    unless (base == .local x && (k == 0 || k == step)) ||
+    unless (base == .local x && (k == 0 || k == step || move?.any (fun m : Move => k == -(m.d : Int)))) ||
         cells.any (fun (cell, _) => cell.stored && (cell.val.partialSums (.cell cell.loc)).contains a) do
       throwError "an add or subtraction that the counter's and the cells' bounds do not cover"
   -- (an exit with a payload has no label: the post then states only that it exits)
   return { counter := x, rel, bound := b, down, cells, scratch, exits := exitLabels exits,
-           plain := paths.any (·.st.tick), innerSteps := paths.any (·.st.innerSteps) }
+           plain := paths.any (·.st.tick), innerSteps := paths.any (·.st.innerSteps), move? }
 
 /-- A definition's value with its leading instance binders named (`inst0`, by position): the
 generated definitions take them as explicit parameters. -/
@@ -761,6 +848,18 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
     -- concurrent function `r`)
     let callee := (args.back?.getD default).consumeMData
     unless args.size == (if n == `Zig.callM then 3 else 4) do throwError "a partial lift: {e}"
+    -- an index check before an access (`Zig.checkIndex len i >>= fun _ => c`): the index below
+    -- the length is a guard, and the lifted access `c` follows
+    if callee.isAppOfArity ``Bind.bind 6 && (callee.getArg! 4).isAppOfArity `Zig.checkIndex 3 then
+      let chk := callee.getArg! 4
+      let g := Sym.lt (← evalPure ctx st (chk.getArg! 2)) (← evalPure ctx st (chk.getArg! 1))
+      let .lam _ _ c _ := (callee.getArg! 5).consumeMData
+        | throwError "an index check whose access is not a function: {callee}"
+      if c.hasLooseBVars then throwError "an access that reads the result of its index check"
+      return ← exec ctx { st with guards := st.guards.push (g, true) } (mkAppN e.getAppFn (args.pop.push c))
+    -- a load of a header's field or of an item of its slice, as a memory command
+    if n == `Zig.callM && callee.isAppOfArity `Zig.load 4 then
+      return #[← execLift ctx st callee]
     -- a call with a contract (`--contract`): the first rule about the function that fits
     let rules : Array (Name × Name) := match callee.getAppFn.constName? with
       | some f => ctx.contracts.filter (·.1 == f)
@@ -777,6 +876,23 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
       throwError "a call that no given contract fits: {"; ".intercalate why.toList}"
     if callee.isAppOfArity `Zig.ptrProject 2 then
       let base ← evalPure ctx st (callee.getArg! 0)
+      -- a field of a header (`(·.add k)`), an item of a header's slice (`(·.elem size i)`)
+      let lamBody? : Option Expr := match (callee.getArg! 1).consumeMData with
+        | .lam _ _ b _ => some b
+        | _ => none
+      if let .param i := base then
+        if ctx.headers.any (·.1 == i) then
+          let some k := lamBody?.bind fun b =>
+              if b.isAppOfArity `Zig.Ptr.add 2 && (b.getArg! 0).consumeMData == .bvar 0 then natLit? (b.getArg! 1)
+              else none
+            | throwError "a pointer projection of a header that is not by a constant offset: {callee}"
+          return #[{ st, res := .addr base k }]
+      if let .hptr i k := base then
+        let some b := lamBody? | throwError "an item projection that is not a function: {callee}"
+        unless b.isAppOfArity `Zig.Ptr.elem 3 && (b.getArg! 0).consumeMData == .bvar 0 &&
+            (natLit? (b.getArg! 1)).isSome && !(b.getArg! 2).hasLooseBVars do
+          throwError "an item projection of a header's slice that is not `(·.elem size i)`: {callee}"
+        return #[{ st, res := .sitem i k (← evalPure ctx st (b.getArg! 2)) }]
       -- an item of an array parameter (`(·.elem size k)`, `k` a literal)
       if let .param i := base then
         let some (sz, k) := elemProj? (callee.getArg! 1)
@@ -798,6 +914,15 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
   | some ``ite =>
     unless args.size == 5 && args[1]!.isAppOfArity ``Eq 3 && args[1]!.appArg!.isConstOf ``Bool.true do
       throwError "a condition that is not a Bool test: {e}"
+    -- A test with a failing branch (`throw`: a bounds check) is a guard, not the iteration's
+    -- test: the path goes on in the other branch.
+    let fails (b : Expr) : Bool := match b.consumeMData.getAppFn.constName? with
+      | some n => n == ``MonadExcept.throw || n == ``MonadExceptOf.throw || n == ``throwThe
+      | none => false
+    if fails args[3]! != fails args[4]! then
+      let c ← evalPure ctx st (args[1]!.getArg! 1)
+      let ok : Bool := fails args[4]!
+      return ← exec ctx { st with guards := st.guards.push (c, ok) } (cond ok args[3]! args[4]!)
     -- The families test once per iteration: a second test on a path is outside them (and
     -- stopping here keeps the paths from doubling at every test).
     if st.cond.isSome then throwError "a second test in one iteration"
@@ -825,8 +950,33 @@ partial def execLift (ctx : Ctx) (st : St) (x : Expr) : MetaM Path := do
   let nodeLoc? (p : Expr) : MetaM (Option (Sym × Nat)) := do
     if (paramIdx? ctx p).isSome then return none
     try return (← evalPure ctx st p).nodeLoc? catch _ => return none
+  -- (a header's field `(i, k)` or an item of a header's slice: what the pointer `p` addresses)
+  let headerLoc? (p : Expr) : MetaM (Option (Sym)) := do
+    let s ← try evalPure ctx st p catch _ => return none
+    match s with
+    | .param i => return if ctx.headers.any (·.1 == i) then some (.hfield i 0) else none
+    | .addr (.param i) k => return if ctx.headers.any (·.1 == i) then some (.hfield i k) else none
+    | .sitem .. => return some s
+    | _ => return none
   if x.isAppOfArity `Zig.load 4 then
     let some al := natLit? args[2]! | throwError "a load with an unknown alignment"
+    match ← headerLoc? args[3]! with
+    | some (.hfield i k) =>
+      -- a field of the header's layout, at its value type
+      let some (_, h) := ctx.headers.find? (·.1 == i) | throwError "a header"
+      let some (_, f, ty) := h.fields.find? (·.1 == k)
+        | throwError "a load at offset {k} of a header `{h.struct}`, which has no field there"
+      unless ← isDefEq ty args[0]! do
+        throwError "a load of the field `{f}` of a header `{h.struct}` at another type: {args[0]!}"
+      return { st := { st with hdrs := if st.hdrs.contains i then st.hdrs else st.hdrs.push i },
+               res := .hfield i k }
+    | some (.sitem i k idx) =>
+      -- the value the path stored there last, else the item at the iteration's start
+      let last := st.itemOps.findSomeRev? fun o =>
+        if o.slice == (i, k) && o.idx == idx then o.store? else none
+      let op := { slice := (i, k), idx, ty := args[0]!, align := al }
+      return { st := { st with itemOps := st.itemOps.push op }, res := last.getD (.sval i k idx) }
+    | _ => pure ()
     if let some (c, off) ← nodeLoc? args[3]! then
       -- the value the path stored there last, else the field's value at the iteration's start
       let last := st.nodeOps.findSomeRev? fun o =>
@@ -839,6 +989,12 @@ partial def execLift (ctx : Ctx) (st : St) (x : Expr) : MetaM Path := do
   if x.isAppOfArity `Zig.store 5 then
     let some al := natLit? args[2]! | throwError "a store with an unknown alignment"
     let v ← evalPure ctx st args[4]!
+    match ← headerLoc? args[3]! with
+    | some (.sitem i k idx) =>
+      let op := { slice := (i, k), idx, ty := args[0]!, align := al, store? := some v }
+      return { st := { st with itemOps := st.itemOps.push op }, res := unitV }
+    | some _ => throwError "a store to a header, which the families only read"
+    | none => pure ()
     if let some (c, off) ← nodeLoc? args[3]! then
       let op := { node := c, off, ty := args[0]!, align := al, store? := some v }
       return { st := { st with nodeOps := st.nodeOps.push op }, res := unitV }
@@ -897,6 +1053,7 @@ partial def execInner (ctx : Ctx) (st : St) (body again : Expr) : MetaM Path := 
     let c ← try counted ictx isAgain paths
       catch ex => throwError "a nested loop outside the counted family: {ex.toMessageData}"
     unless c.scratch.isEmpty do throwError "a nested loop that runs a nested loop"
+    unless c.move?.isNone do throwError "a nested loop that moves items"
     let some #[label] := c.exits | throwError "a nested loop without exactly one exit label"
     -- the inner loop's parameters, at the outer loop's values
     let argSyms ← bargs.mapM (evalPure ctx st)
@@ -991,7 +1148,8 @@ def listWalk (ctx : Ctx) (again : Expr → MetaM Bool) (fieldTy : Name → MetaM
     unless p.st.checked.isEmpty && p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.calls.isEmpty &&
         (p.st.locals.zip ctx.fields).all (fun (v, f) => v == .local f) do
       throwError "an exit that adds, accesses memory, calls or changes a local"
-  unless c.st.cells.isEmpty do throwError "a list walk that accesses a cell of a parameter"
+  unless c.st.cells.isEmpty && c.st.itemOps.isEmpty do
+    throwError "a list walk that accesses a cell of a parameter"
   let ops := c.st.nodeOps
   unless ops.all (·.node == .local cur) do throwError "an access to a node other than the cursor's"
   -- the cursor moves to the node's `next`
@@ -1076,7 +1234,9 @@ def reserved (n : Name) : Bool :=
   | .str .anonymous s => ["s", "s0", "v", "r", "n", "u", "xs", "ys", "zs", "X", "D", "V", "up", "pts",
       "arr", "tsum", "plain", "listSeg", "FAssn", "Zig", "BitVec", "List"].contains s ||
       -- (the cells' entry values `vₖ`, an array's items `wₖ` and its rest `tᵢ`)
-      (["v", "w", "t"].any (fun c : String => s.startsWith c) && s.length > 1 && (s.toList.drop 1).all Char.isDigit)
+      -- (and a header's entry value `hᵢ` and the moved items `aᵢ`)
+      (["v", "w", "t", "h", "a"].any (fun c : String => s.startsWith c) && s.length > 1 &&
+        (s.toList.drop 1).all Char.isDigit)
   | _ => false
 
 /-- `s` in parentheses if it has a space. -/
@@ -1322,7 +1482,7 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
       {c.triple} ({inv "s"}) (({c.run}).run s)\n      \
       (fun r => if {q c.again} r.1 then ⟪{meas "r.2"} < {meas "s"}⟫ ⋆ {inv "r.2"}\n        \
         else {atExit}) := by\n  \
-      unfold {q c.name} {q c.name}.inv {q c.name}.meas{unfoldPost}\n  fsym\n"
+      unfold {q c.name} {q c.name}.inv {q c.name}.meas{unfoldPost}\n  fsym{c.fsymArgs}\n"
 
 /-- The opens of the generated file, which the pruning walks elaborate under too. -/
 def opens : String := "open Zig Zig.Full Zig.Full.FAssn"
@@ -1536,10 +1696,70 @@ def listCand (ns : Name) (name again binders tbinders args run triple loc exit :
     doc := s!"/-- The invariant of `{name}`, a list walk that {kind} `xs` at `{cur}` \
       (`{name}.node`): `zs` are the `n` nodes left.\n`s0` holds the locals at loop entry. -/\n" }
 
+/-- The loops that `e` runs: each `Zig.loop (body …) again` as the body's definition and the
+exit test, read off the term (no naming convention). A loop whose body is not an applied
+definition or whose test is not a constant is an error. -/
+def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
+  let out ← IO.mkRef #[]
+  e.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l =>
+    match l.getArg! 5 |>.getAppFn.constName?, l.getArg! 6 |>.constName? with
+    | some b, some a => out.modify (·.push (b, a))
+    | _, _ => throwError "a `Zig.loop` whose body is not an applied definition: {l}"
+  out.get
+
+/-- What a function's parameters point to, read off the compiler's types (`--headers`,
+`scripts/invgen.py`: the canonical AIR of the module's functions): per translated function (its
+name without the namespace), each parameter that is a single-item pointer to a struct, with the
+pointer's alignment and the struct's fields as `(offset, name)` in declaration order. -/
+abbrev Pointees := Array (String × Array (Nat × Nat × Array (Nat × String)))
+
+/-- The definition of `module` that runs the loop `body` (`Zig.loop (body xs) again`), with the
+index of its parameter that each argument `xs` is (`none`: an argument that is not a parameter). -/
+def applierOf (module body : Name) : MetaM (Option (Name × Array (Option Nat))) := do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? module | return none
+  for n in env.header.moduleData[idx.toNat]!.constNames do
+    let some (.defnInfo d) := env.find? n | continue
+    unless (← loopApps d.value).any (·.1 == body) do continue
+    return ← lambdaTelescope (nameInsts 0 d.value) fun ys v => do
+      let out ← IO.mkRef (none : Option (Array (Option Nat)))
+      v.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l => do
+        let b := l.getArg! 5
+        if b.getAppFn.constName? == some body then
+          out.set (some (b.getAppArgs.map fun a => ys.idxOf? a.consumeMData))
+      return (← out.get).map (n, ·)
+  return none
+
+/-- The header struct that parameter `j` of the definition `D` (a function, or a loop body run by
+one) points to, by the compiler's type of the function's parameter (`pointees`): the translated
+structure of `module` whose fields are the struct's, by name and in order (exactly one; else none,
+the parameter is no header). A loop body's parameter is followed to the function that runs it. -/
+partial def headerOf (ns module : Name) (pointees : Pointees) (D : Name) (j : Nat) :
+    MetaM (Option Header) := do
+  match pointees.find? (·.1 == relName ns D) with
+  | some (_, ps) =>
+    let some (_, align, fields) := ps.find? (·.1 == j) | return none
+    let env ← getEnv
+    let some idx := env.getModuleIdx? module | return none
+    let names := fields.map (Name.mkSimple ·.2)
+    let structs := env.header.moduleData[idx.toNat]!.constNames.filter fun n =>
+      isStructure env n && getStructureFields env n == names
+    let #[S] := structs
+      | throwError "the struct that parameter {j} of `{relName ns D}` points to (fields {names}) is \
+          {structs.size} translated structures, not one"
+    let fs ← withLocalDeclD `h (.const S []) fun h => fields.mapM fun (off, f) => do
+      return (off, Name.mkSimple f, ← inferType (mkApp (.const (S ++ Name.mkSimple f) []) h))
+    return some { struct := S, align, fields := fs }
+  | none =>
+    let some (A, args) ← applierOf module D | return none
+    let some (some j') := args[j]? | return none
+    headerOf ns module pointees A j'
+
 /-- The candidate invariant, measure and exit post of the loop `body` (the definition run by
 `Zig.loop`) with exit test `again`, with the contracts `contracts` (the function, the rule) for
 its calls; throws why there are none. -/
-def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) : MetaM Cand := do
+def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (module : Name := .anonymous)
+    (pointees : Pointees := #[]) : MetaM Cand := do
     let some (.defnInfo d) := (← getEnv).find? body | throwError "not a definition"
     lambdaTelescope (nameInsts 0 d.value) fun xs code => do
       let ty ← inferType code
@@ -1557,8 +1777,13 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) : 
         let n := (← x.fvarId!.getDecl).userName
         if n.hasMacroScopes || reserved n then throwError "a parameter named {n}"
       let fields := getStructureFields (← getEnv) structName
+      -- the pointer parameters that point to a header struct (`headerOf`)
+      let mut headers := #[]
+      for h : j in [0:xs.size] do
+        if (← inferType xs[j]).isConstOf `Zig.Ptr then
+          if let some hd ← headerOf ns module pointees body j then headers := headers.push (j, hd)
       let ctx : Ctx := { structName, fields, params := xs.map (·.fvarId!), contracts,
-                         arrays := ← arraysOf xs code }
+                         arrays := ← arraysOf xs code, headers }
       let st : St := { locals := fields.map .local }
       let paths ← exec ctx st code
       let isAgain (e : Expr) : MetaM Bool := do
@@ -1614,9 +1839,27 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) : 
         String.join (arrs.toList.map fun (j, k) => s!"(t{j} : List {paren tys[k]!}) ")
       let vargs := String.join ((List.range tys.size).map (s!"v{·} ")) ++
         String.join (arrs.toList.map (s!"t{·.1} "))
+      -- The headers the body reads, each one cell at its entry value `hᵢ`, and the item move's
+      -- entry items `aᵢ` (its slice `hᵢ.f`).
+      let hdrs := ctx.headers.filter fun (i, _) => paths.any (·.st.hdrs.contains i)
+      let hdrBinder (i : Nat) (h : Header) := s!"(h{i} : {relName ns h.struct}) "
+      let fieldOf (i k : Nat) : MetaM (Name × Expr) := do
+        let some (_, h) := ctx.headers.find? (·.1 == i) | throwError "a header"
+        let some (_, f, ty) := h.fields.find? (·.1 == k) | throwError "a header's field"
+        return (f, ty)
+      let moveText? ← c.move?.mapM fun m => do
+        let (i, k) := m.slice
+        return (i, s!"h{i}.{(← fieldOf i k).1}", toString (← ppExpr m.ty))
+      let entry := entry ++ String.join (hdrs.toList.map fun (i, h) => hdrBinder i h) ++
+        (moveText?.map fun (i, _, ty) => s!"(a{i} : List {paren ty}) ").getD ""
+      let vargs := vargs ++ String.join (hdrs.toList.map (s!"h{·.1} ")) ++
+        (moveText?.map (s!"a{·.1} ")).getD ""
       let boundCell? := cells.findIdx? fun (cell, _) => c.bound == .cell cell.loc
-      let measEntry := (boundCell?.map binder).getD ""
-      let measArgs := (boundCell?.map (s!"v{·} ")).getD ""
+      let boundHdr? : Option (Nat × Header) := match c.bound with
+        | .hfield i _ => hdrs.find? (·.1 == i)
+        | _ => none
+      let measEntry := (boundCell?.map binder).getD "" ++ (boundHdr?.map fun (i, h) => hdrBinder i h).getD ""
+      let measArgs := (boundCell?.map (s!"v{·} ")).getD "" ++ (boundHdr?.map (s!"h{·.1} ")).getD ""
       let (bound, boundName) ← match c.bound with
         | .local y => pure (s!"s.{y}.toNat", y.toString)
         | .param i => do
@@ -1631,6 +1874,10 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) : 
         | .cell l => do
           let some k := boundCell? | throwError "a bound cell"
           pure (s!"v{k}.toNat", cellName (← pname l.param) l)
+        | .hfield i k => do
+          let (f, ty) ← fieldOf i k
+          unless (bitVecWidth? ty).isSome do throwError "a bound that is not a word"
+          pure (s!"h{i}.{f}.toNat", s!"{← pname i}.{f}")
         | _ => throwError "a bound"
       -- the bound at the locals `sv` (`bound` is at `s`)
       let boundAt (sv : String) := match c.bound with
@@ -1738,7 +1985,26 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) : 
           postCells := postCells.push (k, s!"{var}.toNat = v{k}.toNat + {rest ePost X0}")
           doc := doc.push s!"\n`v{k}` is `{name}` there, which goes up by `{g} {x}` per iteration."
         if cell.loc.item.isNone then owned := owned.push (.written k ty s!"up (pts {p} {cell.align} {var})")
-      if c.plain then owned := owned.push .plain
+      for (i, h) in hdrs do
+        owned := owned.push (.read s!"up (pts {← pname i} {h.align} h{i})")
+        doc := doc.push s!"\n`h{i}` is `*{← pname i}`, a `{relName ns h.struct}` that the loop only reads."
+      -- The item move (S2e): the slice's items over the entry items `aᵢ` after the moves so far
+      -- (`arrMove`, `ZigLean/Sep/Full/ArrMove.lean`), at the exit after all of them. Candidate
+      -- facts: the distance fits below the counter's entry value (the first index `x₀ - d` does
+      -- not wrap), the items are the slice's, and the exit value is within them (the index
+      -- checks of the load and the store).
+      let mut postOwned? := none
+      if let (some m, some (i, f, _)) := (c.move?, moveText?) then
+        let moved (to : String) := s!"up (arr {f}.ptr (arrMove a{i} {X0} {m.d} {to}))"
+        facts := facts ++ #[{ text := s!"{m.d} ≤ {X0}" }, { text := s!"{bound}{one} ≤ {f}.len.toNat" },
+          { text := s!"a{i}.length = {f}.len.toNat" }]
+        postOwned? := some (owned.push (.atom (moved s!"{boundAt "r.2"}{one}")))
+        owned := owned.push (.atom (moved X))
+        doc := doc.push s!"\n`a{i}` are the items of `{f}` at loop entry; each iteration moves item \
+          `{x}` to item `{x} - {m.d}` (`arrMove`)."
+      if c.plain then
+        owned := owned.push .plain
+        postOwned? := postOwned?.map (·.push .plain)
       for f in c.scratch do
         doc := doc.push s!"\n`{f}` is not stated: the body sets it before it reads it."
       let name := relName ns body
@@ -1746,7 +2012,11 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) : 
         name, again := relName ns again, binders, tbinders, args, run, triple, loc, entry,
         vargs, measEntry, measArgs,
         facts, owned, meas := left, exit, postFacts := post, postCells, innerSteps := c.innerSteps,
+        postOwned?,
+        -- (the move's step and exit as caller's updates, until P09-E5 registers them)
+        fsymArgs := if c.move?.isSome then " [Zig.Full.arrMove_upd, Zig.Full.arrMove_exit_upd]" else "",
         imports := (if arrs.isEmpty then #[] else #[`ZigLean.Sep.Full.Arr]) ++
+          (if c.move?.isSome then #[`ZigLean.Sep.Full.ArrMove] else #[]) ++
           if cells.any (fun (cell, inc) => cell.stored && !inc.terms.isEmpty) then #[`ZigLean.Sep.Full.TSum] else #[],
         doc := s!"/-- The invariant of `{name}`, a counted loop: `{x}` goes {if c.down then "down" else "up"} \
           by 1 while `{x} {c.rel.text} {boundName}`.\n`s0` holds the locals at loop entry.{String.join doc.toList} -/\n" }
@@ -1785,12 +2055,13 @@ post) as source text with the pruning decisions, or why there are none; then its
 definitions `body.credits.inv` and `body.credits.post` with the record's entry for them
 (`creditOf`). Each loop has its own heartbeat budget: the walks of the loops before it do not
 count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`). -/
-def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "") :
+def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
+    (module : Name := .anonymous) (pointees : Pointees := #[]) :
     MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
     (do
-      let c := { ← candLoop ns body again contracts with deps }
+      let c := { ← candLoop ns body again contracts module pointees with deps }
       -- a file generated with contracts holds the loops that call by them; the others are in
       -- the module's file generated without contracts
       if !contracts.isEmpty && c.rules.isEmpty then
@@ -1803,17 +2074,6 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
       return .ok { family := c.family, text := c.output keep ++ creditText, pruned, credits,
                    imports := c.imports })
     fun ex => return .error (← ex.toMessageData.toString)
-
-/-- The loops that `e` runs: each `Zig.loop (body …) again` as the body's definition and the
-exit test, read off the term (no naming convention). A loop whose body is not an applied
-definition or whose test is not a constant is an error. -/
-def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
-  let out ← IO.mkRef #[]
-  e.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l =>
-    match l.getArg! 5 |>.getAppFn.constName?, l.getArg! 6 |>.constName? with
-    | some b, some a => out.modify (·.push (b, a))
-    | _, _ => throwError "a `Zig.loop` whose body is not an applied definition: {l}"
-  out.get
 
 /-- The loops of `module`, all with their bodies in the namespace `ns`, sorted. -/
 def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
@@ -1841,7 +2101,7 @@ invariant (`none`), and the function that runs the loop with its fingerprint (`f
 `docs/stable-generation.md`), so that a stale file says which loops' functions changed. The
 current environment must import `ZigLean.Sep.Full.AutoAll`: the pruning walks run `fsym`. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
-    (fingerprints : Array (String × String)) :
+    (fingerprints : Array (String × String)) (pointees : Pointees := #[]) :
     MetaM (String × Array (String × String)) := do
   let rules ← contracts.mapM fun r => return (← contractOf r, r)
   let all ← loopsOf module ns
@@ -1863,7 +2123,7 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
       let r ← if deps.size < inner[i]!.size then
           pure (.error s!"a nested loop without generated definitions: \
             {(inner[i]!.filter fun ib => !(results[ib]?.any (· matches .ok _))).map (relName ns ·)}")
-        else genLoop ns b a rules (String.join deps.toList)
+        else genLoop ns b a rules (String.join deps.toList) module pointees
       results := results.insert b r
     pending := wait
   -- (in the order of `loopsOf`; `libs`: the library modules the definitions name besides the

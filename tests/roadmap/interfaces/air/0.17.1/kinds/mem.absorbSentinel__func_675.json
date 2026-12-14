@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 4792
  },
- "instance_key": "0c852f05c0716a63a6587be8d6b53cf642640d89879f137c7719d73c2daa8e1a",
+ "instance_key": "4fe2980e32ddd49297cd7c78e2ba42efd803422942167e4df413d1f6601ee063",
  "params": [
   0
  ],
@@ -123,7 +123,7 @@
    "size": "slice",
    "const": false,
    "child": 5,
-   "ptr_align": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -169,34 +169,11 @@
    "k": "noreturn"
   },
   {
-   "k": "enum",
-   "name": "kinds.E",
-   "module": "root",
-   "tag": 6,
-   "exhaustive": true,
-   "fields": [
-    {
-     "name": "a",
-     "value": "0"
-    },
-    {
-     "name": "b",
-     "value": "1"
-    },
-    {
-     "name": "end",
-     "value": "2"
-    }
-   ],
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
    "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "signed": true,
+   "bits": 48,
+   "abi_size": 8,
+   "abi_align": 8
   }
  ]
 }

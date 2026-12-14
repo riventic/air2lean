@@ -249,6 +249,20 @@ def samePointee (types : Array Ty) (a b : TyId) : Bool :=
   | some (.ptr _ _ ca), some (.ptr _ _ cb) => ca == cb
   | _, _ => false
 
+/-- The sentinel `s` of an array `[N:s]T` (`sentinel_value`, `docs/air-json.md`), in the forms
+the exporter writes, without a type: its type is the array's item type (`SentinelItem.toVal`). So
+the layout facts hold no file-local type id, and `compatibleType` can compare them across files. -/
+inductive SentinelItem where
+  | int (v : Int)
+  /-- A float's bit pattern. -/
+  | float (bits : Nat)
+  | bool (b : Bool)
+  | enumTag (v : Int)
+  | err (name : String)
+  /-- `null` of an optional item. -/
+  | null
+  deriving Repr, Inhabited, BEq
+
 /-- The memory facts of one type (`docs/air-json.md` schema 6), in a table parallel to the
 types. `none` where the exporter did not know the layout. -/
 structure Layout where
@@ -264,6 +278,10 @@ structure Layout where
   /-- Exact comptime sentinel for a byte pointer, explicitly exported as decimal text.
   Missing in older exports; allocSentinel must not guess zero. -/
   sentinelByte : Option Nat := none
+  /-- The sentinel of an array `[N:s]T`: the item after the `N` items (`Json.lean`'s
+  `parseSentinelValue`). Missing in older exports and for a pointer sentinel; an
+  `aggregate_init` or `splat` of the array then has no meaning (`arraySentinel?`). -/
+  sentinelValue : Option SentinelItem := none
   isVolatile : Bool := false
   allowzero : Bool := false
   /-- A bit-pointer (`&packed_struct.field`): its host integer's size in bytes; else 0. -/
@@ -284,15 +302,31 @@ structure Layout where
   `normalize` rewrote to the bit-pointer into the vector's integer (`lanePtrLayout`).
   Set by `normalize`, never by the exporter; other backends lay out lanes differently. -/
   packedLanes : Bool := false
-  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend without
-  AVX (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it
-  is padded to 16 bytes (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
-  vector is bit-packed (`x86BoolVecSize`). Set by `normalize`, never by the exporter. -/
+  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend
+  (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it is
+  padded to its alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
+  vector is bit-packed (`x86BoolVecSize`). A lane pointer `*align(a:0:n:i) T` of such a file
+  with an integer or float lane `T` (`Layout.laneStridePtr`): the vector's address, the lane's
+  cell at byte `i * @sizeOf(T)` (`normalize` clears its `hostSize`, the exporter's lane count).
+  Set by `normalize`, never by the exporter. -/
   stridedLanes : Bool := false
+  /-- With `stridedLanes`: the profile CPU's features that set the vector's alignment
+  (`Zig.X86VecCpu`'s `avx`, `boolAvx`, `avx512f`; `Dialect.x86VecAvx`, `x86VecBoolAvx`,
+  `x86VecAvx512f`). Set by `normalize`, never by the exporter. -/
+  x86Avx : Bool := false
+  x86BoolAvx : Bool := false
+  x86Avx512f : Bool := false
   /-- The profile's pointer size in bytes (`Zig.PtrWidth.bytes`): the model's size of a pointer,
   slice, `usize` and allocator in `modelLayout`. Set by `normalize` from the profile, never by the
   exporter, as `packedLanes`. -/
   ptrBytes : Nat := 8
+  /-- The profile's cap on this type's natural alignment (`Dialect.intAlignCap`, `f128AlignCap`,
+  `vecAlignCap`): an integer's,
+  a packed type's backing integer's, `f128`'s or a vector's; `none` where the target has none
+  below the reference model's (`Zig.capAlign`, `ZigLean/Endian.lean`). The model's layout
+  (`modelLayout`) and storage encoding (`emitStorageEnc`) take it. Set by `normalize` from the
+  profile, never by the exporter, as `ptrBytes`. -/
+  alignCap : Option Nat := none
   /-- Semantic attributes of the type entry that the translator does not model, with a value
   other than the one it accepts (`Air2Lean/Air/Schema.lean` `unmodeledAttrs`): a non-generic
   pointer address space, a comptime field. `Check.checkTy` rejects a used type with any. -/
@@ -304,7 +338,7 @@ no type). -/
 def ptrBytesOf (layouts : Array Layout) : Nat := (layouts[0]?.map (·.ptrBytes)).getD 8
 
 /-- A lane pointer (`*align(a:0:n:i) T`, `&v[i]`). The checker rejects it unless it is a
-`laneBitPtr`. -/
+`laneBitPtr` or a `laneStridePtr`. -/
 def Layout.isLanePtr (l : Layout) : Bool :=
   l.vectorIndex.isSome || l.runtimeLane
 
@@ -316,6 +350,16 @@ def Layout.laneBitPtr (l : Layout) : Bool :=
 /-- The pointer type `ty` is a `Layout.laneBitPtr` (false without a layout). -/
 def laneBitPtrTy (layouts : Array Layout) (ty : TyId) : Bool :=
   (layouts[ty]?.map (·.laneBitPtr)).getD false
+
+/-- A lane pointer into an element-stride vector (`Layout.stridedLanes`): the vector's address;
+an access reads or writes the lane `T` at byte `vectorIndex * @sizeOf(T)`. -/
+def Layout.laneStridePtr (l : Layout) : Bool :=
+  l.vectorIndex.isSome && l.stridedLanes
+
+/-- A lane pointer type whose lane is the vector's address plus the lane's place (a
+`laneBitPtr` or a `laneStridePtr`): `&v[i]` is the vector pointer itself. -/
+def lanePtrTy (layouts : Array Layout) (ty : TyId) : Bool :=
+  layouts[ty]?.any fun l => l.laneBitPtr || l.laneStridePtr
 
 /-- The bit width of a lane that a lane pointer may address: an integer's or a float's bits (a
 float lane is its bits, `Zig.Packed (Float fmt)`), 1 for `bool`. -/
@@ -439,6 +483,34 @@ def Val.constTy? (v : Val) : Option TyId :=
   | .int t _ | .float t _ | .undef t | .optNull t | .optSome t _ | .err t _ | .errUnionErr t _
   | .errUnionOk t _ | .enumTag t _ | .unionVal t .. | .agg t _ | .ptrConst t .. | .ptrNull t | .ptrOther t _ | .ptrInt t _
   | .sliceConst t .. => some t
+  | _ => none
+
+/-- The constant of type `item` (the array's item type) that the sentinel stands for. -/
+def SentinelItem.toVal (item : TyId) : SentinelItem → Val
+  | .int v => .int item v
+  | .float bits => .float item bits
+  | .bool b => .bool b
+  | .enumTag v => .enumTag item v
+  | .err name => .err item name
+  | .null => .optNull item
+
+/-- A constant as a sentinel, if it has one of the sentinel forms. -/
+def SentinelItem.ofVal? : Val → Option SentinelItem
+  | .int _ v => some (.int v)
+  | .float _ bits => some (.float bits)
+  | .bool b => some (.bool b)
+  | .enumTag _ v => some (.enumTag v)
+  | .err _ name => some (.err name)
+  | .optNull _ => some .null
+  | _ => none
+
+/-- An array type with a sentinel (`[N:s]T`): `some (some s)` with its exported value
+(`Layout.sentinelValue`, as a constant of the item type), `some none` without one; `none` for
+every other type. A value of the array has `N + 1` items, `s` last, while its `aggregate_init`
+(or `splat`) passes only the `N` items (`Air.zig`). -/
+def arraySentinel? (types : Array Ty) (layouts : Array Layout) (ty : TyId) : Option (Option Val) :=
+  match types[ty]? with
+  | some (.array _ item true) => some ((layouts[ty]?).bind (·.sentinelValue) |>.map (·.toVal item))
   | _ => none
 
 /-- The member name of a default panic-handler callee, e.g. `exactDivisionRemainder` for

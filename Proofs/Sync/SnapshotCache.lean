@@ -1,7 +1,7 @@
 import Proofs.Sync.IoMutex
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Full.WPSteps
 import ZigLean.Sep.Full.LockSteps
 import ZigLean.Conc.RunResult
 
@@ -683,17 +683,6 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     rw [Array.getElem?_eq_getElem (by omega)] at h00
     rw [Option.some.inj h00]
 
-/-- **`main`'s free of the cache** after its join: its end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} (hb : BlkOk m) (hcl : m.ClocksLe)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    proto.WP 0 (ConcM.liftMem (free cPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
-
 section Proofs
 
 variable (mi : MutexImpl Tgt) (hmc : mi.c = 2)
@@ -712,7 +701,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     (fun {w : Res} (hw : w.Plain) => mi.lock_wp fits rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw.unmetered io),
     snapshot_ok,
     fits.wp_hold (G' := upd _ 0 (gH ?rp .run _)) (g' := gH ?rp .run), U_hold, mi.unlock_wp fits rfl rfl hmc.symm, wp_join,
-    main_join, wp_free, joinedAll_of_threads, set_out, set_hold, ph_hold, part_gOut, gRun, gJoin,
+    main_join, Mem.Freeable.of_clocksLe, joinedAll_of_threads, set_out, set_hold, ph_hold, part_gOut, gRun, gJoin,
     aVal]
 
 end Proofs

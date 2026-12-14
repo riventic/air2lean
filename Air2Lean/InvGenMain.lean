@@ -5,11 +5,14 @@ import Air2Lean.Revision
 The invariant generator as an executable (`lake build air2lean-invgen`):
 
     air2lean-invgen MODULE NAMESPACE --source FILE [--spec MODULE FILE]... [--contract NAME]...
-      --fingerprints FILE [-o FILE]
+      --fingerprints FILE [--headers FILE] [-o FILE]
 
 `--fingerprints FILE` (a JSON list of `[definition, fingerprint]`, `scripts/invgen.py`) gives the
 semantic fingerprints of the translated functions; the record names, per loop, the function that
-runs it and its fingerprint.
+runs it and its fingerprint. `--headers FILE` (`scripts/invgen.py`, from the compiler's types of
+the functions' parameters) gives, per function, each parameter that points to a struct, with its
+alignment and the struct's fields by offset: a loop parameter that is one is a header
+(`Air2Lean.InvGen.headerOf`).
 
 It imports the translated `MODULE`, whose source is `--source FILE` (a path relative to the
 repository root), and the library `ZigLean.Sep.Full.AutoAll`, whose `fsym` prunes the candidate
@@ -39,6 +42,8 @@ structure CliOptions where
   contracts : Array String := #[]
   /-- The semantic fingerprints of the translated functions (`--fingerprints FILE`, required). -/
   fingerprints : Option String := none
+  /-- What the translated functions' pointer parameters point to (`--headers FILE`). -/
+  headers : Option String := none
   /-- The output (`-o FILE`). -/
   out : Option String := none
 
@@ -48,20 +53,25 @@ def options : List String → Option CliOptions
   | "--spec" :: m :: f :: rest => (options rest).map fun o => { o with specs := #[(m, f)] ++ o.specs }
   | "--contract" :: c :: rest => (options rest).map fun o => { o with contracts := #[c] ++ o.contracts }
   | "--fingerprints" :: f :: rest => (options rest).map fun o => { o with fingerprints := some f }
+  | "--headers" :: f :: rest => (options rest).map fun o => { o with headers := some f }
   | ["-o", f] => some { out := some f }
   | _ => none
 
 unsafe def main (argv : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
     IO.eprintln "usage: air2lean-invgen MODULE NAMESPACE --source FILE \
-      [--spec MODULE FILE]... [--contract NAME]... --fingerprints FILE [-o FILE]"
+      [--spec MODULE FILE]... [--contract NAME]... --fingerprints FILE [--headers FILE] [-o FILE]"
     return 2
   let module :: ns :: "--source" :: source :: rest := argv | usage
-  let some { specs, contracts, fingerprints := some fps, out } := options rest | usage
+  let some { specs, contracts, fingerprints := some fps, headers, out } := options rest | usage
   try
     -- `[[definition, fingerprint], …]` of the translated functions
     let fingerprints ← IO.ofExcept <|
       (Json.parse (← IO.FS.readFile fps)).bind (fromJson? (α := Array (String × String)))
+    -- `[[definition, [[param, [align, [[offset, field], …]]], …]], …]`
+    let pointees : Air2Lean.InvGen.Pointees ← match headers with
+      | some f => IO.ofExcept <| (Json.parse (← IO.FS.readFile f)).bind fromJson?
+      | none => pure #[]
     let mut inputs : Array Json := #[]
     let files : Array String := #[source] ++ specs.map fun (spec : String × String) => spec.2
     for file in files do
@@ -77,13 +87,13 @@ unsafe def main (argv : List String) : IO UInt32 := do
     let specNames : Array Name := specs.map fun (spec : String × String) => spec.1.toName
     let imports : Array Import :=
       #[{ module := module.toName }, { module := `ZigLean.Sep.Full.AutoAll },
-        { module := `ZigLean.Sep.Full.Cost }] ++
+        { module := `ZigLean.Sep.Full.Cost }, { module := `ZigLean.Sep.Full.ArrMove }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)
     let env ← importModules imports {} (loadExts := true)
     -- The default heartbeat limit: a run is bounded and deterministic, never timed.
     let ((text, skipped), _) ←
       (Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
-        specNames (contracts.map fun (c : String) => c.toName) fingerprints).run'.toIO
+        specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (loop, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {loop}: no invariant: {why}"

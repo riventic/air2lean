@@ -8,6 +8,8 @@ is modelled by hand.
 | File | Content |
 |---|---|
 | `air/{0.16.0,0.17.1}/client-linux/` | Zig 0.16.0 and 0.17.1 AIR, x86_64-linux, `ReleaseSafe`: the call/function-value closure of the `client.*` exports |
+| `air/{0.16.0,0.17.1}/client-wasm32/` | the same closure for wasm32-wasi (32-bit pointers, T02) |
+| `AllocFba/Wasm32/<V>/Gen.lean`, `Eval.lean` | the wasm32 translations (`check.sh` requires the fresh ones to be byte-identical) and their `#guard`s: they evaluate to `expected.txt` (`Eval.lean` is written for 0.17.1 and instantiated for 0.16.0). The proofs are stated over the 64-bit translation only: `fsym`'s rule for `Zig.checkSliceEnd` (`ZigLean/Sep/Full/AutoRules.lean`) is stated at `BitVec 64` |
 | `exports.json`, `exports.lock.json` | how the AIR is exported, and its pin (`scripts/fixture-exports.py`) |
 | `AllocFba/Gen.lean` | the retained translation (Zig 0.17.1's); `check.sh` requires the fresh one to be byte-identical, and builds and audits the whole library again over 0.16.0's in a check tree (`scripts/check-tree.py`) |
 | `AllocFba/Impl.lean` | the translated entries as the raw vtable `impl` and the function pointers `fns` of the generated vtable constant |
@@ -15,8 +17,8 @@ is modelled by hand.
 | `AllocFba/Client.lean` | `Client.client_spec`: `fba_client v` returns, without an error, `1`–`4` (out of memory) or `v + v + (v +% 1)`, an `FTotalTriple` walked by `fsym` from the contracts only: the initialized FBA invariant (`fallocator_init`), the wrappers' contracts over `FBA.fallocSpec` and the reset contract (`freset_spec`); `Client.client_start`: the same from the program's start memory `mem0` (the strength example) |
 | `AllocFba/Eval.lean` | `#guard`s: the translated functions evaluate to `expected.txt` from `mem0` |
 | `AllocFba/Wrappers.lean` | the generated `std.mem.Allocator` wrappers over `FAllocSpec`, for every allocator invariant (`fsym` walks their code; no `Wrap.*`); a wrapper that may push a result slot owns the stack token and room for it, one bound for every Zig version (`stackCharge 24 8`, `create`: `stackCharge 16 8`) |
-| `mutant.sh` | an `alloc` that does not advance `end_index` fails the `FBA.fallocSpec` proof |
-| `native.zig`, `expected.txt` | the native run with a stock Zig 0.16.0 or 0.17.1 (the same output) |
+| `mutant.sh` | an `alloc` that does not advance `end_index` fails the `FBA.fallocSpec` proof; the same mutation of the 0.17.1 wasm32 translation fails its `Eval.lean` |
+| `native.zig`, `expected.txt` | the native run with a stock Zig 0.16.0 or 0.17.1 (the same output), on x86_64/aarch64 and on wasm32-wasi under Node (`check.sh` with `AIR2LEAN_NATIVE_ZIG`; 0.15.2 gives the same output, 0.14.1 does not compile `native.zig`) |
 
 The Lean files are the library `AllocFba` of the proof-fixture package
 (`tests/roadmap/lakefile.toml`); `check.sh` builds it, and the modules it imports, with Lake

@@ -239,8 +239,13 @@ def runtime_lanes(binary):
     accept(binary, docs, RL)
     # The lane store follows the LLVM backend's bit-packed layout: another backend is rejected.
     other = copy.deepcopy(docs)
-    other["runtime_lanes.setU9.json"]["profile"]["backend"] = "stage2_x86_64"
+    other["runtime_lanes.setU9.json"]["profile"]["backend"] = "stage2_c"
     reject(binary, other, RL + ["--allow-unqualified-build-mode"], "runtime-index vector lane store")
+    # The self-hosted x86_64 backend stores in the lane's cell at the element stride
+    # (`vector-layouts/strided_runtime.zig`); relabelled, this LLVM export's bit-packed vector
+    # size is not that layout's.
+    other["runtime_lanes.setU9.json"]["profile"]["backend"] = "stage2_x86_64"
+    reject(binary, other, RL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # A runtime lane pointer that is read is not dropped and stays rejected.
     read = copy.deepcopy(docs)
     doc = read["runtime_lanes.setU9.json"]
@@ -306,6 +311,26 @@ def float_bits(binary):
             reject(binary, {name: edited}, FB, "a `@bitCast` between an integer or float of")
 
 
+# --- Pointer values (`Func.ptrValueAt`, docs/generated-code.md §Memory) ---------------------
+
+PV = ["--namespace", "PtrValues", "--prefix", "ptr_values."]
+
+
+def signature(text, name):
+    return next(line for line in text.splitlines() if line.startswith(f"def {name} "))
+
+
+def ptr_values(binary):
+    # A pointer read out of an extern union local is a pointer value: the function uses memory,
+    # although no parameter, return value or escaping local has a pointer.
+    for name in ("addrOfUnion", "fieldAddrOfUnion", "unionPtrEq", "loadThroughUnion"):
+        sig = signature(accept(binary, one("ptr_values", f"ptr_values.{name}.json"), PV), name)
+        assert ": Zig.MemM (" in sig, sig
+    # Negative: the union's integer field alone is no pointer value; the function stays pure.
+    sig = signature(accept(binary, one("ptr_values", "ptr_values.unionIntOnly.json"), PV), "unionIntOnly")
+    assert ": Zig.Result (BitVec 64)" in sig, sig
+
+
 def main():
     binary = Path(sys.argv[1]).resolve()
     error_params(binary)
@@ -316,6 +341,7 @@ def main():
     runtime_lanes(binary)
     float_lanes(binary)
     float_bits(binary)
+    ptr_values(binary)
     print("lang-long-tail test_cli: ok")
 
 

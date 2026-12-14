@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 271
  },
- "instance_key": "ef9a1a549325034ca8fac86566938dcb06bac9ccac809c01c38ff39fabe5a88b",
+ "instance_key": "6dc476cf086e68ac97c45c7648af2838a49dcc795acfb91ee98354fdff683c1b",
  "params": [
   0,
   1
@@ -127,9 +127,9 @@
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "mem.Allocator.allocWithOptionsRetAddr__func_763",
+    "func": "mem.Allocator.allocWithOptionsRetAddr__func_764",
     "module": "std",
-    "instance_key": "6c69b9932c1540d62f19935f157f35955ea58446b482c09d76bb00d4045b3481",
+    "instance_key": "9687ab7a510fa89cb1ec09a64e19ad3fb7580231cbad45bb22847d336164c428",
     "noreturn": false
    },
    "args": [
@@ -277,7 +277,7 @@
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator, usize, usize) error{OutOfMemory}![:-32768]align(2) i16"
+   "name": "fn (mem.Allocator, usize, usize) error{OutOfMemory}![:-1]align(16) i128"
   },
   {
    "k": "ptr",
@@ -351,7 +351,7 @@
    "size": "slice",
    "const": false,
    "child": 18,
-   "ptr_align": 2,
+   "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -365,7 +365,7 @@
    "size": "slice",
    "const": false,
    "child": 18,
-   "ptr_align": 2,
+   "ptr_align": 16,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -411,9 +411,9 @@
   {
    "k": "int",
    "signed": true,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "bits": 128,
+   "abi_size": 16,
+   "abi_align": 16
   },
   {
    "k": "ptr",

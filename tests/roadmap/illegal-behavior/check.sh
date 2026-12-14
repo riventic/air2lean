@@ -4,10 +4,10 @@
 #   - translates each probe.zig function alone (probe-air/) and checks expected.json;
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
-# The AIR (air/, probe-air/, for-air/, align-air/, shift-air/ and operand-air/<version>/) is declared in exports.json and pinned by
+# The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/ and sentinel-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
-# its rows with native/<mode>.txt.
+# its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -52,6 +52,14 @@ python3 -B "$here/shift_cli.py" "$repo_root/.lake/build/bin/air2lean"
 # Hand-made AIR: value ops whose operands or result disagree in type are rejected (operands.zig,
 # docs/input-validation.md §Operand agreement), every supported version.
 python3 -B "$here/operand_cli.py" "$repo_root/.lake/build/bin/air2lean"
+# Arrays with a sentinel made at runtime (sentinels.zig), every supported version: each item and
+# the sentinel read as natively (the rows of native/sentinels.txt, SentinelCases.lean).
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  lake exe air2lean "$here/sentinel-air/$version" -o "$work/Sentinel-$version.lean" \
+    --namespace Sentinels --prefix sentinels.
+  cat "$here/SentinelCases.lean" >> "$work/Sentinel-$version.lean"
+  lake env lean --run "$work/Sentinel-$version.lean" "$here/native/sentinels.txt"
+done
 
 python3 -B "$here/mutations.py" "$work/Gen.lean" "$work/mutants"
 # Each mutant in its own directory, in parallel (scripts/par.py, AIR2LEAN_JOBS).
@@ -79,6 +87,13 @@ if [ -n "${AIR2LEAN_ZIG:-}" ]; then
     cmp <(cut -d' ' -f1,2 "$work/$mode.txt") <(cut -d' ' -f1,2 "$here/native/$mode.txt")
     diff "$here/native/$mode.txt" "$work/$mode.txt" || echo "note: $mode values differ from native/$mode.txt"
   done
+  # The sentinel rows are legal code: every value must agree (0.17.1, 0.15.2 and 0.14.1 give the
+  # same rows).
+  "$AIR2LEAN_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -mcpu=baseline \
+    -femit-bin="$work/native-sentinels" --dep sentinels -Mroot="$here/sentinels_native.zig" \
+    -Msentinels="$here/sentinels.zig"
+  "$work/native-sentinels" 2> "$work/sentinels.txt"
+  cmp "$work/sentinels.txt" "$here/native/sentinels.txt"
 fi
 python3 -B tests/roadmap/architecture-audit/trust-chain/check.py --require-fixed unchecked-memcpy
 echo 'illegal-behavior passed'

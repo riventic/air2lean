@@ -3,7 +3,8 @@
 The model's atomics (`ZigLean/Mem/Thread.lean`, `docs/std-models.md` §Thread model) are an
 operational approximation of RC11 without promises: a relaxed read may read any message that is
 not older than what the thread has seen or what happened before it, a release write publishes its
-clock and an acquire read adopts it, and `seq_cst` has the rule of `acq_rel`. These tests check,
+clock and an acquire read adopts it, and `seq_cst` is `acq_rel` with the SC floors of C10
+(`cmpxchg` excepted, ORD-03). These tests check,
 on the two aarch64 profiles, that every outcome the hardware shows for the classic litmus shapes is
 an outcome of that model. A native outcome outside the model's set would be a soundness finding:
 a theorem could exclude a behaviour that the compiled code has.

@@ -15,9 +15,9 @@ bytes through a pointer there (one source line, selected by `zig_version`). `rej
 s390x operations outside the qualified big-endian model (`air/<version>/s390x-reject/`), and
 the two byte views of a vector in memory (`vecByte`, `vecFromBytes`): a `@ptrCast`
 between a vector and an array is illegal behaviour (langref §Vectors,
-`docs/illegal-behavior.md`), rejected for every profile. `vecLanes` accesses single lanes
-of a vector in memory: a lane pointer from Zig 0.17.1 on, rejected at big endian
-(`docs/profiles.md` §Byte order), and translated on 0.16.0.
+`docs/illegal-behavior.md`), rejected for every profile. `wideVec` holds a 16-byte vector in
+memory: 8-byte aligned on s390x from Zig 0.17.1 (the vector facility of its `arch11` baseline),
+16 in the model, so rejected there, and translated on 0.16.0.
 
 | File | Role |
 |---|---|
@@ -34,6 +34,9 @@ of a vector in memory: a lane pointer from Zig 0.17.1 on, rejected at big endian
 | `packed_bits.zig`, `air/<version>/packed_bits/<target>/` | Packed unions (16-bit and `u12`, with an integer, float and packed struct field) and packed structs with a float field or a packed union field: their bytes in memory, stored whole and through bit-pointers, and field reads; its test is endian-aware |
 | `BigEndian/PackedBits/<version>/<target>/Gen.lean` | Their retained translations |
 | `BigEndian/PackedBits/<version>/Proofs.lean` | Kernel-evaluated facts on each target: the bytes and field values the native test expects, and the model's undefined bytes (a NaN field's, a `u12` union's padding). Written for 0.17.1, the 0.16.0 file is that one renamed |
+| `vector_lanes.zig`, `air/<version>/vector_lanes/<target>/` | Vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes stored whole and read or written through lane pointers, and an undefined vector filled lane by lane in both orders; its test is endian-aware (and also passes with stock 0.15.2 and 0.14.1) |
+| `BigEndian/VectorLanes/<version>/<target>/Gen.lean` | Their retained translations |
+| `BigEndian/VectorLanes/<version>/Proofs.lean` | Kernel-evaluated facts on each target: the lanes the native test expects, the big-endian memory images the native lane probe printed, and the lane-by-lane fills that the model's defined-low-prefix bytes leave `.unspecified` (lane 0 first at big endian, the last lane first at little endian). Written for 0.17.1, the 0.16.0 file is that one renamed |
 
 `ZigLean/Endian.lean` parameterizes the byte order; `ZigLean/EndianLemmas.lean` (proof-only)
 proves the integer, float, slice, optional-slice and vector round trips at both orders and the

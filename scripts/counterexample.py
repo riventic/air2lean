@@ -103,7 +103,7 @@ def verdict(*, kind=None, status=None, automation=None, replay=None, tree=None, 
     elif kind is not None:
         kind = K(kind)
         unsolved = {K.SEARCH_CAP: 'search_cap', K.BOUNDED_NO_RESULT: 'bounded_no_result', K.UNSPECIFIED: 'unspecified_result',
-                    K.UNSPECIFIED_TIMER: 'unsupported_timer'}
+                    K.UNSPECIFIED_TIMER: 'unsupported_timer', K.BUDGET_EXCEEDED: 'timeout'}
         if kind in unsolved: return UNSOLVED, unsolved[kind], None
         if kind in (K.INPUT_FAILURE, K.NATIVE_HARNESS_FAILURE): return SETUP, kind.value, None
         if kind in (K.ILLEGAL, K.DEADLOCK, K.MODEL_PANIC, K.TRAP, K.STACK_OVERFLOW): failure = kind.value

@@ -575,6 +575,28 @@ def closeWith (g : MVarId) (tac : Syntax) : TacticM Bool := do
     s.restore; return false
   catch _ => s.restore; return false
 
+/-- The unreachable-case check of the `WP` walk: `contradiction` with every hypothesis read up to
+reducible unfolding (a hypothesis `False` or of another empty type, `p` and `¬p`, `a ≠ a`, an
+equation of two constructors, a closed fact that `decide` refutes). Lean's `contradiction`
+reduces each hypothesis and each side of an equation with default transparency, which evaluates
+a fact of decoded bytes of a symbolic memory (ledger wp-contradiction-whnf). -/
+def refute (g : MVarId) : MetaM Bool := g.withContext do
+  let s ← saveState
+  try
+    if ← withReducible (g.contradictionCore { emptyType := false }) then return true
+    -- (an empty type: `False`, `Empty`, as `whnfR` shows it; Lean's check reduces every
+    -- hypothesis with `whnfD` and splits an indexed family, `Eq` of a decode among them)
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let .const c _ := (← whnfR (← instantiateMVars d.type)).getAppFn | continue
+      let some (.inductInfo info) := (← getEnv).find? c | continue
+      unless info.ctors.isEmpty && info.numIndices == 0 do continue
+      -- (no constructor: no case)
+      discard <| g.cases d.fvarId
+      return true
+    return false
+  catch _ => s.restore; return false
+
 /-- `e` is `2 ^ x` (natural numbers, `x` not a literal). -/
 def isSymPow (e : Expr) : Bool :=
   e.isAppOfArity ``HPow.hPow 6 && (e.getAppArgs[4]!.nat? == some 2) &&
@@ -794,6 +816,26 @@ def RunCaches.saveArith (c : RunCaches) (on := true) : IO (IO Unit) := do
     c.facts.set facts
     c.probe.set probe
     c.detFail.set detFail
+
+/-- Restore, with the arithmetic's (`saveArith`), the walk's records that a failed attempt at a
+step may have added: the substitutions (`substs`, `branchSubsts`), the unknown posts and exits
+noted (`inferPosts`, `exits`, whose unknowns the restored state no longer has) and the forward
+pairs tried (`fwdTried`). A rule that failed is then tried again, or another one, as if the
+attempt had not run (`wpRule`). -/
+def RunCaches.saveWalk (c : RunCaches) : IO (IO Unit) := do
+  let arith ← c.saveArith
+  let substs ← c.substs.get
+  let branchSubsts ← c.branchSubsts.get
+  let inferPosts ← c.inferPosts.get
+  let exits ← c.exits.get
+  let fwdTried ← c.fwdTried.get
+  return do
+    arith
+    c.substs.set substs
+    c.branchSubsts.set branchSubsts
+    c.inferPosts.set inferPosts
+    c.exits.set exits
+    c.fwdTried.set fwdTried
 
 /-- The caches of the runs in progress, by run id (the option `fsym.run` of a run). -/
 initialize fsymRuns : IO.Ref (Std.HashMap Nat RunCaches) ← IO.mkRef {}
@@ -6939,7 +6981,8 @@ def recLocalRules (members : Array Name) : MetaM (Array (Expr × Bool)) := do
   return complete ++ families
 
 /-- The registered rules and the caller's. -/
-def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false) : MetaM (Array Expr) := do
+def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false)
+    (callers : Option (IO.Ref Nat) := none) : MetaM (Array Expr) := do
   -- the registered rules by the head of their command, once per run
   let keyed ← match ← (← caches).rules.get with
     | some k => pure k
@@ -6971,6 +7014,8 @@ def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false) : MetaM
     out := #[]
     for u in all do
       if ← wpGenericRule u then generic := generic.push u else out := out.push u
+  -- (the caller's rules first: how many, for the walk's complete try of them, `wpWalk`)
+  if let some n := callers then n.set out.size
   for (key, n) in keyed do
     -- a `WP` rule only in a `WP` walk, by the head of its command
     if (`wp).isPrefixOf key != wp then continue
@@ -8979,7 +9024,7 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     return ← wpGoal g user extra fuel noCases
   if t.isAppOfArity ``Exists 2 then
     -- (an unreachable case needs no witness)
-    if ← closeWith g (← `(tactic| contradiction)) then return []
+    if ← refute g then return []
     let (β, p) := (t.getArg! 0, t.getArg! 1)
     let w ← mkFreshExprMVar β
     let g' ← mkFreshExprSyntheticOpaqueMVar (mkApp p w).headBeta
@@ -8997,13 +9042,38 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     g.assign (← mkAppM ``And.intro #[a, b])
     let (x, y) := if hasWP (t.getArg! 0) then (b, a) else (a, b)
     let unknowns := (← instantiateMVars (← x.mvarId!.getType)).hasExprMVar
+    let s0 ← saveState
+    let walk0 ← (← caches).saveWalk
     let lx ← wpGoal x.mvarId! user extra fuel noCases
     let ly ← wpGoal y.mvarId! user extra fuel noCases
     -- (a first part left with unknowns that the second part fixed: again, `L.ph (g' ?r) = .holds`
     -- before `L.part (g' ?r) = L.part (G t)`)
     let lx ← if unknowns && !lx.isEmpty then eachBranch lx id (wpGoal · user extra fuel noCases)
       else pure lx
-    return lx ++ ly
+    let left := lx ++ ly
+    -- (a first part with unknowns that a fact fixed wrongly, left with goals: the second part
+    -- first, if that leaves fewer goals and none with an unknown; `proto.fin ?g` took a fact of
+    -- another thread's ghost value, `proto.inv (upd G' t ?g) m'` gives the thread's own. Not
+    -- for a part with a walk, which is walked once.)
+    if !unknowns || lx.isEmpty || hasWP (← instantiateMVars (← y.mvarId!.getType)) then
+      return left
+    let sA ← saveState
+    let walkA ← (← caches).saveWalk
+    s0.restore
+    walk0
+    let other? ← try
+        let ly ← wpGoal y.mvarId! user extra fuel noCases
+        let lx ← wpGoal x.mvarId! user extra fuel noCases
+        let l := ly ++ lx
+        if l.length < left.length &&
+            !(← l.anyM fun m => return (← instantiateMVars (← m.getType)).hasExprMVar) then
+          pure (some l)
+        else pure none
+      catch _ => pure none
+    if let some l := other? then return l
+    sA.restore
+    walkA
+    return left
   if t.isConstOf ``True then g.assign (mkConst ``True.intro); return []
   -- a disjunction (a post over branches that end in different states): a side that is proved
   -- whole, else the solver on the disjunction
@@ -9042,7 +9112,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
       catch _ => pure ()
       s.restore
   if t.isFalse then
-    if ← closeWith g (← `(tactic| contradiction)) then return []
+    if ← refute g then return []
   -- Local function premises stay on the pure no-case path: no provider/program search,
   -- hypothesis splitting or forward saturation. Ordinary callers keep their existing path.
   if noCases then
@@ -9199,12 +9269,21 @@ partial def wpSides (todo : List MVarId) (strict : Bool) (budget : Nat) (user : 
     return r
 
 /-- A rule `r` on the command `x` of the goal `g` (arguments `a`): `none` if it does not apply,
-else the goals left. -/
+else the goals left. `complete` (a ref): only with all its side goals proved; the ref is then set
+when the rule failed only at its side goals, so it may still apply with goals left after every
+other rule was tried (`wpWalk`). -/
 partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr)
-    (extra : Array Syntax) (fuel : Nat) : TacticM (Option (List MVarId)) := g.withContext do
+    (extra : Array Syntax) (fuel : Nat) (complete : Option (IO.Ref Bool) := none) :
+    TacticM (Option (List MVarId)) := g.withContext do
   let s ← saveState
+  let restoreWalk ← (← caches).saveWalk
   let h0 ← IO.getNumHeartbeats
   let generic ← wpGenericRule r
+  -- (the complete try: a failure of the side goals or segments only, marked)
+  let incomplete (msg : String) : TacticM Unit := do
+    if let some failed := complete then
+      failed.set true
+      throwError m!"{msg}"
   let prep ← try
       let (args, _, concl) ← forallMetaTelescope (← inferType r)
       let some ca := wpArgs? (← instantiateMVars concl) | throwError "not a WP rule"
@@ -9272,6 +9351,8 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
           s1.restore
           -- (a rule for every step applies only completely: the next rule may fit the step)
           if generic then throwError "side goals not proved"
+          -- (a first try of every rule: only completely, ledger wp-rule-first-match)
+          incomplete "side goals not proved completely"
           let some l ← wpSides gs.toList false budget user extra fuel
             | throwError "side goals not proved {← gs.mapM fun m => do instantiateMVars (← m.getType)}"
           pure l
@@ -9285,6 +9366,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         trace[fsym] "WP rule {r}: segment{indentExpr ty}"
         let l ← walk sg user extra fuel
         if generic && !l.isEmpty then throwError "segment not walked"
+        unless l.isEmpty do incomplete "segment not walked completely"
         left := left ++ l
       left := left ++ (← solveAll after)
       for arg in args do
@@ -9296,7 +9378,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
       trace[fsym] "WP rule {r}: {ex.toMessageData}"
       pure none
   trace[fsym.prof] "WP rule {prep.isSome} {((← IO.getNumHeartbeats) - h0) / 1000}: {r}"
-  let some (pf, direct, Qr, conts, left) := prep | s.restore; return none
+  let some (pf, direct, Qr, conts, left) := prep | s.restore; restoreWalk; return none
   trace[fsym] "WP rule {r} applies"
   if direct then
     g.assign pf
@@ -9341,7 +9423,7 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if isThrow x then
     let s ← saveState
     let g' ← g.exfalso
-    if ← closeWith g' (← `(tactic| contradiction)) <||> arithCore g' then return []
+    if ← refute g' <||> arithCore g' then return []
     -- (the goal stays the panic's, not the `False` that `exfalso` assigned it to)
     s.restore
     trace[fsym] "reachable panic"
@@ -9386,11 +9468,22 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if !x.isAppOf ``ConcM.liftMem then
     if let some gs ← wpForwardEx g extra then
       return ← eachBranch gs id (wpWalk · user extra (fuel - 1))
-  -- the caller's rules, then the registered ones
-  for r in ← rules user x (wp := true) do
-    if let some left ← reportLimit m!"the WP rule {r} on the command{indentExpr x}"
-        (wpRule g a r x user extra fuel) then
-      return left
+  -- the caller's rules: each only completely (its side goals proved, its segments walked), then
+  -- the ones that failed only there, in order, with goals left (a rule told from another one for
+  -- the command by its closed premises, ledger wp-rule-first-match); then the registered ones
+  let apply (r : Expr) (complete : Option (IO.Ref Bool)) :=
+    reportLimit m!"the WP rule {r} on the command{indentExpr x}"
+      (wpRule g a r x user extra fuel complete)
+  let callers ← IO.mkRef 0
+  let rs ← rules user x (wp := true) (callers := some callers)
+  let nCaller ← callers.get
+  let mut partials : Array Expr := #[]
+  for r in rs[:nCaller] do
+    let failed ← IO.mkRef false
+    if let some left ← apply r (some failed) then return left
+    if ← failed.get then partials := partials.push r
+  for r in partials ++ rs[nCaller:] do
+    if let some left ← apply r none then return left
   -- a generated function: inlined
   if let .const c _ := inner.getAppFn then
     unless ← isLibrary c do
@@ -9415,9 +9508,41 @@ def wpEntry (g : MVarId) (user : Array Expr) (extra : Array Syntax) : TacticM (L
   for d in ← g.withContext getLCtx do
     if d.isImplementationDetail then continue
     unless ← g.withContext (isProp d.type) do continue
-    gs ← eachBranch gs id fun g => g.withContext do
-      if (← getLCtx).contains d.fvarId then wpSplit g d.fvarId (keep := true) else pure [g]
-  eachBranch gs id (wpWalk · user extra 400)
+    -- (a substitution of an earlier fact renames a later one: `liveFVar?`, as `destructAll`)
+    gs ← eachBranch gs id fun g => do
+      let some h ← liveFVar? g d.fvarId | pure [g]
+      wpSplit g h (keep := true)
+  eachBranch gs id fun g => do wpWalk (← fieldValues g) user extra 400
+
+where
+  /-- A field of a local that a substitution put in place of an eliminated local
+  (`hc : m.current = u` replaced `u`), whose value a later fact fixes (`m.current = 1`, a case of
+  `hu : u = 1 ∨ u = 2`), is that value in the goal and the other hypotheses, as the local's
+  equation would have substituted it with the facts in the other order (ledger
+  wp-entry-renamed-hyp). Other fields keep their facts as equations (`m.threads = #[…]`). -/
+  fieldValues (g : MVarId) : TacticM MVarId := g.withContext do
+    let renamed := (← (← caches).substs.get).fold (init := #[]) fun acc _ v => acc.push v
+    let mut g := g
+    for e in ← fieldEqs do
+      let some (_, l, r) := (← instantiateMVars (← inferType e)).eq? | continue
+      let .const c _ := l.getAppFn | continue
+      unless (← getProjectionFnInfo? c).isSome && l.appArg!.isFVar do continue
+      if r.hasFVar || r.hasMVar then continue
+      unless ← renamed.anyM fun v => return (← instantiateMVars v).consumeMData == l do continue
+      -- (`rw`, every occurrence: `Simp.main` leaves the arguments of a `WP` goal as they are)
+      let hs ← g.withContext do (← getLCtx).foldlM (init := #[]) fun acc d => do
+        if d.isImplementationDetail || d.fvarId == e.fvarId! then return acc
+        unless ← isProp d.type do return acc
+        return if ((← instantiateMVars d.type).find? (· == l)).isSome then acc.push d.fvarId else acc
+      for h0 in hs do
+        let some h ← liveFVar? g h0 | continue
+        let some res ← observing? (g.withContext do g.rewrite (← instantiateMVars (← h.getType)) e)
+          | continue
+        g := (← replaceHyp g h { expr := res.eNew, proof? := some res.eqProof }).2
+      let t ← instantiateMVars (← g.getType)
+      let some res ← observing? (g.withContext (g.rewrite t e)) | continue
+      g ← g.replaceTargetEq res.eNew res.eqProof
+    return g
 
 /-- `fsym_entail`: close a goal `EUpd P Q` (a frame-preserving update into an assertion) with
 the planner of `fsym`; facts of `Q` it cannot prove are left as goals. A goal `Within X P` (`X`

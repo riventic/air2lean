@@ -327,7 +327,7 @@
    "ty": 14,
    "callee": {
     "ty": 15,
-    "func": "mem.Allocator.realloc__func_693",
+    "func": "mem.Allocator.realloc__func_736",
     "module": "std",
     "instance_key": "7d7a796977d4433623729ad8edab6309eaa5123b1e6f6f1fc8340db242dace0d",
     "noreturn": false
@@ -1036,7 +1036,7 @@
        "ty": 18,
        "callee": {
         "ty": 25,
-        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__func_694",
+        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__func_737",
         "module": "std",
         "instance_key": "05f54c4a1119fb7450d2ee8e98a246a4f083125ea818f05325e72c1fcf93af6a",
         "noreturn": true

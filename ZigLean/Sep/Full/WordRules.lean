@@ -117,9 +117,7 @@ theorem wp_wordLoad (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L
     (hcost : P.cost = none := by first | rfl | assumption)
     (hlv : A g := by trivial) :
     P.WP t ((atomicLoadC (n := bits) ord bytes W.ptr : CM Tgt σ (BitVec bits)).run s) Q G m n := by
-  unfold atomicLoadC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.pickC_exists fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ ht c hcr => ?_⟩)
+  refine WP.atomicLoadC fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ ht c hcr => ?_⟩
   obtain ⟨rY, hiL, hU, hY, hw, hcs⟩ := hP.stopW hW hi₁ ht
   have hAt : A (G₁ t) := hg₁ ▸ hlv
   refine WP.callMC (fun e he => (hw.load_noErr_native ht hAt hcs hcr e he).elim) fun v m' hr => ?_
