@@ -486,4 +486,28 @@ run_meta do
 
 end Stated
 
+/-! ## `Bool` results as propositions (`ZigLean/Range.lean`)
+
+Two `Bool` results agree when their propositions are equivalent: a recursive step's parity
+(`Proofs/Recursion/Proofs.lean`), a word comparison, a negated decision. A disagreement is not
+proved. -/
+
+section BoolResults
+
+example (a b : Nat) (h : a + 1 = b) : (a % 2 == 1) = (b % 2 == 0) := by fsym_arith
+
+example (x y : BitVec 32) (h : x.toNat + (1#32).toNat = y.toNat) :
+    (x.toNat % 2 == 0) = (y.toNat % 2 == 1) := by fsym_arith
+
+example (x y : BitVec 8) (h : x.toNat = y.toNat) : (x == y) = decide (y.toNat ≤ x.toNat ∧ x.toNat ≤ y.toNat) := by
+  fsym_arith
+
+example (a b : Nat) (h : a < b) : (!decide (b ≤ a)) = (a == a) := by fsym_arith
+
+example (a b : Nat) (h : a + 1 = b) : True := by
+  fail_if_success have : (a % 2 == 0) = (b % 2 == 0) := by fsym_arith
+  trivial
+
+end BoolResults
+
 end SepAuto.Arith

@@ -1,4 +1,5 @@
 import Proofs.Sync.Mailbox.Steps
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # `main`'s side of the mailbox's protocol
@@ -18,8 +19,8 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
   before `main` happened before both threads after it.
 - **The message** (`wp_loadA`, `wp_loadB`): `main`'s loads of `a` and `b` on its own part after its
   take (`FCond.wp_liftPart`): 3 and 4.
-- **The join and the free** (`inv_joins`, `wp_join`, `wp_free`), and the threads (`inv_cur`,
-  `spawners`, `qkid`).
+- **The join** (`inv_joins`, `wp_join`; the free is the library's `WP.liftMem_free`), and the
+  threads (`inv_cur`, `spawners`, `qkid`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
@@ -516,18 +517,6 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   · obtain rfl : i = 0 := by omega
     rw [Array.getElem?_eq_getElem (by omega)] at h00
     rw [Option.some.inj h00]
-
-/-- **`main`'s free of the mailbox** after its join: its end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} {p : Ptr} (hp : p = cPtr) (hb : BlkOk m)
-    (hcl : m.ClocksLe) {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    (proto K swOf).WP 0 (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n := by
-  subst hp
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
 
 /-! ## The threads -/
 

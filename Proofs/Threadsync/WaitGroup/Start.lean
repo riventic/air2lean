@@ -1,7 +1,7 @@
 import Proofs.Threadsync.WaitGroup.Protocol
 import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Full.WPSteps
 import ZigLean.Sep.Full.LockSteps
 
 /-!
@@ -303,18 +303,5 @@ theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.th
       · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
       · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
       · rw [Array.getElem?_eq_getElem hi] at h2; rw [Option.some.inj h2]
-
-/-- **`main`'s free of the `Tally`**, which races with no access (`hfr`: every other thread is
-joined, `freeRaces_of_joined`). -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} (hb : BlkOk m)
-    (hfr : ∀ b k, m.freeRaces b k = false)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    proto.WP 0 (ConcM.liftMem (free bPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hfr _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hf => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hf
-  exact ⟨rfl, h _ rfl⟩
 
 end Threadsync.WG

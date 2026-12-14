@@ -26,7 +26,9 @@ The fragment:
   (`Zig.allocStack`) freed when the function returns; `load`/`store` of an integer, `bool` or
   pointer go through `Zig.load`/`Zig.store` at the pointer type's alignment (`store` of
   `undefined`: `Zig.storeUndef`); `struct_field_ptr` of a non-`packed` struct is
-  `Zig.ptrProject` by the field's offset; a pointer `bitcast` keeps the pointer; `==`/`!=` and
+  `Zig.ptrProject` by the field's offset; a pointer `bitcast` keeps the pointer (checking a
+  stricter alignment), `@intFromPtr` is its address and `@ptrFromInt` the pointer at an address
+  (§Pointers and addresses); `==`/`!=` and
   the order of two pointers compare their addresses (`Zig.ptrEqAddr`, `Zig.ptrLt`, `Zig.ptrLe`);
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
@@ -182,6 +184,25 @@ theorem litBV_eq_ofInt (w : Nat) (n : Int) : litBV w n = BitVec.ofInt w n := by
     conv => rhs; rw [this]
     rw [BitVec.ofInt_natCast]
 
+/-- The integer type of an instruction's result, or `none`. -/
+def intTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
+  match tyOf f t with
+  | .int s w => some (s, w)
+  | _ => none
+
+/-- The integer tag type of the enum type `t`: its signedness and width. An enum value is its tag,
+a `Value.int` of this type (as its bytes in memory and `@intFromEnum` are); the environment's type
+tells the two apart. -/
+def enumTag? (f : Func) (t : TyId) : Option (Bool × Nat) :=
+  match tyOf f t with
+  | .enum _ tag _ _ => intTy? f tag
+  | _ => none
+
+/-- Is the integer `v` a tag with a name among `fields` (`is_named_enum_value`)? -/
+def Value.named (fields : Array (String × Int)) : Value → Bool
+  | .int _ w x => fields.any fun (_, n) => litBV w n == x
+  | _ => false
+
 /-- An optional type whose payload is not a pointer (a pointer optional `?*T` is an address,
 outside the fragment). -/
 def plainOpt (f : Func) (t : TyId) : Bool :=
@@ -204,11 +225,14 @@ def errUnionIn (f : Func) (t : TyId) (name : String) : Bool :=
   | some (.errorUnion s _) => errIn f s name
   | _ => false
 
-/-- The payload of an optional or error-union constant: an integer, `bool` or `void`. -/
+/-- The payload of an optional or error-union constant: an integer, an enum, `bool` or `void`. -/
 def constVal (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
     | _ => stuck
+  | .enumTag t n => match enumTag? f t with
+    | some (s, w) => pure (.int s w (litBV w n))
+    | none => stuck
   | .bool b => pure (.bool b)
   | .void => pure .void
   | _ => stuck
@@ -258,6 +282,7 @@ def constAgg (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
     | _ => stuck
+  | v@(.enumTag ..) => constVal f v
   | .bool b => pure (.bool b)
   | .void => pure .void
   | .optNull t => if plainOpt f t then pure .optNone else stuck
@@ -280,7 +305,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | .inst id => match env id with
     | some (_, v) => pure v
     | none => stuck
-  | v@(.int ..) | v@(.bool _) | v@.void => constVal f v
+  | v@(.int ..) | v@(.enumTag ..) | v@(.bool _) | v@.void => constVal f v
   | .optNull t => if plainOpt f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constVal f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
@@ -342,11 +367,16 @@ def Value.errWrap : Value → Result Value
   | .errName n => pure (.errErr n)
   | _ => stuck
 
-/-- The integer type of an instruction's result, or `none`. -/
-def intTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
-  match tyOf f t with
-  | .int s w => some (s, w)
-  | _ => none
+/-- The value of the enum type `t` whose tag is the integer `v` (`@enumFromInt`, a cast to an
+enum): `v` must be a named tag of an exhaustive enum, or fit the tag type of a non-exhaustive
+one; otherwise Sema's `invalidEnumValue` panic for a cast that checks it (`intcast_safe`,
+`bit_cast_safe`), illegal behaviour for one that does not: `Zig.enumOf`, as the generated code. -/
+def enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) : Result Value :=
+  match tyOf f t, enumTag? f t with
+  | .enum _ _ exhaustive fields, some (s, w) =>
+    Zig.enumOf (if (if exhaustive then fields.any (·.2 == v) else Zig.val s (litBV w v) == v) then
+      some (.int s w (litBV w v)) else none) safe
+  | _, _ => stuck
 
 def arithFn (op : ArithOp) (mode : Mode) (s : Bool) {w : Nat} (a b : BitVec w) : Result (BitVec w) :=
   match op, mode with
@@ -485,7 +515,11 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       match ← operand f env a with
       | .int s₁ _ x => pure (.int s₂ m (← Zig.intCast s₁ s₂ m x safe))
       | _ => stuck
-    | none => stuck
+    -- `@enumFromInt`: the integer's value (an enum source is its tag) as a tag of the result.
+    | none => do
+      match ← operand f env a with
+      | .int s₁ _ x => enumCast f i.ty safe (Zig.val s₁ x)
+      | _ => stuck
   | .trunc a => match intTy? f i.ty with
     | some (s₂, m) => do
       match ← operand f env a with
@@ -510,11 +544,20 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       (← operand f env a).errGetErr else stuck
   | .wrapErrPayload a => if isErrorUnion f i.ty then do pure (.errOk (← operand f env a)) else stuck
   | .wrapErr a => if isErrorUnion f i.ty then do (← operand f env a).errWrap else stuck
-  -- `@bitCast` between integers of one width: the same bits (any other `bitcast` of a value is
-  -- outside the fragment; a pointer `bitcast` is `evalMem`'s).
-  | .bitcast _ a => match intTy? f i.ty with
-    | some (s, w) => do pure (.int s w (← (← operand f env a).asInt w))
-    | none => stuck
+  -- `@bitCast` between integers and enums of one width: the same bits, read with the result's
+  -- signedness (an enum result checks its tag, `enumCast`); any other `bitcast` of a value is
+  -- outside the fragment (a pointer `bitcast` is `evalMem`'s).
+  | .bitcast safe a => match intTy? f i.ty, enumTag? f i.ty with
+    | some (s, w), _ => do pure (.int s w (← (← operand f env a).asInt w))
+    | none, some (s, w) => do enumCast f i.ty safe (Zig.val s (← (← operand f env a).asInt w))
+    | none, none => stuck
+  -- `is_named_enum_value`: does the tag have a name?
+  | .isNamedEnum a => match tyOf f ((operandTy env a).getD 0), enumTag? f ((operandTy env a).getD 0) with
+    | .enum _ _ _ fields, some (_, w) => do
+      let v ← operand f env a
+      let _ ← v.asInt w
+      pure (.bool (v.named fields))
+    | _, _ => stuck
   -- Aggregates as values: structs (not `packed`), tuples and arrays.
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
       (← operand f env a).field idx else stuck
@@ -662,6 +705,8 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .struct _ layout fields, w => layout != "packed" && w.hasCount fields.size && w.noCell
   | .tuple fields, w => w.hasCount fields.size && w.noCell
   | .array len _ sentinel, w => w.hasCount (len + if sentinel then 1 else 0) && w.noCell
+  -- An enum by its tag (the tag type is `valOkIn`'s): a named one if the enum is exhaustive.
+  | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields
   | _, _ => false
 
 /-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T`;
@@ -686,6 +731,7 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
       w.hasCount fields.size && (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft x
     | some (.array len c sentinel), w =>
       w.hasCount (len + if sentinel then 1 else 0) && (w.items?.getD []).all fun x => valOkIn f n c x
+    | some ty@(.enum _ tag _ _), w => valOkIn f n tag w && valOk ty w
     | some ty, w => valOk ty w
     | none, _ => false
 
@@ -750,6 +796,20 @@ def structEncOf (l : Option Layout) (n : Nat) (encs : Option (List (Zig.Enc Valu
     | .optSome v => some (some v)
     | _ => none
 
+/-- An enum whose tag is `uN`/`iN` with the dictionary `e` (`intEnc`): the bytes of its tag. The
+bytes of a tag without a name are no value of an exhaustive enum: illegal behaviour, as the
+generated `instance : Zig.Enc E` decodes them. -/
+@[instance_reducible] def enumEnc (s : Bool) (w : Nat) (e : Zig.Enc (BitVec w)) (exhaustive : Bool)
+    (fields : Array (String × Int)) : Zig.Enc Value where
+  size := e.size
+  align := e.align
+  encode v := match v with
+    | .int _ w' x => if h : w' = w then e.encode (x.cast h) else Array.replicate e.size .undef
+    | _ => Array.replicate e.size .undef
+  decode bs := do
+    let x ← e.decode bs
+    if !exhaustive || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal
+
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
 generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
 instance. One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
@@ -808,14 +868,17 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       else structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft.2)
     | some (.tuple fields) =>
       structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft)
+    | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
+      | some (.int s w) => (intEnc f s w).map fun e => enumEnc s w e exhaustive fields
+      | _ => none
     | _ => none
 
-/-- The memory dictionary of an aggregate type (`aggCount?`), an optional or a slice: the kinds
-that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are the
+/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice or an enum: the
+kinds that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are the
 little-endian ones with 64-bit pointers; another target has none. -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
-  else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t then
+  else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t || (enumTag? f t).isSome then
     encOf f.noBody (f.types.size + 1) t
   else none
 
@@ -868,9 +931,48 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
 
+/-! ## Pointers and addresses
+
+`@intFromPtr`, `@ptrFromInt`, `@ptrCast` and `@alignCast` between plain pointers are `bitcast`s.
+Each is the composition of ZigLean primitives that the generated code makes for it (the
+`bitcast` arm of `Air2Lean/Emit.lean`): an address is `Zig.ptrAddr`, the address assignment of
+the memory (SEM-02, SEM-07); a pointer from an address is `Zig.ptrFromAddr`, the provenance of the
+block that covers it (ALC-08), after `Zig.checkAddr`; a stricter alignment is `Zig.checkAlign`. -/
+
+/-- The target's pointer width when `t` is its `usize`, the integer of `@intFromPtr` and
+`@ptrFromInt`; `none` for every other type. -/
+def usizeOf? (f : Func) (t : TyId) : Option PtrWidth :=
+  match intTy? f t with
+  | some (false, w) =>
+    if w = 64 ∧ f.dialect.ptrBytes = 8 then some .w64
+    else if w = 32 ∧ f.dialect.ptrBytes = 4 then some .w32
+    else none
+  | _ => none
+
+/-- `@intFromPtr` of `p` at the pointer width `w`, as the generated code computes it: on a 64-bit
+target the address as a `u64` (`BitVec.ofInt` of `Zig.ptrAddr`), on a 32-bit one
+`Zig.ptrAddrOf`, which leaves an address past the 32-bit address space unspecified. -/
+def addrOf (p : Zig.Ptr) : PtrWidth → MemM Value
+  | .w64 => do pure (.int false 64 (BitVec.ofInt 64 (← Zig.ptrAddr p)))
+  | .w32 => do pure (.int false 32 (← Zig.ptrAddrOf .w32 p))
+
+/-- `@ptrFromInt` of the address `n` to a plain pointer of alignment `align`: address zero and a
+misaligned address are illegal behaviour that only Sema's checks catch (`Zig.checkAddr`), and the
+pointer has the provenance of the block that covers `n`, or none (`Zig.ptrFromAddr`, ALC-08). -/
+def ptrOfAddr (align n : Nat) : MemM Value := do
+  Zig.checkAddr align true n
+  pure (.ptr (← Zig.ptrFromAddr n))
+
+/-- A cast of the pointer `q` of alignment `a` to a pointer type of alignment `b`: to a stricter
+alignment (`@alignCast`) a misaligned address is illegal behaviour that only Sema's check catches
+(`Zig.checkAlign`); otherwise the pointer is unchanged. -/
+def alignTo (a b : Nat) (q : Zig.Ptr) : MemM Value := do
+  if a < b then Zig.checkAlign b q
+  pure (.ptr q)
+
 /-- The value of an instruction that may access memory but has no control flow and makes no
-call: the straight-line operations (`evalPure`), `load`, `store`, `struct_field_ptr`, a pointer
-`bitcast` and pointer comparisons. -/
+call: the straight-line operations (`evalPure`), `load`, `store`, `struct_field_ptr`, the
+pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`) and pointer comparisons. -/
 def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   match i.op with
   | .load p => do
@@ -885,11 +987,32 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     match (operandTy env base).bind (f.fieldOffset? · idx), f.plainPtr i.ty with
     | some off, true => do pure (.ptr (← Zig.ptrProject q (·.add off)))
     | _, _ => StateT.lift stuck
+  -- To a plain pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
+  -- of an integer constant to a pointer is Sema's placeholder for a comptime-known local
+  -- (`Raw.dropDeadAllocPlaceholders`), not `@ptrFromInt` (a comptime address is a pointer
+  -- constant): it is stuck, as a pointer cast of an integer is.
   | .bitcast _ a =>
-    if f.plainPtr i.ty then do
-      let (q, _) ← StateT.lift (ptrOperand f env a)
-      pure (.ptr q)
-    else StateT.lift (evalPure f env i)
+    if f.plainPtr i.ty then
+      match ptrAlignOf f i.ty with
+      | none => StateT.lift stuck
+      | some b =>
+        -- A `usize` that no constant gives (a typed constant has `constTy?`): an instruction.
+        match a.constTy?, (operandTy env a).bind (usizeOf? f) with
+        | none, some w => do
+          ptrOfAddr b (← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)).toNat
+        | _, _ => do
+          let (q, al) ← StateT.lift (ptrOperand f env a)
+          alignTo al b q
+    else
+      -- `@intFromPtr` of a plain pointer.
+      match operandTy env a with
+      | some t =>
+        if f.plainPtr t then
+          match usizeOf? f i.ty with
+          | some w => do addrOf (← StateT.lift (ptrOperand f env a)).1 w
+          | none => StateT.lift (evalPure f env i)
+        else StateT.lift (evalPure f env i)
+      | none => StateT.lift (evalPure f env i)
   -- Pointer arithmetic is `getelementptr inbounds` (`Zig.ptrProject`, MM-3) by items of the
   -- result's pointee.
   | .ptrAdd sub p n => do
@@ -1191,7 +1314,7 @@ def outside? : Op → Option String
   | .sliceLen .. | .sliceElemVal .. | .ptrAdd .. | .elemPtr .. | .ptrElemVal .. | .slicePtr ..
   | .call .. | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr ..
   | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
-  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. => none
+  | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. | .isNamedEnum .. => none
   -- Floats (stage 5, `Zig.Float`, the FLT premises).
   | .divFloat .. => some "float division (stage 5)"
   | .sqrt .. => some "float square root (stage 5)"
@@ -1214,7 +1337,6 @@ def outside? : Op → Option String
     some "overflow builtins return a tuple, an aggregate (stage 4)"
   -- Enums and unions (stage 4).
   | .unionTag .. | .unionInit .. | .setUnionTag .. => some "unions (stage 4)"
-  | .isNamedEnum .. => some "enums (stage 4)"
   | .tagName .. => some "enum and union tag names (stage 4)"
   | .errorName .. => some "error names need the compilation's error numbering (stage 4)"
   | .errorsLenLe .. => some "error codes need the compilation's error numbering (stage 4)"
@@ -1271,7 +1393,8 @@ def kindReason (f : Func) : Nat → TyId → Option String
       if layout == "packed" then some "packed struct values (stage 4)"
       else fields.toList.findSome? fun ft => kindReason f n ft.2
     | some (.tuple fields) => fields.toList.findSome? (kindReason f n)
-    | some (.enum ..) => some "enum values (stage 4)"
+    | some (.enum ..) =>
+      if (enumTag? f t).isSome then none else some "enum values whose tag is no integer (not staged)"
     | some (.union ..) => some "union values (stage 4)"
     | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
       some "std handles: allocator, thread, io, future (stage 6)"
@@ -1280,15 +1403,15 @@ def kindReason (f : Func) : Nat → TyId → Option String
 /-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or
 `none`: it takes an integer, `bool` or `void`. -/
 def payloadReason : Val → Option String
-  | .int .. | .bool _ | .void => none
-  | _ => some "optional and error-union constants with a payload that is no integer, `bool` or `void` (stage 4)"
+  | .int .. | .enumTag .. | .bool _ | .void => none
+  | _ => some "optional and error-union constants with a payload that is no integer, enum, `bool` or `void` (stage 4)"
 
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
 `store` only: `storeOk`). -/
 def constReason (storeOk inAgg : Bool) : Val → Option String
-  | .int .. | .bool _ | .void | .optNull _ => none
+  | .int .. | .enumTag .. | .bool _ | .void | .optNull _ => none
   -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction, error or
   -- `undefined` inside.
   | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
@@ -1304,7 +1427,6 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
     else if storeOk then none else some "`undefined` operands (not staged)"
   | .float .. => some "float values (stage 5)"
   | .func .. => some "function values: indirect calls (stage 6)"
-  | .enumTag .. => some "enum values (stage 4)"
   | .unionVal .. => some "union values (stage 4)"
   | .agg _ ⟨elems⟩ => constReasons elems
   | .ptrConst .. => some "pointers to globals (stage 4)"
@@ -1329,7 +1451,7 @@ def opVals : Op → List Val
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
-  | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ => [a]
+  | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
@@ -1357,6 +1479,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
   | some (.struct ..) | some (.tuple _) | some (.array ..) =>
     if (encFor f t).isSome then none
     else some "aggregates in memory with a part that has no memory encoding (stage 4)"
+  | some (.enum ..) => if (encFor f t).isSome then none
+    else some "an enum in memory whose tag has no memory encoding at this target (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
@@ -1367,6 +1491,8 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     List String :=
   let valued (t : TyId) : Bool := (kindReason f (f.types.size + 1) t).isNone
   let isInt (t : TyId) : Bool := (intTy? f t).isSome
+  -- An integer or an enum (whose value is its tag).
+  let isTag (t : TyId) : Bool := (intTy? f t).isSome || (enumTag? f t).isSome
   let cell : Val → Bool
     | .inst a => isAlloc a && regAlloc f a
     | _ => false
@@ -1387,14 +1513,26 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
         "or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
-  | .cmp _ a _ => operand a (fun t => isInt t || f.types[t]? matches some .bool || f.plainPtr t)
+  | .cmp _ a _ => operand a (fun t => isTag t || f.types[t]? matches some .bool || f.plainPtr t)
       "comparisons of slices, optionals and errors (stage 4)"
-  | .switchBr v .. => operand v isInt "a switch on a `bool` or an error (stage 4)"
+  | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
-      operand a (fun t => (isInt t && isInt i.ty) || (f.plainPtr t && f.plainPtr i.ty))
-        "casts other than integer to integer and pointer to pointer (stage 4)"
-  | .intCast _ a | .trunc a => if !valued i.ty then [] else
+      let usize (t : TyId) : Bool := (usizeOf? f t).isSome
+      operand a (fun t => (isTag t && isTag i.ty) ||
+          ((f.plainPtr t || usize t) && f.plainPtr i.ty) || (f.plainPtr t && usize i.ty))
+        "casts other than integer to integer, between pointers and between a pointer and its address (stage 4)" ++
+      (if !f.plainPtr i.ty then []
+        else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
+        else match a with
+          | .inst _ => []
+          | _ => if (valTy tyOf a).any usize
+              then ["a `bitcast` of an integer constant to a pointer: Sema's placeholder of a comptime-known local (no meaning)"]
+              else [])
+  | .intCast _ a => if !valued i.ty then [] else
+      operand a (fun t => isTag t && isTag i.ty) "integer casts of values that are not integers (stage 4)"
+  | .trunc a => if !valued i.ty then [] else
       operand a (fun t => isInt t && isInt i.ty) "integer casts of values that are not integers (stage 4)"
+  | .isNamedEnum a => operand a (fun t => (enumTag? f t).isSome) "`is_named_enum_value` of a value that is no enum"
   | .fieldPtr base idx => operand base (fun t => (f.fieldOffset? t idx).isSome)
       "fields of packed structs and unions (stage 4)"
   -- A union and a `packed` struct have no value kind (`kindReason`); an error union's or a
@@ -2419,7 +2557,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
-  Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt
+  Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT

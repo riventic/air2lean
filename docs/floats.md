@@ -86,6 +86,7 @@ A NaN's bits are never observable in the model, through any path (`docs/architec
 | a vector in memory (`@Vector(n, fW)`) | the NaN lane's bits are undefined (`Vec` float encoding, `Vec.floatEncOf`) |
 | a packed struct or union field, a bit-pointer store, a 0.17 logical `@bitCast` | `Zig.Packed.mask` (`= Float.detMask`): undefined bits, `.unspecified` |
 | a scalar `@bitCast` | `Float.toBits?`: `.unspecified` |
+| `==`, `!=` of a packed struct (or a packed union, 0.16+) with a float field, a `switch` on one (0.16+) | the backing integers are compared (`Zig.Packed.eq?`): `.unspecified` ([2026-12-08-packed-eq-nan.md](architecture-audit/2026-12-08-packed-eq-nan.md)) |
 
 `ZigLean/EndianLemmas.lean` states it in general: `floatEncOf_nan_int` (every integer read of a stored NaN's bytes is `.unspecified`, at both orders) and `floatEncOf_decode_encode_nan`; a float that is not a NaN still reads back exactly (`floatEncOf_decode_encode`, `Vec.float_decode_encode`).
 

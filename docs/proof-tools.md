@@ -83,7 +83,8 @@ returning as many receipts. The operations are parameters, so a generated client
 names the generated operations, is stated for every contract over them; a step-free
 implementation enters through `QueueImpl.ofStepFree`. The specifications hold no stack resource:
 an operation pushes no stack block (engine ledger `contract-stack-room`).
-`tests/roadmap/queue-adt` (Zig 0.17.1) has two implementations over a caller's buffer:
+`tests/roadmap/queue-adt` (Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1) has two implementations over a
+caller's buffer:
 `QueueAdt/Ring.lean` proves the contract for the ring buffer's `Ring_push`, `Ring_pop` and
 `Ring_count` (`ringQueue`, no step; the representation `ring q C xs` is the header, the cells and
 `xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`), and
@@ -100,7 +101,10 @@ and as many receipts, for every implementation whose `push` runs no step (`pushA
 exactly that many steps of a run; `pushAll_not_within`: `ys.length` credits do not pay it). A
 loop over an operation of a nonzero count needs `fsym` to split `credits` at the call (engine
 ledger #T1). The counts are loop-body runs of the model (SEM-05), not CPU time. `check.sh`
-retranslates the retained AIR, audits the axioms, runs five seeded mutants (`mutants.sh`: a ring
+retranslates the retained AIR of every version, builds the same proof text over each version's
+translation (0.16.0's equals 0.17.1's; 0.15.2 and 0.14.1 read a slice's length by loading the
+whole slice where later versions load the length field, and the same walks take both), audits the
+axioms, runs five seeded mutants (`mutants.sh`: a ring
 push or pop that does not wrap, a shifting pop that moves nothing or is stated one credit short,
 the capacity premise weakened) and compares the native run with `expected.txt`. The sequence
 contract `SeqImpl` above is stated over the lists program's allocator type and is not yet an

@@ -544,12 +544,12 @@ jobs:
             mutate: false
           - zig: "0.14.1"
             part: "golden"
-            examples: "basic errors floatops floats layout options pointers recursion variants"
+            examples: "basic errors floatops floats layout options pointers recursion threadsync variants"
             full: false
             mutate: false
           - zig: "0.14.1"
             part: "lean"
-            examples: "basic errors floatops floats layout options pointers recursion variants"
+            examples: "basic errors floatops floats layout options pointers recursion threadsync variants"
             full: false
             mutate: false
           - zig: "0.16.0"
@@ -2013,6 +2013,17 @@ jobs:
           lake build ZigLean.Sep.Full.ThreadTls ZigLean.Sep.Full.ThreadFacts
           bash tests/roadmap/thread-locals/check.sh
 
+      # C07: detached threads. The retained 0.16.0 export translates unchanged and the other
+      # versions are rejected; `detachGlobal` over every schedule; kernel witnesses on the
+      # translated code (a detached reader of a dead frame, a join after a detach, a race with a
+      # detached writer), the hand-written witnesses and the detach mutants.
+      - name: Detached threads (C07)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean.Conc.Detach ZigLean.Sep.Full.ThreadOwned ZigLean.Sep.Full.ThreadFacts
+          bash tests/roadmap/detached-threads/check.sh
+
       # C14: std's condition broadcast of every supported version translates to the code that
       # the condition contract's implementations prove (`CondImpl.broadcast_wp`). The broadcast
       # clients (`threadsync.handoffAll`, `sync.handoffAll`) are built with Lake, and the two
@@ -2020,6 +2031,13 @@ jobs:
       - name: Condition broadcast exports (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-broadcast/check.sh
+
+      # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
+      # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
+      # a check tree, must fail in the proof module of their code. Version-independent: one row.
+      - name: Threadsync 0.14.1 mutants (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: bash tests/roadmap/threadsync-versions/check.sh
 
       # Translation and input/output hash checks; declared proof goals remain unverified.
       - name: Project manifest regressions and example translation
@@ -2096,6 +2114,23 @@ jobs:
           tests/roadmap/opaque-pointers/check.sh
           tests/roadmap/opaque-pointers/check.sh --export ${{ matrix.zig }}
           tests/roadmap/opaque-pointers/check.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
+
+      # MM-11: a pointer read from integer bytes is `.illegal`, also at address 0 and at a
+      # misaligned address (kernel-checked on the committed exports of every version, model runs match
+      # expected/<version>.txt, the two designated mutants are killed); this job's patched
+      # exporter reproduces its version's export, and the shipping compiler's native results
+      # depend on the build mode as expected/native.txt records.
+      - name: Pointer from integer bytes gate (MM-11)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}
+          AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
+        run: |
+          set -euo pipefail
+          lake build ZigLean air2lean
+          tests/roadmap/pointer-bytes/check.sh
+          tests/roadmap/pointer-bytes/check.sh --export ${{ matrix.zig }}
+          tests/roadmap/pointer-bytes/check.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
 
       # L14: error return tracing. The committed exports of every version translate and their
       # model runs match expected.txt, as does the shipping compiler's native run.
@@ -2722,12 +2757,6 @@ jobs:
             lake env lean --run tests/roadmap/pointer-atomics/Mutants.lean
             python3 -B scripts/mutation_kill_log.py --check tests/roadmap/pointer-atomics/Mutants.lean \
               tests/roadmap/pointer-atomics/Mutants.lean relaxed-pointer-publish free-before-join
-            # C07: detached threads and handle ownership (kernel witnesses; detach admission
-            # and emission, whose generated module must elaborate).
-            lake env lean tests/roadmap/detached-threads/Runtime.lean
-            detach_dir=$(mktemp -d "$RUNNER_TEMP/detached-threads.XXXXXX")
-            lake env lean --run tests/roadmap/detached-threads/Pipeline.lean "$detach_dir/Detached.lean"
-            lake env lean -R "$detach_dir" "$detach_dir/Detached.lean"
           fi
           # C05: sampled spurious-wake and cancelation schedules (no translation involved).
           lake env lean --run tests/roadmap/cancellation/Runtime.lean
@@ -3039,6 +3068,21 @@ jobs:
             --replace Proofs/Threadsync/Gen.lean=tests/golden/0.15.2/threadsync/Gen-linux-aarch64.lean
           cd .lake/check-tree/0.15.2-linux-aarch64
           lake build Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Cond Proofs.Threadsync.Handoff Proofs.Threadsync.Mutex
+
+      # 0.14.1 (x86_64-linux and aarch64-linux; 0.14.1 has no aarch64-macos host): the futex,
+      # mutex, event and wait-group proofs hold for its translations too (`Thread.Futex.wake`
+      # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`/`Handoff` name
+      # `Thread.Condition.FutexImpl.wait`'s generated loops, which 0.14.1 numbers differently.
+      - name: Build threadsync proofs (0.14.1 translations)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
+        run: |
+          # Not .lake/check-tree/0.14.1: that is scripts/check.sh's build tree of this row.
+          for os in linux linux-aarch64; do
+            gen=Gen-$os.lean; [ "$os" = linux ] && gen=Gen.lean
+            python3 scripts/check-tree.py create ".lake/check-tree/0.14.1-threadsync-$os" \
+              --replace "Proofs/Threadsync/Gen.lean=tests/golden/0.14.1/threadsync/$gen"
+            (cd ".lake/check-tree/0.14.1-threadsync-$os" && lake build Proofs.Threadsync.Futex Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Mutex Proofs.Threadsync.WaitGroup)
+          done
 
       # `sync` is a case family: its 0.17.1 translation is its own module
       # (Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean), and its `Io.Mutex` and `Io.Condition`

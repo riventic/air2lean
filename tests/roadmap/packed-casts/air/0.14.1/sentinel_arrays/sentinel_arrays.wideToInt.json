@@ -97,6 +97,10 @@
    "len": 3,
    "child": 4,
    "sentinel": true,
+   "sentinel_value": {
+    "ty": 4,
+    "val": "4660"
+   },
    "abi_size": 8,
    "abi_align": 2
   },

@@ -974,15 +974,14 @@ def sinkPastChecks (f : RawFunc) : RawFunc :=
 that fired. The certificate report names them as trusted (`trusted-Canon`, docs/air-semantics.md
 §Canonicalization). -/
 structure CanonTrace extends RenumberTrace where
-  /-- `renumber`'s input. The certificate path binds it to the output by an injective renaming
-  (`CanonCertificate.renumberBound`, `Renumber.execFunc_rename`). -/
-  input : RawFunc
-  /-- The rewrites (module doc) whose output differs from their input in any `RawFunc` field,
-  by their function names, in pipeline order. -/
-  fired : Array String
+  /-- With `track`, the rewrites (module doc) whose output differs from their input in any
+  `RawFunc` field, `renumber` included: each by its function name, in pipeline order, with its
+  actual input and output. The certificate path binds a pair to a generic theorem where it can
+  (`CanonCertificate.bound`). -/
+  steps : Array (String × RawFunc × RawFunc)
 
 /-- The rewrites before `renumber` (module doc), in pipeline order, with the names
-`CanonTrace.fired` reports (`tests/roadmap/air-semantics/test_cli.py` `CANON_PASSES` lists the
+`CanonTrace.steps` reports (`tests/roadmap/air-semantics/test_cli.py` `CANON_PASSES` lists the
 same order). The references are validated after `versionTags` and again before `renumber`. -/
 def rewrites : Array (String × (RawFunc → Except String RawFunc)) := #[
   ("versionTags", fun f => do let f ← versionTags f; validateRefs f; pure f),
@@ -994,17 +993,19 @@ def rewrites : Array (String × (RawFunc → Except String RawFunc)) := #[
 
 /-- The rewrites (module doc), retaining the actual snapshots of the final debug step and, with
 `track`, the rewrites that fired. A rewrite is compared as a whole `RawFunc`, so any change it
-makes counts; without `track` (the ordinary path) nothing is compared and `fired` is empty. -/
+makes counts; without `track` (the ordinary path) nothing is compared and `steps` is empty. -/
 def canonicalizeTraced (f : RawFunc) (track : Bool) : Except String CanonTrace := do
-  let step (s : RawFunc × Array String) (r : String × (RawFunc → Except String RawFunc)) :
-      Except String (RawFunc × Array String) := do
+  let step (s : RawFunc × Array (String × RawFunc × RawFunc))
+      (r : String × (RawFunc → Except String RawFunc)) :
+      Except String (RawFunc × Array (String × RawFunc × RawFunc)) := do
     let g ← r.2 s.1
-    pure (g, if track && g != s.1 then s.2.push r.1 else s.2)
-  let (f, fired) ← rewrites.foldlM step (f, #[])
+    pure (g, if track && g != s.1 then s.2.push (r.1, s.1, g) else s.2)
+  let (f, steps) ← rewrites.foldlM step (f, #[])
   validateRefs f
   let trace := renumberTraced f
-  pure { toRenumberTrace := trace, input := f,
-         fired := if track && trace.afterDebug != f then fired.push "renumber" else fired }
+  pure { toRenumberTrace := trace,
+         steps := if track && trace.afterDebug != f then steps.push ("renumber", f, trace.afterDebug)
+           else steps }
 
 /-- The ordinary and certificate paths share the complete canonicalization pipeline. -/
 def canonicalize (f : RawFunc) : Except String RawFunc := do

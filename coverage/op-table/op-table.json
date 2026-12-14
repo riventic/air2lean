@@ -721,7 +721,7 @@
    "effect": "value",
    "constructor": "wrapErr"},
   {"tag": "is_named_enum_value",
-   "sem_outside_reason": "enums (stage 4)",
+   "sem_outside_reason": null,
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",

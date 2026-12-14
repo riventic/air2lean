@@ -303,6 +303,7 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
         fun _ _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h; exact ih _ _ h.1
     · exact cellFree_of_valOk _ _ h
     · simp at h
 
@@ -496,7 +497,7 @@ def topVals : Op → List Val
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
-  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ => [a]
+  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .call c args => c :: args.toList
   | .aggregateInit elems => elems.toList
   | _ => []
@@ -529,6 +530,12 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalPure, Array.toList_map, Array.size_map, mapM_agree _ h]
+  case bitcast s a =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true, Agree] at h
+    -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
+    have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
+    simp only [renFlat, evalMem, evalPure, ptrOperand, hc, h]
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -567,6 +574,12 @@ theorem rok_errWrap (w : Value) : OkR (cellFree · = true) w.errWrap := by
 theorem rok_constVal (f : Func) (v : Val) : OkR (cellFree · = true) (constVal f v) := by
   cases v <;> simp only [constVal] <;> (try split) <;> first | exact rok_stuck | exact rok_pure rfl
 
+theorem rok_enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) :
+    OkR (cellFree · = true) (enumCast f t safe v) := by
+  unfold enumCast; repeat' split
+  all_goals try simp only [Zig.enumOf]
+  all_goals first | exact rok_stuck | exact rok_throw | exact rok_pure rfl
+
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
 theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
@@ -577,6 +590,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     implies_true, and_true] at h <;> simp only [evalPure, intBin] <;>
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
+    | exact rok_enumCast _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
@@ -615,7 +629,7 @@ build integers, `bool`s and pointers. -/
 theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true) (evalPure f E i)) :
     ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs, loadInt] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
     | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact cellFree_partWise.loadEnc_ok (fun _ => rfl) (fun _ => rfl) _ _ _ _

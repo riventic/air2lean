@@ -595,6 +595,321 @@
       ],
       "correspondence": "model"
     },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedHi_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedMode_badBool": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelTuple::PackedCasts.V0_14_1.ModelTuple.intToMixedMode_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedHi_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedMode_badBool": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelTuple::PackedCasts.V0_15_2.ModelTuple.intToMixedMode_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqUnionViews_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_14_1.ModelEq::PackedCasts.V0_14_1.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_15_2.ModelEq::PackedCasts.V0_15_2.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq::PackedCasts.V0_16_0.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.eqUnionViews_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.switchFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_16_0.ModelEq016::PackedCasts.V0_16_0.ModelEq016.switchNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.eqZeros_bits": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq::PackedCasts.V0_17_1.ModelEq.neNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.eqUnionNegNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.eqUnionViews_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.switchFloat_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "PackedCasts.V0_17_1.ModelEq016::PackedCasts.V0_17_1.ModelEq016.switchNan_unspecified": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "PackedCasts.V0_14_1.Model::PackedCasts.V0_14_1.Model.floatInPlace_ok": {
       "semantics": "ieee",
       "targets": [
@@ -1222,6 +1537,293 @@
       "correspondence": "model"
     },
     "StridedChecks::native_15_f80Image": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_28_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_29_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_30_f16Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_31_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_32_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_33_f32Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_34_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_35_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_36_f64Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_37_f80Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_38_f80Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_39_f80Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_40_f128Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_41_f128Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedLanesChecks::native_42_f128Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_18_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_19_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_20_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_21_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_22_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedRuntimeChecks::native_23_f80At": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridgeChecks::native_0_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridgeChecks::native_1_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridgeChecks::native_2_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridgeChecks::native_11_f80x5Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridgeChecks::native_12_f80x5Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridge0141Checks::native_0_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridge0141Checks::native_1_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridge0141Checks::native_2_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridge0141Checks::native_11_f80x5Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxSandybridge0141Checks::native_12_f80x5Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV3Checks::native_0_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV3Checks::native_1_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV3Checks::native_2_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV3Checks::native_11_f80x5Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV3Checks::native_12_f80x5Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV4Checks::native_0_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV4Checks::native_1_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV4Checks::native_2_f80x5Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV4Checks::native_11_f80x5Lanes": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "StridedAvxV4Checks::native_12_f80x5Lanes": {
       "semantics": "ieee",
       "targets": [
         "x86_64-linux"
@@ -4954,6 +5556,42 @@
       "correspondence": "model"
     },
     "tests/roadmap/vector-layouts/StridedChecks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedLanesChecks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedRuntimeChecks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedAvxSandybridgeChecks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedAvxSandybridge0141Checks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedAvxV3Checks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/StridedAvxV4Checks.lean": {
       "labels": [
         "ieee"
       ],

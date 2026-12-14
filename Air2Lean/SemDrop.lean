@@ -162,13 +162,14 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 
 /-- An instruction that is stuck in every environment that binds no ID of `D`:
 
-* a `bitcast` of an integer constant to a type that is no integer (Sema's placeholder for a
-  comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no pointer operand);
+* a `bitcast` of an integer constant to a type that is neither an integer nor an enum (Sema's
+  placeholder for a comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no
+  pointer operand);
 * a pointer `bitcast`, field pointer, item pointer or pointer arithmetic of an instruction in `D`
   (its operand has no value);
 * a pointer to a slice's field, which `Sem` does not interpret (`Sem.outside?`). -/
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
-  | .bitcast _ (.int ..) => (intTy? f ty).isNone
+  | .bitcast _ (.int ..) => (intTy? f ty).isNone && (enumTag? f ty).isNone
   | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
   | .ptrAdd _ (.inst p) _ => D p
   | .sliceFieldPtr .. => true
@@ -366,14 +367,20 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
   case bitcast safe a =>
     cases a
     case int t n =>
-      simp only [stuckIn, Option.isNone_iff_eq_none] at h
-      simp only [evalMem, ptrOperand_int, evalPure, h]
-      split <;> rfl
+      simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+      simp only [evalMem, ptrOperand_int, evalPure, h.1, h.2, usizeOf?]
+      split
+      · split <;> rfl
+      · split
+        · split <;> rfl
+        · rfl
     case inst p =>
       simp only [stuckIn] at h
-      simp only [evalMem, ptrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h)]
+      have hty : operandTy env (.inst p) = none := by simp only [operandTy, henv p h, Option.map_none]
+      simp only [evalMem, ptrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h), hty,
+        Option.bind_none]
       split
-      · rfl
+      · split <;> rfl
       · split <;> rfl
     all_goals simp [stuckIn] at h
   case fieldPtr base idx =>

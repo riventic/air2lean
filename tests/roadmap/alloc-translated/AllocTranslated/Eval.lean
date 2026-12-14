@@ -1,3 +1,5 @@
+import AllocTranslated.ArenaLinux
+import AllocTranslated.ArenaMacos
 import AllocTranslated.FbaLinux
 import AllocTranslated.FbaMacos
 import AllocTranslated.PageLinux
@@ -227,5 +229,38 @@ open AllocTranslated.PageLinux
   firstWith (fun (_ : List (BitVec 64)) m => s!"{(m.blocks.filter fun b => b.live && b.kind matches .mapped _).size}")
     (growRow page_grow page_grow_blocked how) dispatch (mem0 .fresh) = "ok 0"
 end GrowLinux
+
+/-! ## M02: growth of an `ArenaAllocator` block against the native run
+
+`arena.zig`'s `arena_grow` grows a block of a `std.heap.ArenaAllocator` over a
+`FixedBufferAllocator` child through `remap` and `realloc` and observes it as one word, with
+`fba_grow`'s bits and the child's `end_index` (the arena's nodes) above them. The arena and its
+child are translated from their AIR (Zig 0.17.1, and 0.16.0 in `check.sh`'s check tree), the
+`std.mem.Allocator` wrappers and both vtables included. `arenaGrowLine` prints the model's results
+in the format of `native.zig`'s `arena_grow` line; `check.sh` compares it with
+`expected-linux.txt` and `expected.txt`. -/
+
+/-- The six growths of one `native.zig` row (`how`: `0` is `remap`, `1` is `realloc`), one after
+another in one run: in place as the node's last allocation, a shrink, behind another block (a
+`realloc` moves within the node), past the node (a `realloc` moves to a new node), past the child
+buffer (both fail), and behind another block into a new node. -/
+def arenaGrowRow {Tgt : Type} (grow : BitVec 64 → BitVec 64 → BitVec 8 → Bool → Zig.ConcM Tgt (BitVec 64))
+    (how : BitVec 8) : Zig.ConcM Tgt (List (BitVec 64)) :=
+  [(10, 12, false), (100, 10, false), (10, 12, true), (10, 200, false), (10, 5000, false),
+    (10, 2000, true)].mapM fun (n, m, behind) => grow n m how behind
+
+/-- The model's `arena_grow` line. -/
+def arenaGrowLine {Tgt : Type} (dispatch : Tgt → Zig.ConcM Tgt Unit) (m : Zig.Mem)
+    (grow : BitVec 64 → BitVec 64 → BitVec 8 → Bool → Zig.ConcM Tgt (BitVec 64)) : String :=
+  let row := fun how => nativeWord words (arenaGrowRow grow how) dispatch m
+  s!"arena_grow remap {row 0} realloc {row 1}"
+
+/-- The model's `arena_grow` line for x86_64-linux (`expected-linux.txt`). -/
+def arenaGrowLinux : IO Unit :=
+  IO.println (arenaGrowLine ArenaLinux.dispatch (ArenaLinux.mem0 .fresh) ArenaLinux.arena_grow)
+
+/-- The model's `arena_grow` line for aarch64-macos (`expected.txt`). -/
+def arenaGrowMacos : IO Unit :=
+  IO.println (arenaGrowLine ArenaMacos.dispatch (ArenaMacos.mem0 .fresh) ArenaMacos.arena_grow)
 
 end AllocTranslated.Eval

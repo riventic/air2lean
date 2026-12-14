@@ -322,7 +322,7 @@ theorem load_noErr {s : Bool} {m : Mem} {c : Nat} (hi : Inv s m) (ht : m.current
     (by simpa using noRace_flag (k := .atomicRead) rfl hi)
     (by simp only [Bool.false_eq_true, ↓reduceIte]; exact flag_locIdx_noErr hir.flag))
     (fun li opts m₁ hp => ?_) e
-  obtain ⟨b, blk, o, hacc', -, hl, rfl⟩ := loadPrep_ok hp
+  obtain ⟨b, blk, o, hacc', -, hl, rfl⟩ := loadPrep_ok_nsc rfl hp
   simp only [Bool.false_eq_true, ↓reduceIte] at hacc' hl
   rw [show fPtr = ⟨some 1, 0⟩ from rfl, hacc₁] at hacc'
   cases hacc'
@@ -466,7 +466,7 @@ theorem store_noErr {m : Mem} {c : Nat} (hi : Inv false m) (ht : m.current < 2)
     (fun h => by cases h.2) (.inr (.inr ⟨rfl, rfl⟩))
   refine atomicStoreAt_noErr (storePrep_noErr hacc₁ (noRace_flag rfl hi)
     (flag_locIdx_noErr hir.flag)) (fun li slots m₁ hp => ?_) e
-  obtain ⟨b, blk, o, hacc', -, hl, rfl⟩ := storePrep_ok hp
+  obtain ⟨b, blk, o, hacc', -, hl, rfl⟩ := storePrep_ok_nsc rfl hp
   rw [hacc₁] at hacc'
   cases hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_flag hir.flag hir.fp hl

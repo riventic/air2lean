@@ -324,4 +324,23 @@ theorem copy_spec (s : Slice) {A Sz : Nat} {K : BlockKind} {a : Nat} (bs : Array
   copy_grant (m := s.len.toNat + 1) hlen (by fsym_arith) (by
     fsym [CAllocSpec.alloc h, Norm.mulWithOverflow_one])
 
+/-- **`copy` of an empty slice** for every allocator: a grant of one byte, the sentinel `0`.
+`@memcpy` of no bytes reads and writes nothing (`Zig.memcpy`), but the aliasing check before it
+still orders the two pointers (`ptrLe`), so the source pointer's block needs an address: the
+caller's knowledge of it (`known`), which every live or dead block has
+(`docs/architecture-audit/memory-model.md`, MM-4). Natively the same copy returns an empty
+`[:0]u8` on every version. -/
+theorem copy_empty_spec (s : Slice) (b : BlockId) (A : Nat) (hb : s.ptr.block = some b)
+    (hlen : s.len.toNat = 0) (hfit : I.fits 1 0) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ (known b A ⋆ vtR vtp fns.toList)) ⋆ plain)
+      (copy ⟨ctx, vtp⟩ s)
+      (fun r => I.own ⋆ (I.bytesResult 0 φ s.len (Enc.encode (0 : BitVec 8)) r ⋆
+        (known b A ⋆ vtR vtp fns.toList)) ⋆ plain) := by
+  have e : writeBytes (Array.replicate 1 .undef) 0 (Enc.encode (0 : BitVec 8)) =
+      Enc.encode (0 : BitVec 8) := by
+    simpa [Zig.writeBytes_empty] using copy_bytes (bs := #[]) (z := Enc.encode (0 : BitVec 8))
+      (m := 1) (n := 0) rfl (by fsym_arith)
+  rw [← e]
+  fsym [CAllocSpec.alloc h, Norm.mulWithOverflow_one, FTotalTriple.regionStore0]
+
 end Interfaces.KindsSpec

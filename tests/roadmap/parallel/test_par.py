@@ -97,29 +97,35 @@ class Output(unittest.TestCase):
         self.assertEqual(run_par('--jobs', '4', '--', 'bash', '-c', 'echo $AIR2LEAN_JOBS', ':::', 'x')[1], '1\n')
 
     @staticmethod
-    def recording_jobs(tmp, requests, hold_for=(), record_after=()):
+    def recording_jobs(tmp, requests, hold_for=(), record_after=(), together=()):
         """Jobs with these memory requests, each recording, when it starts, itself and the jobs
         running then (a line of TMP/seen). A job in `hold_for` (index -> indices) stays running
         until those jobs have finished, and a job in `record_after` (index -> indices) records only
-        once those jobs have started or finished (each wait up to 30 s): the overlap the test
-        asserts depends neither on how long a loaded host takes between two spawns nor on which
-        of two jobs spawned together runs its first command first."""
+        once those jobs have started or finished (each wait up to 30 s). The jobs in `together`
+        each stay running until all of them have recorded: the overlap the test asserts depends
+        neither on how long a loaded host takes between two spawns, nor on which of two jobs
+        spawned together runs its first command first, nor on how long a job's fixed run time is
+        against the slowest start among the jobs meant to overlap it."""
         holds, afters = dict(hold_for), dict(record_after)
         wait = 'for i in $(seq 300); do {} && break; sleep 0.1; done'
         job = (f'touch {tmp}/run.$JOB; '
                f'for w in $AFTER; do {wait.format(f"[ -e {tmp}/run.$w -o -e {tmp}/done.$w ]")}; done; '
-               f'echo "$JOB $(ls {tmp} | grep run | tr \'\\n\' \' \')" >> {tmp}/seen; '
+               f'echo "$JOB $(ls {tmp} | grep run | tr \'\\n\' \' \')" >> {tmp}/seen; touch {tmp}/rec.$JOB; '
+               f'for w in $TOGETHER; do {wait.format(f"[ -e {tmp}/rec.$w ]")}; done; '
                f'for w in $WAIT; do {wait.format(f"[ -e {tmp}/done.$w ]")}; done; '
                f'sleep 1; rm {tmp}/run.$JOB; touch {tmp}/done.$JOB')
         names = lambda indices: ' '.join(map(str, indices))
         return [par.Job(str(i), ['bash', '-c', job], mem_mib=m,
-                        env=dict(os.environ, JOB=str(i), WAIT=names(holds.get(i, [])), AFTER=names(afters.get(i, []))))
+                        env=dict(os.environ, JOB=str(i), WAIT=names(holds.get(i, [])), AFTER=names(afters.get(i, [])),
+                                 TOGETHER=names(together if i in together else [])))
                 for i, m in enumerate(requests)]
 
     def test_order_and_memory_requests(self):
         with tempfile.TemporaryDirectory() as tmp:
             requests = [600, 600, 300, 300, 300]
-            jobs = self.recording_jobs(tmp, requests)
+            # Jobs 2-4 fill the budget: none ends before all three have recorded, so job 1 (600)
+            # cannot be admitted, and so record, before the last of them has.
+            jobs = self.recording_jobs(tmp, requests, together=[2, 3, 4])
             with open(os.devnull, 'wb') as null:
                 self.assertEqual(par.run(jobs, 5, null, null, order=[4, 3, 2, 1, 0], mem_budget_mib=1000), [0] * 5)
             seen = [line.split() for line in (Path(tmp) / 'seen').read_text().splitlines()]

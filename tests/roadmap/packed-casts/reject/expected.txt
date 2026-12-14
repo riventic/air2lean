@@ -25,3 +25,7 @@
 0.15.2 reject_ptrfield make packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset
 0.14.1 reject_ptrfield readThrough packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset
 0.14.1 reject_ptrfield make packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset
+0.17.1 reject_parentptr parentOfBits `@fieldParentPtr` to the packed struct 'reject_parentptr.P': the LLVM backend computes another parent address
+0.17.1 reject_parentptr parentOfByte `@fieldParentPtr` to the packed struct 'reject_parentptr.Q': the LLVM backend computes another parent address
+0.14.1 reject_parentptr parentOfBits `@fieldParentPtr` to the packed struct 'reject_parentptr.P': the LLVM backend computes another parent address
+0.14.1 reject_parentptr parentOfByte `@fieldParentPtr` to the packed struct 'reject_parentptr.Q': the LLVM backend computes another parent address
