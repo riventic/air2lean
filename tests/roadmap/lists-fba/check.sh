@@ -59,4 +59,41 @@ for name in ("Lists.Append.append_spec", "Lists.Alloc.push_spec", "Lists.Alloc.f
     assert witness["status"] == "verified", (name, witness)
     print(f"lists-fba: {name}: non-vacuity {witness['status']} ({witness['theorem']})")
 PY
+# The sentinel witnesses over Zig 0.16.0, the other version with a translated FixedBufferAllocator
+# (tests/roadmap/alloc-fba exports 0.16.0 and 0.17.1; 0.15.2 and 0.14.1 have none): in a check tree
+# (scripts/check-tree.py) with 0.16.0's translations of the allocator and of the sentinel programs
+# in place of the retained 0.17.1 ones, the same proof text builds and the 16 sentinel witnesses
+# verify again. Only ListsFba.Sentinel and ListsFba.Wide (and ListsFba.Witness, which they import) are
+# claimed there: the list program stays the retained 0.17.1 one.
+translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
+[ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
+iface=tests/roadmap/interfaces
+"$translator" tests/roadmap/alloc-fba/air/0.16.0/client-linux -o "$work/AllocGen-0.16.0.lean" \
+  --namespace AllocFba.Gen --prefix client. --allocator-model translated
+for entry in "sentinel|Sentinel|source." "wide|Wide|wide."; do
+  IFS='|' read -r program module prefix <<< "$entry"
+  "$translator" "$iface/air/0.16.0/$program" -o "$work/$module-0.16.0.lean" --namespace "Interfaces.$module" \
+    --prefix "$prefix" --profile abi64-le-v1 --model-registry "$iface/registry-alloc.json" \
+    --allocator-model translated
+done
+tree=$repo_root/.lake/check-tree/lists-fba-0.16.0
+python3 -B scripts/check-tree.py create "$tree" \
+  --replace "tests/roadmap/alloc-fba/AllocFba/Gen.lean=$work/AllocGen-0.16.0.lean" \
+  --replace "$iface/Interfaces/Sentinel.lean=$work/Sentinel-0.16.0.lean" \
+  --replace "$iface/Interfaces/Wide.lean=$work/Wide-0.16.0.lean"
+declarations=()
+for name in ListsFba.Sentinel.fba_spec ListsFba.Wide.fba_spec "${sentinel[@]/%/.nonvacuous}"; do
+  declarations+=(--declaration "$name")
+done
+(cd "$tree" && python3 -B scripts/fixtures.py build ListsFba.Sentinel ListsFba.Wide &&
+  python3 -B scripts/fixtures.py audit Interfaces.SentinelSpec ListsFba.Sentinel Interfaces.WideSpec \
+    ListsFba.Wide "${declarations[@]}" --output "$work/assurance-0.16.0.json")
+python3 - "$work/assurance-0.16.0.json" "${sentinel[@]}" <<'PY'
+import json, sys
+theorems = {t["name"]: t for t in json.load(open(sys.argv[1]))["theorems"]}
+for name in sys.argv[2:]:
+    witness = theorems[name]["statement"]["witnesses"]["nonvacuity"]
+    assert witness["status"] == "verified", (name, witness)
+print(f"lists-fba: the {len(sys.argv) - 2} sentinel witnesses verified over the Zig 0.16.0 translations")
+PY
 echo "lists-fba: ok"

@@ -58,6 +58,28 @@ theorem intToMixedMode_badBool :
     (intToMixedMode 0x00A500003F80000002020000#96).run = some (.error .illegal) := by
   decide +kernel
 
+/-- A `u24` field's padding byte (byte 3 of its slot) is undefined: the integer is `.unspecified`. -/
+theorem trisToInt_padding : (trisToInt #v[(0x123456, 0x78), (0x9ABCDE, 0xF0)]).run =
+    some (.error .unspecified) := by
+  decide +kernel
+/-- The LLVM backend reads a `u24` field without its padding byte, whatever it holds (0x77 here;
+the self-hosted x86_64 backend's model says `.unspecified`: `ModelTupleX64`). -/
+theorem intToTri10_padding : (intToTri10 0x0000009A771234560000000000000000#128).run =
+    some (.ok 0x123456) := by
+  decide +kernel
+theorem intToTri11_ok : (intToTri11 0x0000009A771234560000000000000000#128).run =
+    some (.ok 0x9A) := by
+  decide +kernel
+/-- An `i12` field whose four bits above it in its slot are zero: the value. -/
+theorem intToOdd10_ok : (intToOdd10 0x005D0ABC00000000#64).run = some (.ok 0xABC) := by
+  decide +kernel
+/-- Those bits nonzero (3 here; also the sign's extension 0xF): the LLVM backend ignores them
+(natively `0xabc`), but the storage encoding of a `uN`/`iN` decodes a partial byte only when its
+bits above the integer are zero, so the model says `.unspecified`, which matches any native value
+(a conservative over-approximation, as for an `i12` item of an array). -/
+theorem intToOdd10_upper : (intToOdd10 0x005D3ABC00000000#64).run = some (.error .unspecified) := by
+  decide +kernel
+
 def main : IO Unit := do
   line "tup_pairsToInt" (pairsToInt #v[(0x11, 0x2233), (0x44, 0x5566)])
   line "tup_intToPair11" (intToPair11 0x5566004422330011#64)
@@ -79,5 +101,9 @@ def main : IO Unit := do
   line "tup_intToOptPairNull" (intToOptPair 0x0000BEEF0000000000000000#96)
   line "tup_holdersToInt" (holdersToInt #v[{ t := (1, 2), c := 3 }, { t := (4, 5), c := 6 }])
   line "tup_intToHolder" (intToHolder 0x0000CAFE0000000000000000#96)
+  line "tup_trisToInt" (trisToInt #v[(0x123456, 0x78), (0x9ABCDE, 0xF0)])
+  line "tup_intToTri10" (intToTri10 0x0000009A001234560000000000000000#128)
+  line "tup_intToTri11" (intToTri11 0x0000009A001234560000000000000000#128)
+  line "tup_intToOdd10" (intToOdd10 0x005D0ABC00000000#64)
 
 end PackedCasts.V0_14_1.ModelTuple

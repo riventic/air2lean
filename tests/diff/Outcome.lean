@@ -8,7 +8,7 @@ open Lean (Json)
 inductive Kind where
   | value | errorReturn | modelPanic | illegal | unspecified | unspecifiedTimer | deadlock | trap
   | stackOverflow
-  | boundedNoResult | searchCap | inputFailure | nativeHarnessFailure
+  | boundedNoResult | budgetExceeded | searchCap | inputFailure | nativeHarnessFailure
   deriving BEq, DecidableEq, Repr
 
 def Kind.tag : Kind → String
@@ -22,6 +22,7 @@ def Kind.tag : Kind → String
   | .trap => "trap"
   | .stackOverflow => "stack_overflow"
   | .boundedNoResult => "bounded_no_result"
+  | .budgetExceeded => "budget_exceeded"
   | .searchCap => "search_cap"
   | .inputFailure => "input_failure"
   | .nativeHarnessFailure => "native_harness_failure"
@@ -87,6 +88,12 @@ def Observation.metadata (o : Observation) : Json :=
 def noResult : Observation := {
   line := "{\"diverge\":true}"
   kind := .boundedNoResult }
+/-- The model call used up the runner's per-case CPU budget (`DiffTest.caseCpuBudgetNs`). Not a
+divergence claim either; `scripts/diff-report.py` compares it as a mismatch with a native
+outcome, which finished within its own deadline. -/
+def budgetExceeded : Observation := {
+  line := "{\"budget_exceeded\":true}"
+  kind := .budgetExceeded }
 def failure (e : Zig.Error) : Observation :=
   {
     line := "{\"fail\":\"" ++ reprStr e ++ "\"}"

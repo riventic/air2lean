@@ -10,8 +10,8 @@ cell (`<mnemonic>:<w|x>`), an encoded instruction (`inst:<hex>`), a barrier (`dm
 branch to a local label (`<mnemonic>>L<k>`), a label (`L<k>:`), a call (`bl><symbol>`) or a jump out
 (`jmp><symbol>`), `ret` or `clrex`.
 
-The model's atomics (premise ORD-01) are an RC11 approximation without an SC order (ORD-03:
-`seq_cst` is `acq_rel`). ORD-06 rests on the standard C11-to-ARMv8 mapping being sound for
+The model's atomics (premise ORD-01) are an RC11 approximation: `seq_cst` is `acq_rel` plus the SC
+floors of C10 (`cmpxchg` keeps the `acq_rel` reading, ORD-03). ORD-06 rests on the standard C11-to-ARMv8 mapping being sound for
 RC11. This file checks that the compiled code is at least that mapping, for every row:
 
 * every path of the function from its entry to a `ret` (a branch back to a place already on the
@@ -31,8 +31,9 @@ RC11. This file checks that the compiled code is at least that mapping, for ever
 * a helper's body is itself checked as its name says (`__aarch64_<op><bytes>_<ordering>`).
 
 It also fails on a missing, repeated or unknown row, an unknown token or instruction, a helper row
-nobody calls and a call without a helper row. An `seq_cst` access is only checked as `acq_rel`:
-the model has no SC order, so no theorem relies on more.
+nobody calls and a call without a helper row. A `seq_cst` access is only checked as `acq_rel`,
+although the SC floors rely on a `seq_cst` load being RCsc. Every recorded row is RCsc
+(`docs/aarch64-abi.md`); rejecting an RCpc `ldapr` here is open (C10).
 
 `lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean TRIPLE FILE...` -/
 

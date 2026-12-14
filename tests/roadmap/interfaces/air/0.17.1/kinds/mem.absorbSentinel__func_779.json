@@ -44,7 +44,7 @@
   "module": "std",
   "decl_line": 4792
  },
- "instance_key": "da87bd5769a82425574435223824ff16c2d36745bddc3711e15c10c104060242",
+ "instance_key": "2839fe3462443b86ff955252061eeb399e5308b65f02480de99c7aec045399e4",
  "params": [
   0
  ],
@@ -246,7 +246,7 @@
    "size": "slice",
    "const": false,
    "child": 10,
-   "ptr_align": 16,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -260,7 +260,7 @@
    "size": "slice",
    "const": false,
    "child": 10,
-   "ptr_align": 16,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -342,7 +342,7 @@
    "size": "many",
    "const": false,
    "child": 10,
-   "ptr_align": 16,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -356,10 +356,10 @@
   },
   {
    "k": "int",
-   "signed": false,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   }
  ]
 }

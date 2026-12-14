@@ -3,6 +3,7 @@ import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Event
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The operations of `handoff`, once for every version
@@ -374,17 +375,6 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   · obtain rfl : i = 0 := by omega
     rw [Array.getElem?_eq_getElem (by omega)] at h00
     rw [Option.some.inj h00]
-
-/-- **`main`'s free of the `Box`** after its join: its end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} (hb : BlkOk Lo m) (hcl : m.ClocksLe)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    (proto Lo prodOf).WP 0 (ConcM.liftMem (free bPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
 
 end Handoff
 end Zig

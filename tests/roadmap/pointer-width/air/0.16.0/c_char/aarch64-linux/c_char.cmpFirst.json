@@ -1,0 +1,473 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "aarch64-linux.5.10...6.19-gnu.2.31",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "generic",
+  "features": [
+   "enable_select_opt",
+   "ete",
+   "fp_armv8",
+   "fuse_adrp_add",
+   "fuse_aes",
+   "neon",
+   "trbe",
+   "use_postra_scheduler"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "c_char.cmpFirst",
+ "module": "root",
+ "src": {
+  "file": "c_char.zig",
+  "module": "c_char",
+  "decl_line": 55
+ },
+ "params": [
+  0,
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 0,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 3,
+   "tag": "bitcast",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "intcast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 4
+    }
+   ],
+   "name": "x"
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 7,
+   "tag": "bitcast",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "intcast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 8
+    }
+   ],
+   "name": "y"
+  },
+  {
+   "id": 10,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 28
+  },
+  {
+   "id": 11,
+   "tag": "sub_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 4
+    },
+    {
+     "inst": 8
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 25
+  },
+  {
+   "id": 24,
+   "tag": "dbg_inline_block",
+   "ty": 4,
+   "src": {
+    "file": "math.zig",
+    "module": "std",
+    "decl_line": 1790
+   },
+   "body": [
+    {
+     "id": 25,
+     "tag": "dbg_arg_inline",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 11
+      }
+     ],
+     "name": "n"
+    },
+    {
+     "id": 26,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 3,
+     "column": 5
+    },
+    {
+     "id": 28,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 3,
+     "column": 25
+    },
+    {
+     "id": 30,
+     "tag": "dbg_var_val",
+     "ty": 2,
+     "args": [
+      {
+       "ty": 4,
+       "val": "0"
+      }
+     ],
+     "name": "zero"
+    },
+    {
+     "id": 31,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 4,
+     "column": 5
+    },
+    {
+     "id": 32,
+     "tag": "bitcast",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 11
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "tag": "cmp_gt",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 32
+      },
+      {
+       "ty": 5,
+       "val": "0"
+      }
+     ]
+    },
+    {
+     "id": 34,
+     "tag": "bitcast",
+     "ty": 7,
+     "args": [
+      {
+       "inst": 33
+      }
+     ]
+    },
+    {
+     "id": 35,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 4,
+     "column": 20
+    },
+    {
+     "id": 36,
+     "tag": "intcast_safe",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 34
+      }
+     ]
+    },
+    {
+     "id": 37,
+     "tag": "dbg_var_val",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 36
+      }
+     ],
+     "name": "pos"
+    },
+    {
+     "id": 38,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 5,
+     "column": 5
+    },
+    {
+     "id": 39,
+     "tag": "bitcast",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 11
+      }
+     ]
+    },
+    {
+     "id": 40,
+     "tag": "cmp_lt",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 39
+      },
+      {
+       "ty": 5,
+       "val": "0"
+      }
+     ]
+    },
+    {
+     "id": 41,
+     "tag": "bitcast",
+     "ty": 7,
+     "args": [
+      {
+       "inst": 40
+      }
+     ]
+    },
+    {
+     "id": 42,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 5,
+     "column": 20
+    },
+    {
+     "id": 43,
+     "tag": "intcast_safe",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 41
+      }
+     ]
+    },
+    {
+     "id": 44,
+     "tag": "dbg_var_val",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 43
+      }
+     ],
+     "name": "neg"
+    },
+    {
+     "id": 45,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 6,
+     "column": 16
+    },
+    {
+     "id": 46,
+     "tag": "sub_safe",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 36
+      },
+      {
+       "inst": 43
+      }
+     ]
+    },
+    {
+     "id": 47,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 6,
+     "column": 5
+    },
+    {
+     "id": 48,
+     "tag": "br",
+     "ty": 8,
+     "target": 24,
+     "args": [
+      {
+       "inst": 46
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 50,
+   "tag": "intcast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 24
+    }
+   ]
+  },
+  {
+   "id": 51,
+   "tag": "ret_safe",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 50
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 2,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  }
+ ]
+}

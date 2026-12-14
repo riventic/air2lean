@@ -38,6 +38,7 @@ deriving instance ToExpr for AtomicOrder
 deriving instance ToExpr for RmwOp
 
 deriving instance ToExpr for Op, SwitchCase, Inst
+deriving instance ToExpr for SentinelItem
 deriving instance ToExpr for Layout
 deriving instance ToExpr for Global
 deriving instance ToExpr for Identity.Record

@@ -63,9 +63,10 @@ operands' length; a comparison gives `bool`, lane by lane for vectors, compares 
 compares with that operator (`Type.isSelfComparable`; ordering also of non-slice pointers, which
 Sema's own checks order), and its operands have one type except two error sets (`zirCmpEq`) and
 two non-slice pointers (Sema's own checks), which Sema compares without a coercion. The
-`aggregate_init` of an array or vector has one operand of the item type per item; of a
-sentinel-terminated array it is rejected, since Sema passes no sentinel item and the export has
-no sentinel value. Two type ids of one type (`sameTyUpToIds`) agree. Before the rule hand-made
+`aggregate_init` of an array or vector has one operand of the item type per item. Sema passes
+no sentinel item for a sentinel-terminated array `[N:s]T`: the value's item `N` is the type
+entry's `sentinel_value` (`docs/air-json.md`; the same for Zig 0.17's array `splat`), and without
+one (an older export, a pointer sentinel) the instruction is rejected. Two type ids of one type (`sameTyUpToIds`) agree. Before the rule hand-made
 `cmp_lt(u8, i8)` was translated as `Zig.lt false p0 p1`, an unsigned comparison of a signed
 operand; no committed export from a supported compiler has a disagreeing operand.
 `tests/roadmap/illegal-behavior/operand_cli.py` has a rejected and an accepted case per family on

@@ -1,0 +1,15 @@
+selfEqual true
+distinctLocals true
+fieldDistance 4
+callItemDistance 0 4
+callItemDistance 1 4
+callItemDistance 7 4
+callItemDistance 4294967295 4
+unionRoundTrip 0 0
+unionRoundTrip 1 1
+unionRoundTrip 7 7
+unionRoundTrip 4294967295 4294967295
+unionIntOnly 0 1
+unionIntOnly 1 2
+unionIntOnly 7 8
+unionIntOnly 4294967295 4294967296

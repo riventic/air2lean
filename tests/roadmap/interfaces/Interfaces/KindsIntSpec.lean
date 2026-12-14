@@ -28,8 +28,9 @@ every bit is a value bit and that `Interfaces/SentinelSpec.lean` (`u8`) and
 Every one has the same encoding on Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1, so one statement holds
 on every version's translation (`interfaces/check.sh`). An integer with padding bits (`u7`,
 `u24`, `i48`) is stored differently by 0.17.1 (extended, `Zig.intEncExt`) and the older versions
-(padding unspecified), so its sentinel bytes are not one statement across the versions; it is
-not covered here.
+(padding unspecified), so its sentinel bytes are not one statement across the versions: its
+statements are one per encoding (`Interfaces/KindsPadExtSpec.lean`,
+`Interfaces/KindsPadLooseSpec.lean`).
 
 Each kind is an instance of the generic statements and theorems of
 `ZigLean/Sep/Full/SentinelBuf.lean` (`made`, `appended`, `resized`; `append_grant`,

@@ -305,7 +305,8 @@ f64-precision `@sqrt` of f80 and f128.
 
 The translator accepts both profiles (`Target.qualified`, `Air2Lean/Air/Dialect.lean`), each with
 its own row: pointer width, byte order, `c_longdouble` (aarch64-linux `f128`, aarch64-macos
-`f64`), float rules (premise MTH-04, [floats.md](floats.md#targets)) and the widest atomic (128
+`f64`; `c_char` is unsigned on aarch64-linux and signed elsewhere, which the AIR's integer
+types carry with no profile field: `tests/roadmap/pointer-width/c_char.zig`), float rules (premise MTH-04, [floats.md](floats.md#targets)) and the widest atomic (128
 bits). Both fail closed outside the probes: a Zig version without an expected file is a profile
 error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu`, and on
 both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`). An `f16` `@mulAdd`
@@ -324,8 +325,17 @@ T03 parameterizes the byte order (`Zig.ByteOrder`, `ZigLean/Endian.lean`). A big
 stores the little-endian value bytes in reverse order: most significant byte first, so the
 partly used byte of a `uN` with `N % 8 ≠ 0` comes first; padding up to the ABI size follows the
 value bytes at both orders. Floats, enums, a slice's length, a packed struct's backing integer, a
-packed union's backing integer (every field at its low bits) and a whole-byte vector lane are
-stored as such integers; a vector's lane 0 comes first. The undetermined bits of a packed value (a
+packed union's backing integer (every field at its low bits) and a vector's packed lanes are
+stored as such integers. A vector in memory is the `n * w`-bit integer of its lanes with lane 0 the
+most significant (`Zig.Vec.packedEncOf .big`, `Vec.boolEncOf`): for whole-byte lanes lane 0's
+bytes come first, for others (`u9`, `u12`, `bool`) the integer's partly used byte comes first, as
+the native probe printed for Zig 0.14.1 to 0.17.1 on s390x and mips64 (all eight identical). A lane
+pointer `&v[i]` is a bit-pointer into that integer at bit `(n - 1 - i) * w` (`Zig.laneBitOf`,
+`Zig.loadLaneOf`/`storeLaneOf .big`). A `Byte` holds a defined low prefix, so a lane written into
+an undefined vector above undefined bits of a byte is lost and the vector reads `.unspecified`
+(never a wrong value): an undefined vector filled lane 0 first, as Zig writes a runtime
+initializer `.{ a, b }` of non-byte-aligned lanes, is `.unspecified` at big endian (and the last
+lane first at little endian). The undetermined bits of a packed value (a
 float field's NaN) are undefined bits of the backing integer at its order (`Zig.Packed.encodeOf`).
 A packed union at `.big` is the little-endian one with its value bytes reversed
 (`Zig.PackedU.leBytes`, `getOf`/`setOf`/`initOf`/`bitsAt`/`maskAt`, `ZigLean/PackedRepr.lean`). A bit-pointer
@@ -342,17 +352,17 @@ A big-endian profile is accepted for `s390x-linux-<abi>` and `mips64-linux-<abi>
 `mips64r2` baseline) with 64-bit pointers and the `stage2_llvm` backend (its bit-pointer host is the `(bits + 7) / 8`-byte integer). Generated code
 opens `Zig.BigEndian` and uses `Zig.loadBitsOf .big`/`storeBitsOf .big`/`storeUndefBitsOf .big`
 for bit-pointers ([generated-code.md](generated-code.md#byte-order)). Exported sizes and
-alignments are still checked against the model, so s390x types whose layout differs from the
-model (`u128`, `i128` and `f128` are 8-byte aligned there) are rejected. Outside the qualified
-big-endian subset, the translator rejects (fails closed):
+alignments are still checked against the model, which takes the target's alignment caps
+(§Alignment caps below). Outside the qualified big-endian subset, the translator rejects (fails
+closed):
 
 | Rejected on a big-endian profile | Reason |
 | --- | --- |
 | An atomic op on an integer representation of more than 8 bits that is not a whole number of bytes (`u12`) | The big-endian atomic ops are the little-endian ones under a byte swap (`ZigLean/Conc/Endian.lean`) |
 | External model bindings | No big-endian qualification of their contracts |
 | A `packed union` with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one; from 0.16 every field has the union's width) | No big-endian evidence for a narrower field |
-| Vectors of `bool`, pointer or non-byte-multiple lanes | Bit-packed lane order is unqualified at big endian |
-| A lane pointer (`vector_index`): from Zig 0.17.1 on every `&v[i]`, so a single lane of a vector in memory that is read, written or initialized (`v[i]`, `v[i] = x`, `.{ a, b }` of runtime values) | Not a byte-order rule: lane pointers are admitted for the lane probe's targets only, none of them big-endian ([vector-proofs.md](vector-proofs.md), Scope) |
+| A vector of `f80` lanes | `f80` is rejected (below) |
+| A vector field of a packed struct or union (Zig 0.14.1 and 0.15.2) | Natively lane 0 is the field's high bits, the model's `Zig.Packed` puts it lowest, and 0.15.2 loses the lanes ([architecture-audit/big-endian-packed-vector-field.md](architecture-audit/big-endian-packed-vector-field.md)) |
 | `f80` | Software format on s390x, unqualified |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |
@@ -383,7 +393,39 @@ s390x-linux-musl (under qemu emulation), mips64-linux-muslabi64 (qemu) and x86_6
 order, [bitcast-semantics.md](bitcast-semantics.md)); memory views keep the target's order.
 `packed_bits.zig` (packed unions, packed structs with a float or packed-union field), exported by
 the same versions for the same targets, has kernel-evaluated facts on each translation
-(`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target.
+(`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target;
+so has `vector_lanes.zig` (vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes
+stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`, whose
+test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `wide_align.zig`
+(§Alignment caps), exported by all four versions.
+
+### Alignment caps
+
+A target may align a type below the reference model's natural alignment. The model takes that
+cap as the second parameter of the one encoding (`Zig.capAlign`, `Zig.intAlignAt`,
+`Zig.intSizeAt`, `ZigLean/Endian.lean`; `none` is the reference model by `rfl`): `Zig.intEncOf o n
+c`, `Zig.intEncExt o s n c`, `Zig.floatEncOf o fmt c`, `Zig.Vec.packedEncOf … c` and
+`Zig.Packed.encodeOf o v c`. An integer's ABI size is its byte count rounded up to the capped
+alignment, so the cap moves the size of an integer wider than 128 bits too. The caps are facts of
+the target row and the Zig version (`Target.intAlign8`, `longDoubleAlign`, `vecAlign8`,
+`Air2Lean/Air/Dialect.lean`); `normalize` records each type's in `Layout.alignCap`, the layout
+check (`modelLayout`) computes the model's size and alignment under it and compares them with the
+exporter's (a mismatch is rejected), and the generated code binds the capped encoding where the
+cap changes it (`emitStorageEnc`). The native layouts, printed by every supported version:
+
+| Target | Integers above 64 bits (packed backing integers, enum tags) | `f128`, `c_longdouble` | Vectors of 16 bytes or more |
+| --- | --- | --- | --- |
+| x86_64-linux, aarch64 | 16 | 16 | their size (LLVM backend) |
+| s390x-linux | 8 (`u136`: 24 bytes; x86_64: 32) | 8 | 8 from Zig 0.17 (the size up to 0.16; Zig's rule, whatever the `-mcpu`) |
+| mips64-linux | 8 at Zig 0.14.1, 16 from 0.15 | 16 | their size |
+
+`wide_align.zig` (a `u128`'s, an `i128`'s, a `u136`'s and an `f128`'s bytes in memory, a
+`c_longdouble` through memory, an `auto` struct and an `extern` struct whose field offset the cap
+moves, an array of `u136`, `?u128`, `E!u128`, a tagged union of `u136`, a packed struct backed by
+`u136`, an `enum(u128)`, 16- and 32-byte vectors and a vector field) is exported by Zig 0.17.1,
+0.16.0, 0.15.2 and 0.14.1 for s390x, mips64 and x86_64; its translations are kernel-evaluated on
+each (`BigEndian.WideAlign.<version>.Proofs`) and its native test passes with each stock compiler
+on each target. `f80` keeps its rejection at big endian (its layout is version-dependent there).
 `concurrency.sh` does the same for atomics, futexes, threads and the
 allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary
