@@ -269,7 +269,7 @@ theorem waiter_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rK : Res} (hp : rK.
     WP.loop _ _ (K.loopInv rK t) (fun _ => 0) (K.loopPost rK t) (K.loop_body rK hp ht),
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .cnt }),
-    U_holdStep (Lo := ioLo), U_cntStore (Lo := ioLo) ht, nOf_le, nOf_cnt ht rfl rfl,
+    U_holdStep (Lo := ioLo), U_cntStore (Lo := ioLo) ht, nOf_le, nOf_cnt,
     wp_unlockK (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ ht,
     K.wk_stop, cntOf, K.wfin_ret, loopInv, loopPost]
 
@@ -327,8 +327,8 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     inv_spawn2 (Lo := ioLo) (kidOf := K.kidOf),
     WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
     K.open_wp, wp_join1 (Lo := ioLo) (kidOf := K.kidOf), wp_join2 (Lo := ioLo) (kidOf := K.kidOf),
-    wp_free (Lo := ioLo) (kidOf := K.kidOf), K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.k_br,
-    tailOf, isNonErr, isErr, unwrapPayload_ok, K.fin_ret, hb]
+    Mem.Freeable.of_clocksLe, joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.k_br,
+    tailOf, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
 

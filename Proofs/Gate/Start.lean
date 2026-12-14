@@ -314,7 +314,8 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
     {p₀ p₁ : Ph} (hk : (k = 1 ∧ p₀ = .pre ∧ p₁ = .one) ∨ (k = 2 ∧ p₀ = .one ∧ p₁ = .run))
     (hP : plain rP) (hi : (proto Lo kidOf).inv G m) (hg : G 0 = gO (rsum rM rP) { ph := p₀ })
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    c = k ∧ (proto Lo kidOf).inv (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ })) m' := by
+    c = k ∧ m'.current = 0 ∧
+      (proto Lo kidOf).inv (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ })) m' := by
   obtain ⟨rX, hL, hu⟩ := hi
   have hG0 : (G 0).2 = { ph := p₀ } := congrArg Prod.snd hg
   have hk1 : 1 ≤ k ∧ k ≤ 2 := by rcases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
@@ -369,7 +370,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
         · rw [upd_ne _ _ e]
   obtain ⟨rfl, rfl⟩ := hfork
   rw [hsz] at hL' ⊢
-  refine ⟨rfl, ?_⟩
+  refine ⟨rfl, rfl, ?_⟩
   have hclk := clk_fork (cs := m.clocks) (t := 0) (by rw [hcs]; exact ht0)
   -- the new ghost values
   have hGk0 : ∀ u, u ≠ 0 → upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u =
@@ -459,7 +460,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res}
     (hk : (k = 1 ∧ p₀ = .pre ∧ p₁ = .one) ∨ (k = 2 ∧ p₀ = .one ∧ p₁ = .run))
     (hp : rM.Plain) (hi : (proto Lo kidOf).inv G m) (hg : G 0 = gO rM { ph := p₀ })
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    c = k ∧ ∃ rP, plain rP ∧
+    c = k ∧ m'.current = 0 ∧ ∃ rP, plain rP ∧
       (proto Lo kidOf).inv (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ })) m' := by
   obtain ⟨rX, hL, hU⟩ := hi
   have hL₀ : (L Lo).Inv (upd G 0 (G 0)) rX { m with current := 0 } := by
@@ -475,8 +476,9 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res}
     simpa only [upd_upd] using hL')
   have hG' : upd G 0 ((L Lo).setPart (G 0) (rsum rM rP)) 0 =
       gO (rsum rM rP) { ph := p₀ } := by rw [upd_self, hg]; rfl
-  obtain ⟨hc, hi'⟩ := inv_spawnParts hk hpP ⟨rX, by simpa only [upd_upd] using hL', hU'⟩ hG' hf
-  refine ⟨hc, rP, hpP, ?_⟩
+  obtain ⟨hc, hcur, hi'⟩ :=
+    inv_spawnParts hk hpP ⟨rX, by simpa only [upd_upd] using hL', hU'⟩ hG' hf
+  refine ⟨hc, hcur, rP, hpP, ?_⟩
   have hk0 : (0 : ThreadId) ≠ k := by rcases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
   have he : upd (upd (upd G 0 ((L Lo).setPart (G 0) (rsum rM rP))) k (gO rP { ph := .lk }))
       0 (gO rM { ph := p₁ }) = upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) := by
@@ -487,7 +489,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res}
 theorem inv_spawn1 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
     (hi : (proto Lo kidOf).inv G m) (hg : G 0 = gO rM { ph := .pre })
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    c = 1 ∧ ∃ rP, plain rP ∧
+    c = 1 ∧ m'.current = 0 ∧ ∃ rP, plain rP ∧
       (proto Lo kidOf).inv (upd (upd G 1 (gO rP { ph := .lk })) 0 (gO rM { ph := .one })) m' :=
   inv_spawn (.inl ⟨rfl, rfl, rfl⟩) hp hi hg hf
 
@@ -495,7 +497,7 @@ theorem inv_spawn1 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} 
 theorem inv_spawn2 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
     (hi : (proto Lo kidOf).inv G m) (hg : G 0 = gO rM { ph := .one })
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    c = 2 ∧ ∃ rP, plain rP ∧
+    c = 2 ∧ m'.current = 0 ∧ ∃ rP, plain rP ∧
       (proto Lo kidOf).inv (upd (upd G 2 (gO rP { ph := .lk })) 0 (gO rM { ph := .run })) m' :=
   inv_spawn (.inr ⟨rfl, rfl, rfl⟩) hp hi hg hf
 

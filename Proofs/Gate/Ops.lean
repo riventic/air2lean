@@ -2,6 +2,7 @@ import Proofs.Gate.Steps
 import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The operations of `gatePair`, once for every version
@@ -23,7 +24,8 @@ lemma here, for every layout (`Layout`) and every implementation of the sync obj
 - **A waiter's end** (`qkid`), **`main`'s joins** (`wp_join1`: it takes waiter 1's part,
   `U_join1`; `wp_join2`: waiter 2's part and the mutex's free resource, `FLock.Inv.take`, so
   `main` reads `n = 2` after the joins without the mutex; every clock is below `main`'s, waiter
-  1's by `U.jc`) and **`main`'s free** (`wp_free`).
+  1's by `U.jc`). `main`'s free of the `Gate` is the library's `WP.liftMem_free`
+  (`Mem.Freeable.of_clocksLe`).
 -/
 
 namespace Zig
@@ -220,20 +222,24 @@ theorem U_cntStore {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} 
     U Lo (upd G t (gH rK r { ph := .cnt })) rX m' :=
   U_cnt (kid_ne ht) (U_holdStep hiL hu hs hL hc)
 
+/-! `n`'s bound and next value are forward facts of the shape (as `MutexCounter`'s `sum_le4` and
+`sum_next`): `fsym` adds them when the shape enters, for the checked `n + 1` and the store's
+resource. -/
+
 /-- `n` is at most 2. -/
-theorem nOf_le (Y : ThreadId → X) : nOf Y ≤ 2 := by
+theorem nOf_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : nOf Y ≤ 2 := by
   unfold nOf; split <;> split <;> omega
 
 /-- **A waiter counts itself** (`wl → cnt`): `n` grows by one. -/
-theorem nOf_cnt {G : ThreadId → Gh} {t : ThreadId} {g₀ g₁ : Gh} (ht : t = 1 ∨ t = 2)
-    (h₀ : g₀.2.ph = .wl) (h₁ : g₁.2.ph = .cnt) :
-    nOf (fun u => (upd G t g₁ u).2) = nOf (fun u => (upd G t g₀ u).2) + 1 := by
+theorem nOf_cnt {Y : ThreadId → X} {m : Mem} {t : ThreadId} (h : Shape (upd Y t { ph := .wl }) m) :
+    nOf (upd Y t { ph := .cnt }) = nOf (upd Y t { ph := .wl }) + 1 := by
+  have ht := h.kid (u := t) (by rw [upd_self]; rfl)
   unfold nOf
   rcases ht with rfl | rfl <;>
     simp only [upd_self, upd_ne _ _ (by decide : (2 : ThreadId) ≠ 1),
-      upd_ne _ _ (by decide : (1 : ThreadId) ≠ 2), h₀, h₁] <;> simp [Ph.counted] <;> omega
+      upd_ne _ _ (by decide : (1 : ThreadId) ≠ 2)] <;> simp [Ph.counted] <;> omega
 
-/-! ## A waiter's end and `main`'s free -/
+/-! ## A waiter's end -/
 
 /-- **A waiter's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
 read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
@@ -493,18 +499,6 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
     · rw [Array.getElem?_eq_getElem (by omega)] at h00; rw [Option.some.inj h00]
     · rw [Array.getElem?_eq_getElem (by omega)] at hr1; rw [Option.some.inj hr1]
-
-/-- **`main`'s free of the `Gate`**: its end races with no access once every clock is below
-`main`'s. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} (hb : Lo.st.BlkOk m) (hcl : m.ClocksLe)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    (proto Lo kidOf).WP 0 (ConcM.liftMem (free sPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
 
 end Gate
 end Zig
