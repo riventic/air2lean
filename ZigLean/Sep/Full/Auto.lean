@@ -567,11 +567,12 @@ def unifyAtom (a b : Expr) : MetaM Bool := do
 
 /-! ## Solvers -/
 
-/-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). -/
+/-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). Without
+error recovery: a failing step is a failure, never a goal closed by `sorry` with a logged error. -/
 def closeWith (g : MVarId) (tac : Syntax) : TacticM Bool := do
   let s ← saveState
   try
-    let gs ← evalTacticAt tac g
+    let gs ← withoutRecover <| evalTacticAt tac g
     if gs.isEmpty then return true
     s.restore; return false
   catch _ => s.restore; return false
@@ -2203,14 +2204,14 @@ where
     return some out
 
 /-- Run tactics one after the other from the goal `g`, each on every goal the ones before left;
-`true` if they close it (else the state is restored). -/
+`true` if they close it (else the state is restored). Without error recovery, as `closeWith`. -/
 def closeSeq (g : MVarId) (tacs : Array Syntax) : TacticM Bool := do
   let s ← saveState
   try
     let mut gs := [g]
     for t in tacs do
       let mut gs' := []
-      for g' in gs do gs' := gs' ++ (← evalTacticAt t g')
+      for g' in gs do gs' := gs' ++ (← withoutRecover <| evalTacticAt t g')
       gs := gs'
     if gs.isEmpty then return true
     s.restore; return false
@@ -2500,28 +2501,41 @@ where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) :=
   return some (L, pcs)
 
 /-- The `LawfulEnc` of an exhaustive enum `U` (an inductive of constructors without fields, as
-the translator emits one) at its encoding `inst`, by `LawfulEnc.ofTag`: the tag's encoding, the
-tag function and the decoding's continuation are read off `inst` by `rfl`, each value's tag by
-cases, and the tag's law is an instance or, at every width and byte order, `intEncOf_lawful` (the
-integer encodings, padding bits zero) or `intEncExt_lawful` (padding bits the extension). A
-non-exhaustive enum (a structure of its bits) gets none, and so does an enum whose decoding does
-not read the tag as its encoding writes it or does not name each value's own tag. -/
+the translator emits one) at its encoding `inst`, by `LawfulEnc.ofTag`: the tag's encoding and
+the tag function are read off `inst`'s `encode v := tagEnc.encode (toBits v)`, the decoding's
+continuation by `rfl`, each value's tag by cases, and the tag's law is an instance (every width
+with padding bits zero, `lawfulEnc_bitVec`; extended without a cap, `intEncExt_lawfulEnc`) or, at
+a byte order or alignment cap, `intEncOf_lawful` or `intEncExt_lawful`. A non-exhaustive enum (a
+structure of its bits) gets none, and so does an enum whose decoding does not read the tag as its
+encoding writes it or does not name each value's own tag. -/
 def enumLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
   let .const tn _ := (← whnfR U).getAppFn | return none
   unless ← isEnumType tn do return none
-  let g ← mkFreshExprSyntheticOpaqueMVar (mkApp2 (mkConst ``LawfulEnc) U inst)
-  let tac ← `(tactic| (
-    refine Zig.LawfulEnc.ofTag _ ?tag _ _ rfl (fun _ => rfl) (fun _ => rfl) ?val
-    case val => intro v; cases v <;> rfl
-    case tag => first
+  let some (tagEnc, toBits) ← withLocalDeclD `v U fun v => do
+      let some e ← unfoldProjInst? (mkApp3 (mkConst ``Zig.Enc.encode) U inst v) | return none
+      let e := e.headBeta.consumeMData
+      unless e.isAppOfArity ``Zig.Enc.encode 3 && !(e.getArg! 1).containsFVar v.fvarId! do
+        return none
+      return some (e.getArg! 1, ← mkLambdaFVars #[v] (e.getArg! 2))
+    | return none
+  let s ← saveState
+  let fn ← mkAppOptM ``Zig.LawfulEnc.ofTag #[U, none, tagEnc]
+  let (ms, _, _) ← forallMetaTelescope (← inferType fn)
+  let #[htag, i, tb, _, hsize, henc, hdec, hk] := ms | return none
+  let ok ← isDefEq i inst <&&> isDefEq tb toBits <&&>
+    closeWith hdec.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith henc.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith hsize.mvarId! (← `(tactic| exact rfl)) <&&>
+    closeWith hk.mvarId! (← `(tactic| (intro v; cases v <;> rfl))) <&&>
+    closeWith htag.mvarId! (← `(tactic| first
       | exact inferInstance
-      | exact Zig.intEncOf_lawful .little _
-      | exact Zig.intEncOf_lawful _ _
-      | exact Zig.intEncExt_lawful _ _ _))
-  unless ← closeWith g.mvarId! tac do
+      | exact Zig.intEncOf_lawful _ _ _
+      | exact Zig.intEncExt_lawful _ _ _ _))
+  let pf ← instantiateMVars (mkAppN fn ms)
+  unless ok && !pf.hasExprMVar do
     trace[fsym] "LawfulEnc of the enum {U}: its encoding is not a lawful tag's naming each value"
-    return none
-  return some (← instantiateMVars g)
+    s.restore; return none
+  return some pf
 
 /-- An instance of `ty = LawfulEnc U inst`: synthesized, for an exhaustive enum from its tag
 (`enumLawfulEnc?`), or for a struct (`inst` its `Enc`) from its layout (`lawfulEncOf?` above);

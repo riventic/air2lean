@@ -642,7 +642,8 @@ example (b : BlockId) (A : Nat) (X R : FAssn) : True := by
 The shapes the translator emits for an exhaustive enum (`Air2Lean/Emit.lean`), with no
 `LawfulEnc` instance: `fsym` derives it (`enumLawfulEnc?`) for a tag of every width, signed or
 not, with padding bits zero (`Pent`, the `u3` tag Zig gives five items) or the extension
-(`Ext6`, `Zig.intEncExt`), at either byte order (`Wide`). Fail closed: `Skew` decodes the tag of
+(`Ext6`, `Zig.intEncExt`), at either byte order (`Wide`) and under an alignment cap (`Cap`).
+Fail closed: `Skew` decodes the tag of
 `.b` as `.a`; `Mixed` writes its padding sign-extended and reads it zero-extended (the tag `4` of
 `.e` does not read back, kernel-checked below); `Loose`, a non-exhaustive enum (a structure of its
 bits), is no enum of named values. None gets the law, and the stores of the first two fail. -/
@@ -878,16 +879,43 @@ instance : Zig.Enc Loose where
     let b : BitVec 8 ← Zig.Enc.decode bs
     pure ⟨b⟩
 
+/-- `enum(u16) { a = 1, b = 0x100 }` under an alignment cap of 1 (`Zig.intEncOf … (some 1)`). -/
+inductive Cap where
+  | a
+  | b
+  deriving Repr, Inhabited, DecidableEq
+
+def Cap.toBits : Cap → BitVec 16
+  | .a => (1 : BitVec 16)
+  | .b => (256 : BitVec 16)
+
+def Cap.ofInt? (v : Int) : Option Cap :=
+  if v = 1 then Option.some .a else if v = 256 then Option.some .b else Option.none
+
+instance : Zig.Enc Cap where
+  size := 2
+  align := 1
+  encode v := (Zig.intEncOf .little 16 (some 1)).encode v.toBits
+  decode bs := do
+    let b : BitVec 16 ← (Zig.intEncOf .little 16 (some 1)).decode bs
+    match Cap.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
 open Lean Meta Zig.Full.Auto in
-/-- The enum case gives exactly the emitted exhaustive enums of a lawful tag their law. -/
+/-- The enum case gives exactly the emitted exhaustive enums of a lawful tag their law, a proof
+without `sorry` of the law at the enum's own encoding. -/
 example : True := by
   run_tac do
-    for (n, lawful) in [(``Tri, true), (``Pent, true), (``Ext6, true),
-        (``Skew, false), (``Mixed, false), (``Loose, false)] do
+    for (n, lawful) in [(``Tri, true), (``Sign, true), (``Pent, true), (``Ext6, true),
+        (``Wide, true), (``Cap, true), (``Skew, false), (``Mixed, false), (``Loose, false)] do
       let U := mkConst n
       let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
-      unless (← enumLawfulEnc? U inst).isSome == lawful do
-        throwError "enumLawfulEnc? {n}: expected {lawful}"
+      let r ← enumLawfulEnc? U inst
+      unless r.isSome == lawful do throwError "enumLawfulEnc? {n}: expected {lawful}"
+      if let some pf := r then
+        unless !pf.hasSorry && (← isDefEq (← inferType pf) (mkApp2 (mkConst ``LawfulEnc) U inst)) do
+          throwError "enumLawfulEnc? {n}: not a proof of its law"
   trivial
 
 end SepAuto.Structs
