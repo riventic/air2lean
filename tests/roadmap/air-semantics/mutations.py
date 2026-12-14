@@ -487,6 +487,8 @@ SEM = {
         '    if hostOk && bit + fd.bits ≤ 8 * host then some 0 else none', 'packed.bitptr.offset.mismatch'),
     'packed-byte-field-offset-zero': one('    then some (bit / 8) else none', '    then some 0 else none',
                                          'packed.byteptr'),
+    'packed-byte-field-endian-ignored': one('    if f.plainPtr rt && !f.dialect.bigEndian && bit % 8 == 0 &&',
+                                            '    if f.plainPtr rt && bit % 8 == 0 &&', 'packed.byteptr.bigendian'),
     'bitptr-lane-unknown-accepted': one(
         '        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)',
         '        !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)', 'packed.bitptr.lane.unknown'),

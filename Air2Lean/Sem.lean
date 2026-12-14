@@ -824,7 +824,8 @@ fields' bits, plus `t`'s bit offset if `t` is a bit-pointer (the compiler's
 `Type.packedStructFieldPtrInfo`). A bit-pointer result is the base's address (offset 0) and must
 have that bit offset and a host that holds the field: the base's host, else the struct's bytes
 or its ABI size. A plain result points to the field's byte, when the field starts at a byte
-boundary and fills its ABI size. Any other `rt` is `none` (stuck). -/
+boundary and fills its ABI size, at a little-endian target (bit `8k` is in byte `k`). Any other
+`rt` is `none` (stuck). -/
 def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat := do
   let c ← pointee? f t
   let d ← packedStruct? f c
@@ -842,7 +843,8 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
       | none => host == (d.bits + 7) / 8 || some host == (layoutOf f c).map (·.1)
     if hostOk && off == bit && bit + fd.bits ≤ 8 * host then some 0 else none
   | none =>
-    if f.plainPtr rt && bit % 8 == 0 && (layoutOf f ft).map (8 * ·.1) == some fd.bits
+    if f.plainPtr rt && !f.dialect.bigEndian && bit % 8 == 0 &&
+        (layoutOf f ft).map (8 * ·.1) == some fd.bits
     then some (bit / 8) else none
 
 /-- The item count of a pointer to an array or vector (`*[n]T`, `*@Vector(n, T)`), and whether a
@@ -1780,8 +1782,8 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
         "or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p || bitPtrVal p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
-  | .cmp _ a _ => operand a (fun t => isTag t || f.types[t]? matches some .bool || f.plainPtr t ||
-      (packedStruct? f t).isSome)
+  | .cmp op a _ => operand a (fun t => isTag t || f.types[t]? matches some .bool || f.plainPtr t ||
+      ((op == .eq || op == .ne) && (packedStruct? f t).isSome))
       "comparisons of slices, optionals and errors (stage 4)"
   | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else

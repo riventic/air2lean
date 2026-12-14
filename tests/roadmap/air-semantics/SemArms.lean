@@ -1076,6 +1076,9 @@ def packedChecks : List Check := [
   -- A field at a byte boundary that fills its bytes has a plain pointer: `&w.w` is byte 1.
   ⟨"packed.byteptr", withBytes fun p => exec (pfn #[pkPW] #[⟨1, tPU8, .fieldPtr (.inst 0) 2⟩,
     load 2 tU8 1, ret 3 (.inst 2)]) [.ptr p], .val (u8 20)⟩,
+  -- At a big-endian target bit 8 is not in byte 1: no meaning here.
+  ⟨"packed.byteptr.bigendian", withBytes fun p => exec { pfn #[pkPW] #[⟨1, tPU8, .fieldPtr (.inst 0) 2⟩,
+    load 2 tU8 1, ret 3 (.inst 2)] with dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p], .stuck⟩,
   -- A field pointer whose type has another bit offset, or a byte pointer to a field inside a byte.
   onQ "packed.bitptr.offset.mismatch" pkPQ #[⟨1, pkBpBad, .fieldPtr (.inst 0) 2⟩, load 2 pkU4 1,
     ret 3 (.inst 2)] .stuck,
