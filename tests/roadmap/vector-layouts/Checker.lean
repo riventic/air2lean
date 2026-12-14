@@ -30,7 +30,8 @@ private def types : Array Ty := #[
   .ptr "one" false 0, .bool, .vector 5 13,             -- 12: &v[2] of u9x4; 13..14: bool, @Vector(5, bool)
   .ptr "one" false 14, .ptr "one" false 13,            -- 15: *@Vector(5, bool); 16: &v[3] of bool5
   .ptr "one" false 6, .ptr "one" false 0,              -- 17: &v[1] of f80x2; 18: runtime lane of u9x4
-  .ptr "one" false 3]                                  -- 19: &v[1] of u32x4 as Zig 0.17.1 types it
+  .ptr "one" false 3,                                  -- 19: &v[1] of u32x4 as Zig 0.17.1 types it
+  .int false 192, .vector 2 20]                        -- 20..21: u192, @Vector(2, u192)
 
 /-- The compiler's (LLVM backend) sizes and alignments, as the exporter writes them. -/
 private def exported : Array Layout := #[
@@ -52,7 +53,8 @@ private def exported : Array Layout := #[
   {size := some 8, align := some 8, ptrAlign := some 2, hostSize := 4, runtimeLane := true,
     vectorIndexExported := true},
   {size := some 8, align := some 8, ptrAlign := some 16, hostSize := 4, vectorIndex := some 1,
-    vectorIndexExported := true}]
+    vectorIndexExported := true},
+  {size := some 32, align := some 16}, {size := some 64, align := some 64}]
 
 private def raw (backend : String) (schema : Nat := 12)
     (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0)
@@ -154,6 +156,21 @@ def main : IO Unit := do
   require ((laneCx llvm 5).itemAccess 0 (.inst 0) |>.toOption.isSome) "u32 lane pointer rejected"
   require ((laneCx llvm 2).itemAccess 0 (.inst 0) |>.toOption.isNone) "u9 lane pointer accepted"
   IO.println "item pointers: byte lanes accepted, bit-packed lanes rejected"
+  -- A lane fills its ABI size under the target's alignment cap (`fillsAbiSize`, `modelLayout`):
+  -- a `u192` takes 24 bytes where integers align to 8 (s390x, every version; mips64 at 0.14.1),
+  -- 32 where they align to 16 (x86_64, mips64 from 0.15). Its vector is byte-strided, and the
+  -- integer has no padding bits, only there.
+  for (triple, version, capped) in [("s390x-linux.5.10...6.19-musl", ZigVersion.v0_16_0, true),
+      ("mips64-linux.5.10...6.19-muslabi64", .v0_14_1, true),
+      ("mips64-linux.5.10...6.19-muslabi64", .v0_15_2, false),
+      ("x86_64-linux.5.10...6.19-musl", .v0_16_0, false)] do
+    let l ← layoutsOf "stage2_llvm" 12 triple version
+    require (modelSize? types l 20 == some (if capped then 24 else 32))
+      s!"{triple} {version}: u192's ABI size is not the capped one"
+    require (byteStridedLane types l 20 == capped && storesPaddedInt types l 20 == !capped &&
+        fillsAbiSize types l 20 192 == capped)
+      s!"{triple} {version}: u192 lanes are byte-strided, or u192 is unpadded, off the cap"
+  IO.println "capped ABI sizes: u192 lanes byte-strided where integers align to 8"
   -- Lane pointers (`vector_index`): bit-pointers into the vector's integer.
   let u9 := llvm[12]!
   require (u9.laneBitPtr && u9.hostSize == 5 && u9.bitOffset == 18) "u9x4 lane 2: 5 host bytes, bit 18"
