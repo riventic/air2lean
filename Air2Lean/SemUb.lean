@@ -91,7 +91,7 @@ theorem constVal_run (f : Func) (v : Val) :
   cases v <;> simp only [constVal] <;> first
     | exact .inl rfl
     | exact .inr ⟨_, rfl⟩
-    | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩)
+    | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact packedConst_run ..)
 
 /-- An operand never panics: it has a value or is stuck. -/
 theorem operand_run (f : Func) (env : Env) (v : Val) :

@@ -346,6 +346,10 @@ theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none
     ptrOperand f env (.inst p) = stuck := by
   simp only [ptrOperand, operandTy, h, Option.map_none]
 
+theorem fieldBaseOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    fieldBaseOperand f env (.inst p) = stuck := by
+  simp only [fieldBaseOperand, operandTy, h, Option.map_none]
+
 theorem operand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     operand f env (.inst p) = stuck := by
   simp only [operand, h]
@@ -387,7 +391,7 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases base
     case inst p =>
       simp only [stuckIn] at h
-      simp only [evalMem, ptrOperand_unbound f (henv p h)]
+      simp only [evalMem, fieldBaseOperand_unbound f (henv p h)]
       rfl
     all_goals simp [stuckIn] at h
   case elemPtr base idx =>
