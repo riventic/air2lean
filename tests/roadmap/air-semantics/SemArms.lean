@@ -997,11 +997,11 @@ def copy (name : String) (move : Bool) (dst src : Zig.Ptr → Value) (want : Out
 def at2 (p : Zig.Ptr) : Value := .slice ⟨p.elem 1 2, 2⟩
 def front (n : Nat) (p : Zig.Ptr) : Value := .slice ⟨p, BitVec.ofNat 64 n⟩
 
-/-- The slice `s` in a block, then the field `len` (its length) or not (its item pointer) through a
-pointer to it. -/
-def sliceField (len : Bool) (rest : Array Inst) : Func :=
-  fn #[tSlice] (#[⟨1, tPSlice, .alloc⟩, ⟨2, tPSlice, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
-    ⟨4, if len then tPU64 else tPMany, .sliceFieldPtr len (.inst 2)⟩] ++ rest)
+/-- The body that stores the slice parameter in a block, then takes the field `len` (its length) or
+not (its item pointer) through a pointer to it. -/
+def sliceField (len : Bool) (rest : Array Inst) : Array Inst :=
+  #[⟨1, tPSlice, .alloc⟩, ⟨2, tPSlice, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+    ⟨4, if len then tPU64 else tPMany, .sliceFieldPtr len (.inst 2)⟩] ++ rest
 
 def bulkChecks : List Check := [
   onBytes "bulk.memset.slice" tSlice whole #[⟨1, tVoid, .memset (.inst 0) (cU8 7)⟩,
