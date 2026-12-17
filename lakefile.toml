@@ -52,6 +52,7 @@ globs = [
   "ZigLean.Mem.Repr",
   "ZigLean.Mem.Reuse",
   "ZigLean.Mem.Thread",
+  "ZigLean.Mem.Width",
   "ZigLean.Os.Mmap",
   "ZigLean.Os.MmapRun",
   "ZigLean.Packed",
