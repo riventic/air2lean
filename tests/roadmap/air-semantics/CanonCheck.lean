@@ -60,9 +60,13 @@ def layouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
   { size := some 8, align := some 8, ptrAlign := some 1 }]
 
+/-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
+def profile : BuildProfile :=
+  { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString }
+
 def fn (params : Array TyId) (ret : TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret, body, types, layouts,
-    globals := #[] }
+    globals := #[], libmKey := profile.libmKey }
 
 /-- The safety check `%i` of the condition `%c`:
 `block { cond_br(%c) { br(%i) } else { unreach } }`. -/
@@ -393,8 +397,7 @@ def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : Ra
 
 def rawFn (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
   { schema := 12, version? := some .v0_15_2,
-    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString },
-    name := "canon.f", params, ret, body, types, layouts, globals := #[] }
+    profile, name := "canon.f", params, ret, body, types, layouts, globals := #[] }
 
 def rawCheck (i c : InstId) : RawInst :=
   { inst i "block" 0 with body := #[{ inst (i + 1) "cond_br" 1 #[.inst c] with
