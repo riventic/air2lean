@@ -549,6 +549,10 @@ attribute [fsym] FTotalTriple.load FTotalTriple.store FTotalTriple.ptrAddr_of
   FTotalTriple.ptrAddrOf_of FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of
   FTotalTriple.ptrProject_of FTotalTriple.ptrProject_elemOf_of
 
+-- Zero-size loads and stores (`Ops.lean`, `docs/sep-full-state.md` §Zero-size accesses): from the
+-- block's extent authority and its address; their size hypothesis keeps them off every other access.
+attribute [fsym] FTotalTriple.load_zeroSize FTotalTriple.store_zeroSize
+
 /-- The size of written bytes, for the arithmetic solver (a region written after its
 allocation, or twice). -/
 @[fsym_arith] theorem _root_.Zig.Full.size_writeBytes (a : Array Byte) (o : Nat) (bs : Array Byte) :
