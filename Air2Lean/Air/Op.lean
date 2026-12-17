@@ -703,7 +703,8 @@ inductive Op where
   | trunc (a : Val)
   /-- Same bits, other type with the same representation (for example `usize` → `u64`); also
   int ↔ float bit reinterpretation (`Emit` looks at the types on each side). `safe`: 0.17.1's
-  `bit_cast_safe`, which checks an exhaustive-enum result's tag in the op (`invalidEnumValue`);
+  `bit_cast_safe`, which checks an exhaustive-enum result's tag in the op (`invalidEnumValue`),
+  and the cast of Zig 0.14.1's expanded checked `@enumFromInt` (`checkExpandedEnumCasts`);
   without it an unnamed tag is illegal behaviour (`.illegal`). -/
   | bitcast (safe : Bool) (a : Val)
   | floatRound (op : FloatRoundOp) (a : Val)
@@ -913,21 +914,27 @@ instruction list finds every one). -/
 def safetyChecks (member : String) (insts : Array Inst) : Array SafetyCheck :=
   insts.filterMap fun i => i.safetyCheck?.filter (·.member == member)
 
+/-- The index of the first instruction of `body` at or after `k` that is not a debug
+instruction (`withoutDebug`). -/
+def nextNonDebug (body : Array Inst) (k : Nat) : Option Nat :=
+  if h : k < body.size then
+    if body[k].op matches .line _ | .dbg .. then nextNonDebug body (k + 1) else some k
+  else none
+termination_by body.size - k
+
 /-- `body[k]` is the unchecked cast of Sema's expanded safety-checked `@enumFromInt`
 (`Dialect.enumFromIntExpanded`): a `bitcast` to an exhaustive enum whose next instructions,
 debug instructions aside, are `is_named_enum_value` of it and a safety check
 (`Inst.safetyCheck?`) of that result with the `invalidEnumValue` handler. Nothing runs between
 the cast and the check, so the cast fails exactly where the check panics. -/
-def expandedEnumCast (types : Array Ty) (body : Array Inst) (k : Nat) : Bool :=
-  match body[k]? with
-  | some ⟨cast, ty, .bitcast false _⟩ =>
-    (types[ty]? matches some (.enum _ _ true _)) &&
-    match (withoutDebug (body.extract (k + 1) body.size)).toList with
-    | ⟨named, _, .isNamedEnum (.inst c)⟩ :: check :: _ =>
-      c == cast && check.safetyCheck?.any fun s =>
-        s.member == "invalidEnumValue" && s.ok == .inst named
-    | _ => false
-  | _ => false
+def expandedEnumCast (types : Array Ty) (body : Array Inst) (k : Nat) : Bool := Option.isSome do
+  let ⟨cast, ty, .bitcast false _⟩ ← body[k]? | none
+  guard (types[ty]? matches some (.enum _ _ true _))
+  let n ← nextNonDebug body (k + 1)
+  let ⟨named, _, .isNamedEnum (.inst c)⟩ ← body[n]? | none
+  guard (c == cast)
+  let s ← (← body[← nextNonDebug body (n + 1)]?).safetyCheck?
+  guard (s.member == "invalidEnumValue" && s.ok == .inst named)
 
 /-- `body` (nested bodies included) with each unchecked cast of an expanded `@enumFromInt`
 (`expandedEnumCast`) marked checked, the `bitcast_safe` of an exhaustive enum: an unnamed tag
@@ -935,7 +942,7 @@ is Sema's `invalidEnumValue` panic, which the check right after it raises, inste
 behaviour. Applied where `Dialect.enumFromIntExpanded` says Sema emits that expansion; a cast
 in any other shape stays unchecked (`.illegal`, an over-approximation of the native panic). -/
 partial def checkExpandedEnumCasts (types : Array Ty) (body : Array Inst) : Array Inst :=
-  let go := checkExpandedEnumCasts types
+  let go := checkExpandedEnumCasts types -- the nested bodies: every body-bearing `Op`
   let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
   let body := body.map fun i => { i with op := match i.op with
     | .block b => .block (go b)

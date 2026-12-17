@@ -29,6 +29,7 @@ AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
 # and 0.15.2 (`intcast_safe`).
 ENUM = ROOT / 'tests/roadmap/build-modes/stage2-air-enum'
 ENUM_EXHAUSTIVE = ('lightOf', 'smallOf', 'signedOf', 'wideOf', 'lightIf', 'lightSum')
+ENUM_FUNCS = ENUM_EXHAUSTIVE + ('openOf',)
 BINARY = ROOT / '.lake/build/bin/air2lean'
 NIB = "a read of the signed 4-bit field 'signed' of packed union"
 NIB_UNRECORDED = 'is outside the stage2_c profile: the model states the sign extension'
@@ -36,8 +37,21 @@ MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
 MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
 
 
-def export(version, name):
-    return json.loads((version / f'stage2-x86_64-divergences.{name}.json').read_text())
+def export(version, name, stem='stage2-x86_64-divergences'):
+    return json.loads((version / f'{stem}.{name}.json').read_text())
+
+
+def enum_export(version, fn):
+    return export(ENUM / version, fn, 'stage2-0141-enum-from-int')
+
+
+def unchecked_enum_casts(doc):
+    """The translation's `Zig.enumOf` lines, and those of them that are unchecked."""
+    gen, err = translate(doc)
+    assert gen is not None, err
+    casts = [line for line in gen.splitlines() if 'Zig.enumOf (' in line]
+    assert casts, gen
+    return casts, [line for line in casts if line.rstrip().endswith('(safe := false)')]
 
 
 def diagnose(doc):
@@ -112,26 +126,59 @@ class Stage2Rules(unittest.TestCase):
         an unchecked `bitcast`, `is_named_enum_value` and an `invalidEnumValue` check
         (`Dialect.enumFromIntExpanded`): the cast is translated as checked (`Zig.enumOf` without
         `safe := false`, an unnamed tag is `.panic`), for every tag width and signedness and in a
-        branch and a loop. The non-exhaustive `Open` has no check and keeps its unchecked cast.
-        The same 0.14.1 AIR under an LLVM profile, whose Sema emits `intcast_safe` and never this
-        shape, keeps every cast unchecked (fail closed); 0.15.2's `intcast_safe` is checked."""
+        branch and a loop. The non-exhaustive `Open` has no check and keeps its unchecked cast
+        at 0.14.1 (0.15.2's `intcast_safe` is checked; it cannot fail for a non-exhaustive enum).
+        The rewrite is confined to the Sema lowering that emits the expansion: the same 0.14.1
+        AIR under an LLVM profile, whose Sema emits `intcast_safe` and never this shape, keeps
+        every cast as it is written (scope, not soundness: the shape alone justifies the read)."""
         self.assertEqual(sorted(p.name for p in ENUM.iterdir()), ['0.14.1', '0.15.2'])
         for version, backend, checked in (('0.14.1', 'stage2_x86_64', True), ('0.14.1', 'stage2_llvm', False),
                                           ('0.15.2', 'stage2_x86_64', True)):
-            for fn in ENUM_EXHAUSTIVE + ('openOf',):
+            for fn in ENUM_FUNCS:
                 with self.subTest(version=version, backend=backend, fn=fn):
-                    doc = json.loads((ENUM / version / f'stage2-0141-enum-from-int.{fn}.json').read_text())
+                    doc = enum_export(version, fn)
                     doc['profile']['backend'] = backend
-                    gen, err = translate(doc)
-                    self.assertIsNotNone(gen, err)
-                    casts = [line for line in gen.splitlines() if 'Zig.enumOf (' in line]
-                    self.assertTrue(casts, gen)
-                    unchecked = [line for line in casts if line.rstrip().endswith('(safe := false)')]
-                    if fn == 'openOf':
-                        # 0.15.2's `intcast_safe` is checked; it cannot fail for a non-exhaustive enum.
-                        self.assertEqual(bool(unchecked), version == '0.14.1', casts)
-                    else:
-                        self.assertEqual(unchecked, [] if checked else casts, casts)
+                    casts, unchecked = unchecked_enum_casts(doc)
+                    want_checked = version != '0.14.1' if fn == 'openOf' else checked
+                    self.assertEqual(unchecked, [] if want_checked else casts, casts)
+
+    def test_enum_from_int_expansion_shape_only(self):
+        """A 0.14.1 stage2_x86_64 cast is read as checked only in Sema's exact shape
+        (`expandedEnumCast`): edited copies of `lightOf`, each breaking one condition, keep
+        every cast unchecked (`.illegal`): the `is_named_enum_value` reads another cast, the
+        check calls another handler (`corruptSwitch`), it branches on a constant and not on the
+        `is_named_enum_value` result, or another instruction comes between the two."""
+        def body(doc):
+            return doc['body']
+
+        def other_cast(doc):
+            b = body(doc)
+            k = next(i for i, inst in enumerate(b) if inst['tag'] == 'bitcast')
+            b.insert(k, dict(b[k], id=100))
+            b[k + 2]['args'] = [{'inst': 100}]
+
+        def other_handler(doc):
+            check = next(inst for inst in body(doc) if inst['tag'] == 'block')
+            call = check['body'][0]['else'][0]
+            call['callee']['func'] = call['callee']['func'].replace('invalidEnumValue', 'corruptSwitch')
+
+        def constant_condition(doc):
+            check = next(inst for inst in body(doc) if inst['tag'] == 'block')
+            named = next(inst for inst in body(doc) if inst['tag'] == 'is_named_enum_value')
+            check['body'][0]['args'] = [{'ty': named['ty'], 'val': 'true'}]
+
+        def between(doc):
+            b = body(doc)
+            k = next(i for i, inst in enumerate(b) if inst['tag'] == 'is_named_enum_value')
+            b.insert(k + 1, dict(next(inst for inst in b if inst['tag'] == 'intcast'), id=101))
+
+        self.assertEqual(unchecked_enum_casts(enum_export('0.14.1', 'lightOf'))[1], [])
+        for edit in (other_cast, other_handler, constant_condition, between):
+            with self.subTest(edit=edit.__name__):
+                doc = enum_export('0.14.1', 'lightOf')
+                edit(doc)
+                casts, unchecked = unchecked_enum_casts(doc)
+                self.assertEqual(unchecked, casts, casts)
 
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even

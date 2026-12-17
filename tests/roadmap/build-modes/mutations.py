@@ -61,6 +61,18 @@ MUTANTS = {
         'translator', 'Air2Lean/Air/Dialect.lean', '  | .llvm | .legacy | .c | .wasm | .unrecorded => false',
         '  | .llvm | .legacy | .c | .wasm | .unrecorded => true',
         ('Stage2Rules.test_enum_from_int_expansion_checked',)),
+    'enum-cast-check-of-any-cast': (
+        'translator', 'Air2Lean/Air/Op.lean', '  guard (c == cast)', '  guard true',
+        ('Stage2Rules.test_enum_from_int_expansion_shape_only',)),
+    'enum-cast-any-handler-or-condition': (
+        'translator', 'Air2Lean/Air/Op.lean',
+        '  guard (s.member == "invalidEnumValue" && s.ok == .inst named)', '  guard true',
+        ('Stage2Rules.test_enum_from_int_expansion_shape_only',)),
+    'enum-cast-check-anywhere-later': (
+        'translator', 'Air2Lean/Air/Op.lean',
+        '  let s ← (← body[← nextNonDebug body (n + 1)]?).safetyCheck?',
+        '  let s ← ((body.extract (n + 1) body.size).filterMap (·.safetyCheck?)).back?',
+        ('Stage2Rules.test_enum_from_int_expansion_shape_only',)),
 }
 
 

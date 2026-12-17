@@ -279,6 +279,10 @@
           "anchor": "def test_enum_from_int_expansion_checked"
         },
         {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_enum_from_int_expansion_shape_only"
+        },
+        {
           "path": "tests/roadmap/build-modes/FloatMod.lean",
           "anchor": "def agrees"
         },
@@ -353,6 +357,21 @@
         },
         {
           "name": "enum-from-int-expansion-any-backend",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-check-of-any-cast",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-any-handler-or-condition",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-check-anywhere-later",
           "path": "tests/roadmap/build-modes/mutations.py",
           "category": "profile-selection"
         },
