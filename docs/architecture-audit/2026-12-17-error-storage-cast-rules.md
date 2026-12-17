@@ -69,7 +69,11 @@ reached only by a later recovery, which is itself checked.
 - R-a, R-b: `toOpaque` and `fromOpaque` are admitted for every pointee and in both allocator
   models.
 - R-c: a global alias is decided by `castErrorCapability`; an opaque field no longer makes the
-  graph unresolved. A cycle no longer rejects.
+  graph unresolved. A cycle no longer rejects. A constant opaque pointer to an error-free global
+  (`const h: *Handle = @ptrCast(&g)`) views no bytes and is admitted; over an error-bearing
+  global it stays with the subobject checks (and R-d).
+- The walk's bound is now on distinct types (1024), not on visits; the budget controls of
+  `GlobalAlias.lean` use a chain of 1100 distinct types.
 
 ## What stays rejected, and why
 
@@ -78,8 +82,8 @@ reached only by a later recovery, which is itself checked.
 | typed↔typed casts that change the decoder over error storage (`*anyerror!u32 → *u32`) | held for its own PR with rows for a `u8` read of a code byte, a write-then-error-read and a padding/undefined pointee pair; until then the old diagnostic |
 | vector pointees on either side of a cast | a vector has no defined byte layout (langref §Vectors) |
 | `@ptrFromInt` to an error-bearing pointee, `extern` opaque handles | no provenance: the bytes were not written by the program |
-| std-declared opaque types (`Io.AnyFuture`) | a model handle, not program storage; rejected in every use by `checkTy` |
-| R-d (escapes from error-bearing globals) | its own PR, with the `GlobalAlias.lean` negatives as differential rows |
+| std-declared opaque types (`Io.AnyFuture`) | a model handle, not program storage; rejected in every use by `checkTy`, and neither side of a round trip in `CheckCtx.bitcast` |
+| R-d (escapes from error-bearing globals: an interface over a context in a global, `Io.Threaded.global_single_threaded.io()`) | its own PR, with the `GlobalAlias.lean` negatives as differential rows |
 | a capability walk that does not finish (unknown type, `anyerror` set, budget) | `none` fails closed |
 
 ## Differential table
