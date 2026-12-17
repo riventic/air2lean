@@ -710,6 +710,24 @@ def sliceArray (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Zig.
 
 attribute [zig_run] sliceArray
 
+structure sliceCastArrayLocals where
+  deriving Inhabited
+
+inductive sliceCastArrayExit where
+  | ret (v : Zig.Slice)
+
+def sliceCastArray (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Zig.Slice) := do
+  let e ← ((do
+    let i2 ← pure (p0)
+    let i3 ← pure i2
+    let i4 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
+    let i5 ← Zig.callM (Zig.checkSliceEnd (16 : BitVec 64) (0 : BitVec 64) i4 0 >>= fun _ => pure (⟨i3, i4⟩ : Zig.Slice))
+    pure (.ret i5)) : Zig.MM sliceCastArrayLocals sliceCastArrayExit).run' (default : sliceCastArrayLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] sliceCastArray
+
 structure sliceEndLocals where
   deriving Inhabited
 

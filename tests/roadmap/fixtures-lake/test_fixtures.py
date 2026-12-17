@@ -179,6 +179,21 @@ class Instance(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "already names Model"):
             fx.instance(self.primary, ["V0_17_1=Model", "Model=Raw"], True)
 
+    def test_expected_values_are_each_instances_own(self):
+        # The primary's sibling Expected.lean: each instance needs its own, not the primary's renamed.
+        expected = self.primary.with_name("Expected.lean")
+        expected.write_text("namespace Fix.V0_17_1.Expected\ndef tag : Nat := 1\nend Fix.V0_17_1.Expected\n")
+        own = self.instance.with_name("Expected.lean")
+        with self.assertRaisesRegex(SystemExit, "is missing"):
+            fx.instance(self.primary, ["V0_17_1=V0_14_1"], True)
+        own.parent.mkdir(parents=True, exist_ok=True)
+        own.write_text(expected.read_text().replace("V0_17_1", "V0_14_1"))
+        with self.assertRaisesRegex(SystemExit, "renamed"):
+            fx.instance(self.primary, ["V0_17_1=V0_14_1"], True)
+        own.write_text(own.read_text().replace(":= 1", ":= 0"))
+        self.assertEqual(fx.instance(self.primary, ["V0_17_1=V0_14_1"], True), 0)
+        self.assertEqual(fx.instance(self.primary, ["V0_17_1=V0_14_1"], False), 0)
+
 
 class Run(Repo):
     def test_runs_built_modules_only(self):
