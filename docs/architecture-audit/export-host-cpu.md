@@ -25,21 +25,25 @@ x86_64-linux claim is about). Engine-ledger row `floatops-linux-export` points h
   `-mcpu=baseline`, the CI target". `assurance/build-modes.json`'s premise TRU-03 trusts "LLVM
   lowering of the same source with -OReleaseSafe -mcpu=baseline". The committed x86_64-linux
   translations come from `znver4` AIR.
-- **The CPU changes the AIR.** The same patched compiler on one x86_64-linux host (arc, a
-  `znver4` CPU) exported every example twice, once at the native CPU and once at
-  `-mcpu=baseline`. Every file's profile differs. The bodies of these files differ as well
-  (raw JSON without the profile; NORMALIZED below counts after `normalize-air.py`'s identity
-  renaming):
+- **The CPU changes the profile, not the bodies (outside `floatops`).** The same patched
+  compiler on one x86_64-linux host (arc, a `znver4` CPU) exported every example twice, once at
+  the native CPU and once at `-mcpu=baseline`. Every file's profile differs. The raw JSON without
+  the profile differed in these files:
 
-  | Zig | example: files whose body differs |
+  | Zig | example: files whose raw JSON differs |
   |---|---|
-  | 0.17.1 | atomics 3 (`mpRelaxed`, `sbRelaxed`, `twoPlusTwoW`), layout 4 (`bumpB` ×2, `bumpInner`, `numInt`), lists 2 (`freeAll`, `sumRange`), sync 6 (`Io.Event.set`, `Io.Event.waitUncancelable`, `gatePair`, `handoff`, `handoffAll`, `semaphoreCounter`), threads 3 (`disjoint`, `race`, `xchgRace`) |
-  | 0.16.0 | atomics 4 (+`stackPush`), iogroup 3 (`Io.Mutex.*`), layout 4, lists 8 (`dupe`, `dupeZLen`, `freeAll`, `sumRange`, `dupeSentinel` ×2, `dupeZ` ×2), slices 1 (`subZ`), sync 14, threads 4 (+`claimOnce`) |
-  | 0.15.2 | atomics 5 (+`mpRelAcq`), threads 5 (+`parallelCounter`), threadsync 37 |
-  | 0.14.1 | threadsync 59 (its goldens record `x86_64`: the baseline export matches them, the native one does not) |
+  | 0.17.1 | atomics 3, layout 4, lists 2, sync 6, threads 3 |
+  | 0.16.0 | atomics 4, iogroup 3, layout 4, lists 8, slices 1, sync 14, threads 4 |
+  | 0.15.2 | atomics 5, threads 5, threadsync 37 |
+  | 0.14.1 | threadsync 59 |
 
-  Every other example: no body difference. NORMALIZED: (filled from the job's probe).
-- **The translations.** GEN: (filled from the job's probe).
+  After the compiler-identity normalization `check.sh` applies (`normalize-air.py`:
+  `__func_N`, `__anon_N`, …), each of these examples has **0** differing files at every
+  version. The raw differences are identity numbering only. The translations of the two exports
+  are equal line for line (the profile's `cpu` lines aside) for each example in the table. So
+  no committed `Gen.lean`, `AirCert` or proof changes under baseline. Only the profile records
+  change. This confirms `golden-host.md`'s "the CPU does not change these translations" for
+  the corpus outside `floatops`.
 - **`floatops`.** At a CPU with `fma` the f32 (0.17.1 also f16) `@mulAdd` is the CPU's
   instruction, and the model states compiler_rt's routine, so the translator rejects the export
   (`Dialect.mulAddModel`, `docs/floats.md` §Targets). That rejection is right. So on a `znver4` host
@@ -53,10 +57,9 @@ x86_64-linux claim is about). Engine-ledger row `floatops-linux-export` points h
   2. `slices`: "AIR output for slices does not match its golden files" (0.15.2, 0.16.0, 0.17.1).
      This is an exporter change (a pointer type's `sentinel_value`), not the CPU.
 
-  The atomics/sync/threads/lists/layout comparisons passed there. The runner's CPU (not in the
-  log) therefore has the features these bodies depend on. The check is still not
-  host-independent: a runner or a developer host without them (the Rosetta container is one)
-  exports other bodies and fails, as 0.14.1's `x86_64` goldens show from the other side.
+  The other examples pass there, as the normalized comparison above predicts. So today the
+  fresh-export check depends on the host CPU through `floatops` alone. It passes on a host
+  without `fma` (the Rosetta container) and fails on every `fma` host, the CI runners included.
 
 ## Finding
 
@@ -64,7 +67,8 @@ The x86_64-linux case of a claim is "the program as compiled for the exporting h
 which CPU that is depends on where the goldens were last exported. That is not the
 documented reference (`-mcpu=baseline`, TRU-03). It is also not one CPU across the corpus
 (`znver4` and `x86_64` side by side, in one version). A re-export on another host changes
-bodies (table above) and makes `floatops` untranslatable. Nothing false is committed: each
+every profile record, and on an `fma` host it makes `floatops` untranslatable. It changes no
+other body or translation (measured above). Nothing false is committed: each
 translation is a faithful model of the AIR it was made from, and the profile names its CPU. The
 gap is that the claim's target is chosen by accident, and fresh-export checks are
 host-dependent.
@@ -74,9 +78,10 @@ host-dependent.
 - **(a) Baseline everywhere.** `check.sh`, `dispatch/check.sh` and `conformance.py` pass
   `-mcpu=baseline` on every Linux host (one rule with aarch64-linux). Then every x86_64-linux
   golden is re-exported once.
-  - Cost: one regeneration of the x86_64-linux goldens (every file's profile record; the bodies
-    in the table; GEN-CHANGES). Every claim's x86_64-linux CPU becomes `x86_64` (baseline), which
-    the maintainer approves as a profile change.
+  - Cost: one re-export of the 697 `znver4` golden files. Only their profile records change, and
+    the profile records in the `Gen.lean` headers and `AirCert`s that quote them; no translation
+    body and no proof changes (measured above). Every claim's x86_64-linux CPU becomes `x86_64`
+    (baseline), which the maintainer approves as a profile change.
   - Gains: the export is host-independent (any x86_64 host, CI runner or the Rosetta container
     gives the same AIR). The claims match `docs/floats.md` and TRU-03, which are about baseline.
     The native differential harness and the AIR describe the same CPU. `floatops` translates on
@@ -92,9 +97,8 @@ host-dependent.
     `znver4` code (the Rosetta container, older CI runners) can still export it, but cannot run
     the native differential at that CPU.
 - **(c) Both profiles.** Each x86_64-linux case is exported and translated at baseline and at
-  `znver4`, the latter as an `air-linux-x86_64-znver4/` overlay plus `Gen-…-znver4.lean` where the
-  bodies differ.
-  - Cost: a second golden set for the examples in the table, a second case per claim in the
+  `znver4`, the latter as an `air-linux-x86_64-znver4/` overlay.
+  - Cost: a second profile per case whose bodies are identical outside `floatops`, a second case per claim in the
     inventory and the case-family machinery, two CI exports. A CPU selector in `check.sh`'s
     golden lookup would be new mechanism. `floatops` exists only in the baseline profile.
 
