@@ -104,7 +104,7 @@ theorem intToNestedStructs_other :
     (intToNestedStructs (bits 96 (code "C" * 2 ^ 16 + code "A" * 2 ^ 64))).run =
       some (.error .unspecified) := by
   decide +kernel
-/-- A tagged union field (its registered instance: the payload, then the tag at 2) beside an
+/-- A tagged union field (`Zig.Enc.tagged`: the payload, then the tag at 2) beside an
 error at 4. -/
 theorem intToWithUnionStructs_ok :
     (intToWithUnionStructs (bits 96

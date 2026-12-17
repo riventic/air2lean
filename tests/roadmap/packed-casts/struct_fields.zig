@@ -7,8 +7,8 @@
 //! set, `anyerror`, `?E`, `E!u8` and `?(E!u8)` as struct fields, `?u8`, a tuple holding an error
 //! or an optional, a nested struct holding an error, a tagged union beside an error; a struct
 //! holding an error as a tuple field, an optional payload and an error union payload; a tagged
-//! union whose payload is an `auto` struct. A tagged union's payload is decoded by the union's own
-//! encoding: error storage or an optional there stays outside (`reject_items.zig`). The codes
+//! union whose payload is an `auto` struct. A tagged union's payloads are the cast's too
+//! (`Zig.Enc.tagged`, `union_payloads.zig`). The codes
 //! differ between compilations: `native.zig` builds its inputs from its own codes and maps
 //! results back (`ix`, `ixs`), as `ModelStructFields.lean` does with the exported numbering. Zig
 //! 0.16.0 and 0.17.1 reject these casts (`compile-errors/`).

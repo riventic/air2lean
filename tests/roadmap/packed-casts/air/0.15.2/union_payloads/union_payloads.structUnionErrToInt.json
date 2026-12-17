@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.unionStructErrToInt",
+ "name": "union_payloads.structUnionErrToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 49
+  "file": "union_payloads.zig",
+  "module": "union_payloads",
+  "decl_line": 131
  },
  "params": [
   0
@@ -116,58 +116,39 @@
    "k": "noreturn"
   },
   {
-   "k": "union",
-   "name": "reject_items.unionStructErrToInt__union_265",
+   "k": "struct",
+   "name": "union_payloads.SU",
    "module": "root",
    "layout": "auto",
-   "tag": 5,
    "fields": [
     {
-     "name": "s",
-     "ty": 6
+     "name": "v",
+     "ty": 5,
+     "offset": 0
     },
     {
-     "name": "z",
-     "ty": 7
+     "name": "x",
+     "ty": 6,
+     "offset": 4
     }
    ],
    "abi_size": 6,
    "abi_align": 2
   },
   {
-   "k": "enum",
-   "name": "@typeInfo(reject_items.unionStructErrToInt__union_265).@\"union\".tag_type.?",
-   "module": "root",
-   "tag": 8,
-   "exhaustive": true,
-   "fields": [
-    {
-     "name": "s",
-     "value": "0"
-    },
-    {
-     "name": "z",
-     "value": "1"
-    }
-   ],
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "struct",
-   "name": "reject_items.unionStructErrToInt__union_265__struct_267",
+   "k": "union",
+   "name": "union_payloads.UE",
    "module": "root",
    "layout": "auto",
+   "tag": 7,
    "fields": [
     {
      "name": "e",
-     "ty": 9,
-     "offset": 0
+     "ty": 8
     },
     {
-     "name": "y",
-     "ty": 7,
-     "offset": 2
+     "name": "x",
+     "ty": 6
     }
    ],
    "abi_size": 4,
@@ -176,16 +157,28 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
   },
   {
-   "k": "int",
-   "signed": false,
-   "bits": 1,
-   "abi_size": 1,
-   "abi_align": 1
+   "k": "enum",
+   "name": "union_payloads.TE",
+   "module": "root",
+   "tag": 6,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "e",
+     "value": "0"
+    },
+    {
+     "name": "x",
+     "value": "1"
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 2
   },
   {
    "k": "error_set",

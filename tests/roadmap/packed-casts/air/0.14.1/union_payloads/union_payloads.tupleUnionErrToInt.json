@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.tupleUnionErrToInt",
+ "name": "union_payloads.tupleUnionErrToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 54
+  "file": "union_payloads.zig",
+  "module": "union_payloads",
+  "decl_line": 144
  },
  "params": [
   0
@@ -132,7 +132,7 @@
   },
   {
    "k": "union",
-   "name": "reject_items.V",
+   "name": "union_payloads.UE",
    "module": "root",
    "layout": "auto",
    "tag": 7,
@@ -143,7 +143,7 @@
     },
     {
      "name": "x",
-     "ty": 9
+     "ty": 6
     }
    ],
    "abi_size": 4,
@@ -158,9 +158,9 @@
   },
   {
    "k": "enum",
-   "name": "@typeInfo(reject_items.V).@\"union\".tag_type.?",
+   "name": "union_payloads.TE",
    "module": "root",
-   "tag": 10,
+   "tag": 6,
    "exhaustive": true,
    "fields": [
     {
@@ -172,8 +172,8 @@
      "value": "1"
     }
    ],
-   "abi_size": 1,
-   "abi_align": 1
+   "abi_size": 2,
+   "abi_align": 2
   },
   {
    "k": "error_set",
@@ -183,20 +183,6 @@
    ],
    "abi_size": 2,
    "abi_align": 2
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 1,
-   "abi_size": 1,
-   "abi_align": 1
   }
  ]
 }

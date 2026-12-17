@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.tupleUnionErrToInt",
+ "name": "union_payloads.unionStructErrToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 54
+  "file": "union_payloads.zig",
+  "module": "union_payloads",
+  "decl_line": 119
  },
  "params": [
   0
@@ -116,34 +116,58 @@
    "k": "noreturn"
   },
   {
-   "k": "tuple",
+   "k": "union",
+   "name": "union_payloads.US",
+   "module": "root",
+   "layout": "auto",
+   "tag": 5,
    "fields": [
     {
-     "ty": 5,
-     "offset": 0
+     "name": "s",
+     "ty": 6
     },
     {
-     "ty": 6,
-     "offset": 4
+     "name": "z",
+     "ty": 7
     }
    ],
    "abi_size": 6,
    "abi_align": 2
   },
   {
-   "k": "union",
-   "name": "reject_items.V",
+   "k": "enum",
+   "name": "union_payloads.TS",
+   "module": "root",
+   "tag": 7,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "s",
+     "value": "0"
+    },
+    {
+     "name": "z",
+     "value": "1"
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "union_payloads.Inner",
    "module": "root",
    "layout": "auto",
-   "tag": 7,
    "fields": [
     {
      "name": "e",
-     "ty": 8
+     "ty": 8,
+     "offset": 0
     },
     {
-     "name": "x",
-     "ty": 9
+     "name": "y",
+     "ty": 7,
+     "offset": 2
     }
    ],
    "abi_size": 4,
@@ -157,46 +181,13 @@
    "abi_align": 2
   },
   {
-   "k": "enum",
-   "name": "@typeInfo(reject_items.V).@\"union\".tag_type.?",
-   "module": "root",
-   "tag": 10,
-   "exhaustive": true,
-   "fields": [
-    {
-     "name": "e",
-     "value": "0"
-    },
-    {
-     "name": "x",
-     "value": "1"
-    }
-   ],
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
    "k": "error_set",
    "errors": [
-    "A",
-    "B"
+    "C",
+    "D"
    ],
    "abi_size": 2,
    "abi_align": 2
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 1,
-   "abi_size": 1,
-   "abi_align": 1
   }
  ]
 }
