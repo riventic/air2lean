@@ -3,8 +3,9 @@
 Class: SOUNDNESS of the certificate chain (V02), found while proving the preservation theorem of
 the Canon rewrite that drops a safety check whose condition is always true
 (`Air2Lean/SemCheck.lean`). Status: finding 1 is a limit of the statement, proved up to `⊑`;
-finding 2 is open (the rewrite makes a drop that no relation of `Sem` covers today, and the
-binding rejects it); finding 3 is fixed fail-closed in the rewrite (a pointer duplicate is
+finding 2 is fixed for an `x` that compares unsigned at the `add`'s type (an equality after the
+`add`, `DupCheck.execBody_addHead`, bound) and open for a signed `x` (no relation of `Sem` covers
+the drop, and the binding rejects it); finding 3 is fixed fail-closed in the rewrite (a pointer duplicate is
 dropped only where both comparisons read one memory), and a duplicate with only still
 instructions between, or with an operand that is no pointer past any instruction, is proved an
 equality (`DupCheck.execFunc_dup`, `DupCheck.execFunc_dupTyped`). Severity: latent (see
@@ -65,12 +66,16 @@ Options:
   help alone: without the value typing, the type of the binding instruction says nothing about
   the value.
 
-State: neither is taken. The theorem does not cover this case, and the native binding
-`CanonCertificate.zeroLeBound` rejects it (a control in `CanonCheck.lean`, on the rewrite's
-actual output). The first option is the one that removes the cause. It adds no premise and
-changes no statement, but it is work in `Sem.lean`, so it is that lane's to schedule. With it
-the case still needs the walk of finding 3: the comparison is true only after the `add` ran
-without overflow.
+State: fixed for an unsigned `x` without either option (decision 2026-12-17, candidate B, PR
+#1173: the comparison takes its signedness and width from `x`'s static type, which the
+environment records). Where every binding has its static type (`Drop.EnvT`, carried by
+`Walk.execFunc_walk_inv`), `x <= x + y` after an `add` that returned at an unsigned type, with
+`x`'s static type comparing unsigned at the same width (`DupCheck.addLe`), is `true` on every
+memory (`DupCheck.evalMem_addLe`), so the drop is an equality (`DupCheck.execBody_addHead`, in
+`execFunc_dupTyped`), bound by `CanonCertificate.dupBound` (0.15.2 `slices.copyWithin` leaves
+its `trusted-Canon` line). The counterexample's function (`x : i8`) is still dropped by the
+rewrite, which reads only the `add`'s type, and the binding rejects it (a control in
+`CanonCheck.lean`), so it stays trusted.
 
 ## 3. A duplicate pointer comparison after a call: not `≼` for every oracle
 
@@ -199,13 +204,16 @@ typing is needed: `Sem` binds every instruction at its own type (`env.set i.id i
 Not covered, and still rejected by the binding: a duplicate whose operands are both pointers, or
 constants other than integers (an enum tag, a float), past a call, a store or a load (a load
 records its access in the memory, so even a load-only gap is no still step), a function that
-binds an ID at two types (the type table's check fails), and finding 2. A pointer duplicate past
-a call is not `≼` (`dup_not_ub`). Finding 2 needed a value typing of `Sem` (the comparison took
-its sign from the value, and the walk's invariant is kept by a binding of any value, so it can
-carry a typing of the recorded types but not of the values). Since 2026-12-17 (PR #1173,
-decision: candidate B of the V02 register) the comparison takes sign and width from its first
-operand's static type (`Sem.cmpTy?`), so finding 2 needs only the recorded types (`Drop.EnvT`)
-and the `add` that returned; its binding is not built yet.
+binds an ID at two types (the type table's check fails), finding 2 with `x` signed, and an
+`x <= x + y` whose comparison is in another body than its `add` or whose `x` is a constant
+(`DupCheck.addTail` looks only in the `add`'s own list, at an instruction `x`). A pointer
+duplicate past a call is not `≼` (`dup_not_ub`). Finding 2 needed a value typing of `Sem` (the
+comparison took its sign from the value, and the walk's invariant is kept by a binding of any
+value, so it can carry a typing of the recorded types but not of the values). Since 2026-12-17
+(PR #1173, decision: candidate B of the V02 register) the comparison takes sign and width from
+its first operand's static type (`Sem.cmpTy?`), so finding 2 needs only the recorded types
+(`Drop.EnvT`) and the `add` that returned: `DupCheck.evalMem_addLe`, `execBody_addHead`, bound by
+`dupBound` (PR #1180).
 
 ## Reachability
 

@@ -363,7 +363,7 @@ rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 fun
 | 4 `argRanks` | part of `decode` (the function before has no meaning in `Sem`: `.arg` reads runtime slots) | stays trusted; `argViolations` checks the result natively |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
-| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` and a duplicate of two pointers past an instruction that may change the memory: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
+| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
@@ -864,8 +864,9 @@ check of `x`, then the first comparison in `S` with the same operation and opera
 type (`y`; a comparison at a vector type is lane-wise), the
 instructions `Q` between `y` and its check (`TrueCheck.between`), the check in `S`, and a rest
 that names neither: `y` and its check go. The proof carries what the run knows past the
-instructions between: `x` is bound to the comparison's value `v`, and the comparison has the value
-`v` on the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
+instructions between: `x` is bound to the comparison's value `v` (or `v` is `true`, for
+`x <= x + y` after its `add`, which binds no comparison), and the comparison has the value `v` on
+the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
 `v` is `true` (`DupCheck.checkOf_ok`: the `else` body panics). At `y`, the comparison has the
 value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
@@ -914,18 +915,25 @@ empty block, an inline block with a call, a `slice_len`), compared before it and
 it too, and rejects one whose instruction between binds the operand or the comparison again, a
 pointer duplicate past a call, and one whose operand's ID is bound at a pointer type as well.
 
-Not covered, and rejected by the binding: `x <= x + y`, a duplicate whose operands are both
-pointers, or constants other than integers (an enum tag, a float), past an instruction that may
-change the memory (a call, a store, or a load, which records its access in the memory), and a
-`0 <= x` whose comparison and check are separated by an instruction that is not
-`TrueCheck.between`. The first is true only after what ran before it, and only for operands of
-one signedness: `Sem`'s `add` takes its operands at the width of its type whatever their
-signedness, and the comparison takes its sign and width from the static type of its first
-operand (`Sem.cmpTy?`, decision 2026-12-17; before it the value's sign, audit finding 2), so it
-holds for an `x` of an unsigned type with the `add` at that type, past an `add` that returned:
-the recorded types (`Drop.EnvT`, which `Walk.execFunc_walk_inv` carries) suffice, and no value
-typing of `Sem` is needed. Its binding is not built yet. A pointer duplicate past a call is not
-even `≼` (`CanonCheck.lean`, `dup_not_ub`).
+`x <= x + y` is true only after what ran before it, and only for operands of one signedness:
+`Sem`'s `add` takes its operands at the width of its type whatever their signedness, and the
+comparison takes its sign and width from the static type of its first operand (`Sem.cmpTy?`,
+decision 2026-12-17; before it the value's sign, audit finding 2). So it holds for an `x` whose
+static type compares unsigned at the width of an unsigned `add` with an overflow check
+(`DupCheck.addLe`), after that `add` returned: the recorded types (`Drop.EnvT`, which
+`Walk.execFunc_walk_inv` carries) suffice, and no value typing of `Sem` is needed
+(`DupCheck.evalMem_addLe`). The `add` takes the place of the first comparison: `dupTail` drops
+the comparison and its check past any instruction that binds neither `x` nor the sum
+(`DupCheck.execBody_addHead`), and `execFunc_dupTyped` covers both drops in one walk
+(`DupCheck.typedHead`), an equality that `dupBound` binds (0.15.2 `slices.copyWithin`).
+
+Not covered, and rejected by the binding: `x <= x + y` with `x` signed (`CanonCheck.add_not_ub`'s
+function, which the rewrite drops: it reads only the `add`'s type), a duplicate whose operands
+are both pointers, or constants other than integers (an enum tag, a float), past an instruction
+that may change the memory (a call, a store, or a load, which records its access in the memory),
+and a `0 <= x` whose comparison and check are separated by an instruction that is not
+`TrueCheck.between`. A pointer duplicate past a call is not even `≼` (`CanonCheck.lean`,
+`dup_not_ub`).
 
 ### How SEM-06 shrinks
 
