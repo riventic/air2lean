@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.tupleErrFieldToInt",
+ "name": "reject_items.autoTupleErrToInt",
  "module": "root",
  "src": {
   "file": "reject_items.zig",
   "module": "reject_items",
-  "decl_line": 31
+  "decl_line": 24
  },
  "params": [
   0
@@ -116,15 +116,34 @@
    "k": "noreturn"
   },
   {
+   "k": "struct",
+   "name": "reject_items.autoTupleErrToInt__struct_225",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "t",
+     "ty": 5,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 2
+  },
+  {
    "k": "tuple",
    "fields": [
     {
-     "ty": 5,
+     "ty": 6,
      "offset": 0
     },
     {
-     "ty": 6,
+     "ty": 7,
      "offset": 2
+    },
+    {
+     "ty": 7,
+     "offset": 3
     }
    ],
    "abi_size": 4,
