@@ -951,7 +951,8 @@ theorem turn_ok {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.s
       · have : s.kids.size + 1 = child := by rw [hc]; simp only at hsz ⊢; omega
         rw [this, upd_self]
         intro G₁ m₁' hg hi _
-        exact hdisp tgt g₀ hg₀ child G₁ m₁' _ (by rw [← this]; exact Nat.succ_pos _) hg hi
+        have := hdisp tgt g₀ hg₀ child G₁ m₁' _ (by rw [← this]; exact Nat.succ_pos _) hg hi
+        unfold WP at this; exact this
       · have : s.kids.size + 1 = child := by rw [hc]; simp only at hsz ⊢; omega
         rw [this, upd_self]; exact hg₀
       · rcases hr with ⟨hov, p', g, hts, hi, hpk, hch, hd⟩ | hr
@@ -979,7 +980,8 @@ theorem turn_ok {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.s
         rw [this, upd_self]
         intro G₁ m₁' hg hi _
         refine ⟨fun hstr => ⟨by rw [← this]; exact Nat.succ_pos _, hg ▸ hj₀ hstr⟩, ?_⟩
-        exact hdisp tgt g₀ hg₀ child G₁ m₁' _ (by rw [← this]; exact Nat.succ_pos _) hg hi
+        have := hdisp tgt g₀ hg₀ child G₁ m₁' _ (by rw [← this]; exact Nat.succ_pos _) hg hi
+        unfold WP at this; exact this
       · have : s.kids.size + 1 = child := by rw [hc]; simp only at hsz ⊢; omega
         rw [this, upd_self]; exact hg₀
       · rcases hr with ⟨hov, p', g, hts, hi, hpk, hch, hd⟩ | hr
