@@ -25,6 +25,7 @@ import json
 import os
 from pathlib import Path
 import random
+from typing import NamedTuple
 import re
 import shlex
 import subprocess
@@ -736,12 +737,11 @@ class Gen:
 
 
 def generate(seed, profile="core"):
-    return (LangGen if profile == "lang" else Gen)(seed, profile).program()
+    return profile_classes(profile).gen(seed, profile).program()
 
 
 # --- typechecker (the generator's invariants) --------------------------------------------
 
-EXIT = {"return", "fail", "break", "fail2", "continue", "break_to", "continue_to", "break_blk"}
 CORE_CASTS = ("i2u", "widen8", "u2i", "trunc8", "intcast8")
 WIDE_STMT_TAGS = {"let_array", "arr_set", "ptr_elem", "let_slice", "for_slice", "sstore", "let_opt", "set_opt",
                   "if_opt", "let_struct", "set_field", "copy_struct", "ptr_field", "bump_struct"}
@@ -771,7 +771,9 @@ def _block_exits(block):
 
 
 RESERVED = {"U", "P", "FuzzError", "std", "bump", "bumpP", "swap", "entry", "r", "a", "b", "t", "p", "d",
-            "fuzz_buf", "fuzz_fba", "fuzz_base", "gsel", "gmix", "gany", "grep", "gscale", "GPair", "T"}
+            "fuzz_buf", "fuzz_fba", "fuzz_base", "gsel", "gmix", "gany", "grep", "gscale", "GPair", "T",
+            # the lang profile's declarations (`LangRenderer.lang_source`, `REC_SOURCE`)
+            "K", "V", "Tu", "M", "E", "B", "rec", "even", "odd", "rdown"}
 PURE_TAGS = {"lit", "var", "bin", "shr", "mod", "cast"}
 EXT_STMT_TAGS = {"unreach_if", "with_alloc", "with_create"}
 EXT_EXPR_TAGS = {"div", "shift", "arith", "neg", "conv", "uindex", "usindex", "unwrap", "cunreach", "try", "gcall",
@@ -780,6 +782,7 @@ FREE_MODES = ("defer", "end", "leak")
 # lang profile. Exits (`continue`, labelled `break`/`continue`, `fail2` = `return error.Other`) are
 # statements of their own; `@V` and `@E` are the static types of vector and enum expressions.
 LANG_EXIT_TAGS = {"continue", "break_to", "continue_to", "break_blk", "fail2"}
+EXIT = {"return", "fail", "break"} | LANG_EXIT_TAGS
 LANG_COMPOUND = ("switch_enum", "switch2", "for_mat", "lblock", "if_optp", "with_arena")
 LANG_STMT_TAGS = {"let_packed", "set_pfield", "ptr_pfield", "set_pbits", "let_vec", "set_vec", "set_lane",
                   "let_tuple", "set_titem", "ptr_titem", "let_enum", "set_enum", "let_eu", "let_mat", "mat_set",
@@ -794,7 +797,12 @@ LANG_SHAPE_KEYS = ("packed", "vec", "tuple", "mat", "bunion", "sarr")
 LANG_GLOBAL_TYPES = ("u8", "u16", "u64", "i64")
 ATOMIC_TYPES = ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64")
 RMW_OPS = ("Xchg", "Add", "Sub", "And", "Nand", "Or", "Xor", "Max", "Min")
+# The orderings Zig accepts per atomic op (generator and checker).
+RMW_ORDERS = ("monotonic", "acquire", "release", "acq_rel", "seq_cst")
+STORE_ORDERS = ("monotonic", "release", "seq_cst")
+LOAD_ORDERS = ("monotonic", "acquire", "seq_cst")
 ENUM_VALUES = {"a": 0, "b": 1, "c": 2, "d": 9}  # `const E = enum(u8) { a, b, c, d = 9 };`
+ENUM_NAMES = {v: k for k, v in ENUM_VALUES.items()}
 BIT_OPS = ("popCount", "clz", "ctz", "bitReverse", "byteSwap")
 # The name slots of lang nodes (`_refs`): (index, how).
 LANG_NAME_REFS = {
@@ -869,7 +877,7 @@ class Checker:
             self._unique(self.top, f["name"])
         for g in program["globals"]:
             self._unique(self.top, g["name"])
-            if g["ty"] not in (("u32", "i32") + LANG_GLOBAL_TYPES * self.lang):
+            if g["ty"] not in ("u32", "i32") + (LANG_GLOBAL_TYPES if self.lang else ()):
                 raise TypeError_(f"global {g['name']} type")
             self._lit(g["ty"], g["init"])
             self.globals[g["name"]] = g["ty"]
@@ -882,7 +890,7 @@ class Checker:
 
     def check_shape(self):
         shape = self.shape
-        if sorted(shape) != sorted(list(DEFAULT_SHAPE) + list(LANG_SHAPE_KEYS) * self.lang) or \
+        if sorted(shape) != sorted(list(DEFAULT_SHAPE) + (list(LANG_SHAPE_KEYS) if self.lang else [])) or \
                 sorted(shape["fields"]) != ["x", "y"]:
             raise TypeError_("types")
         ints, floats = shape["ints"], shape["floats"]
@@ -1391,13 +1399,17 @@ class Checker:
 
 
 def _checker(program):
-    return (LangChecker if isinstance(program, dict) and program.get("profile") == "lang" else Checker)(program)
+    return profile_classes(program.get("profile") if isinstance(program, dict) else None).checker(program)
+
+
+# What an ill-formed program raises in the checker (a mutated or hand-written AST).
+CHECK_ERRORS = (TypeError_, KeyError, IndexError, TypeError, ValueError, AttributeError)
 
 
 def typecheck(program):
     try:
         return _checker(program).check()
-    except (TypeError_, KeyError, IndexError, TypeError, ValueError, AttributeError):
+    except CHECK_ERRORS:
         return False
 
 
@@ -1405,7 +1417,7 @@ def typecheck_error(program):
     try:
         _checker(program).check()
         return None
-    except (TypeError_, KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
+    except CHECK_ERRORS as error:
         return f"{type(error).__name__}: {error}"
 
 
@@ -1979,7 +1991,7 @@ def evaluate(program, zig=None):
     ext = is_ext(program)
     results = []
     for a, b in inputs_of(program):
-        machine = (LangMachine if program.get("profile") == "lang" else Machine)(program, zig=zig)
+        machine = profile_classes(program.get("profile")).machine(program, zig=zig)
         try:
             status, value = machine.call("work", [a, b])
             assert status == "ok"
@@ -2105,6 +2117,7 @@ class Renderer:
         self.slice_len = {}
         self.blocks = 0  # labels and temporaries of ext expression blocks
         self.heap = False
+        self.arena = False  # a lang program's `with_arena` (LangRenderer)
 
         def walk(node):
             if isinstance(node, list):
@@ -2423,7 +2436,7 @@ class Renderer:
     def source(self, module, expected):
         program = self.program
         profile = program.get("profile", "core")
-        wide, ext, fields = profile != "core", profile in EXT_PROFILES, self.shape["fields"]
+        wide, ext, fields = profile != "core", is_ext(program), self.shape["fields"]
         lines = [f"// Generated by tests/roadmap/fuzz/zig_gen.py from seed {program['seed']}"
                  + ("" if not wide else f" ({profile} profile)") + "; do not edit.",
                  'const std = @import("std");', "",
@@ -2691,6 +2704,8 @@ def lang_var_types(node, types, shape):
 def _breaks_to(node, label):
     if isinstance(node, list):
         return node == ["break_blk", label] or any(_breaks_to(child, label) for child in node)
+    if isinstance(node, dict):  # the arms of a `switch_union`
+        return any(_breaks_to(child, label) for child in node.values())
     return False
 
 
@@ -3046,8 +3061,7 @@ class LangGen(Gen):
         rng = self.rng
         target, name = rng.choice(targets), self.fresh("ar")
         ty = self.scope["muts"][target]
-        built = ["atomic_rmw", name, rng.choice(RMW_OPS), rng.choice(["monotonic", "acquire", "release", "acq_rel",
-                                                                       "seq_cst"]), target, self.expr(ty, 2)]
+        built = ["atomic_rmw", name, rng.choice(RMW_OPS), rng.choice(RMW_ORDERS), target, self.expr(ty, 2)]
         self.scope["vals"][name] = ty
         return built
 
@@ -3056,7 +3070,7 @@ class LangGen(Gen):
         if not targets:
             return None
         target = self.rng.choice(targets)
-        return ["atomic_store", target, self.rng.choice(["monotonic", "release", "seq_cst"]),
+        return ["atomic_store", target, self.rng.choice(STORE_ORDERS),
                 self.expr(self.scope["muts"][target], 2)]
 
     def s_cmpxchg(self, depth, loop, in_defer):
@@ -3150,7 +3164,7 @@ class LangGen(Gen):
         if kind == "eint":
             return ["eint", self.eexpr(sub)]
         if kind == "aload":
-            return ["aload", rng.choice(self.atomic_targets(ty)), rng.choice(["monotonic", "acquire", "seq_cst"])]
+            return ["aload", rng.choice(self.atomic_targets(ty)), rng.choice(LOAD_ORDERS)]
         if kind == "vall":
             return ["vall", rng.choice(["And", "Or"]), rng.choice(["<", "==", "!=", ">="]), self.vexpr(sub),
                     self.vexpr(sub)]
@@ -3441,14 +3455,14 @@ class LangChecker(Checker):
         elif tag == "atomic_rmw":
             _, name, op, order, target, e = s
             ty = self.atomic_target(target)
-            if op not in RMW_OPS or order not in ("monotonic", "acquire", "release", "acq_rel", "seq_cst"):
+            if op not in RMW_OPS or order not in RMW_ORDERS:
                 raise TypeError_("atomic_rmw")
             self.expr(e, ty)
             self._declare(name, ("val", ty))
         elif tag == "atomic_store":
             _, target, order, e = s
             ty = self.atomic_target(target)
-            if order not in ("monotonic", "release", "seq_cst"):
+            if order not in STORE_ORDERS:
                 raise TypeError_("atomic_store order")
             self.expr(e, ty)
         elif tag == "cmpxchg":
@@ -3480,6 +3494,8 @@ class LangChecker(Checker):
                 self.block(body, loop, False)
             if not prongs:
                 raise TypeError_("switch without prongs")
+            if len(covered) == 256:  # the rendered `else` would be an unreachable prong
+                raise TypeError_("switch covers every value")
             self.block(other, loop, False)
         else:
             raise TypeError_(f"statement {tag}")
@@ -3541,6 +3557,7 @@ class LangChecker(Checker):
             self.expr(e[4], "@V")
         elif tag == "titem":
             self.need(e[1], "tuple")
+            self._count(e[2], 0, 1)
         elif tag == "ovf":
             _, op, source, a, b, which = e
             if op not in ("add", "sub", "mul") or not self.int_ok(source) or which not in (0, 1) or \
@@ -3620,7 +3637,7 @@ class LangChecker(Checker):
             self.need(e[1], "sarr")
             self.expr(e[2], "u32")
         elif tag == "aload":
-            if self.atomic_target(e[1]) != ty or e[2] not in ("monotonic", "acquire", "seq_cst"):
+            if self.atomic_target(e[1]) != ty or e[2] not in LOAD_ORDERS:
                 raise TypeError_("aload")
         else:
             raise TypeError_(f"expression {tag}")
@@ -3699,7 +3716,7 @@ class LangMachine(Machine):
         elif tag == "set_pfield":
             ty = "bool" if s[2] == "b" else shape["packed"][s[2]]
             self.assign(self.cell(env, s[1])[0][s[2]], s[3], ty, lambda: self.expr(s[4], env))
-        elif tag == "ptr_pfield":
+        elif tag in ("ptr_pfield", "ptr_titem"):
             env[-1][s[1]] = [self.cell(env, s[2])[0][s[3]]]
         elif tag == "set_pbits":
             value = self.expr(s[2], env) & ((1 << packed_bits(shape)) - 1)
@@ -3720,8 +3737,6 @@ class LangMachine(Machine):
             env[-1][s[1]] = [[[a], [self.expr(s[3], env)]]]
         elif tag == "set_titem":
             self.assign(self.cell(env, s[1])[0][s[2]], s[3], shape["tuple"][s[2]], lambda: self.expr(s[4], env))
-        elif tag == "ptr_titem":
-            env[-1][s[1]] = [self.cell(env, s[2])[0][s[3]]]
         elif tag == "let_enum":
             env[-1][s[1]] = [self.enum(s[2], env)]
         elif tag == "set_enum":
@@ -3851,9 +3866,8 @@ class LangMachine(Machine):
         if tag == "evar":
             return self.cell(env, e[1])[0]
         value = self.expr(e[1], env)
-        names = {v: k for k, v in ENUM_VALUES.items()}
-        if value in names:
-            return names[value]
+        if value in ENUM_NAMES:
+            return ENUM_NAMES[value]
         if e[2]:
             return "a"
         raise _Panic("invalidEnumValue")
@@ -4205,13 +4219,18 @@ class LangRenderer(Renderer):
                                 else f"@as(u32, @{op}WithOverflow({x}, {y})[1])")
         if tag == "eint":
             return f"@intFromEnum({self.expr(e[1])})"
+        # An error capture is named per use: a branch may hold another `catch_sw`/`eu_val`, and Zig
+        # rejects a capture that shadows the outer one.
         if tag == "catch_sw":
             call = f"{e[1]}({', '.join(self.expr(a) for a in e[2])})"
-            return f"({call} catch |err| switch (err) {{ error.Fuzz => {self.expr(e[3])}, error.Other => {self.expr(e[4])} }})"
+            self.blocks += 1
+            err = f"err{self.blocks}"
+            return (f"({call} catch |{err}| switch ({err}) {{ error.Fuzz => {self.expr(e[3])}, "
+                    f"error.Other => {self.expr(e[4])} }})")
         if tag == "eu_val":
             self.blocks += 1
-            v = f"ev{self.blocks}"
-            return (f"(if ({e[1]}) |{v}| {v} else |err| switch (err) {{ error.Fuzz => {self.expr(e[2])}, "
+            v, err = f"ev{self.blocks}", f"err{self.blocks}"
+            return (f"(if ({e[1]}) |{v}| {v} else |{err}| switch ({err}) {{ error.Fuzz => {self.expr(e[2])}, "
                     f"error.Other => {self.expr(e[3])} }})")
         if tag == "rcall":
             return f"rec({e[1]}, ({self.expr(e[2])} % 6), {self.expr(e[3])})"
@@ -4259,8 +4278,23 @@ def module_name(program):
     return f"fuzz_{ {'wide': 'w', 'ext': 'e', 'lang': 'l'}.get(program.get('profile', 'core'), 's')}{program['seed']}"
 
 
+class ProfileClasses(NamedTuple):
+    gen: type
+    checker: type
+    machine: type
+    renderer: type
+
+
+# The classes of a profile; every other profile uses the base ones.
+PROFILE_CLASSES = {"lang": ProfileClasses(LangGen, LangChecker, LangMachine, LangRenderer)}
+
+
+def profile_classes(profile):
+    return PROFILE_CLASSES.get(profile, ProfileClasses(Gen, Checker, Machine, Renderer))
+
+
 def _renderer(program):
-    return (LangRenderer if program.get("profile") == "lang" else Renderer)(program)
+    return profile_classes(program.get("profile")).renderer(program)
 
 
 def render(program, module=None):
@@ -4530,7 +4564,7 @@ def write_case(program, out, zig=None):
         # The native harness, and what the translation needs beyond the module's own functions: the
         # translated allocator's code (docs/allocator-model.md) when the program allocates.
         (out / "driver.zig").write_text(renderer.driver(module))
-        arena = ",heap.ArenaAllocator" if getattr(renderer, "arena", False) else ""
+        arena = ",heap.ArenaAllocator" if renderer.arena else ""
         case["translate_args"] = ["--filter", f"{module}.,heap.FixedBufferAllocator{arena},mem.,math.,debug.assert",
                                   "--closure", f"{module}.*", "--allocator-model", "translated"] \
             if renderer.heap else []
