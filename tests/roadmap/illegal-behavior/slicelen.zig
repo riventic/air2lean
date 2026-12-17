@@ -33,7 +33,14 @@ pub fn readCPrefix(c: [*c]const u8) u8 {
     return a[1];
 }
 
+/// Isolate the slice check from the independent null dereference in readCPrefix.
+pub fn cPrefixPtr(c: [*c]const u8) *const [2]u8 {
+    @setRuntimeSafety(false);
+    return c[0..2];
+}
+
 comptime {
+    _ = &cPrefixPtr;
     _ = &readPrefix;
     _ = &readArrayPrefix;
     _ = &readSentinel;

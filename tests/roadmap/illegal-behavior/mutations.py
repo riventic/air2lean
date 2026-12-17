@@ -55,7 +55,7 @@ MUTANTS = {
     # slicelen.zig that has only that one: `check.sh` names them.
     'slice-end-fact-unchecked': in_def('readPrefix'),
     'slice-sentinel-fact-unchecked': in_def('readSentinel'),
-    'slice-nonnull-fact-unchecked': in_def('readCPrefix'),
+    'slice-nonnull-fact-unchecked': in_def('cPrefixPtr'),
 }
 # The mutants of other translations than Gen.lean (ib.zig).
 OTHER = ('memmove-length-unchecked', 'copy-length-unchecked', 'slice-end-fact-unchecked',

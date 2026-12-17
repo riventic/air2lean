@@ -41,6 +41,13 @@ def cases : IO Unit := do
   -- `c[0..2]` of a C pointer: not null.
   check "readCPrefix null" (runOn fun _ => readCPrefix Ptr.null) illegal
   check "readCPrefix" (runOn fun p => readCPrefix p) nine
+  -- No load here. A missing slice check must be observable even when reading null fails.
+  check "cPrefixPtr null" (runOn fun _ => do
+    let _ ← cPrefixPtr Ptr.null
+    pure 9) illegal
+  check "cPrefixPtr preserves base" (runOn fun p => do
+    let q ← cPrefixPtr p
+    pure (if q == p then 9 else 0)) nine
 
 end SliceLenCases
 

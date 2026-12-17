@@ -105,7 +105,7 @@ lake env lean --run "$work/TupleCases.lean"
 # translator stops at the first rejection).
 for run in copylen-air:copylen.copyToArray:copy_len copylen-air:copylen.copySlices:copy_len \
     slicelen-air:slicelen.readPrefix:slice_end slicelen-air:slicelen.readSentinel:slice_sentinel \
-    slicelen-air:slicelen.readCPrefix:slice_nonnull; do
+    slicelen-air:slicelen.readCPrefix:slice_nonnull slicelen-air:slicelen.cPrefixPtr:slice_nonnull; do
   IFS=: read -r dir fn fact <<< "$run"
   rm -rf "$work/nofact" && mkdir -p "$work/nofact"
   python3 -B -c 'import json, sys
