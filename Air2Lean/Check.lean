@@ -258,7 +258,8 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
     | "many" | "slice" | "c" => recur child
     | _ => throw s!"{fnName}: near line {line}: pointer size '{size}' is outside the subset"
   -- Aggregates of C/allowzero pointers (arrays, structs, tuples, unions, error-union payloads,
-  -- optionals) store them with the null-byte dictionary (`Zig.nullablePtrEnc`).
+  -- optionals) store them with the null-byte dictionary of the profile's width
+  -- (`Zig.nullablePtrEnc`, `Zig.nullablePtrEncOf .w32`).
   | .array _ child _ => recur child
   | .vector _ child =>
     unless (match types[child]? with
@@ -400,11 +401,9 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some (.float bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .void => pure (0, 1)
   | some .noreturn => throw "noreturn has no values and no storage"
-  -- A C/allowzero pointer is stored with `Zig.nullablePtrEnc` (null = eight zero bytes).
-  | some (.ptr size ..) =>
-    if pb != 8 && nullablePtrTy types layouts id then
-      throw "a C/allowzero pointer is outside the 32-bit pointer model"
-    pure (if size == "slice" then 2 * pb else pb, pb)
+  -- A C/allowzero pointer is stored with `Zig.nullablePtrEncOf` (null = `pb` zero bytes), the
+  -- size and alignment of any other pointer.
+  | some (.ptr size ..) => pure (if size == "slice" then 2 * pb else pb, pb)
   | some .allocator => pure (2 * pb, pb)
   | some .thread =>
     if pb != 8 then throw "a std.Thread handle is outside the 32-bit pointer model"
@@ -624,9 +623,12 @@ partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : Ty
   match types[id]? with
   | some (.int ..) => !fillsAbiSize types layouts id
   | some (.enum _ tag _ _) => go tag
-  -- A vector's lanes: bit-packed (LLVM) they have no padding, but at an element stride (the C
-  -- backend) each lane is stored as the integer is.
-  | some (.array _ c _) | some (.vector _ c) | some (.optional c) | some (.future c) => go c
+  | some (.array _ c _) | some (.optional c) | some (.future c) => go c
+  -- A vector's lanes are stored as the integer is only at an element stride
+  -- (`Layout.stridedLanes`: the C or the self-hosted x86_64 backend). Bit-packed (LLVM) lanes have
+  -- no padding bits; any other vector layout is `modelLayout`'s to decide (it rejects non-byte and
+  -- ABI-padded lanes without `packedLanes`).
+  | some (.vector _ c) => (layouts[id]?.any (·.stridedLanes)) && go c
   | some (.errorUnion _ p) => go p
   | some (.struct _ layout fields) => layout != "packed" && fields.any (go ·.2)
   | some (.union _ layout _ fields) => layout != "packed" && fields.any (go ·.2)
