@@ -42,20 +42,25 @@ open Zig Sem
 /-! ## Operations that leave the frame and the memory alone -/
 
 /-- An operation that `execInst` runs by its last arm (`evalMem`, then the binding) and that
-reads and writes no memory there: every operation but control flow, `alloc`, `load`, `store`,
-calls, debug information, `try`, item loads, a pointer `bitcast`, and the operations that read or
-write through a pointer (atomics, `memset`, `memcpy`, a lane store, a union tag store, the
-optional and error-union pointer operations, `asm`, `@returnAddress`), which `Sem` leaves stuck
-today. `evalMem_stillOp` is proved for every other constructor. -/
+reads and writes no memory there: the value operations (integer, float, vector, optional,
+error-union, union and aggregate ones, casts but a `bitcast`), comparisons, the pointer
+formations, and `slice_len`, `slice_ptr`, `slice`, `array_to_slice`. A positive list: any other
+operation (control flow, `alloc`, loads, stores, calls, debug information, `try`, item loads, a
+`bitcast`, atomics, `memset`, `memcpy`, the pointer operations that check against the memory,
+and every operation added to `Op` later) is not still until it is listed here, and
+`evalMem_stillOp` then has to prove it. -/
 def stillOp : Op → Bool
-  | .arg .. | .block .. | .loop .. | .br .. | .«repeat» .. | .ret .. | .unreach | .trap
-  | .condBr .. | .switchBr .. | .loopSwitchBr .. | .switchDispatch .. | .«try» .. | .tryPtr ..
-  | .alloc | .load .. | .store .. | .call .. | .line .. | .dbg .. | .sliceElemVal .. | .retLoad ..
-  | .bitcast .. | .ptrElemVal .. | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg ..
-  | .memset .. | .memcpy .. | .vectorStoreElem .. | .setUnionTag .. | .isNullPtr ..
-  | .optPayloadPtr .. | .isErrPtr .. | .errPayloadPtr .. | .errCodePtr .. | .asm .. | .retAddr =>
-    false
-  | _ => true
+  | .arith .. | .div .. | .divFloat .. | .minMax .. | .withOverflow .. | .shlWithOverflow ..
+  | .countBits .. | .permuteBits .. | .splat .. | .select .. | .reduce .. | .shuffle ..
+  | .arrayToVector .. | .bit .. | .not .. | .neg .. | .abs .. | .shift .. | .cmp .. | .boolAnd ..
+  | .boolOr .. | .intCast .. | .trunc .. | .floatRound .. | .sqrt .. | .libm .. | .mulAdd ..
+  | .floatConv .. | .floatFromInt .. | .intFromFloat .. | .isNull .. | .isNonNull ..
+  | .optPayload .. | .wrapOptional .. | .isErr .. | .isNonErr .. | .errPayload .. | .errCode ..
+  | .wrapErrPayload .. | .wrapErr .. | .isNamedEnum .. | .unionTag .. | .unionInit ..
+  | .runtimeNavPtr .. | .fieldPtr .. | .sliceLen .. | .ptrAdd .. | .elemPtr .. | .arrayElemVal ..
+  | .slice .. | .slicePtr .. | .arrayToSlice .. | .tagName .. | .errorName .. | .errorsLenLe ..
+  | .structFieldVal .. | .aggregateInit .. => true
+  | _ => false
 
 theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
     (h : stillOp op = true) : StillM (evalMem f env ⟨id, ty, op⟩) := by
@@ -73,6 +78,18 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
     simp only [evalMem]
     split
     · exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent (Silent.pure _)
+    · exact StillM.lift _
+  case slice p len =>
+    simp only [evalMem]
+    refine StillM.bind (StillM.lift _) fun ⟨q, _⟩ => StillM.bind (StillM.lift _) fun n => ?_
+    split
+    · exact StillM.of_silent (Silent.pure _)
+    · exact StillM.lift _
+  case arrayToSlice p =>
+    simp only [evalMem]
+    refine StillM.bind (StillM.lift _) fun ⟨q, _⟩ => ?_
+    split
+    · exact StillM.of_silent (Silent.pure _)
     · exact StillM.lift _
   all_goals first
     | (simp [stillOp] at h; done)
