@@ -170,7 +170,14 @@ def main : IO Unit := do
   reject {base "cyclicErrorCapabilityCast" constUnion with globals := #[], types := errCycleTypes, layouts := errCycleLayouts, params := #[8], ret := cyclePtr, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := cyclePtr, op := .bitcast false (.inst 0)}, {id := 2, ty := 4, op := .ret (.inst 1)}]} "a pointer cast exposing symbolic error storage"
   let capBudgetTypes := types ++ #[.struct "CapabilityBudget" "auto" #[("chain", cycleTy + 2)], .ptr "one" false cycleTy] ++ budgetChain (cycleTy + 2) 1
   let capBudgetLayouts := layouts ++ #[{size := some 2, align := some 2, offsets := #[0]}, pointer 2] ++ budgetChainLayouts
-  reject {base "exhaustedCapabilityCast" constUnion with globals := #[], types := capBudgetTypes, layouts := capBudgetLayouts, params := #[8], ret := cyclePtr, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := cyclePtr, op := .bitcast false (.inst 0)}, {id := 2, ty := 4, op := .ret (.inst 1)}]} "unresolved or cyclic symbolic storage provenance"
+  -- The cast alone (`checkOp`): a whole function stops earlier, at `checkTy`'s 256-level
+  -- traversal bound for the 1100-deep chain.
+  let budgetCx : CheckCtx := { fnName := "folded_alias.exhaustedCapabilityCast", types := capBudgetTypes,
+    layouts := capBudgetLayouts, instTys := #[(0, 8)], places := #[], dialect := some (.ofVersion .v0_16_0) }
+  match checkOp budgetCx 0 cyclePtr (.bitcast false (.inst 0)) with
+  | .ok _ => throw (IO.userError "accepted negative folded_alias.exhaustedCapabilityCast")
+  | .error e => unless (e.splitOn "unresolved or cyclic symbolic storage provenance").length > 1 do
+      throw (IO.userError s!"wrong rejection for folded_alias.exhaustedCapabilityCast: {e}")
   reject {base "calleeNumericAddressRecovery" constUnion with globals := #[], params := #[8], ret := 0, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 17, op := .bitcast false (.inst 0)}, {id := 2, ty := 7, op := .bitcast false (.inst 1)}, {id := 3, ty := 0, op := .load (.inst 2)}, {id := 4, ty := 4, op := .ret (.inst 3)}]} "recovering a symbolic error pointer"
   reject {base "calleeNumericPointerRecovery" constUnion with globals := #[], params := #[8], ret := 0, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 7, op := .bitcast false (.inst 0)}, {id := 2, ty := 0, op := .load (.inst 1)}, {id := 3, ty := 4, op := .ret (.inst 2)}]} "a pointer cast exposing symbolic error storage"
   reject {base "calleeNumericParentRecovery" constUnion with globals := #[], params := #[8], ret := 9, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 9, op := .fieldParentPtr (.inst 0) 0}, {id := 2, ty := 4, op := .ret (.inst 1)}]} "recovering an error-bearing parent"

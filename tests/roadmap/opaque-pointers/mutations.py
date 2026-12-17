@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Designated mutants of the foreign read of the opaque round trip (L10, docs/mutation-map.md).
 
-`mutations.py GEN WORK`: GEN is the 0.17.1 Roundtrip translation with KernelRoundtrip.lean
-appended (check.sh). Each mutant binds, at `peekCode`'s load of its `*const u16`, a `u16` decoder
+`mutations.py GEN WORK`: GEN is the 0.17.1 std-model Roundtrip translation with
+KernelRoundtrip.lean and RunnerRoundtrip.lean appended (check.sh). Each mutant binds, at `peekCode`'s load of its `*const u16`, a `u16` decoder
 that reads an error fragment as a number, writes the copy below WORK and elaborates it; it is
-killed only when Lean fails in exactly the kernel theorems that state the rule
-(`scripts/lean_mutant.py`), then the kill is logged (`scripts/mutation_kill_log.py`).
+killed only when Lean fails in the kernel theorems that state the rule and not in `peekCode` or
+the zero-code theorem (`scripts/lean_mutant.py`), then the kill is logged (`scripts/mutation_kill_log.py`).
 `--self-test GEN` checks every anchor only.
 """
 from pathlib import Path
@@ -14,7 +14,7 @@ import sys
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "scripts"))
-from lean_mutant import edit, reject, run as run_lean  # noqa: E402
+from lean_mutant import edit, error_decls, reject, run as run_lean  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 ANCHOR = "        let i16 ← Zig.load (BitVec 16) 2 i15\n"
@@ -59,6 +59,11 @@ def main(argv):
         source.write_text(edit(text, edits, name), encoding="utf-8")
         rc, out = run_lean([source])
         reject(name, rc, out, source, broken)
+        # Killed by the rule, not by a mutant that does not elaborate: `peekCode` itself and the
+        # zero-code theorem must still hold.
+        intact = {"peekCode", "peekCode_none"} & error_decls(out, source)[0]
+        if intact:
+            raise SystemExit(f"{name}: rejected for another reason: errors in {sorted(intact)}")
         log_kill("tests/roadmap/opaque-pointers/mutations.py", name, "tests/roadmap/opaque-pointers/check.sh")
 
 

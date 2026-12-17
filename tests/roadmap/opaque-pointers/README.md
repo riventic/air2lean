@@ -48,7 +48,7 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 | pointer arithmetic, an item pointer | `type … has no size in the AIR file` |
 | an item access, `@memset`, `@memcpy` with it as destination or source | `item access through pointer type …, which has no items` |
 | an `extern var` of an opaque type (Zig compiles it) | `` `extern` global …: its type can hold a function pointer, a union or an unresolved type `` |
-| `@ptrFromInt` to an opaque pointer (Zig compiles it) | `recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance`, as for `*anyopaque` |
+| `@ptrFromInt` to an opaque pointer (Zig compiles it) | `recovering a symbolic error pointer from an integer value needs unsupported storage provenance`, as for `*anyopaque` |
 | a cast between two typed pointees that changes the decoder over error storage (`*anyerror!u32` → `*u32`) | `a pointer cast exposing symbolic error storage …` |
 | an entry of kind `opaque` named `anyopaque`, one without `module`, one with a size or with fields | a parse or schema error |
 | a cast with a slice on one side only (`[]u8` → `*anyopaque`, `*Handle` → `[]u32`; Zig casts the slice's `.ptr`, so only hand-made AIR has it) | `a cast between a slice (a pointer and a length) and a type that is not a slice is outside the subset` |

@@ -208,7 +208,7 @@ def main (args : List String) : IO Unit := do
       | .ok _ => throw (IO.userError "bare checkOp skipped uncached fallthrough validation")
       | .error e => require ((e.splitOn "must exit").length > 1) s!"bare checker diagnostic changed: {e}"
   reject unsafeScalarTryFile "integer recovery into symbolic error storage"
-    "recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance"
+    "recovering a symbolic error pointer from an integer value needs unsupported storage provenance"
   let scalar ← accept scalarTryFile
   require scalar.usesMemoryLocally "pointer try did not classify a scalar-signature function as memory"
   require (!scalar.syncLocally) "pointer try alone must not classify as a synchronization op"

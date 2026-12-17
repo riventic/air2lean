@@ -102,6 +102,13 @@ def opaqueTy (types : Array Ty) (id : TyId) : Bool :=
   | some (.opaque _ std) => !std
   | _ => false
 
+/-- Type `id` is an opaque type that the standard library declares (`Io.AnyFuture`): a pointer
+to it can be a handle of a hand-written std model, so it is in no use of the subset. -/
+def stdOpaqueTy (types : Array Ty) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.opaque _ std) => std
+  | _ => false
+
 /-- Float widths supported by parsing and the checked model. -/
 def supportedFloatWidth (bits : Nat) : Bool :=
   bits == 16 || bits == 32 || bits == 64 || bits == 80 || bits == 128

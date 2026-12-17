@@ -26,75 +26,18 @@ namespace Zig
 /-- A byte without integer bits: an error fragment, a pointer fragment, or a model-handle byte. -/
 def Byte.symbolic : Byte → Bool
   | .errFrag .. | .ptrFrag .. | .handle .. => true
-  | _ => false
+  | .undef | .int .. | .part .. | .mask .. => false
 
 theorem byteBits_symbolic {b : Byte} (h : b.symbolic) (n i : Nat) (trunc : Bool) :
     byteBits n i trunc b = none := by
   cases b <;> simp_all [Byte.symbolic, byteBits]
 
-/-- The step of `intOfBytes`. -/
-private def intStep (n : Nat) (trunc : Bool) (bi : Byte × Nat) (acc : Result (BitVec n)) :
-    Result (BitVec n) := do
-  let hi ← acc
-  match byteBits n bi.2 trunc bi.1 with
-  | some x => pure (BitVec.ofNat n (x.toNat + 256 * hi.toNat))
-  | none => throw .unspecified
-
-/-- Every failure of the integer fold is `.unspecified`. -/
-private theorem intFold_cases (n : Nat) (trunc : Bool) (l : List (Byte × Nat)) :
-    (l.foldr (intStep n trunc) (pure 0)).run = some (.error .unspecified) ∨
-      ∃ v, (l.foldr (intStep n trunc) (pure 0)).run = some (.ok v) := by
-  induction l with
-  | nil => exact .inr ⟨0, rfl⟩
-  | cons x xs ih =>
-    simp only [List.foldr_cons, intStep]
-    rcases ih with h | ⟨v, h⟩
-    · left; rw [ExceptT.run_bind, h]; rfl
-    · rw [ExceptT.run_bind, h]
-      split
-      · exact .inr ⟨_, rfl⟩
-      · exact .inl rfl
-
-/-- A byte of the fold that has no integer bits makes the whole fold `.unspecified`. -/
-private theorem intFold_bad (n : Nat) (trunc : Bool) (l : List (Byte × Nat))
-    (h : ∃ x ∈ l, byteBits n x.2 trunc x.1 = none) :
-    (l.foldr (intStep n trunc) (pure 0)).run = some (.error .unspecified) := by
-  induction l with
-  | nil => simp at h
-  | cons x xs ih =>
-    simp only [List.foldr_cons, intStep]
-    rw [ExceptT.run_bind]
-    obtain ⟨y, hy, hb⟩ := h
-    rcases List.mem_cons.mp hy with rfl | hy
-    · rcases intFold_cases n trunc xs with h' | ⟨v, h'⟩
-      · rw [h']; rfl
-      · rw [h']; simp [hb]
-    · rw [ih ⟨y, hy, hb⟩]; rfl
-
-theorem intOfBytes_eq_fold (n : Nat) (bs : Array Byte) (trunc : Bool) :
-    intOfBytes n bs trunc =
-      ((bs.extract 0 ((n + 7) / 8)).zipIdx.toList.foldr (intStep n trunc) (pure 0)) := by
-  unfold intOfBytes
-  rw [← Array.foldr_toList]
-  rfl
-
 /-- An integer read (any width, also a float's bits) of bytes one of which is an error, pointer
-or handle byte: `.unspecified`, never a value. -/
+or handle byte: `.unspecified`, never a value (`intOfBytes_noBits`). -/
 theorem intOfBytes_symbolic (n : Nat) (bs : Array Byte) (trunc : Bool) {i : Nat}
     (hi : i < (n + 7) / 8) {b : Byte} (hb : bs[i]? = some b) (hs : b.symbolic) :
     (intOfBytes n bs trunc).run = some (.error .unspecified) := by
-  rw [intOfBytes_eq_fold]
-  apply intFold_bad
-  have hlt : i < bs.size := by
-    rcases Nat.lt_or_ge i bs.size with h | h
-    · exact h
-    · simp [Array.getElem?_eq_none h] at hb
-  have hlt' : i < (bs.extract 0 ((n + 7) / 8)).size := by simp; omega
-  refine ⟨(b, i), ?_, byteBits_symbolic hs n i trunc⟩
-  rw [Array.mem_toList_iff, Array.mem_iff_getElem]
-  refine ⟨i, by simpa using hlt', ?_⟩
-  have hbi : bs[i] = b := by simpa [Array.getElem?_eq_getElem hlt] using hb
-  simp [Array.getElem_zipIdx, hbi]
+  rw [intOfBytes_noBits trunc hi hb (byteBits_symbolic hs n i trunc)]; rfl
 
 /-- The 16-bit error code (`errOfBytes`): integer bytes read as an error give "no error" for
 the zero code and `.unspecified` for any other code. -/

@@ -121,25 +121,23 @@ followed). It is reachability, so sharing and cycles (a list node's `?*Node`) ad
 unresolved (`.other`, an open `anyerror`, an opaque type by value or one std declares), or the
 graph has more than 1024 types. -/
 private def castErrorCapability (types : Array Ty) (id : TyId) : Option Bool := Id.run do
-  let mut pending : List TyId := [id]
-  let mut visited : Std.HashSet TyId := {}
+  -- A type is queued at most once (`queued`), so the walk expands at most 1024 types.
+  let mut pending : Array TyId := #[id]
+  let mut queued : Std.HashSet TyId := ({} : Std.HashSet TyId).insert id
   let mut symbolic := false
-  -- Each type is expanded once; a pop of a visited type costs one step of the bound.
-  for _ in [:8192] do
-    match pending with
-    | [] => return some symbolic
-    | t :: rest =>
-      pending := rest
-      if visited.contains t then continue
-      if visited.size ≥ 1024 then return none
-      visited := visited.insert t
-      let some ty := types[t]? | return none
-      match ty with
-      | .opaque .. | .other _ | .errorSet none => return none
-      | .errorSet _ | .errorUnion .. => symbolic := true
-      | _ => pure ()
-      unless untypedPointee types ty do
-        pending := (childTys ty).toList ++ pending
+  for _ in [:1024] do
+    let some t := pending.back? | return some symbolic
+    pending := pending.pop
+    let some ty := types[t]? | return none
+    match ty with
+    | .opaque .. | .other _ | .errorSet none => return none
+    | .errorSet _ | .errorUnion .. => symbolic := true
+    | _ => pure ()
+    unless untypedPointee types ty do
+      for c in childTys ty do
+        unless queued.contains c do
+          queued := queued.insert c
+          pending := pending.push c
   return if pending.isEmpty then some symbolic else none
 
 /-- The fields of a non-packed struct or tuple occupy disjoint byte ranges inside the type.
@@ -2208,13 +2206,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- Between two opaque pointees nothing is erased or recovered. An opaque type that std
       -- declares (`Io.AnyFuture`) is a model handle, not program storage: neither side of a
       -- round trip (`opaqueTy` excludes it; as a source it is rejected here too).
-      let opaquePointee (t : TyId) : Bool := ((ptrOrOptChild cx.types t).map (opaqueTy cx.types)).getD false
-      let stdOpaquePointee (t : TyId) : Bool :=
-        match (ptrOrOptChild cx.types t).bind (cx.types[·]?) with
-        | some (.opaque _ true) => true
-        | _ => false
-      let fromOpaque := opaquePointee aty && !opaquePointee ty && !stdOpaquePointee ty
-      let toOpaque := opaquePointee ty && !stdOpaquePointee aty
+      let pointeeIs (p : Array Ty → TyId → Bool) (t : TyId) : Bool :=
+        ((ptrOrOptChild cx.types t).map (p cx.types)).getD false
+      let fromOpaque := pointeeIs opaqueTy aty && !pointeeIs opaqueTy ty && !pointeeIs stdOpaqueTy ty
+      let toOpaque := pointeeIs opaqueTy ty && !pointeeIs stdOpaqueTy aty
       match ptrOrOptChild cx.types aty, ptrOrOptChild cx.types ty with
       | some source, some target =>
         unless qualifierOnly || optionalWrapOnly || fromOpaque || toOpaque do
@@ -2228,7 +2223,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
             cx.fail line "a pointer cast exposing symbolic error storage as numeric or opaque bytes requires finalized error ordinals and is outside the finite error-storage fragment"
       | none, some target =>
         unless castCapability target == some false do
-          cx.fail line "recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance"
+          cx.fail line "recovering a symbolic error pointer from an integer value needs unsupported storage provenance"
       | _, _ => pure ()
     -- Zig 0.17: an array, vector or enum on either side is a logical-bit-order cast
     -- (`Air2Lean/BitCast.lean`); a shape the model lacks is rejected, never translated with the
@@ -3308,13 +3303,16 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
     throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
   -- An address erased to an opaque pointee (`const h: *Handle = @ptrCast(&g)`) views no bytes:
   -- a typed view exists only after a checked recovery, as for any erased pointer (`fromOpaque`
-  -- in `CheckCtx.bitcast`). An error-bearing backing stays with the subobject checks below.
-  if opaqueTy f.types child && !hasErrorStorage f.types global.ty then return
+  -- in `CheckCtx.bitcast`). Over an error-bearing backing the opaque pointee has no capability
+  -- (`castErrorCapability` gives `none`), so the alias stays rejected below, with the escapes of
+  -- pointers into error-bearing globals (`checkErrorGlobalInstruction`).
+  let backingErrors := hasErrorStorage f.types global.ty
+  if opaqueTy f.types child && !backingErrors then return
   -- The pointee's capability, as for a pointer cast (`castErrorCapability`: sharing, cycles
   -- and opaque or function pointer fields add nothing).
   let some capability := castErrorCapability f.types child
     | throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
-  if !hasErrorStorage f.types global.ty && !capability then return
+  if !backingErrors && !capability then return
   checkMemTy f.name f.types f.layouts 0 global.ty f.errorSetBits
   checkMemTy f.name f.types f.layouts 0 child f.errorSetBits
   let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).mapError fun e => s!"{f.name}: {e}"

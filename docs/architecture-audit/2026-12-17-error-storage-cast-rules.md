@@ -86,6 +86,44 @@ reached only by a later recovery, which is itself checked.
 | R-d (escapes from error-bearing globals: an interface over a context in a global, `Io.Threaded.global_single_threaded.io()`) | its own PR, with the `GlobalAlias.lean` negatives as differential rows |
 | a capability walk that does not finish (unknown type, `anyerror` set, budget) | `none` fails closed |
 
+## Review findings outside the cast rules (2026-12-17)
+
+The review of this change looked for decoders that turn foreign bytes into a value. The leaf
+decoders above do not. Three model paths outside the cast rules do, or give a stop where
+native code has a value. All three are reachable without this change, so they are reported
+rather than fixed here:
+
+1. **SOUNDNESS, pre-existing: a field write into an extern union over foreign bytes.**
+   `modify_f` of an extern union (`Air2Lean/Emit.lean`, `setPath`) reads the field through
+   `Zig.Raw.getD` (`ZigLean/Union.lean`). Bytes that do not decode as the field become
+   `default`, and the write stores that value's bytes back.
+   - Counterexample without any cast: `U = extern union { p: *u8, w: extern struct { lo: u32,
+     hi: u32 } }`; `var u: U = .{ .p = &x }; u.w.lo = 0;`. The model gives `u.w.hi == 0`;
+     natively `hi` is the upper half of the address.
+   - Through the round trip, error bytes get the same treatment. A write `u.s.a = 1` to a `U`
+     recovered over an `anyerror!u32` that holds an error makes the error union read `.ok`.
+2. **Over-approximation, pre-existing: `decodeLoad`'s exposure retry.** A load whose first
+   decode is `.unspecified` is retried with every pointer fragment of the value exposed. A
+   genuine pointer field of the same value then reads integer bytes as a pointer, which is
+   `.illegal`, a native stop. Example: `extern struct { a: *u8, b: *u8 }` read as `extern
+   struct { a: *u8, b: usize }`. Typed↔typed casts between error-free pointees reached this
+   before; the round trip reaches it for every pointee.
+3. **Over-approximation, pre-existing: reading a function's code as data.** A function is a
+   1-byte undefined block (L11). A data read through an erased function pointer is
+   out-of-bounds (`.illegal`), where native code reads machine code. Translated mode admitted
+   this before; the std model now does too.
+
+Over-rejections kept as they are (fail closed):
+
+- an opaque pointer to an **error-bearing global** (`castErrorCapability` of the opaque pointee
+  is `none`), with R-d;
+- `@ptrFromInt` straight to an opaque pointer (the integer-recovery arm). The same address
+  through `*usize` and `*anyopaque` is admitted.
+
+The direct typed↔typed rejection (`*anyerror!u32 → *u32`) can be bypassed through
+`*anyopaque` (`Checker.lean` admits `(20, 5)` and `(5, 6)`). This is the argument of this note:
+the foreign read is `.unspecified` either way. The direct arm is held for PR2's rows only.
+
 ## Differential table
 
 Added when R-d lands.

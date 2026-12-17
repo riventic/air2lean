@@ -34,8 +34,8 @@ def main(binary):
     base.accept(binary, base.load("arena-macos"), "arena.")
 
     # Std mode keeps the built-in allocator model: an `Allocator` is its handle, so the arena's
-    # allocator constants do not decode. (The recovery of `*ArenaAllocator` from `ctx` is admitted
-    # in both modes: the opaque round trip.)
+    # allocator constants do not decode. (The opaque round trip itself is admitted in both modes;
+    # opaque-pointers/check.sh runs it in std mode.)
     for flags in ([], ["--allocator-model", "std"]):
         result, report, _ = base.run(binary, linux, flags, "arena.")
         assert result.returncode == 1 and report["status"] == "rejected", flags
