@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('fixture_exports', ROOT / 'scripts/fixture-exports.py')
@@ -62,6 +63,80 @@ class Synthetic(unittest.TestCase):
 
     def test_clean_fixture_passes(self):
         self.assertEqual(fx.check('demo'), [])
+
+    def fake_export(self, command, *, env, **kwargs):
+        target = Path(env['ZIG_AIR_JSON_DIR'])
+        (target / 'demo.add.json').write_text(json.dumps(document('demo.add')))
+        return subprocess.CompletedProcess(command, 0)
+
+    def test_one_resolution_per_invocation_but_every_export_runs(self):
+        shutil.copytree(self.here, self.root / 'second')
+        zig = self.top / 'zig'
+        zig.touch()
+        with patch.object(fx, 'patched_compiler', return_value=zig) as resolve, \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export) as run:
+            for n, action in enumerate(('export', 'verify'), 1):
+                with patch.object(sys, 'argv', ['fixture-exports.py', action, 'demo', 'second']):
+                    self.assertEqual(fx.main(), 0)
+                self.assertEqual(resolve.call_count, n)
+                self.assertEqual(run.call_count, 2 * n)
+        self.assertEqual(fx.check('demo'), [])
+        self.assertEqual(fx.check('second'), [])
+
+    def test_changed_compiler_is_not_reused(self):
+        zig = self.top / 'zig'
+        zig.touch()
+        compilers = {}
+        with patch.object(fx, 'patched_compiler', return_value=zig), \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export) as run:
+            self.assertEqual(fx.verify('demo', compilers=compilers), [])
+            with patch.object(fx, 'compiler_identity', return_value='new patch'):
+                with self.assertRaisesRegex(fx.Error, 'compiler changed'):
+                    fx.verify('demo', compilers=compilers)
+            zig.write_text('replacement')
+            with self.assertRaisesRegex(fx.Error, 'compiler changed'):
+                fx.verify('demo', compilers=compilers)
+            self.assertEqual(run.call_count, 1)
+
+    def test_selected_version_uses_override_and_detects_its_removal(self):
+        other = fx.versions()[1]
+        self.write_manifest([dict(self.entry, versions=[VERSION, other])])
+        zig = self.top / ('zig-air-' + VERSION) / 'bin/zig'
+        zig.parent.mkdir(parents=True)
+        zig.touch()
+        compilers = {}
+        with patch.dict(fx.os.environ, AIR2LEAN_ZIG_AIR=str(self.top)), \
+                patch.object(fx.cas, 'zig_air', side_effect=AssertionError('unexpected CAS lookup')), \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export) as run:
+            self.assertEqual(fx.verify('demo', [VERSION], compilers), [])
+            self.assertEqual(run.call_args.args[0][0], str(zig))
+            del fx.os.environ['AIR2LEAN_ZIG_AIR']
+            with self.assertRaisesRegex(fx.Error, 'compiler changed'):
+                fx.verify('demo', [VERSION], compilers)
+            self.assertEqual(run.call_count, 1)
+
+    def test_input_change_does_not_publish_air_or_lock(self):
+        zig = self.top / 'zig'
+        zig.touch()
+        lock = (self.here / fx.LOCK).read_bytes()
+        self.write_air('demo.add.json', document('demo.add', calls=['old']))
+        air = fx.outputs('demo', fx.manifest('demo'))
+
+        def change_source(*args, **kwargs):
+            (self.here / 'demo.zig').write_text('// changed')
+            return self.fake_export(*args, **kwargs)
+
+        with patch.object(fx, 'patched_compiler', return_value=zig), \
+                patch.object(fx.subprocess, 'run', side_effect=change_source):
+            with self.assertRaisesRegex(fx.Error, 'inputs changed'):
+                fx.export('demo')
+        with patch.object(fx, 'patched_compiler', return_value=zig), \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export), \
+                patch.object(fx, 'entry_filter', side_effect=['demo.', 'demo.,new.']):
+            with self.assertRaisesRegex(fx.Error, 'inputs changed'):
+                fx.export('demo')
+        self.assertEqual(lock, (self.here / fx.LOCK).read_bytes())
+        self.assertEqual(air, fx.outputs('demo', fx.manifest('demo')))
 
     def test_each_pin_detects_its_change(self):
         self.write_air('demo.add.json', document('demo.add', calls=['demo.add']))

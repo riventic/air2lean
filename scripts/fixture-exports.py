@@ -221,8 +221,8 @@ def compiler_identity(version):
     return hashlib.sha256(canonical(cas.zig_patch_inputs(ROOT, version))).hexdigest()
 
 
-def lock_of(fixture, data, air):
-    used = sorted({v for _, v, _ in jobs(fixture, data)})
+def lock_of(fixture, data, air, only=()):
+    used = sorted({v for _, v, _ in jobs(fixture, data) if not only or v in only})
     return {'schema': SCHEMA,
             'manifest_sha256': sha256(FIXTURES / fixture / MANIFEST),
             'sources_sha256': sources(fixture, data),
@@ -337,29 +337,58 @@ def module_args(source, modules):
             + ['-M%s=%s' % item for item in modules.items()])
 
 
-def run_exports(fixture, data, scratch, only=()):
+def compiler_override(version):
+    given = os.environ.get('AIR2LEAN_ZIG_AIR')
+    if given:
+        path = Path(given) / ('zig-air-' + version) / 'bin/zig'
+        if path.is_file():
+            return path
+    return None
+
+
+def compiler_binding(version, path, identity):
+    """Detect a replaced CI override, compiler wrapper or underlying binary without
+    recomputing the host Zig installation digest on every fixture."""
+    def stamp(p):
+        s = p.stat()
+        return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+
+    binary = path.with_name('zig-unlocked')
+    return (identity, compiler_override(version), stamp(path), stamp(binary) if binary.is_file() else None)
+
+
+def run_exports(fixture, data, scratch, only=(), compilers=None):
     """Export every job of FIXTURE (of the versions in ONLY, if given) into SCRATCH/<out>;
-    returns {out: {file: sha256}}."""
+    return fresh output hashes and the lock of the inputs used to produce them."""
     here = FIXTURES / fixture
+    if compilers is None:
+        compilers = {}
+    before = lock_of(fixture, data, {}, only)
+    if json.loads((here / MANIFEST).read_text()) != data:
+        raise Error('%s: manifest changed before export' % fixture)
+    selected = [(e, v, out) for e, v, out in jobs(fixture, data) if not only or v in only]
+    filters = {out: entry_filter(fixture, e, v) for e, v, out in selected}
     shim = scratch / '.shim'
     shim.mkdir(parents=True, exist_ok=True)
     (shim / 'xcrun').write_text('#!/bin/sh\nexit 1\n')
     (shim / 'xcrun').chmod(0o755)
-    compilers = {}
-    for entry, version, out in jobs(fixture, data):
-        if only and version not in only:
-            continue
+    for entry, version, out in selected:
+        identity = before['compilers'][version]
         if version not in compilers:
-            compilers[version] = patched_compiler(version)
+            path = patched_compiler(version)
+            compilers[version] = path, compiler_binding(version, path, identity)
+        path, binding = compilers[version]
+        if binding != compiler_binding(version, path, identity):
+            raise Error('%s: Zig %s compiler changed between exports' % (fixture, version))
         target = scratch / out
         target.mkdir(parents=True)
         cwd = here if entry.get('cwd', 'fixture') == 'fixture' else ROOT
         source = os.path.relpath(here / entry['source'], cwd)
-        filter_ = entry_filter(fixture, entry, version)
+        filter_ = filters[out]
         env = dict(os.environ, ZIG_AIR_JSON_DIR=str(target), ZIG_AIR_JSON_FILTER=filter_)
         if platform.system() == 'Darwin' and version in cas.DARWIN_NO_XCRUN:
             env['PATH'] = str(shim) + os.pathsep + env.get('PATH', '')  # zig-patch/README.md
-        command = ([str(compilers[version]), entry.get('command', 'build-obj'), '-fno-emit-bin']
+        command = ([str(path), entry.get('command', 'build-obj'), '-fno-emit-bin']
                    + entry['args'] + module_args(source, {name: os.path.relpath(here / path, cwd)
                                                           for name, path in entry.get('modules', {}).items()}))
         done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
@@ -370,23 +399,29 @@ def run_exports(fixture, data, scratch, only=()):
             keep_closure(target, entry['closure'], entry.get('stop', ()))
         if not any(target.glob('*.json')):
             raise Error('%s %s: the export wrote no file (filter %r)' % (fixture, out, filter_))
-    return {out: digests(scratch / out) for _, version, out in jobs(fixture, data) if not only or version in only}
+    fresh = {out: digests(scratch / out) for _, _, out in selected}
+    lock = lock_of(fixture, data, fresh, only)
+    if before != dict(lock, air_sha256={}) or any(
+            filters[out] != entry_filter(fixture, e, v) for e, v, out in selected):
+        raise Error('%s: inputs changed during export' % fixture)
+    for version, identity in lock['compilers'].items():
+        path, binding = compilers[version]
+        if binding != compiler_binding(version, path, identity):
+            raise Error('%s: Zig %s compiler changed during export' % (fixture, version))
+    return fresh, lock
 
 
 def patched_compiler(version):
     """bin/zig of the patched compiler of VERSION: AIR2LEAN_ZIG_AIR/zig-air-<version> when that
     directory holds one (CI's compilers, restored by the key of exactly what zig-patch/build.sh
     reads, scripts/ci-cache.py), else scripts/cas.py zig-air."""
-    given = os.environ.get('AIR2LEAN_ZIG_AIR')
-    if given and (Path(given) / ('zig-air-' + version) / 'bin/zig').is_file():
-        return Path(given) / ('zig-air-' + version) / 'bin/zig'
-    return cas.zig_air(ROOT, version)
+    return compiler_override(version) or cas.zig_air(ROOT, version)
 
 
-def verify(fixture, only=()):
+def verify(fixture, only=(), compilers=None):
     data = manifest(fixture)
     with tempfile.TemporaryDirectory(prefix='air2lean-fixture-exports.') as scratch:
-        fresh = run_exports(fixture, data, Path(scratch), only)
+        fresh, _ = run_exports(fixture, data, Path(scratch), only, compilers)
     committed = outputs(fixture, data)
     problems = []
     if not fresh:
@@ -402,16 +437,17 @@ def verify(fixture, only=()):
     return problems
 
 
-def export(fixture):
+def export(fixture, compilers=None):
     data = manifest(fixture)
     here = FIXTURES / fixture
     with tempfile.TemporaryDirectory(prefix='air2lean-fixture-exports.') as scratch:
-        run_exports(fixture, data, Path(scratch))
+        fresh, lock = run_exports(fixture, data, Path(scratch), compilers=compilers)
         for _, _, out in jobs(fixture, data):
             shutil.rmtree(here / out, ignore_errors=True)
             (here / out).parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(Path(scratch) / out, here / out)
-    lock = lock_of(fixture, data, outputs(fixture, data))
+    if outputs(fixture, data) != fresh:
+        raise Error('%s: published AIR differs from the fresh export' % fixture)
     (here / LOCK).write_text(json.dumps(lock, indent=2, sort_keys=True) + '\n')
     return document_problems(fixture, data)
 
@@ -436,16 +472,21 @@ def main():
             print('\n'.join(names))
             return 0
         failed = 0
+        compilers = {}  # One resolution per version in this invocation. Never cache AIR.
         for name in names:
-            problems = (verify(name, args.version) if args.action == 'verify' else
-                        {'check': check, 'export': export}[args.action](name))
+            if args.action == 'verify':
+                problems = verify(name, args.version, compilers)
+            elif args.action == 'export':
+                problems = export(name, compilers)
+            else:
+                problems = check(name)
             for problem in problems:
                 print('fixture-exports: %s: %s' % (name, problem), file=sys.stderr)
             failed += bool(problems)
             if not problems:
                 print('fixture-exports: %s: %s ok' % (name, args.action))
         return 1 if failed else 0
-    except (Error, cas.CasError, json.JSONDecodeError) as error:
+    except (Error, cas.CasError, json.JSONDecodeError, OSError) as error:
         print('fixture-exports: %s' % error, file=sys.stderr)
         return 1
 
