@@ -1730,6 +1730,18 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_outline_atomics.py \
             "$PWD/.lake/build/bin/air2lean" --zig-air "$AIR2LEAN_ZIG_AIR"
 
+      # T04: f80/f128 alignment caps per aarch64 target and version (Target.floatAlign8), over
+      # fresh exports of float_align.zig at each matrix version; a flipped alignment is rejected.
+      - name: aarch64 float alignment caps
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && !matrix.mutate }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_align.py --self-test
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_align.py \
+            "$PWD/.lake/build/bin/air2lean" --zig-air "$AIR2LEAN_ZIG_AIR"
+
       # T04: the term emitted for a `@mulAdd` on every qualified target, recorded Zig version,
       # `fullfp16` setting and float mode (the native `fma` and `cpu` rows: docs/aarch64-abi.md),
       # and the rejection of an aarch64 profile without the float instructions.
@@ -2436,9 +2448,13 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.16.0/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.16.0/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt"
+          done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.16.0/$triple-ReleaseSafe-image.txt"
           done
 
       - name: aarch64 ABI profile proofs (T04, 0.15.2)
@@ -2451,9 +2467,13 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.15.2/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.15.2/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.15.2/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.15.2/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt"
+          done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.15.2/$triple-ReleaseSafe-image.txt"
           done
 
       - name: aarch64 ABI profile proofs (T04, 0.14.1)
@@ -2466,13 +2486,18 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.14.1/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.14.1/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.14.1/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.14.1/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt"
           done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.14.1/$triple-ReleaseSafe-image.txt"
+          done
 
-      # Zig 0.17.0 aligns f80 (and f128 on macOS) and the f80x2 vector to 8: declared layout
-      # divergences (Model.lean); the f80x2 image is not compared.
+      # Zig 0.17.1 aligns f80 (and f128 on macOS) to 8, as the model's per-version caps do
+      # (Target.floatAlign8); the f80x2 vector's alignment 8 is a declared divergence
+      # (Model.lean) and its image is not compared.
       - name: aarch64 ABI profile proofs (T04, 0.17.1)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         env:
@@ -2483,9 +2508,13 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.17.1/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.17.1/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.17.1/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.17.1/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt" --skip f80x2
+          done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.17.1/$triple-ReleaseSafe-image.txt"
           done
 
       # Source/native correspondence is bounded to explicit stage2_x86_64 Linux16.
@@ -3316,6 +3345,8 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.16.0/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.16.0-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.16.0/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.16.0-ReleaseSafe-image.txt"
 
       - name: aarch64-linux ABI qualification (T04, 0.15.2)
         if: ${{ !env.AIR2LEAN_REUSED }}
@@ -3325,6 +3356,8 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.15.2/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.15.2-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.15.2/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.15.2-ReleaseSafe-image.txt"
 
       - name: aarch64-linux ABI qualification (T04, 0.14.1)
         if: ${{ !env.AIR2LEAN_REUSED }}
@@ -3334,6 +3367,8 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.14.1/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.14.1-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.14.1/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.14.1-ReleaseSafe-image.txt"
 
       - name: aarch64-linux ABI qualification (T04, 0.17.1)
         if: ${{ !env.AIR2LEAN_REUSED }}
@@ -3343,13 +3378,15 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.17.1/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.17.1-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.17.1/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.17.1-ReleaseSafe-image.txt"
 
       - name: Upload aarch64-linux observation
         if: ${{ !env.AIR2LEAN_REUSED && failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: abi-aarch64-linux
-          path: ${{ runner.temp }}/aarch64-linux-gnu-*-ReleaseSafe.txt
+          path: ${{ runner.temp }}/aarch64-linux-gnu-*-ReleaseSafe*.txt
           if-no-files-found: ignore
 
       # T04: translation on this host. The patched compilers, Lean and the examples' goldens:

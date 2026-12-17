@@ -3936,7 +3936,7 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     | some (.vector _ c) => f.types[c]? == some (.float 80)
     | _ => false
   for i in insts do
-    -- An `f80` value is admitted in memory (its layout: `Dialect.f80AlignCap`, `Zig.floatEncOf`),
+    -- An `f80` value is admitted in memory (its layout: `Dialect.floatAlignCap`, `Zig.floatEncOf`),
     -- through `@bitCast`, `-x` and `@abs` (sign-bit ops). Every other `f80` op is a compiler_rt
     -- soft-float routine on these targets (`__addxf3`, `__ltxf2`, `__extendxftf2`, …), which reads
     -- a noncanonical encoding where the reference rules model the x87 (`docs/floats.md` §Targets);

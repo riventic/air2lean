@@ -36,9 +36,8 @@ OPS = [(f"load_{order}", "atomic_load", order) for order in ("monotonic", "acqui
       [(f"rmw_{op}", "atomic_rmw", op) for op in ("Xchg", "Add", "Sub", "Max", "Min")]
 FLOAT_ATOMIC = "a float atomic is outside the subset"
 # Zig 0.17.1 gives `f80` (both profiles) and `f128` (aarch64-macos, where it is not `c_longdouble`)
-# alignment 8, the model 16 (docs/aarch64-abi.md §Zig 0.17.1): the memory check rejects the cell
-# before the atomic check.
-LAYOUT = "the memory model gives type 0 size 16 and alignment 16, the compiler 16 and 8"
+# alignment 8, and so does the model there (`Target.floatAlign8`, docs/aarch64-abi.md §Zig 0.17.1):
+# the cell passes the memory check and the atomic check rejects the op.
 # An `f80` `.Max`/`.Min` is also an op on an 80-bit representation in a 16-byte cell: the
 # padded-width check (`PADDED_ATOMIC`, tests/roadmap/padded-atomics/) rejects it first.
 PADDED = "a 80-bit integer representation with padding bits"
@@ -52,7 +51,7 @@ def profile(triple, version):
 
 
 def under_aligned(bits, triple, version):
-    """The exporter's alignment of `f<bits>` is 8 where the model's is 16."""
+    """The exporter aligns `f<bits>` to 8, not 16 (the cap of `Target.floatAlign8`)."""
     return version == "0.17.1" and (bits == 80 or bits == 128 and triple == "aarch64-macos-none")
 
 
@@ -99,7 +98,7 @@ def expected(kind, op, triple, version):
         return None
     if kind == "f80" and op in ("rmw_Max", "rmw_Min"):
         return PADDED
-    return LAYOUT if under_aligned(int(kind[1:]), triple, version) else FLOAT_ATOMIC
+    return FLOAT_ATOMIC
 
 
 def fixtures(triple, version):
@@ -166,9 +165,9 @@ class SelfTest(unittest.TestCase):
 
     def test_first_reason(self):
         for kind, op, triple, version, reason in (
-                ("f80", "store_seq_cst", "aarch64-linux-gnu", "0.17.1", LAYOUT),
-                ("f80", "store_seq_cst", "aarch64-macos-none", "0.17.1", LAYOUT),
-                ("f128", "rmw_Add", "aarch64-macos-none", "0.17.1", LAYOUT),
+                ("f80", "store_seq_cst", "aarch64-linux-gnu", "0.17.1", FLOAT_ATOMIC),
+                ("f80", "store_seq_cst", "aarch64-macos-none", "0.17.1", FLOAT_ATOMIC),
+                ("f128", "rmw_Add", "aarch64-macos-none", "0.17.1", FLOAT_ATOMIC),
                 ("f128", "rmw_Add", "aarch64-linux-gnu", "0.17.1", FLOAT_ATOMIC),
                 ("f80", "store_seq_cst", "aarch64-linux-gnu", "0.16.0", FLOAT_ATOMIC),
                 ("f64", "load_acquire", "aarch64-macos-none", "0.17.1", FLOAT_ATOMIC),
