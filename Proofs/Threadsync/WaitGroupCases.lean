@@ -13,8 +13,8 @@ namespace and the `Tally`'s mutex (here the `FutexImpl` record itself, there `mu
 `waitGroup_spec` and `waitGroup_safe` are the structure's results at them, with the public
 statements over this case's translation, in the case's `WG` namespace (as
 `scripts/theorem-inventory.py`'s `derived_case` names them). The kernel-computed run
-(`waitGroup_completes`) is the public module's only. As there, the code equations are stated
-before the instances.
+(`waitGroup_completes`) is the public module's only. As there, the code equations of `dispatch`
+and `main` are stated before the instances, the others are field proofs.
 -/
 
 open Zig Zig.Conc Zig.Full

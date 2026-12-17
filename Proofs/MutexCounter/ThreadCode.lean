@@ -1,6 +1,5 @@
 import Proofs.MutexCounter.Protocol
 import ZigLean.Sep.Full.AutoWP
-import ZigLean.Conc.RunResult
 
 /-!
 # The `std.Thread` `mutexCounter`, once for every translation and every implementation

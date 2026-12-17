@@ -2,7 +2,6 @@ import Proofs.Threadsync.WaitGroup.Task
 import Proofs.Threadsync.WaitGroup.Join
 import ZigLean.Sep.Full.ThreadMutex
 import ZigLean.Sep.Full.AutoWP
-import ZigLean.Conc.RunResult
 
 /-!
 # `threadsync.waitGroup`, once for every translation and every implementation
@@ -47,9 +46,9 @@ theorem bs0_facts : bs0.size = 24 ∧ bs0.extract 0 8 = Enc.encode (0 : BitVec 6
 
 variable {Tgt σ E μT : Type}
 
-/-- `WaitGroup.startMany(p, n)` in normal form: the group's state `+= 2n` (relaxed) and the
-assertion that the waiters' count stays below `2^63`. `fin` is the generated match on the
-function's exit. -/
+/-- `WaitGroup.startMany(p, n)` in normal form: the group's state `+= 2n` (relaxed) and std's
+assertion `prev / one_pending < maxInt(usize) / one_pending`: the pending count before the add
+stays below `2^63 - 1`. `fin` is the generated match on the function's exit. -/
 def startManyOf [Inhabited σ] (dassert : Bool → Result Unit) (ret : E) (fin : E → ConcM Tgt Unit)
     (p : Ptr) (n : BitVec 64) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do

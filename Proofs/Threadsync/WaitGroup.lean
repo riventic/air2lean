@@ -61,8 +61,9 @@ nonvacuity_witness tally_decode :=
   ⟨Array.replicate 24 (.int 0), 0, 0, 0, 0, by with_unfolding_all rfl, by with_unfolding_all rfl,
     by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
 
-/-! The code equations, stated before the instance (as fields, their `rfl`s may run past the
-heartbeat limit): `dispatch`'s with the task abstracted. -/
+/-! The code equations of `dispatch` (with the task abstracted) and of `main`, stated before the
+instance (as fields, their `rfl`s may run past the heartbeat limit); the other code equations are
+the instance's field proofs. -/
 
 theorem dispatch_task (p : Ptr) : dispatch (Tgt.task p) = (fun _ => ()) <$> task p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (task p)

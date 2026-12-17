@@ -13,9 +13,10 @@ at 20), runs `startMany(2)`, spawns two tasks and waits on the group; it then re
 `Tally` and joins the tasks. A task adds 1 to the counter under the mutex and finishes the group
 (`fetchSub(2, acqRel)`); the one whose `fetchSub` reads 3 (`main` waits, the other task finished)
 sets the event. This file is the protocol, as a client of the generic contracts of the mutex
-(`MutexImpl`) and the event (`EventImpl`), once for every translation: the translations differ
-only in the mutex's contended value (`Layout`: Linux `FutexImpl` 3, macOS `os_unfair_lock` 1) and
-in their spawn targets (`taskOf` reads a task's argument from one). The walks of the generated
+(`MutexImpl`) and the event (`EventImpl`), once for every translation: for the protocol, the
+translations differ only in the mutex's contended value (`Layout`: Linux `FutexImpl` 3, macOS
+`os_unfair_lock` 1) and in their spawn targets (`taskOf` reads a task's argument from one); the
+`Tally`'s type and its decoding are the instance's (`Decodes`, `Read.lean`). The walks of the generated
 code are `Proofs/Threadsync/WaitGroup/Code.lean`'s.
 
 - **Ghost values** (`Gh = FLG × X`): the lock's part, and `X`: the thread's place (`Ph`), its place

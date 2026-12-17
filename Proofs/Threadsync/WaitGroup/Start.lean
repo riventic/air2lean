@@ -11,8 +11,8 @@ import ZigLean.Sep.Full.LockSteps
 16 bytes (the state, the event, the padding) with the `Tally`'s extent to the protocol's rest
 (`FOwned.give`; the bytes are then read as their cells, `Rest`), and the mutex with the counter to
 the lock (`FLock.Inv.make`). The event starts with every thread out of its code
-(`FEvent.Inv.start`). Once for every version; each version's walk gives the `Tally`'s bytes after
-its store.
+(`FEvent.Inv.start`). Once for every version: the one walk (`ThreadWaitGroupCode.main_wp`,
+`Code.lean`) gives the `Tally`'s bytes after its store (`bs0`, from the instance's `zT_bytes`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
