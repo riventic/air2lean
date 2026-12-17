@@ -335,6 +335,31 @@ theorem encNF_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × 
     · exact noFrag_replicate_undef _
   · cases he
 
+theorem encNF_vecEnc {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : α → Value)
+    (proj : Value → Option α) (h : ∀ a, noFrag (e.encode a) = true) :
+    EncNF (vecEnc n e inj proj) :=
+  encNF_via _ _ _ fun _ a _ _ => h a
+
+/-- A vector of integer or `bool` lanes (`vecEncOf`) encodes into integer and undefined bytes. -/
+theorem encNF_vecEncOf {f : Func} {t : TyId} {n : Nat} {c : TyId} {e : Zig.Enc Value}
+    (he : vecEncOf f t n c = some e) : EncNF e := by
+  unfold vecEncOf at he
+  have he' := Option.eq_some_of_filter_eq_some he
+  unfold vecLaneEnc at he'
+  split at he'
+  · split at he'
+    · obtain ⟨le, hle, rfl⟩ := Option.map_eq_some_iff.1 he'
+      refine encNF_vecEnc _ _ _ _ fun v => noFrag_padTo (noFrag_flatten fun b hb => ?_) _
+      obtain ⟨x, _, rfl⟩ := Array.mem_map.1 hb
+      exact noFrag_intEnc hle x
+    · split at he'
+      · cases he'
+        exact encNF_vecEnc _ _ _ _ fun _ => noFrag_padTo (noFrag_intBytes _) _
+      · cases he'
+  · split at he' <;> cases he' <;>
+      exact encNF_vecEnc _ _ _ _ fun _ => noFrag_padTo (noFrag_intBytes _) _
+  · cases he'
+
 theorem encNF_raw (size align : Nat) : EncNF (rawEnc size align) := by
   intro v hv
   cases v
@@ -384,6 +409,7 @@ theorem encNF_encOf (f : Func) :
       simp only [ht] at hsf
       obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
       exact encNF_array _ (ih _ _ he' hsf)
+    · exact encNF_vecEncOf he
     · next fields ht =>
       simp only [ht, Array.all_eq_true'] at hsf
       split at he
