@@ -400,7 +400,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     -- Below a representation cast's item (`reprOpt`): the struct's registered instance with the
     -- cast's field dictionaries (`Zig.Enc.record`, `ZigLean/Mem/Tuple.lean`); `Check.reprBitSize`
     -- admits in its fields what it admits in an item. Also the registered instance's form for a
-    -- struct that has none (`memNamed`: it holds a tuple or an `anyerror`, stored by casts only).
+    -- struct that has none (`memNamed`: it holds an `anyerror`, stored by casts only).
     unless reprOpt || !hasRegisteredEnc types layouts errBits id do none
     let (size, align, offsets) ← fieldLayout fields.size
     let fm := memberLookup ty (structNames.map (·.2))
@@ -3848,8 +3848,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id s!"({vectorLit items} : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>
-      -- `Thread.spawn`'s `args` tuple (`docs/std-models.md` §Thread model) is the only source of
-      -- a tuple-typed `aggregate_init` in the subset: positional, no field names.
+      -- Positional, no field names: the right-nested tuple of the items (`emitTy`), as a
+      -- `Thread.spawn` `args` tuple (`docs/std-models.md` §Thread model) or a tuple in memory.
       let items := ", ".intercalate (elems.map rv).toList
       let term := if elems.isEmpty then "()" else s!"({items})"
       let (env, l) := bindVal fc env inst.id s!"{term}"

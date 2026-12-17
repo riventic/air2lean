@@ -155,12 +155,12 @@ of each field type is what varies (`u64` is 4-aligned on x86, `u128` 8-aligned o
 
 **What differs by version** is only which fields have storage, and each field type's own
 encoding:
-- A comptime field has no storage. Before 0.16 a zero-bit field (`void`, `u0`) is a comptime field
-  too (`@offsetOf` of it is a compile error), and 0.14.1 exports a comptime field's offset as the
-  running offset, later versions as 0. The rule does not compare those offsets. A comptime field
-  with runtime bits (`struct { u8, comptime u32 = 5 }`) is rejected in memory, in a tuple and in
-  a struct: the model stores every component of the Lean value (fail closed). The exporter marks
-  such fields (`"comptime": true`, `Layout.comptimeFields`).
+- A comptime field has no storage, and the model stores every component of the Lean value, so a
+  tuple or struct with a comptime field is outside the subset (the exporter's `"comptime": true`,
+  `Schema.unmodeledAttrs`, rejected by `checkTy`). Before 0.16 a zero-bit tuple field (`void`,
+  `u0`) is a comptime field too (`@offsetOf` of it is a compile error), so `struct { u8, void, u16 }`
+  is rejected at 0.14.1 and 0.15.2 and modelled from 0.16.0 on, where the zero-bit field is a
+  runtime field at offset 0 (`zero_bit.zig`). The rule does not compare a zero-bit field's offset.
 - A field's type keeps its own deltas: a `u24`'s padding byte (zero at 0.17.1, undefined before),
   `f80`'s alignment.
 

@@ -22,7 +22,6 @@ pub fn main() void {
     hex("fieldPtr", tm.fieldPtr(0x100));
     hex("byPointer", tm.byPointer(0x1234, 0x10000));
     hex("nested", tm.nested(1, 2, 3));
-    hex("zeroBit", tm.zeroBit(5, 0x300));
     hex("inStruct", tm.inStruct(3, 100));
     hex("inArray", tm.inArray(10, 1000));
     hex("optional", tm.optional(4, 50));

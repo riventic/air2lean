@@ -42,9 +42,8 @@ theorem t3_lawful : @LawfulEnc (BitVec 8 × BitVec 32 × BitVec 8)
 theorem storeLoad_ok : result (storeLoad 0x11 0x22334455 0x66) = some (.ok 0x223344cc) := by
   decide +kernel
 theorem fieldPtr_ok : result (fieldPtr 0x100) = some (.ok 0x105) := by decide +kernel
-theorem byPointer_ok : result (byPointer 0x1234 0x10000) = some (.ok 0x11234) := by decide +kernel
+theorem byPointer_ok : result (byPointer 0x1234 0x10000) = some (.ok 0x11235) := by decide +kernel
 theorem nested_ok : result (nested 1 2 3) = some (.ok 6) := by decide +kernel
-theorem zeroBit_ok : result (zeroBit 5 0x300) = some (.ok 0x305) := by decide +kernel
 theorem inStruct_ok : result (inStruct 3 100) = some (.ok 0x68) := by decide +kernel
 theorem inArray_ok : result (inArray 10 1000) = some (.ok 0x3f5) := by decide +kernel
 theorem optional_ok : result (optional 4 50) = some (.ok 0x2e) := by decide +kernel
@@ -70,7 +69,6 @@ def main : IO Unit := do
   line "fieldPtr" (result (fieldPtr 0x100))
   line "byPointer" (result (byPointer 0x1234 0x10000))
   line "nested" (result (nested 1 2 3))
-  line "zeroBit" (result (zeroBit 5 0x300))
   line "inStruct" (result (inStruct 3 100))
   line "inArray" (result (inArray 10 1000))
   line "optional" (result (optional 4 50))

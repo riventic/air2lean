@@ -7,8 +7,6 @@
 pub const T3 = struct { u8, u32, u8 };
 pub const P = struct { u16, u64 };
 pub const Nested = struct { u8, struct { u16, u64 } };
-/// A zero-bit field (a comptime field before Zig 0.16).
-pub const Zb = struct { u8, void, u16 };
 pub const Holder = struct { tag: u8, pair: struct { u16, u32 } };
 pub const U = union(enum) { none, pair: struct { ?u16, u64 } };
 /// The shape of `std.Io.Operation.Result`'s payloads: an optional error and a count.
@@ -17,7 +15,6 @@ pub const S = struct { u8, []const u8 };
 
 var g3: T3 = .{ 0, 0, 0 };
 var gn: Nested = .{ 0, .{ 0, 0 } };
-var gz: Zb = .{ 0, {}, 0 };
 var gh: Holder = .{ .tag = 0, .pair = .{ 0, 0 } };
 var ga: [3]P = .{ .{ 0, 0 }, .{ 0, 0 }, .{ 0, 0 } };
 var go: ?P = null;
@@ -55,8 +52,8 @@ fn sumPtr(t: *const P) u64 {
 /// A tuple passed by pointer.
 pub fn byPointer(a: u16, b: u64) u64 {
     var t: P = .{ a, b };
-    const q: *volatile P = &t;
-    return sumPtr(@volatileCast(q));
+    t[0] +%= 1;
+    return sumPtr(&t);
 }
 
 /// A tuple field of a tuple, addressed through a field pointer.
@@ -64,12 +61,6 @@ pub fn nested(a: u8, b: u16, c: u64) u64 {
     gn = .{ a, .{ b, c } };
     const q = &gn[1];
     return gn[0] + q[0] + q[1];
-}
-
-/// A zero-bit field between two fields with storage.
-pub fn zeroBit(a: u8, b: u16) u16 {
-    gz = .{ a, {}, b };
-    return gz[0] + gz[2];
 }
 
 /// A tuple field of a struct.
@@ -120,7 +111,6 @@ comptime {
     _ = &fieldPtr;
     _ = &byPointer;
     _ = &nested;
-    _ = &zeroBit;
     _ = &inStruct;
     _ = &inArray;
     _ = &optional;

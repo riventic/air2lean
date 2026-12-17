@@ -71,18 +71,29 @@ def main():
     tuple3(doc)["abi_size"] = 9
     reject(binary, doc, "is not the tuple rule: its size 9 is not a multiple of its alignment 4")
 
-    # A comptime field with runtime bits (`struct { u8, comptime u32 = 5, u8 }`'s marker).
+    # A comptime field (`struct { u8, comptime u32 = 5, u8 }`'s marker): no storage.
     doc = copy.deepcopy(base)
     tuple3(doc)["fields"][1]["comptime"] = True
-    reject(binary, doc, "has a comptime field of type")
+    reject(binary, doc, "a comptime field (no runtime storage)")
 
-    # The zero-bit field's alignment of `struct { u8, [0]u64 }`: size 1, alignment 8.
+    # An alignment above the largest field alignment.
+    doc = copy.deepcopy(base)
+    tuple3(doc)["abi_align"] = 8
+    reject(binary, doc, "its alignment 8 is not its largest field alignment 4")
+
+    # A zero-bit field's alignment (`struct { u8, [0]u64 }`: size 1, alignment 8): a `[0]u64`
+    # field appended, the size left at 12.
     doc = copy.deepcopy(base)
     t = tuple3(doc)
+    u64 = len(doc["types"])
+    doc["types"].append({"k": "int", "signed": False, "bits": 64, "abi_size": 8, "abi_align": 8})
+    zero = len(doc["types"])
+    doc["types"].append({"k": "array", "len": 0, "child": u64, "abi_size": 0, "abi_align": 8})
+    t["fields"].append({"ty": zero, "offset": 0})
     t["abi_align"] = 8
     reject(binary, doc, "its size 12 is not a multiple of its alignment 8")
 
-    print("tuple-memory CLI regressions passed (1 accepted, 5 rejected)")
+    print("tuple-memory CLI regressions passed (1 accepted, 6 rejected)")
 
 
 if __name__ == "__main__":

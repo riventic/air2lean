@@ -329,22 +329,26 @@ def errCodeLayout (layouts : Array Layout) (id : TyId) (errBits : Nat) : Bool :=
 
 /-- What keeps the exporter's layout of a tuple from being the tuple rule, if anything (L07,
 `docs/aggregate-casts.md` §Tuples in memory). `fields`: each field's exported offset, its type's
-size and alignment, in declaration order; `comptimeFields`: the indices of the comptime fields;
-`size`, `align`: the tuple's. Every Zig version from 0.14.1 to 0.17.1 lays a tuple out by one rule
-(`Type.structFieldOffset`): unlike an `auto` struct its fields stay in declaration order, each at
-its predecessor's end rounded up to its type's ABI alignment, and the size is the last end rounded
-up to the tuple's alignment. A comptime or zero-bit field takes no storage; its exported offset
-names no byte (0 from Zig 0.16, the running offset before), so it is not compared. A tuple whose
+size and alignment, in declaration order; `size`, `align`: the tuple's. Every Zig version from
+0.14.1 to 0.17.1 lays a tuple out by one rule (`Type.structFieldOffset`): unlike an `auto` struct
+its fields stay in declaration order, each at its predecessor's end rounded up to its type's ABI
+alignment, the size is the last end rounded up to the tuple's alignment, and the alignment is the
+largest field alignment. A zero-bit field takes no storage; its exported offset names no byte (0
+from Zig 0.16), so it is not compared. (A comptime field, which a zero-bit tuple field is before
+Zig 0.16, is outside the subset: `Schema.unmodeledAttrs`, rejected by `checkTy`.) A tuple whose
 size is not a multiple of its alignment (a zero-bit field's alignment counts for the alignment but
 not for the size: `struct { u8, [0]u64 }` has size 1 and alignment 8,
 `docs/upstream/tuple-size-alignment.md`) is rejected: its array items would not be aligned. -/
-def tupleLayoutError? (fields : Array ((Nat × Nat) × Nat)) (comptimeFields : Array Nat)
-    (size align : Nat) : Option String := Id.run do
-  unless align != 0 && size % align == 0 do
+def tupleLayoutError? (fields : Array ((Nat × Nat) × Nat)) (size align : Nat) :
+    Option String := Id.run do
+  let largest := fields.foldl (fun m ((_, _), a) => Nat.max m a) 1
+  unless align == largest do
+    return some s!"its alignment {align} is not its largest field alignment {largest}"
+  unless size % align == 0 do
     return some s!"its size {size} is not a multiple of its alignment {align}"
   let mut stop := 0
   for (((off, s), a), i) in fields.zipIdx do
-    if comptimeFields.contains i || s == 0 then continue
+    if s == 0 then continue
     unless off == Zig.alignUp stop a do
       return some s!"field {i} is at offset {off}, not at the end {stop} of the fields before \
         it rounded up to its alignment {a}"
@@ -396,8 +400,7 @@ untagged union must then have the layout the model gives its type, and an `exter
 union the C layout (`externLayoutError?`).
 
 A tuple has the exporter's offsets, which must be the tuple rule of every version
-(`tupleLayoutError?`), and is stored by its fields' dictionaries (`Zig.Enc.tupleCons`). A comptime
-field of a tuple or struct is modelled only without runtime bits.
+(`tupleLayoutError?`), and is stored by its fields' dictionaries (`Zig.Enc.tupleCons`).
 
 `reprCast`: the operand of a Zig ≤0.16 representation `@bitCast` (`reprBitSize`), where an
 `anyerror` is in memory too, as the error integer holding its code (`Zig.errorCodeEnc`). -/
@@ -422,13 +425,6 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
           {a}, the compiler {s'} and {a'}"
       pure (s, a)
     | _ => throw s!"type {t}, a field of {owner}, has no layout in the AIR file"
-  -- A comptime field: no storage. The container's encoding holds every field of its Lean value
-  -- at its offset, so only a zero-bit one (whose encoding writes and reads no byte) is modelled.
-  let comptimeField (owner : String) (t : TyId) : Except String (Nat × Nat) :=
-    match modelLayout types layouts t errBits reprCast with
-    | .ok (0, a) => pure (0, a)
-    | _ => throw s!"{owner} has a comptime field of type {t} with runtime bits: it has no \
-      storage, and the model stores every field of the value at its offset (L07)"
   -- The profile's alignment cap of the type (`Layout.alignCap`, `Zig.capAlign`).
   let cap := (layouts[id]?.bind (·.alignCap))
   match types[id]? with
@@ -521,10 +517,7 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
         than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector \
         of these"
       return (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
-    let comptimes := (layouts[id]?.map (·.comptimeFields)).getD #[]
-    let fieldLayouts ← fields.zipIdx.mapM fun ((_, fty), i) =>
-      if comptimes.contains i then comptimeField s!"struct '{name}'" fty
-      else field s!"struct '{name}'" fty
+    let fieldLayouts ← fields.mapM fun (_, fty) => field s!"struct '{name}'" fty
     let offsets := (layouts[id]?.map (·.offsets)).getD #[]
     if offsets.size != fields.size then
       throw s!"struct '{name}' has no field offsets in the AIR file"
@@ -540,12 +533,10 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     let l := layouts[id]?.getD {}
     if l.offsets.size != fields.size then
       throw s!"tuple type {id} has no field offsets in the AIR file"
-    let fieldLayouts ← fields.zipIdx.mapM fun (fty, i) =>
-      if l.comptimeFields.contains i then comptimeField s!"tuple type {id}" fty
-      else field s!"tuple type {id}" fty
+    let fieldLayouts ← fields.mapM fun fty => field s!"tuple type {id}" fty
     let (size, align) ← exported
     if let some e := tupleLayoutError? ((l.offsets.zip (fieldLayouts.map (·.1))).zip
-        (fieldLayouts.map (·.2))) l.comptimeFields size align then
+        (fieldLayouts.map (·.2))) size align then
       throw s!"the compiler's layout of tuple type {id} is not the tuple rule: {e}"
     pure (size, align)
   | some (.errorUnion set payload) =>

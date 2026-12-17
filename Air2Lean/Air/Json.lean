@@ -327,10 +327,6 @@ def parseLayout (j : Json) : Except String Layout := do
       | some o => some <$> o.getNat?
       | none => pure none
     | _ => pure #[]
-  let comptimeFields ← match optField j "fields" with
-    | some (.arr fs) => fs.zipIdx.filterMapM fun (fj, i) => do
-      pure (if ← boolField fj "comptime" then some i else none)
-    | _ => pure #[]
   let hostSize := (← nat? "host_size").getD 0
   let bitOffset ← nat? "bit_offset"
   let sentinelByte ← match optField j "sentinel_byte" with
@@ -351,7 +347,7 @@ def parseLayout (j : Json) : Except String Layout := do
     | some v => match v.getNat? with
       | .ok i => pure (some i, false)
       | .error _ => throw "vector_index must be null, a lane index or \"runtime\""
-  return { size := ← nat? "abi_size", align := ← nat? "abi_align", offsets, comptimeFields,
+  return { size := ← nat? "abi_size", align := ← nat? "abi_align", offsets,
            ptrAlign := ← nat? "ptr_align", sentinel := ← bool "sentinel", sentinelByte,
            isVolatile := ← bool "volatile",
            allowzero := ← bool "allowzero", hostSize,

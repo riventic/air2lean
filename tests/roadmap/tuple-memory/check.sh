@@ -125,5 +125,21 @@ for v in "${versions[@]}"; do
   done
   echo "$v: translation, kernel proofs and $(wc -l < "$lines" | tr -d ' ') model lines match x86_64 and aarch64"
 done
+# A zero-bit tuple field: a runtime field at offset 0 from 0.16 (translated), a comptime field
+# before (rejected: no runtime storage).
+for v in "${versions[@]}"; do
+  out="$work/zero-$v.lean"
+  if "$translator" "$dir/air/$v/zero_bit" -o "$out" --namespace Z --prefix zero_bit. 2> "$work/zero-$v.err"; then
+    case $v in 0.14.*|0.15.*) echo "$v zero_bit.zig: translated, expected the comptime-field rejection" >&2; exit 1 ;; esac
+    grep -q 'Zig.Enc.tupleCons 0 .*Zig.Enc.tupleCons 0 .*Zig.Enc.tupleLast 4 2 2' "$out" ||
+      { echo "$v zero_bit.zig: no tuple dictionary at offsets 0, 0, 2" >&2; exit 1; }
+    echo "$v zero_bit.zig: translated (the zero-bit field at offset 0)"
+  else
+    case $v in 0.14.*|0.15.*) ;; *) cat "$work/zero-$v.err" >&2; exit 1 ;; esac
+    grep -q 'a comptime field (no runtime storage)' "$work/zero-$v.err" ||
+      { cat "$work/zero-$v.err" >&2; exit 1; }
+    echo "$v zero_bit.zig: rejected (a comptime field)"
+  fi
+done
 python3 -B "$dir/test_cli.py" "$translator"
 echo 'tuple-memory translation, proof, native-agreement and rejection gates passed'
