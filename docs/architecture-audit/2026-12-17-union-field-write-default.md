@@ -106,3 +106,7 @@ the error bytes outside the field. The store rule above applies equally to recov
 pointers. The controls in `tests/roadmap/opaque-pointers/Checker.lean` admit recovery
 through both `*anyopaque` and a user-defined opaque pointer, including a struct holding
 a union pointer and fields with padding or invalid bit patterns.
+
+The [union fixture](../../tests/roadmap/union-field-write/README.md) exercises the
+store through `errorKept`. Its `errorKept_busy` theorem checks that the original
+error survives the write for each supported Zig version.

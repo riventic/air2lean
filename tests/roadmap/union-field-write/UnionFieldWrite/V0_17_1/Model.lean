@@ -69,6 +69,10 @@ theorem externPointer_keeps_fresh :
     result (externPointer 0x11) .fresh = some (.ok 0) ∨
       result (externPointer 0x11) .fresh = some (.error .unspecified) := by decide +kernel
 
+/-- A write to the payload through opaque storage preserves the original error code. -/
+theorem errorKept_busy : result (errorKept 0x11) = some (.ok 1) := by
+  decide +kernel
+
 def hexN (n : Nat) : String := "0x" ++ String.ofList (Nat.toDigits 16 n)
 
 def fmt {n : Nat} : Option (Except Zig.Error (BitVec n)) → String
@@ -90,5 +94,6 @@ def main : IO Unit := do
   line "viaCopy" (result (viaCopy 0x0807060202030405 0x11))
   line "packedByte" (result (packedByte 0x0500 0x11))
   line "packedBits" (result (packedBits 0x0028 0x11))
+  line "errorKept" (result (errorKept 0x11))
 
 end UnionFieldWrite.V0_17_1.Model
