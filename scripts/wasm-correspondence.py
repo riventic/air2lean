@@ -443,18 +443,25 @@ def check_claims(relation: dict, root: Path = ROOT) -> list[str]:
             continue
         targets = generated_targets(proof)
         enclosing = re.findall(r'^namespace (\S+)$', text, re.M)
-        cited = set()
+        if '.' in claim['theorem'] and claim['theorem'].rsplit('.', 1)[0] not in enclosing:
+            errors.append(f'{where}: {claim["theorem"]} is not declared in {claim["file"]}')
+            continue
+        cited, kernel_cited = set(), False
         for token in re.findall(r'[A-Za-z_][\w.]*', statement):
             names = [token] + [f'{e}.{token}' for e in enclosing] + \
                     [f'{e.rsplit(".", 1)[0]}.{token}' for e in enclosing if '.' in e]
-            cited |= {target for namespace, target in targets.items()
-                      if any(n.startswith(namespace + '.') for n in names)}
+            for namespace, target in targets.items():
+                if any(n.startswith(namespace + '.') for n in names):
+                    cited.add(target)
+                    kernel_cited |= f'{namespace}.{claim["kernel"]}' in names
         want = relation['targets'][claim['target']]['model_target']
         if not cited:
             errors.append(f'{where}: {claim["theorem"]} states nothing about a generated module')
         elif cited != {want}:
             errors.append(f'{where}: {claim["theorem"]} is about {", ".join(sorted(cited))}, not {want}; '
                           'a theorem is never relabeled to another target')
+        elif not kernel_cited:
+            errors.append(f'{where}: {claim["theorem"]} does not state the generated {claim["kernel"]}')
     return errors
 
 

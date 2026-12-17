@@ -213,6 +213,22 @@ class Relation(unittest.TestCase):
         errors = self.check(relation)
         self.assertTrue(any('never relabeled' in e and 'x86_64-linux' in e for e in errors), errors)
 
+    def test_theorem_about_another_kernel_fails(self):
+        """A theorem about the same target's module but another kernel is refused."""
+        relation = copy.deepcopy(self.relation)
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_succ_wasm32'))
+        claim['theorem'] = claim['theorem'].replace('pw_succ_wasm32', 'usize_bits_wasm32')
+        errors = self.check(relation)
+        self.assertTrue(any('does not state the generated pw_succ' in e for e in errors), errors)
+
+    def test_theorem_of_another_namespace_fails(self):
+        """The cited name's namespace is the one its file declares (no lookup by short name)."""
+        relation = copy.deepcopy(self.relation)
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_succ_wasm32'))
+        claim['theorem'] = claim['theorem'].replace('V0_17_1', 'V0_16_0')
+        errors = self.check(relation)
+        self.assertTrue(any('is not declared in' in e for e in errors), errors)
+
     def test_claim_about_x86_case_study_is_not_a_wasm_claim(self):
         relation = copy.deepcopy(self.relation)
         relation['claims'].append({'kernel': 'des_time_add32', 'target': 'wasm32-freestanding',
