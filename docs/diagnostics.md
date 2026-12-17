@@ -39,9 +39,12 @@ schema 1. Messages remain human-readable display
 text and are never scraped for codes, classifications or locations. The bounded log
 copies at most 2048 message characters before retaining a diagnostic and preserves
 an explicit original-message truncation flag. Standalone compatibility rendering
-outside that log retains the original message. Input is bounded to
-256 sorted JSON files and an aggregate 64 MiB of actual reader bytes, plus at most
-one byte for growth detection across the entire selected input. Every returned chunk
+outside that log retains the original message. Every selected JSON file is inspected,
+in sorted order; the one input bound is an aggregate 64 MiB of actual reader bytes, plus at most
+one byte for growth detection across the entire selected input. Reaching it fails closed: a
+fatal `INPUT_LIMIT` diagnostic names the budget and the size reached (a file too large before
+open, or one that grew while read), the status is `rejected` (never `checked`) and the exit is
+non-zero. Every returned chunk
 is charged before UTF-8 decoding; invalid UTF-8 and later partial I/O failures retain
 their byte charges. Once the detection byte is consumed, later files are skipped
 without another read allowance. A fresh metadata check rejects oversized inputs
@@ -50,8 +53,9 @@ Function names and the directory argument are limited to 1024 characters. The di
 bounded to 1 MiB, the requested total count, and the requested count per unit (input
 file), so one unit with many findings cannot exhaust the report for its siblings.
 Every bound is stated in the report's `caps` object (`diagnostics`,
-`diagnostics_per_unit`, `payload_bytes`, `message_chars`, `files`, `input_bytes`,
-`function_name_chars`, `dependency_chain_names`). `capped_units` lists, sorted by file,
+`diagnostics_per_unit`, `payload_bytes`, `message_chars`, `input_bytes`,
+`function_name_chars`). A dependency chain is searched over every name of the call graph, so
+it is never cut. `capped_units` lists, sorted by file,
 each unit that lost diagnostics to a cap with its `dropped` count (`""` for diagnostics
 without a file); `diagnostics_observed` equals the retained diagnostics plus all
 dropped counts. `truncated: true` and `complete: false` disclose dropped diagnostics.

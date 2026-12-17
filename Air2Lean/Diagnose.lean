@@ -11,7 +11,8 @@ as in the CLI (`EMITTER_PLACEHOLDER`), and so is a recursive group that no split
 namespace Air2Lean.Diagnostics
 open Lean
 
-def maxFiles : Nat := 256
+/-- The one bound on the selected input: an aggregate of actual reader bytes. Every selected file
+is inspected within it; reaching it rejects the run (fail closed), it never narrows it. -/
 def maxInputBytes : Nat := 64 * 1024 * 1024
 
 structure CheckArgs where
@@ -162,9 +163,11 @@ private def pathsFrom (index : Std.HashMap String (Array String)) (start : Strin
         queue := queue.push callee
   return paths
 
-/-- Deterministic shortest named-call path; cycles and terminal symbols are bounded.
-Absence is unavailable evidence, not a claim that no dependency exists. -/
-def shortestChain (graph : Array Edge) (start goal : String) (maxNodes : Nat := maxFiles + 1) : Option (Array String) :=
+/-- Deterministic shortest named-call path; cycles and terminal symbols are bounded. The
+default bound, two names per edge and the start, holds every name of the graph, so it never
+cuts a chain. Absence is unavailable evidence, not a claim that no dependency exists. -/
+def shortestChain (graph : Array Edge) (start goal : String) (maxNodes : Nat := 2 * graph.size + 1) :
+    Option (Array String) :=
   (pathsFrom (adjacency graph) start maxNodes (some goal))[goal]?
 
 private def boundary (file : String) (function : Option String) (code : Code)
@@ -401,7 +404,8 @@ def collectProgram (units : Array FileResult) (initial : Log)
       for root in units do
         if log.exhausted then break
         if let some name := root.function then
-          let paths := pathsFrom index name (maxFiles + 1)
+          -- Every name of the graph (two per edge, and the root): no chain is cut.
+          let paths := pathsFrom index name (2 * graph.size + 1)
           for (edge, code, unsupported) in blockers do
             if log.exhausted then break
             if let some chain := paths[edge.caller]? then
@@ -505,9 +509,8 @@ def collectProgram (units : Array FileResult) (initial : Log)
 def caps (log : Log) : Json := Json.mkObj [
   ("diagnostics", Lean.toJson log.limit), ("diagnostics_per_unit", Lean.toJson log.unitLimit),
   ("payload_bytes", Lean.toJson maxPayloadBytes), ("message_chars", Lean.toJson maxMessageChars),
-  ("files", Lean.toJson maxFiles), ("input_bytes", Lean.toJson maxInputBytes),
-  ("function_name_chars", Lean.toJson (1024 : Nat)),
-  ("dependency_chain_names", Lean.toJson (maxFiles + 1))]
+  ("input_bytes", Lean.toJson maxInputBytes),
+  ("function_name_chars", Lean.toJson (1024 : Nat))]
 
 def report (units : Array FileResult) (log : Log) : Json := Json.mkObj [
   ("schema", Lean.toJson (2 : Nat)), ("kind", Lean.toJson "air2lean-check-diagnostics"),
@@ -525,6 +528,11 @@ def report (units : Array FileResult) (log : Log) : Json := Json.mkObj [
   ("dependency_completeness", Lean.toJson "not_attested; direct normalized calls and explicit spawn workers only"),
   ("source_correspondence", Lean.toJson "not_attested")]
 
+/-- The input budget is reached: it and the size reached, in bytes. -/
+def budgetExceeded (budget reached : Nat) : String :=
+  s!"AIR input reaches {reached} bytes, over the aggregate input budget of {budget} bytes; \
+    the run is not checked"
+
 /-- Charge every returned chunk before decoding or a later I/O failure. The shared counter
 survives rejected files. Readers follow `Handle.read`'s requested-size contract; across
 serial calls only one byte beyond the aggregate budget is read to detect growth. -/
@@ -532,29 +540,36 @@ def readCharged (read : USize → IO ByteArray) (charged : IO.Ref Nat)
     (budget : Nat := maxInputBytes) : IO String := do
   let total ← charged.get
   if total > budget then
-    throw (IO.userError "AIR input exceeds remaining aggregate budget")
-  let bytes ← StrictJson.readBounded (fun request => do
-    let chunk ← read request
-    charged.modify (· + chunk.size)
-    return chunk) (budget - total)
+    throw (IO.userError (budgetExceeded budget total))
+  let bytes ← tryCatch
+    (StrictJson.readBounded (fun request => do
+      let chunk ← read request
+      charged.modify (· + chunk.size)
+      return chunk) (budget - total))
+    fun error => do
+      let reached ← charged.get
+      throw (if reached > budget then IO.userError (budgetExceeded budget reached) else error)
   let some contents := String.fromUTF8? bytes | throw (IO.userError "non UTF-8 AIR input")
   return contents
 
 private inductive InputFailure where
-  | limit
+  | limit (reached : Nat)
   | read (message : String)
 
 private def readInput (path : System.FilePath) (charged : IO.Ref Nat) : IO (Except InputFailure String) := do
   try
     -- One fresh pre-open metadata snapshot; preserve size-before-kind classification.
     let metadata ← path.metadata
-    let total ← charged.get
-    if total > maxInputBytes || metadata.byteSize.toNat > maxInputBytes - total then
-      return .error .limit
+    let reached := (← charged.get) + metadata.byteSize.toNat
+    if reached > maxInputBytes then
+      return .error (.limit reached)
     unless metadata.type == .file do throw (IO.userError "AIR input must be a regular file")
     let contents ← IO.FS.withFile path .read fun handle => readCharged handle.read charged
     return .ok contents
-  catch error => return .error (.read error.toString)
+  catch error =>
+    -- A file that grew past the budget while it was read is a limit, as one that was too large.
+    let reached ← charged.get
+    return .error (if reached > maxInputBytes then .limit reached else .read error.toString)
 
 private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   let mut log : Log := { limit := a.limit, unitLimit := a.unitLimit }
@@ -570,19 +585,16 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   if paths.isEmpty then
     return (#[], log.add { (boundary a.directory.toString none .inputRead .input .ioFailure "no *.json files found") with
       fatal := true })
-  if paths.size > maxFiles then
-    log := log.add { (boundary a.directory.toString none .inputLimit .input .resourceLimit
-      s!"selected input exceeds {maxFiles} files; only the first sorted files are inspected") with
-      firstErrorInUnit := true }
+  -- Every selected file is inspected; the byte budget is the one bound, and reaching it is fatal.
   let charged ← IO.mkRef (0 : Nat)
   let mut files : Array String := #[]
   let mut texts : Array String := #[]
   let mut units : Array FileResult := #[]
-  for path in paths.extract 0 maxFiles do
+  for path in paths do
     match ← readInput path charged with
-    | .error .limit =>
+    | .error (.limit reached) =>
       log := log.add { (boundary path.toString none .inputLimit .input .resourceLimit
-        "AIR input exceeds remaining aggregate 64 MiB budget") with
+        (budgetExceeded maxInputBytes reached)) with
         firstErrorInUnit := true, fatal := true }
       units := units.push { file := path.toString }
       log := log.add (skipped path.toString none .decode "readable_input_within_aggregate_budget")
