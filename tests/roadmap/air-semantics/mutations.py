@@ -685,6 +685,12 @@ CANON = {
     'arg-ranks-rank-as-slot': one(
         '  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!\n  let body := rewriteBody',
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
+    # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
+    # every unranked snapshot would read source indices as slots.
+    'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
+                                'RawFunc := return versionTags f', 'decode.ranks'),
+    # The canonical function's check accepts what decoding would rank again.
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
     'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
                                          '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),

@@ -78,6 +78,10 @@ supported version, so one translation (and the proofs over it) serves all versio
    `comptime` parameters of a generic instance (`dupeSentinel(allocator, comptime T, m)` reads
    `m` as `param 2`). The pass ranks these indices against runtime parameter slots that have
    AIR args, preserving slots for one-possible-value parameters (such as `void` and `u0`).
+   It is decoding, like `versionTags`: `normalizeCanonical` ranks every function it reads
+   (`decodeRaw`), so the function before the pass decodes as the function after it.
+   `canonicalizeTraced` rejects a canonical function that a second ranking would change
+   (`decodesAsItself`).
 5. `dropDeadAllocPlaceholders`. When Sema resolves a local's value at compile time (a
    `const` whose address is taken, `const u: U = .{ .b = 0 }; _ = &u;`), it puts the value in
    a constant global, points every live use at it, and rewrites the local's now-dead `alloc` and
@@ -802,6 +806,21 @@ def argRanks (f : RawFunc) : Except String RawFunc := do
     some (if i.tag == "arg" then { i with param := i.param.map rank } else i)
   pure { f with body }
 
+/-- The raw part of decoding: `Normalize.normalizeCanonical` reads every function through the tag
+renames of `versionTags` (0) and the ranks of `argRanks` (4), so a snapshot of
+`canonicalizeTraced` from before either rewrite decodes as after it. -/
+def decodeRaw (f : RawFunc) : Except String RawFunc := return versionTags (← argRanks f)
+
+/-- `f` decodes as itself: `decodeRaw` succeeds and changes nothing. `canonicalizeTraced` requires
+it of every canonical function, so that decoding reads the parameter slots `argRanks` chose. It
+holds there: ranked indices rank to themselves (their sorted distinct values are the slots), and
+no alias target of `versionTags` is an alias key (`CanonTags.lean`). -/
+def decodesAsItself (f : RawFunc) : Bool :=
+  -- `decodeRaw` changes only the body (`versionTags` and `argRanks` both return `{ f with body }`).
+  match decodeRaw f with
+  | .ok g => g.body == f.body
+  | .error _ => false
+
 /-- The AIR tags of error return tracing that `errTraces` resolves before `normalizeOp`, each with
 the canonical tags it becomes (`scripts/coverage.py` reads this table). -/
 def errTraceTags : List (String × List String) :=
@@ -1023,6 +1042,10 @@ def canonicalizeTraced (f : RawFunc) (track : Bool) : Except String CanonTrace :
   validateRefs f
   let (f, steps) ← rewrites.foldlM step (f, #[])
   validateRefs f
+  -- Decoding renames and ranks again (`decodeRaw`): fail closed where that would change it.
+  unless decodesAsItself f do
+    throw s!"{f.name}: the canonical function does not decode as itself (`Raw.decodeRaw` would \
+      rename its tags or rank its parameters again)"
   let trace := renumberTraced f
   pure { toRenumberTrace := trace,
          steps := if track && trace.afterDebug != f then steps.push ("renumber", f, trace.afterDebug)

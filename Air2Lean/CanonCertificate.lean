@@ -200,7 +200,8 @@ output `post` are natively bound (TRU-02) to a generic theorem, whichever rewrit
 (docs/air-semantics.md §Canonicalization); `none` where no binding holds:
 
 * `.eq`, an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
-  rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
+  rewrite whose input decodes as its output, as `versionTags`' renames and `argRanks`' ranks
+  do), `boolOpsBound`
   (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * `.le`, the refinement `⊑`, where the function before is stuck only on values that Sema's
   typing excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no
