@@ -2467,7 +2467,7 @@
    "status": "open",
    "requester": "T05 lane t05-onestmt, review of PR #1152 (2026-12-17); maintainer decision 2026-12-17: option B",
    "progress": "Open. Found by the review of #1152 (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md, section Remaining). Counterexample: `export fn f(x: f64) f64 { return @sin(x); }` exported for x86_64-linux-gnu with `-lc` (glibc's `sin`) and without (compiler_rt's `sin`) gets one key, since the export profile records no `link_libc`; a ReleaseSafe and a Debug build of one target share one key although ReleaseSafe folds constant calls with the host libm (2026-12-08-libm-fold.md). MTH-02 states the gap. Owners: lane sound-copylen (PR #1158, the export hook records `link_libc` and the reader rejects an export without it) and lane t05-onestmt (the key).",
-   "request": "The export profile records `link_libc` (the build mode is already `BuildProfile.buildMode`) and the reader rejects a current export without it; `BuildProfile.libmKey` includes both, so two builds that may call different routines have unrelated `Zig.Float.libm` functions.",
+   "request": "The export profile records `link_libc` and `link_mode` (the build mode and backend are already recorded) and the reader rejects a current export without them; `BuildProfile.libmKey` includes all four, so two builds that may call different routines have unrelated `Zig.Float.libm` functions (field list: PR #1158 comment 7815422038).",
    "workaround_sites": [
     "Air2Lean/Air/Profile.lean"
    ],
