@@ -12,8 +12,8 @@ import ZigLean.Sep.Full.WPSteps
   semaphore start with every thread out of their code (`FCond.Inv.start`, `FSem.Inv.start`).
 - **The spawn** (`inv_spawn`): `main` copies its plain mode for the kid; both threads go to
   `semWork` with no increment and no permit (`gW rp 0 false 0`). The fork keeps the condition's
-  and the semaphore's facts (`FLock.HB.fork`, `FSem.Inv.grow`: a write that happened before every live thread happened
-  before the kid, whose clock is its parent's).
+  and the semaphore's facts (`FLock.HB.fork`, `FSem.Inv.grow`: a write that happened before every
+  live thread happened before the kid, whose clock is its parent's).
 - **The ends** (`inv_end`): after `semWork` (two increments, no permit) `main` goes to its join
   and the kid ends (`gone`). **`main`'s join** (`wp_join`) takes `n`, then 4, back from the lock
   (`FLock.Inv.take`), and **`main`'s free** (the library's `WP.liftMem_free`) ends the
