@@ -1039,7 +1039,7 @@ structure Func where
   abiCalls : Array AbiCall := #[]
 
 /-- A single or many pointer type through which an access is an ordinary memory access: not a
-slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`, and
+slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and
 a field pointer of it is `Zig.ptrProjectNonnull` before 0.16) and not a bit-pointer into a packed
 field. The AIR semantics (`Air2Lean.Sem`) and its certificate fragment share this definition. -/
 def Func.plainPtr (f : Func) (t : TyId) : Bool :=
