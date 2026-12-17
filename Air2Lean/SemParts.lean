@@ -89,8 +89,16 @@ theorem constAgg_run (f : Func) :
       · exact .inl ((Result.bind_run _ _).1 h)
       · exact .inr ⟨.ofList ws, ((Result.bind_run _ _).2 ws h).trans rfl⟩
     · exact .inl rfl
+  | .unionVal t idx v => by
+    simp only [constAgg]; split
+    · split
+      · rcases constAgg_run f v with h | ⟨w, h⟩
+        · exact .inl ((Result.bind_run _ _).1 h)
+        · exact .inr ⟨_, ((Result.bind_run _ _).2 w h).trans rfl⟩
+      · exact .inl rfl
+    · exact .inl rfl
   | .inst .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
-  | .unionVal .. | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
+  | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
   | .sliceConst .. => by simp only [constAgg]; exact .inl rfl
 
 theorem constAggs_run (f : Func) :
@@ -295,6 +303,70 @@ theorem item (k : BitVec 64) (w : Value) (hw : P w) :
     · cases hr
   · cases hr
 
+/-! ### Tagged unions -/
+
+/-- A tagged union value, its tag and its payload, has `P` when they have. -/
+theorem pair {a b : Value} (ha : P a) (hb : P b) : P (.ofList [a, b]) :=
+  (h.ofList _).2 fun x hx => by
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl
+    · exact ha
+    · exact hb
+
+/-- A union's tag value is an integer. -/
+theorem unionTagVal {f : Func} {t : TyId} {idx : Nat} {tag : Value}
+    (ht : unionTagVal? f t idx = some tag) : P tag := by
+  unfold unionTagVal? at ht
+  obtain ⟨⟨s, w, v⟩, _, rfl⟩ := Option.map_eq_some_iff.1 ht
+  exact h.int _ _ _
+
+/-- `get_union_tag` and `struct_field_val` of a tagged union value with `P` have `P`. -/
+theorem unionField (f : Func) (t : TyId) (idx : Nat) (w : Value) (hw : P w) :
+    ∀ r, (Sem.unionField f t idx w).run = some (.ok r) → P r := by
+  intro r hr
+  unfold Sem.unionField at hr
+  obtain ⟨tag, _, hr⟩ := Result.bind_ok hr
+  split at hr
+  · split at hr
+    · exact h.field 1 w hw r hr
+    · cases hr
+  · cases hr
+
+/-- A tagged union's dictionary decodes a tag and a payload that its parts decode. -/
+theorem decodes_unionEnc (size align to po : Nat) (te : Zig.Enc Value)
+    (parts : List (Value × Zig.Enc Value))
+    (hte : ∀ bs v, (te.decode bs).run = some (.ok v) → P v)
+    (hparts : ∀ part ∈ parts, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, ((unionEnc size align to po te parts).decode bs).run = some (.ok v) → P v := by
+  intro bs v hv
+  have hv' : ((do
+      let tag ← @Zig.Enc.decodeAt Value te bs to
+      match parts.find? (·.1 == tag) with
+      | some (_, e) => do pure (Value.ofList [tag, ← @Zig.Enc.decodeAt Value e bs po])
+      | none => throw .illegal : Zig.Result Value)).run = some (.ok v) := hv
+  obtain ⟨tag, htag, hv'⟩ := Result.bind_ok hv'
+  cases hf : parts.find? (·.1 == tag) with
+  | none => rw [hf] at hv'; cases hv'
+  | some pe =>
+    obtain ⟨k, e⟩ := pe
+    rw [hf] at hv'
+    dsimp only at hv'
+    obtain ⟨x, hx, hv'⟩ := Result.bind_ok hv'
+    cases hv'
+    exact h.pair (hte _ _ htag) (hparts _ (List.mem_of_find?_eq_some hf) _ _ hx)
+
+theorem decodes_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × Nat)}
+    {parts : Option (List (Value × Zig.Enc Value))} {e : Zig.Enc Value}
+    (he : unionEncOf te offs l parts = some e)
+    (hte : ∀ t', te = some t' → ∀ bs v, (t'.decode bs).run = some (.ok v) → P v)
+    (hparts : ∀ ps, parts = some ps → ∀ part ∈ ps, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+  unfold unionEncOf at he
+  split at he
+  · cases he
+    exact h.decodes_unionEnc _ _ _ _ _ _ (hte _ rfl) (hparts _ rfl)
+  · cases he
+
 /-! ### Packed structs -/
 
 omit h in
@@ -456,8 +528,16 @@ theorem constAgg_ok (f : Func) :
     · obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr; cases hr
       exact (h.ofList vs).2 (constAggs_ok f elems vs hvs)
     · cases hr
+  | .unionVal t idx v, r, hr => by
+    simp only [Sem.constAgg] at hr; split at hr
+    · rename_i tag htag
+      split at hr
+      · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr
+        exact h.pair (h.unionTagVal htag) (constAgg_ok f v a ha)
+      · cases hr
+    · cases hr
   | .inst .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
-  | .errUnionErr .., r, hr | .errUnionOk .., r, hr | .unionVal .., r, hr
+  | .errUnionErr .., r, hr | .errUnionOk .., r, hr
   | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrOther .., r, hr | .ptrInt .., r, hr
   | .sliceConst .., r, hr => by simp only [Sem.constAgg] at hr; cases hr
 
@@ -616,6 +696,14 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
     · split at he
       · obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he
         exact decodes_enumEnc _ _ _ _ _ (h.int _ _)
+      · cases he
+    · split at he
+      · exact h.decodes_unionEncOf he (fun _ hte => ih _ _ hte) fun ps hps part hp => by
+          obtain ⟨⟨⟨_, ft⟩, k⟩, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
+          dsimp only at hft
+          obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+          obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
+          exact ih _ _ he''
       · cases he
     · cases he
 

@@ -658,6 +658,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
   | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw
+  | unionVal t k u => exact noPtr_partWise.constAgg_ok _ _ w hw
   | _ =>
     simp only [operand] at hw
     repeat' split at hw
@@ -796,6 +797,9 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | (exact noPtr_partWise.field _ _ ‹_›)
     | (exact noPtr_partWise.item _ _ ‹_›)
     | (exact noPtr_partWise.laneCast_ok ‹_›)
+    -- Tagged unions last: their unifications are the costly ones on the other arms' goals.
+    | ((with_reducible apply okR_pure); exact noPtr_partWise.pair (noPtr_partWise.unionTagVal ‹_›) ‹_›)
+    | (exact noPtr_partWise.unionField _ _ _ _ ‹_›)
     | split)
 
 /-- `evalLanes`' value has no pointer either (`PartWise.evalLanes_ok`): a lane's environment holds

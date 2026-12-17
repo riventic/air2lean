@@ -1574,6 +1574,133 @@ def bulkChecks : List Check := [
     ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)] (.val (u64 2)),
   onBytes "slice.array.many" tMany .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩, ret 2 (cU8 0)] .stuck]
 
+/-! ## Tagged unions, and field pointers of `extern` and `packed` unions
+
+`U = union(enum(u8)) { a: u32, b: u8, c }` (8 bytes: the payload at 0, the tag at 4, the payload
+more aligned), `TU = union(enum(u32)) { x: u8, y: u8 }` (8 bytes: the tag at 0, the payload at 4),
+`Bad`, a union whose exported size is not the compiler's rule, `UNE`, a union of a non-exhaustive
+tag enum, `P2 = union(enum(u2)) { a: u8, b: u8 }` (a padded tag), `E = extern union { i: u32,
+b: u8 }` and `Pk = packed union { r: u8, s: i8 }`. Their ids follow every other table's. -/
+
+def un0 (k : Nat) : TyId := types.size + pkTypes.size + k
+def unTag : TyId := un0 0
+def unU : TyId := un0 1
+def unPU : TyId := un0 2
+def unPU32 : TyId := un0 3
+def unPU8 : TyId := un0 4
+def unTT : TyId := un0 5
+def unTU : TyId := un0 6
+def unPTU : TyId := un0 7
+def unBad : TyId := un0 8
+def unPBad : TyId := un0 9
+def unNE : TyId := un0 10
+def unUNE : TyId := un0 11
+def unE : TyId := un0 12
+def unPE : TyId := un0 13
+def unPk : TyId := un0 14
+def unPPk : TyId := un0 15
+def unPI8 : TyId := un0 16
+def unT2 : TyId := un0 17
+def unP2 : TyId := un0 18
+def unPP2 : TyId := un0 19
+
+def unTypes : Array Ty := #[
+  .enum "UTag" tU8 true #[("a", 0), ("b", 1), ("c", 2)],
+  .union "U" "auto" (some unTag) #[("a", tU32), ("b", tU8), ("c", tVoid)],
+  .ptr "one" false unU, .ptr "one" false tU32, .ptr "one" false tU8,
+  .enum "TTag" tU32 true #[("x", 3), ("y", 7)],
+  .union "TU" "auto" (some unTT) #[("x", tU8), ("y", tU8)], .ptr "one" false unTU,
+  .union "Bad" "auto" (some unTag) #[("a", tU32), ("b", tU8), ("c", tVoid)], .ptr "one" false unBad,
+  .enum "NE" tU8 false #[("a", 0)], .union "UNE" "auto" (some unNE) #[("a", tU8)],
+  .union "E" "extern" none #[("i", tU32), ("b", tU8)], .ptr "one" false unE,
+  .union "Pk" "packed" none #[("r", tU8), ("s", tI8)], .ptr "one" false unPk, .ptr "one" false tI8,
+  .enum "T2" pkU2 true #[("a", 0), ("b", 1)], .union "P2" "auto" (some unT2) #[("a", tU8), ("b", tU8)],
+  .ptr "one" false unP2]
+
+def unLayouts : Array Layout := #[
+  { size := some 1, align := some 1 }, { size := some 8, align := some 4 }, ptrLayout 4, ptrLayout 4,
+  ptrLayout 1, { size := some 4, align := some 4 }, { size := some 8, align := some 4 }, ptrLayout 4,
+  { size := some 4, align := some 4 }, ptrLayout 4, { size := some 1, align := some 1 },
+  { size := some 2, align := some 1 }, { size := some 4, align := some 4 }, ptrLayout 4,
+  { size := some 1, align := some 1 }, ptrLayout 1, ptrLayout 1, { size := some 1, align := some 1 },
+  { size := some 2, align := some 1 }, ptrLayout 1]
+
+def ufn (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with types := types ++ pkTypes ++ unTypes, layouts := layouts ++ pkLayouts ++ unLayouts }
+
+/-- A `U` with the tag `k` and the payload `p`. -/
+def uv (k : Nat) (p : Value) : Value := .ofList [u8 k, p]
+
+/-- `p.* = u` for the argument `u`, then the body `rest` on the local `p` (a block: `rest` takes
+its address). -/
+def onU (t pt : TyId) (rest : Array Inst) : Func :=
+  ufn #[t] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest)
+
+def unionChecks : List Check := [
+  good "union.init" (ufn #[tU32] #[⟨1, unU, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)]) [u32 7] (uv 0 (u32 7)),
+  good "union.init.void" (ufn #[] #[⟨0, unU, .unionInit 2 .void⟩, ret 1 (.inst 0)]) [] (uv 2 .void),
+  stuckOn "union.init.nonexhaustive" (ufn #[tU8] #[⟨1, unUNE, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)])
+    [u8 7],
+  good "union.tag" (ufn #[unU] #[⟨1, unTag, .unionTag (.inst 0)⟩, ret 2 (.inst 1)]) [uv 1 (u8 9)] (u8 1),
+  good "union.field.active" (ufn #[unU] #[⟨1, tU32, .structFieldVal (.inst 0) 0⟩, ret 2 (.inst 1)])
+    [uv 0 (u32 7)] (u32 7),
+  -- Another field than the active one: illegal behaviour (Sema checks it first with safety).
+  bad "union.field.inactive" (ufn #[unU] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)])
+    [uv 0 (u32 7)] .illegal,
+  stuckOn "union.field.past" (ufn #[unU] #[⟨1, tU8, .structFieldVal (.inst 0) 5⟩, ret 2 (.inst 1)])
+    [uv 0 (u32 7)],
+  -- An `extern` union has no value here: no argument of its type.
+  stuckOn "union.arg.extern" (ufn #[unE] #[ret 1 (.inst 0)]) [.ofList [u32 1, u8 2]],
+  good "union.const" (ufn #[] #[ret 0 (.unionVal unU 1 (.int tU8 5))]) [] (uv 1 (u8 5)),
+  -- An argument is a named tag and a payload of its field's type.
+  stuckOn "union.arg.payload" (ufn #[unU] #[ret 1 (.inst 0)]) [uv 0 (u8 7)],
+  stuckOn "union.arg.tag" (ufn #[unU] #[ret 1 (.inst 0)]) [uv 3 (u8 7)],
+  -- In memory: the payload at 0, the tag at 4.
+  good "union.mem.round.trip" (onU unU unPU #[load 4 unU 2, ret 5 (.inst 4)])
+    [uv 0 (u32 7)] (uv 0 (u32 7)),
+  good "union.mem.payload" (onU unU unPU #[⟨4, unPU8, .bitcast false (.inst 2)⟩,
+    load 5 tU8 4, ret 6 (.inst 5)]) [uv 1 (u8 171)] (u8 171),
+  good "union.mem.tag" (onU unU unPU #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩,
+    load 5 tU8 4, ret 6 (.inst 5)]) [uv 1 (u8 171)] (u8 1),
+  -- `set_union_tag` writes the tag and keeps the payload's bytes (byte 0 of `5 : u32`).
+  good "union.set.tag" (onU unU unPU #[⟨4, tVoid, .setUnionTag (.inst 2) (.enumTag unTag 1)⟩,
+    load 5 unU 2, ret 6 (.inst 5)]) [uv 0 (u32 5)] (uv 1 (u8 5)),
+  good "union.fieldptr" (onU unU unPU #[⟨4, unPU32, .fieldPtr (.inst 2) 0⟩,
+    load 5 tU32 4, ret 6 (.inst 5)]) [uv 0 (u32 9)] (u32 9),
+  -- A field's tag is the tag enum's value of its name (`TTag`: 3 and 7).
+  good "union.const.tag" (ufn #[] #[ret 0 (.unionVal unTU 1 (.int tU8 2))]) [] (.ofList [u32 7, u8 2]),
+  -- The tag more aligned than the payload: the tag at 0, the payload at 4.
+  good "union.fieldptr.tag.first" (onU unTU unPTU #[⟨4, unPU8, .fieldPtr (.inst 2) 1⟩,
+    load 5 tU8 4, ret 6 (.inst 5)]) [.ofList [u32 7, u8 3]] (u8 3),
+  good "union.set.tag.first" (onU unTU unPTU #[⟨4, tVoid, .setUnionTag (.inst 2)
+    (.enumTag unTT 7)⟩, load 5 unTU 2, ret 6 (.inst 5)]) [.ofList [u32 3, u8 3]] (.ofList [u32 7, u8 3]),
+  -- Bytes whose tag has no name: illegal behaviour (the tag enum's own dictionary).
+  bad "union.mem.tag.unnamed" (onU unU unPU #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩,
+    store 5 4 (cU8 3), load 6 unU 2, ret 7 (.inst 6)]) [uv 1 (u8 9)] .illegal,
+  -- An exported layout that is not the compiler's rule: no memory dictionary, no payload offset.
+  stuckOn "union.mem.layout" (onU unBad unPBad #[load 4 unBad 2, ret 5 (.inst 4)])
+    [uv 0 (u32 7)],
+  stuckOn "union.fieldptr.layout" (ufn #[unPBad] #[⟨1, unPU32, .fieldPtr (.inst 0) 0⟩, ret 2 (cU8 0)])
+    [.ptr Zig.Ptr.null],
+  -- A tag with padding bits: a dictionary only where the dialect's padding rule is known.
+  good "union.mem.padded.tag" { onU unP2 unPP2 #[load 4 unP2 2,
+    ret 5 (.inst 4)] with dialect := llvm .v0_17_1 } [.ofList [.int false 2 1, u8 4]]
+    (.ofList [.int false 2 1, u8 4]),
+  stuckOn "union.mem.padded.tag.unknown" (onU unP2 unPP2
+    #[load 4 unP2 2, ret 5 (.inst 4)]) [.ofList [.int false 2 1, u8 4]],
+  -- Every field of an `extern` union, and of a `packed` one at a little-endian target, is at byte 0.
+  ⟨"union.extern.fieldptr", withBytes fun p => exec (ufn #[unPE] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩,
+    load 2 tU8 1, ret 3 (.inst 2)]) [.ptr p], .val (u8 10)⟩,
+  ⟨"union.packed.fieldptr", withBytes fun p => exec (ufn #[unPPk] #[⟨1, unPI8, .fieldPtr (.inst 0) 1⟩,
+    load 2 tI8 1, ret 3 (.inst 2)]) [.ptr (p.elem 1 3)], .val (i8 40)⟩,
+  ⟨"union.packed.fieldptr.bigendian", withBytes fun p => exec { ufn #[unPPk] #[⟨1, unPI8,
+    .fieldPtr (.inst 0) 1⟩, load 2 tI8 1, ret 3 (.inst 2)] with
+    dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p], .stuck⟩,
+  -- The vestigial `set_union_tag` of an `extern` union (old AIR) does nothing.
+  ⟨"union.extern.set.tag", withBytes fun p => exec (ufn #[unPE] #[⟨1, tVoid, .setUnionTag (.inst 0)
+    (.enumTag unTag 1)⟩, ⟨2, unPU8, .fieldPtr (.inst 0) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p],
+    .val (u8 10)⟩]
+
 /-! ## Pointer optionals and optionals in memory -/
 
 /-- A memory local of the optional type `t` (pointer type `pt`), stored the instruction `v`; then
@@ -1839,7 +1966,8 @@ def globalChecks : List Check := [
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ vecChecks ++ globalChecks
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ vecChecks ++ globalChecks ++
+  unionChecks
 
 end SemArms
 
