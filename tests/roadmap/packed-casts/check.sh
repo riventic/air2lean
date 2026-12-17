@@ -229,7 +229,9 @@ for t in V0_14_1 V0_15_2; do
     --declaration "PackedCasts.$t.ModelErr.errorsToInt_ok" --declaration "PackedCasts.$t.ModelErr.intToErrors_other"
     --declaration "PackedCasts.$t.ModelErr.intToOptErrorUnions_badFlag"
     --declaration "PackedCasts.$t.ModelTupleFields.errFieldsToInt_ok" --declaration "PackedCasts.$t.ModelTupleFields.intToErrFields_other"
-    --declaration "PackedCasts.$t.ModelTupleFields.intToOptFields_badFlag" --declaration "PackedCasts.$t.ModelTupleFields.intToUnionTuples_ok")
+    --declaration "PackedCasts.$t.ModelTupleFields.intToOptFields_badFlag" --declaration "PackedCasts.$t.ModelTupleFields.intToUnionTuples_ok"
+    --declaration "PackedCasts.$t.ModelStructFields.instEnc_record" --declaration "PackedCasts.$t.ModelStructFields.errStructsToInt_ok"
+    --declaration "PackedCasts.$t.ModelStructFields.intToNestedStructs_ok" --declaration "PackedCasts.$t.ModelStructFields.intToUnionStructItems_other")
 done
 theorems+=(--declaration PackedCasts.V0_17_1.ModelLogical.intToModes_unnamed)
 for t in V0_14_1 V0_15_2 V0_16_0; do

@@ -333,20 +333,25 @@ pub fn main() void {
             at(SNested, "s", 1, cD << ie | 0x4444 << iy) | at(SNested, "x", 1, 0x3355))));
         hex("sf_intToNestedStructsOther", sf.intToNestedStructs(@intCast(at(SNested, "s", 0, cC << ie) | at(SNested, "s", 1, cA << ie))));
         const SWithUnion = sf.SWithUnion;
-        hex("sf_intToWithUnionStructs", sf.intToWithUnionStructs(@intCast(at(SWithUnion, "u", 1, 0x1234 | 1 << 16) | at(SWithUnion, "e", 1, cB))));
-        hex("sf_intToWithUnionStructsA", sf.intToWithUnionStructs(@intCast(at(SWithUnion, "u", 1, 0x12) | at(SWithUnion, "e", 1, cA))));
+        hex("sf_intToWithUnionStructs", sf.intToWithUnionStructs(@intCast(at(SWithUnion, "e", 0, cA) |
+            at(SWithUnion, "u", 1, 0x1234 | 1 << 16) | at(SWithUnion, "e", 1, cB))));
+        hex("sf_intToWithUnionStructsA", sf.intToWithUnionStructs(@intCast(at(SWithUnion, "e", 0, cB) |
+            at(SWithUnion, "u", 1, 0x12) | at(SWithUnion, "e", 1, cA))));
         const us = @sizeOf(sf.UStruct) * 8;
         hex("sf_intToStructUnions", sf.intToStructUnions((0x1234 | 0x05 << 16) << us));
         hex("sf_intToStructUnionsX", sf.intToStructUnions((0x77 | 1 << 32) << us));
         const ST = struct { sf.Inner, u16 };
-        hex("sf_intToStructTuples", sf.intToStructTuples(@intCast(at(ST, "0", 1, cD << ie | 0x2222 << iy) | at(ST, "1", 1, 0x3344))));
+        hex("sf_intToStructTuples", sf.intToStructTuples(@intCast(at(ST, "0", 0, cC << ie) |
+            at(ST, "0", 1, cD << ie | 0x2222 << iy) | at(ST, "1", 1, 0x3344))));
         const oi6 = @sizeOf(?sf.Inner) * 8;
         hex("sf_intToOptStructItems", sf.intToOptStructItems(@intCast((cC << ie | 0x2222 << iy | 1 << 32) << oi6)));
         hex("sf_intToOptStructItemsNull", sf.intToOptStructItems(@intCast((cC << ie | 0x2222 << iy) << oi6)));
         const ei6 = @sizeOf(sf.E!sf.Inner) * 8;
-        hex("sf_intToUnionStructItems", sf.intToUnionStructItems(@intCast((cD << ie | 0x2222 << iy) << ei6)));
-        hex("sf_intToUnionStructItemsErr", sf.intToUnionStructItems(@intCast((cB << 32) << ei6)));
-        hex("sf_intToUnionStructItemsOther", sf.intToUnionStructItems(@intCast((cA << ie | 0x2222 << iy) << ei6)));
+        // Item 0: the payload `{ .e = C, .y = 0 }` (code 0 at 4).
+        const ei0 = cC << ie;
+        hex("sf_intToUnionStructItems", sf.intToUnionStructItems(@intCast(ei0 | (cD << ie | 0x2222 << iy) << ei6)));
+        hex("sf_intToUnionStructItemsErr", sf.intToUnionStructItems(@intCast(ei0 | (cB << 32) << ei6)));
+        hex("sf_intToUnionStructItemsOther", sf.intToUnionStructItems(@intCast(ei0 | (cA << ie | 0x2222 << iy) << ei6)));
     }
     if (logical) {
         hex("nestedToInt", l17.nestedToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));

@@ -1,17 +1,17 @@
 {
  "schema": 12,
- "zig_version": "0.15.2",
+ "zig_version": "0.14.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.16-musl",
+  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.15.2",
+  "zig_version": "0.14.1",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.autoTupleErrToInt",
+ "name": "struct_fields.nestedStructsToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 25
+  "file": "struct_fields.zig",
+  "module": "struct_fields",
+  "decl_line": 96
  },
  "params": [
   0
@@ -97,15 +97,15 @@
    "len": 2,
    "child": 4,
    "sentinel": false,
-   "abi_size": 8,
+   "abi_size": 12,
    "abi_align": 2
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
+   "bits": 96,
+   "abi_size": 16,
+   "abi_align": 16
   },
   {
    "k": "void",
@@ -117,33 +117,46 @@
   },
   {
    "k": "struct",
-   "name": "reject_items.autoTupleErrToInt__struct_232",
+   "name": "struct_fields.SNested",
    "module": "root",
    "layout": "auto",
    "fields": [
     {
-     "name": "t",
+     "name": "x",
      "ty": 5,
      "offset": 0
+    },
+    {
+     "name": "s",
+     "ty": 6,
+     "offset": 2
     }
    ],
-   "abi_size": 4,
+   "abi_size": 6,
    "abi_align": 2
   },
   {
-   "k": "tuple",
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "struct_fields.Inner",
+   "module": "root",
+   "layout": "auto",
    "fields": [
     {
-     "ty": 6,
+     "name": "e",
+     "ty": 7,
      "offset": 0
     },
     {
-     "ty": 7,
+     "name": "y",
+     "ty": 5,
      "offset": 2
-    },
-    {
-     "ty": 7,
-     "offset": 3
     }
    ],
    "abi_size": 4,
@@ -152,18 +165,11 @@
   {
    "k": "error_set",
    "errors": [
-    "A",
-    "B"
+    "C",
+    "D"
    ],
    "abi_size": 2,
    "abi_align": 2
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
   }
  ]
 }
