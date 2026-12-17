@@ -753,7 +753,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 
 - Kind: trusted.
 - Statement: An allowlisted inline asm block that the instruction model does not cover
-  (ASM-07; today the memory-region blocks `rep stosb` and `rep movsb`) becomes an opaque
+  (ASM-07; today no allowlist entry) becomes an opaque
   `airAsm_<hash>` or `airAsmFx_<hash>` per distinct `(source, constraints, widths)`. The model
   knows nothing about the instruction. The assurance audit accepts the opaque as a generated
   declaration standing for this premise (`assurance/policy.json` `generated_declarations`). A
@@ -769,9 +769,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   example that `rep stosb` stores `al` `rcx` times) as a hypothesis about the opaque. The
   result transfers to hardware only if that hypothesis holds for the target CPU. No theorem
   over a block that the instruction model covers carries such a hypothesis: the fact is proved
-  from the block's definition (ASM-07). No theorem in the repository states one today: the
-  theorems over the two remaining opaques (`fill_frame`, `copy_frame`, …) hold for every value
-  the opaque returns.
+  from the block's definition (ASM-07). No theorem in the repository states one today, and no
+  allowlist entry is an opaque.
 - Derived from: `statement` rule on `airAsm_<n>` or `airAsmFx_<n>` in the theorem's own type.
 - Sources: [generated-code.md](generated-code.md#inline-asm).
 
