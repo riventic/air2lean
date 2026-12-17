@@ -3940,7 +3940,7 @@ the instructions it guards, and why an export without it is rejected.
 def uncheckedIbFacts : List (String × (Func → Inst → Bool) × String × String) :=
   let toArrayPtr (f : Func) (i : Inst) : Bool := i.op matches .bitcast .. &&
     match f.types[i.ty]? with
-    | some (.ptr "one" _ c) => f.types[c]? matches some (.array ..)
+    | some (.ptr "one" _ c) => (f.types[c]? matches some (.array ..))
     | _ => false
   let arrayCast := "a pointer cast to an array pointer"
   [("for_len", fun _ i => i.op matches .loop _, "a loop", "an unequal `for` operand length"),
