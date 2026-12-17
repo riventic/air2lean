@@ -5281,7 +5281,7 @@
           "anchor": "a loop counter is assigned"
         },
         {"path": "tests/roadmap/c-frontend/test_run.py", "anchor": "def test_a_demoted_file_is_never_lean_ok"},
-        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'errorHandle|would erase symbolic error storage'"}
+        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'errorAddr|would erase symbolic error storage'"}
       ],
       "mutants": [
         {"name": "c-demoted-file-counted-translated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},

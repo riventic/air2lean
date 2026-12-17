@@ -90,7 +90,8 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
       'setGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
       'getGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
       'eraseError|a pointer cast has unresolved or cyclic symbolic storage provenance' \
-      'errorHandle|would erase symbolic error storage'; do
+      'errorHandle|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
+      'errorAddr|would erase symbolic error storage'; do
     name=${spec%%|*} expected=${spec#*|}
     mkdir -p "$work/reject-$version-$name"
     cp "$here/air-reject/$version/reject.$name.json" "$work/reject-$version-$name/"

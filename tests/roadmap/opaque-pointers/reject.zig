@@ -35,13 +35,18 @@ comptime {
     _ = &externHandle;
     _ = &fromInt;
     _ = &errorHandle;
+    _ = &errorAddr;
 }
 
 // A handle constant of a global that can hold an error value: the bytes behind the handle would
 // lose their symbolic errors, as for `*anyopaque` (a constant of an error-free global is in the
-// subset: literal_ptrs.zig).
+// subset: literal_ptrs.zig). Returned, it is an escaping alias of an error-bearing global;
+// used in place (its address), the constant itself is rejected (`checkGlobalAliasAt`).
 var failing: anyerror!u32 = 5;
 const failing_handle: *Handle = @ptrCast(&failing);
 pub noinline fn errorHandle() *Handle {
     return failing_handle;
+}
+pub noinline fn errorAddr() usize {
+    return @intFromPtr(failing_handle);
 }

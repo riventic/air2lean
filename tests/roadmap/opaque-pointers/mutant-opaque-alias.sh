@@ -2,10 +2,11 @@
 # Negative check (X01, designated mutant `opaque-alias-admits-all`): a checker that admits every
 # constant opaque pointer to a global, whatever the global's storage (Air2Lean/Check.lean,
 # `checkGlobalAliasAt`: the error-storage test of an opaque alias replaced by `true`), must
-# translate reject.zig's `errorHandle` (a `*Handle` constant of a `var anyerror!u32`), which the
-# unmutated checker rejects (check.sh). The mutated checker replaces the file in a check tree
-# (scripts/check-tree.py), where the translator is rebuilt; the mutant is killed when that
-# translator accepts `errorHandle`'s export of every supported version.
+# translate reject.zig's `errorAddr` (the address of a `*Handle` constant of a
+# `var anyerror!u32`, which does not escape), which the unmutated checker rejects (check.sh).
+# The mutated checker replaces the file in a check tree (scripts/check-tree.py), where the
+# translator is rebuilt; the mutant is killed when that translator accepts `errorAddr`'s export
+# of every supported version.
 #
 #   mutant-opaque-alias.sh    (needs `lake build air2lean` in the checkout; run under
 #                              scripts/build-guard.py: the check tree rebuilds the translator)
@@ -33,13 +34,13 @@ python3 -B scripts/check-tree.py create "$tree" --replace "$checker=$work/Check.
 (cd "$tree" && lake build air2lean >/dev/null)
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   mkdir -p "$work/$version"
-  cp "$here/air-reject/$version/reject.errorHandle.json" "$work/$version/"
+  cp "$here/air-reject/$version/reject.errorAddr.json" "$work/$version/"
   if ! "$tree/.lake/build/bin/air2lean" "$work/$version" -o "$work/$version.lean" --namespace Mutant \
       --profile abi64-le-v1 > "$work/$version.log" 2>&1; then
     cat "$work/$version.log" >&2
-    echo "opaque-pointers mutant: errorHandle ($version) is still rejected with every opaque alias admitted" >&2
+    echo "opaque-pointers mutant: errorAddr ($version) is still rejected with every opaque alias admitted" >&2
     exit 1
   fi
 done
-echo "opaque-pointers mutant: killed (admitting every opaque alias translates errorHandle, which check.sh rejects)"
+echo "opaque-pointers mutant: killed (admitting every opaque alias translates errorAddr, which check.sh rejects)"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant-opaque-alias.sh" 'opaque-alias-admits-all'

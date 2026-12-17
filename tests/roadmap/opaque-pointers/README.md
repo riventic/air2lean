@@ -49,7 +49,8 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 | an item access, `@memset`, `@memcpy` with it as destination or source | `item access through pointer type …, which has no items` |
 | a global that holds a handle (`var g: ?*Handle = null`; Zig compiles it) | `global alias has unresolved or cyclic symbolic storage provenance`, as for `?*anyopaque` |
 | an `extern var` of an opaque type (Zig compiles it) | `` `extern` global …: its type can hold a function pointer, a union or an unresolved type `` |
-| a constant opaque pointer to a global whose storage can hold an error value (`const h: *Handle = @ptrCast(&g)` of a `var g: anyerror!u32`) | `an opaque pointer to global … would erase symbolic error storage`, as for `*anyopaque` |
+| a constant opaque pointer to a global whose storage can hold an error value (`const h: *Handle = @ptrCast(&g)` of a `var g: anyerror!u32`), used in place (`@intFromPtr(h)`, `errorAddr`) | `an opaque pointer to global … would erase symbolic error storage`, as for `*anyopaque` |
+| the same constant returned (`errorHandle`) | `an escaping, arithmetic or unresolved pointer alias into an error-bearing global`, as for any pointer into such a global |
 | `@ptrFromInt` to an opaque pointer (Zig compiles it) | `recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance`, as for `*anyopaque` |
 | erasing a pointer to storage that can hold an error value (`*anyerror!u32` → `*Handle`; Zig compiles it) | `a pointer cast has unresolved or cyclic symbolic storage provenance` (an open error set) or a `symbolic error storage` diagnostic, as for `*anyopaque` |
 | recovering a typed pointer in the default allocator model | `a pointer cast has unresolved or cyclic symbolic storage provenance`, as for `*anyopaque` |
