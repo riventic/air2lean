@@ -37,6 +37,7 @@ recursion.isEven
 recursion.isOdd
 slices.at
 slices.bumpAt
+slices.clear
 slices.copy
 slices.copyWithin
 slices.factorial
