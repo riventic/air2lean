@@ -220,7 +220,7 @@ same bytes as its 24 bits, unlike the self-hosted x86_64 backend), and a Zig
 `@Vector(4, u4){1, 2, 3, 15}` cast to `u16` gives `0x0201`, and a `bool` vector cast to an integer
 of its lane count takes the first bytes; 0.17.1 gives the logical result, `Zig.BitCast`). Lane pointers of this backend have no translated evidence
 and stay rejected (`Dialect.laneStridePtrs`), and every vector in memory of another C-backend
-profile (another target, ReleaseFast, ReleaseSmall, no build mode) is rejected
+profile (another target, ReleaseFast, ReleaseSmall, no build mode; [build-modes.md](build-modes.md)) is rejected
 (`Dialect.vectorLayoutUnprobed`). `c_mem.zig` (two `u8`x3 and two `u32`x3 vectors in an array,
 `f80`x2, two `f64`x3, two `bool`x5, bytes loaded as `bool`x8 and `u16`x3, a `u16`x3 struct field)
 printed `c-mem-x86_64-linux.txt` with the stock compilers of 0.14.1–0.17.1 in Debug and
