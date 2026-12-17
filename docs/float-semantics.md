@@ -8,6 +8,7 @@ one. Each numerical theorem has exactly one label in `assurance/float-semantics.
 |---|---|---|
 | `ieee` | The model's IEEE 754 semantics (`docs/floats.md` §Semantics): correctly rounded ops, comparisons, NaN classes. This is what `--float-semantics ieee` emits. It also covers ops that both modes share. | No `ZigLean.Float.CompilerRt` dependency |
 | `compiler-rt@<versions>` | The ported compiler_rt helpers (`ZigLean/Float/CompilerRt.lean`, groups A, B and E–H) of the listed Zig versions. This is what `--float-semantics compiler-rt` emits. | Requires a `ZigLean.Float.CompilerRt` dependency |
+| `ieee+compiler-rt@<every version>` | Both: a theorem stated for every dialect (e.g. for every `Func` of the interpreter `Air2Lean.Sem`, whose dialect selects the mode, `Sem.floatRt`), so for `--float-semantics ieee` and `compiler-rt` at every Zig version of `zig-patch/versions.toml`. | Requires a `ZigLean.Float.CompilerRt` and a `ZigLean.Float.Ops` dependency; `zig_versions` must list every supported version |
 | `abstract-spec` | An abstract numerical specification: formats, encodings, exact rational values and the rounding function. It selects no operation semantics. | No `ZigLean.Float.Ops` or `ZigLean.Float.CompilerRt` dependency |
 
 A compiler-rt label lists the Zig versions it holds for, e.g.
@@ -46,7 +47,14 @@ name starts with it. A numerical theorem of a matching module that has no entry 
 the family label, and its report record names the family (`module_default`). A theorem's own
 entry wins over the default. The graph rules above are checked per theorem as for an own label,
 so an `ieee` default on a theorem that reaches `ZigLean.Float.CompilerRt` is a
-`float-semantics-mismatch`. A default is allowed only for a family whose theorems are stated
+`float-semantics-mismatch`. The combined label `ieee+compiler-rt` exists for these families:
+their theorems hold for every dialect, so for both modes and every version, and neither
+`ieee` nor `compiler-rt@…` alone states that. A family whose default is the combined label
+gives it to each theorem that reaches `ZigLean.Float.CompilerRt` (which must then also reach
+`ZigLean.Float.Ops`). A theorem that does not reach the helper ports reaches only what both modes
+share (float values, formats and shared operations) and gets `ieee`, with the family's
+targets. The combined label in a `Proofs/<Ex>` module is rejected by the source check, since a
+translation selects one mode. A default is allowed only for a family whose theorems are stated
 about the interpreter or canonical form of every program, never for a model or example proof:
 a prefix must start with `Air2Lean.`, so `ZigLean/Float/` and `Proofs/` theorems always state
 their own label. Prefixes may not overlap (none is a prefix of another). A family whose audited modules have no numerical
