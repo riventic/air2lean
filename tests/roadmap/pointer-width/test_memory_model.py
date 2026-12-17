@@ -30,6 +30,7 @@ TRANSLATOR = None
 def _premises():
     spec = importlib.util.spec_from_file_location("premises", ROOT / "scripts/premises.py")
     module = importlib.util.module_from_spec(spec)
+    sys.modules["premises"] = module  # its dataclasses look their module up
     spec.loader.exec_module(module)
     return module
 
