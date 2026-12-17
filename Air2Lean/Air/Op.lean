@@ -271,6 +271,9 @@ structure Layout where
   /-- The byte offset of each struct or tuple field, in field order. Empty if unknown, and for
   a packed struct. -/
   offsets : Array Nat := #[]
+  /-- The indices of the comptime fields of a struct or tuple (`"comptime": true`): they have no
+  runtime storage, whatever offset the exporter writes for them (`Check.lean`'s `modelLayout`). -/
+  comptimeFields : Array Nat := #[]
   /-- A pointer type's `align(N)` (explicit, or the child's ABI alignment). -/
   ptrAlign : Option Nat := none
   /-- An array `[N:s]T`, or a pointer `[*:s]T` or `[:s]T`, with a sentinel. -/

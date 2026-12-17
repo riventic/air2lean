@@ -173,7 +173,10 @@ def printSentinel : SentinelItem → String
 
 def printLayout (l : Layout) : String :=
   s!"\{ size := {opt toString l.size}, align := {opt toString l.align}, " ++
-  s!"offsets := {arr toString l.offsets}, ptrAlign := {opt toString l.ptrAlign}, " ++
+  s!"offsets := {arr toString l.offsets}, " ++
+  -- Printed only when present: `#[]` is the field's default.
+  (if l.comptimeFields.isEmpty then "" else s!"comptimeFields := {arr toString l.comptimeFields}, ") ++
+  s!"ptrAlign := {opt toString l.ptrAlign}, " ++
   s!"sentinel := {bool l.sentinel}, sentinelByte := {opt toString l.sentinelByte}, " ++
   -- Printed only when present: `none` is the field's default.
   (match l.sentinelValue with
