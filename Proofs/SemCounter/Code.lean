@@ -123,7 +123,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.semOf).init tgt g) (u : 
   rw [K.dispatch_eq tgt _ hp]
   refine WP.map (WP.mono ?_ (K.work_wp rp (Res.plain_of hplain) 1 G _ d
     (by rw [show gW rp 0 false 0 = G 1 from hgu.symm, upd_same]
-        exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
+        exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid (FAssn.Unshared.plain rp hplain) hi'
 

@@ -15,23 +15,11 @@ open Zig PackedCasts.V0_15_2.ErrorItems PackedCastsShow
 
 namespace PackedCasts.V0_15_2.ModelErr
 
-/-- The code of `e` in the exported compilation's numbering (`@intFromError`,
-`intFromErrorIn`); 0 for a name outside it. -/
-def code (e : ErrName) : Nat :=
-  match (intFromErrorIn 16 errorTable e).run with
-  | some (.ok c) => c.toNat
-  | _ => 0
+/-- The code of `e` in the exported compilation's numbering (`codeIn`). -/
+def code (e : ErrName) : Nat := codeIn errorTable e
 
-/-- `native.zig`'s `ixs`: each 16-bit code of `x` as 1 to 4 (`A` to `D`) or 0, the code of item
-`i` in nibble `i`. -/
-def ixs {w : Nat} (x : BitVec w) : BitVec 32 :=
-  let ix (c : Nat) : Nat :=
-    (([("A" : ErrName), "B", "C", "D"].findIdx? (code · = c)).map (· + 1)).getD 0
-  BitVec.ofNat 32 <| (List.range (w / 16)).foldl
-    (fun n i => n + ix (x.toNat / 2 ^ (16 * i) % 2 ^ 16) * 16 ^ i) 0
-
-/-- An integer of `w` bits from code-dependent parts. -/
-abbrev bits (w : Nat) (n : Nat) : BitVec w := BitVec.ofNat w n
+/-- `native.zig`'s `ixs` (`ixsIn`): the code of item `i` in nibble `i`. -/
+def ixs {w : Nat} (x : BitVec w) : BitVec 32 := ixsIn errorTable x
 
 theorem errorsToInt_ok :
     (errorsToInt #v["A", "B"]).run = some (.ok (bits 32 (code "A" + code "B" * 2 ^ 16))) := by

@@ -9,7 +9,8 @@ import ZigLean.Sep.Full.WPSteps
 # The operations of `handoff`, once for every version
 
 Each version's walk of `main` and the producer (`Proofs/Handoff/IoCode.lean`, once for every `Io`
-translation; `Proofs/Threadsync/Handoff.lean`) is its generated code; every step of it is a lemma here, for
+translation; `Proofs/Handoff/ThreadCode.lean`, once for every `std.Thread` translation) is its
+generated code; every step of it is a lemma here, for
 every layout (`Layout`) and every implementation of the sync objects (`MutexImpl`, `CondImpl`,
 `EventImpl`):
 
@@ -102,12 +103,6 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo prodOf).inv G m) {
   proj (blk_inv hi) hk
 
 /-! ## The threads -/
-
-/-- The invariant at a stop of a live thread `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : (proto Lo prodOf).inv G m)
-    (hph : (G t).1.ph ≠ .gone) : (proto Lo prodOf).inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := (fitsL (Lo := Lo) (prodOf := prodOf)).cur t hi hph
-  exact h
 
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=

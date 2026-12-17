@@ -342,14 +342,6 @@ theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : Thre
   · exact (Conc.fork_clocks ht).1 u hu
   · rw [getElem!_neg cs u hu]; exact le_nil _
 
-theorem heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h'; exact absurd h' h
-
-theorem heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _; exact h
-
 /-- The bytes `a .. c` of `bs` at `a` are the bytes `a .. b` and `b .. c`. -/
 theorem split_at {bs : Array Byte} {A Sz a b c : Nat} {r : Res}
     (h : up (bytesAt (sPtr.add a) A Sz .stack (bs.extract a c)) r) (hab : a ≤ b) (hbc : b ≤ c)

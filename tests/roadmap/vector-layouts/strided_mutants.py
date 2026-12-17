@@ -46,6 +46,14 @@ MUTANTS = {
     # `x86_64_v4` translation last into WORK/0.17.1/StridedAvx.
     "avx512_item_stride": ("StridedAvx", "0.17.1", "StridedAvxV4Checks.lean",
                            r"\.elem 128 ", ".elem 96 "),
+    # The C backend's `u32`x3 vector padded to 16 bytes (the x86_64 backend's alignment) instead
+    # of the array's 12 bytes at the lane's alignment 4.
+    "c_array_padded": ("CMem", "0.17.1", "CChecks.lean",
+                       r"(@Zig\.Vec\.stridedEnc \(BitVec 32\) \(.*?\) 3) 4\b", r"\1 16"),
+    # The C backend's `bool` lanes bit-packed (the x86_64 backend's rule) instead of a byte each.
+    "c_bool_packed": ("CMem", "0.17.1", "CChecks.lean",
+                      r"@Zig\.Vec\.stridedEnc Bool \(inferInstance : Zig\.Enc Bool\) 5 1",
+                      "Zig.Vec.x86BoolEnc 5 1"),
 }
 
 

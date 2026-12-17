@@ -50,10 +50,15 @@ GENERIC_ROOTS = {
         "Air2Lean.Sink.execFunc_sink_eq"}),
     # A safety check of a true condition goes (`TrueCheck`): the step for a condition bound to
     # `true`, the rewrite for a comparison that is true in every environment (`⊑`), and its
-    # instance `0 <= x`. The other two cases of `dropTrueChecks` have no theorem.
+    # instance `0 <= x`.
     "Air2Lean.SemCheck": frozenset(f"Air2Lean.TrueCheck.{name}" for name in (
         "execBody_dropCheck", "execBody_trueHead", "execFunc_trueCheck", "evalMem_zeroLe",
         "execFunc_zeroLe")),
+    # A comparison that repeats an earlier checked one with only still instructions between
+    # goes with its check (`DupCheck`, `=`). `x <= x + y` has no theorem.
+    "Air2Lean.CanonDupCheck": frozenset(f"Air2Lean.DupCheck.{name}" for name in (
+        "evalMem_stillOp", "execInst_stillOp", "checkOf_ok", "execBody_dupTail",
+        "execBody_dupHead", "execFunc_dup")),
     # Zig 0.17.1's `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps`), in `=`.
     "Air2Lean.CanonBoolOps": frozenset(f"Air2Lean.BoolOps.{name}" for name in (
         "execInst_boolOp", "execBody_boolHead", "execFunc_boolOps")),

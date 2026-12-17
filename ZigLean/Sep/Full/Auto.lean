@@ -6,6 +6,7 @@ import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.AutoReport
 import ZigLean.Sep.Full.Struct
 import ZigLean.PackedLayout
+import ZigLean.EndianLemmas
 import Lean.Elab.PreDefinition.PartialFixpoint.Eqns
 
 /-!
@@ -524,11 +525,28 @@ def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
   unless ← isReducible c do return none
   return (← withReducible (unfoldDefinition? e)).map (·.headBeta)
 
+/-- `isDefEq a b` for a rule's term `a` that is not a bare unknown: `isDefEq` unfolds both sides,
+and its structure eta can assign an unknown a value of another type, which only the kernel
+rejects at the end of the walk (`fun x => x.elem 1 ?i` with `?i : BitVec 64` against
+`fun x => x.elemOf 1 (4 : BitVec 32)` sets `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }`, a `Fin (2 ^ 32)`
+in a `BitVec 64`; ledger unify-binder-ill-typed). So the rule's term with its assignments is
+type-checked (`Meta.isTypeCorrect`, at every transparency, as the kernel), and so is the goal's
+term when it had unknowns of its own; an ill-typed one fails the unification (its assignments
+undone): the next rule is tried. -/
+def isDefEqChecked (a b : Expr) : MetaM Bool :=
+  commitWhen do
+    let goalUnknowns := (← instantiateMVars b).hasExprMVar
+    unless ← isDefEq a b do return false
+    withTransparency .all do
+      unless ← isTypeCorrect (← instantiateMVars a) do return false
+      if goalUnknowns then isTypeCorrect (← instantiateMVars b) else pure true
+
 /-- Unify when the heads agree. Applications of one constant are unified argument by argument
 (without unfolding the constant when the arguments differ: `load (BitVec 64) …` against
 `load Ptr …` fails without unfolding `load`). Ground terms whose heads differ are unfolded when
 the heads are reducible (a rule stated at `StateT σ MemM` matches the generated `MM σ`, ledger
-#4). -/
+#4). Otherwise `isDefEq`, its assignments type-checked unless `a` is a bare unknown (whose
+assignment `isDefEq` type-checks itself; `isDefEqChecked`). -/
 partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
   let ka := headKey a
   let kb := headKey b
@@ -556,7 +574,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
         for (x, y) in a.getAppArgs.zip b.getAppArgs do
           unless ← unifyKeyed x y anyGround do return false
         return true
-  isDefEq a b
+  if a.isMVar then isDefEq a b else isDefEqChecked a b
 
 /-- Unify atoms when the heads agree, without unfolding values. -/
 def unifyAtom (a b : Expr) : MetaM Bool := do
@@ -567,11 +585,12 @@ def unifyAtom (a b : Expr) : MetaM Bool := do
 
 /-! ## Solvers -/
 
-/-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). -/
+/-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). Without
+error recovery: a failing step is a failure, never a goal closed by `sorry` with a logged error. -/
 def closeWith (g : MVarId) (tac : Syntax) : TacticM Bool := do
   let s ← saveState
   try
-    let gs ← evalTacticAt tac g
+    let gs ← withoutRecover <| evalTacticAt tac g
     if gs.isEmpty then return true
     s.restore; return false
   catch _ => s.restore; return false
@@ -2203,14 +2222,14 @@ where
     return some out
 
 /-- Run tactics one after the other from the goal `g`, each on every goal the ones before left;
-`true` if they close it (else the state is restored). -/
+`true` if they close it (else the state is restored). Without error recovery, as `closeWith`. -/
 def closeSeq (g : MVarId) (tacs : Array Syntax) : TacticM Bool := do
   let s ← saveState
   try
     let mut gs := [g]
     for t in tacs do
       let mut gs' := []
-      for g' in gs do gs' := gs' ++ (← evalTacticAt t g')
+      for g' in gs do gs' := gs' ++ (← withoutRecover <| evalTacticAt t g')
       gs := gs'
     if gs.isEmpty then return true
     s.restore; return false
@@ -2499,8 +2518,47 @@ where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) :=
   if L.hasExprMVar || L.hasFVar then return none
   return some (L, pcs)
 
-/-- An instance of `ty = LawfulEnc U inst`: synthesized, or for a struct (`inst` its `Enc`) from
-its layout (`lawfulEncOf?` above); cached per run. -/
+/-- The `LawfulEnc` of an exhaustive enum `U` (an inductive of constructors without fields, as
+the translator emits one) at its encoding `inst`, by `LawfulEnc.ofTag`: the tag's encoding and
+the tag function are read off `inst`'s `encode v := tagEnc.encode (toBits v)`, the decoding's
+continuation by `rfl`, each value's tag by cases, and the tag's law is an instance (every width
+with padding bits zero, `lawfulEnc_bitVec`; extended without a cap, `intEncExt_lawfulEnc`) or, at
+a byte order or alignment cap, `intEncOf_lawful` or `intEncExt_lawful`. A non-exhaustive enum (a
+structure of its bits) gets none, and so does an enum whose decoding does not read the tag as its
+encoding writes it or does not name each value's own tag. -/
+def enumLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
+  let .const tn _ := (← whnfR U).getAppFn | return none
+  unless ← isEnumType tn do return none
+  let some (tagEnc, toBits) ← withLocalDeclD `v U fun v => do
+      let some e ← unfoldProjInst? (mkApp3 (mkConst ``Zig.Enc.encode) U inst v) | return none
+      let e := e.headBeta.consumeMData
+      unless e.isAppOfArity ``Zig.Enc.encode 3 && !(e.getArg! 1).containsFVar v.fvarId! do
+        return none
+      return some (e.getArg! 1, ← mkLambdaFVars #[v] (e.getArg! 2))
+    | return none
+  let s ← saveState
+  let fn ← mkAppOptM ``Zig.LawfulEnc.ofTag #[U, none, tagEnc]
+  let (ms, _, _) ← forallMetaTelescope (← inferType fn)
+  let #[htag, i, tb, _, hsize, henc, hdec, hk] := ms | return none
+  let ok ← isDefEq i inst <&&> isDefEq tb toBits <&&>
+    closeWith hdec.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith henc.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith hsize.mvarId! (← `(tactic| exact rfl)) <&&>
+    closeWith htag.mvarId! (← `(tactic| first
+      | exact inferInstance
+      | exact Zig.intEncOf_lawful _ _ _
+      | exact Zig.intEncExt_lawful _ _ _ _)) <&&>
+    -- (last: quadratic in the number of values, each `rfl` reads `ofInt?`)
+    closeWith hk.mvarId! (← `(tactic| (intro v; cases v <;> rfl)))
+  let pf ← instantiateMVars (mkAppN fn ms)
+  unless ok && !pf.hasExprMVar do
+    trace[fsym] "LawfulEnc of the enum {U}: its encoding is not a lawful tag's naming each value"
+    s.restore; return none
+  return some pf
+
+/-- An instance of `ty = LawfulEnc U inst`: synthesized, for an exhaustive enum from its tag
+(`enumLawfulEnc?`), or for a struct (`inst` its `Enc`) from its layout (`lawfulEncOf?` above);
+cached per run. -/
 partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
   let ty ← instantiateMVars ty
   if let some i ← trySynth? ty then return some i
@@ -2509,7 +2567,10 @@ partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) :
   if fuel == 0 then outOfFuel; return none
   cachedSearch (·.lawful) ty do
     let s ← saveState
-    try go (ty.getArg! 0) catch ex => do
+    try
+      if let some i ← enumLawfulEnc? (ty.getArg! 0) (ty.getArg! 1) then return some i
+      go (ty.getArg! 0)
+    catch ex => do
       trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
 where go (U : Expr) : TacticM (Option Expr) := do
   let some (L, pcs) ← structLayoutOf? U | return none

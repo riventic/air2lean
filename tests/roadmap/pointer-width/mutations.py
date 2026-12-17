@@ -133,7 +133,7 @@ LINE_MUTANTS = {
     # C pointer arithmetic with a 1-byte stride for `u16` items: the offset pointer is `n` bytes
     # past the base, and its item read is misaligned (n = 3) or another item (n = 4).
     "wasm32-c-pointer-u16-stride-1": ("CPtrs/V0_17_1/Wasm32", [
-        ("(·.elemOf 2 p0))", "(·.elemOf 1 p0))"),
+        ("(Zig.ptrProject i12 (·.elemOf 2 p0))", "(Zig.ptrProject i12 (·.elemOf 1 p0))"),
     ], "cptrs-wasm32.txt", ["cAddDiff", "cAddDiffEnd"]),
     # `@intFromPtr` of a null `?*T` at 32 bits gives 1, not 0.
     "wasm32-optional-null-address-one": ("CPtrs/V0_17_1/Wasm32", [
@@ -143,6 +143,18 @@ LINE_MUTANTS = {
     "wasm32-c-null-to-optional-some": ("CPtrs/V0_17_1/Wasm32", [
         ("Zig.callM (Zig.ptrToOptional i1)", "pure (some i1)"),
     ], "cptrs-wasm32.txt", ["cToOptionalNull"]),
+    # A stored C pointer with the 64-bit dictionary on wasm32: the second item of `[2][*c]u16`
+    # (offset 4 of the array's 8 bytes) is written with eight bytes, past the array's end.
+    "wasm32-c-pointer-stored-eight-bytes": ("CPtrs/V0_17_1/Wasm32", [
+        ("(letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i14 i16)",
+         "(letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 4 i14 i16)"),
+    ], "cptrs-wasm32.txt", ["cArrayDeref", "cArrayDerefZero"]),
+    # A stored C pointer read without the null dictionary: zeroed bytes are no pointer
+    # (`.illegal`), not `null`.
+    "wasm32-c-pointer-zero-bytes-not-null": ("CPtrs/V0_17_1/Wasm32", [
+        ("(letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.load (Zig.Ptr) 4 i0)",
+         "(letI : Zig.Enc (Zig.Ptr) := Zig.ptrEnc .w32; Zig.load (Zig.Ptr) 4 i0)"),
+    ], "cptrs-wasm32.txt", ["cZeroedIsNull"]),
     # A `usize` vector lane at the 64-bit stride on wasm32: lane 1 lands on lane 2's bits.
     "wasm32-vector-usize-lane-stride-64": ("Vectors/V0_17_1/Wasm32", [
         ("Zig.storeLane (α := BitVec 32) 12 4 32 i5 p1", "Zig.storeLane (α := BitVec 32) 12 4 64 i5 p1"),
