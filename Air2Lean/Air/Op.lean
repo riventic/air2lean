@@ -72,7 +72,7 @@ inductive Ty where
   (`docs/architecture-audit/2026-11-26-std-model-handles.md`). Its only constant is
   `Io.Group.init`, a `Val.agg` without elements. -/
   | ioGroup
-  /-- `std.Io.Future(T)` (0.16.0): the model's `Zig.Future` (`ZigLean/Conc/Future.lean`) of the
+  /-- `std.Io.Future(T)` (0.16.0, 0.17.1): the model's `Zig.Future` (`ZigLean/Conc/Future.lean`) of the
   result type `result`. Its `any_future` field (`?*Io.AnyFuture`) is the model's runtime record,
   held in memory as a model handle. -/
   | future (result : TyId)
