@@ -908,15 +908,24 @@ function that passes the classifier and is stuck on an input fails the run (a re
 The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
 coverage changes only with a reviewed `--update`.
 
-State (aarch64-macos; the corpus has 184 functions in 17 examples at both versions; `asm` runs
-only on x86_64, `threadsync` is not built with these versions):
+State before floats (aarch64-macos; the corpus had 184 functions in 17 examples at both
+versions; `asm` runs only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
 | 0.17.1 | 52 of 184 | 14577 | 11784 | 446 | 2345 | 2 | 0 | 0 |
 | 0.16.0 | 53 of 184 | 14877 | 12084 | 446 | 2345 | 2 | 0 | 0 |
 
-The 52 functions: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
+Floats (§Floats) add 18 functions at each version: `floats` (7: `celsius`, `clamp`, `dot`,
+`fitness`, `hypot2`, `isNan`, `lerp`), `floatconv` (10) and `layout.bitsToFloat`, 5400 cases. The
+corpus has 191 functions now, and 70 of them run at Zig 0.17.1, 71 at Zig 0.16.0. The bounded run
+on x86_64-linux (`--examples "floats floatconv layout"`) compares 26 functions at 0.17.1 (7800
+cases: 7033 values, 758 panics, 7 pinned `.illegal`, 2 `.unspecified` outcomes excluded) and 27
+at 0.16.0 (8100 cases: 7333 values, the same others), with no disagreement and nothing stuck.
+`floatops` (7 functions) stays outside: its model is translated with `--float-semantics
+compiler-rt`, and the interpreter states `ieee`.
+
+The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
 `layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
 `@intFromPtr`), `align4` (`@alignCast`, whose safety check takes the address), `ptrFromAddr`
