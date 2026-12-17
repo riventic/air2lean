@@ -15,7 +15,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 TM = runpy.run_path(str(ROOT/'scripts/target-matrix.py'))
 MACOS = TM['CI_WORKFLOWS'][1]  # the macos rows' own workflow
-SOURCES = ['compatibility.json', TM['MAP'], *TM['CI_WORKFLOWS']] + [
+SOURCES = ['compatibility.json', TM['MAP'], TM['PAGE'], *TM['CI_WORKFLOWS']] + [
     p['expected'] for p in json.loads((ROOT/TM['MAP']).read_text())['abi_profiles']]
 DARWIN_15 = ('0.15.2', 'aarch64-macos')
 
@@ -105,9 +105,28 @@ class CommittedMatrix(Scratch):
                 entry['evidence'].pop('target_probe')
                 entry['gaps'] = {'target_probe': 'later'}
         self.edit_json(TM['MAP'], change)
+        self.check_fails(f'{TM["PAGE"]} is stale')
+        self.assertEqual(run('render', '--root', self.root)[0], 0)
+        self.assertIn('gap: later', (self.root/TM['PAGE']).read_text())
         self.assertEqual(run('check', '--root', self.root)[0], 0)
         self.check_fails('0.14.1/x86_64-linux/x86_64-linux/abi64-le-v1: --strict',
                          '0.15.2/aarch64-macos/aarch64-macos/abi64-le-v1: --strict', strict=True)
+
+    def test_page_tables_are_generated_from_the_map(self):
+        page = (self.root/TM['PAGE']).read_text()
+        for entry in json.loads((self.root/TM['MAP']).read_text())['paths']:
+            self.assertIn(f"| {entry['zig']} | {entry['host']} | {entry['profile']} | `{entry['job']}`", page)
+        self.edit_text(TM['PAGE'], '| 0.17.1 | x86_64-linux |', '| 0.17.0 | x86_64-linux |')
+        self.check_fails(f'{TM["PAGE"]} is stale: run scripts/target-matrix.py render')
+        self.assertEqual(run('render', '--root', self.root)[0], 0)
+        self.assertEqual((self.root/TM['PAGE']).read_text(), page)
+
+    def test_page_without_markers_fails(self):
+        self.edit_text(TM['PAGE'], '<!-- target-matrix:abi-profiles:end -->', '')
+        self.check_fails('needs exactly one target-matrix:abi-profiles:begin/end marker pair')
+        self.assertEqual(run('render', '--root', self.root)[0], 2)
+        (self.root/TM['PAGE']).unlink()
+        self.check_fails(f'{TM["PAGE"]} is missing')
 
     def test_missing_input_is_exit_2(self):
         (self.root/TM['MAP']).unlink()

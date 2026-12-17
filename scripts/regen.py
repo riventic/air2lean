@@ -429,6 +429,8 @@ STEPS = [
      simple([PY, 'scripts/register.py', 'check'], [PY, 'scripts/register.py', 'generate'])),
     ('engine-ledger', 'pr', ['docs/engine-ledger.md', 'ROADMAP.md (the engine-ledger row count)'],
      simple([PY, '-B', 'scripts/engine-ledger.py', 'check'], [PY, '-B', 'scripts/engine-ledger.py', 'generate'])),
+    ('target-matrix', 'pr', ['docs/target-matrix.md (marked tables)'],
+     simple([PY, '-B', 'scripts/target-matrix.py', 'check'], [PY, '-B', 'scripts/target-matrix.py', 'render'])),
     ('support-matrix', 'pr', ['docs/support-matrix.md', 'README.md and PLAN.md (marked regions)'],
      simple([PY, 'scripts/support-matrix.py', 'check'], [PY, 'scripts/support-matrix.py', 'generate'])),
     ('claims', 'pr', ['tests/roadmap/claims/fixture-report.json'], step_claims),

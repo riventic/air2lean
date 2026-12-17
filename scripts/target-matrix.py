@@ -2,6 +2,10 @@
 """Declared-support target matrix (Q05): every supported path must be backed on its platform.
 
   target-matrix.py check [--root DIR] [--strict] [--json]
+  target-matrix.py render [--root DIR]
+
+`render` writes the tables of docs/target-matrix.md (between `target-matrix:NAME:begin/end`
+markers) from the map; `check` fails when they are stale.
 
 compatibility.json declares the supported Zig versions, their build hosts and the target
 profiles. Each version x host x native target x profile path it declares must have one entry
@@ -870,6 +874,69 @@ def check_step(found, job, context, version, kind, os_name):
     return errors
 
 
+# ---- The page's tables (docs/target-matrix.md), generated from the map ------------------------
+
+PAGE = 'docs/target-matrix.md'
+KIND_HEADERS = {'native_execution': 'Native execution', 'target_probe': 'Target probe',
+                'proof_check': 'Proofs'}
+
+
+def cell(text):
+    return str(text).replace('|', '\\|')
+
+
+def job_text(ref):
+    """`job` and, for a matrix job, its selected row: `test` (zig 0.17.1, part golden)."""
+    row = ref.get('matrix') or {}
+    return f'`{ref.get("job")}`' + (' (' + ', '.join(f'{k} {v}' for k, v in row.items()) + ')' if row else '')
+
+
+def table(header, rows):
+    return '\n'.join(['| ' + ' | '.join(header) + ' |', '|' + ' --- |' * len(header)] +
+                     ['| ' + ' | '.join(cell(c) for c in row) + ' |' for row in rows])
+
+
+def render_tables(matrix):
+    """{marker name: table} of the map: every declared path, and every ABI-only profile."""
+    paths = []
+    for e in matrix.get('paths', []):
+        evidence, gaps = e.get('evidence') or {}, e.get('gaps') or {}
+        paths.append([e.get('zig'), e.get('host') if e.get('host') == e.get('target') else
+                      f'{e.get("host")} -> {e.get("target")}', e.get('profile'), job_text(e)] +
+                     ['; '.join(evidence.get(k) or []) or f'gap: {gaps.get(k)}' for k in KINDS])
+    abi = [[p.get('zig'), f'{p.get("target_triple")} {p.get("mode")}', f'`{p.get("expected")}`',
+            f'{job_text(p.get("probe") or {})} on {p.get("host")}: {(p.get("probe") or {}).get("step")}',
+            f'{job_text(p.get("proof") or {})}: {(p.get("proof") or {}).get("step")}']
+           for p in matrix.get('abi_profiles', [])]
+    return {'paths': table(['Zig', 'Host = target', 'Profile', 'Job'] + [KIND_HEADERS[k] for k in KINDS], paths),
+            'abi-profiles': table(['Zig', 'Profile', 'Expected file', 'Probe (job on host: step)',
+                                   'Proof (job: step)'], abi)}
+
+
+def render_page(text, matrix):
+    """The page with each `<!-- target-matrix:NAME:begin/end -->` region replaced; ValueError
+    when a region's markers are missing or repeated."""
+    for name, content in render_tables(matrix).items():
+        pattern = re.compile(rf'(<!-- target-matrix:{name}:begin -->\n)(?:.*?\n)?(<!-- target-matrix:{name}:end -->)', re.S)
+        if len(pattern.findall(text)) != 1:
+            raise ValueError(f'{PAGE}: needs exactly one target-matrix:{name}:begin/end marker pair')
+        text = pattern.sub(lambda m: m.group(1) + content + '\n' + m.group(2), text)
+    return text
+
+
+def check_page(root, matrix):
+    """Errors when the page's generated tables differ from the map (`render` rewrites them)."""
+    try:
+        text = (Path(root)/PAGE).read_text(encoding='utf-8')
+    except FileNotFoundError:
+        return [f'{PAGE} is missing']
+    try:
+        current = render_page(text, matrix)
+    except ValueError as error:
+        return [str(error)]
+    return [] if current == text else [f'{PAGE} is stale: run scripts/target-matrix.py render']
+
+
 def check(root, strict=False):
     """(errors, report rows, input-only profiles, ABI-only profile rows)."""
     root = Path(root)
@@ -922,7 +989,7 @@ def check(root, strict=False):
         if not item.get('depends_on') or not item.get('reason'):
             errors.append(f'{MAP}: not_declared {item.get("target")} needs depends_on and a reason')
     abi_errors, abi_rows = check_abi_profiles(root, matrix, jobs)
-    return errors + abi_errors, rows, sorted(input_only), abi_rows
+    return errors + abi_errors + check_page(root, matrix), rows, sorted(input_only), abi_rows
 
 
 def main(argv=None):
@@ -932,7 +999,18 @@ def main(argv=None):
     run.add_argument('--root', type=Path, default=ROOT)
     run.add_argument('--strict', action='store_true', help='fail on any recorded gap')
     run.add_argument('--json', action='store_true')
+    render = sub.add_parser('render', help=f'rewrite the generated tables of {PAGE}')
+    render.add_argument('--root', type=Path, default=ROOT)
     args = parser.parse_args(argv)
+    if args.action == 'render':
+        try:
+            page = args.root/PAGE
+            page.write_text(render_page(page.read_text(encoding='utf-8'), load_json(args.root, MAP)),
+                            encoding='utf-8')
+        except (Unreadable, OSError, ValueError) as error:
+            print(f'target-matrix: {error}', file=sys.stderr)
+            return 2
+        return 0
     try:
         errors, rows, input_only, abi_rows = check(args.root, args.strict)
     except (Unreadable, KeyError, TypeError, AttributeError) as error:
