@@ -2233,6 +2233,11 @@
           "category": "other"
         },
         {
+          "name": "budget-ignores-mappings",
+          "path": "tests/roadmap/allocation-policy/mutant.sh",
+          "category": "other"
+        },
+        {
           "name": "h",
           "path": "scripts/mutate.sh",
           "category": "other"
