@@ -1,6 +1,5 @@
 import ZigLean.Sep.Full.Sem
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Conc.Share
+import ZigLean.Sep.Full.StructRest
 
 /-!
 # The protocol of `semaphoreCounter`
@@ -67,10 +66,8 @@ structure X where
 
 abbrev Gh := FLG × X
 
-/-- The `SemCounter` (block 0). -/
-def cPtr : Ptr := ⟨some 0, 0⟩
-/-- `n`. -/
-def nPtr : Ptr := cPtr.add 40
+/-- `n` (the `SemCounter` is block 0, `sPtr`). -/
+def nPtr : Ptr := sPtr.add 40
 
 /-- The increments of both threads. -/
 def sum (Y : ThreadId → Ph) : Nat := (Y 0).count + (Y 1).count
@@ -87,7 +84,7 @@ def Pool (Y : ThreadId → Ph) : FAssn :=
 
 /-- The mutex's resource: the count and the pool. -/
 def R (Y : ThreadId → X) : FAssn :=
-  up (pts (cPtr.add 16) 8 (pv fun u => (Y u).ph)) ⋆ Pool fun u => (Y u).ph
+  up (pts (sPtr.add 16) 8 (pv fun u => (Y u).ph)) ⋆ Pool fun u => (Y u).ph
 
 /-- The semaphore's mutex (`ioMutex.c = 2`). -/
 abbrev L : FLock Gh := FLock.prod 0 24 R 2 (by decide)
@@ -137,7 +134,7 @@ def S : FSem Gh Ph L C where
   ph_set _ _ := rfl
   set_set _ _ _ := rfl
   set_self _ := rfl
-  p := cPtr.add 16
+  p := sPtr.add 16
   ptr_l := rfl
   ptr_c := rfl
   off := by decide
@@ -162,23 +159,16 @@ def S : FSem Gh Ph L C where
 /-- The threads that run the lock's code: out of the condition's busy code and out of `pst`. -/
 def ok (g : Gh) : Prop := (g.2.c).busy = false ∧ (g.2.sp = .out ∨ g.2.sp = .wt)
 
-/-- The accesses to the bytes of `io` (`0 .. 16`; a zero-length access touches none). -/
-def IoR (e : FootprintEntry) : Prop := e.block = 0 ∧ 0 < e.len ∧ e.off < 16
-
-/-- The bytes of `io` and the `SemCounter`'s full extent, in the protocol's rest. The extent pins
-the block for every thread's step, so the cells of the condition's words in the rest are the
-memory's at every stop. -/
-def IoRest (r : Res) : Prop :=
-  ∃ A bs, A % 8 = 0 ∧ bs.size = 16 ∧ Enc.decode bs = pure (⟨⟩ : Io) ∧
-    (up (bytesAt cPtr A 48 .stack bs) ⋆ bext 0 48 .stack) r
-
-/-- The protocol's rest `rX`: the cells of the condition's words, and `io`. -/
-def Rest (rX : Res) (m : Mem) : Prop :=
-  ∃ rIO, IoRest rIO ∧ (∀ l, BoxW l → rIO.heap l = none) ∧ rX = rsum (cellsAt BoxW m) rIO
-
-/-- Block 0 is the live `SemCounter`, 48 bytes on the stack. -/
-def BlkOk (m : Mem) : Prop :=
-  ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = 48 ∧ blk.kind = .stack
+/-- The `SemCounter`'s layout (`StructLo`): 48 bytes, align 8, `io` at 0 (16 bytes), the
+condition's two words in the protocol's rest. Its rest (`st.Rest`: the words' cells and `io`'s
+part, `st.IoRest`), the accesses to `io` (`st.IoR`) and the block (`st.BlkOk`) are the
+library's. -/
+def st : StructLo where
+  size := 48
+  align := 8
+  io := 16
+  W := BoxW
+  w_in _ h := ⟨h.1, by have := h.2.2; omega⟩
 
 /-- The threads: `main` alone before its spawn; then `main` and the kid, which `main` spawned and
 did not join yet. -/
@@ -197,9 +187,9 @@ abbrev xs (G : ThreadId → Gh) : ThreadId → Ph := fun u => (G u).2.ph
 block, the condition's words and the futex queue. -/
 structure UM (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
   shape : Shape (xs G) m
-  io : ReadShared IoR m
-  rest : Rest rX m
-  blk : BlkOk m
+  io : ReadShared st.IoR m
+  rest : st.Rest rX m
+  blk : st.BlkOk m
   ws : WS.Ok m
   we : WE.Ok m
   /-- A thread waits only at the mutex or at the epoch. -/
@@ -241,7 +231,7 @@ variable {Tgt : Type}
 /-- The protocol, in strict mode; `semOf` reads the kid's argument from a spawn target. -/
 def proto (semOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, L.Inv G rX m ∧ U G rX m
-  init tgt g := semOf tgt = some cPtr ∧ ∃ rp, plain rp ∧
+  init tgt g := semOf tgt = some sPtr ∧ ∃ rp, plain rp ∧
     g = (⟨.out, rp, rnil⟩, { ph := .work 0 false 0 })
   fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin } ∧ ∀ l, g.1.part.shared l = none
   strict := true

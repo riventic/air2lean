@@ -455,7 +455,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [std-models.md](std-models.md#thread-model), `Proofs/Detach/`.
 
 <a id="thr-11"></a>
-### THR-11 — `Io.Future` tasks and cancelation (0.16.0)
+### THR-11 — `Io.Future` tasks and cancelation (0.16.0, 0.17.1)
 
 - Kind: environment.
 - Statement: `Io.async` allocates a runtime record and spawns the task as a model thread, or
@@ -1335,7 +1335,7 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 
 - Kind: trusted.
 - Statement: `Io.async`, `Io.Future(T).await`, `Io.Future(T).cancel` and `Io.checkCancel`
-  (0.16.0) are the future ops of THR-11 (`asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`,
+  (0.16.0, 0.17.1) are the future ops of THR-11 (`asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`,
   `checkCancelC`) and `Io.Future(T)` is a runtime record of the model, instead of
   `lib/std/Io.zig` and `Io.Threaded`.
 - Derived from: implied by THR-11.
