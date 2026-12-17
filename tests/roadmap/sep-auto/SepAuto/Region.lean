@@ -172,7 +172,36 @@ theorem aliasCheck_pre (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.s
   unfold aliasCheck
   fsym
 
+/-- **The aliasing check and the copy from owned bytes of any kind** (a `[]const u8` argument,
+which may be a constant global's bytes; `std.Io.Writer.write`'s copy into its buffer): the
+address of owned bytes (`AddrOf.bytesAt`), their distance from a separately owned region
+(`MemFacts.bytes_region_apart`) and the copy (`memcpyBytes`). -/
+theorem aliasCheck_bytes (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : n.toNat = bs.size) (hpos : 0 < n.toNat) :
+    FTotalTriple (up (regionIn p A S K 1 bd) ⋆ up (bytesAt q A' S' K' bs))
+      (do aliasCheck p q n; Zig.memcpy 1 1 1 p q n n)
+      (fun _ => up (regionIn p A S K 1 bs) ⋆ up (bytesAt q A' S' K' bs)) := by
+  unfold aliasCheck
+  fsym
+
+/-- The same between two owned byte ranges (`MemFacts.bytes_apart`). -/
+theorem aliasCheck_bytes_bytes (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : n.toNat = bs.size) (hpos : 0 < n.toNat) :
+    FTotalTriple (up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) (aliasCheck p q n)
+      (fun _ => up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) := by
+  unfold aliasCheck
+  fsym
+
 set_option linter.unusedVariables false
+
+/-- Rejected: owned bytes checked against themselves overlap, so the panic is reachable. -/
+example (n : BitVec 64) (bs : Array Byte) (h1 : n.toNat = bs.size) (hpos : 0 < n.toNat) : True := by
+  fail_if_success
+    have : FTotalTriple (up (bytesAt q A' S' K' bs)) (aliasCheck q q n)
+        (fun _ => up (bytesAt q A' S' K' bs)) := by
+      unfold aliasCheck
+      fsym
+  trivial
 
 /-- Rejected: a region checked against itself overlaps, so the panic is reachable (the facts of
 a pair are about two separately owned atoms). -/
