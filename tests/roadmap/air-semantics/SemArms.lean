@@ -1600,6 +1600,10 @@ def globalChecks : List Check := [
   -- each other, a global without an initial value, an initial value of another type, a NaN, an
   -- `extern` and a `threadlocal` global (then the program has no global blocks).
   globalCheck "global.ptr.type" #[gNamed "g" false tU8 (some (cU8 2))] #[ret 0 (gptr tSlice 0)] .stuck,
+  -- A global that never went through `withGlobals` has no block: its pointer constant has no
+  -- value (never block 0).
+  ⟨"global.unassigned", exec (fnG #[gNamed "g" false tU8 (some (cU8 2))]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)]) [], .stuck⟩,
   globalCheck "global.lit.cycle" #[gLit tPU8 (gptr tPU8 1), gLit tPU8 (gptr tPU8 0)]
     #[⟨0, tPU8, .load (gptr tPPU8 0)⟩, load 1 tU8 0, ret 2 (.inst 1)] .stuck,
   globalCheck "global.noinit" #[gNamed "g" false tU8 none]

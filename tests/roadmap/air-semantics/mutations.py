@@ -618,6 +618,10 @@ SEM = {
     'global-ptr-type-unchecked': one(
         '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match true, (f.globals[g]?).bind Global.block with\n', 'global.ptr.type'),
+    'global-unassigned-block-zero': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',
+        'global.unassigned'),
     'global-const-writable': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
                                  'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
     'global-var-read-only': one('if g.name.isSome && !g.isConst then .global else .constGlobal',

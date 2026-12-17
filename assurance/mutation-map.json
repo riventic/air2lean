@@ -4371,6 +4371,7 @@
         {"name": "bitptr-in-memory-no-value", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "global-ptr-offset-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "global-ptr-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "global-unassigned-block-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "global-const-writable", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "global-var-read-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "global-lit-key-bytes-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
