@@ -19,6 +19,8 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Threadsync.WG
 
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
 
@@ -91,7 +93,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (hN : bs.extract 20 24 = Enc.encode (0 : BitVec 32))
     (hA : A % 8 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rM, rM.Plain ∧ proto.inv (upd G0 0 (gO rM { ph := .pre })) m := by
+    ∃ rM, rM.Plain ∧ (proto Lo taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   -- the block: every byte of the `Tally` is `main`'s
@@ -139,7 +141,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       rw [hext 8 12 (by decide), hE]; exact intOfBytes_rmw 0)
     (hfpW EV rfl (by decide))
   -- the mutex holds 0
-  have h0 : L.U32 m 0 := by
+  have h0 : (L Lo).U32 m 0 := by
     show (intOfBytes 32 (curBytes m 0 16 4)).run = _
     unfold curBytes; rw [hblk]
     simp only [Option.map_some, Option.getD_some]
@@ -268,11 +270,11 @@ theorem proj {m : Mem} (hb : BlkOk m) {k : Nat} (hk : k ≤ 24) :
   exact ptrProject_block_run hb rfl (by decide) (by simp [bPtr, hsz]; omega)
 
 /-- The `Tally` is block 0, from the protocol's invariant. -/
-theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) : BlkOk m := by
+theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) : BlkOk m := by
   obtain ⟨rX, -, hu⟩ := hi; exact hu.blk
 
 /-- A field pointer of the `Tally` from the protocol's invariant. -/
-theorem projI {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {k : Nat} (hk : k ≤ 24) :
+theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) {k : Nat} (hk : k ≤ 24) :
     (ptrProject bPtr (·.add k)).run m = pure (bPtr.add k, m) :=
   proj (blk_inv hi) hk
 
