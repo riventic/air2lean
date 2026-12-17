@@ -215,7 +215,7 @@
       "backend": "stage2_x86_64",
       "status": "qualified",
       "claim": "tested-input-agreement",
-      "scope": "Debug keeps every safety check. Native x86_64-linux runs of the differential examples with -fno-llvm -mcpu=baseline, recorded in the linux/amd64 local-CI container (Rosetta; emulated: true). Each run tests the backend's own translation: scripts/stage2-translations.py exports every example with the patched compiler for the stage2_x86_64 profile and requires its translation to equal the committed one the run builds; floatops and layout are rejected on that profile (CheckCtx.checkStage2Backend: float @mod, signed packed-union fields narrower than a register) and examples/asm does not compile, so they are excluded_examples. 34343 cases, no mismatch. stage2_x86_64 AIR is still translated only with --allow-unqualified-build-mode (the translation default is ReleaseSafe/stage2_llvm). No claim goes beyond the tested inputs.",
+      "scope": "Debug keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own translation: scripts/stage2-translations.py exports every example with the patched compiler for the stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74221 cases per version, no mismatch. No Debug AIR is exported or translated, and no claim goes beyond the tested inputs.",
       "premise": "The Debug -fno-llvm build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model (PRF-02, SEM-01), provided export and translation (TRU-02) and the self-hosted x86_64 lowering (TRU-03) are faithful, and the program is outside the stage2_x86_64 rejections. Evidence is the 0-mismatch differential run only.",
       "premises": [
         "PRF-02",
@@ -227,13 +227,17 @@
         {
           "kind": "run",
           "path": "assurance/build-mode-runs/0.16.0--x86_64-linux--Debug--stage2_x86_64.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--x86_64-linux--Debug--stage2_x86_64.json"
         }
       ],
       "targets": [
         "x86_64-linux"
       ],
       "commands": [
-        "bash scripts/build-mode-docker.sh 0.16.0 Debug stage2_x86_64 /abs/out-dir"
+        "python3 scripts/build-guard.py --timeout 10800 -- bash scripts/build-mode-native.sh <version> stage2_x86_64 /abs/out-dir Debug"
       ],
       "findings": []
     },
@@ -242,7 +246,7 @@
       "backend": "stage2_x86_64",
       "status": "qualified",
       "claim": "tested-input-agreement",
-      "scope": "ReleaseSafe keeps every safety check. Native x86_64-linux runs of the differential examples with -fno-llvm -mcpu=baseline, recorded in the linux/amd64 local-CI container (Rosetta; emulated: true). Each run tests the backend's own translation: scripts/stage2-translations.py exports every example with the patched compiler for the stage2_x86_64 profile and requires its translation to equal the committed one the run builds; floatops and layout are rejected on that profile (CheckCtx.checkStage2Backend: float @mod, signed packed-union fields narrower than a register) and examples/asm does not compile, so they are excluded_examples. 34343 cases, no mismatch. stage2_x86_64 AIR is still translated only with --allow-unqualified-build-mode (the translation default is ReleaseSafe/stage2_llvm). No claim goes beyond the tested inputs.",
+      "scope": "ReleaseSafe keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own translation: scripts/stage2-translations.py exports every example with the patched compiler for the stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74221 cases per version, no mismatch. ReleaseSafe stage2_x86_64 AIR of a recorded version is translated without --allow-unqualified-build-mode (BuildProfile.qualifiedBuilds). No claim goes beyond the tested inputs.",
       "premise": "The ReleaseSafe -fno-llvm build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model (PRF-02, SEM-01), provided export and translation (TRU-02) and the self-hosted x86_64 lowering (TRU-03) are faithful, and the program is outside the stage2_x86_64 rejections. Evidence is the 0-mismatch differential run only.",
       "premises": [
         "PRF-02",
@@ -254,13 +258,17 @@
         {
           "kind": "run",
           "path": "assurance/build-mode-runs/0.16.0--x86_64-linux--ReleaseSafe--stage2_x86_64.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--x86_64-linux--ReleaseSafe--stage2_x86_64.json"
         }
       ],
       "targets": [
         "x86_64-linux"
       ],
       "commands": [
-        "bash scripts/build-mode-docker.sh 0.16.0 ReleaseSafe stage2_x86_64 /abs/out-dir"
+        "python3 scripts/build-guard.py --timeout 10800 -- bash scripts/build-mode-native.sh <version> stage2_x86_64 /abs/out-dir ReleaseSafe"
       ],
       "findings": []
     },

@@ -79,7 +79,7 @@ class CommittedRecord(unittest.TestCase):
 
     def test_every_pair_with_a_run_cites_each_target(self):
         for r in REGISTRY['records']:
-            cited = sorted(Path(e['path']).name.split('--')[1] for e in r['evidence'] if e['kind'] == 'run')
+            cited = sorted({Path(e['path']).name.split('--')[1] for e in r['evidence'] if e['kind'] == 'run'})
             self.assertEqual(cited, sorted(r.get('targets', [])), r['mode'])
 
     def test_llvm_builds_are_run_on_all_three_targets(self):
@@ -96,15 +96,20 @@ class CommittedRecord(unittest.TestCase):
 
     def test_stage2_records_test_their_own_translation(self):
         # T06: each run excludes exactly the examples the stage2_x86_64 rules reject (and asm,
-        # which the backend cannot compile), with no mismatch; ReleaseSmall has no run.
+        # which the backend cannot compile), with no mismatch; ReleaseSmall has no run. The Debug
+        # and ReleaseSafe runs are native and include floatops (its stage2 `@mod` lowering).
         for mode in ('Debug', 'ReleaseSafe', 'ReleaseFast'):
             stage2 = record(REGISTRY, mode, 'stage2_x86_64')
             self.assertEqual((stage2['status'], stage2['targets']), ('qualified', ['x86_64-linux']))
-            run = json.loads((ROOT / bm.RUN_DIR / f'0.16.0--x86_64-linux--{mode}--stage2_x86_64.json').read_text())
-            self.assertEqual(run['counts'].get('mismatch', 0), 0)
-            reasons = {e['example']: e['reason'] for e in run['excluded_examples']}
-            self.assertEqual(reasons, {'asm': 'compile error', 'floatops': 'rejected by the translator',
-                                       'layout': 'rejected by the translator'})
+            native = mode != 'ReleaseFast'
+            rejected = {'layout'} if native else {'floatops', 'layout'}
+            for evidence in stage2['evidence']:
+                run = json.loads((ROOT / evidence['path']).read_text())
+                self.assertEqual(run['counts'].get('mismatch', 0), 0)
+                self.assertEqual(run['emulated'], not native)
+                reasons = {e['example']: e['reason'] for e in run['excluded_examples']}
+                self.assertEqual(reasons, {'asm': 'compile error'} | dict.fromkeys(rejected, 'rejected by the translator'))
+                self.assertEqual('floatops' in run['examples'], native)
         self.assertEqual(record(REGISTRY, 'ReleaseSmall', 'stage2_x86_64')['status'], 'unqualified')
 
     def test_release_fast_claim_states_premise(self):

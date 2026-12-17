@@ -30,7 +30,7 @@
   "excluded_examples": [
     {
       "example": "asm",
-      "note": "zig build-obj -fno-llvm -mcpu=baseline examples/asm/asm.zig fails on 0.16.0 with 'emit MIR failed: InvalidInstruction (Zig compiler bug)' for the lzcnt and popcnt inline asm: the self-hosted x86_64 backend cannot encode them at the baseline CPU. No code is generated, so there is no behaviour to compare.",
+      "note": "zig build-obj -fno-llvm -mcpu=baseline examples/asm/asm.zig fails on 0.15.2, 0.16.0 and 0.17.1 with 'emit MIR failed: InvalidInstruction (Zig compiler bug)' for the lzcnt and popcnt inline asm: the self-hosted x86_64 backend cannot encode them at the baseline CPU. No code is generated, so there is no behaviour to compare.",
       "reason": "compile error",
       "reproducer": "examples/asm/asm.zig"
     },

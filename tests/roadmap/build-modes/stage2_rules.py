@@ -28,8 +28,13 @@ AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
 BINARY = ROOT / '.lake/build/bin/air2lean'
 NIB = "a read of the signed 4-bit field 'signed' of packed union"
 MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
-# The versions whose stage2_x86_64 ReleaseSafe AIR is qualified (`BuildProfile.qualifiedBuilds`).
-QUALIFIED_VERSIONS = {'0.17.1'}
+# The versions whose stage2_x86_64 ReleaseSafe AIR is qualified (`BuildProfile.qualifiedBuilds`):
+# those with native (not emulated) ReleaseSafe and Debug run records of the backend.
+RUNS = ROOT / 'assurance/build-mode-runs'
+QUALIFIED_VERSIONS = {
+    path.name.split('--')[0] for path in RUNS.glob('*--x86_64-linux--ReleaseSafe--stage2_x86_64.json')
+    if not json.loads(path.read_text())['emulated']
+    and not json.loads(path.with_name(path.name.replace('ReleaseSafe', 'Debug')).read_text())['emulated']}
 MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
 
 
@@ -120,6 +125,8 @@ class Stage2Rules(unittest.TestCase):
                     gen, err = translate(changed, opt_in=False)
                     self.assertIsNone(gen)
                     self.assertIn('is not qualified', err)
+                    # The qualified versions are exactly those with native records.
+                    self.assertIn(f"stage2_x86_64 (Zig {', '.join(sorted(QUALIFIED_VERSIONS))})", err)
 
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even
