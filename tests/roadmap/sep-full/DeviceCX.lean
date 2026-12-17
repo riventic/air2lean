@@ -18,7 +18,7 @@ memory satisfies (engine-ledger row `device-read-rules`). Since the maintainer d
 2. `vload_run_of_devOwn`: **`devOwn D` fixes the read**: the memory's device state is `D`
    (`Holds.env`), so the read answers what `D`'s oracle answers for `D`'s trace.
 3. `vload_step_holds`: **the read's step keeps `Holds`**: the memory after the read (one more
-   event) holds the resource with `devOwn` of the longer trace (`Holds.setEnv`), with the same
+   event) holds the resource with `devOwn` of the longer trace (`Holds.putEnv`), with the same
    frame. Together with 2 this is the memory side of the `vload` rule.
 4. `devOwn_twice`: two `devOwn` are never held together (`Holds.envOwn_excl`).
 
@@ -39,7 +39,7 @@ def silent (m : Mem) : Mem := { m with dev := silentDev m }
 /-- **Without device fragments `Holds` does not read the device state.** -/
 theorem holds_silent {m : Mem} {r rF : Res} (hh : Holds m r rF)
     (h0 : ∀ D : DevState, (r.gh.add rF.gh).env ⟨.dev, D⟩ = 0) : Holds (silent m) r rF :=
-  hh.envChange (g' := r.gh) .dev (silentDev m) rfl (hh.ghost.2.2.2.setEnv_free .dev (silentDev m) h0)
+  hh.envChange (g' := r.gh) .dev (silentDev m) rfl (hh.ghost.2.2.2.putEnv_free .dev (silentDev m) h0)
 
 theorem fseq_silent {m : Mem} (hs : m.FSeq) : (silent m).FSeq := ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩
 
@@ -99,7 +99,7 @@ theorem vload_step_holds {D : DevState} {addr bits : Nat} {v : BitVec bits} {m :
       ⟨r.heap, r.know, (Ghost.envAt .dev { D with trace := D.trace ++ [.read addr bits v.toNat] }).add r.gh⟩
       rF := by
   obtain rfl := hh.env (envOwn_sep_intro (k := .dev) (R := fun x => x = r) rfl)
-  exact hh.setEnv (k := .dev) _
+  exact hh.putEnv (k := .dev) _
 
 /-- **Two `devOwn` are never held together.** -/
 theorem devOwn_twice {m : Mem} {r rF : Res} {D D' : DevState} (hh : Holds m r rF)

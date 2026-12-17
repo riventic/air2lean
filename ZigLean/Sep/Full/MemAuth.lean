@@ -30,7 +30,7 @@ clock-read count `Mem.os.clockReads`; `Mem.env`). `env`: every fragment the cell
 memory's value of its component, at most once. So two fragments of one component never compose,
 and a resource with the fragment `⟨k, v⟩` knows that component `k` is `v`: the component's own
 primitive (a device step, a host request, a clock read) changes it together with the fragment
-(`MemAuth.setEnv`), and no other step changes either. Exclusivity, the step, the drop and the
+(`MemAuth.putEnv`), and no other step changes either. Exclusivity, the step, the drop and the
 adequacy add are proved once for every component; `devOwn`, `hostOwn` and `clockOwn`
 (`ZigLean/Sep/Full/Ghost.lean`) are the instances.
 
@@ -152,8 +152,8 @@ theorem env_only {d e : EnvCell} {k : EnvKey} {v : k.Val} (h : MemAuth m c d)
 /-- **Another value of one component**: the memory with `k` set to `v'` authorizes the same
 counter cell and every environment cell whose fragments name its values. -/
 theorem withSetEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
-    (hd : ∀ f : EnvFrag, 0 < d' f → d' f = 1 ∧ (m.setEnv k v').env f.1 = f.2) :
-    MemAuth (m.setEnv k v') c d' :=
+    (hd : ∀ f : EnvFrag, 0 < d' f → d' f = 1 ∧ (m.putEnv k v').env f.1 = f.2) :
+    MemAuth (m.putEnv k v') c d' :=
   ⟨h.stack.keep_shape (by simp) (by simp) (by simp) fun _ blk' hb' =>
       ⟨blk', by simpa using hb', rfl, rfl, rfl, rfl⟩,
     ⟨by simpa using h.tick.meter, by simpa using h.tick.spent, h.tick.plain⟩,
@@ -162,33 +162,33 @@ theorem withSetEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
 
 /-- **A component nobody owns may change**: next to a cell without a fragment of `k`, the memory
 with `k` set to any `v'` authorizes the same cells. -/
-theorem setEnv_free (k : EnvKey) (v' : k.Val) (h : MemAuth m c d) (h0 : ∀ v : k.Val, d ⟨k, v⟩ = 0) :
-    MemAuth (m.setEnv k v') c d :=
+theorem putEnv_free (k : EnvKey) (v' : k.Val) (h : MemAuth m c d) (h0 : ∀ v : k.Val, d ⟨k, v⟩ = 0) :
+    MemAuth (m.putEnv k v') c d :=
   h.withSetEnv k v' fun ⟨k', w⟩ hx => by
     by_cases hkk : k' = k
     · subst hkk; exact absurd hx (by rw [h0 w]; exact Nat.lt_irrefl 0)
     · have := h.env ⟨k', w⟩ hx
-      exact ⟨this.1, (Mem.env_setEnv_ne m v' hkk).trans this.2⟩
+      exact ⟨this.1, (Mem.env_putEnv_ne m v' hkk).trans this.2⟩
 
 /-- **A component's own step** (a device step, a host request, a clock read): the memory with `k`
 set to `v'` in place of `v` authorizes the cell with the fragment `⟨k, v'⟩` in place of
 `⟨k, v⟩`; every other component's fragment stays authorized. -/
-theorem setEnv {d d' e : EnvCell} {k : EnvKey} {v : k.Val} (v' : k.Val) (h : MemAuth m c d)
+theorem putEnv {d d' e : EnvCell} {k : EnvKey} {v : k.Val} (v' : k.Val) (h : MemAuth m c d)
     (hd : ∀ x, d x = EnvCell.one ⟨k, v⟩ x + e x) (hd' : ∀ x, d' x = EnvCell.one ⟨k, v'⟩ x + e x) :
-    MemAuth (m.setEnv k v') c d' := by
+    MemAuth (m.putEnv k v') c d' := by
   have hk := (h.env_only hd).2
   refine h.withSetEnv k v' fun ⟨k', w⟩ hx => ?_
   by_cases hkk : k' = k
   · subst hkk
     have he : e ⟨k', w⟩ = 0 := hk w
     rw [hd', he, Nat.add_zero] at hx ⊢
-    exact EnvCell.one_auth ⟨k', v'⟩ (Mem.env_setEnv_self m k' v') ⟨k', w⟩ hx
+    exact EnvCell.one_auth ⟨k', v'⟩ (Mem.env_putEnv_self m k' v') ⟨k', w⟩ hx
   · have h1 : EnvCell.one ⟨k, v'⟩ ⟨k', w⟩ = 0 := EnvCell.one_ne fun he => hkk (congrArg Sigma.fst he)
     have h0 : EnvCell.one ⟨k, v⟩ ⟨k', w⟩ = 0 := EnvCell.one_ne fun he => hkk (congrArg Sigma.fst he)
     rw [hd', h1, Nat.zero_add] at hx ⊢
     have := h.env ⟨k', w⟩ (by rw [hd, h0, Nat.zero_add]; exact hx)
     rw [hd, h0, Nat.zero_add] at this
-    exact ⟨this.1, (Mem.env_setEnv_ne m v' hkk).trans this.2⟩
+    exact ⟨this.1, (Mem.env_putEnv_ne m v' hkk).trans this.2⟩
 
 /-- **The fragment of the memory's value of `k` can be added** next to a cell without a fragment
 of `k`. -/

@@ -243,7 +243,7 @@ def writeContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64
     ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before) ∨
      (∃ bytes m1 buf, ((loadBytes args.2.1 args.2.2.toNat 1).run before).run = some (.ok (bytes, m1)) ∧
        byteValues? bytes.toList = some buf ∧ r = (m1.host.afterWrite h buf).1 ∧
-       after = m1.setEnv .host (m1.host.afterWrite h buf).2))
+       after = m1.putEnv .host (m1.host.afterWrite h buf).2))
   frame := fun _ before after => after.blocks = before.blocks
   access := fun args _ entry => some entry.block = args.2.1.block ∧ entry.kind = .read
   failure := fun args before error =>
@@ -311,11 +311,11 @@ def readContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64)
      (args.2.2.toNat ≠ 0 ∧ after.host = (before.host.afterRead h args.2.2.toNat).2 ∧
       match (before.host.afterRead h args.2.2.toNat).1 with
       | .error e => r = errReturn e ∧
-        after = before.setEnv .host (before.host.afterRead h args.2.2.toNat).2
+        after = before.putEnv .host (before.host.afterRead h args.2.2.toNat).2
       | .ok bytes => r = BitVec.ofNat 64 bytes.length ∧
-        ((bytes = [] ∧ after = before.setEnv .host (before.host.afterRead h args.2.2.toNat).2) ∨
+        ((bytes = [] ∧ after = before.putEnv .host (before.host.afterRead h args.2.2.toNat).2) ∨
          ((storeBytes args.2.1 1 (received bytes)).run
-            (before.setEnv .host (before.host.afterRead h args.2.2.toNat).2)).run =
+            (before.putEnv .host (before.host.afterRead h args.2.2.toNat).2)).run =
           some (.ok ((), after)))))
   frame := fun args before after =>
     ∀ b, some b ≠ args.2.1.block → after.blocks[b]? = before.blocks[b]?
@@ -324,7 +324,7 @@ def readContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64)
     ∃ h bytes, OpenAt args.1 before h ∧ args.2.2.toNat ≠ 0 ∧
       (before.host.afterRead h args.2.2.toNat).1 = .ok bytes ∧ bytes ≠ [] ∧
       ((storeBytes args.2.1 1 (received bytes)).run
-        (before.setEnv .host (before.host.afterRead h args.2.2.toNat).2)).run = some (.error .illegal))
+        (before.putEnv .host (before.host.afterRead h args.2.2.toNat).2)).run = some (.error .illegal))
   divergence := fun _ _ => False
 
 def readFootprint : External.Footprint (BitVec 32 × Ptr × BitVec 64) where

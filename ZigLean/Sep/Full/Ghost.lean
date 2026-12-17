@@ -1194,7 +1194,7 @@ ticks are: `envOwn k v` holds the environment cell's one fragment of component `
 admits at most one per component, of its own value (`MemAuth.env`). So `envOwn k v` names the
 memory's value (`Holds.env`), two fragments of one component never compose (`Holds.envOwn_excl`),
 and no step but `k`'s own primitive changes it (`MemAuth.Keep.env`). That primitive replaces both
-together (`Holds.setEnv`). A frame-preserving ghost update keeps the environment cell (`Upd`);
+together (`Holds.putEnv`). A frame-preserving ghost update keeps the environment cell (`Upd`);
 only an adequacy theorem hands `envOwn k (m.env k)` to a program (`Holds.addEnv`). Each of these
 is proved once for every component; `devOwn`, `hostOwn` and `clockOwn` are the instances. Without
 `devOwn` no triple of a device read exists (`tests/roadmap/sep-full/DeviceCX.lean`). -/
@@ -1257,8 +1257,8 @@ theorem Ghost.envAt_add_eq (k : EnvKey) (v : k.Val) (G : Ghost) :
 
 /-- A component's own step keeps the memory's sequential well-formedness (`Mem.FSeq` reads no
 environment component). -/
-theorem _root_.Zig.Mem.FSeq.setEnv {m : Mem} (h : m.FSeq) (k : EnvKey) (v : k.Val) :
-    (m.setEnv k v).FSeq := by
+theorem _root_.Zig.Mem.FSeq.putEnv {m : Mem} (h : m.FSeq) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).FSeq := by
   cases k <;> exact h
 
 /-- **Only the environment cell and one component change**: the memory with `k` set to `v'` holds
@@ -1266,8 +1266,8 @@ the resource with the ghost state `g'`, which differs from `r`'s only in the env
 (`he`), if it authorizes the new cell. -/
 theorem Holds.envChange {m : Mem} {r rF : Res} {g' : Ghost} (k : EnvKey) (v' : k.Val)
     (hh : Holds m r rF) (he : g'.add rF.gh = { r.gh.add rF.gh with env := (g'.add rF.gh).env })
-    (hM : MemAuth (m.setEnv k v') (r.gh.add rF.gh).ac (g'.add rF.gh).env) :
-    Holds (m.setEnv k v') ⟨r.heap, r.know, g'⟩ rF := by
+    (hM : MemAuth (m.putEnv k v') (r.gh.add rF.gh).ac (g'.add rF.gh).env) :
+    Holds (m.putEnv k v') ⟨r.heap, r.know, g'⟩ rF := by
   obtain ⟨hd, hm, hk, hkF, hok, ht, hcf, -⟩ := hh
   cases k <;>
   · refine ⟨hd, ?_, hk, hkF, ?_⟩
@@ -1283,11 +1283,11 @@ theorem Holds.envChange {m : Mem} {r rF : Res} {g' : Ghost} (k : EnvKey) (v' : k
 request `Env.Linux.read`/`write`/`close`, a clock read `Os.readClock`): the memory with `k` set to
 `v'` holds the resource with `envOwn k v'` in place of `envOwn k v`. Nothing else of the memory,
 the resource or the frame changes. -/
-theorem Holds.setEnv {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val)
+theorem Holds.putEnv {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val)
     (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k v).add r.gh⟩ rF) :
-    Holds (m.setEnv k v') ⟨r.heap, r.know, (Ghost.envAt k v').add r.gh⟩ rF :=
+    Holds (m.putEnv k v') ⟨r.heap, r.know, (Ghost.envAt k v').add r.gh⟩ rF :=
   hh.envChange k v' (Ghost.ext rfl rfl rfl rfl rfl rfl)
-    (hh.ghost.2.2.2.setEnv v' (Ghost.envAt_add_env k v r.gh rF.gh) (Ghost.envAt_add_env k v' r.gh rF.gh))
+    (hh.ghost.2.2.2.putEnv v' (Ghost.envAt_add_env k v r.gh rF.gh) (Ghost.envAt_add_env k v' r.gh rF.gh))
 
 /-- **The adequacy step of an environment component**: a memory that holds `r` with frame `rF`,
 which hold no fragment of `k`, holds `r` with `envOwn k (m.env k)` added. Only an adequacy theorem
@@ -1297,8 +1297,8 @@ theorem Holds.addEnv {m : Mem} {r rF : Res} (k : EnvKey) (hh : Holds m r rF)
     Holds m ⟨r.heap, r.know, (Ghost.envAt k (m.env k)).add r.gh⟩ rF := by
   have h := hh.envChange (g' := (Ghost.envAt k (m.env k)).add r.gh) k (m.env k)
     (by rw [Ghost.add_assoc, Ghost.envAt_add_eq])
-    (by rw [Mem.setEnv_env]; exact hh.ghost.2.2.2.addEnv k h0 fun x => by simp [Nat.add_assoc])
-  rwa [Mem.setEnv_env] at h
+    (by rw [Mem.putEnv_env]; exact hh.ghost.2.2.2.addEnv k h0 fun x => by simp [Nat.add_assoc])
+  rwa [Mem.putEnv_env] at h
 
 /-- The resource with `envOwn k v` added. -/
 theorem envOwn_sep_intro {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : R r) :

@@ -552,7 +552,7 @@ def Mem.env (m : Mem) : (k : EnvKey) → k.Val
   | .clock => m.os.clockReads
 
 /-- The memory with the component `k` replaced by `v`: the step of `k`'s own primitive. -/
-def Mem.setEnv (m : Mem) : (k : EnvKey) → k.Val → Mem
+def Mem.putEnv (m : Mem) : (k : EnvKey) → k.Val → Mem
   | .dev, D => { m with dev := D }
   | .host, H => { m with host := H }
   | .clock, n => { m with os := { m.os with clockReads := n } }
@@ -570,39 +570,39 @@ def Mem.setEnv (m : Mem) : (k : EnvKey) → k.Val → Mem
     · exact h2
     · exact h3
 
-@[simp] theorem Mem.env_setEnv_self (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).env k = v := by
+@[simp] theorem Mem.env_putEnv_self (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).env k = v := by
   cases k <;> rfl
 
 /-- Setting a component to its own value changes nothing. -/
-@[simp] theorem Mem.setEnv_env (m : Mem) (k : EnvKey) : m.setEnv k (m.env k) = m := by
+@[simp] theorem Mem.putEnv_env (m : Mem) (k : EnvKey) : m.putEnv k (m.env k) = m := by
   cases k <;> rfl
 
-theorem Mem.env_setEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
-    (m.setEnv k v).env k' = m.env k' := by
+theorem Mem.env_putEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
+    (m.putEnv k v).env k' = m.env k' := by
   cases k <;> cases k' <;> first | rfl | exact absurd rfl h
 
-@[simp] theorem Mem.setEnv_blocks (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).blocks = m.blocks := by
+@[simp] theorem Mem.putEnv_blocks (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).blocks = m.blocks := by
   cases k <;> rfl
 
-@[simp] theorem Mem.setEnv_stacks (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).stacks = m.stacks := by
+@[simp] theorem Mem.putEnv_stacks (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).stacks = m.stacks := by
   cases k <;> rfl
 
-@[simp] theorem Mem.setEnv_place (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).place = m.place := by
+@[simp] theorem Mem.putEnv_place (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).place = m.place := by
   cases k <;> rfl
 
-@[simp] theorem Mem.setEnv_ticks (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).ticks = m.ticks := by
+@[simp] theorem Mem.putEnv_ticks (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).ticks = m.ticks := by
   cases k <;> rfl
 
-@[simp] theorem Mem.setEnv_current (m : Mem) (k : EnvKey) (v : k.Val) :
-    (m.setEnv k v).current = m.current := by
+@[simp] theorem Mem.putEnv_current (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).current = m.current := by
   cases k <;> rfl
 
-@[simp] theorem Mem.setEnv_footprint (m : Mem) (k : EnvKey) (v : k.Val) :
-    (m.setEnv k v).footprint = m.footprint := by
+@[simp] theorem Mem.putEnv_footprint (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).footprint = m.footprint := by
   cases k <;> rfl
 
-@[simp] theorem Mem.setEnv_threads (m : Mem) (k : EnvKey) (v : k.Val) :
-    (m.setEnv k v).threads = m.threads := by
+@[simp] theorem Mem.putEnv_threads (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).threads = m.threads := by
   cases k <;> rfl
 
 /-- `m'` has `m`'s stack states, placement, step count and environment (`Mem.env`): a step that

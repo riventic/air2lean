@@ -1389,8 +1389,8 @@ an atom per component. Every property below is proved once, for every component:
   `simp`).
 * `envOwn k v` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment `⟨k, v⟩`: the memory's value of
   `k` is `v` (`Holds.env`). The component's own primitive changes both together
-  (`Holds.setEnv`, over `MemAuth.setEnv`; the memory side is `Mem.setEnv`). A component nobody
-  owns may change under any resource (`MemAuth.setEnv_free`). A frame-preserving ghost update
+  (`Holds.putEnv`, over `MemAuth.putEnv`; the memory side is `Mem.putEnv`). A component nobody
+  owns may change under any resource (`MemAuth.putEnv_free`). A frame-preserving ghost update
   keeps the environment cell (`Upd`); only an adequacy theorem adds `envOwn k (m.env k)`
   (`Holds.addEnv`), as with the running thread's token. A fragment is affine
   (`MemAuth.dropEnv`, `GOk.mono`).
