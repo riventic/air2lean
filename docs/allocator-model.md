@@ -156,8 +156,9 @@ Steps, one PR each, in this order:
    `alloc` for no child; the patched arena's `alloc` is not proved yet).
 3. **Client contract over `FAllocSpec`** (prerequisite of L3 and L4). A function that takes a
    `std.mem.Allocator` is proved for every allocator that satisfies `FAllocSpec` (in place of
-   ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy` already
-   gives the legacy-logic wrappers. Re-prove the std-mode allocation corpora (`Proofs/Lists`,
+   ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy`, which gave
+   the legacy-logic wrappers, left with the legacy layer (`ZigLean/Sep/Full/AllocSpec.lean`,
+   "No embedding of the legacy logic"). Re-prove the std-mode allocation corpora (`Proofs/Lists`,
    `Proofs/Slices`, sentinel and realloc fixtures) in translated mode against it, and make
    `--allocator-model translated` the default for every Zig version whose `posix.zig` is
    reviewed (0.16.0 and 0.17.1).

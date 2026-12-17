@@ -22,8 +22,8 @@ that all three share, the rewrite for a comparison that is true in every environ
   the comparison is stuck for an `x` that is no integer of the constant's width, and the rewrite
   reads only the constant's type (`tests/roadmap/air-semantics/CanonCheck.lean`).
 
-The other two cases are true only after what ran before them, not in every environment; they
-have no theorem yet (docs/architecture-audit/canon-true-checks.md).
+The other two cases are true only after what ran before them, not in every environment: their
+theorem is `DupCheck.execFunc_dupTyped` (`CanonDupCheck`; docs/architecture-audit/canon-true-checks.md).
 
 The rewrite is a list rewrite for `Walk` (`SemSink`). Unlike a move, a drop removes uses, and a
 use can be what keeps an `alloc` in the memory (`Sem.regAlloc`): the function theorem has that
@@ -252,16 +252,32 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
         cases s <;> try (simp at ht; done)
         have hop : operand f env (.int t 0) = pure (.int false w (litBV w 0)) := by
           simp only [operand, constVal, hty]
-        simp only [evalMem, hop, lift_pure_bind, evalPure, pure_bind]
-        rcases result_cases (operand_run f env b) with hb | ⟨v, hb⟩
-        · rw [hb]
-          exact .inl rfl
-        · rw [hb, pure_bind]
-          rcases asInt_cases w v with hv | ⟨k, hv⟩
-          · rw [hv]
+        simp only [evalMem, hop, lift_pure_bind, evalLanes, laneOf?]
+        -- A vector comparison is stuck: the constant is no vector.
+        cases hvt : vecTy? f tx with
+        | some nc =>
+          obtain ⟨n, c⟩ := nc
+          left
+          have hl : laneOperand f env n (.int t 0) = stuck := by
+            simp only [laneOperand, operandTy, Val.constTy?, Option.bind_some, vecTy?, hty]
+          simp only [List.mapM_cons, hl, stuck_bind]
+          rfl
+        | none =>
+          -- The comparison is at the constant's static type: unsigned, of width `w`.
+          have hc : (operandTy env (.int t 0)).bind (cmpTy? f) = some (false, w) := by
+            simp only [operandTy, Val.constTy?, Option.bind_some, cmpTy?, hty]
+          have hx : Value.asInt w (.int false w (litBV w 0)) = pure (litBV w 0) := by
+            simp [Value.asInt]
+          simp only [evalPure, hc, hop, hx, pure_bind]
+          rcases result_cases (operand_run f env b) with hb | ⟨v, hb⟩
+          · rw [hb]
             exact .inl rfl
-          · rw [hv, pure_bind, zero_le]
-            exact .inr rfl
+          · rw [hb, pure_bind]
+            rcases asInt_cases w v with hv | ⟨k, hv⟩
+            · rw [hv]
+              exact .inl rfl
+            · rw [hv, pure_bind, zero_le]
+              exact .inr rfl
 
 theorem zeroLe_true {f : Func} {op : Op} (h : zeroLe f op = true) : AlwaysTrue f op :=
   ⟨by cases op <;> first | rfl | (simp [zeroLe] at h; done),

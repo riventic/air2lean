@@ -45,12 +45,14 @@ private def require (ok : Bool) (message : String) : IO Unit :=
   unless ok do throw (IO.userError message)
 private def writeCase (directory : System.FilePath) (name : String) (files : Array Json)
     (assertions : String) (mode : FloatSemantics := .ieee) : IO Unit := do
-  let funcs ← files.mapM accept
+  -- `--float-semantics` as the CLI sets it: on each function's dialect.
+  let funcs := (← files.mapM accept).map fun f =>
+    { f with dialect := { f.dialect with floatSemantics := mode } }
   match checkProgram funcs with
   | .error e => throw (IO.userError e)
   | .ok _ => pure ()
   IO.FS.writeFile (directory / (name ++ ".lean"))
-    (emit funcs "Review" "" mode ++
+    (emit funcs "Review" "" ++
       "\nprivate def successful {α : Type} (r : Zig.Result α) : Option α := Option.bind r Except.toOption\n" ++
       "private def failedWith {α : Type} (r : Zig.Result α) (expected : Zig.Error) : Bool := match r.run with | some (.error e) => decide (e = expected) | _ => false\n" ++
       assertions ++ "\n")
@@ -462,7 +464,7 @@ example : graphSelf.tickPolicy "self" = { loop := true, entry := true } ∧
 -- Standalone emission of a self-recursive memory function charges its frame and its entry
 -- tick, as `Sem` does for the same function alone.
 #guard
-  let parts := emitOneFunction (graphFunc "self" #[graphCall "self", .retAddr]) #[] #[] .ieee
+  let parts := emitOneFunction (graphFunc "self" #[graphCall "self", .retAddr]) #[] #[]
     #["self"] #[] #[]
   (parts.defn.splitOn "Zig.enterFrame").length > 1 && (parts.defn.splitOn "Zig.tick").length > 1
 
@@ -618,7 +620,7 @@ private def checkTickPlacement : IO Unit := do
     | throw (IO.userError "tick placement fixture has no loop")
   let body := match loop.op with | .loop body => body | _ => #[]
   let dispatch := { loop with op := .loopSwitchBr (.int 0 0) #[] body }
-  let base := mkFCtx f #[] #[] .ieee #[] #[]
+  let base := mkFCtx f #[] #[] #[] #[]
   let count (text token : String) := (text.splitOn token).length - 1
   for target in Target.qualified do
     for version in target.versions do
@@ -675,7 +677,7 @@ def main (args : List String) : IO Unit := do
     require ((brTargets f.allInsts).isEmpty &&
       !(controlFlowSummaries f.body).outwardBlocks[0]?.getD false)
       "untargeted loop fixture lost its conservative-summary boundary"
-    let cached := mkFCtx f #[] #[] .ieee #[] #[]
+    let cached := mkFCtx f #[] #[] #[] #[]
     let bare := { cached with branchTargetSet := none, outwardBlocks := {} }
     require (emitStmts bare #[] f.body.toList == emitStmts cached #[] f.body.toList)
       "untargeted loop exit depends on a prepared branch or summary cache"

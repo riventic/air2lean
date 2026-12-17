@@ -301,8 +301,9 @@ class Claims(Temp):
         self.assertClaim('CI matrix runs')
 
     def test_restricted_prose_contradicting_row(self):
-        self.edit('README.md', "The 0.14.1 row uses CI's restricted examples;",
-                  "The 0.15.2 row uses CI's restricted examples and skips the differential harness;")
+        self.edit('README.md', "The 0.14.1 compiler builds on Linux only.",
+                  "The 0.15.2 row uses CI's restricted examples and skips the differential harness; "
+                  "The 0.14.1 compiler builds on Linux only.")
         self.assertClaim('skips the differential harness; its version row disagrees')
 
     def test_readme_headline_including_exclusions_fails(self):

@@ -7,7 +7,8 @@
 #                               Lifetimes.lean and Payloads.lean are the 0.17.1 ones with the
 #                               version renamed, build the library, audit the axioms and run each
 #                               version's `main`s (kernel-checked sequential theorems, 32 scheduler
-#                               oracles; the payload-shape runtime cases)
+#                               oracles; the payload-shape runtime cases), then build each mutant
+#                               of mutations.py and require its module to fail
 #   check.sh --native VERSION   with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE): the tests of
 #                               try_pointers.zig, try_aliases.zig, try_lifetimes.zig and
 #                               try_payloads.zig for x86_64-linux-musl, ReleaseSafe and Debug, in
@@ -69,12 +70,27 @@ for v in "${versions[@]}"; do
     "TryLifetimes.$t.Payloads:TryLifetimes.$t.PayloadRules.main")
   theorems+=(--declaration "TryLifetimes.$t.Lifetimes.readDangling_illegal"
     --declaration "TryLifetimes.$t.PayloadRules.cleanup64_owned"
-    --declaration "TryLifetimes.$t.PayloadRules.resetOnErrorPair_owned")
+    --declaration "TryLifetimes.$t.PayloadRules.resetOnErrorPair_owned"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_native"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadHalves64_native"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_error"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadHalves64_error")
 done
 python3 -B scripts/fixtures.py build TryLifetimes
 # Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).
 python3 -B scripts/fixtures.py audit "${modules[@]}" "${theorems[@]}"
 python3 -B scripts/fixtures.py run "$work/out" "${mains[@]}"
+# Mutants of the payload at another element type (mutations.py): each translation builds, and
+# the kernel-checked native values of Payloads.lean fail on it (Payloads.lean alone).
+python3 -B "$dir/mutations.py" --self-test
+mapfile -t mutants < <(python3 -B "$dir/mutations.py" generate "$work/mutants")
+[ "${#mutants[@]}" -gt 0 ] || { echo 'mutations.py generated no mutant' >&2; exit 1; }
+for line in "${mutants[@]}"; do
+  read -r name module <<< "$line"
+  python3 -B scripts/fixtures.py mutant "try-lifetimes-$name" --src "$work/mutants/$name" \
+    --fails "$module"
+  python3 -B "$dir/mutations.py" kill "$name"
+done
 for v in "${versions[@]}"; do
   t="V${v//./_}"
   echo "$v: $(cat "$work/out/TryLifetimes.$t.Lifetimes.main.txt")"
