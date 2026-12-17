@@ -114,7 +114,6 @@ theorem step_still {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α →
 
 /-! ## A check that the run passes -/
 
-/-- A body that starts with a panic never has a value. -/
 /-- A panic has no value. -/
 theorem throw_not_ok {α : Type} (e : Zig.Error) (fr : Frame) (m : Zig.Mem) (a : α × Frame)
     (m' : Zig.Mem) : (((liftR (throw e : Result α)).run fr).run m).run ≠ some (.ok (a, m')) := by
