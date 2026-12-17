@@ -191,4 +191,33 @@ ring m 8 200 - 8 24 prefix       # `Zig.M`, an accumulator passed to the call: 6
 ring mm 1 26 3 1 3 prefix        # the member bound alone: 80 definitions whole
 ring mm 64 1 - 64 192 prefix     # the member bound after splitting (704 whole)
 ring mm 65 1 - 65 195 reject     # above it even split
+
+# Large enums (docs/generated-code.md §Enums and unions; M04): big_enum.py's enums of every size
+# up to a full `u8`, dense, sparse and unordered `u16` tags, all 256 `i8` tags declared shuffled,
+# and non-exhaustive ones of 200 (`u8`) and 300 (`u16`) names, each with the functions that use
+# every emitted helper (`ofInt?`, `isNamed`, `tagName`, `Enc`, `Packed`), translated and
+# elaborated under Lean's default limits.
+# EXPECTED FAILURE (big_enum_fails): the decoder `ofInt?`, a non-exhaustive enum's `isNamed` and
+# its `tagName` are one chain over the names, and a chain of about 128 or more names reaches
+# Lean's maximum recursion depth.
+big_enum_fails=" dense128 dense256 sparse signed open200 openwide "
+for k in dense3 dense120 dense128 dense256 sparse signed open200 openwide; do
+  ns=BigEnum${k^}
+  d=$work/big-$k
+  mkdir -p "$d/air" "$work/$ns"
+  python3 -B "$here/big_enum.py" "$k" "$d/big_enum.zig"
+  (cd "$d" && ZIG_AIR_JSON_DIR="$d/air" ZIG_AIR_JSON_FILTER="big_enum." \
+    "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
+    -target x86_64-linux -mcpu=baseline big_enum.zig)
+  "$translator" "$d/air" -o "$work/$ns/Gen.lean" --namespace "$ns" --prefix big_enum.
+  status=0
+  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean" >"$d/lean.log" 2>&1 \
+    || status=$?
+  case $big_enum_fails in
+    *" $k "*)
+      [ "$status" -ne 0 ] && grep -q 'maximum recursion depth has been reached' "$d/lean.log" \
+        || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not fail as recorded" >&2; exit 1; } ;;
+    *) [ "$status" -eq 0 ] || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not elaborate" >&2; exit 1; } ;;
+  esac
+done
 echo "emit-large: ok"
