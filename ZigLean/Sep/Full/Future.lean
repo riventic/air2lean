@@ -345,9 +345,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
       exact hj u hu (by omega) fun tgt' h => hnt tgt' (List.mem_cons_of_mem _ h)
     · refine List.nodup_cons.mpr ⟨fun h => ?_, hn⟩
       obtain ⟨⟨c', tgt'⟩, hm, e⟩ := List.mem_map.mp h
-      have := hlt c' tgt' hm
-      have e' : c' = m.threads.size := e
-      omega
+      exact absurd e (Nat.ne_of_lt (hlt c' tgt' hm))
   · rw [hth, Array.size_push] at hu
     have hu0 : u ≠ 0 := by omega
     have huc : u ≠ m.threads.size := by omega
@@ -394,7 +392,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
       rw [hjb]
       by_cases h0 : u = 0
       · subst h0
-        simp [upd, hc0', Ne.symm hc0', joinedB_zero, hg, hgc, hjc, Gh.res]
+        simp [upd, Ne.symm hc0', joinedB_zero, hg, hgc, hjc, Gh.res]
       · by_cases hu : u = c
         · subst hu; simp [upd, h0]
         · simp [upd, h0, hu]
