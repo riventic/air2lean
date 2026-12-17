@@ -23,6 +23,10 @@ of its primitive at the OS wake (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.w
 program instantiates the contract with its `os.linux.E` and the equations over its code
 (`Proofs/Threadsync/Futex.lean`, `Proofs/Threadsync/MutexCases.lean`). macOS's
 `DarwinImpl.wake` (a loop over `__ulock_wake`) is not this code.
+
+`ThreadFutexCode` (every OS) is the futex code each `Thread.*` primitive of a program calls: its
+`Thread.Futex.wake`, `debug.assert`, and `Thread.Futex.Deadline`'s `init` (`dl0`) and `wait`
+(`dwaitOf`); `ThreadCondCode` and `ThreadEventCode` extend it.
 -/
 
 namespace Zig

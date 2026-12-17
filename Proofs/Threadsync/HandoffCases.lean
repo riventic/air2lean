@@ -8,14 +8,18 @@ Each instance supplies only its generated names and code equations to `ThreadHan
 (`Proofs/Handoff/ThreadCode.lean`), with its profile's `Thread.Mutex`, `Thread.Condition` and
 `Thread.ResetEvent` contracts (`mutex`, `cond`, `event`: `Proofs/Threadsync/MutexCases.lean`,
 `CondCases.lean`, `EventCases.lean`). The hand-off's code of 0.14.1 is 0.15.2's (the public
-instances `Threadsync.HO.code`/`allCode`, `Proofs/Threadsync/Handoff.lean`) up to the namespace, so
-the theorems are the structure's results at them, with the public theorems' statements over this
-case's translation. As there, the code equations are stated before the instances.
+instances `Threadsync.HO.code`/`allCode`, `Proofs/Threadsync/Handoff.lean`) up to the namespace
+and the `Box`'s mutex (here the `FutexImpl` record itself, there `mutexOf 0`), so `handoff_spec`,
+`handoff_safe`, `handoffAll_spec` and `handoffAll_safe` are the structure's results at them, with
+the public statements over this case's translation, in the case's `HO` namespace (as
+`scripts/theorem-inventory.py`'s `derived_case` names them). The kernel-computed runs
+(`handoff_completes`) are the public module's only. As there, the code equations are stated
+before the instances.
 -/
 
 open Zig Zig.Conc Zig.Full Zig.Handoff
 
-namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO
 
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
@@ -182,9 +186,9 @@ theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
       (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run ≠ some (.error e) :=
   handoffAllCode.run_safe env henv
 
-end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
+end Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO
 
-namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634.HO
 
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
@@ -351,4 +355,4 @@ theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
       (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run ≠ some (.error e) :=
   handoffAllCode.run_safe env henv
 
-end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
+end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634.HO

@@ -1445,7 +1445,7 @@ class RepositoryTests(unittest.TestCase):
                                                   "Threadsync.HO.handoff_spec")))
         self.assertLessEqual({"PRF-02", "TRU-02"},
                              set(self.premises_of("Proofs/Threadsync/HandoffCases.lean",
-                                                  "Threadsync.CaseContracts.V0_14_1.H_6c696e7578.handoff_spec")))
+                                                  "Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
         self.assertIn("ORD-01", self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.

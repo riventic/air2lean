@@ -16,7 +16,8 @@ The one step the walk takes as a premise is the setter's wake (`hwake`): the cod
 `Thread.Futex.wake` is the OS's, and the OS's code differs (Linux: one `futex_wake`,
 `LinuxWakeCode.swWake_wp`; macOS: a loop over `__ulock_wake`, `Proofs/Threadsync/Event.lean`).
 Each program discharges it for its target and instantiates `ThreadEventCode.impl`
-(`Threadsync.resetEvent`, `Proofs/Threadsync/EventCases.lean`).
+(`Threadsync.resetEvent`, `Proofs/Threadsync/Event.lean`; the golden cases' `event`,
+`Proofs/Threadsync/EventCases.lean`).
 -/
 
 open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
