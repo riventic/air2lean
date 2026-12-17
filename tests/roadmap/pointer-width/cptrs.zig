@@ -103,14 +103,17 @@ pub fn cUnwrap(x: u16) u16 {
 // back. A pointer occupies the target's pointer width; `null` (address zero) is that many zero
 // bytes, and zero bytes from any source read back as `null`.
 
-/// A C pointer and a `u32` in an extern struct (8 bytes on wasm32, 16 on x86_64): stored, the
-/// `u32` updated, both read back. 1000 * size + 100 * (null) + n.
+/// A C pointer and a `u32` in an extern struct (8 bytes on wasm32, 16 on x86_64) in memory (a
+/// byte view reads `n`'s low byte after the pointer): stored, `n` updated, both read back.
+/// 1000 * size + 100 * (null) + 10 * (byte of n) + n.
 const CBox = extern struct { p: [*c]const u8, n: u32 };
 
 pub fn cStored(a: usize) usize {
     var b: CBox = .{ .p = @ptrFromInt(a), .n = 7 };
     b.n += 1;
-    return @sizeOf(CBox) * 1000 + @as(usize, @intFromBool(b.p == null)) * 100 + b.n;
+    const bytes: *const [@sizeOf(CBox)]u8 = @ptrCast(&b);
+    return @sizeOf(CBox) * 1000 + @as(usize, @intFromBool(b.p == null)) * 100 +
+        @as(usize, bytes[@offsetOf(CBox, "n")]) * 10 + b.n;
 }
 
 /// An array of two C pointers into a local array, the second stored from the first offset by
@@ -137,16 +140,19 @@ const AzBox = extern struct { tag: u8, p: *allowzero const u32 };
 pub fn azStored(a: usize) usize {
     var b: AzBox = .{ .tag = 1, .p = @ptrFromInt(a) };
     b.tag += 1;
-    return @intFromPtr(b.p) +% @sizeOf(AzBox) * 10 +% b.tag;
+    const bytes: *const [@sizeOf(AzBox)]u8 = @ptrCast(&b);
+    return @intFromPtr(b.p) +% @sizeOf(AzBox) * 10 +% b.tag +% @as(usize, bytes[0]) * 100;
 }
 
-/// A slice of an `allowzero` many pointer from an address, stored in a local and read back:
-/// its address plus 1000 * its length (`n` at most 9).
+/// A slice of an `allowzero` many pointer from an address, stored in a local in memory and read
+/// back: its address, plus 1000 * its length, plus 100 * the length's low byte read through a
+/// byte view at the pointer width's offset (`n` at most 9).
 pub fn azSliceStored(a: usize, n: usize) usize {
     const p: [*]allowzero const u8 = @ptrFromInt(a);
     var s: []allowzero const u8 = p[0..n];
     s = s[0 .. n / 2];
-    return @intFromPtr(s.ptr) +% s.len * 1000;
+    const bytes: *const [@sizeOf([]allowzero const u8)]u8 = @ptrCast(&s);
+    return @intFromPtr(s.ptr) +% s.len * 1000 +% @as(usize, bytes[@sizeOf(usize)]) * 100;
 }
 
 comptime {

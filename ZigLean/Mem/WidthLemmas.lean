@@ -207,23 +207,37 @@ instance : LawfulEnc Slice32 where
 `Ptr.null`. -/
 theorem nullablePtrEncOf_encode (w : PtrWidth) (p : Ptr) : (nullablePtrEncOf w).encode p =
     (optPtrEnc w).encode (if p = Ptr.null then none else some p) := by
-  by_cases h : p = Ptr.null <;> simp [nullablePtrEncOf, optPtrEnc, ptrEnc, h]
+  show (if p = Ptr.null then Array.replicate w.bytes (.int 0) else (ptrEnc w).encode p) = _
+  by_cases h : p = Ptr.null
+  · rw [if_pos h, if_pos h]; rfl
+  · rw [if_neg h, if_neg h]; rfl
 
 /-- Reading a C/allowzero pointer is reading an optional pointer, `none` read as `Ptr.null`. -/
 theorem nullablePtrEncOf_decode (w : PtrWidth) (bs : Array Byte) : (nullablePtrEncOf w).decode bs =
     (fun o => o.getD Ptr.null) <$> (optPtrEnc w).decode bs := by
-  by_cases hz : (bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0)) = true <;>
-    simp [nullablePtrEncOf, optPtrEnc, hz, Function.comp_def]
+  show (if bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure Ptr.null
+      else (ptrEnc w).decode bs) = (fun o => o.getD Ptr.null) <$>
+    (if bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure none
+      else some <$> (ptrEnc w).decode bs)
+  by_cases hz : (bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0)) = true
+  · rw [if_pos hz, if_pos hz, map_pure]; rfl
+  · rw [if_neg hz, if_neg hz, Functor.map_map]
+    exact (id_map _).symm
 
 theorem nullablePtrEncOf_size_encode (w : PtrWidth) (p : Ptr) :
     ((nullablePtrEncOf w).encode p).size = w.bytes := by
-  by_cases h : p = Ptr.null <;> simp [nullablePtrEncOf, h, ptrEnc_size_encode]
+  show (if p = Ptr.null then Array.replicate w.bytes (.int 0) else (ptrEnc w).encode p).size = _
+  by_cases h : p = Ptr.null
+  · rw [if_pos h, Array.size_replicate]
+  · rw [if_neg h]; exact ptrEnc_size_encode w p
 
 /-- A stored C/allowzero pointer reads back as written, `Ptr.null` included. -/
 theorem nullablePtrEncOf_roundtrip (w : PtrWidth) (p : Ptr) :
     (nullablePtrEncOf w).decode ((nullablePtrEncOf w).encode p) = pure p := by
   rw [nullablePtrEncOf_decode, nullablePtrEncOf_encode, optPtrEnc_roundtrip]
-  by_cases h : p = Ptr.null <;> simp [h]
+  by_cases h : p = Ptr.null
+  · rw [if_pos h, map_pure, h]; rfl
+  · rw [if_neg h, map_pure]; rfl
 
 theorem nullablePtrEncOf_lawful (w : PtrWidth) : @LawfulEnc Ptr (nullablePtrEncOf w) :=
   @LawfulEnc.mk Ptr (nullablePtrEncOf w) (nullablePtrEncOf_size_encode w) (nullablePtrEncOf_roundtrip w)
@@ -232,7 +246,9 @@ theorem nullablePtrEncOf_lawful (w : PtrWidth) : @LawfulEnc Ptr (nullablePtrEncO
 address zero, never as an allocation. -/
 theorem nullablePtrEncOf_decode_zero (w : PtrWidth) :
     (nullablePtrEncOf w).decode (Array.replicate w.bytes (.int 0)) = pure Ptr.null := by
-  cases w <;> simp [nullablePtrEncOf, PtrWidth.bytes, pure, ExceptT.pure, ExceptT.mk]
+  show (if (Array.replicate w.bytes (.int 0)).extract 0 w.bytes == Array.replicate w.bytes (.int 0)
+      then pure Ptr.null else (ptrEnc w).decode (Array.replicate w.bytes (.int 0))) = _
+  rw [if_pos (by cases w <;> decide)]
 
 theorem nullableSliceEncOf_size_encode (w : PtrWidth) (s : SliceOf w.bits) :
     ((nullableSliceEncOf w).encode s).size = 2 * w.bytes := by
@@ -335,8 +351,7 @@ theorem allocatorEnc_w64 : allocatorEnc .w64 = (inferInstance : Enc Allocator) :
 
 /-- The 64-bit C/allowzero storage dictionary is the existing `nullablePtrEnc`. -/
 theorem nullablePtrEncOf_w64 : nullablePtrEncOf .w64 = nullablePtrEnc := by
-  have he : ptrEnc .w64 = (inferInstance : Enc Ptr) := ptrEnc_w64
-  simp only [nullablePtrEncOf, he]
+  simp only [nullablePtrEncOf]
   rfl
 
 /-- At `.w64`, a nullable slice has the bytes of the existing `nullableSliceEnc`. -/
