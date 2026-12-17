@@ -368,6 +368,39 @@ Three programs are not translated, and two harness bugs were fixed before the ru
 Larger ranges are a manual command; CI runs `ext` seeds 0-2, the control and the committed
 reproducers.
 
+## Heavy differential run, `lang` profile
+
+`check.sh --campaign` on the x86_64-linux build hosts (arc, p0), each version's stock and patched
+compilers, eight inputs per seed. "fail closed" = the translator rejects the program with the
+diagnostic of its class (below); no seed gave a native/model mismatch.
+
+| Zig | Profile, seeds | Commit | ok | fail closed | Other |
+|---|---|---|---|---|---|
+| 0.17.1 | lang 0-287 | d7364f46b | 280 | tuple 65 86 256 260 271; LB 56 102 268 | F2/F3 seeds fixed, rerun ok (193 at fa97cec15) |
+| 0.17.1 | lang 288-399 | fa97cec15 | 108 | tuple 299 340; LB 293 300 | |
+| 0.16.0 | lang 0-399 | d7364f46b | 388 | tuple 65 86 256 260 271 299 340; LB 56 102 268 293 300 | |
+| 0.15.2 | lang 0-49 | fa97cec15 | 26 | FBA 24 | |
+| 0.15.2 | ext 0-24 | fa97cec15 | 11 | FBA 14 | |
+| 0.14.1 | lang 0-99 | fa97cec15, c89dc0000 | 54 | FBA 42; tuple 65 86; LB 56 | 16 (below) |
+| 0.14.1 | ext 0-49 | fa97cec15, c89dc0000 | 24 | FBA 26 | |
+
+Classes: tuple = `a tuple in memory (type N): the model encodes a tuple's storage only in a Zig
+≤0.16 representation @bitCast of an array item` (L07); LB = `a relaxed atomic read followed by a
+relaxed atomic write to another location (load buffering) is outside the model` (premise ORD-02,
+opt-in `--assume-no-lb`); FBA = `heap.FixedBufferAllocator.allocator: inconsistent shared type
+'mem.Allocator'` (the pre-0.16 exporter writes `mem.Allocator.VTable` without a layout in some
+files; M02). The 0.14.1 rows were first run with the newest version's reference; their native-stage
+failures were all reference deltas (`LEGACY_CHECKS`) and were rerun with the fixed reference.
+
+0.14.1 lang seed 16, shrunk: `const sa: [1:0]u8 = .{x}` with a comptime-known `x`, then
+`sa[0..n :0]` with a run-time `n = 1`. The 0.14.1 binary panics `sentinelMismatch` (it reads a
+sentinel byte that is not 0); 0.15.2, 0.16.0 and 0.17.1 do not. The 0.14.1 model gives
+`Zig.Error.unspecified` on exactly those inputs (the sentinel read is undefined in its AIR
+constant), so it claims no value there: not a mismatch. The 0.17.1 model and binaries agree.
+
+The malformed-AIR fuzzer ran 2500 seeds on each of 0.17.1, 0.16.0, 0.15.2 and 0.14.1 and 2500 on
+the mixed corpus (p0, bc856d3b0): 0 failures.
+
 ## Limits
 
 The JSON oracle detects crashes, placeholders and inconsistent diagnostics. It does not
