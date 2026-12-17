@@ -1709,7 +1709,8 @@ jobs:
         run: PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_atomics.py "$PWD/.lake/build/bin/air2lean"
 
       # A 16-byte cmpxchg on an aarch64 CPU with outline_atomics and without lse calls
-      # __aarch64_cas16_*, whose failure path can return a torn pair: rejected with OUTLINE_ATOMIC
+      # __aarch64_cas16_*, whose failure path can return a torn pair: rejected with OUTLINE_ATOMIC;
+      # a 16-byte seq_cst load with lse2 is `ldp; dmb ish`, not RCsc: rejected with SEQ_CST_LOWERING
       # (docs/diagnostics.md). Fresh exports of outline_cas16.zig at each CPU, each matrix version.
       - name: Reject 16-byte cmpxchg through aarch64 outline atomics
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && !matrix.mutate }}

@@ -11,8 +11,9 @@ branch to a local label (`<mnemonic>>L<k>`), a label (`L<k>:`), a call (`bl><sym
 (`jmp><symbol>`), `ret` or `clrex`.
 
 The model's atomics (premise ORD-01) are an RC11 approximation: `seq_cst` is `acq_rel` plus the SC
-floors of C10 (`cmpxchg` keeps the `acq_rel` reading, ORD-03). ORD-06 rests on the standard C11-to-ARMv8 mapping being sound for
-RC11. This file checks that the compiled code is at least that mapping, for every row:
+floors of C10 (`cmpxchg` keeps the `acq_rel` reading, ORD-03). ORD-06 rests on the standard
+C11-to-ARMv8 mapping being sound for RC11. This file checks that the compiled code is at least that
+mapping, for every row:
 
 * every path of the function from its entry to a `ret` (a branch back to a place already on the
   path is a retry and ends the path; every write between that place and the branch must be a
@@ -27,13 +28,16 @@ RC11. This file checks that the compiled code is at least that mapping, for ever
   when the ordering has acquire semantics (`acquire`, `acq_rel`, `seq_cst`; a `cmpxchg` when its
   success or failure ordering has); the write is a release (`stlr`, an `l` variant) or a
   `dmb ish` comes before it, when the ordering has release semantics;
+* for `seq_cst` (a `cmpxchg` when its success ordering is), RCsc: the read (not a store's) is an
+  RCsc acquire (`ldar`, `ldaxr`/`ldaxp`, an `a` variant; not `ldapr`) or a `dmb ish` comes before
+  it, and the write (not a load's write-back) is a release or a `dmb ish` follows it; a called
+  helper's body passes this too;
 * every access has the cell's size;
 * a helper's body is itself checked as its name says (`__aarch64_<op><bytes>_<ordering>`).
 
 It also fails on a missing, repeated or unknown row, an unknown token or instruction, a helper row
-nobody calls and a call without a helper row. A `seq_cst` access is only checked as `acq_rel`,
-although the SC floors rely on a `seq_cst` load being RCsc. Every recorded row is RCsc
-(`docs/aarch64-abi.md`); rejecting an RCpc `ldapr` here is open (C10).
+nobody calls and a call without a helper row. Declared divergences (`divergentHelpers`,
+`divergentRows`) are printed, never counted as a match, and fail the check when they pass.
 
 `lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean TRIPLE FILE...` -/
 
@@ -50,6 +54,9 @@ structure Access where
   rmw : Bool := false
   cond : Bool := false
   acq : Bool := false
+  /-- An RCpc acquire (`ldapr`, `ldapur`): unlike `ldar` it may be satisfied before an earlier
+  release (Arm ARM: Barrier-ordered-before names Load-Acquire, not Load-AcquirePC). -/
+  rcpc : Bool := false
   rel : Bool := false
   size : Nat
   deriving Repr, BEq, Inhabited
@@ -120,7 +127,7 @@ def decodeAccess (tok : String) : Option Access := do
       if m == base ++ s then
         let size ← sizeOfSuffix s reg
         return { read, write := !read, excl, cond := excl && !read, acq := read && ordered,
-                 rel := !read && ordered, size }
+                 rcpc := base.startsWith "ldap", rel := !read && ordered, size }
   none
 
 def hexVal? (s : String) : Option Nat :=
@@ -225,6 +232,8 @@ structure Need where
   kind : Kind
   acq : Bool
   rel : Bool
+  /-- `seq_cst` (a `cmpxchg` whose success ordering is): the access is RCsc, see `checkPath`. -/
+  sc : Bool := false
   size : Nat
 
 /-- An outline-atomics helper `aarch64_<op><bytes>_<relax|acq|rel|acq_rel>` as the access it
@@ -261,16 +270,37 @@ def divergentHelpers : List (String × String) :=
 
 def callsDivergent : String := "calls a declared divergence: "
 
+def scReadWeak : String := "a seq_cst read that is neither an RCsc acquire nor after a dmb ish"
+def scWriteWeak : String := "a seq_cst write that is neither a release nor followed by a dmb ish"
+
+/-- The declared divergences of functions: a row (`<kind> <type> <op> <orderings>`) whose body is
+weaker than the model needs at every CPU with the feature, with that problem; printed and never
+counted as a match like `divergentHelpers`. At a CPU without the feature the row must pass.
+
+`load u128 - seq_cst` with `lse2` (every Zig version, aarch64-macos's baseline `apple_m1` and any
+aarch64-linux CPU with `lse2`; `docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`):
+`ldp` then `dmb ish`. The barrier orders the read before later accesses, not after an earlier
+`seq_cst` store: a 1- to 8-byte one is a bare `stlr`, which Arm orders only before a later
+Load-Acquire. Store buffering between them is allowed, which the SC floors (C10) exclude. The
+translator rejects every such load that reaches it (`SEQ_CST_LOWERING`, `Dialect.scLoad16ViaLdp`). -/
+def divergentRows : List (String × String × String) :=
+  [("load u128 - seq_cst", "lse2", scReadWeak)]
+
+/-- A full barrier (`dmb ish`) among the events. -/
+def fullFence (evs : List Ev) : Bool := evs.any (· == .fence true)
+
 /-- What is wrong with one path, if anything. `lse2`: the CPU's 16-byte `ldp`/`stp` are
-single-copy atomic. `helpers`: the checked helpers. -/
-def checkPath (need : Need) (lse2 : Bool) (helpers : List String) (evs : List Ev)
+single-copy atomic. `helpers`: the checked helpers, each with whether its body also passes as
+`seq_cst`. -/
+def checkPath (need : Need) (lse2 : Bool) (helpers : List (String × Bool)) (evs : List Ev)
     (divergent : List String := []) : Except String Unit := do
   -- Calls become the access they stand for.
   let evs ← evs.mapM fun e => match e with
     | .call h => do
       let some (_, a) := helperAccess h | throw s!"call of `{h}`, which is not an outline-atomics helper"
       if divergent.contains h then throw s!"{callsDivergent}{h}"
-      unless helpers.contains h do throw s!"call of `{h}`, whose body is not recorded"
+      let some rcsc := helpers.lookup h | throw s!"call of `{h}`, whose body is not recorded"
+      if need.sc && !rcsc then throw s!"a seq_cst call of `{h}`, whose body is not RCsc"
       pure (Ev.acc a true)
     | e => pure e
   let accs := evs.filterMap fun e => match e with | .acc a g => some (a, g) | _ => none
@@ -325,34 +355,57 @@ def checkPath (need : Need) (lse2 : Bool) (helpers : List String) (evs : List Ev
       unless r.acq || fenced do throw "an acquire whose read is neither an acquire nor followed by a barrier"
   if need.rel then
     if let some (w, _) := writeAcc then
-      let fenced := (evs.take writePos).any (· == .fence true)
+      let fenced := fullFence (evs.take writePos)
       unless w.rel || fenced do throw "a release whose write is neither a release nor after a dmb ish"
+  -- `seq_cst` (C10's SC floors): a `seq_cst` write and a later `seq_cst` read of another cell stay
+  -- in order. Arm orders a write before a later read only when the write is a Store-Release and
+  -- the read a Load-Acquire (RCsc: not `ldapr`), or with a `dmb ish` between. Each operation is
+  -- compiled alone and meets any other, so each brings its half: a read (not a store's) is an
+  -- RCsc acquire or comes after a `dmb ish`; a write (not a load's write-back) is a release or a
+  -- `dmb ish` follows it. A `cmpxchg`'s read is held to this on its failure path too.
+  if need.sc && need.kind != .store then
+    if let some r := readAcc then
+      unless (r.acq && !r.rcpc) || fullFence (evs.take readPos) do throw scReadWeak
+  if need.sc && need.kind != .load then
+    if let some (w, _) := writeAcc then
+      unless w.rel || fullFence (evs.drop (writePos + 1)) do throw scWriteWeak
   pure ()
 
 /-- Every path of the function `toks` passes `checkPath`. -/
-def checkFunction (need : Need) (lse2 : Bool) (helpers : List String) (toks : List String)
+def checkFunction (need : Need) (lse2 : Bool) (helpers : List (String × Bool)) (toks : List String)
     (divergent : List String := []) : Except String Unit := do
   let code ← toks.mapM decode
   let ps ← paths code.toArray
   if ps.isEmpty then throw "no path reaches `ret`"
   for p in ps do checkPath need lse2 helpers p divergent
 
+/-- A body's check against its declared divergence (the problem it must fail with), if it has one:
+`none` a match, `some e` the declared divergence `e`; an error is a problem. -/
+def classify (r : Except String Unit) (declared : Option String) : Except String (Option String) :=
+  match r, declared with
+  | .ok (), none => pure none
+  | .ok (), some _ => throw "declared divergence now passes (stale)"
+  | .error e, some why => if e == why then pure (some e) else throw e
+  | .error e, none => throw e
+
 /-! ## The rows -/
 
 def orderAcq (o : String) : Bool := ["acquire", "acq_rel", "seq_cst"].contains o
 def orderRel (o : String) : Bool := ["release", "acq_rel", "seq_cst"].contains o
+def orderSc (o : String) : Bool := o == "seq_cst"
 
 def cellSize (ty : String) : Option Nat :=
   [("8", 1), ("16", 2), ("24", 4), ("32", 4), ("40", 8), ("64", 8), ("128", 16)].lookup (ty.drop 1).toString
 
 def needOf (kind ty op orders : String) : Option Need := do
   let size ← cellSize ty
+  -- A `cmpxchg` is `seq_cst` by its success ordering: the failure ordering is never stronger.
   match kind, orders.splitOn "/" with
-  | "load", [o] => if op == "-" then some { kind := .load, acq := orderAcq o, rel := false, size } else none
-  | "store", [o] => if op == "-" then some { kind := .store, acq := false, rel := orderRel o, size } else none
-  | "rmw", [o] => some { kind := .rmw, acq := orderAcq o, rel := orderRel o, size }
-  | "cmpxchg", [s, f] => some { kind := .cmpxchg false, acq := orderAcq s || orderAcq f, rel := orderRel s, size }
-  | "cmpxchgweak", [s, f] => some { kind := .cmpxchg true, acq := orderAcq s || orderAcq f, rel := orderRel s, size }
+  | "load", [o] => if op == "-" then some { kind := .load, acq := orderAcq o, rel := false, sc := orderSc o, size } else none
+  | "store", [o] => if op == "-" then some { kind := .store, acq := false, rel := orderRel o, sc := orderSc o, size } else none
+  | "rmw", [o] => some { kind := .rmw, acq := orderAcq o, rel := orderRel o, sc := orderSc o, size }
+  | "cmpxchg", [s, f] => some { kind := .cmpxchg false, acq := orderAcq s || orderAcq f, rel := orderRel s, sc := orderSc s, size }
+  | "cmpxchgweak", [s, f] => some { kind := .cmpxchg true, acq := orderAcq s || orderAcq f, rel := orderRel s, sc := orderSc s, size }
   | _, _ => none
 
 /-- Every function of `lowering.zig`: `<kind> <type> <op> <orderings>`. -/
@@ -401,26 +454,24 @@ def main (args : List String) : IO UInt32 := do
         | c :: rest => if c == cpu then some rest else none | _ => none
       let lse2 := feature cpu "lse2"
       -- Helpers first: each body checked as its name says.
-      let mut helpers : List String := []
+      -- Each checked helper with whether a `seq_cst` operation may call it (its body is RCsc too).
+      let mut helpers : List (String × Bool) := []
       let mut divergent : List String := []
       let helperRows := mine.filterMap fun r => match r with
         | "helper" :: name :: toks => some (name, toks) | _ => none
       if helperRows.length != (helperRows.map (·.1)).eraseDups.length then
         bad := bad ++ [s!"{cpu}: a helper row twice"]
       for (name, toks) in helperRows do
-        let declared := divergentHelpers.find? fun (pre, _) => name.startsWith pre
-        match helperAccess name, declared with
-        | some (need, _), _ =>
-          match checkFunction need lse2 [] toks, declared with
-          | .ok (), none => helpers := helpers ++ [name]
-          | .ok (), some _ => bad := bad ++ [s!"{cpu} helper {name}: declared divergence now passes (stale)"]
-          | .error e, some (_, why) =>
-            if e == why then
-              divergent := divergent ++ [name]
-              divergences := divergences ++ [s!"{cpu} helper {name}: {e}"]
-            else bad := bad ++ [s!"{cpu} helper {name}: {e}"]
-          | .error e, none => bad := bad ++ [s!"{cpu} helper {name}: {e}"]
-        | none, _ => bad := bad ++ [s!"{cpu} helper {name}: not an outline-atomics helper"]
+        let declared := (divergentHelpers.find? fun (pre, _) => name.startsWith pre).map (·.2)
+        let some (need, _) := helperAccess name
+          | bad := bad ++ [s!"{cpu} helper {name}: not an outline-atomics helper"]; continue
+        match classify (checkFunction need lse2 [] toks) declared with
+        | .ok none =>
+          helpers := helpers ++ [(name, (checkFunction { need with sc := true } lse2 [] toks) matches .ok _)]
+        | .ok (some e) =>
+          divergent := divergent ++ [name]
+          divergences := divergences ++ [s!"{cpu} helper {name}: {e}"]
+        | .error e => bad := bad ++ [s!"{cpu} helper {name}: {e}"]
       helpersChecked := helpersChecked + helpers.length
       let fns := mine.filter (·.head? != some "helper")
       let keys := fns.map fun r => " ".intercalate (r.take 4)
@@ -436,13 +487,15 @@ def main (args : List String) : IO UInt32 := do
           let some need := needOf kind ty op orders | bad := bad ++ [s!"{cpu} {key}: malformed"]; continue
           called := called ++ toks.filterMap fun t => match t.splitOn ">" with
             | ["bl", h] | ["jmp", h] => some h | _ => none
-          match checkFunction need lse2 helpers toks divergent with
-          | .ok () => checked := checked + 1
+          let declared := (divergentRows.find? fun (k, f, _) => k == key && feature cpu f).map (·.2.2)
+          match classify (checkFunction need lse2 helpers toks divergent) declared with
+          | .ok none => checked := checked + 1
+          | .ok (some e) => divergences := divergences ++ [s!"{cpu} {key}: {e}"]
           | .error e =>
             if e.startsWith callsDivergent then divergences := divergences ++ [s!"{cpu} {key}: {e}"]
             else bad := bad ++ [s!"{cpu} {key}: {e}"]
         | _ => bad := bad ++ [s!"{cpu} {" ".intercalate r}: malformed"]
-      for h in helpers ++ divergent do
+      for h in helpers.map (·.1) ++ divergent do
         unless called.contains h do bad := bad ++ [s!"{cpu} helper {h}: no function calls it"]
     let unknownCpu := (rows.filterMap (·.head?)).eraseDups.filter (!cpus.contains ·)
     unless unknownCpu.isEmpty do bad := bad ++ [s!"`lower` rows of CPUs {unknownCpu} that the file does not observe"]

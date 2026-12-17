@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Designated mutants of the outline-atomics `cmpxchg` rejection (`CheckCtx.checkOutlineAtomic`,
-`Dialect.cas16ViaHelper`).
+"""Designated mutants of the aarch64 16-byte atomic rejections: the outline-atomics `cmpxchg`
+(`CheckCtx.checkOutlineAtomic`, `Dialect.cas16ViaHelper`) and the `seq_cst` load with `lse2`
+(`CheckCtx.checkSeqCstLowering`, `Dialect.scLoad16ViaLdp`).
 
 `run WORK --zig-air ZIG...` builds, per mutant, a check tree (scripts/check-tree.py) whose
 mutated translator source carries the mutant, builds the translator there with Lake and runs
@@ -13,6 +14,12 @@ kill. Run it under scripts/build-guard.py. `--self-test` checks every anchor.
   `lse` included, rejects a 16-byte `cmpxchg`); killed at the baseline and `lse` CPUs.
 - `outline-atomic-strong-only`: the rejection covers only `@cmpxchgStrong`; killed by the
   accepted `@cmpxchgWeak`s on the outline-atomics CPU.
+- `sc-load16-ignores-features`: every aarch64 CPU rejects a 16-byte `seq_cst` load; killed at the
+  baseline Linux CPU (an `ldaxp`/`stlxp` loop, accepted).
+- `sc-load16-lse2-ignored`: only a profile without CPU features rejects it (the finding back);
+  killed by the accepted `seq_cst` load at `neoverse_v1` and aarch64-macos's `apple_m1`.
+- `sc-load16-any-order`: the rejection ignores the ordering; killed by the rejected `.acquire`
+  and `.monotonic` 16-byte loads on an `lse2` CPU.
 """
 import argparse
 import importlib.util
@@ -30,13 +37,18 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = "tests/roadmap/aarch64-abi/outline_mutants.py"
 KILLER = "tests/roadmap/aarch64-abi/test_outline_atomics.py"
-FEATURES = ('    (d.features.isEmpty || (d.features.contains "outline_atomics" && '
-            '!d.features.contains "lse"))\n')
+FEATURES = '  d.aarch64Lowers (d.features.contains "outline_atomics" && !d.features.contains "lse")\n'
 KIND = "  let .cmpxchg weak ptr .. := op | return\n"
+LSE2 = '  d.aarch64Lowers (d.features.contains "lse2")\n'
+SC_LOAD = "  let .atomicLoad ptr .seqCst := op | return\n"
 # mutant -> (file, [(old, new)])
 MUTANTS = {
-    "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean", [(FEATURES, "    true\n")]),
+    "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean",
+                                        [(FEATURES, "  d.aarch64Lowers true\n")]),
     "outline-atomic-strong-only": ("Air2Lean/Check.lean", [(KIND, KIND + "  if weak then return\n")]),
+    "sc-load16-ignores-features": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers true\n")]),
+    "sc-load16-lse2-ignored": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers false\n")]),
+    "sc-load16-any-order": ("Air2Lean/Check.lean", [(SC_LOAD, "  let .atomicLoad ptr _ := op | return\n")]),
 }
 
 
@@ -47,10 +59,15 @@ def load_test():
     return module
 
 
-def run(work, compilers):
+def run(work, compilers, only=()):
     work = Path(work)
     test = load_test()
+    unknown = set(only) - set(MUTANTS)
+    if unknown:
+        raise SystemExit(f"unknown mutants: {', '.join(sorted(unknown))}")
     for name, (path, edits) in MUTANTS.items():
+        if only and name not in only:
+            continue
         mutated = work / f"{name}.lean"
         mutated.write_text(edit((ROOT / path).read_text(encoding="utf-8"), edits, name), encoding="utf-8")
         tree = ROOT / ".lake/check-tree" / f"outline-atomics-{name}"
@@ -89,13 +106,14 @@ def main():
     parser.add_argument("command", nargs="?", choices=["run"])
     parser.add_argument("work", type=Path, nargs="?")
     parser.add_argument("--zig-air", type=Path, action="append", default=[])
+    parser.add_argument("--only", action="append", default=[], help="run this mutant (repeat)")
     args = parser.parse_args()
     if args.self_test:
         self_test()
     elif args.command == "run" and args.work and args.zig_air:
-        run(args.work, args.zig_air)
+        run(args.work, args.zig_air, args.only)
     else:
-        parser.error("usage: outline_mutants.py --self-test | run WORK --zig-air ZIG...")
+        parser.error("usage: outline_mutants.py --self-test | run WORK --zig-air ZIG... [--only NAME]")
 
 
 if __name__ == "__main__":

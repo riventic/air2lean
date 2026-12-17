@@ -70,7 +70,7 @@ The schema vocabulary is fixed independently of message text:
 
 | Field | Values |
 | --- | --- |
-| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL` |
+| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `SEQ_CST_LOWERING`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL` |
 | `phase` | `cli`, `input`, `decode`, `canonicalize`, `normalize`, `check`, `program`, `profile` |
 | `category` | `malformed_input`, `unsupported_semantics`, `validation_failure`, `resource_limit`, `io_failure`, `skipped_prerequisite` |
 | `anchor.id_space` | `unavailable`, `exported`, `canonical` |
@@ -107,6 +107,19 @@ Arm does not make that read single-copy atomic, so the result can be torn
 [aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)). `lse2` does not lift it. Build with `lse`
 (`-mcpu=…+lse`) or without `outline_atomics`. It replaces the generic `INSTRUCTION_FAILURE` check
 of that instruction.
+
+`SEQ_CST_LOWERING` (phase `check`, category `unsupported_semantics`, canonical instruction anchor)
+marks an `@atomicLoad` with `.seq_cst` on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a
+packed struct backed by `u128`, a padded width up to 128 bits) for an aarch64 CPU with `lse2`, or
+for an aarch64 profile without CPU features (`Dialect.scLoad16ViaLdp`). LLVM lowers it to `ldp`
+followed by `dmb ish`, which is not an RCsc Load-Acquire: a `seq_cst` store (`stlr`) before it in
+the same thread can be reordered after it, so store buffering between `seq_cst` operations, which
+the model's SC floors exclude, is architecturally allowed
+([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md),
+[aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)). The rejection is conservative: it does not
+look for the earlier store. An `.acquire` or `.monotonic` 16-byte load, and a CPU without `lse2`
+(`caspal` or an `ldaxp`/`stlxp` loop), are accepted. It replaces the generic `INSTRUCTION_FAILURE` check of that
+instruction.
 
 `ASM_VOLATILE_EFFECT` (phase `check`, category `unsupported_semantics`, canonical instruction
 anchor) marks inline asm that is neither on the reviewed allowlist (`Air2Lean/AsmAllowlist.lean`)
