@@ -1,4 +1,5 @@
 import ZigLean.Conc.Spawn
+import ZigLean.Os.ClockKind
 
 /-!
 # The OS environment of the thread primitives (premises OST-01, OST-03, OSK-01, OSM-02)
@@ -29,20 +30,6 @@ them.
 namespace Zig
 namespace Os
 
-/-- The clocks that `std.Io.Clock` maps to (`Io.Threaded.clockToPosix`, Zig 0.16.0):
-`real` is `CLOCK_REALTIME`; `awake` is Linux `CLOCK_MONOTONIC` and macOS `CLOCK_UPTIME_RAW` (it
-stops while the system sleeps); `boot` is Linux `CLOCK_BOOTTIME` and macOS
-`CLOCK_MONOTONIC_RAW`/`CLOCK_MONOTONIC` (it counts the time asleep). -/
-inductive Clock where
-  | real
-  | awake
-  | boot
-  deriving DecidableEq, Repr, Inhabited
-
-/-- The clock never goes back. `real` can be set, so it can. -/
-def Clock.monotone : Clock → Bool
-  | .real => false
-  | .awake | .boot => true
 
 /-- The bits of a Linux `cpu_set_t` (`[1024 / 64]usize`). -/
 def cpuSetBits : Nat := 1024
@@ -71,13 +58,19 @@ def Env.cpus (env : Env) : Nat := (List.range cpuSetBits).countP (env.cpuMask.te
 /-- One above the largest number of nanoseconds whose seconds fit the `i64` of a `timespec`. -/
 def timespecLimit : Nat := 2 ^ 63 * 1000000000
 
+/-- The monotone clocks never go back: the clock conjunct of `Env.Valid`, also on its own
+(`Valid` as a whole is unsatisfiable, `EnvCX.not_valid`; ENV-02's `Ops.withOsClock_contract`
+takes this part). -/
+def Env.ClockMono (env : Env) : Prop :=
+  ∀ k : Clock, k.monotone = true → ∀ i j, i ≤ j → env.clock k i ≤ env.clock k j
+
 /-- The premise on the environment (module doc). -/
 structure Env.Valid (env : Env) : Prop where
   cpus_pos : 0 < env.cpus
   tid_inj : ∀ a b, env.tid a = env.tid b → a = b
   tid_pos : ∀ t, 0 < (env.tid t).toInt
   pid_pos : 0 < env.pid.toInt
-  clock_mono : ∀ k, k.monotone = true → ∀ i j, i ≤ j → env.clock k i ≤ env.clock k j
+  clock_mono : env.ClockMono
   clock_lt : ∀ k i, env.clock k i < timespecLimit
 
 /-- The run's environment (`Zig.Env`) agrees with the OS: `Io.Threaded`'s `async_limit` is
