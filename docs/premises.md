@@ -700,7 +700,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Kind: trusted.
 - Statement: `Zig.Float.libm impl` is, for each profile key `impl` (`Zig.LibmImpl`: Zig
   version, target triple, ABI, CPU and features; written by the translator from the profile
-  header, `BuildProfile.libmKey`), an opaque, uninterpreted function. Functions of different
+  header, `BuildProfile.libmKey`; a legacy profile, which records no target, has its version's
+  x86_64 reference key), an opaque, uninterpreted function. Functions of different
   keys are unrelated: no theorem relates the transcendental results of two profiles
   ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
   No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
