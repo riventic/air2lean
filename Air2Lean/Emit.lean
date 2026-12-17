@@ -2023,6 +2023,28 @@ def FCtx.itemCount? (fc : FCtx) (v : Val) (rv : String) : Option (String × Bool
       (fc.valTyId? v).any fc.tySentinel)
   else (fc.pointeeCount? v).map fun (n, sentinel) => (s!"({n} : BitVec {fc.ptrBits})", sentinel)
 
+/-- The item count of the array or vector pointer `a` (term `rv`) as the many-item pointer `m`
+that `a` was cast to. Its own items, `[*]T` of `*[n]T` (how Sema lowers slicing an array
+pointer), have `a`'s count (`FCtx.itemCount?`). Items of another type (a `@ptrCast`, `*[64]u128`
+as `[*]u8`) count the whole items of `m` that fit in `a`'s bytes (1024), without a sentinel.
+`none` if either size is unknown or `m`'s items have none, and for a pointer to anything but an
+array or a vector, which has no count (a header followed by its allocation's other bytes,
+`std.heap.ArenaAllocator`'s `BufNode`). -/
+def FCtx.castItemCount? (fc : FCtx) (m a : Val) (rv : String) : Option (String × Bool) :=
+  match fc.valTy m, fc.valTy a with
+  | .ptr "many" _ c, .ptr "one" _ arr =>
+    let item? := match fc.tyOfId arr with
+      | .array _ item _ | .vector _ item => some item
+      | _ => none
+    match item? with
+    | some item =>
+      if item == c then fc.itemCount? a rv
+      else match fc.layouts[arr]?.bind (·.size), fc.layouts[c]?.bind (·.size) with
+        | some bytes, some (size + 1) => some (s!"({bytes / (size + 1)} : BitVec {fc.ptrBits})", false)
+        | _, _ => none
+    | none => none
+  | _, _ => none
+
 /-- The item pointer and the item count of the slice or array pointer `v`, as terms. -/
 def FCtx.itemsOf (fc : FCtx) (v : Val) (rv : String) : String × String :=
   (if fc.isSlice v then s!"{rv}.ptr" else rv,
@@ -3713,7 +3735,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- A many-item pointer cast to `[*]T` has no length (`FCtx.itemCount?`).
     let srcLen : Option (String × Bool) := match fc.opOf? base with
       | some (.slicePtr s) => fc.itemCount? s (rv s)
-      | some (.bitcast _ a) => fc.itemCount? a (rv a)
+      | some (.bitcast _ a) => fc.castItemCount? base a (rv a)
       | _ => none
     let resultSentinel := fc.tySentinel inst.ty
     -- A sentinel slicing reads the item at its end, which must be an item of the source unless
