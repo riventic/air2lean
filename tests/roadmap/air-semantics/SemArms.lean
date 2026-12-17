@@ -1032,6 +1032,12 @@ def divExactSafe (rnd : FloatRoundOp := .floor) : Func :=
 
 def fdiv (op : DivOp) (t : TyId := tF64) : Func := bin t t (.div op)
 
+/-- `Sem.unsupported` gives instruction `id` of `f` (at the top level) a reason, or none. -/
+def coverage (name : String) (f : Func) (id : InstId) (outside : Bool) : Check :=
+  ⟨name, pure (.bool ((f.body.find? (·.id == id)).any fun i =>
+    !(unsupported f (fun _ => false) (fun _ => some tF64) (fun _ => true) i).isEmpty)),
+    .val (.bool outside)⟩
+
 /-- The division family on floats: one rounded division, then the rounding to an integer; `@rem`
 and `@mod` exact; no check of the divisor. -/
 def floatDivChecks : List Check := [
@@ -1047,13 +1053,15 @@ def floatDivChecks : List Check := [
   good "float.div.exact" (fdiv .divExact) [d 0x4018000000000000, d3] d2,
   bad "float.div.exact.inexact" (fdiv .divExact) [d3, d2] .illegal,
   bad "float.div.exact.by.zero" (fdiv .divExact) [d1, d 0] .illegal,
-  -- With safety: an inexact quotient is illegal, a NaN one Sema's panic.
+  -- With safety, as native code runs it: the truncated quotient, Sema's panic for a NaN one. The
+  -- language's illegal inexact quotient is the generated code's, so the function is outside.
   good "float.div.exact.checked" divExactSafe [d 0x4018000000000000, d3] d2,
-  bad "float.div.exact.checked.inexact" divExactSafe [d3, d2] .illegal,
-  bad "float.div.exact.checked.v016" (withDialect (.ofVersion .v0_16_0) divExactSafe) [d3, d2] .illegal,
+  good "float.div.exact.checked.inexact" divExactSafe [d3, d2] d1,
   bad "float.div.exact.checked.nan" divExactSafe [d 0, d 0] .panic,
+  coverage "float.div.exact.checked.outside" divExactSafe 2 true,
   -- A check that compares with another rounding is not `@divExact`'s: `@divTrunc`.
-  good "float.div.trunc.ceil.check" (divExactSafe .ceil) [d3, d2] d1,
+  coverage "float.div.trunc.ceil.check" (divExactSafe .ceil) 2 false,
+  coverage "float.div.trunc.inside" (fdiv .divTrunc) 2 false,
   -- `@rem` takes the dividend's sign, `@mod` the divisor's.
   good "float.rem" (fdiv .rem) [d 0xC01C000000000000, d2] (d 0xBFF0000000000000),
   good "float.mod" (fdiv .mod) [d 0xC01C000000000000, d2] d1,

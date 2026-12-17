@@ -267,9 +267,14 @@ at any supported Zig version (a zero divisor gives an infinity or a NaN). `@divE
 behaviour unless the quotient is exact: without safety Sema emits `div_exact` (`divExactChk`:
 every inexact quotient is `.illegal`, an infinite or NaN one too); with safety it emits
 `r = div_trunc(a, b)` and an `exactDivisionRemainder` check of `r == @floor(r)`, which native code
-fails only for a NaN quotient, so `divExactTrunc` makes every other inexact quotient `.illegal` and
-lets a NaN one reach Sema's panic. The interpreter finds that check in the AIR itself
-(`Sem.exactDivChecked`, over `safetyChecks`), not through the translator's `exactFloatDivs`.
+fails only for a NaN quotient. Each arm states its instruction alone, so the interpreter runs that
+`div_trunc` as native code does (the truncated quotient; Sema's panic for a NaN one). The generated
+code instead makes every other inexact quotient `.illegal` (`divExactTrunc`, through the
+translator's `exactFloatDivs`): a conservative over-approximation that the instruction alone cannot
+state (its meaning would depend on another instruction, and `Sem.evalMem_withBody`, on which the
+Canon proofs rest, says that an arm reads nothing of the body). A function with such a check is
+therefore outside the conformance run with a reason of its own (`Sem.exactDivChecked`, read from
+the AIR, not from the translator).
 
 Outside: the transcendental functions (`sin` … `log10`): the model's `Zig.Float.libm` is opaque
 (premise MTH-02), a function with no definition, so the generated code states no meaning that the

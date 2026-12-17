@@ -432,35 +432,15 @@ def floatRoundFn (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float fmt) : Resu
   | .trunc => Zig.Float.truncChk x
   | .round => Zig.Float.roundChk x
 
-/-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
-on floats to `r = div_trunc(a, b)` and an `exactDivisionRemainder` safety check (`safetyChecks`)
-of `r == @floor(r)`, which fails only for a NaN quotient: native code returns the truncated
-quotient of every other inexact division, which the language makes illegal behaviour
-(langref §`@divExact`). Without safety Sema emits `div_exact` instead. The interpreter reads the
-pattern from the AIR itself, independently of the translator's `exactFloatDivs`, which the
-certificates and the conformance run compare it with. -/
-def exactDivChecked (f : Func) (r : InstId) : Bool :=
-  let insts := f.allInsts
-  let opOf (v : Val) : Option Op := match v with
-    | .inst k => (insts.find? (·.id == k)).map (·.op)
-    | _ => none
-  (safetyChecks "exactDivisionRemainder" insts).any fun c =>
-    match opOf c.ok with
-    | some (.cmp .eq (.inst r') fl) => r' == r && (match opOf fl with
-      | some (.floatRound .floor (.inst r'')) => r'' == r
-      | _ => false)
-    | _ => false
-
-/-- The division family on floats, instruction `r` of `f` (`docs/floats.md` §Semantics):
-`@divTrunc`, `@divFloor` and `@divCeil` divide once, rounded, then round to an integer; `@rem`
-and `@mod` are exact, with group C's guard; `@divExact` is illegal behaviour unless the quotient
-is exact (`div_exact` without safety; with safety the checked `div_trunc` of
-`exactDivChecked`). No operation checks its divisor: a zero divisor gives an infinity or a NaN. -/
-def floatDivFn (f : Func) (r : InstId) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
-    Result (Zig.Float fmt) :=
+/-- The division family on floats (`docs/floats.md` §Semantics): `div_trunc`, `div_floor` and
+`div_ceil` divide once, rounded, then round to an integer; `rem` and `mod` are exact, with
+group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless the
+quotient is exact. No operation checks its divisor: a zero divisor gives an infinity or a NaN.
+Each is the meaning of the instruction alone: `@divExact` with safety is a `div_trunc` under a
+check (`exactDivChecked`), which this states as native code runs it. -/
+def floatDivFn (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Result (Zig.Float fmt) :=
   match op with
-  | .divTrunc => if exactDivChecked f r then Zig.Float.divExactTrunc a b (Zig.Float.div a b)
-      else pure (Zig.Float.divTrunc a b)
+  | .divTrunc => pure (Zig.Float.divTrunc a b)
   | .divFloor => pure (Zig.Float.divFloor a b)
   | .divCeil => pure (Zig.Float.divCeil a b)
   | .divExact => Zig.Float.divExactChk a b (Zig.Float.div a b)
@@ -655,7 +635,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | some fmt => floatBin f env fmt a b fun x y => pure (floatArith op x y)
     | none => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
   | .div op a b => match floatTy? f i.ty with
-    | some fmt => floatBin f env fmt a b (floatDivFn f i.id op)
+    | some fmt => floatBin f env fmt a b (floatDivFn op)
     | none => intBin f env i.ty a b fun s _ x y => divFn op s x y
   | .minMax isMax a b => match floatTy? f i.ty with
     -- `@min`/`@max` of `+0` and `-0`, or of a signaling NaN and a number, is `.unspecified`.
@@ -1737,6 +1717,25 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a float in memory under an alignment cap or at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
 
+/-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
+on floats to `r = div_trunc(a, b)` and an `exactDivisionRemainder` safety check (`safetyChecks`)
+of `r == @floor(r)`, which fails only for a NaN quotient: native code returns the truncated
+quotient of every other inexact division, which the language makes illegal behaviour
+(langref §`@divExact`). The instruction alone (`floatDivFn`) cannot say so, and the generated
+code does (`Zig.Float.divExactTrunc`, through the translator's `exactFloatDivs`), so such a
+function is outside the conformance run. Read from the AIR itself, not from the translator. -/
+def exactDivChecked (f : Func) (r : InstId) : Bool :=
+  let insts := f.allInsts
+  let opOf (v : Val) : Option Op := match v with
+    | .inst k => (insts.find? (·.id == k)).map (·.op)
+    | _ => none
+  (safetyChecks "exactDivisionRemainder" insts).any fun c =>
+    match opOf c.ok with
+    | some (.cmp .eq (.inst r') fl) => r' == r && (match opOf fl with
+      | some (.floatRound .floor (.inst r'')) => r'' == r
+      | _ => false)
+    | _ => false
+
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
 that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
 switch selector, a cast, a field pointer. A type with a `kindReason` is reported by that.
@@ -1770,6 +1769,9 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
   | .cmp _ a _ => operand a (fun t => isTag t || isFloat t || f.types[t]? matches some .bool || f.plainPtr t)
       "comparisons of slices, optionals and errors (stage 4)"
+  | .div .divTrunc _ _ => if isFloat i.ty && exactDivChecked f i.id then
+      ["float `@divExact` with safety: the generated code makes an inexact quotient illegal " ++
+        "behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)"] else []
   | .neg _ | .abs _ => if isFloat i.ty then [] else ["integer negation and `@abs` (not staged)"]
   | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
