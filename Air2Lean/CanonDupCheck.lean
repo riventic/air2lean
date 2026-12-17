@@ -634,6 +634,8 @@ theorem ptrOperand_noPtr {f : Func} {T : InstId → Option TyId} {env : Env} (hT
         simp only [noPtr, hT p t v he, Bool.not_eq_true'] at h
         exact h
       simp only [ptrOperand, operandTy, he, Option.map_some, operand, hp]
+      -- The `do` block's match on `false` is left for `rfl`.
+      rfl
   all_goals simp only [noPtr, intConst, Bool.false_eq_true] at h
 
 /-- **Dropping repeated comparisons and their checks past any instruction where an operand is no
