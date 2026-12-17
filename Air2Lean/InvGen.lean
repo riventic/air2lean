@@ -857,6 +857,11 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
         | throwError "an index check whose access is not a function: {callee}"
       if c.hasLooseBVars then throwError "an access that reads the result of its index check"
       return ← exec ctx { st with guards := st.guards.push (g, true) } (mkAppN e.getAppFn (args.pop.push c))
+    -- an index check lifted on its own (`Zig.callM (Zig.checkIndex len i) >>= fun _ => c`, the
+    -- access the next command): the same guard, and the check's unit
+    if callee.isAppOfArity `Zig.checkIndex 3 then
+      let g := Sym.lt (← evalPure ctx st (callee.getArg! 2)) (← evalPure ctx st (callee.getArg! 1))
+      return #[{ st := { st with guards := st.guards.push (g, true) }, res := unitV }]
     -- a load of a header's field or of an item of its slice, as a memory command
     if n == `Zig.callM && callee.isAppOfArity `Zig.load 4 then
       return #[← execLift ctx st callee]
