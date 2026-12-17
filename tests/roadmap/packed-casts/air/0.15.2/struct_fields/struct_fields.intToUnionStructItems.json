@@ -42,7 +42,7 @@
  "src": {
   "file": "struct_fields.zig",
   "module": "struct_fields",
-  "decl_line": 133
+  "decl_line": 134
  },
  "params": [
   0
