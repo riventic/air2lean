@@ -3526,6 +3526,16 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
         let (h', g') ← (← g.assert `hopt pty pf).intro1
         return ← destruct g' h'
   if let some (_, l, r) := ty.eq? then
+    -- one constructor of a type with several on both sides (a callee's `some v` against a
+    -- hypothesis's `some w` after the callee's `m k` was substituted): the fields' equations
+    -- (`injection`), each split again, so that `v = w` is substituted (ledger
+    -- #ctor-eq-injection)
+    if (← isCaseCtorApp l) && (← isCaseCtorApp r) && l.getAppFn == r.getAppFn then
+      let s ← saveState
+      try
+        if let .subgoal g' hs _ ← injection g h then return ← destructAll g' hs
+      catch ex => trace[fsym] "injection: {ex.toMessageData}"
+      s.restore
     if l.isFVar || r.isFVar then
       if let some g' ← substRecorded g h l r then return g'
     if let some g' ← substCtor g h l r then return g'
