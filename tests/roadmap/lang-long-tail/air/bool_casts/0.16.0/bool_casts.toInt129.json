@@ -42,7 +42,7 @@
  "src": {
   "file": "bool_casts.zig",
   "module": "bool_casts",
-  "decl_line": 62
+  "decl_line": 64
  },
  "params": [
   0,
@@ -80,7 +80,7 @@
    "ty": 0,
    "callee": {
     "ty": 2,
-    "func": "bool_casts.toInt__anon_27645",
+    "func": "bool_casts.toInt__anon_27647",
     "module": "root",
     "instance_key": "41b8c4e2272ec60d474f1c82f19530f0c1400334a788c21d63041e0fca2c0764",
     "noreturn": false

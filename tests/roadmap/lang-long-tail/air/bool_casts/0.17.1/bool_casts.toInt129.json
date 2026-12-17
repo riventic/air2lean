@@ -42,7 +42,7 @@
  "src": {
   "file": "bool_casts.zig",
   "module": "bool_casts",
-  "decl_line": 62
+  "decl_line": 64
  },
  "params": [
   0,

@@ -37,7 +37,7 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "bool_casts.pattern__anon_27647",
+ "name": "bool_casts.pattern__anon_27649",
  "module": "root",
  "src": {
   "file": "bool_casts.zig",

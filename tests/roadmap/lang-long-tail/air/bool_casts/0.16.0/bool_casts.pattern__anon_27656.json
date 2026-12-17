@@ -37,14 +37,14 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "bool_casts.pattern__anon_27639",
+ "name": "bool_casts.pattern__anon_27656",
  "module": "root",
  "src": {
   "file": "bool_casts.zig",
   "module": "bool_casts",
   "decl_line": 16
  },
- "instance_key": "ba309b93d3cac836561e0c9ecd198df0f257946e1d51f09e2103f3441f2f46a8",
+ "instance_key": "c775f66b0a2fc337dabaa9fcaafa4faac9e4c15a44a3f5f18359e75b85a00aea",
  "params": [
   0,
   0
@@ -172,7 +172,7 @@
           },
           {
            "ty": 0,
-           "val": "257"
+           "val": "65"
           }
          ]
         },
@@ -661,10 +661,10 @@
   },
   {
    "k": "array",
-   "len": 257,
+   "len": 65,
    "child": 7,
    "sentinel": false,
-   "abi_size": 257,
+   "abi_size": 65,
    "abi_align": 1
   },
   {

@@ -95,7 +95,7 @@
  "src": {
   "file": "bool_casts.zig",
   "module": "bool_casts",
-  "decl_line": 71
+  "decl_line": 73
  },
  "params": [
   0,

@@ -37,7 +37,7 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "bool_casts.toInt__anon_27645",
+ "name": "bool_casts.toInt__anon_27647",
  "module": "root",
  "src": {
   "file": "bool_casts.zig",
@@ -77,7 +77,7 @@
    "ty": 2,
    "callee": {
     "ty": 3,
-    "func": "bool_casts.pattern__anon_27647",
+    "func": "bool_casts.pattern__anon_27649",
     "module": "root",
     "instance_key": "3fe4edfb7c78eca934eb426ef5c9e7e1138a57e094cfbe2ce247a92bdf4774d3",
     "noreturn": false
