@@ -157,6 +157,12 @@ and checks `StdIo.lean` and `ReadClose/`.
   `Io.Threaded.closeFd` and `recoverableOsBugDetected` (`EnvStd16`, `EnvStd17`). Both versions'
   `posix.read` and `closeFd` sources are the same; 0.17.1's `errno` is an anonymous instance
   with an extra cast of the code.
+- **`writev`/`readv`, every version** (`std_iov.zig`, `air-iov/`): `writevRaw` and `readvRaw`
+  pass a slice of iovecs to `os.linux.writev`/`readv` (`EnvIov15`, `EnvIov16`, `EnvIov17`).
+- **aarch64-linux**: the same three sources exported for `aarch64-linux` (`air-a64/`,
+  `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
+  target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
+  proofs below are about the x86_64-linux translations.
 
 `StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
 same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
