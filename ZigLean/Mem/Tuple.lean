@@ -84,4 +84,48 @@ theorem Enc.record_decode {σ τ : Type} (size align : Nat) (toFields : σ → �
     (Enc.record size align toFields ofFields ps).decode bs = ps.decode bs fun t => pure (ofFields t) :=
   rfl
 
+/-! ## The storage dictionary of a tagged union from its tag's and its payloads' dictionaries
+
+A tagged union `σ` whose tag has type `T` is stored as the tag at its offset and the active
+field's payload at the payload offset (`Check.lean`'s `unionLayout`), every other byte undefined
+(the bytes of a `void` payload, of an inactive field and of a payload that a retag left undefined,
+MM-13, included); a decode reads the tag, then the payload of the field it names (a tag of a
+`noreturn` field: `.illegal`). `Enc.tagged` states that once for every tagged union, at every tag
+dictionary, over its arms `Enc.Arms`: the active payload's bytes and the decode of the payload a
+tag names.
+
+A union's arms are its generated `encArms` (`Air2Lean/Emit.lean`'s `emitEnc`), a function of its
+payloads' dictionaries, one argument for each field with a payload. The registered instance is
+`Enc.tagged` at the registered payload dictionaries; a Zig ≤0.16 representation cast binds
+`Enc.tagged` at the same arms with the cast's own payload dictionaries (`emitStorageEnc`'s
+`reprOpt`), so the two dictionaries of a union differ in nothing but those arguments. -/
+
+/-- The arms of a tagged union `σ` whose tag has type `T`: the active payload's bytes at its
+offset (none for a `void` payload or one not defined yet), and the value whose tag is `t`, its
+payload decoded from `bs`. -/
+structure Enc.Arms (σ T : Type) where
+  parts : σ → List (Nat × Array Byte)
+  decode : T → Array Byte → Result σ
+
+/-- A tagged union of `size` bytes and alignment `align`: the tag `tagOf v` (dictionary `tag`) at
+`tagOff`, the active payload as `arms` gives it. -/
+@[instance_reducible] def Enc.tagged {σ T : Type} (size align tagOff : Nat) (tag : Enc T)
+    (tagOf : σ → T) (arms : Enc.Arms σ T) : Enc σ where
+  size := size
+  align := align
+  encode v := Enc.fields size ((tagOff, tag.encode (tagOf v)) :: arms.parts v)
+  decode bs := @Enc.decodeAt _ tag bs tagOff >>= fun t => arms.decode t bs
+
+theorem Enc.tagged_encode {σ T : Type} (size align tagOff : Nat) (tag : Enc T) (tagOf : σ → T)
+    (arms : Enc.Arms σ T) (v : σ) :
+    (Enc.tagged size align tagOff tag tagOf arms).encode v =
+      Enc.fields size ((tagOff, tag.encode (tagOf v)) :: arms.parts v) :=
+  rfl
+
+theorem Enc.tagged_decode {σ T : Type} (size align tagOff : Nat) (tag : Enc T) (tagOf : σ → T)
+    (arms : Enc.Arms σ T) (bs : Array Byte) :
+    (Enc.tagged size align tagOff tag tagOf arms).decode bs =
+      (@Enc.decodeAt _ tag bs tagOff >>= fun t => arms.decode t bs) :=
+  rfl
+
 end Zig
