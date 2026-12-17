@@ -2423,12 +2423,12 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       then ["`union_init` of a field without a tag"] else []
   | .setUnionTag p _ => operand p (fun t => (pointee? f t).any fun u =>
         (unionTy f u && (unionOffsets? f u).isSome) ||
-        (match tyOf f u with
+        (match Sem.tyOf f u with
           | .union _ layout none _ => layout == "extern" || layout == "packed"
           | _ => false))
       "`set_union_tag` of a tagged union whose layout is not the compiler's rule (stage 4)" ++
     -- The tag is stored through its type's memory encoding (`storeAs`).
-    (match ((valTy tyOf p).bind (pointee? f)).map (tyOf f) with
+    (match ((valTy tyOf p).bind (pointee? f)).map (Sem.tyOf f) with
       | some (.union _ _ (some tt) _) => mem (some tt)
       | _ => [])
   | .arrayElemVal a _ => operand a (arrayTy f) "an item of a value that is no array (stage 4)"
