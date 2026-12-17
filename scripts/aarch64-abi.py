@@ -12,6 +12,8 @@ that must fail to compile, one result line each, and then probe.zig again at eac
 the profile (`CPUS`), as `cpu` rows; it runs only on the profile's own host (no emulator, no
 cross execution). `compare` compares an observation file line by line with
 tests/roadmap/aarch64-abi/expected/<zig>/<triple>-<mode>.txt. `check` is observe + compare.
+`--probe image` does the same for tests/roadmap/aarch64-abi/image.zig (whole memory images of
+`f80`, `f128` and their vectors, padding included) against `<triple>-<mode>-image.txt`.
 
 Every command prints one JSON status line. Exit 0: `match`; 1: `mismatch` (or an error);
 3: `excluded` (wrong host, no expected file for this Zig version). An exclusion is never a
@@ -54,6 +56,10 @@ LIMIT_ERROR = re.compile(r'\.zig:\d+:\d+: error: (.+)$', re.M)
 LLVM_ERROR = re.compile(r'(?:LLVM ERROR|^error): (.+?)(?: \(.*\))?$', re.M)
 F80_PROBE = f'{DIR}/atomic_f80.zig'
 LOWERING = f'{DIR}/lowering.zig'
+# `--probe image`: the whole memory images of `image.zig` (padding included), in their own
+# expected file `<triple>-<mode>-image.txt`.
+IMAGE = f'{DIR}/image.zig'
+PROBES = ('main', 'image')
 # Every atomic op that Sema might accept on a float cell, each built on its own (`atomic_f80.zig`).
 F80_OPS = ('load_monotonic', 'load_acquire', 'load_seq_cst', 'store_monotonic', 'store_release',
            'store_seq_cst', 'rmw_Xchg', 'rmw_Add', 'rmw_Sub', 'rmw_Max', 'rmw_Min', 'cmpxchg_strong',
@@ -65,8 +71,9 @@ class Excluded(Exception):
     pass
 
 
-def expected_path(version, triple, mode):
-    return ROOT / DIR / 'expected' / version / f'{triple}-{mode}.txt'
+def expected_path(version, triple, mode, probe='main'):
+    suffix = '' if probe == 'main' else f'-{probe}'
+    return ROOT / DIR / 'expected' / version / f'{triple}-{mode}{suffix}.txt'
 
 
 def build(zig, target, mode, root, out, deps=(), cpu='baseline', emit=('-femit-bin={}',),
@@ -248,7 +255,7 @@ def run(binary, stream):
     return getattr(done, stream).decode('utf-8')
 
 
-def observe(zig, target, mode):
+def observe(zig, target, mode, probe='main'):
     system, machines, _ = PROFILES[target]
     if platform.system() != system or platform.machine() not in machines:
         raise Excluded(f'{target} runs only natively on {system}/{"|".join(machines)}, '
@@ -259,6 +266,11 @@ def observe(zig, target, mode):
     lines = []
     with tempfile.TemporaryDirectory(prefix='air2lean-t04-') as tmp:
         tmp = Path(tmp)
+        if probe == 'image':
+            built = build(zig, target, mode, IMAGE, tmp / 'image')
+            if built.returncode:
+                raise ValueError(f'{IMAGE} failed to compile:\n' + built.stderr.decode()[:4096])
+            return version, run(tmp / 'image', 'stderr')
 
         def output(root, stream, deps=(), cpu='baseline'):
             built = build(zig, target, mode, root, tmp / 'probe', deps, cpu)
@@ -290,8 +302,8 @@ def observe(zig, target, mode):
     return version, '\n'.join(lines) + '\n'
 
 
-def compare(text, target, mode, version):
-    path = expected_path(version, target, mode)
+def compare(text, target, mode, version, probe='main'):
+    path = expected_path(version, target, mode, probe)
     if not path.is_file():
         raise Excluded(f'no expected results for Zig {version} {target} {mode} '
                        f'({path.relative_to(ROOT)})')
@@ -322,6 +334,7 @@ def main(argv=None):
         cmd = sub.add_parser(name)
         cmd.add_argument('--target', required=True, choices=sorted(PROFILES))
         cmd.add_argument('--mode', default='ReleaseSafe', choices=MODES)
+        cmd.add_argument('--probe', default='main', choices=PROBES)
         if name != 'compare':
             cmd.add_argument('--zig', required=True)
         if name == 'compare':
@@ -334,7 +347,7 @@ def main(argv=None):
             text = args.observed.read_text(encoding='utf-8')
             version = version_of(text)
         else:
-            version, text = observe(args.zig, args.target, args.mode)
+            version, text = observe(args.zig, args.target, args.mode, args.probe)
             if version_of(text) != version:
                 raise ValueError(f'probe reports Zig {version_of(text)}, `zig version` {version}')
             if args.output:
@@ -343,7 +356,7 @@ def main(argv=None):
                 print(json.dumps({'target': args.target, 'mode': args.mode, 'zig': version,
                                   'status': 'observed', 'output': str(args.output)}))
                 return 0
-        status = compare(text, args.target, args.mode, version)
+        status = compare(text, args.target, args.mode, version, args.probe)
     except Excluded as why:
         print(json.dumps({'target': args.target, 'mode': args.mode, 'status': 'excluded',
                           'reason': str(why)}))
