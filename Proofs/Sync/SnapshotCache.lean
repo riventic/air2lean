@@ -210,12 +210,6 @@ theorem fits : L.Fits (FPrim.empty Gh) proto U ok :=
     (fun _ _ => Iff.rfl) stable (fun _ _ _ _ _ hu => ⟨hu.shape, hu.rest, hu.mid⟩) tickStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
 
-/-- The protocol's invariant at a stop of `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : proto.inv G m)
-    (hph : (G t).1.ph ≠ .gone) : proto.inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := fits.cur t hi hph
-  exact h
-
 /-- **The cache is block 0**: live, 12 bytes on the stack (the extent in the rest). -/
 theorem blk_of {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
     (hr : bext 0 12 .stack rX) : BlkOk m := by
@@ -408,7 +402,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     show proto.WP 1 (writer mi.lock mi.unlock cPtr) _ G _ d
     refine WP.mono ?_ (writer_spec mi hmc rp (Res.plain_of hplain) G _ d (by
       rw [show gOut rp (.wk 0 false) = G 1 from hgu.symm, upd_same]
-      exact inv_cur 1 hi (by rw [hgu]; nofun)))
+      exact fits.inv_cur 1 hi (by rw [hgu]; nofun)))
     rintro _ G' m' _ ⟨-, hi'⟩
     have hk := kid_end hi'
     refine ⟨_, hk, ⟨rfl, rfl⟩, fun _ => ?_⟩
