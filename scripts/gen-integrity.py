@@ -469,6 +469,8 @@ FIXTURES = [
         ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("bool_casts", "BoolCasts", "BoolCasts", "bool_casts.", "0.16.0",
+         ("0.16.0", "0.17.1")),
         ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
