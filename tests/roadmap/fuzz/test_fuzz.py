@@ -266,6 +266,25 @@ class MemProfile(unittest.TestCase):
         self.assertEqual(self.run_mem(body, ["conv", "widen", "u16", "u32", ["xread", "xu1", "h", 1]]), {"ok": 0xAA22})
         self.assertEqual(self.run_mem(body, ["conv", "widen", "u5", "u32", ["pread", "pn3", "x"]]), {"ok": 31})
 
+    def test_mem_control_program_and_seeded_bugs(self):
+        program = zig_gen.mem_control_program()
+        outcomes = zig_gen.evaluate(program)
+        self.assertEqual([o.get("panic") for o in outcomes].count("inactiveUnionField"), 2)
+        self.assertEqual(outcomes[1], {"ok": 279})
+        # The shapes the translator emits for it on Zig 0.17.1 (`work` of the control's Gen.lean).
+        gen = ("let i12 ← pure (i11 == MUTag.a)\n"
+               "Zig.store (α := MUTag) 1 (i23.add 4) MUTag.b\n"
+               "let i64 ← Zig.callM (Zig.ptrProject i63 (·.elem 1 (1 : BitVec 64)))\n"
+               "let i27 ← Zig.callM (Zig.ptrProject i22 (·.elem 8 (1 : BitVec 64)))\n")
+        bugs = zig_gen.control_bugs("mem")
+        self.assertEqual(bugs, ["union-tag-unchecked", "union-tag-at-payload", "extern-byte-off-by-one"])
+        seeded = {name: zig_gen.seed_bug(gen, name) for name in bugs}
+        self.assertIn("let i12 ← pure true\n", seeded["union-tag-unchecked"])
+        self.assertIn("(i23.add 0) MUTag.b", seeded["union-tag-at-payload"])
+        self.assertIn("(·.elem 1 (2 : BitVec 64))", seeded["extern-byte-off-by-one"])
+        self.assertIn("(·.elem 8 (1 : BitVec 64))", seeded["extern-byte-off-by-one"])  # a union item: unchanged
+        self.assertNotIn("union-tag-unchecked", zig_gen.control_bugs("ext"))
+
     def test_a_union_with_a_live_field_pointer_is_not_written_whole(self):
         pinned = [["let_mu", "mu1", "a", LIT("u32", 5)], ["fptr_u", "q2", ["uv", "mu1"], "a"],
                   ["ptr_u", "uq3", ["uv", "mu1"]], ["set_u", ["up", "uq3"], "b", LIT("i7", 1)]]
@@ -836,8 +855,8 @@ class ZigGenerator(unittest.TestCase):
                "let i6 ← Zig.intCast false false 64 i24 (safe := false)\n"
                "let i7 ← Zig.callM (Zig.checkIndex (3 : BitVec 64) i6 >>= fun _ => Zig.load (BitVec 32) 4 (i2.elem 4 i6))\n"
                "let i8 ← pure (Zig.lt false i6 i7)\nlet i9 ← Zig.divTrunc true i1 i2\nlet i10 ← pure (Zig.Float.add i3 i4)\n")
-        seeded = {name: zig_gen.seed_bug(gen, name) for name in zig_gen.CONTROL_BUGS}
-        self.assertEqual(len(set(seeded.values()) - {gen}), len(zig_gen.CONTROL_BUGS))
+        seeded = {name: zig_gen.seed_bug(gen, name) for name in zig_gen.control_bugs("ext")}
+        self.assertEqual(len(set(seeded.values()) - {gen}), len(zig_gen.control_bugs("ext")))
         self.assertIn("Zig.sub false p0", seeded["add-is-sub"])
         self.assertNotIn("Zig.Float.sub", seeded["add-is-sub"])
         self.assertIn("Zig.intCast false true 32 i24 (safe := false)\n", seeded["intcast-unchecked"])

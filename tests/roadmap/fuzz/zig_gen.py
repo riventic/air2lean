@@ -5245,9 +5245,21 @@ CONTROL_BUGS = {
     # Not `Zig.checkIndex`: Sema's own bounds check precedes it in the AIR, so dropping it changes nothing.
     "elem-off-by-one": (r"\.elem (\d+) (\w+)\b", r".elem \1 (\2 + 1)", "a run-time element address is the next element's"),
     "float-add-is-sub": (r"\bZig\.Float\.add\b", "Zig.Float.sub", "float addition subtracts"),
+    # mem (`mem_control_program`). Sema checks a union's tag with `MU.tag x == MUTag.f` before a field access.
+    "union-tag-unchecked": (r"\bpure \((\w+) == (\w+)Tag\.\w+\)", "pure true",
+                            "a tagged union's field access does not check the active tag"),
+    "union-tag-at-payload": (r"(Zig\.store \(α := \w+Tag\) \d+ \(\w+\.add) \d+\)", r"\1 0)",
+                             "a union's tag is stored over its payload"),
+    "extern-byte-off-by-one": (r"\(·\.elem 1 \((\d+) : BitVec 64\)\)", lambda m: f"(·.elem 1 ({int(m[1]) + 1} : BitVec 64))",
+                               "a constant byte index of an extern union member is the next byte"),
 }
 # The control program of each bug that is not the ext one's (`CONTROL_PROGRAMS`).
-CONTROL_PROFILE = {}
+CONTROL_PROFILE = dict.fromkeys(("union-tag-unchecked", "union-tag-at-payload", "extern-byte-off-by-one"), "mem")
+
+
+def control_bugs(profile):
+    """The seeded bugs of one control program, in `CONTROL_BUGS` order."""
+    return [name for name in CONTROL_BUGS if CONTROL_PROFILE.get(name, "ext") == profile]
 
 
 def control_program():
@@ -5329,7 +5341,7 @@ def cmd_control(args):
     if args.out:
         print(write_case(CONTROL_PROGRAMS[args.profile](), args.out))
     else:
-        print("\n".join(name for name, bug in CONTROL_BUGS.items() if CONTROL_PROFILE.get(name, "ext") == args.profile))
+        print("\n".join(control_bugs(args.profile)))
     return 0
 
 
