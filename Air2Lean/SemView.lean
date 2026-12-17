@@ -332,11 +332,11 @@ theorem laneCast_ok {f : Func} {s t : TyId} {v : Value} (hv : P v) : OkR P (lane
   unfold laneCast
   split
   · split
-    · exact okR_bind' (Q := fun xs => ∀ x ∈ xs, P x) (fun xs hxs => hP.lanes_ok hv hxs)
+    · exact okR_bind' (Q := fun xs : List Value => ∀ x ∈ xs, P x) (fun xs hxs => hP.lanes_ok hv hxs)
         fun xs hxs => okR_pure ((hP.ofList _).2 fun x hx => hxs x (List.mem_of_mem_take hx))
     · exact okR_stuck
   · split
-    · exact okR_bind' (Q := fun xs => ∀ x ∈ xs, P x) (fun xs hxs => hP.lanes_ok hv hxs)
+    · exact okR_bind' (Q := fun xs : List Value => ∀ x ∈ xs, P x) (fun xs hxs => hP.lanes_ok hv hxs)
         fun xs hxs => okR_pure ((hP.ofList xs).2 hxs)
     · exact okR_stuck
   · exact okR_stuck
@@ -399,15 +399,15 @@ theorem shuffleLane_ok {f : Func} {env : Env} {xs ys : List Value} (l : ShuffleL
     OkR P (shuffleLane f env xs ys l) := by
   cases l with
   | a k =>
-    unfold shuffleLane
-    split
-    · exact okR_pure (hxs _ (List.mem_of_getElem? ‹_›))
-    · exact okR_stuck
+    show OkR P (match xs[k]? with | some v => pure v | none => stuck)
+    cases h : xs[k]? with
+    | some v => exact okR_pure (hxs _ (List.mem_of_getElem? h))
+    | none => exact okR_stuck
   | b k =>
-    unfold shuffleLane
-    split
-    · exact okR_pure (hys _ (List.mem_of_getElem? ‹_›))
-    · exact okR_stuck
+    show OkR P (match ys[k]? with | some v => pure v | none => stuck)
+    cases h : ys[k]? with
+    | some v => exact okR_pure (hys _ (List.mem_of_getElem? h))
+    | none => exact okR_stuck
   | undef => exact okR_stuck
   | value v => exact hl v (by simp [laneVals])
 
@@ -438,7 +438,7 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
             exact hP.lanes_ok (hops v (hvs v hv) w hw) hls
           · cases hp
         · cases hp
-      · refine okR_bind' (Q := fun ls => ∀ x ∈ ls, P x) ?_ fun ls hls => okR_pure ((hP.ofList ls).2 hls)
+      · refine okR_bind' (Q := fun ls : List Value => ∀ x ∈ ls, P x) ?_ fun ls hls => okR_pure ((hP.ofList ls).2 hls)
         intro ls hls
         refine Result.mapM_ok _ _ ls hls fun k _ r hr => hpure (laneEnv ops k) ?_ _ r hr
         intro j t w hj
@@ -465,11 +465,11 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
     · split
       · split
         · refine okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun xs hxs => ?_
-          refine okR_bind' (Q := fun ys => ∀ y ∈ ys, P y) ?_ fun ys hys => ?_
+          refine okR_bind' (Q := fun ys : List Value => ∀ y ∈ ys, P y) ?_ fun ys hys => ?_
           · split
             · exact hP.vecOperand_ok (hops _ (by simp [opVals]))
             · exact okR_pure (by simp)
-          · refine okR_bind' (Q := fun ls => ∀ x ∈ ls, P x) ?_ fun ls hls =>
+          · refine okR_bind' (Q := fun ls : List Value => ∀ x ∈ ls, P x) ?_ fun ls hls =>
               okR_pure ((hP.ofList ls).2 hls)
             intro ls hls
             exact Result.mapM_ok _ _ ls hls fun l hl r hr =>
