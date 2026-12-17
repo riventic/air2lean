@@ -385,7 +385,7 @@ def u8x3Pair (p0 : BitVec 8) (p1 : BitVec 8) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (← get).arr
     let i3 ← pure i2
-    let i4 ← pure (Zig.Vec.splat p0)
+    let i4 ← pure ((Zig.Vec.splat p0 : Zig.Vec (BitVec 8) 3))
     Zig.store (α := Zig.Vec (BitVec 8) 3) 4 i3 i4
     let i6 ← Zig.callM (Zig.ptrProject i2 (·.elemOf 4 (1 : BitVec 32)))
     let i7 ← pure i6
@@ -473,7 +473,7 @@ def u9Put (p0 : BitVec 16) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
     let i2 ← pure (← get).v
     let i3 ← pure i2
     let i4 ← pure (Zig.trunc 9 p0)
-    let i5 ← pure (Zig.Vec.splat i4)
+    let i5 ← pure ((Zig.Vec.splat i4 : Zig.Vec (BitVec 9) 3))
     Zig.store (α := Zig.Vec (BitVec 9) 3) 4 i3 i5
     let i7 ← pure i2
     let i8 ← pure i7
