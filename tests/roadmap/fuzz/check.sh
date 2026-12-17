@@ -6,6 +6,8 @@
 #   --heavy OUT_DIR [START] [COUNT] [PROFILE]  generated Zig (PROFILE core|wide|ext|lang, default core):
 #                                    native test, AIR export + translation, Lean evaluation. ext and lang
 #                                    also compare illegal behaviour: the native safety panic and the model's error
+#   --native OUT_DIR [START] [COUNT] [PROFILE]  the native stage only (default PROFILE lang)
+#   --campaign OUT_DIR ZIG_VERSION PROFILE START COUNT  --heavy in chunks with that version's compilers
 #   --reproduces CASE_DIR STAGE      exit 1 iff STAGE (native|translate|lean) is the first failing stage
 # --heavy needs AIR2LEAN_ZIG_NATIVE (stock Zig) and AIR2LEAN_ZIG_AIR (patched Zig), and
 # AIR2LEAN_ZIG_VERSION for a version other than the newest (the reference outcomes follow its safety
@@ -18,6 +20,17 @@ here=tests/roadmap/fuzz
 export PYTHONDONTWRITEBYTECODE=1
 
 stages=(native translate lean)
+
+# The reference follows AIR2LEAN_ZIG_VERSION's safety checks, and on Zig 0.14.1 accepts any native
+# outcome of an unchecked illegal input (`LEGACY_CHECKS`): the stock compiler must be that version.
+native_version_ok() {
+  local v
+  [ -n "${AIR2LEAN_ZIG_VERSION:-}" ] || return 0
+  v=$("$AIR2LEAN_ZIG_NATIVE" version)
+  [ "$v" = "$AIR2LEAN_ZIG_VERSION" ] && return 0
+  echo "AIR2LEAN_ZIG_NATIVE is Zig $v, AIR2LEAN_ZIG_VERSION is $AIR2LEAN_ZIG_VERSION" >&2
+  exit 2
+}
 
 # Run the stages of one emitted case directory; print the first failing stage, if any.
 first_failure() {
@@ -63,7 +76,12 @@ native_ext() {
   "$AIR2LEAN_ZIG_NATIVE" build-exe "$dir/driver.zig" -OReleaseSafe -femit-bin="$dir/driver" \
     --cache-dir "$cache" --global-cache-dir "$cache" || return 1
   "$dir/driver" 2>"$dir/native.out" || status=$?
-  [ "$status" = 0 ] || echo "FUZZEXIT $status" >>"$dir/native.out"
+  # 126, 127: the harness did not start. The line starts afresh: a crash may cut the last one short.
+  case "$status" in
+    0) ;;
+    126|127) echo 'error: the harness did not run'; return 1 ;;
+    *) printf '\nFUZZEXIT %s\n' "$status" >>"$dir/native.out" ;;
+  esac
   python3 "$here/zig_gen.py" verify native "$dir/expected.json" "$dir/native.out" || return 1
   [ -n "${AIR2LEAN_FUZZ_X86_IMAGE:-}" ] || return 0
   # The Mac cannot tell what the Docker engine is; -z norelro is harmless elsewhere.
@@ -78,7 +96,7 @@ native_ext() {
   case "$status" in
     0) ;;
     125|126|127) echo 'error: the x86_64-linux harness did not run'; return 1 ;;
-    *) echo "FUZZEXIT $status" >>"$dir/native-x86_64-linux.out" ;;
+    *) printf '\nFUZZEXIT %s\n' "$status" >>"$dir/native-x86_64-linux.out" ;;
   esac
   python3 "$here/zig_gen.py" verify native "$dir/expected.json" "$dir/native-x86_64-linux.out" || return 1
 }
@@ -112,6 +130,7 @@ case "${1:-}" in
     # exporter, no Lean. An ext/lang seed's outcomes must equal the reference on every input.
     [ "$#" -ge 2 ] || { echo 'usage: check.sh --native OUT_DIR [START] [COUNT] [PROFILE]' >&2; exit 2; }
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}"
+    native_version_ok
     out=$2 start=${3:-0} count=${4:-5} profile=${5:-lang} failed=0
     case "$start$count" in *[!0-9]*) echo 'START and COUNT must be whole numbers' >&2; exit 2 ;; esac
     mkdir -p "$out"
@@ -142,6 +161,7 @@ case "${1:-}" in
   --reproduces)
     [ "$#" -ge 3 ] || { echo 'usage: check.sh --reproduces CASE_DIR STAGE [SIG]' >&2; exit 2; }
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
+    native_version_ok
     [ "$(first_failure "$2")" = "$3" ] || exit 0
     [ -z "${4:-}" ] || [ "$(signature "$2" "$3")" = "$4" ] || exit 0
     exit 1
@@ -149,6 +169,7 @@ case "${1:-}" in
   --heavy)
     [ "$#" -ge 2 ] || { echo 'usage: check.sh --heavy OUT_DIR [START] [COUNT] [PROFILE]' >&2; exit 2; }
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
+    native_version_ok
     out=$2 start=${3:-0} count=${4:-5} profile=${5:-core} failed=0
     case "$profile" in core|wide|ext|lang) ;; *) echo 'PROFILE must be core, wide, ext or lang' >&2; exit 2 ;; esac
     # Each seed costs minutes (AIR export, translation, Lean); a range is capped unless overridden.
@@ -183,8 +204,9 @@ case "${1:-}" in
   --campaign)
     # A larger heavy run of one Zig version: the version's stock and patched compilers
     # (scripts/cas.py host-zig, scripts/zig-air.sh), seeds in chunks of the --heavy cap, a summary
-    # line per seed in OUT_DIR/summary.txt. Ends with the count of failing seeds; a failure does not
-    # stop the run. Wrap it in one scripts/build-guard.py like --heavy.
+    # line per seed in OUT_DIR/summary-ZIG_VERSION-PROFILE.txt. Ends with the count of failing seeds;
+    # a failing seed does not stop the run or fail it, a seed without a result line does. Wrap it in
+    # one scripts/build-guard.py like --heavy.
     [ "$#" -ge 6 ] || { echo 'usage: check.sh --campaign OUT_DIR ZIG_VERSION PROFILE START COUNT' >&2; exit 2; }
     out=$2 version=$3 profile=$4 start=$5 count=$6
     case "$start$count" in *[!0-9]*) echo 'START and COUNT must be whole numbers' >&2; exit 2 ;; esac
@@ -207,12 +229,16 @@ case "${1:-}" in
         | grep -E '^[a-z]+ seed [0-9]+: ' || true
     done
     failed=$(tail -n +"$((before + 1))" "$summary" | grep -cE "^$profile seed [0-9]+: [a-z]+ failed" || true)
-    echo "campaign done: Zig $version $profile: $failed failing seeds" | tee -a "$summary"
-    exit 0
+    passed=$(tail -n +"$((before + 1))" "$summary" | grep -cE "^$profile seed [0-9]+: ok$" || true)
+    # A chunk that died (a tool missing, a killed shell) leaves seeds without a result line.
+    missing=$((count - failed - passed))
+    echo "campaign done: Zig $version $profile: $failed failing seeds, $missing without a result" | tee -a "$summary"
+    [ "$missing" = 0 ]
     ;;
   --control)
     [ "$#" -ge 2 ] || { echo 'usage: check.sh --control OUT_DIR' >&2; exit 2; }
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
+    native_version_ok
     mkdir -p "$2"
     dir=$(cd -- "$2" && pwd)/control
     rm -rf "$dir"
@@ -239,6 +265,7 @@ case "${1:-}" in
   --regressions)
     [ "$#" -ge 2 ] || { echo 'usage: check.sh --regressions OUT_DIR' >&2; exit 2; }
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
+    native_version_ok
     mkdir -p "$2"
     out=$(cd -- "$2" && pwd) failed=0
     # A committed generated-program reproducer records the stage it fails at (none once fixed) and
@@ -256,7 +283,7 @@ case "${1:-}" in
     exit "$failed"
     ;;
   *)
-    echo 'usage: check.sh --light [SEEDS]|--air BINARY [SEEDS] [SAVE_DIR] [ZIG_VERSION]|--heavy OUT_DIR [START] [COUNT] [PROFILE]|--control OUT_DIR|--regressions OUT_DIR|--reproduces CASE_DIR STAGE' >&2
+    echo 'usage: check.sh --light [SEEDS]|--air BINARY [SEEDS] [SAVE_DIR] [ZIG_VERSION]|--heavy OUT_DIR [START] [COUNT] [PROFILE]|--native OUT_DIR [START] [COUNT] [PROFILE]|--campaign OUT_DIR ZIG_VERSION PROFILE START COUNT|--control OUT_DIR|--regressions OUT_DIR|--reproduces CASE_DIR STAGE' >&2
     exit 2
     ;;
 esac

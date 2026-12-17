@@ -923,19 +923,31 @@ class ZigGenerator(unittest.TestCase):
                 [["let_array", "ar1", [LIT("i7", 0)] * 3], ["memcpy", "ar1", 0, "ar1", 1, 2]]]
         for body in good:
             self.assertIsNone(zig_gen.typecheck_error(_lang(body)), body)
+        # Each is rejected for its own reason; an exit sits in an `if` so the final return stays reachable.
+        maybe = lambda stmt: ["if", ["cmp", "==", LIT("u32", 1), LIT("u32", 2)], [stmt], []]  # noqa: E731
         bad = [
-            [["continue"]],                                                   # continue outside a loop
-            loop([["break_to", "lp9"]]),                                      # unknown loop label
-            loop([["defer", [["break_to", "lp1"]]]]),                         # no exit from a defer
-            [["lblock", "lb1", [["return", LIT("u32", 1)]]]],                 # code after a noreturn block
-            [["let_enum", "en1", ["elit", "a"]], ["switch_enum", "en1", [[["a", "b"], []]]]],  # not exhaustive
-            [["let_array", "ar1", [LIT("i7", 0)] * 3], ["memcpy", "ar1", 2, "ar1", 0, 2]],     # out of range
-            [["switch2", LIT("u8", 1), [[[["range", 0, 9]], []], [[5], []]], []]],             # overlapping items
-            [["fail2"]],                                                       # error outside an error function
-            [["let", "x1", "u7", LIT("u7", 0)], ["atomic_store", "x1", "seq_cst", LIT("u7", 1)]],  # not atomic
+            ([maybe(["continue"])], "continue outside a loop"),
+            (loop([["break_to", "lp9"]]), "label"),
+            (loop([["defer", [["break_to", "lp1"]]]]), "break_to inside defer"),
+            ([["lblock", "lb1", [["return", LIT("u32", 1)]]]], "unreachable final return"),  # noreturn block
+            ([["let_enum", "en1", ["elit", "a"]], ["switch_enum", "en1", [[["a", "b"], []]]]], "switch_enum prongs"),
+            ([["let_array", "ar1", [LIT("i7", 0)] * 3], ["memcpy", "ar1", 2, "ar1", 0, 2]], "count"),
+            ([["switch2", LIT("u8", 1), [[[["range", 0, 9]], []], [[5], []]], []]], "overlapping switch items"),
+            ([["switch2", LIT("u8", 1), [[[["range", 0, 127]], []], [[["range", 128, 255]], []]], []]],
+             "switch covers every value"),
+            ([maybe(["fail2"])], "fail outside an error function"),
+            ([["let", "x1", "u7", LIT("u7", 0)], ["atomic_store", "x1", "seq_cst", LIT("u7", 1)]], "atomic target"),
         ]
-        for body in bad:
-            self.assertFalse(zig_gen.typecheck(_lang(body)), body)
+        for body, reason in bad:
+            self.assertEqual(zig_gen.typecheck_error(_lang(body)), f"TypeError_: {reason}", body)
+
+    def test_lang_error_captures_do_not_shadow(self):
+        # An error branch may hold another `eu_val`/`catch_sw`; Zig rejects a shadowing capture.
+        text = zig_gen.LangRenderer(_lang([])).expr(
+            ["eu_val", "e1", ["eu_val", "e2", LIT("u32", 1), LIT("u32", 2)], LIT("u32", 3)])
+        self.assertEqual(text.count("|err"), 2)
+        self.assertNotIn("|err|", text)
+        self.assertEqual(len({part.split("|")[0] for part in text.split("else |")[1:]}), 2)
 
     def test_lang_semantics(self):
         def run(body, ret, funcs=(), globals_=()):

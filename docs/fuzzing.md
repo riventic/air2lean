@@ -390,7 +390,9 @@ relaxed atomic write to another location (load buffering) is outside the model` 
 opt-in `--assume-no-lb`); FBA = `heap.FixedBufferAllocator.allocator: inconsistent shared type
 'mem.Allocator'` (the pre-0.16 exporter writes `mem.Allocator.VTable` without a layout in some
 files; M02). The 0.14.1 rows were first run with the newest version's reference; their native-stage
-failures were all reference deltas (`LEGACY_CHECKS`) and were rerun with the fixed reference.
+failures, except lang seed 16 (below), were reference deltas (`LEGACY_CHECKS`) and were rerun with
+the fixed reference. Seed 16 still fails the native stage on 0.14.1: the binary disagrees with the
+reference, not with the model.
 
 0.14.1 lang seed 16, shrunk: `const sa: [1:0]u8 = .{x}` with a comptime-known `x`, then
 `sa[0..n :0]` with a run-time `n = 1`. The 0.14.1 binary panics `sentinelMismatch` (it reads a
