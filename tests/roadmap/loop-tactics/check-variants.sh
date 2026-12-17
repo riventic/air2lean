@@ -16,7 +16,7 @@ cd "$repo_root"
 # The variants' AIR: exports of this fixture, and for the list's other Zig versions the exports
 # of tests/roadmap/interfaces.
 python3 -B scripts/fixture-exports.py check loop-tactics interfaces
-for client in counted nested lists; do
+for client in counted nested search lists; do
   python3 -B tests/roadmap/loop-tactics/invgen_variants.py "$client"
 done
 echo 'retranslated loop-invariant clients: regeneration only, seeded mutants rejected'

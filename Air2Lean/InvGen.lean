@@ -185,6 +185,11 @@ inductive Sym where
   | sitem (i k : Nat) (idx : Sym)
   /-- Item `idx` of the slice `hfield i k` as the iteration read it, before any store to it. -/
   | sval (i k : Nat) (idx : Sym)
+  /-- The pointer to item `idx` (of `sz` bytes) of the region at loop parameter `i`
+  (`p.elem sz idx`: a many-item pointer that the body indexes by a value; the prefix family). -/
+  | pitem (i sz : Nat) (idx : Sym)
+  /-- Item `idx` of the region at loop parameter `i`, as the iteration read it. -/
+  | pval (i : Nat) (idx : Sym)
   deriving Inhabited, BEq
 
 /-- `s` as a base and a constant summand. -/
@@ -211,7 +216,7 @@ partial def Sym.mentions (f : Name) : Sym → Bool
   | .local g => g == f
   | .add a b | .sub a b | .lt a b | .le a b | .ne a b => a.mentions f || b.mentions f
   | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a
-  | .sitem _ _ a | .sval _ _ a => a.mentions f
+  | .sitem _ _ a | .sval _ _ a | .pitem _ _ a | .pval _ a => a.mentions f
   | _ => false
 
 /-- An access to an item of a header's slice (the item-move family): the slice `(i, k)`
@@ -223,6 +228,16 @@ structure ItemOp where
   ty : Expr
   align : Nat
   store? : Option Sym := none
+  deriving Inhabited
+
+/-- A load of an item of a region that a loop parameter points to (the prefix family): the
+parameter, the item size, the index, the item's value type and the alignment. -/
+structure ScanOp where
+  param : Nat
+  size : Nat
+  idx : Sym
+  ty : Expr
+  align : Nat
   deriving Inhabited
 
 /-- One cell the body accesses: where it is, its value type, width and alignment, its current
@@ -311,6 +326,9 @@ structure St where
   itemOps : Array ItemOp := #[]
   /-- The loop parameters whose headers the path read (`Ctx.headers`). -/
   hdrs : Array Nat := #[]
+  /-- The loads of items of regions at loop parameters, by a value index, in order (the prefix
+  family). -/
+  scans : Array ScanOp := #[]
   /-- The conditions the path asserted, with their outcomes: a test whose other branch fails
   (`throw`, an index check), and a `Zig.checkIndex` (the index below the length). The reading
   takes the path on which they hold; the walks of the step prove them from the invariant's facts
@@ -446,8 +464,14 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
     let .hfield i k ← evalPure ctx st x | throwError "the item pointer of a slice that is not a header's field"
     return .hptr i k
   if e.isAppOfArity `Zig.Ptr.elem 3 then
-    let .hptr i k ← evalPure ctx st (e.getArg! 0) | throwError "an item pointer into a value that is not a header's slice"
-    return .sitem i k (← evalPure ctx st (e.getArg! 2))
+    match ← evalPure ctx st (e.getArg! 0) with
+    | .hptr i k => return .sitem i k (← evalPure ctx st (e.getArg! 2))
+    -- an item of a region at a loop parameter that is not a header (a many-item pointer)
+    | .param i =>
+      if ctx.headers.any (·.1 == i) then throwError "an item pointer into a header"
+      let some sz := natLit? (e.getArg! 1) | throwError "an item pointer with an unknown item size"
+      return .pitem i sz (← evalPure ctx st (e.getArg! 2))
+    | _ => throwError "an item pointer into a value that is not a header's slice or a parameter"
   -- A field of the locals, as a projection function or a primitive projection.
   let field? : Option (Nat × Expr) := match e with
     | .proj s i x => if s == ctx.structName then some (i, x) else none
@@ -977,6 +1001,11 @@ partial def execLift (ctx : Ctx) (st : St) (x : Expr) : MetaM Path := do
       let op := { slice := (i, k), idx, ty := args[0]!, align := al }
       return { st := { st with itemOps := st.itemOps.push op }, res := last.getD (.sval i k idx) }
     | _ => pure ()
+    -- an item of a region at a loop parameter, by a value index (the prefix family; the family
+    -- only reads them)
+    if let some (.pitem i sz idx) ← (try some <$> evalPure ctx st args[3]! catch _ => pure none) then
+      let op := { param := i, size := sz, idx, ty := args[0]!, align := al }
+      return { st := { st with scans := st.scans.push op }, res := .pval i idx }
     if let some (c, off) ← nodeLoc? args[3]! then
       -- the value the path stored there last, else the field's value at the iteration's start
       let last := st.nodeOps.findSomeRev? fun o =>
@@ -995,6 +1024,8 @@ partial def execLift (ctx : Ctx) (st : St) (x : Expr) : MetaM Path := do
       return { st := { st with itemOps := st.itemOps.push op }, res := unitV }
     | some _ => throwError "a store to a header, which the families only read"
     | none => pure ()
+    if let some (.pitem ..) ← (try some <$> evalPure ctx st args[3]! catch _ => pure none) then
+      throwError "a store to an item of a region by a value index (the prefix family only reads them)"
     if let some (c, off) ← nodeLoc? args[3]! then
       let op := { node := c, off, ty := args[0]!, align := al, store? := some v }
       return { st := { st with nodeOps := st.nodeOps.push op }, res := unitV }
@@ -1333,6 +1364,8 @@ structure Cand where
   imports : Array Name := #[]
   /-- The body runs an inner loop that takes steps (no credit mode: a run takes several steps). -/
   innerSteps : Bool := false
+  /-- The family's name in the record, if not the counted loop's or the list walk's. -/
+  fam? : Option String := none
 
 /-- An assertion over the resources `owned`: the facts `top`, and each written cell `k` at a
 value `v` with the facts `cell k`. -/
@@ -1371,7 +1404,8 @@ def Cand.post (c : Cand) : String :=
     fun k => (c.postCells.filter (·.1 == k)).toList.map (·.2)
 
 /-- The family, as the file's record names it (a ghost measure is a list walk's). -/
-def Cand.family (c : Cand) : String := if c.ghost then "list-walk" else "counted"
+def Cand.family (c : Cand) : String :=
+  c.fam?.getD (if c.ghost then "list-walk" else "counted")
 
 /-- The ghost measure's binder of the invariant, if it has one. -/
 def Cand.nBinder (c : Cand) : String := if c.ghost then "(n : Nat) " else ""
@@ -1696,6 +1730,80 @@ def listCand (ns : Name) (name again binders tbinders args run triple loc exit :
     doc := s!"/-- The invariant of `{name}`, a list walk that {kind} `xs` at `{cur}` \
       (`{name}.node`): `zs` are the `n` nodes left.\n`s0` holds the locals at loop entry. -/\n" }
 
+/-- **A search** (the prefix family, `ZigLean/Sep/Full/Prefix.lean`): an index local `x` that goes
+up by 1 while the item at `x` of the region at loop parameter `j` differs from a value `s` (a
+literal or a loop parameter): `while (p[i] != s) i += 1` (`std.mem.findSentinel`). The body
+reads that item and nothing else of memory, runs no add besides the index's step and writes no
+other local; the exits change nothing. The invariant owns the region as `up (arr p a)` at its
+items `a` and states the content fact as arithmetic over the library atom `prefixLen`: the items
+below `x` differ from `s` (`x ≤ prefixLen (fun _ v => v ≠ s) a`), and some item is `s` (the
+prefix ends inside `a`: an entry obligation, the client's). The measure is the items left before
+the first `s`, and the exit post has `x` at it. The facts are Houdini's candidates. -/
+def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) (xs : Array Expr)
+    (name againName binders tbinders args run triple loc exit : String) : MetaM Cand := do
+  let (c, exits) ← splitPaths again paths
+  let changed := (c.st.locals.zip ctx.fields).filter fun (v, f) => v != .local f
+  let #[(v, x)] := changed | throwError "a search that writes {changed.size} locals, not one index"
+  let (base, step) := v.split
+  unless base == .local x && step == 1 do throwError "a search whose index `{x}` does not go up by 1"
+  -- the test: the item at the index against a value, repeating while they differ
+  let some (cnd, o) := c.st.cond | throwError "a search whose repeating path is not guarded by a test"
+  let (item, sent) ← match cnd with
+    | .ne a@(.pval ..) b | .ne b a@(.pval ..) => pure (a, b)
+    | _ => throwError "a search whose test is not `!=` of an item"
+  unless o do throwError "a search that repeats while the item equals the value (a `==` test)"
+  let .pval j idx := item | throwError "a search's item"
+  unless idx == .local x do throwError "a test of an item at another index than `{x}`"
+  unless sent matches .lit _ || sent matches .param _ do
+    throwError "a search for a value that is not a literal or a loop parameter"
+  -- every access is a load of the item at `x` of that region, at one type and alignment
+  let ops := paths.flatMap (·.st.scans)
+  let some op := ops[0]? | throwError "a search that loads no item"
+  unless ops.all fun o => o.param == j && o.idx == .local x && o.ty == op.ty && o.align == op.align &&
+      o.size == op.size do
+    throwError "a search that loads another item, or at another type"
+  unless bitVecWidth? op.ty == some (8 * op.size) do throwError "an item whose size is not its word's"
+  for p in paths do
+    unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty &&
+        p.st.guards.isEmpty && !p.st.innerSteps && p.st.hdrs.isEmpty do
+      throwError "a search that accesses other memory, checks an index or calls"
+  unless c.st.checked.all (· == v) do throwError "an add besides the index's step"
+  for p in exits do
+    unless p.st.cond == some (cnd, !o) && p.st.checked.isEmpty &&
+        (p.st.locals.zip ctx.fields).all (fun (w, f) => w == .local f) do
+      throwError "an exit guarded by another test, or that adds or changes a local"
+  let pname (i : Nat) : MetaM String := return (← xs[i]!.fvarId!.getDecl).userName.toString
+  let ty := toString (← ppExpr op.ty)
+  let s ← match sent with
+    | .lit n => pure s!"({n} : {ty})"
+    | .param i => do
+      unless ← isDefEq (← inferType xs[i]!) op.ty do throwError "a search for a value of another type"
+      pname i
+    | _ => throwError "a search's value"
+  let a := s!"a{j}"
+  let pl := s!"prefixLen (fun _ v => v ≠ {s}) {a}"
+  let X := s!"s.{x}.toNat"
+  let X0 := s!"s0.{x}.toNat"
+  let pinned (sv : String) := (ctx.fields.filter (· != x)).map fun f => s!"{sv}.{f} = s0.{f}"
+  let facts : Array Fact := ((pinned "s").map ({ text := · })) ++
+    #[{ text := s!"{X0} ≤ {X}" }, { text := s!"{X} ≤ {X0}" }, { text := s!"{X} ≤ {pl}" },
+      { text := s!"{pl} < {a}.length" }]
+  let label := match exitLabels exits with
+    | some #[l] => s!"r.1 = {relName ns l}"
+    | some ls => s!"({" ∨ ".intercalate (ls.map (s!"r.1 = {relName ns ·}")).toList})"
+    | none => s!"{againName} r.1 = false"
+  let plain := paths.any (·.st.tick)
+  let owned := #[Owned.atom s!"up (arr {← pname j} {a})"] ++ if plain then #[Owned.plain] else #[]
+  let entry := s!"({a} : List {paren ty}) "
+  return {
+    name, again := againName, binders, tbinders, args, run, triple, loc, entry, vargs := s!"{a} ",
+    measEntry := entry, measArgs := s!"{a} ", facts, owned, meas := s!"{pl} - {X}", exit,
+    postFacts := #[label] ++ pinned "r.2" ++ #[s!"r.2.{x}.toNat = {pl}"], postCells := #[],
+    imports := #[`ZigLean.Sep.Full.Arr, `ZigLean.Sep.Full.Prefix], fam? := some "prefix",
+    doc := s!"/-- The invariant of `{name}`, a search: `{x}` goes up by 1 while item `{x}` of \
+      `{← pname j}` is not `{s}`.\n`s0` holds the locals at loop entry.\n`{a}` are the items of \
+      `{← pname j}`; those below `{x}` are not `{s}` (`prefixLen`). -/\n" }
+
 /-- The loops that `e` runs: each `Zig.loop (body …) again` as the body's definition and the
 exit test, read off the term (no naming convention). A loop whose body is not an applied
 definition or whose test is not a constant is an error. -/
@@ -1813,6 +1921,10 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         let w ← listWalk ctx isAgain fieldTy paths
         return ← listCand ns (relName ns body) (relName ns again) binders tbinders args run triple loc
           exit params w
+      -- a loop that loads items of a region by a value index is a search (the prefix family)
+      if paths.any (!·.st.scans.isEmpty) then
+        return ← scanCand ns ctx isAgain paths xs (relName ns body) (relName ns again) binders tbinders
+          args run triple loc exit
       let c ← counted ctx isAgain paths
       let pname (i : Nat) : MetaM String := return (← xs[i]!.fvarId!.getDecl).userName.toString
       let x := c.counter
