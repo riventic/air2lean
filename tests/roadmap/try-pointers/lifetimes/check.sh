@@ -69,12 +69,22 @@ for v in "${versions[@]}"; do
     "TryLifetimes.$t.Payloads:TryLifetimes.$t.PayloadRules.main")
   theorems+=(--declaration "TryLifetimes.$t.Lifetimes.readDangling_illegal"
     --declaration "TryLifetimes.$t.PayloadRules.cleanup64_owned"
-    --declaration "TryLifetimes.$t.PayloadRules.resetOnErrorPair_owned")
+    --declaration "TryLifetimes.$t.PayloadRules.resetOnErrorPair_owned"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_native"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadHalves64_native")
 done
 python3 -B scripts/fixtures.py build TryLifetimes
 # Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).
 python3 -B scripts/fixtures.py audit "${modules[@]}" "${theorems[@]}"
 python3 -B scripts/fixtures.py run "$work/out" "${mains[@]}"
+# Mutants of the payload at another element type (mutations.py): each translation builds, and
+# the kernel-checked native values of Payloads.lean fail on it in the named theorem.
+python3 -B "$dir/mutations.py" --self-test
+python3 -B "$dir/mutations.py" generate "$work/mutants" | while read -r name module theorem; do
+  python3 -B scripts/fixtures.py mutant "try-lifetimes-$name" --src "$work/mutants/$name" \
+    --fails "$module" --expect "$theorem"
+  python3 -B "$dir/mutations.py" kill "$name"
+done
 for v in "${versions[@]}"; do
   t="V${v//./_}"
   echo "$v: $(cat "$work/out/TryLifetimes.$t.Lifetimes.main.txt")"

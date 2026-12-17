@@ -19,8 +19,11 @@ whose error set is `anyerror` (the operations without a declared domain):
   cleanup pointers an error increments it twice.
 * `resetOnError*`: the error name is read before the `errdefer` overwrites the whole union with
   `.ok fallback`; success returns the payload address and leaves the union unchanged.
+* `payloadBytes32`, `payloadHalves64`: the payload at another element type (`*u32` as `*[4]u8`,
+  `*u64` as `*[2]u32`). Their native values are kernel-checked; they have no triple until `fsym`
+  takes the payload as a cell of its own (engine ledger row `typed-cell-other-elem`).
 
-Every theorem is a total full-state triple walked by `fsym` on each shape of the union
+Every `_owned` theorem is a total full-state triple walked by `fsym` on each shape of the union
 (`ZigLean/Sep/Full/Try.lean`, `Typed.lean`); nothing here is specific to a payload type. `main`
 checks the same functions on concrete memories against the values that the native tests of
 `try_payloads.zig` assert. -/
@@ -276,6 +279,45 @@ private def resetCase {α : Type} [Enc α] [DecidableEq α] (name : String) (a :
   require (value (reset a f (.ok x) y) == some (.ok (.ok true, .ok x))) s!"{name}: reset success"
   require (value (reset a f (.error "Bad") y) == some (.ok (.error "Bad", .ok y)))
     s!"{name}: reset error"
+
+/-! ## The payload at another element type (`payloadBytes32`, `payloadHalves64`)
+
+The pointer-try result is cast to an array of smaller elements: one element is written, another
+read, the error code is not touched. The library rules that make the payload a cell of its own
+are `errPayload_split`/`errPayload_join` (`ZigLean/Sep/Full/TryPayload.lean`); `fsym` does not
+take them yet, nor does it read a `u32` cell at `u8` (engine ledger row `typed-cell-other-elem`,
+parts A, B1 and B2), so these functions have no triple here: the native tests' values are
+kernel-checked on concrete memories instead. -/
+
+/-- The element read, and the union after the element write. -/
+private def viewed {α β γ : Type} [Enc α] (a : Nat) (f : Ptr → β → MemM (Except ErrName γ))
+    (v : Except ErrName α) (y : β) : MemM (Except ErrName γ × Except ErrName α) := do
+  let c ← cell a v
+  let r ← f c y
+  pure (r, ← load (Except ErrName α) a c)
+
+/-- `*u32` as `*[4]u8` (little-endian): byte 1 written, byte 3 read. -/
+theorem payloadBytes32_native :
+    value (viewed 4 payloadBytes32 (.ok (0x01020304 : BitVec 32)) (0xaa : BitVec 8)) =
+      some (.ok (.ok 0x01, .ok 0x0102aa04)) := by
+  decide +kernel
+
+/-- `*u64` as `*[2]u32`: half 0 written, half 1 read. -/
+theorem payloadHalves64_native :
+    value (viewed 8 payloadHalves64 (.ok (0x0102030405060708 : BitVec 64)) (0xa1b2c3d4 : BitVec 32)) =
+      some (.ok (.ok 0x01020304, .ok 0x01020304a1b2c3d4)) := by
+  decide +kernel
+
+/-- An error: no element is accessed, the union keeps its error. -/
+theorem payloadBytes32_error :
+    value (viewed 4 payloadBytes32 (.error "Bad" : Except ErrName (BitVec 32)) (0xaa : BitVec 8)) =
+      some (.ok (.error "Bad", .error "Bad")) := by
+  decide +kernel
+
+theorem payloadHalves64_error :
+    value (viewed 8 payloadHalves64 (.error "Bad" : Except ErrName (BitVec 64)) (0xa1b2c3d4 : BitVec 32)) =
+      some (.ok (.error "Bad", .error "Bad")) := by
+  decide +kernel
 
 def main : IO Unit := do
   let (x16, y16) : BitVec 16 × BitVec 16 := (0x0102, 0xa1b2)

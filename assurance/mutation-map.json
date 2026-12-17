@@ -523,6 +523,16 @@
           "path": "tests/roadmap/try-pointers/mutate-offset.py",
           "category": "layout",
           "anchor": "v2.add 1"
+        },
+        {
+          "name": "payload-byte-index-moved",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "payload-write-into-error-code",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "layout"
         }
       ]
     },
