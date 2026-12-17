@@ -37,9 +37,11 @@ observed by `scripts/wasm-correspondence.py record`.
 | 0.14.1 | `0xfc40f4899a909988` | `0x3fe55a78a9552ffd` | (not built) | `0x3fe55a78a9552ffc` |
 | 0.14.1 | `0xe3787aa457e8ec4f` | `0x3fc2cd6d28183298` | (not built) | `0x3fc2cd6d28183299` |
 
-0.17.1 and 0.16.0 differ on 4 of the recorded `f64_sin` operands between aarch64-macos and each
-other target. 0.14.1 differs on 4 between x86_64-linux and wasm32. Both 0.14.1 targets link
-compiler_rt's `sin`, so the key of a function is not only "which library".
+0.17.1 and 0.16.0 differ on 4 of the recorded non-NaN `f64_sin` operands between aarch64-macos
+and each other target. 0.14.1 differs on 4 between x86_64-linux and wasm32. Both 0.14.1 targets
+link compiler_rt's `sin`, so the key of a function is not only "which library". One target also
+differs across versions: x86_64-linux 0.14.1 and 0.17.1 differ on 4 operands (first and third
+rows), so the key includes the Zig version.
 
 Model: `tests/roadmap/architecture-audit/libm-targets/LibmTargets.lean` holds the 0.17.1
 x86_64-linux and aarch64-macos translations (copies of
@@ -48,15 +50,15 @@ kernel checks
 
 ```lean
 theorem f64_sin_same (a : BitVec 64) : X64.f64_sin a = A64.f64_sin a := by
-  simp [X64.f64_sin, A64.f64_sin, X64.f64of, A64.f64of, zig_run]
+  simp [X64.f64_sin, A64.f64_sin, X64.f64of, A64.f64of, zig_run, Zig.call]
 
 theorem f64_sin_not_recorded :
     ¬ (X64.f64_sin 0xfc40f4899a909988 = pure 0x3fe55a78a9552ffc ∧
       A64.f64_sin 0xfc40f4899a909988 = pure 0x3fe55a78a9552ffd)
 ```
 
-So the model excludes the recorded pair of native results. The file uses only `ZigLean`. Its
-axioms are the standard three; no premise token beyond MTH-02's `libm`.
+So the model excludes the recorded pair of native results. The file imports only `ZigLean`, and
+its only premise token is MTH-02's `libm`.
 
 ## Reach
 
@@ -77,8 +79,8 @@ axioms are the standard three; no premise token beyond MTH-02's `libm`.
 - **Across versions:** the same identification holds between Zig versions of one target, because
   the constant is not versioned either. docs/research/F02.md records that 0.14.1 and 0.15.2
   compute `f80`/`f128` transcendentals through `f64` (`@exp(@as(f128, 1000))` is `inf` on 0.15.2,
-  probe `f128_via_f64.zig`), while 0.16.0 has real `f128` `exp` code. That cross-version
-  native pair was not run for this note.
+  probe `f128_via_f64.zig`), while 0.16.0 has real `f128` `exp` code. For `f64` the T05 records
+  show it directly: x86_64-linux 0.14.1 and 0.17.1 differ on 4 `f64_sin` operands (table above).
 
 ### Other shared float functions
 
@@ -92,8 +94,11 @@ selects per profile:
 
 The rest (`+ - * /`, `@sqrt` of `f32`/`f64`) is correctly rounded IEEE on every target. A NaN
 result's bits are `.unspecified` (`toBits?`), so no cross-target equality of NaN bits is
-derivable. T05's records agree: apart from `f64_sin`, the only non-NaN differences between
-targets are `f64_to_i64` on operands the model already makes `.illegal`. Within one profile, the
+derivable. T05's records agree: among the float kernels, apart from `f64_sin`, the only non-NaN
+differences between targets are `f64_to_i64` on out-of-range operands (`@intFromFloat` of a NaN
+or of `2^63`, which ReleaseSafe does not detect on some targets; the model says `.illegal`).
+The integer kernels that depend on the pointer width differ by design and are modelled per
+width. Within one profile, the
 folding finding (2026-12-08-libm-fold) applies to the compiler-rt helpers as well.
 
 ## Options (maintainer decision)
@@ -122,9 +127,9 @@ option 1.
 
 ## MTH-02 text
 
-- Old: "`Zig.Float.libm` is an opaque, uninterpreted function. No accuracy theorem exists.
-  `implemented_by`/extern linkage supplies executable behaviour only, and theorems state results
-  only in terms of the opaque."
+- Old (docs/premises.md): "`Zig.Float.libm` is an opaque, uninterpreted function. No accuracy
+  theorem exists. `implemented_by`/extern linkage supplies executable behavior only, and theorems
+  can state results only in terms of the opaque."
 - New (option 1): "`Zig.Float.libm impl` is, for each profile key `impl` (target triple, CPU,
   Zig version; written by the translator from the profile header), an opaque, uninterpreted
   function. Functions of different keys are unrelated: no theorem relates the transcendental
@@ -134,6 +139,7 @@ option 1.
 
 ## Check
 
-`tests/roadmap/architecture-audit/libm-targets/LibmTargets.lean` elaborates while the finding
-is open. A fix makes it fail: the two `f64_sin` then name different keys, and the copies must be
-re-taken from the fixed translation.
+`tests/roadmap/architecture-audit/libm-targets/check.sh`: `LibmTargets.lean` elaborates while
+the finding is open (`vulnerable`). A fix re-takes the copies from the fixed translation; the two
+`f64_sin` then name different keys, and the check reports `fixed` only when `f64_sin_same` is
+the file's one error (any other failure exits 2).
