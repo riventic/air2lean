@@ -1,5 +1,6 @@
 //! T03: the bytes of aggregates in memory at both byte orders. An optional, a tagged union and an
-//! auto-layout struct are stored and read back byte by byte through a pointer cast. A payload's
+//! auto-layout struct are stored and read back byte by byte through a pointer cast, field by field
+//! and as whole values (copied by value, or loaded whole from stored bytes). A payload's
 //! bytes take the target's byte order and sit where the compiler's layout puts them (the exported
 //! offsets); a flag or a tag is its own integer. A padding byte and a null optional's payload are
 //! not read (undefined in the model). An error union's bytes are outside the model on every
@@ -59,6 +60,40 @@ pub fn optionalFromBytes(b0: u8, b1: u8, b2: u8, b3: u8, flag: u8) u32 {
     return p.* orelse 7;
 }
 
+/// Byte `i` of a struct passed by value and copied whole (the struct's encoding: `b` at 0, `c` at
+/// 4, `a` at 6, padding at 7).
+pub fn structValueByte(v: A, i: usize) u8 {
+    var w = v;
+    const bytes: *const [@sizeOf(A)]u8 = @ptrCast(&w);
+    return bytes[i];
+}
+
+/// Byte `i` of a `?A` passed by value and copied whole (the struct, then the flag byte at 8).
+pub fn optionalStructValueByte(v: ?A, i: usize) u8 {
+    var w = v;
+    const bytes: *const [@sizeOf(?A)]u8 = @ptrCast(&w);
+    return bytes[i];
+}
+
+/// Byte `i` of a tagged union passed by value and copied whole (the payload, then the tag byte).
+pub fn unionValueByte(v: U, i: usize) u8 {
+    var w = v;
+    const bytes: *const [@sizeOf(U)]u8 = @ptrCast(&w);
+    return bytes[i];
+}
+
+/// A struct loaded whole through a pointer cast from stored bytes: its field `b` (`which` 1), `c`
+/// (2) or `a` (otherwise).
+pub fn structFromBytes(b: [8]u8, which: u8) u32 {
+    var bytes: [@sizeOf(A)]u8 align(@alignOf(A)) = b;
+    const v = @as(*const A, @ptrCast(&bytes)).*;
+    return switch (which) {
+        1 => v.b,
+        2 => v.c,
+        else => v.a,
+    };
+}
+
 /// A tagged union read from stored bytes: its `.a` payload, or 9 for `.b`.
 pub fn unionFromBytes(b0: u8, b1: u8, b2: u8, b3: u8, tag: u8) u32 {
     var bytes: [@sizeOf(U)]u8 align(@alignOf(U)) = .{ b0, b1, b2, b3, tag, 0, 0, 0 };
@@ -99,6 +134,22 @@ test "aggregate bytes" {
     try std.testing.expectEqual(@as(u32, 7), optionalFromBytes(w32[0], w32[1], w32[2], w32[3], 0));
     try std.testing.expectEqual(@as(u32, 0x01020304), unionFromBytes(w32[0], w32[1], w32[2], w32[3], 0));
     try std.testing.expectEqual(@as(u32, 9), unionFromBytes(w32[0], w32[1], w32[2], w32[3], 1));
+    // Whole values, at raw offsets: `A` is `b` at 0, `c` at 4, `a` at 6 on every target.
+    const s: A = .{ .a = 0x11, .b = 0x01020304, .c = 0x0506 };
+    const sb = w32 ++ c16 ++ [1]u8{0x11};
+    for (0..7) |k| {
+        try std.testing.expectEqual(sb[k], structValueByte(s, k));
+        try std.testing.expectEqual(sb[k], optionalStructValueByte(s, k));
+    }
+    try std.testing.expectEqual(@as(u8, 1), optionalStructValueByte(s, 8));
+    for (0..4) |k| try std.testing.expectEqual(w32[k], unionValueByte(.{ .a = 0x01020304 }, k));
+    for (0..2) |k| try std.testing.expectEqual(w16[k], unionValueByte(.{ .b = 0x0102 }, k));
+    try std.testing.expectEqual(@as(u8, 0), unionValueByte(.{ .a = 0x01020304 }, 4));
+    try std.testing.expectEqual(@as(u8, 1), unionValueByte(.{ .b = 0x0102 }, 4));
+    const stored = sb ++ [1]u8{0};
+    try std.testing.expectEqual(@as(u32, 0x01020304), structFromBytes(stored, 1));
+    try std.testing.expectEqual(@as(u32, 0x0506), structFromBytes(stored, 2));
+    try std.testing.expectEqual(@as(u32, 0x11), structFromBytes(stored, 0));
 }
 
 comptime {
@@ -109,4 +160,8 @@ comptime {
     _ = &optionalStructByte;
     _ = &optionalFromBytes;
     _ = &unionFromBytes;
+    _ = &structValueByte;
+    _ = &optionalStructValueByte;
+    _ = &unionValueByte;
+    _ = &structFromBytes;
 }

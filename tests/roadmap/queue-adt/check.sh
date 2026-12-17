@@ -33,6 +33,9 @@ for version in "${versions[@]}"; do
 done
 # The retained translation is the fresh 0.17.1 one, byte for byte (Lake builds the retained file).
 cmp "$work/Gen-0.17.1.lean" "$here/QueueAdt/Gen.lean"
+# The generated loop invariant of the shifting array's pop (QueueAdt/Inv.lean), reproduced byte for
+# byte from the retained translation (scripts/invgen.py, its target for this fixture).
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/QueueAdt/Inv.lean"
 python3 -B scripts/fixtures.py build QueueAdt ZigLean.Sep.Full.Queue
 # The same proofs over the other versions' translations, in a check tree each (the tree clones
 # the checkout's build: only Gen and the proofs rebuild there). 0.15.2 and 0.14.1 read a slice's

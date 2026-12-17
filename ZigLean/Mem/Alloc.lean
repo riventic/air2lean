@@ -51,17 +51,28 @@ instance : Enc Allocator where
   decode bs := do
     if (← handleOfBytes 16 bs) = .allocator then pure ⟨⟩ else throw .unspecified
 
-/-- The bytes of the live heap blocks. -/
-def Mem.liveHeapBytes (m : Mem) : Nat :=
-  m.blocks.foldl (fun acc blk => if blk.live && blk.kind == .heap then acc + blk.bytes.size else acc) 0
+/-- The bytes a block holds as an allocation: a heap block's bytes, an OS mapping's live bytes
+(from `lo` on, `BlockKind.mapped`). Stack frames and globals are no allocation of an allocator,
+so a budget does not count them. -/
+def Block.heldBytes (blk : Block) : Nat :=
+  match blk.kind with
+  | .heap => blk.bytes.size
+  | .mapped lo => blk.bytes.size - lo
+  | .stack | .global | .constGlobal => 0
+
+/-- The bytes of the live allocations: heap blocks and OS mappings (`Block.heldBytes`). Under
+`--allocator-model translated` every allocation is a mapping (`Zig.Os.mmap`), so a budget bounds
+the live mapped bytes (M03). -/
+def Mem.liveAllocBytes (m : Mem) : Nat :=
+  m.blocks.foldl (fun acc blk => if blk.live then acc + blk.heldBytes else acc) 0
 
 /-- The general decision for a request of `n` bytes at attempt `m.allocs`: the oracle fails
-it, or the live heap would exceed the budget. The heap is only summed under a budget. -/
+it, or the live allocations would exceed the budget. They are only summed under a budget. -/
 def Mem.oracleDenies (m : Mem) (n : Nat) : Bool :=
   m.allocPolicy.fails m.allocs n ||
     match m.allocPolicy.budget with
     | none => false
-    | some b => decide (b < m.liveHeapBytes + n)
+    | some b => decide (b < m.liveAllocBytes + n)
 
 /-- `rawAlloc` of `n > 0` bytes: allocation number `Mem.allocs`. `none`: the allocation fails,
 by the failure policy or because the address space has no room for it (`Mem.roomFor`). -/
