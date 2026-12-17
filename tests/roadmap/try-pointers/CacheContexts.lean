@@ -45,7 +45,7 @@ private def bareContext (fc : FCtx) : FCtx := {
   allInsts := fc.allInsts, brT := fc.brT, repT := fc.repT
   retTy := fc.retTy, sourceName := fc.sourceName, fnName := fc.fnName
   localsName := fc.localsName, exitName := fc.exitName
-  floatSemantics := fc.floatSemantics, dialect := fc.dialect
+  dialect := fc.dialect
   mem := fc.mem, memFuncs := fc.memFuncs, layouts := fc.layouts, escaping := fc.escaping }
 
 def main (args : List String) : IO Unit := do
@@ -54,7 +54,7 @@ def main (args : List String) : IO Unit := do
   let unused ← checked "unused" false
   let mut definitions : List String := []
   for f in [used, unused] do
-    let prepared := mkFCtx f #[] #[] .ieee #[f.name] #[]
+    let prepared := mkFCtx f #[] #[] #[f.name] #[]
     let bare := bareContext prepared
     require prepared.instUses.isSome "normal context did not populate its usage cache"
     require bare.instUses.isNone "bare context did not retain the absent-cache default"
@@ -69,7 +69,7 @@ def main (args : List String) : IO Unit := do
       "direct bare emission confused used and unused loads"
     require (emitStmts bare #[] f.body.toList == emitStmts prepared #[] f.body.toList)
       "public statement emission differs between bare and prepared contexts"
-    let parts := emitOneFunction f #[] #[] .ieee #[f.name] #[] #[]
+    let parts := emitOneFunction f #[] #[] #[f.name] #[] #[]
     let bareDef := emitFunctionDef bare bare.fnName bare.localsName bare.exitName f.params f.ret f.body false
     require (bareDef == parts.defn) "complete bare-context function changed generated semantics"
     definitions := definitions ++ parts.types ++ [bareDef]
