@@ -472,22 +472,31 @@ Not proved yet, in order:
   ghost `grant_return`, each of which refunds the grant's fee; a client that keeps a grant cannot
   call `reset` (`granted_epTok_false`), and a leaked grant blocks `reset` for good.
 
-## Allocator identity (M01)
+## Allocator identity and arenas (M01)
+
+*(Merged from `docs/allocator-identity.md`, word for word.)*
 
 Allocators other than the model's `std.mem.Allocator` (`ZigLean/Mem/Alloc.lean`, blocks of kind
 `.heap`) are translated from their Zig code (`--allocator-model translated`,
 [allocator-model.md](allocator-model.md)) and proved down to the OS primitives (OSM-01):
 `std.heap.FixedBufferAllocator` (`tests/roadmap/alloc-fba`: `FBA.fallocSpec`,
 `Client.client_spec`), `std.heap.PageAllocator` (`tests/roadmap/alloc-translated`) and
-`std.heap.ArenaAllocator` (`tests/roadmap/alloc-arena`, this page). An
+`std.heap.ArenaAllocator` (`tests/roadmap/alloc-arena`, [alloc-arena.md](alloc-arena.md)). An
 allocator's identity is its state and its token in the full-state logic, not a block kind: its
 slices lie in the blocks it gets from its child or the OS (`.mapped`, a global or stack buffer), and a
 slice it did not grant has no token.
 
+The hand-written model that gave each allocator an id and its blocks the kind `.owned a`
+(`ZigLean/Mem/Owned.lean`, `OwnedPolicy`, `OwnedAlloc`, `AllocRef`, `Mem.allocators`, premise
+ALC-07) is deleted (steps 1 and 2 of the removal plan in [allocator-model.md](allocator-model.md)),
+with its executable regressions (`tests/roadmap/allocator-identity`). No theorem rested on it:
+its proof layer (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before
+([alloc-spec.md](alloc-spec.md), "Retired claims").
+
 ### Theorems
 
 M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the full-state logic
-(`tests/roadmap/alloc-arena`, this page):
+(`tests/roadmap/alloc-arena`, [alloc-arena.md](alloc-arena.md)):
 
 * cross-allocator frees: a `free`, `resize` or `remap` through the arena needs the arena's token
   of its current epoch, and with it the slice lies past the header of one of the arena's used
@@ -519,11 +528,9 @@ theorems over it.
 
 ## Legacy models
 
-The hand-written model that gave each allocator an id and its blocks the kind `.owned a`
-(`ZigLean/Mem/Owned.lean`, `OwnedPolicy`, `OwnedAlloc`, `AllocRef`, `Mem.allocators`, premise
-ALC-07) is deleted (steps 1 and 2 of the removal plan in [allocator-model.md](allocator-model.md)),
-with its `std`-mode executable regressions (`tests/roadmap/allocator-identity`). No theorem rested
-on it: its proof layer
+The hand-written arena model (`.owned a` blocks in `ZigLean/Mem/Owned.lean`, ALC-07) and its
+`std`-mode executable checks (`tests/roadmap/allocator-identity`) are deleted
+([allocator-model.md](allocator-model.md), removal plan step 2); its proof layer
 (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before, and M01's statements are made
 over the translated arena ([alloc-spec.md](alloc-spec.md), "Retired claims"): a slice the arena
 takes back lies in one of its nodes (`Core.granted_in_node`), and `reset(.free_all)` keeps every
