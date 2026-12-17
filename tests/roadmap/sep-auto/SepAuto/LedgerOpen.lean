@@ -18,40 +18,6 @@ open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
 
 set_option linter.unusedVariables false
 
-/-! ## Row 3: a rule or a goal in a generic logic `L.T` -/
-
-/-- The goal is in a generic logic. -/
-example (L : FLogic) (c : MemM Nat) (P : FAssn) (h : L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) : True := by
-  fail_if_success
-    have : L.T P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
-      fsym [h]
-      done
-  trivial
-
-/-- The rule is for every logic, the goal is total (the fields of `FAllocSpec L`). -/
-example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) : True := by
-  fail_if_success
-    have : FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
-      fsym [h]
-      done
-  trivial
-
-/-- … and partial. -/
-example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) : True := by
-  fail_if_success
-    have : FTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
-      fsym [h]
-      done
-  trivial
-
-/-- … and with the logic given: the rule's conclusion is `FLogic.total.T …`, not unfolded. -/
-example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) : True := by
-  fail_if_success
-    have : FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
-      fsym [h FLogic.total]
-      done
-  trivial
-
 /-! ## Row 66: regions -/
 
 /-- An empty region beside the whole one. -/
@@ -76,24 +42,7 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : 
       done
   trivial
 
-/-! ## The protocol backend: rows fsym-or-witness-order, fsym-forward-bool-fact -/
-
-section WP
-open Zig.Conc Zig.Conc.Proto
-
-attribute [local irreducible] Proto.WP
-
-/-- Row fsym-or-witness-order: the witness is fixed by the first disjunct (`x := a`), the later
-conjunct `R x` is then not provable; the second disjunct is not tried. -/
-example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem) (n : Nat)
-    (R : Nat → Prop) (a b : Nat) (hR : R b) : True := by
-  fail_if_success
-    have : P.WP t (pure ()) (fun _ _ _ _ => ∃ x, (x = a ∨ x = b) ∧ R x) G m n := by
-      fsym
-      done
-  trivial
-
-end WP
+/-! ## The protocol backend: row fsym-forward-bool-fact -/
 
 section Os
 open Zig.Conc Zig.Conc.Proto Zig.Full.FLock Zig.Os

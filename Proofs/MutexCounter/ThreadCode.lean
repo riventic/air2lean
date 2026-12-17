@@ -194,7 +194,7 @@ def workInv (rp : Res) (t : ThreadId) (s : K.σw) (G : ThreadId → Gh) (m : Mem
 /-- `work`'s loop ends after 2 increments. -/
 def workPost (rp : Res) (t : ThreadId) (r : K.Ew × K.σw) (G : ThreadId → Gh) (m : Mem) (_ : Nat) :
     Prop :=
-  r.1 = K.stop ∧ m.current = t ∧ ∃ k, K.P.inv (upd G t (gOut rp k)) m ∧ k = 2
+  r.1 = K.stop ∧ m.current = t ∧ ∃ k, k = 2 ∧ K.P.inv (upd G t (gOut rp k)) m
 
 /-- One run of `work`'s loop: `lock`, the increment of the counter, `unlock`. Walked by `fsym` in
 its `WP` mode, with the protocol's steps and the mutex contract's rules. -/

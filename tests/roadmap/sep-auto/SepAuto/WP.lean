@@ -261,6 +261,19 @@ theorem and_retry {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadI
     P.WP t (pure ()) (fun _ _ _ _ => ∃ v, Even2 v ∧ R v) G m n := by
   fsym
 
+/-- Solving the equality first picks the numeral, but the only fact about `R` uses the
+symbolic witness. The same post must work in either order. -/
+theorem and_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem)
+    (n : Nat) (R : Nat → Prop) (hR : R n) (lo : 2 ≤ n) (hi : n ≤ 2) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ v, v = 2 ∧ R v) G m n := by
+  fsym
+
+/-- The first disjunct chooses `a`, but only `b` satisfies the available fact about `R`. -/
+theorem or_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (R : Nat → Prop) (a b : Nat) (hR : R b) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ x, (x = a ∨ x = b) ∧ R x) G m n := by
+  fsym
+
 /-! ### A protocol's start at `main`'s spawn
 
 A program's start as generated code and a client's protocol name it: the start memory `mem0`,

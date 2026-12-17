@@ -144,6 +144,18 @@ example (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R�
     have : FTotalTriple emp (allocAt ⟨1#6⟩) (fun _ => ⟪R⟫) := by fsym [hA]
   trivial
 
+-- Local equations can form a cycle even when neither right side contains its own left side.
+open Lean Zig.Full.Auto in
+run_meta do
+  let x := mkConst `x
+  let y := mkConst `y
+  let z := mkConst `z
+  let f := mkApp (mkConst `f)
+  unless cyclicRewrite #[] x (f x) &&
+      cyclicRewrite #[(x, f y), (y, f z)] z (f x) &&
+      !cyclicRewrite #[(x, f y), (y, f z)] z (mkNatLit 2) do
+    throwError "incorrect local rewrite cycle detection"
+
 -- The value types: words, numbers, enumerations, structures of values and proofs; not a
 -- command, a function or a container.
 open Lean Meta in

@@ -468,11 +468,12 @@ def mkT (B : Bk) (α P c Q : Expr) : Expr :=
   mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T else ``FLogic.T))
     #[B.L, α, P, c, Q]
 
-/-- The kind of a rule's conclusion: a total (`FTotalTriple`) or partial (`FTriple`) triple of a
-`MemM` command, a thread's (`FTTotalTriple`, `FTTriple`), or a `CTriple` of a concurrent one;
+/-- The kind of a rule's conclusion: a total (`FTotalTriple`) or partial (`FTriple`) triple,
+a rule in a given `FLogic`, a thread's (`FTTotalTriple`, `FTTriple`), or a concurrent `CTriple`;
 `(kind, command)`. -/
 def ruleConcl? (concl : Expr) : Option (Name × Expr) :=
   if concl.isAppOfArity ``CTriple 5 then some (``CTriple, concl.getArg! 3)
+  else if concl.isAppOfArity ``FLogic.T 5 then some (``FLogic.T, concl.getArg! 3)
   else
     [``FTotalTriple, ``FTriple, ``FTTotalTriple, ``FTTriple].findSome? fun k =>
       if concl.isAppOfArity k 4 then some (k, concl.getArg! 2) else none
@@ -4381,6 +4382,46 @@ def stuckUnknown? (Q : Expr) : MetaM (Option (MVarId × List Name × Array Expr)
 
 /-! ## Updates into a postcondition: the planner -/
 
+/-- Does rewriting `lhs` to `rhs` expose `lhs` again, possibly through earlier local
+equations? Follow occurrences in right sides without expanding terms. Each earlier
+equation needs visiting at most once, even when it duplicates a subterm. -/
+def cyclicRewrite (rules : Array (Expr × Expr)) (lhs rhs : Expr) : Bool := Id.run do
+  let mut pending := [rhs]
+  let mut seen : Std.HashSet Expr := {}
+  for _ in [:rules.size + 1] do
+    let e :: rest := pending | return false
+    if (e.find? (· == lhs)).isSome then return true
+    pending := rest
+    for (l, r) in rules do
+      if !seen.contains r && (e.find? (· == l)).isSome then
+        pending := r :: pending
+        seen := seen.insert r
+  return false
+
+/-- Local equations are facts even when unsafe as forward rewrites. Keep the first
+direction in context order and skip an equation that would close a syntactic cycle. -/
+private def localRewrites (hs : Array FVarId) : MetaM SimpTheorems := do
+  let mut thms : SimpTheorems := {}
+  let mut rules := #[]
+  for h in hs do
+    let ty ← instantiateMVars (← h.getType)
+    if let some (_, lhs, rhs) := ty.eq? then
+      if cyclicRewrite rules lhs rhs then continue
+      rules := rules.push (lhs, rhs)
+    thms ← thms.add (.fvar h) #[] (mkFVar h)
+  return thms
+
+/-- The pointer equality fallback after arithmetic normalization. -/
+private def closePtrField (g : MVarId) : TacticM Bool := do
+  let gs ← withoutRecover <| evalTacticAt (← `(tactic| simp only [fsym_arith] at *)) g
+  for sg in gs do
+    let closed ← sg.withContext do
+      let thms ← localRewrites (← getPropHyps)
+      let ctx ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
+      return (← simpTarget sg ctx).1.isNone
+    unless closed do return false
+  return true
+
 /-- Prove `x = y`: pointers by block and offset, numbers by arithmetic, applications of one
 function by congruence (one level at a time). -/
 partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : TacticM Bool := g.withContext do
@@ -4440,7 +4481,7 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
       for sg in ← g.apply (mkConst ``Zig.Full.Auto.ptr_ext') do
         if ← closeWith sg (← `(tactic| rfl)) then continue
         if ← arithCore sg (budget := true) then continue
-        unless ← closeWith sg (← `(tactic| (simp only [fsym_arith] at *; simp only [*]))) do
+        unless ← closePtrField sg do
           s.restore; return false
       return true
     catch _ => s.restore; return false
@@ -6322,7 +6363,12 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let cmdView ← if recCmd then recCommandView cmd else pure ({ expr := cmd } : Simp.Result)
     let cmd ← if recCmd then reduceCtorProjs cmdView.expr else pure cmd
     let ca := concl.getAppArgs
-    let (β, P₀, Q₀) := if kind == ``CTriple then (ca[1]!, ca[2]!, ca[4]!) else (ca[0]!, ca[1]!, ca[3]!)
+    -- The three trailing arguments are always the precondition, command and postcondition.
+    let (β, P₀, Q₀) := (ca[ca.size - 4]!, ca[ca.size - 3]!, ca.back!)
+    if kind == ``FLogic.T then
+      -- Specialize the rule's logic, never infer an unknown goal logic from a rule.
+      if L.conc || L.thr || L.L.hasExprMVar then rollback; return none
+      unless ← isDefEq ca[0]! L.L do rollback; return none
     -- the command the rule is about, and whether the rule applies in this backend: a thread's
     -- rule only in a thread logic or a call (`CTriple`, whose `MemM` steps are a thread's;
     -- sequential logics read theirs from the sequential rules), a sequential rule there with
@@ -6437,7 +6483,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       -- Transport the instantiated contract's command, retaining its original result/P/Q.
       let rawCmd ← instantiateMVars rawCmd
       let concl ← instantiateMVars concl
-      let index := if kind == ``CTriple then 3 else 2
+      let index := ca.size - 2
       let motive ← withLocalDeclD `command (← inferType rawCmd) fun z =>
         mkLambdaFVars #[z] (mkAppN concl.getAppFn (concl.getAppArgs.set! index z))
       let eq ← instantiateMVars (← cmdView.getProof' rawCmd)
@@ -6468,7 +6514,16 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       let pre := if whole then mkApp Q₀ v |>.headBeta else mkSep (mkApp Q₀ v |>.headBeta) R
       mkForallFVars #[v] (mkT L α pre (mkApp f v).headBeta Q)
     let k ← mkFreshExprSyntheticOpaqueMVar kTy
-    if let some hE := planned then
+    if kind == ``FLogic.T then
+      -- The contract is already in this logic. It need not prove total correctness.
+      if !whole then
+        r ← mkAppOptM ``FLogic.frame #[L.L, β, P₀, R, tx, Q₀, r]
+        if let some hE := planned then
+          r ← mkAppM ``pre_eupd #[L.L, hE, r]
+        else
+          r ← mkAppM ``pre_eq #[L.L, ← acEq P (mkSep P₀ R), r]
+      g.assign (← mkAppOptM ``FLogic.bind #[L.L, β, α, P, tx, none, Q, f, r, k])
+    else if let some hE := planned then
       let Q₀R ← withLocalDeclD `v β fun v => do mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
       let fr ← if kind == ``CTriple then mkAppOptM ``CTriple.frame #[none, none, P₀, R, Q₀, tx, r]
         else mkAppOptM (kind ++ `frame) #[none, P₀, R, Q₀, tx, r]
@@ -6583,9 +6638,14 @@ def tryBindRule (g : MVarId) (rule : Expr) : TacticM (Option (List MVarId × Lis
 
 /-- An update lemma `∀ …, EUpd P Q` (an argument of `fsym [u]`, a planner step at returns). A
 local hypothesis that a substitution replaced is none (its rule no longer applies either). -/
+private def updType? (e : Expr) : MetaM (Option Expr) := do
+  try
+    let ty ← instantiateMVars (← inferType e)
+    return if ty.getForallBody.isAppOfArity ``EUpd 2 then some ty else none
+  catch _ => return none
+
 def isUpd (e : Expr) : MetaM Bool := do
-  try return (← instantiateMVars (← inferType e)).getForallBody.isAppOfArity ``EUpd 2
-  catch _ => return false
+  return (← updType? e).isSome
 
 /-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
 as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
@@ -6908,6 +6968,27 @@ def viewRetryState (P : Expr) (wanted : Array AbstractMVarsResult) : MetaM ViewR
   }
 
 /-! ## The caller's updates at a return (`fsym [u]`) -/
+
+/-- Prefer updates producing the return's assertion with compatible constructor arguments.
+An argument can be constrained by a premise (`r = true`), as in a conditional operation's
+success and failure rules. This is only an ordering hint: the planner may use views, frames
+or facts to reach the postcondition even when the heads differ. -/
+private def directUpdate (ty Qv : Expr) : MetaM Bool := do
+  let post := ty.getForallBody.appArg!
+  unless post.getAppFn == Qv.getAppFn && post.getAppNumArgs == Qv.getAppNumArgs do return false
+  let env ← getEnv
+  let targets := Qv.getAppArgs.map (caseCtorName? env)
+  unless targets.any Option.isSome do return true
+  forallTelescope ty fun args concl => do
+    for arg in concl.appArg!.getAppArgs, target in targets do
+      let some ctor := target | continue
+      let clashes (x : Expr) := (caseCtorName? env x).any (· != ctor)
+      if clashes arg then return false
+      unless arg.isFVar do continue
+      for h in args do
+        let some (_, l, r) := (← inferType h).eq? | continue
+        if (l == arg && clashes r) || (r == arg && clashes l) then return false
+    return true
 
 /-- Close an update goal `EUpd P P₀` that plans an update's precondition out of the state: the
 planner, and where it leaves the update goal, the state's atoms viewed as the atoms it did not
@@ -8163,18 +8244,51 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let left ← entail
     if left.isEmpty then return []
     let s1 ← saveState
-    -- an update of the caller's (`fsym [u]`): one that closes it, else the first that applies
-    let mut part? : Option (Tactic.SavedState × List MVarId) := none
+    -- Rank against the original return, before any assignments by the failed entailment.
+    -- Keep caller order within each bucket and across buckets for partial results.
+    s.restore
+    let mut updates := #[]
     for u in user do
       let u ← refreshUser u
-      unless ← isUpd u do continue
+      let some ty ← updType? u | continue
+      updates := updates.push (u, ty)
+    let mut direct := #[]
+    let mut deferred := #[]
+    for (u, ty) in updates, i in [:updates.size] do
+      if updates.size == 1 || (← directUpdate ty Qv) then
+        direct := direct.push (i, u)
+      else deferred := deferred.push (i, u)
+    let mut part? : Option (Tactic.SavedState × List MVarId) := none
+    let mut first := user.size
+    let mut attempted : Nat := 0
+    let mut rejected : Nat := 0
+    -- If no update closes, viewAtoms tries one-way views in demand order. Buffer
+    -- each plan's misses so ranking cannot change which view gets the atom first.
+    let demands := (← caches).wanted
+    let initial ← demands.get
+    let mut misses := Array.replicate updates.size (#[] : Array AbstractMVarsResult)
+    for (i, u) in direct ++ deferred do
       s.restore
-      let some (pf, left) ← reportLimit m!"the update {u} at a return" (tryUpd g c u P Qv) | continue
+      attempted := attempted + 1
+      demands.set #[]
+      let result ← reportLimit m!"the update {u} at a return" (tryUpd g c u P Qv)
+      misses := misses.set! i (← demands.get)
+      demands.set initial
+      let some (pf, left) := result | do
+        rejected := rejected + 1
+        continue
       g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, pf])
-      if left.isEmpty then return []
+      if left.isEmpty then
+        trace[fsym.prof] "updates {attempted}/{updates.size} attempted, {rejected} rejected, closed"
+        return []
       trace[fsym] "update {u}: goals left {← left.mapM fun g => do instantiateMVars (← g.getType)}"
-      if part?.isNone then part? := some (← saveState, left)
-    let wanted ← (← caches).wanted.get
+      if i < first then
+        part? := some (← saveState, left)
+        first := i
+    if attempted > 0 then
+      trace[fsym.prof] "updates {attempted}/{updates.size} attempted, {rejected} rejected, open"
+    let wanted := misses.foldl (fun ws more => more.foldl pushWanted ws) initial
+    demands.set wanted
     s.restore
     -- (before the value's split, the extra facts and the views: a refuted branch costs no walk)
     if ← unreachable then return []
@@ -8638,8 +8752,7 @@ def fieldEqs (skip? : Option FVarId := none) : MetaM (Array Expr) := do
 normalized excludes its equation type, including duplicate proofs, so it cannot erase itself. -/
 def wpFactCtx (extra : Array Syntax) (skip? : Option FVarId := none) : TacticM Simp.Context := do
   let ctx ← wpHypCtx extra
-  let mut eqs : SimpTheorems := {}
-  for e in ← fieldEqs skip? do eqs ← eqs.add (.fvar e.fvarId!) #[] e
+  let eqs ← localRewrites ((← fieldEqs skip?).map (·.fvarId!))
   Simp.mkContext (simpTheorems := ctx.simpTheorems.push eqs)
     (congrTheorems := ← getSimpCongrTheorems)
 
@@ -9263,7 +9376,8 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     let b ← mkFreshExprSyntheticOpaqueMVar (t.getArg! 1)
     g.assign (← mkAppM ``And.intro #[a, b])
     let (x, y) := if hasWP (t.getArg! 0) then (b, a) else (a, b)
-    let unknowns := (← instantiateMVars (← x.mvarId!.getType)).hasExprMVar
+    let tx ← instantiateMVars (← x.mvarId!.getType)
+    let unknowns := tx.hasExprMVar
     let s0 ← saveState
     let walk0 ← (← caches).saveWalk
     let lx ← wpGoal x.mvarId! user extra fuel noCases
@@ -9277,8 +9391,15 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     -- first, if that leaves fewer goals and none with an unknown; `proto.fin ?g` took a fact of
     -- another thread's ghost value, `proto.inv (upd G' t ?g) m'` gives the thread's own. Not
     -- for a part with a walk, which is walked once.)
-    if !unknowns || lx.isEmpty || hasWP (← instantiateMVars (← y.mvarId!.getType)) then
-      return left
+    if !unknowns || left.isEmpty then return left
+    let ty ← y.mvarId!.getType
+    if hasWP (← instantiateMVars ty) then return left
+    -- Even a solved first part can have fixed a shared witness too eagerly. In
+    -- `∃ k, k = 2 ∧ I k`, a fact `I n` can supply `n` with `n = 2` by arithmetic.
+    -- Retry only if the two parts shared an unknown before the first attempt.
+    if lx.isEmpty then
+      let ms := (tx.collectMVars {}).result
+      unless (ty.collectMVars {}).result.any ms.contains do return left
     let sA ← saveState
     let walkA ← (← caches).saveWalk
     s0.restore
@@ -9381,7 +9502,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
 /-- An atom by a caller's lemma, then a current local function whose conclusion unifies with
 it in full (reducibly). Local premises use the same bounded chain with no case search. -/
 partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
-    (noCases := false) :
+    (noCases := false) (callerOnly := false) :
     TacticM Bool := g.withContext do
   let c ← caches
   let lemmas ← c.chain.get
@@ -9389,6 +9510,7 @@ partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fue
   if depth ≥ 3 then return false
   let t ← instantiateMVars (← g.getType)
   for local_ in [false, true] do
+    if local_ && callerOnly then break
     let head ← if local_ then do
         pure (← whnfR t).consumeMData.getAppFn
       else pure t
@@ -9865,10 +9987,19 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
           (← caches).inferPosts.modify (·.push m)
           Report.notePost m "return"
     let h0 ← IO.getNumHeartbeats
-    let gs ← if (wpArgs? (← instantiateMVars (← g.getType))).isSome then wpEntry g user extra
+    let protocol := (wpArgs? (← instantiateMVars (← g.getType))).isSome
+    let gs ← if protocol then wpEntry g user extra
       else walk g user extra 400
     -- the returns into unknown exit posts that no loop's continuation joined
     let gs := gs ++ (← finishExits (mkMVar g))
+    -- Closing a remaining pure obligation is all or nothing. Do not assign a walk's
+    -- outstanding witnesses, start a new program walk or search for a local rule.
+    let gs ← if protocol || chain.isEmpty then pure gs else
+      gs.filterM fun m => m.withContext do
+        if ← m.isAssigned then return false
+        let t ← instantiateMVars (← m.getType)
+        if t.hasExprMVar || !(t.isAppOfArity ``Eq 3 || (← isArithProp t)) then return true
+        return !(← wpChain m user extra 400 (noCases := true) (callerOnly := true))
     trace[fsym.total] "heartbeats {((← IO.getNumHeartbeats) - h0) / 1000}"
     -- (an unknown of the proof that no goal left names: an engine fault, shown before the
     -- kernel rejects the proof)
@@ -9898,6 +10029,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
   -- the caller's terms in the goal's context (its local `have`s), which `refreshUser` relates
   -- to the context of each later step
   let userCtx ← getLCtx
+  let sequential := (wpArgs? (← instantiateMVars (← getMainTarget)).getForallBody).isNone
   let mut user := #[]
   let mut extra := #[]
   let mut chain := #[]
@@ -9938,7 +10070,8 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
       extra := extra.push a
       if (← instantiateMVars concl).consumeMData.isAppOfArity ``Exists 2 then
         forwardEx := forwardEx.push e
-      else if ← isChainConcl concl then chain := chain.push e
+      else if (sequential && concl.consumeMData.isAppOfArity ``Eq 3) || (← isChainConcl concl) then
+        chain := chain.push e
       if ← isForwardRule ty then forward := forward.push e
   let g ← getMainGoal
   let gs ← if fsym.report.get (← getOptions) then do
