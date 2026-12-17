@@ -637,22 +637,24 @@ types, so an *array item* may be an `auto` struct or a tagged union; its bits ar
 (`Type.bitSize` of a non-packed container) and its memory image is the exporter's layout, the
 tag included (`compile-errors/README.md` in `tests/roadmap/packed-casts`). So may a
 non-pointer optional, whose bits are its ABI size: the payload (any item type above), a flag
-byte, padding (`Zig.Enc.optionRepr`). `inField`: `id` is in a field of a struct or union, at
-any depth; an optional there stays outside, since the container's own encoding decodes it, not
-the cast's flag rule (`emitStorageEnc`'s `reprOpt`). So may a tuple, at any depth below an item:
-its bits are its ABI size, its memory image the exporter's layout (`Zig.Enc.tupleCons`; `modelLayout`
-with `tuples`). A tuple is no container of its own here: the cast's dictionaries decode its
-fields (`emitStorageEnc` threads `reprOpt` into `Zig.Enc.tupleCons`), so a tuple field may be
-whatever an item may be. Below a struct or union field (`inField`) its fields stay fields.
+byte, padding (`Zig.Enc.optionRepr`). So may a tuple: its bits are its ABI size, its memory image
+the exporter's layout (`Zig.Enc.tupleCons`; `modelLayout` with `tuples`).
+
+The cast's own dictionaries (`emitStorageEnc`'s `reprOpt`) decode an item, an optional's or an
+error union's payload, and the fields of a tuple (`Zig.Enc.tupleCons`) and of an `auto` struct
+(`Zig.Enc.record`, the struct's instance at the cast's field dictionaries), at any depth: such a
+payload or field may be whatever an item may be. A tagged union's payload is decoded by the
+union's registered instance, and so is an `extern` container's field: `inField`, at any depth
+below it. An optional there stays outside, since that encoding decodes it, not the cast's flag
+rule.
 
 So may error storage (`autoItems`): an error set (`anyerror` too), an error union or an optional
-of either, as an item, an optional item's payload, an error union item's payload or a tuple field
-of one of these. Its bytes are
-the error integer holding the error's code in the compilation's numbering (`ZigLean/Mem/ErrRepr.lean`),
-so the cast needs that numbering (`errTable`: the exporter's `error-table.air2lean`) and an error
-integer without padding bits (`errBits` = 8 · its ABI size: 8, 16 or 32; which bits a load reads
-of a padded one, a `u10` or a `u24`, is the backend's). In a field of a struct or union it stays
-outside: the container's own encoding stores errors symbolically. -/
+of either, wherever the cast's dictionaries decode it. Its bytes are the error integer holding the
+error's code in the compilation's numbering (`ZigLean/Mem/ErrRepr.lean`), so the cast needs that
+numbering (`errTable`: the exporter's `error-table.air2lean`) and an error integer without padding
+bits (`errBits` = 8 · its ABI size: 8, 16 or 32; which bits a load reads of a padded one, a `u10`
+or a `u24`, is the backend's). Below a tagged union's payload or an `extern` field (`inField`) it
+stays outside: the container's own encoding stores errors symbolically. -/
 partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (autoItems : Bool := false) (inField : Bool := false) (errBits : Nat := 16)
     (errTable : Bool := false) : Except String Nat := do
@@ -662,19 +664,19 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     | none => throw s!"a type without a layout in the AIR file (type {t})"
   let recur (t : TyId) := reprBitSize types layouts t autoItems inField errBits errTable
   let field (t : TyId) := reprBitSize types layouts t autoItems (inField := true) errBits errTable
-  -- An array item, or (`autoItems`) an optional item's payload.
-  let item (c : TyId) : Except String Nat :=
-    match types[c]? with
-    | some (.struct _ "auto" fields) | some (.union _ _ (some _) fields) =>
-      if !autoItems then
-        throw s!"an array of `auto` structs or tagged unions (type {c}; items without a \
-          guaranteed in-memory layout; Sema rejects its `@bitCast` from Zig 0.16.0)"
-      else do
-        for (_, t) in fields do let _ ← field t
-        (8 * ·) <$> sizeOf c
-    | _ => recur c
   let some ty := types[id]? | throw s!"an unknown type (type {id})"
   match ty with
+  | .struct _ "auto" fields | .union _ _ (some _) fields =>
+    if !autoItems then
+      throw s!"an `auto` struct or tagged union (type {id}; without a guaranteed in-memory \
+        layout; Zig 0.14.1 and 0.15.2 accept an array of them, Sema rejects it from Zig 0.16.0)"
+    else do
+      -- Its bits are its ABI size, its memory image the exporter's layout. A struct's fields are
+      -- decoded by the cast's dictionaries (`Zig.Enc.record`), so they take its own context; a
+      -- tagged union's payloads by the union's registered instance: they are fields.
+      let isStruct := ty matches .struct ..
+      for (_, t) in fields do let _ ← if isStruct then recur t else field t
+      (8 * ·) <$> sizeOf id
   | .int _ bits | .float bits => pure bits
   | .bool => pure 1
   | .void => pure 0
@@ -687,7 +689,7 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     for (_, t) in fields do let _ ← field t
     (8 * ·) <$> sizeOf id
   | .array len child sentinel =>
-    let eb ← item child
+    let eb ← recur child
     let es ← sizeOf child
     let count := len + if sentinel then 1 else 0
     pure (if count == 0 then 0 else (count - 1) * 8 * es + eb)
@@ -709,9 +711,8 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     else do
       -- An item, an item's payload or a field of one (0.14.1/0.15.2): its bits are its ABI
       -- size, its memory image the exporter's layout (`Zig.Enc.tupleCons`), padding undefined.
-      -- Below an item its fields are items (see above); below a struct or union field the
-      -- container's dictionary decodes them, and they stay fields.
-      for t in fields do let _ ← if inField then field t else item t
+      -- Its fields take its own context, as a struct's do (see above).
+      for t in fields do let _ ← recur t
       let _ ← modelLayout types layouts id errBits (tuples := true)
       (8 * ·) <$> sizeOf id
   | .errorSet _ | .errorUnion .. =>
@@ -719,8 +720,9 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
       throw s!"error storage (type {id}; Zig 0.14.1 and 0.15.2 accept an array of errors, Sema \
         rejects it from Zig 0.16.0)"
     else if inField then
-      throw s!"error storage in a field of a struct or union (type {id}; the container's own \
-        encoding stores errors symbolically, not as the compilation's error codes)"
+      throw s!"error storage in a tagged union's payload or an `extern` field (type {id}; the \
+        container's own encoding stores errors symbolically, not as the compilation's error \
+        codes)"
     else if !errTable then
       throw s!"error storage (type {id}) without the compilation's error numbering (its bytes \
         are the error codes; `error-table.air2lean`, written by the patched exporter for such a \
@@ -730,7 +732,7 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
         which of its padding bits a load reads is the backend's"
     else do
       -- An error union's payload is decoded by the cast's dictionary, as an optional's is.
-      if let .errorUnion _ payload := ty then let _ ← item payload
+      if let .errorUnion _ payload := ty then let _ ← recur payload
       (8 * ·) <$> sizeOf id
   | .ptr .. => throw s!"a pointer or slice (type {id}; the model's pointer bytes carry \
       provenance, not integer bits)"
@@ -742,15 +744,15 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
       throw s!"an optional (type {id}; no guaranteed in-memory layout; Zig 0.14.1 and 0.15.2 \
         accept an array of optionals, Sema rejects it from Zig 0.16.0)"
     else if inField then
-      throw s!"an optional in a field of a struct or union (type {id}; the cast's flag rule \
-        covers an optional array item and its payload, not one that the container's own \
-        encoding decodes)"
+      throw s!"an optional in a tagged union's payload or an `extern` field (type {id}; the \
+        cast's flag rule covers an optional that the cast's own dictionaries decode, not one \
+        that the container's own encoding decodes)"
     else do
       -- An item on 0.14.1/0.15.2: the payload at offset 0, the flag byte at the payload's
       -- size, padding to its alignment (`Zig.Enc.optionRepr`); `Type.bitSize` is the ABI size.
       -- The flag's offset is pinned by the exporter's payload and optional layouts. An optional
       -- error set (`?E`) has no flag: null is code 0, and its layout is the error integer's.
-      let _ ← item child
+      let _ ← recur child
       let agrees (t : TyId) : Except String Bool := do
         let (s, a) ← modelLayout types layouts t errBits (tuples := true)
         pure (layouts[t]?.map (fun l => (l.size, l.align)) == some (some s, some a))
@@ -758,8 +760,8 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
         throw s!"an optional (type {id}) whose layout in the AIR file is not its payload's, \
           a flag byte and padding"
       (8 * ·) <$> sizeOf id
-  | _ => throw s!"a type without a guaranteed in-memory layout (type {id}: an `auto` struct, \
-      tagged union or another type Sema rejects in a `@bitCast`)"
+  | _ => throw s!"a type without a guaranteed in-memory layout (type {id}: a type Sema rejects \
+      in a `@bitCast`)"
 
 def isVectorTy (types : Array Ty) (id : TyId) : Bool :=
   match types[id]? with | some (.vector ..) => true | _ => false

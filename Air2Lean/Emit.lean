@@ -300,11 +300,14 @@ allowzero) is stored with `Zig.nullablePtrEnc`: null is eight zero bytes; a null
 (`[]allowzero T`) with `Zig.nullableSliceEnc`. An optional of either has a flag after the
 payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 
-`reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional array item, or such an
-item's optional payload, is `Zig.Enc.optionRepr`, whose flag byte other than 0 or 1 is
-`.unspecified` (`reprBitSize` admits an optional nowhere else in such a cast). Its error storage
-(an error set, `?E`, `E!T`) is the error integer holding the code in the compilation's numbering
-(`Zig.errorCodeEnc` & co. over `errorTable`, which the checker requires). -/
+`reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional below an array item
+(through optional and error union payloads and the fields of tuples and `auto` structs) is
+`Zig.Enc.optionRepr`, whose flag byte other than 0 or 1 is `.unspecified` (`reprBitSize` admits
+an optional nowhere else in such a cast). Its error storage (an error set, `?E`, `E!T`) is the
+error integer holding the code in the compilation's numbering (`Zig.errorCodeEnc` & co. over
+`errorTable`, which the checker requires). A tuple or an `auto` struct holding either is decoded
+with these field dictionaries (`Zig.Enc.tupleCons`, `Zig.Enc.record`); a tagged union or an
+`extern` container keeps its registered instance. -/
 partial def emitStorageEnc (structNames : Array (String × String)) (types : Array Ty)
     (errBits : Nat) (id : TyId) (layouts : Array Layout := #[]) (ptrBits : Nat := 64)
     (intExt : Option String := none) (reprOpt : Bool := false) (order : String := ".little") :
@@ -320,6 +323,10 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})"
       | _ => "none"
     some s!"Zig.{name} {errBits} errorTable {dom}"
+  -- A tuple's or struct's field: its storage dictionary, else its registered instance.
+  let enc (t : TyId) : String := match emitStorageEnc structNames types errBits t layouts with
+    | some e => s!"({e})"
+    | none => s!"(inferInstance : Zig.Enc ({emitTy structNames types types[t]! (ptrBits := ptrBits)}))"
   match types[id]? with
   | some (.int signed bits) => intStorageEnc intExt order layouts id signed bits
   -- A float, a vector under the profile's alignment cap (`Layout.alignCap`): the encoding at the
@@ -363,18 +370,40 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   | some (.tuple fields) => do
     -- The exporter's layout, built from the last field (`Zig.Enc.tupleCons`); `Unit` (no
     -- fields) has its own instance. Its fields keep `reprOpt`: `Check.reprBitSize` admits in
-    -- them what it admits in an item, and only below an item (a named container's dictionary,
-    -- `emitEnc`, builds its fields without `reprOpt`).
+    -- them what it admits in an item, and only below an item (a tagged union's dictionary,
+    -- `emitEnc`, builds its payloads without `reprOpt`).
     let l ← layouts[id]?
     let (size, align) ← (do pure (← l.size, ← l.align) : Option (Nat × Nat))
     let fieldsOffs := fields.zip l.offsets
     let some (lastTy, lastOff) := fieldsOffs.back? | none
     unless fieldsOffs.size == fields.size do none
-    let enc (t : TyId) : String := match emitStorageEnc structNames types errBits t layouts with
-      | some e => s!"({e})"
-      | none => s!"(inferInstance : Zig.Enc ({emitTy structNames types types[t]! (ptrBits := ptrBits)}))"
     some <| fieldsOffs.pop.foldr (fun (t, o) rest => s!"Zig.Enc.tupleCons {o} {enc t} ({rest})")
       s!"Zig.Enc.tupleLast {size} {align} {lastOff} {enc lastTy}"
+  | some ty@(.struct _ "auto" fields) => do
+    -- Below a representation cast's item (`reprOpt`): the struct's registered instance with the
+    -- cast's field dictionaries (`Zig.Enc.record`, `ZigLean/Mem/Tuple.lean`); `Check.reprBitSize`
+    -- admits in its fields what it admits in an item. Also the registered instance's form for a
+    -- struct that has none (`memNamed`: it holds a tuple or an `anyerror`, stored by casts only).
+    unless reprOpt || (modelLayout types layouts id errBits).toOption.isNone do none
+    let l ← layouts[id]?
+    let (size, align) ← (do pure (← l.size, ← l.align) : Option (Nat × Nat))
+    unless l.offsets.size == fields.size && 0 < fields.size do none
+    let fm := memberLookup ty (structNames.map (·.2))
+    let name := emitTy structNames types ty (ptrBits := ptrBits)
+    let parts := fields.zip l.offsets
+    let some ((_, lastTy), lastOff) := parts.back? | none
+    let ps := parts.pop.foldr (fun ((_, t), o) rest => s!"Zig.Enc.Parts.cons {o} {enc t} ({rest})")
+      s!"Zig.Enc.Parts.last {lastOff} {enc lastTy}"
+    -- `v.f₀, v.f₁, …` as the right-nested tuple, and field `i` of it: `t.2.….2.1`.
+    let names := fields.map (fm ·.1)
+    let n := names.size
+    let proj (i : Nat) : String :=
+      "t" ++ String.join (List.replicate i ".2") ++ (if i + 1 == n then "" else ".1")
+    let toFields := String.intercalate ", " (names.toList.map (s!"v.{·}"))
+    let ofFields := String.intercalate ", " ((names.toList.zip (List.range n)).map fun (f, i) =>
+      s!"{f} := {proj i}")
+    some s!"Zig.Enc.record {size} {align} (fun (v : {name}) => ({toFields})) \
+      (fun t => (\{ {ofFields} } : {name})) ({ps})"
   -- A vector of the self-hosted x86_64 backend (`Layout.stridedLanes`): integer and float lanes
   -- at their ABI stride, each in its storage encoding (`Zig.Vec.stridedEnc`); `bool` lanes
   -- bit-packed at that backend's size (`Zig.Vec.x86BoolEnc`). `Check.lean`'s `modelLayout` gives
@@ -556,7 +585,10 @@ def rawUnionInit (u layout : String) (size : Nat) (v t : String) (bigBits : Opti
   s!"(⟨{init} {size} ({v} : {t})⟩ : {u})"
 
 /-- The `Zig.Enc` instance of a struct or enum that can be in memory (`ZigLean/Mem/Enc.lean`):
-the size, alignment and field offsets from the exporter. -/
+the size, alignment and field offsets from the exporter. A struct's is, definitionally,
+`Zig.Enc.record` at its fields' storage dictionaries (`ZigLean/Mem/Tuple.lean`): keep the two in
+step, since a representation cast binds `Zig.Enc.record` at its own field dictionaries
+(`emitStorageEnc`). -/
 def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
   let ptrBits := 8 * ptrBytesOf s.srcLayouts
   let order := Dialect.orderTermOf s.bigEndian
@@ -802,7 +834,11 @@ partial def memNamed (types : Array Ty) (layouts : Array Layout) (errBits : Nat)
   if (modelLayout types layouts id errBits tuples).toOption.isNone then acc else
   match types[id]? with
   | some (.struct name _ fs) =>
-    if acc.contains name then acc else fs.foldl (fun a (_, t) => recur a t) (acc.push name)
+    -- A struct that holds a tuple or an `anyerror` (`tuples`) is in memory only as a
+    -- representation cast's operand, decoded by `Zig.Enc.record` (`emitStorageEnc`): no instance.
+    let ordinary := (modelLayout types layouts id errBits).toOption.isSome
+    if acc.contains name then acc
+    else fs.foldl (fun a (_, t) => recur a t) (if ordinary then acc.push name else acc)
   | some (.enum name ..) => if acc.contains name then acc else acc.push name
   | some (.union name _ tag fs) =>
     if acc.contains name then acc
