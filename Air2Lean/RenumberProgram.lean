@@ -402,6 +402,39 @@ theorem placeRoots_ren (hρ : Inj ρ) (insts : Array Inst) :
     all_goals rfl
   all_goals rfl
 
+theorem ptrToRawUnion_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) (b : InstId) :
+    ptrToRawUnion types (insts.map (renInst ρ)) (ρ b) = ptrToRawUnion types insts b := by
+  simp only [ptrToRawUnion, find?_id_ren hρ, Option.bind_map, Function.comp_def, renInst_ty]
+
+theorem rawFieldPtrs_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) :
+    rawFieldPtrs types (insts.map (renInst ρ)) = (rawFieldPtrs types insts).map ρ := by
+  simp only [rawFieldPtrs]
+  rw [Array.foldl_map]
+  apply foldl_hom_nil
+  intro i hmem acc
+  rcases i with ⟨id, ty, op⟩
+  simp only [renInst_op, renInst_id]
+  cases op
+  case fieldPtr b n =>
+    cases b
+    case inst x =>
+      simp only [renOp, renFlat, renVal, contains_ren hρ, ptrToRawUnion_ren hρ]
+      split <;> simp [Array.map_push]
+    all_goals rfl
+  case fieldParentPtr b n =>
+    cases b
+    case inst x =>
+      simp only [renOp, renFlat, renVal, contains_ren hρ]
+      split <;> simp [Array.map_push]
+    all_goals rfl
+  case bitcast s b =>
+    cases b
+    case inst x =>
+      simp only [renOp, renFlat, renVal, contains_ren hρ]
+      split <;> simp [Array.map_push]
+    all_goals rfl
+  all_goals rfl
+
 theorem placesOf_ren (hρ : Inj ρ) (roots : Array (InstId × InstId)) (a : InstId) :
     placesOf (roots.map (ren2 ρ)) (ρ a) = (placesOf roots a).map ρ := by
   simp only [placesOf, Array.filterMap_map, Array.map_filterMap]
@@ -453,6 +486,10 @@ theorem push_root_ren (hρ : Inj ρ) (roots : Array (InstId × InstId)) (acc : A
 theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     usesEscapingAllocs (renFunc ρ f) = (usesEscapingAllocs f).map ρ := by
   simp only [usesEscapingAllocs, allInsts_renFunc, placeRoots_ren hρ, Array.foldl_map]
+  have hraw : rawFieldPtrs (renFunc ρ f).types (f.allInsts.map (renInst ρ)) =
+      (rawFieldPtrs f.types f.allInsts).map ρ := by
+    simpa [renFunc, Func.withBody] using rawFieldPtrs_ren hρ f.types f.allInsts
+  rw [hraw]
   apply foldl_hom_nil
   intro i hmem acc
   simp only [renInst_op, renInst_id, renInst_ty, valueOperands_renOp, atomicPlaces_renOp]
@@ -461,6 +498,12 @@ theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     congr 1
     rcases i with ⟨id, ty, op⟩
     cases op
+    case fieldPtr p n =>
+      cases p
+      case inst x =>
+        simp only [renOp, renFlat, renVal, contains_ren hρ]
+        split <;> simp [renVal]
+      all_goals simp [renOp, renFlat, renVal]
     case store p v =>
       simp only [renOp, renFlat, hasNestedUndef_ren]
       cases v <;> cases p <;> simp [renVal, find?_id_ren hρ, Option.map_map, Function.comp_def, renFunc,

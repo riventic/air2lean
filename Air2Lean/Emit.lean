@@ -148,8 +148,10 @@ def helperNames (ty : Ty) (reserved : Array String := #[]) : Array (String × St
     | .enum _ _ exhaustive _ =>
       (if exhaustive then #[] else #["bits", "mk"]) ++ #["toBits", "ofInt?", "isNamed", "tagName"]
     | .union _ _ tag fs =>
+      -- An `extern` or `packed` union writes a field whole (`set_f`), never reading it.
       (if tag.isSome then #["tag"] else #[]) ++ (fs.flatMap fun (p : String × TyId) =>
-        #[s!"get_{p.1}", s!"modify_{p.1}"] ++ (if tag.isSome then #[s!"setTag_{p.1}"] else #[])) ++
+        if tag.isSome then #[s!"get_{p.1}", s!"modify_{p.1}", s!"setTag_{p.1}"]
+        else #[s!"get_{p.1}", s!"set_{p.1}"]) ++
       -- A retagged payload (MM-13): its constructor and the writes that define it.
       (if tag.isSome && fs.size > 1 then fs.flatMap fun (p : String × TyId) =>
         #[s!"undef_{p.1}", s!"set_{p.1}", s!"setField_{p.1}"] else #[])
@@ -742,11 +744,14 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
     let (get, set) := match layout, width with
       | "packed", some w => (packedUOp s.bigEndian w "get", packedUOp s.bigEndian w "set")
       | _, _ => let ns := rawUnionNs layout; (s!"{ns}.get", s!"{ns}.set")
+    -- A field write is whole (`set_f`): it does not read the field, so bytes that are no value
+    -- of the field's type never become a value. A place inside a field is memory
+    -- (`Air2Lean/Memory.lean`'s `rawFieldPtrs`).
     let perField := fields.toList.flatMap fun (f, id) =>
       let t := tyStr id
       ["", s!"def {n}.{hn s!"get_{f}"} (u : {n}) : Zig.Result ({t}) := {withStorageEnc structNames s.srcTypes s.errBits id s!"{get} ({t}) u.bytes" s.srcLayouts}", "",
-       s!"def {n}.{hn s!"modify_{f}"} (g : {t} → {t}) (u : {n}) : {n} :=",
-       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{set} u.bytes (g (Zig.Raw.getD ({get} ({t}) u.bytes)))⟩" s.srcLayouts}"]
+       s!"def {n}.{hn s!"set_{f}"} (v : {t}) (u : {n}) : {n} :=",
+       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{set} u.bytes v⟩" s.srcLayouts}"]
     -- A packed union is also a packable value (`Zig.Packed`, `ZigLean/PackedRepr.lean`): a
     -- field of a packed struct, a bit-pointer target, a logical `@bitCast` operand.
     let packedInst := match layout, width with
@@ -926,9 +931,11 @@ inductive PathStep where
   /-- `union`: the union's Lean name; `getName`/`modifyName`: the field's accessors
   (`FCtx.unionField?`). `fresh`: for a field whose payload a retag leaves undefined (MM-13), the
   helpers that write the whole payload (`set_f`) and one whole field of a struct payload
-  (`setField_f`, `none` if the payload is not a struct). -/
+  (`setField_f`, `none` if the payload is not a struct). `raw`: an `extern` or `packed` union,
+  whose `modifyName` is its `set_f`, a whole-field write; the path ends at such a field
+  (`Air2Lean/Memory.lean`'s `rawFieldPtrs`). -/
   | ufield (union : String) (getName modifyName : String)
-      (fresh : Option (String × Option String) := none)
+      (fresh : Option (String × Option String) := none) (raw : Bool := false)
   deriving Inhabited
 
 /-- The identity of an executable declaration after loop extraction and body splitting.
@@ -1677,7 +1684,7 @@ def FCtx.logicalBitCastExpr? (fc : FCtx) (safe : Bool) (a : Val) (dst : TyId) (a
   pure s!"({body} : Zig.Result ({dstTy}))"
 
 /-- The Lean name of a union type, and its field `idx`: the Zig name (in accessor names
-`get_f`, `modify_f`, `setTag_f`; `mangleField` for the constructor) and whether it has no
+`get_f`, `modify_f` or `set_f`, `setTag_f`; `mangleField` for the constructor) and whether it has no
 payload. -/
 def FCtx.unionField? (fc : FCtx) (uty : Ty) (idx : Nat) : Option (String × String × Bool) :=
   match uty with
@@ -1733,9 +1740,12 @@ def FCtx.computePlaces (fc : FCtx) : Array (InstId × InstId × Array PathStep) 
         let step := match base with
           | .struct _ _ fields =>
             PathStep.field ((fields[idx]?).map (fc.memberName base ·.1) |>.getD s!"fld{idx}")
-          | .union .. =>
+          | .union _ _ tag _ =>
             match fc.unionField? base idx with
             | some (u, f, _) =>
+              if tag.isNone then
+                .ufield u (fc.helperName base s!"get_{f}") (fc.helperName base s!"set_{f}") (raw := true)
+              else
               let fresh := (unionFreshPayload fc.types base idx (fc.structNames.map (·.2))).map fun structFields =>
                 (fc.helperName base s!"set_{f}",
                  structFields.map fun _ => fc.helperName base s!"setField_{f}")
@@ -1840,7 +1850,7 @@ def FCtx.loadPlace (fc : FCtx) (v : Val) : String × Nat :=
     path.foldl (init := (s!"(← get).{field}", 1)) fun (e, binds) step =>
       match step with
       | .field f => (s!"({e}).{f}", binds)
-      | .ufield u g _ _ => (s!"(← {fc.callRName} ({u}.{g} {e}))", binds + 1)
+      | .ufield u g _ _ _ => (s!"(← {fc.callRName} ({u}.{g} {e}))", binds + 1)
   | none => (placeholder "load through a pointer that is not a place", 0)
 
 /-- `base` with the value `old` at `path` replaced by `new old`. -/
@@ -1848,7 +1858,13 @@ def setPath (path : List PathStep) (new : String → String) (base : String) : S
   match path with
   | [] => new base
   | .field f :: rest => s!"\{ {base} with {f} := {setPath rest new s!"({base}).{f}"} }"
-  | .ufield u _ m fresh :: rest =>
+  -- An `extern` or `packed` union field: written whole, its old bytes never read. A place
+  -- inside the field, or a write that reads the old value, is outside this form
+  -- (`Air2Lean/Memory.lean`'s `rawFieldPtrs` makes such a local memory).
+  | .ufield u _ set _ true :: rest =>
+    if rest.isEmpty && new "a" == new "b" then s!"({u}.{set} ({new "_"}) {base})"
+    else placeholder "a write of part of an extern or packed union field to a local"
+  | .ufield u _ m fresh _ :: rest =>
     let inner := setPath rest new "x"
     let whole := inner == setPath rest new "y"
     let modify := s!"({u}.{m} (fun {if whole then "_" else "x"} => {inner}) {base})"
