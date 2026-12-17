@@ -304,9 +304,6 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
 
 /-! ## The threads -/
 
-theorem upd0_1 (G : ThreadId → Gh) (g : Gh) : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
-theorem upd1_0 (G : ThreadId → Gh) (g : Gh) : upd G 1 g 0 = G 0 := upd_ne _ _ (by decide)
-
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
   spawners_of_getElem fun i hi => by
@@ -321,13 +318,6 @@ theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.t
 theorem R_eq_of {Y Y' : ThreadId → X} (hh : held (fun u => (Y' u).ph) = held (fun u => (Y u).ph))
     (hs : sum (fun u => (Y' u).ph) = sum (fun u => (Y u).ph)) : R Y' = R Y := by
   unfold R pv Pool; rw [hh, hs]
-
-/-- A thread out of the condition's code gets another ghost value out of it, at the same memory
-(`FCond.Inv.frame`). -/
-theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
-    (hI : C.Inv L G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    C.Inv L (upd G t g) m :=
-  hI.out_upd h₀ h₁
 
 /-- **A change of `t`'s part keeps `U`**, at the same memory: the places stay. -/
 theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Res} (hu : U G rX m) :
@@ -519,7 +509,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         rw [hs1] at hu'; obtain rfl : u = 0 := by unfold ThreadId at *; omega
         rw [hG0L]; decide)
   have hI := hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (by simp) hclk
-  have hI' := cinv_out (cinv_out hI (t := 1) (g := gW rP 0 false 0) hG1c rfl)
+  have hI' := FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := 1) (g := gW rP 0 false 0) hG1c rfl)
     (t := 0) (g := gW rM 0 false 0) (by rw [upd1_0]; exact hG0c) rfl
   have hsat := FCond.Sated.congr (C := C) hhS
   refine ⟨hs1, rfl, rX, by rw [hs1] at hL'; exact hL', ⟨⟨⟨?_, .inr ⟨by simp [hs1], ?_,
@@ -680,7 +670,7 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
     · have e : u ≠ t := by have := ht2.1; unfold ThreadId at *; omega
       show (upd G t g u).2.ph = _; rw [hne u e]; exact hyu u hu
   refine ⟨rX, hl, ⟨hsh, hU.um.io, hU.um.rest, hU.um.blk, hU.um.ws, hU.um.we, hU.um.q⟩,
-    by have := cinv_out (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
+    by have := FCond.Inv.out_upd (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
        rwa [upd_upd] at this,
     hU.sinv.mono hsph hcph hcnt
       (fun u h => hhold u (hU.sinv.pst u h)) (fun u h => .inl (hlheld u h))

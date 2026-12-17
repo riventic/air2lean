@@ -369,7 +369,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rc : Res
     (fun _ _ h => by rw [hm']; exact h) (by rw [hm']; simp) hclk
   have hI' : C.Inv (L K) G' m' := by
     rw [hG']
-    exact cinv_out (cinv_out hI (t := 1) (g := (⟨.out, rsum rP rc, rnil⟩, { ph := .pr 0 }))
+    exact FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := 1) (g := (⟨.out, rsum rP rc, rnil⟩, { ph := .pr 0 }))
       (hcG 1).1 rfl) (t := 0) (g := gO rM { ph := .wt }) (by rw [upd1_0]; exact (hcG 0).1) rfl
   have hS' : (S K).Inv G' m' :=
     { ex := fun u hu => absurd (hc' u).2 hu

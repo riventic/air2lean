@@ -79,13 +79,6 @@ theorem R_eq {Y Y' : ThreadId → X} (hv : (Y' 1).ph.hasV = (Y 1).ph.hasV)
     (hr : (Y' 1).ph.hasR = (Y 1).ph.hasR) : R Lo Y' = R Lo Y := by
   unfold R vOf; rw [hv, hr]
 
-/-- A thread out of the condition's code gets another ghost value out of it, at the same memory:
-no write, no queue entry, and `t`'s place and claim stay those of `out` (`FCond.Inv.frame`). -/
-theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
-    (hI : (C Lo).Inv (L Lo) G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    (C Lo).Inv (L Lo) (upd G t g) m :=
-  hI.out_upd h₀ h₁
-
 /-- **A change of thread `t`'s program place** at the same memory, out of the condition's and
 the event's code: `U` holds with the new ghost value `g₁` given its fields that read the
 program places (the threads' shape, `ep1`, `ent`, `hold`, `reg`, `snap`, `lvc`, `fin`) and the
@@ -109,7 +102,7 @@ theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g�
       (C Lo).Signalled m)
     (hfin : (upd G t g₁ 1).2.ph = .fin → (E Lo).IsSet m) :
     U Lo (upd G t g₁) rX m := by
-  have hI := cinv_out (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
+  have hI := FCond.Inv.out_upd (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
   rw [upd_upd] at hI
   have hcu : ∀ u, (upd G t g₁ u).2.c = (upd G t g₀ u).2.c := fun u => by
     by_cases e : u = t
@@ -151,9 +144,6 @@ theorem inv_relabel {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g₀ g₁ : 
     (fun r hR => by rw [upd_upd]; exact R_upd hv hr hR)
   rw [upd_upd] at hL'
   exact ⟨rX, hL', hU rX hL hu⟩
-
-theorem upd0_1 (G : ThreadId → Gh) (g : Gh) : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
-theorem upd1_0 (G : ThreadId → Gh) (g : Gh) : upd G 1 g 0 = G 0 := upd_ne _ _ (by decide)
 
 /-- **`main`'s program place** moves (out of the condition's and the event's code; it may wait
 at the event from `ev` on). -/
@@ -445,7 +435,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
   have hG0e : (G 0).2.e = .out := by rw [hg]; rfl
   -- the condition's and the event's invariants
   have hI := hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (by simp) hclk
-  have hI' := cinv_out (cinv_out hI (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl)
+  have hI' := FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl)
     (t := 0) (g := gO rM { ph := .run })
     (by rw [upd1_0]; exact hG0c) rfl
   have hJ := hu.einv.frame (G' := G) (t := 0) (fun _ _ => rfl) rfl rfl hhV rfl hclk (by simp <;> omega) id id
