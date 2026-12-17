@@ -171,10 +171,11 @@ alignment 8, and the items of an array of it are 1 byte apart
 
 The dictionary is lawful by `ZigLean/Mem/TupleLaws.lean`: each level by one Boolean check of its
 field against the ranges after it (`Enc.tupleCons_lawful_of`, `Enc.tupleCons_readsOnly`). A
-proof of a whole-tuple load or store takes that `LawfulEnc` as an instance. `fsym` does not yet
-split a tuple's `pts` into its fields' `pts` (engine ledger: the struct layout derivation is keyed
-on a registered `Enc` of a Lean structure, and a tuple is a right-nested `Prod` with a locally
-bound dictionary).
+proof of a whole-tuple load or store takes that `LawfulEnc` as an instance, and `fsym` walks it
+with the dictionary bound locally. `fsym` has no field view of a tuple yet: a load or store
+through a field pointer of a tuple's `pts` has no rule (engine ledger `tuple-field-views`: the
+struct field derivation is keyed on a registered `Enc` of a Lean structure, and a tuple is a
+right-nested `Prod` with a locally bound dictionary).
 
 ## Round trips: stated condition
 

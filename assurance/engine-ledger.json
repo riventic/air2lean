@@ -2372,6 +2372,16 @@
    "request": "`unifyKeyed` rejects an ill-typed assignment where it makes it: after its fallback `isDefEq` under a binder, every unknown of the two sides that it assigned is type-checked, and a mismatch is a failed unification (so the next rule is tried).",
    "workaround_sites": [],
    "deletion_plan": "Nothing to delete: no workaround was in the tree; the reproducer moved from LedgerOpen.lean to Unify.lean as a regression."
+  },
+  {
+   "id": "tuple-field-views",
+   "title": "`fsym` has no field view of a tuple in memory: a load or store through a field pointer of a `pts` of a right-nested `Prod` with a tuple dictionary (`Zig.Enc.tupleCons`) has no rule",
+   "status": "open",
+   "requester": "L07 lane l07-tuple17 (2026-12-17, PR #1146)",
+   "progress": "Open. The translator stores a tuple by a dictionary bound at the access (`letI : Zig.Enc (A × B × C) := Zig.Enc.tupleCons 0 _ (Zig.Enc.tupleCons 4 _ (Zig.Enc.tupleLast 12 4 8 _))`), lawful by `Enc.tupleCons_lawful_of`/`tupleLast_lawful` (ZigLean/Mem/TupleLaws.lean). With that dictionary and its `LawfulEnc` in context, `fsym` walks a whole-tuple `Zig.store 4 q w` and `Zig.load (A × B × C) 4 q` from `up (pts q 4 v)`. A field access does not go through: `fsym: no rule for the command load (BitVec 32) 4 (q.add 4) with the precondition up (pts q 4 v)` (v : BitVec 8 × BitVec 32 × BitVec 8), and `Zig.store 4 (q.add 4) x` ends in `EUpd (up (regionIn q A S K 4 (writeBytes bs 4 (Enc.encode x)))) (up (pts q 4 (v.1, x, v.2.2)))`. The struct path (`structFields?`, Auto.lean) needs a Lean `structure` with a registered `Enc` whose decode is a bind chain; a tuple is a `Prod` whose dictionary is local, so it is not found. The generic `FTotalTriple.field_loadAt`/`field_storeAt` (ZigLean/Sep/Full/Typed.lean) apply once their `hv`/`hw` premises are discharged. Reproducer: whole and field load/store of `struct { u8, u32, u8 }` with `t3Enc`, `t3_lawful` as in tests/roadmap/tuple-memory/TupleMemory/V0_17_1/Model.lean. The tuple-memory fixture's results are kernel-checked by evaluation (`decide +kernel`) meanwhile, not walked by `fsym`.",
+   "request": "Library lemmas `Enc.tupleCons_decode_extract` (the decode of a tuple's bytes at field k's offset is field k) and `Enc.tupleCons_decode_write` (a field written into a tuple's bytes decodes to the tuple with that field replaced), stated once over `tupleCons`/`tupleLast` with the `ReadsOnly`/`rangesMiss` side conditions of TupleLaws.lean, and `@[fsym]` field-view rules that instantiate `field_loadAt`/`field_storeAt` with them for a `pts` whose dictionary unfolds to `tupleCons` (the field offset from the dictionary, the field from the right-nested projections).",
+   "workaround_sites": [],
+   "deletion_plan": "Nothing to delete: no workaround is in the tree (no tuple-specific tactic or rule was added); the fixture's evaluation proofs stay as differential checks."
   }
  ],
  "mechanisms": [
