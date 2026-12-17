@@ -809,6 +809,14 @@ def bitAccess? (f : Func) (t : TyId) : Option (Nat × Nat × PackedDict) :=
     | none => none
   | none => none
 
+/-- A plain pointer is no bit-pointer. -/
+theorem bitAccess?_plain {f : Func} {t : TyId} (hp : f.plainPtr t = true) : bitAccess? f t = none := by
+  have h : bitPtr? f t = none := by
+    unfold bitPtr?
+    unfold Func.plainPtr at hp
+    split at hp <;> simp_all
+  simp only [bitAccess?, h]
+
 /-- The base of a field pointer: a plain pointer or a bit-pointer, with its alignment. -/
 def fieldBaseOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
   match operandTy env v with

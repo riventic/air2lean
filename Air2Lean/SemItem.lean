@@ -187,7 +187,9 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
   have hop : ptrOperand f (env.set x tx (.ptr q)) (.inst x) = pure (q, a) := by
     simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, hp, hax, operand]
     rfl
-  simp only [evalMem, hop]
+  have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (bitAccess? f) = none := by
+    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, bitAccess?_plain hp]
+  simp only [evalMem, hb, hop]
   rfl
 
 /-- Forming the item pointer from `q` and loading through it, against the load from the item's
