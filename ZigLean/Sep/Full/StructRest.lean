@@ -303,6 +303,43 @@ theorem apart_of {V V' : Word 32 4} (h : ∀ l, V'.In l → ¬ V.In l) :
         ⟨hb.symm, by dsimp only; omega, by dsimp only; omega⟩
   · exact .inl hb
 
+/-- **A client's family `F` of futex words in the rest** (its condition's state and epoch, an
+event's word): each in block 0, 4-aligned, with its bytes among the words `W`. -/
+def Words (S : StructLo) (F : Word 32 4 → Prop) : Prop :=
+  ∀ V, F V → V.b = 0 ∧ V.o % 4 = 0 ∧ ∀ l, V.In l → S.W l
+
+theorem Words.b {F : Word 32 4 → Prop} (h : S.Words F) {V : Word 32 4} (hV : F V) : V.b = 0 :=
+  (h V hV).1
+
+/-- A word of the family is in the rest's words. -/
+theorem Words.box {F : Word 32 4 → Prop} (h : S.Words F) {V : Word 32 4} (hV : F V) :
+    ∀ l, V.In l → S.W l :=
+  (h V hV).2.2
+
+/-- Two words of the family: the same, or their bytes apart. -/
+theorem Words.apart {F : Word 32 4 → Prop} (h : S.Words F) {V V' : Word 32 4} (hV : F V)
+    (hV' : F V') : V' = V ∨ ∀ l, V'.In l → ¬ V.In l := by
+  obtain ⟨hb, ho, -⟩ := h V hV
+  obtain ⟨hb', ho', -⟩ := h V' hV'
+  by_cases e : V'.o = V.o
+  · left
+    obtain ⟨b, o, _⟩ := V; obtain ⟨b', o', _⟩ := V'
+    have e1 : b' = b := hb'.trans hb.symm
+    have e2 : o' = o := e
+    subst e1 e2; rfl
+  · right; rintro l ⟨-, h2, h3⟩ ⟨-, h5, h6⟩; omega
+
+/-- Two words of the family: the same, or apart as `Word.keep_op` and `FCond.MStep.word` state
+it. -/
+theorem Words.word {F : Word 32 4 → Prop} (h : S.Words F) {V V' : Word 32 4} (hV : F V)
+    (hV' : F V') : V' = V ∨ V.b ≠ V'.b ∨ V.o + 4 ≤ V'.o ∨ V'.o + 4 ≤ V.o :=
+  (h.apart hV hV').imp_right apart_of
+
+/-- An address aligned for the struct is aligned for each `a` that divides the struct's
+alignment. -/
+theorem mod_of_dvd {a A : Nat} (ha : a ∣ S.align) (hA : A % S.align = 0) : A % a = 0 :=
+  Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA))
+
 /-! ## `io` and the field pointers -/
 
 /-- **`io` is in `io`'s part of the rest**, for a struct with an `io` prefix of `Io`'s size whose

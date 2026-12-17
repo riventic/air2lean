@@ -129,20 +129,12 @@ theorem UM_stepIn {G G' G'' : ThreadId → Gh} {rX : Res} {m m' : Mem}
 /-- One of the two condition's words. -/
 def Two (W : Word 32 4) : Prop := W = WS ∨ W = WE
 
-theorem two_box {W : Word 32 4} (h : Two W) : ∀ l, W.In l → BoxW l := by
-  rcases h with rfl | rfl
-  · exact fun _ => ws_box
-  · exact fun _ => we_box
-
-theorem two_apart {W W' : Word 32 4} (h : Two W) (h' : Two W') :
-    W' = W ∨ ∀ l, W'.In l → ¬ W.In l := by
-  rcases h with rfl | rfl <;> rcases h' with rfl | rfl <;>
-    first
-      | exact .inl rfl
-      | exact .inr fun l ⟨_, a, b⟩ ⟨_, c, d⟩ => by simp only [WS, WE] at a b c d; omega
-
-theorem two_b {W : Word 32 4} (h : Two W) : W.b = 0 := by
-  rcases h with rfl | rfl <;> rfl
+/-- The condition's two words are a family of words in the rest (`StructLo.Words`: `.box`,
+`.apart`, `.word`). -/
+theorem twoW : st.Words Two := by
+  rintro _ (rfl | rfl)
+  · exact ⟨rfl, by decide, fun _ => ws_box⟩
+  · exact ⟨rfl, by decide, fun _ => we_box⟩
 
 theorem two_o {W : Word 32 4} (h : Two W) : 28 ≤ W.o := by
   rcases h with rfl | rfl <;> simp [WS, WE]
@@ -152,15 +144,10 @@ theorem two_ap {W : Word 32 4} (h : Two W) : W.ApartL L.toLockWord := by
   · exact apS
   · exact apE
 
-/-- The two words: the same, or apart (`FCond.MStep.word`). -/
-theorem two_word {W W' : Word 32 4} (h : Two W) (h' : Two W') :
-    W' = W ∨ W.b ≠ W'.b ∨ W.o + 4 ≤ W'.o ∨ W'.o + 4 ≤ W.o :=
-  (two_apart h h').imp_right StructLo.apart_of
-
 /-- An access at one of the two words is in the `SemCounter` past the mutex. -/
 theorem two_fp {e : FootprintEntry} {W : Word 32 4} (hW : Two W)
     (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ 28 ≤ e.off :=
-  ⟨h.1.trans (two_b hW), h.2.1 ▸ two_o hW⟩
+  ⟨h.1.trans (twoW.b hW), h.2.1 ▸ two_o hW⟩
 
 /-- **A step of `t` at one of the condition's words on its own part** (an `FStepIn` with the
 mutex's word and the rest without `W`'s cells in its frame): `UM` with `W`'s new cells, the other
@@ -173,7 +160,7 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
     (hw' : W.Ok m') (hh : W.hist m' = W.hist m)
     (hi' : L.Inv G' (rsum (W.cellsR m') rY) m') (hX : xs G' = xs G) :
     UM G' (rsum (W.cellsR m') rY) m' ∧ WS.hist m' = WS.hist m ∧ WE.hist m' = WE.hist m := by
-  have hWb := two_box hW2
+  have hWb := twoW.box hW2
   obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
   have hg : rY.gh = rIO.gh := by
     have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
@@ -191,7 +178,7 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
   have hrest := StructLo.Rest.step (S := st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
   have facts : ∀ W', Two W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
-    rcases two_apart hW2 hW' with rfl | hap
+    rcases twoW.apart hW2 hW' with rfl | hap
     · exact ⟨hw', hh⟩
     · have hw : W'.Ok m := by
         rcases hW' with rfl | rfl
@@ -200,10 +187,10 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
       have hcover : ∀ l, W'.In l →
           (rsum (L.wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
         fun l hl => StructLo.frame_rest
-          (StructLo.rest_W hu.rest (fun _ => box_live hu) (two_box hW' l hl))
+          (StructLo.rest_W hu.rest (fun _ => box_live hu) (twoW.box hW' l hl))
       have hnorm : ∀ l, W'.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
         intro l hl
-        rw [hcs l (two_box hW' l hl) (hap l hl)]
+        rw [hcs l (twoW.box hW' l hl) (hap l hl)]
       exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr rfl)

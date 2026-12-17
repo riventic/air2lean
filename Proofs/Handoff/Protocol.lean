@@ -455,22 +455,17 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
         exact .inr ⟨j, l, hl', hle⟩
   · show ((Lo.WV.hist m')[(Lo.WV.hist m').size - 1]!).Val _; rw [hhV]; exact hu.fin h1
 
-/-- The three words: their bytes are in the `Box`, and two of them are equal or apart. -/
-theorem three_box {W : Word 32 4} (h : W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV) :
-    ∀ l, W.In l → Lo.BoxW l := by
-  rcases h with rfl | rfl | rfl
-  · exact fun _ => Lo.ws_box
-  · exact fun _ => Lo.we_box
-  · exact fun _ => Lo.wv_box
+/-- One of the three shared words. -/
+def Three (Lo : Layout) (W : Word 32 4) : Prop := W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV
 
-theorem three_apart {W W' : Word 32 4} (h : W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV)
-    (h' : W' = Lo.WS ∨ W' = Lo.WE ∨ W' = Lo.WV) : W' = W ∨ ∀ l, W'.In l → ¬ W.In l := by
+/-- The three words are a family of words in the rest (`StructLo.Words`: `.box`, `.apart`,
+`.word`, `.b`). -/
+theorem threeW : Lo.st.Words (Three Lo) := by
   have := Lo.ok
-  rcases h with rfl | rfl | rfl <;> rcases h' with rfl | rfl | rfl <;>
-    first
-      | exact .inl rfl
-      | exact .inr fun l ⟨_, a, b⟩ ⟨_, c, d⟩ => by
-          simp only [Layout.WS, Layout.WE, Layout.WV] at a b c d; omega
+  rintro _ (rfl | rfl | rfl)
+  · exact ⟨rfl, by show Lo.so % 4 = 0; omega, fun _ => Lo.ws_box⟩
+  · exact ⟨rfl, by show (Lo.so + 4) % 4 = 0; omega, fun _ => Lo.we_box⟩
+  · exact ⟨rfl, by show Lo.vo % 4 = 0; omega, fun _ => Lo.wv_box⟩
 
 /-- **A step of `t` on its own part keeps `U`** (an `FStepIn` that keeps the mutex's word and the
 rest, `FLock.Inv.wp_liftM`), with `t`'s new ghost value `g` at the same places (a new part or
@@ -511,7 +506,7 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hi' : (L Lo).Inv (upd G t g) (rsum (W.cellsR m') rY) m')
     (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) :
     U Lo (upd G t g) (rsum (W.cellsR m') rY) m' := by
-  have hWb := three_box hW3
+  have hWb := (threeW (Lo := Lo)).box hW3
   obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
   have hg : rY.gh = rIO.gh := by
     have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
@@ -538,13 +533,13 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     have hcover : ∀ l, W'.In l →
         (rsum ((L Lo).wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
       fun l hl => StructLo.frame_rest
-        (StructLo.rest_W hu.rest (fun _ => box_live hu) (three_box hW' l hl))
+        (StructLo.rest_W hu.rest (fun _ => box_live hu) ((threeW (Lo := Lo)).box hW' l hl))
     have hnorm : ∀ l, W'.In l →
         (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
-      rcases three_apart hW3 hW' with rfl | hap
+      rcases (threeW (Lo := Lo)).apart hW3 hW' with rfl | hap
       · exact hcW
       · intro l hl
-        rw [hcs l (three_box hW' l hl) (hap l hl)]
+        rw [hcs l ((threeW (Lo := Lo)).box hW' l hl) (hap l hl)]
     exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr (.inl rfl))
@@ -558,12 +553,6 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
 
 /-! ## A step of the condition's or the event's code, as the rest sees it -/
 
-/-- One of the three shared words. -/
-def Three (Lo : Layout) (W : Word 32 4) : Prop := W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV
-
-theorem three_b {W : Word 32 4} (h : Three Lo W) : W.b = 0 := by
-  rcases h with rfl | rfl | rfl <;> rfl
-
 theorem three_o {W : Word 32 4} (h : Three Lo W) : Lo.so ≤ W.o := by
   have := Lo.ok
   rcases h with rfl | rfl | rfl <;> simp [Layout.WS, Layout.WE, Layout.WV] <;> omega
@@ -574,15 +563,10 @@ theorem three_ap {W : Word 32 4} (h : Three Lo W) : W.ApartL (L Lo).toLockWord :
   · exact apE
   · exact apV
 
-/-- Two of the three words: the same, or apart (`FCond.MStep.word`, `FEvent.MStep.word`). -/
-theorem three_word {W W' : Word 32 4} (h : Three Lo W) (h' : Three Lo W') :
-    W' = W ∨ W.b ≠ W'.b ∨ W.o + 4 ≤ W'.o ∨ W'.o + 4 ≤ W.o :=
-  (three_apart h h').imp_right StructLo.apart_of
-
 /-- An access at one of the three words is in the `Box` past the mutex. -/
 theorem three_fp {e : FootprintEntry} {W : Word 32 4} (hW : Three Lo W)
     (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off :=
-  ⟨h.1.trans (three_b hW), h.2.1 ▸ three_o hW⟩
+  ⟨h.1.trans (threeW.b hW), h.2.1 ▸ three_o hW⟩
 
 /-! ## The threads' places -/
 
@@ -693,7 +677,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hkL : (L Lo).key m' = (L Lo).key m :=
     let ⟨_, hb₀, _⟩ := hu.blk; (L Lo).key_of_addrs hs.addrs hb₀
   have hwd := fun W' (hW' : Three Lo W') (h : W'.Ok m) =>
-    hs.word h (three_word hW3 hW') (three_word (W := Lo.WE) (.inr (.inl rfl)) hW')
+    hs.word h ((threeW (Lo := Lo)).word hW3 hW')
+      ((threeW (Lo := Lo)).word (V := Lo.WE) (.inr (.inl rfl)) hW')
   have hok3 := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).1
   have hhist := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).2
   have hn' : CPh.Next ((G t).2.c) p := hn
@@ -740,8 +725,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hSh : (C Lo).S.hist m' = (C Lo).S.hist m ∨
       ∃ x : Word.Entry, x.clock = m'.clocks[t]! ∧
         (C Lo).S.hist m' = ((C Lo).S.hist m).push x := by
-    rcases (hs.word_rmw hu.ws (three_word hW3 (.inl rfl))
-      (three_word (W := Lo.WE) (.inr (.inl rfl)) (.inl rfl))).2 with e | ⟨-, ord, v, e⟩
+    rcases (hs.word_rmw hu.ws ((threeW (Lo := Lo)).word hW3 (.inl rfl))
+      ((threeW (Lo := Lo)).word (V := Lo.WE) (.inr (.inl rfl)) (.inl rfl))).2 with e | ⟨-, ord, v, e⟩
     · exact .inl e
     · exact .inr ⟨_, rfl, e⟩
   have hwx : ∀ x, (C Lo).S.hist m' = ((C Lo).S.hist m).push x →
@@ -777,7 +762,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       · exact absurd e ne_VS
       · exact absurd e ne_VE
   have hVW : ∀ l, Lo.WV.In l → ¬ W.In l := by
-    rcases three_apart hW3 (.inr (.inr rfl)) with heq | hap
+    rcases (threeW (Lo := Lo)).apart hW3 (.inr (.inr rfl)) with heq | hap
     · rcases hW with rfl | rfl
       · exact False.elim (ne_VS heq)
       · exact False.elim (ne_VE heq)
@@ -804,7 +789,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
         refine .inr ⟨rfl, hcw t ?_⟩
         have : (G' t).2.c = _ := h1
         rw [this]; rfl
-  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := Lo.st) (three_box hW3) hu.rest rfl hY fun l _ hw => hcells l hw,
+  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := Lo.st) ((threeW (Lo := Lo)).box hW3) hu.rest rfl hY fun l _ hw => hcells l hw,
     hblk hu.blk, hok3 _ (.inl rfl) hu.ws, hok3 _ (.inr (.inl rfl)) hu.we,
     hok3 _ (.inr (.inr rfl)) hu.wv, hI, ?_, ?_, fun h1 => ?_, ?_, fun h2 => ?_,
     fun q' n h' hq' => ?_, fun h0 => ?_, fun h1 => ?_, fun j hj => ?_, fun h0 => ?_,
@@ -1053,7 +1038,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hkL : (L Lo).key m' = (L Lo).key m :=
     let ⟨_, hb₀, _⟩ := hu.blk; (L Lo).key_of_addrs hs.addrs hb₀
   have hwd := fun W' (hW' : Three Lo W') (h : W'.Ok m) =>
-    hs.word h (three_word (W := Lo.WV) (.inr (.inr rfl)) hW')
+    hs.word h ((threeW (Lo := Lo)).word (V := Lo.WV) (.inr (.inr rfl)) hW')
   have hok3 := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).1
   have hhist := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).2
   have hG : ∀ u, u ≠ t → upd G t ((L Lo).set ((E Lo).set (G t) p) q rnil) u = G u :=

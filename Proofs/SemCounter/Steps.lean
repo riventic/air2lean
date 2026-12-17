@@ -387,7 +387,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hbef : ∀ c, L.Before m c → L.Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
     ⟨i, l, hs.lockLoc (two_ap hW2) apE hl, hc⟩
   have hwd := fun W' (hW' : Two W') (h : W'.Ok m) =>
-    hs.word_rmw h (two_word hW2 hW') (two_word (W := WE) (.inr rfl) hW')
+    hs.word_rmw h (twoW.word hW2 hW') (twoW.word (V := WE) (.inr rfl) hW')
   have hn' : CPh.Next ((G t).2.c) p := hn
   have hst0 : (C.ph (G t) = .out → L.ph (G t) ≠ .gone) →
       (C.prim L).Step t G (rsum (W.cellsR m) rY) m (upd G t (L.set (C.set (G t) p) q h))
@@ -483,7 +483,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     exact ⟨by omega, hh'⟩
   -- the memory's part
   have hum : UM G' (rsum (W.cellsR m') rY) m' := by
-    refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := st) (two_box hW2) hu.um.rest rfl hY
+    refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := st) (twoW.box hW2) hu.um.rest rfl hY
         fun l _ hw => hs.cells hw,
       hu.um.blk.of_block fun _ _ hb => hs.block hb, hwS, hwE, fun w hw => ?_⟩
     · exact hu.um.shape.congr hth (funext fun u => (hph u).1)

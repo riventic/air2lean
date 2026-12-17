@@ -21,11 +21,6 @@ variable {Lo : Layout} {Tgt : Type} {prodOf : Tgt → Option Ptr}
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
 
-/-- `A`, aligned for the `Box`, is 4-aligned. -/
-theorem mod4 {A : Nat} (hA : A % Lo.align = 0) : A % 4 = 0 := by
-  have h := Nat.mod_mod_of_dvd A Lo.ok.2.2.2.2.2.2.2.2.2.2
-  rw [hA] at h; omega
-
 /-- **Before the spawn**: `main` owns the `Box` after its stores: its part `rM`, `v = 0` (`rV`),
 `ready = false` (`rRd`), the mutex `0` (`rW`), the three shared words `0` (`rB`) and `io` with
 the `Box`'s extent (`rIO`). It gives `rB` and `rIO` to the protocol's rest and `rV`, `rRd`, `rW`
@@ -55,7 +50,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     simp [hat] at hloc
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
-  have hA4 := mod4 hA
+  have hA4 : A % 4 = 0 := mod_of_dvd (S := Lo.st) hok.2.2.2.2.2.2.2.2.2.2 hA
   obtain ⟨A', bs, hA', hbs, hdec, hio⟩ := hIO
   -- the `Box`'s block and bytes
   have hP : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack
