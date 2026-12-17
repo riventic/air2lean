@@ -1360,28 +1360,55 @@ judgment of their own:
 
 Kernel-checked in `TicksCX.lean`: `two_steps_exact`, `two_steps_tight` and `two_steps_plain`.
 
-### Device state
+### Environment fragments
 
-The device state `Mem.dev` (the oracles and the trace of L13's volatile accesses,
-`ZigLean/Mem/Device.lean`, `docs/volatile-effects.md`) is an exclusive ghost component of the
-full-state logic (maintainer decision 2026-11-25), as the stack depth and the step ticks are:
+(Until 2026-12-17 this section was "Device state"; the device state is the first member of the
+family.)
 
-* `Ghost.dev : DCell` counts the exclusive fragments by device state (`ZigLean/Sep/Full/MemAuth.lean`);
-  composition adds the counts.
-* `MemAuth.dev`: every fragment of a resource and its frame names the memory's device state, and
-  there is at most one. So two fragments never compose (`Holds.devOwn_excl`).
-* `MemAuth.Keep.dev`: every step but a device step leaves `Mem.dev` (`Mem.Aux` carries it, and the
-  `Keep` constructors take it, by `rfl` for a step that does not touch the device).
-* `devOwn D` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment of `D`: the memory's device state
-  is `D` (`Holds.dev`). A device step changes both together (`Holds.setDev`). A frame-preserving
-  ghost update keeps the device cell (`Upd`); only an adequacy theorem adds `devOwn m.dev`
-  (`Holds.addDev`), as with the running thread's token.
+A memory carries state that only the environment's own primitives change. Each such
+**environment component** (`EnvKey`, `ZigLean/Mem/Lemmas.lean`; its value `Mem.env k`) is an
+exclusive ghost component of the full-state logic, as the stack depth and the step ticks are:
+
+| Component | Field | Its own primitives | Instance | Decision |
+|---|---|---|---|---|
+| `.dev` | `Mem.dev` (oracles and trace of L13's volatile accesses, `docs/volatile-effects.md`) | `vload`, `vstore`, `vasm`, `vasmEffect` | `devOwn D` | 2026-11-25 |
+| `.host` | `Mem.host` (the installed `Env.Host`: operations, their state, the event log; ENV-01/03) | `Env.Linux.read`, `write`, `close` | `hostOwn H` | 2026-12-17 |
+| `.clock` | `Mem.os.clockReads` (the index of the next read into the clock oracle, OSK-01) | `Os.readClock` (`clock_gettime`) | `clockOwn n` | 2026-12-17 |
+
+The 2026-12-17 decision (option (B) of PR #1135) made the device cell one family instead of adding
+an atom per component. Every property below is proved once, for every component:
+
+* `Ghost.env : EnvCell` counts the exclusive fragments `⟨k, v⟩ : EnvFrag`
+  (`ZigLean/Sep/Full/MemAuth.lean`); composition adds the counts.
+* `MemAuth.env`: every fragment of a resource and its frame names the memory's value of its
+  component, at most once. So two fragments of one component never compose
+  (`Holds.envOwn_excl`); fragments of different components do.
+* `MemAuth.Keep.env`: every step but a component's own primitive leaves the whole environment,
+  `m'.env = m.env`: one equation, not one per component (`Mem.Aux` carries it; the `Keep`
+  constructors take it, by `rfl` for a step that touches no component, `Mem.env_eq_iff` for
+  `simp`).
+* `envOwn k v` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment `⟨k, v⟩`: the memory's value of
+  `k` is `v` (`Holds.env`). The component's own primitive changes both together
+  (`Holds.setEnv`, over `MemAuth.setEnv`; the memory side is `Mem.setEnv`). A component nobody
+  owns may change under any resource (`MemAuth.setEnv_free`). A frame-preserving ghost update
+  keeps the environment cell (`Upd`); only an adequacy theorem adds `envOwn k (m.env k)`
+  (`Holds.addEnv`), as with the running thread's token. A fragment is affine
+  (`MemAuth.dropEnv`, `GOk.mono`).
+* A client that does no I/O and reads no clock never mentions a fragment: the frame rule carries
+  it, as it carries `devOwn`.
 
 Without `devOwn` a memory with silent oracles holds the same resources, so a device read has no
 triple (`tests/roadmap/sep-full/DeviceCX.lean`: `vload_no_triple`, `vasm_no_triple`); with it the
 read's answer and the step are fixed (`vload_run_of_devOwn`, `vload_step_holds`). The `@[fsym]`
-rules of the device operations build on this (engine-ledger row `device-read-rules`). The run
-equations of `ZigLean/Mem/Device.lean` stay as run-level lemmas beside them.
+rules of the device operations build on this (engine-ledger row `device-read-rules`), and so do
+those of the host requests and the clock read (row `env-host-resource`). The run equations of
+`ZigLean/Mem/Device.lean` stay as run-level lemmas beside them.
+
+**Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
+thread at a time. Two threads that write to two different handles without a lock, or read a clock
+each, cannot both hold it; such a program is proved today only with the fragment inside a lock's
+resource or a protocol invariant. The two ways out and the recommendation are in the engine-ledger
+row `env-host-resource`.
 
 ## Ghost state: epoch ledgers (revocable allocator tokens)
 

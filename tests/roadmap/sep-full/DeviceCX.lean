@@ -2,7 +2,7 @@ import ZigLean.Sep.Full.Ops
 import ZigLean.Mem.Device
 
 /-!
-# The device state as a ghost component: regressions (`docs/sep-full-state.md` §Device state)
+# The device state as a ghost component: regressions (`docs/sep-full-state.md` §Environment fragments)
 
 Until 2026-11-25 `Holds` did not read `Mem.dev`: a memory whose device oracles answer nothing held
 the same resources as any other, so every `FTriple` of a device read had a precondition that no
