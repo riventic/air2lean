@@ -2372,6 +2372,17 @@
    "request": "`unifyKeyed` rejects an ill-typed assignment where it makes it: after its fallback `isDefEq` under a binder, every unknown of the two sides that it assigned is type-checked, and a mismatch is a failed unification (so the next rule is tried).",
    "workaround_sites": [],
    "deletion_plan": "Nothing to delete: no workaround was in the tree; the reproducer moved from LedgerOpen.lean to Unify.lean as a regression."
+  },
+
+  {
+   "id": "invgen-search-family",
+   "title": "air2lean-invgen has no family for search loops over byte regions (strlen/findSentinel, memcmp, strcmp, strchr)",
+   "status": "open",
+   "requester": "X01 lane x01-libc (2026-12-17); built by lane p09-search",
+   "progress": "open. Reproducers: the translation of a straight-line C client of memset, strlen, strcmp, memcmp and strchr (Zig 0.17.1, compiler_rt in the program's compilation, PR #1137); `#guard`-checked, lean_ok.",
+   "request": "Generate the invariants and measures (P09: not hand-written) of two goal shapes. (1) Sentinel search, `mem_findSentinel__anon_*.loop4` (compiler_rt `strlen` = `std.mem.len` -> `std.mem.findSentinel`): `let i7 ← Zig.callM (Zig.load (BitVec 8) 1 (p0.elem 1 i6)); if i7 != 0 then (i := Zig.add false i 1; .br5 = repeat) else .br3 = exit`. The guard reads array contents. Invariant: the bytes [o, o+i) of the region are defined and non-zero. Measure: the index of the first 0 at or after o, minus i. Exit post: i is that index. (2) Prefix equality with a side exit, `compiler_rt_compiler_rt_memcmp.loop6`: `if Zig.lt false i p2 then (a ← load p0[i]; b ← load p1[i]; d := Zig.subWrap (intCast a) (intCast b); if d != 0 then .ret d else (i := Zig.add false i 1; repeat)) else exit`. It is counted (`i < n`) plus the content fact a[0..i) = b[0..i). Return post: that fact and a[i] ≠ b[i]. The same family covers `zigc_c_string_strcmp` -> `mem_boundedOrderZ__anon_*.loop11` (prefix equality up to the first 0 of either) and `strchr` -> `mem_findScalarPos__anon_*` (search for a byte, partly over 16-byte `array_to_vector` blocks). Library side: closed forms over `regionIn`/`cbytesAt` bytes (first-zero index, common-prefix length), with step and exit updates as `@[fsym_upd]` rules.",
+   "workaround_sites": [],
+   "deletion_plan": "Nothing to delete: no hand-written invariant exists. The per-implementation proofs of the libc string contracts (X01 PR-B) wait for this row."
   }
  ],
  "mechanisms": [

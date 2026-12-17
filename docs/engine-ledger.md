@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 219 rows, 76 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 220 rows, 77 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -97,6 +97,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-rest-copies](#row-struct-rest-copies) | Per-client copies of the struct-on-the-stack rest plumbing | C14 lane c14-gate2 (2026-12-08, PR 2b of the two-waiter broadcast client) | `Proofs/Handoff/Protocol.lean`, `Proofs/MutexCounter/Protocol.lean`, `Proofs/SemCounter/Protocol.lean`, `Proofs/SemCounter/Mem.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Sync/SnapshotCache.lean`, `Proofs/Handoff/Start.lean`, `Proofs/Handoff/Steps.lean`, `Proofs/Handoff/Ops.lean`, `Proofs/SemCounter/Start.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Main.lean` | Migrate each site to `StructLo` (its layout gives `st : StructLo`, as `Gate.Layout.st`), one client per PR; the row closes when no site keeps its own `IoRest`, `Rest`, `BlkOk`, `blk_of`, `cells_same`, `res_eq`, `word_init`, `split_at`, `clk_fork` or `le_nil`. |
 | [p09-closed-form-entry](#row-p09-closed-form-entry) | a loop invariant with an atom in closed form (`arr p (arrMove a x₀ d x)`) is not planned at the loop's entry, nor its list equation at a return | P09 lane p09-move (S2e item moves, client `Shift_pop.loop22` of tests/roadmap/queue-adt; observed 2026-12-08 on branch claude/p09-invgen, PR #990) | `tests/roadmap/queue-adt/QueueAdt/Shift.lean` | When closed: tests/roadmap/queue-adt/QueueAdt/Inv.lean becomes a `scripts/invgen.py` target (the generator already emits it, branch claude/p09-invgen), Shift.lean's `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` and Moved.lean's `moved` lemmas are deleted, `pop_spec` is a bare `fsym` with its statement unchanged, and queue-adt/check.sh runs the seeded move mutants. |
 | [sched-turn-copy](#row-sched-turn-copy) | `Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace` | C13 lane c13-fair (2026-12-08, PR #1024) | `ZigLean/Conc/Fair.lean` | Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean. |
+| [invgen-search-family](#row-invgen-search-family) | air2lean-invgen has no family for search loops over byte regions (strlen/findSentinel, memcmp, strcmp, strchr) | X01 lane x01-libc (2026-12-17); built by lane p09-search | - | Nothing to delete: no hand-written invariant exists. The per-implementation proofs of the libc string contracts (X01 PR-B) wait for this row. |
 
 ## Closed rows
 
@@ -2638,3 +2639,14 @@ Progress: DONE (lane t02-widthrules, PR #1086): `unifyKeyed`'s final fallback un
 Request: `unifyKeyed` rejects an ill-typed assignment where it makes it: after its fallback `isDefEq` under a binder, every unknown of the two sides that it assigned is type-checked, and a mismatch is a failed unification (so the next rule is tried).
 
 Deletion plan: Nothing to delete: no workaround was in the tree; the reproducer moved from LedgerOpen.lean to Unify.lean as a regression.
+
+<a id="row-invgen-search-family"></a>
+### #invgen-search-family air2lean-invgen has no family for search loops over byte regions (strlen/findSentinel, memcmp, strcmp, strchr)
+
+Status: **open**. Requester: X01 lane x01-libc (2026-12-17); built by lane p09-search.
+
+Progress: open. Reproducers: the translation of a straight-line C client of memset, strlen, strcmp, memcmp and strchr (Zig 0.17.1, compiler_rt in the program's compilation, PR #1137); `#guard`-checked, lean_ok.
+
+Request: Generate the invariants and measures (P09: not hand-written) of two goal shapes. (1) Sentinel search, `mem_findSentinel__anon_*.loop4` (compiler_rt `strlen` = `std.mem.len` -> `std.mem.findSentinel`): `let i7 ← Zig.callM (Zig.load (BitVec 8) 1 (p0.elem 1 i6)); if i7 != 0 then (i := Zig.add false i 1; .br5 = repeat) else .br3 = exit`. The guard reads array contents. Invariant: the bytes [o, o+i) of the region are defined and non-zero. Measure: the index of the first 0 at or after o, minus i. Exit post: i is that index. (2) Prefix equality with a side exit, `compiler_rt_compiler_rt_memcmp.loop6`: `if Zig.lt false i p2 then (a ← load p0[i]; b ← load p1[i]; d := Zig.subWrap (intCast a) (intCast b); if d != 0 then .ret d else (i := Zig.add false i 1; repeat)) else exit`. It is counted (`i < n`) plus the content fact a[0..i) = b[0..i). Return post: that fact and a[i] ≠ b[i]. The same family covers `zigc_c_string_strcmp` -> `mem_boundedOrderZ__anon_*.loop11` (prefix equality up to the first 0 of either) and `strchr` -> `mem_findScalarPos__anon_*` (search for a byte, partly over 16-byte `array_to_vector` blocks). Library side: closed forms over `regionIn`/`cbytesAt` bytes (first-zero index, common-prefix length), with step and exit updates as `@[fsym_upd]` rules.
+
+Deletion plan: Nothing to delete: no hand-written invariant exists. The per-implementation proofs of the libc string contracts (X01 PR-B) wait for this row.
