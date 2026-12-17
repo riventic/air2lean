@@ -75,7 +75,7 @@ Version lists updated to include 0.17.1: `scripts/workflow-common.sh` (the
 `workflow_version` case), `scripts/local-ci.sh`, `scripts/translate.sh` usage, the CI matrix,
 `compatibility.json`, and the README/PLAN prose.
 `assurance/target-matrix.json`, `assurance/build-modes.json` and `scripts/accounting.py`
-are not on the base branch, so they were not changed.
+were not on the base branch when this work was done, so it did not change them.
 
 ## Classification of `0.16.0` mentions
 
@@ -112,9 +112,9 @@ merged. `python3 scripts/compat.py check`, `python3 scripts/support-matrix.py ch
 the version metadata, run `python3 scripts/support-matrix.py generate` to refresh the committed
 README/PLAN/support-matrix regions.
 
-0.17.1 is qualified (`status: qualified`, `qualification/0.17.1.json`). Still open: extending each
-class (b) gate after running it on 0.17.1, and the decision whether to move the default and the
-mutation shards.
+0.17.1 is qualified (`status: qualified`, `qualification/0.17.1.json`) and the default
+(`compatibility.json` `zig.default`); the once-per-run parts and the mutation shards run on
+0.16.0 (`zig.ci_once`). Still open: extending each class (b) gate after running it on 0.17.1.
 
 ## Probe contracts (0.17.1)
 
