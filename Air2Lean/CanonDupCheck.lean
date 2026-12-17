@@ -40,11 +40,12 @@ neither the comparison nor an operand.
   (`Walk.keeps`).
 
 Not covered, so `dupHead` keeps it and the native binding (`CanonCertificate.dupBound`) rejects
-Canon's output: a duplicate whose first check comes after the repetition, and a duplicate of two
-instructions' values with an instruction between that may change the memory (a call, a store, a
-load). The latter is equal in `Sem` only where its operands are not pointers, which needs a typing
-invariant of the environment carried by the walk (docs/air-semantics.md §Dropping a check that
-is true).
+Canon's output: a duplicate whose first check comes after the repetition, and a duplicate with a
+constant other than an integer (an enum tag, a float) or of two instructions' values with an
+instruction between that may change the memory (a call, a store, a load). A duplicate of two
+instructions' values is equal in `Sem` only where its operands are not pointers, which needs a
+typing invariant of the environment carried by the walk (docs/air-semantics.md §Dropping a check
+that is true). A constant whose `ptrOperand` is stuck enters through `evalMem_cmp_lifted_of`.
 
 These are compiler-correctness statements about `Sem`, not program judgments or premises.
 -/
@@ -148,11 +149,6 @@ theorem step_still {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α →
 /-- A memory step that only lifts a result: it neither reads nor writes the memory. -/
 def Lifted {α : Type} (x : MemM α) : Prop := ∃ R : Result α, x = StateT.lift R
 
-theorem lift_pure_bind {α β : Type} (a : α) (k : α → MemM β) :
-    (StateT.lift (pure a : Result α) : MemM α) >>= k = k a := by
-  apply StateT.ext; intro m
-  simp only [StateT.run_bind, StateT.run_lift, pure_bind]
-
 namespace Lifted
 
 theorem lift {α : Type} (R : Result α) : Lifted (StateT.lift R : MemM α) := ⟨R, rfl⟩
@@ -199,42 +195,39 @@ theorem run_ok {α : Type} {x : MemM α} (hx : Lifted x) {m : Zig.Mem} {a : α}
 
 end Lifted
 
-/-- An integer constant. -/
+/-- **A comparison with an operand that is no pointer operand reads no memory**, in every
+environment: `Sem`'s pointer arm reads both operands with `ptrOperand` before it reads memory, so
+where either is stuck, that arm is stuck, and every other arm only lifts a pure result. -/
+theorem evalMem_cmp_lifted_of (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp)
+    {a b : Val} (h : ptrOperand f env a = stuck ∨ ptrOperand f env b = stuck) :
+    Lifted (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
+  simp only [evalMem]
+  refine Lifted.lift_bind fun w _ => ?_
+  split
+  · rcases h with ha | hb
+    · simp only [ha]
+      exact Lifted.stuck_bind _
+    · simp only [hb]
+      refine Lifted.bind (Lifted.lift _) fun pa => ?_
+      obtain ⟨p, al⟩ := pa
+      exact Lifted.stuck_bind _
+  · exact Lifted.lift _
+
+/-- An integer constant: no pointer operand (`Drop.ptrOperand_int`). -/
 def intConst : Val → Bool
   | .int .. => true
   | _ => false
 
-/-- **A comparison with an integer constant reads no memory**, in every environment: `Sem`'s
-pointer arm reads its operands with `ptrOperand`, which is stuck on an integer constant
-(`Drop.ptrOperand_int`), so whichever operand is the constant, that arm is stuck before it reads
-memory. -/
+/-- **A comparison with an integer constant reads no memory**, in every environment
+(`evalMem_cmp_lifted_of`, `Drop.ptrOperand_int`). -/
 theorem evalMem_cmp_lifted (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp)
     {a b : Val} (h : (intConst a || intConst b) = true) :
     Lifted (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
-  simp only [evalMem]
+  refine evalMem_cmp_lifted_of f env id ty o ?_
   rw [Bool.or_eq_true] at h
   rcases h with ha | hb
-  · cases a <;> try (simp [intConst] at ha; done)
-    case int t n =>
-      simp only [operand, constVal]
-      split
-      · rw [lift_pure_bind]
-        exact Lifted.lift _
-      · -- Any other type (a packed struct constant): its pointer arm is stuck on the constant.
-        refine Lifted.lift_bind fun w _ => ?_
-        split
-        · simp only [Drop.ptrOperand_int]
-          exact Lifted.stuck_bind _
-        · exact Lifted.lift _
-  · cases b <;> try (simp [intConst] at hb; done)
-    case int t n =>
-      refine Lifted.lift_bind fun w _ => ?_
-      split
-      · simp only [Drop.ptrOperand_int]
-        refine Lifted.bind (Lifted.lift _) fun pa => ?_
-        obtain ⟨p, al⟩ := pa
-        exact Lifted.stuck_bind _
-      · exact Lifted.lift _
+  · cases a <;> first | exact .inl (Drop.ptrOperand_int ..) | simp [intConst] at ha
+  · cases b <;> first | exact .inr (Drop.ptrOperand_int ..) | simp [intConst] at hb
 
 /-! ## The rest of a list after an instruction -/
 

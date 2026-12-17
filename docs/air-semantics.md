@@ -871,11 +871,13 @@ the rest of its list only in its own binding or, debug information, in the envir
 (`DupCheck.execInst_congr`, by cases on every operation), so it may stand between where it binds
 neither `x` nor an operand. This binds `layout.writeTable`'s second check of `i < 3` in every
 version (a store between) and `slices.sentinelArr`'s second `i <= 3` at 0.16 and 0.17 (a load
-between). `CanonCheck.lean` binds a duplicate with a constant past each kind of instruction that
-is not still, compared before it and checked after it too, and rejects one whose instruction
-between binds the operand again.
+between). `CanonCheck.lean` binds a duplicate with a constant past each of its instructions that
+are not still (a call, a load, a store, an alloc, a pointer bitcast, an empty block, an inline
+block with a call, a `slice_len`), compared before it and checked after it too, and rejects one
+whose instruction between binds the operand or the comparison again.
 
-Not covered, and rejected by the binding: `x <= x + y`, a duplicate of two instructions' values
+Not covered, and rejected by the binding: `x <= x + y`, a duplicate with a constant other than an
+integer (an enum tag, a float) or of two instructions' values
 past an instruction that may change the memory (a call, a store, or a load, which records its
 access in the memory), and a `0 <= x` whose comparison and check are separated by an instruction
 that is not `TrueCheck.between`. The first is true only after what ran before it, and only for

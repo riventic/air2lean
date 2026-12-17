@@ -180,9 +180,10 @@ constant too), so that arm is stuck before it reads memory. Its value then holds
 instruction that binds neither the comparison nor an operand (`DupCheck.execInst_congr`). This
 binds `layout.writeTable` (`i < 3` twice, a store between) in every version and
 `slices.sentinelArr` (`i <= 3` twice, a load between) at 0.16 and 0.17; a control whose
-instruction between binds the operand again stays unbound.
+instruction between binds the operand or the comparison again stays unbound.
 
-Not covered, and still rejected by the binding: a duplicate of two instructions' values past a
+Not covered, and still rejected by the binding: a duplicate with a constant other than an integer
+(an enum tag, a float) or of two instructions' values past a
 call, a store or a load (a load records its access in the memory, so even a load-only gap is no
 still step), and finding 2. The former needs a walk that carries a typing invariant of the
 environment (each ID bound at its instruction's type, so an operand of an integer type is no

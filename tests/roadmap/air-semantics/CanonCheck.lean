@@ -592,6 +592,8 @@ def main : IO Unit := do
     (CanonCertificate.dupBound (constDup #[callAt 30] true) (constDup #[callAt 30] false))
   expect "duplicate comparison with a constant past a call that binds its operand again not bound"
     false (CanonCertificate.dupBound (constDup #[callAt 0] true) (constDup #[callAt 0] false))
+  expect "duplicate comparison with a constant past a call that binds the comparison again not bound"
+    false (CanonCertificate.dupBound (constDup #[callAt 4] true) (constDup #[callAt 4] false))
   -- The first comparison's check must come before the repetition.
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawUnchecked)
   expect "duplicate before the first check not bound to =" false (CanonCertificate.dupBound pre post)
