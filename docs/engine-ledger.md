@@ -1423,7 +1423,7 @@ Deletion plan: Done (PR #843): the `rcases Nat.lt_trichotomy` in each arena `res
 
 Status: **open**. Requester: arena-gen (arena macros -> fsym).
 
-Progress: The planner now tries compatible postcondition heads and constructors first, retaining other plans for views and frames. A guarded profile of `ArenaSpec/Entries.lean` on the same shared Mac took 71.6 s on 20d761fb3 and 56.5 s with ranking. The resize walk went from 41.9 s to 32.5 s. These are individual runs under load. Matching updates with different preconditions can still trigger expensive failed planning. Use `trace.fsym.prof` to count attempts and rejections before tuning further.
+Progress: The planner tries matching postcondition heads and constructors first, retaining alternatives for views and frames. In `ArenaSpec/Entries.lean` the resize walk fell from 852,375 to 730,351 reported heartbeats (`trace.fsym.total`, baseline 20d761fb3). Free was essentially unchanged at 269,121 and 269,124. Matching updates with different preconditions can still trigger expensive failed planning. Use `trace.fsym.prof` to count attempts and rejections before tuning further.
 
 Request: **(perf)** the arena's `resize_ct` takes ~160 s and 8M heartbeats per module (free ~40 s), against ~13 s with the hand tactics it replaces: four whole-state updates (a 30-atom state) are planned at each return until one closes it, and a failed plan costs seconds. Candidates: try only the updates whose postcondition head matches the return's (P09-E5's registry keyed by heads), and reject a precondition early when an atom head of `P₀` is missing from the state.
 
