@@ -70,7 +70,7 @@ The schema vocabulary is fixed independently of message text:
 
 | Field | Values |
 | --- | --- |
-| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT` |
+| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL` |
 | `phase` | `cli`, `input`, `decode`, `canonicalize`, `normalize`, `check`, `program`, `profile` |
 | `category` | `malformed_input`, `unsupported_semantics`, `validation_failure`, `resource_limit`, `io_failure`, `skipped_prerequisite` |
 | `anchor.id_space` | `unavailable`, `exported`, `canonical` |
@@ -114,6 +114,15 @@ nor a declared device event of `--device-contract`: `rdtsc`, `rdrand`, port I/O,
 output-less asm and every `memory` clobber ([volatile-effects.md](volatile-effects.md#inline-asm)).
 It also replaces the generic `INSTRUCTION_FAILURE` check of that instruction.
 
+`NAN_SENTINEL` (phase `check`, category `unsupported_semantics`, no instruction anchor) marks a
+function with a float NaN sentinel (any width, any payload): an array type `[N:nan]T` whose
+exported `sentinel_value` is a NaN, or a sentinel slicing `ptr[0..n :nan]` whose Sema
+`sentinelMismatch` check compares with a NaN constant, as in
+`Allocator.allocSentinel(f32, n, std.math.nan(f32))`. A NaN never equals itself: natively that
+check always panics ("sentinel mismatch", Zig 0.14.1 to 0.17.1, ReleaseSafe), and a search for the
+sentinel never ends at it, so no buffer with such a sentinel has a provable contract
+(`Air2Lean/Check.lean`'s `checkNanSentinel`; `tests/roadmap/interfaces`, `nansent.zig`).
+
 `EMITTER_PLACEHOLDER` (phase `program`, category `validation_failure`) marks a program that
 passed every check but reached an emitter arm that the checker should exclude
 (`Air2Lean/Emit.lean`'s `placeholder`). Such an arm used to write `panic!` or `default`, which
@@ -125,7 +134,9 @@ agree. It is a translator bug: every known arm has a checker rule
 `RECURSIVE_GROUP_LIMIT` (phase `program`, category `resource_limit`) marks a program with a
 recursive declaration group, one `mutual` block, above the measured bounds for one Lean command:
 total weight 256 (520 with a member in `Zig.CM`) or 64 definitions
-([generated-code.md](generated-code.md#split-bodies)). Lean shares one heartbeat budget among
+([generated-code.md](generated-code.md#split-bodies)), even after the heads of its statement
+lists are split off into `prefix` parts outside the block; the report gives the group as split
+(for example a ring of more than 64 members). Lean shares one heartbeat budget among
 the block's definitions and may fail to compile it (`(deterministic) timeout at «LCNF simp»`),
 so the CLI rejects the program before writing anything, naming every such group, and check-only
 mode runs the same gate with the default bounds. The rejection is conservative: the bounds lie

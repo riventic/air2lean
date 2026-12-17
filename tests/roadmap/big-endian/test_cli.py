@@ -4,8 +4,9 @@
 Accepts the real s390x-linux export as the big-endian model profile `abi64-be-v1` (and only
 with the `Zig.BigEndian` instances and `.big` bit-pointer accesses), keeps x86_64 on
 `abi64-le-v1` without them, rejects contradictory endian metadata, and rejects every real
-s390x export of `reject.zig` with its reason (`wideVec` from Zig 0.17.1 on: its 0.16.0 export
-has the model's alignment and translates). A rejection leaves the previous output intact.
+s390x export of `reject.zig` with its reason (`paddedPacked` from Zig 0.17.1 on: its 0.16.0
+export stores the value bytes first and translates), and translates `wide_align.zig` with each
+target's alignment caps. A rejection leaves the previous output intact.
 Never builds or runs a compiler.
 """
 import copy
@@ -18,16 +19,17 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def exported_versions():
-    """Every Zig version `exports.json` exports `big_endian.zig` and `reject.zig` for (one set)."""
+def exported_versions(*sources):
+    """Every Zig version `exports.json` exports `sources` for (one set)."""
     entries = json.loads((HERE / "exports.json").read_text())["exports"]
-    sets = {tuple(e["versions"]) for e in entries if e["source"] in ("big_endian.zig", "reject.zig")}
+    sets = {tuple(e["versions"]) for e in entries if e["source"] in sources}
     if len(sets) != 1:
-        raise SystemExit(f"exports.json: big_endian.zig and reject.zig differ in their versions: {sets}")
+        raise SystemExit(f"exports.json: {', '.join(sources)} differ in their versions: {sets}")
     return sets.pop()
 
 
-VERSIONS = exported_versions()
+VERSIONS = exported_versions("big_endian.zig", "reject.zig")
+CAP_VERSIONS = exported_versions("wide_align.zig")
 
 
 def load(version, target):
@@ -65,6 +67,9 @@ def main():
     for version in VERSIONS:
         checks = check_version(binary, version)
         print(f"big-endian CLI checks passed on {version} ({checks})")
+    for version in CAP_VERSIONS:
+        checks = check_caps(binary, version)
+        print(f"alignment-cap CLI checks passed on {version} ({checks})")
 
 
 def check_version(binary, version):
@@ -193,15 +198,29 @@ def check_version(binary, version):
     for name, error in [
         ("reject.atomicU12.json", "an atomic op on a 12-bit integer representation"),
         ("reject.f80Add.json", "`f80` is outside the qualified big-endian model"),
-        ("reject.u128Bytes.json", "the memory model gives type"),
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
-        # Translated on 0.16.0 (`reject.zig`).
-        ("reject.wideVec.json", None if version == "0.16.0" else "the memory model gives type"),
+        # Translated on 0.16.0, which stores the value bytes first (`reject.zig`).
+        ("reject.paddedPacked.json", None if version == "0.16.0" else
+         "a packed struct or union whose backing integer has padding bytes"),
     ]:
         run(binary, one(rejects, name), error=error, prefix="reject.")
         checks += 1
     return checks
+
+
+def check_caps(binary, version):
+    """The target's alignment caps (`wide_align.zig`): s390x's capped encodings at `.big`; mips64
+    caps only integers at 0.14.1; x86_64 has none."""
+    wide = run(binary, load(version, "wide_align/s390x-linux"), prefix="wide_align.")
+    for enc in ("Zig.intEncOf .big 128 (some 8)", "Zig.floatEncOf .big .f128 (some 8)"):
+        assert enc in wide, enc
+    assert ("Zig.Vec.packedEncOf .big 4 32 id id (some 8)" in wide) == (version == "0.17.1")
+    mips = run(binary, load(version, "wide_align/mips64-linux"), prefix="wide_align.")
+    assert ("(some 8)" in mips) == (version == "0.14.1") and "Zig.floatEncOf" not in mips
+    # A cap is the last argument `(some c)` of an encoding; an optional value is `(some (…))`.
+    assert "(some 8)" not in run(binary, load(version, "wide_align/x86_64-linux"), prefix="wide_align.")
+    return 3
 
 
 if __name__ == "__main__":

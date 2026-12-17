@@ -17,6 +17,15 @@
 #   "shift-pop-steps-short"             the shifting array's pop is stated for one credit fewer
 #                                       than its items (Shift.lean): its loop is not paid,
 #                                       QueueAdt.Shift fails.
+#   "pushall-final-test-unpaid"         pushAll's count (`pushAllSteps`, Bounds.lean) pays no
+#                                       credit for the loop's final test: one short, the
+#                                       count of every outcome fails, QueueAdt.Bounds fails.
+#   "pushall-failed-push-unpaid"        the push that fails on a full queue is not paid its
+#                                       declared count (Bounds.lean): the full-queue run is
+#                                       not paid for an implementation whose push runs steps,
+#                                       QueueAdt.Bounds fails.
+#   "pushall-pushes-past-full"          pushAll is stated to push every item whether or not
+#                                       there is room (Bounds.lean): QueueAdt.Bounds fails.
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
 # anywhere, under scripts/build-guard.py.
@@ -92,7 +101,24 @@ cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Moved.lean" "$work/steps/QueueAdt/"
 python3 -B scripts/fixtures.py mutant "shift-pop-steps-short" --src "$work/steps" \
   --fails QueueAdt.Shift
 echo "queue-adt mutant: shift-pop-steps-short rejected (the shifting array's pop is not paid by one credit fewer than its items)"
+# 6.-8. pushAll's count for every implementation and on every outcome (QueueAdt/Bounds.lean)
+bounds_mutant() {  # NAME OLD NEW: Bounds.lean with every OLD replaced by NEW must fail
+  mkdir -p "$work/$1/QueueAdt"
+  mutate "$here/QueueAdt/Bounds.lean" "" "$2" "$3" "$work/$1/QueueAdt/Bounds.lean"
+  cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Clients.lean" "$work/$1/QueueAdt/"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$work/$1" --fails QueueAdt.Bounds
+}
+bounds_mutant pushall-final-test-unpaid '| _, [] => 1' '| _, [] => 0'
+echo "queue-adt mutant: pushall-final-test-unpaid rejected (pushAll's count must pay the loop's final test)"
+bounds_mutant pushall-failed-push-unpaid \
+  '1 + S.pushSteps C xs y + if xs.length < C then pushAllSteps C (xs ++ [y]) ys else 0' \
+  '1 + if xs.length < C then S.pushSteps C xs y + pushAllSteps C (xs ++ [y]) ys else 0'
+echo "queue-adt mutant: pushall-failed-push-unpaid rejected (the push that fails on a full queue is paid its declared count)"
+bounds_mutant pushall-pushes-past-full 'r.2.n.toNat = min ys.length (C - xs.length)⟫' \
+  'r.2.n.toNat = ys.length⟫'
+echo "queue-adt mutant: pushall-pushes-past-full rejected (on a queue that fills pushAll pushes only as many items as there is room for)"
 python3 -B scripts/mutation_kill_log.py --check tests/roadmap/queue-adt/check.sh "$here/mutants.sh" \
   ring-push-no-wrap ring-pop-no-wrap pushall-capacity-premise-dropped shift-pop-no-move \
-  shift-pop-steps-short
+  shift-pop-steps-short pushall-final-test-unpaid pushall-failed-push-unpaid \
+  pushall-pushes-past-full
 echo "queue-adt mutants: ok"

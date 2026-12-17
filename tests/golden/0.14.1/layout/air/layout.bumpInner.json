@@ -1,0 +1,426 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "znver4",
+  "features": [
+   "64bit",
+   "adx",
+   "aes",
+   "allow_light_256_bit",
+   "avx",
+   "avx2",
+   "avx512bf16",
+   "avx512bitalg",
+   "avx512bw",
+   "avx512cd",
+   "avx512dq",
+   "avx512f",
+   "avx512ifma",
+   "avx512vbmi",
+   "avx512vbmi2",
+   "avx512vl",
+   "avx512vnni",
+   "avx512vpopcntdq",
+   "bmi",
+   "bmi2",
+   "branchfusion",
+   "clflushopt",
+   "clwb",
+   "clzero",
+   "cmov",
+   "crc32",
+   "cx16",
+   "cx8",
+   "evex512",
+   "f16c",
+   "fast_15bytenop",
+   "fast_bextr",
+   "fast_dpwssd",
+   "fast_imm16",
+   "fast_lzcnt",
+   "fast_movbe",
+   "fast_scalar_fsqrt",
+   "fast_scalar_shift_masks",
+   "fast_variable_perlane_shuffle",
+   "fast_vector_fsqrt",
+   "fma",
+   "fsgsbase",
+   "fsrm",
+   "fxsr",
+   "gfni",
+   "idivq_to_divl",
+   "invpcid",
+   "lzcnt",
+   "macrofusion",
+   "mmx",
+   "movbe",
+   "nopl",
+   "pclmul",
+   "pku",
+   "popcnt",
+   "prfchw",
+   "rdpid",
+   "rdrnd",
+   "rdseed",
+   "sahf",
+   "sbb_dep_breaking",
+   "sha",
+   "slow_shld",
+   "smap",
+   "smep",
+   "sse",
+   "sse2",
+   "sse3",
+   "sse4_1",
+   "sse4_2",
+   "sse4a",
+   "ssse3",
+   "vaes",
+   "vpclmulqdq",
+   "vzeroupper",
+   "wbnoinvd",
+   "x87",
+   "xsave",
+   "xsavec",
+   "xsaveopt",
+   "xsaves"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "layout.bumpInner",
+ "module": "root",
+ "src": {
+  "file": "layout.zig",
+  "module": "layout",
+  "decl_line": 307
+ },
+ "params": [
+  0,
+  1,
+  2
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 2,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "alloc",
+   "ty": 3
+  },
+  {
+   "id": 4,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 3
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "bitcast",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 7,
+   "tag": "bitcast",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 3,
+   "column": 13
+  },
+  {
+   "id": 10,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "struct_field_ptr_index_1",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 10
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 3,
+   "column": 10
+  },
+  {
+   "id": 15,
+   "tag": "call",
+   "ty": 4,
+   "callee": {
+    "ty": 8,
+    "func": "layout.bumpB__anon_605",
+    "module": "root",
+    "instance_key": "c1d1379f99abca352a3e5551321082fb21110de19c97fd6a5776a759b6dfdb13",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 11
+    },
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 17,
+   "tag": "load",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "tag": "bitcast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 17
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 20,
+   "tag": "ret_safe",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 18
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 6,
+   "ptr_align": 2,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "layout.Outer",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "lo",
+     "ty": 10
+    },
+    {
+     "name": "mid",
+     "ty": 11
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 11,
+   "ptr_align": 2,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 2,
+   "bit_offset": 4,
+   "vector_index": null,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*align(2:4:2) layout.Inner, u8) void"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 4,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "layout.Inner",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 10
+    },
+    {
+     "name": "b",
+     "ty": 2
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ]
+}

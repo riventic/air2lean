@@ -530,6 +530,12 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalPure, Array.toList_map, Array.size_map, mapM_agree _ h]
+  case bitcast s a =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true, Agree] at h
+    -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
+    have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
+    simp only [renFlat, evalMem, evalPure, ptrOperand, hc, h]
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -623,7 +629,7 @@ build integers, `bool`s and pointers. -/
 theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true) (evalPure f E i)) :
     ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs, loadInt] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
     | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact cellFree_partWise.loadEnc_ok (fun _ => rfl) (fun _ => rfl) _ _ _ _

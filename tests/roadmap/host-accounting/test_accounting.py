@@ -29,7 +29,8 @@ CLAIMED = {  # README's default selections (x86_64); the committed-tree test pin
     '0.15.2': [e for e in EXAMPLES if e not in ('iogroup', 'sync')],
 }
 # The 0.14.1 row's CI examples (restricted job, diff test on these only).
-RESTRICTED = ['basic', 'errors', 'floatops', 'floats', 'layout', 'options', 'pointers', 'recursion', 'variants']
+RESTRICTED = ['basic', 'errors', 'floatops', 'floats', 'layout', 'options', 'pointers', 'recursion', 'threadsync',
+              'variants']
 
 
 def summary(version='0.16.0', host='Linux-x86_64', counts=None, examples=None, **extra):

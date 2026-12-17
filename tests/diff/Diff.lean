@@ -179,16 +179,80 @@ def optFloatStr {fmt : Zig.FloatFmt} (v : Option (Zig.Float fmt)) : String :=
   | none => "null"
   | some x => floatStr x
 
+/-! ## Per-case CPU budget
+
+A generated function with a `loop` or a recursive call is a `partial_fixpoint`: its compiled code
+never stops on an input where the model diverges (a mutant that never advances a loop counter).
+Each case therefore runs on its own thread, and the runner stops waiting for it once that thread
+has used `caseCpuBudgetNs` of CPU time (`tests/diff/cpuclock/cpuclock.c`). CPU time, not wall-clock
+time: a loaded host delays a slow but terminating case without charging it more CPU. The budget
+is a fixed count far above every terminating case (the slowest is printed at the end of a run), not
+a multiple of the native time: a native case takes microseconds, and the model's cost per native
+step differs by orders of magnitude between examples (a schedule search against straight-line
+integer code). The model itself has no fuel; the budget bounds only this runner. -/
+
+@[extern "air2lean_thread_handle"] opaque threadHandle : BaseIO UInt64
+@[extern "air2lean_thread_cpu_ns"] opaque threadCpuNs (handle : UInt64) : BaseIO UInt64
+
+/-- The model's CPU budget for one case. -/
+def caseCpuBudgetNs : UInt64 := 120 * 1000000000
+
+/-- `step` on a dedicated thread, with the CPU time it used, or `none` when that thread used more
+than `caseCpuBudgetNs` before it finished. Its thread then keeps running: the caller ends the
+process (`processFile`). -/
+def withCpuBudget (step : IO Observation) : IO (Option (Observation × UInt64)) := do
+  let handle ← IO.Promise.new
+  let task ← IO.asTask (prio := .dedicated) do
+    let self ← threadHandle
+    if (← threadCpuNs self) == UInt64.ofNat (2 ^ 64 - 1) then
+      throw (IO.userError "difftest: this host gives no thread CPU clock (tests/diff/cpuclock)")
+    handle.resolve self
+    let out ← step
+    pure (out, ← threadCpuNs self)
+  let wait (task : Task (Except IO.Error (Observation × UInt64))) : IO (Observation × UInt64) := do
+    match ← IO.wait task with
+    | .ok out => pure out
+    | .error e => throw e
+  -- A failure before the handle resolves (no clock) ends the task without one.
+  let worker ← IO.waitAny [handle.result?.map (fun h => some h), task.map (fun _ => none)]
+  let some (some thread) := worker | some <$> wait task
+  let mut polls := 0
+  repeat
+    if ← IO.hasFinished task then break
+    -- Recheck completion after the clock: an exited thread's clock is gone (UINT64_MAX).
+    if (← threadCpuNs thread) > caseCpuBudgetNs && !(← IO.hasFinished task) then return none
+    -- A case takes microseconds: yield first, then back off to 50 ms between clock reads.
+    IO.sleep (if polls < 64 then 0 else min 50 (polls - 63).toUInt32)
+    polls := polls + 1
+  some <$> wait task
+
+/-- The functions a run finished (`AIR2LEAN_DIFF_RESUME`, `scripts/diff.sh`). -/
+def finishedPath : String := "tests/diff/out/lean/finished.txt"
+
+/-- The slowest case of this run: (CPU ns, `<ex>.<fn> input#<n>`). -/
+initialize slowestCase : IO.Ref (UInt64 × String) ← IO.mkRef (0, "")
+
 /-- Read `tests/diff/<ex>/inputs/<name>.jsonl`, write `tests/diff/out/lean/<ex>/<name>.jsonl`:
-`step` runs once per non-empty input line and returns the already-rendered output line. -/
+`step` runs once per non-empty input line and returns the already-rendered output line.
+
+A case that uses up its CPU budget (`withCpuBudget`) is written as `budgetExceeded`, the function
+stops there and the process exits with status 3 (its runaway thread cannot be stopped otherwise):
+`scripts/diff.sh` runs it again with `AIR2LEAN_DIFF_RESUME=1`, which skips every function listed in
+`finishedPath`. The inputs after the overrun stay without a model line (`scripts/diff-report.py`
+counts them as not run). -/
 def processFile (ex name : String) (step : Json → IO Observation) : IO Unit := do
+  let fn := ex ++ "." ++ name
+  if (← IO.getEnv "AIR2LEAN_DIFF_RESUME").isSome &&
+      (← IO.FS.lines finishedPath).contains fn then return
   let inPath := "tests/diff/" ++ ex ++ "/inputs/" ++ name ++ ".jsonl"
   let outPath := "tests/diff/out/lean/" ++ ex ++ "/" ++ name ++ ".jsonl"
   let raw ← IO.FS.lines inPath
-  IO.FS.withFile outPath .write fun h =>
+  let overrun ← IO.FS.withFile outPath .write fun h =>
     IO.FS.withFile (outPath ++ ".outcomes") .write fun metadata => do
+      let mut index := 0
       for line in raw do
         if line.trimAscii.isEmpty then continue
+        index := index + 1
         let recordFailure : IO Unit := metadata.putStrLn
           (({
               line := "{}"
@@ -199,12 +263,21 @@ def processFile (ex name : String) (step : Json → IO Observation) : IO Unit :=
             recordFailure
             throw (IO.userError s!"{ex}.{name}: parse {e}")
         let out ← try
-          step j
+          withCpuBudget (step j)
         catch e =>
           recordFailure
           throw e
+        let some (out, cpu) := out | do
+          h.putStrLn DiffOutcome.budgetExceeded.line
+          metadata.putStrLn DiffOutcome.budgetExceeded.metadata.compress
+          IO.eprintln s!"difftest: {fn} input#{index} used up its CPU budget of {caseCpuBudgetNs / 1000000000} s; the function stops here"
+          return true
+        if cpu > (← slowestCase.get).1 then slowestCase.set (cpu, s!"{fn} input#{index}")
         h.putStrLn out.line
         metadata.putStrLn out.metadata.compress
+      return false
+  IO.FS.withFile finishedPath .append fun f => f.putStrLn fn
+  if overrun then IO.Process.exit 3
 
 def runScale : IO Unit :=
   processFile "basic" "scale" fun j => do
@@ -877,6 +950,22 @@ def runLayout : IO Unit := do
   processMem ex m0 "shapeArea" (fun g a => return Layout.shapeArea (← ptrOf g a[0]!))
     fun _ v => natStr v false
   processMem ex m0 "growCircle" (fun g a => return Layout.growCircle (← ptrOf g a[0]!)) unitStr
+  -- A `Shape` value from `[kind, a, b]`, as tests/diff/layout/harness.zig's `shapeOf`.
+  let shapeOf (k x y : Int) : Layout.Shape :=
+    match k with
+    | 0 => .circle (bv 32 x)
+    | 1 => .rect { w := bv 16 x, h := bv 16 y }
+    | _ => .none
+  processMem ex m0 "copyShape" (fun g a => do
+    return Layout.copyShape (← ptrOf g a[0]!)
+      (shapeOf (← getInt a[1]!) (← getInt a[2]!) (← getInt a[3]!)))
+    fun _ v => natStr v false
+  processMem ex m0 "bumpTagged"
+    (fun g a => return Layout.bumpTagged (← ptrOf g a[0]!) (bv 8 (← getInt a[1]!)))
+    fun _ v => natStr v false
+  processMem ex m0 "bumpInner" (fun g a => do
+    return Layout.bumpInner (← ptrOf g a[0]!) (bv 16 (← getInt a[1]!)) (bv 8 (← getInt a[2]!)))
+    fun _ v => natStr v false
   processMem ex m0 "bumpDigit" (fun _ a => return Layout.bumpDigit (bv 8 (← getInt a[0]!)))
     fun _ v => natStr v false
   processMem ex m0 "setNum" (fun g a => do
@@ -1117,6 +1206,8 @@ end DiffTest
 `scripts/diff.sh`), or all of them if it is unset or empty. -/
 def main : IO Unit := do
   let only := ((← IO.getEnv "AIR2LEAN_EXAMPLES").getD "").splitOn " " |>.filter (· != "")
+  IO.FS.createDirAll "tests/diff/out/lean"
+  if (← IO.getEnv "AIR2LEAN_DIFF_RESUME").isNone then IO.FS.writeFile DiffTest.finishedPath ""
   let run (ex : String) (tests : IO Unit) : IO Unit := do
     if only.isEmpty || only.contains ex then
       IO.FS.createDirAll s!"tests/diff/out/lean/{ex}"
@@ -1217,3 +1308,7 @@ def main : IO Unit := do
     DiffTest.runDivmod
 
   run "layout" DiffTest.runLayout
+
+  let (cpu, slowest) ← DiffTest.slowestCase.get
+  if !slowest.isEmpty then
+    IO.eprintln s!"difftest: slowest case {slowest}: {cpu / 1000000} ms of CPU (budget {DiffTest.caseCpuBudgetNs / 1000000} ms)"
