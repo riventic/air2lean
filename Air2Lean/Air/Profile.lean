@@ -54,6 +54,14 @@ def isBigEndian (p : BuildProfile) : Bool := Endian.ofString? p.endian == some .
 /-- The profile's Zig version, if supported. -/
 def version? (p : BuildProfile) : Option ZigVersion := ZigVersion.ofString? p.zigVersion
 
+/-- The key of the profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02): what
+selects the routine that implements `@sin` … `@log10` in the binary. The routine is the
+target's (compiler_rt without libc, libSystem on macOS, the C library otherwise), of the Zig
+version's compiler_rt, built for the CPU. Two profiles with different keys have unrelated
+transcendental functions (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
+def libmKey (p : BuildProfile) : String :=
+  s!"{p.zigVersion} {p.targetTriple} {p.abi} {p.cpu} {",".intercalate p.features.toList}"
+
 /-- The OS name of a Zig `arch-os-abi` triple without its version suffix (`linux`, `macos`);
 empty unless the triple has exactly three components (a legacy profile). -/
 def tripleOs (triple : String) : String :=

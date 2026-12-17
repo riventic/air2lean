@@ -698,9 +698,14 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-02 — Opaque libm transcendentals
 
 - Kind: trusted.
-- Statement: `Zig.Float.libm` is an opaque, uninterpreted function. No accuracy theorem
-  exists. `implemented_by`/extern linkage supplies executable behavior only, and theorems
-  can state results only in terms of the opaque.
+- Statement: `Zig.Float.libm impl` is, for each profile key `impl` (`Zig.LibmImpl`: Zig
+  version, target triple, ABI, CPU and features; written by the translator from the profile
+  header, `BuildProfile.libmKey`), an opaque, uninterpreted function. Functions of different
+  keys are unrelated: no theorem relates the transcendental results of two profiles
+  ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
+  No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
+  (the differential test's compiler_rt archive, for every key), and theorems can state results
+  only in terms of the opaque.
 - Derived from: `ZigLean.Float.Libm`; tokens `libm`.
 - Sources: [floats.md](floats.md#transcendental-functions), [assumptions-audit.md](assumptions-audit.md), `assurance/policy.json`.
 

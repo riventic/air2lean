@@ -189,7 +189,7 @@ What each row computes in the model. Each "Equal to IEEE" and "Elsewhere" cell t
 
 ## Transcendental functions
 
-Zig gives no accuracy for `@sin` etc. The model declares each one as an `opaque` function per format: a proof cannot compute it or assume a property of it.
+Zig gives no accuracy for `@sin` etc. The model declares each one as an `opaque` function per format and per profile key (`Zig.Float.libm libmImpl`, where the translator writes `libmImpl` from the profile's Zig version, target triple, ABI, CPU and features): a proof cannot compute it or assume a property of it, and the functions of two profiles are unrelated, since the targets link different routines (compiler_rt without libc, libSystem on macOS) and compiler_rt itself differs between targets and versions ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
 
 Open soundness finding ([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)): in an optimized build LLVM folds a call whose operand it can propagate with the compiler host's libm, so one binary can give two results for one operand, while the opaque is one function. The same folding gives the IEEE result where `--float-semantics compiler-rt` models a compiler_rt helper (`@mulAdd` on x86_64 baseline before 0.17.1).
 
