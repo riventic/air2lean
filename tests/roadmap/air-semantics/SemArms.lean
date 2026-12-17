@@ -1520,8 +1520,9 @@ def ufn (params : Array TyId) (body : Array Inst) : Func :=
 /-- A `U` with the tag `k` and the payload `p`. -/
 def uv (k : Nat) (p : Value) : Value := .ofList [u8 k, p]
 
-/-- `p.* = u`, then the body `rest` on the local `p` (a block: `rest` takes its address). -/
-def onU (t pt : TyId) (u : Value) (rest : Array Inst) : Func :=
+/-- `p.* = u` for the argument `u`, then the body `rest` on the local `p` (a block: `rest` takes
+its address). -/
+def onU (t pt : TyId) (rest : Array Inst) : Func :=
   ufn #[t] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest)
 
 def unionChecks : List Check := [
@@ -1540,37 +1541,37 @@ def unionChecks : List Check := [
   stuckOn "union.arg.payload" (ufn #[unU] #[ret 1 (.inst 0)]) [uv 0 (u8 7)],
   stuckOn "union.arg.tag" (ufn #[unU] #[ret 1 (.inst 0)]) [uv 3 (u8 7)],
   -- In memory: the payload at 0, the tag at 4.
-  good "union.mem.round.trip" (onU unU unPU (uv 0 (u32 7)) #[load 4 unU 2, ret 5 (.inst 4)])
+  good "union.mem.round.trip" (onU unU unPU #[load 4 unU 2, ret 5 (.inst 4)])
     [uv 0 (u32 7)] (uv 0 (u32 7)),
-  good "union.mem.payload" (onU unU unPU (uv 1 (u8 171)) #[⟨4, unPU8, .bitcast false (.inst 2)⟩,
+  good "union.mem.payload" (onU unU unPU #[⟨4, unPU8, .bitcast false (.inst 2)⟩,
     load 5 tU8 4, ret 6 (.inst 5)]) [uv 1 (u8 171)] (u8 171),
-  good "union.mem.tag" (onU unU unPU (uv 1 (u8 171)) #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩,
+  good "union.mem.tag" (onU unU unPU #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩,
     load 5 tU8 4, ret 6 (.inst 5)]) [uv 1 (u8 171)] (u8 1),
   -- `set_union_tag` writes the tag and keeps the payload's bytes (byte 0 of `5 : u32`).
-  good "union.set.tag" (onU unU unPU (uv 0 (u32 5)) #[⟨4, tVoid, .setUnionTag (.inst 2) (.enumTag unTag 1)⟩,
+  good "union.set.tag" (onU unU unPU #[⟨4, tVoid, .setUnionTag (.inst 2) (.enumTag unTag 1)⟩,
     load 5 unU 2, ret 6 (.inst 5)]) [uv 0 (u32 5)] (uv 1 (u8 5)),
-  good "union.fieldptr" (onU unU unPU (uv 0 (u32 9)) #[⟨4, unPU32, .fieldPtr (.inst 2) 0⟩,
+  good "union.fieldptr" (onU unU unPU #[⟨4, unPU32, .fieldPtr (.inst 2) 0⟩,
     load 5 tU32 4, ret 6 (.inst 5)]) [uv 0 (u32 9)] (u32 9),
   -- A field's tag is the tag enum's value of its name (`TTag`: 3 and 7).
   good "union.const.tag" (ufn #[] #[ret 0 (.unionVal unTU 1 (.int tU8 2))]) [] (.ofList [u32 7, u8 2]),
   -- The tag more aligned than the payload: the tag at 0, the payload at 4.
-  good "union.fieldptr.tag.first" (onU unTU unPTU (.ofList [u32 7, u8 3]) #[⟨4, unPU8, .fieldPtr (.inst 2) 1⟩,
+  good "union.fieldptr.tag.first" (onU unTU unPTU #[⟨4, unPU8, .fieldPtr (.inst 2) 1⟩,
     load 5 tU8 4, ret 6 (.inst 5)]) [.ofList [u32 7, u8 3]] (u8 3),
-  good "union.set.tag.first" (onU unTU unPTU (.ofList [u32 3, u8 3]) #[⟨4, tVoid, .setUnionTag (.inst 2)
+  good "union.set.tag.first" (onU unTU unPTU #[⟨4, tVoid, .setUnionTag (.inst 2)
     (.enumTag unTT 7)⟩, load 5 unTU 2, ret 6 (.inst 5)]) [.ofList [u32 3, u8 3]] (.ofList [u32 7, u8 3]),
   -- Bytes whose tag has no name: illegal behaviour (the tag enum's own dictionary).
-  bad "union.mem.tag.unnamed" (onU unU unPU (uv 1 (u8 9)) #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩,
+  bad "union.mem.tag.unnamed" (onU unU unPU #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩,
     store 5 4 (cU8 3), load 6 unU 2, ret 7 (.inst 6)]) [uv 1 (u8 9)] .illegal,
   -- An exported layout that is not the compiler's rule: no memory dictionary, no payload offset.
-  stuckOn "union.mem.layout" (onU unBad unPBad (uv 0 (u32 7)) #[load 4 unBad 2, ret 5 (.inst 4)])
+  stuckOn "union.mem.layout" (onU unBad unPBad #[load 4 unBad 2, ret 5 (.inst 4)])
     [uv 0 (u32 7)],
   stuckOn "union.fieldptr.layout" (ufn #[unPBad] #[⟨1, unPU32, .fieldPtr (.inst 0) 0⟩, ret 2 (cU8 0)])
     [.ptr Zig.Ptr.null],
   -- A tag with padding bits: a dictionary only where the dialect's padding rule is known.
-  good "union.mem.padded.tag" { onU unP2 unPP2 (.ofList [.int false 2 1, u8 4]) #[load 4 unP2 2,
+  good "union.mem.padded.tag" { onU unP2 unPP2 #[load 4 unP2 2,
     ret 5 (.inst 4)] with dialect := llvm .v0_17_1 } [.ofList [.int false 2 1, u8 4]]
     (.ofList [.int false 2 1, u8 4]),
-  stuckOn "union.mem.padded.tag.unknown" (onU unP2 unPP2 (.ofList [.int false 2 1, u8 4])
+  stuckOn "union.mem.padded.tag.unknown" (onU unP2 unPP2
     #[load 4 unP2 2, ret 5 (.inst 4)]) [.ofList [.int false 2 1, u8 4]],
   -- Every field of an `extern` union, and of a `packed` one at a little-endian target, is at byte 0.
   ⟨"union.extern.fieldptr", withBytes fun p => exec (ufn #[unPE] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩,
