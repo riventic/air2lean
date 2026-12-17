@@ -243,8 +243,8 @@ def check_bound_rewrites(binary, work):
     certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) and a duplicate check with
     only still instructions between (`DupCheck.execFunc_dup`: `s[a..b]`'s second `a <= b`) or
     with an integer constant past a store (`layout.writeTable`'s second `i < 3`) go;
-    `x <= x + y` (no theorem) stays. On Zig 0.17.1,
-    `versionTags` (a renaming of tags that the decoder applies too, bound by `renumberBound`) goes;
+    `x <= x + y` (no theorem) stays. On Zig 0.17.1, such a constant duplicate past a store or a
+    load goes, and `versionTags` (a renaming of tags that the decoder applies too, bound by `renumberBound`) goes;
     `None` as the fired list asks only that `versionTags` fired."""
     fro, dtc = 'forwardReadOnlyCopies', 'dropTrueChecks'
     expected = {
@@ -256,7 +256,11 @@ def check_bound_rewrites(binary, work):
                                'slices.sentinelArr': ([], [dtc]),
                                'slices.copyWithin': ([fro, dtc], [fro, dtc])},
         # `boolOps` (a `bool` `bit_and`/`bit_or`, `BoolOps.execFunc_boolOps`) goes too.
+        # A duplicate with an integer constant past a store (`writeTable`) or a load (`sentinelArr`,
+        # whose `itemReads` stays trusted).
+        ('0.17.1', 'layout'): {'layout.writeTable': ([], ['versionTags', dtc])},
         ('0.17.1', 'slices'): {'slices.copy': ([], ['boolOps']),
+                               'slices.sentinelArr': (['itemReads'], ['versionTags', 'itemReads', dtc]),
                                **{name: ([], None) for name in (
                                    'slices.colorName', 'slices.sumSlice', 'slices.failName')}},
     }
