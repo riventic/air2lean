@@ -90,8 +90,7 @@ theorem ptrToOptional_of (hqb : q.block = some b) (h : AddrOf b A P)
   obtain ⟨blk, hb, rfl⟩ := h m r rF hh hp
   have hn := ptrIsNull_nonzero (ptrAddr_run hb qo) h0
   simp only [ptrToOptional, StateT.run_bind, hn]
-  simp [pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind, ExceptT.bindCont, StateT.run,
-    StateT.pure]
+  rfl
 
 end FTTotalTriple
 
