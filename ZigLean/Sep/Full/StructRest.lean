@@ -195,6 +195,13 @@ theorem IoRest.rest_io {r : Res} (h : S.IoRest r) {x : Nat} (hx : x < S.io) :
   exact rsum_heap_ne_l
     ((up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [sPtr], by simp [sPtr, hbs]; omega⟩)
 
+/-- **A struct with no `io` prefix**: `io`'s part of the rest is the struct's extent alone. -/
+theorem IoRest.of_bext {r : Res} {A : Nat} (h0 : S.io = 0) (hA : A % S.align = 0)
+    (h : bext 0 S.size .stack r) : S.IoRest r :=
+  ⟨A, #[], hA, by rw [h0]; rfl, fun h => absurd (h0.symm.trans h) (by decide), rnil, r,
+    (FHeap.disjoint_empty _).symm, (rnil_rsum r).symm,
+    ⟨⟨0, rfl, Int.le_refl _, fun l => by simp [FHeap.erase, FHeap.empty]⟩, rfl, rfl⟩, h⟩
+
 /-- The rest has the bytes of `io`. -/
 theorem rest_io {rX : Res} {m : Mem} (hr : S.Rest rX m) {x : Nat} (hx : x < S.io) :
     rX.heap (0, x) ≠ none := by
