@@ -1,4 +1,4 @@
-import ZigLean.Isa.X86
+import ZigLean.Isa.X86String
 
 /-!
 # x86_64 instruction model against recorded native results (A02, evidence for ASM-07)
@@ -122,5 +122,56 @@ example : ({ instrs := [.bin .mov .w32 (.loc (.vreg 2)) (.vreg 0),
 -- A clobbered register carries an operand.
 example : ({ instrs := [], inputs := [(rax, .w32)], outputs := [], clobbers := [0] } : Block).check
     = some .declaration := by decide
+
+/-! ## `rep` string instructions (`ZigLean/Isa/X86String.lean`)
+
+The `rep stos`/`rep movs` rows of `expected_x86_64.txt` (`stringRows` of the probe: a 16-byte
+buffer of `0x11`, the destination at offset 4): the bytes the loop stores, in order, with their
+offsets from the entry `rdi`, the pointers' moves and the final `rcx`. The `std … cld` rows run
+the same instructions with DF = 1 (`stores true`): the stores go down from `rdi`. -/
+
+/-- `rep stos<w>` with `+{rdi}`, `+{rcx}` and the accumulator input, as `asm_env.fill`. -/
+def stos (w : Width) : StrBlock := { op := .stos, w, params := [0, 1], outputs := [7, 1] }
+/-- `rep movs<w>` with `+{rdi}`, `+{rsi}`, `+{rcx}`, as `asm_env.copy`. -/
+def movs (w : Width) : StrBlock := { op := .movs, w, params := [1], outputs := [7, 6, 1] }
+
+def ints (xs : List Nat) : List Byte := xs.map fun x => .int (BitVec.ofNat 8 x)
+
+/-- The source of the `movs` rows: bytes 1 … 8, as memory around `rsi` (offset 0 is byte `k`). -/
+def src8 (k : Nat) : Int → Byte := fun o =>
+  if 0 ≤ k + o ∧ k + o < 8 then .int (BitVec.ofNat 8 (k + o).toNat + 1) else .undef
+
+example : (stos .w8).check ∧ (movs .w8).check := by decide
+
+-- rep stosb n=3 al=ab: 11111111ababab11…, rdi += 3, rcx = 0.
+example : (stos .w8).written [0xab, 3] #[] = (ints [0xab, 0xab, 0xab]).toArray := by decide
+example : (stos .w8).out [0xab, 3] 0 = 3 ∧ (stos .w8).out [0xab, 3] 1 = 0 := by decide
+-- rep stosw n=2 ax=beef: little-endian, 11111111efbeefbe11…, rdi += 4.
+example : (stos .w16).written [0xbeef, 2] #[] = (ints [0xef, 0xbe, 0xef, 0xbe]).toArray := by decide
+example : (stos .w16).out [0xbeef, 2] 0 = 4 := by decide
+-- rep stosl n=2 eax=04030201: 0102030401020304, rdi += 8.
+example : (stos .w32).written [0x04030201, 2] #[] = (ints [1, 2, 3, 4, 1, 2, 3, 4]).toArray := by
+  decide
+example : (stos .w32).out [0x04030201, 2] 0 = 8 := by decide
+-- rep stosq n=1 rax=0807060504030201: 0102030405060708, rdi += 8.
+example : (stos .w64).written [0x0807060504030201, 1] #[] = (ints [1, 2, 3, 4, 5, 6, 7, 8]).toArray := by
+  decide
+-- rep stosb n=0: no byte, rdi += 0, rcx = 0.
+example : (stos .w8).written [0xab, 0] #[] = #[] ∧ (stos .w8).out [0xab, 0] 0 = 0 := by decide
+-- std; rep stosb n=3 al=ab; cld: 1111ababab11…, rdi += -3: offsets 0, -1, -2.
+example : (stos .w8).stores true 0xab (fun _ => .undef) 3 =
+    [(0, .int 0xab), (-1, .int 0xab), (-2, .int 0xab)] := by decide
+example : (stos .w8).delta true 3 = -3 := by decide
+-- rep movsb n=5: 1111111101020304051111…, rdi += 5, rsi += 5.
+example : (movs .w8).written [5] (ints [1, 2, 3, 4, 5]).toArray = (ints [1, 2, 3, 4, 5]).toArray := by
+  decide
+example : (movs .w8).out [5] 0 = 5 ∧ (movs .w8).out [5] 1 = 5 ∧ (movs .w8).out [5] 2 = 0 := by
+  decide
+-- rep movsq n=1: 0102030405060708 at offset 4, rdi += 8, rsi += 8.
+example : (movs .w64).written [1] ((ints [1, 2, 3, 4, 5, 6, 7, 8]).toArray) =
+    (ints [1, 2, 3, 4, 5, 6, 7, 8]).toArray := by decide
+-- std; rep movsb n=3 from the source's byte 4 (value 5): 1111030405 11…, rdi and rsi += -3.
+example : (movs .w8).stores true 0 (src8 4) 3 = [(0, .int 5), (-1, .int 4), (-2, .int 3)] := by
+  decide
 
 end Zig.Isa.X86.Vectors

@@ -104,6 +104,7 @@
     "ZigLean.Isa.X86": ["ASM-07"],
     "ZigLean.Isa.X86Vectors": ["ASM-07"],
     "ZigLean.Isa.X86Placement": ["ASM-07"],
+    "ZigLean.Isa.X86String": ["ASM-07"],
     "ZigLean.Time": ["TMR-02"],
     "ZigLean.Env": ["ENV-01"],
     "ZigLean.Env.Host": ["SEM-02"],
@@ -441,7 +442,8 @@
   "instruction_model": {
     "premise": "ASM-07",
     "modules": [
-      "ZigLean.Isa.X86"
+      "ZigLean.Isa.X86",
+      "ZigLean.Isa.X86String"
     ],
     "note": "A02 decision 1 (docs/research/A02.md): an inline-asm block that the instruction model covers is a defined function over ZigLean/Isa/X86.lean, and every theorem or claim whose closure reaches the model lists ASM-07 (scripts/premises.py runtime_modules and rules; scripts/claims.py instruction_model.modules). targets: the targets whose compiled blocks the model has been compared with. unqualified: targets without an instruction model; the translator emits no defined block for them (Air2Lean/AsmIsa.lean asmIsaStmts), so no theorem can carry ASM-07 for them.",
     "unrecorded": "A generated module without a recorded target (no profile header or the legacy profile: PRF-01) leaves the target unverified. The translator emits a defined block only for an allowlist entry of the x86_64 target, so a theorem over it carries ASM-07 for x86_64 code only: it claims nothing about the compiled block of any other architecture.",
