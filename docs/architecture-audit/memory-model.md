@@ -311,7 +311,7 @@ true natively. `codex/roadmap-address-reuse` (a675f2c5) adds an opt-in reuse ora
 fresh `.owned a` blocks at fresh addresses, and the backing buffer stays an independent live
 block. A hand-written spec can prove "writing `buf[0]` leaves the allocated object unchanged",
 which is false natively. The translator does not route these allocators yet
-(`docs/allocator-identity.md` §Limits), so this affects only hand-written clients.
+(`docs/alloc-arena.md#limits`; until 2026-12 `docs/allocator-identity.md` §Limits), so this affects only hand-written clients.
 **Fix:** `init` takes ownership of the buffer's block (marks it lent: no direct access until
 `deinit`/`reset`), and allocations are sub-ranges of that block (`Ptr` = buffer block +
 offset).
