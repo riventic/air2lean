@@ -22,13 +22,21 @@ class SessionUsage(unittest.TestCase):
         roadmap = '| A01 | First | complete | done |\n| A02 | Second | open | pending |\n'
         ledger = json.dumps(dict(rows=[dict(status='open', workaround_sites=['a', 'b']),
                                        dict(status='closed', workaround_sites=[])]))
+        commit = 'a' * 40
         with patch.object(sys, 'path', [str(SCRIPT.parent), *sys.path]), \
-                patch.object(subprocess, 'check_output', side_effect=[roadmap, ledger]) as show:
+                patch.object(subprocess, 'check_output', side_effect=[commit + '\n', roadmap, ledger]) as show:
             totals = runpy.run_path(str(SCRIPT))['snapshot']('HEAD')
         self.assertEqual(totals, dict(requirements=2, complete=1, open_engine_rows=1,
                                       workaround_sites=2))
         self.assertEqual([call.args[0][-1] for call in show.call_args_list],
-                         ['HEAD:ROADMAP.md', 'HEAD:assurance/engine-ledger.json'])
+                         ['HEAD^{commit}', f'{commit}:ROADMAP.md', f'{commit}:assurance/engine-ledger.json'])
+
+    def test_empty_revision_cannot_read_the_index(self):
+        with patch.object(sys, 'path', [str(SCRIPT.parent), *sys.path]), \
+                patch.object(subprocess, 'check_output') as git:
+            with self.assertRaisesRegex(ValueError, 'empty comparison revision'):
+                runpy.run_path(str(SCRIPT))['snapshot']('')
+            git.assert_not_called()
 
     def test_rollup(self):
         with tempfile.TemporaryDirectory() as tmp:

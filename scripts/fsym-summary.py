@@ -57,7 +57,15 @@ def summarize(lines, limit, context=False):
         report, _ = json.JSONDecoder().raw_decode(payload)
         if report['schemaVersion'] != 1:
             raise ValueError('unsupported fsym report schema')
-        for residual in report['residuals']:
+        if not isinstance(report.get('residuals'), list):
+            raise ValueError('expected an array of fsym residuals')
+        for index, residual in enumerate(report['residuals']):
+            if not (isinstance(residual, dict) and type(residual.get('index')) is int
+                    and residual['index'] == index and isinstance(residual.get('goal'), dict)
+                    and isinstance(residual['goal'].get('text'), str)
+                    and isinstance(residual.get('origin'), dict)
+                    and all(isinstance(residual['origin'].get(k), str) for k in ('condition', 'reason'))):
+                raise ValueError(f'invalid fsym residual at index {index}')
             if goals < limit:
                 print(f'report {reports}', *describe(residual, context), sep='\n')
             goals += 1

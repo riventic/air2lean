@@ -26,6 +26,12 @@ class Summary(unittest.TestCase):
         self.assertEqual(out.getvalue().count('missing  owned p'), 1)
         self.assertIn('2 reports, 2 residuals, 1 omitted', out.getvalue())
 
+    def test_counts_only_still_checks_residuals(self):
+        for residuals in ('oops', {}, [None], [{}], [dict(index=0, goal={}, origin={})]):
+            line = 'fsym-report ' + json.dumps(dict(schemaVersion=1, residuals=residuals))
+            with self.subTest(residuals=residuals), self.assertRaises(ValueError):
+                summarize([line], 0)
+
     def test_traces(self):
         with redirect_stdout(StringIO()) as out:
             summarize(['[fsym.prof] updates 1/4 attempted, 0 rejected, closed',

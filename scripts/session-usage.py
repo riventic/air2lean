@@ -18,9 +18,15 @@ def snapshot(revision):
     """Read committed project totals independently of uncommitted edits and session contents."""
     import register
 
+    if not revision.strip():
+        raise ValueError('empty comparison revision')
+    commit = subprocess.check_output(
+        ['git', 'rev-parse', '--verify', '--end-of-options', f'{revision}^{{commit}}'],
+        cwd=register.ROOT, encoding='utf-8').strip()
+
     def show(path):
         return subprocess.check_output(
-            ['git', 'show', '--end-of-options', f'{revision}:{path}'],
+            ['git', 'show', '--end-of-options', f'{commit}:{path}'],
             cwd=register.ROOT, encoding='utf-8')
 
     requirements = register.ROW.findall(show(register.ROADMAP))
