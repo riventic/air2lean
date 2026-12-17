@@ -5613,19 +5613,16 @@ same profile (`Air2Lean/Air/Profile.lean`). -/
 def programPtrBits (funcs : Array Func) : Nat :=
   8 * ((funcs[0]?.map (ptrBytesOf ·.layouts)).getD 8)
 
-/-- The program calls a transcendental function (`Op.libm`): it declares and reserves `libmImpl`. -/
-def usesLibm (funcs : Array Func) : Bool := funcs.any (·.allInsts.any (·.op matches .libm ..))
-
-/-- The profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02), declared once per
-program that calls one: every `@sin` … `@log10` of the module is `Zig.Float.libm libmImpl`. The key
-is the profile's (`BuildProfile.libmKey`; every function of one export has the same profile), so
-two targets' transcendental functions are unrelated
-(docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
-def libmDecl (funcs : Array Func) : List String :=
-  if !usesLibm funcs then [] else
+/-- The profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02), declared (and
+`libmImpl` reserved) once per program that calls one (`Op.libm`): every `@sin` … `@log10` of the
+module is `Zig.Float.libm libmImpl`. The key is the profile's (`BuildProfile.libmKey`; every
+function of one export has the same profile), so two targets' transcendental functions are
+unrelated (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
+def libmDecl (funcs : Array Func) : Option String :=
+  if !funcs.any (·.allInsts.any (·.op matches .libm ..)) then none else
   let key := (funcs[0]?.map (·.libmKey)).getD ""
-  [s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
-    def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"]
+  some s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
+    def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"
 
 /-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr`, `?*T` and `std.mem.Allocator`
 (`ZigLean/Mem/Width.lean`); a 64-bit program keeps the global ones. -/
@@ -5737,6 +5734,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let asmDefs := collectAsmOps funcs
   let hasErrorName := funcs.any (·.allInsts.any (·.op.isErrorName))
   let errorTable := errorTableOf funcs
+  let libm := libmDecl funcs
   let targets := spawnTargets funcs
   let futures := futureTargets funcs
   let extendedCapture := targets.any (fun (_, _, fields) => fields.size != 1) || !futures.isEmpty
@@ -5754,7 +5752,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if extendedCapture then #["spawnInit", "captures"] else #[]) ++
     (if hasErrorName then #["errorNameOf"] else #[]) ++
     (if errorTable.isSome then #["errorTable"] else #[]) ++
-    (if usesLibm funcs then #["libmImpl"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
+    (if libm.isSome then #["libmImpl"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
     (if device.isSome then #[deviceDefName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
     (targets ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
@@ -5922,7 +5920,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
     opens := wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
     preamble := loweringErrors ++ structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
       (errorTable.map emitErrorTable).toList ++ globalsStr ++ tgtStr ++
-      libmDecl funcs
+      libm.toList
     groups
     declGroups
     dispatch := dispatchStr ++ runAttribute (if dispatchStr.isEmpty then #[] else #["dispatch"])
