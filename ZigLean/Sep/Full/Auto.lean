@@ -526,21 +526,21 @@ def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
   return (← withReducible (unfoldDefinition? e)).map (·.headBeta)
 
 /-- A value type, whose ground values `unifyKeyed` compares by evaluation: `BitVec`, `Nat`,
-`Int`, `Bool`, an enumeration (a generated exhaustive enum), or a structure whose fields are
-values or proofs (a generated non-exhaustive enum `⟨bits⟩`, a packed or plain struct of values;
-`depth` nested structures). Never a command, a function, an assertion or a container. -/
-partial def isValueType (ty : Expr) (depth : Nat := 8) : MetaM Bool := do
+`Int`, an enumeration (`Bool`, a generated exhaustive enum), or a structure whose fields are
+values or proofs (a generated non-exhaustive enum `⟨bits⟩`, a packed or plain struct of values),
+not through itself (`seen`). Never a command, a function, an assertion or a container. -/
+partial def isValueType (ty : Expr) (seen : List Name := []) : MetaM Bool := do
   let ty ← whnfR ty
   if ty.isAppOfArity ``BitVec 1 || ty.isConstOf ``Nat || ty.isConstOf ``Int then return true
   let .const n us := ty.getAppFn | return false
   if ← isEnumType n then return true
   let env ← getEnv
-  unless depth > 0 && isStructure env n do return false
+  unless isStructure env n && !seen.contains n do return false
   let ctor := getStructureCtor env n
   let fieldsTy ← instantiateForall (ctor.toConstantVal.instantiateTypeLevelParams us) ty.getAppArgs
   forallTelescopeReducing fieldsTy fun fields _ => fields.allM fun f => do
     let t ← inferType f
-    return (← isProp t) || (← isValueType t (depth - 1))
+    return (← isProp t) || (← isValueType t (n :: seen))
 
 /-- Unify when the heads agree. Applications of one constant are unified argument by argument
 (without unfolding the constant when the arguments differ: `load (BitVec 64) …` against

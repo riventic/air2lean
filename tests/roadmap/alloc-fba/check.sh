@@ -63,19 +63,15 @@ grep -q "@returnAddress must have type usize" "$work/retaddr64.err" \
   || { cat "$work/retaddr64.err" >&2; echo "alloc-fba: wrong rejection of the 64-bit @returnAddress" >&2; exit 1; }
 # Axioms of every theorem of the proof modules, from the built environment: only the standard ones.
 # Named: the theorems, and `FBA.ledger`, a definition (a `ResetLedger` whose fields are proofs).
-impl_named=()
+named=()
 for name in FBA.fallocSpec FBA.fthread_alloc \
     FBA.fthread_resize FBA.fthread_remap FBA.fthread_free FBA.freset_spec FBA.fown_init \
     FBA.fallocator_init FBA.fallocator_creation FBA.fallocSpec.creation FBA.ledger \
-    FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room FBA.fown_init_at; do
-  impl_named+=(--declaration "AllocFba.$name")
-done
-named=("${impl_named[@]}")
-for name in Wrappers.realloc_of Wrappers.allocSentinel_of Client.client_spec; do
+    FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room FBA.fown_init_at \
+    Wrappers.realloc_of Wrappers.allocSentinel_of Client.client_spec; do
   named+=(--declaration "AllocFba.$name")
 done
-impl_modules=(AllocFba.Full AllocFba.Creation AllocFba.CreationDomain)
-modules=(AllocFba.Client AllocFba.Wrappers "${impl_modules[@]}")
+modules=(AllocFba.Client AllocFba.Wrappers AllocFba.Full AllocFba.Creation AllocFba.CreationDomain)
 # The library, including creation/domain controls and AllocFba/Eval.lean (`#guard`s).
 python3 -B scripts/fixtures.py build AllocFba
 python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
