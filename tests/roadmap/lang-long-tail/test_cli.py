@@ -261,10 +261,11 @@ def float_lanes(binary):
     docs = one("float_lanes", "float_lanes.middle.json")
     accept(binary, docs, FL)
     # Lane pointers are bit-pointers of the LLVM layout only. (These are LLVM exports: relabelled
-    # `stage2_x86_64`, the element-stride size of `@Vector(3, f80)` already differs.)
+    # `stage2_x86_64` or `stage2_c`, the element-stride size of `@Vector(3, f80)` already differs:
+    # the C backend's array layout on x86_64-linux ReleaseSafe, `Dialect.arrayVectorLanes`.)
     other = copy.deepcopy(docs)
     other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_c"
-    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
+    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_x86_64"
     reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # Zig 0.17.1 writes `&v[k]` as a `ptr_cast` of the vector pointer to the lane pointer type
