@@ -1385,6 +1385,16 @@
    "deletion_plan": ""
   },
   {
+   "id": "naming-simprocs-cost",
+   "title": "the name-keeping normalization costs no more than the lemmas it replaces",
+   "status": "open",
+   "requester": "P08 lane p08-diag (2026-12-17; coordinator: record, do not work around)",
+   "progress": "Open. The five naming simprocs of `ZigLean/Sep/Full/AutoRules.lean` (`runBindNaming`, `liftBindNaming`, `bindAssocNaming`, `bindMapNaming`, `mapBindNaming`, ledger #residual-air-site) replace the `fsym_norm` lemmas `StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`. Each firing instantiates its lemma (`rewriteNaming`: telescope, `isDefEq` at instances transparency, instance synthesis), also where no generated name is involved, while the lemmas were matched by the simp set's discrimination tree. Measured on arc, 3 interleaved rounds (PR #1169): the sep-auto suite costs +1.9% (median; mean +3.6% with one outlier round, min +2.5%); Proofs/Lists/Append and Proofs/Slices/Sep are not slower. A cheap fallback that keeps the lemmas for ungenerated binders is impossible in the post phase: `Simp.postDefault` tries lemmas before simprocs, so a lemma would rewrite first and drop the name.",
+   "request": "Give the naming rewrites a cheaper place: pre-simprocs (`simproc ↓`) that run before the post lemmas, so the plain lemmas stay in `fsym_norm` for every binder that is not generated, which needs `lazyMethods`' `pre` in `Auto.lean` to run the set's pre-simprocs; or an instantiation of each lemma that is built once (`SimpTheorem`) instead of per firing.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
    "id": "lock-start-anywhere",
    "title": "a lock's start at any point of a program: the clock, waiter and atomics premises of `FLock.Inv.make` range over the whole machine",
    "status": "closed",
