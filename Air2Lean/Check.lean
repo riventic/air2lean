@@ -1021,7 +1021,7 @@ without the native fields), so `a.ptr`, `io.vtable`, `f.result` and a literal
 `Allocator{ .ptr = …, .vtable = … }` have no translation: the projection or record that the
 emitter would write does not type in Lean. A field *pointer* into memory is an address and is
 not concerned (`fieldKnown`); what a load through it reads is the decoder's business
-(`docs/model-handle-bytes.md`). -/
+(`docs/architecture-audit/model-handle-bytes.md`). -/
 def valueFields? (types : Array Ty) (c : TyId) : Option Nat :=
   match types[c]? with
   | some (.struct _ _ fs) | some (.union _ _ _ fs) => some fs.size
