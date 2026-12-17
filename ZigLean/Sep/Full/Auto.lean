@@ -525,11 +525,30 @@ def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
   unless ← isReducible c do return none
   return (← withReducible (unfoldDefinition? e)).map (·.headBeta)
 
+/-- A value type, whose ground values `unifyKeyed` compares by evaluation: `BitVec`, `Nat`,
+`Int`, `Bool`, an enumeration (a generated exhaustive enum), or a structure whose fields are
+values or proofs (a generated non-exhaustive enum `⟨bits⟩`, a packed or plain struct of values;
+`depth` nested structures). Never a command, a function, an assertion or a container. -/
+partial def isValueType (ty : Expr) (depth : Nat := 8) : MetaM Bool := do
+  let ty ← whnfR ty
+  if ty.isAppOfArity ``BitVec 1 || ty.isConstOf ``Nat || ty.isConstOf ``Int then return true
+  let .const n us := ty.getAppFn | return false
+  if ← isEnumType n then return true
+  let env ← getEnv
+  unless depth > 0 && isStructure env n do return false
+  let ctor := getStructureCtor env n
+  let fieldsTy ← instantiateForall (ctor.toConstantVal.instantiateTypeLevelParams us) ty.getAppArgs
+  forallTelescopeReducing fieldsTy fun fields _ => fields.allM fun f => do
+    let t ← inferType f
+    return (← isProp t) || (← isValueType t (depth - 1))
+
 /-- Unify when the heads agree. Applications of one constant are unified argument by argument
 (without unfolding the constant when the arguments differ: `load (BitVec 64) …` against
 `load Ptr …` fails without unfolding `load`). Ground terms whose heads differ are unfolded when
 the heads are reducible (a rule stated at `StateT σ MemM` matches the generated `MM σ`, ledger
-#4). -/
+#4), and ground values of a value type (`isValueType`) are compared by evaluation (a generated
+enum literal `mem_Alignment.«1»` against the `{ bits := 0#6 }` that Zig 0.14.1's run-time
+`Alignment.fromByteUnits(1)` gives, ledger `enum-literal-unify`). -/
 partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
   let ka := headKey a
   let kb := headKey b
@@ -543,10 +562,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
     if let some a' ← unfoldReducible? a then return ← unifyKeyed a' b anyGround
     if let some b' ← unfoldReducible? b then return ← unifyKeyed a b' anyGround
     -- (a `WP` rule's command is a sync op of values of any type: a lock's states `S.unl`)
-    unless anyGround do
-      let ty ← whnfR (← inferType a)
-      unless ty.isAppOfArity ``BitVec 1 || ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isConstOf ``Bool do
-        return false
+    unless anyGround || (← isValueType (← inferType a)) do return false
     return ← isDefEq a b
   let a := a.consumeMData
   let b := b.consumeMData

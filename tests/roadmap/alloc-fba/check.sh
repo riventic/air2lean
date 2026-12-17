@@ -92,9 +92,7 @@ python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}
 # The start-memory example (AllocFba/Start.lean) names 0.16.0's and 0.17.1's six globals; 0.15.2
 # and 0.14.1 have a seventh (the empty constant their `mem.sliceAsBytes` returns), so their trees
 # build and audit every other module. 0.14.1's wrappers compute the vtable call's alignment at run
-# time (`{ bits := 0#6 }`), which `fsym` does not unify with the rules' `mem_Alignment.«1»`
-# (ledger `enum-literal-unify`): its tree builds and audits the allocator (Full, Creation,
-# CreationDomain) and Eval, not Wrappers and Client.
+# time (`{ bits := 0#6 }`), which `fsym` compares with the rules' `mem_Alignment.«1»` by value.
 proofs=()
 for f in "$here"/AllocFba/*.lean; do
   if [ "$(basename "$f")" != Gen.lean ]; then proofs+=("$f"); fi
@@ -114,12 +112,9 @@ for v in 0.16.0 0.15.2 0.14.1; do
       (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval AllocFba.Start &&
         python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
           --declaration AllocFba.Client.client_start) ;;
-    0.15.2)
+    0.15.2|0.14.1)
       (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval &&
         python3 -B scripts/fixtures.py audit "${modules[@]}" "${named[@]}") ;;
-    0.14.1)
-      (cd "$tree" && python3 -B scripts/fixtures.py build "${impl_modules[@]}" AllocFba.Eval &&
-        python3 -B scripts/fixtures.py audit "${impl_modules[@]}" "${impl_named[@]}") ;;
   esac
 done
 bash "$here/mutant.sh"

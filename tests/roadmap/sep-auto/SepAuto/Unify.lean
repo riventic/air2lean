@@ -104,6 +104,53 @@ example (g : String → MemM Unit) (e e' : String)
     have : FTotalTriple emp (g e) (fun _ => emp) := by fsym [hR]
   trivial
 
+/-- A generated non-exhaustive enum (as the translator's `mem_Alignment`): its bits and a named
+literal per tag, a plain (not reducible) definition. -/
+structure Align where
+  bits : BitVec 6
+
+def Align.«1» : Align := ⟨(0 : BitVec 6)⟩
+
+/-- A value of the type through a definition that is not a literal. -/
+def Align.ofLog2 (k : BitVec 6) : Align := ⟨k⟩
+
+/-- A command of a constant head whose body does not give the rules' postcondition. -/
+def allocAt (_ : Align) : MemM Unit := pure ()
+
+/-- **A rule at a named literal for a call at the same value in constructor form** (Zig 0.14.1
+computes `Alignment.fromByteUnits(1)` at run time, `{ bits := 0#6 }`; ledger
+`enum-literal-unify`). -/
+theorem literal_rule_ctor_call (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫)) :
+    FTotalTriple emp (allocAt { bits := 0#6 }) (fun _ => ⟪R⟫) := by
+  fsym [hA]
+
+/-- And back: a rule in constructor form for a call at the literal. -/
+theorem ctor_rule_literal_call (R : Prop) (hA : FTotalTriple emp (allocAt ⟨0#6⟩) (fun _ => ⟪R⟫)) :
+    FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫) := by
+  fsym [hA]
+
+/-- A value through another definition: compared by its type, not by its name. -/
+theorem literal_rule_defined_call (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫)) :
+    FTotalTriple emp (allocAt (Align.ofLog2 0#6)) (fun _ => ⟪R⟫) := by
+  fsym [hA]
+
+/-- Rejected: another value. -/
+example (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫)) : True := by
+  fail_if_success
+    have : FTotalTriple emp (allocAt ⟨1#6⟩) (fun _ => ⟪R⟫) := by fsym [hA]
+  trivial
+
+-- The value types: words, numbers, enumerations, structures of values and proofs; not a
+-- command, a function or a container.
+open Lean Meta in
+run_meta do
+  for (ty, want) in [(mkConst ``Align, true), (mkConst ``Bool, true), (mkConst ``Nat, true),
+      (mkApp (mkConst ``Fin) (mkNatLit 3), true), (mkConst ``Ordering, true),
+      (← mkAppM ``MemM #[mkConst ``Unit], false), (mkConst ``Ptr, false),
+      (mkConst ``String, false), (← mkArrow (mkConst ``Nat) (mkConst ``Nat), false)] do
+    unless (← Zig.Full.Auto.isValueType ty) == want do
+      throwError "isValueType {ty}: expected {want}"
+
 /-- A buffer: nothing when empty, else a region (a list's `buf`, `Proofs/Lists/Append.lean`). -/
 def Buf (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) : FAssn :=
   if bs.size = 0 then emp else up (regionIn p A S K 1 bs)
