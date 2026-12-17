@@ -84,6 +84,8 @@ class Gates(unittest.TestCase):
         self.assertEqual(gated([rt, other]), [])  # another reason stays visible
         self.assertEqual(gated([rt], count=41), [])  # diagnostics beyond the recorded ones
         self.assertEqual(gated([dict(rt, function="c_f.copy")]), [])  # the C program's own cast
+        self.assertEqual(gated([dict(rt, function="zig.c_translation.cast__func_9")]), [])  # std code
+        self.assertEqual(gated([dict(rt, function=None)]), [])  # no function named
         self.assertEqual(gated([]), [])
 
     def test_a_compile_error_is_not_a_divergence(self):
