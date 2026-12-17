@@ -38,7 +38,7 @@ inductive ThreadFn where
   | osLock | osUnlock | osTryLock
   /-- `Io.Group.async` (a thread, the caller or deferred), `.concurrent`, `.await`, `.cancel` (0.16.0). -/
   | groupAsync | groupConcurrent | groupAwait | groupCancel
-  /-- `Io.async`, `Io.Future(T).await`, `Io.Future(T).cancel`, `Io.checkCancel` (0.16.0 only;
+  /-- `Io.async`, `Io.Future(T).await`, `Io.Future(T).cancel`, `Io.checkCancel` (0.16.0, 0.17.1;
   `ZigLean/Conc/Future.lean`, `docs/futures.md`): a future's task is a thread with a result. -/
   | futureAsync | futureAwait | futureCancel | checkCancel
   deriving BEq, Repr
@@ -261,10 +261,10 @@ def stdModels : Array StdModel := #[
   threadModel "Io.Group.concurrent" "STD-08" .groupConcurrent #["groupConcurrentC", "groupConcurrentWithPolicyC"] ioZig,
   threadModel "Io.Group.await" "STD-08" .groupAwait #["groupAwaitC"] ioZig,
   threadModel "Io.Group.cancel" "STD-08" .groupCancel #["groupCancelC"] ioZig,
-  threadModel "Io.async" "STD-09" .futureAsync #["asyncWithPolicyC", "asyncC", "Future.complete"] (only [.v0_16_0] ioZig),
-  threadModel "Io.Future.await" "STD-09" .futureAwait #["awaitC"] (only [.v0_16_0] ioZig),
-  threadModel "Io.Future.cancel" "STD-09" .futureCancel #["cancelC"] (only [.v0_16_0] ioZig),
-  threadModel "Io.checkCancel" "STD-09" .checkCancel #["checkCancelC"] (only [.v0_16_0] ioZig),
+  threadModel "Io.async" "STD-09" .futureAsync #["asyncWithPolicyC", "asyncC", "Future.complete"] ioZig,
+  threadModel "Io.Future.await" "STD-09" .futureAwait #["awaitC"] ioZig,
+  threadModel "Io.Future.cancel" "STD-09" .futureCancel #["cancelC"] ioZig,
+  threadModel "Io.checkCancel" "STD-09" .checkCancel #["checkCancelC"] ioZig,
   { symbol := "Io.concurrent",
     kind := .rejected (asyncReason "Io.concurrent" "its guaranteed unit of concurrency and ConcurrencyUnavailable outcome are not modelled for futures") },
   { symbol := "Io.recancel",
