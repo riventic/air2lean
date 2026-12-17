@@ -290,7 +290,7 @@ ranking are decoding, not rewriting) and `≈` is:
 | 0 `versionTags`, 4 `argRanks` | part of `decode` | — |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
-| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. `x <= x + y` and a duplicate comparison: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
+| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between: equality. `x <= x + y` and a duplicate past an instruction that may change the memory: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate with only still instructions between, `DupCheck.execFunc_dup` plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
@@ -301,7 +301,8 @@ ranking are decoding, not rewriting) and `≈` is:
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
 that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs) and
-the `0 <= x` checks of `dropTrueChecks`; the other rewrites stay trusted. The drop theorems
+the `0 <= x` checks and the duplicates with only still instructions between of
+`dropTrueChecks`; the other rewrites stay trusted. The drop theorems
 ([below](#generic-drop-theorems-and-native-binding)) are proved and their native binding exists
 (`CanonCertificate.dropBound`), but the report does not use it: for the placeholders the
 refinement is vacuous (the function before is stuck at every placeholder it runs), and the other
@@ -313,7 +314,7 @@ compares each rewrite's whole `RawFunc` output with its input, so any change cou
 `renumber` fires whenever it moves an ID; it keeps each fired rewrite's actual input and output
 (`CanonTrace.steps`, and `input` for `renumber`). The line omits a rewrite whose decoded input and
 output pass `CanonCertificate.bound`, whichever rewrite made them: an equality
-(`renumberBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
+(`renumberBound`, `dupBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
 excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no binding holds or where its
 input or output does not decode. These are the Canon rewrites a certified function trusts;
 a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
@@ -773,10 +774,37 @@ and the options are in the [audit note](architecture-audit/canon-true-checks.md)
   every oracle (one that moves a block: a failed check before, a return after). The rewrite made
   these drops before and keeps both now.
 
-Not covered, and rejected by the binding: `x <= x + y`, every duplicate, and a `0 <= x` whose
-comparison and check are separated by an instruction that is not `TrueCheck.between`. The first
-two are true only after what ran before them: their proof needs a walk that carries a fact about
-bound values past the instructions between.
+*A duplicate with only still instructions between* (`Air2Lean/CanonDupCheck.lean`, an
+equality). `DupCheck.stillOp` is the class of operations that `execInst` runs by its last arm and
+whose `evalMem` reads and writes no memory: every operation but control flow, `alloc`, `load`,
+`store`, calls, debug information, `try`, item loads, a pointer `bitcast`, and the operations
+that read or write through a pointer. It includes `slice_len`, `slice_ptr`, `array_elem_val`,
+`struct_field_val`, shifts, casts and the float operations, besides `Sem.quiet`
+(`DupCheck.evalMem_stillOp`). `DupCheck.dupHead S` is the list rewrite: a head comparison `x`
+that its operands do not name, then instructions that may stand between (`DupCheck.pass`: debug
+information, a safety check, a still operation, none binding `x` or an operand) among which a
+check of `x`, then the first comparison in `S` with the same operation and operands (`y`), the
+instructions `Q` between `y` and its check (`TrueCheck.between`), the check in `S`, and a rest
+that names neither: `y` and its check go. The proof carries what the run knows past the
+instructions between: `x` is bound to the comparison's value `v`, and the comparison has the value
+`v` on the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
+`v` is `true` (`DupCheck.checkOf_ok`: the `else` body panics). At `y`, the comparison has the
+value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
+result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
+The native binding `CanonCertificate.dupBound` guesses `S` as `zeroLeBound` does and compares
+`DupCheck.dupFunc S pre` with `post`, every field. It binds the integer duplicates of 0.15.2's
+`s[a..b]` (a `slice_len` and arithmetic between the two checks of `a <= b`) and the pointer
+duplicates that `Raw.dropTrueChecks` drops; `CanonCheck.lean` binds one duplicate past each kind
+of still instruction and rejects one past a call, load, store, `alloc`, pointer `bitcast` or
+block that is no check, and a repetition before the first check.
+
+Not covered, and rejected by the binding: `x <= x + y`, a duplicate past an instruction that may
+change the memory (an integer duplicate past a call or a store, or past a load, which records its
+access in the memory), and a `0 <= x` whose comparison and check are separated by an instruction
+that is not `TrueCheck.between`. The first is true only after what ran before it, and the second
+needs that its operands are bound to integers, which `Sem` does not carry: `Sem`'s comparison
+dispatches on the runtime value of its first operand (a pointer reads the memory). Their proof
+needs a walk that carries a typing fact about bound values past the instructions between.
 
 ### How SEM-06 shrinks
 
@@ -960,10 +988,13 @@ causal controls on fabricated outcomes.
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
-  `zeroLeBound`, and the duplicates the rewrite still drops and keeps.
+  `zeroLeBound` and of `dupBound` (a duplicate past each kind of still instruction bound, past
+  an instruction that may change the memory or before the first check not), and the duplicates
+  the rewrite still drops and keeps.
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
-  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink` and `SemCheck` with their theorem roots.
+  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck` and `CanonDupCheck` with their
+  theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); ten one-operator mutations (arithmetic, a

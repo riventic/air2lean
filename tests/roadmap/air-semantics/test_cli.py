@@ -240,13 +240,16 @@ def check_flags(binary, work):
 def check_bound_rewrites(binary, work):
     """A fired rewrite leaves a `trusted-Canon` line exactly where its actual input and output are
     bound to a theorem (`CanonCertificate.bound`), on Zig 0.15.2 goldens that no committed
-    certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) go, a duplicate check (no
-    theorem) stays."""
+    certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) and a duplicate check with
+    only still instructions between (`DupCheck.execFunc_dup`: `s[a..b]`'s second `a <= b`) go; a
+    duplicate past stores and calls and `x <= x + y` (no theorem) stay."""
+    fro, dtc = 'forwardReadOnlyCopies', 'dropTrueChecks'
     expected = {
-        'lists': {'array_list.Aligned(u32,null).allocatedSlice': ([], ['dropTrueChecks']),
-                  'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
-                      (['forwardReadOnlyCopies'], ['forwardReadOnlyCopies', 'dropTrueChecks'])},
-        'layout': {'layout.writeTable': (['dropTrueChecks'], ['dropTrueChecks'])},
+        'lists': {'array_list.Aligned(u32,null).allocatedSlice': ([], [dtc]),
+                  'array_list.Aligned(u32,null).ensureTotalCapacityPrecise': ([fro], [fro, dtc])},
+        'layout': {'layout.writeTable': ([dtc], [dtc])},
+        'slices': {'slices.subZ': ([fro], [fro, dtc]), 'slices.sumMid': ([fro], [fro, dtc]),
+                   'slices.sentinelArr': ([], [dtc]), 'slices.copyWithin': ([fro, dtc], [fro, dtc])},
     }
     for ex, functions in expected.items():
         out, cert, trace = work / f'{ex}-0.15.2.lean', work / f'{ex}-0.15.2.cert.lean', work / f'{ex}-0.15.2.json'

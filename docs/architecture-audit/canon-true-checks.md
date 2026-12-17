@@ -5,7 +5,9 @@ the Canon rewrite that drops a safety check whose condition is always true
 (`Air2Lean/SemCheck.lean`). Status: finding 1 is a limit of the statement, proved up to `⊑`;
 finding 2 is open (the rewrite makes a drop that no relation of `Sem` covers today, and the
 binding rejects it); finding 3 is fixed fail-closed in the rewrite (a pointer duplicate is
-dropped only where both comparisons read one memory). Severity: latent (see "Reachability").
+dropped only where both comparisons read one memory), and a duplicate with only still
+instructions between is proved an equality (`DupCheck.execFunc_dup`). Severity: latent (see
+"Reachability").
 
 All three are kernel-checked in `tests/roadmap/air-semantics/CanonCheck.lean`, for every program,
 on one memory. They are statements about the formal AIR semantics `Sem` (`Air2Lean/Sem.lean`).
@@ -152,11 +154,23 @@ compare on one memory and have one value.
 
 No committed translation changes: the translations of all 519 committed AIR directories are the
 same before and after (`scripts/gen-integrity.py check` alone does not show this: it also
-passes with `sinkPastChecks` disabled). The theorem for what the rewrite still drops is one
-mechanism for the remaining duplicates and for finding 2: a walk with an environment invariant,
-since the fact "this comparison is true" is established by a value and has to be carried past
-every instruction between where it is established and the dropped check. Until then the binding
-rejects every duplicate drop.
+passes with `sinkPastChecks` disabled).
+
+*A theorem for the duplicates with only still instructions between* (`Air2Lean/CanonDupCheck.lean`,
+`DupCheck.execFunc_dup`, an equality, bound by `CanonCertificate.dupBound`). Between the two
+comparisons it admits debug information, a safety check, and every operation that leaves the
+frame and the memory alone (`DupCheck.stillOp`: `Sem.quiet`, `slice_len`, `slice_ptr`,
+`array_elem_val`, `struct_field_val`, shifts, casts, float operations, ...), for integer and
+pointer operands alike; the first comparison's check must come before the repetition. The walk
+carries that the first comparison is bound to its value and that the comparison has that value on
+the unchanged memory; the passed check makes it `true`. This binds the integer duplicates of
+0.15.2's `s[a..b]` (a `slice_len` lies between) and the pointer duplicates that the rewrite
+drops. Not covered, and still rejected by the binding: an integer duplicate past a call, a store
+or a load (a load records its access in the memory, so even a load-only gap is no still step),
+and finding 2. Both need a walk that carries a typing invariant of the environment (integer-typed
+instructions are bound to integers), since `Sem`'s comparison dispatches on the runtime value of
+its first operand and a pointer comparison reads the memory: a fact about the memory cannot be
+carried past a call, but "these operands are integers" can.
 
 ## Reachability
 
