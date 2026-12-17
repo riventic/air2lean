@@ -206,6 +206,81 @@ def _lang(body, ret=("lit", "u32", 0), funcs=(), globals_=()):
     return {**_program(body, ret, funcs, globals_, "lang"), "types": json.loads(json.dumps(LANG_TYPES))}
 
 
+MEM_TYPES = {**LANG_TYPES, "mu": {"a": "u32", "b": "i7"}, "pu": 5}
+
+
+def _mem(body, ret=("lit", "u32", 0)):
+    return {**_program(body, ret, (), (), "mem"), "types": json.loads(json.dumps(MEM_TYPES))}
+
+
+class MemProfile(unittest.TestCase):
+    """The mem profile: unions in memory (`MemGen`)."""
+
+    def run_mem(self, body, ret):
+        program = _mem(body, ret)
+        self.assertIsNone(zig_gen.typecheck_error(program))
+        return zig_gen.evaluate(program)[0]
+
+    def test_generation_is_deterministic_well_typed_and_covers_the_family(self):
+        found = set()
+        for seed in range(60):
+            program = zig_gen.generate(seed, "mem")
+            self.assertEqual(program, zig_gen.generate(seed, "mem"))
+            self.assertIsNone(zig_gen.typecheck_error(program), seed)
+            found |= zig_gen.features(program)
+            self.assertIn("const MU = union(enum)", zig_gen.render(program))
+        self.assertLessEqual({"union_mem", "union_ptr", "extern_union", "packed_union"}, found)
+        # The mem tags are not lang: a lang program with one is rejected.
+        self.assertEqual(zig_gen.typecheck_error(_lang([["let_xu", "xu1", LIT("u32", 1)]])), "TypeError_: statement let_xu")
+
+    def test_tagged_union_places(self):
+        var = lambda n: ["var", n]  # noqa: E731
+        # Field writes and reads check the tag; a payload pointer and a field pointer write in place.
+        body = [["let_mu", "mu1", "a", LIT("u32", 5)], ["fset_u", ["uv", "mu1"], "a", "+%=", LIT("u32", 2)],
+                ["fptr_u", "q2", ["uv", "mu1"], "a"], ["store", "q2", "+%=", LIT("u32", 10)],
+                ["swp_u", ["uv", "mu1"], ["pp3", "+%=", LIT("u32", 100)], ["pp4", "=", LIT("i7", 1)]]]
+        self.assertEqual(self.run_mem(body, ["ufield", ["uv", "mu1"], "a"]), {"ok": 117})
+        self.assertEqual(self.run_mem(body + [["fset_u", ["uv", "mu1"], "b", "=", LIT("i7", 1)]], LIT("u32", 0)),
+                         {"panic": "inactiveUnionField"})
+        bad_ptr = [["let_mu", "mu1", "n", None], ["fptr_u", "q2", ["uv", "mu1"], "a"]]
+        self.assertEqual(self.run_mem(bad_ptr, LIT("u32", 0)), {"panic": "inactiveUnionField"})
+        # Through a `*MU` to an array item and a struct field; a value capture is a copy.
+        body = [["let_mua", "ma1", [["n", None], ["b", LIT("i7", -3)]]], ["ptr_u", "uq2", ["ua", "ma1", 1]],
+                ["let_ms", "ms3", LIT("u8", 7), "a", LIT("u32", 1)], ["let", "x4", "i7", LIT("i7", 0)],
+                ["let", "x5", "u32", LIT("u32", 0)],
+                ["sw_u", ["up", "uq2"], [["c6", []], ["c7", [["set_u", ["ua", "ma1", 1], "a", LIT("u32", 9)],
+                                                             ["set", "x4", "=", var("c7")],
+                                                             ["set_msk", "ms3", "+%=", LIT("u8", 3)]]], []]],
+                ["if", ["uis", ["ua", "ma1", 0], "n"], [["set", "x5", "=", LIT("u32", 1)]], []]]
+        self.assertEqual(self.run_mem(body, ["ufield", ["up", "uq2"], "a"]), {"ok": 9})
+        self.assertEqual(self.run_mem(body, ["conv", "widen", "u8", "u32", ["msk", "ms3"]]), {"ok": 10})
+        self.assertEqual(self.run_mem(body, ["conv", "bitcast", "i32", "u32", ["conv", "widen", "i7", "i32", var("x4")]]),
+                         {"ok": 4294967293})
+        self.assertEqual(self.run_mem(body, var("x5")), {"ok": 1})
+
+    def test_extern_and_packed_unions_alias_their_bits(self):
+        body = [["let_xu", "xu1", LIT("u32", 0x11223344)], ["set_xu", "xu1", "b", 3, "=", LIT("u8", 0xAA)],
+                ["xptr", "q2", "xu1", "h", 0], ["store", "q2", "+%=", LIT("u16", 1)],
+                ["let_pu", "pn3", "y", LIT("i5", -1)]]
+        self.assertEqual(self.run_mem(body, ["xread", "xu1", "w", 0]), {"ok": 0xAA223345})
+        self.assertEqual(self.run_mem(body, ["conv", "widen", "u16", "u32", ["xread", "xu1", "h", 1]]), {"ok": 0xAA22})
+        self.assertEqual(self.run_mem(body, ["conv", "widen", "u5", "u32", ["pread", "pn3", "x"]]), {"ok": 31})
+
+    def test_a_union_with_a_live_field_pointer_is_not_written_whole(self):
+        pinned = [["let_mu", "mu1", "a", LIT("u32", 5)], ["fptr_u", "q2", ["uv", "mu1"], "a"],
+                  ["ptr_u", "uq3", ["uv", "mu1"]], ["set_u", ["up", "uq3"], "b", LIT("i7", 1)]]
+        self.assertEqual(zig_gen.typecheck_error(_mem(pinned)),
+                         "TypeError_: a union with a live field pointer written whole")
+        # Once the pointer's block ends, the union may be written whole again.
+        scoped = [["let_mu", "mu1", "a", LIT("u32", 5)], ["if", LIT("bool", True), [["fptr_u", "q2", ["uv", "mu1"], "a"]], []],
+                  ["set_u", ["uv", "mu1"], "b", LIT("i7", 1)]]
+        self.assertIsNone(zig_gen.typecheck_error(_mem(scoped)))
+        for seed in range(60):
+            for _, node in shrink.nodes(zig_gen.generate(seed, "mem")):
+                if isinstance(node, list) and node[:1] == ["swp_u"]:
+                    self.assertEqual(len(node), 4)
+
+
 class ZigGenerator(unittest.TestCase):
     def test_generation_is_deterministic_and_well_typed(self):
         for seed in range(150):

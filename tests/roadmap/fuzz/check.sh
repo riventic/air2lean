@@ -3,8 +3,8 @@
 #   --light [SEEDS]                 generator/shrinker unit tests + typed generator invariants; no tools
 #   --air BINARY [SEEDS] [SAVE_DIR] [ZIG_VERSION]  committed regressions + seeded malformed AIR JSON against a
 #                                    built translator (ZIG_VERSION: that version's seeds and AIR only)
-#   --heavy OUT_DIR [START] [COUNT] [PROFILE]  generated Zig (PROFILE core|wide|ext|lang, default core):
-#                                    native test, AIR export + translation, Lean evaluation. ext and lang
+#   --heavy OUT_DIR [START] [COUNT] [PROFILE]  generated Zig (PROFILE core|wide|ext|lang|mem, default core):
+#                                    native test, AIR export + translation, Lean evaluation. ext, lang and mem
 #                                    also compare illegal behaviour: the native safety panic and the model's error
 #   --native OUT_DIR [START] [COUNT] [PROFILE]  the native stage only (default PROFILE lang)
 #   --campaign OUT_DIR ZIG_VERSION PROFILE START COUNT  --heavy in chunks with that version's compilers
@@ -35,7 +35,7 @@ native_version_ok() {
 # Run the stages of one emitted case directory; print the first failing stage, if any.
 first_failure() {
   local dir=$1 zig module namespace extra=()
-  zig=$(find "$dir" -maxdepth 1 -name 'fuzz_[swel]*.zig' -print -quit)
+  zig=$(find "$dir" -maxdepth 1 -name 'fuzz_[swelm]*.zig' -print -quit)
   module=$(basename "$zig" .zig)
   namespace="Fuzz${module#fuzz_}"
   if [ -f "$dir/driver.zig" ]; then
@@ -114,7 +114,7 @@ signature() {
                    || grep -E -B1 -m1 '^error: ' "$dir/translate.log" | head -1 ;;
       *) grep -E -m1 'error' "$dir/lean.log" ;;
     esac || true; } \
-    | sed -E 's#^.*\.(json|zig|lean)(:[0-9]+)*: ##; s#fuzz_[swel][0-9]+\.[A-Za-z0-9_]+: ##; s#fuzz_[swel][0-9]+#S#g; s#[0-9]+#N#g; s#timeout at `[^`]*`#timeout at `PASS`#'
+    | sed -E 's#^.*\.(json|zig|lean)(:[0-9]+)*: ##; s#fuzz_[swelm][0-9]+\.[A-Za-z0-9_]+: ##; s#fuzz_[swelm][0-9]+#S#g; s#[0-9]+#N#g; s#timeout at `[^`]*`#timeout at `PASS`#'
 }
 
 case "${1:-}" in
@@ -124,6 +124,7 @@ case "${1:-}" in
     python3 "$here/zig_gen.py" light --seeds "${2:-300}" --profile wide
     python3 "$here/zig_gen.py" light --seeds "${2:-300}" --profile ext
     python3 "$here/zig_gen.py" light --seeds "${2:-300}" --profile lang
+    python3 "$here/zig_gen.py" light --seeds "${2:-300}" --profile mem
     ;;
   --native)
     # The native stage only (the generator and the reference evaluator against stock Zig): no
@@ -139,7 +140,7 @@ case "${1:-}" in
       case_dir="$out/$profile-seed-$seed"
       rm -rf "$case_dir"
       python3 "$here/zig_gen.py" emit "$seed" "$case_dir" --profile "$profile" >/dev/null
-      zig=$(find "$case_dir" -maxdepth 1 -name 'fuzz_[swel]*.zig' -print -quit)
+      zig=$(find "$case_dir" -maxdepth 1 -name 'fuzz_[swelm]*.zig' -print -quit)
       if if [ -f "$case_dir/driver.zig" ]; then native_ext "$case_dir"; else "$AIR2LEAN_ZIG_NATIVE" test "$zig" -OReleaseSafe; fi \
           >"$case_dir/native.log" 2>&1; then
         echo "$profile seed $seed: native ok"
@@ -171,7 +172,7 @@ case "${1:-}" in
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
     native_version_ok
     out=$2 start=${3:-0} count=${4:-5} profile=${5:-core} failed=0
-    case "$profile" in core|wide|ext|lang) ;; *) echo 'PROFILE must be core, wide, ext or lang' >&2; exit 2 ;; esac
+    case "$profile" in core|wide|ext|lang|mem) ;; *) echo 'PROFILE must be core, wide, ext, lang or mem' >&2; exit 2 ;; esac
     # Each seed costs minutes (AIR export, translation, Lean); a range is capped unless overridden.
     max=${AIR2LEAN_FUZZ_HEAVY_MAX:-50}
     case "$start$count" in *[!0-9]*) echo 'START and COUNT must be whole numbers' >&2; exit 2 ;; esac
