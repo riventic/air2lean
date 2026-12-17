@@ -132,7 +132,7 @@ theorem Kernels.Meets.pw_byte_count_agree {k k' : Kernels} {w w' : PtrWidth} (h 
     k.pw_byte_count n = k'.pw_byte_count n ∧
       k.pw_byte_count n = pure (BitVec.ofNat 64 (4 * n.toNat)) := by
   have e : ∀ v : PtrWidth, 4 * n.toNat < v.bound →
-      byteCountAt v n = BitVec.ofNat 64 (4 * n.toNat) := fun v hv => if_neg (by omega)
+      byteCountAt v n = BitVec.ofNat 64 (4 * n.toNat) := fun v hv => ite_eq_right (by omega)
   rw [h.pw_byte_count, h'.pw_byte_count, e w hw, e w' hw']
   exact ⟨rfl, rfl⟩
 
@@ -147,8 +147,8 @@ theorem Kernels.Meets.pw_succ_agree {k k' : Kernels} {w w' : PtrWidth} (h : k.Me
     have hm : n.toNat % v.bound = n.toNat := Nat.mod_eq_of_lt (by omega)
     have hn : BitVec.ofNat 64 (n.toNat + 1) = n + 1 := by
       apply BitVec.eq_of_toNat_eq
-      simp only [BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_one]
-    simp only [succAt, hm, if_neg (show ¬ v.bound ≤ n.toNat + 1 by omega), hn]
+      simp [BitVec.toNat_ofNat, BitVec.toNat_add]
+    simp only [succAt, hm, ite_eq_right (show ¬ v.bound ≤ n.toNat + 1 by omega), hn]
   rw [h.pw_succ, h'.pw_succ, e w hw, e w' hw']
   exact ⟨rfl, rfl⟩
 
@@ -166,7 +166,7 @@ theorem Kernels.Meets.pw_succ_eq_iff {k k' : Kernels} {w w' : PtrWidth} (h : k.M
   refine ⟨fun e => ?_, fun e => funext fun n => by subst e; rw [h.pw_succ, h'.pw_succ]⟩
   have d := congrFun e (BitVec.ofNat 64 (2 ^ 32 - 1))
   rw [h.pw_succ, h'.pw_succ] at d
-  cases w <;> cases w' <;> first | rfl | exact absurd d (by decide)
+  cases w <;> cases w' <;> first | rfl | exact absurd (congrArg ExceptT.run d) (by decide)
 
 /-- `des_time_add64` below the reserved maximum, on any target: the exact `u64` sum. -/
 theorem Kernels.Meets.time_add64_exact {k : Kernels} {w : PtrWidth} (h : k.Meets w)

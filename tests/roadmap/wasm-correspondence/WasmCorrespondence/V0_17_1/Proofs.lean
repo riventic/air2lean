@@ -62,15 +62,38 @@ theorem meets (t : Target) : (kernels t).Meets t.width where
       simp [kernels, zig_run, zig_unfold, eventBefore, trunc, h1, h2, h3]
   usize_bits := by cases t <;> simp [kernels, Target.width, zig_run, zig_unfold] <;> rfl
   pw_byte_count n := by
-    cases t <;>
-      by_cases h1 : 2 ^ 32 ≤ n.toNat <;> by_cases h2 : 2 ^ 32 ≤ 4 * n.toNat <;>
-      by_cases h3 : 2 ^ 64 ≤ 4 * n.toNat <;>
+    -- The product as each width's translation computes it, where it fits.
+    have e64 : n * 4#64 = BitVec.ofNat 64 (4 * n.toNat) := by bv_omega
+    have e32 : 4 * n.toNat < 4294967296 →
+        BitVec.setWidth 64 (BitVec.setWidth 32 n * 4#32) = BitVec.ofNat 64 (4 * n.toNat) := by
+      intro h; bv_omega
+    have hn : ¬ 18446744073709551616 ≤ n.toNat := by have := n.isLt; omega
+    -- Every test of the translations (`std.math.cast`, `@mulWithOverflow`) and of the contract,
+    -- in terms of three: `n` fits 32 bits, `4 * n` fits 32 bits, `4 * n` fits 64 bits.
+    have g1 : 4294967295 < n.toNat ↔ ¬ n.toNat < 4294967296 := by omega
+    have g2 : 4294967296 ≤ n.toNat ↔ ¬ n.toNat < 4294967296 := by omega
+    have g3 : 4294967296 ≤ 4 * n.toNat ↔ ¬ 4 * n.toNat < 4294967296 := by omega
+    have g4 : 18446744073709551616 ≤ 4 * n.toNat ↔ ¬ 4 * n.toNat < 18446744073709551616 := by
+      omega
+    have g5 : n.toNat * 4 < 18446744073709551616 ↔ 4 * n.toNat < 18446744073709551616 := by omega
+    have g6 : n.toNat < 4294967296 →
+        (n.toNat % 4294967296 * 4 < 4294967296 ↔ 4 * n.toNat < 4294967296) := by
+      intro h; rw [Nat.mod_eq_of_lt h]; omega
+    cases t <;> by_cases a : n.toNat < 4294967296 <;> by_cases b : 4 * n.toNat < 4294967296 <;>
+      by_cases c : 4 * n.toNat < 18446744073709551616 <;>
       simp [kernels, Target.width, byteCountAt, zig_run, zig_unfold, intCast_unsigned_eq,
-        mulWithOverflow_unsigned, h1, h2, h3] <;> omega
+        mulWithOverflow_unsigned, optPayload, e64, e32, hn, g1, g2, g3, g4, g5, g6, a, b, c] <;>
+      omega
   pw_succ n := by
-    cases t <;> by_cases h : PtrWidth.bound (Target.width t) ≤ n.toNat % PtrWidth.bound (Target.width t) + 1 <;>
-      simp [kernels, Target.width, succAt, zig_run, zig_unfold, intCast_unsigned_eq,
-        add_one_unsigned_eq, succUnsigned, trunc, h]
+    -- The increment as each width's translation computes it, where it fits.
+    have s64 : n + 1#64 = BitVec.ofNat 64 (n.toNat + 1) := by bv_omega
+    have s32 : ¬ 4294967295 ≤ n.toNat % 4294967296 →
+        BitVec.setWidth 64 (BitVec.setWidth 32 n + 1#32) =
+          BitVec.ofNat 64 (n.toNat % 4294967296 + 1) := by
+      intro h; bv_omega
+    cases t <;> by_cases c1 : 18446744073709551615 ≤ n.toNat <;>
+      by_cases c2 : 4294967295 ≤ n.toNat % 4294967296 <;>
+      simp [kernels, Target.width, succAt, zig_run, zig_unfold, trunc, s64, s32, c1, c2]
 
 /-! ## Instances: one target's generated module each -/
 
