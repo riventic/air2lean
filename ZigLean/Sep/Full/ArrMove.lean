@@ -18,7 +18,7 @@ over its entry items `w`. The lemmas are what a walk of the loop needs:
 * `length_arrMove` (in `fsym_arith`, for the walks' index checks), `getElem_arrMove`: the
   length, and the cells from `x - d` on;
 * `arrMove_step`: one move (item `x` to the cell `x - d`) is the next `arrMove`;
-* `take_arrMove`: after the moves up to `n`, the first `n - d` cells;
+* `take_arrMove`, `take_arrMove_entry`: after the moves up to `n`, the first `n - d` cells;
 * the updates `arrMove_upd` (a repetition: the store of a move) and `arrMove_exit_upd` (the exit:
   the counter at the exit value), which a walk of the loop takes as `fsym` arguments until the
   updates registry (P09-E5, `@[fsym_upd]`) registers them.
@@ -83,6 +83,13 @@ theorem take_arrMove {w : List α} {x₀ d n : Nat} (hd : d ≤ x₀) (h0 : x₀
     simp only [List.length_append, List.length_take, List.length_drop]; omega
   simp only [arrMove, ← List.append_assoc]
   rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
+
+/-- **After the moves from `d` up to `n`** (a loop from the first item that can move), the first
+`n - d` cells are the first `n` items without the first `d`. -/
+theorem take_arrMove_entry {w : List α} {d n : Nat} (hd : d ≤ n) (h : n ≤ w.length) :
+    (arrMove w d d n).take (n - d) = (w.take n).drop d := by
+  rw [take_arrMove (Nat.le_refl d) hd h, Nat.sub_self, List.take_zero, List.nil_append,
+    List.drop_take]
 
 /-- **A move as an equation**: the store of the item read at `i'` (the counter `x`) to the cell
 `j` (`x - d`) gives the array after the next move, at the counter's next value `j'` (`x + 1`). -/

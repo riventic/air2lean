@@ -4357,8 +4357,9 @@ def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
   let s ← saveState
   try
     let q' ← withNewMCtxDepth do instantiateMVars (← fsimp q ctx procs).1.expr
+    if q' == q then return none
     let ms ← getMVars q
-    if q' == q || !(← getMVars q').all ms.contains then s.restore; return none
+    if !(← getMVars q').all ms.contains then s.restore; return none
     return some q'
   catch _ => s.restore; return none
 

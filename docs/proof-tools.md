@@ -89,8 +89,8 @@ caller's buffer:
 `Ring_count` (`ringQueue`, no step; the representation `ring q C xs` is the header, the cells and
 `xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`), and
 `QueueAdt/Shift.lean` for the linear array of `u16` items whose `pop` moves the rest down
-(`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over the cells after the
-moves so far, `QueueAdt/Moved.lean`). Each operation is one `fsym` walk with the
+(`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over its generated
+invariant, `QueueAdt/Inv.lean`, the cells in the closed form `arrMove`). Each operation is one `fsym` walk with the
 implementation's update at its return. `QueueAdt/Clients.lean` proves the generated clients for
 every contract over the operations they call, with `S.Rep` opaque and the contract's
 specifications as the only rules: `rotate_spec`/`rotateShift_spec` (the front item moves to the

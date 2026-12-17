@@ -62,7 +62,7 @@ theorem pushed_upd {q buf : Ptr} {cap len len' : BitVec 64} {items : List (BitVe
 
 /-- The array after a `pop`: the count `len' = len - 1`, the cells after the moves of the loop
 (`arrMove items 1 1 len`, the generated invariant's at its exit), and the item is the cell 0
-(`take_arrMove`, `take_eq_cons`). -/
+(`take_arrMove_entry`, `take_eq_cons`). -/
 theorem popped_upd {q buf : Ptr} {cap len len' : BitVec 64} {items xs : List (BitVec 16)}
     {z : Nat} (hz' : z < items.length) (hz : z = 0) (hi : items.length = cap.toNat)
     (hn : len.toNat ≤ cap.toNat) (h1 : 1 ≤ len.toNat) (hl' : len'.toNat + 1 = len.toNat)
@@ -74,10 +74,7 @@ theorem popped_upd {q buf : Ptr} {cap len len' : BitVec 64} {items xs : List (Bi
     subst hz hxs
     have hc := take_eq_cons (items := items) (n := len.toNat) h1 (by omega)
     have ht : (arrMove items 1 1 len.toNat).take (len.toNat - 1) = (items.take len.toNat).tail := by
-      rw [take_arrMove (Nat.le_refl 1) h1 (by omega)]
-      obtain ⟨m, hm⟩ : ∃ m, len.toNat = m + 1 := ⟨len.toNat - 1, by omega⟩
-      rw [hm]
-      cases items <;> simp
+      rw [take_arrMove_entry h1 (by omega), List.drop_one]
     have hlm := length_arrMove (w := items) (Nat.le_refl 1) h1 (by omega)
     have hlt : ((items.take len.toNat).tail).length = len'.toNat := by
       rw [List.length_tail, List.length_take]; omega
