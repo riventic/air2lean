@@ -281,9 +281,7 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
   -- neither pass nor join the cross-file profile comparison.
   let (profile?, profileErrors) := (BuildProfile.collect json schema zigVersion).run #[]
   for v in profileErrors do
-    let code : Air2Lean.Diagnostics.Code :=
-      if v.cpuFeature then .cpuFeatureUnmodelled else .profileFailure
-    log := log.add { (boundary file name code .profile .validationFailure s!"{fnName}: {v.message}") with
+    log := log.add { (boundary file name v.code .profile .validationFailure s!"{fnName}: {v.message}") with
       fatal := profile?.isNone }
   let some profile := profile?
     | return (unit, log.add (skipped file name .normalize "decoded_AIR_profile"))

@@ -8,7 +8,7 @@
 §Lowering of atomics) to assembly with the stock compiler ZIG at three probed CPUs that span the
 features the lowering rules read (`BASES`), and at each such CPU with one feature of Zig's aarch64 feature list switched (`<base>+<f>` where the
 base lacks it, `<base>-<f>` where it has it). A switched CPU whose `lower` rows equal its base's is
-`same`; otherwise `Lowering.lean` checks its rows (the base's `lse2` as the CPU has it), and it is
+`same`; otherwise `Lowering.lean` checks its rows (with the switched CPU's own `lse2`), and it is
 `checked` when they pass and `unchecked` when the check refuses them (an instruction it does not
 know, a weaker ordering, ...). A CPU that does not compile is `no-compile`. One row each:
 
@@ -19,6 +19,9 @@ The data of the translator's `Target.unmodelledFeatures` (Air2Lean/Air/Dialect.l
 `test_cpu_features.py` compares the two and runs the translator on a profile with each feature.
 Pairs of features that no probed CPU has are not swept here (a CPU with two new features is a
 row of the feature-set table, docs/architecture-audit/unprobed-cpu-feature-sets.md).
+A switched feature is resolved by Zig with its dependencies (`+v8_4a` brings `lse2`, `+d128`
+brings `lse128`). Run `record` under scripts/build-guard.py (`--jobs` as the guard's): it runs
+Zig compilers in parallel and `Lowering.lean` through `--lean` (default `lake env lean`).
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -59,14 +62,22 @@ export const feature_names: [text.len:0]u8 = (text ++ "")[0..text.len :0].*;
 ROW = re.compile(r'^feature (\S+) (\S+) ([+-]) (same|checked|unchecked|no-compile)$')
 
 
+def workdir(tmp, cpu):
+    """A directory of its own for `-mcpu=<cpu>` (`+`/`-` kept apart: `a+b` and `a-b` differ)."""
+    work = tmp / cpu.replace('+', '.plus.').replace('-', '.minus.')
+    work.mkdir(exist_ok=True)
+    return work
+
+
 def features(zig, cpu, tmp):
-    """(every aarch64 feature name, the names enabled at `-mcpu=<cpu>`)."""
-    src = tmp / f'names-{cpu}.zig'
+    """(every aarch64 feature name, the names enabled at `-mcpu=<cpu>`, dependencies resolved)."""
+    work = workdir(tmp, cpu)
+    src = work / 'names.zig'
     src.write_text(FEATURE_NAMES, encoding='utf-8')
-    asm = tmp / f'names-{cpu}.s'
+    asm = work / 'names.s'
     done = subprocess.run([zig, 'build-obj', '-OReleaseSafe', '-target', TARGET, f'-mcpu={cpu}',
                            f'-femit-asm={asm}', '-fno-emit-bin', str(src)], capture_output=True,
-                          text=True, timeout=600)
+                          text=True, timeout=600, cwd=work)
     if done.returncode:
         raise ValueError(f'feature names at {cpu}: {done.stderr[:2000]}')
     found = re.search(r'\.asciz\s+"([^"]*)"', asm.read_text())
@@ -75,12 +86,23 @@ def features(zig, cpu, tmp):
 
 
 def lowering(zig, cpu, tmp):
-    work = tmp / re.sub(r'[^\w]', '_', cpu)
-    work.mkdir(exist_ok=True)
     try:
-        return abi.lowering_rows(zig, TARGET, 'ReleaseSafe', work, cpu)
+        return abi.lowering_rows(zig, TARGET, 'ReleaseSafe', workdir(tmp, cpu), cpu)
     except ValueError:
         return None
+
+
+def check(lean, path):
+    """`Lowering.lean`'s verdict on one file: True (checked), False (a row refused); any other
+    failure (no Lean, a usage error, a killed run) aborts the sweep instead of reading as a refusal."""
+    done = subprocess.run(lean + ['--run', str(HERE / 'Lowering.lean'), TARGET, str(path)],
+                          capture_output=True, text=True, cwd=ROOT, timeout=1200)
+    verdicts = [l for l in done.stderr.splitlines() if l.startswith(f'lowering: {path}: ')]
+    if done.returncode == 0:
+        return True
+    if done.returncode == 1 and verdicts and not any(': not a ' in l for l in verdicts):
+        return False
+    raise SystemExit(f'Lowering.lean failed on {path} (exit {done.returncode}): {done.stderr[-2000:]}')
 
 
 def body(rows):
@@ -98,44 +120,54 @@ def record(zig, output, jobs, lean):
         for base in BASES:
             _, on = features(zig, base, tmp)
             for f in every:
-                cases.append((base, f, '-' if f in on else '+', on))
+                sign = '-' if f in on else '+'
+                cases.append((base, f, sign, f'{base}{sign}{f}'))
+        # One compile per distinct `-mcpu` value (a switched CPU can spell a base, as
+        # `generic` + `outline_atomics`), each in its own directory.
+        cpus = sorted(set(BASES) | {c[3] for c in cases})
         with ThreadPoolExecutor(jobs) as pool:
-            bases = dict(zip(BASES, pool.map(lambda b: lowering(zig, b, tmp), BASES)))
-            switched = list(pool.map(lambda c: lowering(zig, f'{c[0]}{c[2]}{c[1]}', tmp), cases))
+            lowered = dict(zip(cpus, pool.map(lambda cpu: lowering(zig, cpu, tmp), cpus)))
+        for base in BASES:
+            if lowered[base] is None:
+                raise SystemExit(f'the probed base {base} does not compile')
         changed, rows = [], {}
-        for (base, f, sign, on), got in zip(cases, switched):
+        for base, f, sign, cpu in cases:
+            got = lowered[cpu]
             if got is None:
                 rows[(base, f)] = (sign, 'no-compile')
-            elif body(got) == body(bases[base]):
+            elif body(got) == body(lowered[base]):
                 rows[(base, f)] = (sign, 'same')
             else:
-                lse2 = ('lse2' in on) != (f == 'lse2')
-                changed.append((base, f, sign, lse2, got))
-        # One `Lowering.lean` file per switched CPU that changed: its own rows as the baseline.
-        for base, f, sign, lse2, got in changed:
-            cpu = f'{base}{sign}{f}'
-            path = tmp / f'check-{re.sub(r"[^\w]", "_", cpu)}.txt'
-            lines = ['meta os linux', f'feature lse2 {int(lse2)}']
+                changed.append((base, f, sign, cpu, got))
+        # One `Lowering.lean` file per switched CPU that changed: its own rows as the baseline, and
+        # its own `lse2` as Zig resolves it (`+v8_4a` brings `lse2` along).
+        with ThreadPoolExecutor(jobs) as pool:
+            resolved = dict(zip([c[3] for c in changed],
+                                pool.map(lambda c: features(zig, c[3], tmp)[1], changed)))
+        for base, f, sign, cpu, got in changed:
+            path = workdir(tmp, cpu) / 'check.txt'
+            lines = ['meta os linux', f'feature lse2 {int("lse2" in resolved[cpu])}']
             lines += [re.sub(r'^lower \S+ ', 'lower baseline ', r) for r in got]
             path.write_text('\n'.join(lines) + '\n')
-            done = subprocess.run(lean + ['--run', str(HERE / 'Lowering.lean'), TARGET, str(path)],
-                                  capture_output=True, text=True, cwd=ROOT, timeout=1200)
-            rows[(base, f)] = (sign, 'checked' if done.returncode == 0 else 'unchecked')
+            rows[(base, f)] = (sign, 'checked' if check(lean, path) else 'unchecked')
     text = [f'meta zig {version}', f'meta target {TARGET}', f'meta bases {" ".join(BASES)}']
     text += [f'feature {f} {base} {sign} {kind}' for (base, f), (sign, kind) in sorted(rows.items(), key=lambda kv: (kv[0][1], kv[0][0]))]
     Path(output).write_text('\n'.join(text) + '\n', encoding='utf-8')
     return rows
 
 
-def classify(paths):
-    """The features with an `unchecked` row in any of the files."""
-    out = set()
+def record_rows(paths):
+    """The `feature` rows (`ROW` matches) of the record files."""
     for path in paths:
         for line in Path(path).read_text().splitlines():
             m = ROW.match(line)
-            if m and m.group(4) == 'unchecked':
-                out.add(m.group(1))
-    return sorted(out)
+            if m:
+                yield m
+
+
+def classify(paths):
+    """The features with an `unchecked` row in any of the files."""
+    return sorted({m.group(1) for m in record_rows(paths) if m.group(4) == 'unchecked'})
 
 
 def main():

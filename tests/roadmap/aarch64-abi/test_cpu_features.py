@@ -16,7 +16,6 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
-import re
 import sys
 import tempfile
 import unittest
@@ -45,7 +44,7 @@ PROFILES = dict(float_atomics.PROFILES, **{
 
 
 def golden_cpus():
-    """(version, target, CPU) -> features of every aarch64 and x86_64 golden export
+    """(version, target, CPU) -> the profile of an aarch64 or x86_64 golden export
     (`tests/golden`): they must stay accepted."""
     out = {}
     for path in sorted((ROOT / "tests/golden").glob("*/*/air*/*.json")):
@@ -53,16 +52,14 @@ def golden_cpus():
         arch, os_, abi = (profile.get("target_triple", "").split("-") + ["", "", ""])[:3]
         name = f"{arch}-{os_.split('.')[0]}-{abi.split('.')[0]}"
         if name in PROFILES:
-            out.setdefault((profile["zig_version"], name, profile["cpu"]), profile["features"])
+            out.setdefault((profile["zig_version"], name, profile["cpu"]), profile)
     return out
 
 
 def dialect_list():
-    """`Target.aarch64Unmodelled` as Air2Lean/Air/Dialect.lean states it."""
-    text = (ROOT / "Air2Lean/Air/Dialect.lean").read_text(encoding="utf-8")
-    found = re.search(r'def Target\.aarch64Unmodelled : List String := \[([^\]]*)\]', text)
-    assert found, "Target.aarch64Unmodelled not found"
-    return sorted(re.findall(r'"([^"]+)"', found.group(1)))
+    """The aarch64 rows' `Target.unmodelledFeatures` as Air2Lean/Air/Dialect.lean states them."""
+    (features,) = rows.lean_rows("unmodelledFeatures")["aarch64"]
+    return sorted(features)
 
 
 def required(triple):
@@ -73,18 +70,16 @@ def required(triple):
 
 def record_features():
     """Every feature some record row switches."""
-    out = set()
-    for path in RECORDS:
-        for line in path.read_text().splitlines():
-            m = sweep.ROW.match(line)
-            if m:
-                out.add(m.group(1))
-    return sorted(out)
+    return sorted({m.group(1) for m in sweep.record_rows(RECORDS)})
 
 
-def document(triple, version, features):
+def document(triple, version, features, profile=None):
+    """A `u32` RMW under the triple's probed profile with `features`, or under `profile` whole."""
     doc = float_atomics.document("u32", "rmw_Add", "atomic_rmw", "Add", "aarch64-linux-gnu", version)
-    doc["profile"].update(PROFILES[triple], features=features)
+    if profile is None:
+        doc["profile"].update(PROFILES[triple], features=features)
+    else:
+        doc["profile"] = dict(profile)
     doc["name"] = "cpu_features"
     return doc
 
@@ -98,13 +93,17 @@ def verdict(binary, air, doc):
 
 
 def check(binary, _zig=None, _tmp=None):
+    """Every recorded feature at the newest version (the rule reads no version) and the
+    unmodelled and required ones at every version, per target; then the golden profiles."""
     unmodelled = dialect_list()
+    recorded = sorted(set(record_features()) | set(unmodelled))
     checks = 0
     with tempfile.TemporaryDirectory(prefix="air2lean-cpu-features-") as work:
         air = Path(work)
         for triple, base in PROFILES.items():
             for version in float_atomics.VERSIONS:
-                switched = record_features() if triple.startswith("aarch64-") else []
+                switched = [] if not triple.startswith("aarch64-") else \
+                    recorded if version == float_atomics.VERSIONS[0] else unmodelled
                 for f in switched:
                     features = sorted(set(base["features"]) | {f})
                     code, status, codes, messages = verdict(binary, air, document(triple, version, features))
@@ -121,8 +120,8 @@ def check(binary, _zig=None, _tmp=None):
                     assert code == 1 and codes == [CODE], (triple, version, f, codes)
                     assert any(f"needs the CPU feature {f} " in m for m in messages), messages
                     checks += 1
-        for (version, triple, cpu), features in golden_cpus().items():
-            code, status, codes, _ = verdict(binary, air, document(triple, version, features))
+        for (version, triple, cpu), profile in golden_cpus().items():
+            code, status, codes, _ = verdict(binary, air, document(triple, version, None, profile))
             assert code == 0 and status == "checked", (version, triple, cpu, codes)
             checks += 1
     return checks
@@ -140,20 +139,25 @@ class SelfTest(unittest.TestCase):
             lines = path.read_text().splitlines()
             self.assertEqual(lines[0], f"meta zig {path.stem}", path)
             versions.add(path.stem)
+            self.assertEqual(lines[2], f"meta bases {' '.join(sweep.BASES)}", path)
             matches = [sweep.ROW.match(line) for line in lines[3:]]
             self.assertTrue(all(matches), path)
-            bases = {(m.group(1), m.group(2)) for m in matches}
-            self.assertEqual(len(bases), len(matches), path)
-            self.assertEqual({m.group(2) for m in matches}, set(sweep.BASES), path)
+            pairs = {(m.group(1), m.group(2)) for m in matches}
+            # The full grid: every feature at every base, once (a truncated record fails here).
+            grid = {(f, b) for f, _ in pairs for b in sweep.BASES}
+            self.assertEqual(len(pairs), len(matches), path)
+            self.assertEqual(pairs, grid, path)
         self.assertEqual(versions, set(float_atomics.VERSIONS))
 
     def test_golden_cpus_are_in_the_model(self):
         cpus = golden_cpus()
         self.assertIn(("0.17.1", "aarch64-macos-none", "apple_m5"), cpus)
         self.assertIn(("0.17.1", "x86_64-linux-gnu", "znver4"), cpus)
-        for (version, triple, cpu), features in cpus.items():
-            self.assertFalse(set(features) & set(dialect_list()), (version, cpu))
-            self.assertTrue(set(required(triple)) <= set(features), (version, cpu))
+        for (version, triple, cpu), profile in cpus.items():
+            features = set(profile["features"])
+            if triple.startswith("aarch64-"):
+                self.assertFalse(features & set(dialect_list()), (version, cpu))
+            self.assertTrue(set(required(triple)) <= features, (version, cpu))
 
     def test_baselines_have_the_required_features(self):
         for triple, base in PROFILES.items():

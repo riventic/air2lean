@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Std.Data.HashSet
 import Air2Lean.Air.Dialect
+import Air2Lean.Diagnostic
 
 /-! Target/build metadata is an input contract, not a binary correspondence theorem.
 Admitted: the targets of `Target.qualified` (`Air2Lean/Air/Dialect.lean`): the little-endian
@@ -80,17 +81,18 @@ def canonicalBuildMode (zigVersion mode : String) : Except String String :=
     if ["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"].contains mode then pure mode
     else throw s!"unsupported profile.build_mode '{mode}'"
 
-/-- One profile violation. `cpuFeature`: the CPU's feature set is outside the target's model
-(`Target.requiredFeatures`, `Target.unmodelledFeatures`); the diagnostic is
-`CPU_FEATURE_UNMODELLED`, every other one `PROFILE_FAILURE`. -/
+/-- One profile violation and its diagnostic code: `CPU_FEATURE_UNMODELLED` when the CPU's
+feature set is outside the target's model (`Target.requiredFeatures`,
+`Target.unmodelledFeatures`), `PROFILE_FAILURE` otherwise. -/
 structure Violation where
   message : String
-  cpuFeature : Bool := false
+  code : Diagnostics.Code := .profileFailure
   deriving Repr
 
 private abbrev Collect := StateM (Array Violation)
 
-private def report (message : String) : Collect Unit := modify (·.push { message })
+private def report (message : String) (code : Diagnostics.Code := .profileFailure) : Collect Unit :=
+  modify (·.push { message, code })
 
 /-- The value of a check, or `none` after recording its error. -/
 private def take? (result : Except String α) : Collect (Option α) :=
@@ -199,13 +201,13 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   if let (some t, some fs) := (qualifiedTarget, features) then
     for f in t.requiredFeatures do
       unless fs.contains f do
-        modify (·.push { cpuFeature := true, message := s!"profile.features: the {t.arch}-{t.os} \
-          model needs the CPU feature {f} (docs/floats.md §Targets)" })
+        report (code := .cpuFeatureUnmodelled) s!"profile.features: the {t.arch}-{t.os} model \
+          needs the CPU feature {f} (docs/floats.md §Targets)"
     for f in t.unmodelledFeatures do
       if fs.contains f then
-        modify (·.push { cpuFeature := true, message := s!"profile.features: the CPU feature {f} \
-          changes the lowering of operations the {t.arch}-{t.os} model admits, and no native \
-          record checks that lowering (docs/architecture-audit/unprobed-cpu-feature-sets.md)" })
+        report (code := .cpuFeatureUnmodelled) s!"profile.features: the CPU feature {f} changes \
+          the lowering of operations the {t.arch}-{t.os} model admits, and no native record \
+          checks that lowering (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
   let buildMode ← take? (do canonicalBuildMode zigVersion (← strField p "build_mode"))
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then
