@@ -45,9 +45,6 @@ theorem R_avail {Y Y' : ThreadId → X}
     (h : avail (fun u => (Y' u).ph) = avail (fun u => (Y u).ph)) : R Y' = R Y := by
   unfold R pv Pool; rw [h]
 
-theorem upd0_1 (G : ThreadId → Gh) (g : Gh) : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
-theorem upd1_0 (G : ThreadId → Gh) (g : Gh) : upd G 1 g 0 = G 0 := upd_ne _ _ (by decide)
-
 /-! ## The threads' shape -/
 
 /-- `main` took the permit only after the producer posted. -/
@@ -88,23 +85,6 @@ theorem Shape.prod {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hp : (Y 1)
 
 /-! ## Moves out of the sync code -/
 
-/-- A thread out of the condition's code gets another ghost value out of it, at the same memory
-(`FCond.Inv.frame`). -/
-theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
-    (hI : C.Inv (L K) G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    C.Inv (L K) (upd G t g) m := by
-  have hcg : C.ph g = .out := h₁
-  have hct : C.ph (G t) = .out := h₀
-  refine hI.frame rfl rfl rfl rfl rfl (fun w hw _ _ => hw) (Nat.le_refl _)
-    (fun _ => VClock.le_refl _)
-    (fun h => by rw [hcg, hct] at h; rcases h with h | h <;> cases h)
-    (fun _ _ h => by rw [hcg] at h; cases h) (fun _ _ _ _ h => by rw [hcg] at h; cases h)
-    (fun h => by obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [hct] at h'; cases h')
-    (fun h => by rw [hcg] at h; cases h) (fun h => by rw [hcg] at h; cases h)
-    (fun h => absurd hcg h)
-    (hI.cnt_frame rfl rfl (fun _ => rfl) (fun _ _ _ h => h) (by rw [hcg, hct]) (by rw [hcg, hct])
-      (by simp [FCond.cl, hcg, hct, FCond.regCl, CPh.incN]))
-
 /-- **A move of thread `t`'s program place** out of the condition's and the semaphore's code, at
 the same memory: its lock place stays or it ends (`out` to `gone`), and the permit's
 availability stays. -/
@@ -142,7 +122,7 @@ theorem U_move {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g₀ g
         · show g₀.1.ph ≠ .gone; rw [← hl]; exact h
         · exact absurd hl h
       · rw [upd_ne _ _ e] at h ⊢; exact h
-  have hI := cinv_out (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
+  have hI := FCond.Inv.out_upd (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
   rw [upd_upd] at hI
   have hS : (S K).Inv (upd G t g₁) m :=
     hu.sinv.mono hsu hcu

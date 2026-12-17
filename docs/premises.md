@@ -632,13 +632,20 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [env-boundaries.md](env-boundaries.md), `tests/roadmap/env-boundaries/WriteAll.lean`.
 
 <a id="env-02"></a>
-### ENV-02 — Distinct monotonic and wall clock observations
+### ENV-02 — A clock read is an environment operation; monotone clocks never go back
 
 - Kind: environment.
-- Statement: `Zig.Env.Ops.monotonicNow` and `wallNow` are separate state observations. No
-  `Zig.Env` operation decreases the monotonic one. The wall clock has no ordering and may
-  decrease. Neither is related to an OS clock or to `Zig.Time.AwakeEnvironment` (TMR-02).
-- Derived from: tokens `monotonicNow`, `wallNow`.
+- Statement: `Zig.Env.Ops.clock s k` reads the clock `k` (`Zig.Os.Clock`, OSK-01's `real`,
+  `awake`, `boot`; nanoseconds) and returns the next state, like every other operation, so two
+  adjacent reads may differ. For a monotone clock (`awake`, `boot`), no request
+  (`Zig.Env.Req`, a clock read included) makes a later read return less
+  (`Contract.clockMonotone`). `real` has no ordering and may decrease. OSK-01's model of
+  `clock_gettime` is an instance (the state is the run's read count; OSK-01's `clock_mono`
+  gives the field), so the bound primitive stays OSK-01's row and there is one clock model.
+  Readings are natural numbers, as OSK-01's (no `real` reading before the epoch). Not related
+  to `Zig.Time.AwakeEnvironment` (TMR-02).
+- Derived from: tokens `<…>ops.clock`/`Ops.clock`, `Req.clock`, `ClockLe`, `clockMonotone`,
+  `withOsClock`.
 - Sources: [env-boundaries.md](env-boundaries.md#operations).
 
 <a id="env-03"></a>

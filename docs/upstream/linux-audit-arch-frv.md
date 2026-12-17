@@ -27,6 +27,6 @@ lib/std/os/linux.zig:11027:24: error: enum 'elf.EM' has no member named 'FRV'
 
 ## In air2lean
 
-Test machinery only: the seccomp supervisor of `tests/roadmap/allocation-policy` (`native.zig`)
+Test machinery only: the seccomp supervisor of `tests/roadmap/allocation-policy` (`supervisor.zig`)
 spells out `AUDIT_ARCH_X86_64` and `AUDIT_ARCH_AARCH64` and rejects other targets at compile time.
 No translated code uses `AUDIT.ARCH`.

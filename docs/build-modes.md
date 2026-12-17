@@ -233,6 +233,13 @@ profile, or no longer a divergence:
   extension is not recorded (`Dialect.signExtendsNarrowUnionFields`).
 - **f80 `@min`/`@max` of signed zeros** (2 cases): the model leaves the sign of the zero
   unspecified on every target since [PR143](https://github.com/riventic/air2lean/pull/143).
+- **integer multiplication above 64 bits at Zig 0.14.1** (`@mulWithOverflow`, `*%`): the 0.14.1
+  backend takes the overflow of the partial products from `imul`'s signed `OF` and never
+  truncates below 128 bits. The translator rejects every integer multiplication wider than 64
+  bits (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`, scalar or vector lane) on a
+  0.14.1 `stage2_x86_64` profile (`Dialect.intMulLowered`;
+  [2026-12-17-stage2-0141-u128-mul-overflow.md](architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md)).
+  0.15.2 rewrote the lowering and is right.
 
 `tests/roadmap/build-modes/stage2-air/<version>/` holds the patched compilers' self-hosted
 exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in

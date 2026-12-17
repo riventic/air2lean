@@ -1252,7 +1252,13 @@ that is `.unspecified` and meets pointer bytes is retried with the pointer bytes
 addresses (`exposeBytes`, over the memory's `blocks`). So the bytes of a pointer read as an
 integer (`asBytes(&p)`, a `*usize` cast of `&p`) give its address, as in Zig. A value that mixes
 a pointer and integer bytes holding a pointer then decodes its pointer from the address, without
-a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`). -/
+a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`).
+
+The retry exposes every pointer byte of the value, so in a value that is `.unspecified` for
+another reason and also holds a genuine pointer field (`extern struct { a: *u8, b: *u8 }` read as
+`extern struct { a: *u8, b: usize }`), that field reads integer bytes as a pointer: `.illegal`,
+where native code has a value. An over-approximation (a stop, never a wrong value;
+docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
 def decodeLoad {α : Type} [Enc α] (blocks : Array Block) (bs : Array Byte) : Result α :=
   ExceptT.mk <|
     match (Enc.decode bs : Result α).run with

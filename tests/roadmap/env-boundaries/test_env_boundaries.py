@@ -117,7 +117,7 @@ class EnvBoundaryTests(unittest.TestCase):
     def test_repository_passes(self):
         self.assertEqual(self.run_check(), [])
         self.assertEqual(structure_fields(self.lean, "Ops"),
-                         ["monotonicNow", "wallNow", "isOpen", "read", "write", "close"])
+                         ["clock", "isOpen", "read", "write", "close"])
 
     def test_missing_not_claimed_section_fails(self):
         doc = self.doc.replace("## Not claimed", "## Claimed")
@@ -136,19 +136,19 @@ class EnvBoundaryTests(unittest.TestCase):
                       self.run_check(lean=lean))
 
     def test_row_without_premise_fails(self):
-        doc = self.doc.replace("| `close` | `closeReleases`, `closeFrame`, `closeMonotone` | ENV-01 |",
-                               "| `close` | `closeReleases`, `closeFrame`, `closeMonotone` | none |")
+        doc = self.doc.replace("| `close` | `closeReleases`, `closeFrame` | ENV-01 |",
+                               "| `close` | `closeReleases`, `closeFrame` | none |")
         self.assertIn("operation close: no premise ID", self.run_check(doc=doc))
 
     def test_undefined_premise_fails(self):
         catalog = self.catalog.replace("### ENV-02 — ", "### ENV-09 — ")
         errors = self.run_check(catalog=catalog)
-        self.assertIn("operation monotonicNow: premise ENV-02 is not defined in docs/premises.md",
+        self.assertIn("operation clock: premise ENV-02 is not defined in docs/premises.md",
                       errors)
 
     def test_undocumented_contract_field_fails(self):
-        lean = self.lean.replace("  closeMonotone :", "  closeMonotone' : True\n  closeMonotone :")
-        self.assertIn("Contract field closeMonotone': not documented in any operation row",
+        lean = self.lean.replace("  closeFrame :", "  closeFrame' : True\n  closeFrame :")
+        self.assertIn("Contract field closeFrame': not documented in any operation row",
                       self.run_check(lean=lean))
 
     def test_bound_primitive_rows_are_required(self):

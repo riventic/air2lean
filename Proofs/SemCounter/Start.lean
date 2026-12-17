@@ -12,8 +12,8 @@ import ZigLean.Sep.Full.WPSteps
   semaphore start with every thread out of their code (`FCond.Inv.start`, `FSem.Inv.start`).
 - **The spawn** (`inv_spawn`): `main` copies its plain mode for the kid; both threads go to
   `semWork` with no increment and no permit (`gW rp 0 false 0`). The fork keeps the condition's
-  and the semaphore's facts (`hb_fork`: a write that happened before every live thread happened
-  before the kid, whose clock is its parent's).
+  and the semaphore's facts (`FLock.HB.fork`, `FSem.Inv.grow`: a write that happened before every
+  live thread happened before the kid, whose clock is its parent's).
 - **The ends** (`inv_end`): after `semWork` (two increments, no permit) `main` goes to its join
   and the kid ends (`gone`). **`main`'s join** (`wp_join`) takes `n`, then 4, back from the lock
   (`FLock.Inv.take`), and **`main`'s free** (the library's `WP.liftMem_free`) ends the
@@ -304,30 +304,14 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
 
 /-! ## The threads -/
 
-theorem upd0_1 (G : ThreadId → Gh) (g : Gh) : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
-theorem upd1_0 (G : ThreadId → Gh) (g : Gh) : upd G 1 g 0 = G 0 := upd_ne _ _ (by decide)
-
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨h0, ⟨h1, -⟩ | ⟨h2, h1, -⟩⟩ := h
-    · obtain rfl : i = 0 := by omega
-      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
+  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-- `R` reads only whether a thread has the permit and the increments. -/
 theorem R_eq_of {Y Y' : ThreadId → X} (hh : held (fun u => (Y' u).ph) = held (fun u => (Y u).ph))
     (hs : sum (fun u => (Y' u).ph) = sum (fun u => (Y u).ph)) : R Y' = R Y := by
   unfold R pv Pool; rw [hh, hs]
-
-/-- A thread out of the condition's code gets another ghost value out of it, at the same memory
-(`FCond.Inv.frame`). -/
-theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
-    (hI : C.Inv L G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    C.Inv L (upd G t g) m :=
-  hI.out_upd h₀ h₁
 
 /-- **A change of `t`'s part keeps `U`**, at the same memory: the places stay. -/
 theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Res} (hu : U G rX m) :
@@ -357,70 +341,6 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
       (fun j hj => hb_same hP (hu.lg.ehb j hj))⟩
 
 /-! ## The spawn -/
-
-/-- **`HB` over a spawn by `main`**: the kid's clock is above `main`'s, so a clock below every
-thread that has not ended is below the kid's too. -/
-theorem hb_fork {G G' : ThreadId → Gh} {m m' : Mem} {c : VClock} (h : L.HB G m c)
-    (hcl : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
-    (hnew : VClock.le (m.clocks[0]!) (m'.clocks[m.threads.size]!) = true)
-    (hsz : m'.threads.size = m.threads.size + 1) (hbef : ∀ c, L.Before m c → L.Before m' c)
-    (hhold : ∀ u, (L.ph (G u)).held = true → (L.ph (G' u)).held = true)
-    (h0 : 0 < m.threads.size) (hg0 : L.ph (G 0) ≠ .gone)
-    (hgone : ∀ u, u < m.threads.size → L.ph (G' u) ≠ .gone → L.ph (G u) ≠ .gone) :
-    L.HB G' m' c := by
-  rcases h with ⟨u, hu, hle⟩ | hb | hlive
-  · exact .inl ⟨u, hhold u hu, VClock.le_trans hle (hcl u)⟩
-  · exact .inr (.inl (hbef c hb))
-  · refine .inr (.inr fun u hu hg => ?_)
-    by_cases hu' : u < m.threads.size
-    · exact VClock.le_trans (hlive u hu' (hgone u hu' hg)) (hcl u)
-    · obtain rfl : u = m.threads.size := by omega
-      exact VClock.le_trans (hlive 0 h0 hg0) hnew
-
-/-- **The semaphore's invariant over a step that grows the threads** (a spawn): `FSem.Inv.mono`
-with the threads' growth and `HB` over the step given. -/
-theorem sinv_grow {G G' : ThreadId → Gh} {m m' : Mem} (hI : S.Inv G m)
-    (hsph : ∀ u, S.ph (G' u) = S.ph (G u)) (hcph : ∀ u, C.ph (G' u) = C.ph (G u))
-    (hpv : S.cnt G' = S.cnt G)
-    (hpst : ∀ u, (S.ph (G u)).isPst → L.ph (G' u) = .holds)
-    (hHB : ∀ c, L.HB G m c → L.HB G' m' c)
-    (hcl : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
-    (ht : m.threads.size ≤ m'.threads.size)
-    (hwq : ∀ w ∈ m'.waiters, w ∈ m.waiters ∨ w.2 = L.key m) (hkL : L.key m' = L.key m)
-    (hS : C.S.hist m' = C.S.hist m) : S.Inv G' m' := by
-  have hTk : ∀ v, S.Tk G' v ↔ S.Tk G v := fun v => by unfold FSem.Tk; rw [hsph, hcph]
-  have hlast : C.lastS m' = C.lastS m := by unfold FCond.lastS; rw [hS]
-  refine ⟨fun u hu => ?_, fun u hu => hpst u (by rw [← hsph u]; exact hu),
-    fun u hu => by rw [hpv]; exact hI.crit u (by rw [← hcph u]; exact hu),
-    fun u hu => by rw [hsph]; exact hI.wt u (by rw [← hcph u]; exact hu),
-    fun u v hu hv => hI.cp u v (by rw [← hcph u]; exact hu) (by rw [← hsph v]; exact hv),
-    fun w hw hk => ?_, fun p h0 hp => ?_, fun u h c hu => ?_, fun u h c hu p h0 hp => ?_,
-    fun u h c hu p h0 hp => ?_, fun hc hpw => ?_⟩
-  · exact Nat.lt_of_lt_of_le (hI.ex u (by rw [← hsph u]; exact hu)) ht
-  · rw [hkL]
-    rcases hwq w hw with hw | hw
-    · exact hI.tq w hw ((hTk _).mp hk)
-    · exact hw
-  · rw [hS] at hp ⊢
-    rcases hI.hw p h0 hp with h | h | ⟨u, hu, hle⟩
-    · exact .inl h
-    · exact .inr (.inl (hHB _ h))
-    · exact .inr (.inr ⟨u, (hTk u).mpr hu, VClock.le_trans hle (hcl u)⟩)
-  · obtain ⟨⟨r, hr⟩, hc⟩ := hI.sp u h c (by rw [← hsph u]; exact hu)
-    exact ⟨⟨r, by rw [hS]; exact hr⟩, VClock.le_trans hc (hcl u)⟩
-  · rcases hI.sb u h c (by rw [← hsph u]; exact hu) p h0 hp with h | h | ⟨v, hv⟩
-    · exact .inl h
-    · exact .inr (.inl h)
-    · exact .inr (.inr ⟨v, (hTk v).mpr hv⟩)
-  · rw [hS] at hp ⊢
-    rcases hI.sa u h c (by rw [← hsph u]; exact hu) p h0 hp with h | ⟨v, hv⟩
-    · exact .inl h
-    · exact .inr ⟨v, (hTk v).mpr hv⟩
-  · rw [hlast] at hpw ⊢
-    rcases hI.live (by rwa [← hpv]) hpw with h | ⟨u, hu⟩ | ⟨v, hv⟩
-    · exact .inl h
-    · exact .inr (.inl ⟨u, by rw [hsph]; exact hu⟩)
-    · exact .inr (.inr ⟨v, (hTk v).mpr hv⟩)
 
 /-- Spawn after the parent's caller part has been split: the kid gets the copied plain part, and
 both threads go to `semWork` with no increment and no permit. -/
@@ -507,7 +427,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         current := 0,
         clocks := (m.clocks.set! 0 (VClock.bump (m.clocks[0]!) 0)).push (VClock.bump (m.clocks[0]!) 0),
         threads := m.threads.push { spawner := 0, joined := false, gated := false } } c :=
-    fun c h => hb_fork h hclk (by rw [← hcs]; exact hcn) (by simp) (fun _ h => h)
+    fun c h => h.fork (t := 0) hclk (by rw [← hcs]; exact hcn) (by simp) (fun _ h => h)
       (fun u hh => by
         by_cases hu' : u < 2
         · rcases h01 u hu' with rfl | rfl
@@ -519,7 +439,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         rw [hs1] at hu'; obtain rfl : u = 0 := by unfold ThreadId at *; omega
         rw [hG0L]; decide)
   have hI := hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (by simp) hclk
-  have hI' := cinv_out (cinv_out hI (t := 1) (g := gW rP 0 false 0) hG1c rfl)
+  have hI' := FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := 1) (g := gW rP 0 false 0) hG1c rfl)
     (t := 0) (g := gW rM 0 false 0) (by rw [upd1_0]; exact hG0c) rfl
   have hsat := FCond.Sated.congr (C := C) hhS
   refine ⟨hs1, rfl, rX, by rw [hs1] at hL'; exact hL', ⟨⟨⟨?_, .inr ⟨by simp [hs1], ?_,
@@ -529,7 +449,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         show (upd (upd G 1 _) 0 _ u).2.ph = _
         rw [hXu u hu']; exact hnone u (by unfold ThreadId at *; omega)⟩⟩, ?_,
       hu.um.rest.congr fun _ _ => rfl, hu.um.blk, hwS, hwE, fun w hw => hu.um.q w hw⟩,
-    hI', sinv_grow hu.sinv hsph hcph hcnt (fun u h => ?_) hHB hclk (by simp) (fun w hw => .inl hw)
+    hI', hu.sinv.grow hsph hcph hcnt (fun u h => ?_) hHB hclk (by simp) (fun w hw => .inl hw)
       rfl hhS, ⟨.inl (by rw [hX0]; rfl), fun u k s h => ?_, fun u h => ?_,
       fun k hk => by rw [hhE] at hk ⊢; exact hHB _ (hu.lg.ehb k hk),
       fun u i e h => by rw [hcph u] at h; rw [hhE]; exact hu.lg.f0 u i e h,
@@ -680,7 +600,7 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
     · have e : u ≠ t := by have := ht2.1; unfold ThreadId at *; omega
       show (upd G t g u).2.ph = _; rw [hne u e]; exact hyu u hu
   refine ⟨rX, hl, ⟨hsh, hU.um.io, hU.um.rest, hU.um.blk, hU.um.ws, hU.um.we, hU.um.q⟩,
-    by have := cinv_out (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
+    by have := FCond.Inv.out_upd (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
        rwa [upd_upd] at this,
     hU.sinv.mono hsph hcph hcnt
       (fun u h => hhold u (hU.sinv.pst u h)) (fun u h => .inl (hlheld u h))

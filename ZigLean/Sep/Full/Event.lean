@@ -1230,6 +1230,14 @@ theorem Inv.toOut {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : 
     hI.wby_of (fun u hu => upd_ne _ _ hu) (by rw [upd_self]; exact hwx)
       (fun _ => VClock.le_refl _) hj hv
 
+/-- **A thread out of the event's code gets another ghost value out of it** (`Inv.toOut` at
+`out`; a client's change of its program place or part), keeping its waiter role. -/
+theorem Inv.out_upd {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : E.Inv L G m)
+    (h₀ : E.ph (G t) = .out) (h₁ : E.ph g = .out) (hwx : E.wx (G t) → E.wx g) :
+    E.Inv L (upd G t g) m :=
+  hI.toOut (.inl h₀) (.inl h₁) (fun h => by rw [h₁] at h; cases h) hwx
+    (fun h => by rw [h₁] at h; cases h)
+
 /-- **The word's live set after a ghost step of `t` that adds no thread to it** (`Inv.leave`: `t`
 gives up its roles, or keeps them): the word is fine for the smaller set (`Word.Ok.anti`), so a
 plain access to it need not be below `t` any more. -/
