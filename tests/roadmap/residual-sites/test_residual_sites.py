@@ -140,16 +140,23 @@ def test_goldens(binary, lean_output, work):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument('translator', type=Path)
-    p.add_argument('lean_output', type=Path, help="the output of `lake env lean Sites.lean`")
+    p.add_argument('--self-test', action='store_true', help='run the offline sidecar checks only')
+    p.add_argument('translator', type=Path, nargs='?')
+    p.add_argument('lean_output', type=Path, nargs='?', help="the output of `lake env lean Sites.lean`")
     args = p.parse_args()
-    binary = args.translator.resolve(strict=True)
+    if args.self_test:
+        if args.translator or args.lean_output:
+            p.error('--self-test takes no paths')
+    elif not args.translator or not args.lean_output:
+        p.error('expected TRANSLATOR LEAN_OUTPUT or --self-test')
     with tempfile.TemporaryDirectory(prefix='air2lean-residual-sites-') as tmp:
         work = Path(tmp)
         for name, test in sorted(globals().items()):
             if name.startswith('test_') and name != 'test_goldens':
                 (work / name).mkdir(); test(work / name)
-        (work / 'goldens').mkdir(); test_goldens(binary, args.lean_output, work / 'goldens')
+        if not args.self_test:
+            (work / 'goldens').mkdir()
+            test_goldens(args.translator.resolve(strict=True), args.lean_output, work / 'goldens')
     print('residual-sites: ok')
 
 
