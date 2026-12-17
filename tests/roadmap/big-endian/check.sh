@@ -44,7 +44,8 @@ read -ra versions <<<"$(versions_of big_endian | tr '\n' ' ')"
 [ "${#versions[@]}" -gt 0 ] || { echo 'exports.json exports big_endian.zig for no version' >&2; exit 1; }
 pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_64)
 # The fixtures with their own translations, proofs and endian-aware native test: library:source.
-fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes WideAlign:wide_align)
+fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes WideAlign:wide_align
+  AggBytes:agg_bytes)
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
@@ -92,7 +93,8 @@ case "${1:---check}" in
       fi
       # The endian-aware tests of names.zig (`@tagName`, `@errorName`, a stored name's length
       # bytes), packed_bits.zig (packed unions, packed structs with a float field),
-      # vector_lanes.zig (vectors in memory, lane pointers) and wide_align.zig (alignment caps).
+      # vector_lanes.zig (vectors in memory, lane pointers), wide_align.zig (alignment caps) and
+      # agg_bytes.zig (the bytes of an optional, a tagged union and an auto struct).
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
@@ -146,10 +148,10 @@ for v in "${versions[@]}"; do
   cmp "$work/gen-$v.diff" "$case_dir/expected-gen.diff"
 done
 # names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
-# float field), vector_lanes.zig (vectors in memory) and wide_align.zig (alignment caps), each at
-# the versions exports.json exports it for: the retained translations are the fresh ones, and the
-# version's proofs (BigEndian.<Lib>.<V>.Proofs, built with the library) are the written 0.17.1
-# ones renamed.
+# float field), vector_lanes.zig (vectors in memory), wide_align.zig (alignment caps) and
+# agg_bytes.zig (aggregates' bytes), each at the versions exports.json exports it for: the
+# retained translations are the fresh ones, and the version's proofs (BigEndian.<Lib>.<V>.Proofs,
+# built with the library) are the written 0.17.1 ones renamed.
 for fixture in "${fixtures[@]}"; do
   lib=${fixture%%:*} src=${fixture#*:}
   for v in $(versions_of "$src"); do
