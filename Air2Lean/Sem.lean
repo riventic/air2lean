@@ -826,6 +826,9 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).integerPartOutOfBounds" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).shlOverflow" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).shrOverflow" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).shiftRhsTooBig" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).castTruncatedData" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).negativeToUnsigned" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).outOfBounds" => some .outOfBounds
   | "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" => some .outOfBounds
   | "debug.FullPanic((function 'defaultPanic')).divideByZero" => some .divByZero
@@ -845,6 +848,8 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).castToNull" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).incorrectAlignment" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).sliceCastLenRemainder" => some .panic
+  | "debug.FullPanic((function 'defaultPanic')).unexpectedErrorCode" => some .panic
+  | "debug.FullPanic((function 'defaultPanic')).loadUninstantiableType" => some .panic
   | _ => none
 
 /-- `struct_field_val`: field `idx` of a struct or tuple value. -/

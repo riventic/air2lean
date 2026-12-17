@@ -572,6 +572,20 @@ any other backend's lowering is not recorded. `Check` rejects such a read where 
 def signExtendsNarrowUnionFields (d : Dialect) : Bool :=
   d.llvmLowered
 
+/-- Whether the backend multiplies `bits`-wide integers (`mul`, `mul_safe`, `mul_wrap`, `mul_sat`,
+`mul_with_overflow`, `reduce` with `.Mul`; a vector lane counts) as the model does. Zig 0.14.1's self-hosted x86_64
+backend (`src/arch/x86_64/CodeGen.zig`, `airMulWithOverflow`, 65–128 bits) takes the overflow
+bit of two 64-bit partial products from a signed `imul` (a product in `[2^63, 2^64)` counts as an
+overflow) and tests overflow only at 128 bits (`u65`–`u127` wrap without truncating, and signed
+65–127-bit products overflow unseen; `__muloti4`); `docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md`.
+Every width above 64 bits is rejected there (`i128` happens to be right; wider ones are not
+analysed). 0.15.2 rewrote the lowering and is right. Integer multiplication is the language's,
+not a backend choice, so only a recorded miscompile makes this false. -/
+def intMulLowered (d : Dialect) (bits : Nat) : Bool :=
+  match d.backendKind with
+  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64
+  | .llvm | .legacy | .c | .wasm | .unrecorded => true
+
 /-- An aarch64 profile whose CPU features show an LLVM lowering (`affected`), that has no CPU
 features, or whose backend is not LLVM: such a profile cannot be classified and counts as affected
 (fail closed). -/

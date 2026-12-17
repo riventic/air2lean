@@ -1751,7 +1751,8 @@ jobs:
       # T06: the stage2_x86_64 rules (`CheckCtx.checkStage2Backend`) on the patched compilers'
       # self-hosted exports of the divergence reproducers: rejected there, accepted on LLVM; a
       # float `@mod` gets each backend's lowering. FloatMod.lean checks both lowerings against
-      # the native rows of float_mod.expected in the kernel.
+      # the native rows of float_mod.expected in the kernel; WideMul0141.lean the model's values
+      # of the 0.14.1 wide-multiplication rows (docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md).
       - name: stage2_x86_64 backend rules and float `@mod` lowerings
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
@@ -1759,6 +1760,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/build-modes/stage2_rules.py "$PWD/.lake/build/bin/air2lean"
           python3 -B tests/roadmap/build-modes/float_mod.py lean
           lake env lean tests/roadmap/build-modes/FloatMod.lean
+          lake env lean tests/roadmap/build-modes/WideMul0141.lean
 
       # Zig's shift-count safety check (`shiftRhsTooBig`) maps to `.overflow`: committed
       # patched-compiler AIR for 0.14.1, 0.15.2 and 0.16.0, no compiler needed.
