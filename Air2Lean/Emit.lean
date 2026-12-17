@@ -4928,6 +4928,11 @@ def tlsReservedNames (funcs : Array Func) : Array String :=
 def externReservedNames (funcs : Array Func) : Array String :=
   if funcs.any (·.globals.any (·.isExtern)) then #[externInitName] else #[]
 
+/-- The names `emitMem0` defines (`mem0`, `globals0`, and `ExternInit`/`tlsInit` when there is
+an `extern`/`threadlocal` global), reserved wherever it is emitted. -/
+def mem0ReservedNames (funcs : Array Func) : Array String :=
+  #["mem0", startGlobalsName] ++ externReservedNames funcs ++ tlsReservedNames funcs
+
 /-- The bytes of `term : ty`. -/
 def encodeTerm (term ty : String) : String := s!"Zig.Enc.encode ({term} : {ty})"
 
@@ -5128,10 +5133,20 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
   let body := match storage with
     | some field => s!"({body} ++ ext.{field}.map Zig.ExternBlock.global)"
     | none => body
+  -- The fields of `ExternInit`: one per `extern` global, and the external storage.
+  let externs := gs.toList.zipIdx.filterMap fun (g, k) => g.externField.map fun (field, ty) =>
+    let access := if g.isVar then "`var`, writable" else "`const`, read-only"
+    s!"  /-- Block {k}: `{g.label}` ({access}). -/\n  {field} : {ty}"
+  let externs := match storage with
+    | some field => externs ++ [s!"  /-- External storage: block {gs.size} + `i` is `{field}[i]`, after the \
+        program's globals. A pointer field may point into it, into a program global or nowhere; \
+        any assumption about where is a hypothesis on this value. -/\n  {field} : List Zig.ExternBlock"]
+    | none => externs
   -- The start globals by name, so that a proof from `mem0` states the globals it uses and frames
   -- the rest without spelling them out (their number and order differ between Zig versions);
-  -- `simp` unfolds it, so `simp [mem0, …]` sees the list as before.
-  let hasExt := !externNames.isEmpty || storage.isSome
+  -- `simp` unfolds it, so `simp [mem0, …]` sees the list as before. They take `ext` exactly when
+  -- `mem0` does.
+  let hasExt := !externs.isEmpty
   let globalsDef := s!"/-- The program's globals at start, in block order (block `k` is global `k`): \
     initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/\n\
     @[simp] abbrev {startGlobalsName}{if hasExt then s!" (ext : {externInitName})" else ""} : \
@@ -5154,14 +5169,6 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
     s!"\n\n/-- The `threadlocal` globals: key, initial bytes and alignment. A spawned thread \
       makes its own instance of each from these (`Zig.ConcM.tlsThread`). -/\n\
       def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [\n{",\n".intercalate items}]"
-  let externs := gs.toList.zipIdx.filterMap fun (g, k) => g.externField.map fun (field, ty) =>
-    let access := if g.isVar then "`var`, writable" else "`const`, read-only"
-    s!"  /-- Block {k}: `{g.label}` ({access}). -/\n  {field} : {ty}"
-  let externs := match storage with
-    | some field => externs ++ [s!"  /-- External storage: block {gs.size} + `i` is `{field}[i]`, after the \
-        program's globals. A pointer field may point into it, into a program global or nowhere; \
-        any assumption about where is a hypothesis on this value. -/\n  {field} : List Zig.ExternBlock"]
-    | none => externs
   if externs.isEmpty then
     s!"{globalsDef}/-- The memory at program start under the placement `σ`: block `k` is global `k`.{tlsDoc}{oracleDoc} -/\n\
       def mem0 (σ : Zig.Placement){oracleParam} : Zig.Mem := {body}{tlsInit}"
@@ -5684,7 +5691,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let apiNames := if proofApi then funcs.flatMap proofLemmaNames else #[]
   let fixed := runtimeNames ++ apiNames ++ modelNames ++ modelBinders ++
     (if memFuncs.isEmpty then #[] else
-      #["mem0", startGlobalsName] ++ externReservedNames funcs ++ tlsReservedNames funcs) ++
+      mem0ReservedNames funcs) ++
     (if concFuncs.isEmpty then #[] else #["Tgt", "dispatch"]) ++
     (if openTys.isEmpty then #[] else #["Ext"]) ++
     (if extendedCapture then #["spawnInit", "captures"] else #[]) ++
