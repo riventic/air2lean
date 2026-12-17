@@ -89,7 +89,7 @@ end A64
 
 /-- The model: x86_64-linux and aarch64-macos compute the same `@sin`, on every operand. -/
 theorem f64_sin_same (a : BitVec 64) : X64.f64_sin a = A64.f64_sin a := by
-  simp [X64.f64_sin, A64.f64_sin, X64.f64of, A64.f64of, zig_run]
+  simp [X64.f64_sin, A64.f64_sin, X64.f64of, A64.f64of, zig_run, Zig.call]
 
 /-- So the model excludes the recorded pair: the two targets cannot return different words. -/
 theorem f64_sin_not_recorded :
