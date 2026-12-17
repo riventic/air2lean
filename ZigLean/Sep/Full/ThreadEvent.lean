@@ -21,8 +21,8 @@ The fields are programs and equations between programs only; the event contract 
 proved once over them (`ThreadEventCode.impl`, `Proofs/Threadsync/EventCode.lean`), and each
 translation instantiates the fields with its generated names and `rfl`/`simp` proofs of the
 equations. The proof takes the target's wake of the setter as a premise: on Linux it is
-`LinuxWakeCode.swWake_wp` (below), on macOS the program's `DarwinImpl.wake` loop
-(`Proofs/Threadsync/Event.lean`).
+`LinuxWakeCode.swWake_wp` (below), on macOS `DarwinWakeCode.swWake_wp` (below) over the
+`DarwinImpl.wake` loop. The waiter's ghost value (`gD`) and its rules are here too.
 -/
 
 namespace Zig
@@ -223,6 +223,39 @@ namespace ThreadEventCode
 
 attribute [instance] ThreadEventCode.inhi ThreadEventCode.inhs ThreadEventCode.inh
   ThreadEventCode.inhf ThreadEventCode.inhw
+
+/-! ## The waiter's ghost value -/
+
+section
+variable {Tgt γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
+/-- A waiter's ghost value: `g` at the event's place `p`, with the part `r` (its deadline
+block). -/
+abbrev gD (L : FLock γ) (E : FEvent γ) (g : γ) (p : EPh) (r : Res) : γ := L.setPart (E.set g p) r
+
+theorem gD_ph (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} {r : Res} :
+    E.ph (gD L E g p r) = p := by
+  rw [hE.ph_part, E.ph_set]
+
+theorem gD_lph (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} {r : Res} :
+    L.ph (gD L E g p r) = L.ph g := by
+  rw [L.ph_setPart, hE.lph]
+
+theorem gD_set (hE : L.Fits (E.prim L) P U ok) {g : γ} {p q : EPh} {r : Res} :
+    E.set (gD L E g p r) q = gD L E g q r := by
+  rw [hE.set_part, E.set_set]
+
+theorem gD_setPart {g : γ} {p : EPh} {r r' : Res} :
+    L.setPart (gD L E g p r) r' = gD L E g p r' := L.setPart_setPart _ _ _
+
+theorem gD_part {g : γ} {p : EPh} {r : Res} : L.part (gD L E g p r) = r := L.part_setPart _ _
+
+theorem gD_self (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} :
+    gD L E g p (L.part g) = E.set g p := by
+  have := L.setPart_self (E.set g p); rwa [hE.lpart] at this
+
+end
 
 end ThreadEventCode
 

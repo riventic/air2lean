@@ -1402,7 +1402,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_every_shipped_proof_module_is_indexed(self):
         # Every module with a theorem the selected translation elaborates (one outside an inactive
-        # `when_defined` block, as `Proofs/Threadsync/Cond.lean`'s macOS `epWake_wp` on Linux).
+        # `when_defined` block, as `Proofs/Threadsync/ThreadMutex.lean`'s macOS `lock_wp` on Linux).
         files = {f for f, _ in self.entries}
         repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
         for rel, lean in sorted(repo.files.items()):
