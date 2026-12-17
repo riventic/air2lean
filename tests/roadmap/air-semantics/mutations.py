@@ -80,6 +80,11 @@ def guarded(arm, guard, kills):
     return one(f'  | .{arm} a => if {guard} then do', f'  | .{arm} a => if true then do', kills)
 
 
+# The `@memmove`/`@memcpy` choice of the bulk-copy arm.
+MOVE_OR_COPY = ('if move then do Zig.checkCopyLen n (sn.getD n); Zig.memmove size da sa dp sp n\n'
+                '      else Zig.memcpy size da sa dp sp n (sn.getD n)')
+
+
 # name -> edits of Sem.lean (each anchor occurs once), the SemArms checks that must fail, and for
 # some the committed certificate theorems that must fail too. The names are the designated
 # mutants of assurance/mutation-map.json (V01).
@@ -597,13 +602,14 @@ SEM = {
         '  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p))',
         'packed.bitptr.in.mem'),
     # Bulk memory, slicing and parent pointers; the sentinel of an `aggregate_init`.
-    'memcpy-as-memmove': one('if move then Zig.memmove size da sa dp sp n else Zig.memcpy size da sa dp sp n (sn.getD n)',
-                             'Zig.memmove size da sa dp sp n', 'bulk.memcpy.overlap bulk.memcpy.len'),
-    'memmove-as-memcpy': one('if move then Zig.memmove size da sa dp sp n else Zig.memcpy size da sa dp sp n (sn.getD n)',
-                             'Zig.memcpy size da sa dp sp n (sn.getD n)',
+    'memcpy-as-memmove': one(MOVE_OR_COPY, 'Zig.memmove size da sa dp sp n',
+                             'bulk.memcpy.overlap bulk.memcpy.len bulk.memmove.len'),
+    'memmove-as-memcpy': one(MOVE_OR_COPY, 'Zig.memcpy size da sa dp sp n (sn.getD n)',
                              'bulk.memmove.overlap bulk.memmove.overlap.item'),
     'memcpy-src-count-ignored': one('Zig.memcpy size da sa dp sp n (sn.getD n)', 'Zig.memcpy size da sa dp sp n n',
                                     'bulk.memcpy.len'),
+    'memmove-src-count-ignored': one('Zig.checkCopyLen n (sn.getD n)', 'Zig.checkCopyLen n n',
+                                     'bulk.memmove.len'),
     'memset-value-unchecked': one('if x.all (valOkIn f.noBody (f.types.size + 1) t) then @Zig.memset',
                                   'if true then @Zig.memset', 'bulk.memset.type'),
     'parent-auto-unchecked': one('  | some (some (size, align)) => Zig.checkParent size align r\n',
