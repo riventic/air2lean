@@ -23,9 +23,11 @@ pins the block), `cells_same` (a step that keeps the rest keeps the words' cells
 `BlkOk.lstep` (a step of the lock's code keeps the block), and `BlkOk.freeable` (`main` may free
 the struct after its joins).
 
-Its clients are the protocols of `gatePair` (`Proofs/Gate/Protocol.lean`) and `handoff`
-(`Proofs/Handoff/Protocol.lean`). `mutexCounter` and the other fixture clients still carry their
-own copies of these definitions and lemmas (engine-ledger row `struct-rest-copies`).
+Its clients are the protocols of `gatePair` (`Proofs/Gate/Protocol.lean`), `handoff`
+(`Proofs/Handoff/Protocol.lean`), `mutexCounter` (`Proofs/MutexCounter/Protocol.lean`) and
+`semaphoreCounter` (`Proofs/SemCounter/Protocol.lean`). A client's family of words in the rest is
+`Words`; the read of `io` is `FLock.Fits.wp_readIo`. The mailbox, the snapshot cache and the wait
+group still carry their own copies (engine-ledger row `struct-rest-copies`).
 -/
 
 namespace Zig
