@@ -249,8 +249,10 @@ def check_bound_rewrites(binary, work):
             'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
                 (['forwardReadOnlyCopies'], ['forwardReadOnlyCopies', 'dropTrueChecks'])},
         ('0.15.2', 'layout'): {'layout.writeTable': (['dropTrueChecks'], ['dropTrueChecks'])},
-        ('0.17.1', 'slices'): {name: ([], None) for name in (
-            'slices.colorName', 'slices.copy', 'slices.sumSlice', 'slices.failName')},
+        # `boolOps` (a `bool` `bit_and`/`bit_or`, `BoolOps.execFunc_boolOps`) goes too.
+        ('0.17.1', 'slices'): {'slices.copy': ([], ['boolOps']),
+                               **{name: ([], None) for name in (
+                                   'slices.colorName', 'slices.sumSlice', 'slices.failName')}},
     }
     for (version, ex), functions in expected.items():
         stem = f'{ex}-{version}'

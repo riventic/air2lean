@@ -83,6 +83,10 @@ def main : IO Unit := do
   let post ← IO.ofExcept (normalizeCanonical (Raw.versionTags (widen .v0_17_1 "int_cast")))
   expect "int_cast decodes as intcast" true (CanonCertificate.sameFunction pre post)
   expect "int_cast's rename bound to execFunc_rename" true (CanonCertificate.renumberBound pre post)
+  -- `normalizeCanonical` renames an already renamed body again: that is a no-op only because no
+  -- alias target is an alias key.
+  expect "the renaming is idempotent" true
+    (Raw.tagAliases017.all fun (_, tag) => (Raw.tagAliases017.lookup tag).isNone)
   expect "a 0.17.1 tag in a 0.16.0 file rejected before any rewrite" true
     (Raw.canonicalizeTraced (widen .v0_16_0 "int_cast") true matches .error _)
   expect "a 0.17.1 tag in a 0.16.0 file does not decode" true

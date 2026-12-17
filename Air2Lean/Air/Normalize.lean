@@ -11,8 +11,9 @@ a `Raw.RawFunc` or a tag string.
 
 One tag table serves every supported version: no subset tag differs between 0.14.1, 0.15.2 and
 0.16.0 (`zig-patch/<version>/TAGS.md`). Zig 0.17.1's renamed and split tags are mapped back to
-the 0.16.0 spelling by `Canon.lean`'s `versionTags` (`Raw.renameTags017`, which
-`normalizeCanonical` also applies, so either spelling decodes alike) after `Raw.checkTags` has
+the 0.16.0 spelling by `Canon.lean`'s `versionTags` (which `normalizeCanonical` also
+applies, so either spelling decodes alike; no alias target is an alias key, so a second
+application changes nothing: `CanonTags.lean` checks it) after `Raw.checkTags` has
 rejected a tag that the file's version does not have; the table below reads the result, plus
 `div_ceil` and `array_to_vector`,
 which only 0.17.1 has (`union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
@@ -572,8 +573,7 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let dialect := Dialect.ofProfile version raw.profile
   -- A Zig 0.17.1 tag reads as its 0.16.0 spelling (`Raw.versionTags` is decoding), so a
   -- snapshot of `Raw.canonicalizeTraced` from before that rename decodes as after it.
-  let rawBody := if version.airTags == .v017 then Raw.renameTags017 raw.body else raw.body
-  let body ← rawBody.mapM (normalizeInst raw.name)
+  let body ← (Raw.versionTags raw).body.mapM (normalizeInst raw.name)
   -- A lane pointer into a bit-packed vector (`tests/roadmap/vector-layouts/lanes.zig`) becomes
   -- a bit-pointer into the vector's integer, as LLVM lays it out (`Dialect.lanePtrBitPtrs`).
   let packedLanes := dialect.packedVectorLanes
