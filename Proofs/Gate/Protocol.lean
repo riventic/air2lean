@@ -322,18 +322,13 @@ def Two (W : Word 32 4) : Prop := W = Lo.WS ∨ W = Lo.WE
 
 variable {Lo}
 
-theorem two_cw {W : Word 32 4} (h : Two Lo W) : ∀ l, W.In l → Lo.CW l := by
-  rcases h with rfl | rfl
-  · exact fun _ => Lo.ws_cw
-  · exact fun _ => Lo.we_cw
-
-theorem two_apart {W W' : Word 32 4} (h : Two Lo W) (h' : Two Lo W') :
-    W' = W ∨ ∀ l, W'.In l → ¬ W.In l := by
-  rcases h with rfl | rfl <;> rcases h' with rfl | rfl <;>
-    first
-      | exact .inl rfl
-      | exact .inr fun l ⟨_, a, b⟩ ⟨_, c, d⟩ => by
-          simp only [Layout.WS, Layout.WE] at a b c d; omega
+/-- The condition's two words are a family of words in the rest (`StructLo.Words`: `.box`,
+`.apart`, `.word`). -/
+theorem twoW : Lo.st.Words (Two Lo) := by
+  have := Lo.ok
+  rintro _ (rfl | rfl)
+  · exact ⟨rfl, by show Lo.so % 4 = 0; omega, fun _ => Lo.ws_cw⟩
+  · exact ⟨rfl, by show (Lo.so + 4) % 4 = 0; omega, fun _ => Lo.we_cw⟩
 
 /-! ## `U` over the steps that keep the places -/
 
@@ -541,7 +536,7 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph)
     (hjc : ∀ u, joinedB m u = true → VClock.le (m'.clocks[u]!) (m'.clocks[0]!) = true) :
     U Lo (upd G t g) (rsum (W.cellsR m') rY) m' := by
-  have hWb := two_cw hW2
+  have hWb := twoW.box hW2
   obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
   have hg : rY.gh = rIO.gh := by
     have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
@@ -566,12 +561,12 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     have hcover : ∀ l, W'.In l →
         (rsum ((L Lo).wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
       fun l hl => StructLo.frame_rest
-        (StructLo.rest_W hu.rest (fun _ => cw_live hu) (two_cw hW' l hl))
+        (StructLo.rest_W hu.rest (fun _ => cw_live hu) (twoW.box hW' l hl))
     have hnorm : ∀ l, W'.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
-      rcases two_apart hW2 hW' with rfl | hap
+      rcases twoW.apart hW2 hW' with rfl | hap
       · exact hcW
       · intro l hl
-        rw [hcs l (two_cw hW' l hl) (hap l hl)]
+        rw [hcs l (twoW.box hW' l hl) (hap l hl)]
     exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr rfl)
@@ -693,17 +688,10 @@ theorem two_ap {W : Word 32 4} (h : Two Lo W) : W.ApartL (L Lo).toLockWord := by
   · exact apS Lo
   · exact apE Lo
 
-/-- Two of the two words: the same, or apart (`FCond.MStep.word`). -/
-theorem two_word {W W' : Word 32 4} (h : Two Lo W) (h' : Two Lo W') :
-    W' = W ∨ W.b ≠ W'.b ∨ W.o + 4 ≤ W'.o ∨ W'.o + 4 ≤ W.o :=
-  (two_apart h h').imp_right StructLo.apart_of
-
-/-- An access at one of the two words is in the `Gate` past the mutex. -/
+/-- An access at one of the two words is in the `Gate` past the mutex (`StructLo.Words.fp`). -/
 theorem two_fp {e : FootprintEntry} {W : Word 32 4} (hW : Two Lo W)
-    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off := by
-  rcases hW with rfl | rfl
-  · exact ⟨h.1, by rw [h.2.1]; exact Nat.le_refl _⟩
-  · exact ⟨h.1, by rw [h.2.1]; show Lo.so ≤ Lo.so + 4; omega⟩
+    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off :=
+  twoW.fp (fun _ hV => by rcases hV with rfl | rfl <;> simp [Layout.WS, Layout.WE]) hW h
 
 /-- **A step of the condition's code keeps `U`** (`FLock.Fits.kstep` of `FCond.prim`). -/
 theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : CPh) (q : LPh)
@@ -740,7 +728,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hkL : (L Lo).key m' = (L Lo).key m :=
     let ⟨_, hb₀, _⟩ := hu.blk; (L Lo).key_of_addrs hs.addrs hb₀
   have hwd := fun W' (hW' : Two Lo W') (h : W'.Ok m) =>
-    hs.word h (two_word hW2 hW') (two_word (W := Lo.WE) (.inr rfl) hW')
+    hs.word h (twoW.word hW2 hW') (twoW.word (V := Lo.WE) (.inr rfl) hW')
   have hn' : CPh.Next ((G t).2.c) p := hn
   -- the new ghost values
   obtain ⟨G', hG'⟩ : ∃ G', G' = upd G t ((L Lo).set ((C Lo).set (G t) p) q h) := ⟨_, rfl⟩
@@ -783,8 +771,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hSh : (C Lo).S.hist m' = (C Lo).S.hist m ∨
       ∃ x : Word.Entry, x.clock = m'.clocks[t]! ∧
         (C Lo).S.hist m' = ((C Lo).S.hist m).push x := by
-    rcases (hs.word_rmw hu.ws (two_word hW2 (.inl rfl))
-      (two_word (W := Lo.WE) (.inr rfl) (.inl rfl))).2 with e | ⟨-, ord, v, e⟩
+    rcases (hs.word_rmw hu.ws (twoW.word hW2 (.inl rfl))
+      (twoW.word (V := Lo.WE) (.inr rfl) (.inl rfl))).2 with e | ⟨-, ord, v, e⟩
     · exact .inl e
     · exact .inr ⟨_, rfl, e⟩
   -- `waiters` rises only at a registration: the stepping thread leaves the critical code
@@ -832,7 +820,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       · exact absurd (e.trans e'.symm) ne_SE
   -- a new waiter in the futex queue is `t` at the epoch
   have hwt : ∀ w ∈ m'.waiters, w ∈ m.waiters ∨ w = (t, Lo.WE.key m) := fun _ hw => hs.waiters hw
-  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (two_cw hW2) hu.rest rfl hY
+  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (twoW.box hW2) hu.rest rfl hY
       fun l _ hw => hs.cells hw,
     hu.blk.of_block fun _ _ hb => hs.block hb, (hwd _ (.inl rfl) hu.ws).1,
     (hwd _ (.inr rfl) hu.we).1, hI, ?_, fun h0 => ?_, fun h1 => ?_, ?_, fun u h0 => ?_,
