@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """P08 residual sites (docs/counterexamples.md §Residual goals).
 
-    test_residual_sites.py TRANSLATOR
+    test_residual_sites.py TRANSLATOR LEAN_OUTPUT
 
 Unit cases of `scripts/residual-sites.py` on hand-made sidecars, then the end-to-end check: the
-`fsym` reports pinned in `Sites.lean` (Lean's `#guard_msgs` checks that `fsym` prints exactly
-them) resolved against the sidecar of a fresh translation of the committed goldens, with the
-diagnostic text checked line by line.
+`fsym` reports `Sites.lean` prints (LEAN_OUTPUT) resolved against the sidecar of a fresh
+translation of the committed goldens, the diagnostic text checked line by line (`expected.txt`).
 """
 import argparse
 import importlib.util
 import json
-import re
 import subprocess
 import sys
 import tempfile
@@ -76,20 +74,20 @@ def test_old_sidecar_is_rejected(work):
     raise AssertionError('a v3 sidecar was accepted')
 
 
-# The pinned reports of Sites.lean and the lines they must resolve to, per golden example.
+def test_reason_is_kept_with_an_id(work):
+    fs = functions(sidecar([site(4, 'add_safe')]), work)
+    got = RS.resolve(dict(inst=4, binder='i4', locals=None, reason='unknown_function'), fs)
+    assert RS.describe(0, got) == 'residual 0: no AIR site for %4 of an unknown function (unknown_function)', got
+
+
+# The diagnostic text the reports of Sites.lean resolve to, in the order Lean prints them.
 EXPECTED = HERE / 'expected.txt'
 
 
-def pinned_reports(path):
-    """Each `info: fsym-report {...}` of a `#guard_msgs` docstring, in file order."""
-    text = path.read_text()
-    return [m.group(1) for m in re.finditer(r'info: (fsym-report \{.*\})', text)]
-
-
-def test_goldens(binary, work):
+def test_goldens(binary, lean_output, work):
     out = []
-    reports = pinned_reports(HERE / 'Sites.lean')
-    assert reports, 'Sites.lean pins no fsym report'
+    reports = RS.reports(lean_output.read_text(encoding='utf-8'))
+    assert reports, 'Sites.lean printed no fsym report'
     sidecars = {}
     for ex in ('basic', 'pointers'):
         command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(work / f'{ex}.lean'),
@@ -105,24 +103,26 @@ def test_goldens(binary, work):
         if fresh.startswith('-- air2lean-profile:'): fresh = fresh.split('\n', 1)[1]
         assert fresh == (ROOT / 'Proofs' / ex.capitalize() / 'Gen.lean').read_text(), ex
         sidecars.update(RS.load_sidecar(work / f'{ex}.json'))
-    for k, line in enumerate(reports):
-        for rep in RS.reports(line):
-            for i, r in enumerate(rep['residuals']):
-                out.append(f'report {k} ' + RS.describe(i, RS.resolve(r['origin'].get('air'), sidecars)))
+    for k, rep in enumerate(reports):
+        for i, r in enumerate(rep['residuals']):
+            out.append(f'report {k} ' + RS.describe(i, RS.resolve(r['origin'].get('air'), sidecars)))
     want = EXPECTED.read_text().splitlines()
-    assert out == want, '\n'.join(['got:', *out, 'want:', *want])
+    assert out == want, '\n'.join(['residual-sites: the resolved reports differ from expected.txt',
+                                   'got:', *out, 'want:', *want])
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument('translator', type=Path)
-    binary = p.parse_args().translator.resolve(strict=True)
+    p.add_argument('lean_output', type=Path, help="the output of `lake env lean Sites.lean`")
+    args = p.parse_args()
+    binary = args.translator.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix='air2lean-residual-sites-') as tmp:
         work = Path(tmp)
         for name, test in sorted(globals().items()):
             if name.startswith('test_') and name != 'test_goldens':
                 (work / name).mkdir(); test(work / name)
-        (work / 'goldens').mkdir(); test_goldens(binary, work / 'goldens')
+        (work / 'goldens').mkdir(); test_goldens(binary, args.lean_output, work / 'goldens')
     print('residual-sites: ok')
 
 

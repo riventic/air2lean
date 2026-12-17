@@ -1392,24 +1392,24 @@ tree_mutation aw layout Air2Lean/Emit.lean \
   '| .ptr _ _ c => fc.fieldOffsetIn c idx'
 
 # P08 (ledger #residual-air-site): each path on which a residual's command has no generated name
-# must report no instruction, never another one. Killed by the reports Sites.lean pins.
+# must report no instruction, never another one. Killed by the reports of Sites.lean (expected.txt).
 echo "== mutation (ax): bind_assoc names the result of any inner program by the outer continuation (fsym report) ==" >&2
 tree_mutation ax pointers ZigLean/Sep/Full/AutoRules.lean \
   's#^    | none, \.lam _ _ b _ => if b\.consumeMData\.isAppOfArity ``Pure\.pure 4 then contBinder (e\.getArg! 5) else \.anonymous$#    | none, .lam _ _ b _ => contBinder (e.getArg! 5)#' \
   '| none, .lam _ _ b _ => contBinder (e.getArg! 5)' check tests/roadmap/residual-sites/check.sh \
-  'does not match generated message'
+  'the resolved reports differ from expected.txt'
 
 echo "== mutation (ay): an unnamed command takes the next generated name of its continuation (fsym report) ==" >&2
 tree_mutation ay pointers ZigLean/Sep/Full/AutoReport.lean \
   's#^  | none => return { binder := n\.toString, locals, reason := "unnamed_binder" }$#  | none => match body.find? (fun e => match e with | .lam m _ _ _ => (instBinder? m).isSome | _ => false) with | some (.lam m _ _ _) => return { inst := instBinder? m, binder := m.toString, locals } | _ => return { binder := n.toString, locals, reason := "unnamed_binder" }#' \
   'some (.lam m _ _ _) => return { inst := instBinder? m' check tests/roadmap/residual-sites/check.sh \
-  'does not match generated message'
+  'the resolved reports differ from expected.txt'
 
 echo "== mutation (az): a command without continuation takes the latest generated name in scope (fsym report) ==" >&2
 tree_mutation az pointers ZigLean/Sep/Full/AutoReport.lean \
   's#^    | return { reason := "no_continuation" }$#    | do let d? := (← getLCtx).foldl (fun acc d => if (instBinder? d.userName).isSome then some d else acc) none; return match d? with | some d => { inst := instBinder? d.userName, binder := d.userName.toString } | none => { reason := "no_continuation" }#' \
   'let d? := (← getLCtx).foldl' check tests/roadmap/residual-sites/check.sh \
-  'does not match generated message'
+  'the resolved reports differ from expected.txt'
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }

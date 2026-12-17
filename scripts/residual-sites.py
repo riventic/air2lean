@@ -53,6 +53,8 @@ def resolve(air, functions):
     """The site of one residual's `origin.air` (None: the report has none)."""
     if air is None: return dict(status="unresolved", reason="no_command")
     if air.get("inst") is None: return dict(status="unresolved", reason=air.get("reason"), binder=air.get("binder"))
+    if air.get("reason") is not None:
+        return dict(status="unresolved", reason=air["reason"], locals=air.get("locals"), inst=air["inst"])
     record = functions.get(air.get("locals") or "")
     if record is None:
         return dict(status="unresolved", reason="function_not_in_sidecar", locals=air.get("locals"), inst=air["inst"])
@@ -65,7 +67,8 @@ def resolve(air, functions):
 
 def describe(index, site):
     if site["status"] == "unresolved":
-        what = f"%{site['inst']} of {site.get('function') or site.get('locals')}" if site.get("inst") is not None else "its command"
+        owner = site.get("function") or site.get("locals") or "an unknown function"
+        what = f"%{site['inst']} of {owner}" if site.get("inst") is not None else "its command"
         return f"residual {index}: no AIR site for {what} ({site['reason']})"
     head = f"residual {index}: {site['function']} %{site['inst']} ({site['tag']})"
     span = site["source_span"]

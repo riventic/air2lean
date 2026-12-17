@@ -109,7 +109,7 @@ Every step fails closed: it reports no instruction with a reason, never another 
 | --- | --- |
 | the command ends its block (no continuation) | `air.reason: no_continuation` |
 | the binder is not generated: a unit command (`Zig.store`, a local's `modify`; the translator does not name them yet), or a rewrite that did not keep the name | `air.reason: unnamed_binder`, `air.binder` the name found |
-| no generated locals after the command | `air.reason: unknown_function` |
+| no generated locals after the command (a `Zig.Result` function has none, so its instruction IDs name no function) | `air.reason: unknown_function` |
 | a function or ID that the sidecar does not hold (another translation) | `function_not_in_sidecar`, `instruction_not_in_sidecar` |
 | an export without `src` (the schema-11 goldens) | the instruction, `unavailable_in_AIR` and the AIR's `nearest_dbg_line` (relative to the declaration of its inline scope); no absolute line |
 
