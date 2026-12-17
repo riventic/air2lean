@@ -499,8 +499,8 @@ SEM = {
         '      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
         '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
     'agg-endian-guard-dropped': one(
-        'Option (Zig.Enc Value) :=\n  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)',
-        'Option (Zig.Enc Value) :=\n  if f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)', 'mem.agg.bigendian'),
+        'if !hasDicts f then none\n  else if (aggCount? f t)',
+        'if f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)', 'mem.agg.bigendian'),
     'opt-dec-some-as-none': one(
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
