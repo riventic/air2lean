@@ -990,6 +990,19 @@
    "deletion_plan": "split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment."
   },
   {
+   "id": "enum-literal-unify",
+   "title": "A rule's named enum literal does not unify with the same value in constructor form",
+   "status": "open",
+   "requester": "m02-fba-older (PR1083, alloc-fba over Zig 0.14.1)",
+   "progress": "open, found 2026-12-17: the alloc-fba check tree of 0.14.1 builds Eval, Full, Creation and CreationDomain, and Wrappers fails in `alloc_spec`, `alignedAlloc_spec`, `create_spec`, `dupe_spec` and `allocSentinel_spec`. 0.14.1's std computes the vtable call's alignment at run time (`Alignment.fromByteUnits(1)`, a `callR` that `fsym` evaluates to `{ bits := 0#6 }`), while 0.15.2 and later pass the literal `mem_Alignment.«1»`. The caller's rule `hA` is stated at `heap_FixedBufferAllocator_alloc ctx len mem_Alignment.«1» ra`; `unifyKeyed` (ZigLean/Sep/Full/Auto.lean) compares the ground arguments `mem_Alignment.«1»` and `{ bits := 0#6 }`, whose heads differ, unfolds only reducible definitions (the generated `def mem_Alignment.«1» : mem_Alignment := ⟨(0 : BitVec 6)⟩` is not), and falls back to `isDefEq` only for `BitVec`, `Nat`, `Int` and `Bool`, so the rule is not tried; the walk then opens the callee and stops at `ptrAddr ctx` (`fsym: no rule for the command`). The same mismatch is why `reallocAdvanced_spec` and `realloc_spec` restate `hA` at `⟨0#6⟩`.",
+   "request": "**Unify a ground value with a named literal of the same value.** In `unifyKeyed`, two ground arguments of a value type (a structure, enum or packed type whose fields are values) with different heads are compared by unfolding the generated literal definition (or by `isDefEq` at default transparency, ground only, as for `BitVec`); alternatively the translator emits the literal definitions `@[reducible]`. Either way a rule stated at `mem_Alignment.«1»` applies to a call at `{ bits := 0#6 }` and back.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-fba/check.sh",
+    "tests/roadmap/alloc-fba/AllocFba/Wrappers.lean"
+   ],
+   "deletion_plan": "check Wrappers, Client and their audit in alloc-fba's 0.14.1 check tree (tests/roadmap/alloc-fba/check.sh), delete the `⟨0#6⟩` restatements of `hA` in `reallocAdvanced_spec` and `realloc_spec`, and close this row."
+  },
+  {
    "id": "67",
    "title": "updHeads keeps a user head folded only at Qv's top level",
    "status": "open",
