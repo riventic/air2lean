@@ -8,8 +8,9 @@
 # For every fixture source: the committed exports match exports.lock.json; the export of every
 # supported Zig version (0.17.1, 0.16.0, 0.15.2, 0.14.1) translates to its retained translation
 # (`retained_of` below); each elaborates and its model lines equal the committed native output
-# of its version; its Checks<Key>.lean theorems hold for it; the proofs check; the negative tests reject and the semantic mutants
-# (mutants.py) and the classification mutants (purity_mutants.py) are killed. `--native` also runs each probe
+# of its version; its Checks<Key>.lean theorems hold for it; the proofs check; the negative tests
+# reject and the semantic mutants (mutants.py) and the classification mutants (purity_mutants.py)
+# are killed. `--native` also runs each probe
 # with the stock Zig compilers named by AIR2LEAN_ZIG_NATIVE_<major>_<minor> (for example
 # AIR2LEAN_ZIG_NATIVE_0_16) that are set, and compares their output with the model.
 set -euo pipefail
@@ -111,12 +112,12 @@ for entry in "${fixtures[@]}"; do
     # shellcheck disable=SC2086 # extra holds whitespace-separated translator flags
     "$translator" "$here/air/$stem/$version" -o "$work/$key-$version.lean" \
       --namespace "$ns" --prefix "$module" $extra
-    cmp <(tail -n +2 "$work/$key-$version.lean") <(tail -n +2 "$(retained_of "$key" "$version")")
+    retained=$(retained_of "$key" "$version")
+    cmp <(tail -n +2 "$work/$key-$version.lean") <(tail -n +2 "$retained")
     path=$(elaborate "$key" "$ns" "$version")
     LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" "$here/native/$stem-$version.txt"
     # Checks<Key>.lean: theorems about every version's translation (kernel-run witnesses), kept out
     # of the model runner, whose mutants must reach its mismatch report. Once per retained text.
-    retained=$(retained_of "$key" "$version")
     if [ -f "$here/Checks$key.lean" ] && [[ " ${checked[*]-} " != *" $retained "* ]]; then
       LEAN_PATH="$path" "${lean_cmd[@]}" "$here/Checks$key.lean"
       checked+=("$retained")
