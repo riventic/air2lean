@@ -246,8 +246,9 @@ theorem nullablePtrEncOf_lawful (w : PtrWidth) : @LawfulEnc Ptr (nullablePtrEncO
 address zero, never as an allocation. -/
 theorem nullablePtrEncOf_decode_zero (w : PtrWidth) :
     (nullablePtrEncOf w).decode (Array.replicate w.bytes (.int 0)) = pure Ptr.null := by
-  show (if (Array.replicate w.bytes (.int 0)).extract 0 w.bytes == Array.replicate w.bytes (.int 0)
-      then pure Ptr.null else (ptrEnc w).decode (Array.replicate w.bytes (.int 0))) = _
+  show (if (Array.replicate w.bytes (Byte.int 0)).extract 0 w.bytes ==
+        Array.replicate w.bytes (Byte.int 0)
+      then pure Ptr.null else (ptrEnc w).decode (Array.replicate w.bytes (Byte.int 0))) = _
   rw [if_pos (by cases w <;> decide)]
 
 theorem nullableSliceEncOf_size_encode (w : PtrWidth) (s : SliceOf w.bits) :

@@ -86,7 +86,7 @@ def azManyItem (p0 : BitVec 32) : Zig.MemM (BitVec 8) := do
 attribute [zig_run] azManyItem
 
 structure azSliceStoredLocals where
-  s : Zig.Slice32
+  s : Zig.Ptr
   deriving Inhabited
 
 inductive azSliceStoredExit where
@@ -94,14 +94,16 @@ inductive azSliceStoredExit where
   | br15
 
 def azSliceStored (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
+  let s3 ← Zig.allocStack 8 4
   let e ← ((do
     let i2 ← Zig.callM (Zig.ptrFromAddrNullable (p0).toNat)
+    let i3 ← pure (← get).s
     let i4 ← pure i2
     let i5 ← Zig.sub false p1 (0 : BitVec 32) (safe := false)
     let i6 ← pure (⟨i4, i5⟩ : Zig.Slice32)
-    modify (fun s => { s with s := i6 })
+    (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.store (α := Zig.Slice32) 4 i3 i6)
     let i8 ← Zig.divTrunc false p1 (2 : BitVec 32)
-    let i9 ← pure ((← get).s)
+    let i9 ← (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.load (Zig.Slice32) 4 i3)
     let i10 ← pure i9.ptr
     let i11 ← pure i10
     let i12 ← Zig.sub false i8 (0 : BitVec 32) (safe := false)
@@ -114,14 +116,22 @@ def azSliceStored (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
         throw .outOfBounds)) : Zig.MM azSliceStoredLocals azSliceStoredExit) with
     | .br15 => (do
       let i20 ← Zig.callM (Zig.checkSliceEnd i9.len (0 : BitVec 32) i12 0 >>= fun _ => pure (⟨i11, i12⟩ : Zig.Slice32))
-      modify (fun s => { s with s := i20 })
-      let i23 ← pure (((← get).s).ptr)
-      let i24 ← Zig.callM (Zig.ptrAddrOf .w32 i23)
-      let i26 ← pure (((← get).s).len)
-      let i27 ← Zig.mul false i26 (1000 : BitVec 32)
-      let i28 ← pure (Zig.addWrap i24 i27)
-      pure (.ret i28))
-    | e => pure e) : Zig.MM azSliceStoredLocals azSliceStoredExit).run' (default : azSliceStoredLocals)
+      (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.store (α := Zig.Slice32) 4 i3 i20)
+      let i22 ← pure (i3)
+      let i23 ← pure i3
+      let i24 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.load (Zig.Ptr) 4 i23)
+      let i25 ← Zig.callM (Zig.ptrAddrOf .w32 i24)
+      let i26 ← Zig.callM (Zig.ptrProject i3 (·.add 4))
+      let i27 ← Zig.load (BitVec 32) 4 i26
+      let i28 ← Zig.mul false i27 (1000 : BitVec 32)
+      let i29 ← pure (Zig.addWrap i25 i28)
+      let i30 ← Zig.callM (Zig.load (BitVec 8) 1 (i22.elemOf 1 (4 : BitVec 32)))
+      let i31 ← Zig.intCast false false 32 i30 (safe := false)
+      let i32 ← Zig.mul false i31 (100 : BitVec 32)
+      let i33 ← pure (Zig.addWrap i29 i32)
+      pure (.ret i33))
+    | e => pure e) : Zig.MM azSliceStoredLocals azSliceStoredExit).run' { (default : azSliceStoredLocals) with s := s3 }
+  Zig.free s3
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -129,7 +139,7 @@ def azSliceStored (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
 attribute [zig_run] azSliceStored
 
 structure azStoredLocals where
-  b : AzBox
+  b : Zig.Ptr
   deriving Inhabited
 
 inductive azStoredExit where
@@ -137,8 +147,12 @@ inductive azStoredExit where
   | br7
 
 def azStored (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
+  let s1 ← Zig.allocStack 8 4
   let e ← ((do
-    modify (fun s => { s with b := { s.b with tag := (1 : BitVec 8) } })
+    let i1 ← pure (← get).b
+    let i2 ← pure i1
+    Zig.store (α := BitVec 8) 4 i2 (1 : BitVec 8)
+    let i4 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
     let i5 ← pure (p0 &&& (3 : BitVec 32))
     let i6 ← pure (i5 == (0 : BitVec 32))
     match ← ((do
@@ -148,18 +162,27 @@ def azStored (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
         throw .panic)) : Zig.MM azStoredLocals azStoredExit) with
     | .br7 => (do
       let i12 ← Zig.callM (Zig.checkAddr 4 false (p0).toNat >>= fun _ => Zig.ptrFromAddrNullable (p0).toNat)
-      modify (fun s => { s with b := { s.b with p := i12 } })
-      let i15 ← pure (((← get).b).tag)
+      (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i4 i12)
+      let i14 ← pure i1
+      let i15 ← Zig.load (BitVec 8) 4 i14
       let i16 ← Zig.add false i15 (1 : BitVec 8)
-      modify (fun s => { s with b := { s.b with tag := i16 } })
-      let i19 ← pure (((← get).b).p)
-      let i20 ← Zig.callM (Zig.ptrAddrOf .w32 i19)
-      let i21 ← pure (Zig.addWrap i20 (80 : BitVec 32))
-      let i23 ← pure (((← get).b).tag)
-      let i24 ← Zig.intCast false false 32 i23 (safe := false)
-      let i25 ← pure (Zig.addWrap i21 i24)
-      pure (.ret i25))
-    | e => pure e) : Zig.MM azStoredLocals azStoredExit).run' (default : azStoredLocals)
+      Zig.store (α := BitVec 8) 4 i14 i16
+      let i18 ← pure (i1)
+      let i19 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
+      let i20 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.load (Zig.Ptr) 4 i19)
+      let i21 ← Zig.callM (Zig.ptrAddrOf .w32 i20)
+      let i22 ← pure (Zig.addWrap i21 (80 : BitVec 32))
+      let i23 ← pure i1
+      let i24 ← Zig.load (BitVec 8) 4 i23
+      let i25 ← Zig.intCast false false 32 i24 (safe := false)
+      let i26 ← pure (Zig.addWrap i22 i25)
+      let i27 ← Zig.callM (Zig.load (BitVec 8) 1 (i18.elemOf 1 (0 : BitVec 32)))
+      let i28 ← Zig.intCast false false 32 i27 (safe := false)
+      let i29 ← Zig.mul false i28 (100 : BitVec 32)
+      let i30 ← pure (Zig.addWrap i26 i29)
+      pure (.ret i30))
+    | e => pure e) : Zig.MM azStoredLocals azStoredExit).run' { (default : azStoredLocals) with b := s1 }
+  Zig.free s1
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -396,30 +419,43 @@ def cIsNull (p0 : BitVec 32) : Zig.MemM (Bool) := do
 attribute [zig_run] cIsNull
 
 structure cStoredLocals where
-  b : CBox
+  b : Zig.Ptr
   deriving Inhabited
 
 inductive cStoredExit where
   | ret (v : BitVec 32)
 
 def cStored (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
+  let s1 ← Zig.allocStack 8 4
   let e ← ((do
+    let i1 ← pure (← get).b
+    let i2 ← pure i1
     let i3 ← Zig.callM (Zig.ptrFromAddrNullable (p0).toNat)
-    modify (fun s => { s with b := { s.b with p := i3 } })
-    modify (fun s => { s with b := { s.b with n := (7 : BitVec 32) } })
-    let i8 ← pure (((← get).b).n)
+    (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i2 i3)
+    let i5 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
+    Zig.store (α := BitVec 32) 4 i5 (7 : BitVec 32)
+    let i7 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
+    let i8 ← Zig.load (BitVec 32) 4 i7
     let i9 ← Zig.add false i8 (1 : BitVec 32)
-    modify (fun s => { s with b := { s.b with n := i9 } })
-    let i12 ← pure (((← get).b).p)
-    let i13 ← Zig.callM (Zig.ptrIsNull i12)
-    let i14 ← pure (if i13 then 1 else 0 : BitVec 1)
-    let i15 ← Zig.intCast false false 32 i14 (safe := false)
-    let i16 ← Zig.mul false i15 (100 : BitVec 32)
-    let i17 ← Zig.add false (8000 : BitVec 32) i16
-    let i19 ← pure (((← get).b).n)
-    let i20 ← pure (i19)
-    let i21 ← Zig.add false i17 i20
-    pure (.ret i21)) : Zig.MM cStoredLocals cStoredExit).run' (default : cStoredLocals)
+    Zig.store (α := BitVec 32) 4 i7 i9
+    let i11 ← pure (i1)
+    let i12 ← pure i1
+    let i13 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.load (Zig.Ptr) 4 i12)
+    let i14 ← Zig.callM (Zig.ptrIsNull i13)
+    let i15 ← pure (if i14 then 1 else 0 : BitVec 1)
+    let i16 ← Zig.intCast false false 32 i15 (safe := false)
+    let i17 ← Zig.mul false i16 (100 : BitVec 32)
+    let i18 ← Zig.add false (8000 : BitVec 32) i17
+    let i19 ← Zig.callM (Zig.load (BitVec 8) 1 (i11.elemOf 1 (4 : BitVec 32)))
+    let i20 ← Zig.intCast false false 32 i19 (safe := false)
+    let i21 ← Zig.mul false i20 (10 : BitVec 32)
+    let i22 ← Zig.add false i18 i21
+    let i23 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
+    let i24 ← Zig.load (BitVec 32) 4 i23
+    let i25 ← pure (i24)
+    let i26 ← Zig.add false i22 i25
+    pure (.ret i26)) : Zig.MM cStoredLocals cStoredExit).run' { (default : cStoredLocals) with b := s1 }
+  Zig.free s1
   match e with
   | .ret v => pure v
 
