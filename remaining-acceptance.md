@@ -883,7 +883,7 @@ Classification: open.
 
 verify C programs through stock `zig translate-c` and the existing Zig route; state the trust added by translate-c and the libc headers. Acceptance: every corpus file is translated and `#guard`-checked or rejected by a named, documented gate; every libc symbol the corpus calls is translated from pinned real code or a trusted-base model with a stated contract; known compiler bugs are gated or avoided by a qualified Zig version; the heavy coverage run is reproducible and CI checks its record (docs/c-frontend.md).
 
-Reading of "every libc symbol the corpus calls" (stated 2026-12-17, awaiting the maintainer's confirmation): a corpus file rejected by a named, documented gate is a recorded rejection, so a symbol that only gated files call (`snprintf` in `libc_stdio`, `qsort` and `calloc` in `libc_stdlib`, `setjmp` and `longjmp` in `setjmp_longjmp`) is not called by the corpus in this sense. Every symbol of a file that is to be `lean_ok` counts.
+Reading of "every libc symbol the corpus calls" (stated 2026-12-17, the recommended reading the maintainer approved on 2026-12-17): a corpus file rejected by a named, documented gate is a recorded rejection, so a symbol that only gated files call (`snprintf` in `libc_stdio`, `qsort` and `calloc` in `libc_stdlib`, `setjmp` and `longjmp` in `setjmp_longjmp`) is not called by the corpus in this sense. Every symbol of a file that is to be `lean_ok` counts.
 
 Baseline ([PR129](https://github.com/riventic/air2lean/pull/129), Zig 0.16.0): corpus, harness, generator and committed records; 17/40 corpus files and 30/30 generated programs are `lean_ok`.
 
