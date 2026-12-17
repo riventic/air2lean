@@ -78,7 +78,8 @@ def cases : List Case := [
     hold := true, sizes := [page, page, page, page] }]
 
 /-- The model's lines (`check.sh`: equal to `expected-linux.txt`). -/
-def lines : IO Unit := cases.forM' fun c => IO.println (line c)
+def lines : IO Unit := do
+  for c in cases do IO.println (line c)
 
 /-- The case named `name`'s line. -/
 def lineOf (name : String) : String :=
