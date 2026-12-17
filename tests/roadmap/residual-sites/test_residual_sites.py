@@ -10,6 +10,7 @@ translation of the committed goldens, the diagnostic text checked line by line (
 import argparse
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -121,6 +122,13 @@ def test_goldens(binary, lean_output, work):
         assert fresh == (ROOT / 'Proofs' / ex.capitalize() / 'Gen.lean').read_text(), ex
         loaded = RS.load_sidecar(work / f'{ex}.json', work / f'{ex}.lean')
         assert not loaded.keys() & sidecars.keys(), (ex, sorted(loaded.keys() & sidecars.keys()))
+        # the sites' IDs are the generated binders' IDs: every `let i<id> ←` of a function's
+        # definition is one of its sites
+        decls = dict(re.findall(r'^def (\S+)(.*?)(?=^def |\Z)', fresh, re.MULTILINE | re.DOTALL))
+        for record in loaded.values():
+            bound = {int(n) for n in re.findall(r'\blet _?i(\d+) ←', decls.get(record['definition'], ''))}
+            missing = bound - {s['id'] for s in record['sites']}
+            assert not missing, (ex, record['definition'], sorted(missing))
         sidecars.update(loaded)
     for k, rep in enumerate(reports):
         for i, r in enumerate(rep['residuals']):

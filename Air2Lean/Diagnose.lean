@@ -198,6 +198,10 @@ structure StmtScope where
   stmt : Option (Nat × Option Nat)
   inlineDepth : Nat
 
+/-- The scope's span: only an export with `src` has one. -/
+def StmtScope.span? (scope : StmtScope) : Option SourceSpan :=
+  scope.src.map (spanAt · scope.stmt)
+
 /-- Every instruction's nearest preceding `dbg_stmt` in its own inline scope. Branch bodies
 start from their parent's statement and do not leak into siblings; `block`/`loop` bodies
 continue lexically; an inlined body starts from its callee's declaration (its `src`, none
@@ -226,8 +230,8 @@ partial def stmtMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst)
 /-- The source span of every instruction whose inline scope has `src` (`stmtMap`). -/
 def spanMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst) : Std.HashMap Nat SourceSpan :=
   (stmtMap src body none 0 {}).2.fold (init := {}) fun acc id scope =>
-    match scope.src with
-    | some s => acc.insert id (spanAt s scope.stmt)
+    match scope.span? with
+    | some span => acc.insert id span
     | none => acc
 
 /-- Every live instruction of `raw`'s canonical function (the IDs the generated Lean names `i<id>`)
@@ -242,7 +246,7 @@ def siteTable (raw : Raw.RawFunc) : Except String Json := do
   let sites := (Raw.flatten canonical.body).filter (!Raw.isDbgTag ·.tag) |>.map fun i =>
     let scope := scopes[i.id]?
     let stmt := scope.bind (·.stmt)
-    let span := scope.bind fun s => s.src.map (spanAt · s.stmt)
+    let span := scope.bind (·.span?)
     Json.mkObj [("id", toJson i.id), ("tag", toJson i.tag),
       ("source_span", (span.map SourceSpan.toJson).getD Json.null),
       ("source_span_status", toJson ((span.map (·.granularity)).getD "unavailable_in_AIR")),
