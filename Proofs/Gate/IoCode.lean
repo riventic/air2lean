@@ -276,7 +276,7 @@ theorem waiter_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rK : Res} (hp : rK.
 /-- **The spawn targets**: a target the protocol admits is a waiter's on the `Gate`, so
 `dispatch` runs a waiter, then its end (`qkid`). -/
 theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.kidOf).init tgt g) (u : ThreadId)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) (_hu : 0 < u) (hgu : G u = g)
     (hi : (proto ioLo K.kidOf).inv G m) :
     (proto ioLo K.kidOf).WP u (K.dispatch tgt) ((proto ioLo K.kidOf).QKid u) G
       { m with current := u } d := by
