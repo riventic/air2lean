@@ -538,6 +538,15 @@ theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
   all_goals try simp only [Zig.enumOf] at hw
   all_goals first | (cases hw; rfl) | cases hw
 
+/-- A cast to an optional pointer or slice of a value without a pointer has none: a pointer operand
+is the only one it wraps into a pointer optional. -/
+theorem optCast_noPtr (f : Func) (t s : TyId) {v : Value} (hv : v.noPtr = true) :
+    OkR (·.noPtr = true) (optCast f t s v) := by
+  intro w hw
+  unfold optCast at hw
+  repeat' split at hw
+  all_goals (cases hw <;> simp_all [Value.noPtr])
+
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -547,6 +556,7 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact okR_throw
     | exact enumCast_noPtr _ _ _ _
     | exact noPtr_partWise.packedBitCast_ok (by assumption) _
+    | exact optCast_noPtr _ _ _ (by assumption)
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
     | exact ofList_mapM_noPtr h _ _
