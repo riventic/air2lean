@@ -7,7 +7,8 @@ enum), `name` (`@tagName`: `tagName`), `store`/`load` (its `Enc`) and, for an ex
 KIND: `dense<N>` (exhaustive `enum(u8)`, tags 0..N-1, N <= 256), `sparse` (exhaustive `enum(u16)`
 of 200 items, explicit unordered tags spread over the whole range), `signed` (exhaustive `enum(i8)`
 of all 256 tags, declared in a shuffled order), `open<N>` (non-exhaustive `enum(u8)` of N named
-tags), `openwide` (non-exhaustive `enum(u16)` of 300 named sparse tags)."""
+tags), `openwide` (non-exhaustive `enum(u16)` of 300 named sparse tags). A non-exhaustive enum's
+first two names are `none` and `some`."""
 import sys
 
 
@@ -44,7 +45,12 @@ def main():
         tag_ty, tags, open_ = "u16", spread(300, 16, 3), True
     else:
         sys.exit(f"big_enum.py: unknown kind {kind}")
-    items = [f"v{i} = {t}" for i, t in enumerate(tags)] + (["_"] if open_ else [])
+    # A non-exhaustive enum's first two names are `none` and `some`: the emitted helpers live in
+    # the enum's namespace, where these names are the enum's and not `Option`'s.
+    names = [f"v{i}" for i in range(len(tags))]
+    if open_:
+        names[:2] = ["none", "some"]
+    items = [f"{x} = {t}" for x, t in zip(names, tags)] + (["_"] if open_ else [])
     body = ",\n    ".join(items)
     bits = int(tag_ty[1:])
     src = f"""pub const E = enum({tag_ty}) {{

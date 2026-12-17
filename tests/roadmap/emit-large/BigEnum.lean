@@ -90,16 +90,21 @@ example : True := by
 
 /-! ## Non-exhaustive enums: `isNamed` and `tagName` -/
 
-example : BigEnumOpen200.E.isNamed ⟨199⟩ = true ∧ BigEnumOpen200.E.isNamed ⟨200⟩ = false := by
+example : BigEnumOpen200.E.isNamed ⟨0⟩ = true ∧ BigEnumOpen200.E.isNamed ⟨199⟩ = true ∧
+    BigEnumOpen200.E.isNamed ⟨200⟩ = false := by
   decide +kernel
 
 example : BigEnumOpenwide.E.isNamed ⟨65535⟩ = true ∧ BigEnumOpenwide.E.isNamed ⟨14083⟩ = true ∧
     BigEnumOpenwide.E.isNamed ⟨1⟩ = false := by
   decide +kernel
 
-/-- `@tagName`: the name's slice (block `k` holds the name of item `k`), and the safety panic for
-a tag without a name. -/
+/-- `@tagName`: the name's slice (block `k` holds the name of item `k`; items 0 and 1 are named
+`none` and `some`), and the safety panic for a tag without a name. -/
 example :
+    ((BigEnumOpen200.name ⟨0⟩).run' (BigEnumOpen200.mem0 .fresh)).run =
+      some (.ok ⟨⟨some 0, 0⟩, 4⟩) ∧
+    ((BigEnumOpen200.name ⟨1⟩).run' (BigEnumOpen200.mem0 .fresh)).run =
+      some (.ok ⟨⟨some 1, 0⟩, 4⟩) ∧
     ((BigEnumOpen200.name ⟨199⟩).run' (BigEnumOpen200.mem0 .fresh)).run =
       some (.ok ⟨⟨some 199, 0⟩, 4⟩) ∧
     ((BigEnumOpen200.name ⟨250⟩).run' (BigEnumOpen200.mem0 .fresh)).run = some (.error .panic) ∧

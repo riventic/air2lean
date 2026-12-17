@@ -5184,12 +5184,13 @@ def emitTagName (lean : String) (fields : Array (String × Int)) (exhaustive : B
     String.intercalate "\n" ([head, "  match e with"] ++ arms)
   else
     -- A value without a name has no tag name: illegal behaviour, which with safety the AIR
-    -- checks before (`is_named_enum_value`). The names by the tag's bits (unsigned), in a
-    -- balanced search tree (`Zig.TagTree`) as the enum's `tags`.
+    -- checks before (`is_named_enum_value`). The names keyed by the tag's bits read unsigned, in
+    -- their own balanced search tree (`Zig.TagTree`). `Option.some`/`Option.none`: in the
+    -- namespace of the enum, a field named `some` or `none` would be the enum's.
     let names := tagTreeText (fields.zipIdx.map fun ((f, v), k) => (v % 2 ^ bits, slice k f))
     String.intercalate "\n" [head,
       s!"  match Zig.TagTree.find? (α := {sliceTyName ptrBits}) {names} (Zig.val false e.{hn "toBits"}) with",
-      "  | some s => pure s", "  | none => throw .illegal"]
+      "  | Option.some s => pure s", "  | Option.none => throw .illegal"]
 
 /-! ## Top level -/
 

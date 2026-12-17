@@ -202,11 +202,9 @@ ring mm 65 1 - 65 195 reject     # above it even split
 # logarithmic in the number of names. BigEnum.lean checks them against the fresh translations:
 # every value's tag decodes back to it, an unnamed tag panics, fsym derives each exhaustive enum's
 # LawfulEnc (a store) and LawfulPacked, and the non-exhaustive isNamed and tagName.
-# big_enum_fails: the kinds expected not to elaborate (none since the tag tree; the chains of
-# 128 or more names reached Lean's maximum recursion depth).
-big_enum_fails=" "
-for k in dense3 dense120 dense128 dense256 sparse signed open200 openwide; do
-  ns=BigEnum${k^}
+for kn in dense3:Dense3 dense120:Dense120 dense128:Dense128 dense256:Dense256 sparse:Sparse \
+    signed:Signed open200:Open200 openwide:Openwide; do
+  k=${kn%%:*} ns=BigEnum${kn#*:}
   d=$work/big-$k
   mkdir -p "$d/air" "$work/$ns"
   python3 -B "$here/big_enum.py" "$k" "$d/big_enum.zig"
@@ -214,15 +212,8 @@ for k in dense3 dense120 dense128 dense256 sparse signed open200 openwide; do
     "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
     -target x86_64-linux -mcpu=baseline big_enum.zig)
   "$translator" "$d/air" -o "$work/$ns/Gen.lean" --namespace "$ns" --prefix big_enum.
-  status=0
   "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean" >"$d/lean.log" 2>&1 \
-    || status=$?
-  case $big_enum_fails in
-    *" $k "*)
-      [ "$status" -ne 0 ] && grep -q 'maximum recursion depth has been reached' "$d/lean.log" \
-        || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not fail as recorded" >&2; exit 1; } ;;
-    *) [ "$status" -eq 0 ] || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not elaborate" >&2; exit 1; } ;;
-  esac
+    || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not elaborate" >&2; exit 1; }
 done
 python3 -B scripts/theorem_universe.py gate "$here/BigEnum.lean" --root "$here" --lean-path "$work" \
   --output-dir "$work/universe-enum"
