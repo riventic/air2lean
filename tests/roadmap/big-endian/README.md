@@ -63,7 +63,8 @@ observation. `--native V` builds `native.zig` with stock Zig `V` for the three t
 `elf-abiversion.py` clears the mips64 executable's EI_ABIVERSION byte, which the binfmt
 handler's magic does not match), and requires its output to equal the retained observation; it
 also runs `names.zig`'s test on the three targets. Of
-the 115 lines, 82 differ between the two byte orders on 0.16.0 and 56 on 0.17.1. These are
+the 115 lines, 82 differ between the two byte orders on 0.16.0 (whose output 0.15.2 and 0.14.1 repeat
+line for line) and 56 on 0.17.1. These are
 bounded observations of one target, backend (`stage2_llvm`) and mode (`ReleaseSafe`); they do
 not establish binary correspondence.
 

@@ -4,14 +4,15 @@
 Accepts the real s390x-linux export as the big-endian model profile `abi64-be-v1` (and only
 with the `Zig.BigEndian` instances and `.big` bit-pointer accesses), keeps x86_64 on
 `abi64-le-v1` without them, rejects contradictory endian metadata, and rejects every real
-s390x export of `reject.zig` with its reason (`paddedPacked` from Zig 0.17.1 on: its 0.16.0
-export stores the value bytes first and translates), and translates `wide_align.zig` with each
+s390x export of `reject.zig` with its reason (`paddedPacked` from Zig 0.17.1 on: up to 0.16
+its export stores the value bytes first and translates), and translates `wide_align.zig` with each
 target's alignment caps. A rejection leaves the previous output intact.
 Never builds or runs a compiler.
 """
 import copy
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -178,12 +179,14 @@ def check_version(binary, version):
     # high bits; the little-endian translation unchanged.
     lanes_big = load(version, "vector_lanes/s390x-linux")
     text = run(binary, lanes_big, prefix="vector_lanes.")
-    for op in ("Zig.loadLaneOf .big (BitVec 9) 5 2 9 ", "Zig.storeLaneOf .big (α := BitVec 9) 5 2 18 ",
-               "Zig.loadLaneOf .big (Bool) 1 1 1 "):
-        assert op in text, op
+    # `hostSize align bitOffset`: the lane pointer's alignment differs between versions (a `u9`
+    # lane's is 2 from Zig 0.16 and the vector's 8 before); the host and the bit offset do not.
+    for op in (r"Zig\.loadLaneOf \.big \(BitVec 9\) 5 \d+ 9 ", r"Zig\.storeLaneOf \.big \(α := BitVec 9\) 5 \d+ 18 ",
+               r"Zig\.loadLaneOf \.big \(Bool\) 1 \d+ 1 "):
+        assert re.search(op, text), op
     assert "Zig.loadLane (" not in text and "Zig.storeLane (" not in text
     text = run(binary, load(version, "vector_lanes/x86_64-linux"), prefix="vector_lanes.")
-    assert "Of .big" not in text and "Zig.loadLane (BitVec 9) 5 2 18 " in text
+    assert "Of .big" not in text and re.search(r"Zig\.loadLane \(BitVec 9\) 5 \d+ 18 ", text)
     checks += 2
     # A vector of `f80` lanes stays rejected at big endian (`f80` has a version-dependent
     # big-endian layout): `vector_lanes.u9Lane` with its lane type made `f80`.
@@ -212,8 +215,9 @@ def check_version(binary, version):
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.errorUnionByte.json", "a pointer cast exposing symbolic error storage as numeric or opaque bytes"),
-        # Translated on 0.16.0, which stores the value bytes first (`reject.zig`).
-        ("reject.paddedPacked.json", None if version == "0.16.0" else
+        # Translated up to 0.16, which leaves integer padding undefined (`Dialect.intPadding`):
+        # the value bytes first, as the model stores them (`reject.zig`).
+        ("reject.paddedPacked.json", None if version != "0.17.1" else
          "a packed struct or union whose backing integer has padding bytes"),
     ]:
         run(binary, one(rejects, name), error=error, prefix="reject.")

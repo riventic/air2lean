@@ -217,8 +217,8 @@ for v in "${versions[@]}"; do
   # The fixtures observe byte order: the two profiles disagree on most lines. Up to 0.16 every
   # `@bitCast` to or from bytes does too; from 0.17 on it is logical, and only the memory views
   # do (docs/bitcast-semantics.md).
-  floor=50
-  [ "$v" = 0.16.0 ] && floor=60
+  floor=60
+  [ "$v" = 0.17.1 ] && floor=50
   differ=$(paste -d'\n' "$case_dir/observed/$v-s390x-linux-musl-ReleaseSafe.txt" \
     "$case_dir/observed/$v-x86_64-linux-musl-ReleaseSafe.txt" | paste - - | awk -F'\t' '$1 != $2' | wc -l)
   [ "$differ" -ge "$floor" ] || { echo "$v: only $differ lines depend on the byte order" >&2; exit 1; }
