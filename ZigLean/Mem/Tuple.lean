@@ -10,9 +10,12 @@ level spans all `size` bytes of the tuple: its fields at their offsets in the wh
 other byte (padding, the fields of the levels around it) undefined. The field ranges are disjoint
 (`Air2Lean/Check.lean`'s `checkFieldRanges`), so a level writes its field over undefined bytes.
 
-The translator binds it (`emitStorageEnc`) in a Zig ≤0.16 representation `@bitCast` of an array
-of tuples, the only tuple storage in the subset (`modelLayout`'s `tuples`;
-`docs/aggregate-casts.md`).
+The translator binds it (`emitStorageEnc`) at every memory access of a tuple, at every Zig
+version: a load, a store, a field of a struct, union payload, array item or optional payload in
+memory, and a Zig ≤0.16 representation `@bitCast` of an array of tuples. The exporter's offsets
+follow one rule at every version (`Air2Lean/Check.lean`'s `tupleLayoutError?`), and the
+dictionary is lawful by `ZigLean/Mem/TupleLaws.lean` (`docs/aggregate-casts.md` §Tuples in
+memory).
 -/
 
 namespace Zig

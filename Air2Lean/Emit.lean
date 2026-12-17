@@ -293,7 +293,7 @@ def intStorageEnc (intExt : Option String) (order : String) (layouts : Array Lay
   (intExtEnc intExt signed bits cap).orElse fun _ => intCapEnc order bits cap
 
 /-- Whether the memory model lays out `id` outside a representation cast (`modelLayout` without
-`repr`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
+`reprCast`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
 struct that holds an `anyerror` has none; `emitStorageEnc` decodes it with `Zig.Enc.record`. A
 struct that holds a tuple has one, with the tuple's dictionary (`Zig.Enc.tupleCons`) at its
 field. -/
@@ -848,14 +848,14 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
   | _ => ""
 
 /-- The named types reachable from `id` through struct and tuple fields, optionals and arrays,
-that the memory model encodes (`modelLayout`; `repr`: a representation cast's operand). -/
+that the memory model encodes (`modelLayout`; `reprCast`: a representation cast's operand). -/
 partial def memNamed (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (acc : Array String)
-    (id : TyId) (repr : Bool := false) : Array String :=
-  let recur (acc : Array String) (t : TyId) := memNamed types layouts errBits acc t repr
-  if (modelLayout types layouts id errBits repr).toOption.isNone then acc else
+    (id : TyId) (reprCast : Bool := false) : Array String :=
+  let recur (acc : Array String) (t : TyId) := memNamed types layouts errBits acc t reprCast
+  if (modelLayout types layouts id errBits reprCast).toOption.isNone then acc else
   match types[id]? with
   | some (.struct name _ fs) =>
-    -- A struct that holds an `anyerror` (`repr`) is in memory only as a representation cast's
+    -- A struct that holds an `anyerror` (`reprCast`) is in memory only as a representation cast's
     -- operand, decoded by `Zig.Enc.record` (`emitStorageEnc`): no instance.
     if acc.contains name then acc
     else
@@ -893,7 +893,7 @@ def encTypeNames (funcs : Array Func) (memFuncs : Array String) : Array String :
         | some s =>
           if reprCastApplies f.dialect.bitCast f.types s i.ty then
             memNamed f.types f.layouts f.errorSetBits
-              (memNamed f.types f.layouts f.errorSetBits acc s (repr := true)) i.ty (repr := true)
+              (memNamed f.types f.layouts f.errorSetBits acc s (reprCast := true)) i.ty (reprCast := true)
           else acc
         | none => acc
       | _ => acc

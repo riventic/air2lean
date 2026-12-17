@@ -96,10 +96,10 @@ values.
 
 A tuple below an item is a memory reinterpretation too (`tuple_items.zig`): an item, an optional
 item's payload, a field of a tuple or `auto` struct item. Its bits are its ABI size and its image
-is the exporter's layout, each field at its offset (which need not be in field order) and the
-padding undefined: `Zig.Enc.tupleCons`/`tupleLast` (`ZigLean/Mem/Tuple.lean`) build the dictionary
-of the right-nested Lean product from the last field to the first, and `modelLayout` (with
-`tuples`) checks each field's layout against its type's. A tuple is no container of its own
+is the exporter's layout, each field at its offset (the tuple rule, [Tuples in
+memory](#tuples-in-memory)) and the padding undefined: `Zig.Enc.tupleCons`/`tupleLast`
+(`ZigLean/Mem/Tuple.lean`) build the dictionary of the right-nested Lean product from the last
+field to the first, and `modelLayout` checks each field's layout against its type's. A tuple is no container of its own
 there: the cast's own dictionaries decode its fields (`emitStorageEnc` threads `reprOpt` into
 `tupleCons`), so a tuple field takes whatever an item takes (`tuple_fields.zig`): error storage
 over the compilation's numbering (the exporter writes `error-table.air2lean` for an error in a
@@ -111,8 +111,8 @@ them on the LLVM backend and reads them as part of the value on the self-hosted 
 whose model says `.unspecified` unless they are the extension (`tuple_items_x64`,
 `ModelTupleX64.lean`). The LLVM model is conservative for the bits above an `iN`/`uN` in its last
 byte: it decodes the field only when they are zero and says `.unspecified` otherwise (natively
-LLVM ignores them; `ModelTuple.intToOdd10_upper`). A tuple anywhere else in memory stays outside the subset (`modelLayout`
-without `tuples`: no load, store or field pointer of one is qualified). An array of empty tuples
+LLVM ignores them; `ModelTuple.intToOdd10_upper`). Elsewhere in memory a tuple is stored by the
+same dictionary ([Tuples in memory](#tuples-in-memory)). An array of empty tuples
 cannot be exported: the Debug-built 0.14.1 and 0.15.2 compilers reach `unreachable` in Sema on
 its cast ([upstream draft](upstream/bitcast-empty-tuple-array.md)).
 
@@ -125,8 +125,8 @@ differ only in the field dictionaries the cast chooses. A struct field thus take
 takes: error storage over the compilation's numbering (the exporter follows struct fields for
 `error-table.air2lean` too), a non-pointer optional with the cast's flag rule, a tuple, a nested
 struct; and such a struct may be a tuple field, an optional payload or an error union payload. A
-struct that holds a tuple or an `anyerror` has no registered instance (it is in memory only as a
-cast operand). A tagged union keeps its registered instance, whose payloads hold no error
+struct that holds an `anyerror` has no registered instance (it is in memory only as a cast
+operand); one that holds a tuple has one, with the tuple's dictionary at that field. A tagged union keeps its registered instance, whose payloads hold no error
 storage and no optional (`reject_items.zig`: a union item's payload, a union field of a struct or
 tuple item, a struct below a union's payload); a union item whose payload is an `auto` struct
 without them is a memory reinterpretation (`intToStructUnions`).
@@ -134,6 +134,47 @@ without them is a memory reinterpretation (`intToStructUnions`).
 Pointer-bearing repr casts are rejected (fail closed): the model's pointer bytes carry provenance and are not integer bits, so it could not
 give Zig's address there. It also rejects casts whose bit sizes differ. Enums, pointers and
 optionals on the outer side are rejected as before.
+
+## Tuples in memory
+
+A tuple is in memory like any other value at every version: a load, a store, a field pointer, a
+field of a struct, a union payload, an array item, an optional or error union payload
+(`tests/roadmap/tuple-memory`). Its storage dictionary is `Zig.Enc.tupleCons`/`tupleLast` at the
+exporter's offsets, bound at each access (`emitStorageEnc`); a container that holds a tuple
+stores it with that dictionary at the tuple's field.
+
+**One rule at every version.** Zig 0.14.1 to 0.17.1 lay out a tuple by the same code
+(`Type.structFieldOffset` of a `tuple_type`): unlike an `auto` struct, the fields stay in
+declaration order, each at its predecessor's end rounded up to its type's ABI alignment, and the
+size is the last end rounded up to the tuple's alignment. `struct { u8, u32, u8 }` is 12 bytes at
+offsets 0, 4, 8, where the `auto` struct of the same fields is 8 bytes at 4, 0, 5. The checker
+compares the exporter's offsets and size with this rule (`tupleLayoutError?`) and rejects a
+disagreement. Native probes confirm it on x86_64, aarch64, s390x (big endian) and x86 (32-bit)
+Linux at all four versions and on aarch64-macos at 0.16.0 and 0.17.1; the target's ABI alignment
+of each field type is what varies (`u64` is 4-aligned on x86, `u128` 8-aligned on s390x).
+
+**What differs by version** is only which fields have storage, and each field type's own
+encoding:
+- A comptime field has no storage. Before 0.16 a zero-bit field (`void`, `u0`) is a comptime field
+  too (`@offsetOf` of it is a compile error), and 0.14.1 exports a comptime field's offset as the
+  running offset, later versions as 0. The rule does not compare those offsets. A comptime field
+  with runtime bits (`struct { u8, comptime u32 = 5 }`) is rejected in memory, in a tuple and in
+  a struct: the model stores every component of the Lean value (fail closed). The exporter marks
+  such fields (`"comptime": true`, `Layout.comptimeFields`).
+- A field's type keeps its own deltas: a `u24`'s padding byte (zero at 0.17.1, undefined before),
+  `f80`'s alignment.
+
+A tuple whose size is not a multiple of its alignment is rejected. A zero-bit field's alignment
+counts for the tuple's alignment but not for its size, so `struct { u8, [0]u64 }` has size 1 and
+alignment 8, and the items of an array of it are 1 byte apart
+([upstream draft](upstream/tuple-size-alignment.md)).
+
+The dictionary is lawful by `ZigLean/Mem/TupleLaws.lean`: each level by one Boolean check of its
+field against the ranges after it (`Enc.tupleCons_lawful_of`, `Enc.tupleCons_readsOnly`). A
+proof of a whole-tuple load or store takes that `LawfulEnc` as an instance. `fsym` does not yet
+split a tuple's `pts` into its fields' `pts` (engine ledger: the struct layout derivation is keyed
+on a registered `Enc` of a Lean structure, and a tuple is a right-nested `Prod` with a locally
+bound dictionary).
 
 ## Round trips: stated condition
 
@@ -144,7 +185,7 @@ optionals on the outer side are rejected as before.
   `reprCast α y = pure x`. This needs `LawfulEnc` of both types. The module provides
   `lawfulEnc_bitVec` (every width) and `lawfulEnc_vector` (arrays of lawful items).
   `reprCast_self` covers casting a value to its own type.
-- Tuples (`ZigLean/ReprCastTuple.lean`, proof-only too): `Enc.tupleLast_lawful` and
+- Tuples (`ZigLean/ReprCastTuple.lean`, proof-only too, over `ZigLean/Mem/TupleLaws.lean`): `Enc.tupleLast_lawful` and
   `Enc.tupleCons_lawful` make a tuple's dictionary lawful
   when each field's is, each field lies inside the tuple and the fields do not overlap. The last
   is `Enc.Ignores` (the later fields do not read the bytes of an earlier one), which
