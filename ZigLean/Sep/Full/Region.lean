@@ -15,13 +15,17 @@ what generated code that works on regions needs beyond the step rules of `AutoRu
 
 * **Memory facts** (`MemFacts P φ`): a fact of every memory that holds `P` (not only of the
   resource, as `AtomFacts`; `@[fsym_facts]`, `fsym` adds them for a pair of atoms when it needs
-  more facts). `MemFacts.regions_apart`: two separately owned nonempty regions lie
-  at disjoint address ranges: in one block by separation, in two blocks because live blocks lie
-  apart (`Holds.apart`). This is the `@memcpy` aliasing check of the generated `dupe` and
-  `realloc` wrappers (`ptrLe(src + n, dst) or ptrLe(dst + n, src)`); no premise about the
-  placement is needed.
+  more facts). `MemFacts.bytes_apart`: two separately owned nonempty byte ranges of any kinds
+  (`regions_apart`, `bytes_region_apart`: a region on either side) lie at disjoint address
+  ranges: in one block by separation, in two blocks because live blocks lie apart
+  (`Holds.apart`). This is the `@memcpy` aliasing check of the generated `dupe` and `realloc`
+  wrappers and of `std.Io.Writer.write` (`ptrLe(src + n, dst) or ptrLe(dst + n, src)`); no
+  premise about the placement is needed. Opt-in (`local fsym_facts`): owned bytes lie below
+  `2 ^ 63` (`bytesAt_bound`), two separately owned ranges hold at most `2 ^ 63` bytes together
+  (`bytes_total` and its region forms).
 * **Pointer order** (`@[fsym]`): `ptrLe`/`ptrLt` of two pointers into blocks with known addresses
-  (`AddrOf` providers): the addresses compared (`docs/architecture-audit/memory-model.md`, MM-4).
+  (`AddrOf` providers, `AddrOf.region` and `AddrOf.bytesAt`): the addresses compared
+  (`docs/architecture-audit/memory-model.md`, MM-4).
 * **Bounds checks** (`@[fsym]`): the model's item checks `checkIndex`, `checkSentinelIndex` in
   bounds.
 * **Byte operations on regions** (`@[fsym]`): `@memset(_, undefined)` of a whole region
@@ -30,7 +34,8 @@ what generated code that works on regions needs beyond the step rules of `AutoRu
   (`regionLoadWritten`, `regionLoadWrittenAdd`), the same for an item of any encoding by facts
   about the one value (`regionStoreEnc`, `regionLoadEnc` and their `Add` forms; §Items of any
   encoding), and `@memcpy` between two separate regions (`memcpyRegions`; the model's
-  overlap check passes by separation). They are the native rules of owned bytes (`Ops.lean`)
+  overlap check passes by separation) or from owned bytes of any kind into a region
+  (`memcpyBytes`: a `[]const u8` source that may be a constant global's). They are the native rules of owned bytes (`Ops.lean`)
   with the region's alignment and kind (`FTotalTriple.region_of`). Not `@[fsym]`: a store of a
   value over a whole region, relabelled with the store's alignment (`region_storeAll`).
 * **Words over plain bytes**: an 8-byte region as a word with any tag constraint
@@ -160,6 +165,41 @@ region a postcondition names before it adds the state's facts). -/
 theorem MemFacts.regionIn_bound (hpos : 0 < bs.size) :
     MemFacts (up (regionIn p A S K a bs)) (A + p.off.toNat + bs.size ≤ 2 ^ 63) :=
   fun m r rF hh hp hs => MemFacts.bytesAt_bound hpos m r rF hh (up_imp (fun _ h => h.2.2) hp) hs
+
+/-- **Two separately owned byte ranges hold at most `2 ^ 63` bytes together**, whatever their
+kinds: they lie at disjoint address ranges (`bytes_apart`) below `2 ^ 63` (`bytesAt_bound`). So
+the checked `end + len` of a copy from one into the other (`std.Io.Writer.write`'s copy into its
+buffer) does not overflow a `usize`. Not a default facts lemma (as `bytesAt_bound`); a proof that
+needs it makes it `local fsym_facts`. -/
+theorem MemFacts.bytes_total :
+    MemFacts (up (bytesAt p A S K bs) ⋆ up (bytesAt q A' S' K' cs)) (bs.size + cs.size ≤ 2 ^ 63) := by
+  intro m r rF hh hp hs
+  have ha := MemFacts.bytes_apart m r rF hh hp hs
+  obtain ⟨_, _, _, _, ⟨⟨_, _, hp0, _⟩, _⟩, ⟨⟨_, _, hq0, _⟩, _⟩⟩ := id hp
+  have ep : (p.off.toNat : Int) = p.off := Int.toNat_of_nonneg hp0
+  have eq : (q.off.toNat : Int) = q.off := Int.toNat_of_nonneg hq0
+  rcases Nat.eq_zero_or_pos bs.size with h0 | hn
+  · rcases Nat.eq_zero_or_pos cs.size with h0' | hn'
+    · omega
+    have := (MemFacts.bytesAt_bound hn').sepL m r rF hh (sep_comm hp) hs
+    omega
+  have hb := (MemFacts.bytesAt_bound hn).sepL m r rF hh hp hs
+  rcases Nat.eq_zero_or_pos cs.size with h0' | hn'
+  · omega
+  have hc := (MemFacts.bytesAt_bound hn').sepL m r rF hh (sep_comm hp) hs
+  omega
+
+/-- `bytes_total` for owned bytes and a separately owned region. -/
+theorem MemFacts.bytes_region_total :
+    MemFacts (up (bytesAt p A S K bs) ⋆ up (regionIn q A' S' K' a' cs)) (bs.size + cs.size ≤ 2 ^ 63) :=
+  fun m r rF hh hp hs => MemFacts.bytes_total m r rF hh
+    (sep_mono (fun _ h => h) (fun _ => up_imp fun _ h => h.2.2) hp) hs
+
+/-- `bytes_total` for two separately owned regions. -/
+theorem MemFacts.regions_total :
+    MemFacts (up (regionIn p A S K a bs) ⋆ up (regionIn q A' S' K' a' cs)) (bs.size + cs.size ≤ 2 ^ 63) :=
+  fun m r rF hh hp hs => MemFacts.bytes_total m r rF hh
+    (sep_mono (fun _ => up_imp fun _ h => h.2.2) (fun _ => up_imp fun _ h => h.2.2) hp) hs
 
 end Apart
 
