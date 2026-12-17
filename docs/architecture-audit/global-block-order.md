@@ -55,10 +55,20 @@ literals that contains it.
 
 ## The same change: alignment in the interpreter's key
 
-The interpreter also keyed unnamed constants by bytes alone. So `[4]u8{1, 2, 3, 4}` and
-`u32 0x04030201` could share one block at the first constant's alignment, and a `u32` load from
-it could be misaligned (`.illegal` where native code loads). The emitter's terms name the type,
-so the emitter kept them apart. The interpreter's key is now the type's alignment and the bytes
+The interpreter also keyed unnamed constants by bytes alone, and that was its own bug (it was
+never on `main`). Counterexample: the unnamed constants `[4]u8{1, 2, 3, 4}` (alignment 1) and
+`u32 0x04030201` (alignment 4) have the same four bytes. They shared one block at the alignment
+of the constant placed first, the `[4]u8`. Under a placement that puts that block at an address
+that is not a multiple of 4, a `u32` load through a pointer to the second constant was
+`.illegal` in the interpreter, while native code loads `0x04030201`.
+
+The emitter does not share them. Its key is the term of the block (`FCtx.globalBytes`:
+`Zig.Enc.encode (v : T)` through `storageExpr`), and that term names the Lean type `T` of the
+global: a `Vector (BitVec 8) 4` for the array and a `BitVec 32` for the integer. So the two
+constants get two blocks, each at its own type's alignment, and there is no second finding on
+the emitter's side. The emitter shares a block only between constants whose terms are equal,
+and those have the same Lean type. Zig types that the emitter writes as the same Lean type
+(`u32` and `i32`, `[4]u8` and `[4]i8`) have the same ABI alignment. The interpreter's key is now the type's alignment and the bytes
 (`global.lit.align`, mutant `global-lit-key-align-ignored`). Constants of different types with
 the same alignment and bytes can still share a block in the interpreter but not in the emitter.
 Then later blocks have other numbers on the two sides, and a comparison of addresses shows it as
