@@ -63,7 +63,8 @@ GENERIC_ROOTS = {
     # check (`DupCheck`, `=`); the walk carries the environment's typing for an instruction
     # operand (`execFunc_dupTyped`, which `dupBound` binds). `x <= x + y` has no theorem.
     "Air2Lean.CanonDupCheck": frozenset(f"Air2Lean.DupCheck.{name}" for name in (
-        "evalMem_stillOp", "execInst_stillOp", "checkOf_ok", "evalMem_cmp_lifted",
+        "evalMem_stillOp", "execInst_stillOp", "checkOf_ok", "evalMem_cmp_lifted_of",
+        "evalMem_cmp_lifted",
         "ptrOperand_noPtr", "execBody_dupTail", "execBody_dupHeadW", "execBody_dupHead",
         "execFunc_dup", "execFunc_dupTyped")),
     # Zig 0.17.1's `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps`), in `=`.

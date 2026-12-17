@@ -160,11 +160,13 @@ between (with an operand that is no pointer at its static type, `DupCheck.noPtr`
 instruction that binds neither), and their checks, among the instructions that `post` lacks
 (`DupCheck.dupTypedFunc` drops nothing else), and each `alloc` of `pre` keeps its register
 classification (`Walk.keeps`, the second obligation). The dropped set and `T` are only
-guesses. -/
+guesses. Where the type table's check fails (an ID bound at two types), the evidence for
+`DupCheck.execFunc_dup` (an integer constant operand, no typing obligation) still binds. -/
 def dupBound (pre post : Func) : Bool :=
   let T := typeTable pre
-  Walk.everyBody (fun i => T i.id == some i.ty) pre.body.toList &&
-    dropWalkBound (fun S => DupCheck.dupHeadW S (DupCheck.noPtr pre T)) pre post
+  (Walk.everyBody (fun i => T i.id == some i.ty) pre.body.toList &&
+    dropWalkBound (fun S => DupCheck.dupHeadW S (DupCheck.noPtr pre T)) pre post) ||
+  dropWalkBound DupCheck.dupHead pre post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
 `pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
@@ -178,7 +180,7 @@ def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre)
 
 * an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
   rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
-  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`);
+  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * the refinement `⊑`, where the function before is stuck only on values that Sema's typing
   excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of
   the constant's width).

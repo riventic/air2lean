@@ -48,7 +48,10 @@ comparison nor an operand.
 Not covered, so `dupHeadW` keeps it and the native binding (`CanonCertificate.dupBound`) rejects
 Canon's output: a duplicate whose first check comes after the repetition, and a duplicate whose
 operands are both pointers, or constants other than integers (an enum tag, a float), with an
-instruction between that may change the memory (a call, a store, a load). A pointer duplicate
+instruction between that may change the memory (a call, a store, a load), and, past such an
+instruction, a duplicate of instructions in a function that binds an ID at two types (the type
+table's check of `dupBound` fails; one with an integer constant is still bound through
+`execFunc_dup`). A pointer duplicate
 there is not even `≼` (`tests/roadmap/air-semantics/CanonCheck.lean`, `dup_not_ub`). A constant
 whose `ptrOperand` is stuck enters through `evalMem_cmp_lifted_of`.
 

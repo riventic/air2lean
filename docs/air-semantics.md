@@ -850,14 +850,14 @@ instructions between: `x` is bound to the comparison's value `v`, and the compar
 value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
 The native binding `CanonCertificate.dupBound` guesses `S` as `zeroLeBound` does and compares
-`DupCheck.dupFunc S pre` with `post`, every field. It binds the integer duplicates of 0.15.2's
+the rewritten `pre` with `post`, every field: through `DupCheck.execFunc_dupTyped` below, or,
+where its type table's check fails, `DupCheck.dupFunc S pre`. It binds the integer duplicates of 0.15.2's
 `s[a..b]` (a `slice_len` and arithmetic between the two checks of `a <= b`), the two checks of
 `i <= 3` of 0.15.2's `slices.sentinelArr` (an `array_elem_val` between, and a later item of a
 constant array: the rest after the check must not name it, and only an instruction reference
 names one, `Sem.freeVal`, since `Sem.operand` evaluates every constant without the environment)
 and the pointer duplicates that `Raw.dropTrueChecks` drops; `CanonCheck.lean` binds one duplicate past each kind
-of still instruction and rejects a repetition before the first check. (`dupBound` binds through
-`DupCheck.execFunc_dupTyped`, the theorem below, which is this one with a wider `wide`.)
+of still instruction and rejects a repetition before the first check.
 
 *A duplicate comparison with an operand that is no pointer, past any instruction*
 (`DupCheck.execFunc_dupTyped`). A comparison reads no memory where an operand is no pointer
@@ -884,7 +884,8 @@ drops a duplicate past any instruction where an operand is `DupCheck.noPtr` (an 
 constant, or an instruction whose type in `T` is no plain pointer). The native binding
 `CanonCertificate.dupBound` builds `T` from the first type of each ID (`typeTable`, as
 `dropBound` does) and checks the obligation; a function that binds an ID at two types fails it,
-so its duplicates stay trusted. This binds `layout.writeTable`'s second check of `i < 3` in every
+so only its duplicates with an integer constant are bound (`DupCheck.execFunc_dup`, no typing
+obligation) and the others stay trusted. This binds `layout.writeTable`'s second check of `i < 3` in every
 version (a store between), `slices.sentinelArr`'s second `i <= 3` at 0.16 and 0.17 (a load
 between), and integer duplicates of two instructions' values past a call, a store or a load.
 `CanonCheck.lean` binds a duplicate with a constant and one of two integer arguments past each of

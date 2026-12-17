@@ -593,12 +593,10 @@ theorem everyInst_of_all (i : Inst) : everyInst P i = true := by
     exact everyBody_of_all b.toList
   case condBr v t e =>
     unfold everyInst
-    simp only [hP, Bool.true_and, everyBody_of_all t.toList, everyBody_of_all e.toList,
-      Bool.and_self]
+    simp only [hP, everyBody_of_all t.toList, everyBody_of_all e.toList, Bool.and_self]
   case switchBr v cs e =>
     unfold everyInst
-    simp only [hP, Bool.true_and, everyCases_of_all cs.toList, everyBody_of_all e.toList,
-      Bool.and_self]
+    simp only [hP, everyCases_of_all cs.toList, everyBody_of_all e.toList, Bool.and_self]
   all_goals unfold everyInst; simp only [hP, Bool.and_true]
 termination_by (sizeOf i, 1)
 decreasing_by

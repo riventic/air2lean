@@ -600,6 +600,24 @@ def main : IO Unit := do
   expect "duplicate integer comparison past a call with an operand's ID also at a pointer type not bound"
     false (CanonCertificate.dupBound (twoDup 2 #[callAt2] true rebind)
       (twoDup 2 #[callAt2] false rebind))
+  expect "duplicate single-item pointer comparison past a call not bound" false
+    (CanonCertificate.dupBound (twoDup 7 #[callAt2] true) (twoDup 7 #[callAt2] false))
+  -- One operand that is no pointer suffices: the pointer arm reads both with `ptrOperand`.
+  let mixed (dup : Bool) : Func :=
+    fn #[3, 2] 3 (#[⟨0, 3, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+      check 5 4, callAt2] ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 11 10] else #[]) ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison of a pointer with an integer past a call bound to =" true
+    (CanonCertificate.dupBound (mixed true) (mixed false))
+  -- Where the type table's check fails, a duplicate with an integer constant is still bound
+  -- (`DupCheck.execFunc_dup`, no typing obligation).
+  let constRebind (dup : Bool) : Func :=
+    fn #[2] 2 (#[⟨0, 2, .arg 0⟩, ⟨4, 5, .cmp .lt (.inst 0) (.int 2 3)⟩, check 5 4, callAt2] ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.int 2 3)⟩, check 11 10] else #[]) ++
+      rebind ++ #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison with a constant past a call bound where an ID has two types" true
+    (CanonCertificate.dupBound (constRebind true) (constRebind false))
   -- A comparison with an integer constant reads no memory (`DupCheck.evalMem_cmp_lifted`): its
   -- duplicate is bound to `=` past every instruction that binds neither it nor an operand
   -- (`layout.writeTable`'s `i < 3` past a store, `slices.sentinelArr`'s `i <= 3` past a load).

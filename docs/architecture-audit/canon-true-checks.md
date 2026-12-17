@@ -6,7 +6,8 @@ the Canon rewrite that drops a safety check whose condition is always true
 finding 2 is open (the rewrite makes a drop that no relation of `Sem` covers today, and the
 binding rejects it); finding 3 is fixed fail-closed in the rewrite (a pointer duplicate is
 dropped only where both comparisons read one memory), and a duplicate with only still
-instructions between is proved an equality (`DupCheck.execFunc_dup`). Severity: latent (see
+instructions between, or with an operand that is no pointer past any instruction, is proved an
+equality (`DupCheck.execFunc_dup`, `DupCheck.execFunc_dupTyped`). Severity: latent (see
 "Reachability").
 
 All three are kernel-checked in `tests/roadmap/air-semantics/CanonCheck.lean`, for every program,
@@ -183,7 +184,8 @@ binds `layout.writeTable` (`i < 3` twice, a store between) in every version and
 instruction between binds the operand or the comparison again stays unbound.
 
 *A duplicate of two instructions' values that are no pointers, past any instruction*
-(`DupCheck.execFunc_dupTyped`, lane v02-dups5, now the theorem that `dupBound` binds). The walk
+(`DupCheck.execFunc_dupTyped`, PR1142, the theorem that `dupBound` binds first; where its type
+table's check fails, `dupBound` falls back to `DupCheck.execFunc_dup`). The walk
 carries an invariant of the environment (`Walk.execFunc_walk_inv`; `Walk.execFunc_walk` is its
 instance for the trivial invariant): here `Drop.EnvT T`, each ID bound at its type in a table
 `T`, which every binding keeps where every instruction of the function has its type in `T` (the
