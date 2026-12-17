@@ -45,6 +45,9 @@ comparison nor an operand.
   register classification (`Walk.keeps`). `execFunc_dupTyped` (`W = noPtr f T`) carries the
   invariant `Drop.EnvT T` (`Walk.execFunc_walk_inv`), with the further obligation that every
   instruction of `f` has its type in `T`; it binds Canon's output (`CanonCertificate.dupBound`).
+* **`x <= x + y` after its `add`** (`addLe`, `evalMem_addLe`, `execBody_addHead`): in the same
+  walk (`typedHead`), the `add` takes the first comparison's place: after it returned, the
+  comparison at `x`'s unsigned static type is `true` on every memory.
 
 Not covered, so `dupHeadW` keeps it and the native binding (`CanonCertificate.dupBound`) rejects
 Canon's output: a repetition at another type than the first comparison's, a duplicate whose

@@ -862,8 +862,9 @@ check of `x`, then the first comparison in `S` with the same operation and opera
 type (`y`; a comparison at a vector type is lane-wise), the
 instructions `Q` between `y` and its check (`TrueCheck.between`), the check in `S`, and a rest
 that names neither: `y` and its check go. The proof carries what the run knows past the
-instructions between: `x` is bound to the comparison's value `v`, and the comparison has the value
-`v` on the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
+instructions between: `x` is bound to the comparison's value `v` (or `v` is `true`, for
+`x <= x + y` after its `add`, which binds no comparison), and the comparison has the value `v` on
+the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
 `v` is `true` (`DupCheck.checkOf_ok`: the `else` body panics). At `y`, the comparison has the
 value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
