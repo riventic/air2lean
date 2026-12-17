@@ -722,17 +722,18 @@ theorem topVals_clear {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ 
     (hs : ∀ p v, op ≠ .store p v) : ∀ v ∈ topVals op, clearOf a v = true := by
   cases op
   case shuffle x y mask =>
-    simp only [regUse, Bool.and_eq_true, List.all_eq_true, List.mem_flatMap] at h
-    simp only [topVals, List.mem_cons, List.mem_append, Option.mem_toList, List.mem_flatMap]
-    rintro v (rfl | hv | ⟨l, hl, hv⟩)
+    simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h
+    intro v hv
+    simp only [topVals, List.mem_cons, List.mem_append] at hv
+    rcases hv with rfl | hv | hv
     · exact h.1.1
     · cases y with
-      | none => cases hv
+      | none => simp at hv
       | some y =>
         have hy : clearOf a y = true := by simpa using h.1.2
-        have hyv : v = y := by simp_all
+        have hyv : v = y := by simpa using hv
         rw [hyv]; exact hy
-    · exact h.2 v ⟨l, hl, hv⟩
+    · exact h.2 v hv
   case call cv args =>
     simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h
     simp only [topVals, List.mem_cons]
