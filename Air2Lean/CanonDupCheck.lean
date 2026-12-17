@@ -60,14 +60,16 @@ reads and writes no memory there: every operation but control flow, `alloc`, `lo
 calls, debug information, `try`, item loads, a pointer `bitcast`, and the operations that read or
 write through a pointer (atomics, `memset`, `memcpy`, a lane store, a union tag store, the
 optional and error-union pointer operations, `asm`, `@returnAddress`), which `Sem` leaves stuck
-today. `evalMem_stillOp` is proved for every other constructor. -/
+today, and `@fieldParentPtr` and a slice's field pointer (pointer projections that check
+against the memory, not taken here). `evalMem_stillOp` is proved for every other constructor. -/
 def stillOp : Op → Bool
   | .arg .. | .block .. | .loop .. | .br .. | .«repeat» .. | .ret .. | .unreach | .trap
   | .condBr .. | .switchBr .. | .loopSwitchBr .. | .switchDispatch .. | .«try» .. | .tryPtr ..
   | .alloc | .load .. | .store .. | .call .. | .line .. | .dbg .. | .sliceElemVal .. | .retLoad ..
   | .bitcast .. | .ptrElemVal .. | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg ..
   | .memset .. | .memcpy .. | .vectorStoreElem .. | .setUnionTag .. | .isNullPtr ..
-  | .optPayloadPtr .. | .isErrPtr .. | .errPayloadPtr .. | .errCodePtr .. | .asm .. | .retAddr =>
+  | .optPayloadPtr .. | .isErrPtr .. | .errPayloadPtr .. | .errCodePtr .. | .asm .. | .retAddr
+  | .fieldParentPtr .. | .sliceFieldPtr .. =>
     false
   | _ => true
 
@@ -87,6 +89,18 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
     simp only [evalMem]
     split
     · exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent (Silent.pure _)
+    · exact StillM.lift _
+  case slice p len =>
+    simp only [evalMem]
+    refine StillM.bind (StillM.lift _) fun ⟨q, _⟩ => StillM.bind (StillM.lift _) fun n => ?_
+    split
+    · exact StillM.of_silent (Silent.pure _)
+    · exact StillM.lift _
+  case arrayToSlice p =>
+    simp only [evalMem]
+    refine StillM.bind (StillM.lift _) fun ⟨q, _⟩ => ?_
+    split
+    · exact StillM.of_silent (Silent.pure _)
     · exact StillM.lift _
   all_goals first
     | (simp [stillOp] at h; done)
@@ -224,12 +238,12 @@ theorem execInst_congr (c : Ctx) (id : InstId) (ty : TyId) (op : Op) {r r' : Lis
   cases op
   case call cv args =>
     cases cv <;> first
-      | (simp only [execInst, h, h0]; done)
-      | (rw [execInst, execInst]; simp only [h, h0])
+      | (simp only [execInst, h]; done)
+      | (rw [execInst, execInst]; simp only [h])
   case sliceElemVal sv idx =>
     cases sv <;> first
-      | (simp only [execInst, h, h0]; done)
-      | (rw [execInst, execInst]; simp only [h, h0])
+      | (simp only [execInst, h]; done)
+      | (rw [execInst, execInst]; simp only [h])
   all_goals first
     | (simp only [execInst, h, h0]; done)
     | (rw [execInst, execInst]; simp only [h, h0])
