@@ -998,19 +998,22 @@ of a slicing (`outOfBounds`) and, for `@memcpy` from a many-item pointer, the so
 (`Zig.checkSliceEnd`, the source slice's length), so it is illegal behaviour there where an
 unchecked AIR slicing past the end is not yet: a run of a safe build never reaches either. -/
 
-/-- The item type of a slice, a pointer to an array or a many-item pointer type `t`, and whether
-the type has an item count (a many-item pointer has none). -/
-def itemsTy? (f : Func) (t : TyId) : Option (TyId × Bool) :=
-  if f.plainSlice t then (pointee? f t).map (·, true)
+/-- The item type of a slice, a pointer to an array or a many-item pointer type `t`. A slice and an
+array pointer have an item count (`countedTy`), a many-item pointer has none. -/
+def itemsTy? (f : Func) (t : TyId) : Option TyId :=
+  if f.plainSlice t then pointee? f t
   else if f.plainPtr t then
     match tyOf f t with
     | .ptr size _ c =>
-      if size == "many" then some (c, false)
+      if size == "many" then some c
       else match tyOf f c with
-        | .array _ item _ => some (item, true)
+        | .array _ item _ => some item
         | _ => none
     | _ => none
   else none
+
+/-- The operand type `t` of `itemsTy?` has an item count: a slice, or a pointer to an array. -/
+def countedTy (f : Func) (t : TyId) : Bool := f.plainSlice t || (countOf? f t).isSome
 
 /-- The items of the operand `v` (`itemsTy?`): the item pointer, the item count (the slice's
 length, the array's length without its sentinel; a many-item pointer has none), the alignment of
@@ -1020,7 +1023,7 @@ def itemsOperand (f : Func) (env : Env) (v : Val) :
   match operandTy env v with
   | some t =>
     match itemsTy? f t with
-    | some (c, _) =>
+    | some c =>
       if f.plainSlice t then do
         let (s, a) ← sliceOperand f env v
         pure (s.ptr, some s.len, a, c)
@@ -1054,19 +1057,24 @@ def memsetAs (f : Func) (env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (a 
     else StateT.lift stuck
   | none => StateT.lift stuck
 
-/-- The parent check of `@fieldParentPtr` to the struct type `c` at `r` (`docs/illegal-behavior.md`
-row 40): a struct with no defined layout must be a live, aligned object of its size there
-(`Zig.checkParent`); an `extern` struct needs no check. -/
-def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
+/-- The parent check of `@fieldParentPtr` to the type `c` (`docs/illegal-behavior.md` row 40):
+`some none` for an `extern` struct, which needs none; `some (some (size, align))` for a struct
+with no defined layout, which must be a live, aligned object of its size (`Zig.checkParent`);
+`none` for every other parent (a packed struct, a union, a tuple), which stays outside. -/
+def parentCheck? (f : Func) (c : TyId) : Option (Option (Nat × Nat)) :=
   match f.types[c]? with
   | some (.struct _ layout _) =>
-    if layout == "extern" then pure ()
-    else if layout == "auto" then
-      match layoutOf f c with
-      | some (size, align) => Zig.checkParent size align r
-      | none => StateT.lift stuck
-    else StateT.lift stuck
-  | _ => StateT.lift stuck
+    if layout == "extern" then some none
+    else if layout == "auto" then (layoutOf f c).map some
+    else none
+  | _ => none
+
+/-- The parent check of `@fieldParentPtr` to `c` at `r` (`parentCheck?`). -/
+def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
+  match parentCheck? f c with
+  | some none => pure ()
+  | some (some (size, align)) => Zig.checkParent size align r
+  | none => StateT.lift stuck
 
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalPure`), `load`, `store`, `struct_field_ptr`, the
@@ -1543,7 +1551,7 @@ def payloadReason : Val → Option String
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
-`store` only: `storeOk`). -/
+`store` or a `@memset` only: `storeOk`). -/
 def constReason (storeOk inAgg : Bool) : Val → Option String
   | .int .. | .enumTag .. | .bool _ | .void | .optNull _ => none
   -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction, error or
@@ -1680,21 +1688,20 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
         "has no value here (stage 4)"]
       else []
   -- Bulk memory, slicing and parent pointers: the types their arms take.
-  | .memset dst _ => operand dst (fun t => match itemsTy? f t with
-      | some (c, counted) => counted && (itemEnc? f c).isSome
-      | none => false) "`@memset` of items without a memory encoding (stage 4)"
+  | .memset dst _ => operand dst (fun t => countedTy f t && ((itemsTy? f t).bind (itemEnc? f)).isSome)
+      "`@memset` of items without a memory encoding (stage 4)"
   | .memcpy _ dst src =>
-    let ok := match (valTy tyOf dst).bind (itemsTy? f), (valTy tyOf src).bind (itemsTy? f) with
-      | some (c, dl), some (_, sl) => (dl || sl) && (layoutOf f c).isSome
+    let ok := match valTy tyOf dst, valTy tyOf src with
+      | some d, some s => (countedTy f d || countedTy f s) && (itemsTy? f s).isSome &&
+          ((itemsTy? f d).bind (layoutOf f)).isSome
       | _, _ => false
     if ok then [] else ["`@memcpy` or `@memmove` of operands that are no slices, array or many-item " ++
       "pointers, or of items without a size (not staged)"]
   | .fieldParentPtr _ idx =>
-    let ok := match f.fieldOffset? i.ty idx, (pointee? f i.ty).bind (f.types[·]?) with
-      | some _, some (.struct _ layout _) => f.plainPtr i.ty && (layout == "extern" ||
-          layout == "auto" && ((pointee? f i.ty).bind (layoutOf f)).isSome)
-      | _, _ => false
-    if !valued i.ty || ok then [] else ["`@fieldParentPtr` of a packed struct or a union (stage 4)"]
+    let ok := (f.fieldOffset? i.ty idx).isSome && f.plainPtr i.ty &&
+      ((pointee? f i.ty).bind (parentCheck? f)).isSome
+    if !valued i.ty || ok then [] else
+      ["`@fieldParentPtr` to a packed struct, a union, a tuple or a struct without a layout (stage 4)"]
   | .sliceFieldPtr _ p => operand p (fun t => (pointee? f t).any f.plainSlice && f.plainPtr i.ty)
       "pointers into the fields of a slice that is not plain (not staged)"
   | .slice p _ => operand p f.plainPtr "a slicing of a pointer that is not plain (not staged)"
@@ -1721,7 +1728,8 @@ def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option
       | _ => []
     -- A call to a panic handler evaluates no argument.
     let vals := if panicCall then [] else opVals i.op
-    let storeVal := match i.op with | .store _ v => some v | _ => none
+    -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
+    let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
     let ofVal (v : Val) : List String :=
       match constReason (storeVal == some v) false v with
       | some r => [r]
