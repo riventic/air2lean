@@ -1,9 +1,9 @@
 # Separation logic over the full state
 
-Status: proof-only modules in `ZigLean/Sep/Full/`: the prototype (`Res`, `Triple`, `Atomic`)
-and migration stages 1 and 2 (`Logic`, `AllocSpec`, `Tame`, see §Migration). `ZigLean.lean` does
-not import them, and no existing rule changes. CI builds them (`Full-state separation logic`). The
-axioms are `propext`, `Classical.choice` and `Quot.sound`. There is no `sorry`, `admit` or
+Status: this logic is the project's one proof framework ([proof-framework.md](proof-framework.md));
+its modules are in `ZigLean/Sep/Full/`, proof-only (the runtime root `ZigLean.lean` does not import
+them). Sections that describe its build-up (the prototype, §Migration, the phases) are kept as the
+design record. CI builds them (`Full-state separation logic`). The axioms are `propext`, `Classical.choice` and `Quot.sound`. There is no `sorry`, `admit` or
 `native_decide`.
 
 ## The problem
@@ -369,8 +369,10 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
   (`Full/Block`); no mapping rule lifts a legacy triple.
 * Blocks (`Full/Block`): `FTriple.alloc'` returns the new block's `bext`; `FTriple.free'` takes it.
 * Removed: `FAllocSpec.ofTotal`, `FLogic.legacy`, `LegacyTokens`, `FAllocSpec.toLegacy` and
-  `ZigLean/Sep/Full/Wrappers.lean`. They read every legacy assertion as `up P`, which is unsound
-  here (`tests/roadmap/sep-full/BlockExtentsCX.lean`, `no_cell_size`).
+  the wrapper contracts built on them (the earlier `ZigLean/Sep/Full/Wrappers.lean`; the module of
+  that name now states the wrappers' contracts on their generated code over `FAllocSpec`). They
+  read every legacy assertion as `up P`, which is unsound here
+  (`tests/roadmap/sep-full/BlockExtentsCX.lean`, `no_cell_size`).
 
 ### The problem (O-G)
 
@@ -1611,8 +1613,9 @@ model argument, standards references and necessity/advancing-read controls.
       `tests/roadmap/alloc-fba/AllocFba/Full.lean`, with the rules of `ZigLean/Sep/Full/Ops.lean`.) The page
       allocator's `free`, `resize` and `remap` are proved against it
       (`tests/roadmap/alloc-translated/PageSpec.lean`), and its `alloc` for alignments up to a
-      page (`PageAlloc.lean`, `docs/alloc-page.md`; larger alignments: O5). The wrapper contracts and the FBA client stay on the legacy
-      `AllocSpec`.
+      page (`PageAlloc.lean`, `docs/alloc-page.md`; larger alignments: O5). The wrapper contracts (`ZigLean/Sep/Full/Wrappers.lean`) and the FBA
+      client (`tests/roadmap/alloc-fba/AllocFba/`) are now over `FAllocSpec`; the legacy
+      `AllocSpec` left with the legacy layer ([legacy-retirement.md](legacy-retirement.md)).
    3. Done (`Disjoint.lean`, `Triple.lean`, `Tame.lean`): `LiveDisjoint` in `FSeq`, `LDMono` in
       `Tame`, `Holds.apart` and `FTriple.apart`.
    4. Once everything uses `FTriple`, fold the tag into `Cell` and make `Triple := FTriple`. Every
