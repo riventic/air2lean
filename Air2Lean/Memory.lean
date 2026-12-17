@@ -346,6 +346,15 @@ def placeOperands (op : Op) : Array Val :=
   let e := op.effects
   e.values ++ e.places
 
+/-- The globals that the pointer constants of `v` point into, at any depth. -/
+partial def Val.ptrGlobals (v : Val) : Array Nat :=
+  match v with
+  | .ptrConst _ g _ => #[g]
+  | .agg _ elems => elems.flatMap Val.ptrGlobals
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.ptrGlobals
+  | .sliceConst _ p l => p.ptrGlobals ++ l.ptrGlobals
+  | _ => #[]
+
 /-- The places of the `alloc` `a`. -/
 def placesOf (roots : Array (InstId × InstId)) (a : InstId) : Array InstId :=
   roots.filterMap fun (p, r) => if r == a then some p else none

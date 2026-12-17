@@ -11,7 +11,8 @@ written out, never computed through `ZigLean`, so a check does not follow a chan
 families: integer arithmetic in each overflow mode, division and remainder, bit and boolean
 operations, comparisons of integers, booleans and pointers, casts, optionals and error unions,
 constants, memory (blocks, register locals, fields, items of pointers and slices), control flow
-and calls (the oracle, the panic handlers, the argument check, the frame's end).
+and calls (the oracle, the panic handlers, the argument check, the frame's end), and globals (the
+memory at program start of a one-function program, `withGlobals`).
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -1517,10 +1518,92 @@ def optPtrChecks : List Check := [
     ⟨4, tPU8, .optPayloadPtr true (.inst 3)⟩, store 5 4 (cU8 9), load 6 tOpt 3, ret 7 (.inst 6)]) []
     (.optSome (u8 9))]
 
+/-! ## Globals -/
+
+/-- A named global `n` (a `var` unless `isConst`). -/
+def gNamed (n : String) (isConst : Bool) (ty : TyId) (init : Option Val) : Global :=
+  { name := some n, ty, isConst, threadlocal := false, isExtern := false, init }
+
+/-- An unnamed constant (a literal). -/
+def gLit (ty : TyId) (init : Val) : Global :=
+  { name := none, ty, isConst := true, threadlocal := false, isExtern := false, init := some init }
+
+/-- `fn` with the globals `gs`. -/
+def fnG (gs : Array Global) (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with globals := gs }
+
+/-- `f` in a program of its own, run from that program's memory at program start
+(`withGlobals`); a program without one runs as it is from the empty memory. -/
+def execG (f : Func) (args : List Value) : Zig.MemM Value :=
+  match withGlobals { funcs := #[f] } with
+  | .ok (p, blocks) => do
+    set (Zig.Mem.ofGlobals .fresh blocks)
+    execFunc p oracle ((p.lookup f.name).getD f) args
+  | .error _ => exec f args
+
+def gptr (t g : Nat) (off : Nat := 0) : Val := .ptrConst t g off
+
+def gArr (a b c d : Int) : Val := .agg tArr #[cU8 a, cU8 b, cU8 c, cU8 d]
+
+/-- `f()` of the globals `gs` and the body `body`. -/
+def globalCheck (name : String) (gs : Array Global) (body : Array Inst) (want : Outcome) : Check :=
+  ⟨name, execG (fnG gs #[] body) [], want⟩
+
+def globalChecks : List Check := [
+  -- A `var` holds its initial value, takes a store, and keeps it.
+  globalCheck "global.var.load" #[gNamed "g" false tU32 (some (.int tU32 7))]
+    #[⟨0, tU32, .load (gptr tPU32 0)⟩, ret 1 (.inst 0)] (.val (u32 7)),
+  globalCheck "global.var.store" #[gNamed "g" false tU32 (some (.int tU32 7))]
+    #[⟨0, tVoid, .store (gptr tPU32 0) (.int tU32 9)⟩, ⟨1, tU32, .load (gptr tPU32 0)⟩, ret 2 (.inst 1)]
+    (.val (u32 9)),
+  -- A `const` is read-only: a store through `@constCast` is illegal behaviour.
+  globalCheck "global.const.store" #[gNamed "g" true tU32 (some (.int tU32 7))]
+    #[⟨0, tVoid, .store (gptr tPU32 0) (.int tU32 9)⟩, ret 1 (cU8 0)] (.err .illegal),
+  -- An item of a `const` array through `*[4]u8`, and a pointer constant at an offset.
+  globalCheck "global.const.item" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[⟨0, tPU8, .elemPtr (gptr tPArr 0) (cIdx 2)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 3)),
+  globalCheck "global.offset" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[⟨0, tU8, .load (gptr tPU8 0 3)⟩, ret 1 (.inst 0)] (.val (u8 4)),
+  -- A struct constant: its fields at the layout's offsets.
+  globalCheck "global.struct" #[gNamed "s" true tS (some (.agg tS #[cU8 1, cU8 2, .int tU32 0x01020304]))]
+    #[⟨0, tPU32, .fieldPtr (gptr tPS 0) 2⟩, ⟨1, tU32, .load (.inst 0)⟩, ret 2 (.inst 1)]
+    (.val (u32 0x01020304)),
+  -- `undefined` (and an initial value the export does not have) is undefined bytes.
+  globalCheck "global.undefined" #[gNamed "g" false tU8 (some (.undef tU8))]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] (.err .unspecified),
+  -- A pointer and a slice in an initial value point into other globals' blocks.
+  globalCheck "global.ptr.init" #[gNamed "g" false tU8 (some (cU8 5)), gNamed "p" true tPU8 (some (gptr tPU8 0))]
+    #[⟨0, tPU8, .load (gptr tPPU8 1)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
+  globalCheck "global.slice.init"
+    #[gNamed "s" true tSlice (some (.sliceConst tSlice (gptr tMany 1) (cIdx 4))), gLit tArr (gArr 1 2 3 4)]
+    #[⟨0, tSlice, .load (gptr tPSlice 0)⟩, ⟨1, tU8, .sliceElemVal (.inst 0) (cIdx 3)⟩, ret 2 (.inst 1)]
+    (.val (u8 4)),
+  -- The named globals come first; two literals share a block exactly when their bytes are equal.
+  globalCheck "global.order" #[gLit tU8 (cU8 1), gNamed "g" false tU8 (some (cU8 2))]
+    #[ret 0 (gptr tPU8 0)] (.val (.ptr ⟨some 1, 0⟩)),
+  globalCheck "global.lit.shared" #[gLit tArr (gArr 1 2 3 4), gLit tArr (gArr 1 2 3 4)]
+    #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool true)),
+  globalCheck "global.lit.distinct" #[gLit tArr (gArr 1 2 3 4), gLit tArr (gArr 1 2 3 5)]
+    #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
+  -- Fail closed: a pointer constant of a type that is no plain pointer, a literal that points to
+  -- one before it, an initial value of another type, a NaN, an `extern` and a `threadlocal`
+  -- global (then the program has no global blocks).
+  globalCheck "global.ptr.type" #[gNamed "g" false tU8 (some (cU8 2))] #[ret 0 (gptr tSlice 0)] .stuck,
+  globalCheck "global.lit.order" #[gLit tU8 (cU8 5), gLit tPU8 (gptr tPU8 0)]
+    #[⟨0, tPU8, .load (gptr tPPU8 1)⟩, load 1 tU8 0, ret 2 (.inst 1)] .stuck,
+  globalCheck "global.init.type" #[gNamed "g" false tU32 (some (.bool true))]
+    #[⟨0, tU32, .load (gptr tPU32 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.nan" #[gNamed "n" true tF64 (some (.float tF64 0x7ff8000000000000))]
+    #[⟨0, tF64, .load (gptr tPF64 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.extern" #[{ gNamed "g" false tU8 (some (cU8 2)) with isExtern := true }]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.threadlocal" #[{ gNamed "g" false tU8 (some (cU8 2)) with threadlocal := true }]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ globalChecks
 
 end SemArms
 

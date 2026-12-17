@@ -3643,15 +3643,6 @@ private def checkThreadlocalGlobal (f : Func) (g : Global) (what : String) : Exc
   checkTy f.name f.types f.layouts 0 g.ty
   checkMemTy f.name f.types f.layouts 0 g.ty f.errorSetBits
 
-/-- The globals that the pointer constants of `v` point into, at any depth. -/
-partial def Val.ptrGlobals (v : Val) : Array Nat :=
-  match v with
-  | .ptrConst _ g _ => #[g]
-  | .agg _ elems => elems.flatMap Val.ptrGlobals
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.ptrGlobals
-  | .sliceConst _ p l => p.ptrGlobals ++ l.ptrGlobals
-  | _ => #[]
-
 /-- A constant pointer has one address in every thread, so it cannot point into a `threadlocal`
 global (0.14.1 writes the address of a thread-local as a constant). -/
 private def checkNoThreadlocalConstant (f : Func) (v : Val) : Except String Unit := do

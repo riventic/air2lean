@@ -612,6 +612,33 @@ SEM = {
     'opt-payload-ptr-offset': one('      else if optTy f o then pure (.ptr q) else StateT.lift stuck\n',
                                   '      else if optTy f o then pure (.ptr (q.add 1)) else StateT.lift stuck\n',
                                   'mem.opt.payload.ptr'),
+    # Globals: pointer constants and the memory at program start (`withGlobals`).
+    'global-ptr-offset-dropped': one('    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)\n',
+                                     '    | true, some b => pure (.ptr ⟨some b, 0⟩)\n', 'global.offset'),
+    'global-ptr-type-unchecked': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match true, (f.globals[g]?).bind Global.block with\n', 'global.ptr.type'),
+    'global-const-writable': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
+    'global-var-read-only': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                'if false then .global else .constGlobal', 'global.var.store'),
+    'global-lit-key-constant': one(
+        '  let gb := assignGlobalBlocks p.funcs fun f ids g => initBytes f (blockOf ids) g\n',
+        '  let gb := assignGlobalBlocks p.funcs fun _ _ _ => (none : Option (Array Zig.Byte))\n',
+        'global.lit.shared global.lit.distinct'),
+    'global-key-recheck-dropped': one('    if g.name.isNone && gb.keys[id - gb.named]! != bytes then\n',
+                                      '    if false then\n', 'global.lit.order'),
+    'global-init-type-unchecked': one(
+        '        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none\n',
+        '        pure (e.encode w)\n', 'global.init.type'),
+    'global-init-nan-accepted': one('      if x.isNaN then none else some (.float fmt x)\n',
+                                    '      some (.float fmt x)\n', 'global.nan'),
+    'global-extern-accepted': one('    if g.isExtern then\n', '    if false then\n', 'global.extern'),
+    'global-threadlocal-accepted': one('    if g.threadlocal then throw', '    if false then throw',
+                                       'global.threadlocal'),
+    'global-undefined-zero': one('      | none | some (.undef _) => pure (Array.replicate e.size .undef)\n',
+                                 '      | none | some (.undef _) => pure (Array.replicate e.size (.int 0))\n',
+                                 'global.undefined'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
