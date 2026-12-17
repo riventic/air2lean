@@ -307,7 +307,8 @@ theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : Threa
     WP.pure' ?_⟩))))
   refine WP.callMC (fun e he => (takeCancel_noErr he).elim) fun c m₂ ht => ?_
   obtain ⟨hc, cs, rfl⟩ := takeCancel_cases ht
-  exact ⟨rfl, hQ c G₁ _ k hc ((Inv.resume hg hi₁ |>.current t).cancels cs) rfl⟩
+  have hi₂ : Inv sp (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
+  exact ⟨rfl, hQ c G₁ _ k hc ((hi₂.current t).cancels cs) rfl⟩
 
 end FutureS
 end Full
