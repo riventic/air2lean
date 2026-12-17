@@ -233,9 +233,15 @@ theorem AddrOf.region {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Arra
     (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (regionIn p A S K a bs)) :=
   AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr.2.2⟩
 
+/-- Nonempty owned bytes of any kind (a stack local, a `[]const u8` argument that may be a
+constant global): their block's address. -/
+theorem AddrOf.bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (bytesAt p A S K bs)) :=
+  AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr⟩
+
 end Providers
 
-attribute [fsym_provider] AddrOf.known AddrOf.region Reaches.share Reaches.bauth
+attribute [fsym_provider] AddrOf.known AddrOf.region AddrOf.bytesAt Reaches.share Reaches.bauth
 
 /-! ## Providers over the whole precondition
 
