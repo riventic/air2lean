@@ -1,8 +1,9 @@
 # Unprobed CPU feature sets are translated without a record
 
 Audit of 2026-12-17 on `coord/batch-1217ae` `6a6757288`. Class: SOUNDNESS (fail closed). The
-translator admits a profile whose CPU feature set no native probe has observed. Status: open.
-The fix (a feature-set table as data; any other set is rejected) is pending the maintainer's
+translator admits a profile whose CPU feature set no native probe has observed. Status: the
+features with a known effect are closed by rejection (§Closed); the class stays open. The full
+fix (a feature-set table as data; any other set is rejected) is pending the maintainer's
 decision on which CPU the committed goldens are about
 ([export-host-cpu.md](export-host-cpu.md), draft PR #1120).
 
@@ -97,6 +98,58 @@ No wrong value follows from it as far as the Arm ARM states these instructions:
 
 These instructions are still unobserved and unchecked. Admitting them rests on reading the
 manual, not on a record.
+
+## x86_64: f64 arithmetic on the x87 (a wrong value)
+
+The x86_64-linux row required no CPU feature. A profile without `sse2` (`-mcpu=x86_64-sse-sse2`)
+was admitted: p4 (arc job `t04-abi-p4-20261217-173546-40417`, Zig 0.17.1 patched exporter)
+exported `fn mul(a: *const f64, b: *const f64, r: *f64) void { r.* = a.* * b.*; }` at that CPU
+and the translator reported `status checked`, exit 0, with the IEEE `f64` product as the model.
+
+Without SSE, LLVM computes `f64` (and, without `sse`, `f32`) arithmetic on the x87. Linux runs
+the x87 at 64-bit precision, so the product is rounded twice. p6 (arc job
+`t04-abi-p6-20261217-174855-13361`) compiled the same function with stock Zig 0.17.1 at both CPUs
+and linked it into a baseline executable (Zig cannot link a whole no-SSE executable: compiler_rt
+needs SSE returns). For a = `0x1.9dc6db51c7e3ep+0`, b = `0x1.38a962921b56bp+0`:
+
+| `-mcpu` | Code | Native result |
+| --- | --- | --- |
+| `baseline` | `movsd`, `mulsd`, `movsd` | `0x3fff95c22e4bc293` (IEEE) |
+| `x86_64-sse-sse2` | `fldl`, `fmull`, `fstpl` | `0x3fff95c22e4bc292` (one ulp below) |
+
+So the admitted translation states a result the program does not compute.
+
+Other x86_64 features checked against the rules:
+
+- `cx16` makes Zig's `max_atomic_bits` 128. The row's `atomicBits` is 64 at every CPU, so a
+  16-byte atomic stays rejected (conservative).
+- `fma` turns `@mulAdd` into `vfmadd`: the same value as compiler_rt's `fma`.
+- `avx512fp16` makes an `f16` `@mulAdd` one rounding: already rejected per operation
+  (`CheckCtx.checkMulAdd`, `tests/roadmap/mul-add-lowering`).
+- `f16c` converts `f16` with `vcvtph2ps`/`vcvtps2ph`: exact or correctly rounded, as the routines
+  (by the manuals, not a record; NaN payloads not compared).
+
+## Closed: the features with a known effect
+
+- **aarch64.** `Target.unmodelledFeatures` (`Target.aarch64Unmodelled`) lists every feature that
+  changes the lowering of an admitted operation in a way `Lowering.lean` does not check. The list
+  is derived from data: `tests/roadmap/aarch64-abi/feature_sweep.py` switches each of Zig's
+  aarch64 features on or off at the probed CPUs (`generic`, `apple_m1`,
+  `generic+outline_atomics`), compiles `lowering.zig` and records whether the `lower` rows are
+  the same, differ and pass `Lowering.lean`, or differ and fail it
+  (`tests/roadmap/aarch64-abi/features/<version>.txt`, every recorded version).
+  `test_cpu_features.py` fails when the list and the records differ. A profile with such a
+  feature is rejected with `CPU_FEATURE_UNMODELLED`, naming it.
+- **x86_64.** The row requires `sse` and `sse2` (`Target.requiredFeatures`). A profile without
+  them is rejected with `CPU_FEATURE_UNMODELLED`, as an aarch64 profile without `fp_armv8` now is.
+
+The committed goldens stay accepted: `apple_m5` has neither `lse128` nor `rcpc3`, and every
+x86_64 golden CPU (`znver4`, the baseline) has `sse2`. Mutant `cpu-feature-unmodelled-dropped`
+(`tests/roadmap/aarch64-abi/outline_mutants.py`) drops the rejection; `test_cpu_features.py`
+kills it.
+
+What stays open is the class: a feature whose effect lies outside `lowering.zig` (floats,
+layouts) at a CPU no probe ran. The full fix below closes it.
 
 ## Fix (pending the export-CPU decision)
 

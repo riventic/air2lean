@@ -80,9 +80,17 @@ def canonicalBuildMode (zigVersion mode : String) : Except String String :=
     if ["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"].contains mode then pure mode
     else throw s!"unsupported profile.build_mode '{mode}'"
 
-private abbrev Collect := StateM (Array String)
+/-- One profile violation. `cpuFeature`: the CPU's feature set is outside the target's model
+(`Target.requiredFeatures`, `Target.unmodelledFeatures`); the diagnostic is
+`CPU_FEATURE_UNMODELLED`, every other one `PROFILE_FAILURE`. -/
+structure Violation where
+  message : String
+  cpuFeature : Bool := false
+  deriving Repr
 
-private def report (message : String) : Collect Unit := modify (·.push message)
+private abbrev Collect := StateM (Array Violation)
+
+private def report (message : String) : Collect Unit := modify (·.push { message })
 
 /-- The value of a check, or `none` after recording its error. -/
 private def take? (result : Except String α) : Collect (Option α) :=
@@ -186,12 +194,18 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   for f in features.getD #[] do
     unless !f.isEmpty && !seen.contains f do report "profile.features: empty or duplicate feature"
     seen := seen.insert f
-  -- The target's rules need these CPU features (`Target.requiredFeatures`): fail closed.
+  -- The target's rules need these CPU features (`Target.requiredFeatures`), and describe no
+  -- CPU with these (`Target.unmodelledFeatures`): fail closed.
   if let (some t, some fs) := (qualifiedTarget, features) then
     for f in t.requiredFeatures do
       unless fs.contains f do
-        report s!"profile.features: the {t.arch}-{t.os} model needs the CPU feature {f} \
-          (docs/floats.md §Targets)"
+        modify (·.push { cpuFeature := true, message := s!"profile.features: the {t.arch}-{t.os} \
+          model needs the CPU feature {f} (docs/floats.md §Targets)" })
+    for f in t.unmodelledFeatures do
+      if fs.contains f then
+        modify (·.push { cpuFeature := true, message := s!"profile.features: the CPU feature {f} \
+          changes the lowering of operations the {t.arch}-{t.os} model admits, and no native \
+          record checks that lowering (docs/architecture-audit/unprobed-cpu-feature-sets.md)" })
   let buildMode ← take? (do canonicalBuildMode zigVersion (← strField p "build_mode"))
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then
@@ -238,7 +252,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
 def parse (j : Json) (schema : Nat) (zigVersion : String) : Except String BuildProfile :=
   match (collect j schema zigVersion).run #[] with
   | (some p, #[]) => .ok p
-  | (_, errors) => .error (errors[0]?.getD "invalid profile metadata")
+  | (_, errors) => .error ((errors[0]?.map (·.message)).getD "invalid profile metadata")
 
 /-- Serialized in generated source and proof reports. Legacy assumptions remain explicit. -/
 def toJson (p : BuildProfile) : Json :=

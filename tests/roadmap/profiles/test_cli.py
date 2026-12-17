@@ -49,6 +49,10 @@ def main():
     versioned = copy.deepcopy(CURRENT)
     versioned["profile"]["target_triple"] = "x86_64-linux.4.19...6.1-gnu.2.28"
     run(binary, [versioned])
+    # Without SSE, f64 arithmetic runs on the x87 and rounds twice (T04).
+    x87 = copy.deepcopy(versioned)
+    x87["profile"]["features"] = [f for f in x87["profile"]["features"] if f != "sse2"]
+    run(binary, [x87], error="needs the CPU feature sse2")
     mac = copy.deepcopy(CURRENT)
     mac["profile"]["target_triple"] = "aarch64-macos.13.0...15.0-none"
     mac["profile"]["abi"] = "none"
@@ -77,6 +81,11 @@ def main():
         soft = copy.deepcopy(base)
         soft["profile"]["features"] = [f for f in fs if f != "fp_armv8"]
         run(binary, [soft], error="needs the CPU feature fp_armv8")
+        # A feature whose lowering no record checks (`Target.unmodelledFeatures`, T04).
+        for feature in ("lse128", "rcpc3"):
+            wide = copy.deepcopy(base)
+            wide["profile"]["features"] = sorted(fs + [feature])
+            run(binary, [wide], error=f"the CPU feature {feature} changes the lowering")
     run(binary, [CURRENT], ["--profile", "abi64-le-v1", "--float-semantics", "compiler-rt"], mode="compiler-rt")
     for field in CURRENT["profile"]:
         malformed = copy.deepcopy(CURRENT)

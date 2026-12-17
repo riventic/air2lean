@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Designated mutants of the aarch64 16-byte atomic rejections: the outline-atomics `cmpxchg`
-(`CheckCtx.checkOutlineAtomic`, `Dialect.cas16ViaHelper`) and the `seq_cst` load with `lse2`
-(`CheckCtx.checkSeqCstLowering`, `Dialect.scLoad16ViaLdp`).
+"""Designated mutants of the aarch64 CPU-feature rejections: the outline-atomics `cmpxchg`
+(`CheckCtx.checkOutlineAtomic`, `Dialect.cas16ViaHelper`), the `seq_cst` load with `lse2`
+(`CheckCtx.checkSeqCstLowering`, `Dialect.scLoad16ViaLdp`) and the unmodelled CPU features
+(`BuildProfile.collect`, `Target.unmodelledFeatures`).
 
 `run WORK --zig-air ZIG...` builds, per mutant, a check tree (scripts/check-tree.py) whose
 mutated translator source carries the mutant, builds the translator there with Lake and runs
-`test_outline_atomics.py`'s real-export check with it. The mutated translator must build, and the
+its killer's check with it (`KILLERS`; default `test_outline_atomics.py`'s real-export check).
+The mutated translator must build, and the
 check must fail with an assertion (a wrong report or translation); a mutant that passes, or fails
 for another reason, aborts the run: a survivor is a finding. Only a rejected mutant reports its
 kill. Run it under scripts/build-guard.py. `--self-test` checks every anchor.
@@ -20,6 +22,9 @@ kill. Run it under scripts/build-guard.py. `--self-test` checks every anchor.
   killed by the accepted `seq_cst` load at `neoverse_v1` and aarch64-macos's `apple_m1`.
 - `sc-load16-any-order`: the rejection ignores the ordering; killed by the rejected `.acquire`
   and `.monotonic` 16-byte loads on an `lse2` CPU.
+- `cpu-feature-unmodelled-dropped`: a profile with an unmodelled CPU feature (`lse128`, `rcpc3`)
+  is admitted (the finding of docs/architecture-audit/unprobed-cpu-feature-sets.md back); killed
+  by `test_cpu_features.py`'s check.
 """
 import argparse
 import importlib.util
@@ -41,6 +46,7 @@ FEATURES = '  d.aarch64Lowers (d.features.contains "outline_atomics" && !d.featu
 KIND = "  let .cmpxchg weak ptr .. := op | return\n"
 LSE2 = '  d.aarch64Lowers (d.features.contains "lse2")\n'
 SC_LOAD = "  let .atomicLoad ptr .seqCst := op | return\n"
+UNMODELLED = "    for f in t.unmodelledFeatures do\n"
 # mutant -> (file, [(old, new)])
 MUTANTS = {
     "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean",
@@ -49,11 +55,15 @@ MUTANTS = {
     "sc-load16-ignores-features": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers true\n")]),
     "sc-load16-lse2-ignored": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers false\n")]),
     "sc-load16-any-order": ("Air2Lean/Check.lean", [(SC_LOAD, "  let .atomicLoad ptr _ := op | return\n")]),
+    "cpu-feature-unmodelled-dropped": ("Air2Lean/Air/Profile.lean",
+                                       [(UNMODELLED, "    for f in ([] : List String) do\n")]),
 }
+# mutant -> its killer, when not KILLER
+KILLERS = {"cpu-feature-unmodelled-dropped": "tests/roadmap/aarch64-abi/test_cpu_features.py"}
 
 
-def load_test():
-    spec = importlib.util.spec_from_file_location("test_outline_atomics", ROOT / KILLER)
+def load_test(killer):
+    spec = importlib.util.spec_from_file_location(Path(killer).stem, ROOT / killer)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -61,7 +71,6 @@ def load_test():
 
 def run(work, compilers, only=()):
     work = Path(work)
-    test = load_test()
     unknown = set(only) - set(MUTANTS)
     if unknown:
         raise SystemExit(f"unknown mutants: {', '.join(sorted(unknown))}")
@@ -79,6 +88,8 @@ def run(work, compilers, only=()):
             sys.stderr.write(built.stdout[-4000:])
             raise SystemExit(f"{name}: the mutated translator does not build (an invalid mutant)")
         binary = tree / ".lake/build/bin/air2lean"
+        killer = KILLERS.get(name, KILLER)
+        test = load_test(killer)
         failure = None
         for zig in compilers:
             with tempfile.TemporaryDirectory(prefix="air2lean-outline-mutant-") as tmp:
@@ -90,7 +101,7 @@ def run(work, compilers, only=()):
         if failure is None:
             raise SystemExit(f"{name}: SURVIVED (the real-export check passes on the mutant)")
         print(f"{name}: rejected: {failure}")
-        log_kill(SELF, name, KILLER)
+        log_kill(SELF, name, killer)
 
 
 def self_test():

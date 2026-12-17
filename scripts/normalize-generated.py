@@ -37,9 +37,13 @@ def digest(data):
 
 
 # `Target.requiredFeatures` (Air2Lean/Air/Dialect.lean) by architecture: the CPU features a
-# profile must list. aarch64: the float rules need the float instructions.
+# profile must list. aarch64: the float rules need the float instructions; x86_64: SSE, not x87.
 # tests/roadmap/profiles/test_required_features.py fails when this copy and the Lean rows differ.
-REQUIRED_FEATURES = {"aarch64": ("fp_armv8",)}
+REQUIRED_FEATURES = {"aarch64": ("fp_armv8",), "x86_64": ("sse", "sse2")}
+# `Target.unmodelledFeatures` by architecture: the CPU features a profile must not list (they
+# change a lowering no native record checks; docs/architecture-audit/unprobed-cpu-feature-sets.md).
+# Compared with the Lean rows by the same test.
+UNMODELLED_FEATURES = {"aarch64": ("lse128", "rcpc3")}
 
 
 def profile_for_air(doc):
@@ -102,6 +106,10 @@ def profile_for_air(doc):
     for feature in REQUIRED_FEATURES.get(target[0], ()):
         if feature not in fs:
             raise ValueError(f"incompatible target profile: the {target[0]} model needs the CPU feature {feature}")
+    for feature in UNMODELLED_FEATURES.get(target[0], ()):
+        if feature in fs:
+            raise ValueError(f"incompatible target profile: the CPU feature {feature} changes a lowering "
+                             f"the {target[0]} model does not check")
     if (p["build_mode"] not in {"Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"} or
             p["float_mode"] != "per-instruction" or p["error_layout"] != "type-table" or
             p["export_stage"] != "analyzed-air"):
