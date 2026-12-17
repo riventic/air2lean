@@ -25,6 +25,7 @@ pub const STuple = struct { t: struct { E, u8, u8 } };
 pub const STupleOpt = struct { t: struct { ?u8, u8 } };
 pub const Inner = struct { e: F, y: u16 };
 pub const SNested = struct { x: u16, s: Inner };
+pub const InnerPair = struct { Inner, u16 };
 pub const U = union(enum) { a: u8, b: u16 };
 pub const SWithUnion = struct { u: U, e: E };
 pub const UStruct = union(enum) { s: struct { a: u16, b: u8 }, x: u8 };
@@ -100,7 +101,7 @@ pub fn intToNestedStructs(x: u96) u32 {
     const a: [2]SNested = @bitCast(x);
     return ix(a[0].s.e) | @as(u32, ix(a[1].s.e)) << 4 | @as(u32, a[1].s.y) << 8 | @as(u32, a[1].x & 0xff) << 24;
 }
-/// A tagged union field (its own encoding) beside an error. Item 1's payload plus 0x1000 · `ix`.
+/// A tagged union field (its own encoding) beside an error. Item 1's payload, `ix` of its error at bit 16.
 pub fn intToWithUnionStructs(x: u96) u32 {
     const a: [2]SWithUnion = @bitCast(x);
     const v: u32 = switch (a[1].u) {
@@ -119,7 +120,7 @@ pub fn intToStructUnions(x: u96) u16 {
 }
 /// A struct holding an error as a tuple field.
 pub fn intToStructTuples(x: u96) u32 {
-    const a: [2]struct { Inner, u16 } = @bitCast(x);
+    const a: [2]InnerPair = @bitCast(x);
     return ix(a[1][0].e) | @as(u32, a[1][0].y) << 8 | @as(u32, a[1][1] & 0xff) << 24;
 }
 /// A struct holding an error as an optional payload. Item 1: 0x300 null.

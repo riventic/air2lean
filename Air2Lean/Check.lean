@@ -674,8 +674,8 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
       -- Its bits are its ABI size, its memory image the exporter's layout. A struct's fields are
       -- decoded by the cast's dictionaries (`Zig.Enc.record`), so they take its own context; a
       -- tagged union's payloads by the union's registered instance: they are fields.
-      let isStruct := ty matches .struct ..
-      for (_, t) in fields do let _ ← if isStruct then recur t else field t
+      let castDecodesFields := if ty matches .struct .. then recur else field
+      for (_, t) in fields do let _ ← castDecodesFields t
       (8 * ·) <$> sizeOf id
   | .int _ bits | .float bits => pure bits
   | .bool => pure 1
