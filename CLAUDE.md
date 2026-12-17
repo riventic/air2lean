@@ -247,8 +247,9 @@ Use `python3 scripts/register.py remaining` for the shortlist and
   (`until grep -qE "<done>|failed" <log>`), never on `pgrep -f <pattern>`: the pattern matches the
   waiting shell itself, so the loop never ends.
 - **Measure locally.** For a retrospective run `python3 -B scripts/session-usage.py SESSION.jsonl`
-  on the coordinator log. Compare cache writes and output per landed change separately from
-  cache reads. Keep transcripts private.
+  on the coordinator log. Add `--compare BASE TIP` for requirement, engine and workaround
+  counts at two commits across all contributors. Compare cache writes and output per landed
+  change separately from cache reads. Keep transcripts private.
 - **Stop only your own processes.** Many agents share this machine. Kill a process by the PID you
   started (`$!`, a recorded PID file), never by a pattern (`pkill -f …`, `killall`): a pattern
   also matches other agents' builds and wait loops.

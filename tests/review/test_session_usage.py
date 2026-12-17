@@ -1,10 +1,12 @@
 """Black-box checks with synthetic transcripts. No local Claude data needed."""
 import json
+import runpy
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts/session-usage.py'
@@ -16,6 +18,18 @@ def message(mid, tokens, blocks=()):
 
 
 class SessionUsage(unittest.TestCase):
+    def test_project_totals(self):
+        roadmap = '| A01 | First | complete | done |\n| A02 | Second | open | pending |\n'
+        ledger = json.dumps(dict(rows=[dict(status='open', workaround_sites=['a', 'b']),
+                                       dict(status='closed', workaround_sites=[])]))
+        with patch.object(sys, 'path', [str(SCRIPT.parent), *sys.path]), \
+                patch.object(subprocess, 'check_output', side_effect=[roadmap, ledger]) as show:
+            totals = runpy.run_path(str(SCRIPT))['snapshot']('HEAD')
+        self.assertEqual(totals, dict(requirements=2, complete=1, open_engine_rows=1,
+                                      workaround_sites=2))
+        self.assertEqual([call.args[0][-1] for call in show.call_args_list],
+                         ['HEAD:ROADMAP.md', 'HEAD:assurance/engine-ledger.json'])
+
     def test_rollup(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'test.jsonl'
