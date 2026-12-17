@@ -1,6 +1,7 @@
 # Zig 0.17.1 in CI and release metadata
 
-Status: record of the 0.17.1 upgrade work. For the versions supported today see
+This page describes how Zig 0.17.1 is wired into CI and the release metadata. For the support
+level of every version see
 [support-matrix.md](support-matrix.md) and `compatibility.json`; for the declared
 version × host × target paths see [target-matrix.md](target-matrix.md).
 
