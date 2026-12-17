@@ -68,15 +68,14 @@ for name in Wrappers.realloc_of Wrappers.allocSentinel_of FBA.fallocSpec FBA.fth
     FBA.fthread_resize FBA.fthread_remap FBA.fthread_free FBA.freset_spec FBA.fown_init \
     FBA.fallocator_init FBA.fallocator_creation FBA.fallocSpec.creation FBA.ledger \
     FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room FBA.fown_init_at \
-    Client.client_spec Client.client_start; do
+    Client.client_spec; do
   named+=(--declaration "AllocFba.$name")
 done
-check_library() {  # the library, including creation/domain controls and AllocFba/Eval.lean (`#guard`s)
-  python3 -B scripts/fixtures.py build AllocFba &&
-  python3 -B scripts/fixtures.py audit AllocFba.Client AllocFba.Full \
-    AllocFba.Wrappers AllocFba.Creation AllocFba.CreationDomain "${named[@]}"
-}
-check_library
+modules=(AllocFba.Client AllocFba.Full AllocFba.Wrappers AllocFba.Creation AllocFba.CreationDomain)
+# The library, including creation/domain controls and AllocFba/Eval.lean (`#guard`s).
+python3 -B scripts/fixtures.py build AllocFba
+python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
+  --declaration AllocFba.Client.client_start
 # The same proof text over the Zig 0.16.0, 0.15.2 and 0.14.1 translations, each in a check tree
 # with it in place of the retained one (scripts/check-tree.py: the tree clones the root build).
 # The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code in every
@@ -86,6 +85,9 @@ check_library
 # Instances are named by their key, which covers their comptime arguments: 0.14.1's
 # `alignedAlloc` instance has another name, which its check tree's proof modules take
 # (scripts/fixtures.py version-names: matched only where each translation has one instance).
+# The start-memory example (AllocFba/Start.lean) names 0.16.0's and 0.17.1's six globals; 0.15.2
+# and 0.14.1 have a seventh (the empty constant their `mem.sliceAsBytes` returns), so their trees
+# build and audit every other module.
 proofs=()
 for f in "$here"/AllocFba/*.lean; do
   if [ "$(basename "$f")" != Gen.lean ]; then proofs+=("$f"); fi
@@ -100,7 +102,14 @@ for v in 0.16.0 0.15.2 0.14.1; do
     if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
   done
   python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
-  (cd "$tree" && check_library)
+  if [ "$v" = 0.16.0 ]; then
+    (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval AllocFba.Start &&
+      python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
+        --declaration AllocFba.Client.client_start)
+  else
+    (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval &&
+      python3 -B scripts/fixtures.py audit "${modules[@]}" "${named[@]}")
+  fi
 done
 bash "$here/mutant.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then

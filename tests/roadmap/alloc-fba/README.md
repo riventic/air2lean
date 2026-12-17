@@ -15,7 +15,8 @@ is modelled by hand.
 | `AllocFba/Gen.lean` | the retained translation (Zig 0.17.1's); `check.sh` requires the fresh one to be byte-identical, and builds and audits the whole library again over 0.16.0's, 0.15.2's and 0.14.1's, each in a check tree (`scripts/check-tree.py`) |
 | `AllocFba/Impl.lean` | the translated entries as the raw vtable `impl` and the function pointers `fns` of the generated vtable constant |
 | `AllocFba/Full.lean` | `FBA.fallocSpec : FAllocSpec FLogic.total impl ctx (FBA.finv ctx B γ e)` for every struct, buffer and epoch `e` of a reset ledger `γ` (`fsym` with the updates of the returns); `FBA.ledger` (the second `ResetLedger` instance), `FBA.freset_spec` (the whole epoch token for the next one), `FBA.fown_init` (a new ledger); `FBA.fthread_alloc_at`: `alloc` exactly, for every request, over the state `FBA.fownAt` with `end_index` exposed (`some` and the new index when the padded request `ei + fpad B ei k + n` ends inside the buffer, else `null`), from which the contract's `alloc` is derived |
-| `AllocFba/Client.lean` | `Client.client_spec`: `fba_client v` returns, without an error, `1`–`4` (out of memory) or `v + v + (v +% 1)`, an `FTotalTriple` walked by `fsym` from the contracts only: the initialized FBA invariant (`fallocator_init`), the wrappers' contracts over `FBA.fallocSpec` and the reset contract (`freset_spec`); `Client.client_start`: the same from the program's start memory `mem0` (the strength example) |
+| `AllocFba/Client.lean` | `Client.client_spec`: `fba_client v` returns, without an error, `1`–`4` (out of memory) or `v + v + (v +% 1)`, an `FTotalTriple` walked by `fsym` from the contracts only: the initialized FBA invariant (`fallocator_init`), the wrappers' contracts over `FBA.fallocSpec` and the reset contract (`freset_spec`) |
+| `AllocFba/Start.lean` | `Client.client_start`: the same from the program's start memory `mem0` (the strength example; its proof names the program's six globals, Zig 0.16.0 and 0.17.1) |
 | `AllocFba/Eval.lean` | `#guard`s: the translated functions evaluate to `expected.txt` from `mem0` |
 | `AllocFba/Wrappers.lean` | the generated `std.mem.Allocator` wrappers over `FAllocSpec`, for every allocator invariant (`fsym` walks their code; no `Wrap.*`); a wrapper that may push a result slot owns the stack token and room for it, one bound for every Zig version (`stackCharge 24 8`, `create`: `stackCharge 16 8`) |
 | `mutant.sh` | an `alloc` that does not advance `end_index` fails the `FBA.fallocSpec` proof; the same mutation of the 0.17.1 wasm32 translation fails its `Eval.lean` |
@@ -58,3 +59,10 @@ instance is named by its key, which covers its comptime arguments, so 0.14.1's `
 (a `u29` alignment) has another name: its check tree's proof modules take it
 (`scripts/fixtures.py version-names`, which matches an instance only where each translation has
 exactly one of that function).
+
+Not over 0.15.2 and 0.14.1: `Client.client_start` (`Start.lean`). Its proof names the program's
+globals (`gs`, `mem0_eq`), and those versions' start memory has a seventh, the empty constant
+that their std's `mem.sliceAsBytes` returns for an empty slice. Their check trees build and audit
+every other module. One proof text for every version needs the translator to name the start
+globals (a `Gen` definition that `mem0` unfolds to), so that a start proof frames the globals it
+does not use generically.
