@@ -668,6 +668,43 @@ SEM = {
     'vec-byte-lanes-before-bound': one('  if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck',
                                        '  if byteLanes f t then checkBound f t k else StateT.lift stuck',
                                        'vec.item.ptr.bits.bounds'),
+    # Globals: pointer constants and the memory at program start (`withGlobals`).
+    'global-ptr-offset-dropped': one('    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)\n',
+                                     '    | true, some b => pure (.ptr ⟨some b, 0⟩)\n', 'global.offset'),
+    'global-ptr-type-unchecked': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match true, (f.globals[g]?).bind Global.block with\n', 'global.ptr.type'),
+    'global-unassigned-block-zero': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',
+        'global.unassigned'),
+    'global-const-writable': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
+    'global-var-read-only': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                'if false then .global else .constGlobal', 'global.var.store'),
+    # The key of an unnamed constant's block: its bytes and its type's alignment.
+    'global-lit-key-bytes-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, some (#[] : Array Zig.Byte))\n',
+        'global.lit.distinct'),
+    'global-lit-key-align-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (1, initBytes f (blockOf ids) g)\n', 'global.lit.align'),
+    'global-cycle-accepted': one('  if let some (k, j) := gb.cyclic[0]? then\n',
+                                 '  if let some (k, j) := (none : Option (Nat × Nat)) then\n', 'global.lit.cycle'),
+    'global-noinit-accepted': one('    | none => none\n    | some init => do\n',
+                                  '    | none => some #[.undef]\n    | some init => do\n', 'global.noinit'),
+    'global-init-type-unchecked': one(
+        '        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none\n',
+        '        pure (e.encode w)\n', 'global.init.type'),
+    'global-init-nan-accepted': one('      if x.isNaN then none else some (.float fmt x)\n',
+                                    '      some (.float fmt x)\n', 'global.nan'),
+    'global-extern-accepted': one('    if g.isExtern then\n', '    if false then\n', 'global.extern'),
+    'global-threadlocal-accepted': one('    if g.threadlocal then throw', '    if false then throw',
+                                       'global.threadlocal'),
+    'global-undefined-zero': one('      | .undef _ => pure (Array.replicate e.size .undef)\n',
+                                 '      | .undef _ => pure (Array.replicate e.size (.int 0))\n',
+                                 'global.undefined'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check

@@ -1465,11 +1465,6 @@ by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
 def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
   if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
 
-/-- The "block" of an unnamed constant that only debug information names (`collectGlobals`): it
-has none. A pointer constant to it is a placeholder (`FCtx.resolveVal`), so a use that
-`Op.effects` missed fails to compile instead of naming another block. -/
-def noGlobalBlock : Nat := 2 ^ 64
-
 /-- The term of the operand `v`. An `undefined` operand is outside the subset
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
@@ -5004,101 +4999,31 @@ def FCtx.globalBytes (fc : FCtx) (g : Global) (externField : Option String := no
     let enc := encodeTerm (fc.resolveVal #[] init) ty
     fc.storageExpr g.ty ((fc.nanConstBytes? init enc).getD enc)
 
-/-- Every pointer constant in `v`, at any depth, whose pointer type's alignment `a` (`ptr_align`)
-is known and divides its offset: its global and `a`. Zig guarantees `(addr + off) % a = 0`, so
-then `addr % a = 0`: `a` is a true lower bound on the global's address alignment. -/
-partial def Val.ptrConstAligns (layouts : Array Layout) (v : Val) : Array (Nat × Nat) :=
-  match v with
-  | .ptrConst ty g off => match layouts[ty]?.bind (·.ptrAlign) with
-    | some a => if 0 < a && off % a == 0 then #[(g, a)] else #[]
-    | none => #[]
-  | .agg _ vs => vs.flatMap (Val.ptrConstAligns layouts)
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => Val.ptrConstAligns layouts v
-  | .sliceConst _ p n => Val.ptrConstAligns layouts p ++ Val.ptrConstAligns layouts n
-  | _ => #[]
-
-/-- The indices of `f.globals` that the program uses: the globals that a value, place or access
-operand (`Op.effects`, not `Effects.debug`) or a named global's initial value points into, and
-the globals that their initial values point into, up to a fixpoint. An unnamed constant that
-only a `dbg_var_ptr` names (a comptime constant's address, e.g. a `const` packed struct passed
-by value) is not used. -/
-partial def Func.usedGlobals (f : Func) : Array Nat :=
-  let operands := f.allInsts.flatMap fun i =>
-    let e := i.op.effects
-    e.values ++ e.places ++ e.access.map (·.1) ++ e.derives.toArray
-  let named := (f.globals.zipIdx.filter (·.1.name.isSome)).map (·.2)
-  let rec go (used : Array Nat) (todo : List Nat) : Array Nat :=
-    match todo with
-    | [] => used
-    | g :: rest =>
-      if used.contains g then go used rest else
-        let next := ((f.globals[g]?.bind (·.init)).map Val.ptrGlobals).getD #[]
-        go (used.push g) (next.toList ++ rest)
-  go #[] (named.toList ++ (operands.flatMap Val.ptrGlobals).toList)
-
 /-- The globals of the program, and the block of each global of each function (by function
-name). A named global is one block, shared by name. An unnamed constant (a string literal) with
-the same type and value as another one shares its block; one that the program does not use
-(`Func.usedGlobals`) has no block (`noGlobalBlock`). Named globals come first. An `extern`
+name): the program's block table (`assignGlobalBlocks`), with the bytes of each block. An
+unnamed constant with the same initial bytes term as another one shares its block. An `extern`
 global gets an `ExternInit` field named after it (`prefix_` stripped), in block order. -/
 def collectGlobals (funcs : Array Func) (mkFc : Func → Array Nat → FCtx) (prefix_ : String := "") :
     Array ProgGlobal × Array (String × Array Nat) := Id.run do
-  let mut named : Array String := #[]
-  for f in funcs do
-    for g in f.globals do
-      if let some n := g.name then
-        if !named.contains n then named := named.push n
-  let mut ids : Array (String × Array Nat) := funcs.map fun f =>
-    (f.name, f.globals.map fun g => (g.name.bind named.idxOf?).getD 0)
-  -- A constant can point to a constant after it in `Func.globals` (the exporter adds them in the
-  -- order it finds them), so the last one comes first.
-  let mut unnamed : Array (String × Nat) := #[]
-  for (f, k) in funcs.zipIdx do
-    let used := f.usedGlobals
-    for j in (List.range f.globals.size).reverse do
-      let g := f.globals[j]!
-      if g.name.isNone && !used.contains j then
-        ids := ids.set! k (f.name, ids[k]!.2.set! j noGlobalBlock)
-      else if g.name.isNone then
-        let bytes := (mkFc f ids[k]!.2).globalBytes g
-        let id := match unnamed.findIdx? (·.1 == bytes) with
-          | some u => named.size + u
-          | none => named.size + unnamed.size
-        if id == named.size + unnamed.size then
-          unnamed := unnamed.push (bytes, (f.layouts[g.ty]?.bind (·.align)).getD 1)
-        ids := ids.set! k (f.name, ids[k]!.2.set! j id)
+  let gb := assignGlobalBlocks funcs fun f ids g => (mkFc f ids).globalBytes g
   let mut out : Array ProgGlobal := #[]
   let mut fields : Array String := typeCoreNames.push "mk"
-  for n in named do
-    let some (f, k) := funcs.zipIdx.find? fun (f, _) => f.globals.any (·.name == some n)
-      | continue
-    let some g := f.globals.find? (·.name == some n) | continue
-    let fc := mkFc f ids[k]!.2
-    let externField := if g.isExtern then
-      some (freshName (plainName (mangleName prefix_ n)) fields) else none
-    if let some field := externField then fields := fields.push field
-    out := out.push { label := n, bytes := fc.globalBytes g externField,
-                      align := (f.layouts[g.ty]?.bind (·.align)).getD 1, isVar := !g.isConst,
-                      externField := externField.map (·, emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId g.ty)),
-                      externPtr := g.isExtern && tyHoldsPtr f.types g.ty,
-                      tls := g.threadlocal }
-  for (bytes, align) in unnamed do
-    out := out.push { label := "a constant", bytes, align }
-  -- The block's alignment is what Zig guarantees for the global's address (MM-1): its declared
-  -- alignment, which the export does not record. Each pointer constant into it at an offset its
-  -- alignment divides is a true lower bound (`Val.ptrConstAligns`); the largest one caps the
-  -- type's ABI alignment (`&g` of an `align(1)` global is `*align(1) T`). The smallest one is not
-  -- a bound: `&g.a : *u8` or a coercion to `*align(1) T` of an aligned global claims less.
-  let mut bound : Array Nat := out.map fun _ => 0
-  for (f, k) in funcs.zipIdx do
-    let vals := f.allInsts.flatMap (placeOperands ·.op) ++ f.globals.filterMap (·.init)
-    for (g, a) in vals.flatMap (Val.ptrConstAligns f.layouts) do
-      if let some id := ids[k]!.2[g]? then
-        if id < bound.size then bound := bound.set! id (Nat.max bound[id]! a)
-  for (b, id) in bound.zipIdx do
-    if let some pg := out[id]? then
-      if 0 < b && b < pg.align then out := out.set! id { pg with align := b }
-  return (out, ids)
+  for ((k, j), id) in gb.defs.zipIdx do
+    let some f := funcs[k]? | continue
+    let some g := f.globals[j]? | continue
+    let align := gb.aligns[id]!
+    match g.name with
+    | some n =>
+      let fc := mkFc f gb.ids[k]!.2
+      let externField := if g.isExtern then
+        some (freshName (plainName (mangleName prefix_ n)) fields) else none
+      if let some field := externField then fields := fields.push field
+      out := out.push { label := n, bytes := fc.globalBytes g externField, align, isVar := !g.isConst,
+                        externField := externField.map (·, emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId g.ty)),
+                        externPtr := g.isExtern && tyHoldsPtr f.types g.ty,
+                        tls := g.threadlocal }
+    | none => out := out.push { label := "a constant", bytes := gb.keys[id - gb.named]!, align }
+  return (out, gb.ids)
 
 /-- The enums whose tag names a function reads (`@tagName`), as `(Zig name, Lean name, fields,
 exhaustive, tag bits)`. -/

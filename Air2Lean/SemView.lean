@@ -577,12 +577,25 @@ def ArgsView (m₀ : Mem) (f : Func) (V : InstId → Option (Array Value)) (VT :
     ∃ s a, args[idx]? = some (.slice s) ∧ ptrAlignOf f t = some a ∧ Holds m₀ f (VT k) s a items ∧
       ∀ v ∈ items, v.noPtr = true
 
-/-- The environment of a run with the view `V`: no pointers, and each viewed instruction holds its
-argument. -/
-def EnvOk (f : Func) (V : InstId → Option (Array Value)) (args : List Value) (env : Env) : Prop :=
-  (∀ k t v, env k = some (t, v) → v.noPtr = true) ∧
-  ∀ k items t v, V k = some items → env k = some (t, v) →
+/-- No global of `f` has a block (`Global.block`), so no pointer constant has a value
+(`operand_ptrConst`): a view runs a function without global blocks, as a function without memory
+has (a pointer constant is a memory use, `memoryFunctions`). -/
+abbrev NoBlocks (f : Func) : Prop := f.globals.toList.all (·.block.isNone) = true
+
+theorem NoBlocks.block {f : Func} (h : NoBlocks f) (g : Nat) : (f.globals[g]?).bind Global.block = none := by
+  cases hg : f.globals[g]? with
+  | none => rfl
+  | some x =>
+    have hx : x ∈ f.globals.toList := Array.mem_toList_iff.mpr (Array.mem_of_getElem? hg)
+    simpa using List.all_eq_true.mp h x hx
+
+/-- The environment of a run with the view `V`: no pointers, each viewed instruction holds its
+argument, and no global has a block. -/
+structure EnvOk (f : Func) (V : InstId → Option (Array Value)) (args : List Value) (env : Env) : Prop where
+  vals : ∀ k t v, env k = some (t, v) → v.noPtr = true
+  views : ∀ k items t v, V k = some items → env k = some (t, v) →
     ∃ idx, argAt f k = some (idx, t) ∧ args[idx]? = some v
+  noBlocks : NoBlocks f
 
 def ExitOk : Exit → Prop
   | .br _ v | .ret v => v.noPtr = true
@@ -592,7 +605,7 @@ theorem EnvOk.set' {f : Func} {V : InstId → Option (Array Value)} {args : List
     (h : EnvOk f V args env) (id : InstId) (t : TyId) (v : Value) (hv : v.noPtr = true)
     (hV : ∀ items, V id = some items → ∃ idx, argAt f id = some (idx, t) ∧ args[idx]? = some v) :
     EnvOk f V args (env.set id t v) := by
-  refine ⟨fun k t' w hk => ?_, fun k items t' w hk he => ?_⟩
+  refine ⟨fun k t' w hk => ?_, fun k items t' w hk he => ?_, h.noBlocks⟩
   · simp only [Env.set] at hk; split at hk
     · cases hk; exact hv
     · exact h.1 k t' w hk
@@ -610,10 +623,18 @@ theorem constVal_noPtr (f : Func) (v : Val) : OkR (·.noPtr = true) (constVal f 
   cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;>
     first | (cases hw; rfl) | cases hw | exact noPtr_partWise.packedConst_ok _ _ _ _ hw
 
+/-- Without global blocks a pointer constant has no value. -/
+theorem operand_ptrConst {f : Func} (h : NoBlocks f) (env : Env) (t g off : Nat) :
+    operand f env (.ptrConst t g off) = stuck := by
+  simp only [operand]
+  rw [h.block g]
+  cases f.plainPtr t <;> rfl
+
 theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (v : Val) : OkR (·.noPtr = true) (operand f env v) := by
   intro w hw
   cases v with
+  | ptrConst t g off => rw [operand_ptrConst h.noBlocks] at hw; cases hw
   | inst k =>
     simp only [operand] at hw
     cases hk : env k with
@@ -1237,11 +1258,12 @@ def execFuncV (prog : Prog) (call : Oracle) (view : InstId → Option (Array Val
 
 /-- A canonically pure function that reads memory only through the viewed slices:
 `execFunc` from `m₀` gives the values and errors of its view, and a memory up to reads of
-`m₀`; the view leaves every other field, including ticks, exactly as in `m₀`. -/
+`m₀`; the view leaves every other field, including ticks, exactly as in `m₀`. No global of the
+function has a block (`hblocks`; a certificate's literal function has none, by evaluation). -/
 theorem execFunc_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) (call : Oracle)
     (V : InstId → Option (Array Value)) (VT : InstId → TyId)
     (hro : roBody f V VT f.body.toList = true) (hargs : ArgsView m₀ f V VT args)
-    (hpure : prog.ticked f.name = false) :
+    (hpure : prog.ticked f.name = false) (hblocks : NoBlocks f := by decide) :
     RelR (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFunc prog call f args).run m₀) ((execFuncV prog call V f args).run m₀) := by
   unfold execFunc execFuncV
@@ -1249,7 +1271,7 @@ theorem execFunc_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
   split
   · simp only [StateT.run_bind]
     have hsim := execBody_view prog m₀ f args call V VT hargs hpure f.body.toList (fun _ => none) hro
-      ⟨fun _ _ _ h => (by cases h), fun _ _ _ _ _ h => (by cases h)⟩ {} m₀
+      ⟨fun _ _ _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), hblocks⟩ {} m₀
       ⟨rfl, fun _ _ h => (by cases h)⟩ (UpToReads.refl m₀)
     refine relR_bind hsim ?_
     rintro ⟨⟨e, fr⟩, m⟩ ⟨⟨e', fr'⟩, m'⟩ ⟨h1, _, hfr, hm, rfl⟩

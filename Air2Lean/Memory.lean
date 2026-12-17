@@ -346,6 +346,36 @@ def placeOperands (op : Op) : Array Val :=
   let e := op.effects
   e.values ++ e.places
 
+/-- The globals that the pointer constants of `v` point into, at any depth. -/
+partial def Val.ptrGlobals (v : Val) : Array Nat :=
+  match v with
+  | .ptrConst _ g _ => #[g]
+  | .agg _ elems => elems.flatMap Val.ptrGlobals
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.ptrGlobals
+  | .sliceConst _ p l => p.ptrGlobals ++ l.ptrGlobals
+  | _ => #[]
+
+/-- Visit the unnamed constant `j` of `f` (`isConst`): first the unnamed constants its initial
+value points into, then `j` itself, with `true` if one of them was not placed before it (a
+cycle). `st`: the constants visited, and the constants placed in order. -/
+partial def Func.constVisit (f : Func) (isConst : Nat → Bool) (j : Nat)
+    (st : Array Nat × Array (Nat × Bool)) : Array Nat × Array (Nat × Bool) :=
+  if st.1.contains j then st else
+    let targets := (((f.globals[j]?.bind (·.init)).map Val.ptrGlobals).getD #[]).filter isConst
+    let (seen, out) := targets.foldl (fun st t => f.constVisit isConst t st) (st.1.push j, st.2)
+    (seen, out.push (j, targets.any fun t => !out.any (·.1 == t)))
+
+/-- The unnamed constants of `f` among `used`, in the order the program's block table places them
+(`assignGlobalBlocks`): from the last to the first, each after the unnamed constants its initial
+value points into (a post-order), so that its key sees their blocks. The exporter adds a constant
+after the ones it points into, and then the order is the last to the first. `true`: the constant
+is on a cycle of such pointers, so a constant it points into has no block yet (`Check` rejects
+it). -/
+def Func.constOrder (f : Func) (used : Array Nat) : Array (Nat × Bool) :=
+  let isConst (j : Nat) : Bool := used.contains j && (f.globals[j]?.any (·.name.isNone))
+  ((List.range f.globals.size).reverse.foldl
+    (fun st j => if isConst j then f.constVisit isConst j st else st) (#[], #[])).2
+
 /-- The places of the `alloc` `a`. -/
 def placesOf (roots : Array (InstId × InstId)) (a : InstId) : Array InstId :=
   roots.filterMap fun (p, r) => if r == a then some p else none

@@ -33,7 +33,9 @@ The fragment:
   (§Pointers and addresses); `==`/`!=` and
   the order of two pointers compare their addresses (`Zig.ptrEqAddr`, `Zig.ptrLt`, `Zig.ptrLe`);
   `@memset`, `@memcpy` and `@memmove` of slices and array pointers, slicing, `@fieldParentPtr`
-  and pointers into a slice's fields (§Bulk memory, slicing and parent pointers);
+  and pointers into a slice's fields (§Bulk memory, slicing and parent pointers); globals: the
+  memory at program start has a block per global, read-only but for a `var`, and a pointer
+  constant points into it (§Globals);
 * optionals (`?T`, and `?*T`, `?[]T` of plain pointers and slices: `ptrOpt`) and error unions as
   values: `is_null`, `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`,
   the two unwraps, the two wraps, `try`; a cast to an optional pointer (`optCast`); optionals in
@@ -526,6 +528,11 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constVal f v)) else stuck
   | v@(.agg ..) => constAgg f.noBody v
+  -- A pointer constant into a global (§Globals): byte `off` of the global's block. A global
+  -- without a block (`Global.block`) has none.
+  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with
+    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)
+    | _, _ => stuck
   | _ => stuck
 
 /-- An operand's AIR type: an instruction's from the environment, a constant's own. -/
@@ -1779,15 +1786,126 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       | _ => none
     | _ => none
 
+/-- The target has the memory dictionaries of `encOf`: they are the little-endian ones with
+64-bit pointers. -/
+def hasDicts (f : Func) : Bool := !f.dialect.bigEndian && f.dialect.ptrBytes == 8
+
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum or a
-float: the kinds that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are
-the little-endian ones with 64-bit pointers; another target has none. -/
+float: the kinds that `loadAs` and `storeAs` read and write through `encOf`; none at a target
+without the dictionaries (`hasDicts`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
-  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
+  if !hasDicts f then none
   else if (aggCount? f t).isSome || optTy f t || f.plainSlice t || (enumTag? f t).isSome ||
       (floatTy? f t).isSome then
     encOf f.noBody (f.types.size + 1) t
   else none
+
+/-! ## Globals
+
+The memory at program start has one block per global of the program (`withGlobals`), and a
+pointer constant into a global is a pointer into its block (`operand`). Which globals have a
+block, their order and their alignment are the program's block table (`assignGlobalBlocks`,
+`Air2Lean/Program.lean`), which the emitter's `mem0` is built on too: AIR bookkeeping that the
+two sides share. Everything else is the interpreter's own: the bytes of a block are its initial
+value through the memory dictionary of its type (`encOf`, the one loads and stores use), and two
+unnamed constants share a block when these bytes and their types' alignments are equal, where
+the emitter compares the terms it writes (with their types: the interpreter's partition can only
+be coarser, which moves later blocks, so a disagreement on an address shows it). A `var` is a
+writable block (`.global`), every other global read-only (`.constGlobal`: a store to it is
+illegal behaviour, `Zig.store`).
+
+A program whose initial memory the interpreter cannot build has none (fail closed): an `extern`
+global (its initial value is the environment's), a `threadlocal` one (an instance per thread), a
+global without an initial value in the export, an initial value without a memory dictionary,
+with a part that is `undefined`, a NaN (the emitter writes its exact bits, which `encOf` leaves
+undefined), an error or a union, at a target without the dictionaries (`encFor`), and unnamed
+constants that point into each other in a cycle (`Func.constOrder`; `Check` rejects them too).
+Then no global has a block, and a pointer constant has no value (`globalReason`). The emitter's
+blocks after the globals (the names of `@tagName` and `@errorName`) are not here: the interpreter
+has no arm that reads them, and they come after every block the interpreter has. -/
+
+mutual
+
+/-- The value of the initial constant `v` of a global of `f`, whose globals have the blocks
+`blockOf`: a pointer into a global's block, a slice of one, and the constants of `constVal`, in
+optionals and aggregates at any depth. `none`: no value here (see §Globals). -/
+def initVal (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
+  | .ptrConst t g off =>
+    if f.plainPtr t then (blockOf g).map fun b => Value.ptr ⟨some b, Int.ofNat off⟩ else none
+  | .sliceConst t p n =>
+    if f.plainSlice t then
+      match initVal f blockOf p, n with
+      | some (.ptr q), .int _ k => some (.slice ⟨q, BitVec.ofInt 64 k⟩)
+      | _, _ => none
+    else none
+  | .optNull t => if optTy f t then some .optNone else none
+  | .optSome t v => if optTy f t then (initVal f blockOf v).map Value.optSome else none
+  | .agg t ⟨elems⟩ =>
+    if aggCount? f t == some elems.length then (initVals f blockOf elems).map Value.ofList else none
+  | .float t bits => match floatTy? f t with
+    | some fmt =>
+      let x := Zig.Float.ofBits (BitVec.ofNat fmt.width bits)
+      if x.isNaN then none else some (.float fmt x)
+    | none => none
+  | v => match (constVal f v).run with
+    | some (.ok w) => some w
+    | _ => none
+termination_by structural v => v
+
+/-- The parts of an aggregate initial constant, in order. -/
+def initVals (f : Func) (blockOf : Nat → Option Nat) : List Val → Option (List Value)
+  | [] => some []
+  | e :: es => do pure ((← initVal f blockOf e) :: (← initVals f blockOf es))
+termination_by structural l => l
+
+end
+
+/-- The bytes of the global `g` of `f` at program start, the globals of `f` having the blocks
+`blockOf`: its initial value (`initVal`, of the global's type: `valOkIn`) through its type's
+memory dictionary (`encOf`); undefined bytes for `undefined`; one undefined byte for a function,
+so that a pointer to it has a block (the emitter's convention). `none`: no bytes here, also for
+a global without an initial value in the export (§Globals). -/
+def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (Array Zig.Byte) :=
+  if !hasDicts f then none
+  else match g.init with
+    | some (.func ..) => some #[.undef]
+    | none => none
+    | some init => do
+      let e ← encOf f.noBody (f.types.size + 1) g.ty
+      match init with
+      | .undef _ => pure (Array.replicate e.size .undef)
+      | v =>
+        let w ← initVal f.noBody blockOf v
+        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none
+
+/-- The program `p` with the block of each of its globals (`Global.block`), and the blocks of its
+memory at program start in order: bytes, alignment and kind, the list that `Zig.Mem.ofGlobals`
+takes (block `k` is at the address that the placement gives it, as in the emitter's `mem0`).
+The blocks are the program's block table (`assignGlobalBlocks`); an unnamed constant shares the
+block of an earlier one with the same bytes and alignment. An error says why there is no such
+memory (§Globals). -/
+def withGlobals (p : Program) :
+    Except String (Program × List (Array Zig.Byte × Nat × Zig.BlockKind)) := do
+  let blockOf (ids : Array Nat) (g : Nat) : Option Nat := (ids[g]?).filter (· != noGlobalBlock)
+  -- A constant's key sees the final blocks of the constants it points into (`Func.constOrder`).
+  let gb := assignGlobalBlocks p.funcs fun f ids g =>
+    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)
+  if let some (k, j) := gb.cyclic[0]? then
+    throw s!"unnamed constant {j} of function {k} is on a cycle of pointers between constants (not staged)"
+  let blocks : List (Array Zig.Byte × Nat × Zig.BlockKind) ← gb.defs.zipIdx.toList.mapM fun ((k, j), id) => do
+    let some f := p.funcs[k]? | throw "a global block without its function"
+    let some g := f.globals[j]? | throw s!"{f.name}: a global block without its global"
+    let label := g.name.getD s!"an unnamed constant of {f.name}"
+    if g.isExtern then
+      throw s!"`{label}` is an `extern` global: its initial value is the environment's (not staged)"
+    if g.threadlocal then throw s!"`{label}` is a `threadlocal` global: one instance per thread (not staged)"
+    let bytes := if g.name.isNone then gb.keys[id - gb.named]!.2 else initBytes f (blockOf gb.ids[k]!.2) g
+    let some bytes := bytes
+      | throw s!"the initial value of `{label}` has no memory encoding in the interpreter (stage 4)"
+    pure (bytes, gb.aligns[id]!, if g.name.isSome && !g.isConst then .global else .constGlobal)
+  let funcs := p.funcs.zipIdx.map fun (f, k) =>
+    { f with globals := f.globals.mapIdx fun j g => { g with block := blockOf gb.ids[k]!.2 j } }
+  pure ({ p with funcs }, blocks)
 
 /-- Load an aggregate, optional or slice of the type `t` through its dictionary. -/
 def loadEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
@@ -2562,7 +2680,8 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
   | .func .. => some "function values: indirect calls (stage 6)"
   | .unionVal .. => some "union values (stage 4)"
   | .agg _ ⟨elems⟩ => constReasons elems
-  | .ptrConst .. => some "pointers to globals (stage 4)"
+  -- A pointer constant outside an aggregate is `operand`'s (`globalReason`).
+  | .ptrConst .. => if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
   | .ptrNull _ => some "null pointer constants (stage 4)"
   | .ptrOther .. => some "comptime pointers (not staged)"
   | .ptrInt .. => some "pointers from integers (not staged)"
@@ -2574,6 +2693,18 @@ def constReasons : List Val → Option String
   | e :: es => (constReason false true e).orElse fun _ => constReasons es
 
 end
+
+/-- Why `operand` has no value for the pointer constant `v` of `f`, or `none`: it takes a plain
+pointer into a global that has a block (`Global.block`, set by `withGlobals` for every global of
+a program whose initial memory it can build). -/
+def globalReason (f : Func) : Val → Option String
+  | .ptrConst t g _ =>
+    if ((f.globals[g]?).bind Global.block).isNone then
+      some ("pointers to a global without a block in the interpreter's initial memory: the program " ++
+        "has an `extern` or `threadlocal` global or an initial value without a memory encoding (`withGlobals`, not staged)")
+    else if !f.plainPtr t then some "pointer constants of a type that is no plain pointer (not staged)"
+    else none
+  | _ => none
 
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
 without an arm has its `outside?` reason instead). -/
@@ -2794,7 +2925,7 @@ def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option
     -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
     let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
     let ofVal (v : Val) : List String :=
-      match constReason (storeVal == some v) false v with
+      match (constReason (storeVal == some v) false v).orElse fun _ => globalReason f v with
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal

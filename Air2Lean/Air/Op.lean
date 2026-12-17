@@ -923,6 +923,10 @@ structure Global where
   isExtern : Bool
   /-- `none`: the exporter did not have the initial value (`docs/air-json.md`). -/
   init : Option Val
+  /-- The global's block in the AIR interpreter's memory at program start (`Sem.withGlobals`, the
+  one place that sets it, from the whole program); `none`: no block, and a pointer constant into
+  the global has no value there (`Sem.operand`). The decoder never sets it. -/
+  block : Option Nat := none
   deriving Repr, Inhabited, BEq
 
 /-- An extern function that a body calls: one entry of the function file's `externs` table
