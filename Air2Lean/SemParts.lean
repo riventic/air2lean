@@ -357,6 +357,34 @@ theorem decodes_structEncOf {l : Option Layout} {n : Nat} {encs : Option (List (
     · cases he
   · cases he
 
+/-- An optional's dictionary (`optEncOf`) decodes `null` or a payload: a pointer or a slice for an
+optional pointer or slice, else what the payload's dictionary `e0` decodes. -/
+theorem decodes_optEncOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) {f : Func} {t c : TyId}
+    {e0 : Option (Zig.Enc Value)} {e : Zig.Enc Value} (he : optEncOf f t c e0 = some e)
+    (he0 : ∀ e', e0 = some e' → ∀ bs v, (e'.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+  unfold optEncOf at he
+  repeat' split at he
+  all_goals first
+    | (cases he; done)
+    | (cases he
+       unfold optPtrEnc
+       exact decodes_encVia_of _ _ _ fun o => by
+         cases o with
+         | none => exact h.optNone
+         | some p => exact h.optSome _ (hp p))
+    | (cases he
+       unfold optSliceEnc
+       exact decodes_encVia_of _ _ _ fun o => by
+         cases o with
+         | none => exact h.optNone
+         | some s => exact h.optSome _ (hs s))
+    | (obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+       exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
+         cases o with
+         | none => exact h.optNone
+         | some a => exact h.optSome a (ho a rfl))
+
 /-- A value that a memory dictionary of `encOf` decodes has `P`, when pointers and slices have
 it. -/
 theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : Func) :
@@ -381,15 +409,7 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
         · cases he
           exact decodes_encVia_of _ _ _ hs
         · cases he
-    · split at he
-      · simp at he
-      · split at he
-        · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
-          exact decodes_encVia (decodes_optionWith (ih _ _ he')) _ _ fun o ho => by
-            cases o with
-            | none => exact h.optNone
-            | some a => exact h.optSome a (ho a rfl)
-        · cases he
+    · exact h.decodes_optEncOf hp hs he fun e' he' => ih _ _ he'
     · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
       exact decodes_encVia (decodes_vectorWith (ih _ _ he') _) _ _ fun v hv => (h.ofList _).2 hv
     · split at he

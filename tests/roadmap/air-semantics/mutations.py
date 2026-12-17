@@ -471,6 +471,17 @@ SEM = {
     'agg-init-sentinel-counted': one('  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n\n',
                                      '  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n + 1\n',
                                      'agg.init.sentinel.value agg.init.sentinel.value.items'),
+    # Pointer optionals and optionals in memory.
+    'opt-cast-align-unchecked': one('    if b ≤ al && sl == tl then\n', '    if sl == tl then\n',
+                                    'opt.ptr.cast.align'),
+    'opt-ptr-null-inverted': one('    | .optNone => pure false\n    | .optSome _ => pure true\n',
+                                 '    | .optNone => pure true\n    | .optSome _ => pure false\n',
+                                 'mem.optptr.isnull mem.optptr.isnull.some mem.optslice.isnull.some'),
+    'opt-set-some-unflagged': one('    | some e => @Zig.optSetSome Value e q\n', '    | some _ => pure q\n',
+                                  'mem.opt.payload.set'),
+    'opt-payload-ptr-offset': one('      else if optTy f o then pure (.ptr q) else StateT.lift stuck\n',
+                                  '      else if optTy f o then pure (.ptr (q.add 1)) else StateT.lift stuck\n',
+                                  'mem.opt.payload.ptr'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check

@@ -100,6 +100,11 @@ def tArrL : TyId := 54
 def tPU64 : TyId := 55
 def tPMany : TyId := 56
 def tArrZv : TyId := 57
+def tOptP : TyId := 58
+def tPOptP : TyId := 59
+def tOptSl : TyId := 60
+def tPOptSl : TyId := 61
+def tOptP32 : TyId := 62
 
 /-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
 padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
@@ -136,7 +141,11 @@ def enumTypes : Array Ty := #[
 has its exported value (`sentinel_value`). -/
 def bulkTypes : Array Ty := #[.ptr "one" false tU64, .ptr "one" false tMany, .array 2 tU8 true]
 
-def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes ++ bulkTypes
+/-- The optional pointers and slices `?*u8`, `*?*u8`, `?[]u8`, `*?[]u8` and `?*u32`. -/
+def optTypes : Array Ty := #[.optional tPU8, .ptr "one" false tOptP, .optional tSlice,
+  .ptr "one" false tOptSl, .optional tPU32]
+
+def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes ++ bulkTypes ++ optTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -170,7 +179,10 @@ def enumLayouts : Array Layout := #[
 def bulkLayouts : Array Layout := #[ptrLayout 8, ptrLayout 8,
   { size := some 3, align := some 1, sentinel := true, sentinelValue := some (.int 5) }]
 
-def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts ++ bulkLayouts
+def optLayouts : Array Layout := #[{ size := some 8, align := some 8 }, ptrLayout 8,
+  { size := some 16, align := some 8 }, ptrLayout 8, { size := some 8, align := some 8 }]
+
+def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts ++ bulkLayouts ++ optLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -1062,10 +1074,52 @@ def bulkChecks : List Check := [
     ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)] (.val (u64 2)),
   onBytes "slice.array.many" tMany .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩, ret 2 (cU8 0)] .stuck]
 
+/-! ## Pointer optionals and optionals in memory -/
+
+/-- A memory local of the optional type `t` (pointer type `pt`), stored the instruction `v`; then
+`rest` (ids from 5) with the local's pointer at 3. -/
+def optLocal (t pt : TyId) (v : Val) (rest : Array Inst) : Array Inst :=
+  #[⟨2, pt, .alloc⟩, ⟨3, pt, .bitcast false (.inst 2)⟩, store 4 3 v] ++ rest
+
+def optPtrChecks : List Check := [
+  good "opt.ptr.null" (un tOptP tBool .isNull) [.optNone] (.bool true),
+  good "opt.slice.null" (un tOptSl tBool .isNull) [.optNone] (.bool true),
+  -- `*u8` wrapped, unwrapped, and its byte read.
+  onBytes "opt.ptr.payload" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
+    ⟨2, tPU8, .optPayload (.inst 1)⟩, load 3 tU8 2, ret 4 (.inst 3)] (.val (u8 10)),
+  -- `*u8 → ?*u8` is the pointer, non-null; to `?*u32` it is a stricter alignment: outside.
+  onBytes "opt.ptr.cast" tPU8 .ptr #[⟨1, tOptP, .bitcast false (.inst 0)⟩,
+    ⟨2, tBool, .isNonNull (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
+  onBytes "opt.ptr.cast.align" tPU8 .ptr #[⟨1, tOptP32, .bitcast false (.inst 0)⟩, ret 2 (cU8 0)] .stuck,
+  -- `?*u8` in memory: null is address 0, a pointer is non-null.
+  good "mem.optptr.isnull" (fn #[tOptP] (optLocal tOptP tPOptP (.inst 0)
+    #[⟨5, tBool, .isNullPtr true (.inst 3)⟩, ret 6 (.inst 5)])) [.optNone] (.bool true),
+  onBytes "mem.optptr.isnull.some" tPU8 .ptr (#[⟨1, tOptP, .wrapOptional (.inst 0)⟩] ++
+    optLocal tOptP tPOptP (.inst 1) #[⟨5, tBool, .isNullPtr true (.inst 3)⟩, ret 6 (.inst 5)])
+    (.val (.bool false)),
+  onBytes "mem.optslice.isnull.some" tSlice whole (#[⟨1, tOptSl, .wrapOptional (.inst 0)⟩] ++
+    optLocal tOptSl tPOptSl (.inst 1) #[⟨5, tBool, .isNullPtr false (.inst 3)⟩, ret 6 (.inst 5)])
+    (.val (.bool true)),
+  -- The payload pointer of `?*u8` is the optional's own: storing through it makes it non-null.
+  onBytes "mem.optptr.set" tPU8 .ptr #[⟨2, tPOptP, .alloc⟩, ⟨3, tPOptP, .bitcast false (.inst 2)⟩,
+    ⟨4, tPPU8, .optPayloadPtr true (.inst 3)⟩, store 5 4 (.inst 0), load 6 tOptP 3,
+    ⟨7, tBool, .isNonNull (.inst 6)⟩, ret 8 (.inst 7)] (.val (.bool true)),
+  -- `?u8` in memory: the flag byte after the payload.
+  good "mem.opt.isnull" (fn #[tOpt] (optLocal tOpt tPOpt (.inst 0)
+    #[⟨5, tBool, .isNullPtr false (.inst 3)⟩, ret 6 (.inst 5)])) [.optSome (u8 7)] (.bool true),
+  good "mem.opt.isnull.none" (fn #[tOpt] (optLocal tOpt tPOpt (.inst 0)
+    #[⟨5, tBool, .isNullPtr false (.inst 3)⟩, ret 6 (.inst 5)])) [.optNone] (.bool false),
+  good "mem.opt.payload.ptr" (fn #[tOpt] (optLocal tOpt tPOpt (.inst 0)
+    #[⟨5, tPU8, .optPayloadPtr false (.inst 3)⟩, load 6 tU8 5, ret 7 (.inst 6)])) [.optSome (u8 7)] (u8 7),
+  -- `optional_payload_ptr_set` sets the flag: the payload stored through it makes `?u8` a value.
+  good "mem.opt.payload.set" (fn #[] #[⟨2, tPOpt, .alloc⟩, ⟨3, tPOpt, .bitcast false (.inst 2)⟩,
+    ⟨4, tPU8, .optPayloadPtr true (.inst 3)⟩, store 5 4 (cU8 9), load 6 tOpt 3, ret 7 (.inst 6)]) []
+    (.optSome (u8 9))]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ bulkChecks
+  addrChecks ++ bulkChecks ++ optPtrChecks
 
 end SemArms
 
