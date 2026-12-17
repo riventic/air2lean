@@ -14,6 +14,7 @@ before the fix is the translation with the new check removed, the fixture's muta
 | 1b | `@fieldParentPtr` to a tuple | every version | **not a finding**: a tuple in memory is rejected by the checker |
 | 2 | `@memmove` of two slices of unequal length (runtime safety off): no count check | 0.15.2, 0.16.0, 0.17.1 (0.14.1 has no `@memmove`) | **fixed** |
 | 3 | `@memcpy`/`@memmove` with one comptime-known length (runtime safety off): the AIR holds no other length | every version (`@memmove` from 0.15.2) | **rejected** (interim, fail closed); precise fix proposed below |
+| 4 | Slicing with a comptime-known length (runtime safety off): no end, sentinel or null check reaches the AIR | every version | **fixed** (lane sound-copylen, §4) |
 
 **Fixed by** lane sound-copylen (2026-12-17, the precise fix of section 3): the patched Sema of
 every version emits the copy length comparison with safety off as `if (!ok) unreachable`
@@ -113,6 +114,44 @@ then rejects a `memcpy` or `memmove` in an export without that fact, and the int
 deleted. It changes `zig-patch/<version>/hook.patch` for all four versions, so every patched
 compiler and every fixture export is re-pinned: a separate PR, sequenced by the coordinator.
 
+## 4. Slicing with a comptime-known length: no end, sentinel or null check (fixed)
+
+Found by lane sound-copylen (2026-12-17) while fixing 3: `s[0..2]` there is the same AIR as the
+upgraded copy operand. Zig (langref, Slices; every supported version): slicing past the operand's
+length, with a sentinel that is not there, or of a null C pointer is illegal behaviour. When the
+result length is comptime-known, Sema (`analyzeSlice`, every version) makes the slicing a pointer
+cast to `*[N]T` (`ptr_cast`/`bitcast` of `ptr_add(slice_ptr(s), a)`), with no `slice`
+instruction, and adds the end check (`outOfBounds`), the sentinel check (`sentinelMismatch`) and
+a C pointer's null check (`unwrapNull`) only with runtime safety on. With it off the AIR holds
+none of them, and the model's slice-end check (`Zig.checkSliceEnd`, row 5) sits on the `slice`
+instruction only. Counterexample (`tests/roadmap/illegal-behavior/slicelen.zig`):
+
+```zig
+pub fn readPrefix(s: []const u8) u8 {
+    @setRuntimeSafety(false);
+    const a: *const [2]u8 = s[0..2];
+    return a[1];
+}
+```
+
+`readPrefix(s)` with `s.len = 1`, inside a 4-byte block, is illegal behaviour. The 0.17.1 AIR
+(patched compiler before this fix) is `slice_ptr, ptr_add 0, ptr_cast *const [2]u8,
+ptr_elem_ptr 1, load`; the model reads the block's second byte and returns it
+(`tests/roadmap/architecture-audit/parent-memmove/SliceWitness.lean`, `auditFixed := false`: the
+translation with the new check removed). Native (stock, any
+mode with the function's safety off): returns the byte. The same holds for `s[a..][0..N]`, for an
+array operand at a runtime start (`a[i..][0..2]`), for `p[0..N :s]` (sentinel) and `c[0..N]` of a
+`[*c]T` (null). Reach: every fixture or golden with a comptime-length slicing in a function with
+runtime safety off; the safe builds (`-OReleaseSafe` and Debug without `@setRuntimeSafety(false)`)
+carry Sema's own checks.
+
+Fix (the mechanism of 3): the patched Sema emits the three checks with safety off as
+`if (!ok) unreachable` and lists `slice_end`, `slice_sentinel` and `slice_nonnull` in
+`unchecked_ib`; `Check.checkUncheckedIbFacts` rejects a pointer cast to an array pointer in an
+export without them. `slicelen.zig` (every version) and its cases: past the end, a wrong sentinel
+and a null C pointer are `.illegal`, legal slicings read the item; one mutant per fact
+(`slice-{end,sentinel,nonnull}-fact-unchecked`) drops that check and fails the cases.
+
 ## Sibling sweep
 
 The checks of the same kind (an unchecked-IB fact the model must check itself), each for every
@@ -135,7 +174,10 @@ member of its family:
 | item index (`checkIndex`) | slice, array pointer, vector pointer | checked |
 | | many-item and C pointers | no length in the type: none |
 | slice end | `slice_ptr` or cast base | checked |
+| | comptime-known length (cast to `*[N]T`) | was missing: fixed (4, `slice_end`) |
 | sentinel | 8-bit sentinel | checked; other sentinels rejected |
+| | comptime-known length (cast to `*[N:s]T`) | was missing: fixed (4, `slice_sentinel`) |
+| null of a sliced C pointer | comptime-known length | was missing: fixed (4, `slice_nonnull`) |
 | alignment (`checkAlign`) | every pointer cast | checked (2026-11-26) |
 | null (`ptrNonnull`) | ordinary pointer from a C/allowzero one | checked |
 

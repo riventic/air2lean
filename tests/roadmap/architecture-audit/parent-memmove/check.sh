@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Soundness audit 2026-12-17 (docs/architecture-audit/2026-12-17-parent-union-memmove-len.md):
 # kernel-checked witnesses on the 0.17.1 translations of the illegal-behavior fixture's
-# parents.zig, movelen.zig and copylen.zig (their AIR: tests/roadmap/illegal-behavior/
-# {parent,move,copylen}-air/0.17.1). Candidates 1, 2 and 3 (fixed): the translation is
+# parents.zig, movelen.zig, copylen.zig and slicelen.zig (their AIR: tests/roadmap/illegal-behavior/
+# {parent,move,copylen,slicelen}-air/0.17.1). Findings 1 to 4 (fixed): the translation is
 # `.illegal` where the model before the fix (the translation with the new check removed by
 # illegal-behavior/mutations.py) returned a value.
 #
@@ -36,6 +36,7 @@ witness() {
 witness parent-air parents Parents ParentWitness.lean parent-unchecked
 witness move-air movelen MoveLen MoveWitness.lean memmove-length-unchecked
 witness copylen-air copylen CopyLen CopyWitness.lean copy-length-unchecked
+witness slicelen-air slicelen SliceLen SliceWitness.lean slice-end-fact-unchecked
 
 if [ -n "${AIR2LEAN_ZIG:-}" ]; then
   version=$("$AIR2LEAN_ZIG" version)
@@ -64,4 +65,4 @@ if [ -n "${AIR2LEAN_ZIG:-}" ]; then
     fi
   done
 fi
-echo 'parent-memmove audit: candidates 1, 2 and 3 fixed'
+echo 'parent-memmove audit: findings 1 to 4 fixed'
