@@ -128,7 +128,7 @@ def darwinWake : DarwinWakeCode Tgt where
       pure_bind, Norm.ite_bind] <;> rfl
   impl := Thread_Futex_DarwinImpl_wake
   impl_eq _ _ := by
-    simp only [Thread_Futex_DarwinImpl_wake, DarwinWakeCode.implOf, bind_assoc, pure_bind] <;> rfl
+    simp only [Thread_Futex_DarwinImpl_wake, DarwinWakeCode.implOf, pure_bind] <;> rfl
   wake := Thread_Futex_wake
   wake_eq _ _ := by
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
