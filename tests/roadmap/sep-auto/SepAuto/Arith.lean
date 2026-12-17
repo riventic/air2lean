@@ -34,6 +34,26 @@ theorem add_no_overflow (a b : BitVec 64) (h : a.toNat + b.toNat < 2 ^ 64) :
     (Zig.addWithOverflow false a b).snd = 0#1 ∧ (Zig.addWithOverflow false a b).fst.toNat = a.toNat + b.toNat := by
   constructor <;> fsym_arith
 
+/-- A remainder by a nonzero divisor that is not a literal is below it and at most the dividend
+(the rank step of the `gcd` recursion, `Proofs/Recursion/Proofs.lean`; ledger
+#arith-rem-divisor-bound). -/
+theorem rem_lt_divisor (x y r : BitVec 32) (hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat) :
+    r.toNat < y.toNat ∧ r.toNat ≤ x.toNat := by
+  constructor <;> fsym_arith
+
+/-- … also next to a fact with a remainder under a binder that names its variable (no bound is
+stated for that one). -/
+theorem rem_lt_divisor_binder (x y r : BitVec 32) (hy : ¬y = 0#32)
+    (_hall : ∀ i : Nat, (x.toNat + i) % y.toNat ≤ x.toNat + i)
+    (hr : r.toNat = x.toNat % y.toNat) : r.toNat < y.toNat := by
+  fsym_arith
+
+/-- … but a remainder by a divisor that may be zero is not below it. -/
+example (x y r : BitVec 32) (_hr : r.toNat = x.toNat % y.toNat) : True := by
+  fail_if_success
+    have : r.toNat < y.toNat := by fsym_arith
+  trivial
+
 /-! ## Range conversions (the scenarios of the retired `zig_range`) -/
 
 /-- A sum that fits does not wrap. -/
