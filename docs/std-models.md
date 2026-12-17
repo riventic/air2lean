@@ -1,5 +1,10 @@
 # Std functions: translated or modelled
 
+Which std functions air2lean translates from their Zig source and which it models by hand, per
+Zig version: version qualification, caller-supplied allocators and `Io`, the allocator and thread
+models, spurious wakeups and cancelation, and the ledger of hand models still to retire
+("Retiring the hand models"). It starts with how golden cases of every version are enrolled.
+
 ## Side-by-side golden cases
 
 An `examples/<family>/all-cases` marker enrolls the whole supported golden stream,
