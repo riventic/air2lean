@@ -547,7 +547,7 @@ theorem wp_asyncEagerC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {eager : Co
 /-- The settled result of a consumed future that holds one (`Future.settled`): it, with no
 error. (A consumed future without a result settles to `.unspecified`, after which the native
 program goes on, so no rule admits it: audit soundness-2026-10-14 S4.) -/
-private theorem settled_wp {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {r : α}
+theorem settled_wp {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {r : α}
     {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat}
     {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hQ : Q (r, s) G m n) :

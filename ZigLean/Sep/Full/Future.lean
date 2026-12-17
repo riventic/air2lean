@@ -1,5 +1,6 @@
 import ZigLean.Conc.FutureLemmas
 import ZigLean.Sep.Full.ThreadOwned
+import ZigLean.Sep.Full.AutoThread
 import ZigLean.Conc.Base.Lock
 
 /-!
@@ -49,9 +50,9 @@ for the task's result (`Done`), and the result's property (`R`). -/
 /-- A thread's ghost value. -/
 inductive Gh (Tgt : Type) where
   | none
-  /-- `main`: it owns `r`; its pending futures are the tasks `(c, tgt)` of `tbl` (thread `c`,
-  spawn target `tgt`). -/
-  | main (r : Res) (tbl : List (ThreadId × Tgt))
+  /-- `main`: it owns `r`; its pending futures are the tasks `(c, tgt, A)` of `tbl` (thread `c`,
+  spawn target `tgt`, record address `A`). -/
+  | main (r : Res) (tbl : List (ThreadId × Tgt × Nat))
   /-- A task of the spawn target `tgt`, whose record is at address `A`: it owns `r`; `done`: it
   wrote its result. -/
   | task (r : Res) (tgt : Tgt) (A : Nat) (done : Bool)
@@ -134,13 +135,14 @@ theorem TaskA.ext {tgt : Tgt} {A : Nat} {d : Bool} {r : Res}
     exact ⟨slot, b, hsl, hpb, h0, (Within.refl (bext b (Future.size α) .heap)).sepL.sepR.sepL _
       ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, hcap⟩⟩
 
-/-- The threads after `main`'s table `tbl` of pending futures: each task `(c, tgt)` of the table
-is a live thread of `main` with that target, listed once; every other spawned thread has been
-joined. -/
-def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt)) : Prop :=
-  (∀ c tgt, (c, tgt) ∈ tbl → 0 < c ∧ m.threads[c]? = some { spawner := 0, joined := false } ∧
-    ∃ r A d, G c = .task r tgt A d) ∧
-  (∀ u, 0 < u → u < m.threads.size → (∀ tgt, (u, tgt) ∉ tbl) → joinedB m u = true) ∧
+/-- The threads after `main`'s table `tbl` of pending futures: each task `(c, tgt, A)` of the
+table is a live thread of `main` with that target and record address, listed once; every other
+spawned thread has been joined. (The address is `main`'s record of it: `main` keeps the record's
+first bytes at it, the task its result cells, and the join puts the two together.) -/
+def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt × Nat)) : Prop :=
+  (∀ c tgt A, (c, tgt, A) ∈ tbl → 0 < c ∧ m.threads[c]? = some { spawner := 0, joined := false } ∧
+    ∃ r d, G c = .task r tgt A d) ∧
+  (∀ u, 0 < u → u < m.threads.size → (∀ tgt A, (u, tgt, A) ∉ tbl) → joinedB m u = true) ∧
   (tbl.map Prod.fst).Nodup
 
 /-- The invariant (module doc). -/
@@ -175,6 +177,11 @@ variable {slotOf Cap Done R}
 /-- `main` is never joined. -/
 theorem joinedB_zero (m : Mem) : joinedB m 0 = false := by simp [joinedB]
 
+/-- `main`'s part is the one of its ghost value. -/
+theorem ownOf_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt × Nat)} :
+    ownOf (upd G 0 (.main r tk)) m 0 = r := by
+  simp [ownOf, joinedB_zero, Gh.res]
+
 /-- A step that keeps the threads changes only the part of the thread whose ghost value
 changes. -/
 theorem ownOf_upd {G : ThreadId → Gh Tgt} {m m' : Mem} {t : ThreadId} {g : Gh Tgt}
@@ -190,26 +197,26 @@ theorem ownOf_upd {G : ThreadId → Gh Tgt} {m m' : Mem} {t : ThreadId} {g : Gh 
 
 /-- The threads' records after a step that keeps them: `Pending` stays. -/
 theorem Pending.of_threads {G : ThreadId → Gh Tgt} {m m' : Mem}
-    {tk : List (ThreadId × Tgt)} (ht : m'.threads = m.threads) (h : Pending G m tk) :
+    {tk : List (ThreadId × Tgt × Nat)} (ht : m'.threads = m.threads) (h : Pending G m tk) :
     Pending G m' tk := by
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
   obtain ⟨hl, hj, hn⟩ := h
-  exact ⟨fun c tgt hc => by rw [ht]; exact hl c tgt hc,
+  exact ⟨fun c tgt A hc => by rw [ht]; exact hl c tgt A hc,
     fun u hu hs hn' => by rw [hjb]; exact hj u hu (ht ▸ hs) hn', hn⟩
 
 /-- `Pending` reads the ghost values of the tasks in the table only: a change of `main`'s
 keeps it. -/
-theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : List (ThreadId × Tgt)}
+theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : List (ThreadId × Tgt × Nat)}
     {g : Gh Tgt} (h : Pending G m tk) : Pending (upd G 0 g) m tk := by
   obtain ⟨hl, hj, hn⟩ := h
-  refine ⟨fun c tgt hc => ?_, hj, hn⟩
-  obtain ⟨hc0, hr, r, A, d, hg⟩ := hl c tgt hc
-  exact ⟨hc0, hr, r, A, d, by rw [upd_ne _ _ (Nat.ne_of_gt hc0)]; exact hg⟩
+  refine ⟨fun c tgt A hc => ?_, hj, hn⟩
+  obtain ⟨hc0, hr, r, d, hg⟩ := hl c tgt A hc
+  exact ⟨hc0, hr, r, d, by rw [upd_ne _ _ (Nat.ne_of_gt hc0)]; exact hg⟩
 
 /-- **A `MemM` step of `main`** that keeps the threads (`WP.liftMem_fowned`'s continuation):
 `main`'s new part `r'` with the same pending futures, the invariant at `main`'s next stop. -/
 theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
-    {tk : List (ThreadId × Tgt)} (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m)
+    {tk : List (ThreadId × Tgt × Nat)} (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m)
     (ho : FOwned (upd (ownOf (upd G 0 (.main r tk)) m) 0 r') rO m')
     (ht : m'.threads = m.threads) :
     Inv slotOf Done R (upd G 0 (.main r' tk)) m' := by
@@ -242,7 +249,7 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
 
 /-- At a stop of `main` with the ghost value `.main r tk`, the invariant at its resumption is
 again `main`'s context. -/
-theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt)}
+theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
     (hg : G₁ 0 = .main r tk) (hi : Inv slotOf Done R G₁ m) : Inv slotOf Done R (upd G₁ 0 (.main r tk)) m := by
   rw [← hg, upd_same]; exact hi
 
@@ -263,7 +270,7 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
     simp [Option.some.inj this]
   · obtain ⟨r₀, tk, hm, hp⟩ := hi.main
     rw [upd_self] at hm; cases hm
-    have := hp.2.1 i (Nat.pos_of_ne_zero h0) hi' (fun _ h => by cases h)
+    have := hp.2.1 i (Nat.pos_of_ne_zero h0) hi' (fun _ _ h => by cases h)
     simp [joinedB, h0, Array.getElem?_eq_getElem hi'] at this
     exact this
 
@@ -295,14 +302,14 @@ theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R 
 
 /-- **A spawn of `main`** (`Io.async`'s `Thread.fork`, after the stop where `main`'s ghost value
 was `.main (r₁ ⋆ r₂) tk`): the task `c` gets `r₂`, a pending part of its target (`TaskA … false`),
-`main` keeps `r₁`, and the table gets the entry `(c, tgt)`. -/
-theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk : List (ThreadId × Tgt)}
+`main` keeps `r₁`, and the table gets the entry `(c, tgt, A)`. -/
+theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk : List (ThreadId × Tgt × Nat)}
     {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Done R G m)
     (hg : G 0 = .main ⟨r₁.heap ∪ r₂.heap, r₁.know.union r₂.know, r₁.gh.add r₂.gh⟩ tk)
     (hd : FHeap.Disjoint r₁.heap r₂.heap) (hT : TaskA slotOf Done R tgt A false r₂)
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
     Inv slotOf Done R
-      (upd (upd G c (.task r₂ tgt A false)) 0 (.main r₁ ((c, tgt) :: tk))) m' := by
+      (upd (upd G c (.task r₂ tgt A false)) 0 (.main r₁ ((c, tgt, A) :: tk))) m' := by
   obtain ⟨rfl, hth⟩ := fork_threads hf
   have hjb : joinedB m' = joinedB m := joinedB_fork hf
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
@@ -317,12 +324,12 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   have hjc : joinedB m m.threads.size = false := by
     simp [joinedB]
   -- the table's old entries are threads below the new one
-  have hlt : ∀ c' tgt', (c', tgt') ∈ tk → c' < m.threads.size := fun c' tgt' h =>
-    (Array.getElem?_eq_some_iff.mp (hl c' tgt' h).2.1).1
+  have hlt : ∀ c' tgt' A', (c', tgt', A') ∈ tk → c' < m.threads.size := fun c' tgt' A' h =>
+    (Array.getElem?_eq_some_iff.mp (hl c' tgt' A' h).2.1).1
   refine ⟨⟨rO, ?_⟩, ?_, fun x hx => ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, upd_self _ _ _, ?_⟩,
     fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩
   · have e : ownOf (upd (upd G m.threads.size (.task r₂ tgt A false)) 0
-        (.main r₁ ((m.threads.size, tgt) :: tk))) m' =
+        (.main r₁ ((m.threads.size, tgt, A) :: tk))) m' =
         upd (upd (ownOf G m) 0 r₁) m.threads.size r₂ := by
       funext u
       unfold ownOf
@@ -344,23 +351,23 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
       by_cases hc : u = m.threads.size
       · subst hc; rw [upd_self] at hu; cases hu; exact ⟨hsz, hT⟩
       · rw [upd_ne _ _ hc] at hu; exact hi.tasks u r tgt' A' d hu
-  · refine ⟨fun c' tgt' hm => ?_, fun u hu hus hnt => ?_, ?_⟩
+  · refine ⟨fun c' tgt' A' hm => ?_, fun u hu hus hnt => ?_, ?_⟩
     · rcases List.mem_cons.mp hm with he | hm
       · cases he
-        refine ⟨hsz, by rw [hth, Array.getElem?_push_size], r₂, A, false, ?_⟩
+        refine ⟨hsz, by rw [hth, Array.getElem?_push_size], r₂, false, ?_⟩
         rw [upd_ne _ _ hc0, upd_self]
-      · obtain ⟨hc'0, hr, r', A', d', hg'⟩ := hl c' tgt' hm
-        have hc' := hlt c' tgt' hm
+      · obtain ⟨hc'0, hr, r', d', hg'⟩ := hl c' tgt' A' hm
+        have hc' := hlt c' tgt' A' hm
         refine ⟨hc'0, by rw [hth, Array.getElem?_push, if_neg (Nat.ne_of_lt hc')]; exact hr,
-          r', A', d', ?_⟩
+          r', d', ?_⟩
         rw [upd_ne _ _ (Nat.ne_of_gt hc'0), upd_ne _ _ (Nat.ne_of_lt hc')]; exact hg'
     · rw [hjb]
-      have hc : u ≠ m.threads.size := fun e => hnt tgt (by rw [e]; exact List.mem_cons_self ..)
+      have hc : u ≠ m.threads.size := fun e => hnt tgt A (by rw [e]; exact List.mem_cons_self ..)
       rw [hth, Array.size_push] at hus
-      exact hj u hu (by omega) fun tgt' h => hnt tgt' (List.mem_cons_of_mem _ h)
+      exact hj u hu (by omega) fun tgt' A' h => hnt tgt' A' (List.mem_cons_of_mem _ h)
     · refine List.nodup_cons.mpr ⟨fun h => ?_, hn⟩
-      obtain ⟨⟨c', tgt'⟩, hm, e⟩ := List.mem_map.mp h
-      exact absurd e (Nat.ne_of_lt (hlt c' tgt' hm))
+      obtain ⟨⟨c', tgt', A'⟩, hm, e⟩ := List.mem_map.mp h
+      exact absurd e (Nat.ne_of_lt (hlt c' tgt' A' hm))
   · rw [hth, Array.size_push] at hu
     have hu0 : u ≠ 0 := by omega
     have huc : u ≠ m.threads.size := by omega
@@ -378,9 +385,9 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
 where `main`'s ghost value was `.main r tk`): `main` gets the task's part `rc` (`TaskA … true`:
 its result cells and the record's whole extent) with its own, and the entry leaves the table.
 The task's ghost value stays (a joined thread owns nothing: `ownOf`). -/
-theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List (ThreadId × Tgt)}
+theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List (ThreadId × Tgt × Nat)}
     {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Done R G m)
-    (hg : G 0 = .main r tk) (hgc : G c = .task rc tgt A true) (hm : (c, tgt) ∈ tk)
+    (hg : G 0 = .main r tk) (hgc : G c = .task rc tgt A true) (hm : (c, tgt, A) ∈ tk)
     (hsh : ∀ l, r.shared l = none)
     (hj : ((Thread.join c).run { m with current := 0 }).run = some (.ok ((), m'))) :
     Inv slotOf Done R (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' ∧
@@ -388,7 +395,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
   obtain ⟨r₀, tk₀, h0, hp⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hl, hjd, hn⟩ := hp
-  obtain ⟨hc0, hrec, -⟩ := hl c tgt hm
+  obtain ⟨hc0, hrec, -⟩ := hl c tgt A hm
   obtain ⟨-, hth⟩ := join_threads hrec hj
   obtain ⟨rO, ho⟩ := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
@@ -433,20 +440,21 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; exact hi.tasks u r' tgt' A' d hu
-  · refine ⟨fun c' tgt' hm' => ?_, fun u hu hus hnt => ?_,
+  · refine ⟨fun c' tgt' A'' hm' => ?_, fun u hu hus hnt => ?_,
       List.Nodup.sublist (List.Sublist.map Prod.fst List.filter_sublist) hn⟩
     · obtain ⟨hm', hne⟩ := List.mem_filter.mp hm'
       have hne : c' ≠ c := by simpa using hne
-      obtain ⟨hc'0, hr', r'', A'', d'', hg'⟩ := hl c' tgt' hm'
+      obtain ⟨hc'0, hr', r'', d'', hg'⟩ := hl c' tgt' A'' hm'
       refine ⟨hc'0, by rw [hth, Array.getElem?_setIfInBounds_ne (Ne.symm hne)]; exact hr',
-        r'', A'', d'', ?_⟩
+        r'', d'', ?_⟩
       rw [upd_ne _ _ (Nat.ne_of_gt hc'0)]; exact hg'
     · rw [hjb]
       by_cases huc : u = c
       · rw [if_pos huc]
       · rw [if_neg huc]
         rw [hsz'] at hus
-        exact hjd u hu hus fun tgt' h => hnt tgt' (List.mem_filter.mpr ⟨h, by simpa using huc⟩)
+        exact hjd u hu hus fun tgt' A' h =>
+          hnt tgt' A' (List.mem_filter.mpr ⟨h, by simpa using huc⟩)
   · rw [hsz'] at hu
     have hu0 : u ≠ 0 := by omega
     rw [upd_ne _ _ hu0]
@@ -524,11 +532,17 @@ theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : Threa
 /-! ## `Io.async` -/
 
 variable (α) in
-/-- The record's bytes before the result, which `main` keeps after `Io.async`: the task's thread
-id `c` (its 8 handle bytes), then the padding up to the result (undefined). -/
+/-- The record's bytes before the result: the task's thread id `c` (its 8 handle bytes), then
+the padding up to the result (undefined). -/
+abbrev headBytes (c : ThreadId) : Array Byte :=
+  writeBytes (Array.replicate (Future.resultOff α) .undef) 0 (Enc.encode c)
+
+variable (α) in
+/-- The record's bytes before the result, which `main` keeps after `Io.async` (`headBytes`), at
+the record's start, whose address is aligned. -/
 def headCells (slot : Ptr) (A : Nat) (c : ThreadId) : FAssn :=
-  up (bytesAt slot A (Future.size α) .heap
-    (writeBytes (Array.replicate (Future.resultOff α) .undef) 0 (Enc.encode c)))
+  ⟪slot.off = 0 ∧ A % Future.align α = 0⟫ ⋆ up (bytesAt slot A (Future.size α) .heap
+    (headBytes α c))
 
 theorem resultOff_le_size : Future.resultOff α ≤ Future.size α :=
   Nat.le_trans (Nat.le_add_right _ _) Future.resultOff_add_le_size
@@ -578,13 +592,13 @@ theorem slotAlloc_tt : FTTriple emp (Future.slotAlloc α) (fun slot =>
 spawn, which gives the task its result cells, the record's extent and `C` (`Inv.spawn`), and the
 store of the task's id into the record's first word, which `main` keeps. -/
 theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : ThreadId → Gh Tgt}
-    {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt)} {M C : FAssn}
+    {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)} {M C : FAssn}
     {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
     (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
     (hr : (M ⋆ C) r) (hal : Future.align α % 8 = 0)
     (hslot : ∀ slot, slotOf (mk slot) = some slot) (hcap : ∀ slot r', C r' → Cap (mk slot) r')
     (hQ : ∀ slot A c G₁ m₁ k r₁,
-      Inv slotOf Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ ((c, mk slot, A) :: tk))) m₁ → m₁.current = 0 →
       (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((asyncC mk eager : CM Tgt σ (Future α)).run s) Q
       (upd G 0 (.main r tk)) m n := by
@@ -623,7 +637,8 @@ theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : Thread
   have hc₃ : m₃.current = 0 := by rw [hm₃]
   obtain ⟨rO₃, ho₃⟩ := hi₃.own
   have hown₃ : ownOf (upd (upd G₁ child (Gh.task rT (mk slot) A false)) 0
-      (Gh.main rK ((child, mk slot) :: tk))) m₃ 0 = rK := by simp [ownOf, joinedB_zero, Gh.res]
+      (Gh.main rK ((child, mk slot, A) :: tk))) m₃ 0 = rK := by
+    simp [ownOf, joinedB_zero, Gh.res]
   have hsz₃ : 0 < m₃.threads.size := (Array.getElem?_eq_some_iff.mp hi₃.t0).1
   -- the spawner writes the task's id into the record
   have h8 : (Enc.encode child).size = 8 := LawfulEnc.size_encode child
@@ -645,7 +660,8 @@ theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : Thread
   simp only [StateT.run_bind]
   refine WP.bind (WP.callMC_fowned (hst.frameL (R := M)) ho₃ hc₃ (hc₃ ▸ hsz₃)
     (by rw [hown₃]; exact hK) fun _ m₄ r₄ _ ho₄ hq₄ hc₄ ht₄ => WP.pure' ?_)
-  exact hQ slot A child _ m₄ k r₄ (Inv.mainStep hi₃ ho₄ ht₄) hc₄ hq₄
+  exact hQ slot A child _ m₄ k r₄ (Inv.mainStep hi₃ ho₄ ht₄) hc₄
+    (sep_mono_right (fun _ h => sep_lift.mpr ⟨⟨h0, hA⟩, h⟩) hq₄)
 
 /-- **`Io.async` in `main`** (strict, `available` environments), for every client: the
 environment's choice (`SyncOp.asyncChoice`) runs the task in `main` (`heager`: `main` proves
@@ -653,13 +669,13 @@ the task's body as a call, and gets a consumed future), or spawns it (`wp_asyncC
 `M` and the record's bytes before the result, the task gets the result cells, the record's
 extent and `C`, and the table gets the task). -/
 theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ}
-    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt)}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
     {M C : FAssn} {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
     (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hr : (M ⋆ C) r)
     (hal : Future.align α % 8 = 0)
     (hslot : ∀ slot, slotOf (mk slot) = some slot) (hcap : ∀ slot r', C r' → Cap (mk slot) r')
     (hQ : ∀ slot A c G₁ m₁ k r₁,
-      Inv slotOf Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ ((c, mk slot, A) :: tk))) m₁ → m₁.current = 0 →
       (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k)
     (heager : ∀ G₁ m₁ k, Inv slotOf Done R (upd G₁ 0 (.main r tk)) m₁ → m₁.current = 0 →
       (proto slotOf Cap Done R).WP 0 eager
@@ -677,6 +693,515 @@ theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α
   split
   · exact FutureProto.wp_asyncEagerC (heager G₁ _ k hi₂ rfl)
   · exact wp_asyncC hi₂ rfl hr hal hslot hcap hQ
+
+/-! ## The task -/
+
+/-- **A step of the task `u`** that keeps the threads: its new part `r'`, of its target and
+record, pending or completed (`TaskA … d'`), the invariant at its next stop. The task runs, so it
+is not joined (`hj`). -/
+theorem Inv.taskStep {G : ThreadId → Gh Tgt} {m m' : Mem} {u : ThreadId} {r r' rO : Res}
+    {tgt : Tgt} {A : Nat} {d d' : Bool}
+    (hi : Inv slotOf Done R (upd G u (.task r tgt A d)) m)
+    (ho : FOwned (upd (ownOf (upd G u (.task r tgt A d)) m) u r') rO m')
+    (ht : m'.threads = m.threads) (hT : TaskA slotOf Done R tgt A d' r')
+    (hj : joinedB m u = false) :
+    Inv slotOf Done R (upd G u (.task r' tgt A d')) m' := by
+  have hu : 0 < u := (hi.tasks u r tgt A d (upd_self _ _ _)).1
+  have hu0 : (0 : ThreadId) ≠ u := Ne.symm (Nat.ne_of_gt hu)
+  have hjb : joinedB m' = joinedB m := by funext w; unfold joinedB; rw [ht]
+  have e : ownOf (upd G u (.task r' tgt A d')) m' =
+      upd (ownOf (upd G u (.task r tgt A d)) m) u r' := by
+    rw [← upd_upd G u (.task r tgt A d) (.task r' tgt A d')]
+    exact ownOf_upd ht hj
+  refine ⟨⟨rO, by rw [e]; exact ho⟩, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
+    fun w r₁ tgt' A' d₁ hw => ?_, ?_, fun w hw => ?_, fun w r₁ tgt' A' hw => ?_⟩
+  · by_cases hwu : w = u
+    · subst hwu; rw [upd_self] at hw; cases hw; exact ⟨hu, hT⟩
+    · rw [upd_ne _ _ hwu] at hw
+      exact hi.tasks w r₁ tgt' A' d₁ (by rw [upd_ne _ _ hwu]; exact hw)
+  · obtain ⟨r₀, tk, h0, hl, hjd, hn⟩ := hi.main
+    rw [upd_ne _ _ hu0] at h0
+    refine ⟨r₀, tk, by rw [upd_ne _ _ hu0]; exact h0, fun c tgt' A' hc => ?_,
+      fun w hw hws hnt => ?_, hn⟩
+    · obtain ⟨hc0, hr, r₂, d₂, hg⟩ := hl c tgt' A' hc
+      refine ⟨hc0, by rw [ht]; exact hr, ?_⟩
+      by_cases hcu : c = u
+      · subst hcu; rw [upd_self] at hg ⊢; cases hg; exact ⟨r', d', rfl⟩
+      · rw [upd_ne _ _ hcu] at hg ⊢; exact ⟨r₂, d₂, hg⟩
+    · rw [hjb]; exact hjd w hw (ht ▸ hws) hnt
+  · have := hi.outside w (ht ▸ hw)
+    by_cases hwu : w = u
+    · subst hwu; rw [upd_self] at this; cases this
+    · rw [upd_ne _ _ hwu] at this ⊢; exact this
+  · rw [hjb]
+    by_cases hwu : w = u
+    · subst hwu; exact hj
+    · rw [upd_ne _ _ hwu] at hw
+      exact hi.pend w r₁ tgt' A' (by rw [upd_ne _ _ hwu]; exact hw)
+
+/-- `Enc.align α` is positive when the record's alignment is a multiple of it. -/
+theorem enc_align_pos (hal : Future.align α % Enc.align α = 0) : 0 < Enc.align α := by
+  rcases Nat.eq_zero_or_pos (Enc.align α) with h | h
+  · rw [h, Nat.mod_zero] at hal
+    exact absurd hal (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left 8 _)))
+  · exact h
+
+/-- The result's address in an aligned record is aligned for `α`. -/
+theorem result_aligned {A : Nat} (hA : A % Future.align α = 0)
+    (hal : Future.align α % Enc.align α = 0) : (A + Future.resultOff α) % Enc.align α = 0 := by
+  have h1 : A % Enc.align α = 0 := Nat.mod_eq_zero_of_dvd
+    (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal) (Nat.dvd_of_mod_eq_zero hA))
+  have h2 : Future.resultOff α % Enc.align α = 0 := alignUp_mod' (enc_align_pos hal)
+  rw [Nat.add_mod, h1, h2]; simp
+
+/-- **`Future.complete`** (the task's last step): the store of the result `v` into the record's
+result cells; for a zero-size `α` the store writes no byte and is checked with the record's
+extent and address (`FTotalTriple.store_zeroSize`). -/
+theorem complete_tt {slot : Ptr} {A : Nat} {b : BlockId} {v : α}
+    (hpb : slot.block = some b) (h0 : slot.off = 0) (hA : A % Future.align α = 0)
+    (hal : Future.align α % Enc.align α = 0) (hv : (Enc.encode v).size = Enc.size α) :
+    FTTriple (resCells α slot A (resPending α) ⋆ (bext b (Future.size α) .heap ⋆ known b A))
+      (Future.complete slot v)
+      (fun _ => resCells α slot A (resDone v) ⋆ (bext b (Future.size α) .heap ⋆ known b A)) := by
+  have hle := Future.resultOff_add_le_size (α := α)
+  have hal' := result_aligned hA hal
+  have hoff : (slot.add (Future.resultOff α : Int)).off.toNat = Future.resultOff α := by
+    simp [Ptr.add, h0]
+  have hqb : (slot.add (Future.resultOff α : Int)).block = some b := by simpa [Ptr.add] using hpb
+  have hsz : (resPending α).size = Future.size α - Future.resultOff α := by simp [resPending, resLen]
+  unfold Future.complete
+  by_cases hz : Enc.size α = 0
+  · have hw : (Enc.encode v).size = 0 := hv.trans hz
+    have he : resDone v = resPending α := by
+      simp only [resDone, Array.eq_empty_of_size_eq_zero hw]
+      exact writeBytes_empty (Nat.zero_le _)
+    rw [he]
+    refine FTTriple.frameL (FTTriple.ofSeq (FTotalTriple.store_zeroSize (f := Frac.one)
+      (S := Future.size α) (K := .heap) (A := A) (al := Enc.align α) v hw hqb
+      (by simp [Ptr.add, h0]) (by rw [hoff]; exact Nat.le_trans (Nat.le_add_right _ _) hle)
+      (by rw [hoff]; exact hal') (by rw [hoff]; simp [BlockKind.mappedLo]) (by decide)).1
+      (ThreadLocal.store fun _ _ _ _ x h1 h2 => absurd h2 (by rw [hw]; omega)))
+  · have hst := FTotalTriple.store_bytesAt (q := slot.add (Future.resultOff α : Int)) (k := 0)
+      (al := Enc.align α) (A := A) (S := Future.size α) (K := .heap) (bs := resPending α) v
+      (by omega) (by rw [hsz]; omega) (by rw [hoff]; simpa using hal') (by decide)
+    rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero] at hst
+    exact FTTriple.frame (FTTriple.ofSeq hst.1 (ThreadLocal.store fun b' hb' r hp x h1 h2 =>
+      OwnsPtr.bytesAt b' hb' r hp x h1 (by rw [hsz]; omega)))
+
+/-- **The task's run** (strict), for every task body: a body that ends with a result `v`
+satisfying `R`, with the invariant at its stop and its part holding the record's undefined
+result cells, the record's extent and `Done tgt v`, then `Future.complete`, ends as the protocol
+requires (`QKid`: completed, with its result in the record; it consumed no handle). The
+hypotheses `hlaw` (the result's bytes have `α`'s size) and `hal` (the record's alignment is a
+multiple of `α`'s, `decide` for a concrete `α`) are per type. -/
+theorem task_wp {u : ThreadId} {tgt : Tgt} {slot : Ptr} {A : Nat} {body : ConcM Tgt α}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat}
+    (hlaw : ∀ v, R v → (Enc.encode v).size = Enc.size α)
+    (hal : Future.align α % Enc.align α = 0)
+    (hbody : (proto slotOf Cap Done R).WP u body (fun v G' m' _ => R v ∧ m'.current = u ∧
+      ∃ r', Inv slotOf Done R (upd G' u (.task r' tgt A false)) m' ∧
+        (⟪slotOf tgt = some slot⟫ ⋆ ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆
+          Done tgt v)) r') G m n) :
+    (proto slotOf Cap Done R).WP u (body >>= fun v => ConcM.liftMem (Future.complete slot v))
+      ((proto slotOf Cap Done R).QKid u) G m n := by
+  refine WP.bind (WP.mono (fun v G' m' d ⟨hR, hc, r', hi, hp⟩ => ?_) hbody)
+  have hu : 0 < u := (hi.tasks u r' tgt A false (upd_self _ _ _)).1
+  have hj : joinedB m' u = false := hi.pend u r' tgt A (upd_self _ _ _)
+  have htl : u < m'.threads.size := by
+    refine Nat.lt_of_not_le fun h => ?_
+    have := hi.outside u h
+    rw [upd_self] at this; cases this
+  obtain ⟨rO, ho⟩ := hi.own
+  have hown : ownOf (upd G' u (.task r' tgt A false)) m' u = r' := by
+    simp [ownOf, hj, Gh.res]
+  obtain ⟨hsl, r₁, r₂, hd, e, ⟨r₃, r₄, hd', e', hcells, b, hb⟩, hdone⟩ := sep_lift.mp hp
+  obtain ⟨⟨hpb, h0, hA⟩, hbk⟩ := sep_lift.mp hb
+  have hpre : ((resCells α slot A (resPending α) ⋆ (bext b (Future.size α) .heap ⋆ known b A)) ⋆
+      Done tgt v) r' := ⟨r₁, r₂, hd, e, ⟨r₃, r₄, hd', e', hcells, hbk⟩, hdone⟩
+  refine WP.liftMem_fowned ((complete_tt hpb h0 hA hal (hlaw v hR)).frame (R := Done tgt v)) ho hc
+    htl (by rw [hown]; exact hpre) fun _ m'' r'' _ _ ho'' hq _ hth _ _ _ _ _ => ?_
+  have hT : TaskA slotOf Done R tgt A true r'' := by
+    obtain ⟨r₅, r₆, hd₅, e₅, ⟨r₇, r₈, hd₇, e₇, hc₇, hbk₇⟩, hdn⟩ := hq
+    exact ⟨slot, v, sep_lift.mpr ⟨⟨hsl, hR⟩, r₅, r₆, hd₅, e₅,
+      ⟨r₇, r₈, hd₇, e₇, hc₇, b, sep_lift.mpr ⟨⟨hpb, h0, hA⟩, hbk₇⟩⟩, hdn⟩⟩
+  have hi'' := Inv.taskStep hi ho'' hth hT hj
+  exact ⟨.task r'' tgt A true, hi'', ⟨r'', tgt, A, rfl⟩, fun _ => hi''.joinedAll_task hu⟩
+
+/-! ## `await` and `cancel` -/
+
+theorem sep_lift_right {φ : Prop} {X H : FAssn} {r : Res} (h : (X ⋆ (⟪φ⟫ ⋆ H)) r) :
+    φ ∧ (X ⋆ H) r := by
+  obtain ⟨r₁, r₂, hd, e, hX, hH⟩ := h
+  obtain ⟨hφ, hH⟩ := sep_lift.mp hH
+  exact ⟨hφ, r₁, r₂, hd, e, hX, hH⟩
+
+theorem sep_lift_mid {φ : Prop} {M F H : FAssn} {r : Res} (h : ((M ⋆ (⟪φ⟫ ⋆ F)) ⋆ H) r) :
+    φ ∧ ((M ⋆ F) ⋆ H) r := by
+  obtain ⟨r₁, r₂, hd, e, hMF, hH⟩ := h
+  obtain ⟨hφ, hMF⟩ := sep_lift_right hMF
+  exact ⟨hφ, r₁, r₂, hd, e, hMF, hH⟩
+
+/-- **The read of the task's id** from the record's first word, which `main` keeps. -/
+theorem tid_tt {slot : Ptr} {A : Nat} {c : ThreadId} (hal8 : Future.align α % 8 = 0) :
+    FTTriple (headCells α slot A c) (load ThreadId 8 slot)
+      (fun x => ⟪x = c⟫ ⋆ headCells α slot A c) := by
+  refine FTTriple.lift fun ⟨h0, hA⟩ => ?_
+  have h8 : (Enc.encode c).size = 8 := LawfulEnc.size_encode c
+  have hs8 : Enc.size ThreadId = 8 := (LawfulEnc.size_encode c).symm.trans h8
+  have hro := Future.eight_le_resultOff (α := α)
+  have hHs : (headBytes α c).size = Future.resultOff α := by
+    rw [headBytes, writeBytes_size _ _ _ (by simp [h8]; omega)]; simp
+  have hld := FTotalTriple.load_bytesAt (q := slot) (k := 0) (al := 8) (A := A)
+    (S := Future.size α) (K := .heap) (bs := headBytes α c) (v := c) (by omega)
+    (by rw [hHs]; omega)
+    (by rw [h0]; exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal8)
+      (Nat.dvd_of_mod_eq_zero hA)))
+    (by rw [Nat.zero_add, ← h8, headBytes, extract_writeBytes _ _ _ (by simp [h8]; omega)]
+        exact LawfulEnc.decode_encode c)
+  rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero] at hld
+  exact (FTTriple.ofSeq hld.1 (ThreadLocal.load fun b hb r hp x h1 h2 =>
+    OwnsPtr.bytesAt b hb r hp x h1 (by rw [hHs]; omega))).conseq (fun _ h => h)
+    fun _ _ h => sep_mono_right (fun _ h' => sep_lift.mpr ⟨⟨h0, hA⟩, h'⟩) h
+
+/-- **`Future.take`** after the join: the load of the result `v` from the result cells (for a
+zero-size `α`, with the record's extent and address), then the `free` of the whole record, whose
+bytes are `main`'s first bytes and the task's result cells, with the record's full extent. -/
+theorem take_tt {slot : Ptr} {A : Nat} {c : ThreadId} {v : α}
+    (hal : Future.align α % Enc.align α = 0) (hv : (Enc.encode v).size = Enc.size α)
+    (hd : Enc.decode (Enc.encode v) = (pure v : Result α)) :
+    FTTriple (headCells α slot A c ⋆ (resCells α slot A (resDone v) ⋆ recExt α slot A))
+      (Future.take α slot) (fun x => ⟪x = v⟫ ⋆ emp) := by
+  have hle := Future.resultOff_add_le_size (α := α)
+  have hro := Future.eight_le_resultOff (α := α)
+  have h8 : (Enc.encode c).size = 8 := LawfulEnc.size_encode c
+  have hHs : (headBytes α c).size = Future.resultOff α := by
+    rw [headBytes, writeBytes_size _ _ _ (by simp [h8]; omega)]; simp
+  have hRs : (resDone v).size = Future.size α - Future.resultOff α := by
+    rw [resDone, writeBytes_size _ _ _ (by simp [resPending, resLen, hv]; omega)]
+    simp [resPending, resLen]
+  refine FTTriple.pre (P := FAssn.ex fun b : BlockId =>
+    ⟪slot.block = some b ∧ slot.off = 0 ∧ A % Future.align α = 0⟫ ⋆
+      ((up (bytesAt slot A (Future.size α) .heap (headBytes α c)) ⋆
+        resCells α slot A (resDone v)) ⋆ (bext b (Future.size α) .heap ⋆ known b A))) ?_
+    fun r h => ?_
+  · refine FTTriple.ex fun b => FTTriple.lift fun ⟨hpb, h0, hA⟩ => ?_
+    have hal' := result_aligned hA hal
+    have hoff : (slot.add (Future.resultOff α : Int)).off.toNat = Future.resultOff α := by
+      simp [Ptr.add, h0]
+    have hqb : (slot.add (Future.resultOff α : Int)).block = some b := by
+      simpa [Ptr.add] using hpb
+    -- the load of the result
+    have hld : FTTriple ((up (bytesAt slot A (Future.size α) .heap (headBytes α c)) ⋆
+          resCells α slot A (resDone v)) ⋆ (bext b (Future.size α) .heap ⋆ known b A))
+        (load α (Enc.align α) (slot.add (Future.resultOff α : Int)))
+        (fun x => ⟪x = v⟫ ⋆ ((up (bytesAt slot A (Future.size α) .heap (headBytes α c)) ⋆
+          resCells α slot A (resDone v)) ⋆ (bext b (Future.size α) .heap ⋆ known b A))) := by
+      by_cases hz : Enc.size α = 0
+      · have he : Enc.encode v = #[] := Array.eq_empty_of_size_eq_zero (hv.trans hz)
+        have h := FTTriple.ofSeq (FTotalTriple.load_zeroSize (f := Frac.one)
+          (S := Future.size α) (K := .heap) (A := A) (al := Enc.align α) (v := v) hz
+          (by rw [← he]; exact hd) hqb (by simp [Ptr.add, h0])
+          (by rw [hoff]; omega) (by rw [hoff]; exact hal')
+          (by rw [hoff]; simp [BlockKind.mappedLo])).1
+          (ThreadLocal.load fun _ _ _ _ x h1 h2 => absurd h2 (by rw [hz]; omega))
+        exact (FTTriple.frameL h).conseq (fun _ h => h) fun _ _ h => by
+          obtain ⟨r₁, r₂, hd₁, e₁, h₁, h₂⟩ := h
+          obtain ⟨hx, h₂⟩ := sep_lift.mp h₂
+          exact sep_lift.mpr ⟨hx, r₁, r₂, hd₁, e₁, h₁, h₂⟩
+      · have h := FTotalTriple.load_bytesAt (q := slot.add (Future.resultOff α : Int)) (k := 0)
+          (al := Enc.align α) (A := A) (S := Future.size α) (K := .heap) (bs := resDone v)
+          (v := v) (by omega) (by rw [hRs]; omega) (by rw [hoff]; simpa using hal')
+          (by
+            show Enc.decode ((writeBytes (resPending α) 0 (Enc.encode v)).extract 0
+              (0 + Enc.size α)) = pure v
+            rw [← hv, extract_writeBytes _ _ _ (by simp [resPending, resLen, hv]; omega)]
+            exact hd)
+        rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero] at h
+        have h' := FTTriple.ofSeq h.1 (ThreadLocal.load fun b' hb' r hp x h1 h2 =>
+          OwnsPtr.bytesAt b' hb' r hp x h1 (by rw [hRs]; omega))
+        exact ((FTTriple.frameL
+          (R := up (bytesAt slot A (Future.size α) .heap (headBytes α c))) h').frame
+          (R := bext b (Future.size α) .heap ⋆ known b A)).conseq (fun _ h => h) fun _ _ h => by
+          obtain ⟨r₁, r₂, hd₁, e₁, ⟨r₃, r₄, hd₃, e₃, hH, hx⟩, hE⟩ := h
+          obtain ⟨hx, hRC⟩ := sep_lift.mp hx
+          exact sep_lift.mpr ⟨hx, r₁, r₂, hd₁, e₁, ⟨r₃, r₄, hd₃, e₃, hH, hRC⟩, hE⟩
+    unfold Future.take
+    refine hld.bind fun x => FTTriple.lift fun hx => ?_
+    subst hx
+    -- the record's bytes, whole, with its extent
+    have hall : ∀ r, ((up (bytesAt slot A (Future.size α) .heap (headBytes α c)) ⋆
+        resCells α slot A (resDone v)) ⋆ (bext b (Future.size α) .heap ⋆ known b A)) r →
+        (known b A ⋆ (up (bytesAt slot A (Future.size α) .heap (headBytes α c ++ resDone v)) ⋆
+          bext b (Future.size α) .heap)) r := by
+      intro r h
+      obtain ⟨r₁, r₂, hd₁, e₁, h₁, h₂⟩ := h
+      have h₁' := sep_up h₁
+      have hcat : up (bytesAt slot A (Future.size α) .heap (headBytes α c ++ resDone v)) r₁ :=
+        ⟨bytesAt_append (by rw [hHs]; exact h₁'.1), h₁'.2⟩
+      exact sep_comm (sep_assoc' ⟨r₁, r₂, hd₁, e₁, hcat, h₂⟩)
+    have hf := FTotalTriple.ofSeq (FTotalTriple.free (p := slot) (A := A) (K := .heap)
+      (bs := headBytes α c ++ resDone v) hpb (by simp only [Array.size_append, hHs, hRs]; omega)
+      h0 size_pos (by decide))
+      (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hpb
+        (by simp only [Array.size_append, hHs, hRs]; omega) h0)
+    refine FTTriple.pre (FTTriple.eupd_post ((hf.toPartial.frameL (R := known b A)).bind
+      fun _ => FTTriple.ret' (Q := fun x => known b A ⋆ (⟪x = v⟫ ⋆ emp)) v
+        fun _ h => sep_mono_right (fun _ h => sep_lift.mpr ⟨rfl, h⟩) h)
+      fun _ => known_drop) hall
+  · obtain ⟨r₁, r₂, hd₁, e₁, hH, r₃, r₄, hd₃, e₃, hRC, b, hb⟩ := h
+    obtain ⟨-, hH⟩ := sep_lift.mp hH
+    obtain ⟨hψ, hE⟩ := sep_lift.mp hb
+    exact ⟨b, sep_lift.mpr ⟨hψ, sep_assoc' ⟨r₁, r₂, hd₁, e₁, hH, r₃, r₄, hd₃, e₃, hRC, hE⟩⟩⟩
+
+/-- `main`'s part and a completed task's part, put together at the join, rearranged for the take
+(`take_tt`): `main`'s own resource `M`, the task's end state `D` and the future's storage `F`,
+then the record's pieces. -/
+theorem join_rearrange {M F H X D : FAssn} {r : Res} (h : (((M ⋆ F) ⋆ H) ⋆ (X ⋆ D)) r) :
+    (((M ⋆ D) ⋆ F) ⋆ (H ⋆ X)) r := by
+  have h1 := sep_mono_right (fun _ h => sep_comm (sep_assoc' h)) (sep_assoc h)
+  exact sep_mono_left (fun _ h => sep_assoc' (sep_mono_right (fun _ h => sep_comm h)
+    (sep_assoc h))) (sep_assoc' h1)
+
+/-- **The consumption of a pending future** by `main` (`consumeC`: the join of its task, the
+take of the result, which frees the record, and the store of the consumed future into the
+future's storage `F`, by the client's `hstore`), for every client: `main` gets the result `v`,
+which satisfies `R`, and the task's end state `Done tgt v`, and the entry leaves the table.
+`hsh`: `main`'s part holds no partial read share (`FOwned.join`). -/
+theorem wp_consume {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : ((M ⋆ F) ⋆ headCells α slot A c) r)
+    (hsh : ∀ r', ((M ⋆ F) ⋆ headCells α slot A c) r' → ∀ l, r'.shared l = none)
+    (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
+    (hal : Future.align α % Enc.align α = 0)
+    (hlaw : ∀ v, R v → (Enc.encode v).size = Enc.size α ∧
+      Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hstore : ∀ v, FTTriple F (store (Future.align α) p
+      ({ task := none, result := some v } : Future α)) (fun _ => F' v))
+    (hQ : ∀ v G₁ m₁ k r₁, R v →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
+      ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((consumeC p slot c : CM Tgt σ α).run s) Q
+      (upd G 0 (.main r tk)) m n := by
+  unfold consumeC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.joinC fun k _ => ⟨.main r tk, by rw [upd_upd]; exact hi,
+    fun G₁ m₃ hg hi₃ => ?_⟩)
+  obtain ⟨r₀, tk₀, h0, hl, -, -⟩ := hi₃.main
+  rw [hg] at h0; cases h0
+  obtain ⟨hc0, hrec, rc, d, hgc⟩ := hl c tgt A hm
+  refine ⟨fun _ => ⟨hc0, (Array.getElem?_eq_some_iff.mp hrec).1, trivial,
+    by simp [Thread.joinValid, Mem.isGated, hrec]⟩,
+    fun hf => ⟨fun _ => join_run (m := { m₃ with current := 0 }) hrec rfl rfl,
+      fun m₄ hj => ?_⟩⟩
+  obtain ⟨rc', tgt', A', hfc⟩ := hf
+  rw [hgc] at hfc; cases hfc
+  -- the parts before the join are disjoint
+  obtain ⟨rO₃, ho₃⟩ := hi₃.own
+  have hsz₃ : 0 < m₃.threads.size := (Array.getElem?_eq_some_iff.mp hi₃.t0).1
+  have hcs : c < m₃.threads.size := (Array.getElem?_eq_some_iff.mp hrec).1
+  have e0 : ownOf G₁ m₃ 0 = r := by simp [ownOf, joinedB_zero, hg, Gh.res]
+  have ec : ownOf G₁ m₃ c = rc := by simp [ownOf, joinedB, hrec, hgc, Gh.res]
+  have hdj : FHeap.Disjoint r.heap rc.heap := by
+    have := ho₃.disj (u := 0) (v := c) hsz₃ hcs (Ne.symm (Nat.ne_of_gt hc0))
+    rwa [e0, ec] at this
+  obtain ⟨hi₄, hT⟩ := Inv.join hi₃ hg hgc hm (hsh r hr) hj
+  obtain ⟨slot', v, hT⟩ := hT
+  obtain ⟨⟨hsl', hR⟩, hT⟩ := sep_lift.mp hT
+  rw [hsl] at hsl'; cases hsl'
+  have hj₄ : m₄.current = 0 := (join_threads hrec hj).1
+  obtain ⟨hvs, hvd⟩ := hlaw v hR
+  have hrc := join_rearrange (show (((M ⋆ F) ⋆ headCells α slot A c) ⋆
+    ((resCells α slot A (resDone v) ⋆ recExt α slot A) ⋆ Done tgt v)) (rsum r rc) from
+    ⟨r, rc, hdj, rfl, hr, hT⟩)
+  -- the take
+  obtain ⟨rO₄, ho₄⟩ := hi₄.own
+  have hsz₄ : 0 < m₄.threads.size := (Array.getElem?_eq_some_iff.mp hi₄.t0).1
+  dsimp only
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((take_tt hal hvs hvd).frameL
+    (R := (M ⋆ Done tgt v) ⋆ F)) ho₄ hj₄ (hj₄ ▸ hsz₄)
+    (by rw [ownOf_main]; exact hrc)
+    fun x m₅ r₅ _ ho₅ hq₅ hc₅ ht₅ => ?_)
+  obtain ⟨rfl, hq₅⟩ := sep_lift_right hq₅
+  have hi₅ := Inv.mainStep hi₄ ho₅ ht₅
+  obtain ⟨rO₅, ho₅'⟩ := hi₅.own
+  have hsz₅ : 0 < m₅.threads.size := (Array.getElem?_eq_some_iff.mp hi₅.t0).1
+  -- the store of the consumed future
+  dsimp only
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((hstore x).frameL (R := M ⋆ Done tgt x)) ho₅' hc₅
+    (hc₅ ▸ hsz₅) (by rw [ownOf_main]; exact sep_emp.mp hq₅)
+    fun _ m₆ r₆ _ ho₆ hq₆ hc₆ ht₆ => WP.pure' ?_)
+  exact hQ x G₁ m₆ k r₆ hR (Inv.mainStep hi₅ ho₆ ht₆) hc₆ hq₆
+
+/-- **`await` of a pending future** by `main`, for every client: the read of the future from its
+storage `F` (the client's `hload`), the read of the task's id from the record's first word
+(`tid_tt`), then the consumption (`wp_consume`). -/
+theorem wp_await {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : ((M ⋆ F) ⋆ headCells α slot A c) r)
+    (hsh : ∀ r', ((M ⋆ F) ⋆ headCells α slot A c) r' → ∀ l, r'.shared l = none)
+    (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
+    (hal8 : Future.align α % 8 = 0) (hal : Future.align α % Enc.align α = 0)
+    (hlaw : ∀ v, R v → (Enc.encode v).size = Enc.size α ∧
+      Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hload : FTTriple F (load (Future α) (Future.align α) p)
+      (fun f => ⟪f = { task := some slot, result := none }⟫ ⋆ F))
+    (hstore : ∀ v, FTTriple F (store (Future.align α) p
+      ({ task := none, result := some v } : Future α)) (fun _ => F' v))
+    (hQ : ∀ v G₁ m₁ k r₁, R v →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
+      ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
+      (upd G 0 (.main r tk)) m n := by
+  obtain ⟨rO, ho⟩ := hi.own
+  have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
+  unfold awaitC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((hload.frameL (R := M)).frame (R := headCells α slot A c))
+    ho hc (hc ▸ hsz) (by rw [ownOf_main]; exact hr)
+    fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
+  obtain ⟨rfl, hq₁⟩ := sep_lift_mid hq₁
+  have hi₁ := Inv.mainStep hi ho₁ ht₁
+  obtain ⟨rO₁, ho₁'⟩ := hi₁.own
+  dsimp only
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
+    (by rw [hc₁, ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
+    fun t m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
+  obtain ⟨rfl, hq₂⟩ := sep_lift_right hq₂
+  dsimp only
+  exact wp_consume (Inv.mainStep hi₁ ho₂ ht₂) hc₂ hq₂ hsh hm hsl hal hlaw hstore hQ
+
+/-- `requestCancel` and `dropCancel` change only the cancelation requests. -/
+theorem cancels_step {f : Mem → Mem} {G : ThreadId → Gh Tgt} {m m' : Mem} {x : PUnit}
+    (hf : ∀ m : Mem, f m = m ∨ ∃ cs, f m = { m with cancels := cs })
+    (h : ((modify f : MemM PUnit).run m).run = some (.ok (x, m')))
+    (hi : Inv slotOf Done R G m) : Inv slotOf Done R G m' ∧ m'.current = m.current ∧
+      m'.threads = m.threads := by
+  rw [Proto.modify_ok h]
+  rcases hf m with e | ⟨cs, e⟩ <;> rw [e]
+  · exact ⟨hi, rfl, rfl⟩
+  · exact ⟨hi.cancels cs, rfl, rfl⟩
+
+/-- **`cancel` of a pending future** by `main`, for every client: as `await` (`wp_await`), with a
+stop and the cancelation request before the consumption, which the task may or may not
+acknowledge (its body's proof covers both, `wp_checkCancel`), and the request's drop after. -/
+theorem wp_cancel {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : ((M ⋆ F) ⋆ headCells α slot A c) r)
+    (hsh : ∀ r', ((M ⋆ F) ⋆ headCells α slot A c) r' → ∀ l, r'.shared l = none)
+    (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
+    (hal8 : Future.align α % 8 = 0) (hal : Future.align α % Enc.align α = 0)
+    (hlaw : ∀ v, R v → (Enc.encode v).size = Enc.size α ∧
+      Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hload : FTTriple F (load (Future α) (Future.align α) p)
+      (fun f => ⟪f = { task := some slot, result := none }⟫ ⋆ F))
+    (hstore : ∀ v, FTTriple F (store (Future.align α) p
+      ({ task := none, result := some v } : Future α)) (fun _ => F' v))
+    (hQ : ∀ v G₁ m₁ k r₁, R v →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
+      ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q
+      (upd G 0 (.main r tk)) m n := by
+  obtain ⟨rO, ho⟩ := hi.own
+  have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
+  unfold cancelC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((hload.frameL (R := M)).frame (R := headCells α slot A c))
+    ho hc (hc ▸ hsz) (by rw [ownOf_main]; exact hr)
+    fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
+  obtain ⟨rfl, hq₁⟩ := sep_lift_mid hq₁
+  have hi₁ := Inv.mainStep hi ho₁ ht₁
+  obtain ⟨rO₁, ho₁'⟩ := hi₁.own
+  dsimp only
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
+    (by rw [hc₁, ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
+    fun t m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
+  obtain ⟨rfl, hq₂⟩ := sep_lift_right hq₂
+  have hi₂ := Inv.mainStep hi₁ ho₂ ht₂
+  dsimp only
+  simp only [StateT.run_bind, StateT.run_lift]
+  -- the stop before the request
+  refine WP.bind (WP.bind (WP.map (WP.sync fun k _ => ⟨.main r₂ tk, by rw [upd_upd]; exact hi₂,
+    fun G₁ m₃ hg hi₃ _ => WP.pure' ?_⟩)))
+  have hi₃' : Inv slotOf Done R (upd G₁ 0 (.main r₂ tk)) { m₃ with current := 0 } :=
+    (by rw [← hg, upd_same]; exact hi₃ : Inv slotOf Done R (upd G₁ 0 (G₁ 0)) m₃).current 0
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC (fun e he => by unfold Future.requestCancel at he
+    exact (Proto.MemM.modify_err he).elim) fun m₄ hrc => ?_)
+  unfold Future.requestCancel at hrc
+  obtain ⟨hi₄, hc₄, ht₄⟩ := cancels_step (fun m => by
+    by_cases h : m.cancels.contains c
+    · exact .inl (if_pos h)
+    · exact .inr ⟨_, if_neg h⟩) hrc hi₃'
+  refine ⟨by rw [ht₄], ?_⟩
+  dsimp only
+  simp only [StateT.run_bind]
+  refine WP.bind (wp_consume hi₄ hc₄ hq₂ hsh hm hsl hal hlaw hstore
+    fun v G₅ m₅ k₅ r₅ hR hi₅ hc₅ hq₅ => ?_)
+  dsimp only
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC (fun e he => by unfold Future.dropCancel at he
+    exact (Proto.MemM.modify_err he).elim) fun m₆ hdc => ?_)
+  unfold Future.dropCancel at hdc
+  obtain ⟨-, -, ht₆⟩ := cancels_step (G := upd G₅ 0 (.main r₅ (tk.filter (·.1 != c))))
+    (fun m => .inr ⟨_, rfl⟩) hdc hi₅
+  refine ⟨by rw [ht₆], WP.pure' ?_⟩
+  obtain ⟨hi₆, hc₆, -⟩ := cancels_step (fun m => .inr ⟨_, rfl⟩) hdc hi₅
+  exact hQ v G₅ m₆ k₅ r₅ hR hi₆ (hc₆.trans hc₅) hq₅
+
+/-- **`await` of a consumed future** (strict; `Io.async` ran the task in `main`): the read of
+the future from its storage `F` (the client's `hload`), then its stored result, with no stop. -/
+theorem wp_await_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId → Gh Tgt}
+    {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)} {M F : FAssn}
+    {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0) (hr : (M ⋆ F) r)
+    (hload : FTTriple F (load (Future α) (Future.align α) p)
+      (fun f => ⟪f = { task := none, result := some v }⟫ ⋆ F))
+    (hQ : ∀ m₁ r₁, Inv slotOf Done R (upd G 0 (.main r₁ tk)) m₁ → m₁.current = 0 →
+      (M ⋆ F) r₁ → Q (v, s) (upd G 0 (.main r tk)) m₁ n) :
+    (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
+      (upd G 0 (.main r tk)) m n := by
+  obtain ⟨rO, ho⟩ := hi.own
+  have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
+  unfold awaitC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned (hload.frameL (R := M)) ho hc (hc ▸ hsz)
+    (by rw [ownOf_main]; exact hr)
+    fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
+  obtain ⟨rfl, hq₁⟩ := sep_lift_right hq₁
+  dsimp only
+  exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hq₁)
+
+/-- **`cancel` of a consumed future**: as `await` (`wp_await_consumed`). -/
+theorem wp_cancel_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId → Gh Tgt}
+    {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)} {M F : FAssn}
+    {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0) (hr : (M ⋆ F) r)
+    (hload : FTTriple F (load (Future α) (Future.align α) p)
+      (fun f => ⟪f = { task := none, result := some v }⟫ ⋆ F))
+    (hQ : ∀ m₁ r₁, Inv slotOf Done R (upd G 0 (.main r₁ tk)) m₁ → m₁.current = 0 →
+      (M ⋆ F) r₁ → Q (v, s) (upd G 0 (.main r tk)) m₁ n) :
+    (proto slotOf Cap Done R).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q
+      (upd G 0 (.main r tk)) m n := by
+  obtain ⟨rO, ho⟩ := hi.own
+  have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
+  unfold cancelC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned (hload.frameL (R := M)) ho hc (hc ▸ hsz)
+    (by rw [ownOf_main]; exact hr)
+    fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
+  obtain ⟨rfl, hq₁⟩ := sep_lift_right hq₁
+  dsimp only
+  exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hq₁)
 
 end FutureS
 end Full
