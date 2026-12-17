@@ -857,7 +857,8 @@ that read or write through a pointer. It includes `slice_len`, `slice_ptr`, `arr
 (`DupCheck.evalMem_stillOp`). `DupCheck.dupHead S` is the list rewrite: a head comparison `x`
 that its operands do not name, then instructions that may stand between (`DupCheck.pass`: debug
 information, a safety check, a still operation, none binding `x` or an operand) among which a
-check of `x`, then the first comparison in `S` with the same operation and operands (`y`), the
+check of `x`, then the first comparison in `S` with the same operation and operands at the same
+type (`y`; a comparison at a vector type is lane-wise), the
 instructions `Q` between `y` and its check (`TrueCheck.between`), the check in `S`, and a rest
 that names neither: `y` and its check go. The proof carries what the run knows past the
 instructions between: `x` is bound to the comparison's value `v`, and the comparison has the value

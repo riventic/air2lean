@@ -155,8 +155,8 @@ def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre
 
 /-- Native binding evidence for `DupCheck.execFunc_dupTyped` under TRU-02: every instruction of
 `pre` has its type in the table `T` (the theorem's first obligation), `post` is the complete
-`pre` without the comparisons that repeat an earlier checked one with only still instructions
-between (with an operand that is no pointer at its static type, `DupCheck.noPtr`: any
+`pre` without the comparisons that repeat an earlier checked one at its type with only still
+instructions between (with an operand that is no pointer at its static type, `DupCheck.noPtr`: any
 instruction that binds neither), and their checks, among the instructions that `post` lacks
 (`DupCheck.dupTypedFunc` drops nothing else), and each `alloc` of `pre` keeps its register
 classification (`Walk.keeps`, the second obligation). The dropped set and `T` are only

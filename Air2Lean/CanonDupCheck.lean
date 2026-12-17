@@ -30,8 +30,8 @@ comparison nor an operand.
   `ptrOperand_noPtr`).
 * **The repetition** (`dupHeadW`, `execBody_dupHeadW`): the head of a list is a comparison `x`;
   after it come instructions that may stand between (`pass`), among which a check of `x`
-  (`checkOn`), then the same comparison `y` at the same type (a comparison at a vector type is
-  lane-wise, on every path, `wide` or not), its check and a rest that names neither. What may
+  (`checkOn`), then the same comparison `y` at the same type (on every path, `wide` or not: a
+  comparison at a vector type is lane-wise), its check and a rest that names neither. What may
   stand between binds neither `x` nor an operand and is debug information, a safety check or a
   still operation; for a comparison with an operand in the test `W` of operands that make it
   read no memory (`wide`) it is any instruction (`Sem.execInst_congr`: an instruction runs the
@@ -47,7 +47,8 @@ comparison nor an operand.
   instruction of `f` has its type in `T`; it binds Canon's output (`CanonCertificate.dupBound`).
 
 Not covered, so `dupHeadW` keeps it and the native binding (`CanonCertificate.dupBound`) rejects
-Canon's output: a duplicate whose first check comes after the repetition, and a duplicate whose
+Canon's output: a repetition at another type than the first comparison's, a duplicate whose
+first check comes after the repetition, and a duplicate whose
 operands are both pointers, or constants other than integers (an enum tag, a float), with an
 instruction between that may change the memory (a call, a store, a load), and, past such an
 instruction, a duplicate of instructions in a function that binds an ID at two types (the type
