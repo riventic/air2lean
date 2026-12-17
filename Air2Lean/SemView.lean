@@ -540,7 +540,7 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact okR_stuck
     | exact okR_throw
     | exact enumCast_noPtr _ _ _ _
-    | exact optCast_noPtr _ _ _ ‹_›
+    | exact optCast_noPtr _ _ _ (by assumption)
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
     | exact ofList_mapM_noPtr h _ _
