@@ -5,7 +5,10 @@ Each mutant rewrites the retained translation (`Gen.lean`) back to an emission t
 own illegal-behaviour check, as the translator did before. `check.sh` compiles each one and runs
 `Cases.lean`, which must fail.
 
-  python3 tests/roadmap/illegal-behavior/mutations.py GEN_LEAN OUT_DIR   # OUT_DIR/<name>/Gen.lean
+  python3 tests/roadmap/illegal-behavior/mutations.py GEN_LEAN OUT_DIR [NAME...]   # OUT_DIR/<name>/Gen.lean
+
+Without NAMEs, every mutant of `Gen.lean`; with NAMEs, those mutants of another translation
+(`check.sh`'s parent and `@memmove` translations).
 """
 import re
 import sys
@@ -30,13 +33,18 @@ MUTANTS = {
     'for-length-unchecked': (r'(if i\d+ then \(do\n\s+pure (\.br\d+)\)\n\s+else \(do\n\s+)throw \.illegal\)',
                              r'\1pure \2)'),
     'parent-unchecked': (r'Zig\.checkParent \d+ \d+ q >>= fun _ => ', ''),
+    # Only for the translations of movelen.zig (ib.zig has no `@memmove`): `check.sh` names it.
+    'memmove-length-unchecked': (r'Zig\.checkCopyLen \S+ \S+ >>= fun _ => ', ''),
 }
+# The mutants of Gen.lean (ib.zig): all but those of another translation.
+GEN = [name for name in MUTANTS if name != 'memmove-length-unchecked']
 
 
 def main():
     gen, out = Path(sys.argv[1]), Path(sys.argv[2])
+    names = sys.argv[3:] or GEN
     text = gen.read_text()
-    for name, (pattern, repl) in MUTANTS.items():
+    for name, (pattern, repl) in ((n, MUTANTS[n]) for n in names):
         mutated, n = re.subn(pattern, repl, text)
         if n == 0:
             raise SystemExit(f'mutant {name}: pattern not found in {gen}')

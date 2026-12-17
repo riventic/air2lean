@@ -703,6 +703,11 @@ width. -/
     FTotalTriple P (checkIndex len i) (fun _ => P) := by
   unfold checkIndex; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
 
+/-- The equal item counts of `@memmove`'s operands. -/
+@[fsym] theorem checkCopyLen_of {n : Nat} {a b : BitVec n} (h : a = b) :
+    FTotalTriple P (checkCopyLen a b) (fun _ => P) := by
+  unfold checkCopyLen; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
+
 /-- A checked unsigned `%` by a nonzero divisor. -/
 @[fsym] theorem rem_step {a b : BitVec w} (h : b ≠ 0) :
     FTotalTriple P (StateT.lift (Zig.rem false a b) : MemM (BitVec w))

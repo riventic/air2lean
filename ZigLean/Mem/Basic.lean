@@ -1353,6 +1353,13 @@ def memcpy (size dstAlign srcAlign : Nat) (dst src : Ptr) (n m : BitVec 64) : Me
   if n ≠ m || dst.overlaps src (n.toNat * size) then throw .illegal
   else memmove size dstAlign srcAlign dst src n
 
+/-- The item counts `n` of the destination and `m` of the source of `@memmove` (AIR `memmove`),
+`usize`s of the profile's width: unequal counts are illegal behaviour that only Sema's safety
+check (`copyLenMismatch`) catches, so the model checks them itself: `.illegal`
+(`docs/illegal-behavior.md` row 25; `memcpy` checks them as part of its own check). -/
+def checkCopyLen {w : Nat} (n m : BitVec w) : MemM Unit :=
+  if n = m then pure () else throw .illegal
+
 /-- Item `i` of an operand with `len` items: a slice's length, or the count of the array or
 vector that a pointer points to (`slice_elem_val`, `slice_elem_ptr`, `ptr_elem_val`,
 `ptr_elem_ptr`). An index at or past the length is illegal behaviour that only Sema's bounds

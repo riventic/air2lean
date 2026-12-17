@@ -21,11 +21,6 @@ variable {Lo : Layout} {Tgt : Type} {kidOf : Tgt → Option Ptr}
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
 
-/-- `A`, aligned for the `Gate`, is 4-aligned. -/
-theorem mod4 {A : Nat} (hA : A % Lo.align = 0) : A % 4 = 0 := by
-  have h := Nat.mod_mod_of_dvd A Lo.ok.2.2.2.2.2.2.2.2.2
-  rw [hA] at h; omega
-
 /-- `R` reads `main`'s `open` and the waiters' counts only. -/
 theorem R_eqc {Y Y' : ThreadId → X} (h0 : (Y' 0).ph.hasOpen = (Y 0).ph.hasOpen)
     (h1 : (Y' 1).ph.counted = (Y 1).ph.counted) (h2 : (Y' 2).ph.counted = (Y 2).ph.counted) :
@@ -56,7 +51,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   obtain ⟨hio, hmo, hso, hno, hoo, hm4, hs4', hn4, hal0, hal4⟩ := Lo.ok
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
-  have hA4 := mod4 hA
+  have hA4 : A % 4 = 0 := mod_of_dvd (S := Lo.st) hal4 hA
   obtain ⟨A', bs, hA', hbs, hdec, hio'⟩ := hIO
   -- the `Gate`'s block and bytes
   have hP : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.no) A Lo.size .stack

@@ -484,7 +484,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
     -- models, no proof API, the default `SplitBound`) under the declared device, which the
     -- lowering reads; the namespace and prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
-      let parts := emitParts funcs "" .ieee #[] spawnPolicy (device := device)
+      let parts := emitParts funcs "" #[] spawnPolicy (device := device)
       log := log.record {
         code := .recursiveGroupLimit
         phase := .program

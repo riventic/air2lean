@@ -192,7 +192,8 @@ def printGlobal (g : Global) : String :=
 def printDialect (d : Dialect) : String :=
   s!"\{ version := {repr d.version}, arch := {str d.arch}, os := {str d.os}, ptrBytes := {d.ptrBytes}, " ++
   s!"endian := {repr d.endian}, errorSetBits := {d.errorSetBits}, backend := {str d.backend}, " ++
-  s!"buildMode := {str d.buildMode}, noLibc := {bool d.noLibc} }"
+  s!"buildMode := {str d.buildMode}, noLibc := {bool d.noLibc}, " ++
+  s!"features := {repr d.features}, floatSemantics := {repr d.floatSemantics} }"
 
 /-- Constructor quotation of the whole decoded `Func`, including every source field and
 operations outside the proof fragment (the round trip compares it with the decoded golden AIR).
