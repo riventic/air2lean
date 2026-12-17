@@ -430,6 +430,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
   | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw
+  | unionVal t k u => exact noPtr_partWise.constAgg_ok _ _ w hw
   | _ =>
     simp only [operand] at hw
     repeat' split at hw
@@ -548,6 +549,8 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact enumCast_noPtr _ _ _ _
     | exact noPtr_partWise.packedBitCast_ok (by assumption) _
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
+    | ((with_reducible apply okR_pure); exact noPtr_partWise.pair (noPtr_partWise.unionTagVal ‹_›) ‹_›)
+    | (exact noPtr_partWise.unionField _ _ _ _ ‹_›)
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
     | exact ofList_mapM_noPtr h _ _
     | ((with_reducible apply okR_bind); intro _)

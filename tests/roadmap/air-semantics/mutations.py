@@ -600,6 +600,27 @@ SEM = {
     'agg-init-sentinel-counted': one('  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n\n',
                                      '  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n + 1\n',
                                      'agg.init.sentinel.value agg.init.sentinel.value.items'),
+    # Tagged unions (`unionTagOf?`, `unionField`, `unionOffsets?`, `unionEnc`, `set_union_tag`)
+    # and field pointers of `extern` and `packed` unions (`unionFieldOffset?`).
+    'union-tag-by-index': one('      (tagFields.find? (·.1 == name)).map fun (_, v) => (s, w, v)',
+                              '      (tagFields.find? (·.1 == name)).map fun (_, _) => (s, w, (idx : Int))',
+                              'union.const.tag union.set.tag.first'),
+    'union-field-inactive-payload': one('  if unionTagVal? f t idx == some tag then v.field 1 else throw .illegal',
+                                        '  v.field 1', 'union.field.inactive'),
+    'union-init-tag-zero': one('    | some tag => if unionTy f i.ty then do pure (.ofList [tag, ← operand f env a]) else stuck',
+                               '    | some _ => if unionTy f i.ty then do pure (.ofList [.int false 8 0, ← operand f env a]) else stuck',
+                               'union.init.void'),
+    'union-tag-first-always': one('        if ta ≥ pa then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)',
+                                  '        if true then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)',
+                                  'union.mem.round.trip union.fieldptr union.mem.payload'),
+    'union-layout-unchecked': one('      if layoutOf f t == some (size, align) then some (to, po) else none',
+                                  '      some (to, po)', 'union.mem.layout union.fieldptr.layout'),
+    'union-set-tag-at-payload': one('        | true, some (_, ta) => do storeAs f env (q.add to) (Nat.min a ta) tag; pure .void',
+                                    '        | true, some (_, ta) => do storeAs f env q (Nat.min a ta) tag; pure .void',
+                                    'union.set.tag union.set.tag.first'),
+    'union-packed-fieldptr-bigendian': one('if layout == "extern" || (layout == "packed" && !f.dialect.bigEndian) then some 0 else none',
+                                           'if layout == "extern" || layout == "packed" then some 0 else none',
+                                           'union.packed.fieldptr.bigendian'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check

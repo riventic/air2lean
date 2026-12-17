@@ -277,7 +277,7 @@ theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
   cases t
-  case struct | tuple | array =>
+  case struct | tuple | array | union =>
     unfold valOk at h
     simp only [Bool.and_eq_true] at h
     rw [cellFree_eq_noCell]; exact h.2
@@ -307,6 +307,10 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
         fun _ _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
+    -- A tagged union: its tag and its payload.
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_items h.2.1 _ (by simp) (fun (pt : TyId) x => valOkIn f n pt x) h.2.2
+        fun _ _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h; exact ih _ _ h.1
     · exact cellFree_of_valOk _ _ h
     · simp at h
@@ -502,6 +506,8 @@ def topVals : Op → List Val
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
   | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
+  | .unionTag a | .unionInit _ a => [a]
+  | .setUnionTag p tag => [p, tag]
   | .divFloat a b => [a, b]
   | .mulAdd a b c => [a, b, c]
   | .neg a | .abs a | .sqrt a | .floatRound _ a | .floatConv a | .floatFromInt a
@@ -548,6 +554,10 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, fieldBaseOperand, h.1.1, h.1.2, storeAs_congr h.2,
       storeBitsAs_congr h.2]
+  case setUnionTag p tag =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at h
+    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalPure, Array.toList_map, Array.size_map, mapM_agree _ h]
@@ -627,6 +637,8 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
     | exact rok_errGetErr _ | exact rok_errWrap _
     | (exact fun r hr => cellFree_partWise.field _ _ (h _ ‹_›) r hr)
+    | (exact fun r hr => cellFree_partWise.unionField _ _ _ _ (h _ ‹_›) r hr)
+    | exact rok_pure (cellFree_partWise.pair (cellFree_partWise.unionTagVal ‹_›) (h _ ‹_›))
     | (exact fun r hr => cellFree_partWise.item _ _ (h.1 _ ‹_›) r hr)
     | exact rok_pure (cellFree_partWise.ofList_sentinel _ _ _
         (Result.mapM_ok _ _ _ ‹_› fun a ha r hr => h a ha r hr))

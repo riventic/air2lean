@@ -36,6 +36,9 @@ The fragment:
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
   two wraps, `try`;
+* tagged unions, and bare unions with their safety tag, as values and in memory (§Tagged unions):
+  `get_union_tag`, `union_init`, `set_union_tag`, a field's payload and a pointer to it; a pointer
+  to a field of an `extern` or `packed` union;
 * floats (`Zig.Float`, §Floats): arithmetic, the division family, `@mulAdd`, `@sqrt`, rounding,
   comparisons and conversions as the generated code computes them at `--float-semantics ieee`;
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
@@ -389,6 +392,54 @@ def packedBitCast (d₁ d₂ : PackedDict) (x : Value) : Result Value :=
     else stuck
   else stuck
 
+/-! ## Tagged unions
+
+A tagged union `union(enum)`, and a bare `union` of a build with safety (its hidden safety tag,
+`Json.lean`'s `safety_tag`), is the pair of its tag and its active field's payload,
+`Value.ofList [tag, payload]`: the tag a `Value.int` of the tag enum's integer type (as an enum value
+is), a `void` payload `.void`. The generated inductive type has a constructor per field (`Emit.lean`'s
+`emitNamedType`); the tag selects the field of its name. `get_union_tag` is the tag, `union_init`
+the pair, `struct_field_val` the active field's payload (another field: illegal behaviour, the
+generated accessor's; with safety Sema checks the tag first). In memory a union is its tag and its
+payload at the compiler's offsets (`unionOffsets?`), the rest undefined (`unionEnc`, the generated
+`Zig.Enc`); `set_union_tag` writes the tag and keeps the payload's bytes, as the generated code does,
+and a field pointer points to the payload. A tagged union whose layout is not the compiler's rule (0.16.0
+stores no tag for a union with one inhabited field) or with a field without a layout (`noreturn`)
+has no memory dictionary (stuck). An `extern` or `packed` union has no value here; a pointer to one
+is a pointer, and its field pointers are its address (`unionFieldOffset?`). -/
+
+/-- The tag of field `idx` of the tagged union `t`: the tag type's signedness and width and the value
+of the tag enum's field of the field's name; `none` for every other type, for a tag enum that is not
+exhaustive and for a tag that is no integer. -/
+def unionTagOf? (f : Func) (t : TyId) (idx : Nat) : Option (Bool × Nat × Int) :=
+  match tyOf f t with
+  | .union _ _ (some tag) fields =>
+    match tyOf f tag, enumTag? f tag, fields[idx]? with
+    | .enum _ _ true tagFields, some (s, w), some (name, _) =>
+      (tagFields.find? (·.1 == name)).map fun (_, v) => (s, w, v)
+    | _, _, _ => none
+  | _ => none
+
+/-- The tag value of field `idx` (`unionTagOf?`), a `Value.int`. -/
+def unionTagVal? (f : Func) (t : TyId) (idx : Nat) : Option Value :=
+  (unionTagOf? f t idx).map fun (s, w, v) => .int s w (litBV w v)
+
+/-- Is `t` a tagged union with a value here: every field has a tag (`unionTagOf?`)? -/
+def unionTy (f : Func) (t : TyId) : Bool :=
+  match tyOf f t with
+  | .union _ _ (some _) fields => (List.range fields.size).all fun k => (unionTagOf? f t k).isSome
+  | _ => false
+
+/-- The type of the payload of a value `w` of the tagged union `t`: the type of the field that its
+tag selects; an id outside the type table (no value, `valOkIn`) when it selects none. -/
+def unionPayloadTy (f : Func) (t : TyId) (w : Value) : TyId :=
+  match tyOf f t, w.items? with
+  | .union _ _ _ fields, some (tag :: _) =>
+    match (List.range fields.size).find? fun k => unionTagVal? f t k == some tag with
+    | some k => (fields[k]?.map (·.2)).getD f.types.size
+    | none => f.types.size
+  | _, _ => f.types.size
+
 /-- The payload of an optional or error-union constant: an integer, an enum, a float, `bool` or
 `void`. A float constant is its bits, NaN payloads included, as the generated code writes it
 (`Zig.Float.ofBits`). -/
@@ -452,6 +503,10 @@ def constAgg (f : Func) : Val → Result Value
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constAgg f v)) else stuck
   | .agg t ⟨elems⟩ =>
     if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck
+  -- A tagged union: its tag and its payload (`unionTy`).
+  | .unionVal t idx v => match unionTagVal? f t idx with
+    | some tag => if unionTy f t then do pure (.ofList [tag, ← constAgg f v]) else stuck
+    | none => stuck
   | _ => stuck
 termination_by structural v => v
 
@@ -495,6 +550,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constVal f v)) else stuck
   | v@(.agg ..) => constAgg f.noBody v
+  | v@(.unionVal ..) => constAgg f.noBody v
   | _ => stuck
 
 /-- An operand's AIR type: an instruction's from the environment, a constant's own. -/
@@ -771,6 +827,12 @@ def Value.field : Nat → Value → Result Value
   | idx + 1, .aggCons _ t => t.field idx
   | _, _ => stuck
 
+/-- `struct_field_val` of field `idx` of the tagged union value `v` of type `t`: the payload if `idx`
+is the active field (its tag, field 0); another field is illegal behaviour. -/
+def unionField (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value := do
+  let tag ← v.field 0
+  if unionTagVal? f t idx == some tag then v.field 1 else throw .illegal
+
 /-- `array_elem_val`: item `k` of an array value. An index at or past its items is illegal
 behaviour (`Zig.index`, the rule of `Zig.vindex`; Sema's bounds check is a separate
 instruction). -/
@@ -936,12 +998,22 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   -- Aggregates as values: structs (a `packed` one with a dictionary, `packedStruct?`), tuples
   -- and arrays.
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
-      (← operand f env a).field idx else stuck
+      (← operand f env a).field idx
+    -- A tagged union: the active field's payload (`unionField`).
+    else if unionTy f ((operandTy env a).getD 0) then do
+      unionField f ((operandTy env a).getD 0) idx (← operand f env a)
+    else stuck
   | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
       pure (.ofList ((← elems.toList.mapM (operand f env)) ++ (sentinelValue? f i.ty).toList))
     else stuck
   | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do
       (← operand f env a).item (← (← operand f env k).asInt 64) else stuck
+  -- Tagged unions (`unionTy`): `get_union_tag` is the tag, `union_init` the tag of field `idx` and
+  -- the payload.
+  | .unionTag a => if unionTy f ((operandTy env a).getD 0) then do (← operand f env a).field 0 else stuck
+  | .unionInit idx a => match unionTagVal? f i.ty idx with
+    | some tag => if unionTy f i.ty then do pure (.ofList [tag, ← operand f env a]) else stuck
+    | none => stuck
   | _ => stuck
 
 /-- Does the integer `x` select this `switch_br` case (an item equal, or inside a range)? -/
@@ -1088,13 +1160,48 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
         (layoutOf f ft).map (8 * ·.1) == some fd.bits
     then some (bit / 8) else none
 
+/-- The tag's and the payload's byte offsets in the tagged union `t`, by the compiler's rule
+(`Type.unionLayout`): the payload has the largest field size and the largest field alignment; the
+more aligned of the two comes first, the tag when they are equal. `none` unless that rule gives the
+exporter's size and alignment, and for a tag or a field without a layout (`noreturn`). -/
+def unionOffsets? (f : Func) (t : TyId) : Option (Nat × Nat) :=
+  match tyOf f t with
+  | .union _ _ (some tag) fields =>
+    match layoutOf f tag, fields.toList.mapM fun ft => layoutOf f ft.2 with
+    | some (ts, ta), some ls =>
+      let ps := ls.foldl (fun m l => Nat.max m l.1) 0
+      let pa := ls.foldl (fun m l => Nat.max m l.2) 1
+      let (to, po, size, align) :=
+        if ta ≥ pa then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)
+        else (Zig.alignUp ps ta, 0, Zig.alignUp (Zig.alignUp ps ta + ts) pa, pa)
+      if layoutOf f t == some (size, align) then some (to, po) else none
+    | _, _ => none
+  | _ => none
+
+/-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` of the union that a pointer
+of type `t` points to, both plain pointers: a tagged union's payload (`unionOffsets?`); byte 0 of an
+`extern` union, and of a `packed` one at a little-endian target (every field starts at bit 0). -/
+def unionFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
+  if f.plainPtr t && f.plainPtr rt then
+    match (pointee? f t).map fun u => (u, tyOf f u) with
+    | some (u, .union _ layout tag fields) =>
+      if idx < fields.size then
+        match tag with
+        | some _ => if unionTy f u then (unionOffsets? f u).map (·.2) else none
+        | none =>
+          if layout == "extern" || (layout == "packed" && !f.dialect.bigEndian) then some 0 else none
+      else none
+    | _ => none
+  else none
+
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` from a base of type `t`:
-a field of a struct between plain pointers (`Func.fieldOffset?`), or of a packed struct
-(`packedFieldOffset?`). `evalMem` and the coverage classifier both decide by it. -/
+a field of a struct between plain pointers (`Func.fieldOffset?`), of a union
+(`unionFieldOffset?`), or of a packed struct (`packedFieldOffset?`). `evalMem` and the coverage
+classifier both decide by it. -/
 def fieldPtrOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
   match f.fieldOffset? t idx with
   | some off => if f.plainPtr t && f.plainPtr rt then some off else none
-  | none => packedFieldOffset? f t idx rt
+  | none => (unionFieldOffset? f t idx rt).or (packedFieldOffset? f t idx rt)
 
 /-- The item count of a pointer to an array or vector (`*[n]T`, `*@Vector(n, T)`), and whether a
 sentinel follows the items (`*[n:s]T`). A many-item pointer has no length. -/
@@ -1167,6 +1274,8 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .struct _ _ fields, w => w.hasCount fields.size && w.noCell
   | .tuple fields, w => w.hasCount fields.size && w.noCell
   | .array len _ sentinel, w => w.hasCount (len + if sentinel then 1 else 0) && w.noCell
+  -- A tagged union by its shape: its tag and its payload (`valOkIn` has their types).
+  | .union .., w => w.hasCount 2 && w.noCell
   -- An enum by its tag (the tag type is `valOkIn`'s): a named one if the enum is exhaustive.
   | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields
   | _, _ => false
@@ -1196,6 +1305,10 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
       w.hasCount fields.size && (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft x
     | some (.array len c sentinel), w =>
       w.hasCount (len + if sentinel then 1 else 0) && (w.items?.getD []).all fun x => valOkIn f n c x
+    -- A tagged union (`unionTy`): a tag of its tag enum, and a payload of the field it selects.
+    | some (.union _ _ (some tag) _), w =>
+      unionTy f t && (w.hasCount 2 &&
+        ([tag, unionPayloadTy f t w].zip (w.items?.getD [])).all fun (pt, x) => valOkIn f n pt x)
     | some ty@(.enum _ tag _ _), w => valOkIn f n tag w && valOk ty w
     | some ty, w => valOk ty w
     | none, _ => false
@@ -1304,6 +1417,34 @@ def packedEncOf (padKnown : Bool) (l : Option Layout) (d : Option PackedDict) : 
     else none
   | _, _ => none
 
+/-- A tagged union of the exporter's `size` and alignment: its tag at `to` through the tag's
+dictionary `te` and the payload at `po` through the dictionary of the field that the tag selects
+(`parts`: each field's tag value and dictionary), the rest undefined. A decode reads the tag, then
+that field's payload; a tag of no field is illegal behaviour (the tag's own dictionary already makes
+a tag without a name so). The generated `instance : Zig.Enc U` (`Emit.lean`'s `emitEnc`). -/
+@[instance_reducible] def unionEnc (size align to po : Nat) (te : Zig.Enc Value)
+    (parts : List (Value × Zig.Enc Value)) : Zig.Enc Value where
+  size := size
+  align := align
+  encode v := match v.items? with
+    | some [tag, x] => match parts.find? (·.1 == tag) with
+      | some (_, e) => Zig.Enc.fields size [(to, te.encode tag), (po, e.encode x)]
+      | none => Array.replicate size .undef
+    | _ => Array.replicate size .undef
+  decode bs := do
+    let tag ← @Zig.Enc.decodeAt Value te bs to
+    match parts.find? (·.1 == tag) with
+    | some (_, e) => do pure (.ofList [tag, ← @Zig.Enc.decodeAt Value e bs po])
+    | none => throw .illegal
+
+/-- `unionEnc` from the tag's dictionary, the offsets (`unionOffsets?`), the exporter's layout and
+the fields' tags and dictionaries; `none` when a part is missing. -/
+def unionEncOf (te : Option (Zig.Enc Value)) (offs l : Option (Nat × Nat))
+    (parts : Option (List (Value × Zig.Enc Value))) : Option (Zig.Enc Value) :=
+  match te, offs, l, parts with
+  | some te, some (to, po), some (size, align), some parts => some (unionEnc size align to po te parts)
+  | _, _, _, _ => none
+
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
 generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
 instance. One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
@@ -1379,15 +1520,23 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
       | some (.int s w) => (intEnc f s w).map fun e => enumEnc s w e exhaustive fields
       | _ => none
+    -- A tagged union (`unionTy`) at the compiler's offsets (`unionOffsets?`): every field's
+    -- dictionary, with its tag.
+    | some (.union _ _ (some tag) fields) =>
+      if unionTy f t then
+        unionEncOf (encOf f n tag) (unionOffsets? f t) (layoutOf f t)
+          (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+            (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e))
+      else none
     | _ => none
 
-/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum or a
-float: the kinds that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are
-the little-endian ones with 64-bit pointers; another target has none. -/
+/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum, a
+float or a tagged union: the kinds that `loadAs` and `storeAs` read and write through `encOf`. The
+dictionaries are the little-endian ones with 64-bit pointers; another target has none. -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
   else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t || (enumTag? f t).isSome ||
-      (floatTy? f t).isSome then
+      (floatTy? f t).isSome || unionTy f t then
     encOf f.noBody (f.types.size + 1) t
   else none
 
@@ -1615,6 +1764,21 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     let (q, _) ← StateT.lift (fieldBaseOperand f env base)
     match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
     | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))
+    | none => StateT.lift stuck
+  -- `set_union_tag`: the tag of the tagged union at `p`, at its offset (`unionOffsets?`), the
+  -- payload's bytes kept (`Emit.lean`'s `setUnionTag`). Old AIR's vestigial write to an `extern` or
+  -- `packed` union, which has no tag, does nothing.
+  | .setUnionTag p tag => do
+    let (q, a) ← StateT.lift (ptrOperand f env p)
+    match (operandTy env p).bind (pointee? f) with
+    | some u => match tyOf f u, unionOffsets? f u with
+      | .union _ _ (some tt) _, some (to, _) =>
+        match unionTy f u, layoutOf f tt with
+        | true, some (_, ta) => do storeAs f env (q.add to) (Nat.min a ta) tag; pure .void
+        | _, _ => StateT.lift stuck
+      | .union _ layout none _, _ =>
+        if layout == "extern" || layout == "packed" then pure .void else StateT.lift stuck
+      | _, _ => StateT.lift stuck
     | none => StateT.lift stuck
   -- To a plain pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
   -- of an integer constant to a pointer is Sema's placeholder for a comptime-known local
@@ -1989,6 +2153,8 @@ def outside? : Op → Option String
   | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. | .isNamedEnum .. => none
   | .memset .. | .memcpy .. | .fieldParentPtr .. | .sliceFieldPtr .. | .slice .. | .arrayToSlice .. =>
     none
+  -- Tagged unions (stage 4, §Tagged unions).
+  | .unionTag .. | .unionInit .. | .setUnionTag .. => none
   -- Floats (stage 5, `Zig.Float`, the FLT premises; `ieee` semantics).
   | .divFloat .. | .sqrt .. | .mulAdd .. | .floatConv .. | .floatFromInt .. | .intFromFloat ..
   | .floatRound .. | .neg .. | .abs .. => none
@@ -2004,7 +2170,6 @@ def outside? : Op → Option String
   | .withOverflow .. | .shlWithOverflow .. =>
     some "overflow builtins return a tuple, an aggregate (stage 4)"
   -- Enums and unions (stage 4).
-  | .unionTag .. | .unionInit .. | .setUnionTag .. => some "unions (stage 4)"
   | .tagName .. => some "enum and union tag names (stage 4)"
   | .errorName .. => some "error names need the compilation's error numbering (stage 4)"
   | .errorsLenLe .. => some "error codes need the compilation's error numbering (stage 4)"
@@ -2061,7 +2226,15 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.tuple fields) => fields.toList.findSome? (kindReason f n)
     | some (.enum ..) =>
       if (enumTag? f t).isSome then none else some "enum values whose tag is no integer (not staged)"
-    | some (.union ..) => some "union values (stage 4)"
+    | some (.union _ layout tag fields) =>
+      match tag with
+      | some tg =>
+        if unionTy f t then
+          (kindReason f n tg).orElse fun _ => fields.toList.findSome? fun ft => kindReason f n ft.2
+        else some "tagged unions whose tag enum is not exhaustive or has no integer tag (not staged)"
+      | none =>
+        if layout == "auto" then some "bare unions without a safety tag (not staged)"
+        else some "`extern` and `packed` union values (stage 4)"
     | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
       some "std handles: allocator, thread, io, future (stage 6)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
@@ -2092,7 +2265,8 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
     if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
     else if storeOk then none else some "`undefined` operands (not staged)"
   | .func .. => some "function values: indirect calls (stage 6)"
-  | .unionVal .. => some "union values (stage 4)"
+  -- A union constant's payload is `constAgg`'s (the union's own type is `kindReason`'s).
+  | .unionVal _ _ v => constReason false true v
   | .agg _ ⟨elems⟩ => constReasons elems
   | .ptrConst .. => some "pointers to globals (stage 4)"
   | .ptrNull _ => some "null pointer constants (stage 4)"
@@ -2119,6 +2293,8 @@ def opVals : Op → List Val
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
   | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ | .isNamedEnum a => [a]
+  | .unionTag a | .unionInit _ a => [a]
+  | .setUnionTag p tag => [p, tag]
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
@@ -2153,6 +2329,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "an enum in memory whose tag has no memory encoding at this target (not staged)"
   | some (.float _) => if (encFor f t).isSome then none
     else some "a float in memory under an alignment cap or at a target without its encoding (not staged)"
+  | some (.union ..) => if (encFor f t).isSome then none
+    else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
@@ -2237,7 +2415,22 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       "fields of packed structs and unions (stage 4)"
   -- A union and a `packed` struct without a dictionary have no value kind (`kindReason`); an
   -- error union's or a slice's field is no `struct_field_val`.
-  | .structFieldVal a _ => operand a (structTy f) "a field of a value that is no struct (stage 4)"
+  | .structFieldVal a _ => operand a (fun t => structTy f t || unionTy f t)
+      "a field of a value that is no struct or tagged union (stage 4)"
+  -- Tagged unions: the types their arms take (an `extern` or `packed` union has a `kindReason`).
+  | .unionTag a => operand a (unionTy f) "`get_union_tag` of a value that is no tagged union"
+  | .unionInit idx _ => if valued i.ty && (unionTagVal? f i.ty idx).isNone
+      then ["`union_init` of a field without a tag"] else []
+  | .setUnionTag p _ => operand p (fun t => (pointee? f t).any fun u =>
+        (unionTy f u && (unionOffsets? f u).isSome) ||
+        (match tyOf f u with
+          | .union _ layout none _ => layout == "extern" || layout == "packed"
+          | _ => false))
+      "`set_union_tag` of a tagged union whose layout is not the compiler's rule (stage 4)" ++
+    -- The tag is stored through its type's memory encoding (`storeAs`).
+    (match ((valTy tyOf p).bind (pointee? f)).map (tyOf f) with
+      | some (.union _ _ (some tt) _) => mem (some tt)
+      | _ => [])
   | .arrayElemVal a _ => operand a (arrayTy f) "an item of a value that is no array (stage 4)"
   | .aggregateInit _ => if valued i.ty && (initCount? f i.ty).isNone
       then ["an aggregate of a type that is no struct, tuple or array, or of an array whose sentinel " ++

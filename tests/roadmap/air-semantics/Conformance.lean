@@ -58,7 +58,7 @@ def unrendered (f : Func) : Nat → TyId → Bool
     match f.types[t]? with
     | some (.array ..) | some (.tuple _) => true
     | some (.optional c) | some (.errorUnion _ c) => unrendered f n c
-    | some (.struct _ _ fields) => fields.any fun ft => unrendered f n ft.2
+    | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun ft => unrendered f n ft.2
     | _ => false
 
 /-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` at the depth of
@@ -193,6 +193,17 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
       -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
       | _, _ => do
         pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
+    -- A tagged union is `{"<active field>":<payload>}` (`common.zig`'s `parseArg`, `null` for a
+    -- `void` payload): the tag of the field's name in the tag enum, then the payload. Read from the
+    -- type table, on purpose not through `Sem.unionTagVal?`, whose tags the conformance run checks.
+    | some (.union _ _ (some tag) fields) => do
+      let .obj kvs := j | throw "a union argument that is no object"
+      let [(name, pj)] := kvs.toList | throw "a union argument without exactly one field"
+      let some (_, ft) := fields.find? (·.1 == name) | throw s!"a union argument of no field: {name}"
+      let some (.enum _ tagInt _ tagFields) := f.types[tag]? | throw "a union tag that is no enum"
+      let some (_, v) := tagFields.find? (·.1 == name) | throw s!"a union field without a tag: {name}"
+      let some (.int s w) := f.types[tagInt]? | throw "a union tag that is no integer"
+      pure (.ofList [.int s w (BitVec.ofInt w v), ← argOf f n ft pj])
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the
@@ -341,6 +352,13 @@ partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (Strin
         let parts ← (fields.toList.zip vs).mapM fun ((name, ft), v) => do
           pure ("\"" ++ name ++ "\":" ++ (← valueStr f m ft v).1)
         pure ("{" ++ ",".intercalate parts ++ "}", false)
+    -- A tagged union is `{"<active field>":<payload>}` (`renderPayload`; `null` for `void`).
+    | some (.union _ _ (some tag) fields), some [.int _ _ x, p] => do
+      let some (.enum _ _ _ tagFields) := f.types[tag]? | none
+      let (name, _) ← tagFields.find? fun (_, v) => BitVec.ofInt _ v == x
+      let (_, ft) ← fields.find? (·.1 == name)
+      let (s, _) ← valueStr f m ft p
+      pure ("{\"" ++ name ++ "\":" ++ s ++ "}", false)
     | _, _ => none
 
 /-- `Outcome.lean`'s kind of a model error. -/
