@@ -402,9 +402,16 @@ theorem placeRoots_ren (hρ : Inj ρ) (insts : Array Inst) :
     all_goals rfl
   all_goals rfl
 
+theorem renFunc_types (f : Func) : (renFunc ρ f).types = f.types := rfl
+
+theorem instPtrChild?_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) (x : InstId) :
+    instPtrChild? types (insts.map (renInst ρ)) (ρ x) = instPtrChild? types insts x := by
+  simp only [instPtrChild?, find?_id_ren hρ]
+  cases insts.find? (·.id == x) <;> simp
+
 theorem ptrToRawUnion_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) (b : InstId) :
     ptrToRawUnion types (insts.map (renInst ρ)) (ρ b) = ptrToRawUnion types insts b := by
-  simp only [ptrToRawUnion, find?_id_ren hρ, Option.bind_map, Function.comp_def, renInst_ty]
+  simp only [ptrToRawUnion, instPtrChild?_ren hρ]
 
 theorem rawFieldPtrs_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) :
     rawFieldPtrs types (insts.map (renInst ρ)) = (rawFieldPtrs types insts).map ρ := by
@@ -486,10 +493,7 @@ theorem push_root_ren (hρ : Inj ρ) (roots : Array (InstId × InstId)) (acc : A
 theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     usesEscapingAllocs (renFunc ρ f) = (usesEscapingAllocs f).map ρ := by
   simp only [usesEscapingAllocs, allInsts_renFunc, placeRoots_ren hρ, Array.foldl_map]
-  have hraw : rawFieldPtrs (renFunc ρ f).types (f.allInsts.map (renInst ρ)) =
-      (rawFieldPtrs f.types f.allInsts).map ρ := by
-    simpa [renFunc, Func.withBody] using rawFieldPtrs_ren hρ f.types f.allInsts
-  rw [hraw]
+  rw [renFunc_types, rawFieldPtrs_ren hρ]
   apply foldl_hom_nil
   intro i hmem acc
   simp only [renInst_op, renInst_id, renInst_ty, valueOperands_renOp, atomicPlaces_renOp]
@@ -650,13 +654,7 @@ theorem undefAllocs_ren (hρ : Inj ρ) (f : Func) :
       congr 1
       exact push_root_ren hρ _ acc x
 
-theorem renFunc_types (f : Func) : (renFunc ρ f).types = f.types := rfl
 theorem renFunc_layouts (f : Func) : (renFunc ρ f).layouts = f.layouts := rfl
-
-theorem instPtrChild?_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) (x : InstId) :
-    instPtrChild? types (insts.map (renInst ρ)) (ρ x) = instPtrChild? types insts x := by
-  simp only [instPtrChild?, find?_id_ren hρ]
-  cases insts.find? (·.id == x) <;> simp
 
 theorem byteLocalUseOk_ren (hρ : Inj ρ) (f : Func) (insts : Array Inst) (ps : Array InstId)
     (i : Inst) :

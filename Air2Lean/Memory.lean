@@ -64,12 +64,16 @@ def placeRoots (insts : Array Inst) : Array (InstId × InstId) :=
       | none => acc
     | _ => acc
 
+/-- The pointee type of the pointer-typed instruction `id` of `insts`. -/
+def instPtrChild? (types : Array Ty) (insts : Array Inst) (id : InstId) : Option TyId :=
+  ((insts.find? (·.id == id)).map (·.ty)).bind fun (t : TyId) => match types[t]? with
+    | some (.ptr _ _ c) => some c
+    | _ => none
+
 /-- The instruction `b` of `insts` is a pointer to an `extern` or `packed` union (a union
 without a tag). -/
 def ptrToRawUnion (types : Array Ty) (insts : Array Inst) (b : InstId) : Bool :=
-  match (insts.find? (·.id == b)).bind (fun j => types[j.ty]?) with
-  | some (.ptr _ _ c) => (types[c]? matches some (.union _ _ none _))
-  | _ => false
+  (instPtrChild? types insts b).any (types[·]? matches some (.union _ _ none _))
 
 /-- The pointers of `insts` into a field of an `extern` or `packed` union: a field pointer of a
 pointer to such a union, and every field pointer, `bitcast` and `field_parent_ptr` of one. A
@@ -467,12 +471,6 @@ def structFieldOffset? (types : Array Ty) (layouts : Array Layout) (tid : TyId) 
   let offsets := (layouts[tid]?.map (·.offsets)).getD #[]
   if offsets.size != fields.size then none
   offsets[idx]?
-
-/-- The pointee type of the pointer-typed instruction `id` of `insts`. -/
-def instPtrChild? (types : Array Ty) (insts : Array Inst) (id : InstId) : Option TyId :=
-  ((insts.find? (·.id == id)).map (·.ty)).bind fun (t : TyId) => match types[t]? with
-    | some (.ptr _ _ c) => some c
-    | _ => none
 
 /-- The instruction `i` of `insts` uses the places `ps` only as a byte local's (`byteLocalOk`):
 as the pointer of a `load` or `store`, of a field pointer of a non-`packed` struct, or in

@@ -55,9 +55,8 @@ case "${1:---check}" in
       IFS=: read -r arch platform <<<"$entry"
       for mode in ReleaseSafe Debug; do
         exe="native-$arch-$mode"
-        flags=()
-        [ "$arch" = x86_64 ] && read -r -a flags <<<"${AIR2LEAN_ROSETTA_LINK_FLAGS:-}"
-        "$AIR2LEAN_ZIG_NATIVE" build-exe "${flags[@]}" "-O$mode" -target "$arch-linux-musl" \
+        # shellcheck disable=SC2086
+        "$AIR2LEAN_ZIG_NATIVE" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target "$arch-linux-musl" \
           -femit-bin="$work/$exe" "$dir/native.zig"
         runner_var="AIR2LEAN_$(tr '[:lower:]' '[:upper:]' <<<"$arch")_RUN"
         if [ -n "${!runner_var+set}" ]; then
