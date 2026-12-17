@@ -81,7 +81,7 @@ partial def headBind? (e : Expr) : Option (Expr × Expr) :=
     let x := e.getArg! 4
     (headBind? x).orElse fun _ => some (x.consumeMData, e.getArg! 5)
   else if e.isAppOfArity ``StateT.run 5 then headBind? (e.getArg! 3)
-  else if e.isAppOfArity ``StateT.lift 6 then headBind? (e.getArg! 5)
+  else if e.isAppOfArity ``StateT.lift 5 then headBind? (e.getArg! 4)
   else if e.isAppOfArity ``Functor.map 6 then headBind? (e.getArg! 5)
   else none
 
@@ -90,7 +90,7 @@ structure: the locals of a generated function. -/
 partial def localsAfter (e : Expr) : MetaM (Option Name) := do
   let e := e.consumeMData
   if e.isAppOfArity ``Bind.bind 6 then return ← localsAfter (e.getArg! 4)
-  if e.isAppOfArity ``StateT.lift 6 then return ← localsAfter (e.getArg! 5)
+  if e.isAppOfArity ``StateT.lift 5 then return ← localsAfter (e.getArg! 4)
   let ty ← whnfR (← inferType e)
   let .app _ res := ty | return none
   let res ← whnfR res

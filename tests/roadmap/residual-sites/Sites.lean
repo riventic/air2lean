@@ -33,7 +33,7 @@ example : FTotalTriple emp
 
 -- `lift_bind` of a `Result` program: the `add`'s result keeps `i3`.
 example (a b : BitVec 32) : FTotalTriple emp
-    (StateT.lift (do let i3 ← Zig.add false a b; pure i3 : Result (BitVec 32)) : MemM _)
+    (StateT.lift (do let i3 ← Zig.add false a b; Zig.add false i3 b : Result (BitVec 32)) : MemM _)
     (fun _ => emp) := by
   set_option fsym.report true in fsym
   all_goals sorry

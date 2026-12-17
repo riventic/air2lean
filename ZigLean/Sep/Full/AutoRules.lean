@@ -975,7 +975,7 @@ attribute [fsym_norm] StateT.run'_eq StateT.run_pure Norm.run_callM Norm.run_cal
   Norm.run_liftM Norm.run_liftR Norm.run_ite Norm.ite_bind Norm.run_throw Norm.throw_bind
   Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero elemOf_zero Ptr.elemOf_64
   Norm.run_get Norm.run_modify
-  Norm.add_zero_ptr pure_bind map_pure map_bind Norm.beq_true_iff
+  Norm.add_zero_ptr pure_bind map_pure Norm.beq_true_iff
   bind_pure_unit Zig.isNonErr Zig.isErr Bool.not_false Bool.not_true Bool.false_eq_true
   Norm.isSome_ite Norm.elim_bind unwrapPayload_ok unwrapErr_error
 
@@ -983,7 +983,7 @@ attribute [fsym_norm] StateT.run'_eq StateT.run_pure Norm.run_callM Norm.run_cal
 
 The translator binds each command's result to `i<id>` (`_i<id>` when unused), the canonical ID
 of its AIR instruction. The rewrites of the program normal form that rebind a continuation
-(`StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`) are simprocs that give the new
+(`StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`) are simprocs that give the new
 binder the generated name of the continuation that receives its value, so a residual goal's
 command keeps its instruction (`Report.record`, `docs/counterexamples.md` §Residual goals) and
 the walk's results are named `i<id>`. Each proof is the lemma's; only a binder name differs,
@@ -1032,8 +1032,8 @@ simproc [fsym_norm] runBindNaming (StateT.run (_ >>= _) _) := fun e => do
 open Lean Meta Simp in
 /-- `StateT.lift (x >>= g)`: the lifted result's binder takes `g`'s. -/
 simproc [fsym_norm] liftBindNaming (StateT.lift (_ >>= _)) := fun e => do
-  unless e.isAppOfArity ``StateT.lift 6 do return .continue
-  let x := (e.getArg! 5).consumeMData
+  unless e.isAppOfArity ``StateT.lift 5 do return .continue
+  let x := (e.getArg! 4).consumeMData
   unless x.isAppOfArity ``Bind.bind 6 do return .continue
   rewriteNaming ``lift_bind e (contBinder (x.getArg! 5))
 
@@ -1057,6 +1057,14 @@ simproc [fsym_norm] bindMapNaming ((_ <$> _) >>= _) := fun e => do
   unless e.isAppOfArity ``Bind.bind 6 do return .continue
   unless (e.getArg! 4).consumeMData.isAppOfArity ``Functor.map 6 do return .continue
   rewriteNaming ``bind_map_left e (contBinder (e.getArg! 5))
+
+open Lean Meta Simp in
+/-- `h <$> (x >>= g)`: the result of `x` keeps `g`'s binder. -/
+simproc [fsym_norm] mapBindNaming (_ <$> (_ >>= _)) := fun e => do
+  unless e.isAppOfArity ``Functor.map 6 do return .continue
+  let x := (e.getArg! 5).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  rewriteNaming ``map_bind e (contBinder (x.getArg! 5))
 
 theorem add_lit {n : Nat} {a b : BitVec n} {safe : Bool} (h : decide (a.toNat + b.toNat < 2 ^ n) = true) :
     Zig.add false a b safe = pure (a + b) :=
