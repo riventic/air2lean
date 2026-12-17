@@ -241,7 +241,8 @@ def writeContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64
   pre := fun _ _ => True
   post := fun args before r after => ∃ h, OpenAt args.1 before h ∧ after.blocks = before.blocks ∧
     ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before) ∨
-     (∃ bytes m1 buf, ((loadBytes args.2.1 args.2.2.toNat 1).run before).run = some (.ok (bytes, m1)) ∧
+     (args.2.2.toNat ≠ 0 ∧ ∃ bytes m1 buf,
+       ((loadBytes args.2.1 args.2.2.toNat 1).run before).run = some (.ok (bytes, m1)) ∧
        byteValues? bytes.toList = some buf ∧ r = (m1.host.afterWrite h buf).1 ∧
        after = m1.putEnv .host (m1.host.afterWrite h buf).2))
   frame := fun _ before after => after.blocks = before.blocks
@@ -285,7 +286,7 @@ theorem writeEvidence :
             cases hv : byteValues? (blk.bytes.extract o (o + n.toNat)).toList with
             | none => exact ⟨by simp, .inr ⟨rfl, ⟨h, hopen⟩, hn, _, _, hl, hv⟩⟩
             | some buf =>
-              exact ⟨⟨h, hopen, rfl, .inr ⟨_, _, buf, hl, hv, rfl, rfl⟩⟩, rfl,
+              exact ⟨⟨h, hopen, rfl, .inr ⟨hn, _, _, buf, hl, hv, rfl, rfl⟩⟩, rfl,
                 ⟨#[], by simp, fun _ mem => by simp at mem⟩,
                 fun h => nomatch h⟩
           rw [Mem.readAt_of_ne hK] at hl
@@ -293,7 +294,8 @@ theorem writeEvidence :
           cases hv : byteValues? (blk.bytes.extract o (o + n.toNat)).toList with
           | none => exact ⟨by simp, .inr ⟨rfl, ⟨h, hopen⟩, hn, _, _, hl, hv⟩⟩
           | some buf =>
-            refine ⟨⟨h, hopen, rfl, .inr ⟨_, _, buf, hl, hv, rfl, rfl⟩⟩, rfl, ⟨#[_], rfl, fun entry mem => ?_⟩,
+            refine ⟨⟨h, hopen, rfl, .inr ⟨hn, _, _, buf, hl, hv, rfl, rfl⟩⟩, rfl,
+              ⟨#[_], rfl, fun entry mem => ?_⟩,
               fun h => nomatch h⟩
             simp only [List.mem_singleton] at mem
             subst mem
@@ -314,9 +316,9 @@ def readContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64)
         after = before.putEnv .host (before.host.afterRead h args.2.2.toNat).2
       | .ok bytes => r = BitVec.ofNat 64 bytes.length ∧
         ((bytes = [] ∧ after = before.putEnv .host (before.host.afterRead h args.2.2.toNat).2) ∨
-         ((storeBytes args.2.1 1 (received bytes)).run
+         (bytes ≠ [] ∧ ((storeBytes args.2.1 1 (received bytes)).run
             (before.putEnv .host (before.host.afterRead h args.2.2.toNat).2)).run =
-          some (.ok ((), after)))))
+          some (.ok ((), after))))))
   frame := fun args before after =>
     ∀ b, some b ≠ args.2.1.block → after.blocks[b]? = before.blocks[b]?
   access := fun args _ entry => some entry.block = args.2.1.block ∧ entry.kind = .write
@@ -367,7 +369,9 @@ theorem readEvidence :
               exact ⟨by simp, rfl, .inr ⟨h, bytes, hopen, hn, hr, fun e => he (by simp [e]), hs⟩⟩
             · simp only [hs]
               obtain ⟨hb, -⟩ := access_eq hacc
-              refine ⟨⟨h, hopen, .inr ⟨hn, rfl, by (try simp only [hr]); exact ⟨by trivial, .inr hs⟩⟩⟩, ?_,
+              have hne : bytes ≠ [] := fun e => he (by simp [e])
+              refine ⟨⟨h, hopen, .inr ⟨hn, rfl, by
+                (try simp only [hr]); exact ⟨by trivial, .inr ⟨hne, hs⟩⟩⟩⟩, ?_,
                 ⟨#[_], rfl, fun entry mem => ?_⟩, fun h => nomatch h⟩
               · intro b' hne
                 have : b ≠ b' := fun e => hne (e ▸ hb.symm)

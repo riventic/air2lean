@@ -1259,7 +1259,7 @@ theorem Ghost.envAt_add_eq (k : EnvKey) (v : k.Val) (G : Ghost) :
 environment component). -/
 theorem _root_.Zig.Mem.FSeq.putEnv {m : Mem} (h : m.FSeq) (k : EnvKey) (v : k.Val) :
     (m.putEnv k v).FSeq := by
-  cases k <;> exact h
+  cases k <;> exact ⟨⟨h.1.single⟩, h.2.1, h.2.2⟩
 
 /-- **Only the environment cell and one component change**: the memory with `k` set to `v'` holds
 the resource with the ghost state `g'`, which differs from `r`'s only in the environment cell
@@ -1279,10 +1279,11 @@ theorem Holds.envChange {m : Mem} {r rF : Res} {g' : Ghost} (k : EnvKey) (v' : k
       rw [he]
       exact ⟨hok, ht, hcf, hM⟩
 
-/-- **A component's own step** (a device step `vload`/`vstore`/`vasm`/`vasmEffect`, a host
-request `Env.Linux.read`/`write`/`close`, a clock read `Os.readClock`): the memory with `k` set to
-`v'` holds the resource with `envOwn k v'` in place of `envOwn k v`. Nothing else of the memory,
-the resource or the frame changes. -/
+/-- **A component's own step** (a device step `vload`/`vstore`/`vasm`/`vasmEffect`, the host
+step of a request `Env.Linux.read`/`write`/`close`, a clock read `Os.readClock`): the memory with
+`k` set to `v'` holds the resource with `envOwn k v'` in place of `envOwn k v`. Nothing else of
+the memory, the resource or the frame changes. (`write`'s load and `read`'s store of the buffer
+are steps of their own, before and after the host step.) -/
 theorem Holds.putEnv {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val)
     (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k v).add r.gh⟩ rF) :
     Holds (m.putEnv k v') ⟨r.heap, r.know, (Ghost.envAt k v').add r.gh⟩ rF :=
