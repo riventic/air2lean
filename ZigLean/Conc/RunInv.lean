@@ -58,8 +58,9 @@ theorem WP.pick_inv {count : Mem → Nat} {f : Nat → ConcM Tgt β}
     ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size →
       ∀ c, (c < count { m₁ with current := t } ∨ count { m₁ with current := t } = 0 ∧ c = 0) →
         P.WP t (f c) Q G₁ { m₁ with current := t } n := by
+  unfold WP at h
   obtain ⟨-, g, hi, -, hk⟩ := h
-  exact ⟨g, hi, hk⟩
+  exact ⟨g, hi, fun G₁ m₁ hg hi₁ ht c hc => by unfold WP; exact hk G₁ m₁ hg hi₁ ht c hc⟩
 
 /-- **A `MemM` step that returns**: the rest runs from its memory. -/
 theorem WP.liftMem_bind_inv {x : MemM α} {f : α → ConcM Tgt β}
