@@ -95,12 +95,20 @@ def recExt (slot : Ptr) (A : Nat) : FAssn :=
 
 variable (slotOf : Tgt → Option Ptr) (Cap : Tgt → FAssn) (Done : Tgt → α → FAssn) (R : α → Prop)
 
-/-- A task's part: its record's result bytes and the record's extent (`recExt`); before
-completion the result bytes are undefined and it holds its capture; after, they hold a result
-that satisfies `R`, and the capture is at its end state. -/
+variable (α) in
+/-- A task's part at its start: its record's undefined result bytes, the record's extent
+(`recExt`) and its capture (`proto`'s `init`). -/
+def TaskStart (tgt : Tgt) (A : Nat) : FAssn :=
+  FAssn.ex fun slot : Ptr => ⟪slotOf tgt = some slot⟫ ⋆
+    ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ Cap tgt)
+
+/-- A task's part at a stop: its record's result bytes and the record's extent (`recExt`);
+before completion the result bytes are undefined and the rest is the task's own (its capture
+as its body left it); after, they hold a result that satisfies `R`, and the capture is at its
+end state. -/
 def TaskA (tgt : Tgt) (A : Nat) : Bool → FAssn
   | false => FAssn.ex fun slot : Ptr => ⟪slotOf tgt = some slot⟫ ⋆
-      ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ Cap tgt)
+      ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ fun _ => True)
   | true => FAssn.ex fun slot : Ptr => FAssn.ex fun v : α =>
       ⟪slotOf tgt = some slot ∧ R v⟫ ⋆
         ((resCells α slot A (resDone v) ⋆ recExt α slot A) ⋆ Done tgt v)
@@ -110,15 +118,15 @@ variable {slotOf Cap Done R} in
 record's whole extent; the join (`FOwned.join`) gives the task's part to the spawner, whose
 `free` of the record needs exactly that extent. -/
 theorem TaskA.ext {tgt : Tgt} {A : Nat} {d : Bool} {r : Res}
-    (h : TaskA slotOf Cap Done R tgt A d r) : ∃ slot b, slotOf tgt = some slot ∧
+    (h : TaskA slotOf Done R tgt A d r) : ∃ slot b, slotOf tgt = some slot ∧
       slot.block = some b ∧ slot.off = 0 ∧ ∃ F : FAssn, (bext b (Future.size α) .heap ⋆ F) r := by
   cases d with
   | false =>
     obtain ⟨slot, hs⟩ := h
-    obtain ⟨hsl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, hcap⟩ := sep_lift.mp hs
+    obtain ⟨hsl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, -⟩ := sep_lift.mp hs
     obtain ⟨⟨hpb, h0⟩, he⟩ := sep_lift.mp hb
-    exact ⟨slot, b, hsl, hpb, h0, (Within.refl (bext b (Future.size α) .heap)).sepL.sepR.sepL _
-      ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, hcap⟩⟩
+    exact ⟨slot, b, hsl, hpb, h0, (Within.refl (bext b (Future.size α) .heap)).sepL.sepR.sepL
+      (R := fun _ : Res => True) _ ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, trivial⟩⟩
   | true =>
     obtain ⟨slot, v, hs⟩ := h
     obtain ⟨⟨hsl, -⟩, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, hcap⟩ := sep_lift.mp hs
@@ -140,15 +148,15 @@ structure Inv (G : ThreadId → Gh Tgt) (m : Mem) : Prop where
   own : ∃ rO, FOwned (ownOf G m) rO m
   t0 : m.threads[0]? = some { spawner := 0, joined := true }
   spawner0 : ∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false
-  tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA slotOf Cap Done R tgt A d r
+  tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA slotOf Done R tgt A d r
   main : ∃ r tk, G 0 = .main r tk ∧ Pending G m tk
   outside : ∀ u, m.threads.size ≤ u → G u = .none
 
-/-- The protocol, in strict mode: a task starts with a target that has a record, and ends
-completed. -/
+/-- The protocol, in strict mode: a task starts with its part (`TaskStart`: its record's result
+cells and extent, and its capture), and ends completed. -/
 def proto : Proto Tgt (Gh Tgt) where
-  inv := Inv slotOf Cap Done R
-  init tgt g := (slotOf tgt).isSome ∧ ∃ r A, g = .task r tgt A false
+  inv := Inv slotOf Done R
+  init tgt g := ∃ r A, g = .task r tgt A false ∧ TaskStart α slotOf Cap tgt A r
   fin g := ∃ r tgt A, g = .task r tgt A true
   strict := true
 
@@ -199,10 +207,10 @@ theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : List (ThreadI
 /-- **A `MemM` step of `main`** that keeps the threads (`WP.liftMem_fowned`'s continuation):
 `main`'s new part `r'` with the same pending futures, the invariant at `main`'s next stop. -/
 theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
-    {tk : List (ThreadId × Tgt)} (hi : Inv slotOf Cap Done R (upd G 0 (.main r tk)) m)
+    {tk : List (ThreadId × Tgt)} (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m)
     (ho : FOwned (upd (ownOf (upd G 0 (.main r tk)) m) 0 r') rO m')
     (ht : m'.threads = m.threads) :
-    Inv slotOf Cap Done R (upd G 0 (.main r' tk)) m' := by
+    Inv slotOf Done R (upd G 0 (.main r' tk)) m' := by
   have e : ownOf (upd G 0 (.main r' tk)) m' = upd (ownOf (upd G 0 (.main r tk)) m) 0 r' := by
     rw [ownOf_upd ht (joinedB_zero m)]
     funext w
@@ -228,17 +236,17 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
 /-- At a stop of `main` with the ghost value `.main r tk`, the invariant at its resumption is
 again `main`'s context. -/
 theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt)}
-    (hg : G₁ 0 = .main r tk) (hi : Inv slotOf Cap Done R G₁ m) : Inv slotOf Cap Done R (upd G₁ 0 (.main r tk)) m := by
+    (hg : G₁ 0 = .main r tk) (hi : Inv slotOf Done R G₁ m) : Inv slotOf Done R (upd G₁ 0 (.main r tk)) m := by
   rw [← hg, upd_same]; exact hi
 
 /-- Every thread record is `main`'s: a task's handles are all consumed (`QKid`'s `joinedAll`). -/
-theorem Inv.joinedAll_task {G : ThreadId → Gh Tgt} {m : Mem} {u : ThreadId} (hi : Inv slotOf Cap Done R G m)
+theorem Inv.joinedAll_task {G : ThreadId → Gh Tgt} {m : Mem} {u : ThreadId} (hi : Inv slotOf Done R G m)
     (hu : 0 < u) : joinedAll u m :=
   fun r hr hs => absurd ((hi.spawner0 r hr).1.symm.trans hs) (Nat.ne_of_lt hu)
 
 /-- With no pending future every handle of `main` is consumed (`run_safe`'s `joinedAll 0`). -/
 theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
-    (hi : Inv slotOf Cap Done R (upd G 0 (.main r [])) m) : joinedAll 0 m := by
+    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) : joinedAll 0 m := by
   intro rec hr _
   obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases h0 : i = 0
@@ -254,10 +262,10 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
 
 /-- A step that changes no block, atomic location, thread, clock or recorded access (a stop, a
 cancelation request) keeps the invariant. -/
-theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Cap Done R G m)
+theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Done R G m)
     (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads)
     (hc : m'.clocks = m.clocks) (hf : m'.footprint = m.footprint)
-    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) : Inv slotOf Cap Done R G m' := by
+    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) : Inv slotOf Done R G m' := by
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
   have hown : ownOf G m' = ownOf G m := by funext u; unfold ownOf; rw [hjb]
   obtain ⟨rO, ho⟩ := hi.own
@@ -267,13 +275,13 @@ theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Cap Don
     fun u hu => hi.outside u (ht ▸ hu)⟩
 
 /-- The thread that runs changes nothing of the invariant. -/
-theorem Inv.current {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Cap Done R G m) (t : ThreadId) :
-    Inv slotOf Cap Done R G { m with current := t } :=
+theorem Inv.current {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R G m) (t : ThreadId) :
+    Inv slotOf Done R G { m with current := t } :=
   hi.keep rfl rfl rfl rfl rfl
 
 /-- Cancelation requests are no resource: a change of them keeps the invariant. -/
-theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Cap Done R G m) (cs : Array ThreadId) :
-    Inv slotOf Cap Done R G { m with cancels := cs } :=
+theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R G m) (cs : Array ThreadId) :
+    Inv slotOf Done R G { m with cancels := cs } :=
   hi.keep rfl rfl rfl rfl rfl
 
 /-! ## Spawn and join: the table of pending futures -/
@@ -282,11 +290,11 @@ theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Cap Don
 was `.main (r₁ ⋆ r₂) tk`): the task `c` gets `r₂`, a pending part of its target (`TaskA … false`),
 `main` keeps `r₁`, and the table gets the entry `(c, tgt)`. -/
 theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk : List (ThreadId × Tgt)}
-    {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Cap Done R G m)
+    {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Done R G m)
     (hg : G 0 = .main ⟨r₁.heap ∪ r₂.heap, r₁.know.union r₂.know, r₁.gh.add r₂.gh⟩ tk)
-    (hd : FHeap.Disjoint r₁.heap r₂.heap) (hT : TaskA slotOf Cap Done R tgt A false r₂)
+    (hd : FHeap.Disjoint r₁.heap r₂.heap) (hT : TaskA slotOf Done R tgt A false r₂)
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    Inv slotOf Cap Done R
+    Inv slotOf Done R
       (upd (upd G c (.task r₂ tgt A false)) 0 (.main r₁ ((c, tgt) :: tk))) m' := by
   obtain ⟨rfl, hth⟩ := fork_threads hf
   have hjb : joinedB m' = joinedB m := joinedB_fork hf
@@ -357,12 +365,12 @@ where `main`'s ghost value was `.main r tk`): `main` gets the task's part `rc` (
 its result cells and the record's whole extent) with its own, and the entry leaves the table.
 The task's ghost value stays (a joined thread owns nothing: `ownOf`). -/
 theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List (ThreadId × Tgt)}
-    {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Cap Done R G m)
+    {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Done R G m)
     (hg : G 0 = .main r tk) (hgc : G c = .task rc tgt A true) (hm : (c, tgt) ∈ tk)
     (hsh : ∀ l, r.shared l = none)
     (hj : ((Thread.join c).run { m with current := 0 }).run = some (.ok ((), m'))) :
-    Inv slotOf Cap Done R (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' ∧
-      TaskA slotOf Cap Done R tgt A true rc := by
+    Inv slotOf Done R (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' ∧
+      TaskA slotOf Done R tgt A true rc := by
   obtain ⟨r₀, tk₀, h0, hp⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hl, hjd, hn⟩ := hp
@@ -467,10 +475,9 @@ record's extent and its capture, and the invariant is its context. -/
 theorem task_start {tgt : Tgt} {g : Gh Tgt} (hg : (proto slotOf Cap Done R).init tgt g) {u : ThreadId}
     {G : ThreadId → Gh Tgt} {m : Mem} (hgu : G u = g) (hi : (proto slotOf Cap Done R).inv G m) :
     ∃ r A slot, g = .task r tgt A false ∧ slotOf tgt = some slot ∧
-      Inv slotOf Cap Done R (upd G u (.task r tgt A false)) m ∧
+      Inv slotOf Done R (upd G u (.task r tgt A false)) m ∧
       ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ Cap tgt) r := by
-  obtain ⟨-, r, A, rfl⟩ := hg
-  obtain ⟨-, slot, hs⟩ := hi.tasks u r tgt A false hgu
+  obtain ⟨r, A, rfl, slot, hs⟩ := hg
   obtain ⟨hsl, hp⟩ := sep_lift.mp hs
   exact ⟨r, A, slot, rfl, hsl, by rw [← hgu, upd_same]; exact hi, hp⟩
 
@@ -481,8 +488,8 @@ cancelation point, which throws nothing: `error.Canceled` if a request was outst
 nothing. The thread goes on with its ghost value (its part does not change). -/
 theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : ThreadId → Gh Tgt}
     {m : Mem} {n : Nat} {Q : Except ErrName Unit × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
-    (hi : Inv slotOf Cap Done R (upd G t g) m)
-    (hQ : ∀ c G₁ m₁ k, (c = .ok () ∨ c = .error "Canceled") → Inv slotOf Cap Done R (upd G₁ t g) m₁ →
+    (hi : Inv slotOf Done R (upd G t g) m)
+    (hQ : ∀ c G₁ m₁ k, (c = .ok () ∨ c = .error "Canceled") → Inv slotOf Done R (upd G₁ t g) m₁ →
       m₁.current = t → Q (c, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP t ((checkCancelC io : CM Tgt σ (Except ErrName Unit)).run s) Q G m n := by
   unfold checkCancelC
@@ -491,7 +498,7 @@ theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : Threa
     WP.pure' ?_⟩))))
   refine WP.callMC (fun e he => (takeCancel_noErr he).elim) fun c m₂ ht => ?_
   obtain ⟨hc, cs, rfl⟩ := takeCancel_cases ht
-  have hi₂ : Inv slotOf Cap Done R (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
+  have hi₂ : Inv slotOf Done R (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
   exact ⟨rfl, hQ c G₁ _ k hc ((hi₂.current t).cancels cs) rfl⟩
 
 /-! ## `Io.async` -/
@@ -553,11 +560,11 @@ store of the task's id into the record's first word, which `main` keeps. -/
 theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : ThreadId → Gh Tgt}
     {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt)} {M C : FAssn}
     {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
-    (hi : Inv slotOf Cap Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
     (hr : (M ⋆ C) r) (hal : Future.align α % 8 = 0)
     (hslot : ∀ slot, slotOf (mk slot) = some slot) (hcap : ∀ slot r', C r' → Cap (mk slot) r')
     (hQ : ∀ slot A c G₁ m₁ k r₁,
-      Inv slotOf Cap Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
       (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((asyncC mk eager : CM Tgt σ (Future α)).run s) Q
       (upd G 0 (.main r tk)) m n := by
@@ -573,19 +580,22 @@ theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : Thread
   obtain ⟨rMC, rA, hdA, rfl, hMC, A, b, hAB⟩ := hq₁
   obtain ⟨⟨hb, h0, hA⟩, hAB⟩ := sep_lift.mp hAB
   have hKT : ((M ⋆ up (bytesAt slot A (Future.size α) .heap
-      (Array.replicate (Future.resultOff α) .undef))) ⋆ TaskA slotOf Cap Done R (mk slot) A false)
+      (Array.replicate (Future.resultOff α) .undef))) ⋆ TaskStart α slotOf Cap (mk slot) A)
       ⟨rMC.heap ∪ rA.heap, rMC.know.union rA.know, rMC.gh.add rA.gh⟩ := by
     have hx := sep_assoc (show ((M ⋆ C) ⋆ _) _ from ⟨rMC, rA, hdA, rfl, hMC, hAB⟩)
     refine sep_mono_right (fun r' h => ?_) (sep_assoc' (sep_mono_right (fun _ h =>
       sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))) hx))
     refine ⟨slot, sep_lift.mpr ⟨hslot slot, sep_mono (fun _ h => sep_mono_right
       (fun _ h => ⟨b, sep_lift.mpr ⟨⟨hb, h0⟩, h⟩⟩) h) (fun _ h => hcap slot _ h) (sep_comm h)⟩⟩
-  obtain ⟨rK, rT, hdKT, e, hK, hT⟩ := hKT
+  obtain ⟨rK, rT, hdKT, e, hK, hS⟩ := hKT
+  have hT : TaskA slotOf Done R (mk slot) A false rT := by
+    obtain ⟨sl, hs⟩ := hS
+    obtain ⟨hsl, hs⟩ := sep_lift.mp hs
+    exact ⟨sl, sep_lift.mpr ⟨hsl, sep_mono_right (fun _ _ => trivial) hs⟩⟩
   rw [e] at hi₁
   refine WP.bind (WP.bind (WP.sync (fun k _ => ⟨.main _ tk, by rw [upd_upd]; exact hi₁,
     fun G₁ m₂ hg hi₂ _ => ?_⟩)))
-  refine ⟨fun hp => ?_, Gh.task rT (mk slot) A false, ⟨by simp [hslot], rT, A, rfl⟩,
-    fun child m₃ hf => ?_⟩
+  refine ⟨fun hp => ?_, Gh.task rT (mk slot) A false, ⟨rT, A, rfl, hS⟩, fun child m₃ hf => ?_⟩
   · rw [proto_spawnFails] at hp; cases hp
   have hi₃ := Inv.spawn hi₂ hg hdKT hT hf
   obtain ⟨-, hm₃⟩ := fork_eq hf
@@ -624,13 +634,13 @@ extent and `C`, and the table gets the task). -/
 theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ}
     {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt)}
     {M C : FAssn} {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
-    (hi : Inv slotOf Cap Done R (upd G 0 (.main r tk)) m) (hr : (M ⋆ C) r)
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hr : (M ⋆ C) r)
     (hal : Future.align α % 8 = 0)
     (hslot : ∀ slot, slotOf (mk slot) = some slot) (hcap : ∀ slot r', C r' → Cap (mk slot) r')
     (hQ : ∀ slot A c G₁ m₁ k r₁,
-      Inv slotOf Cap Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
       (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k)
-    (heager : ∀ G₁ m₁ k, Inv slotOf Cap Done R (upd G₁ 0 (.main r tk)) m₁ → m₁.current = 0 →
+    (heager : ∀ G₁ m₁ k, Inv slotOf Done R (upd G₁ 0 (.main r tk)) m₁ → m₁.current = 0 →
       (proto slotOf Cap Done R).WP 0 eager
         (fun v G₂ m₂ d => Q ({ task := none, result := some v }, s) G₂ m₂ d)
         (upd G₁ 0 (.main r tk)) m₁ k) :
@@ -639,7 +649,7 @@ theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α
   refine FutureProto.wp_asyncWithPolicyC fun k _ => ⟨.main r tk, by rw [upd_upd]; exact hi,
     fun G₁ m₁ hg hi₁ c _ => ?_⟩
   have e : G₁ = upd G₁ 0 (.main r tk) := by rw [← hg, upd_same]
-  have hi₂ : Inv slotOf Cap Done R (upd G₁ 0 (.main r tk)) { m₁ with current := 0 } :=
+  have hi₂ : Inv slotOf Done R (upd G₁ 0 (.main r tk)) { m₁ with current := 0 } :=
     e ▸ hi₁.current 0
   rw [e]
   unfold asyncOutcomeC
