@@ -3921,72 +3921,32 @@ def checkBodiesEnd (f : Func) : Except String Unit := do
       throw s!"{f.name}: a body ends without a terminator (`br`, `ret`, `unreach`, a noreturn \
         call, …)"
 
-/-- With runtime safety off, Sema does not check that the operands of a multi-operand `for` have
-equal lengths, and the AIR need not hold any length but the loop's own bound (a range `0..n`
-operand has no instruction): the mismatch is unchecked illegal behaviour. The patched compiler
-lowers it to `if (!ok) unreachable` and lists `for_len` in `unchecked_ib`
-(`docs/illegal-behavior.md` row 27). An export without that fact may hide the mismatch in any
-loop, so a function with a loop is rejected. -/
-def checkForLenFact (f : Func) (insts : Array Inst) : Except String Unit := do
-  unless f.uncheckedIb.contains "for_len" do
-    if let some i := insts.find? (fun i => i.op matches .loop _) then
-      throw s!"{f.name}: inst {i.id}: a loop in an export without the `for` length fact \
-        (`unchecked_ib` lacks \"for_len\"): with runtime safety off it may hide an unequal \
-        `for` operand length; re-export with a compiler built from zig-patch"
+/-- The unchecked illegal behaviours the patched compiler makes visible (`docs/air-json.md`
+`unchecked_ib`): with runtime safety off Sema does not check them, and the AIR need not hold what
+the model would need to. The patched Sema emits the safe build's comparison as
+`if (!ok) unreachable` (a bare `unreach`, `.illegal`) and lists the fact. Each entry: the fact,
+the instructions it guards, and why an export without it is rejected.
+- `for_len` (`docs/illegal-behavior.md` row 27): the operands of a multi-operand `for` must have
+  equal lengths; the AIR need not hold any length but the loop's own bound (a range `0..n` operand
+  has no instruction), so any loop may hide the mismatch.
+- `copy_len` (row 25): the two lengths of a `@memcpy`/`@memmove` must agree; when exactly one is
+  comptime-known Sema casts the other operand, a slice, to `*[N]T` (`upgradeToArrayPtr`) and the
+  AIR holds no other length, so any copy may hide the mismatch (the cast is also the AIR of the
+  legal `s[0..N]`: the operand alone cannot tell). -/
+def uncheckedIbFacts : List (String × (Op → Bool) × String × String) :=
+  [("for_len", (· matches .loop _), "a loop", "an unequal `for` operand length"),
+   ("copy_len", (· matches .memcpy ..), "a `@memcpy`/`@memmove`",
+     "a copy length unequal to the comptime-known one (`upgradeToArrayPtr`) or to the other slice's")]
 
-/-- The slice `s` whose pointer `v` is, through pointer casts: `v` is `slice_ptr(s)` cast to an
-array pointer, the operand `Sema.upgradeToArrayPtr` leaves (`checkCopyLenFact`). -/
-def castSlicePtr? (byId : Std.HashMap InstId Inst) : Nat → Val → Option Val
-  | fuel + 1, .inst id => match byId[id]? with
-    | some ⟨_, _, .bitcast _ a⟩ => match a with
-      | .inst a' => match byId[a']? with
-        | some ⟨_, _, .slicePtr s⟩ => some s
-        | _ => castSlicePtr? byId fuel a
-      | _ => none
-    | _ => none
-  | _, _ => none
-
-/-- Interim, fail closed (audit 2026-12-17, candidate 3; `docs/illegal-behavior.md` row 25):
-when exactly one length of a `@memcpy`/`@memmove` is comptime-known, Sema casts the other
-operand, a slice `s`, to `*[N]T` (`upgradeToArrayPtr`). With runtime safety on it first checks
-`s.len == N` (`copyLenMismatch`; `memcpyLenMismatch` in 0.14.1); with it off the AIR holds no
-other length, so both operands have the count `N` and `s.len ≠ N`, illegal behaviour, would
-copy `N` items. Each such operand needs that check of its slice earlier in the copy's own body,
-else the function is rejected. This also rejects the legal `s[0..N]` with safety off (the same
-AIR): a conservative over-approximation. Transitional, ledger `copy-len-fact`: replaced by a
-fact check once the exporter records the length (`unchecked_ib` `copy_len`, the row-27
-mechanism of `checkForLenFact`). -/
-def checkCopyLenFact (f : Func) (insts : Array Inst) : Except String Unit := do
-  let byId : Std.HashMap InstId Inst := insts.foldl (init := {}) fun m i => m.insert i.id i
-  let checked (s : Val) (n : Nat) (g : Inst) : Bool := g.safetyCheck?.any fun c =>
-    (c.member == "copyLenMismatch" || c.member == "memcpyLenMismatch") && match c.ok with
-      | .inst cid => match byId[cid]? with
-        | some ⟨_, _, .cmp .eq a b⟩ =>
-          let isLen (v : Val) := match v with
-            | .inst l => match byId[l]? with
-              | some ⟨_, _, .sliceLen s'⟩ => s' == s
-              | _ => false
-            | _ => false
-          let isN (v : Val) := match v with | .int _ k => k == (n : Int) | _ => false
-          (isLen a && isN b) || (isLen b && isN a)
-        | _ => false
-      | _ => false
-  for body in bodyLists f.body do
-    for (i, k) in body.zipIdx do
-      let .memcpy _ dst src := i.op | continue
-      for v in #[dst, src] do
-        let .inst vid := v | continue
-        let some o := byId[vid]? | continue
-        let some (.ptr "one" _ c) := f.types[o.ty]? | continue
-        let some (.array n _ _) := f.types[c]? | continue
-        let some s := castSlicePtr? byId insts.size v | continue
-        unless (body.extract 0 k).any (checked s n) do
-          throw s!"{f.name}: inst {i.id}: a `@memcpy`/`@memmove` operand is a slice cast to \
-            `*[{n}]T` with no check that its length is {n}: with runtime safety off Sema drops the \
-            other operand's length (`upgradeToArrayPtr`), so unequal lengths would go unnoticed; \
-            this needs the copy length fact in the export (`unchecked_ib`), which no exporter \
-            records yet (docs/illegal-behavior.md row 25). Turn runtime safety on around the copy, \
-            or pass two slices"
+/-- A function with an instruction that an unchecked-IB fact guards (`uncheckedIbFacts`) is
+rejected in an export without that fact. -/
+def checkUncheckedIbFacts (f : Func) (insts : Array Inst) : Except String Unit := do
+  for (fact, guards, what, hides) in uncheckedIbFacts do
+    unless f.uncheckedIb.contains fact do
+      if let some i := insts.find? (guards ·.op) then
+        throw s!"{f.name}: inst {i.id}: {what} in an export without the `{fact}` fact \
+          (`unchecked_ib` lacks \"{fact}\"): with runtime safety off it may hide {hides}; \
+          re-export with a compiler built from zig-patch"
 
 /-- `@errorName` (`error_name`). -/
 def Op.isErrorName : Op → Bool
@@ -4026,8 +3986,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
       checkMemTy f.name f.types f.layouts 0 id f.errorSetBits
   let insts := f.allInsts
   checkNanSentinel f insts
-  checkForLenFact f insts
-  checkCopyLenFact f insts
+  checkUncheckedIbFacts f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,
   -- `usize`, allocation and the `@tagName`/`@errorName` slices. An integer atomic op is the same
   -- op at every pointer width (`ZigLean/Conc/Call.lean`); a pointer atomic is rejected in
@@ -5798,9 +5757,7 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
   log := log.record { (checkDiagnostic file f .nanSentinel) with
     category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with
-    category := .unsupportedSemantics } (checkForLenFact f insts)
-  log := log.record { (checkDiagnostic file f .instructionFailure) with
-    category := .unsupportedSemantics } (checkCopyLenFact f insts)
+    category := .unsupportedSemantics } (checkUncheckedIbFacts f insts)
   let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)
   let escaping := escapingAllocs f
   let localRoots := placeRoots insts
