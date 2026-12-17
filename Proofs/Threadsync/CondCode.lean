@@ -641,7 +641,7 @@ theorem fwait_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   rw [L.setPart_setPart] at hi₅
   refine WP.mono ?_ (WP.loop _ _ (X.outerInv DR P L C t g q jr d) (fun _ => 0)
     (X.outerPost DR P L t g q d) (X.outer_body hC' hcost DR hu hLc t g hgx hok q jr d hlive) _
-    G₃ m₅ d₃ ⟨by omega, hc₅, i, r₅, hdp₅, by rw [X.ep_setSt, X.ep_setEp]; exact hi₅⟩)
+    G₃ m₅ d₃ ⟨by omega, hc₅, i, r₅, hdp₅, by simp only [X.ep_setSt, X.ep_setEp]; exact hi₅⟩)
   rintro ⟨x, s'⟩ G₄ m₆ d₄ ⟨hd₄, hx, hc₆, rL, r₆, hdp₆, hi₆⟩
   exact ⟨hd₄, hx, hc₆, rL, r₆, hdp₆, hi₆⟩
 
