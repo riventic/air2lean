@@ -14,7 +14,7 @@ by its spawner, after it has ended.
 - **Ownership** (as `Proofs/Threads/Disjoint.lean`): each thread owns its part (`FOwned`). The
   spawner allocates the runtime record (`Future.slotAlloc`, a heap block) and owns it whole; at the
   spawn it gives the record's result bytes (from `Future.resultOff` to the record's end,
-  `resCells`) and the task's captured resource (`Spec.Cap`) to the task (`FOwned.fork`); the task
+  `resCells`) and the task's captured resource (`Cap`) to the task (`FOwned.fork`); the task
   writes its result there (`Future.complete`); at the join the spawner takes the task's part back
   (`FOwned.join`), reads the result and frees the whole record (`Future.take`). The record's first
   word (the task's thread id) stays the spawner's throughout.
@@ -24,12 +24,12 @@ by its spawner, after it has ended.
 - **The invariant** (`Inv`): the parts (`FOwned` of `ownOf`), the threads' records (all spawned
   by `main`, none gated; every task in `main`'s table live and not joined, every other thread
   joined), and each task's part (`TaskA`: its result bytes undefined and its capture before
-  completion; a result satisfying `Spec.R` and the capture's end state `Spec.Done` after).
+  completion; a result satisfying `R` and the capture's end state `Done` after).
 - **Scope**: the spawner and consumer of every future is `main` (thread 0), a hypothesis of this
   protocol instance (the restriction R3, consumer = spawner, of the hand model; a future
   awaited by another thread is rejected by the model, `Thread.join`).
 
-`main` between its stops is described by `Inv sp (upd G 0 (.main r tbl)) m` with `m.current = 0`
+`main` between its stops is described by `Inv … (upd G 0 (.main r tbl)) m` with `m.current = 0`
 and an assertion about its part `r` (`Inv.mainStep` carries it over a `MemM` step of `main`).
 -/
 
@@ -39,17 +39,12 @@ namespace FutureS
 
 open Conc Proto FAssn
 
-/-! ## Specification and ghost values -/
+/-! ## Ghost values
 
-/-- What a client states about its futures: the record of a spawn target (`slotOf`, the
-generated `Tgt.<worker>_future` constructors), the resource that the task receives with its
-captures (`Cap`, `emp` for by-value captures), the end state of that resource for the task's
-result (`Done`), and the result's property (`R`). -/
-structure Spec (Tgt α : Type) where
-  slotOf : Tgt → Option Ptr
-  Cap : Tgt → FAssn
-  Done : Tgt → α → FAssn
-  R : α → Prop
+The protocol's parameters are what a client states about its futures: the record of a spawn
+target (`slotOf`, the generated `Tgt.<worker>_future` constructors), the resource that the task
+receives with its captures (`Cap`, `emp` for by-value captures), the end state of that resource
+for the task's result (`Done`), and the result's property (`R`). -/
 
 /-- A thread's ghost value. -/
 inductive Gh (Tgt : Type) where
@@ -88,13 +83,48 @@ abbrev resPending : Array Byte := Array.replicate (resLen α) .undef
 /-- The result bytes after `Future.complete` of `v`. -/
 abbrev resDone (v : α) : Array Byte := writeBytes (resPending α) 0 (Enc.encode v)
 
-/-- A task's part: before completion its record's result bytes are undefined and it holds its
-capture; after, they hold a result that satisfies `R`, and the capture is at its end state. -/
-def TaskA (sp : Spec Tgt α) (tgt : Tgt) (A : Nat) : Bool → FAssn
-  | false => FAssn.ex fun slot : Ptr => ⟪sp.slotOf tgt = some slot⟫ ⋆
-      (resCells α slot A (resPending α) ⋆ sp.Cap tgt)
+variable (α) in
+/-- The record's whole extent (`bext`, all its shares) and its address: the task holds them while
+it runs, so that its store of the result passes the model's check also for a zero-size result
+(`FTotalTriple.store_zeroSize`: a share fixes neither the block's kind nor its first live offset),
+and the join gives them back, so the spawner's `free` (`FTotalTriple.free`) gets the full
+extent on every path (await, cancel). -/
+def recExt (slot : Ptr) (A : Nat) : FAssn :=
+  FAssn.ex fun b : BlockId => ⟪slot.block = some b ∧ slot.off = 0⟫ ⋆
+    (bext b (Future.size α) .heap ⋆ known b A)
+
+/-- A task's part: its record's result bytes and the record's extent (`recExt`); before
+completion the result bytes are undefined and it holds its capture; after, they hold a result
+that satisfies `R`, and the capture is at its end state. -/
+variable (slotOf : Tgt → Option Ptr) (Cap : Tgt → FAssn) (Done : Tgt → α → FAssn) (R : α → Prop)
+
+def TaskA (tgt : Tgt) (A : Nat) : Bool → FAssn
+  | false => FAssn.ex fun slot : Ptr => ⟪slotOf tgt = some slot⟫ ⋆
+      ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ Cap tgt)
   | true => FAssn.ex fun slot : Ptr => FAssn.ex fun v : α =>
-      ⟪sp.slotOf tgt = some slot ∧ sp.R v⟫ ⋆ (resCells α slot A (resDone v) ⋆ sp.Done tgt v)
+      ⟪slotOf tgt = some slot ∧ R v⟫ ⋆
+        ((resCells α slot A (resDone v) ⋆ recExt α slot A) ⋆ Done tgt v)
+
+/-- **The full extent comes back at the join**: a task's part, pending or completed, holds its
+record's whole extent; the join (`FOwned.join`) gives the task's part to the spawner, whose
+`free` of the record needs exactly that extent. -/
+variable {slotOf Cap Done R} in
+theorem TaskA.ext {tgt : Tgt} {A : Nat} {d : Bool} {r : Res}
+    (h : TaskA slotOf Cap Done R tgt A d r) : ∃ slot b, slotOf tgt = some slot ∧
+      slot.block = some b ∧ slot.off = 0 ∧ ∃ F : FAssn, (bext b (Future.size α) .heap ⋆ F) r := by
+  cases d with
+  | false =>
+    obtain ⟨slot, hs⟩ := h
+    obtain ⟨hsl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, hcap⟩ := sep_lift.mp hs
+    obtain ⟨⟨hpb, h0⟩, he⟩ := sep_lift.mp hb
+    exact ⟨slot, b, hsl, hpb, h0, (Within.refl (bext b (Future.size α) .heap)).sepL.sepR.sepL _
+      ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, hcap⟩⟩
+  | true =>
+    obtain ⟨slot, v, hs⟩ := h
+    obtain ⟨⟨hsl, -⟩, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, hcap⟩ := sep_lift.mp hs
+    obtain ⟨⟨hpb, h0⟩, he⟩ := sep_lift.mp hb
+    exact ⟨slot, b, hsl, hpb, h0, (Within.refl (bext b (Future.size α) .heap)).sepL.sepR.sepL _
+      ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, hcap⟩⟩
 
 /-- The threads after `main`'s table `tbl` of pending futures: each task `(c, tgt)` of the table
 is a live thread of `main` with that target, listed once; every other spawned thread has been
@@ -105,34 +135,32 @@ def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt)) :
   (∀ u, 0 < u → u < m.threads.size → (∀ tgt, (u, tgt) ∉ tbl) → joinedB m u = true) ∧
   (tbl.map Prod.fst).Nodup
 
-variable (sp : Spec Tgt α)
-
 /-- The invariant (module doc). -/
 structure Inv (G : ThreadId → Gh Tgt) (m : Mem) : Prop where
   own : ∃ rO, FOwned (ownOf G m) rO m
   t0 : m.threads[0]? = some { spawner := 0, joined := true }
   spawner0 : ∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false
-  tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA sp tgt A d r
+  tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA slotOf Cap Done R tgt A d r
   main : ∃ r tk, G 0 = .main r tk ∧ Pending G m tk
   outside : ∀ u, m.threads.size ≤ u → G u = .none
 
 /-- The protocol, in strict mode: a task starts with a target that has a record, and ends
 completed. -/
 def proto : Proto Tgt (Gh Tgt) where
-  inv := Inv sp
-  init tgt g := (sp.slotOf tgt).isSome ∧ ∃ r A, g = .task r tgt A false
+  inv := Inv slotOf Cap Done R
+  init tgt g := (slotOf tgt).isSome ∧ ∃ r A, g = .task r tgt A false
   fin g := ∃ r tgt A, g = .task r tgt A true
   strict := true
 
-theorem proto_strict : (proto sp).strict = true := rfl
+theorem proto_strict : (proto slotOf Cap Done R).strict = true := rfl
 
-theorem proto_cost : (proto sp).cost = none := rfl
+theorem proto_cost : (proto slotOf Cap Done R).cost = none := rfl
 
-theorem proto_spawnFails : (proto sp).spawnFails = false := rfl
+theorem proto_spawnFails : (proto slotOf Cap Done R).spawnFails = false := rfl
 
 /-! ## The parts over a step of `main` -/
 
-variable {sp}
+variable {slotOf Cap Done R}
 
 /-- `main` is never joined. -/
 theorem joinedB_zero (m : Mem) : joinedB m 0 = false := by simp [joinedB]
@@ -171,10 +199,10 @@ theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : List (ThreadI
 /-- **A `MemM` step of `main`** that keeps the threads (`WP.liftMem_fowned`'s continuation):
 `main`'s new part `r'` with the same pending futures, the invariant at `main`'s next stop. -/
 theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
-    {tk : List (ThreadId × Tgt)} (hi : Inv sp (upd G 0 (.main r tk)) m)
+    {tk : List (ThreadId × Tgt)} (hi : Inv slotOf Cap Done R (upd G 0 (.main r tk)) m)
     (ho : FOwned (upd (ownOf (upd G 0 (.main r tk)) m) 0 r') rO m')
     (ht : m'.threads = m.threads) :
-    Inv sp (upd G 0 (.main r' tk)) m' := by
+    Inv slotOf Cap Done R (upd G 0 (.main r' tk)) m' := by
   have e : ownOf (upd G 0 (.main r' tk)) m' = upd (ownOf (upd G 0 (.main r tk)) m) 0 r' := by
     rw [ownOf_upd ht (joinedB_zero m)]
     funext w
@@ -200,17 +228,17 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
 /-- At a stop of `main` with the ghost value `.main r tk`, the invariant at its resumption is
 again `main`'s context. -/
 theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt)}
-    (hg : G₁ 0 = .main r tk) (hi : Inv sp G₁ m) : Inv sp (upd G₁ 0 (.main r tk)) m := by
+    (hg : G₁ 0 = .main r tk) (hi : Inv slotOf Cap Done R G₁ m) : Inv slotOf Cap Done R (upd G₁ 0 (.main r tk)) m := by
   rw [← hg, upd_same]; exact hi
 
 /-- Every thread record is `main`'s: a task's handles are all consumed (`QKid`'s `joinedAll`). -/
-theorem Inv.joinedAll_task {G : ThreadId → Gh Tgt} {m : Mem} {u : ThreadId} (hi : Inv sp G m)
+theorem Inv.joinedAll_task {G : ThreadId → Gh Tgt} {m : Mem} {u : ThreadId} (hi : Inv slotOf Cap Done R G m)
     (hu : 0 < u) : joinedAll u m :=
   fun r hr hs => absurd ((hi.spawner0 r hr).1.symm.trans hs) (Nat.ne_of_lt hu)
 
 /-- With no pending future every handle of `main` is consumed (`run_safe`'s `joinedAll 0`). -/
 theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
-    (hi : Inv sp (upd G 0 (.main r [])) m) : joinedAll 0 m := by
+    (hi : Inv slotOf Cap Done R (upd G 0 (.main r [])) m) : joinedAll 0 m := by
   intro rec hr _
   obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases h0 : i = 0
@@ -226,10 +254,10 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
 
 /-- A step that changes no block, atomic location, thread, clock or recorded access (a stop, a
 cancelation request) keeps the invariant. -/
-theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv sp G m)
+theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Cap Done R G m)
     (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads)
     (hc : m'.clocks = m.clocks) (hf : m'.footprint = m.footprint)
-    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) : Inv sp G m' := by
+    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) : Inv slotOf Cap Done R G m' := by
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
   have hown : ownOf G m' = ownOf G m := by funext u; unfold ownOf; rw [hjb]
   obtain ⟨rO, ho⟩ := hi.own
@@ -239,13 +267,13 @@ theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv sp G m)
     fun u hu => hi.outside u (ht ▸ hu)⟩
 
 /-- The thread that runs changes nothing of the invariant. -/
-theorem Inv.current {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv sp G m) (t : ThreadId) :
-    Inv sp G { m with current := t } :=
+theorem Inv.current {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Cap Done R G m) (t : ThreadId) :
+    Inv slotOf Cap Done R G { m with current := t } :=
   hi.keep rfl rfl rfl rfl rfl
 
 /-- Cancelation requests are no resource: a change of them keeps the invariant. -/
-theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv sp G m) (cs : Array ThreadId) :
-    Inv sp G { m with cancels := cs } :=
+theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Cap Done R G m) (cs : Array ThreadId) :
+    Inv slotOf Cap Done R G { m with cancels := cs } :=
   hi.keep rfl rfl rfl rfl rfl
 
 /-! ## Cancelation points -/
@@ -266,27 +294,28 @@ theorem takeCancel_cases {m m' : Mem} {c : Except ErrName Unit}
   · obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₁
     exact ⟨.inl rfl, _, rfl⟩
 
+/-- The run of a cancelation point. -/
+theorem takeCancel_run (m : Mem) :
+    (Future.takeCancel.run m).run = some (.ok (if m.cancels.contains m.current = true then
+      (.error "Canceled", { m with cancels := m.cancels.erase m.current }) else (.ok (), m))) := by
+  unfold Future.takeCancel
+  by_cases hc : m.cancels.contains m.current = true <;>
+    simp [hc, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, set,
+      StateT.set, MonadStateOf.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
+      ExceptT.bind, ExceptT.bindCont]
+
 theorem takeCancel_noErr {m : Mem} {e : Error}
     (h : (Future.takeCancel.run m).run = some (.error e)) : False := by
-  unfold Future.takeCancel at h
-  rcases Proto.MemM.bind_err h with h | ⟨a, m₁, hg, h⟩
-  · simp [get, getThe, MonadStateOf.get, StateT.get, StateT.run, pure, ExceptT.pure, ExceptT.mk,
-      ExceptT.run] at h
-  · obtain ⟨rfl, rfl⟩ := Proto.MemM.get_ok hg
-    split at h
-    · rcases Proto.MemM.bind_err h with h | ⟨_, _, _, h⟩ <;>
-        simp [set, StateT.set, MonadStateOf.set, StateT.run, pure, StateT.pure, ExceptT.pure,
-          ExceptT.mk, ExceptT.run] at h
-    · simp [StateT.run, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h
+  rw [takeCancel_run] at h; simp at h
 
 /-- **A task's start** (`run_safe`'s dispatch hypotheses): its ghost value is a pending task
-of its target, whose record is at `slot`; it owns the record's undefined result bytes and its
-capture, and the invariant is its context. -/
-theorem task_start {tgt : Tgt} {g : Gh Tgt} (hg : (proto sp).init tgt g) {u : ThreadId}
-    {G : ThreadId → Gh Tgt} {m : Mem} (hgu : G u = g) (hi : (proto sp).inv G m) :
-    ∃ r A slot, g = .task r tgt A false ∧ sp.slotOf tgt = some slot ∧
-      Inv sp (upd G u (.task r tgt A false)) m ∧
-      (resCells α slot A (resPending α) ⋆ sp.Cap tgt) r := by
+of its target, whose record is at `slot`; it owns the record's undefined result bytes, the
+record's extent and its capture, and the invariant is its context. -/
+theorem task_start {tgt : Tgt} {g : Gh Tgt} (hg : (proto slotOf Cap Done R).init tgt g) {u : ThreadId}
+    {G : ThreadId → Gh Tgt} {m : Mem} (hgu : G u = g) (hi : (proto slotOf Cap Done R).inv G m) :
+    ∃ r A slot, g = .task r tgt A false ∧ slotOf tgt = some slot ∧
+      Inv slotOf Cap Done R (upd G u (.task r tgt A false)) m ∧
+      ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ Cap tgt) r := by
   obtain ⟨-, r, A, rfl⟩ := hg
   obtain ⟨-, slot, hs⟩ := hi.tasks u r tgt A false hgu
   obtain ⟨hsl, hp⟩ := sep_lift.mp hs
@@ -299,17 +328,17 @@ cancelation point, which throws nothing: `error.Canceled` if a request was outst
 nothing. The thread goes on with its ghost value (its part does not change). -/
 theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : ThreadId → Gh Tgt}
     {m : Mem} {n : Nat} {Q : Except ErrName Unit × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
-    (hi : Inv sp (upd G t g) m)
-    (hQ : ∀ c G₁ m₁ k, (c = .ok () ∨ c = .error "Canceled") → Inv sp (upd G₁ t g) m₁ →
+    (hi : Inv slotOf Cap Done R (upd G t g) m)
+    (hQ : ∀ c G₁ m₁ k, (c = .ok () ∨ c = .error "Canceled") → Inv slotOf Cap Done R (upd G₁ t g) m₁ →
       m₁.current = t → Q (c, s) G₁ m₁ k) :
-    (proto sp).WP t ((checkCancelC io : CM Tgt σ (Except ErrName Unit)).run s) Q G m n := by
+    (proto slotOf Cap Done R).WP t ((checkCancelC io : CM Tgt σ (Except ErrName Unit)).run s) Q G m n := by
   unfold checkCancelC
   simp only [StateT.run_bind, StateT.run_lift]
   refine WP.bind (WP.bind (WP.map (WP.sync (fun k _ => ⟨g, hi, fun G₁ m₁ hg hi₁ _ =>
     WP.pure' ?_⟩))))
   refine WP.callMC (fun e he => (takeCancel_noErr he).elim) fun c m₂ ht => ?_
   obtain ⟨hc, cs, rfl⟩ := takeCancel_cases ht
-  have hi₂ : Inv sp (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
+  have hi₂ : Inv slotOf Cap Done R (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
   exact ⟨rfl, hQ c G₁ _ k hc ((hi₂.current t).cancels cs) rfl⟩
 
 end FutureS
