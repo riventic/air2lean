@@ -349,6 +349,11 @@ def Target.qualified : List Target := [
   { arch := "wasm32", os := "wasi", pointerBits := 32, endian := .little, longDoubleBits := 128,
     f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true }]
 
+-- A row's `f80` lowering is the one its float rules state: soft float exactly under the aarch64
+-- rules, the x87 only under the reference rules.
+#guard Target.qualified.all fun t =>
+  (t.f80 == .softFloat) == (t.floatRules == .aarch64) && (t.f80 != .x87 || t.floatRules == .reference)
+
 /-- The qualified target of an architecture and OS name, if any. -/
 def Target.find? (arch os : String) : Option Target :=
   Target.qualified.find? fun t => t.arch == arch && t.os == os

@@ -1893,12 +1893,17 @@ def vectorLen? (types : Array Ty) (t : TyId) : Option Nat :=
   | some (.vector n _) => some n
   | _ => none
 
-/-- `t` is a float or a vector of floats. -/
-def floatLanes (types : Array Ty) (t : TyId) : Bool :=
+/-- The bits of `t`'s float, or of its float lanes. -/
+def floatLaneBits (types : Array Ty) (t : TyId) : Option Nat :=
   match types[t]? with
-  | some (.float _) => true
-  | some (.vector _ c) => (types[c]? matches some (.float _))
-  | _ => false
+  | some (.float b) => some b
+  | some (.vector _ c) => match types[c]? with
+    | some (.float b) => some b
+    | _ => none
+  | _ => none
+
+/-- `t` is a float or a vector of float lanes. -/
+def floatLanes (types : Array Ty) (t : TyId) : Bool := (floatLaneBits types t).isSome
 
 /-- `t` is `bool` for no lane count, a vector of `len` `bool`s otherwise. -/
 def boolLanes (types : Array Ty) (t : TyId) (len : Option Nat) : Bool :=
@@ -3878,17 +3883,13 @@ which reads a noncanonical encoding as a number where the reference rules model 
 divides without correct rounding (`docs/floats.md` §Targets;
 docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
 def checkF80Arith (f : Func) (insts : Array Inst) : Except String Unit := do
+  -- No `f80` type, no `f80` operation.
+  unless f.types.any (· matches .float 80) do return
   let index := ModelRegistry.valueTypeIndex f.types insts
   let tyOf (v : Val) : Option TyId := match v with
     | .inst id => index.instructions[id]?
     | v => v.constTy?
-  -- The bits of a float, or of a vector's float lanes.
-  let floatBits (t : TyId) : Option Nat := match (f.types[t]? : Option Ty) with
-    | some (.float b) => some b
-    | some (.vector _ c) => match (f.types[c]? : Option Ty) with
-      | some (.float b) => some b
-      | _ => none
-    | _ => none
+  let floatBits := floatLaneBits f.types
   let isF80 (t? : Option TyId) : Bool := (t?.bind floatBits) == some 80
   -- A float (or vector of floats) narrower than `f80`: its widening to `f80` is exact on every
   -- lowering (`__extenddfxf2`, …; the x87 load). Its finite and infinite results are the model's

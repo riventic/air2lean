@@ -318,14 +318,11 @@ def check_f80(binary):
             assert profile["target_triple"].startswith(target.split("-soft_float")[0]), (version, target)
             assert ("soft_float" in profile["features"]) == target.endswith("soft_float"), (version, target)
             of = one(docs, "f80_ops.of.json")  # the callee that builds each `f80` (sign-bit ops only)
-            for name in ("f80_ops.lt.json", "f80_ops.div.json", "f80_ops.narrow.json"):
-                run(binary, {**one(docs, name), **of}, error=F80_OP, prefix="f80_ops.")
-                checks += 1
-            for name in ("f80_ops.negBits.json", "f80_ops.widen.json"):
-                run(binary, {**one(docs, name), **of}, prefix="f80_ops.")
-                checks += 1
-            for bad in variants(docs, "f80_ops.negBits.json"):
-                run(binary, {**bad, **of}, error=F80_OP, prefix="f80_ops.")
+            cases = [(one(docs, f"f80_ops.{name}.json"), F80_OP) for name in ("lt", "div", "narrow")]
+            cases += [(one(docs, f"f80_ops.{name}.json"), None) for name in ("negBits", "widen")]
+            cases += [(bad, F80_OP) for bad in variants(docs, "f80_ops.negBits.json")]
+            for doc, error in cases:
+                run(binary, {**doc, **of}, error=error, prefix="f80_ops.")
                 checks += 1
             if target.startswith("wasm32"):
                 error = None if version in ("0.16.0", "0.15.2") else F80_LAYOUT
