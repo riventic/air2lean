@@ -2,9 +2,9 @@
 # Pointers to opaque types (`*anyopaque`, `*T` of a declared `opaque {}`): the checker controls
 # (Checker.lean), then the committed compiler exports of every supported version
 # (exports.lock.json): air/<version> translates in the default allocator model and
-# air-recover/<version> under `--allocator-model translated`, their model runs print
-# expected.txt (the native `main`'s transcript plus the `model` lines), and the rejections hold:
-# air-recover in the default allocator model, the compiler rejection roots (air-reject/<version>)
+# air-recover/<version> and air-roundtrip/<version> in both, their model runs print expected.txt
+# and expected-roundtrip.txt (the native `main`'s transcript plus the `model` lines, without the
+# `native` lines), and the rejections hold: the compiler rejection roots (air-reject/<version>)
 # and the changed type tables of negatives.py. The fields of a std model handle
 # (air-fields/<version>, air-io-fields/<version>): rejected as fields of the handle's value,
 # translated and compiled as addresses in memory.
@@ -175,19 +175,12 @@ for version in 0.17.1 0.16.0; do
         --profile abi64-le-v1 --allocator-model "$model"
     done
   done
-  # The recovery of a typed pointer from `*anyopaque` needs the translated allocator model.
-  for name in peekGroup viaOpaque; do
-    pick "$work/group-$version-$name" "$from" group_handles "$name" task
-    rejected "$version: Io.Group $name (std)" \
-      'a pointer cast has unresolved or cyclic symbolic storage provenance' \
-      "$work/group-$version-$name" --profile abi64-le-v1
+  # Also the recovery of a typed pointer from `*anyopaque` (`peekGroup`, `viaOpaque`).
+  pick "$work/group-$version" "$from" group_handles "${group_common[@]}" peekGroup viaOpaque
+  for model in std translated; do
+    runs "$work/Group-$version-$model.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
+      "$here/RunnerGroupMain.lean" -- "$work/group-$version" --allocator-model "$model"
   done
-  pick "$work/group-$version-std" "$from" group_handles "${group_common[@]}"
-  runs "$work/Group-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
-    "$here/RunnerGroupStd.lean" -- "$work/group-$version-std"
-  pick "$work/group-$version-translated" "$from" group_handles "${group_common[@]}" peekGroup viaOpaque
-  runs "$work/GroupTranslated-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
-    "$here/RunnerGroupTranslated.lean" -- "$work/group-$version-translated" --allocator-model translated
 done
 for model in std translated; do
   runs "$work/Future-$model.lean" FutureHandles future_handles. "$here/RunnerFuture.lean" -- \
