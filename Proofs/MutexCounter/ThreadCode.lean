@@ -174,9 +174,6 @@ namespace ThreadMutexCounterCode
 
 attribute [instance] ThreadMutexCounterCode.encC ThreadMutexCounterCode.inhw
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : ThreadMutexCounterCode Tgt)
 
 /-- The `Counter`'s layout of the instance: its mutex's contended value. -/

@@ -18,8 +18,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock Zig.Os
 
 namespace SepAuto.WPOsFutex
 
-attribute [local irreducible] Proto.WP
-
 variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 

@@ -68,9 +68,6 @@ namespace SemCounterCode
 
 attribute [instance] SemCounterCode.enc
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/Mutex.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : SemCounterCode Tgt)
 
 /-! ## `semWork` -/

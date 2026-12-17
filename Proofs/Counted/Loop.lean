@@ -149,9 +149,6 @@ namespace Code
 
 open Conc.Proto
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/Mutex.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {γ : Type} {enter leave : Ptr → Io → ConcM Tgt Unit} {so no : Int}
   (K : Code Tgt enter leave so no)
 

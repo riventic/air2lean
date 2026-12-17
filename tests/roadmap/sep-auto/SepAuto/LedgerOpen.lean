@@ -47,8 +47,6 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : 
 section Os
 open Zig.Conc Zig.Conc.Proto Zig.Full.FLock Zig.Os
 
-attribute [local irreducible] Proto.WP
-
 variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 

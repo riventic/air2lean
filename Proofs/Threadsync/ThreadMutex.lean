@@ -29,9 +29,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock
 
 namespace Threadsync
 
--- Unification must not unfold `WP` into the generated program.
-attribute [local irreducible] Proto.WP
-
 namespace ThreadMutex
 
 variable {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
