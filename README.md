@@ -4,6 +4,10 @@
 
 Translate a subset of Zig into Lean 4, then prove properties of the code in Lean.
 
+**Documentation:** [docs/README.md](docs/README.md) lists every page by task (use the tool, what is
+proved and under which premises, language semantics, memory, threads, targets, the proof framework,
+CI and process, audit records).
+
 **Status:** supports a bounded subset of Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1; Zig 0.17.1 is qualified and the default (`compatibility.json` `zig.default`; [CI scope](docs/zig-0.17-ci.md)). The original Outcome closeout’s Zig 0.16.0 differential report records 87,064 cases: 85,987 exact matches, 497 illegal cases and 580 unspecified cases, with zero setup failures or mismatches; one example and three functions are skipped. The report is complete with `qualified=false`; these totals belong to that original scope, not a later focused subset, and do not establish compiler/native correspondence or proof applicability. Machine-checked proofs have their stated domains and exclusions. The generated [support matrix](docs/support-matrix.md) is the current summary of versions, examples, inventory and open requirements; the [roadmap handoff](ROADMAP.md) and [remaining acceptance](remaining-acceptance.md) hold the requirement detail, and [PLAN.md](PLAN.md) the design and historical milestones.
 
 | Examples | What they cover |
