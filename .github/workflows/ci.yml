@@ -2531,6 +2531,8 @@ jobs:
         env:
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
+          # c_char_native.zig's aarch64-linux run (check.sh --native), as the packed-casts step.
+          AIR2LEAN_AARCH64_RUN: qemu-aarch64-static
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           set -euo pipefail
