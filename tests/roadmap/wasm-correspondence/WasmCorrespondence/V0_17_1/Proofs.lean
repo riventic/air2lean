@@ -5,7 +5,7 @@ import WasmCorrespondence.V0_17_1.Wasm32.Gen
 import WasmCorrespondence.V0_17_1.Wasi.Gen
 
 /-!
-# T05: every translation of the DES kernels meets the one contract
+# T05: every translation of the kernels meets the one contract
 
 `kernels.zig` translated from its x86_64-linux, aarch64-macos, wasm32-freestanding and
 wasm32-wasi exports by one Zig version (`check.sh`). `meets` proves the contract of
@@ -47,21 +47,6 @@ def kernels : Target → Kernels
       Wasi.pw_byte_count, Wasi.pw_succ, Wasi.int_mix, Wasi.int_divmod, Wasi.int_add_checked,
       Wasi.int_shl_exact⟩
 
-/-- `std.math.rotl(u64, x, k)` as every target translates it (one helper per module). -/
-theorem math_rotl (x : BitVec 64) (k : BitVec 7) :
-    X64.math_rotl__anon_bafa38080fd5 x k = pure (x.rotateLeft k.toNat) ∧
-      A64.math_rotl__anon_bafa38080fd5 x k = pure (x.rotateLeft k.toNat) ∧
-      Wasm32.math_rotl__anon_bafa38080fd5 x k = pure (x.rotateLeft k.toNat) ∧
-      Wasi.math_rotl__anon_bafa38080fd5 x k = pure (x.rotateLeft k.toNat) := by
-  have hr : (BitVec.setWidth 6 (BitVec.setWidth 16 k % 64#16)).toNat = k.toNat % 64 := by
-    simp only [BitVec.toNat_setWidth, BitVec.toNat_umod, BitVec.toNat_ofNat, Nat.reducePow,
-      Nat.reduceMod]
-    omega
-  have hb : k.toNat % 64 < 64 := Nat.mod_lt _ (by decide)
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp [zig_run, zig_unfold, intCast_unsigned_eq, BitVec.ofNat_toNat, Zig.mod, hb,
-      shl_or_shr_neg_eq_rotateLeft, hr]
-
 /-! ## The integer kernels, one theorem each for every target -/
 
 set_option maxRecDepth 20000 in
@@ -71,16 +56,22 @@ theorem int_mix_eq (t : Target) (a b : BitVec 64) : (kernels t).int_mix a b = pu
     have := Nat.mul_lt_mul'' a.isLt b.isLt
     rw [← Nat.pow_add] at this
     exact Nat.not_le.mpr this
-  have hmm : b.toNat % 64 % 128 = b.toNat % 64 := Nat.mod_eq_of_lt (by omega)
+  -- `std.math.rotl`'s count: `b % 64` through `u7`, `u16` and `u6`.
+  have hb : b.toNat % 64 < 64 := Nat.mod_lt _ (by decide)
+  have hr : (BitVec.setWidth 6 (BitVec.setWidth 16 (BitVec.setWidth 7 (b % 64#64)) % 64#16)).toNat =
+      b.toNat % 64 := by
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_umod, BitVec.toNat_ofNat, Nat.reducePow,
+      Nat.reduceMod]
+    omega
   -- `Zig.rem` by the literal, stated once: unfolding it inside the walk leaves the kernel a
   -- divisor test it times out on.
   have er : Zig.rem false b (64 : BitVec 64) = pure (b % 64) := by
     simp only [Zig.rem, show (64 : BitVec 64) ≠ 0 by decide, Bool.false_eq_true, ↓reduceIte]
     rfl
-  have rot := math_rotl a
   cases t <;>
-    simp only [kernels, X64.int_mix, A64.int_mix, Wasm32.int_mix, Wasi.int_mix, rot, er] <;>
-    simp [zig_run, zig_unfold, hm, Zig.mul, BitVec.umulOverflow, trunc, hmm] <;>
+    simp only [kernels, X64.int_mix, A64.int_mix, Wasm32.int_mix, Wasi.int_mix, er] <;>
+    simp [zig_run, zig_unfold, hm, Zig.mul, BitVec.umulOverflow, trunc, intCast_unsigned_eq,
+      BitVec.ofNat_toNat, Zig.mod, hb, shl_or_shr_neg_eq_rotateLeft, hr] <;>
     simp [intMix, shl, shr, addWrap, subWrap, mulWrap]
 
 theorem int_divmod_eq (t : Target) (a b : BitVec 64) : (kernels t).int_divmod a b = divMod a b := by

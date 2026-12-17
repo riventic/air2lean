@@ -3,7 +3,7 @@ import ZigLean.Bit
 import ZigLean.Permutation
 
 /-!
-# T05: the contracts of the DES kernels, stated once for every target
+# T05: the contracts of the DES, integer and pointer-width kernels, stated once for every target
 
 `kernels.zig` is translated once per target profile (`check.sh`): x86_64-linux, aarch64-macos,
 wasm32-freestanding and wasm32-wasi. A `Kernels` value is one such translation, and
@@ -58,7 +58,8 @@ def succAt (w : PtrWidth) (n : BitVec 64) : Result (BitVec 64) :=
 
 /-- `int_mix`: the high half of the 128-bit product, a rotate, `@clz`/`@ctz`/`@popCount`
 (`u7` results), `@byteSwap` of the low 32 and 16 bits and `@bitReverse`, combined with wrapping
-`u64` arithmetic. -/
+`u64` arithmetic. The builtins are the library's model (`ZigLean/Bit`, `ZigLean/Permutation`),
+which the translation calls too; the native and wasm32 records check that model. -/
 def intMix (a b : BitVec 64) : BitVec 64 :=
   let r0 := ((a.setWidth 128 * b.setWidth 128) >>> 64).setWidth 64
   let r1 := r0 ^^^ (a.rotateLeft (b.toNat % 64) + b * 0x9e3779b97f4a7c15#64)
@@ -68,7 +69,8 @@ def intMix (a b : BitVec 64) : BitVec 64 :=
   r3 - (byteSwap (b.setWidth 16)).setWidth 64 * (a.setWidth 7).setWidth 64
 
 /-- `int_divmod` on `i64`: `@divTrunc(a, b) *% 31 +% @mod(a, b)`. `minInt / -1` is the
-`integerOverflow` panic and a zero divisor the `divisionByZero` panic, in that order. -/
+`integerOverflow` panic and a zero divisor the `divisionByZero` panic (the two cases are
+disjoint). -/
 def divMod (a b : BitVec 64) : Result (BitVec 64) :=
   if a = BitVec.intMin 64 ∧ b = -1 then throw .overflow
   else if b = 0 then throw .divByZero
