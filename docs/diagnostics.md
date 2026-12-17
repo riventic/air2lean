@@ -41,9 +41,9 @@ copies at most 2048 message characters before retaining a diagnostic and preserv
 an explicit original-message truncation flag. Standalone compatibility rendering
 outside that log retains the original message. Every selected JSON file is inspected,
 in sorted order; the one input bound is an aggregate 64 MiB of actual reader bytes, plus at most
-one byte for growth detection across the entire selected input. Reaching it fails closed: a
-fatal `INPUT_LIMIT` diagnostic names the budget and the size reached (a file too large before
-open, or one that grew while read), the status is `rejected` (never `checked`) and the exit is
+one byte for growth detection across the entire selected input. Exceeding the budget produces a
+fatal `INPUT_LIMIT` diagnostic naming the budget and the size reached, whether the file was
+too large before opening or grew while being read. The status is `rejected` and the exit is
 non-zero. Every returned chunk
 is charged before UTF-8 decoding; invalid UTF-8 and later partial I/O failures retain
 their byte charges. Once the detection byte is consumed, later files are skipped

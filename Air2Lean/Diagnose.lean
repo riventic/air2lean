@@ -12,7 +12,7 @@ namespace Air2Lean.Diagnostics
 open Lean
 
 /-- The one bound on the selected input: an aggregate of actual reader bytes. Every selected file
-is inspected within it; reaching it rejects the run (fail closed), it never narrows it. -/
+is inspected within it. Exceeding it rejects the run. -/
 def maxInputBytes : Nat := 64 * 1024 * 1024
 
 structure CheckArgs where
@@ -145,10 +145,12 @@ private def adjacency (graph : Array Edge) : Std.HashMap String (Array String) :
   return reversed.fold (init := ({} : Std.HashMap String (Array String))) fun index caller callees =>
     index.insert caller callees.reverse.toArray
 
-private def pathsFrom (index : Std.HashMap String (Array String)) (start : String)
-    (maxNodes : Nat) (goal : Option String := none) : Std.HashMap String (Array String) := Id.run do
+/-- Reversed paths share tails. Each discovered name costs one list cell even when
+the graph is a long chain. Only reported paths need a forward array. -/
+private def reversedPathsFrom (index : Std.HashMap String (Array String)) (start : String)
+    (maxNodes : Nat) (goal : Option String := none) : Std.HashMap String (List String) := Id.run do
   let mut queue : Array String := #[start]
-  let mut paths : Std.HashMap String (Array String) := ({} : Std.HashMap String (Array String)).insert start #[start]
+  let mut paths := ({} : Std.HashMap String (List String)).insert start [start]
   let mut cursor := 0
   while h : cursor < queue.size do
     let current := queue[cursor]
@@ -159,7 +161,7 @@ private def pathsFrom (index : Std.HashMap String (Array String)) (start : Strin
       -- terminal goal, but do not let missing leaf symbols exhaust coverage BFS.
       if (index.contains callee || goal == some callee) && !paths.contains callee then
         if queue.size ≥ maxNodes then return paths
-        paths := paths.insert callee (path.push callee)
+        paths := paths.insert callee (callee :: path)
         queue := queue.push callee
   return paths
 
@@ -172,7 +174,7 @@ default bound (`chainNames`) never cuts a chain. Absence is unavailable evidence
 that no dependency exists. -/
 def shortestChain (graph : Array Edge) (start goal : String) (maxNodes : Nat := chainNames graph) :
     Option (Array String) :=
-  (pathsFrom (adjacency graph) start maxNodes (some goal))[goal]?
+  ((reversedPathsFrom (adjacency graph) start maxNodes (some goal))[goal]?).map (·.reverse.toArray)
 
 private def boundary (file : String) (function : Option String) (code : Code)
     (phase : Phase) (category : Category) (message : String := "") : Diagnostic :=
@@ -408,7 +410,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
       for root in units do
         if log.exhausted then break
         if let some name := root.function then
-          let paths := pathsFrom index name (chainNames graph)
+          let paths := reversedPathsFrom index name (chainNames graph)
           for (edge, code, unsupported) in blockers do
             if log.exhausted then break
             if let some chain := paths[edge.caller]? then
@@ -416,7 +418,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
                 (if unsupported.isSome then .unsupportedSemantics else .validationFailure)
                 (unsupported.getD "named dependency is absent, ambiguous or blocked; see diagnostic code")) with
                 anchor := { idSpace := .canonical, instruction := some edge.instruction }
-                dependencyChain := chain.push edge.callee }
+                dependencyChain := (edge.callee :: chain).reverse.toArray }
   -- The authoritative whole-program validator, collected: every independent shared
   -- definition, call site and memory item finding. A finding of a kind the per-call
   -- collection above already reports is skipped when that call site already has a
@@ -531,7 +533,7 @@ def report (units : Array FileResult) (log : Log) : Json := Json.mkObj [
   ("dependency_completeness", Lean.toJson "not_attested; direct normalized calls and explicit spawn workers only"),
   ("source_correspondence", Lean.toJson "not_attested")]
 
-/-- The input budget is reached: it and the size reached, in bytes. -/
+/-- Report the exceeded input budget and the size reached, in bytes. -/
 def budgetExceeded (budget reached : Nat) : String :=
   s!"AIR input reaches {reached} bytes, over the aggregate input budget of {budget} bytes; \
     the run is not checked"
@@ -589,7 +591,7 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   if paths.isEmpty then
     return (#[], log.add { (boundary a.directory.toString none .inputRead .input .ioFailure "no *.json files found") with
       fatal := true })
-  -- Every selected file is inspected; the byte budget is the one bound, and reaching it is fatal.
+  -- Every selected file is inspected. Exceeding the byte budget is fatal.
   let charged ← IO.mkRef (0 : Nat)
   let mut files : Array String := #[]
   let mut texts : Array String := #[]
