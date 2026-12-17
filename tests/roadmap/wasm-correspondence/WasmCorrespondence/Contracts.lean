@@ -1,4 +1,6 @@
 import ZigLean.Mem.WidthLemmas
+import ZigLean.Bit
+import ZigLean.Permutation
 
 /-!
 # T05: the contracts of the DES kernels, stated once for every target
@@ -29,6 +31,10 @@ structure Kernels where
   usize_bits : Result (BitVec 64)
   pw_byte_count : BitVec 64 → Result (BitVec 64)
   pw_succ : BitVec 64 → Result (BitVec 64)
+  int_mix : BitVec 64 → BitVec 64 → Result (BitVec 64)
+  int_divmod : BitVec 64 → BitVec 64 → Result (BitVec 64)
+  int_add_checked : BitVec 64 → BitVec 64 → Result (BitVec 64)
+  int_shl_exact : BitVec 64 → BitVec 64 → Result (BitVec 64)
 
 /-- Flow's `addDuration` rule at `n` bits on operands truncated to `n` bits: the sum, or
 `maxInt(u64)` (the kernels' `none`) when it overflows `n` bits or is the reserved `2 ^ n - 1`. -/
@@ -50,8 +56,36 @@ def succAt (w : PtrWidth) (n : BitVec 64) : Result (BitVec 64) :=
   if w.bound ≤ n.toNat % w.bound + 1 then throw .overflow
   else pure (BitVec.ofNat 64 (n.toNat % w.bound + 1))
 
-/-- The contract of a translation for a profile of pointer width `w`. No kernel but `pw_succ`
-panics; `pw_succ` panics exactly at the width's maximum. -/
+/-- `int_mix`: the high half of the 128-bit product, a rotate, `@clz`/`@ctz`/`@popCount`
+(`u7` results), `@byteSwap` of the low 32 and 16 bits and `@bitReverse`, combined with wrapping
+`u64` arithmetic. -/
+def intMix (a b : BitVec 64) : BitVec 64 :=
+  let r0 := ((a.setWidth 128 * b.setWidth 128) >>> 64).setWidth 64
+  let r1 := r0 ^^^ (a.rotateLeft (b.toNat % 64) + b * 0x9e3779b97f4a7c15#64)
+  let r2 := r1 + ((clz 7 a).setWidth 64 ||| (ctz 7 b).setWidth 64 <<< 8 |||
+    (popcount 7 (a ^^^ b)).setWidth 64 <<< 16)
+  let r3 := r2 ^^^ ((byteSwap (a.setWidth 32)).setWidth 64 <<< 24 ^^^ bitReverse b)
+  r3 - (byteSwap (b.setWidth 16)).setWidth 64 * (a.setWidth 7).setWidth 64
+
+/-- `int_divmod` on `i64`: `@divTrunc(a, b) *% 31 +% @mod(a, b)`. `minInt / -1` is the
+`integerOverflow` panic and a zero divisor the `divisionByZero` panic, in that order. -/
+def divMod (a b : BitVec 64) : Result (BitVec 64) :=
+  if a = BitVec.intMin 64 ∧ b = -1 then throw .overflow
+  else if b = 0 then throw .divByZero
+  else pure (a.sdiv b * 31 + a.smod b)
+
+/-- `int_add_checked`: the `u64` sum; an overflow is the `integerOverflow` panic. -/
+def addChecked (a b : BitVec 64) : Result (BitVec 64) :=
+  if 2 ^ 64 ≤ a.toNat + b.toNat then throw .overflow else pure (a + b)
+
+/-- `int_shl_exact`: `std.math.shl(u64, a, b) ^ (a << @intCast(b))`. Below 64 the two shifts are
+equal, so the result is `0`; at 64 or more the `u6` cast is the `integerOverflow` panic. -/
+def shlExact (b : BitVec 64) : Result (BitVec 64) :=
+  if 64 ≤ b.toNat then throw .overflow else pure 0
+
+/-- The contract of a translation for a profile of pointer width `w`. Only `pw_byte_count`,
+`pw_succ` and `usize_bits` mention `w`; every other kernel's contract is one function for every
+target. -/
 structure Kernels.Meets (k : Kernels) (w : PtrWidth) : Prop where
   time_add32 : ∀ a b, k.des_time_add32 a b = pure (timeAdd 32 a b)
   time_add64 : ∀ a b, k.des_time_add64 a b = pure (timeAdd 64 a b)
@@ -59,6 +93,28 @@ structure Kernels.Meets (k : Kernels) (w : PtrWidth) : Prop where
   usize_bits : k.usize_bits = pure (BitVec.ofNat 64 w.bits)
   pw_byte_count : ∀ n, k.pw_byte_count n = pure (byteCountAt w n)
   pw_succ : ∀ n, k.pw_succ n = succAt w n
+  int_mix : ∀ a b, k.int_mix a b = pure (intMix a b)
+  int_divmod : ∀ a b, k.int_divmod a b = divMod a b
+  int_add_checked : ∀ a b, k.int_add_checked a b = addChecked a b
+  int_shl_exact : ∀ a b, k.int_shl_exact a b = shlExact b
+
+/-! ## The rotate of `std.math.rotl` -/
+
+/-- `std.math.rotl(u64, x, k)` lowers to `x << k | x >> -%k` with a `u6` count: the rotate. -/
+theorem shl_or_shr_neg_eq_rotateLeft (x : BitVec 64) (k : BitVec 6) :
+    shl x k ||| shr false x (addWrap 1#6 (~~~k)) = x.rotateLeft k.toNat := by
+  have hk := k.isLt
+  have hneg : (addWrap 1#6 (~~~k)).toNat = (64 - k.toNat) % 64 := by
+    simp only [addWrap, BitVec.toNat_add, BitVec.toNat_not, BitVec.toNat_ofNat]; omega
+  rw [BitVec.rotateLeft_def]
+  simp only [shl, shr, hneg, Nat.mod_eq_of_lt hk, Bool.false_eq_true, ↓reduceIte]
+  by_cases h0 : k.toNat = 0
+  · have hz : x >>> 64 = 0#64 := by
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, BitVec.toNat_ofNat]
+      exact Nat.div_eq_of_lt x.isLt
+    simp [h0, hz]
+  · rw [Nat.mod_eq_of_lt (by omega : 64 - k.toNat < 64)]
 
 /-! ## The representability rule -/
 
@@ -104,11 +160,17 @@ two pointer widths, are the same functions on them. -/
 theorem Kernels.Meets.exact_agree {k k' : Kernels} {w w' : PtrWidth} (h : k.Meets w)
     (h' : k'.Meets w') :
     k.des_time_add32 = k'.des_time_add32 ∧ k.des_time_add64 = k'.des_time_add64 ∧
-      k.des_event_before = k'.des_event_before := by
-  refine ⟨?_, ?_, ?_⟩
+      k.des_event_before = k'.des_event_before ∧ k.int_mix = k'.int_mix ∧
+      k.int_divmod = k'.int_divmod ∧ k.int_add_checked = k'.int_add_checked ∧
+      k.int_shl_exact = k'.int_shl_exact := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · funext a b; rw [h.time_add32, h'.time_add32]
   · funext a b; rw [h.time_add64, h'.time_add64]
   · funext t1 s1 t2 s2; rw [h.event_before, h'.event_before]
+  · funext a b; rw [h.int_mix, h'.int_mix]
+  · funext a b; rw [h.int_divmod, h'.int_divmod]
+  · funext a b; rw [h.int_add_checked, h'.int_add_checked]
+  · funext a b; rw [h.int_shl_exact, h'.int_shl_exact]
 
 private theorem pure_eq_pure (x y : BitVec 64) : (pure x : Result (BitVec 64)) = pure y ↔ x = y :=
   ⟨fun e => Except.ok.inj (Option.some.inj e), fun e => e ▸ rfl⟩
