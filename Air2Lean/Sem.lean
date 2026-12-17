@@ -1000,11 +1000,11 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | _, _ => stuck
   -- Aggregates as values: structs (a `packed` one with a dictionary, `packedStruct?`), tuples
   -- and arrays.
-  | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
-      (← operand f env a).field idx
+  | .structFieldVal a idx =>
+    let t := (operandTy env a).getD 0
+    if structTy f t then do (← operand f env a).field idx
     -- A tagged union: the active field's payload (`unionField`).
-    else if unionTy f ((operandTy env a).getD 0) then do
-      unionField f ((operandTy env a).getD 0) idx (← operand f env a)
+    else if unionTy f t then do unionField f t idx (← operand f env a)
     else stuck
   | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
       pure (.ofList ((← elems.toList.mapM (operand f env)) ++ (sentinelValue? f i.ty).toList))
@@ -1180,6 +1180,12 @@ def unionOffsets? (f : Func) (t : TyId) : Option (Nat × Nat) :=
       if layoutOf f t == some (size, align) then some (to, po) else none
     | _, _ => none
   | _ => none
+
+/-- An `extern` or `packed` union: no tag, so its `set_union_tag` (older AIR) does nothing. -/
+def untaggedUnion (f : Func) (u : TyId) : Bool :=
+  match tyOf f u with
+  | .union _ layout none _ => layout == "extern" || layout == "packed"
+  | _ => false
 
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` of the union that a pointer
 of type `t` points to, both plain pointers: a tagged union's payload (`unionOffsets?`); byte 0 of an
@@ -1430,9 +1436,10 @@ a tag without a name so). The generated `instance : Zig.Enc U` (`Emit.lean`'s `e
     (parts : List (Value × Zig.Enc Value)) : Zig.Enc Value where
   size := size
   align := align
+  -- The tag and the payload of the field the tag names, placed as a struct's fields are.
   encode v := match v.items? with
-    | some [tag, x] => match parts.find? (·.1 == tag) with
-      | some (_, e) => Zig.Enc.fields size [(to, te.encode tag), (po, e.encode x)]
+    | some [tag, _] => match parts.find? (·.1 == tag) with
+      | some (_, e) => (structEnc size align [(to, te), (po, e)]).encode v
       | none => Array.replicate size .undef
     | _ => Array.replicate size .undef
   decode bs := do
@@ -1780,9 +1787,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         match unionTy f u, layoutOf f tt with
         | true, some (_, ta) => do storeAs f env (q.add to) (Nat.min a ta) tag; pure .void
         | _, _ => StateT.lift stuck
-      | .union _ layout none _, _ =>
-        if layout == "extern" || layout == "packed" then pure .void else StateT.lift stuck
-      | _, _ => StateT.lift stuck
+      | _, _ => if untaggedUnion f u then pure .void else StateT.lift stuck
     | none => StateT.lift stuck
   -- To a plain pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
   -- of an integer constant to a pointer is Sema's placeholder for a comptime-known local
@@ -2426,10 +2431,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .unionInit idx _ => if valued i.ty && (unionTagVal? f i.ty idx).isNone
       then ["`union_init` of a field without a tag"] else []
   | .setUnionTag p _ => operand p (fun t => (pointee? f t).any fun u =>
-        (unionTy f u && (unionOffsets? f u).isSome) ||
-        (match Sem.tyOf f u with
-          | .union _ layout none _ => layout == "extern" || layout == "packed"
-          | _ => false))
+        (unionTy f u && (unionOffsets? f u).isSome) || untaggedUnion f u)
       "`set_union_tag` of a tagged union whose layout is not the compiler's rule (stage 4)" ++
     -- The tag is stored through its type's memory encoding (`storeAs`).
     (match ((valTy tyOf p).bind (pointee? f)).map (Sem.tyOf f) with
