@@ -183,11 +183,11 @@
   "schema": 1,
   "sources_sha256": {
     "../../../examples/lists/lists.zig": "1c40c4e067c79781fd2bbb85d02b05b8a57c1d816e185a230dc19c2c31552de5",
-    "fixture.zig": "584e60150132629abff39ee730b2e4036eb84c782a8529b76fed52c5c174fc2c",
+    "fixture.zig": "0a73b1f1d95f5defd93905131412cc3532e7a5407187189a796ed32f13be5392",
     "lists_cases.zig": "ea37e9255969ffd0235e017e7a3bfd521737eb8d52c1d97eeab4059962dba9ff",
     "lp.zig": "f4bc7edf700d25a37392e10db234bfdc90879b1ab9b58291edc7ab9c7a44d198",
     "native.zig": "bec4c285602cbdaae1fe52c0b72ee00928a91d8626f52bb93f59eed113231d77",
     "policy.zig": "4bccd6ee457fcf124470bbecf7244a7e55972300cfab0c978cfd261c198a238e",
-    "supervisor.zig": "5e2cb7e74682ccc6e73bac1c923a2cd15f8f6a3bda5699a286cd8817bca32ecb"
+    "supervisor.zig": "16dfbdcdc1ba0f4d823e8edb5a779b1f013e05454ff3f4421b08e5f724cb3566"
   }
 }

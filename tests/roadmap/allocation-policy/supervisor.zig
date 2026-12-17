@@ -135,7 +135,10 @@ fn supervise() void {
             if (deny) resp = .{ .id = req.id, .val = 0, .@"error" = -@as(i32, @intFromEnum(linux.E.NOMEM)),
                 .flags = 0 };
         }
-        _ = linux.ioctl(fd, seccomp.IOCTL_NOTIF.SEND, @intFromPtr(&resp));
+        // A refused answer (the call was interrupted and will be notified again) would count the
+        // attempt twice: fail closed.
+        if (linux.errno(linux.ioctl(fd, seccomp.IOCTL_NOTIF.SEND, @intFromPtr(&resp))) != .SUCCESS)
+            fatal("a notification answer was refused");
     }
 }
 

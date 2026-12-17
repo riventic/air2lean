@@ -15,6 +15,7 @@ def module(name):
     return result
 
 MUTATIONS = module('mutations')
+GEN = module('gen_cases')
 # Every oracle and budget case: a side that drops them all would still agree on the rest.
 REQUIRED = ('oracle-even-attempts', 'oracle-by-size', 'oracle-attempt-and-size', 'oracle-two-rules',
             'oracle-all', 'oracle-with-list-and-cap', 'budget-held', 'budget-released', 'budget-zero',
@@ -49,10 +50,15 @@ class PolicyChecks(unittest.TestCase):
         self.assertLessEqual(set(REQUIRED), set(names))
 
     def test_lists_lines_cover_every_generated_case(self):
-        lines = [line for line in (HERE / 'expected-linux.txt').read_text().splitlines()
+        names = [line.split()[1] for line in (HERE / 'expected-linux.txt').read_text().splitlines()
                  if line.startswith('lists ')]
-        self.assertEqual(len(lines), 200)
-        self.assertEqual(len({line.split()[1] for line in lines}), 200)
+        cases = len(GEN.FUNCTIONS) * GEN.PER_FUNCTION
+        self.assertEqual(len(names), cases)
+        self.assertEqual(len(set(names)), cases)
+
+    def test_expected_lines_are_policy_or_lists(self):
+        for line in (HERE / 'expected-linux.txt').read_text().splitlines():
+            self.assertTrue(line.startswith(('policy ', 'lists ')), line)
 
     def test_oracle_and_budget_have_mutants(self):
         for name in ('ignore-failure-oracle', 'ignore-budget', 'budget-ignores-live-bytes',
