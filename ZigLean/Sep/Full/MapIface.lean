@@ -88,18 +88,6 @@ theorem FnSpec.mapPut {R : Ptr → (K → Option V) → FAssn} {p : Ptr × K × 
       (fun r => if r then R self (FMap.put m k v) else ⟪m k = none⟫ ⋆ R self m) :=
   (h m).call (self, k, v)
 
-/-- **A `put` of a present key succeeds**: the contract's `false` case needs the key absent. -/
-theorem FnSpec.mapPut_present {R : Ptr → (K → Option V) → FAssn}
-    {p : Ptr × K × V → ConcM Tgt Bool} (h : ∀ m, FnSpec (mapPutPre R m) (mapPutPost R m) p)
-    (self : Ptr) (k : K) (v : V) (m : K → Option V) (hk : m k ≠ none) :
-    CTriple (R self m) (p (self, k, v)) (fun r => ⟪r = true⟫ ⋆ R self (FMap.put m k v)) :=
-  (FnSpec.mapPut h self k v m).post fun r s hs => by
-    cases r
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hs
-      exact absurd (sep_lift.mp hs).1 hk
-    · simp only [↓reduceIte] at hs
-      exact sep_lift.mpr ⟨rfl, hs⟩
-
 end MapIface
 
 end Full

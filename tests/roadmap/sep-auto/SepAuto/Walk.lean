@@ -304,4 +304,50 @@ theorem result_name (p : Ptr) (v n : BitVec 64)
   fsym
   exact h e
 
+/-! ## A callee's value against a hypothesis's (ledger #ctor-eq-injection) -/
+
+/-- A map's `get` step: the value of `k` in `m`. -/
+def getOf (m : Nat → Option (BitVec 32)) (k : Nat) : MemM (Option (BitVec 32)) := pure (m k)
+
+theorem getOf_spec (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) : FTotalTriple (R m) (getOf m k) (fun r => ⟪r = m k⟫ ⋆ R m) := by
+  unfold getOf; fsym
+
+/-- **The value of a present key is the hypothesis's**: the step gives `r = m k`, the match's
+case `r = some v`, the hypothesis `m k = some w`; together `some w = some v`, which the walk
+splits into `w = v` (one constructor on both sides), so the post's `v + 1 = w + 1` closes. -/
+theorem present_value (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (w : BitVec 32) (hk : m k = some w) :
+    FTotalTriple (R m)
+      (do match ← getOf m k with
+          | some v => pure (v + 1)
+          | none => pure 0)
+      (fun r => ⟪r = w + 1⟫ ⋆ R m) := by
+  fsym [getOf_spec]
+
+/-- The same in a list (not arithmetic: `[v] = [w]` needs `v = w` itself); the absent case is
+refuted by the hypothesis. -/
+theorem present_list (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (w : BitVec 32) (hk : m k = some w) :
+    FTotalTriple (R m)
+      (do match ← getOf m k with
+          | some v => pure [v]
+          | none => throw .unreachable)
+      (fun l => ⟪l = [w]⟫ ⋆ R m) := by
+  fsym [getOf_spec]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the value is the hypothesis's, not another one. -/
+example (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32)) (k : Nat)
+    (w : BitVec 32) (hk : m k = some w) : True := by
+  fail_if_success
+    have : FTotalTriple (R m)
+        (do match ← getOf m k with
+            | some v => pure (v + 1)
+            | none => pure 0)
+        (fun r => ⟪r = w + 2⟫ ⋆ R m) := by
+      fsym [getOf_spec]
+      done
+  trivial
+
 end SepAuto.Walk
