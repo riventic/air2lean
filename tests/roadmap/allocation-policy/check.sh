@@ -52,10 +52,13 @@ lines() {  # lines OUT: build AllocPolicy in the current tree and compare its li
   diff <(grep '^lists ' "$here/expected-linux.txt") "$1/AllocPolicy.ListsLines.lines.txt"
 }
 lines "$work/lines"
-tree=$repo/.lake/check-tree/allocation-policy-0.16.0
+# This script runs once per stock Zig (the CI matrix), at the same time when the units share a
+# checkout (scripts/fixture-checks.sh): each run has check trees of its own, named after its Zig.
+cell=$("$zig_bin" version)
+tree=$repo/.lake/check-tree/allocation-policy-0.16.0-zig-$cell
 python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && lines "$work/lines-0.16.0")
-bash "$here/mutant.sh"
+bash "$here/mutant.sh" "$cell"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   # The supervisor needs a Linux kernel with 4 KiB pages (the cases are written in them); under
   # Rosetta its own mapping calls on the main thread would be counted and denied.
