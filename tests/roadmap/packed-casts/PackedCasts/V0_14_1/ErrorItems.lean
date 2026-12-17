@@ -345,7 +345,7 @@ inductive intToStructUnionsExit where
 
 def intToStructUnions (p0 : BitVec 96) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Except Zig.ErrName (S)) 2) := Zig.Enc.vectorWith 2 (Zig.errorUnionCodeEnc 16 errorTable (some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) ((inferInstance : Zig.Enc (S)))); Zig.reprCast (Vector (Except Zig.ErrName (S)) 2) (p0 : BitVec 96))
+    let i1 ← (letI : Zig.Enc (Vector (Except Zig.ErrName (S)) 2) := Zig.Enc.vectorWith 2 (Zig.errorUnionCodeEnc 16 errorTable (some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.record 4 2 (fun (v : S) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : S)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 8)))))); Zig.reprCast (Vector (Except Zig.ErrName (S)) 2) (p0 : BitVec 96))
     match ← ((do
       let i3 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
       let i4 ← pure (Zig.isNonErr i3)
