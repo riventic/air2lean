@@ -24,7 +24,7 @@ echo "x86_64-linux probe matches expected_x86_64.txt"
 
 # The self-hosted x86_64 backend has its own encoder: a feature-gated instruction that LLVM
 # assembles for any CPU is "emit MIR failed ... (Zig compiler bug)" at the baseline CPU
-# (docs/upstream/05-stage2-x86_64-asm-popcnt-lzcnt.md). The same translation unit means two
+# (upstream draft 05 of issue #131, not in this tree). The same translation unit means two
 # different assemblers: an instruction table keys on the decoded instruction, not the template.
 for fn in lzcnt popcnt; do
   src=$out/t_$fn.zig
