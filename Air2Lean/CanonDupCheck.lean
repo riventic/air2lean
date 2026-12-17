@@ -238,10 +238,11 @@ theorem sameCmp_eq {o : CmpOp} {a b : Val} {op : Op} (h : sameCmp o a b op = tru
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
     rw [sameCmpOp_eq h1, sameVal_eq h2, sameVal_eq h3]
 
-/-- A comparison's value does not depend on its instruction's ID or type. -/
-theorem evalMem_cmp_any (f : Func) (env : Env) (id id' : InstId) (ty ty' : TyId) (o : CmpOp)
-    (a b : Val) : evalMem f env ⟨id, ty, .cmp o a b⟩ = evalMem f env ⟨id', ty', .cmp o a b⟩ := by
-  simp only [evalMem, evalPure]
+/-- A comparison's value does not depend on its instruction's ID. (It depends on its type: at a
+vector type it is lane-wise, `evalLanes`.) -/
+theorem evalMem_cmp_any (f : Func) (env : Env) (id id' : InstId) (ty : TyId) (o : CmpOp)
+    (a b : Val) : evalMem f env ⟨id, ty, .cmp o a b⟩ = evalMem f env ⟨id', ty, .cmp o a b⟩ := by
+  simp only [evalMem, evalLanes, laneOf?, evalPure]
 
 /-- What may stand between a comparison and its repetition: debug information, a safety check,
 a still operation. -/
@@ -290,17 +291,18 @@ def checkTail (S : InstId → Bool) (y : InstId) (r : List Inst) : Option (List 
     then some (r.takeWhile (TrueCheck.between y) ++ R) else none
   | _ => none
 
-/-- The list after the comparison `x` of `o a b`, without the first instruction in `S` that
-repeats the comparison and its check (`checkTail`), if every instruction before the repetition
-may stand between (`pass`) and one of them checks `x` (`seen`). -/
-def dupTail (S : InstId → Bool) (x : InstId) (o : CmpOp) (a b : Val) :
+/-- The list after the comparison `x` of `o a b` at type `t`, without the first instruction in
+`S` that repeats the comparison at the same type and its check (`checkTail`), if every
+instruction before the repetition may stand between (`pass`) and one of them checks `x`
+(`seen`). The type is part of the match: a comparison at a vector type is lane-wise. -/
+def dupTail (S : InstId → Bool) (x : InstId) (t : TyId) (o : CmpOp) (a b : Val) :
     Bool → List Inst → Option (List Inst)
   | _, [] => none
   | seen, j :: r =>
-    if S j.id && sameCmp o a b j.op then
+    if S j.id && j.ty == t && sameCmp o a b j.op then
       if seen then checkTail S j.id r else none
     else if pass x (.cmp o a b) j then
-      (dupTail S x o a b (seen || checkOn x j) r).map (j :: ·)
+      (dupTail S x t o a b (seen || checkOn x j) r).map (j :: ·)
     else none
 
 /-- The head of `l`, if it is a comparison that its operands do not name, with its first
@@ -308,7 +310,7 @@ repetition in `S` and that repetition's check dropped (`dupTail`). -/
 def dupHead (S : InstId → Bool) : List Inst → List Inst
   | ⟨x, t, .cmp o a b⟩ :: r =>
     if freeOp x (.cmp o a b) then
-      match dupTail S x o a b false r with
+      match dupTail S x t o a b false r with
       | some r' => ⟨x, t, .cmp o a b⟩ :: r'
       | none => ⟨x, t, .cmp o a b⟩ :: r
     else ⟨x, t, .cmp o a b⟩ :: r
@@ -323,29 +325,30 @@ theorem set_other {env : Env} {j x : InstId} (h : ¬j = x) (t : TyId) (w : Value
   simp only [Env.set, show ¬x = j from fun h' => h h'.symm, ↓reduceIte]
 
 section Tail
-variable (S : InstId → Bool) (x : InstId) (o : CmpOp) (a b : Val)
+variable (S : InstId → Bool) (x : InstId) (t : TyId) (o : CmpOp) (a b : Val)
 
-/-- What a run knows after the comparison `x` of `o a b` on the memory `m` in `env`: `x` is
-bound to `v`, and the comparison has the value `v` there, with the memory unchanged. -/
+/-- What a run knows after the comparison `x` of `o a b` at type `t` on the memory `m` in `env`:
+`x` is bound to `v`, and the comparison at `t` has the value `v` there, with the memory
+unchanged. -/
 def Known (c : Ctx) (m : Zig.Mem) (env : Env) (v : Value) : Prop :=
-  (∃ t, env x = some (t, v)) ∧
-    ∀ id ty, ((evalMem c.func env ⟨id, ty, .cmp o a b⟩).run m).run = some (.ok (v, m))
+  (∃ tx, env x = some (tx, v)) ∧
+    ∀ id, ((evalMem c.func env ⟨id, t, .cmp o a b⟩).run m).run = some (.ok (v, m))
 
-theorem Known.set {c : Ctx} {m : Zig.Mem} {env : Env} {v : Value} (hk : Known x o a b c m env v)
-    {j : InstId} (hne : ¬j = x) (hfree : freeOp j (.cmp o a b) = true) (t : TyId) (w : Value) :
-    Known x o a b c m (env.set j t w) v := by
-  refine ⟨?_, fun id ty => ?_⟩
+theorem Known.set {c : Ctx} {m : Zig.Mem} {env : Env} {v : Value} (hk : Known x t o a b c m env v)
+    {j : InstId} (hne : ¬j = x) (hfree : freeOp j (.cmp o a b) = true) (tj : TyId) (w : Value) :
+    Known x t o a b c m (env.set j tj w) v := by
+  refine ⟨?_, fun id => ?_⟩
   · obtain ⟨tx, h⟩ := hk.1
     exact ⟨tx, by rw [set_other hne]; exact h⟩
-  · rw [evalMem_off (EnvOff.unset j env t w) c.func ⟨id, ty, .cmp o a b⟩ hfree]
-    exact hk.2 id ty
+  · rw [evalMem_off (EnvOff.unset j env tj w) c.func ⟨id, t, .cmp o a b⟩ hfree]
+    exact hk.2 id
 
 /-- **The list after the first comparison**: where `x` is known (`Known`) and, once a check of
 `x` has passed (`seen`), `true`, the list and the list without the repetition (`dupTail`) have
 the same run on the memory `m`, on every frame. -/
 theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
     ∀ (r r' : List Inst) (seen : Bool) (env : Env) (v : Value),
-      dupTail S x o a b seen r = some r' → Known x o a b c m env v →
+      dupTail S x t o a b seen r = some r' → Known x t o a b c m env v →
       (seen = true → v = .bool true) → ∀ fr : Frame,
         (((execBody c r env).run fr).run m).run = (((execBody c r' env).run fr).run m).run := by
   intro r
@@ -357,14 +360,17 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
     split at hd
     · -- `j` repeats the comparison.
       rename_i hrep
-      simp only [Bool.and_eq_true] at hrep
+      simp only [Bool.and_eq_true, beq_iff_eq] at hrep
       split at hd
       · rename_i hseen
         have hv := hs hseen
         subst hv
         obtain ⟨y, ty, op⟩ := j
-        have hop : op = .cmp o a b := sameCmp_eq hrep.2
+        obtain ⟨⟨_, hty⟩, hsc⟩ := hrep
+        have hop : op = .cmp o a b := sameCmp_eq hsc
         subst hop
+        dsimp only at hty
+        subst hty
         simp only [checkTail] at hd
         split at hd
         next i ti bd R hdrop =>
@@ -379,7 +385,7 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
               (r.takeWhile (TrueCheck.between y) ++ ⟨i, ti, .block bd⟩ :: R)) env from by rw [← hr]]
             simp only [execBody]
             rw [execInst_quiet c y ty _ env (op := .cmp o a b) rfl, liftMem_bind_run,
-              StateT.run_bind, ExceptT.run_bind, hk.2 y ty]
+              StateT.run_bind, ExceptT.run_bind, hk.2 y]
             show (((execBody c (r.takeWhile (TrueCheck.between y) ++ ⟨i, ti, .block bd⟩ :: R)
               (env.set y ty (.bool true))).run fr).run m).run = _
             exact TrueCheck.execBody_dropCheck c y ty i ti hck hfy hfi _
@@ -390,7 +396,7 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
     · -- `j` stands between.
       split at hd
       · rename_i _ hpass
-        cases hdt : dupTail S x o a b (seen || checkOn x j) r with
+        cases hdt : dupTail S x t o a b (seen || checkOn x j) r with
         | none => simp [hdt, Option.map] at hd
         | some r₀ =>
           simp only [hdt, Option.map, Option.some.injEq] at hd
@@ -418,11 +424,11 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
           · simp only [execInst]
             refine step_still (execBody_check c env hck) fr m fun e he => ?_
             cases e with
-            | br t u =>
-              by_cases ht : t = jid
+            | br tg u =>
+              by_cases ht : tg = jid
               · subst ht
                 simp only [↓reduceIte]
-                have hk' := hk.set x o a b hne hfree jty u
+                have hk' := hk.set x t o a b hne hfree jty u
                 refine ih r₀ _ _ v hdt hk' (hseen _ hk'.1 fun h => ?_) fr
                 obtain ⟨bd', hbd, hc1, hc2⟩ := checkOn_block h
                 have hb : Op.block bd = Op.block bd' := hbd
@@ -431,12 +437,12 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
                 obtain ⟨t', ht'⟩ := checkOf_ok c hc1 hc2 env fr m he
                 exact ⟨t', by rw [set_other hne]; exact ht'⟩
               · simp only [ht, ↓reduceIte]
-            | rep t => rfl
+            | rep _ => rfl
             | ret u => rfl
           · rw [execInst_stillOp c jid jty r env hst, execInst_stillOp c jid jty r₀ env hst]
             refine step_mem (evalMem_stillOp c.func env jid jty hst) fr m fun w _ => ?_
-            refine ih r₀ _ (env.set jid jty w) v hdt (hk.set x o a b hne hfree jty w)
-              (hseen _ (hk.set x o a b hne hfree jty w).1 fun h => ?_) fr
+            refine ih r₀ _ (env.set jid jty w) v hdt (hk.set x t o a b hne hfree jty w)
+              (hseen _ (hk.set x t o a b hne hfree jty w).1 fun h => ?_) fr
             obtain ⟨bd', hbd, _, _⟩ := checkOn_block h
             have hj : jop = .block bd' := hbd
             subst hj
@@ -456,7 +462,7 @@ theorem execBody_dupHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env : 
     simp only [dupHead]
     by_cases hfx : freeOp x (.cmp o a b) = true
     · simp only [hfx, ↓reduceIte]
-      cases hdt : dupTail S x o a b false r with
+      cases hdt : dupTail S x t o a b false r with
       | none => rfl
       | some r' =>
         show execBody c (⟨x, t, .cmp o a b⟩ :: r) env = execBody c (⟨x, t, .cmp o a b⟩ :: r') env
@@ -465,10 +471,10 @@ theorem execBody_dupHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env : 
         rw [execInst_quiet c x t r env (op := .cmp o a b) rfl,
           execInst_quiet c x t r' env (op := .cmp o a b) rfl]
         refine step_mem (evalMem_cmp_still c.func env x t o a b) fr m fun v hv => ?_
-        refine execBody_dupTail S x o a b c m r r' false (env.set x t v) v hdt
-          ⟨⟨t, by simp only [Env.set, ↓reduceIte]⟩, fun id ty => ?_⟩ (fun h => by cases h) fr
-        rw [evalMem_off (EnvOff.unset x env t v) c.func ⟨id, ty, .cmp o a b⟩ hfx,
-          evalMem_cmp_any c.func env id x ty t o a b]
+        refine execBody_dupTail S x t o a b c m r r' false (env.set x t v) v hdt
+          ⟨⟨t, by simp only [Env.set, ↓reduceIte]⟩, fun id => ?_⟩ (fun h => by cases h) fr
+        rw [evalMem_off (EnvOff.unset x env t v) c.func ⟨id, t, .cmp o a b⟩ hfx,
+          evalMem_cmp_any c.func env id x t o a b]
         exact hv
     · simp only [hfx, Bool.false_eq_true, ↓reduceIte]
 
