@@ -2997,11 +2997,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     (env, some l)
   | .splat a =>
     -- Zig 0.17: `@splat` to an array is the array of `len` copies of the operand, then its
-    -- sentinel if it has one; to a vector, the lane-wise splat.
+    -- sentinel if it has one; to a vector, the lane-wise splat. Every result carries its type: when
+    -- no later use fixes the lane count (`@reduce(.Or, @splat(x) != @splat(y))`), Lean cannot infer it.
     let term := match fc.tyOfId inst.ty, fc.sentinelItem inst.ty with
       | .array len _ _, #[s] => s!"((Vector.replicate {len} {rv a}).push {rv s} : {fc.emitTyOf inst.ty})"
       | .array len _ _, _ => s!"(Vector.replicate {len} {rv a} : {fc.emitTyOf inst.ty})"
-      | _, _ => s!"Zig.Vec.splat {rv a}"
+      | _, _ => s!"(Zig.Vec.splat {rv a} : {fc.emitTyOf inst.ty})"
     let (env, l) := bindVal fc env inst.id s!"({term})"; (env, some l)
   | .arrayToVector a =>
     let (env, l) := bindLet fc env inst.id (fc.vecOfArray a (rv a) inst.ty); (env, some l)

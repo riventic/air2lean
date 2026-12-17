@@ -1561,6 +1561,12 @@ jobs:
           default_zig=$(python3 scripts/compat.py default)
           tests/roadmap/fuzz/check.sh --air "$PWD/.lake/build/bin/air2lean" 1000 "$fuzz_dir/failures-$default_zig" \
             "$default_zig" 2>&1 | tee "$fuzz_dir/fuzz-$default_zig.log"
+          # Every other supported version's seed set, a smaller budget each.
+          for zig in $(python3 -c 'import sys; sys.path.insert(0, "tests/roadmap/fuzz"); import air_fuzz; print(*air_fuzz.supported_versions())'); do
+            [ "$zig" = "$default_zig" ] && continue
+            tests/roadmap/fuzz/check.sh --air "$PWD/.lake/build/bin/air2lean" 250 "$fuzz_dir/failures-$zig" "$zig" 2>&1 \
+              | tee "$fuzz_dir/fuzz-$zig.log"
+          done
 
       # Q01 heavy differential, capped at 3 seeds per profile (core and wide): generated Zig is run natively (stock Zig),
       # exported with the patched compiler, translated, and the Lean values must equal native.
@@ -1583,6 +1589,8 @@ jobs:
           # seeds 0-2, the negative control (every seeded model bug is caught) and the committed
           # generated-program reproducers.
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 ext
+          # The lang profile (packed, vectors, tuples, enums, error sets, recursion, labels, atomics, ...).
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 lang
           tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
           tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
 

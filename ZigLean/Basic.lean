@@ -298,9 +298,12 @@ of two (`shiftRhsTooBig`, which the translator rejects); the `Log2Int` count of 
 width is always in range. -/
 @[inline] def shiftCountOk {m : Nat} (n : Nat) (b : BitVec m) : Bool := b.toNat < n || b.toNat == 0
 
-/-- `<<|` saturates when set bits would be shifted out. -/
+/-- `<<|` saturates when set bits would be shifted out: the clamp of `a * 2 ^ b`
+(`Zig.shlSat_eq_clamp`). A count past the width saturates like the width itself, so the exponent is
+capped at `n`: a count such as `2 ^ 96` would otherwise make the evaluator compute `2 ^ (2 ^ 96)`
+(`Nat.pow exponent is too big`; Q01, `<<|` with a `u97` count). -/
 @[inline] def shlSat {m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) : BitVec n :=
-  clamp s n (val s a * 2 ^ b.toNat)
+  clamp s n (val s a * 2 ^ Min.min b.toNat n)
 
 @[inline] def shr {m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) : BitVec n :=
   if s then a.sshiftRight b.toNat else a >>> b.toNat

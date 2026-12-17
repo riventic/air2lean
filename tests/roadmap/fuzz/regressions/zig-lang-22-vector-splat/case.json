@@ -1,0 +1,9 @@
+{
+ "profile": "lang",
+ "seed": 22,
+ "found": "heavy campaign, Zig 0.17.1, lang seeds 22 and 39 (docs/fuzzing.md, lang profile); reduced by hand",
+ "classification": "translator",
+ "summary": "A vector `@splat` whose lane count no later use fixes (`@reduce(.Or, @as(V, @splat(x)) != @as(V, @splat(y)))`, `@reduce(.Mul, @as(V, @splat(x)))`) was emitted as a bare `Zig.Vec.splat x`; Lean could not infer the length and the generated file did not elaborate (`don't know how to synthesize implicit argument n`). Translation failed closed; no wrong value.",
+ "fixed": "Air2Lean/Emit.lean `.splat`: the vector splat carries its type, as the array splat already did",
+ "expected_failure": null
+}
