@@ -3557,6 +3557,34 @@
       },
       "block_sha256": "6f7e35681d52093bdfee1bfb82cb72151adc4f1fd1351beea043f38553ac4863"
     },
+    "tests/roadmap/pointer-width/f80_mutants.py#f80-arith-big-endian-only": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/pointer-width/check.sh"
+      },
+      "block_sha256": "2036e1b1e66fe2a2d5bdfdab66560819024013c0150b1ef9ff9009c2b1a58864"
+    },
+    "tests/roadmap/pointer-width/f80_mutants.py#f80-arith-every-target": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/pointer-width/check.sh"
+      },
+      "block_sha256": "2036e1b1e66fe2a2d5bdfdab66560819024013c0150b1ef9ff9009c2b1a58864"
+    },
+    "tests/roadmap/pointer-width/f80_mutants.py#f80-arith-soft-float": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/pointer-width/check.sh"
+      },
+      "block_sha256": "2036e1b1e66fe2a2d5bdfdab66560819024013c0150b1ef9ff9009c2b1a58864"
+    },
+    "tests/roadmap/pointer-width/f80_mutants.py#f80-narrowing-admitted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/pointer-width/check.sh"
+      },
+      "block_sha256": "2036e1b1e66fe2a2d5bdfdab66560819024013c0150b1ef9ff9009c2b1a58864"
+    },
     "tests/roadmap/pointer-width/mutations.py#a64-c-char-compare-signed": {
       "killed_by": {
         "kind": "check",
