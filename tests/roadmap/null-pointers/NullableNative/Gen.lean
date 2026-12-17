@@ -102,19 +102,19 @@ def Box.setTag_num : Box → Box
 
 def Box.set_num (v : BitVec 32) (_ : Box) : Box := .num v
 
-instance : Zig.Enc Box where
-  size := 16
-  align := 8
-  encode v := match v with
-    | .ptr x => Zig.Enc.fields 16 [(8, Zig.Enc.encode v.tag), (0, (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.encode x))]
-    | .num x => Zig.Enc.fields 16 [(8, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_ptr _ _ => Zig.Enc.fields 16 [(8, Zig.Enc.encode v.tag)]
-    | .undef_num _ _ => Zig.Enc.fields 16 [(8, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : BoxTag ← Zig.Enc.decodeAt bs 8
-    match t with
-    | .ptr => pure (.ptr (← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.decodeAt bs 0)))
-    | .num => pure (.num (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `Box`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Box.encArms (d₀ : Zig.Enc (Zig.Ptr)) (d₁ : Zig.Enc (BitVec 32)) : Zig.Enc.Arms Box BoxTag where
+  parts v := match v with
+    | .ptr x₀ => [(0, d₀.encode x₀)]
+    | .num x₀ => [(0, d₁.encode x₀)]
+    | .undef_ptr _ _ => []
+    | .undef_num _ _ => []
+  decode t bs := match t with
+    | .ptr => do pure (.ptr (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .num => do pure (.num (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc Box :=
+  Zig.Enc.tagged 16 8 8 (inferInstance : Zig.Enc BoxTag) Box.tag (Box.encArms (Zig.nullablePtrEnc) (inferInstance : Zig.Enc (BitVec 32)))
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []

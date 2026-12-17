@@ -75,19 +75,19 @@ def V.setTag_y : V → V
   | .y => .y
   | _ => .y
 
-instance : Zig.Enc V where
-  size := 4
-  align := 2
-  encode v := match v with
-    | .x x => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .y => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-    | .undef_x _ _ => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : Kind ← Zig.Enc.decodeAt bs 2
-    match t with
-    | .x => pure (.x (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `V`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def V.encArms (d₀ : Zig.Enc (BitVec 16)) : Zig.Enc.Arms V Kind where
+  parts v := match v with
+    | .x x₀ => [(0, d₀.encode x₀)]
+    | .y => []
+    | .undef_x _ _ => []
+  decode t bs := match t with
+    | .x => do pure (.x (← @Zig.Enc.decodeAt _ d₀ bs 0))
     | .gone => throw .illegal
     | .y => pure .y
+
+instance : Zig.Enc V :=
+  Zig.Enc.tagged 4 2 2 (inferInstance : Zig.Enc Kind) V.tag (V.encArms (inferInstance : Zig.Enc (BitVec 16)))
 
 inductive UTag where
   | a
@@ -167,20 +167,20 @@ def U.setTag_c : U → U
 
 def U.set_c (v : BitVec 32) (_ : U) : U := .c v
 
-instance : Zig.Enc U where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .a x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .c x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_a _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_c _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : UTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .a => pure (.a (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `U`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def U.encArms (d₀ : Zig.Enc (BitVec 8)) (d₁ : Zig.Enc (BitVec 32)) : Zig.Enc.Arms U UTag where
+  parts v := match v with
+    | .a x₀ => [(0, d₀.encode x₀)]
+    | .c x₀ => [(0, d₁.encode x₀)]
+    | .undef_a _ _ => []
+    | .undef_c _ _ => []
+  decode t bs := match t with
+    | .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))
     | .b => throw .illegal
-    | .c => pure (.c (← Zig.Enc.decodeAt bs 0))
+    | .c => do pure (.c (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc U :=
+  Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc UTag) U.tag (U.encArms (inferInstance : Zig.Enc (BitVec 8)) (inferInstance : Zig.Enc (BitVec 32)))
 
 inductive OneTag where
   | never
@@ -281,18 +281,18 @@ def Io_Terminal_Mode.setTag_escape_codes : Io_Terminal_Mode → Io_Terminal_Mode
   | .escape_codes => .escape_codes
   | _ => .escape_codes
 
-instance : Zig.Enc Io_Terminal_Mode where
-  size := 1
-  align := 1
-  encode v := match v with
-    | .no_color => Zig.Enc.fields 1 [(0, Zig.Enc.encode v.tag)]
-    | .escape_codes => Zig.Enc.fields 1 [(0, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : Io_Terminal_ModeTag ← Zig.Enc.decodeAt bs 0
-    match t with
+/-- The arms of `Io_Terminal_Mode`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Io_Terminal_Mode.encArms : Zig.Enc.Arms Io_Terminal_Mode Io_Terminal_ModeTag where
+  parts v := match v with
+    | .no_color => []
+    | .escape_codes => []
+  decode t bs := match t with
     | .no_color => pure .no_color
     | .escape_codes => pure .escape_codes
     | .windows_api => throw .illegal
+
+instance : Zig.Enc Io_Terminal_Mode :=
+  Zig.Enc.tagged 1 1 0 (inferInstance : Zig.Enc Io_Terminal_ModeTag) Io_Terminal_Mode.tag (Io_Terminal_Mode.encArms)
 
 structure Holder where
   mode : Io_Terminal_Mode

@@ -676,7 +676,8 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
       s!" ({armDictName i} : Zig.Enc ({emitTy structNames s.srcTypes s.srcTypes[id]!}))"
     let parts := (inhabitedFields s.srcTypes fields).toList.map fun (f, id) =>
       if isVoid id then s!"    | .{fm f} => []"
-      else s!"    | .{fm f} x => [({po}, {dictOf f}.encode x)]"
+      -- `x₀`: in the union's namespace a plain `x` could name a constructor (a field `x`).
+      else s!"    | .{fm f} x₀ => [({po}, {dictOf f}.encode x₀)]"
     -- A retagged payload that is not defined yet: its bytes are undefined (MM-13).
     let partsUndef := (List.range fields.size).filterMap fun i =>
       (unionFreshPayload s.srcTypes s.ty i (structNames.map (·.2))).map fun _ =>

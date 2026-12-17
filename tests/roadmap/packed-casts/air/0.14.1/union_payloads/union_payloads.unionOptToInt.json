@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.unionOptToInt",
+ "name": "union_payloads.unionOptToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 39
+  "file": "union_payloads.zig",
+  "module": "union_payloads",
+  "decl_line": 106
  },
  "params": [
   0
@@ -97,13 +97,13 @@
    "len": 2,
    "child": 4,
    "sentinel": false,
-   "abi_size": 6,
-   "abi_align": 1
+   "abi_size": 8,
+   "abi_align": 2
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 48,
+   "bits": 64,
    "abi_size": 8,
    "abi_align": 8
   },
@@ -117,7 +117,7 @@
   },
   {
    "k": "union",
-   "name": "reject_items.W",
+   "name": "union_payloads.UO",
    "module": "root",
    "layout": "auto",
    "tag": 5,
@@ -129,16 +129,20 @@
     {
      "name": "x",
      "ty": 7
+    },
+    {
+     "name": "n",
+     "ty": 2
     }
    ],
-   "abi_size": 3,
-   "abi_align": 1
+   "abi_size": 4,
+   "abi_align": 2
   },
   {
    "k": "enum",
-   "name": "@typeInfo(reject_items.W).@\"union\".tag_type.?",
+   "name": "union_payloads.TO",
    "module": "root",
-   "tag": 8,
+   "tag": 7,
    "exhaustive": true,
    "fields": [
     {
@@ -148,28 +152,32 @@
     {
      "name": "x",
      "value": "1"
+    },
+    {
+     "name": "n",
+     "value": "2"
     }
    ],
-   "abi_size": 1,
-   "abi_align": 1
+   "abi_size": 2,
+   "abi_align": 2
   },
   {
    "k": "optional",
-   "child": 7,
+   "child": 8,
    "abi_size": 2,
    "abi_align": 1
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 1,
+   "bits": 8,
    "abi_size": 1,
    "abi_align": 1
   }
