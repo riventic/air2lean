@@ -129,8 +129,8 @@ fn stmt(code: u16, k: u32) SockFilter {
 }
 
 /// `seccomp_data.arch` of this target's native syscall ABI: `AUDIT_ARCH_*`, the ELF machine
-/// with the 64-bit and little-endian bits. Spelled out because `linux.AUDIT.ARCH.current` does
-/// not compile in Zig 0.17.1 (its `FRV` member names an `elf.EM` member that no longer exists).
+/// with the 64-bit and little-endian bits. Spelled out because `linux.AUDIT.ARCH` does not compile
+/// in Zig 0.15.2 to 0.17.1 (docs/upstream/linux-audit-arch-frv.md).
 const audit_arch: u32 = switch (builtin.cpu.arch) {
     .x86_64 => 0xC000_003E, // EM_X86_64 = 62
     .aarch64 => 0xC000_00B7, // EM_AARCH64 = 183
