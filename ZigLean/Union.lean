@@ -5,9 +5,18 @@ import ZigLean.Packed
 
 An `extern` or `packed` union has no tag: its value is its `n` bytes (`n` = its size), and
 every field starts at byte 0. `Emit.lean` writes a `structure` with the one field
-`bytes : Vector Byte n`, its `Zig.Enc` instance (the bytes), and `get_f`/`modify_f` for each
+`bytes : Vector Byte n`, its `Zig.Enc` instance (the bytes), and `get_f`/`set_f` for each
 field `f`. A bare union is not here: in `ReleaseSafe` it has a hidden tag, and the translator
 makes it a tagged union.
+
+A write never reads the field it writes: `set_f` replaces the field's bytes and keeps every
+byte after them. A write of part of a field (`u.w.lo = v`) keeps every other byte too, even
+where the bytes are no value of the field's type (a pointer read as integers, an error code,
+a `bool` byte other than 0 or 1, an undefined byte): the translator makes such a local memory
+(`Air2Lean/Memory.lean`'s `rawFieldPtrs`), where a store through the field pointer writes only
+the bytes or bits it covers (`Zig.store`, `Zig.storeBits`). Decoding the field, changing the
+part and encoding it back would put a value the native program never wrote over the other
+bytes (docs/architecture-audit/2026-12-17-union-field-write-default.md).
 
 - `extern`: a field is its `Zig.Enc` encoding. A read decodes the first `Enc.size α` bytes: an
   undefined byte throws `.unspecified`.
@@ -50,12 +59,5 @@ def PackedU.get (α : Type) {w : Nat} [Packed α w] {n : Nat} (u : Vector Byte n
 def PackedU.set {α : Type} {w : Nat} [Packed α w] {n : Nat} (u : Vector Byte n) (v : α) :
     Vector Byte n :=
   Raw.ofArray n (writeBytes u.toArray 0 (Packed.bytes v))
-
-/-- The value of a field for `modify_f`: `default` if the bytes are not a value (Zig: the
-field is undefined), as `modify_f` of a tagged union does for a field that is not active. -/
-def Raw.getD {α : Type} [Inhabited α] (r : Result α) : α :=
-  match r.run with
-  | some (.ok x) => x
-  | _ => default
 
 end Zig

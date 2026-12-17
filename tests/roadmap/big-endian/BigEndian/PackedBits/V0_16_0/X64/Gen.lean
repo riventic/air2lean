@@ -27,23 +27,23 @@ structure U where
 
 def U.get_a (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def U.modify_a (g : BitVec 16 → BitVec 16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def U.set_a (v : BitVec 16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_b (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def U.modify_b (g : BitVec 16 → BitVec 16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def U.set_b (v : BitVec 16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_h (u : U) : Zig.Result (Zig.F16) := Zig.PackedU.get (Zig.F16) u.bytes
 
-def U.modify_h (g : Zig.F16 → Zig.F16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Zig.F16) u.bytes)))⟩
+def U.set_h (v : Zig.F16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_s (u : U) : Zig.Result (Halves) := Zig.PackedU.get (Halves) u.bytes
 
-def U.modify_s (g : Halves → Halves) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Halves) u.bytes)))⟩
+def U.set_s (v : Halves) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed U 16 where
   toBits u := Zig.PackedU.bitsOf 16 u.bytes.toArray
@@ -100,13 +100,13 @@ structure N where
 
 def N.get_a (u : N) : Zig.Result (BitVec 12) := Zig.PackedU.get (BitVec 12) u.bytes
 
-def N.modify_a (g : BitVec 12 → BitVec 12) (u : N) : N :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 12) u.bytes)))⟩
+def N.set_a (v : BitVec 12) (u : N) : N :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def N.get_b (u : N) : Zig.Result (BitVec 12) := Zig.PackedU.get (BitVec 12) u.bytes
 
-def N.modify_b (g : BitVec 12 → BitVec 12) (u : N) : N :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 12) u.bytes)))⟩
+def N.set_b (v : BitVec 12) (u : N) : N :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed N 12 where
   toBits u := Zig.PackedU.bitsOf 12 u.bytes.toArray
@@ -360,35 +360,49 @@ def unionFromBytes (p0 : Vector (BitVec 8) 2) : Zig.MemM (BitVec 16) := do
 attribute [zig_run] unionFromBytes
 
 structure unionLowLocals where
-  local1 : U
+  local1 : Zig.Ptr
   deriving Inhabited
 
 inductive unionLowExit where
   | ret (v : BitVec 8)
 
-def unionLow (p0 : BitVec 16) : Zig.Result (BitVec 8) := do
+def unionLow (p0 : BitVec 16) : Zig.MemM (BitVec 8) := do
+  let s1 ← Zig.allocStack 2 2
   let e ← ((do
-    modify (fun s => { s with local1 := (U.modify_a (fun _ => p0) s.local1) })
-    let i7 ← pure (((← Zig.call (U.get_s (← get).local1))).lo)
-    pure (.ret i7)) : Zig.M unionLowLocals unionLowExit).run' (default : unionLowLocals)
+    let i1 ← pure (← get).local1
+    let i2 ← pure i1
+    Zig.store (α := BitVec 16) 2 i2 p0
+    let i4 ← pure (i1)
+    let i5 ← pure i4
+    let i6 ← pure i5
+    let i7 ← Zig.loadBits (BitVec 8) 2 2 0 i6
+    pure (.ret i7)) : Zig.MM unionLowLocals unionLowExit).run' { (default : unionLowLocals) with local1 := s1 }
+  Zig.free s1
   match e with
   | .ret v => pure v
 
 attribute [zig_run] unionLow
 
 structure unionWriteLowLocals where
-  u : U
+  u : Zig.Ptr
   deriving Inhabited
 
 inductive unionWriteLowExit where
   | ret (v : BitVec 16)
 
-def unionWriteLow (p0 : BitVec 16) (p1 : BitVec 8) : Zig.Result (BitVec 16) := do
+def unionWriteLow (p0 : BitVec 16) (p1 : BitVec 8) : Zig.MemM (BitVec 16) := do
+  let s2 ← Zig.allocStack 2 2
   let e ← ((do
-    modify (fun s => { s with u := (U.modify_a (fun _ => p0) s.u) })
-    modify (fun s => { s with u := (U.modify_s (fun x => { x with lo := p1 }) s.u) })
-    let i9 ← pure ((← Zig.call (U.get_a (← get).u)))
-    pure (.ret i9)) : Zig.M unionWriteLowLocals unionWriteLowExit).run' (default : unionWriteLowLocals)
+    let i2 ← pure (← get).u
+    let i3 ← pure i2
+    Zig.store (α := BitVec 16) 2 i3 p0
+    let i5 ← pure i2
+    let i6 ← pure i5
+    Zig.storeBits (α := BitVec 8) 2 2 0 i6 p1
+    let i8 ← pure i2
+    let i9 ← Zig.load (BitVec 16) 2 i8
+    pure (.ret i9)) : Zig.MM unionWriteLowLocals unionWriteLowExit).run' { (default : unionWriteLowLocals) with u := s2 }
+  Zig.free s2
   match e with
   | .ret v => pure v
 

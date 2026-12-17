@@ -218,6 +218,7 @@
     "../pointer-width/cptrs.zig": "18a7bfa596d003c371eb98087ce7ed796958e8b2ae232e64a4b51356c73702b2",
     "../pointer-width/cptrs_misaligned.zig": "036f2b79f4f1af36b598a732037df9251df673acaf973a591f0748d7fbeeb858",
     "../pointer-width/cptrs_native.zig": "18d4b2ab436e3b1851ef55b17c77535dc7bdbbdc2217ab4e8c5d61ff0907d1eb",
+    "../pointer-width/f80_ops.zig": "3cf75f5de6968cbf3076f57eb70bc608a414dafdf0f6856baa29b28751a042ca",
     "../pointer-width/layouts.zig": "a9a5ae7483f404676be7c45fbf9611ed21adeb9222878302b39356948702559a",
     "../pointer-width/names.zig": "e537458fdfb7004a767a4774008242c7e8e19fe5f4c1921e031cd6bbc6b8eab6",
     "../pointer-width/pointer_width.zig": "c159b677b1c4b1f29da4a45e1cb4254b6fada56952c1181cee71df70fc0823ee",

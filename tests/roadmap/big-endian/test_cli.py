@@ -255,11 +255,19 @@ F80_OP = "an `f80` operation other than `@bitCast`, `-x` and `@abs`"
 
 
 def check_f80_ops(binary, version):
-    """Every `f80` op but `@bitCast`, `-x` and `@abs` stays rejected at big endian (compiler_rt
-    soft float there): `f80.negBits` (`@bitCast`, `-x`, `@bitCast`) with its `neg` made each
-    other float op family, with the `f80` as operand or result."""
-    name = "f80.negBits.json"
-    docs = load(version, "f80/s390x-linux")
+    """Every `f80` op but `@bitCast`, `-x` and `@abs` (and a widening `@floatCast`) stays rejected
+    at big endian (compiler_rt soft float there, `Dialect.f80Arith`)."""
+    variants = f80_op_variants(load(version, "f80/s390x-linux"), "f80.negBits.json")
+    for bad in variants:
+        run(binary, bad, error=F80_OP, prefix="f80.")
+    return len(variants)
+
+
+def f80_op_variants(docs, name):
+    """The document `name` of `docs` (an `f80` function with a `neg`: `f80.negBits`) with its
+    `neg` made each other float op family, with the `f80` as operand or result: one document
+    each, for a target whose `f80` arithmetic is not modelled to reject (also
+    `tests/roadmap/pointer-width/test_cli.py`, wasm32)."""
     neg = next(i for i in docs[name]["body"] if i["tag"] == "neg")
     f80, x = neg["ty"], neg["args"][0]
     param = docs[name]["body"][0]
@@ -271,6 +279,7 @@ def check_f80_ops(binary, version):
     variants += [("mul_add", [x, x, x], f80), ("int_from_float", [x], param["ty"]),
                  ("float_from_int", [{"inst": param["id"]}], f80), ("cmp_lt", [x, x], "bool"),
                  ("cmp_eq", [x, x], "bool"), ("fptrunc", [x], "f64")]
+    documents = []
     for tag, args, ty in variants:
         bad = one(docs, name)
         types = bad[name]["types"]
@@ -280,8 +289,8 @@ def check_f80_ops(binary, version):
             ty = len(types) - 1
         inst = next(i for i in bad[name]["body"] if i["tag"] == "neg")
         inst.update(tag=tag, args=args, ty=ty)
-        run(binary, bad, error=F80_OP, prefix="f80.")
-    return len(variants)
+        documents.append(bad)
+    return documents
 
 
 if __name__ == "__main__":

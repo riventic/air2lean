@@ -226,9 +226,21 @@ structure STupleOpt where
   t : Option (BitVec 8) × BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
+instance : Zig.Enc STupleOpt where
+  size := 3
+  align := 1
+  encode v := Zig.Enc.fields 3 [(0, (letI : Zig.Enc (Option (BitVec 8) × BitVec 8) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Option (BitVec 8))) (Zig.Enc.tupleLast 3 1 2 (inferInstance : Zig.Enc (BitVec 8))); Zig.Enc.encode v.t))]
+  decode bs := do pure { t := ← (letI : Zig.Enc (Option (BitVec 8) × BitVec 8) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Option (BitVec 8))) (Zig.Enc.tupleLast 3 1 2 (inferInstance : Zig.Enc (BitVec 8))); Zig.Enc.decodeAt bs 0) }
+
 structure STuple where
   t : Zig.ErrName × BitVec 8 × BitVec 8
   deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc STuple where
+  size := 4
+  align := 2
+  encode v := Zig.Enc.fields 4 [(0, (letI : Zig.Enc (Zig.ErrName × BitVec 8 × BitVec 8) := Zig.Enc.tupleCons 0 (Zig.errorEnc (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.tupleCons 2 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 3 (inferInstance : Zig.Enc (BitVec 8)))); Zig.Enc.encode v.t))]
+  decode bs := do pure { t := ← (letI : Zig.Enc (Zig.ErrName × BitVec 8 × BitVec 8) := Zig.Enc.tupleCons 0 (Zig.errorEnc (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.tupleCons 2 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 3 (inferInstance : Zig.Enc (BitVec 8)))); Zig.Enc.decodeAt bs 0) }
 
 structure SOptUnion where
   o : Option (Except Zig.ErrName (BitVec 8))

@@ -1071,6 +1071,7 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
         ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {} >>=
           fun (p : Exit × Frame) => (do
             p.2.blocks.forM Zig.free
+            if prog.framed f.name then Zig.leaveFrame
             match p.1 with
             | .ret v => pure v
             | _ => StateT.lift stuck : MemM Value))
@@ -1078,15 +1079,18 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
             (dropBody D F f.body.toList) (fun _ => none)).run {} >>=
           fun (p : Exit × Frame) => (do
             p.2.blocks.forM Zig.free
+            if prog.framed f.name then Zig.leaveFrame
             match p.1 with
             | .ret v => pure v
             | _ => StateT.lift stuck : MemM Value)) :=
       RlM.bind hs fun _ => RlM.refl _
-    by_cases ht : prog.entryTicked f.name = true
-    · simp only [ht, ↓reduceIte]
-      exact RlM.bind_right fun _ => hk
-    · simp only [ht, Bool.false_eq_true, ↓reduceIte]
-      exact hk
+    -- The entry tick and the frame's charge are the same unit steps before both bodies.
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact RlM.bind_right fun _ => hk
+        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
     exact RlM.refl _
 
