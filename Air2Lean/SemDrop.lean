@@ -165,14 +165,12 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 * a `bitcast` of an integer constant to a type that is no integer, enum or float (Sema's
   placeholder for a comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no
   pointer operand);
-* a pointer `bitcast`, field pointer, item pointer or pointer arithmetic of an instruction in `D`
-  (its operand has no value);
-* a pointer to a slice's field, which `Sem` does not interpret (`Sem.outside?`). -/
+* a pointer `bitcast`, field pointer, item pointer, pointer arithmetic or pointer to a slice's
+  field of an instruction in `D` (its operand has no value). -/
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
   | .bitcast _ (.int ..) => (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone
   | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
-  | .ptrAdd _ (.inst p) _ => D p
-  | .sliceFieldPtr .. => true
+  | .ptrAdd _ (.inst p) _ | .sliceFieldPtr _ (.inst p) => D p
   | _ => false
 
 /-- The obligation of an instruction that goes alone, with the body `post` after it in the
@@ -363,7 +361,13 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     {ty : TyId} {op : Op} (h : stuckIn D f ty op = true) :
     evalMem f env ⟨id, ty, op⟩ = StateT.lift stuck := by
   cases op
-  case sliceFieldPtr len p => rfl
+  case sliceFieldPtr len base =>
+    cases base
+    case inst p =>
+      simp only [stuckIn] at h
+      simp only [evalMem, ptrOperand_unbound f (henv p h)]
+      rfl
+    all_goals simp [stuckIn] at h
   case bitcast safe a =>
     cases a
     case int t n =>
