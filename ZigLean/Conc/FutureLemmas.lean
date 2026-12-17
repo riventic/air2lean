@@ -308,6 +308,24 @@ theorem decode_pending (slot : Ptr) (hs : Enc.size α ≠ 0) :
   simp only [bind, pure, ExceptT.bind, ExceptT.pure, ExceptT.mk, ExceptT.bindCont, hall, hs,
     ne_eq, not_false_eq_true, and_self, ↓reduceIte, Option.bind_some]
 
+/-- A zero-size result has no undefined bytes to mark it pending. The decoder reads the
+empty encoding even before completion. The task word still identifies the pending future. -/
+theorem decode_pending_zero (slot : Ptr) {v : α} (hz : Enc.size α = 0)
+    (hd : Enc.decode #[] = (pure v : Result α)) :
+    (Enc.decode (Enc.encode ({ task := some slot, result := none } : Future α)) :
+      Result (Future α)) = pure { task := some slot, result := some v } := by
+  let bs := bytes ({ task := some slot, result := none } : Future α)
+  have ht : bs.extract 0 8 = taskBytes (some slot) := (task_bytes (α := α) (some slot)).2
+  have he : bs.extract (resultOff α) (resultOff α + Enc.size α) = #[] :=
+    Array.eq_empty_of_size_eq_zero (by simp only [Array.size_extract]; omega)
+  show (do
+    let task ← taskOfBytes (bs.extract 0 8)
+    let result ← decodeResult (bs.extract (resultOff α) (resultOff α + Enc.size α))
+    pure ({ task, result } : Future α)) = _
+  rw [ht, taskOfBytes_taskBytes, he]
+  simp [decodeResult, hz, hd, bind, pure, ExceptT.bind, ExceptT.pure, ExceptT.mk,
+    ExceptT.bindCont, Functor.map, ExceptT.map]
+
 /-- A consumed future reads back as itself, for a result that reads back and whose bytes are not
 all undefined. -/
 theorem decode_consumed {r : α} (hs : (Enc.encode r).size = Enc.size α)

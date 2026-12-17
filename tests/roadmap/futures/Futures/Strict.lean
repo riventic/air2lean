@@ -22,6 +22,22 @@ namespace Futures.Strict
 
 open FutureS
 
+/-- The pending `Future(void)` that `awaitOwned` stores decodes with a result already
+present. Its task still selects the pending branch of both await and cancel. -/
+theorem pending_unit_decode (slot : Ptr) :
+    (Enc.decode (Enc.encode ({ task := some slot, result := none } : Future Unit)) :
+      Result (Future Unit)) = pure { task := some slot, result := some () } :=
+  Future.decode_pending_zero slot rfl rfl
+
+/-- The load obligation for `wp_await_task` and `wp_cancel_task` on this storage. -/
+theorem pending_unit_load (p slot : Ptr) (A S : Nat) (K : BlockKind)
+    (ha : (A + p.off.toNat) % Future.align Unit = 0) :
+    FTTriple (up (bytesAt p A S K (Enc.encode ({ task := some slot, result := none } : Future Unit))))
+      (load (Future Unit) (Future.align Unit) p)
+      (fun g => ⟪g.task = some slot⟫ ⋆
+        up (bytesAt p A S K (Enc.encode ({ task := some slot, result := none } : Future Unit)))) :=
+  loadPending_tt ha (fun _ => ⟨(), rfl⟩)
+
 theorem square_dispatch (slot : Ptr) (x : BitVec 32) :
     Futures.dispatch (.square_future slot x) =
       (ConcM.liftMem (StateT.lift (Futures.square x)) >>= fun r =>
