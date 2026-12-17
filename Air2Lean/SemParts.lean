@@ -435,12 +435,12 @@ theorem unionField (f : Func) (t : TyId) (idx : Nat) (w : Value) (hw : P w) :
   · cases hr
 
 /-- A tagged union's dictionary decodes a tag and a payload that its parts decode. -/
-theorem decodes_unionEnc (size align to po : Nat) (te : Zig.Enc Value)
+theorem decodes_unionEnc {R : Zig.Ptr → Prop} (size align to po : Nat) (te : Zig.Enc Value)
     (parts : List (Value × Zig.Enc Value))
-    (hte : ∀ bs v, (te.decode bs).run = some (.ok v) → P v)
-    (hparts : ∀ part ∈ parts, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
-    ∀ bs v, ((unionEnc size align to po te parts).decode bs).run = some (.ok v) → P v := by
-  intro bs v hv
+    (hte : ∀ bs v, BytesIn R bs → (te.decode bs).run = some (.ok v) → P v)
+    (hparts : ∀ part ∈ parts, ∀ bs v, BytesIn R bs → (part.2.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → ((unionEnc size align to po te parts).decode bs).run = some (.ok v) → P v := by
+  intro bs v hbs hv
   have hv' : ((do
       let tag ← @Zig.Enc.decodeAt Value te bs to
       match parts.find? (·.1 == tag) with
@@ -455,14 +455,15 @@ theorem decodes_unionEnc (size align to po : Nat) (te : Zig.Enc Value)
     dsimp only at hv'
     obtain ⟨x, hx, hv'⟩ := Result.bind_ok hv'
     cases hv'
-    exact h.pair (hte _ _ htag) (hparts _ (List.mem_of_find?_eq_some hf) _ _ hx)
+    exact h.pair (hte _ _ (hbs.extract _ _) htag)
+      (hparts _ (List.mem_of_find?_eq_some hf) _ _ (hbs.extract _ _) hx)
 
-theorem decodes_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × Nat)}
+theorem decodes_unionEncOf {R : Zig.Ptr → Prop} {te : Option (Zig.Enc Value)} {offs l : Option (Nat × Nat)}
     {parts : Option (List (Value × Zig.Enc Value))} {e : Zig.Enc Value}
     (he : unionEncOf te offs l parts = some e)
-    (hte : ∀ t', te = some t' → ∀ bs v, (t'.decode bs).run = some (.ok v) → P v)
-    (hparts : ∀ ps, parts = some ps → ∀ part ∈ ps, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
-    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+    (hte : ∀ t', te = some t' → ∀ bs v, BytesIn R bs → (t'.decode bs).run = some (.ok v) → P v)
+    (hparts : ∀ ps, parts = some ps → ∀ part ∈ ps, ∀ bs v, BytesIn R bs → (part.2.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold unionEncOf at he
   split at he
   · cases he
