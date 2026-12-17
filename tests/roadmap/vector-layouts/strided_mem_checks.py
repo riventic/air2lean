@@ -7,7 +7,8 @@ runs of the functions translated from the fixture's AIR.
 
 FIXTURE is `mem` (default: `strided_mem.zig`, `StridedChecks.lean`), `lanes` (`strided_lanes.zig`,
 `StridedLanesChecks.lean`), `runtime` (`strided_runtime.zig`, `StridedRuntimeChecks.lean`),
-`avx-<cpu>` (`strided_avx.zig` at an AVX CPU, `StridedAvx<Cpu>Checks.lean`), or `all`. `--check` compares with the committed file."""
+`avx-<cpu>` (`strided_avx.zig` at an AVX CPU, `StridedAvx<Cpu>Checks.lean`), `c` (`c_mem.zig`, the
+C backend, `CChecks.lean`), or `all`. `--check` compares with the committed file."""
 import sys
 from pathlib import Path
 
@@ -61,7 +62,20 @@ FIXTURES = {
         "f80At": [U64, F64],
         "boolAt": [U64, BOOL],
     }),
+    # The C backend's array layout (`c_mem.zig`, `air-c/<version>`).
+    "c": ("c_mem", "c-mem-x86_64-linux.txt", "CChecks.lean", "CMem", {
+        "u8Pair": [U8] * 2,
+        "u32Second": [U32],
+        "f80Image": [F64],
+        "f64Second": [F64],
+        "bool5Pair": [U8],
+        "boolLoad": [U64],
+        "u16Load": [U64],
+        "fields": [U16] * 2,
+    }),
 }
+# The backend whose native results each fixture's checks file holds.
+BACKEND = {"c": "the C backend"}
 # `strided_avx.zig` at each AVX CPU (its exports `air-strided-avx/<cpu>/<version>`): one native
 # output per CPU, Zig 0.14.1 at `sandybridge` its own (its `bool` rule needs AVX2).
 AVX_SIGNATURES = {
@@ -96,7 +110,7 @@ def checks(fixture):
     lines = [
         f"import {namespace}.Gen",
         "",
-        f"/-! The results of `{source}_main.zig` on the self-hosted x86_64 backend",
+        f"/-! The results of `{source}_main.zig` on {BACKEND.get(fixture, 'the self-hosted x86_64 backend')}",
         f"(`{observed}`), as kernel-checked runs of the functions translated from",
         f"`{source}.zig`'s AIR (`strided_mem_checks.py` writes this file). -/",
         "",
