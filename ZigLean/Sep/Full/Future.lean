@@ -225,6 +225,80 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
     simp [joinedB, h0, Array.getElem?_eq_getElem hi'] at this
     exact this
 
+/-- A step that changes no block, atomic location, thread, clock or recorded access (a stop, a
+cancelation request) keeps the invariant. -/
+theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv sp G m)
+    (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads)
+    (hc : m'.clocks = m.clocks) (hf : m'.footprint = m.footprint)
+    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) : Inv sp G m' := by
+  have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
+  have hown : ownOf G m' = ownOf G m := by funext u; unfold ownOf; rw [hjb]
+  obtain ⟨rO, ho⟩ := hi.own
+  obtain ⟨r, tk, h0, hp⟩ := hi.main
+  exact ⟨⟨rO, by rw [hown]; exact ho.keep hb ha ht hc hf hx⟩, ht ▸ hi.t0,
+    fun x hx' => hi.spawner0 x (ht ▸ hx'), hi.tasks, ⟨r, tk, h0, hp.of_threads ht⟩,
+    fun u hu => hi.outside u (ht ▸ hu)⟩
+
+/-- The thread that runs changes nothing of the invariant. -/
+theorem Inv.current {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv sp G m) (t : ThreadId) :
+    Inv sp G { m with current := t } :=
+  hi.keep rfl rfl rfl rfl rfl
+
+/-- Cancelation requests are no resource: a change of them keeps the invariant. -/
+theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv sp G m) (cs : Array ThreadId) :
+    Inv sp G { m with cancels := cs } :=
+  hi.keep rfl rfl rfl rfl rfl
+
+/-! ## Cancelation points -/
+
+/-- A cancelation point acknowledges a request or does nothing, and throws nothing. -/
+theorem takeCancel_cases {m m' : Mem} {c : Except ErrName Unit}
+    (h : (Future.takeCancel.run m).run = some (.ok (c, m'))) :
+    (c = .ok () ∨ c = .error "Canceled") ∧ ∃ cs, m' = { m with cancels := cs } := by
+  unfold Future.takeCancel at h
+  obtain ⟨a, m₁, hg, h₁⟩ := Proto.MemM.bind_ok h
+  obtain ⟨rfl, rfl⟩ := Proto.MemM.get_ok hg
+  split at h₁
+  · obtain ⟨_, m₂, hs, h₂⟩ := Proto.MemM.bind_ok h₁
+    have := Proto.MemM.set_ok hs
+    subst this
+    obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₂
+    exact ⟨.inr rfl, _, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₁
+    exact ⟨.inl rfl, a.cancels, rfl⟩
+
+theorem takeCancel_noErr {m : Mem} {e : Error}
+    (h : (Future.takeCancel.run m).run = some (.error e)) : False := by
+  unfold Future.takeCancel at h
+  rcases Proto.MemM.bind_err h with h | ⟨a, m₁, hg, h⟩
+  · simp [get, getThe, MonadStateOf.get, StateT.get, StateT.run, pure, ExceptT.pure, ExceptT.mk,
+      ExceptT.run] at h
+  · obtain ⟨rfl, rfl⟩ := Proto.MemM.get_ok hg
+    split at h
+    · rcases Proto.MemM.bind_err h with h | ⟨_, _, _, h⟩ <;>
+        simp [set, StateT.set, MonadStateOf.set, StateT.run, pure, StateT.pure, ExceptT.pure,
+          ExceptT.mk, ExceptT.run] at h
+    · simp [StateT.run, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h
+
+variable {σ : Type}
+
+/-- **`Io.checkCancel` in thread `t`** (strict): a stop with `t`'s ghost value `g`, then the
+cancelation point, which throws nothing: `error.Canceled` if a request was outstanding, else
+nothing. The thread goes on with its ghost value (its part does not change). -/
+theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : ThreadId → Gh Tgt}
+    {m : Mem} {n : Nat} {Q : Except ErrName Unit × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv sp (upd G t g) m)
+    (hQ : ∀ c G₁ m₁ k, (c = .ok () ∨ c = .error "Canceled") → Inv sp (upd G₁ t g) m₁ →
+      m₁.current = t → Q (c, s) G₁ m₁ k) :
+    (proto sp).WP t ((checkCancelC io : CM Tgt σ (Except ErrName Unit)).run s) Q G m n := by
+  unfold checkCancelC
+  simp only [StateT.run_bind, StateT.run_lift]
+  refine WP.bind (WP.bind (WP.map (WP.sync (fun k _ => ⟨g, hi, fun G₁ m₁ hg hi₁ _ =>
+    WP.pure' ?_⟩))))
+  refine WP.callMC (fun e he => (takeCancel_noErr he).elim) fun c m₂ ht => ?_
+  obtain ⟨hc, cs, rfl⟩ := takeCancel_cases ht
+  exact ⟨rfl, hQ c G₁ _ k hc ((Inv.resume hg hi₁ |>.current t).cancels cs) rfl⟩
+
 end FutureS
 end Full
 end Zig
