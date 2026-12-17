@@ -11,7 +11,8 @@ spec = importlib.util.spec_from_file_location('doc_links', ROOT / 'scripts/doc-l
 dl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dl)
 
-GENERATED = {'groups': [{'name': 'premise-index', 'paths': ['docs/premise-index.md']}]}
+GENERATED = {'schema': 'air2lean-generated/1',
+             'groups': [{'name': 'premise-index', 'paths': ['docs/premise-index.md']}]}
 
 
 class DocLinks(unittest.TestCase):
@@ -26,8 +27,8 @@ class DocLinks(unittest.TestCase):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding='utf-8')
-        subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-        subprocess.run(['git', 'add', '-A'], cwd=root, check=True)
+        subprocess.run(['git', 'init', '-q'], cwd=root, check=True, env=dl.git_env())
+        subprocess.run(['git', 'add', '-A'], cwd=root, check=True, env=dl.git_env())
         return dl.Tree(root).run()
 
     def test_resolved_links_pass(self):
@@ -55,9 +56,26 @@ class DocLinks(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn('#notes-2', problems[0])
 
+    def test_code_spans_in_headings_keep_underscores(self):
+        problems = self.tree({
+            'a.md': '# A\n\n## `_start` and _emphasis_\n\n## `__init__` fn\n\n'
+                    '[1](#_start-and-emphasis) [2](#__init__-fn) [3](#Start-And-Emphasis)\n',
+        })
+        self.assertEqual(len(problems), 1)
+        self.assertIn('#Start-And-Emphasis', problems[0])
+
+    def test_link_forms(self):
+        problems = self.tree({
+            'f_(b).md': '# F\n',
+            'a.md': "# A\n\n[p](f_(b).md) [t](a.md 'title') [wrapped\ntext](gone.md) [c](<f_(b).md#F>)\n",
+        })
+        self.assertEqual(len(problems), 1)
+        self.assertIn('gone.md: no such file', problems[0])
+
     def test_code_is_not_a_link(self):
         problems = self.tree({
-            'a.md': '# A\n\n`[x](missing.md)`\n\n```\n[y](missing.md)\n```\n',
+            'a.md': '# A\n\n`[x](missing.md)`\n\n``a `b` [z](missing.md)``\n\n'
+                    '````\n```\n[y](missing.md)\n```\n````\n\n## After\n\n[ok](#after)\n',
         })
         self.assertEqual(problems, [])
 
@@ -74,8 +92,11 @@ class DocLinks(unittest.TestCase):
             'docs/ci.md': '# CI\n\n## Full build\n',
             'scripts/x.py': '# see docs/ci.md#full-build and docs/ci.md#gone and docs/missing.md\n',
             'tests/roadmap/x/test_x.py': '# docs/invented.md is a synthetic fixture path\n',
+            'README.md': '# Read me\n',
+            'scripts/README.md': '# Scripts\n',
+            'scripts/y.sh': '# README.md#scripts (next to this file), ../README.md#read-me\n',
         })
-        self.assertEqual(len(problems), 2)
+        self.assertEqual(len(problems), 2, problems)
         self.assertTrue(any('docs/missing.md: no such file' in p for p in problems))
         self.assertTrue(any('#gone' in p for p in problems))
 
