@@ -215,9 +215,9 @@ body writes does not depend on how a version lowers `for` over an array value.
 
 The reference outcomes of `ext` and `lang` follow the safety checks of the Zig version under test
 (`zig_gen.py emit --zig-version`, default `AIR2LEAN_ZIG_VERSION`, which `--campaign` sets). Zig
-0.14.1's Sema checks three operations differently (`LEGACY_CHECKS`): `@intCast` out of range panics
-`castTruncatedData` (fewer value bits) or `negativeToUnsigned` where later versions panic
-`integerOutOfBounds`; `<<|` panics `shiftRhsTooBig` for a count of the width or more when the width
+0.14.1 checks three operations differently (`LEGACY_CHECKS`): `@intCast` out of range panics
+`negativeToUnsigned` below an unsigned destination's least value and `castTruncatedData` otherwise
+(the LLVM backend's `intcast_safe`), where later versions panic `integerOutOfBounds`; `<<|` panics `shiftRhsTooBig` for a count of the width or more when the width
 is not a power of two, where later versions saturate; and `@intFromFloat` converts before it
 checks, so an integer part out of range is a poison value that the optimizer may pass on unchecked
 (natively another check fires later, or the harness crashes). Such an input is unchecked illegal

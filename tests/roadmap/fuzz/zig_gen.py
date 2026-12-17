@@ -88,11 +88,6 @@ def bits(ty):
     return int(ty[1:])
 
 
-def value_bits(ty):
-    """The bits of an integer type that hold its magnitude: the sign bit of a signed type aside."""
-    return bits(ty) - (ty[0] == "i")
-
-
 def int_range(ty):
     return (-(1 << (bits(ty) - 1)), (1 << (bits(ty) - 1)) - 1) if ty[0] == "i" else (0, (1 << bits(ty)) - 1)
 
@@ -1457,11 +1452,11 @@ class _Illegal(_Panic):
     check that later versions make."""
 
 
-# The Zig versions whose Sema checks three operations as Zig 0.14.1 does (its src/Sema.zig), not as
-# later versions do:
-# - `@intCast` of a value out of range panics `castTruncatedData` when the destination has fewer
-#   value bits than the source, else (a negative value to an unsigned type) `negativeToUnsigned`;
-#   later versions have one `integerOutOfBounds`.
+# The Zig versions that check three operations as Zig 0.14.1 does (its src/Sema.zig and the LLVM
+# backend), not as later versions do:
+# - `@intCast` of a value out of range (`intcast_safe`, `airIntCast` in src/codegen/llvm.zig) panics
+#   `negativeToUnsigned` below the least value of an unsigned destination, else
+#   `castTruncatedData`; later versions have one `integerOutOfBounds`.
 # - `<<|` checks its count like the other shifts: a count of the width or more panics
 #   `shiftRhsTooBig` when the width is not a power of two; later versions saturate.
 # - `@intFromFloat` converts first and then checks the round trip, so an integer part out of range
@@ -1866,7 +1861,8 @@ class Machine:
             if e[1] == "intcast" and not fits(e[3], value):
                 if not self.legacy:
                     raise _Panic("integerOutOfBounds")
-                raise _Panic("castTruncatedData" if value_bits(e[3]) < value_bits(e[2]) else "negativeToUnsigned")
+                below = value < int_range(e[3])[0]
+                raise _Panic("negativeToUnsigned" if below and e[3][0] == "u" else "castTruncatedData")
             return wrap(e[3], value)
         if tag in ("uindex", "usindex"):
             cells = self.cell(env, e[1])[0]

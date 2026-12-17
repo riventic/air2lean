@@ -830,10 +830,12 @@ class ZigGenerator(unittest.TestCase):
             return zig_gen.evaluate(program, zig)[0]
 
         cast = lambda src, dst, v: _ext([], ret=("conv", "widen", dst, "u32", ["conv", "intcast", src, dst, LIT(src, v)]))  # noqa: E731
-        # One `integerOutOfBounds` later; 0.14.1 tells a narrowing (fewer value bits) from a sign loss.
+        # One `integerOutOfBounds` later; 0.14.1's LLVM backend names the bound that fails: below an
+        # unsigned destination's least value `negativeToUnsigned`, every other `castTruncatedData`.
         self.assertEqual(run(cast("i33", "u9", -1), None), {"panic": "integerOutOfBounds"})
-        self.assertEqual(run(cast("i33", "u9", -1), "0.14.1"), {"panic": "castTruncatedData"})
+        self.assertEqual(run(cast("i33", "u9", -1), "0.14.1"), {"panic": "negativeToUnsigned"})
         self.assertEqual(run(cast("i7", "u9", -1), "0.14.1"), {"panic": "negativeToUnsigned"})
+        self.assertEqual(run(cast("i33", "u9", 600), "0.14.1"), {"panic": "castTruncatedData"})
         self.assertEqual(run(cast("u32", "u9", 600), "0.14.1"), {"panic": "castTruncatedData"})
         self.assertEqual(run(cast("u32", "u9", 6), "0.14.1"), {"ok": 6})
         # `<<|` checks its count in 0.14.1 when the width is not a power of two.
