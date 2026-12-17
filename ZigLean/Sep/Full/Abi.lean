@@ -132,7 +132,7 @@ theorem cbytesAtBytes {p : Ptr} {A : Nat} {bs : Array Byte} (hpos : 0 < bs.size)
   apply Array.ext
   · simp only [Array.size_extract]; omega
   · intro i h1 h2
-    obtain ⟨-, he⟩ := Array.getElem?_eq_some_iff.mp (hx i h2)
+    obtain ⟨_, he⟩ := Array.getElem?_eq_some_iff.mp (hx i h2)
     simp only [Array.getElem_extract, he]
 
 end ReadsAt

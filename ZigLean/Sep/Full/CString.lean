@@ -68,7 +68,7 @@ def Byte.isInt : Byte → Bool
   | _ => false
 
 /-- The first `n` bytes of `bs` are integer bytes. -/
-def IntBytes (bs : Array Byte) (n : Nat) : Prop := n ≤ bs.size ∧ ∀ i < n, (bs[i]!).isInt = true
+def IntBytes (bs : Array Byte) (n : Nat) : Prop := n ≤ bs.size ∧ ∀ i < n, Byte.isInt bs[i]! = true
 
 instance (bs : Array Byte) (n : Nat) : Decidable (IntBytes bs n) := by
   unfold IntBytes; infer_instance
