@@ -15,8 +15,9 @@ Kernel-checked, for every program:
   the comparison and the function after returns.
 * `add_not_ub`: dropping `x <= x + y` and its check is in none of the three relations in `Sem`.
   `Raw.dropTrueChecks` reads the type of the `add`; `Sem`'s comparison takes its sign from the
-  value of its first operand. For a signed `x` under an unsigned `add`, the function before
-  fails the check (`127 <= -128` is false) and the function after returns.
+  static type of its first operand (`Sem.cmpTy?`). For an `x` of a signed type under an unsigned
+  `add`, the function before fails the check (`127 <= -128` is false) and the function after
+  returns.
 * `dup_not_ub`, `order_not_ub`: dropping a comparison that an earlier check of the same body made
   is not `≼` for every oracle when the operands are pointers and a call comes between the two
   comparisons (between the checks, or between the first comparison and its check). `Sem`
@@ -166,7 +167,8 @@ def addAfterAt (t : TyId) : Func :=
     ⟨9, 1, .ret (.inst 2)⟩]
 
 /-- `x = 127` and `y = 1` of the type `i8`: their sum at `u8` is 128, which is `-128` for the
-signed comparison that the value of `x` selects. -/
+signed comparison that the static type of `x` selects (`Sem.cmpTy?`). So a drop of `x <= x + y`
+needs `x`'s static type unsigned and the `add` at that type. -/
 def addArgs : List Value := [.int true 8 127, .int true 8 1]
 
 theorem add_before (prog : Prog) (o : Oracle) :

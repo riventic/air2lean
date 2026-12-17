@@ -48,8 +48,9 @@ ret(%2)
 ```
 
 The rewrite reads the type of the `add`. `Sem`'s `add` takes the integers of its operands at the
-width of its type, whatever their signedness, and `Sem`'s comparison takes its signedness from
-the value of its first operand. With `%0 = 127` and `%1 = 1` of the type `i8`: the sum at `u8` is
+width of its type, whatever their signedness, and `Sem`'s comparison took its signedness from
+the value of its first operand (since 2026-12-17, PR #1173, from its static type, `Sem.cmpTy?`:
+the counterexample stands, `x : i8` compares signed by its type). With `%0 = 127` and `%1 = 1` of the type `i8`: the sum at `u8` is
 128, the signed comparison `127 <= -128` is false, the function before fails the check and the
 function after returns (`CanonCheck.add_before`, `add_after`, `add_not_ub`). The function before
 is neither stuck nor `.illegal`, so not even `≼` holds.
@@ -199,9 +200,12 @@ Not covered, and still rejected by the binding: a duplicate whose operands are b
 constants other than integers (an enum tag, a float), past a call, a store or a load (a load
 records its access in the memory, so even a load-only gap is no still step), a function that
 binds an ID at two types (the type table's check fails), and finding 2. A pointer duplicate past
-a call is not `≼` (`dup_not_ub`). Finding 2 needs a value typing of `Sem` (the comparison takes
+a call is not `≼` (`dup_not_ub`). Finding 2 needed a value typing of `Sem` (the comparison took
 its sign from the value, and the walk's invariant is kept by a binding of any value, so it can
-carry a typing of the recorded types but not of the values).
+carry a typing of the recorded types but not of the values). Since 2026-12-17 (PR #1173,
+decision: candidate B of the V02 register) the comparison takes sign and width from its first
+operand's static type (`Sem.cmpTy?`), so finding 2 needs only the recorded types (`Drop.EnvT`)
+and the `add` that returned; its binding is not built yet.
 
 ## Reachability
 
