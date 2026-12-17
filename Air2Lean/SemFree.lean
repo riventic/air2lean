@@ -144,7 +144,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
   case aggregateInit elems =>
     simp only [opVals] at hf
-    simp only [evalMem, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
+    simp only [evalMem, evalLanes, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
       operand_off h f (List.all_eq_true.mp hf v hv)]
   case shuffle a b mask =>
     have hv := List.all_eq_true.mp hf
