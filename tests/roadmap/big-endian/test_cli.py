@@ -70,6 +70,8 @@ def main():
     for version in CAP_VERSIONS:
         checks = check_caps(binary, version)
         print(f"alignment-cap CLI checks passed on {version} ({checks})")
+        checks = check_f80(binary, version)
+        print(f"f80 CLI checks passed on {version} ({checks})")
 
 
 def check_version(binary, version):
@@ -197,7 +199,8 @@ def check_version(binary, version):
     rejects = load(version, "s390x-reject")
     for name, error in [
         ("reject.atomicU12.json", "an atomic op on a 12-bit integer representation"),
-        ("reject.f80Add.json", "`f80` is outside the qualified big-endian model"),
+        # `f80` in memory is modelled (`f80.zig`); its arithmetic is compiler_rt soft float there.
+        ("reject.f80Add.json", "an `f80` operation other than `@bitCast`, `-x` and `@abs`"),
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         # Translated on 0.16.0, which stores the value bytes first (`reject.zig`).
@@ -220,6 +223,22 @@ def check_caps(binary, version):
     assert ("(some 8)" in mips) == (version == "0.14.1") and "Zig.floatEncOf" not in mips
     # A cap is the last argument `(some c)` of an encoding; an optional value is `(some (…))`.
     assert "(some 8)" not in run(binary, load(version, "wide_align/x86_64-linux"), prefix="wide_align.")
+    return 3
+
+
+def check_f80(binary, version):
+    """`f80` in memory (`f80.zig`): up to 0.16 a `u80` at the target's order under the integer
+    cap (s390x; mips64 at 0.14.1), from 0.17 two words (`[8, 2]`) aligned to 8; x86_64 keeps the
+    reference encoding."""
+    words = " [8, 2]" if version == "0.17.1" else ""
+    s390x = run(binary, load(version, "f80/s390x-linux"), prefix="f80.")
+    assert f"Zig.floatEncOf .big .f80 (some 8){words}" in s390x
+    mips = run(binary, load(version, "f80/mips64-linux"), prefix="f80.")
+    if version in ("0.15.2", "0.16.0"):  # a `u80` aligned to 16: the scoped big-endian instance
+        assert "Zig.floatEncOf" not in mips
+    else:
+        assert f"Zig.floatEncOf .big .f80 (some 8){words}" in mips
+    assert "Of .big" not in run(binary, load(version, "f80/x86_64-linux"), prefix="f80.")
     return 3
 
 

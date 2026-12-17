@@ -309,15 +309,16 @@ FIXTURES = [
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
-    # structs with a float field), vector_lanes.zig (vectors in memory) and wide_align.zig (the
-    # targets' alignment caps) per Zig version and target.
+    # structs with a float field), vector_lanes.zig (vectors in memory), wide_align.zig (the
+    # targets' alignment caps) and f80.zig (`f80` in memory) per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
     for lib, src, versions in (("Names", "names", ("0.16.0", "0.17.1")),
                                ("PackedBits", "packed_bits", ("0.16.0", "0.17.1")),
                                ("VectorLanes", "vector_lanes", ("0.16.0", "0.17.1")),
-                               ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
+                               ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                               ("F80", "f80", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
     for v in versions
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [

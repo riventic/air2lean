@@ -223,6 +223,116 @@ theorem floatEncOf_decode_encode_nan (o : ByteOrder) (fmt : FloatFmt) {v : Float
   rw [floatEncOf_nan_int o fmt h false (by cases fmt <;> decide) (intBytes_le_intSizeAt c _)]
   rfl
 
+/-! ### A float stored as integer words (`ByteOrder.arrangeWords`: Zig 0.17's big-endian `f80`) -/
+
+/-- Arranging into words keeps the byte count. -/
+@[simp] theorem ByteOrder.size_arrangeWords (o : ByteOrder) : ∀ (ws : List Nat) (bs : Array Byte),
+    (o.arrangeWords ws bs).size = bs.size
+  | [], bs => o.size_arrange bs
+  | k :: ks, bs => by
+    simp only [ByteOrder.arrangeWords, Array.size_append, ByteOrder.size_arrange,
+      ByteOrder.size_arrangeWords o ks, Array.size_extract]
+    omega
+
+/-- Arranging into the same words twice gives the bytes back: a store's arrangement is undone by
+the load's. -/
+theorem ByteOrder.arrangeWords_arrangeWords (o : ByteOrder) : ∀ (ws : List Nat) (bs : Array Byte),
+    o.arrangeWords ws (o.arrangeWords ws bs) = bs
+  | [], bs => o.arrange_arrange bs
+  | k :: ks, bs => by
+    have hA : (o.arrange (bs.extract 0 k)).size = min k bs.size := by simp
+    have hR : (o.arrangeWords ks (bs.extract k bs.size)).size = bs.size - k := by simp
+    have h1 : (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).extract 0 k =
+        o.arrange (bs.extract 0 k) := by
+      rw [Array.extract_append, hA]
+      have : (o.arrangeWords ks (bs.extract k bs.size)).extract (0 - min k bs.size)
+          (k - min k bs.size) = #[] := by
+        apply Array.eq_empty_of_size_eq_zero
+        simp only [Array.size_extract, hR]
+        omega
+      rw [this, Array.append_empty]
+      apply Array.ext <;> simp <;> omega
+    have h2 : (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).extract k
+        (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).size =
+        o.arrangeWords ks (bs.extract k bs.size) := by
+      rw [Array.extract_append, hA]
+      have : (o.arrange (bs.extract 0 k)).extract k
+          (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).size = #[] := by
+        apply Array.eq_empty_of_size_eq_zero
+        simp only [Array.size_extract, hA]
+        omega
+      rw [this, Array.empty_append, Array.size_append, hA, hR]
+      by_cases hk : k ≤ bs.size
+      · rw [Nat.min_eq_left hk, Nat.sub_self,
+          show k + (bs.size - k) - k = (o.arrangeWords ks (bs.extract k bs.size)).size by
+            rw [hR]; omega]
+        simp
+      · have h0 : (o.arrangeWords ks (bs.extract k bs.size)).size = 0 := by rw [hR]; omega
+        rw [Array.eq_empty_of_size_eq_zero h0]
+        simp
+    show o.arrangeWords (k :: ks)
+      (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)) = bs
+    rw [ByteOrder.arrangeWords, h1, h2, o.arrange_arrange, ByteOrder.arrangeWords_arrangeWords o ks]
+    simp
+
+/-- Undefined bytes stay undefined in any words. -/
+theorem ByteOrder.arrangeWords_replicate (o : ByteOrder) : ∀ (ws : List Nat) (n : Nat),
+    o.arrangeWords ws (Array.replicate n Byte.undef) = Array.replicate n .undef
+  | [], n => by cases o <;> simp [ByteOrder.arrange]
+  | k :: ks, n => by
+    simp only [ByteOrder.arrangeWords, Array.extract_replicate, Array.size_replicate,
+      ByteOrder.arrangeWords_replicate o ks]
+    cases o <;> simp [ByteOrder.arrange, Array.replicate_append_replicate] <;> congr 1 <;> omega
+
+/-- `floatEncOf_size_encode` at every words layout. -/
+theorem floatEncOf_size_encode_words (o : ByteOrder) (fmt : FloatFmt) (v : Float fmt)
+    (c : Option Nat) (ws : List Nat) :
+    ((floatEncOf o fmt c ws).encode v).size = intSizeAt c fmt.width := by
+  have := intBytes_le_intSizeAt c fmt.width
+  show (padTo _ (o.arrangeWords ws _)).size = _
+  simp [padTo, maskedBytes]
+  omega
+
+/-- `floatEncOf_decode_encode` at every words layout: a float that is not a NaN reads back as
+stored. -/
+theorem floatEncOf_decode_encode_words (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
+    (h : v.isNaN = false) (c : Option Nat) (ws : List Nat) :
+    (floatEncOf o fmt c ws).decode ((floatEncOf o fmt c ws).encode v) = pure v := by
+  cases ws with
+  | nil => exact floatEncOf_decode_encode o fmt h c
+  | cons k ks =>
+    have hb := intBytes_size v.bits
+    show (do pure (⟨← intOfBytes fmt.width (o.arrangeWords (k :: ks)
+      ((padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (maskedBytes v.bits v.detMask))).extract
+        0 ((fmt.width + 7) / 8))) false⟩ : Float fmt)) = pure v
+    rw [Float.maskedBytes_of_not_isNaN h]
+    have hx : (padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (intBytes v.bits))).extract
+        0 ((fmt.width + 7) / 8) = o.arrangeWords (k :: ks) (intBytes v.bits) := by
+      simp [padTo, Array.extract_append, hb]
+    rw [hx, ByteOrder.arrangeWords_arrangeWords, intOfBytes_intBytes]
+    rfl
+
+/-- `floatEncOf_decode_encode_nan` at every words layout: a stored NaN's bytes are undefined, so
+reading it back is `.unspecified`. -/
+theorem floatEncOf_decode_encode_nan_words (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
+    (h : v.isNaN = true) (c : Option Nat) (ws : List Nat) :
+    (floatEncOf o fmt c ws).decode ((floatEncOf o fmt c ws).encode v) = throw .unspecified := by
+  cases ws with
+  | nil => exact floatEncOf_decode_encode_nan o fmt h c
+  | cons k ks =>
+    have := intBytes_le_intSizeAt c fmt.width
+    have hn : 0 < (fmt.width + 7) / 8 := by cases fmt <;> decide
+    show (do pure (⟨← intOfBytes fmt.width (o.arrangeWords (k :: ks)
+      ((padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (maskedBytes v.bits v.detMask))).extract
+        0 ((fmt.width + 7) / 8))) false⟩ : Float fmt)) = _
+    rw [Float.maskedBytes_of_isNaN h, ByteOrder.arrangeWords_replicate]
+    have hx : (padTo (intSizeAt c fmt.width) (Array.replicate ((fmt.width + 7) / 8) Byte.undef)).extract
+        0 ((fmt.width + 7) / 8) = Array.replicate ((fmt.width + 7) / 8) .undef := by
+      simp [padTo, Array.extract_append]
+    rw [hx, ByteOrder.arrangeWords_replicate,
+      intOfBytes_undef false hn (by simp [hn])]
+    rfl
+
 /-- A slice reads back as stored: its pointer, then its length at order `o`. -/
 theorem sliceEncOf_lawful (o : ByteOrder) : @LawfulEnc Slice (sliceEncOf o) := by
   letI := sliceEncOf o
