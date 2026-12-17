@@ -2259,6 +2259,7 @@ jobs:
       - name: Io.Future model, proofs and schedules (C08)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: |
