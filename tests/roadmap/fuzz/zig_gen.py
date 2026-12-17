@@ -4789,19 +4789,21 @@ def run_harness(command, count, not_started=(126, 127)):
     `verify` reads, or None if the harness did not run (an exit status in `not_started`).
 
     A run that ends early (a crash at unchecked illegal behaviour, Zig 0.14.1's `@intFromFloat`)
-    gets a `FUZZEXIT <status>` line on a fresh line (a crash may cut the last one short), and the
+    loses a last line the crash cut short and gets a `FUZZEXIT <status>` line, and the
     harness is started again after the input it crashed at, so every later input is still run.
     `command` gets the first input as its last argument."""
     text, first = "", 0
     while first < count:
         proc = subprocess.run([*command, str(first)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
         run = proc.stderr.decode(errors="replace")
-        text += run
         if proc.returncode == 0:
+            text += run
             break
         if proc.returncode in not_started:
             return None
-        text += f"\nFUZZEXIT {proc.returncode}\n"
+        # A crash may cut the last line short (`FUZZ 1 o`): only whole lines are outcomes.
+        run = run[:run.rfind("\n") + 1]
+        text += run + f"FUZZEXIT {proc.returncode}\n"
         if "FUZZSTART" not in run:
             break   # it ran no input; `verify` reports it
         seen = {int(parts[1]) for parts in (line.split(" ", 2) for line in run.splitlines())
