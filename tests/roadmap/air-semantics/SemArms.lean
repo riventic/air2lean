@@ -1522,6 +1522,22 @@ def checks : List Check :=
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks
 
+/-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
+the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
+never calls a handler the certificate cannot state. Checked by `main` (`panicErrorFor?` splits
+strings, which the kernel does not reduce). -/
+def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "integerPartOutOfBounds", "shlOverflow",
+    "shrOverflow", "shiftRhsTooBig", "castTruncatedData", "negativeToUnsigned", "outOfBounds",
+    "startGreaterThanEnd", "divideByZero", "reachedUnreachable", "exactDivisionRemainder",
+    "unwrapNull", "unwrapError", "forLenMismatch", "invalidEnumValue", "corruptSwitch", "call",
+    "sentinelMismatch", "copyLenMismatch", "memcpyLenMismatch", "memcpyAlias", "castToNull",
+    "incorrectAlignment", "sliceCastLenRemainder", "unexpectedErrorCode", "loadUninstantiableType",
+    "invalidErrorCode"].all (fun m =>
+      let name := "debug.FullPanic((function 'defaultPanic'))." ++ m
+      (panicOf? name).map (fun e => match e with
+        | .overflow => ".overflow" | .outOfBounds => ".outOfBounds" | .divByZero => ".divByZero"
+        | .unreachable => ".unreachable" | .panic => ".panic" | _ => "") == panicErrorFor? name)
+
 end SemArms
 
 def main : IO Unit := do
@@ -1531,5 +1547,9 @@ def main : IO Unit := do
     else
       failed := failed + 1
       IO.println s!"check FAILED {check.name}"
+  if SemArms.panicTablesAgree then IO.println "check ok panic.tables.agree"
+  else
+    failed := failed + 1
+    IO.println "check FAILED panic.tables.agree"
   IO.println s!"checks: {SemArms.checks.length}, failed: {failed}"
   if failed != 0 then throw (IO.userError s!"{failed} interpreter-arm checks failed")

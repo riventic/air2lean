@@ -512,8 +512,8 @@ any other backend's lowering is not recorded. `Check` rejects such a read where 
 def signExtendsNarrowUnionFields (d : Dialect) : Bool :=
   d.llvmLowered
 
-/-- Whether the backend multiplies `bits`-wide integers (`mul`, `mul_safe`, `mul_wrap`,
-`mul_with_overflow`; a vector lane counts) as the model does. Zig 0.14.1's self-hosted x86_64
+/-- Whether the backend multiplies `bits`-wide integers (`mul`, `mul_safe`, `mul_wrap`, `mul_sat`,
+`mul_with_overflow`, `reduce` with `.Mul`; a vector lane counts) as the model does. Zig 0.14.1's self-hosted x86_64
 backend (`src/arch/x86_64/CodeGen.zig`, `airMulWithOverflow`, 65–128 bits) takes the overflow
 bit of two 64-bit partial products from a signed `imul` (a product in `[2^63, 2^64)` counts as an
 overflow) and tests overflow only at 128 bits (`u65`–`u127` wrap without truncating, and signed

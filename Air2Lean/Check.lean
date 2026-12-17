@@ -1302,18 +1302,15 @@ def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
         outside the {d.backend} profile: {why}; use the LLVM backend or a field of 8, 16, 32 or \
         64 bits"
 
-/-- An integer multiplication (`*`, `*%`, `@mulWithOverflow`; scalar or vector lanes) whose width
-the backend does not multiply as the model does (`Dialect.intMulLowered`) is outside the subset. -/
+/-- An integer multiplication (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`; scalar or
+vector lanes) whose width the backend does not multiply as the model does
+(`Dialect.intMulLowered`) is outside the subset. -/
 def CheckCtx.checkIntMul (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let some d := cx.dialect | return
   let a ← match op with
-    | .arith .mul _ a _ | .withOverflow .mul a _ => pure a
+    | .arith .mul _ a _ | .withOverflow .mul a _ | .reduce .mul a => pure a
     | _ => return
-  let bits? := match (cx.valTy? a).bind (cx.types[·]?) with
-    | some (.int _ bits) => some bits
-    | some (.vector _ lane) => match cx.types[lane]? with | some (.int _ bits) => some bits | _ => none
-    | _ => none
-  let some bits := bits? | return
+  let some (.int _ bits) := cx.laneTy? a | return
   unless d.intMulLowered bits do
     cx.fail line s!"a {bits}-bit integer multiplication is outside the subset with backend \
       {d.backend} at Zig {d.version}: the self-hosted x86_64 backend of Zig 0.14.1 gets the \

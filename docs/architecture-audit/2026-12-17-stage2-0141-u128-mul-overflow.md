@@ -14,8 +14,8 @@ differently from Zig's semantics, and so from the model:
 - `@mulWithOverflow` on `u65`–`u127` and `i65`–`i127` tests overflow only at 128 bits: an
   overflowing product reports no overflow.
 - `*%` on `u65`–`u127` keeps the bits above the width.
-- `i128` is right. `*|` above 64 bits does not compile (`TODO implement airMulSat`), so it has no
-  behaviour to compare.
+- `i128` is right. `*|` above 64 bits compiles only on `i128` (`airMulSat`: `__muloti4` and a
+  saturation fix-up); other widths fail with `TODO implement airMulSat`. It was not probed.
 
 A no-throw theorem was therefore not sound for such a binary:
 
@@ -68,19 +68,22 @@ result of 65 to 128 bits whose operand width is above 64 bits as follows.
 - **Signed:** it calls compiler_rt's `__muloti4` on `i128` and takes its overflow flag, which is
   right only at 128 bits.
 
-`mul_wrap` and `mul` of these widths go through the same register-pair product without
-truncation. Results above 128 bits take another path (a limb loop for unsigned) that this audit
-did not analyse. Zig 0.15.2 replaced the lowering, and the probe finds it right.
+`mul_wrap` of these widths goes through the same register-pair product without truncation
+(`airMulDivBinOp`). On ELF, `mul` and `mul_safe` take the new instruction-selection path
+(`use_old` is COFF only), and `reduce` with `.Mul` its own lowering; this audit did not analyse
+either. Results above 128 bits take another path (a limb loop for unsigned) that it did not
+analyse either. Zig 0.15.2 replaced the lowering, and the probe finds it right.
 
 ## Decision (fail closed)
 
 `Dialect.intMulLowered bits` is the backend's multiplication table:
 
 - It is false for the self-hosted x86_64 backend at 0.14.1 and any width above 64 bits.
-- `CheckCtx.checkIntMul` rejects such a `mul`/`mul_safe`/`mul_wrap`/`mul_with_overflow`, scalar
-  or vector lane, with a named diagnostic.
-- This rejects `i128`, which is right, and the unanalysed widths above 128. That is a
-  conservative over-approximation, allowed because the model then says nothing.
+- `CheckCtx.checkIntMul` rejects such a `mul`/`mul_safe`/`mul_wrap`/`mul_sat`/`mul_with_overflow`
+  or `reduce` with `.Mul`, scalar or vector lane, with a named diagnostic.
+- This rejects `i128`, which is right, and the unanalysed lowerings (`mul`/`mul_safe` on ELF,
+  `mul_sat`, `reduce`, widths above 128). That is a conservative over-approximation, allowed
+  because the model then says nothing.
 - Because std code is translated with the program, `std.fmt.parseInt(u128, …)` is rejected too.
 
 Tests are in `tests/roadmap/build-modes/stage2_rules.py` (`test_wide_mul_rejected_at_0141`). They
