@@ -128,8 +128,9 @@ theorem execFunc_prog (p q : Prog) (o : Oracle) (f : Func) (args : List Value)
     (h : q.tickPolicy f.name = p.tickPolicy f.name) : execFunc q o f args = execFunc p o f args := by
   have hl : q.ticked f.name = p.ticked f.name := congrArg TickPolicy.loop h
   have he : q.entryTicked f.name = p.entryTicked f.name := congrArg TickPolicy.entry h
+  have hf : q.framed f.name = p.framed f.name := congrArg TickPolicy.frame h
   have hb := execBody_prog ⟨p, f, args, o, fun _ => none⟩ q hl f.body.toList (fun _ => none)
-  simp only [execFunc, he]
+  simp only [execFunc, he, hf]
   simp only at hb
   rw [hb]
 
@@ -184,7 +185,7 @@ theorem tickPolicy_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.
     (hcalleesOf : ∀ names refs f, calleesOf names refs (g f) = calleesOf names refs f)
     (name : String) : q.tickPolicy name = p.tickPolicy name := by
   have hrefs := fnRefs_map g p.funcs hglobals htypes
-  simp only [Program.tickPolicy, Program.ticked, Program.entryTicked, Program.recursive,
+  simp only [Program.tickPolicy, Program.ticked, Program.entryTicked, Program.framed, Program.recursive,
     Program.usesMemory, Program.concurrent, Program.memFuncs, Program.concFuncs, Program.groups,
     hq, hm, memoryFunctions_map g p.funcs hname hrefs hcallees hmem,
     concFunctions_map g p.funcs hname hrefs hcallees hsync,
