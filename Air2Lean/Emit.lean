@@ -5129,11 +5129,12 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
     | some field => s!"({body} ++ ext.{field}.map Zig.ExternBlock.global)"
     | none => body
   -- The start globals by name, so that a proof from `mem0` states the globals it uses and frames
-  -- the rest without spelling them out (their number and order differ between Zig versions).
+  -- the rest without spelling them out (their number and order differ between Zig versions);
+  -- `simp` unfolds it, so `simp [mem0, …]` sees the list as before.
   let hasExt := !externNames.isEmpty || storage.isSome
   let globalsDef := s!"/-- The program's globals at start, in block order (block `k` is global `k`): \
     initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/\n\
-    abbrev {startGlobalsName}{if hasExt then s!" (ext : {externInitName})" else ""} : \
+    @[simp] abbrev {startGlobalsName}{if hasExt then s!" (ext : {externInitName})" else ""} : \
     List (Array Zig.Byte × Nat × Zig.BlockKind) := {body}\n\n"
   let body := if hasExt then s!"{startGlobalsName} ext" else startGlobalsName
   let keys := gs.toList.zipIdx.filterMap fun (g, k) => if g.tls then some s!"{k}" else none
