@@ -43,7 +43,8 @@ REQUIRED_FEATURES = {"aarch64": ("fp_armv8",), "x86_64": ("sse", "sse2")}
 # `Target.unmodelledFeatures` by architecture: the CPU features a profile must not list (they
 # change a lowering no native record checks; docs/architecture-audit/unprobed-cpu-feature-sets.md).
 # Compared with the Lean rows by the same test.
-UNMODELLED_FEATURES = {"aarch64": ("lse128", "rcpc3")}
+UNMODELLED_FEATURES = {"aarch64": ("cmpbr", "d128", "disable_ldp", "ldp_aligned_only", "lse128", "rcpc3",
+                                   "v9_6a", "v9_7a")}
 
 
 def profile_for_air(doc):

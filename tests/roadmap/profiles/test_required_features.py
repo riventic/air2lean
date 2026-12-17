@@ -35,7 +35,7 @@ def lean_rows(field):
         if value:
             literal = value.group(1)
             if not literal.startswith('['):
-                found = re.search(rf'def {re.escape(literal)} : List String := (\[[^\]]*\])', text)
+                found = re.search(rf'def {re.escape(literal)} : List String :=\s*(\[[^\]]*\])', text)
                 assert found, literal
                 literal = found.group(1)
             features = tuple(re.findall(r'"([^"]+)"', literal))
@@ -48,7 +48,8 @@ class RequiredFeatures(unittest.TestCase):
         rows = lean_rows('requiredFeatures')
         self.assertIn('x86_64', rows)
         self.assertIn('aarch64', rows)
-        self.assertEqual(lean_rows('unmodelledFeatures')['aarch64'], {('lse128', 'rcpc3')})
+        self.assertEqual(lean_rows('unmodelledFeatures')['aarch64'],
+                         {('cmpbr', 'd128', 'disable_ldp', 'ldp_aligned_only', 'lse128', 'rcpc3', 'v9_6a', 'v9_7a')})
 
     def test_every_row_of_an_arch_agrees(self):
         for field in FIELDS:

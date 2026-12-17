@@ -143,7 +143,23 @@ Other x86_64 features checked against the rules:
 - **x86_64.** The row requires `sse` and `sse2` (`Target.requiredFeatures`). A profile without
   them is rejected with `CPU_FEATURE_UNMODELLED`, as an aarch64 profile without `fp_armv8` now is.
 
-The committed goldens stay accepted: `apple_m5` has neither `lse128` nor `rcpc3`, and every
+The sweep (`feature_sweep.py record`, every aarch64 feature of Zig switched at `generic`,
+`apple_m1` and `generic+outline_atomics`) finds `unchecked` rows for eight features:
+
+- `lse128`, and `d128`, which brings it: `swpp`, `ldsetp`, `ldclrp` (above).
+- `rcpc3`: `ldiapp`, `stilp` (above; only at `apple_m1`, which has `lse2`).
+- `cmpbr`, and `v9_6a`/`v9_7a`, which bring it: the retry loops branch with the FEAT_CMPBR
+  compare-and-branch instructions (`cbge`, `cbne`, `cbhi`, …), which `Lowering.lean` does not know.
+- `disable_ldp` and `ldp_aligned_only` (at `apple_m1`): the first read of a 16-byte `casp` loop
+  (the 55 `u128`/`i128` `@atomicRmw` rows that lower to one) is two `ldr`s, not one `ldp`. The `casp` compares the whole pair,
+  so a torn first read only costs a retry; the check refuses the pattern, so these two are a
+  conservative rejection, not a finding.
+
+Every other feature lowers as at its base (`same`), is checked (`checked`; the architecture
+versions up to `v9_5a`, `lse`, `lse2`, `rcpc`, `rcpc_immo`, `outline_atomics`,
+`harden_sls_retbr`), or does not compile (`no-compile`).
+
+The committed goldens stay accepted: `apple_m5` has none of these features, and every
 x86_64 golden CPU (`znver4`, the baseline) has `sse2`. Mutant `cpu-feature-unmodelled-dropped`
 (`tests/roadmap/aarch64-abi/outline_mutants.py`) drops the rejection; `test_cpu_features.py`
 kills it.

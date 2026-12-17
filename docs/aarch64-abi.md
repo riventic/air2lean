@@ -576,7 +576,8 @@ Not covered:
 - the `-mcpu` features other than those of the profile's `CPUS` (§`@mulAdd` and other CPUs).
   A profile with another feature set is translated by the same rules, without a native
   observation of that set, unless it has a feature whose atomics lowering `Lowering.lean` does
-  not check (`lse128`, `rcpc3`: `Target.unmodelledFeatures`, from the feature sweep in
+  not check (`lse128`, `d128`, `rcpc3`, `cmpbr`, `v9_6a`, `v9_7a`, `disable_ldp`,
+  `ldp_aligned_only`: `Target.unmodelledFeatures`, from the feature sweep in
   `features/<version>.txt`); that profile is rejected with `CPU_FEATURE_UNMODELLED`
   ([audit](architecture-audit/unprobed-cpu-feature-sets.md));
 - other Zig versions. A new version needs its own `expected/<version>/` files; without them

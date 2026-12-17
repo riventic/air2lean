@@ -264,8 +264,11 @@ structure Target where
   no native record checks: a profile with one is rejected (`BuildProfile.collect`,
   `CPU_FEATURE_UNMODELLED`). aarch64: every feature with an `unchecked` row in
   `tests/roadmap/aarch64-abi/features/<version>.txt` (`feature_sweep.py classify`, compared by
-  `test_cpu_features.py`): `lse128` (`swpp`, `ldsetp`, `ldclrp` for 16-byte RMWs and stores) and
-  `rcpc3` (`ldiapp`, `stilp` for 16-byte acquire loads and release stores). -/
+  `test_cpu_features.py`): `lse128` and `d128`, which brings it (`swpp`, `ldsetp`, `ldclrp` for
+  16-byte RMWs and stores); `rcpc3` (`ldiapp`, `stilp` for 16-byte acquire loads and release
+  stores); `cmpbr` and `v9_6a`/`v9_7a`, which bring it (`cbge`, `cbne`, … compare-and-branch in
+  the retry loops); `disable_ldp` and `ldp_aligned_only` (a 16-byte `casp` loop whose first read
+  is two `ldr`s; the `casp` checks it, but the record does not: a conservative rejection). -/
   unmodelledFeatures : List String := []
   /-- The widest atomic integer in bits (Zig's `max_atomic_bits` at the baseline CPU: x86_64
   has no `cx16`). The checker rejects a wider one. -/
@@ -296,7 +299,8 @@ def Target.aarch64Probed : List ZigVersion := [.v0_17_1, .v0_16_0, .v0_15_2, .v0
 
 /-- The aarch64 CPU features whose lowering no record checks (`Target.unmodelledFeatures`): the
 features with an `unchecked` row in `tests/roadmap/aarch64-abi/features/<version>.txt`. -/
-def Target.aarch64Unmodelled : List String := ["lse128", "rcpc3"]
+def Target.aarch64Unmodelled : List String :=
+  ["cmpbr", "d128", "disable_ldp", "ldp_aligned_only", "lse128", "rcpc3", "v9_6a", "v9_7a"]
 
 /-- The qualified targets: 64-bit little endian (`ZigLean/Mem`), 64-bit big endian (s390x,
 mips64; `ZigLean/Endian.lean`) and 32-bit little endian (`ZigLean/Mem/Width.lean`). wasm32
