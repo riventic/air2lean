@@ -450,7 +450,7 @@ through the legacy extension (`floorRtLegacyChk`), on 0.17.1 `@trunc` keeping a 
 (`truncRt017Chk`). -/
 def floatRoundFn (f : Func) (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float fmt) :
     Result (Zig.Float fmt) :=
-  let rt (v : CompilerRt) := floatRt f && fmt == .f80 && f.dialect.version.compilerRt == v
+  let rt (v : ZigVersion.CompilerRt) := floatRt f && fmt == .f80 && f.dialect.version.compilerRt == v
   match op with
   | .floor => if rt .legacy then Zig.Float.floorRtLegacyChk x else Zig.Float.floorChk x
   | .ceil => if rt .legacy then Zig.Float.ceilRtLegacyChk x else Zig.Float.ceilChk x

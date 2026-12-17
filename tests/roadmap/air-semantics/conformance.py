@@ -75,7 +75,7 @@ def export_air(example, version, zig_air, dest):
     same command, the filter of scripts/fixture-exports.py and the same CPU; through the shared
     cache when AIR2LEAN_CAS_DIR is set)."""
     command = [zig_air, 'build-obj', '-fno-emit-bin', '-OReleaseSafe', '-fno-error-tracing']
-    if platform.system() == 'Linux':
+    if (platform.system(), platform.machine()) == ('Linux', 'aarch64'):
         command.append('-mcpu=baseline')
     command.append(f'examples/{example}/{example}.zig')
     if os.environ.get('AIR2LEAN_CAS_DIR'):

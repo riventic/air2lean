@@ -238,8 +238,17 @@ every loop.
 
 A float is `Sem.Value.float fmt x`, the bits `x : Zig.Float fmt` that the generated code holds
 (`f16`, `f32`, `f64`, `f80`, `f128`). Each float arm calls the `Zig.Float` function that
-`Emit.lean` writes for the instruction at `--float-semantics ieee`, the semantics a proof
-assumes ([floats.md](floats.md)), with the same selections by the function's dialect:
+`Emit.lean` writes for the instruction ([floats.md](floats.md)), with the same selections by the
+function's dialect:
+
+* `--float-semantics` is a field of the dialect (`Dialect.floatSemantics`, which the translator's
+  command line sets, as `noLibc`), so the emitter and the interpreter read one value. At the
+  default `ieee`, the semantics a proof assumes, the IEEE operations; at `compiler-rt` the
+  compiler_rt routines of the reference target where they differ (`Sem.floatRt`, the emitter's
+  `FCtx.rtSuffix`): `mulRt`, the rounded quotient of the division family (`Sem.floatQuot`: `divRt`
+  before 0.16.0, `divRt016` from it, `divXf3` for an aarch64 `f80`), `remRtChk`/`modRtChk`,
+  `convRtChk`, the `f80` `@floor`/`@ceil` before 0.16.0 (`floorRtLegacyChk`) and `@trunc` of 0.17.1
+  (`truncRt017Chk`), and `fmaRt`/`fmaRt017` in `@mulAdd`;
 
 * `@sqrt` of an `f128` before Zig 0.16.0 rounds through `f64` (`sqrtF128ViaF64`), and of an `f80`
   on aarch64 before 0.16.0 too (`sqrtF80ViaF64`);
@@ -281,7 +290,9 @@ Outside: the transcendental functions (`sin` … `log10`): the model's `Zig.Floa
 interpreter could restate; they stay stuck until a libm contract (F02) defines one. `@sqrt`,
 `@floor`, `@ceil`, `@trunc`, `@round` and `@abs` are AIR instructions of their own and run. Float
 vectors are the vector family's. An example translated with `--float-semantics compiler-rt`
-(`floatops`) has another model; `conformance.py` keeps it outside with a reason of its own.
+(`floatops`, `examples/<ex>/translate.args`) runs at that mode: `conformance.py` hands the
+example's dialect options (`--float-semantics`, `--assume-no-libc`) to the harness, which sets them
+on each function as the translator does.
 
 ### Pure-function slices
 
