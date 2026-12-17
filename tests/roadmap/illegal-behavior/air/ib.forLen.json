@@ -42,7 +42,7 @@
  "src": {
   "file": "ib.zig",
   "module": "ib",
-  "decl_line": 97
+  "decl_line": 104
  },
  "params": [
   0,

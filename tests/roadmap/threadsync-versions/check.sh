@@ -3,8 +3,8 @@
 # the 0.14.1 translation (mutations.py: a wrong futex op, a wrong clamp, an unlock that drops its
 # wake, a condition wait that keeps the signal it takes) are each built in a check tree and
 # rejected in the proof module of their code. The proofs over the unmutated 0.14.1 translations
-# are CI's "Build threadsync proofs (0.14.1 translations)" and the case module
-# `Proofs.Threadsync.CondCases`.
+# are CI's "Build threadsync proofs (0.14.1 translations)" and the case modules
+# `Proofs.Threadsync.{Mutex,Cond,Event,Handoff,WaitGroup}Cases`.
 #   check.sh [MUTANT ...]   needs Lake (no compiler); it builds one check tree per mutant (all
 #                           when none is named): run it under scripts/build-guard.py
 set -euo pipefail

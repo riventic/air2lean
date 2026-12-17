@@ -87,7 +87,7 @@ echo "queue-adt mutant: pushall-capacity-premise-dropped rejected (pushAll's ste
 mkdir -p "$work/shift/QueueAdt"
 mutate "$here/QueueAdt/Gen.lean" Shift_pop.loop22 \
   $'          Zig.store (α := BitVec 16) 2 i42 i53\n' '' "$work/shift/QueueAdt/Gen.lean"
-cp "$here/QueueAdt/Moved.lean" "$here/QueueAdt/Shift.lean" "$work/shift/QueueAdt/"
+cp "$here/QueueAdt/Inv.lean" "$here/QueueAdt/Moved.lean" "$here/QueueAdt/Shift.lean" "$work/shift/QueueAdt/"
 python3 -B scripts/fixtures.py mutant "shift-pop-no-move" --src "$work/shift" --fails QueueAdt.Shift
 echo "queue-adt mutant: shift-pop-no-move rejected (the shifting array's pop_spec fails for a pop that moves no cell)"
 
@@ -97,7 +97,7 @@ mutate "$here/QueueAdt/Shift.lean" "" 'credits xs.length)' 'credits (xs.length -
   "$work/Shift1.lean"
 mutate "$work/Shift1.lean" "" 'spent xs.length)' 'spent (xs.length - 1))' \
   "$work/steps/QueueAdt/Shift.lean"
-cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Moved.lean" "$work/steps/QueueAdt/"
+cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Inv.lean" "$here/QueueAdt/Moved.lean" "$work/steps/QueueAdt/"
 python3 -B scripts/fixtures.py mutant "shift-pop-steps-short" --src "$work/steps" \
   --fails QueueAdt.Shift
 echo "queue-adt mutant: shift-pop-steps-short rejected (the shifting array's pop is not paid by one credit fewer than its items)"

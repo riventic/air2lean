@@ -111,6 +111,7 @@ OUTSIDE = {
     'tests/roadmap/packed-fields/test_cli.py': ARGUMENT,
     'tests/roadmap/padded-atomics/test_cli.py': SELF_TEST,
     'tests/roadmap/pointer-width/test_cli.py': ARGUMENT,
+    'tests/roadmap/pointer-width/test_memory_model.py': ARGUMENT,
     'tests/roadmap/profiles/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_lemmas.py': ARGUMENT,

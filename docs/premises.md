@@ -455,7 +455,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [std-models.md](std-models.md#thread-model), `Proofs/Detach/`.
 
 <a id="thr-11"></a>
-### THR-11 — `Io.Future` tasks and cancelation (0.16.0)
+### THR-11 — `Io.Future` tasks and cancelation (0.16.0, 0.17.1)
 
 - Kind: environment.
 - Statement: `Io.async` allocates a runtime record and spawns the task as a model thread, or
@@ -583,20 +583,27 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   is `.illegal`, so a theorem is about race-free executions (DRF-SC); the standard C11 mappings
   to x86-TSO and ARMv8 are proved sound for RC11, and ORD-01 admits every RC11 outcome; RC11's
   no-load-buffering axiom is ORD-02. LLVM's optimizer is assumed to respect the C++11 model.
-  The qualified targets are the record's `targets`: x86_64-linux, aarch64-macos and
-  aarch64-linux. The premise is stated for no other target. The record's `unqualified` list
-  names the known ones and what each lacks: wasm32 (the translator accepts integer atomics but
-  rejects threads and futexes; there is no mapping argument or evidence for wasm's threads
-  memory model), and s390x-linux and mips64-linux (the translator accepts them on the big-endian
-  profile, PRF-05, but there is no hardware model, mapping argument or hardware evidence). A
+  The qualified targets are the record's `targets`: x86_64-linux, aarch64-macos,
+  aarch64-linux, and wasm32-freestanding and wasm32-wasi under a condition: the export's CPU
+  lacks the `atomics` feature. Without it the module has no shared linear memory and no
+  wasi-threads, so it runs on one agent and its accesses execute in program order, one of the
+  scheduler's single-thread schedules (the translator rejects threads and futexes on wasm32).
+  A target entry's condition is checked against the CPU features the generated module's profile
+  header records (`profile.features`): a wasm32 translation with `atomics`, or one that records
+  no features, is bound as an unqualified target (no argument for wasm's threads memory model).
+  The premise is stated for no other target. The record's `unqualified` list names the known
+  ones and what each lacks: s390x-linux and mips64-linux (the translator accepts them on the
+  big-endian profile, PRF-05, but there is no hardware model, mapping argument or hardware
+  evidence). A
   theorem over a generated module that records no target (PRF-01, PRF-03) carries the premise
-  for the qualified targets only (`unrecorded`).
+  for the qualified targets only, each within its entry's condition (`unrecorded`).
 - Derived from: implied by THR-01 and ORD-01, so every concurrency theorem carries it.
   `scripts/premises.py` (`check` and `compiled`) fails when a theorem or a report below whose
   premises contain THR-01 or ORD-01 omits it; `scripts/claims.py` lists it in each concurrency
   claim's `premises`. Target binding (`target_qualified`): `scripts/premises.py` fails a theorem
   that carries it over a generated module whose profile header records a target outside
-  `targets`, and `scripts/claims.py` rejects such a goal. The translator's acceptance of a
+  `targets`, or CPU features outside its entry's `condition`, and `scripts/claims.py` rejects
+  such a goal. The translator's acceptance of a
   target is not part of the binding. The source index binds the premises a theorem's own
   closure gives; a premise it lists only as a source fallback (the upper bound over a runtime
   module's imports) is bound by `compiled`.
@@ -698,9 +705,20 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-02 — Opaque libm transcendentals
 
 - Kind: trusted.
-- Statement: `Zig.Float.libm` is an opaque, uninterpreted function. No accuracy theorem
-  exists. `implemented_by`/extern linkage supplies executable behavior only, and theorems
-  can state results only in terms of the opaque.
+- Statement: `Zig.Float.libm impl` is, for each profile key `impl` (`Zig.LibmImpl`: Zig
+  version, target triple, ABI, CPU and features; written by the translator from the profile
+  header, `BuildProfile.libmKey`), an opaque, uninterpreted function. A legacy profile
+  ([PRF-01](#prf-01): the target triple is unverified) has its Zig version's legacy key
+  `"<version> legacy (x86_64 reference model)"`: every legacy translation of one version shares
+  one function, taken as the x86_64 reference build's (engine-ledger row `libm-legacy-key`
+  retires it). Functions of different keys are unrelated: no theorem relates the transcendental
+  results of two profiles ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
+  The key does not yet separate a build that links libc from one that does not, nor the build
+  mode: builds of one target that differ only there share one function, so this premise asserts
+  that glibc's and compiler_rt's routine agree, and that a folding and a non-folding build agree
+  (engine-ledger row `libm-key-libc-mode` adds both to the key). No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
+  (the differential test's compiler_rt archive, for every key), and theorems can state results
+  only in terms of the opaque.
 - Derived from: `ZigLean.Float.Libm`; tokens `libm`.
 - Sources: [floats.md](floats.md#transcendental-functions), [assumptions-audit.md](assumptions-audit.md), `assurance/policy.json`.
 
@@ -1326,7 +1344,7 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 
 - Kind: trusted.
 - Statement: `Io.async`, `Io.Future(T).await`, `Io.Future(T).cancel` and `Io.checkCancel`
-  (0.16.0) are the future ops of THR-11 (`asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`,
+  (0.16.0, 0.17.1) are the future ops of THR-11 (`asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`,
   `checkCancelC`) and `Io.Future(T)` is a runtime record of the model, instead of
   `lib/std/Io.zig` and `Io.Threaded`.
 - Derived from: implied by THR-11.

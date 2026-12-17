@@ -96,6 +96,30 @@ case "${1:---check}" in
       diff -u "$case_dir/observed/$s-x86_64-linux.txt" "$wasm_dir/$s-x64.txt"
       echo "${s}_native.zig ($zig_version): wasm32-wasi and x86_64-linux match the observations"
     done
+    # ORD-06 evidence for wasm32 (assurance/premises.json memory_model.targets.wasm32-*: qualified
+    # without the `atomics` CPU feature). The default-CPU modules with atomics.zig's ops (wasm32-wasi
+    # program, wasm32-freestanding exports) have no shared memory, no wasi-threads interface and no
+    # atomic instruction; with `+atomics,+bulk_memory --shared-memory` the inspector sees the shared
+    # memory and the atomic instructions (control); without `atomics`, `--shared-memory` does not
+    # link.
+    "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target wasm32-freestanding -fno-entry -rdynamic \
+      -femit-bin="$wasm_dir/atomics_export.wasm" "$case_dir/atomics_export.zig"
+    for m in atomics_native atomics_export; do
+      python3 -B "$case_dir/wasm_threads.py" check-sequential "$wasm_dir/$m.wasm"
+    done
+    for t in wasm32-wasi:atomics_native wasm32-freestanding:atomics_export; do
+      entry=()
+      [ "${t#*:}" = atomics_native ] || entry=(-fno-entry -rdynamic --import-memory)
+      "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "${t%%:*}" -mcpu=lime1+atomics+bulk_memory \
+        --shared-memory ${entry[@]+"${entry[@]}"} -femit-bin="$wasm_dir/shared.wasm" "$case_dir/${t#*:}.zig"
+      python3 -B "$case_dir/wasm_threads.py" check-threaded "$wasm_dir/shared.wasm"
+      if "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "${t%%:*}" --shared-memory ${entry[@]+"${entry[@]}"} \
+          -femit-bin="$wasm_dir/unshared.wasm" "$case_dir/${t#*:}.zig" > "$wasm_dir/unshared.txt" 2>&1; then
+        echo "pointer-width: ${t%%:*} linked a shared memory without the atomics feature" >&2; exit 1
+      fi
+      grep -qi 'shared.memory' "$wasm_dir/unshared.txt" || { cat "$wasm_dir/unshared.txt" >&2; exit 1; }
+    done
+    echo "wasm32 ($zig_version): no shared memory, thread interface or atomic instruction without atomics"
     if node --no-warnings "$case_dir/run-wasi.mjs" "$wasm_dir/cptrs_misaligned.wasm" 2> "$wasm_dir/mis.txt"; then
       echo 'cptrs_misaligned.zig did not panic on wasm32-wasi' >&2; exit 1
     fi
@@ -178,23 +202,24 @@ for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
   "${lean_cmd[@]}" -R "$work" -o "$work/PointerWidth/$ns/Gen.olean" "$work/PointerWidth/$ns/Gen.lean"
 done
 "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Proofs.lean"
-# The width-generic fsym rules: one proof of `copy4` for the three translations. Rules.lean
-# commits the x86_64 theorem; the same statement and proof text over the wasm32 translations is
-# a gate-time check, not a committed theorem (Rules.lean's header: no ORD-06 claim on wasm32).
-# Negative: with a 3-byte source the 4-byte `@memcpy` is not provable at 32 bits.
+# The width-generic fsym rules: `copy4` proved by `fsym` over the three translations (Rules.lean;
+# the wasm32 theorems carry ORD-06 under memory_model's wasm32 condition, test_memory_model.py).
+# Negative: with a 3-byte source the 4-byte `@memcpy` is provable for none of them.
 "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Rules.lean"
-for ns in Wasm32 Wasi; do
-  sed -e "s/X64/$ns/g" "$case_dir/PointerWidth/Rules.lean" > "$work/Rules$ns.lean"
-  grep -q "($ns.copy4 d s)" "$work/Rules$ns.lean" \
-    || { echo "pointer-width: Rules$ns.lean does not state copy4 over $ns" >&2; exit 1; }
-  "${lean_cmd[@]}" "$work/Rules$ns.lean"
+for t in w32 wasi x64; do
+  # Only copy4_$t gets the short source: its line, and no other, must fail.
+  sed -e "/theorem copy4_$t /s/(hs : bs.size = 4)/(hs : bs.size = 3)/" "$case_dir/PointerWidth/Rules.lean" \
+    > "$work/RulesShort.lean"
+  line=$(grep -n "theorem copy4_$t .*bs.size = 3" "$work/RulesShort.lean" | cut -d: -f1)
+  [ -n "$line" ] || { echo "pointer-width: no copy4_$t to shorten" >&2; exit 1; }
+  if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
+    echo "pointer-width: copy4_$t from a 3-byte source was proved" >&2; exit 1
+  fi
+  errors=$(grep -o "RulesShort.lean:[0-9]*:[0-9]*: error" "$work/rules-short.out" | cut -d: -f2 | sort -u)
+  grep -q "RulesShort.lean:[0-9]*:[0-9]*: error: unsolved goals" "$work/rules-short.out" \
+    && [ "$(wc -l <<<"$errors" | tr -d ' ')" = 1 ] && [ "$errors" -ge "$line" ] && [ "$errors" -le $((line + 3)) ] \
+    || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4_$t" >&2; exit 1; }
 done
-sed -e 's/(hs : bs.size = 4)/(hs : bs.size = 3)/' "$work/RulesWasm32.lean" > "$work/RulesShort.lean"
-if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
-  echo "pointer-width: copy4 from a 3-byte source was proved at 32 bits" >&2; exit 1
-fi
-grep -q "RulesShort.lean:[0-9]*:[0-9]*: error: unsolved goals" "$work/rules-short.out" \
-  || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4" >&2; exit 1; }
 # pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1 (exports.json): the same proofs,
 # instantiated from the 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace
 # deeper.
@@ -298,4 +323,6 @@ done
 python3 -B "$case_dir/mutations.py" --self-test
 python3 -B "$case_dir/mutations.py" run "$work"
 python3 "$case_dir/test_cli.py" "$translator"
+# ORD-06 on wasm32: qualified for the default-CPU exports, rejected for the `+atomics` export.
+python3 -B "$case_dir/test_memory_model.py" "$translator"
 echo 'pointer-width translation, layout, proof and rejection gates passed'

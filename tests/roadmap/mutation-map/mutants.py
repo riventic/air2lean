@@ -96,9 +96,17 @@ MUTANTS = {
     # C12: a theorem that carries a target-qualified premise over a translation for a target
     # without a qualification entry fails the premise index.
     'premises-target-binding-dropped': (
-        'scripts/premises.py', '            elif target not in record["targets"]:\n', '            elif False:\n',
+        'scripts/premises.py', '            elif target.name not in record["targets"]:\n', '            elif False:\n',
         PREMISES, 'premises', ('FixtureTests.test_target_qualified_premise_needs_a_qualified_target',
                                'CompiledTests.test_compiled_concurrency_needs_a_qualified_target')),
+    # T02: a qualification entry's condition (wasm32: no `atomics` CPU feature) is checked
+    # against the CPU features the translation records; unchecked, a wasm32 export with
+    # `atomics` (shared memory, threads) carries ORD-06.
+    'premises-target-condition-unchecked': (
+        'scripts/premises.py',
+        '                problem = condition_problem(record["targets"].get(target.name, {}).get("condition"), target)\n',
+        '                problem = None\n',
+        PREMISES, 'premises', ('FixtureTests.test_target_entry_condition_is_checked',)),
     # T01: legacy (pre-12) AIR selects the named legacy profile, not schema-12 validation.
     'profile-legacy-schema-misrouted': (
         'scripts/normalize-generated.py', '    if schema < 12:\n', '    if schema < 11:\n',

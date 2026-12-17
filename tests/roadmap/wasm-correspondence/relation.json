@@ -222,7 +222,7 @@
     "u64"
    ],
    "expect": "NONE if a >= 2 ** bits or 4 * a >= 2 ** bits else 4 * a",
-   "why": "pointer_width.byteCount overflows at 2^bits (PRF-04): theorems byteCount_w32 and byteCount_x64."
+   "why": "pointer_width.byteCount overflows at 2^bits (PRF-04): the contract WasmCorrespondence.byteCountAt at the profile's width; translations agree exactly when their widths agree (Kernels.Meets.pw_byte_count_eq_iff)."
   },
   "pw_succ": {
    "class": "target-specific",
@@ -230,7 +230,7 @@
     "u64"
    ],
    "expect": "TRAP if a % 2 ** bits == 2 ** bits - 1 else a % 2 ** bits + 1",
-   "why": "pointer_width.succ overflows at 2^bits - 1 (PRF-04): theorems succ_w32 and succ_x64."
+   "why": "pointer_width.succ overflows at 2^bits - 1 (PRF-04): the contract WasmCorrespondence.succAt at the profile's width; translations agree exactly when their widths agree (Kernels.Meets.pw_succ_eq_iff)."
   },
   "f64_arith": {
    "class": "tolerated",
@@ -287,26 +287,50 @@
   {
    "kernel": "pw_byte_count",
    "target": "wasm32-freestanding",
-   "theorem": "PointerWidth.Proofs.byteCount_w32",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_byte_count",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   },
   {
    "kernel": "pw_byte_count",
    "target": "x86_64-linux",
-   "theorem": "PointerWidth.Proofs.byteCount_x64",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_byte_count",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   },
   {
    "kernel": "pw_succ",
    "target": "wasm32-freestanding",
-   "theorem": "PointerWidth.Proofs.succ_w32",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_succ",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   },
   {
    "kernel": "pw_succ",
    "target": "x86_64-linux",
-   "theorem": "PointerWidth.Proofs.succ_x64",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_succ",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   },
   {
    "kernel": "des_time_add32",

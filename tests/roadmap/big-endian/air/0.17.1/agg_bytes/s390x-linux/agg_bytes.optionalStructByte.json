@@ -50,7 +50,7 @@
  "src": {
   "file": "agg_bytes.zig",
   "module": "agg_bytes",
-  "decl_line": 49
+  "decl_line": 50
  },
  "params": [
   0,

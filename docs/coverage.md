@@ -1,8 +1,8 @@
 # Compiler-derived coverage inventory
 
 `python3 scripts/coverage.py` inventories the actual Zig compiler sources, without
-starting Zig, Lake or Lean. The checked inventories in `coverage/` record Zig
-0.14.1, 0.15.2, 0.16.0 and 0.17.1. Every AIR enum field, `std.builtin.Type` field,
+starting Zig, Lake or Lean. Its inventories, `coverage/<version>.json`, record Zig
+0.14.1, 0.15.2, 0.16.0 and 0.17.1; they are whole-tree generated files (below), not committed. Every AIR enum field, `std.builtin.Type` field,
 `InternPool.Key` field and pointer `BaseAddr` field receives a named disposition.
 InternPool keys include internal and comptime entries: this is an exhaustive
 compiler representation list, not a claim that every key reaches executable AIR.

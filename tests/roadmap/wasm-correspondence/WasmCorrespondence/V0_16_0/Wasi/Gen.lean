@@ -20,6 +20,9 @@ instance : Zig.Enc Event where
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
 
+/-- The routine of this profile's transcendental functions (premise MTH-02). -/
+def libmImpl : Zig.LibmImpl := ⟨"0.16.0 wasm32-wasi.0.1...0.3-musl musl lime1 bulk_memory_opt,call_indirect_overlong,extended_const,multivalue,mutable_globals,nontrapping_fptoint,sign_ext"⟩
+
 structure addDuration__anon_416c8a64dc69Locals where
   deriving Inhabited
 
@@ -757,7 +760,7 @@ inductive f64_sinExit where
 def f64_sin (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
     let i1 ← Zig.call (f64of p0)
-    let i2 ← pure (Zig.Float.libm .sin i1)
+    let i2 ← pure (Zig.Float.libm libmImpl .sin i1)
     let i3 ← Zig.Float.toBits? i2
     pure (.ret i3)) : Zig.M f64_sinLocals f64_sinExit).run' (default : f64_sinLocals)
   match e with

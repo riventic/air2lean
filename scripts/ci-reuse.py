@@ -744,8 +744,8 @@ def decide(root, job_id, row_json, environ=os.environ, fetch=api):
                 'job_id': job_id_, 'job_url': job_url}))
             append(env_file, '\n'.join(lines + ['AIR2LEAN_REUSED=%s' % run_url]) + '\n')
             append(summary, '%s: **reused** - passed in run [%s](%s), job [%s](%s), on a tree with the same '
-                   'input key. Every later step is skipped (docs/ci.md#where-records-live-and-how-a-reused-'
-                   'result-is-attested).\n' % (message, run_id, run_url, job_id_, job_url))
+                   'input key. Every later step is skipped '
+                   '(docs/ci.md#where-records-live-and-how-a-reused-result-is-attested).\n' % (message, run_id, run_url, job_id_, job_url))
             print('reused: %s passed in run %s (%s) with key %s' % (part, run_id, job_url, key))
             return 0
         if reuse_record:

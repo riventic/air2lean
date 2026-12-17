@@ -14,7 +14,7 @@ on:
   merge_group:
   workflow_dispatch:
   # Nightly on main: every part on the whole, unrestricted checkout, nothing reused or recorded
-  # (docs/ci.md#nightly-full-run).
+  # (docs/ci.md#restricted-checkout).
   schedule:
     - cron: "17 2 * * *"
 
@@ -1119,6 +1119,13 @@ jobs:
       - name: Soundness audit 2026-10-14 counterexamples (fixed cases)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: bash tests/roadmap/architecture-audit/soundness-1014/check.sh --require-fixed posix-spoof unsafe-panic shr-unsafe libdir-spoof S6-futex-primitive
+
+      # docs/architecture-audit/2026-12-17-parent-union-memmove-len.md: kernel-checked witnesses
+      # (`@fieldParentPtr` to an `auto` union and `@memmove` of unequal slices are
+      # `.illegal`, fixed; one comptime-known copy length, rejected by the checker).
+      - name: Soundness audit 2026-12-17 witnesses (parent pointers, copy lengths)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
+        run: bash tests/roadmap/architecture-audit/parent-memmove/check.sh
 
       # docs/profiles.md: the built translator accepts the current and the admitted legacy profile
       # and rejects every malformed, unqualified or mixed one without touching its output.
@@ -2259,15 +2266,15 @@ jobs:
       - name: Io.Future model, proofs and schedules (C08)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
-          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: |
           set -euo pipefail
           lake build ZigLean.Conc.FutureLemmas
-          work=$(mktemp -d "$RUNNER_TEMP/futures.XXXXXX")
-          trap 'rm -rf "$work"' EXIT
-          bash tests/roadmap/futures/check.sh --export "$work/export"
+          # A fresh 0.16.0 export equals the committed AIR (exports.json; 0.17.1's export is
+          # pinned by the lock, which `fixture-exports.py check` in check.sh verifies).
+          python3 -B scripts/fixture-exports.py verify futures --version ${{ matrix.zig }}
           bash tests/roadmap/futures/check.sh --native
           bash tests/roadmap/futures/check.sh --check-artifacts
           lake env lean --run tests/roadmap/models/StdModels.lean
@@ -3085,7 +3092,9 @@ jobs:
       # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`'s instance (and so
       # `Handoff`, which imports it) names `Thread.Condition.FutexImpl.wait`'s generated loops,
       # which 0.14.1 numbers differently: their 0.14.1 proofs are the case modules
-      # `Proofs.Threadsync.CondCases` and `HandoffCases`, built with `Proofs`.
+      # `Proofs.Threadsync.CondCases` and `HandoffCases`, built with `Proofs`. `Mutex` and
+      # `WaitGroup` also have 0.14.1 case theorems (`MutexCases`, `WaitGroupCases`); this step
+      # still builds their public modules, whose `*_completes` runs have no case copy.
       - name: Build threadsync proofs (0.14.1 translations)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
         run: |

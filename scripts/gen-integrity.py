@@ -214,7 +214,7 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
-    ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.16.0",
+    ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
      ["--namespace", "Futures", "--prefix", "futures."], "exact"),
     ("tests/roadmap/loop-tactics/nested/Nested/Gen.lean", "tests/roadmap/loop-tactics/nested/air",
      ["--namespace", "Nested", "--prefix", "nested."], "exact"),
@@ -276,6 +276,14 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog in ("page", "fba", "arena") for target in ("linux", "macos")
 ] + [
+    # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
+    # in a check tree).
+    (f"tests/roadmap/allocation-policy/AllocPolicy/{module}.lean",
+     f"tests/roadmap/allocation-policy/air/0.17.1/{prog}-linux",
+     ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
+      "--allocator-model", "translated"], "exact")
+    for prog, module in (("policy", "PolicyLinux"),)
+] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
@@ -313,7 +321,8 @@ FIXTURES = [
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
     # structs with a float field), vector_lanes.zig (vectors in memory), wide_align.zig (the
-    # targets' alignment caps) and agg_bytes.zig (the bytes of aggregates) per Zig version and target.
+    # targets' alignment caps), agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in
+    # memory) per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
@@ -321,7 +330,8 @@ FIXTURES = [
                                ("PackedBits", "packed_bits", ("0.16.0", "0.17.1")),
                                ("VectorLanes", "vector_lanes", ("0.16.0", "0.17.1")),
                                ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-                               ("AggBytes", "agg_bytes", ("0.16.0", "0.17.1")))
+                               ("AggBytes", "agg_bytes", ("0.16.0", "0.17.1")),
+                               ("F80", "f80", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
     for v in versions
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -930,7 +940,25 @@ def header_error(committed, fresh, own=True):
     if own and len(targets) == 2 and None not in targets and targets[0] != targets[1]:
         return (f"profile record says target {mine['profile'].get('target_triple')}, "
                 f"translation used {theirs['profile'].get('target_triple')}")
+    # The binding also reads the recorded CPU features that a qualification entry's condition
+    # names (`premises.py condition_problem`, wasm32's `atomics`): those must be the translation's.
+    if own and len(targets) == 2 and None not in targets:
+        named = condition_features()
+        mine_f, theirs_f = (named & set(f) if isinstance(f := r["profile"].get("features"), list) else None
+                            for r in (mine, theirs))
+        if mine_f != theirs_f:
+            return (f"profile record's CPU features {sorted(mine_f) if mine_f is not None else None} differ from the "
+                    f"translation's {sorted(theirs_f) if theirs_f is not None else None} in a feature a "
+                    "qualification condition names")
     return None
+
+
+@functools.cache
+def condition_features():
+    """Every CPU feature a target entry's condition names (assurance/premises.json
+    `target_qualified` records, `condition.absent_cpu_features`)."""
+    premises = runpy.run_path(str(Path(__file__).with_name("premises.py")))
+    return premises["condition_features"](premises["load_config"](premises["ROOT"] / premises["CONFIG"]))
 
 
 def first_difference(committed, fresh):

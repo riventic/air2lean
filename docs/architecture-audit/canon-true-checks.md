@@ -6,7 +6,8 @@ the Canon rewrite that drops a safety check whose condition is always true
 finding 2 is open (the rewrite makes a drop that no relation of `Sem` covers today, and the
 binding rejects it); finding 3 is fixed fail-closed in the rewrite (a pointer duplicate is
 dropped only where both comparisons read one memory), and a duplicate with only still
-instructions between is proved an equality (`DupCheck.execFunc_dup`). Severity: latent (see
+instructions between, or with an operand that is no pointer past any instruction, is proved an
+equality (`DupCheck.execFunc_dup`, `DupCheck.execFunc_dupTyped`). Severity: latent (see
 "Reachability").
 
 All three are kernel-checked in `tests/roadmap/air-semantics/CanonCheck.lean`, for every program,
@@ -170,12 +171,37 @@ pointer duplicates that the rewrite drops. For `sentinelArr` the free-variable t
 counted as naming every instruction (`Sem.clearOf`, the register classification's conservative
 test). `SemFree` now tests `Sem.freeVal` (only an instruction reference names one; `Sem.operand`
 evaluates every constant without the environment); `clearOf` and the register classification are
-unchanged, and every theorem over `freeBody` keeps its statement. Not covered, and still rejected by the binding: an integer duplicate past a call, a store
-or a load (a load records its access in the memory, so even a load-only gap is no still step),
-and finding 2. Both need a walk that carries a typing invariant of the environment (integer-typed
-instructions are bound to integers), since `Sem`'s comparison dispatches on the runtime value of
-its first operand and a pointer comparison reads the memory: a fact about the memory cannot be
-carried past a call, but "these operands are integers" can.
+unchanged, and every theorem over `freeBody` keeps its statement.
+
+*A duplicate with an integer constant, past any instruction* (same theorem, lane v02-dups4). A
+comparison with an integer constant operand reads no memory in any environment
+(`DupCheck.evalMem_cmp_lifted`): `Sem`'s pointer arm reads both operands with `ptrOperand`,
+which is stuck on an integer constant (`Drop.ptrOperand_int`; this covers a packed struct
+constant too), so that arm is stuck before it reads memory. Its value then holds on every memory, and the walk passes any
+instruction that binds neither the comparison nor an operand (`Sem.execInst_congr`). This
+binds `layout.writeTable` (`i < 3` twice, a store between) in every version and
+`slices.sentinelArr` (`i <= 3` twice, a load between) at 0.16 and 0.17; a control whose
+instruction between binds the operand or the comparison again stays unbound.
+
+*A duplicate of two instructions' values that are no pointers, past any instruction*
+(`DupCheck.execFunc_dupTyped`, PR1142, the theorem that `dupBound` binds first; where its type
+table's check fails, `dupBound` falls back to `DupCheck.execFunc_dup`). The walk
+carries an invariant of the environment (`Walk.execFunc_walk_inv`; `Walk.execFunc_walk` is its
+instance for the trivial invariant): here `Drop.EnvT T`, each ID bound at its type in a table
+`T`, which every binding keeps where every instruction of the function has its type in `T` (the
+theorem's obligation, checked by `dupBound` on `CanonCertificate.typeTable`). `Sem.ptrOperand`
+reads the type that the environment records, so an operand whose static type is no plain
+pointer is no pointer operand (`DupCheck.ptrOperand_noPtr`), the comparison reads no memory, and
+the walk passes any instruction that binds neither the comparison nor an operand. No `Sem` value
+typing is needed: `Sem` binds every instruction at its own type (`env.set i.id i.ty v`).
+
+Not covered, and still rejected by the binding: a duplicate whose operands are both pointers, or
+constants other than integers (an enum tag, a float), past a call, a store or a load (a load
+records its access in the memory, so even a load-only gap is no still step), a function that
+binds an ID at two types (the type table's check fails), and finding 2. A pointer duplicate past
+a call is not `≼` (`dup_not_ub`). Finding 2 needs a value typing of `Sem` (the comparison takes
+its sign from the value, and the walk's invariant is kept by a binding of any value, so it can
+carry a typing of the recorded types but not of the values).
 
 ## Reachability
 
