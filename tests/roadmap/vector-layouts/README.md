@@ -45,6 +45,19 @@ with it on the three targets. Compiled for wasm32-wasi and run under Node's WASI
 32-bit profile admits vectors in memory and lane pointers with this evidence
 (`../pointer-width/check.sh`, which also runs `Model.lean wasm32-wasi-0.17.1.txt --skip f80x2`).
 
+`f80_image.zig` prints the whole memory image (padding included: the storage is filled with a5
+before a volatile store) of `@Vector(n, f80)` and `[n]f80` for n = 1..5, before and after a store
+through `&v[0]` and `&v[n - 1]`. `f80_image.sh ZIG TARGET MODE` builds and runs it with a stock
+Zig and compares the output with `f80/<version>/<target>-<mode>.txt` (`--record` writes it;
+`--container linux/arm64` runs an aarch64-linux build in a container). Recorded with the LLVM
+backend in Debug and ReleaseSafe (BM-4), baseline CPU, for Zig 0.14.1–0.17.1 on aarch64-macos
+(Apple M1) and aarch64-linux (a `linux/arm64` container). Up to Zig 0.16.0 the vector is
+bit-packed (10 bytes a lane, the model's `Vec.packedEnc`). From Zig 0.17.1 on both aarch64
+targets it is the image of `[n]f80`: size `16 * n`, alignment 8, lane `i` at byte `16 * i`
+followed by 6 bytes the store writes from undefined padding (the printed values there are
+whatever the source held). The translator rejects these 0.17.1 vectors until the model has that
+layout.
+
 ## Element stride
 
 `probe_strided.zig` prints the layout of the self-hosted x86_64 backend (`-fno-llvm`), which
