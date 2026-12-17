@@ -10,7 +10,7 @@ Each instance supplies only its generated names and code equations to `ThreadHan
 `CondCases.lean`, `EventCases.lean`). The hand-off's code of 0.14.1 is 0.15.2's (the public
 instances `Threadsync.HO.code`/`allCode`, `Proofs/Threadsync/Handoff.lean`) up to the namespace, so
 the theorems are the structure's results at them, with the public theorems' statements over this
-case's translation.
+case's translation. As there, the code equations are stated before the instances.
 -/
 
 open Zig Zig.Conc Zig.Full Zig.Handoff
@@ -28,6 +28,47 @@ abbrev box0 : Box :=
     ready := false,
     done := { impl := { state := { raw := 0 } } },
     v := 0 }
+
+omit [Zig.Os.HasEnv] in
+theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p)
+
+omit [Zig.Os.HasEnv] in
+theorem dispatch_producerAll (p : Ptr) :
+    dispatch (Tgt.producerAll p) = (fun _ => ()) <$> producerAll p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producerAll p)
+
+/-- `handoff`'s match after its loop: at the loop's end, the tail. -/
+def kH (p : Ptr) (tid : ThreadId) : handoffExit → CM Tgt handoffLocals handoffExit
+  | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+  | e => pure e
+
+/-- `handoff`'s match on its exit. -/
+def finH : handoffExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+  | _ => throw .panic
+
+theorem handoff_eq : handoff = ThreadHandoffCode.mainOf Tgt.producer box0 mutex.lock
+    handoff.loop12 handoff.again12 handoffExit.ret kH finH
+    (fun p => { (default : handoffLocals) with b := p }) (fun s => s.b) := by
+  simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  rfl
+
+/-- `handoffAll`'s match after its loop: at the loop's end, the tail. -/
+def kA (p : Ptr) (tid : ThreadId) : handoffAllExit → CM Tgt handoffAllLocals handoffAllExit
+  | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+  | e => pure e
+
+/-- `handoffAll`'s match on its exit. -/
+def finA : handoffAllExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+  | _ => throw .panic
+
+theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0 mutex.lock
+    handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
+    (fun p => { (default : handoffAllLocals) with b := p }) (fun s => s.b) := by
+  simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  rfl
 
 /-- `handoff`'s generated code in this profile: its producer wakes `main` with `signal`. -/
 def handoffCode : ThreadHandoffCode Tgt where
@@ -53,7 +94,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   producer := producer
   producer_eq _ := by simp only [producer, ThreadHandoffCode.producerOf, pure_bind]; rfl
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_producer _
   σ := handoffLocals
   init p := { (default : handoffLocals) with b := p }
   bOf s := s.b
@@ -66,15 +107,10 @@ def handoffCode : ThreadHandoffCode Tgt where
   body_eq _ := by
     simp only [handoff.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
     rfl
-  k p tid
-    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
-    | e => pure e
-  fin
-    | .ret v => pure v
-    | _ => throw .panic
+  k := kH
+  fin := finH
   main := handoff
-  main_eq := by
-    simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+  main_eq := handoff_eq
 
 /-- `handoffAll`'s generated code in this profile: its producer wakes `main` with `broadcast`. -/
 def handoffAllCode : ThreadHandoffCode Tgt where
@@ -100,7 +136,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   producer := producerAll
   producer_eq _ := by simp only [producerAll, ThreadHandoffCode.producerOf, pure_bind]; rfl
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_producerAll _
   σ := handoffAllLocals
   init p := { (default : handoffAllLocals) with b := p }
   bOf s := s.b
@@ -114,15 +150,10 @@ def handoffAllCode : ThreadHandoffCode Tgt where
     simp only [handoffAll.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind,
       Norm.ite_bind]
     rfl
-  k p tid
-    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
-    | e => pure e
-  fin
-    | .ret v => pure v
-    | _ => throw .panic
+  k := kA
+  fin := finA
   main := handoffAll
-  main_eq := by
-    simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+  main_eq := handoffAll_eq
 
 /-- **`threadsync.handoff` gives 7 under every schedule** in this profile. -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
@@ -167,6 +198,47 @@ abbrev box0 : Box :=
     done := { impl := { state := { raw := 0 } } },
     v := 0 }
 
+omit [Zig.Os.HasEnv] in
+theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p)
+
+omit [Zig.Os.HasEnv] in
+theorem dispatch_producerAll (p : Ptr) :
+    dispatch (Tgt.producerAll p) = (fun _ => ()) <$> producerAll p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producerAll p)
+
+/-- `handoff`'s match after its loop: at the loop's end, the tail. -/
+def kH (p : Ptr) (tid : ThreadId) : handoffExit → CM Tgt handoffLocals handoffExit
+  | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+  | e => pure e
+
+/-- `handoff`'s match on its exit. -/
+def finH : handoffExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+  | _ => throw .panic
+
+theorem handoff_eq : handoff = ThreadHandoffCode.mainOf Tgt.producer box0 mutex.lock
+    handoff.loop12 handoff.again12 handoffExit.ret kH finH
+    (fun p => { (default : handoffLocals) with b := p }) (fun s => s.b) := by
+  simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  rfl
+
+/-- `handoffAll`'s match after its loop: at the loop's end, the tail. -/
+def kA (p : Ptr) (tid : ThreadId) : handoffAllExit → CM Tgt handoffAllLocals handoffAllExit
+  | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+  | e => pure e
+
+/-- `handoffAll`'s match on its exit. -/
+def finA : handoffAllExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+  | _ => throw .panic
+
+theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0 mutex.lock
+    handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
+    (fun p => { (default : handoffAllLocals) with b := p }) (fun s => s.b) := by
+  simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  rfl
+
 /-- `handoff`'s generated code in this profile: its producer wakes `main` with `signal`. -/
 def handoffCode : ThreadHandoffCode Tgt where
   M := mutex
@@ -191,7 +263,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   producer := producer
   producer_eq _ := by simp only [producer, ThreadHandoffCode.producerOf, pure_bind]; rfl
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_producer _
   σ := handoffLocals
   init p := { (default : handoffLocals) with b := p }
   bOf s := s.b
@@ -204,15 +276,10 @@ def handoffCode : ThreadHandoffCode Tgt where
   body_eq _ := by
     simp only [handoff.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
     rfl
-  k p tid
-    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
-    | e => pure e
-  fin
-    | .ret v => pure v
-    | _ => throw .panic
+  k := kH
+  fin := finH
   main := handoff
-  main_eq := by
-    simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+  main_eq := handoff_eq
 
 /-- `handoffAll`'s generated code in this profile: its producer wakes `main` with `broadcast`. -/
 def handoffAllCode : ThreadHandoffCode Tgt where
@@ -238,7 +305,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   producer := producerAll
   producer_eq _ := by simp only [producerAll, ThreadHandoffCode.producerOf, pure_bind]; rfl
   dispatch := dispatch
-  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_producerAll _
   σ := handoffAllLocals
   init p := { (default : handoffAllLocals) with b := p }
   bOf s := s.b
@@ -252,15 +319,10 @@ def handoffAllCode : ThreadHandoffCode Tgt where
     simp only [handoffAll.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind,
       Norm.ite_bind]
     rfl
-  k p tid
-    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
-    | e => pure e
-  fin
-    | .ret v => pure v
-    | _ => throw .panic
+  k := kA
+  fin := finA
   main := handoffAll
-  main_eq := by
-    simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+  main_eq := handoffAll_eq
 
 /-- **`threadsync.handoff` gives 7 under every schedule** in this profile. -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
