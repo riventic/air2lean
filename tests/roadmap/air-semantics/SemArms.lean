@@ -1521,6 +1521,8 @@ def bulkChecks : List Check := [
   copy "bulk.memcpy.len" false at2 (front 1) (.err .illegal),
   -- `@memmove` reads every byte before it writes one: `10 10 20 40`.
   copy "bulk.memmove.overlap" true (fun p => .slice ⟨p.elem 1 1, 2⟩) (front 2) (.val (u8 40)),
+  -- Unequal counts are illegal for `@memmove` too.
+  copy "bulk.memmove.len" true at2 (front 1) (.err .illegal),
   onBytesN "bulk.memmove.overlap.item" #[tSlice, tSlice, tMany]
     (fun p => [.slice ⟨p.elem 1 1, 2⟩, front 2 p, .ptr p])
     #[⟨3, tVoid, .memcpy true (.inst 0) (.inst 1)⟩, ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 2)⟩,

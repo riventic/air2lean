@@ -3508,15 +3508,15 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       -- The parent is not a packed struct (`CheckCtx.checkPackedLayout`).
       let off := fc.fieldOffsetOfPtrTy inst.ty idx
       let q := fc.projectExpr fieldPtr inst.ty (rv fieldPtr) s!"·.add (-({off} : Int))" (zero := off == 0)
-      -- A parent with no defined layout must be a live, aligned object at `q`
-      -- (`Zig.checkParent`; `docs/illegal-behavior.md` row 40).
-      let expr := match fc.pointeeOf (.inst inst.id) with
-        | .struct _ "auto" _ =>
+      -- A parent with no defined layout (`parentUnchecked`: an `auto` struct or union, a tuple)
+      -- must be a live, aligned object at `q` (`Zig.checkParent`; `docs/illegal-behavior.md`
+      -- row 40).
+      let expr := if parentUnchecked (fc.pointeeOf (.inst inst.id)) then
           let parent := (ptrChild fc.types inst.ty).getD 0
           let align := (fc.layouts[parent]?.bind (·.align)).getD 1
           q.wrap (s!"(do let q ← {·}; {fc.callMName} (Zig.checkParent {fc.sizeOf parent} {align} q >>= fun _ => pure q))")
             |> fun r => { r with nested := r.nested + 1 }
-        | _ => q
+        else q
       let (env, l) := bindLet fc env inst.id expr
       (env, some l)
     else (env, none)
@@ -3757,9 +3757,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | _, _ => (itemTy, s!"(some {rv v})")
     (env, some <| .act s!"{fc.callMName} ({fc.storageExpr (fc.itemTyId dst) s!"{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {fc.ptrAlign dst} {ptr} {n} {v'}"})")
   | .memcpy move dst src =>
-    -- The item count of the operand that has one. `memcpy` also passes the source's count,
-    -- which must agree (`Zig.memcpy` checks it and the overlap itself; with safety Sema
-    -- checks it first, `copyLenMismatch`).
+    -- The item count of the operand that has one. The source's count must agree: `Zig.memcpy`
+    -- checks it (and the overlap) itself, `memmove` checks it first (`Zig.checkCopyLen`); with
+    -- safety Sema checks it before either (`copyLenMismatch`).
     let hasLen (v : Val) : Bool :=
       fc.isSlice v || match fc.valTy v, fc.pointeeOf v with | .ptr "one" .., .array .. => true | _, _ => false
     let (dptr, dn) := fc.itemsOf dst (rv dst)
@@ -3775,8 +3775,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       else ((slicePtrOf.bind fun sl => fc.itemCount? sl (rv sl)).map (·.1)).getD n
     let size := fc.sizeOf (fc.itemTyId dst)
     let args := s!"{size} {fc.ptrAlign dst} {fc.ptrAlign src} {dptr} {sptr} {n}"
-    let call := if move then s!"{fc.widthFn "Zig.memmove" "Zig.memmoveOf"} {args}"
-      else s!"{fc.widthFn "Zig.memcpy" "Zig.memcpyOf"} {args} {m}"
+    let call := if !move then s!"{fc.widthFn "Zig.memcpy" "Zig.memcpyOf"} {args} {m}"
+      else
+        let mv := s!"{fc.widthFn "Zig.memmove" "Zig.memmoveOf"} {args}"
+        if m == n then mv else s!"Zig.checkCopyLen {n} {m} >>= fun _ => {mv}"
     (env, some <| .act s!"{fc.callMName} ({call})")
   | .tagName a =>
     let (env, l) := bindAct fc env inst.id (fc.liftR s!"{fc.emitValTy a}.{fc.helperName (fc.valTy a) "tagName"} {rv a}")
@@ -5603,7 +5605,7 @@ def width64Names : List String :=
    -- translated without the check. (`checkAlign` and `checkSliceEnd` are tested at 32 bits by
    -- tests/roadmap/alloc-fba, wasm32; `checkAddr` takes the address as a `Nat` and is tested at
    -- 32 bits by tests/roadmap/pointer-width/cptrs.zig.)
-   "Zig.memcpy ", "Zig.checkSentinelByte ", "Zig.checkParent ",
+   "Zig.memcpy ", "Zig.checkSentinelByte ", "Zig.checkParent ", "Zig.checkCopyLen ",
    -- The 64-bit C/allowzero storage dictionaries (`nullablePtrEncOf .w32` on a 32-bit profile),
    -- as `letI` values and as `optionWith` arguments.
    "Zig.nullablePtrEnc;", "Zig.nullablePtrEnc)", "Zig.nullableSliceEnc;", "Zig.nullableSliceEnc)"]

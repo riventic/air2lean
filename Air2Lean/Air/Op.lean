@@ -102,6 +102,15 @@ def opaqueTy (types : Array Ty) (id : TyId) : Bool :=
   | some (.opaque _ std) => !std
   | _ => false
 
+/-- `@fieldParentPtr` to a parent of type `ty` is unchecked illegal behaviour unless the field
+pointer is that field of a parent (langref `@fieldParentPtr`, 0.14.1 to 0.17.1): the parents
+with no defined layout, an `auto` struct, an `auto` union (bare or tagged) and a tuple.
+`docs/illegal-behavior.md` row 40; `Zig.checkParent`. -/
+def parentUnchecked : Ty → Bool
+  | .struct _ layout _ | .union _ layout _ _ => layout == "auto"
+  | .tuple _ => true
+  | _ => false
+
 /-- Float widths supported by parsing and the checked model. -/
 def supportedFloatWidth (bits : Nat) : Bool :=
   bits == 16 || bits == 32 || bits == 64 || bits == 80 || bits == 128
