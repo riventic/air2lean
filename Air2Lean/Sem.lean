@@ -801,11 +801,13 @@ def bitPtr? (f : Func) (t : TyId) : Option (Nat × Nat) :=
     else none
   | _, _ => none
 
-/-- A bit-pointer type's host size, bit offset and its pointee's `Zig.Packed` dictionary. -/
+/-- A bit-pointer type's host size, bit offset and its pointee's `Zig.Packed` dictionary, when the
+pointee's bits lie inside the host (Sema checks only that the offset does: `*align(1:6:1) u3`
+is a type, through which no access is modelled here). -/
 def bitAccess? (f : Func) (t : TyId) : Option (Nat × Nat × PackedDict) :=
   match bitPtr? f t with
   | some (host, off) => match (pointee? f t).bind (packable? f) with
-    | some d => some (host, off, d)
+    | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none
     | none => none
   | none => none
 
@@ -841,9 +843,9 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
     | some (.struct _ _ fields) => some fields
     | _ => none
   let (_, ft) ← fields[idx]?
-  let fd ← packable? f ft
-  let earlier ← (fields.toList.take idx).mapM fun (_, t) => packable? f t
-  let bit := ((bitPtr? f t).map (·.2)).getD 0 + (earlier.map (·.bits)).sum
+  let parts ← fields.toList.mapM fun (_, t) => packable? f t
+  let (fd, o) ← (packedOffsets parts 0)[idx]?
+  let bit := ((bitPtr? f t).map (·.2)).getD 0 + o
   match bitPtr? f rt with
   | some (host, off) =>
     let hostOk := match bitPtr? f t with
@@ -854,6 +856,14 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
     if f.plainPtr rt && !f.dialect.bigEndian && bit % 8 == 0 &&
         (layoutOf f ft).map (8 * ·.1) == some fd.bits
     then some (bit / 8) else none
+
+/-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` from a base of type `t`:
+a field of a struct between plain pointers (`Func.fieldOffset?`), or of a packed struct
+(`packedFieldOffset?`). `evalMem` and the coverage classifier both decide by it. -/
+def fieldPtrOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
+  match f.fieldOffset? t idx with
+  | some off => if f.plainPtr t && f.plainPtr rt then some off else none
+  | none => packedFieldOffset? f t idx rt
 
 /-- The item count of a pointer to an array or vector (`*[n]T`, `*@Vector(n, T)`), and whether a
 sentinel follows the items (`*[n:s]T`). A many-item pointer has no length. -/
@@ -944,8 +954,11 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some (.errorUnion _ p), .errOk w => valOkIn f n p w
     | some (.errorUnion s _), .errErr name => errIn f s name
     | some (.errorSet _), .errName name => errIn f t name
+    -- A packed struct: a value of its dictionary (`PackedDict.ok`), at any nesting, as
+    -- `kindReason` admits it; `noCell` follows from `ok` and is stated for `cellFree`.
     | some (.struct _ layout fields), w =>
-      (layout != "packed" || (packedStruct? f t).isSome) && w.hasCount fields.size &&
+      if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell
+      else w.hasCount fields.size &&
         (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x
     | some (.tuple fields), w =>
       w.hasCount fields.size && (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft x
@@ -1044,13 +1057,19 @@ of a packed struct (`Emit.lean`'s `emitEnc`). -/
 
 /-- `packedEnc` from the exporter's layout. A profile alignment cap (`Layout.alignCap`), under
 which the generated code stores the backing integer at `Zig.intSizeAt`, has none here (stuck: a
-conservative over-approximation). -/
-def packedEncOf (l : Option Layout) (d : Option PackedDict) : Option (Zig.Enc Value) :=
+conservative over-approximation). A backing integer with padding bits (`d.bits ≠ 8 *
+Zig.intSize d.bits`) at a dialect whose padding rule is unknown (`padKnown = false`,
+`Dialect.intPadding`) has none either, as such an integer has none (`intEnc`; fail closed). Where
+the rule is known the padding bits are undefined, which is conservative also where the backend
+stores the integer extended. -/
+def packedEncOf (padKnown : Bool) (l : Option Layout) (d : Option PackedDict) : Option (Zig.Enc Value) :=
   match l, d with
   | some l, some d =>
-    match l.size, l.align, l.alignCap with
-    | some size, some align, none => some (packedEnc size align d)
-    | _, _, _ => none
+    if padKnown || d.bits == 8 * Zig.intSize d.bits then
+      match l.size, l.align, l.alignCap with
+      | some size, some align, none => some (packedEnc size align d)
+      | _, _, _ => none
+    else none
   | _, _ => none
 
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
@@ -1107,7 +1126,8 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       if plainOpt f t && !(f.types[c]? matches some (.errorSet _)) then (encOf f n c).map optEnc else none
     | some (.array len c sentinel) => (encOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
     | some (.struct _ layout fields) =>
-      if layout == "packed" then packedEncOf f.layouts[t]? (packable? f t)
+      if layout == "packed" then
+        packedEncOf (f.dialect.intPadding != .unknown) f.layouts[t]? (packable? f t)
       else structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft.2)
     | some (.tuple fields) =>
       structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft)
@@ -1254,9 +1274,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   -- pointer or a bit-pointer.
   | .fieldPtr base idx => do
     let (q, _) ← StateT.lift (fieldBaseOperand f env base)
-    match (operandTy env base).bind fun t => match f.fieldOffset? t idx with
-        | some off => if f.plainPtr t && f.plainPtr i.ty then some off else none
-        | none => packedFieldOffset? f t idx i.ty with
+    match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
     | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))
     | none => StateT.lift stuck
   -- To a plain pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
@@ -1664,7 +1682,7 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.struct _ layout fields) =>
       if layout == "packed" then
         if (packedStruct? f t).isSome then none
-        else some "packed struct values with a float, union or vector field (stage 4)"
+        else some "packed struct values with a field that is no integer, `bool`, enum or packed struct (stage 4)"
       else fields.toList.findSome? fun ft => kindReason f n ft.2
     | some (.tuple fields) => fields.toList.findSome? (kindReason f n)
     | some (.enum ..) =>
@@ -1811,12 +1829,10 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .trunc a => if !valued i.ty then [] else
       operand a (fun t => isInt t && isInt i.ty) "integer casts of values that are not integers (stage 4)"
   | .isNamedEnum a => operand a (fun t => (enumTag? f t).isSome) "`is_named_enum_value` of a value that is no enum"
-  | .fieldPtr base idx => operand base (fun t => match f.fieldOffset? t idx with
-        | some _ => f.plainPtr t && f.plainPtr i.ty
-        | none => (packedFieldOffset? f t idx i.ty).isSome)
+  | .fieldPtr base idx => operand base (fun t => (fieldPtrOffset? f t idx i.ty).isSome)
       "fields of packed structs and unions (stage 4)"
-  -- A union and a `packed` struct have no value kind (`kindReason`); an error union's or a
-  -- slice's field is no `struct_field_val`.
+  -- A union and a `packed` struct without a dictionary have no value kind (`kindReason`); an
+  -- error union's or a slice's field is no `struct_field_val`.
   | .structFieldVal a _ => operand a (structTy f) "a field of a value that is no struct (stage 4)"
   | .arrayElemVal a _ => operand a (arrayTy f) "an item of a value that is no array (stage 4)"
   | .aggregateInit _ => if valued i.ty && (initCount? f i.ty).isNone
@@ -2843,7 +2859,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
-  bitAccess? bitPtr? fieldBaseOperand packedCast? packedStruct? Option.isSome_none Option.isSome_some
+  bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  Option.isSome_some
 
 end Cert
 

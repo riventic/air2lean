@@ -295,9 +295,12 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
     · simp only [cellFree]; exact ih _ _ h
     · rfl
     · rfl
-    · simp only [Bool.and_eq_true] at h
-      exact cellFree_of_items h.1.2 _ (by simp) (fun (ft : String × TyId) x => valOkIn f n ft.2 x) h.2
-        fun _ _ hx => ih _ _ hx
+    · split at h
+      · simp only [Bool.and_eq_true] at h
+        rw [cellFree_eq_noCell]; exact h.2
+      · simp only [Bool.and_eq_true] at h
+        exact cellFree_of_items h.1 _ (by simp) (fun (ft : String × TyId) x => valOkIn f n ft.2 x) h.2
+          fun _ _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_items h.1 _ (by simp) (fun (ft : TyId) x => valOkIn f n ft x) h.2
         fun _ _ hx => ih _ _ hx

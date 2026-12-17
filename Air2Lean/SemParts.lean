@@ -367,9 +367,11 @@ theorem bitAccess_ofBits {f : Func} {o : Option TyId} {host off : Nat} {d : Pack
   split at hb
   · split at hb
     · rename_i h₂
-      cases hb
-      obtain ⟨c, _, hc⟩ := Option.bind_eq_some_iff.1 h₂
-      exact h.ofBits_packedOf _ _ _ _ hc
+      split at hb
+      · cases hb
+        obtain ⟨c, _, hc⟩ := Option.bind_eq_some_iff.1 h₂
+        exact h.ofBits_packedOf _ _ _ _ hc
+      · cases hb
     · cases hb
   · cases hb
 
@@ -411,15 +413,17 @@ theorem decodes_packedEnc (size align : Nat) (d : PackedDict)
   · cases hv'; exact hd b
   · cases hv'
 
-theorem decodes_packedEncOf {l : Option Layout} {d : Option PackedDict} {e : Zig.Enc Value}
-    (he : packedEncOf l d = some e)
+theorem decodes_packedEncOf {k : Bool} {l : Option Layout} {d : Option PackedDict}
+    {e : Zig.Enc Value} (he : packedEncOf k l d = some e)
     (hd : ∀ d', d = some d' → ∀ b, P (@Zig.Packed.ofBits Value d'.bits d'.inst b)) :
     ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
   unfold packedEncOf at he
   split at he
   · split at he
-    · cases he
-      exact h.decodes_packedEnc _ _ _ (hd _ rfl)
+    · split at he
+      · cases he
+        exact h.decodes_packedEnc _ _ _ (hd _ rfl)
+      · cases he
     · cases he
   · cases he
 

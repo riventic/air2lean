@@ -971,7 +971,8 @@ The packed types follow the shared table (ids from `types.size`): `Q = packed st
 b: bool, c: u4 }` (one byte, `a` in the low bits), `R = packed struct { e: M, r: u6 }` with the
 exhaustive `M = enum(u2) { x, y, z }`, `F = packed struct { x: f32 }` (no `Zig.Packed` dictionary
 here: stuck), `W = packed struct { a: u4, b: u4, w: u8 }` (a whole-byte field) and the
-bit-pointers `*align(1:4:1) u4` and `*align(1:3:1) bool` into a `Q`. -/
+bit-pointers `*align(1:4:1) u4` and `*align(1:3:1) bool` into a `Q`, and the nested
+`N1 = packed struct { r: R }`, `N2 = packed struct { n: N1 }`. -/
 
 def pk (k : Nat) : TyId := types.size + k
 def pkU3 : TyId := pk 0
@@ -991,6 +992,11 @@ def pkPBp : TyId := pk 13
 def pkW : TyId := pk 14
 def pkPW : TyId := pk 15
 def pkBpLane : TyId := pk 16
+def pkN1 : TyId := pk 17
+def pkN2 : TyId := pk 18
+def pkP6 : TyId := pk 19
+def pkPP6 : TyId := pk 20
+def pkBpOver : TyId := pk 21
 
 def pkTypes : Array Ty := #[
   .int false 3, .int false 4, .struct "Q" "packed" #[("a", pkU3), ("b", tBool), ("c", pkU4)],
@@ -999,7 +1005,8 @@ def pkTypes : Array Ty := #[
   .struct "R" "packed" #[("e", pkM), ("r", pkU6)], .float 32, .struct "F" "packed" #[("x", pkF32)],
   .ptr "one" false pkU4, .ptr "one" false pkBpU4,
   .struct "W" "packed" #[("a", pkU4), ("b", pkU4), ("w", tU8)], .ptr "one" false pkW,
-  .ptr "one" false pkU4]
+  .ptr "one" false pkU4, .struct "N1" "packed" #[("r", pkR)], .struct "N2" "packed" #[("n", pkN1)],
+  .struct "P6" "packed" #[("lo", pkU3), ("hi", pkU3)], .ptr "one" false pkP6, .ptr "one" false pkU3]
 
 /-- A bit-pointer `*align(1:off:host)` of an export that says it is no vector lane pointer. -/
 def bitPtrLayout (host off : Nat) : Layout :=
@@ -1012,7 +1019,9 @@ def pkLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
   { size := some 4, align := some 4 }, { size := some 4, align := some 4 }, bitPtrLayout 1 3,
   ptrLayout 8, { size := some 2, align := some 2 }, ptrLayout 2,
-  { bitPtrLayout 1 4 with vectorIndexExported := false }]
+  { bitPtrLayout 1 4 with vectorIndexExported := false }, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, { size := some 1, align := some 1 }, ptrLayout 1,
+  bitPtrLayout 1 6]
 
 def pfn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with types := types ++ pkTypes, layouts := layouts ++ pkLayouts }
@@ -1026,6 +1035,14 @@ def pkInt (w n : Nat) : Value := .int false w (BitVec.ofNat w n)
 
 /-- A `Q { a, b, c }`. -/
 def pkq (a : Nat) (b : Bool) (c : Nat) : Value := .ofList [pkInt 3 a, .bool b, pkInt 4 c]
+
+/-- A `P6 { lo, hi }`. -/
+def p6 (lo hi : Nat) : Value := .ofList [pkInt 3 lo, pkInt 3 hi]
+
+/-- Store the `P6` argument in a stack local and load it back (at the shared table's dialect,
+whose backend is not recorded: its padding rule is unknown). -/
+def p6RoundTrip : Func := pfn #[pkP6] #[⟨1, pkPP6, .alloc⟩, ⟨2, pkPP6, .bitcast false (.inst 1)⟩,
+  store 3 2 (.inst 0), load 4 pkP6 2, ret 5 (.inst 4)]
 
 /-- A function of a pointer parameter of type `pt`, run on byte 3 of `withBytes` (40: as a `Q`,
 `a = 0`, `b = true`, `c = 2`). -/
@@ -1052,9 +1069,17 @@ def packedChecks : List Check := [
   good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),
   stuckOn "packed.cmp.lt" (pbin pkQ tBool (.cmp .lt)) [pkq 5 false 10, pkq 5 true 10],
   stuckOn "packed.arg.type" (pfn #[pkQ] #[ret 1 (.inst 0)]) [.ofList [u8 5, .bool false, pkInt 4 10]],
+  -- An argument of nested packed structs with an enum three levels down (`N2 { N1 { R } }`):
+  -- checked against its dictionary at any nesting, not against `argsOk`'s fuel.
+  good "packed.arg.nested" (pfn #[pkN2] #[ret 1 (.inst 0)])
+    [.ofList [.ofList [.ofList [pkInt 2 2, pkInt 6 1]]]] (.ofList [.ofList [.ofList [pkInt 2 2, pkInt 6 1]]]),
   -- In memory a packed struct is its backing integer's bytes.
   good "packed.mem.round.trip" (pfn #[pkQ] #[⟨1, pkPQ, .alloc⟩, ⟨2, pkPQ, .bitcast false (.inst 1)⟩,
     store 3 2 (.inst 0), load 4 pkQ 2, ret 5 (.inst 4)]) [pkq 5 false 10] (pkq 5 false 10),
+  -- A 6-bit packed struct in memory: a backing integer with padding bits has a dictionary only
+  -- where the dialect's padding rule is known (`packedEncOf`, as `intEnc`).
+  good "packed.mem.padded" { p6RoundTrip with dialect := llvm .v0_17_1 } [p6 5 2] (p6 5 2),
+  stuckOn "packed.mem.padded.unknown" p6RoundTrip [p6 5 2],
   good "packed.mem.byte" (pfn #[pkQ] #[⟨1, pkPQ, .alloc⟩, ⟨2, pkPQ, .bitcast false (.inst 1)⟩,
     store 3 2 (.inst 0), ⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4, ret 6 (.inst 5)])
     [pkq 5 false 10] (u8 165),
@@ -1085,7 +1110,9 @@ def packedChecks : List Check := [
   onQ "packed.byteptr.inside" pkPQ #[⟨1, tPU8, .fieldPtr (.inst 0) 2⟩, load 2 tU8 1, ret 3 (.inst 2)]
     .stuck,
   -- An export without `vector_index` may mean a vector lane pointer: no meaning here.
-  onQ "packed.bitptr.lane.unknown" pkBpLane #[load 1 pkU4 0, ret 2 (.inst 1)] .stuck]
+  onQ "packed.bitptr.lane.unknown" pkBpLane #[load 1 pkU4 0, ret 2 (.inst 1)] .stuck,
+  -- `*align(1:6:1) u3`: the field's bits end past the host byte (Sema checks only the offset).
+  onQ "packed.bitptr.past.host" pkBpOver #[store 1 0 (.int pkU3 7), ret 2 (cU8 0)] .stuck]
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++

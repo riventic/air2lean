@@ -383,9 +383,8 @@ SEM = {
     'agg-arg-field-types-unchecked': one(
         '        (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x\n',
         '        (fields.toList.zip (w.items?.getD [])).all fun (_, _) => true\n', 'agg.arg.type'),
-    'agg-arg-count-unchecked': one(
-        '      (layout != "packed" || (packedStruct? f t).isSome) && w.hasCount fields.size &&\n',
-        '      (layout != "packed" || (packedStruct? f t).isSome) && w.items?.isSome &&\n', 'agg.arg.count'),
+    'agg-arg-count-unchecked': one('      else w.hasCount fields.size &&\n', '      else w.items?.isSome &&\n',
+                                   'agg.arg.count'),
     'agg-arg-item-types-unchecked': one('(w.items?.getD []).all fun x => valOkIn f n c x\n',
                                         '(w.items?.getD []).all fun _ => true\n', 'agg.arg.item.type'),
     'agg-cell-count-unchecked': one(
@@ -469,9 +468,11 @@ SEM = {
     'packed-const-zero': one('  | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (litBV d.bits n))',
                              '  | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (litBV d.bits 0))',
                              'packed.const'),
-    'packed-arg-no-value': one(
-        '      (layout != "packed" || (packedStruct? f t).isSome) && w.hasCount fields.size &&\n',
-        '      layout != "packed" && w.hasCount fields.size &&\n', 'packed.field packed.cmp.eq'),
+    'packed-arg-no-value': one('      if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell\n',
+                               '      if layout == "packed" then false\n', 'packed.field packed.cmp.eq packed.arg.nested'),
+    'packed-arg-fields-unchecked': one('      if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell\n',
+                                       '      if layout == "packed" then (packedStruct? f t).isSome && w.noCell\n',
+                                       'packed.arg.type'),
     'bitptr-load-at-bit-zero': one('      @Zig.loadBits Value d.bits d.inst host a off q',
                                    '      @Zig.loadBits Value d.bits d.inst host a 0 q',
                                    'packed.bitptr.load packed.bitptr.load.bool'),
@@ -492,6 +493,10 @@ SEM = {
     'bitptr-lane-unknown-accepted': one(
         '        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)',
         '        !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)', 'packed.bitptr.lane.unknown'),
+    'bitptr-past-host-accepted': one('    | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none',
+                                     '    | some d => some (host, off, d)', 'packed.bitptr.past.host'),
+    'packed-enc-padding-unchecked': one('    if padKnown || d.bits == 8 * Zig.intSize d.bits then',
+                                        '    if true then', 'packed.mem.padded.unknown'),
     'bitptr-in-memory-no-value': one(
         '  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))',
         '  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p))',
