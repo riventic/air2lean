@@ -156,9 +156,6 @@ theorem all_step_full (s : pushAllLocals) (m : Nat) (hk : s.n.toNat < ys.length)
       (floopNext pushAll.again5 (allInv S q C xs ys vs) (allPost S q C xs ys vs) (m + 1)) := by
   unfold pushAll.loop5 floopNext allInv allPost
   fsym [S.push_spec]
-  -- (the `push` that succeeds: its fact `(xs ++ ys.take k).length < C` contradicts `hc`, which
-  -- `fsym` does not read off the context at the branch's end)
-  all_goals exact (hc ‹_›).elim
 
 /-- The last body run: the final test, and the loop ends with every item pushed. -/
 theorem all_step_last (s : pushAllLocals) (hk : s.n.toNat = ys.length)

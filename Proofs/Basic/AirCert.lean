@@ -18,9 +18,9 @@ Outside the certificate fragment:
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
-generic theorem (`CanonCertificate.bound`: `renumber` to `Renumber.execFunc_rename`, `0 <= x`
-checks to `TrueCheck.execFunc_zeroLe`); that binding is per function, and the program-level
-renaming stays trusted:
+generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
+§Canonicalization lists); that binding is per function, and the program-level renaming
+stays trusted:
 
 * `basic.absDiff` trusted-Canon: none
 * `basic.clampAdd` trusted-Canon: none

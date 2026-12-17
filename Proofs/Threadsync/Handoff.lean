@@ -125,7 +125,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto lo prodOf).init tgt g) (
     rw [dispatch_producer]
     refine WP.map (WP.mono ?_ (producer_spec G _ d (Res.plain_of hpP)
       (by rw [show gO rp { ph := .lk } = G 1 from hgu.symm, upd_same]
-          exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
+          exact fitsL.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
     rintro _ G' m' _ ⟨-, hi'⟩
     exact qkid hi'
   | producerAll p =>
@@ -138,7 +138,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto lo prodOf).init tgt g) (
     rw [dispatch_producerAll]
     refine WP.map (WP.mono ?_ (producerAll_spec G _ d (Res.plain_of hpP)
       (by rw [show gO rp { ph := .lk } = G 1 from hgu.symm, upd_same]
-          exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
+          exact fitsL.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
     rintro _ G' m' _ ⟨-, hi'⟩
     exact qkid hi'
   | work p => exact absurd hg.1 (by simp [prodOf])

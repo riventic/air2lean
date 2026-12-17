@@ -302,7 +302,9 @@ payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 
 `reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional array item, or such an
 item's optional payload, is `Zig.Enc.optionRepr`, whose flag byte other than 0 or 1 is
-`.unspecified` (`reprBitSize` admits an optional nowhere else in such a cast). -/
+`.unspecified` (`reprBitSize` admits an optional nowhere else in such a cast). Its error storage
+(an error set, `?E`, `E!T`) is the error integer holding the code in the compilation's numbering
+(`Zig.errorCodeEnc` & co. over `errorTable`, which the checker requires). -/
 partial def emitStorageEnc (structNames : Array (String × String)) (types : Array Ty)
     (errBits : Nat) (id : TyId) (layouts : Array Layout := #[]) (ptrBits : Nat := 64)
     (intExt : Option String := none) (reprOpt : Bool := false) (order : String := ".little") :
@@ -311,6 +313,13 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       (id : TyId) (layouts : Array Layout) :=
     emitStorageEnc structNames types errBits id layouts (ptrBits := ptrBits) (intExt := intExt)
       (reprOpt := reprOpt) (order := order)
+  -- A representation cast's error storage: the error integer over the compilation's numbering
+  -- (`errorTable`), within the declared set (`none`: `anyerror`; `ZigLean/Mem/ErrRepr.lean`).
+  let codeEnc (name : String) (set : TyId) : Option String :=
+    let dom := match types[set]? with
+      | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})"
+      | _ => "none"
+    some s!"Zig.{name} {errBits} errorTable {dom}"
   match types[id]? with
   | some (.int signed bits) => intStorageEnc intExt order layouts id signed bits
   -- A float, a vector under the profile's alignment cap (`Layout.alignCap`): the encoding at the
@@ -321,10 +330,14 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   | some (.ptr size ..) =>
     if !nullablePtrTy types layouts id then none
     else if size == "slice" then some "Zig.nullableSliceEnc" else some "Zig.nullablePtrEnc"
-  | some (.errorSet (some names)) => some s!"{errOp errBits "errorEnc"} {emitErrorDomain names}"
+  | some (.errorSet names?) =>
+    if reprOpt then codeEnc "errorCodeEnc" id
+    else names?.map fun names => s!"{errOp errBits "errorEnc"} {emitErrorDomain names}"
   | some (.optional c) =>
     match types[c]? with
-    | some (.errorSet (some names)) => some s!"{errOp errBits "optionalErrorEnc"} {emitErrorDomain names}"
+    | some (.errorSet names?) =>
+      if reprOpt then codeEnc "optionalErrorCodeEnc" c
+      else names?.map fun names => s!"{errOp errBits "optionalErrorEnc"} {emitErrorDomain names}"
     | _ =>
       let payloadEnc := emitStorageEnc structNames types errBits c layouts
       if reprOpt && !(types[c]? matches some (.ptr ..)) then
@@ -338,6 +351,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     let payloadEnc := emitStorageEnc structNames types errBits payload layouts
     let enc := payloadEnc.getD
       s!"(inferInstance : Zig.Enc ({emitTy structNames types types[payload]! (ptrBits := ptrBits)}))"
+    if reprOpt then (codeEnc "errorUnionCodeEnc" set).map (s!"{·} ({enc})") else
     match types[set]? with
     | some (.errorSet (some names)) => some s!"{errOp errBits "errorUnionEnc"} {emitErrorDomain names} ({enc})"
     | _ =>
@@ -348,7 +362,9 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       s!"@Zig.Future.instEnc ({emitTy structNames types types[r]! (ptrBits := ptrBits)}) ({enc})"
   | some (.tuple fields) => do
     -- The exporter's layout, built from the last field (`Zig.Enc.tupleCons`); `Unit` (no
-    -- fields) has its own instance.
+    -- fields) has its own instance. Its fields keep `reprOpt`: `Check.reprBitSize` admits in
+    -- them what it admits in an item, and only below an item (a named container's dictionary,
+    -- `emitEnc`, builds its fields without `reprOpt`).
     let l ← layouts[id]?
     let (size, align) ← (do pure (← l.size, ← l.align) : Option (Nat × Nat))
     let fieldsOffs := fields.zip l.offsets
@@ -2983,11 +2999,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     (env, some l)
   | .splat a =>
     -- Zig 0.17: `@splat` to an array is the array of `len` copies of the operand, then its
-    -- sentinel if it has one; to a vector, the lane-wise splat.
+    -- sentinel if it has one; to a vector, the lane-wise splat. Every result carries its type: when
+    -- no later use fixes the lane count (`@reduce(.Or, @splat(x) != @splat(y))`), Lean cannot infer it.
     let term := match fc.tyOfId inst.ty, fc.sentinelItem inst.ty with
       | .array len _ _, #[s] => s!"((Vector.replicate {len} {rv a}).push {rv s} : {fc.emitTyOf inst.ty})"
       | .array len _ _, _ => s!"(Vector.replicate {len} {rv a} : {fc.emitTyOf inst.ty})"
-      | _, _ => s!"Zig.Vec.splat {rv a}"
+      | _, _ => s!"(Zig.Vec.splat {rv a} : {fc.emitTyOf inst.ty})"
     let (env, l) := bindVal fc env inst.id s!"({term})"; (env, some l)
   | .arrayToVector a =>
     let (env, l) := bindLet fc env inst.id (fc.vecOfArray a (rv a) inst.ty); (env, some l)

@@ -376,7 +376,13 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (its definition is by cases on it: `lseg X cur none zs` at a list walk's test `cur.isSome`) is
   split when each of its cases decides the condition (`ghostSplit?`, a probe: the case's atom
   unfolds and its facts go into the context; ledger #list-walk-step). A
-  `throw` must be unreachable (the facts are contradictory).
+  `throw` must be unreachable (the facts are contradictory). So may any branch where the walk
+  would stop (a return that neither the planner nor the caller's updates close, a command without
+  a rule, a loop invariant without a plan at the entry): it is closed when its context is
+  contradictory (a call's outcome `⟪xs.length < C⟫` under a hypothesis `¬ xs.length < C`:
+  `refute`, the hypotheses read reducibly, else the arithmetic solver's probe on `False`); only a
+  stop pays for the check (ledger #branch-end-hyp-contradiction; regressions `SepAuto/Walk.lean`,
+  `branch_*_refuted`).
 * **A rule's precondition that is not literally in the state** is planned: the planner closes
   `EUpd P (P₀ ⋆ ?R)` (`?R` is the frame: what is left), so a rule may ask for the full extent of a
   block (`bext`) and one region of its bytes while the state holds the authority, shares and

@@ -1,0 +1,9 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "error_set_bits": 10,
+ "names": [
+  "A",
+  "B"
+ ]
+}

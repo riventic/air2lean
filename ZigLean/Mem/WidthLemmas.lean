@@ -267,8 +267,6 @@ theorem sliceEnc_w64_align : (sliceEnc .w64).align = Enc.align Slice := rfl
 
 theorem allocatorEnc_w64 : allocatorEnc .w64 = (inferInstance : Enc Allocator) := rfl
 
-theorem Ptr.elemOf_64 (p : Ptr) (size : Nat) (i : BitVec 64) : p.elemOf size i = p.elem size i := rfl
-
 theorem Ptr.elemSubOf_64 (p : Ptr) (size : Nat) (i : BitVec 64) :
     p.elemSubOf size i = p.elemSub size i := rfl
 

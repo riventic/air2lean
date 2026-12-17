@@ -7,8 +7,8 @@
     "stage2-air/0.17.1/stage2-x86_64-divergences.setNib.json": "0ce22bcaee82df9f39d9fa1dd6b052f67f84af4d0c1d185d378cc57c4ae969ae"
   },
   "compilers": {
-    "0.16.0": "6da4c22f2adb91cba03e0fe12dd01e6c8cb1f23f0b3433ff440f639839a6d21b",
-    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
+    "0.16.0": "4724f12ae150d89938d9da21493009fdfa6aba6de15573d5125b80b559c67750",
+    "0.17.1": "82603a7e663df53e92417a00a1776393e66d8abecf4ae340ab310ae47a2054aa"
   },
   "manifest_sha256": "cdd28f1454aad8fde340909fbde18c6c12b02c87f11ae07336019ddd7f004315",
   "schema": 1,

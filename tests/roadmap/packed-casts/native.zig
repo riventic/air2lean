@@ -1,5 +1,5 @@
 //! Prints each case of `packed_casts.zig` (and of `logical017.zig` on Zig 0.17, of
-//! `vector_fields.zig`, `auto_items.zig`, `opt_items.zig` and `tuple_items.zig` on 0.14.1/0.15.2, of `sentinel_arrays.zig` up to
+//! `vector_fields.zig`, `auto_items.zig`, `opt_items.zig`, `tuple_items.zig` and `error_items.zig` on 0.14.1/0.15.2, of `sentinel_arrays.zig` up to
 //! 0.16, of `void_casts.zig`, of `void017.zig` on 0.17, of `packed_eq.zig`, of `packed_eq016.zig`
 //! and `packed_const016.zig` from 0.16, and of `zero_bits.zig` from 0.15) as one
 //! line `name: value` on stderr, values in hex; `Model.lean` prints the model's lines for the
@@ -16,6 +16,8 @@ const vf = if (vector_fields) @import("vector_fields.zig") else struct {};
 const ai = if (vector_fields) @import("auto_items.zig") else struct {};
 const oi = if (vector_fields) @import("opt_items.zig") else struct {};
 const ti = if (vector_fields) @import("tuple_items.zig") else struct {};
+const ei = if (vector_fields) @import("error_items.zig") else struct {};
+const tf = if (vector_fields) @import("tuple_fields.zig") else struct {};
 /// Sentinel arrays cast as memory up to 0.16; 0.17 is rejected (`reject_sentinel.zig`).
 const memory = builtin.zig_version.minor <= 16;
 const sa = if (memory) @import("sentinel_arrays.zig") else struct {};
@@ -71,6 +73,27 @@ fn hexs(name: []const u8, a: anytype) void {
         n += s.len;
     }
     line(name, "[{s}]", .{buf[0..n]});
+}
+
+/// `error_items.zig`: this compilation's code of `e`, as a `u128` to shift into inputs. Codes
+/// differ between compilations, so inputs are built from them and results mapped back
+/// (`ixs`); `ModelErr.lean` does the same with the exported numbering.
+fn code(e: anyerror) u128 {
+    return @intFromError(e);
+}
+
+/// Each 16-bit code of `x` as 1 to 4 (`A` to `D`) or 0, the code of item `i` in nibble `i`.
+fn ixs(x: anytype) u32 {
+    var n: u32 = 0;
+    var i: u5 = 0;
+    while (i < @bitSizeOf(@TypeOf(x)) / 16) : (i += 1) {
+        const c: u128 = (@as(u128, x) >> (@as(u7, i) * 16)) & 0xffff;
+        const k: u32 = for ([_]anyerror{ error.A, error.B, error.C, error.D }, 1..) |e, j| {
+            if (c == code(e)) break @intCast(j);
+        } else 0;
+        n |= k << (i * 4);
+    }
+    return n;
 }
 
 fn vec(comptime n: usize, T: type, v: @Vector(n, T)) [n]T {
@@ -178,6 +201,79 @@ pub fn main() void {
         hex("tup_intToTri10", ti.intToTri10(0x0000_009A_0012_3456 << 64));
         hex("tup_intToTri11", ti.intToTri11(0x0000_009A_0012_3456 << 64));
         hex("tup_intToOdd10", ti.intToOdd10(0x005D_0ABC_0000_0000));
+        // `error_items.zig`: inputs from this compilation's codes, results as `ixs`. A code 0 in
+        // an error set, a code without an error or outside the item's set: the model's line is
+        // `unspecified`, native code goes on with a corrupt value.
+        const cA = code(error.A);
+        const cB = code(error.B);
+        const cC = code(error.C);
+        const cD = code(error.D);
+        hex("err_errorsToInt", ixs(ei.errorsToInt(.{ error.A, error.B })));
+        hex("err_intToErrors", ei.intToErrors(@intCast(cA | cB << 16)));
+        hex("err_intToErrorsZero", ei.intToErrors(@intCast(cA << 16)));
+        hex("err_intToErrorsOther", ei.intToErrors(@intCast(cC | cA << 16)));
+        hex("err_intToErrorsUnused", ei.intToErrors(@intCast(0x7fff | cA << 16)));
+        hex("err_anyErrorsToInt", ixs(ei.anyErrorsToInt(.{ error.C, error.D })));
+        hex("err_intToAnyErrors", ei.intToAnyErrors(@intCast(cC | cD << 16)));
+        hex("err_intToAnyErrorsZero", ei.intToAnyErrors(@intCast(cD << 16)));
+        hex("err_optErrorsToInt", ixs(ei.optErrorsToInt(.{ null, error.B })));
+        hex("err_intToOptErrors", ei.intToOptErrors(@intCast(cB << 16)));
+        hex("err_intToOptErrorsOther", ei.intToOptErrors(@intCast(cC | cB << 16)));
+        hex("err_voidUnionsToInt", ixs(ei.voidUnionsToInt(.{ {}, error.A })));
+        hex("err_intToVoidUnions", ei.intToVoidUnions(@intCast(cA << 16)));
+        hex("err_errorUnionsToInt", ei.errorUnionsToInt(.{ 0x1234, 0x5678 }));
+        // An error's payload bytes are undefined: `unspecified`.
+        hex("err_errorUnionsToIntErr", ei.errorUnionsToInt(.{ 0x1234, error.B }));
+        hex("err_intToErrorUnions", ei.intToErrorUnions(0x0000_5678_0000_1234));
+        hex("err_intToErrorUnionsErr", ei.intToErrorUnions(@intCast(cB << 48 | 0xBEEF << 32)));
+        hex("err_intToErrorUnionsBad", ei.intToErrorUnions(0x7fff << 48));
+        hex("err_intToStructUnions", ei.intToStructUnions((0x05 << 64) | (0x1234 << 48)));
+        hex("err_intToStructUnionsErr", ei.intToStructUnions(@intCast(cB << 80)));
+        hex("err_intToOptErrorUnions", ei.intToOptErrorUnions((1 << 80) | (0x5A << 64)));
+        hex("err_intToOptErrorUnionsErr", ei.intToOptErrorUnions(@intCast((1 << 80) | cA << 48)));
+        hex("err_intToOptErrorUnionsNull", ei.intToOptErrorUnions(0x5A << 64));
+        hex("err_intToOptErrorUnionsBadFlag", ei.intToOptErrorUnions(2 << 80));
+        hex("err_gridToInt", ixs(ei.gridToInt(.{ .{ error.A, error.B }, .{ error.B, error.A } })));
+        // Every item valid: one corrupt item makes the model's whole cast `unspecified`.
+        hex("err_intToGrid", ei.intToGrid(@intCast(cA | cA << 16 | cB << 32 | cA << 48)));
+        // `tuple_fields.zig`: error storage, optionals, `auto` structs and tagged unions as tuple
+        // fields of items. Codes as for `error_items.zig`; the other bytes of an integer holding
+        // codes are printed apart (`ixs` reads every 16 bits as a code).
+        const ef = tf.errFieldsToInt(.{ .{ error.A, 0x11, 0x22 }, .{ error.B, 0x33, 0x44 } });
+        hex("tf_errFieldsToInt", ixs(ef & 0x0000_ffff_0000_ffff));
+        hex("tf_errFieldsToIntBytes", ef & 0xffff_0000_ffff_0000);
+        hex("tf_intToErrFields", tf.intToErrFields(@intCast(0x4433 << 48 | cB << 32 | 0x2211 << 16 | cA)));
+        hex("tf_intToErrFieldsZero", tf.intToErrFields(@intCast(0x4433 << 48 | 0x2211 << 16 | cA)));
+        hex("tf_intToErrFieldsOther", tf.intToErrFields(@intCast(cC << 32 | cA)));
+        const af = tf.anyFieldsToInt(.{ .{ 0x1111, error.C }, .{ 0x2222, error.D } });
+        hex("tf_anyFieldsToInt", ixs(af & 0xffff_0000_ffff_0000));
+        hex("tf_anyFieldsToIntData", af & 0x0000_ffff_0000_ffff);
+        hex("tf_intToAnyFields", tf.intToAnyFields(@intCast(cD << 48 | 0x2222 << 32 | cC << 16 | 0x1111)));
+        hex("tf_intToAnyFieldsZero", tf.intToAnyFields(@intCast(cC << 16)));
+        hex("tf_intToOptErrFields", tf.intToOptErrFields(@intCast(0x5555 << 48 | cB << 32)));
+        hex("tf_intToOptErrFieldsNull", tf.intToOptErrFields(0x5555 << 48));
+        hex("tf_intToUnionFields", tf.intToUnionFields(0x5A << 80 | 0x77 << 48));
+        hex("tf_intToUnionFieldsErr", tf.intToUnionFields(@intCast(cA << 64)));
+        hex("tf_intToOptUnionFields", tf.intToOptUnionFields(1 << 96 | 0x5A << 80));
+        hex("tf_intToOptUnionFieldsErr", tf.intToOptUnionFields(@intCast(1 << 96 | cB << 64)));
+        hex("tf_intToOptUnionFieldsNull", tf.intToOptUnionFields(0x5A << 80));
+        hex("tf_intToOptUnionFieldsBadFlag", tf.intToOptUnionFields(2 << 96));
+        hex("tf_optFieldsToInt", tf.optFieldsToInt(.{ .{ 0x11, 0x22 }, .{ 0x44, 0x33 } }));
+        // A null payload's byte is undefined: `unspecified`.
+        hex("tf_optFieldsToIntNull", tf.optFieldsToInt(.{ .{ 0x11, 0x22 }, .{ null, 0x33 } }));
+        hex("tf_intToOptFields", tf.intToOptFields(0x33_01_44 << 24));
+        hex("tf_intToOptFieldsNull", tf.intToOptFields(0x33_00_44 << 24));
+        hex("tf_intToOptFieldsBadFlag", tf.intToOptFields(0x33_02_44 << 24));
+        hex("tf_intToAutoFields", tf.intToAutoFields(0x05_1234 << 32));
+        hex("tf_intToTaggedFields", tf.intToTaggedFields(0x07 << 80 | 0x01 << 64 | 0x1234 << 48));
+        hex("tf_intToTaggedFieldsA", tf.intToTaggedFields(0x07 << 80 | 0x12 << 48));
+        hex("tf_nestedToInt", ixs(tf.nestedToInt(.{ .{.{ error.B, 0x1111 }}, .{.{ error.A, 0x2222 }} }) & 0x0000_ffff_0000_ffff));
+        hex("tf_intToNested", tf.intToNested(@intCast(cA << 32 | cB)));
+        hex("tf_intToOptTuples", tf.intToOptTuples(@intCast(1 << 80 | 0xBEEF << 64 | cB << 48)));
+        hex("tf_intToOptTuplesNull", tf.intToOptTuples(0xBEEF << 64));
+        hex("tf_intToUnionTuples", tf.intToUnionTuples(@intCast(0x1234 << 64 | cD << 48 | cC)));
+        hex("tf_intToUnionTuplesErr", tf.intToUnionTuples(@intCast(cB << 80 | cC)));
+        hex("tf_intToUnionTuplesOther", tf.intToUnionTuples(@intCast(0x1234 << 64 | cA << 48 | cC)));
     }
     if (logical) {
         hex("nestedToInt", l17.nestedToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));

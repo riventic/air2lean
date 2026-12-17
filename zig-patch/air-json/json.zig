@@ -1135,15 +1135,41 @@ const W = struct {
     /// `@errorFromInt` bound check `cmp_lt_errors_len` (`cmp_lte_errors_len` from 0.16.0). Also
     /// 0.14.1's `error_name`, which indexes the name table with the sign-extended code: only the
     /// error count bounds the codes it reads. Tags are compared by name: not every version has
-    /// each.
+    /// each. Also a `bitcast` whose operand or result holds error storage in an array item
+    /// (`itemHoldsErrors`): Zig 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`, a memory
+    /// reinterpretation whose bytes are the compilation's codes (L07).
     fn convertsErrorInt(w: *W, tag: Air.Inst.Tag, inst: Air.Inst.Index) bool {
         if (Compat.isErrorIntTag(tag)) return true;
         if (!Compat.isBitcast(tag)) return false;
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
-        const result = w.air.typeOfIndex(inst, ip).zigTypeTag(zcu) == .error_set;
-        const operand = w.air.typeOf(w.data(inst).ty_op.operand, ip).zigTypeTag(zcu) == .error_set;
-        return result != operand;
+        const result_ty = w.air.typeOfIndex(inst, ip);
+        const operand_ty = w.air.typeOf(w.data(inst).ty_op.operand, ip);
+        const result = result_ty.zigTypeTag(zcu) == .error_set;
+        const operand = operand_ty.zigTypeTag(zcu) == .error_set;
+        return result != operand or itemHoldsErrors(zcu, result_ty) or itemHoldsErrors(zcu, operand_ty);
+    }
+
+    /// `ty` is an array whose items hold error storage (`holdsErrors`).
+    fn itemHoldsErrors(zcu: *Zcu, ty: Type) bool {
+        return ty.zigTypeTag(zcu) == .array and holdsErrors(zcu, ty.childType(zcu));
+    }
+
+    /// `ty` is error storage (an error set or an error union) or holds it at any depth through
+    /// arrays, optional payloads and the fields of tuples, which the cast's own encodings decode
+    /// (the translator's `Check.reprBitSize` follows the same edges: a tuple's fields are items).
+    /// A field of a struct or union is not followed: the translator rejects error storage there.
+    /// Recursion follows types held by value, which cannot form a cycle.
+    fn holdsErrors(zcu: *Zcu, ty: Type) bool {
+        return switch (ty.zigTypeTag(zcu)) {
+            .error_set, .error_union => true,
+            .array => holdsErrors(zcu, ty.childType(zcu)),
+            .optional => holdsErrors(zcu, ty.optionalChild(zcu)),
+            .@"struct" => ty.isTuple(zcu) and for (0..ty.structFieldCount(zcu)) |i| {
+                if (holdsErrors(zcu, ty.fieldType(i, zcu))) break true;
+            } else false,
+            else => false,
+        };
     }
 
     fn data(w: *W, inst: Air.Inst.Index) Air.Inst.Data {

@@ -97,6 +97,9 @@ def tPPr : TyId := 51
 def tC7 : TyId := 52
 def tPC7 : TyId := 53
 def tArrL : TyId := 54
+def tPU64 : TyId := 62
+def tPMany : TyId := 63
+def tArrZv : TyId := 64
 
 /-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
 padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
@@ -129,7 +132,23 @@ def enumTypes : Array Ty := #[
   .ptr "one" false tOptL, .ptr "one" false tPr, .enum "C7" tI7 false #[("m", -1)],
   .ptr "one" false tC7, .array 2 tL false]
 
-def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes
+def tF16 : TyId := 55
+def tF32 : TyId := 56
+def tF64 : TyId := 57
+def tF80 : TyId := 58
+def tF128 : TyId := 59
+def tPF64 : TyId := 60
+def tOptF32 : TyId := 61
+
+/-- The float types, `*f64` and `?f32`. -/
+def floatTypes : Array Ty := #[
+  .float 16, .float 32, .float 64, .float 80, .float 128, .ptr "one" false tF64, .optional tF32]
+
+/-- The pointers into a slice's fields (`*u64`, `*[*]u8`) and `[2:5]u8`, an array whose sentinel
+has its exported value (`sentinel_value`). -/
+def bulkTypes : Array Ty := #[.ptr "one" false tU64, .ptr "one" false tMany, .array 2 tU8 true]
+
+def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -160,7 +179,16 @@ def enumLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }, ptrLayout 1,
   ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }]
 
-def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts
+def floatLayouts : Array Layout := #[
+  { size := some 2, align := some 2 }, { size := some 4, align := some 4 },
+  { size := some 8, align := some 8 }, { size := some 16, align := some 16 },
+  { size := some 16, align := some 16 }, ptrLayout 8, { size := some 8, align := some 4 }]
+
+def bulkLayouts : Array Layout := #[ptrLayout 8, ptrLayout 8,
+  { size := some 3, align := some 1, sentinel := true, sentinelValue := some (.int 5) }]
+
+def layouts : Array Layout :=
+  baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -546,12 +574,17 @@ def aggChecks : List Check := [
     [u8 7, u32 9] (pair 7 9),
   good "agg.init.array" (fn #[tU8, tU8] #[⟨2, tArr2, .aggregateInit #[.inst 0, .inst 1]⟩,
     ret 3 (.inst 2)]) [u8 3, u8 4] (two (u8 3) (u8 4)),
-  -- `[2:0]u8`: the instruction has the two items without the sentinel, whose value is not in the
-  -- exported type, so it has no meaning here; nor has one with the sentinel as an operand.
+  -- `[2:5]u8`: the instruction has the two items, the sentinel's exported value comes last.
+  good "agg.init.sentinel.value" (fn #[tU8, tU8] #[⟨2, tArrZv, .aggregateInit #[.inst 0, .inst 1]⟩,
+    ret 3 (.inst 2)]) [u8 3, u8 4] (.ofList [u8 3, u8 4, u8 5]),
+  -- `[2:0]u8` without the sentinel's value in the export has no meaning here; nor has an
+  -- instruction with the sentinel as an operand.
   stuckOn "agg.init.sentinel" (fn #[tU8, tU8] #[⟨2, tArrZ, .aggregateInit #[.inst 0, .inst 1]⟩,
     ret 3 (.inst 2)]) [u8 3, u8 4],
   stuckOn "agg.init.sentinel.items" (fn #[tU8, tU8] #[⟨2, tArrZ,
     .aggregateInit #[.inst 0, .inst 1, cU8 0]⟩, ret 3 (.inst 2)]) [u8 3, u8 4],
+  stuckOn "agg.init.sentinel.value.items" (fn #[tU8, tU8] #[⟨2, tArrZv,
+    .aggregateInit #[.inst 0, .inst 1, cU8 5]⟩, ret 3 (.inst 2)]) [u8 3, u8 4],
   stuckOn "agg.init.count" (fn #[tU8] #[⟨1, tP, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
   good "agg.init.packed" (fn #[tU8] #[⟨1, tK, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7]
     (.ofList [u8 7]),
@@ -1153,10 +1186,287 @@ def packedChecks : List Check := [
     load 2 pkU4 1, ret 3 (.inst 2)] with dialect := { llvm .v0_17_1 with endian := .big } }
     [.ptr (p.elem 1 3)], .stuck⟩]
 
+/-! ## Floats
+
+A float is its bits; the literals are IEEE encodings written out (`f64` `1.0` is
+`0x3FF0000000000000`), the expected results computed independently with exact rationals. The
+model's NaN is the canonical quiet NaN (`f64` `0x7FF8000000000000`, `f80` `0x7FFFC000000000000000`). -/
+
+def fv (fmt : Zig.FloatFmt) (bits : Nat) : Value := .float fmt ⟨BitVec.ofNat fmt.width bits⟩
+def d (bits : Nat) : Value := fv .f64 bits
+def s32 (bits : Nat) : Value := fv .f32 bits
+
+def d1 := d 0x3FF0000000000000
+def d2 := d 0x4000000000000000
+def d3 := d 0x4008000000000000
+def dHalf3 := d 0x3FF8000000000000
+def dNaN := d 0x7FF8000000000000
+def dNaNp := d 0x7FF8000000000001
+
+/-- `f` with the dialect `dl`. -/
+def withDialect (dl : Dialect) (f : Func) : Func := { f with dialect := dl }
+
+def aarch64 : Dialect := { Dialect.ofVersion .v0_17_1 with arch := "aarch64", os := "macos" }
+
+/-- `op` on `f64` `(1, 2)`, `(2, 2)` and `(2, 1)`. -/
+def fcmpRow (label : String) (op : CmpOp) (lt eq gt : Bool) : List Check := [
+  good s!"float.cmp.{label}.less" (bin tF64 tBool (.cmp op)) [d1, d2] (.bool lt),
+  good s!"float.cmp.{label}.equal" (bin tF64 tBool (.cmp op)) [d2, d2] (.bool eq),
+  good s!"float.cmp.{label}.greater" (bin tF64 tBool (.cmp op)) [d2, d1] (.bool gt)]
+
+/-- `f(p, x) = (p.* = x; p.*)` on an 8-byte block. -/
+def storeLoadF64 (f : Func) (x : Value) : Zig.MemM Value := do
+  let p ← Zig.allocStack 8 8
+  exec f [.ptr p, x]
+
+def roundTripF64 : Func := fn #[tPF64, tF64] #[store 2 0 (.inst 1), load 3 tF64 0, ret 4 (.inst 3)]
+
+def mulAdd (t : TyId) : Func :=
+  fn #[t, t, t] #[⟨3, t, .mulAdd (.inst 0) (.inst 1) (.inst 2)⟩, ret 4 (.inst 3)]
+
+/-- `@divExact(a, b)` on `f64` with safety: `r = div_trunc(a, b)` under Sema's
+`exactDivisionRemainder` check of `r == @floor(r)` (`rnd`: another rounding, which is not that
+check). -/
+def divExactSafe (rnd : FloatRoundOp := .floor) : Func :=
+  fn #[tF64, tF64] #[⟨2, tF64, .div .divTrunc (.inst 0) (.inst 1)⟩,
+    ⟨3, tF64, .floatRound rnd (.inst 2)⟩, ⟨4, tBool, .cmp .eq (.inst 2) (.inst 3)⟩,
+    ⟨5, tVoid, .block #[⟨6, tNoret, .condBr (.inst 4) #[⟨7, tNoret, .br 5 .void⟩]
+      #[⟨8, tNoret, .call (.func (fullPanic "exactDivisionRemainder") true none) #[]⟩,
+        ⟨9, tNoret, .unreach⟩]⟩]⟩,
+    ret 10 (.inst 2)]
+
+def fdiv (op : DivOp) (t : TyId := tF64) : Func := bin t t (.div op)
+
+/-- `Sem.unsupported` gives instruction `id` of `f` (at the top level) a reason, or none. -/
+def coverage (name : String) (f : Func) (id : InstId) (outside : Bool) : Check :=
+  ⟨name, pure (.bool ((f.body.find? (·.id == id)).any fun i =>
+    !(unsupported f (fun _ => false) (fun _ => some tF64) (fun _ => true) i).isEmpty)),
+    .val (.bool outside)⟩
+
+/-- The division family on floats: one rounded division, then the rounding to an integer; `@rem`
+and `@mod` exact; no check of the divisor. -/
+def floatDivChecks : List Check := [
+  good "float.div.trunc" (fdiv .divTrunc) [d3, d2] d1,
+  good "float.div.trunc.negative" (fdiv .divTrunc) [d 0xC008000000000000, d2] (d 0xBFF0000000000000),
+  good "float.div.trunc.zero.sign" (fdiv .divTrunc) [d 0xBFF0000000000000, d2] (d 0x8000000000000000),
+  good "float.div.trunc.by.zero" (fdiv .divTrunc) [d1, d 0] (d 0x7FF0000000000000),
+  good "float.div.trunc.nan" (fdiv .divTrunc) [dNaNp, d1] dNaN,
+  good "float.div.floor" (fdiv .divFloor) [d 0xC008000000000000, d2] (d 0xC000000000000000),
+  good "float.div.floor.subnormal" (fdiv .divFloor) [d 0x8000000000000001, d1] (d 0xBFF0000000000000),
+  good "float.div.ceil" (fdiv .divCeil) [d3, d2] d2,
+  -- `div_exact` (no safety): every inexact quotient is illegal, an infinite or NaN one too.
+  good "float.div.exact" (fdiv .divExact) [d 0x4018000000000000, d3] d2,
+  bad "float.div.exact.inexact" (fdiv .divExact) [d3, d2] .illegal,
+  bad "float.div.exact.by.zero" (fdiv .divExact) [d1, d 0] .illegal,
+  -- With safety, as native code runs it: the truncated quotient, Sema's panic for a NaN one. The
+  -- language's illegal inexact quotient is the generated code's, so the function is outside.
+  good "float.div.exact.checked" divExactSafe [d 0x4018000000000000, d3] d2,
+  good "float.div.exact.checked.inexact" divExactSafe [d3, d2] d1,
+  bad "float.div.exact.checked.nan" divExactSafe [d 0, d 0] .panic,
+  coverage "float.div.exact.checked.outside" divExactSafe 2 true,
+  -- A check that compares with another rounding is not `@divExact`'s: `@divTrunc`.
+  coverage "float.div.trunc.ceil.check" (divExactSafe .ceil) 2 false,
+  coverage "float.div.trunc.inside" (fdiv .divTrunc) 2 false,
+  -- `@rem` takes the dividend's sign, `@mod` the divisor's.
+  good "float.rem" (fdiv .rem) [d 0xC01C000000000000, d2] (d 0xBFF0000000000000),
+  good "float.mod" (fdiv .mod) [d 0xC01C000000000000, d2] d1,
+  good "float.rem.zero.sign" (fdiv .rem) [d 0xC000000000000000, d1] (d 0x8000000000000000),
+  good "float.rem.by.zero" (fdiv .rem) [d 0x401C000000000000, d 0] dNaN,
+  good "float.rem.by.inf" (fdiv .rem) [d3, d 0x7FF0000000000000] d3,
+  good "float.rem.of.inf" (fdiv .rem) [d 0x7FF0000000000000, d1] dNaN,
+  good "float.rem.subnormal" (fdiv .rem) [d 3, d 2] (d 1),
+  -- Every format.
+  good "float.div.trunc.f16" (fdiv .divTrunc tF16) [fv .f16 0x4700, fv .f16 0x4000] (fv .f16 0x4200),
+  good "float.mod.f32" (fdiv .mod tF32) [s32 0xC0E00000, s32 0x40000000] (s32 0x3F800000),
+  good "float.rem.f80" (fdiv .rem tF80) [fv .f80 0x4001E000000000000000, fv .f80 0x40008000000000000000]
+    (fv .f80 0x3FFF8000000000000000),
+  good "float.div.floor.f128" (fdiv .divFloor tF128)
+    [fv .f128 0xC0008000000000000000000000000000, fv .f128 0x40000000000000000000000000000000]
+    (fv .f128 0xC0000000000000000000000000000000),
+  -- An `f80` unnormal: group C of `@rem`; a NaN to the x87 division; soft-float on aarch64.
+  bad "float.rem.f80.unnormal" (fdiv .rem tF80) [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000]
+    .unspecified,
+  good "float.div.trunc.f80.unnormal" (fdiv .divTrunc tF80)
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] (fv .f80 0x7FFFC000000000000000),
+  bad "float.div.trunc.f80.unnormal.aarch64" (withDialect aarch64 (fdiv .divTrunc tF80))
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified]
+
+def floatChecks : List Check := [
+  -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
+  good "float.add" (bin tF64 tF64 (.arith .add .checked)) [d1, d2] d3,
+  good "float.sub" (bin tF64 tF64 (.arith .sub .wrap)) [d3, d1] d2,
+  good "float.mul" (bin tF64 tF64 (.arith .mul .checked)) [dHalf3, d2] d3,
+  good "float.add.rounds" (bin tF32 tF32 (.arith .add .checked)) [s32 0x4B800000, s32 0x3F800000]
+    (s32 0x4B800000),
+  good "float.mul.nan" (bin tF64 tF64 (.arith .mul .checked)) [d 0, d 0x7FF0000000000000] dNaN,
+  stuckOn "float.add.format" (fn #[tF32, tF32] #[⟨2, tF64, .arith .add .checked (.inst 0) (.inst 1)⟩,
+    ret 3 (.inst 2)]) [s32 0x3F800000, s32 0x3F800000],
+  good "float.div" (bin tF64 tF64 .divFloat) [d3, d2] dHalf3,
+  good "float.div.zero" (bin tF64 tF64 .divFloat) [d1, d 0] (d 0x7FF0000000000000),
+  good "float.max" (bin tF64 tF64 (.minMax true)) [d1, d2] d2,
+  good "float.min" (bin tF64 tF64 (.minMax false)) [d1, d2] d1,
+  good "float.max.nan" (bin tF64 tF64 (.minMax true)) [dNaN, d1] d1,
+  bad "float.max.zeros" (bin tF64 tF64 (.minMax true)) [d 0, d 0x8000000000000000] .unspecified,
+  -- `@mulAdd` rounds once: `(1 + 2⁻³⁰)² - (1 + 2⁻²⁹)` is `2⁻⁶⁰`, where a rounded product gives 0.
+  good "float.muladd" (mulAdd tF64) [d 0x3FF0000000400000, d 0x3FF0000000400000, d 0xBFF0000000800000]
+    (d 0x3C30000000000000),
+  -- `f16`: through `f64` from Zig 0.17.1 (the legacy profile: x86_64's routine), through `f32` before.
+  good "float.muladd.f16.f64" (mulAdd tF16) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687),
+  good "float.muladd.f16.f32" (withDialect (.ofVersion .v0_16_0) (mulAdd tF16))
+    [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4688),
+  -- The sign-bit operations keep a NaN's payload.
+  good "float.neg" (un tF64 tF64 .neg) [d1] (d 0xBFF0000000000000),
+  good "float.neg.nan" (un tF64 tF64 .neg) [dNaNp] (d 0xFFF8000000000001),
+  good "float.abs" (un tF64 tF64 .abs) [d 0xC000000000000000] d2,
+  good "float.sqrt" (un tF64 tF64 .sqrt) [d 0x4010000000000000] d2,
+  good "float.sqrt.negative" (un tF64 tF64 .sqrt) [d 0xBFF0000000000000] dNaN,
+  -- `f128` `@sqrt(2)`: correctly rounded from Zig 0.16.0, through `f64` before.
+  good "float.sqrt.f128" (un tF128 tF128 .sqrt) [fv .f128 0x40000000000000000000000000000000]
+    (fv .f128 0x3fff6a09e667f3bcc908b2fb1366ea95),
+  good "float.sqrt.f128.legacy" (withDialect (.ofVersion .v0_15_2) (un tF128 tF128 .sqrt))
+    [fv .f128 0x40000000000000000000000000000000] (fv .f128 0x3fff6a09e667f3bcd000000000000000),
+  good "float.floor" (un tF64 tF64 (.floatRound .floor)) [dHalf3] d1,
+  good "float.ceil" (un tF64 tF64 (.floatRound .ceil)) [dHalf3] d2,
+  good "float.trunc" (un tF64 tF64 (.floatRound .trunc)) [d 0xBFF8000000000000] (d 0xBFF0000000000000),
+  good "float.round" (un tF64 tF64 (.floatRound .round)) [d 0x4004000000000000] d3,
+  -- Conversions.
+  good "float.conv.narrow" (un tF64 tF32 .floatConv) [d 0x3FB999999999999A] (s32 0x3DCCCCCD),
+  good "float.conv.widen" (un tF32 tF64 .floatConv) [s32 0x3F800000] d1,
+  -- An `f80` pseudo-denormal has no defined `f128` extension.
+  bad "float.conv.f80.pseudo" (un tF80 tF128 .floatConv) [fv .f80 0x00008000000000000000] .unspecified,
+  good "float.from.int.signed" (un tI8 tF64 .floatFromInt) [i8 (-3)] (d 0xC008000000000000),
+  good "float.from.int.unsigned" (un tU8 tF32 .floatFromInt) [u8 255] (s32 0x437F0000),
+  good "float.to.int" (un tF64 tI8 (.intFromFloat true)) [d 0xC004000000000000] (i8 (-2)),
+  bad "float.to.int.overflow" (un tF64 tU8 (.intFromFloat true)) [d 0x4072C00000000000] .overflow,
+  bad "float.to.int.overflow.unsafe" (un tF64 tU8 (.intFromFloat false)) [d 0x4072C00000000000] .illegal,
+  bad "float.to.int.nan" (un tF64 tU8 (.intFromFloat true)) [dNaN] .illegal,
+  -- Comparisons: a NaN is unordered, `-0 == +0`.
+  good "float.cmp.nan.eq" (bin tF64 tBool (.cmp .eq)) [dNaN, dNaN] (.bool false),
+  good "float.cmp.nan.ne" (bin tF64 tBool (.cmp .ne)) [dNaN, dNaN] (.bool true),
+  good "float.cmp.nan.lt" (bin tF64 tBool (.cmp .lt)) [dNaN, d1] (.bool false),
+  good "float.cmp.zeros" (bin tF64 tBool (.cmp .eq)) [d 0, d 0x8000000000000000] (.bool true),
+  -- `@bitCast` between a float and an integer of its width; a NaN has no bits.
+  good "float.bitcast.to.int" (un tF32 tU32 (.bitcast false)) [s32 0x3F800000] (u32 0x3F800000),
+  good "float.bitcast.of.int" (un tU64 tF64 (.bitcast false)) [u64 0x3FF0000000000000] d1,
+  bad "float.bitcast.nan" (un tF64 tU64 (.bitcast false)) [dNaNp] .unspecified,
+  stuckOn "float.bitcast.width" (un tF64 tU32 (.bitcast false)) [d1],
+  -- Constants are their bits, NaN payloads included.
+  good "float.const" (fn #[] #[ret 0 (.float tF64 0x7FF8000000000001)]) [] dNaNp,
+  good "float.const.opt" (fn #[] #[ret 0 (.optSome tOptF32 (.float tF32 0x3FC00000))]) []
+    (.optSome (s32 0x3FC00000)),
+  good "float.wrap.optional" (un tF32 tOptF32 .wrapOptional) [s32 0x3FC00000] (.optSome (s32 0x3FC00000)),
+  stuckOn "float.arg.format" (fn #[tF64] #[ret 1 (.inst 0)]) [s32 0x3F800000],
+  -- Memory: the bits as an integer of the width; a NaN's bytes are undefined.
+  ⟨"float.mem.round.trip", storeLoadF64 roundTripF64 dHalf3, .val dHalf3⟩,
+  ⟨"float.mem.nan", storeLoadF64 roundTripF64 dNaNp, .err .unspecified⟩,
+  ⟨"float.mem.int.bytes", (do
+      let p ← Zig.allocStack 8 8
+      Zig.store 8 p (0x3FF8000000000000 : BitVec 64)
+      exec (fn #[tPF64] #[load 1 tF64 0, ret 2 (.inst 1)]) [.ptr p]), .val dHalf3⟩,
+  -- Under an alignment cap the generated code has another encoding: not modelled.
+  ⟨"float.mem.capped", storeLoadF64 { roundTripF64 with
+      layouts := layouts.set! tF64 { size := some 8, align := some 4 } } dHalf3, .stuck⟩,
+  -- On aarch64 `f80` is soft-float: an operation on a noncanonical encoding (here an unnormal) is
+  -- unspecified, except a sign-bit operation. On x86_64 the unnormal is a NaN.
+  good "float.f80.unnormal" (bin tF80 tF80 (.arith .add .checked))
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] (fv .f80 0x7FFFC000000000000000),
+  bad "float.f80.unnormal.aarch64" (withDialect aarch64 (bin tF80 tF80 (.arith .add .checked)))
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified,
+  good "float.f80.unnormal.aarch64.neg" (withDialect aarch64 (un tF80 tF80 .neg))
+    [fv .f80 0x3FFF0000000000000000] (fv .f80 0xBFFF0000000000000000),
+  stuckOn "float.libm" (un tF64 tF64 (.libm .sin)) [d1]] ++
+  floatDivChecks ++
+  fcmpRow "lt" .lt true false false ++ fcmpRow "le" .le true true false ++
+  fcmpRow "gt" .gt false false true ++ fcmpRow "ge" .ge false true true ++
+  fcmpRow "eq" .eq false true false ++ fcmpRow "ne" .ne true false true
+
+/-! ## Bulk memory, slicing and parent pointers -/
+
+/-- A function of the parameter types `pts`, run on the four bytes with the arguments `args p`. -/
+def onBytesN (name : String) (pts : Array TyId) (args : Zig.Ptr → List Value) (body : Array Inst)
+    (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec (fn pts body) (args p), want⟩
+
+/-- `@memcpy` (`move`: `@memmove`) from the slice `src p` to the slice `dst p`, then item 3 of the
+bytes. -/
+def copy (name : String) (move : Bool) (dst src : Zig.Ptr → Value) (want : Outcome)
+    (st : TyId := tSlice) : Check :=
+  onBytesN name #[tSlice, st, tMany] (fun p => [dst p, src p, .ptr p])
+    #[⟨3, tVoid, .memcpy move (.inst 0) (.inst 1)⟩, ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 3)⟩,
+      ret 5 (.inst 4)] want
+
+def at2 (p : Zig.Ptr) : Value := .slice ⟨p.elem 1 2, 2⟩
+def front (n : Nat) (p : Zig.Ptr) : Value := .slice ⟨p, BitVec.ofNat 64 n⟩
+
+/-- The body that stores the slice parameter in a block, then takes the field `len` (its length) or
+not (its item pointer) through a pointer to it. -/
+def sliceField (len : Bool) (rest : Array Inst) : Array Inst :=
+  #[⟨1, tPSlice, .alloc⟩, ⟨2, tPSlice, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+    ⟨4, if len then tPU64 else tPMany, .sliceFieldPtr len (.inst 2)⟩] ++ rest
+
+def bulkChecks : List Check := [
+  onBytes "bulk.memset.slice" tSlice whole #[⟨1, tVoid, .memset (.inst 0) (cU8 7)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 0) (cIdx 3)⟩, ret 3 (.inst 2)] (.val (u8 7)),
+  -- `@memset` writes the slice's items and no byte after them.
+  onBytesN "bulk.memset.len" #[tSlice, tMany] (fun p => [front 2 p, .ptr p])
+    #[⟨2, tVoid, .memset (.inst 0) (cU8 7)⟩, ⟨3, tU8, .ptrElemVal (.inst 1) (cIdx 1)⟩, ret 4 (.inst 3)]
+    (.val (u8 7)),
+  onBytesN "bulk.memset.len.after" #[tSlice, tMany] (fun p => [front 2 p, .ptr p])
+    #[⟨2, tVoid, .memset (.inst 0) (cU8 7)⟩, ⟨3, tU8, .ptrElemVal (.inst 1) (cIdx 2)⟩, ret 4 (.inst 3)]
+    (.val (u8 30)),
+  onBytes "bulk.memset.array" tPArr2 .ptr #[⟨1, tVoid, .memset (.inst 0) (cU8 7)⟩,
+    ⟨2, tU8, .ptrElemVal (.inst 0) (cIdx 1)⟩, ret 3 (.inst 2)] (.val (u8 7)),
+  onBytes "bulk.memset.undef" tSlice whole #[⟨1, tVoid, .memset (.inst 0) (.undef tU8)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 0) (cIdx 0)⟩, ret 3 (.inst 2)] (.err .unspecified),
+  -- A many-item pointer has no count; a value of another type has no bytes of the item type.
+  onBytes "bulk.memset.many" tMany .ptr #[⟨1, tVoid, .memset (.inst 0) (cU8 7)⟩, ret 2 (cU8 0)] .stuck,
+  onBytes "bulk.memset.type" tSlice whole #[⟨1, tVoid, .memset (.inst 0) (.bool true)⟩,
+    ret 2 (cU8 0)] .stuck,
+  copy "bulk.memcpy" false at2 (front 2) (.val (u8 20)),
+  copy "bulk.memcpy.overlap" false (fun p => .slice ⟨p.elem 1 1, 2⟩) (front 2) (.err .illegal),
+  copy "bulk.memcpy.len" false at2 (front 1) (.err .illegal),
+  -- `@memmove` reads every byte before it writes one: `10 10 20 40`.
+  copy "bulk.memmove.overlap" true (fun p => .slice ⟨p.elem 1 1, 2⟩) (front 2) (.val (u8 40)),
+  onBytesN "bulk.memmove.overlap.item" #[tSlice, tSlice, tMany]
+    (fun p => [.slice ⟨p.elem 1 1, 2⟩, front 2 p, .ptr p])
+    #[⟨3, tVoid, .memcpy true (.inst 0) (.inst 1)⟩, ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 2)⟩,
+      ret 5 (.inst 4)] (.val (u8 20)),
+  -- From a many-item pointer: the destination's count.
+  copy "bulk.memcpy.many" false at2 .ptr (.val (u8 20)) tMany,
+  onBytesN "bulk.memcpy.many.both" #[tMany, tMany] (fun p => [.ptr p, .ptr p])
+    #[⟨2, tVoid, .memcpy false (.inst 0) (.inst 1)⟩, ret 3 (cU8 0)] .stuck,
+  -- `@fieldParentPtr`: the field pointer back to its struct, `extern` and with no defined layout.
+  good "parent.extern" (fn #[] #[⟨0, tPS, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 1⟩,
+    ⟨2, tPU32, .fieldPtr (.inst 0) 2⟩, store 3 1 (cU8 9), ⟨4, tPS, .fieldParentPtr (.inst 2) 2⟩,
+    ⟨5, tPU8, .fieldPtr (.inst 4) 1⟩, load 6 tU8 5, ret 7 (.inst 6)]) [] (u8 9),
+  good "parent.auto" (byFields true #[⟨7, tPP, .fieldParentPtr (.inst 3) 0⟩,
+    ⟨8, tPU32, .fieldPtr (.inst 7) 1⟩, load 9 tU32 8, ret 10 (.inst 9)]) [u8 0] (u32 9),
+  -- Four bytes hold no `P` (eight): illegal for a struct with no defined layout, unchecked for an
+  -- `extern` one.
+  onBytes "parent.auto.outside" tPU32 .ptr #[⟨1, tPP, .fieldParentPtr (.inst 0) 1⟩, ret 2 (cU8 0)]
+    (.err .illegal),
+  onBytes "parent.extern.unchecked" tPU8 .ptr #[⟨1, tPS, .fieldParentPtr (.inst 0) 0⟩, ret 2 (cU8 0)]
+    (.val (u8 0)),
+  -- A slice in memory: the item pointer, then the length.
+  onBytes "slice.field.len" tSlice whole (sliceField true #[load 5 tU64 4, ret 6 (.inst 5)])
+    (.val (u64 4)),
+  onBytes "slice.field.ptr" tSlice whole (sliceField false #[load 5 tMany 4,
+    ⟨6, tU8, .ptrElemVal (.inst 5) (cIdx 2)⟩, ret 7 (.inst 6)]) (.val (u8 30)),
+  onBytes "slice.make" tMany .ptr #[⟨1, tSlice, .slice (.inst 0) (cIdx 2)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx 1)⟩, ret 3 (.inst 2)] (.val (u8 20)),
+  onBytes "slice.make.bounds" tMany .ptr #[⟨1, tSlice, .slice (.inst 0) (cIdx 2)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx 2)⟩, ret 3 (.inst 2)] (.err .illegal),
+  onBytes "slice.array" tPArr2 .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩,
+    ret 3 (.inst 2)] (.val (u64 2)),
+  -- The slice of `*[2:0]u8` has the two items, not the sentinel.
+  onBytes "slice.array.sentinel" tPArrZ .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩,
+    ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)] (.val (u64 2)),
+  onBytes "slice.array.many" tMany .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩, ret 2 (cU8 0)] .stuck]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ packedChecks
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks
 
 end SemArms
 

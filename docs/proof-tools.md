@@ -30,7 +30,7 @@ are updates that read the labels from the memory (`EUpd.arr_join`, `EUpd.arr_unf
 `FTotalTriple.arr_load` and `FTotalTriple.arr_store` (an in-bounds item `p.elem (Enc.size T) i`
 at the type's alignment; the array stays whole, the bound `i.toNat < xs.length` is a side
 condition; item `0` through `p` itself, the form the walk gives `p.elem _ 0`, by
-`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elem_of` and the provider
+`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elemOf_of` (an index of any width) and the provider
 `Live.arr`. For example:
 
 ```lean

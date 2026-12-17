@@ -1514,9 +1514,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
     "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).",
     "A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a",
-    "generic theorem (`CanonCertificate.bound`: `renumber` to `Renumber.execFunc_rename`, `0 <= x`",
-    "checks to `TrueCheck.execFunc_zeroLe`); that binding is per function, and the program-level",
-    "renaming stays trusted:", ""]
+    "generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md",
+    "§Canonicalization lists); that binding is per function, and the program-level renaming",
+    "stays trusted:", ""]
   let firedOf : Std.HashMap String (Array String) := .ofList canonFired.toList
   for f in funcs do
     let some fired := firedOf[f.name]? | throw s!"no Canon trace for {f.name}"

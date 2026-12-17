@@ -425,13 +425,29 @@ def f16MulAdd (d : Dialect) : F16MulAdd :=
     (d.target?.map (·.f16MulAdd017)).getD (.viaF64 (libcall := true))
   else .viaF32
 
+/-- An aarch64 profile whose CPU features show a lowering (`affected`), or that has no CPU features:
+such a profile cannot be classified and counts as affected (fail closed). -/
+def aarch64Lowers (d : Dialect) (affected : Bool) : Bool :=
+  d.arch == "aarch64" && (d.features.isEmpty || affected)
+
+/-- The CPU, as a diagnostic names it. -/
+def aarch64CpuText (d : Dialect) : String :=
+  if d.features.isEmpty then "an aarch64 profile without CPU features" else
+    s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
+
 /-- A 16-byte `cmpxchg` calls compiler_rt's `__aarch64_cas16_*` (an aarch64 CPU with
 `outline_atomics` and without `lse`; `lse2` does not matter), whose failure path can return a torn
-pair (`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). An aarch64 profile without
-CPU features cannot be classified and counts as one. -/
+pair (`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). -/
 def cas16ViaHelper (d : Dialect) : Bool :=
-  d.arch == "aarch64" &&
-    (d.features.isEmpty || (d.features.contains "outline_atomics" && !d.features.contains "lse"))
+  d.aarch64Lowers (d.features.contains "outline_atomics" && !d.features.contains "lse")
+
+/-- A `seq_cst` 16-byte load is `ldp` followed by `dmb ish` (an aarch64 CPU with `lse2`), which is
+not an RCsc Load-Acquire: a `stlr` before it in the same thread is not ordered before it, so store
+buffering between `seq_cst` operations is possible
+(`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Without `lse2` it is `caspal` (`lse`)
+or an `ldaxp`/`stlxp` loop, both RCsc. -/
+def scLoad16ViaLdp (d : Dialect) : Bool :=
+  d.aarch64Lowers (d.features.contains "lse2")
 
 /-- The backend bit-packs vector lanes in memory (`ZigLean/Vec.lean`'s `Vec.packedEnc`,
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/

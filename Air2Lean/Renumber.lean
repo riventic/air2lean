@@ -211,11 +211,12 @@ theorem cellFree_eq_noCell : ∀ v : Value, cellFree v = v.noCell
   | .optSome v | .errOk v => by simp only [cellFree, Value.noCell, cellFree_eq_noCell v]
   | .aggCons a b => by simp only [cellFree, Value.noCell, cellFree_eq_noCell a, cellFree_eq_noCell b]
   | .cell _ | .int .. | .bool _ | .void | .ptr _ | .slice _ | .optNone | .errErr _ | .errName _
-  | .aggNil => rfl
+  | .aggNil | .float .. => rfl
 
 /-- `cellFree` of an aggregate is `cellFree` of its parts (`Sem.PartWise`). -/
 theorem cellFree_partWise : PartWise (cellFree · = true) where
   int _ _ _ := rfl
+  float _ _ := rfl
   bool _ := rfl
   void := rfl
   optNone := rfl
@@ -271,7 +272,7 @@ theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v 
     simp only [renV, renV_of_cellFree ρ h.1, renV_of_cellFree ρ h.2]
   | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
-  | .errName _, _ => rfl
+  | .errName _, _ | .float .., _ => rfl
 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
@@ -501,8 +502,14 @@ def topVals : Op → List Val
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
   | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
+  | .divFloat a b => [a, b]
+  | .mulAdd a b c => [a, b, c]
+  | .neg a | .abs a | .sqrt a | .floatRound _ a | .floatConv a | .floatFromInt a
+  | .intFromFloat _ a => [a]
   | .call c args => c :: args.toList
   | .aggregateInit elems => elems.toList
+  | .memset a b | .memcpy _ a b | .slice a b => [a, b]
+  | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -517,6 +524,11 @@ theorem storeBitsAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} 
     {host a o : Nat} {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
     storeBitsAs f E₁ d host a o q (renVal ρ v) = storeBitsAs f E₂ d host a o q v := by
   cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeBitsAs, h.1]
+
+theorem memsetAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {t : TyId} {p : Zig.Ptr}
+    {n : BitVec 64} {a : Nat} {v : Val} (h : Agree ρ f E₁ E₂ v) :
+    memsetAs f E₁ t p n a (renVal ρ v) = memsetAs f E₂ t p n a v := by
+  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, memsetAs, cellVal, h.1]
 
 theorem mapM_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} :
     ∀ l : List Val, (∀ v ∈ l, Agree ρ f E₁ E₂ v) →
@@ -545,11 +557,18 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
     have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
     simp only [renFlat, evalMem, evalPure, ptrOperand, hc, h]
+  case memset d v =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at h
+    have hd := h.1
+    simp only [Agree] at hd
+    simp only [renFlat, evalMem, itemsOperand, ptrOperand, sliceOperand, hd.1, hd.2,
+      memsetAs_congr h.2]
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, ptrOperand, fieldBaseOperand, sliceOperand,
-      indexOperand, itemBase, h]
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, fieldBaseOperand,
+      sliceOperand, indexOperand, itemBase, itemsOperand, h]
 
 /-! ## Values without cell names -/
 
@@ -598,7 +617,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     OkR (cellFree · = true) (evalPure f E i) := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies,
-    implies_true, and_true] at h <;> simp only [evalPure, intBin] <;>
+    implies_true, and_true] at h <;> simp only [evalPure, intBin, floatBin, floatUn] <;>
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
     | exact rok_enumCast _ _ _ _
@@ -609,7 +628,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | exact rok_errGetErr _ | exact rok_errWrap _
     | (exact fun r hr => cellFree_partWise.field _ _ (h _ ‹_›) r hr)
     | (exact fun r hr => cellFree_partWise.item _ _ (h.1 _ ‹_›) r hr)
-    | exact rok_pure ((cellFree_partWise.ofList _).2
+    | exact rok_pure (cellFree_partWise.ofList_sentinel _ _ _
         (Result.mapM_ok _ _ _ ‹_› fun a ha r hr => h a ha r hr))
     | exact rok_pure rfl
     | exact rok_pure (by simp only [cellFree]; exact h _ ‹_›))

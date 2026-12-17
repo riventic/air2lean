@@ -14,8 +14,9 @@ Shared by `Check.lean` and `Emit.lean` (`docs/generated-code.md` §Memory):
   child type. A place whose `alloc` does not escape stays a `Locals` field.
 * An `alloc` **escapes** if one of its places is used other than as the pointer operand of
   `load`, `store`, `struct_field_ptr`, `field_parent_ptr`, `ptr_slice_len_ptr`, `ptr_slice_ptr_ptr`, `bitcast`,
-  `set_union_tag`, `ret_load`, an atomic op, or in `dbg`. An escaping `alloc` is a stack block in
+  `set_union_tag`, `ret_load`, or in `dbg`. An escaping `alloc` is a stack block in
   memory. A cast to a different pointee also escapes: its loads and stores reinterpret bytes.
+  So does the place of an atomic access (`atomicPlaces`): the model's atomic ops act on memory.
   A place passed to `Thread.spawn` escapes (it is not in this list), so a variable shared
   with a spawned thread is a memory block subject to the race check (`ZigLean/Mem/Thread.lean`).
   A store of a partly `undefined` constant to a place also escapes: a `Locals` field has no
@@ -130,6 +131,13 @@ def valueOperands (op : Op) : Array Val := op.effects.values
 /-- The pointer operands that `valueOperands` leaves out (`Effects.places`). -/
 def ptrOperands (op : Op) : Array Val := op.effects.places
 
+/-- The pointer operands of `op`'s atomic accesses (`Access.atomic`). The model's atomic ops
+(`Zig.atomicRmwC`, …) act on memory only; a `Locals` field has no atomic form, so such a place
+makes its `alloc` escape (`usesEscapingAllocs`). Read off the effects table, so every atomic op
+the classifier knows is covered. -/
+def atomicPlaces (op : Op) : Array Val :=
+  op.effects.access.filterMap fun (p, a) => if a matches .atomic then some p else none
+
 /-- `v` is or contains an `undefined` whose type `admit` does not admit. -/
 def Val.hasUndefExcept (admit : TyId → Bool) (v : Val) : Bool :=
   match v with
@@ -228,7 +236,9 @@ partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) 
 /-- The `alloc`s of `f` that escape by their uses. A store of a partly `undefined` constant to a
 place makes its `alloc` escape: memory holds the undefined parts as undefined bytes
 (`undefByteRanges`). So does a store of `undefined` through a bit-pointer: memory holds the
-field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. -/
+field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. So does the place of
+an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x` reached the
+emitter's `unbound inst` placeholder). -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
@@ -236,7 +246,7 @@ def usesEscapingAllocs (f : Func) : Array InstId :=
     | .inst id => ((insts.find? (·.id == id)).bind (f.layouts[·.ty]?) |>.map (·.hostSize)).getD 0 != 0
     | _ => false
   insts.foldl (init := #[]) fun acc i =>
-    let operands := valueOperands i.op ++ match i.op with
+    let operands := valueOperands i.op ++ atomicPlaces i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with

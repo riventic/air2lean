@@ -21,6 +21,7 @@ namespace Air2Lean.Sem
 whose payload has it, and of an aggregate exactly when its fields or items have it. -/
 structure PartWise (P : Value → Prop) : Prop where
   int : ∀ s w x, P (.int s w x)
+  float : ∀ fmt x, P (.float fmt x)
   bool : ∀ b, P (.bool b)
   void : P .void
   optNone : P .optNone
@@ -70,6 +71,8 @@ theorem constAgg_run (f : Func) :
     all_goals first | exact .inl rfl | exact .inr ⟨_, rfl⟩
   | .enumTag t n => by
     simp only [constAgg, constVal]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+  | .float t bits => by
+    simp only [constAgg, constVal]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
   | .bool _ => by simp only [constAgg]; exact .inr ⟨_, rfl⟩
   | .void => by simp only [constAgg]; exact .inr ⟨_, rfl⟩
   | .optNull t => by
@@ -86,7 +89,7 @@ theorem constAgg_run (f : Func) :
       · exact .inl ((Result.bind_run _ _).1 h)
       · exact .inr ⟨.ofList ws, ((Result.bind_run _ _).2 ws h).trans rfl⟩
     · exact .inl rfl
-  | .inst .. | .float .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
+  | .inst .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
   | .unionVal .. | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
   | .sliceConst .. => by simp only [constAgg]; exact .inl rfl
 
@@ -438,6 +441,8 @@ theorem constAgg_ok (f : Func) :
     · exact h.packedConst_ok f t n r hr
   | .enumTag t n, r, hr => by
     simp only [Sem.constAgg, Sem.constVal] at hr; split at hr <;> cases hr; exact h.int ..
+  | .float t bits, r, hr => by
+    simp only [Sem.constAgg, Sem.constVal] at hr; split at hr <;> cases hr; exact h.float ..
   | .bool b, r, hr => by simp only [Sem.constAgg] at hr; cases hr; exact h.bool _
   | .void, r, hr => by simp only [Sem.constAgg] at hr; cases hr; exact h.void
   | .optNull t, r, hr => by
@@ -451,7 +456,7 @@ theorem constAgg_ok (f : Func) :
     · obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr; cases hr
       exact (h.ofList vs).2 (constAggs_ok f elems vs hvs)
     · cases hr
-  | .inst .., r, hr | .float .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
+  | .inst .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
   | .errUnionErr .., r, hr | .errUnionOk .., r, hr | .unionVal .., r, hr
   | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrOther .., r, hr | .ptrInt .., r, hr
   | .sliceConst .., r, hr => by simp only [Sem.constAgg] at hr; cases hr
@@ -470,6 +475,23 @@ theorem constAggs_ok (f : Func) :
     · exact constAggs_ok f es as has r hmem
 
 end
+
+/-- The sentinel of an array type (`sentinelValue?`), a constant aggregate, has `P`. -/
+theorem sentinel (f : Func) (t : TyId) : ∀ v ∈ (sentinelValue? f t).toList, P v := by
+  intro v hv
+  unfold sentinelValue? at hv
+  split at hv
+  · split at hv
+    · rename_i hs; simp only [Option.toList_some, List.mem_singleton] at hv; subst hv
+      exact h.constAgg_ok _ _ _ hs
+    · simp at hv
+  · simp at hv
+
+/-- An `aggregate_init`'s value, its operands' values and then its type's sentinel, has `P` when
+they have. -/
+theorem ofList_sentinel (f : Func) (t : TyId) (vs : List Value) (hvs : ∀ v ∈ vs, P v) :
+    P (.ofList (vs ++ (sentinelValue? f t).toList)) :=
+  (h.ofList _).2 fun v hv => (List.mem_append.1 hv).elim (hvs v) (h.sentinel f t v)
 
 theorem decodes_structEnc (size align : Nat) (parts : List (Nat × Zig.Enc Value))
     (hparts : ∀ part ∈ parts, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
@@ -509,6 +531,12 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
     split at he
     · obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he
       exact decodes_encVia_of _ _ _ (h.int _ _)
+    · obtain ⟨fmt, _, he⟩ := Option.bind_eq_some_iff.1 he
+      unfold floatEnc at he
+      split at he
+      · cases he
+        exact decodes_encVia_of _ _ _ (h.float fmt)
+      · cases he
     · cases he
       exact decodes_encVia_of _ _ _ h.bool
     · cases he
