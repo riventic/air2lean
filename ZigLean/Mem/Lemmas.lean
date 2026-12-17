@@ -1090,8 +1090,7 @@ enum (`Air2Lean/Emit.lean`) writes the tag `toBits v` with the tag's encoding `t
 a tag with it, then names the value through the continuation `k` (`ofInt?` of the tag, `.illegal`
 for a tag that names no value). If the tag's encoding reads back and each value's tag names that
 value, the enum reads back. `fsym` instantiates it for every exhaustive enum
-(`ZigLean/Sep/Full/Auto.lean`, `lawfulEncOf?`): `hsize`, `henc` and `hdec` by `rfl` from the
-instance, `hk` value by value. -/
+(`ZigLean/Sep/Full/Auto.lean`, `enumLawfulEnc?`). -/
 theorem LawfulEnc.ofTag {α : Type} {n : Nat} (tagEnc : Enc (BitVec n)) (htag : @LawfulEnc _ tagEnc)
     [Enc α] (toBits : α → BitVec n) (k : BitVec n → Result α)
     (hsize : Enc.size α = tagEnc.size)

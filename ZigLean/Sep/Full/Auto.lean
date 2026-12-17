@@ -2526,11 +2526,12 @@ def enumLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
     closeWith hdec.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
     closeWith henc.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
     closeWith hsize.mvarId! (← `(tactic| exact rfl)) <&&>
-    closeWith hk.mvarId! (← `(tactic| (intro v; cases v <;> rfl))) <&&>
     closeWith htag.mvarId! (← `(tactic| first
       | exact inferInstance
       | exact Zig.intEncOf_lawful _ _ _
-      | exact Zig.intEncExt_lawful _ _ _ _))
+      | exact Zig.intEncExt_lawful _ _ _ _)) <&&>
+    -- (last: quadratic in the number of values, each `rfl` reads `ofInt?`)
+    closeWith hk.mvarId! (← `(tactic| (intro v; cases v <;> rfl)))
   let pf ← instantiateMVars (mkAppN fn ms)
   unless ok && !pf.hasExprMVar do
     trace[fsym] "LawfulEnc of the enum {U}: its encoding is not a lawful tag's naming each value"
