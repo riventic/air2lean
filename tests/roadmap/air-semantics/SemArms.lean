@@ -1536,6 +1536,10 @@ def unionChecks : List Check := [
   -- Another field than the active one: illegal behaviour (Sema checks it first with safety).
   bad "union.field.inactive" (ufn #[unU] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)])
     [uv 0 (u32 7)] .illegal,
+  stuckOn "union.field.past" (ufn #[unU] #[⟨1, tU8, .structFieldVal (.inst 0) 5⟩, ret 2 (.inst 1)])
+    [uv 0 (u32 7)],
+  -- An `extern` union has no value here: no argument of its type.
+  stuckOn "union.arg.extern" (ufn #[unE] #[ret 1 (.inst 0)]) [.ofList [u32 1, u8 2]],
   good "union.const" (ufn #[] #[ret 0 (.unionVal unU 1 (.int tU8 5))]) [] (uv 1 (u8 5)),
   -- An argument is a named tag and a payload of its field's type.
   stuckOn "union.arg.payload" (ufn #[unU] #[ret 1 (.inst 0)]) [uv 0 (u8 7)],

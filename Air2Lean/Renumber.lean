@@ -277,10 +277,16 @@ theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
   cases t
-  case struct | tuple | array | union =>
+  case struct | tuple | array =>
     unfold valOk at h
     simp only [Bool.and_eq_true] at h
     rw [cellFree_eq_noCell]; exact h.2
+  case union _ _ tag _ =>
+    cases tag
+    · cases v <;> simp [valOk] at h
+    · unfold valOk at h
+      simp only [Bool.and_eq_true] at h
+      rw [cellFree_eq_noCell]; exact h.2
   all_goals cases v <;> first | rfl | simp [valOk] at h
 
 theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → cellFree v = true := by
@@ -311,7 +317,7 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_items h.2.1 _ (by simp) (fun (pt : TyId) x => valOkIn f n pt x) h.2.2
         fun _ _ hx => ih _ _ hx
-    · simp only [Bool.and_eq_true] at h; exact ih _ _ h.1
+    · simp only [Bool.and_eq_true] at h; exact cellFree_of_valOk _ _ h.2
     · exact cellFree_of_valOk _ _ h
     · simp at h
 

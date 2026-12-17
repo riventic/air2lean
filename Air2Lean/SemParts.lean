@@ -327,7 +327,9 @@ theorem unionField (f : Func) (t : TyId) (idx : Nat) (w : Value) (hw : P w) :
   unfold Sem.unionField at hr
   obtain ⟨tag, _, hr⟩ := Result.bind_ok hr
   split at hr
-  · exact h.field 1 w hw r hr
+  · split at hr
+    · exact h.field 1 w hw r hr
+    · cases hr
   · cases hr
 
 /-- A tagged union's dictionary decodes a tag and a payload that its parts decode. -/

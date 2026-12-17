@@ -828,10 +828,13 @@ def Value.field : Nat → Value → Result Value
   | _, _ => stuck
 
 /-- `struct_field_val` of field `idx` of the tagged union value `v` of type `t`: the payload if `idx`
-is the active field (its tag, field 0); another field is illegal behaviour. -/
+is the active field (its tag, field 0); another field is illegal behaviour; an index past the
+fields is stuck. -/
 def unionField (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value := do
   let tag ← v.field 0
-  if unionTagVal? f t idx == some tag then v.field 1 else throw .illegal
+  match unionTagVal? f t idx with
+  | some k => if k == tag then v.field 1 else throw .illegal
+  | none => stuck
 
 /-- `array_elem_val`: item `k` of an array value. An index at or past its items is illegal
 behaviour (`Zig.index`, the rule of `Zig.vindex`; Sema's bounds check is a separate
@@ -1275,7 +1278,7 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .tuple fields, w => w.hasCount fields.size && w.noCell
   | .array len _ sentinel, w => w.hasCount (len + if sentinel then 1 else 0) && w.noCell
   -- A tagged union by its shape: its tag and its payload (`valOkIn` has their types).
-  | .union .., w => w.hasCount 2 && w.noCell
+  | .union _ _ (some _) _, w => w.hasCount 2 && w.noCell
   -- An enum by its tag (the tag type is `valOkIn`'s): a named one if the enum is exhaustive.
   | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields
   | _, _ => false
@@ -1309,7 +1312,8 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some (.union _ _ (some tag) _), w =>
       unionTy f t && (w.hasCount 2 &&
         ([tag, unionPayloadTy f t w].zip (w.items?.getD [])).all fun (pt, x) => valOkIn f n pt x)
-    | some ty@(.enum _ tag _ _), w => valOkIn f n tag w && valOk ty w
+    -- The tag is an integer of the tag type, checked without fuel: `kindReason` spends none on it.
+    | some ty@(.enum _ tag _ _), w => f.types[tag]?.any (valOk · w) && valOk ty w
     | some ty, w => valOk ty w
     | none, _ => false
 
