@@ -125,6 +125,11 @@ theorem entry_unticked (records : Array Identity.Record) :
   have hrecursive := recursive_false_of_rows records (program_rows records)
   simp only [Program.entryTicked, hrecursive, Bool.false_and]
 
+theorem frame_unframed (records : Array Identity.Record) :
+    (program records).framed "canon.caller" = false := by
+  have hrecursive := recursive_false_of_rows records (program_rows records)
+  simp only [Program.framed, hrecursive, Bool.false_and]
+
 def oracle : Oracle := fun _ _ => pure (.cell 11)
 
 theorem identity_not_panic : panicOf? "canon.identity" = none := by rfl
@@ -132,12 +137,12 @@ theorem identity_not_panic : panicOf? "canon.identity" = none := by rfl
 theorem before_run (records : Array Identity.Record) (m : Zig.Mem) (p : Zig.Ptr) :
     ((execFunc (program records) oracle (caller 10 records) [.ptr p]).run m).run =
       some (.ok (.bool true, m)) := by
-  simp only [caller, oracle, air_sem, entry_unticked, Nat.reduceAdd, identity_not_panic] <;> rfl
+  simp only [caller, oracle, air_sem, entry_unticked, frame_unframed, Nat.reduceAdd, identity_not_panic] <;> rfl
 
 theorem after_run (records : Array Identity.Record) (m : Zig.Mem) (p : Zig.Ptr) :
     ((execFunc (program records) oracle (caller 0 records) [.ptr p]).run m).run =
       some (.error .unspecified) := by
-  simp only [caller, oracle, air_sem, entry_unticked, Nat.reduceAdd, identity_not_panic] <;> rfl
+  simp only [caller, oracle, air_sem, entry_unticked, frame_unframed, Nat.reduceAdd, identity_not_panic] <;> rfl
 
 theorem same_oracle_not_preserved (records : Array Identity.Record) (m : Zig.Mem) (p : Zig.Ptr) :
     (execFunc (program records) oracle (caller 10 records) [.ptr p]).run m ≠
