@@ -597,10 +597,11 @@ theorem writeBytes_empty_set {m : Mem} {b : BlockId} {blk : Block} {o : Nat}
   rw [writeBytes_empty ho]
   apply Array.ext_getElem?
   intro j
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+  rw [Array.set!_eq_setIfInBounds]
   by_cases hj : b = j
-  · subst hj; simp [hb, (Array.getElem?_eq_some_iff.mp hb).1]
-  · simp [hj]
+  · subst hj
+    rw [Array.getElem?_setIfInBounds_self_of_lt (Array.getElem?_eq_some_iff.mp hb).1, hb]
+  · rw [Array.getElem?_setIfInBounds_ne hj]
 
 /-- **The check of a zero-size access** at `q` into block `b`, from the block's extent authority
 and its address: it passes, at `q`'s offset. -/
