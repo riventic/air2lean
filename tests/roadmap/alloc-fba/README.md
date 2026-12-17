@@ -12,7 +12,7 @@ is modelled by hand.
 | `air/{0.16.0,0.17.1}/client-wasm32/` | the same closure for wasm32-wasi (32-bit pointers, T02) |
 | `AllocFba/Wasm32/<V>/Gen.lean`, `Eval.lean` | the wasm32 translations (`check.sh` requires the fresh ones to be byte-identical) and their `#guard`s: they evaluate to `expected.txt` (`Eval.lean` is written for 0.17.1 and instantiated for 0.16.0). The proofs are stated over the 64-bit translation only: `fsym`'s rule for `Zig.checkSliceEnd` (`ZigLean/Sep/Full/AutoRules.lean`) is stated at `BitVec 64` |
 | `exports.json`, `exports.lock.json` | how the AIR is exported, and its pin (`scripts/fixture-exports.py`) |
-| `AllocFba/Gen.lean` | the retained translation (Zig 0.17.1's); `check.sh` requires the fresh one to be byte-identical, and builds and audits the whole library again over 0.16.0's, 0.15.2's and 0.14.1's, each in a check tree (`scripts/check-tree.py`) |
+| `AllocFba/Gen.lean` | the retained translation (Zig 0.17.1's); `check.sh` requires the fresh one to be byte-identical, and builds and audits the library again over 0.16.0's, 0.15.2's and 0.14.1's, each in a check tree (`scripts/check-tree.py`; exceptions in "Every Zig version") |
 | `AllocFba/Impl.lean` | the translated entries as the raw vtable `impl` and the function pointers `fns` of the generated vtable constant |
 | `AllocFba/Full.lean` | `FBA.fallocSpec : FAllocSpec FLogic.total impl ctx (FBA.finv ctx B γ e)` for every struct, buffer and epoch `e` of a reset ledger `γ` (`fsym` with the updates of the returns); `FBA.ledger` (the second `ResetLedger` instance), `FBA.freset_spec` (the whole epoch token for the next one), `FBA.fown_init` (a new ledger); `FBA.fthread_alloc_at`: `alloc` exactly, for every request, over the state `FBA.fownAt` with `end_index` exposed (`some` and the new index when the padded request `ei + fpad B ei k + n` ends inside the buffer, else `null`), from which the contract's `alloc` is derived |
 | `AllocFba/Client.lean` | `Client.client_spec`: `fba_client v` returns, without an error, `1`–`4` (out of memory) or `v + v + (v +% 1)`, an `FTotalTriple` walked by `fsym` from the contracts only: the initialized FBA invariant (`fallocator_init`), the wrappers' contracts over `FBA.fallocSpec` and the reset contract (`freset_spec`) |
@@ -47,9 +47,9 @@ satisfies `Res` (`FTotalTriple.run_init_stack_claims`). The `mem0` run is checke
 
 ## Every Zig version
 
-One proof text holds over every version's translation: `check.sh` builds and audits the whole
+One proof text holds over every version's translation: `check.sh` builds and audits the
 library over 0.17.1's (the retained one) and again over 0.16.0's, 0.15.2's and 0.14.1's, each in a
-check tree. The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code
+check tree (the exceptions are below). The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code
 from every version. The `std.mem.Allocator` wrappers differ: 0.17.1's `alloc`,
 `reallocAdvanced`, `allocSentinel` and `create` keep their result in a stack slot. Their contracts
 own the stack room for it (one statement for every version, engine ledger row
@@ -66,3 +66,9 @@ that their std's `mem.sliceAsBytes` returns for an empty slice. Their check tree
 every other module. One proof text for every version needs the translator to name the start
 globals (a `Gen` definition that `mem0` unfolds to), so that a start proof frames the globals it
 does not use generically.
+
+Not over 0.14.1: `Wrappers` and `Client`. 0.14.1's wrappers compute the vtable call's alignment at
+run time (`Alignment.fromByteUnits(1)`, which `fsym` evaluates to `{ bits := 0#6 }`); the
+contracts' allocator rules are stated at the literal `mem_Alignment.«1»` that 0.15.2 and later
+pass, and `fsym` does not unify the two (engine ledger row `enum-literal-unify`). Its check tree
+builds and audits the allocator (`Full`, `Creation`, `CreationDomain`) and `Eval`.

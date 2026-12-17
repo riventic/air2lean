@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 214 rows, 74 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 215 rows, 75 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -38,6 +38,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [64](#row-64) | An update at a return against a state with an undecided if | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | delete the `by_cases hc : n.toNat < s.len.toNat` split in `fresize_spec` now that the walk splits the state's undecided `if` before the caller's updates (the arena's sites went with PR #843). |
 | [65](#row-65) | An update's Q₀ is compared with library atoms only | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | restate Q0 with the library definitions (`allocPost`, `pshare`, `epFee`) once tryUpd unfolds Q0's user definitions; delete the explicit-atom form. |
 | [66](#row-66) | The planner cannot produce an empty region | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment. |
+| [enum-literal-unify](#row-enum-literal-unify) | A rule's named enum literal does not unify with the same value in constructor form | m02-fba-older (PR1083, alloc-fba over Zig 0.14.1) | `tests/roadmap/alloc-fba/check.sh`, `tests/roadmap/alloc-fba/AllocFba/Wrappers.lean` | check Wrappers, Client and their audit in alloc-fba's 0.14.1 check tree (tests/roadmap/alloc-fba/check.sh), delete the `⟨0#6⟩` restatements of `hA` in `reallocAdvanced_spec` and `realloc_spec`, and close this row. |
 | [67](#row-67) | updHeads keeps a user head folded only at Qv's top level | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | write `fown` with `fbody` once updHeads keeps a nested user head folded. |
 | [68](#row-68) | WP walk: a side goal whose unknown is fixed by a LATER conjunct is not re-solved | L9 | `Proofs/Sync/Mutex.lean`, `Proofs/Threadsync/Mutex.lean` | `workInv` is reordered back. Reorder `workPost` back (`k = 2 ∧ P.inv …`) in both files once the WP backend matches a hypothesis up to arithmetic in a ghost argument, or defers an equation that fixes an unknown; then close the row. |
 | [70d](#row-70d) | Conc/Returns: no client yet | csl/T-term | - | first client: a turn-counting protocol proof (T-term, research C13); if T-term is dropped, delete with Proto.cost. |
@@ -1221,6 +1222,19 @@ Request: **The planner cannot produce an empty region** (a padding of size 0) no
 Workaround sites: `tests/roadmap/alloc-fba/AllocFba/Full.lean`
 
 Deletion plan: split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment.
+
+<a id="row-enum-literal-unify"></a>
+### #enum-literal-unify A rule's named enum literal does not unify with the same value in constructor form
+
+Status: **open**. Requester: m02-fba-older (PR1083, alloc-fba over Zig 0.14.1).
+
+Progress: open, found 2026-12-17: the alloc-fba check tree of 0.14.1 builds Eval, Full, Creation and CreationDomain, and Wrappers fails in `alloc_spec`, `alignedAlloc_spec`, `create_spec`, `dupe_spec` and `allocSentinel_spec`. 0.14.1's std computes the vtable call's alignment at run time (`Alignment.fromByteUnits(1)`, a `callR` that `fsym` evaluates to `{ bits := 0#6 }`), while 0.15.2 and later pass the literal `mem_Alignment.«1»`. The caller's rule `hA` is stated at `heap_FixedBufferAllocator_alloc ctx len mem_Alignment.«1» ra`; `unifyKeyed` (ZigLean/Sep/Full/Auto.lean) compares the ground arguments `mem_Alignment.«1»` and `{ bits := 0#6 }`, whose heads differ, unfolds only reducible definitions (the generated `def mem_Alignment.«1» : mem_Alignment := ⟨(0 : BitVec 6)⟩` is not), and falls back to `isDefEq` only for `BitVec`, `Nat`, `Int` and `Bool`, so the rule is not tried; the walk then opens the callee and stops at `ptrAddr ctx` (`fsym: no rule for the command`). The same mismatch is why `reallocAdvanced_spec` and `realloc_spec` restate `hA` at `⟨0#6⟩`.
+
+Request: **Unify a ground value with a named literal of the same value.** In `unifyKeyed`, two ground arguments of a value type (a structure, enum or packed type whose fields are values) with different heads are compared by unfolding the generated literal definition (or by `isDefEq` at default transparency, ground only, as for `BitVec`); alternatively the translator emits the literal definitions `@[reducible]`. Either way a rule stated at `mem_Alignment.«1»` applies to a call at `{ bits := 0#6 }` and back.
+
+Workaround sites: `tests/roadmap/alloc-fba/check.sh`, `tests/roadmap/alloc-fba/AllocFba/Wrappers.lean`
+
+Deletion plan: check Wrappers, Client and their audit in alloc-fba's 0.14.1 check tree (tests/roadmap/alloc-fba/check.sh), delete the `⟨0#6⟩` restatements of `hA` in `reallocAdvanced_spec` and `realloc_spec`, and close this row.
 
 <a id="row-67"></a>
 ### #67 updHeads keeps a user head folded only at Qv's top level
