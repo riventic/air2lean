@@ -16,9 +16,9 @@ is for `Io.Condition`: a program's functions with their unfolding equations over
 form (`bind_assoc`, `pure_bind`, `ite_bind`), the generated matches on the code's own exits as
 continuations of which the proof uses only their values at the exits it takes, the state's fields
 (`epoch`, `state`, `futex_deadline`) as getters and setters, and the callees as fields: the mutex
-the wait unlocks and locks (`M : MutexImpl`), the program's `Thread.Futex.wake` (`wake`), its
-`debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait` (with no timeout `wait` is one
-futex wait; its timeout branch is a continuation the proof never takes).
+the wait unlocks and locks (`M : MutexImpl`) and the program's futex code (`ThreadFutexCode`,
+`ZigLean/Sep/Full/ThreadFutex.lean`, which the structure extends: `Thread.Futex.wake`,
+`debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`).
 
 The fields are programs and equations between programs only; the condition contract (`CondImpl`)
 is proved once over them (`ThreadCondCode.impl`, `Proofs/Threadsync/CondCode.lean`), and each
@@ -34,10 +34,6 @@ namespace Full
 open Conc
 
 namespace ThreadCondCode
-
-/-- The bytes of `Deadline.init(null)`: `timeout = null`, `started` undefined. -/
-def dl0 : Array Byte :=
-  writeBytes (Array.replicate 48 Byte.undef) 0 (Enc.encode (none : Option (BitVec 64)))
 
 variable {Tgt σ E : Type}
 
@@ -107,19 +103,6 @@ def wentryOf [Inhabited σ] (setSt : σ → BitVec 32 → σ) (body : Ptr → CM
       modify fun s => setSt s v
       loop (body p) again) default
   fin e
-
-/-- `Deadline.wait` in normal form: the load of `timeout`; with none, one futex wait at
-`(p, e)`; with a timeout, `kT` (the timed wait, never taken by these proofs). -/
-def dwaitOf [Inhabited σ] (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σ E)
-    (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit)) (q p : Ptr)
-    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
-  let r ← StateT.run' (do
-      let x ← load (Option (BitVec 64)) 8 q
-      if Option.isSome x then kT q p e x
-      else do
-        threadFutexWaitC p e
-        pure (ret (.ok ()))) default
-  fin r
 
 /-- The wait's inner loop body in normal form: the loop-entry tick; if the state value read last
 has a signal, the acquire `cmpxchg` that takes it with the waiter's registration (`- 1 - 65536`);
@@ -213,26 +196,9 @@ def waitOf [Inhabited σ] (fwait : Ptr → Ptr → Option (BitVec 64) → ConcM 
 end ThreadCondCode
 
 /-- `Thread.Condition`'s (`FutexImpl`) code in a program's generated code (module doc). -/
-structure ThreadCondCode (Tgt : Type) where
+structure ThreadCondCode (Tgt : Type) extends ThreadFutexCode Tgt where
   /-- The mutex the wait unlocks and locks again. -/
   M : MutexImpl Tgt
-  /-- The program's `Thread.Futex.wake` and `debug.assert`. -/
-  wake : Ptr → BitVec 32 → ConcM Tgt Unit
-  dassert : Bool → Result Unit
-  dassert_true : (dassert true).run = some (.ok ()) := by rfl
-  /-- `Thread.Futex.Deadline.init`: with no timeout, the bytes `dl0`. -/
-  dinit : Option (BitVec 64) → ConcM Tgt (Array Byte)
-  dinit_eq : dinit none = pure ThreadCondCode.dl0
-  /-- `Thread.Futex.Deadline.wait`: its locals and exits, its return. -/
-  σd : Type
-  [inhd : Inhabited σd]
-  Ed : Type
-  dret : Except ErrName Unit → Ed
-  dwait : Ptr → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)
-  dwait_eq : ∃ (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σd Ed)
-      (fin : Ed → ConcM Tgt (Except ErrName Unit)),
-    (∀ q p e, dwait q p e = ThreadCondCode.dwaitOf kT dret fin q p e) ∧
-      ∀ v, fin (dret v) = pure v
   /-- `FutexImpl.wake(.one)`'s locals (`state`) and exits: the return, the loop's repeat. -/
   σs : Type
   [inhs : Inhabited σs]
@@ -336,7 +302,7 @@ structure ThreadCondCode (Tgt : Type) where
 
 namespace ThreadCondCode
 
-attribute [instance] ThreadCondCode.inhd ThreadCondCode.inhs ThreadCondCode.inhb
+attribute [instance] ThreadCondCode.inhs ThreadCondCode.inhb
   ThreadCondCode.inh ThreadCondCode.inhw
 
 end ThreadCondCode

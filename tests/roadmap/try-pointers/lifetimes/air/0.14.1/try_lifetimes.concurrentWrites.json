@@ -1038,6 +1038,7 @@
    "size": "one",
    "const": false,
    "child": 27,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1088,21 +1089,27 @@
    "fields": [
     {
      "name": "completion",
-     "ty": 32
+     "ty": 32,
+     "offset": 24
     },
     {
      "name": "child_tid",
-     "ty": 33
+     "ty": 33,
+     "offset": 16
     },
     {
      "name": "parent_tid",
-     "ty": 34
+     "ty": 34,
+     "offset": 20
     },
     {
      "name": "mapped",
-     "ty": 35
+     "ty": 35,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
    "k": "ptr",
@@ -1164,9 +1171,12 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 40
+     "ty": 40,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "struct",
@@ -1176,9 +1186,12 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 34
+     "ty": 34,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "int",

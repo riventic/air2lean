@@ -29,4 +29,13 @@ pub fn main() void {
     p("optAddr: {d}\n", .{c.optAddr(true, max - 1)});
     p("cDeref: {d}\n", .{c.cDeref(0xffff_fffe)});
     p("cUnwrap: {d}\n", .{c.cUnwrap(0xffff)});
+    p("cStoredNull: {d}\n", .{c.cStored(0)});
+    p("cStoredTop: {d}\n", .{c.cStored(max)});
+    p("cArrayDeref: {d}\n", .{c.cArrayDeref(2)});
+    p("cArrayDerefZero: {d}\n", .{c.cArrayDeref(0)});
+    p("cZeroedIsNull: {d}\n", .{@intFromBool(c.cZeroedIsNull())});
+    p("azStoredZero: {d}\n", .{c.azStored(0)});
+    p("azStoredTop: {d}\n", .{c.azStored(max - 3)});
+    p("azSliceStoredZero: {d}\n", .{c.azSliceStored(0, 9)});
+    p("azSliceStored: {d}\n", .{c.azSliceStored(0x40, 5)});
 }

@@ -397,8 +397,15 @@ the same versions for the same targets, has kernel-evaluated facts on each trans
 (`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target;
 so has `vector_lanes.zig` (vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes
 stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`, whose
-test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `wide_align.zig`
-(§Alignment caps), exported by all four versions.
+test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `agg_bytes.zig` (the
+bytes of a `?u32`, a `?u64`, a `union(enum)`, an auto-layout struct and an optional of it, read
+through a pointer cast, and an optional and a union read back from stored bytes:
+`BigEndian.AggBytes.<version>.Proofs`; a payload's bytes take the profile's order at the
+exported offsets, a flag byte is its own integer, a `u1` tag's byte only from Zig 0.17 (up to 0.16
+its padding bits are undefined); its test also passes with the stock 0.15.2
+and 0.14.1 compilers); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
+An error union's bytes are rejected on every profile (its error code is symbolic storage:
+`reject.zig` `errorUnionByte`).
 
 ### Alignment caps
 
@@ -427,6 +434,14 @@ moves, an array of `u136`, `?u128`, `E!u128`, a tagged union of `u136`, a packed
 0.16.0, 0.15.2 and 0.14.1 for s390x, mips64 and x86_64; its translations are kernel-evaluated on
 each (`BigEndian.WideAlign.<version>.Proofs`) and its native test passes with each stock compiler
 on each target. `f80` keeps its rejection at big endian (its layout is version-dependent there).
+The checker's padding and lane-stride rules take the same capped size (`Check.lean`'s
+`fillsAbiSize`, the size `modelLayout` gives the type): whether an integer has padding bits
+(`storesPaddedInt`, the padded-atomic rule), whether a 16-byte atomic cell calls the outline
+helper, and whether a vector's lanes are byte-strided (`byteStridedLane`). Where integers align
+to 8 a `u192` fills its 24 bytes, so a Zig ≤0.16 `@bitCast` between `[2]u192` and
+`@Vector(2, u192)` reinterprets memory there (`wide_align.zig` `u192Lanes`, exported where
+`@sizeOf(u192)` is 24: s390x, mips64 at 0.14.1); where it takes 32 the two have different bit
+sizes.
 `concurrency.sh` does the same for atomics, futexes, threads and the
 allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary

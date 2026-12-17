@@ -115,7 +115,7 @@ inductive structB1Exit where
 
 def structB1 (p0 : BitVec 64) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    let i1 ← Zig.reprCast (Vector (S) 2) (p0 : BitVec 64)
+    let i1 ← (letI : Zig.Enc (Vector (S) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 4 2 (fun (v : S) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : S)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 16))))); Zig.reprCast (Vector (S) 2) (p0 : BitVec 64))
     let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
     let i3 ← pure ((i2).b)
     pure (.ret i3)) : Zig.M structB1Locals structB1Exit).run' (default : structB1Locals)
@@ -132,7 +132,7 @@ inductive structsToIntExit where
 
 def structsToInt (p0 : Vector (S) 2) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    let i1 ← Zig.reprCast (BitVec 64) (p0 : Vector (S) 2)
+    let i1 ← (letI : Zig.Enc (Vector (S) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 4 2 (fun (v : S) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : S)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 16))))); Zig.reprCast (BitVec 64) (p0 : Vector (S) 2))
     pure (.ret i1)) : Zig.M structsToIntLocals structsToIntExit).run' (default : structsToIntLocals)
   match e with
   | .ret v => pure v

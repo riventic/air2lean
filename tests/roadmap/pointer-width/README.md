@@ -122,7 +122,18 @@ into no object, is `.illegal` in the model at both widths (a conservative over-a
 the offsets are tested on locals. `test_cli.py` rejects a 32-bit `@ptrFromInt` to `?*T` whose
 operand has the 64-bit profile's `usize`. Three mutants of `mutations.py` change the lines of their
 cases: a 1-byte stride for `[*c]u16`, a null `?*T` whose address is 1, and a C null pointer
-converted to a non-null optional. C/allowzero pointers *in memory* stay 64-bit only.
+converted to a non-null optional.
+
+C/allowzero pointers *in memory* (the same `cptrs.zig`): a C pointer next to a `u32` in an extern
+struct (8 bytes on wasm32, 16 on x86_64), an array of C pointers whose second item is stored from
+the first and dereferenced, a C pointer whose bytes are zeroed through a byte view (it reads back
+as `null`), an `*allowzero` pointer after a byte in an extern struct, and a stored, resliced
+nullable slice (`[]allowzero u8`). A stored C/allowzero pointer has the profile's width: the
+translation stores it with `Zig.nullablePtrEncOf .w32` / `Zig.nullableSliceEncOf .w32` on wasm32
+(`null` is four zero bytes) and with the 64-bit `Zig.nullablePtrEnc` / `Zig.nullableSliceEnc`
+on x86_64, which `ZigLean/Mem/WidthLemmas.lean` proves are the `.w64` instances of the same
+definitions (`nullablePtrEncOf_w64`); both round-trip at either width (`nullablePtrEncOf_lawful`,
+`nullableSliceEncOf_lawful`).
 
 `vectors.zig` (vectors in memory at both widths) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and
 0.14.1 for the same three targets (`exports.json`). Each function stores a vector in a one-item
