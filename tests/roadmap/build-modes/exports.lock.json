@@ -13,8 +13,10 @@
   "manifest_sha256": "cdd28f1454aad8fde340909fbde18c6c12b02c87f11ae07336019ddd7f004315",
   "schema": 1,
   "sources_sha256": {
+    "float_mod.zig": "c18877dbdb0d699231528e06c5c456091bbf1f7884bc140194ecccc010c1672d",
     "reproducers/aarch64-linux-float-probe.zig": "c09ea45a2da6365c9bfa6dd9eacc53ef78ed39f58f13dc03796129edf245a48a",
     "reproducers/bare-union-safety-tag.zig": "b72e57e4790cd2a4920b1936a38700edcbe35fee3484dc9aa4b2f116baeaf081",
+    "reproducers/c-backend-float-mod.zig": "ceeec1081b95dc42c5c6c142465ae8f284f9880fc5c4bf95a3e41473ca5639ff",
     "reproducers/float-divexact-inexact.zig": "bc7f2ded9f392803254a1d55b3be17aa573e89a08cdd1baa8b564c464ece4ac4",
     "reproducers/safety-layout-probe.zig": "ed17e9fb2b0d0fc93211422a803dac748ab9e09128b805f7dbda544da1e72bc4",
     "reproducers/safety-layout-reify-type.zig": "69fd66c973ef77466cf02a213e5d7455237c701862f601dd5038036ffedbdc79",
