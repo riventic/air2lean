@@ -231,14 +231,14 @@ theorem nOf_cnt {Y : ThreadId → X} {m : Mem} {t : ThreadId} (h : Shape (upd Y 
     nOf (upd Y t { ph := .wl }) ≤ 1 ∧
       nOf (upd Y t { ph := .cnt }) = nOf (upd Y t { ph := .wl }) + 1 := by
   have ht := h.kid (u := t) (by rw [upd_self]; rfl)
+  have e1 : Ph.wl.counted = false := rfl
+  have e2 : Ph.cnt.counted = true := rfl
   unfold nOf
-  rcases ht with rfl | rfl <;>
-    simp only [upd_self, upd_ne _ _ (by decide : (2 : ThreadId) ≠ 1),
-      upd_ne _ _ (by decide : (1 : ThreadId) ≠ 2)] <;>
-    first
-      | (simp [Ph.counted] <;> split <;> omega)
-      | (split <;> simp_all [Ph.counted])
-      | (split <;> simp [Ph.counted] <;> omega)
+  rcases ht with rfl | rfl
+  · cases hc : (Y 2).ph.counted <;>
+      simp only [upd_self, upd_ne _ _ (by decide : (2 : ThreadId) ≠ 1), hc, e1, e2] <;> decide
+  · cases hc : (Y 1).ph.counted <;>
+      simp only [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 2), hc, e1, e2] <;> decide
 
 /-! ## A waiter's end -/
 
