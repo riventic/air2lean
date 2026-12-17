@@ -14,29 +14,32 @@ aarch64-macos 0.17.1). It fails unless the native file has exactly these lines. 
 
 open BoolCasts Zig
 
-/-- The result of `r` run from the program's start memory. -/
+/-- The result of `r` run from the program's start memory (`toInt*` use memory for the lanes). -/
 def memoryValue {α : Type} (r : MemM α) : Option α :=
   ((r.run (mem0 .fresh)).run.bind Except.toOption).map Prod.fst
+
+/-- The result of a function without memory (`fromInt*`). -/
+def resultValue {α : Type} (r : Result α) : Option α := r.run.bind Except.toOption
 
 def hexNat (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 
 theorem toInt65_0 : (memoryValue (toInt65 0 0)).map BitVec.toNat = some 17043 := by decide +kernel
 theorem toInt129_0 : (memoryValue (toInt129 0 0)).map BitVec.toNat = some 141401 := by decide +kernel
 theorem toInt257_0 : (memoryValue (toInt257 0 0)).map BitVec.toNat = some 1151462 := by decide +kernel
-theorem fromInt65_0 : (memoryValue (fromInt65 0 0)).map BitVec.toNat = some 0 := by decide +kernel
-theorem fromInt129_0 : (memoryValue (fromInt129 0 0)).map BitVec.toNat = some 0 := by decide +kernel
-theorem fromInt257_0 : (memoryValue (fromInt257 0 0)).map BitVec.toNat = some 0 := by decide +kernel
+theorem fromInt65_0 : (resultValue (fromInt65 0 0)).map BitVec.toNat = some 0 := by decide +kernel
+theorem fromInt129_0 : (resultValue (fromInt129 0 0)).map BitVec.toNat = some 0 := by decide +kernel
+theorem fromInt257_0 : (resultValue (fromInt257 0 0)).map BitVec.toNat = some 0 := by decide +kernel
 theorem toInt65_1 : (memoryValue (toInt65 0xffffffffffffffff 0)).map BitVec.toNat = some 72397 := by
   decide +kernel
 theorem toInt129_1 : (memoryValue (toInt129 0xffffffffffffffff 0)).map BitVec.toNat = some 213396 := by
   decide +kernel
 theorem toInt257_1 : (memoryValue (toInt257 0xffffffffffffffff 0)).map BitVec.toNat = some 2260315 := by
   decide +kernel
-theorem fromInt65_1 : (memoryValue (fromInt65 0xffffffffffffffff 0)).map BitVec.toNat = some 89440 := by
+theorem fromInt65_1 : (resultValue (fromInt65 0xffffffffffffffff 0)).map BitVec.toNat = some 89440 := by
   decide +kernel
-theorem fromInt129_1 : (memoryValue (fromInt129 0xffffffffffffffff 0)).map BitVec.toNat = some 106081 := by
+theorem fromInt129_1 : (resultValue (fromInt129 0xffffffffffffffff 0)).map BitVec.toNat = some 106081 := by
   decide +kernel
-theorem fromInt257_1 : (memoryValue (fromInt257 0xffffffffffffffff 0)).map BitVec.toNat = some 1825985 := by
+theorem fromInt257_1 : (resultValue (fromInt257 0xffffffffffffffff 0)).map BitVec.toNat = some 1825985 := by
   decide +kernel
 theorem toInt65_2 : (memoryValue (toInt65 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
     some 53527 := by decide +kernel
@@ -44,15 +47,15 @@ theorem toInt129_2 : (memoryValue (toInt129 0x0123456789abcdef 0xfedcba987654321
     some 413258 := by decide +kernel
 theorem toInt257_2 : (memoryValue (toInt257 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
     some 3053611 := by decide +kernel
-theorem fromInt65_2 : (memoryValue (fromInt65 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
+theorem fromInt65_2 : (resultValue (fromInt65 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
     some 28752 := by decide +kernel
-theorem fromInt129_2 : (memoryValue (fromInt129 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
+theorem fromInt129_2 : (resultValue (fromInt129 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
     some 400993 := by decide +kernel
-theorem fromInt257_2 : (memoryValue (fromInt257 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
+theorem fromInt257_2 : (resultValue (fromInt257 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
     some 2940097 := by decide +kernel
 
-def run (r : MemM (BitVec 64)) : String :=
-  match memoryValue r with
+def decimal (r : Option (BitVec 64)) : String :=
+  match r with
   | some v => toString v.toNat
   | none => "model-error"
 
@@ -61,9 +64,11 @@ def modelLines : List String :=
     fun ((a, b) : Nat × Nat) =>
       let a' := BitVec.ofNat 64 a
       let b' := BitVec.ofNat 64 b
-      [("toInt65", toInt65), ("toInt129", toInt129), ("toInt257", toInt257),
-       ("fromInt65", fromInt65), ("fromInt129", fromInt129), ("fromInt257", fromInt257)].map
-        fun (name, f) => s!"{name} {hexNat a} {hexNat b} {run (f a' b')}"
+      [("toInt65", memoryValue (toInt65 a' b')), ("toInt129", memoryValue (toInt129 a' b')),
+       ("toInt257", memoryValue (toInt257 a' b')), ("fromInt65", resultValue (fromInt65 a' b')),
+       ("fromInt129", resultValue (fromInt129 a' b')),
+       ("fromInt257", resultValue (fromInt257 a' b'))].map
+        fun (name, r) => s!"{name} {hexNat a} {hexNat b} {decimal r}"
 
 def main (args : List String) : IO UInt32 := do
   let [path] := args | IO.eprintln "usage: ModelBoolCasts.lean <native output>"; return 2

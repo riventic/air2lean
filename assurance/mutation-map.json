@@ -1004,6 +1004,16 @@
           "category": "layout"
         },
         {
+          "name": "bool_cast_lanes_reversed",
+          "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "operand-order"
+        },
+        {
+          "name": "bool_cast_bits_reversed",
+          "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "operand-order"
+        },
+        {
           "name": "stride_as_packed",
           "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
