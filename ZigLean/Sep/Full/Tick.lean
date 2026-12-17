@@ -34,6 +34,10 @@ open FAssn
 /-- The memory after one step. -/
 abbrev _root_.Zig.Mem.ticked (m : Mem) : Mem := { m with ticks := m.ticks + 1 }
 
+/-- A step keeps the environment. -/
+@[simp] theorem _root_.Zig.Mem.ticked_env (m : Mem) (k : EnvKey) : m.ticked.env k = m.env k := by
+  cases k <;> rfl
+
 theorem tick_run' (m : Mem) : Zig.tick.run m = pure ((), m.ticked) := tick_run m
 
 theorem _root_.Zig.Mem.FSeq.ticked {m : Mem} (hs : m.FSeq) : m.ticked.FSeq :=
