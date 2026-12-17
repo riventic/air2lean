@@ -199,7 +199,7 @@ theorem run_movs (b : StrBlock) (h : b.op = .movs) (acc : BitVec 64) (src : Arra
       have := Int.natCast_nonneg (n * b.w.bytes); push_cast at this; omega
     have ht : ((n : Int) * (b.w.bytes : Int) + (j : Int)).toNat = n * b.w.bytes + j := by
       have e : (n : Int) * (b.w.bytes : Int) + (j : Int) = ((n * b.w.bytes + j : Nat) : Int) := by
-        push_cast; rfl
+        simp
       rw [e]
       simp
     simp [elemByte, h, offset, srcAt, hn, ht]
