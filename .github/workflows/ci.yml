@@ -14,7 +14,7 @@ on:
   merge_group:
   workflow_dispatch:
   # Nightly on main: every part on the whole, unrestricted checkout, nothing reused or recorded
-  # (docs/ci.md#nightly-full-run).
+  # (docs/ci.md#restricted-checkout).
   schedule:
     - cron: "17 2 * * *"
 
@@ -3092,7 +3092,9 @@ jobs:
       # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`'s instance (and so
       # `Handoff`, which imports it) names `Thread.Condition.FutexImpl.wait`'s generated loops,
       # which 0.14.1 numbers differently: their 0.14.1 proofs are the case modules
-      # `Proofs.Threadsync.CondCases` and `HandoffCases`, built with `Proofs`.
+      # `Proofs.Threadsync.CondCases` and `HandoffCases`, built with `Proofs`. `Mutex` and
+      # `WaitGroup` also have 0.14.1 case theorems (`MutexCases`, `WaitGroupCases`); this step
+      # still builds their public modules, whose `*_completes` runs have no case copy.
       - name: Build threadsync proofs (0.14.1 translations)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
         run: |
