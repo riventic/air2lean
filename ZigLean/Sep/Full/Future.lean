@@ -90,7 +90,7 @@ it runs, so that its store of the result passes the model's check also for a zer
 and the join gives them back, so the spawner's `free` (`FTotalTriple.free`) gets the full
 extent on every path (await, cancel). -/
 def recExt (slot : Ptr) (A : Nat) : FAssn :=
-  FAssn.ex fun b : BlockId => ⟪slot.block = some b ∧ slot.off = 0⟫ ⋆
+  FAssn.ex fun b : BlockId => ⟪slot.block = some b ∧ slot.off = 0 ∧ A % Future.align α = 0⟫ ⋆
     (bext b (Future.size α) .heap ⋆ known b A)
 
 variable (slotOf : Tgt → Option Ptr) (Cap : Tgt → FAssn) (Done : Tgt → α → FAssn) (R : α → Prop)
@@ -124,13 +124,13 @@ theorem TaskA.ext {tgt : Tgt} {A : Nat} {d : Bool} {r : Res}
   | false =>
     obtain ⟨slot, hs⟩ := h
     obtain ⟨hsl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, -⟩ := sep_lift.mp hs
-    obtain ⟨⟨hpb, h0⟩, he⟩ := sep_lift.mp hb
+    obtain ⟨⟨hpb, h0, -⟩, he⟩ := sep_lift.mp hb
     exact ⟨slot, b, hsl, hpb, h0, (Within.refl (bext b (Future.size α) .heap)).sepL.sepR.sepL
       (R := fun _ : Res => True) _ ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, trivial⟩⟩
   | true =>
     obtain ⟨slot, v, hs⟩ := h
     obtain ⟨⟨hsl, -⟩, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, hcap⟩ := sep_lift.mp hs
-    obtain ⟨⟨hpb, h0⟩, he⟩ := sep_lift.mp hb
+    obtain ⟨⟨hpb, h0, -⟩, he⟩ := sep_lift.mp hb
     exact ⟨slot, b, hsl, hpb, h0, (Within.refl (bext b (Future.size α) .heap)).sepL.sepR.sepL _
       ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, hcap⟩⟩
 
@@ -151,6 +151,8 @@ structure Inv (G : ThreadId → Gh Tgt) (m : Mem) : Prop where
   tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA slotOf Done R tgt A d r
   main : ∃ r tk, G 0 = .main r tk ∧ Pending G m tk
   outside : ∀ u, m.threads.size ≤ u → G u = .none
+  /-- A task that has not completed is not joined (it still owns its part, `ownOf`). -/
+  pend : ∀ u r tgt A, G u = .task r tgt A false → joinedB m u = false
 
 /-- The protocol, in strict mode: a task starts with its part (`TaskStart`: its record's result
 cells and extent, and its capture), and ends completed. -/
@@ -217,8 +219,9 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
     by_cases hw : w = 0
     · subst hw; simp [upd, Gh.res]
     · simp only [upd, hw, ↓reduceIte, ownOf]
+  have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
   refine ⟨⟨rO, by rw [e]; exact ho⟩, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
-    fun u r₁ tgt A d hu => ?_, ?_, fun u hu => ?_⟩
+    fun u r₁ tgt A d hu => ?_, ?_, fun u hu => ?_, fun u r₁ tgt A hu => ?_⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu
@@ -232,6 +235,10 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
     by_cases h0 : u = 0
     · subst h0; rw [upd_self] at this; cases this
     · rw [upd_ne _ _ h0] at this ⊢; exact this
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu
+      rw [hjb]; exact hi.pend u r₁ tgt A (by rw [upd_ne _ _ h0]; exact hu)
 
 /-- At a stop of `main` with the ghost value `.main r tk`, the invariant at its resumption is
 again `main`'s context. -/
@@ -272,7 +279,7 @@ theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Done R 
   obtain ⟨r, tk, h0, hp⟩ := hi.main
   exact ⟨⟨rO, by rw [hown]; exact ho.keep hb ha ht hc hf hx⟩, ht ▸ hi.t0,
     fun x hx' => hi.spawner0 x (ht ▸ hx'), hi.tasks, ⟨r, tk, h0, hp.of_threads ht⟩,
-    fun u hu => hi.outside u (ht ▸ hu)⟩
+    fun u hu => hi.outside u (ht ▸ hu), fun u r' tgt A hu => by rw [hjb]; exact hi.pend u r' tgt A hu⟩
 
 /-- The thread that runs changes nothing of the invariant. -/
 theorem Inv.current {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R G m) (t : ThreadId) :
@@ -313,7 +320,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   have hlt : ∀ c' tgt', (c', tgt') ∈ tk → c' < m.threads.size := fun c' tgt' h =>
     (Array.getElem?_eq_some_iff.mp (hl c' tgt' h).2.1).1
   refine ⟨⟨rO, ?_⟩, ?_, fun x hx => ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, upd_self _ _ _, ?_⟩,
-    fun u hu => ?_⟩
+    fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩
   · have e : ownOf (upd (upd G m.threads.size (.task r₂ tgt A false)) 0
         (.main r₁ ((m.threads.size, tgt) :: tk))) m' =
         upd (upd (ownOf G m) 0 r₁) m.threads.size r₂ := by
@@ -359,6 +366,13 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
     have huc : u ≠ m.threads.size := by omega
     rw [upd_ne _ _ hu0, upd_ne _ _ huc]
     exact hi.outside u (by omega)
+  · rw [hjb]
+    by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu
+      by_cases hc : u = m.threads.size
+      · subst hc; exact hjc
+      · rw [upd_ne _ _ hc] at hu; exact hi.pend u _ _ _ hu
 
 /-- **A join of `main`** with the completed task `c` of its table (`Thread.join c` after the stop
 where `main`'s ghost value was `.main r tk`): `main` gets the task's part `rc` (`TaskA … true`:
@@ -392,7 +406,8 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
   have hsz' : m'.threads.size = m.threads.size := by rw [hth, Array.size_setIfInBounds]
   have hc0' : c ≠ 0 := Nat.ne_of_gt hc0
   refine ⟨⟨⟨rO, ?_⟩, ?_, fun x hx => ?_, fun u r' tgt' A' d hu => ?_,
-    ⟨rsum r rc, _, upd_self _ _ _, ?_⟩, fun u hu => ?_⟩, (hi.tasks c rc tgt A true hgc).2⟩
+    ⟨rsum r rc, _, upd_self _ _ _, ?_⟩, fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩,
+    (hi.tasks c rc tgt A true hgc).2⟩
   · have e : ownOf (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' =
         upd (upd (ownOf G m) c rnil) 0 (rsum (ownOf G m 0) (ownOf G m c)) := by
       funext u
@@ -436,6 +451,11 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
     have hu0 : u ≠ 0 := by omega
     rw [upd_ne _ _ hu0]
     exact hi.outside u hu
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu
+      rw [hjb, if_neg fun e => by subst e; rw [hgc] at hu; cases hu]
+      exact hi.pend u _ _ _ hu
 
 /-! ## Cancelation points -/
 
@@ -586,7 +606,8 @@ theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : Thread
     refine sep_mono_right (fun r' h => ?_) (sep_assoc' (sep_mono_right (fun _ h =>
       sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))) hx))
     refine ⟨slot, sep_lift.mpr ⟨hslot slot, sep_mono (fun _ h => sep_mono_right
-      (fun _ h => ⟨b, sep_lift.mpr ⟨⟨hb, h0⟩, h⟩⟩) h) (fun _ h => hcap slot _ h) (sep_comm h)⟩⟩
+      (fun _ h => ⟨b, sep_lift.mpr ⟨⟨hb, h0, hA⟩, h⟩⟩) h) (fun _ h => hcap slot _ h)
+      (sep_comm h)⟩⟩
   obtain ⟨rK, rT, hdKT, e, hK, hS⟩ := hKT
   have hT : TaskA slotOf Done R (mk slot) A false rT := by
     obtain ⟨sl, hs⟩ := hS
