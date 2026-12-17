@@ -845,10 +845,11 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
   let (_, ft) ← fields[idx]?
   let parts ← fields.toList.mapM fun (_, t) => packable? f t
   let (fd, o) ← (packedOffsets parts 0)[idx]?
-  let bit := ((bitPtr? f t).map (·.2)).getD 0 + o
+  let base := bitPtr? f t
+  let bit := (base.map (·.2)).getD 0 + o
   match bitPtr? f rt with
   | some (host, off) =>
-    let hostOk := match bitPtr? f t with
+    let hostOk := match base with
       | some (h, _) => host == h
       | none => host == (d.bits + 7) / 8 || some host == (layoutOf f c).map (·.1)
     if hostOk && off == bit && bit + fd.bits ≤ 8 * host then some 0 else none
@@ -1789,7 +1790,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   let cell : Val → Bool
     | .inst a => isAlloc a && regAlloc f a
     | _ => false
-  let bitPtrVal (v : Val) : Bool := (valTy tyOf v).any fun t => (bitPtr? f t).isSome
+  let bitPtrVal (v : Val) : Bool := (valTy tyOf v).any fun t => (bitAccess? f t).isSome
   let mem (t : Option TyId) : List String :=
     (t.bind fun t => if valued t then memReason f t else none).toList
   -- `ok t` of the operand's type, when it has a value kind.

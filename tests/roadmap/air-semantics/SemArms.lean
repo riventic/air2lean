@@ -972,7 +972,12 @@ b: bool, c: u4 }` (one byte, `a` in the low bits), `R = packed struct { e: M, r:
 exhaustive `M = enum(u2) { x, y, z }`, `F = packed struct { x: f32 }` (no `Zig.Packed` dictionary
 here: stuck), `W = packed struct { a: u4, b: u4, w: u8 }` (a whole-byte field) and the
 bit-pointers `*align(1:4:1) u4` and `*align(1:3:1) bool` into a `Q`, and the nested
-`N1 = packed struct { r: R }`, `N2 = packed struct { n: N1 }`. -/
+`N1 = packed struct { r: R }`, `N2 = packed struct { n: N1 }`, the 6-bit `P6 = packed struct
+{ lo: u3, hi: u3 }`, `S3 = packed struct { a: i3, b: u5 }` (a signed field),
+`I = packed struct { a: u4, b: u8 }` and `O = packed struct { lo: u4, mid: I }` (16 bits, `mid` at
+bit 4, `mid.b` at bit 8) with the bit-pointers `*align(1:4:2) I` and `*align(1:8:2) u8`, and the
+bit-pointers `*align(1:3:1) u4` (`BpBad`, a wrong offset), `*align(1:4:1) u4` without
+`vector_index` (`BpLane`), `*align(1:6:1) u3` (`BpOver`) and `*align(1:0:1) u3` (`BpU3`). -/
 
 def pk (k : Nat) : TyId := types.size + k
 def pkU3 : TyId := pk 0
@@ -997,6 +1002,15 @@ def pkN2 : TyId := pk 18
 def pkP6 : TyId := pk 19
 def pkPP6 : TyId := pk 20
 def pkBpOver : TyId := pk 21
+def pkI3 : TyId := pk 22
+def pkS3 : TyId := pk 23
+def pkU5 : TyId := pk 24
+def pkI : TyId := pk 25
+def pkO : TyId := pk 26
+def pkPO : TyId := pk 27
+def pkBpI : TyId := pk 28
+def pkBpIb : TyId := pk 29
+def pkBpU3 : TyId := pk 30
 
 def pkTypes : Array Ty := #[
   .int false 3, .int false 4, .struct "Q" "packed" #[("a", pkU3), ("b", tBool), ("c", pkU4)],
@@ -1006,7 +1020,10 @@ def pkTypes : Array Ty := #[
   .ptr "one" false pkU4, .ptr "one" false pkBpU4,
   .struct "W" "packed" #[("a", pkU4), ("b", pkU4), ("w", tU8)], .ptr "one" false pkW,
   .ptr "one" false pkU4, .struct "N1" "packed" #[("r", pkR)], .struct "N2" "packed" #[("n", pkN1)],
-  .struct "P6" "packed" #[("lo", pkU3), ("hi", pkU3)], .ptr "one" false pkP6, .ptr "one" false pkU3]
+  .struct "P6" "packed" #[("lo", pkU3), ("hi", pkU3)], .ptr "one" false pkP6, .ptr "one" false pkU3,
+  .int true 3, .struct "S3" "packed" #[("a", pkI3), ("b", pkU5)], .int false 5,
+  .struct "I" "packed" #[("a", pkU4), ("b", tU8)], .struct "O" "packed" #[("lo", pkU4), ("mid", pkI)],
+  .ptr "one" false pkO, .ptr "one" false pkI, .ptr "one" false tU8, .ptr "one" false pkU3]
 
 /-- A bit-pointer `*align(1:off:host)` of an export that says it is no vector lane pointer. -/
 def bitPtrLayout (host off : Nat) : Layout :=
@@ -1021,7 +1038,10 @@ def pkLayouts : Array Layout := #[
   ptrLayout 8, { size := some 2, align := some 2 }, ptrLayout 2,
   { bitPtrLayout 1 4 with vectorIndexExported := false }, { size := some 1, align := some 1 },
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 }, ptrLayout 1,
-  bitPtrLayout 1 6]
+  bitPtrLayout 1 6, { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, { size := some 2, align := some 2 },
+  { size := some 2, align := some 2 }, ptrLayout 1, bitPtrLayout 2 4, bitPtrLayout 2 8,
+  bitPtrLayout 1 0]
 
 def pfn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with types := types ++ pkTypes, layouts := layouts ++ pkLayouts }
@@ -1112,7 +1132,26 @@ def packedChecks : List Check := [
   -- An export without `vector_index` may mean a vector lane pointer: no meaning here.
   onQ "packed.bitptr.lane.unknown" pkBpLane #[load 1 pkU4 0, ret 2 (.inst 1)] .stuck,
   -- `*align(1:6:1) u3`: the field's bits end past the host byte (Sema checks only the offset).
-  onQ "packed.bitptr.past.host" pkBpOver #[store 1 0 (.int pkU3 7), ret 2 (cU8 0)] .stuck]
+  onQ "packed.bitptr.past.host" pkBpOver #[store 1 0 (.int pkU3 7), ret 2 (cU8 0)] .stuck,
+  -- A signed field reads its bits with its sign: 45 = 0b00101_101 is `a = -3`, `b = 5`.
+  good "packed.bitcast.signed" (pun tU8 pkS3 (.bitcast false)) [u8 45]
+    (.ofList [.int true 3 (BitVec.ofInt 3 (-3)), pkInt 5 5]),
+  -- `@bitCast` between packed structs of one bit size: `R { e = 2, r = 1 }` is byte 6.
+  good "packed.bitcast.packed" (pun pkR pkQ (.bitcast false)) [.ofList [pkInt 2 2, pkInt 6 1]]
+    (pkq 6 false 0),
+  good "packed.cmp.enum" (pbin pkR tBool (.cmp .eq)) [.ofList [pkInt 2 2, pkInt 6 1],
+    .ofList [pkInt 2 2, pkInt 6 1]] (.bool true),
+  -- A store into `a` (bits 0 … 2) keeps `b` and `c`: byte 40 becomes 45.
+  onQ "packed.bitptr.store.keeps" pkPQ #[⟨1, pkBpU3, .fieldPtr (.inst 0) 0⟩, store 2 1 (.int pkU3 5),
+    load 3 pkQ 0, ret 4 (.inst 3)] (.val (pkq 5 true 2)),
+  -- `&(&o.mid).b`: the bit-pointer base's offset 4 plus `b`'s offset 4 in `I` is bit 8 of the
+  -- 2-byte host (`10, 20`): the byte 20.
+  ⟨"packed.bitptr.nested", withBytes fun p => exec (pfn #[pkPO] #[⟨1, pkBpI, .fieldPtr (.inst 0) 1⟩,
+    ⟨2, pkBpIb, .fieldPtr (.inst 1) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p], .val (u8 20)⟩,
+  -- At a big-endian target a bit-pointer has no meaning here (the dictionaries are little-endian).
+  ⟨"packed.bitptr.bigendian", withBytes fun p => exec { pfn #[pkPQ] #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩,
+    load 2 pkU4 1, ret 3 (.inst 2)] with dialect := { llvm .v0_17_1 with endian := .big } }
+    [.ptr (p.elem 1 3)], .stuck⟩]
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++

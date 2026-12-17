@@ -493,6 +493,14 @@ SEM = {
     'bitptr-lane-unknown-accepted': one(
         '        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)',
         '        !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)', 'packed.bitptr.lane.unknown'),
+    'bitptr-base-offset-dropped': one('  let bit := (base.map (·.2)).getD 0 + o\n', '  let bit := o\n',
+                                      'packed.bitptr.nested'),
+    'bitptr-bigendian-accepted': one(
+        '        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)',
+        '        l.vectorIndexExported then some (l.hostSize, l.bitOffset)', 'packed.bitptr.bigendian'),
+    'packed-int-field-unsigned': one('    ofBits := fun b => .int s w b }\n  ok := fun\n    | .int s\' w\' _ => s\' == s && w\' == w\n',
+                                     '    ofBits := fun b => .int false w b }\n  ok := fun\n    | .int s\' w\' _ => s\' == s && w\' == w\n',
+                                     'packed.bitcast.signed'),
     'bitptr-past-host-accepted': one('    | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none',
                                      '    | some d => some (host, off, d)', 'packed.bitptr.past.host'),
     'packed-enc-padding-unchecked': one('    if padKnown || d.bits == 8 * Zig.intSize d.bits then',

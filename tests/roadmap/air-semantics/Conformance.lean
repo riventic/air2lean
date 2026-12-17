@@ -180,10 +180,13 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
     | some (.enum _ tag _ _) => argOf f n tag j
     -- A packed struct given as an integer is its backing integer (the harnesses' `flagsOf`).
     | some (.struct _ layout fields) =>
-      match layout == "packed", intOf j, packedBits f n t with
-      | true, .ok b, some w => packedArg f n t (BitVec.ofInt w b).toNat
+      match layout == "packed", intOf j with
+      | true, .ok b => do
+        let some w := packedBits f n t | throw "a packed struct argument without a bit size"
+        unless decide (0 ≤ b ∧ b < (2 : Int) ^ w) do throw "a packed struct argument outside its backing integer"
+        packedArg f n t b.toNat
       -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
-      | _, _, _ => do
+      | _, _ => do
         pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
     | _ => throw "an argument of a type outside the coverage"
 
