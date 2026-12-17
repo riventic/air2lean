@@ -66,6 +66,20 @@ theorem caps_s390x :
     ((S390x.vectorField 5 v4).run' (S390x.mem0 .fresh)).run = some (.ok 9) := by
   decide +kernel
 
+def u192x : BitVec 192 := 0x0102030405060708090a0b0c0d0e0f101112131415161718
+def u192y : BitVec 192 := 0xa1a2a3a4a5a6a7a8b1b2b3b4b5b6b7b8c1c2c3c4c5c6c7c8
+
+/-- A `u192` fills its 24 bytes under s390x's cap, so `[2]u192` and `@Vector(2, u192)` are at
+one byte stride, and their `@bitCast` keeps every lane: from Zig 0.16 `v[1]` is read from the
+stored vector at that stride (`Check.lean`'s `byteStridedLane` under the cap), while 0.14/0.15
+keep the value without touching memory (a `Zig.Result`, lifted into `Zig.MemM` here so one
+statement covers every version). x86_64, and mips64 from 0.15, where a `u192` takes 32 bytes,
+do not export the function. -/
+theorem u192_lanes_s390x :
+    (((S390x.u192Lanes u192x u192y : Zig.MemM (BitVec 192))).run' (S390x.mem0 .fresh)).run =
+      some (.ok (u192y - u192x)) := by
+  decide +kernel
+
 /-! ## mips64-linux (big endian, integers capped at Zig 0.14.1 only) -/
 
 theorem caps_mips64 :

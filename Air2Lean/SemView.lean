@@ -111,6 +111,7 @@ def Value.noPtr : Value → Bool
 /-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
 theorem noPtr_partWise : PartWise (·.noPtr = true) where
   int _ _ _ := rfl
+  float _ _ := rfl
   bool _ := rfl
   void := rfl
   optNone := rfl
@@ -302,7 +303,8 @@ def argAt (f : Func) (k : InstId) : Option (Nat × TyId) :=
 /-- An instruction of a function that reads memory only through viewed slices (`V`, items of type
 `VT k`): an instruction whose id is viewed is its `arg`; every `alloc` is a register; no item
 pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
-`slice_elem_val` only of a viewed slice; only safety-panic calls. -/
+`slice_elem_val` only of a viewed slice; no bulk memory (it writes through a slice); only
+safety-panic calls. -/
 def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId) (i : Inst) : Bool :=
   (match V i.id, i.op with
     | some _, .arg idx => argAt f i.id == some (idx, i.ty)
@@ -311,7 +313,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id
   | .bitcast .. => !f.plainPtr i.ty
-  | .elemPtr .. | .slicePtr _ => false
+  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. => false
   | .sliceElemVal (.inst k) _ => (V k).isSome && i.ty == VT k
   | .sliceElemVal .. => false
   | .call (.func n ..) _ => (panicOf? n).isSome
@@ -398,7 +400,8 @@ theorem EnvOk.set {f : Func} {V : InstId → Option (Array Value)} {args : List 
 
 theorem constVal_noPtr (f : Func) (v : Val) : OkR (·.noPtr = true) (constVal f v) := by
   intro w hw
-  cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;> first | (cases hw; rfl) | cases hw
+  cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;>
+    first | (cases hw; rfl) | cases hw | exact noPtr_partWise.packedConst_ok _ _ _ _ hw
 
 theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (v : Val) : OkR (·.noPtr = true) (operand f env v) := by
@@ -423,6 +426,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
     · cases hw
   | int t n => exact constVal_noPtr f (.int t n) w hw
   | enumTag t n => exact constVal_noPtr f (.enumTag t n) w hw
+  | float t bits => exact constVal_noPtr f (.float t bits) w hw
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
   | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw
@@ -454,6 +458,18 @@ theorem ptrOperand_none {f : Func} {V : InstId → Option (Array Value)} {args :
     (h : EnvOk f V args env) (v : Val) : OkR (fun _ => False) (ptrOperand f env v) := by
   intro p hp
   unfold ptrOperand at hp
+  split at hp
+  · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
+    have := operand_noPtr h v w hw
+    cases w with
+    | ptr q => simp [Value.noPtr] at this
+    | _ => revert hm; split <;> intro hm <;> first | contradiction | (cases hm; done)
+  · cases hp
+
+theorem fieldBaseOperand_none {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
+    {env : Env} (h : EnvOk f V args env) (v : Val) : OkR (fun _ => False) (fieldBaseOperand f env v) := by
+  intro p hp
+  unfold fieldBaseOperand at hp
   split at hp
   · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
     have := operand_noPtr h v w hw
@@ -501,14 +517,17 @@ theorem memFree_liftPure {α β : Type} {P : β → Prop} (r : Result α) (g : �
     rw [StateT.run_bind, StateT.run_lift]
     simp only [StateT.run_pure, bind_assoc, pure_bind, bind_pure_comp, Functor.map_map, Function.comp_def]⟩
 
-/-- `aggregate_init`: the aggregate of operands without a pointer has none. -/
+/-- `aggregate_init`: the aggregate of operands without a pointer, and of its type's sentinel, has
+none. -/
 theorem ofList_mapM_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
-    {env : Env} (h : EnvOk f V args env) (l : List Val) :
-    OkR (·.noPtr = true) (do pure (.ofList (← l.mapM (operand f env))) : Result Value) := by
+    {env : Env} (h : EnvOk f V args env) (l : List Val) (t : TyId) :
+    OkR (·.noPtr = true)
+      (do pure (.ofList ((← l.mapM (operand f env)) ++ (sentinelValue? f t).toList)) :
+        Result Value) := by
   intro r hr
   obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr
   cases hr
-  exact (noPtr_partWise.ofList vs).2 (Result.mapM_ok _ _ vs hvs fun a _ => operand_noPtr h a)
+  exact noPtr_partWise.ofList_sentinel f t vs (Result.mapM_ok _ _ vs hvs fun a _ => operand_noPtr h a)
 
 /-- A cast to an enum gives its tag, an integer. -/
 theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
@@ -519,6 +538,15 @@ theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
   all_goals try simp only [Zig.enumOf] at hw
   all_goals first | (cases hw; rfl) | cases hw
 
+/-- A cast to an optional pointer or slice of a value without a pointer has none: a pointer operand
+is the only one it wraps into a pointer optional. -/
+theorem optCast_noPtr (f : Func) (t s : TyId) {v : Value} (hv : v.noPtr = true) :
+    OkR (·.noPtr = true) (optCast f t s v) := by
+  intro w hw
+  unfold optCast at hw
+  repeat' split at hw
+  all_goals (cases hw <;> simp_all [Value.noPtr])
+
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -527,9 +555,11 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact okR_stuck
     | exact okR_throw
     | exact enumCast_noPtr _ _ _ _
+    | exact noPtr_partWise.packedBitCast_ok (by assumption) _
+    | exact optCast_noPtr _ _ _ (by assumption)
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
-    | exact ofList_mapM_noPtr h _
+    | exact ofList_mapM_noPtr h _ _
     | ((with_reducible apply okR_bind); intro _)
     | (exact optGet_ok ‹_›)
     | (exact errGet_ok ‹_›)
@@ -555,12 +585,12 @@ theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
       (try cases hp)
     exact ⟨t, rfl, hpa⟩
 
-/-- `evalMem` of an operation other than an item pointer, slice pointer, item read or `bitcast` to a
-pointer does not touch memory when no operand is a pointer (`EnvOk`). -/
+/-- `evalMem` of an operation other than an item pointer, slice pointer, item read, bulk memory
+or `bitcast` to a pointer does not touch memory when no operand is a pointer (`EnvOk`). -/
 theorem evalMem_memFree {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
-      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False
+      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. => False
       | .bitcast .. => f.plainPtr i.ty = false
       | _ => True) :
     MemFree (·.noPtr = true) (evalMem f env i) := by
@@ -576,9 +606,19 @@ theorem evalMem_memFree {f : Func} {V : InstId → Option (Array Value)} {args :
         · exact memFree_lift hpure
       · exact memFree_lift hpure
     · exact memFree_lift hpure
+  -- A load or store through a bit-pointer or a plain pointer: never a pointer here.
+  case load p =>
+    split
+    · exact memFree_none (fieldBaseOperand_none h _) _
+    · exact memFree_none (ptrOperand_none h _) _
+  case store p v =>
+    split
+    · exact memFree_none (fieldBaseOperand_none h _) _
+    · exact memFree_none (ptrOperand_none h _) _
   all_goals first
     | exact memFree_lift hpure
     | exact memFree_none (ptrOperand_none h _) _
+    | exact memFree_none (fieldBaseOperand_none h _) _
     | (split
        · exact memFree_none (ptrOperand_none h _) _
        · exact memFree_lift hpure)
@@ -645,7 +685,7 @@ call, in `evalMem`'s terms. -/
 theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId} {i : Inst}
     (h : roInst f V VT i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
-    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False
+    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. => False
     | .bitcast .. => f.plainPtr i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i

@@ -123,12 +123,53 @@ def ptrOf (j : Json) : Except String Zig.Ptr := do
   if buf < 0 then throw "a negative buffer index"
   pure ⟨some buf.toNat, ← intOf (← field j "off")⟩
 
+/-- The bit size of a field type of a packed struct: an integer, `bool`, an enum (its tag) or a
+packed struct of these; `none` for any other type. -/
+def packedBits (f : Func) : Nat → TyId → Option Nat
+  | 0, _ => none
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.int _ w) => some w
+    | some .bool => some 1
+    | some (.enum _ tag _ _) => packedBits f n tag
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then (fields.toList.mapM fun ft => packedBits f n ft.2).map List.sum
+      else none
+    | _ => none
+
+/-- The value of the packable type `t` whose bits are `b` (`b < 2 ^ bits`): a packed struct field
+by field, field 0 in the lowest bits, as the harnesses build an argument from its backing integer
+(`harness.zig`'s and `Diff.lean`'s `flagsOf`; on purpose not through `Sem`'s `Zig.Packed.ofBits`,
+whose result the conformance run checks). -/
+def packedArg (f : Func) : Nat → TyId → Nat → Except String Value
+  | 0, _, _ => throw "a packed struct argument nested too deep"
+  | n + 1, t, b =>
+    match f.types[t]? with
+    | some (.int s w) => pure (.int s w (BitVec.ofNat w b))
+    | some .bool => pure (.bool (b % 2 == 1))
+    | some (.enum _ tag _ _) => packedArg f n tag b
+    | some (.struct _ layout fields) => do
+      unless layout == "packed" do throw "a packed field of a struct that is not packed"
+      let mut off := 0
+      let mut vs := #[]
+      for (_, ft) in fields do
+        let some w := packedBits f n ft | throw "a packed struct field without a bit size"
+        vs := vs.push (← packedArg f n ft (b / 2 ^ off % 2 ^ w))
+        off := off + w
+      pure (.ofList vs.toList)
+    | _ => throw "a packed struct field of a type outside the coverage"
+
 /-- The argument `j` of the AIR type `t`. -/
 def argOf (f : Func) : Nat → TyId → Json → Except String Value
   | 0, _, _ => throw "an argument type nested too deep"
   | n + 1, t, j =>
     match f.types[t]? with
     | some (.int s w) => do pure (.int s w (BitVec.ofInt w (← intOf j)))
+    -- A float is `"0x"` + the hex of its bits (`Diff.lean`'s `getFloat`), a NaN's payload kept.
+    | some (.float n) => do
+      let some fmt := floatFmt? n | throw s!"a float of {n} bits"
+      let bits ← Raw.parseHexNat "conformance" fmt.width (← j.getStr?)
+      pure (.float fmt (Zig.Float.ofBits (BitVec.ofNat fmt.width bits)))
     | some .bool =>
       match j with
       | .bool b => pure (.bool b)
@@ -142,9 +183,16 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
     | some (.optional c) => if j.isNull then pure .optNone else do pure (.optSome (← argOf f n c j))
     -- An enum is its tag value (`common.zig`'s `parseArg`), a value of its tag type.
     | some (.enum _ tag _ _) => argOf f n tag j
-    -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
-    | some (.struct _ _ fields) => do
-      pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
+    -- A packed struct given as an integer is its backing integer (the harnesses' `flagsOf`).
+    | some (.struct _ layout fields) =>
+      match layout == "packed", intOf j with
+      | true, .ok b => do
+        let some w := packedBits f n t | throw "a packed struct argument without a bit size"
+        unless decide (0 ≤ b ∧ b < (2 : Int) ^ w) do throw "a packed struct argument outside its backing integer"
+        packedArg f n t b.toNat
+      -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
+      | _, _ => do
+        pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the
@@ -195,6 +243,15 @@ def makeBufs (f : Func) (bufs : Array (Sum (Array (BitVec 8)) (TyId × Array Jso
           let p ← Zig.alloc .stack (size * items.size) 16
           for k in [:items.size] do
             Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofInt w items[k]!))
+      -- Float items are the native bytes of their bits, a NaN's too (the model's `Array` holds
+      -- them as they are; `Enc (Float fmt)` would make a NaN's bytes undefined).
+      | some (.float n) => do
+        let some fmt := floatFmt? n | throw s!"a float of {n} bits"
+        let items ← xs.mapM fun x => do Raw.parseHexNat "conformance" fmt.width (← x.getStr?)
+        pure (do
+          let p ← Zig.alloc .stack (size * items.size) 16
+          for k in [:items.size] do
+            Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofNat fmt.width items[k]!))
       | _ => do
         -- Items of another kind go through the memory dictionary of their type.
         let some e := encFor f c | throw "a slice argument by value of items without a memory dictionary"
@@ -236,12 +293,32 @@ def ptrStr (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat := none) :
       "{\"bytes\":\"" ++ String.join ((bytes.extract o (o + size)).toList.map byteStr) ++ "\"}"
   | none => if size = 0 then "{\"bytes\":\"\"}" else "\"outside the buffers\""
 
+/-- `Diff.lean`'s `renderedNaN`: the harness tests a float for NaN with `v != v`, which on an
+aarch64 host reads an `f80` NaN only off the maximum exponent (compiler_rt's `__nexf2`). -/
+def renderedNaN {fmt : Zig.FloatFmt} (v : Zig.Float fmt) : Bool :=
+  match fmt with
+  | .f80 =>
+    if System.Platform.target.startsWith "arm64" || System.Platform.target.startsWith "aarch64" then
+      let n := v.bits.toNat
+      (n >>> 64) % 2 ^ 15 == 2 ^ 15 - 1 && n % 2 ^ 64 != 2 ^ 63
+    else v.isNaN
+  | _ => v.isNaN
+
+/-- `Diff.lean`'s `floatStr`: `"nan"`, or `"0x"` + the zero-padded lowercase hex of the bits. -/
+def floatStr {fmt : Zig.FloatFmt} (v : Zig.Float fmt) : String :=
+  if renderedNaN v then "\"nan\""
+  else
+    let digits := fmt.width / 4
+    let hex := (Nat.toDigits 16 v.bits.toNat).asString
+    "\"0x" ++ "".pushn '0' (digits - hex.length) ++ hex ++ "\""
+
 /-- A returned value of the AIR type `t` (`none`: a value without a rendering), and whether it
 holds a returned error. -/
 partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
   | _, .int s w v =>
     let n := if s then toString v.toInt else toString v.toNat
     some (if w ≥ 64 then "\"" ++ n ++ "\"" else n, false)
+  | _, .float _ x => some (floatStr x, false)
   | _, .bool b => some (if b then "1" else "0", false)
   | _, .void => some ("null", false)
   | t, .ptr p => ((pointee? f t).bind (layoutOf f)).map fun (size, _) => (ptrStr m p size, false)
@@ -347,6 +424,12 @@ def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
   let fns ← IO.ofExcept (ex.getObjValAs? (Array String) "functions")
   let inputs ← IO.ofExcept (ex.getObjValAs? String "inputs")
+  -- An example whose model is not the one `Sem` states (`conformance.py`: one translated with
+  -- `--float-semantics compiler-rt`) is outside as a whole.
+  if let .ok (why : String) := ex.getObjValAs? String "outside" then
+    for fn in fns do out.putStrLn (skipRecord name fn #[(name, s!"harness: {why}", 0)]).compress
+    out.flush
+    return
   let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
   let (_, texts) := Anon.renumberAllWithNames texts
   let records ← match texts.mapM decode with

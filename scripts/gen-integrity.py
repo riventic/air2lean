@@ -279,6 +279,9 @@ FIXTURES = [
     # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
+    # The same check: moved join handles (handles.zig), Zig 0.17.1.
+    ("tests/roadmap/detached-threads/Handles/Gen.lean", "tests/roadmap/detached-threads/air-handles/0.17.1",
+     ["--namespace", "Handles", "--prefix", "handles."], "exact"),
 ] + [
     # tests/roadmap/alloc-arena/check.sh: the stock arena (both targets) and the patched one.
     (f"tests/roadmap/alloc-arena/AllocArena/{module}.lean", f"tests/roadmap/alloc-arena/air/0.16.0/{d}",
@@ -309,15 +312,16 @@ FIXTURES = [
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
-    # structs with a float field), vector_lanes.zig (vectors in memory) and wide_align.zig (the
-    # targets' alignment caps) per Zig version and target.
+    # structs with a float field), vector_lanes.zig (vectors in memory), wide_align.zig (the
+    # targets' alignment caps) and agg_bytes.zig (the bytes of aggregates) per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
     for lib, src, versions in (("Names", "names", ("0.16.0", "0.17.1")),
                                ("PackedBits", "packed_bits", ("0.16.0", "0.17.1")),
                                ("VectorLanes", "vector_lanes", ("0.16.0", "0.17.1")),
-                               ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
+                               ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                               ("AggBytes", "agg_bytes", ("0.16.0", "0.17.1")))
     for v in versions
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -332,6 +336,9 @@ FIXTURES = [
         ("auto_items", "AutoItems", ("0.14.1", "0.15.2")),
         ("opt_items", "OptItems", ("0.14.1", "0.15.2")),
         ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
+        ("error_items", "ErrorItems", ("0.14.1", "0.15.2")),
+        ("tuple_fields", "TupleFields", ("0.14.1", "0.15.2")),
+        ("struct_fields", "StructFields", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)),
@@ -442,6 +449,7 @@ FIXTURES = [
         ("error_ints_w8", "ErrorInts", "ErrorIntsW8", "error_ints.", "0.16.0", ("0.16.0", "0.17.1", "0.15.2")),
         ("runtime_lanes", "RuntimeLanes", "RuntimeLanes", "runtime_lanes.", "0.15.2", ("0.15.2",)),
         ("float_lanes", "FloatLanes", "FloatLanes", "float_lanes.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")),
+        ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("bool_casts", "BoolCasts", "BoolCasts", "bool_casts.", "0.16.0",

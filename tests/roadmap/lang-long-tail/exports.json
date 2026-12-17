@@ -93,6 +93,28 @@
       ]
     },
     {
+      "out": "air/float_bits/{version}",
+      "source": "float_bits.zig",
+      "filter": "float_bits.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ],
+      "cwd": "repo",
+      "closure": [
+        "float_bits.*"
+      ]
+    },
+    {
       "out": "air/float_lanes/{version}",
       "source": "float_lanes.zig",
       "filter": "float_lanes.",

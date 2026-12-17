@@ -818,6 +818,7 @@
    "size": "one",
    "const": true,
    "child": 28,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -831,6 +832,7 @@
    "size": "one",
    "const": false,
    "child": 29,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -851,21 +853,27 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 30
+     "ty": 30,
+     "offset": 0
     },
     {
      "name": "resize",
-     "ty": 31
+     "ty": 31,
+     "offset": 8
     },
     {
      "name": "remap",
-     "ty": 32
+     "ty": 32,
+     "offset": 16
     },
     {
      "name": "free",
-     "ty": 33
+     "ty": 33,
+     "offset": 24
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
    "k": "struct",
@@ -875,21 +883,27 @@
    "fields": [
     {
      "name": "completion",
-     "ty": 34
+     "ty": 34,
+     "offset": 24
     },
     {
      "name": "child_tid",
-     "ty": 35
+     "ty": 35,
+     "offset": 16
     },
     {
      "name": "parent_tid",
-     "ty": 36
+     "ty": 36,
+     "offset": 20
     },
     {
      "name": "mapped",
-     "ty": 37
+     "ty": 37,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
    "k": "ptr",
@@ -951,9 +965,12 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 42
+     "ty": 42,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "struct",
@@ -963,9 +980,12 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 36
+     "ty": 36,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "int",

@@ -1,0 +1,110 @@
+import Air2Lean.CanonCertificate
+import Air2Lean.Air.Normalize
+
+/-!
+The native bindings of Canon's Zig 0.17.1 tag rewrites (V02, `Air2Lean/Air/Canon.lean` item 0),
+through the certificate path (`normalizeTraced`, `CanonCertificate.trusted`):
+
+* `versionTags` renames the 0.17.1 tags to their 0.16.0 spelling. It is decoding:
+  `normalizeCanonical` reads a 0.17.1 function through the same renames, so the function before
+  the rename decodes as the function after it, and the identity renaming binds the pair to
+  `Renumber.execFunc_rename` (`CanonCertificate.renumberBound`). A 0.17.1 spelling in a 0.16.0
+  file is rejected before any rewrite (`Raw.checkTags`) and does not decode.
+* `boolOps` renames a `bit_and`/`bit_or` of `bool` type to `bool_and`/`bool_or`, bound to the
+  equality `BoolOps.execFunc_boolOps` (`CanonCertificate.boolOpsBound`). A `bool` vector's rename
+  is no equality in `Sem` (`bit` is stuck there), so it stays trusted, and a rename of an integer
+  `bit_and` is rejected.
+
+`main` (`lean --run`) prints one line per check and fails on a wrong outcome.
+-/
+
+namespace CanonTags
+
+open Air2Lean Air2Lean.Raw
+
+def tU8 : TyId := 0
+def tU64 : TyId := 1
+def tBool : TyId := 2
+def tVoid : TyId := 3
+def tNoret : TyId := 4
+def tBoolVec : TyId := 5
+
+def types : Array Ty := #[.int false 8, .int false 64, .bool, .void, .noreturn, .vector 2 tBool]
+
+def layouts : Array Layout := #[
+  { size := some 1, align := some 1 }, { size := some 8, align := some 8 },
+  { size := some 1, align := some 1 }, { size := some 0, align := some 1 }, {},
+  { size := some 1, align := some 1 }]
+
+def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
+  { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
+    target := none, param := none, callee := none, index := none, name := none, line := none,
+    order := none, rmwOp := none, successOrder := none, failureOrder := none, op := none,
+    mask := #[], asm := none, unsupported := false }
+
+def fn (version : ZigVersion) (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
+  { schema := 12, version? := some version,
+    profile := { name := "abi64-le-v1", schema := 12, zigVersion := version.toString },
+    name := "canon.f", params, ret, body, types, layouts, globals := #[] }
+
+def arg (id : InstId) (ty : TyId) (param : Nat) : RawInst := { inst id "arg" ty with param := some param }
+
+/-- `@as(u64, x)` as Zig `version` writes it. -/
+def widen (version : ZigVersion) (tag : String) : RawFunc :=
+  fn version #[tU8] tU64 #[arg 0 tU8 0, inst 1 tag tU64 #[.inst 0], inst 2 "ret" tNoret #[.inst 1]]
+
+/-- `a & b` (`tag`) at the type `t`, as Zig 0.17.1 writes it. -/
+def binop (tag : String) (t : TyId) : RawFunc :=
+  fn .v0_17_1 #[t, t] t
+    #[arg 0 t 0, arg 1 t 1, inst 2 tag t #[.inst 0, .inst 1], inst 3 "ret" tNoret #[.inst 2]]
+
+/-- The rewrites that fired on `raw` (`renumber` aside) and those of them that a certificate
+trusts. -/
+def firedTrusted (raw : RawFunc) : Except String (List String × List String) := do
+  let (_, steps) ← normalizeTraced raw (track := true)
+  let names := steps.toList.map (·.1) |>.filter (· != "renumber")
+  pure (names, (CanonCertificate.trusted pure steps).toList.filter (· != "renumber"))
+
+end CanonTags
+
+open Air2Lean CanonTags
+
+def main : IO Unit := do
+  let expect (label : String) (want got : Bool) : IO Unit :=
+    if want == got then IO.println s!"native-tags-binding: {label}"
+    else throw (IO.userError s!"native tags binding: {label}: expected {want}")
+  let firing (label : String) (raw : Raw.RawFunc) (fired trusted : List String) : IO Unit := do
+    let got ← IO.ofExcept (firedTrusted raw)
+    if got == (fired, trusted) then IO.println s!"native-tags-binding: {label}"
+    else throw (IO.userError s!"native tags binding: {label}: fired and trusted {got}, expected {(fired, trusted)}")
+  -- `versionTags`: decoding, bound by the identity renaming.
+  firing "int_cast renamed and bound" (widen .v0_17_1 "int_cast") ["versionTags"] []
+  let pre ← IO.ofExcept (normalizeCanonical (widen .v0_17_1 "int_cast"))
+  let post ← IO.ofExcept (normalizeCanonical (Raw.versionTags (widen .v0_17_1 "int_cast")))
+  expect "int_cast decodes as intcast" true (CanonCertificate.sameFunction pre post)
+  expect "int_cast's rename bound to execFunc_rename" true (CanonCertificate.renumberBound pre post)
+  -- `normalizeCanonical` renames an already renamed body again: that is a no-op only because no
+  -- alias target is an alias key.
+  expect "the renaming is idempotent" true
+    (Raw.tagAliases017.all fun (_, tag) => (Raw.tagAliases017.lookup tag).isNone)
+  expect "a 0.17.1 tag in a 0.16.0 file rejected before any rewrite" true
+    (Raw.canonicalizeTraced (widen .v0_16_0 "int_cast") true matches .error _)
+  expect "a 0.17.1 tag in a 0.16.0 file does not decode" true
+    (normalizeCanonical (widen .v0_16_0 "int_cast") matches .error _)
+  expect "a 0.16.0 tag in a 0.17.1 file rejected before any rewrite" true
+    (Raw.canonicalizeTraced (widen .v0_17_1 "intcast") true matches .error _)
+  -- `boolOps`: an equality for a `bool` result.
+  firing "bit_and of bool renamed and bound" (binop "bit_and" tBool) ["boolOps"] []
+  firing "bit_or of bool renamed and bound" (binop "bit_or" tBool) ["boolOps"] []
+  firing "bit_and of u8 not renamed" (binop "bit_and" tU8) [] []
+  firing "bit_and of a bool vector renamed and trusted" (binop "bit_and" tBoolVec) ["boolOps"] ["boolOps"]
+  let pre ← IO.ofExcept (normalizeCanonical (binop "bit_and" tU8))
+  let post ← IO.ofExcept (normalizeCanonical (binop "bool_and" tU8))
+  expect "bit_and of u8 as bool_and rejected" false (CanonCertificate.boolOpsBound pre post)
+  expect "bit_and of u8 as bool_and not bound" false (CanonCertificate.bound pre post)
+  let pre ← IO.ofExcept (normalizeCanonical (binop "bit_and" tBool))
+  let post ← IO.ofExcept (normalizeCanonical (binop "bool_or" tBool))
+  expect "bit_and of bool as bool_or rejected" false (CanonCertificate.boolOpsBound pre post)
+  expect "the other direction rejected" false
+    (CanonCertificate.boolOpsBound (← IO.ofExcept (normalizeCanonical (binop "bool_and" tBool)))
+      (← IO.ofExcept (normalizeCanonical (binop "bit_and" tBool))))

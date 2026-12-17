@@ -1148,10 +1148,10 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_cli.py "$PWD/.lake/build/bin/air2lean"
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
-          # The drop, sink and true-check theorems' kernel-checked boundaries and the controls of
-          # their native bindings (each fails on a wrong outcome). Their imports are built from the
-          # files.
-          for file in CanonDrop CanonSink CanonCheck; do
+          # The drop, sink, true-check and tag theorems' kernel-checked boundaries and the controls
+          # of their native bindings (each fails on a wrong outcome). Their imports are built from
+          # the files.
+          for file in CanonDrop CanonSink CanonCheck CanonTags; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1561,6 +1561,12 @@ jobs:
           default_zig=$(python3 scripts/compat.py default)
           tests/roadmap/fuzz/check.sh --air "$PWD/.lake/build/bin/air2lean" 1000 "$fuzz_dir/failures-$default_zig" \
             "$default_zig" 2>&1 | tee "$fuzz_dir/fuzz-$default_zig.log"
+          # Every other supported version's seed set, a smaller budget each.
+          for zig in $(python3 -c 'import sys; sys.path.insert(0, "tests/roadmap/fuzz"); import air_fuzz; print(*air_fuzz.supported_versions())'); do
+            [ "$zig" = "$default_zig" ] && continue
+            tests/roadmap/fuzz/check.sh --air "$PWD/.lake/build/bin/air2lean" 250 "$fuzz_dir/failures-$zig" "$zig" 2>&1 \
+              | tee "$fuzz_dir/fuzz-$zig.log"
+          done
 
       # Q01 heavy differential, capped at 3 seeds per profile (core and wide): generated Zig is run natively (stock Zig),
       # exported with the patched compiler, translated, and the Lean values must equal native.
@@ -1583,6 +1589,8 @@ jobs:
           # seeds 0-2, the negative control (every seeded model bug is caught) and the committed
           # generated-program reproducers.
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 ext
+          # The lang profile (packed, vectors, tuples, enums, error sets, recursion, labels, atomics, ...).
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 lang
           tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
           tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
 
@@ -1701,7 +1709,8 @@ jobs:
         run: PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_atomics.py "$PWD/.lake/build/bin/air2lean"
 
       # A 16-byte cmpxchg on an aarch64 CPU with outline_atomics and without lse calls
-      # __aarch64_cas16_*, whose failure path can return a torn pair: rejected with OUTLINE_ATOMIC
+      # __aarch64_cas16_*, whose failure path can return a torn pair: rejected with OUTLINE_ATOMIC;
+      # a 16-byte seq_cst load with lse2 is `ldp; dmb ish`, not RCsc: rejected with SEQ_CST_LOWERING
       # (docs/diagnostics.md). Fresh exports of outline_cas16.zig at each CPU, each matrix version.
       - name: Reject 16-byte cmpxchg through aarch64 outline atomics
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && !matrix.mutate }}
@@ -3073,8 +3082,10 @@ jobs:
 
       # 0.14.1 (x86_64-linux and aarch64-linux; 0.14.1 has no aarch64-macos host): the futex,
       # mutex, event and wait-group proofs hold for its translations too (`Thread.Futex.wake`
-      # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`/`Handoff` name
-      # `Thread.Condition.FutexImpl.wait`'s generated loops, which 0.14.1 numbers differently.
+      # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`'s instance (and so
+      # `Handoff`, which imports it) names `Thread.Condition.FutexImpl.wait`'s generated loops,
+      # which 0.14.1 numbers differently: their 0.14.1 proofs are the case modules
+      # `Proofs.Threadsync.CondCases` and `HandoffCases`, built with `Proofs`.
       - name: Build threadsync proofs (0.14.1 translations)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
         run: |

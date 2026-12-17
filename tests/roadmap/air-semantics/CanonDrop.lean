@@ -120,7 +120,7 @@ theorem lanePtrAt_ok (t : TyId) :
     Drop.dropOk .ub keepAll lanePtrFold (lanePtrTy t) (lanePtrAt t) = true := by
   simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.aloneOk, Drop.fused, Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, formation, freeBody, freeInst, freeOp, opVals,
-    clearOf, lanePtrAt, fn, keepAll, lanePtrFold, lanePtrTy]
+    clearOf, freeVal,lanePtrAt, fn, keepAll, lanePtrFold, lanePtrTy]
 
 /-- What holds for the dead item pointer is `≼`, whatever its type is: the function before the
 drop is stuck, illegal, or has the outcome of the function after, for every program, oracle,
@@ -295,7 +295,7 @@ def returns {α : Type} (x : Zig.MemM α) (m : Zig.Mem) : Bool :=
 theorem adj_after (prog : Prog) (o : Oracle) :
     returns (execFunc prog o adjAfter adjArgs) adjMem = true := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [returns, execFunc, adjAfter, adjArgs, fn, argsOk, ht, air_sem] <;> decide +kernel
+    simp only [returns, execFunc, adjAfter, adjArgs, fn, argsOk, ht, air_sem, types] <;> decide +kernel
 
 /-- `itemReads` does not preserve `Sem.execFunc` on an adjacent pair either. -/
 theorem itemReads_adjacent_not_preserved (prog : Prog) (o : Oracle) :
@@ -344,7 +344,7 @@ theorem adj_fold : Drop.dropFunc keepAll adjFold adjBefore = adjAfter := by
 theorem adj_ok : Drop.dropOk .ub keepAll adjFold adjTy adjBefore = true := by
   simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
-    clearOf, adjBefore, fn, keepAll, adjFold, adjTy, valTy, Func.plainSlice, Func.plainPtr,
+    clearOf, freeVal,adjBefore, fn, keepAll, adjFold, adjTy, valTy, Func.plainSlice, Func.plainPtr,
     ptrAlignOf, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
 /-- `adjBefore` is below `adjAfter` in `≼`, for every program, oracle, argument list and
@@ -376,7 +376,7 @@ theorem slice_fold : Drop.dropFunc keepAll sliceFold sliceBefore = sliceAfter :=
 theorem slice_ok : Drop.dropOk .ub keepAll sliceFold sliceTy sliceBefore = true := by
   simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
-    clearOf, sliceBefore, fn, keepAll, sliceFold, sliceTy, valTy, Func.plainSlice, Func.plainPtr,
+    clearOf, freeVal,sliceBefore, fn, keepAll, sliceFold, sliceTy, valTy, Func.plainSlice, Func.plainPtr,
     ptrAlignOf, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
 /-- `sliceBefore` is below `sliceAfter` in `≼`, for every program, oracle, argument list and

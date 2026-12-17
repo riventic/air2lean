@@ -21,6 +21,7 @@ namespace Air2Lean.Sem
 whose payload has it, and of an aggregate exactly when its fields or items have it. -/
 structure PartWise (P : Value → Prop) : Prop where
   int : ∀ s w x, P (.int s w x)
+  float : ∀ fmt x, P (.float fmt x)
   bool : ∀ b, P (.bool b)
   void : P .void
   optNone : P .optNone
@@ -66,8 +67,11 @@ mutual
 theorem constAgg_run (f : Func) :
     ∀ v : Val, (constAgg f v).run = none ∨ ∃ w, (constAgg f v).run = some (.ok w)
   | .int t n => by
-    simp only [constAgg]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+    simp only [constAgg, packedConst]; repeat' split
+    all_goals first | exact .inl rfl | exact .inr ⟨_, rfl⟩
   | .enumTag t n => by
+    simp only [constAgg, constVal]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+  | .float t bits => by
     simp only [constAgg, constVal]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
   | .bool _ => by simp only [constAgg]; exact .inr ⟨_, rfl⟩
   | .void => by simp only [constAgg]; exact .inr ⟨_, rfl⟩
@@ -85,7 +89,7 @@ theorem constAgg_run (f : Func) :
       · exact .inl ((Result.bind_run _ _).1 h)
       · exact .inr ⟨.ofList ws, ((Result.bind_run _ _).2 ws h).trans rfl⟩
     · exact .inl rfl
-  | .inst .. | .float .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
+  | .inst .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
   | .unionVal .. | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
   | .sliceConst .. => by simp only [constAgg]; exact .inl rfl
 
@@ -228,6 +232,24 @@ theorem load_decodes {P : Value → Prop} {e : Zig.Enc Value}
         · simp [hb] at ha
       · cases err <;> first | exact absurd rfl hu | cases ha
 
+/-- A packed struct constant never panics: it has a value or is stuck. -/
+theorem packedConst_run (f : Func) (t : TyId) (n : Int) :
+    (packedConst f t n).run = none ∨ ∃ w, (packedConst f t n).run = some (.ok w) := by
+  unfold packedConst; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+/-- The result dictionary of a packed `@bitCast` is the result type's. -/
+theorem packedCast?_snd {f : Func} {src dst : TyId} {d₁ d₂ : PackedDict}
+    (hc : packedCast? f src dst = some (d₁, d₂)) : packable? f dst = some d₂ := by
+  unfold packedCast? at hc
+  split at hc
+  · split at hc
+    · rename_i h₂
+      split at hc
+      · cases hc; exact h₂
+      · cases hc
+    · cases hc
+  · cases hc
+
 namespace PartWise
 
 variable {P : Value → Prop} (h : PartWise P)
@@ -273,15 +295,154 @@ theorem item (k : BitVec 64) (w : Value) (hw : P w) :
     · cases hr
   · cases hr
 
+/-! ### Packed structs -/
+
+omit h in
+theorem packedOffsets_fst : ∀ (ds : List PackedDict) (o : Nat), (packedOffsets ds o).map (·.1) = ds
+  | [], _ => rfl
+  | d :: ds, o => by simp only [packedOffsets, List.map_cons, packedOffsets_fst ds]
+
+/-- Every value that a `packedOf` dictionary makes of bits has `P`: integers, `bool`s and
+aggregates of these. -/
+theorem ofBits_packedOf (f : Func) :
+    ∀ n t d, packedOf f n t = some d → ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
+  intro n
+  induction n with
+  | zero => intro t d hd; cases hd
+  | succ n ih =>
+    intro t d hd b
+    rw [packedOf] at hd
+    split at hd
+    · cases hd; exact h.int _ _ _
+    · cases hd; exact h.bool _
+    · split at hd
+      · cases hd; exact h.int _ _ _
+      · cases hd
+    · split at hd
+      · obtain ⟨ds, hds, rfl⟩ := Option.map_eq_some_iff.1 hd
+        refine (h.ofList _).2 fun v hv => ?_
+        obtain ⟨⟨d', o⟩, hmem, rfl⟩ := List.mem_map.1 hv
+        have hd' : d' ∈ ds := by
+          rw [← packedOffsets_fst ds 0]; exact List.mem_map_of_mem hmem
+        obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ ds hds d' hd'
+        exact ih _ _ hft _
+      · cases hd
+    · cases hd
+
+/-- The value of a packed struct constant has `P`. -/
+theorem packedConst_ok (f : Func) (t : TyId) (n : Int) :
+    ∀ r, (packedConst f t n).run = some (.ok r) → P r := by
+  intro r hr
+  unfold packedConst at hr
+  split at hr
+  · rename_i d hd
+    cases hr
+    unfold packedStruct? at hd
+    split at hd
+    · split at hd
+      · exact h.ofBits_packedOf _ _ _ _ hd _
+      · cases hd
+    · cases hd
+  · cases hr
+
+/-- The value of a packed `@bitCast` has `P`. -/
+theorem packedBitCast_ok {f : Func} {src dst : TyId} {d₁ d₂ : PackedDict}
+    (hc : packedCast? f src dst = some (d₁, d₂)) (x : Value) :
+    ∀ r, (packedBitCast d₁ d₂ x).run = some (.ok r) → P r := by
+  intro r hr
+  unfold packedBitCast at hr
+  split at hr
+  · split at hr
+    · obtain ⟨b, _, hr⟩ := Result.bind_ok hr
+      unfold Zig.Packed.ofBits? at hr
+      split at hr
+      · cases hr; exact h.ofBits_packedOf _ _ _ _ (packedCast?_snd hc) _
+      · cases hr
+    · cases hr
+  · cases hr
+
+/-- The pointee dictionary of a bit-pointer makes values with `P` of bits. -/
+theorem bitAccess_ofBits {f : Func} {o : Option TyId} {host off : Nat} {d : PackedDict}
+    (hb : o.bind (bitAccess? f) = some (host, off, d)) :
+    ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
+  obtain ⟨t, _, hb⟩ := Option.bind_eq_some_iff.1 hb
+  unfold bitAccess? at hb
+  split at hb
+  · split at hb
+    · rename_i h₂
+      split at hb
+      · cases hb
+        obtain ⟨c, _, hc⟩ := Option.bind_eq_some_iff.1 h₂
+        exact h.ofBits_packedOf _ _ _ _ hc
+      · cases hb
+    · cases hb
+  · cases hb
+
+/-- A load through a bit-pointer gives a value of its dictionary's bits. -/
+theorem loadBits_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b))
+    (host align off : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
+    ∀ r, ((@Zig.loadBits Value d.bits d.inst host align off p).run m).run = some (.ok r) → P r.1 := by
+  intro r hr
+  unfold Zig.loadBits at hr
+  rw [StateT.run_bind] at hr
+  obtain ⟨⟨bs, m'⟩, _, hr⟩ := Result.bind_ok hr
+  try dsimp only at hr
+  split at hr
+  · change ((StateT.lift (@Zig.Packed.ofBits? Value d.bits d.inst _) : Zig.MemM Value).run m').run =
+      some (.ok r) at hr
+    rw [StateT.run_lift] at hr
+    obtain ⟨a, ha, hk⟩ := Result.bind_ok hr
+    cases hk
+    unfold Zig.Packed.ofBits? at ha
+    split at ha
+    · cases ha; exact hd _
+    · cases ha
+  · change ((StateT.lift (throw .unspecified : Zig.Result Value) : Zig.MemM Value).run m').run =
+      some (.ok r) at hr
+    rw [StateT.run_lift] at hr
+    obtain ⟨a, ha, _⟩ := Result.bind_ok hr
+    cases ha
+
+/-- A packed struct's dictionary decodes a value of its bits. -/
+theorem decodes_packedEnc (size align : Nat) (d : PackedDict)
+    (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b)) :
+    ∀ bs v, ((packedEnc size align d).decode bs).run = some (.ok v) → P v := by
+  intro bs v hv
+  have hv' : ((Zig.Enc.decode bs : Zig.Result (BitVec d.bits)) >>= fun b =>
+      @Zig.Packed.ofBits? Value d.bits d.inst b).run = some (.ok v) := hv
+  obtain ⟨b, _, hv'⟩ := Result.bind_ok hv'
+  unfold Zig.Packed.ofBits? at hv'
+  split at hv'
+  · cases hv'; exact hd b
+  · cases hv'
+
+theorem decodes_packedEncOf {k : Bool} {l : Option Layout} {d : Option PackedDict}
+    {e : Zig.Enc Value} (he : packedEncOf k l d = some e)
+    (hd : ∀ d', d = some d' → ∀ b, P (@Zig.Packed.ofBits Value d'.bits d'.inst b)) :
+    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+  unfold packedEncOf at he
+  split at he
+  · split at he
+    · split at he
+      · cases he
+        exact h.decodes_packedEnc _ _ _ (hd _ rfl)
+      · cases he
+    · cases he
+  · cases he
+
 mutual
 
 /-- A constant aggregate has `P`. -/
 theorem constAgg_ok (f : Func) :
     ∀ (v : Val) (r : Value), (Sem.constAgg f v).run = some (.ok r) → P r
   | .int t n, r, hr => by
-    simp only [Sem.constAgg] at hr; split at hr <;> cases hr; exact h.int ..
+    simp only [Sem.constAgg] at hr; split at hr
+    · cases hr; exact h.int ..
+    · exact h.packedConst_ok f t n r hr
   | .enumTag t n, r, hr => by
     simp only [Sem.constAgg, Sem.constVal] at hr; split at hr <;> cases hr; exact h.int ..
+  | .float t bits, r, hr => by
+    simp only [Sem.constAgg, Sem.constVal] at hr; split at hr <;> cases hr; exact h.float ..
   | .bool b, r, hr => by simp only [Sem.constAgg] at hr; cases hr; exact h.bool _
   | .void, r, hr => by simp only [Sem.constAgg] at hr; cases hr; exact h.void
   | .optNull t, r, hr => by
@@ -295,7 +456,7 @@ theorem constAgg_ok (f : Func) :
     · obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr; cases hr
       exact (h.ofList vs).2 (constAggs_ok f elems vs hvs)
     · cases hr
-  | .inst .., r, hr | .float .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
+  | .inst .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
   | .errUnionErr .., r, hr | .errUnionOk .., r, hr | .unionVal .., r, hr
   | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrOther .., r, hr | .ptrInt .., r, hr
   | .sliceConst .., r, hr => by simp only [Sem.constAgg] at hr; cases hr
@@ -314,6 +475,23 @@ theorem constAggs_ok (f : Func) :
     · exact constAggs_ok f es as has r hmem
 
 end
+
+/-- The sentinel of an array type (`sentinelValue?`), a constant aggregate, has `P`. -/
+theorem sentinel (f : Func) (t : TyId) : ∀ v ∈ (sentinelValue? f t).toList, P v := by
+  intro v hv
+  unfold sentinelValue? at hv
+  split at hv
+  · split at hv
+    · rename_i hs; simp only [Option.toList_some, List.mem_singleton] at hv; subst hv
+      exact h.constAgg_ok _ _ _ hs
+    · simp at hv
+  · simp at hv
+
+/-- An `aggregate_init`'s value, its operands' values and then its type's sentinel, has `P` when
+they have. -/
+theorem ofList_sentinel (f : Func) (t : TyId) (vs : List Value) (hvs : ∀ v ∈ vs, P v) :
+    P (.ofList (vs ++ (sentinelValue? f t).toList)) :=
+  (h.ofList _).2 fun v hv => (List.mem_append.1 hv).elim (hvs v) (h.sentinel f t v)
 
 theorem decodes_structEnc (size align : Nat) (parts : List (Nat × Zig.Enc Value))
     (hparts : ∀ part ∈ parts, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
@@ -340,6 +518,34 @@ theorem decodes_structEncOf {l : Option Layout} {n : Nat} {encs : Option (List (
     · cases he
   · cases he
 
+/-- An optional's dictionary (`optEncOf`) decodes `null` or a payload: a pointer or a slice for an
+optional pointer or slice, else what the payload's dictionary `e0` decodes. -/
+theorem decodes_optEncOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) {f : Func} {t c : TyId}
+    {e0 : Option (Zig.Enc Value)} {e : Zig.Enc Value} (he : optEncOf f t c e0 = some e)
+    (he0 : ∀ e', e0 = some e' → ∀ bs v, (e'.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+  unfold optEncOf at he
+  repeat' split at he
+  all_goals first
+    | (cases he; done)
+    | (cases he
+       unfold optPtrEnc
+       exact decodes_encVia_of _ _ _ fun o => by
+         cases o with
+         | none => exact h.optNone
+         | some p => exact h.optSome _ (hp p))
+    | (cases he
+       unfold optSliceEnc
+       exact decodes_encVia_of _ _ _ fun o => by
+         cases o with
+         | none => exact h.optNone
+         | some s => exact h.optSome _ (hs s))
+    | (obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+       exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
+         cases o with
+         | none => exact h.optNone
+         | some a => exact h.optSome a (ho a rfl))
+
 /-- A value that a memory dictionary of `encOf` decodes has `P`, when pointers and slices have
 it. -/
 theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : Func) :
@@ -353,6 +559,12 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
     split at he
     · obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he
       exact decodes_encVia_of _ _ _ (h.int _ _)
+    · obtain ⟨fmt, _, he⟩ := Option.bind_eq_some_iff.1 he
+      unfold floatEnc at he
+      split at he
+      · cases he
+        exact decodes_encVia_of _ _ _ (h.float fmt)
+      · cases he
     · cases he
       exact decodes_encVia_of _ _ _ h.bool
     · cases he
@@ -364,19 +576,11 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
         · cases he
           exact decodes_encVia_of _ _ _ hs
         · cases he
-    · split at he
-      · simp at he
-      · split at he
-        · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
-          exact decodes_encVia (decodes_optionWith (ih _ _ he')) _ _ fun o ho => by
-            cases o with
-            | none => exact h.optNone
-            | some a => exact h.optSome a (ho a rfl)
-        · cases he
+    · exact h.decodes_optEncOf hp hs he fun e' he' => ih _ _ he'
     · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
       exact decodes_encVia (decodes_vectorWith (ih _ _ he') _) _ _ fun v hv => (h.ofList _).2 hv
     · split at he
-      · cases he
+      · exact h.decodes_packedEncOf he fun d hd => h.ofBits_packedOf _ _ _ _ hd
       · exact h.decodes_structEncOf he fun es hes e' he' => by
           obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
           exact ih _ _ hft

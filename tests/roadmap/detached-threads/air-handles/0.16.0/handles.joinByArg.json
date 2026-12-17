@@ -1,0 +1,1015 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "handles.joinByArg",
+ "module": "root",
+ "src": {
+  "file": "handles.zig",
+  "module": "handles",
+  "decl_line": 35
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 0,
+ "export": {
+  "name": "joinByArg",
+  "cc": "x86_64_sysv"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 3,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 27
+    },
+    {
+     "id": 5,
+     "tag": "aggregate_init",
+     "ty": 3,
+     "args": [
+      {
+       "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 27
+    },
+    {
+     "id": 8,
+     "tag": "call",
+     "ty": 4,
+     "callee": {
+      "ty": 5,
+      "func": "Thread.spawn__anon_346",
+      "module": "std",
+      "instance_key": "a73dd0a181a0d804919f179d5f29aefa13d18b199f7b8bb8b21f985216fd7166",
+      "noreturn": false,
+      "comptime_fn": "handles.writeSlot",
+      "comptime_fn_module": "root"
+     },
+     "args": [
+      {
+       "ty": 6,
+       "elems": [
+        {
+         "ty": 7,
+         "val": "16777216"
+        },
+        {
+         "ty": 8,
+         "null": true
+        }
+       ]
+      },
+      {
+       "inst": 5
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "tag": "is_non_err",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 8
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "tag": "cond_br",
+     "ty": 10,
+     "args": [
+      {
+       "inst": 9
+      }
+     ],
+     "then": [
+      {
+       "id": 10,
+       "tag": "unwrap_errunion_payload",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 8
+        }
+       ]
+      },
+      {
+       "id": 11,
+       "tag": "br",
+       "ty": 10,
+       "target": 2,
+       "args": [
+        {
+         "inst": 10
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 12,
+       "tag": "unwrap_errunion_err",
+       "ty": 11,
+       "args": [
+        {
+         "inst": 8
+        }
+       ]
+      },
+      {
+       "id": 13,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 2,
+       "column": 56
+      },
+      {
+       "id": 14,
+       "tag": "ret_safe",
+       "ty": 10,
+       "args": [
+        {
+         "ty": 0,
+         "val": "0"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "tag": "alloc",
+   "ty": 12
+  },
+  {
+   "id": 17,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 16
+    },
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "tag": "bitcast",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 2
+    }
+   ],
+   "name": "w"
+  },
+  {
+   "id": 20,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 21,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 22,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 3,
+     "column": 27
+    },
+    {
+     "id": 24,
+     "tag": "aggregate_init",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 2
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 3,
+     "column": 27
+    },
+    {
+     "id": 27,
+     "tag": "call",
+     "ty": 4,
+     "callee": {
+      "ty": 15,
+      "func": "Thread.spawn__anon_27661",
+      "module": "std",
+      "instance_key": "bc8ceb35a2a1da8adb2fd8de41bd6c40bafe69703d290dde986c8c757399bef3",
+      "noreturn": false,
+      "comptime_fn": "handles.joinArg",
+      "comptime_fn_module": "root"
+     },
+     "args": [
+      {
+       "ty": 6,
+       "elems": [
+        {
+         "ty": 7,
+         "val": "16777216"
+        },
+        {
+         "ty": 8,
+         "null": true
+        }
+       ]
+      },
+      {
+       "inst": 24
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "tag": "is_non_err",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 27
+      }
+     ]
+    },
+    {
+     "id": 38,
+     "tag": "cond_br",
+     "ty": 10,
+     "args": [
+      {
+       "inst": 28
+      }
+     ],
+     "then": [
+      {
+       "id": 29,
+       "tag": "unwrap_errunion_payload",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 27
+        }
+       ]
+      },
+      {
+       "id": 30,
+       "tag": "br",
+       "ty": 10,
+       "target": 21,
+       "args": [
+        {
+         "inst": 29
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 31,
+       "tag": "unwrap_errunion_err",
+       "ty": 11,
+       "args": [
+        {
+         "inst": 27
+        }
+       ]
+      },
+      {
+       "id": 32,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 4,
+       "column": 15
+      },
+      {
+       "id": 33,
+       "tag": "load",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 18
+        }
+       ]
+      },
+      {
+       "id": 34,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 4,
+       "column": 15
+      },
+      {
+       "id": 35,
+       "tag": "call",
+       "ty": 1,
+       "callee": {
+        "ty": 16,
+        "func": "Thread.join",
+        "module": "std",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "inst": 33
+        }
+       ]
+      },
+      {
+       "id": 36,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 5,
+       "column": 9
+      },
+      {
+       "id": 37,
+       "tag": "ret_safe",
+       "ty": 10,
+       "args": [
+        {
+         "ty": 0,
+         "val": "0"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "tag": "alloc",
+   "ty": 12
+  },
+  {
+   "id": 40,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 39
+    },
+    {
+     "inst": 21
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "tag": "bitcast",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 39
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 21
+    }
+   ],
+   "name": "j"
+  },
+  {
+   "id": 43,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 7,
+   "column": 11
+  },
+  {
+   "id": 44,
+   "tag": "load",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 41
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 7,
+   "column": 11
+  },
+  {
+   "id": 46,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 16,
+    "func": "Thread.join",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 44
+    }
+   ]
+  },
+  {
+   "id": 47,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 8,
+   "column": 5
+  },
+  {
+   "id": 48,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "ty": 17,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 8,
+   "column": 5
+  },
+  {
+   "id": 50,
+   "tag": "ret_safe",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 48
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "name": "handles.slot",
+   "module": "root",
+   "ty": 0,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 0,
+    "val": "0"
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Thread",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "impl",
+     "ty": 18,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "tuple",
+   "fields": [
+    {
+     "ty": 0,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_union",
+   "error": 11,
+   "payload": 2,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (Thread.SpawnConfig, struct { u32 }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"
+  },
+  {
+   "k": "struct",
+   "name": "Thread.SpawnConfig",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "stack_size",
+     "ty": 7,
+     "offset": 0
+    },
+    {
+     "name": "allocator",
+     "ty": 8,
+     "offset": 8
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 19,
+   "abi_size": 24,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "LockedMemoryLimitExceeded",
+    "OutOfMemory",
+    "SystemResources",
+    "ThreadQuotaExceeded",
+    "Unexpected"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "tuple",
+   "fields": [
+    {
+     "ty": 2,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (Thread.SpawnConfig, struct { Thread }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"
+  },
+  {
+   "k": "other",
+   "name": "fn (Thread) void"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Thread.LinuxThreadImpl",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "thread",
+     "ty": 20,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "mem.Allocator",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "ptr",
+     "ty": 21,
+     "offset": 0
+    },
+    {
+     "name": "vtable",
+     "ty": 22,
+     "offset": 8
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 23,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 24,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 25,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Thread.LinuxThreadImpl.ThreadCompletion",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "completion",
+     "ty": 26,
+     "offset": 24
+    },
+    {
+     "name": "child_tid",
+     "ty": 27,
+     "offset": 16
+    },
+    {
+     "name": "parent_tid",
+     "ty": 28,
+     "offset": 20
+    },
+    {
+     "name": "mapped",
+     "ty": 29,
+     "offset": 0
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  },
+  {
+   "k": "struct",
+   "name": "mem.Allocator.VTable",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "alloc",
+     "ty": 30,
+     "offset": 0
+    },
+    {
+     "name": "resize",
+     "ty": 31,
+     "offset": 8
+    },
+    {
+     "name": "remap",
+     "ty": 32,
+     "offset": 16
+    },
+    {
+     "name": "free",
+     "ty": 33,
+     "offset": 24
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(Thread.Completion__enum_367)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 34,
+     "offset": 0
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(i32)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 28,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 35,
+   "ptr_align": 4096,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 36,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 37,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 38,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 39,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Thread.Completion__enum_367",
+   "module": "std",
+   "tag": 35,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "running",
+     "value": "0"
+    },
+    {
+     "name": "detached",
+     "value": "1"
+    },
+    {
+     "name": "completed",
+     "value": "2"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
+  }
+ ]
+}

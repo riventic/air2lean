@@ -274,6 +274,11 @@ structure Target where
   `tests/roadmap/big-endian`'s `vector_lanes.zig` (lane images, lane loads and stores, at every
   version under qemu). `Dialect.lanePtrBitPtrs` needs it. -/
   lanePtrProbe : Bool := false
+  /-- The Zig versions at which the C backend's vector layout (`Dialect.arrayVectorLanes`, the
+  array `[n]T`) has a native probe record on this target: `probe_strided.zig` compiled with
+  `-ofmt=c` and run in Debug and ReleaseSafe (`tests/roadmap/vector-layouts`,
+  `stage2-c-x86_64-linux.txt`). Listed, so that a new version or target needs its own record. -/
+  arrayVecVersions : List ZigVersion := []
   deriving Repr, BEq
 
 /-- The Zig versions with T04 probe records for both aarch64 profiles. -/
@@ -285,7 +290,8 @@ admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics
 The two aarch64 targets are qualified separately (`docs/aarch64-abi.md`). -/
 def Target.qualified : List Target := [
   { arch := "x86_64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 80,
-    atomicBits := 64, lanePtrProbe := true },
+    atomicBits := 64, lanePtrProbe := true,
+    arrayVecVersions := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] },
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
     floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
     requiredFeatures := ["fp_armv8"], atomicBits := 128, versions := Target.aarch64Probed,
@@ -425,26 +431,59 @@ def f16MulAdd (d : Dialect) : F16MulAdd :=
     (d.target?.map (·.f16MulAdd017)).getD (.viaF64 (libcall := true))
   else .viaF32
 
+/-- An aarch64 profile whose CPU features show a lowering (`affected`), or that has no CPU features:
+such a profile cannot be classified and counts as affected (fail closed). -/
+def aarch64Lowers (d : Dialect) (affected : Bool) : Bool :=
+  d.arch == "aarch64" && (d.features.isEmpty || affected)
+
+/-- The CPU, as a diagnostic names it. -/
+def aarch64CpuText (d : Dialect) : String :=
+  if d.features.isEmpty then "an aarch64 profile without CPU features" else
+    s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
+
 /-- A 16-byte `cmpxchg` calls compiler_rt's `__aarch64_cas16_*` (an aarch64 CPU with
 `outline_atomics` and without `lse`; `lse2` does not matter), whose failure path can return a torn
-pair (`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). An aarch64 profile without
-CPU features cannot be classified and counts as one. -/
+pair (`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). -/
 def cas16ViaHelper (d : Dialect) : Bool :=
-  d.arch == "aarch64" &&
-    (d.features.isEmpty || (d.features.contains "outline_atomics" && !d.features.contains "lse"))
+  d.aarch64Lowers (d.features.contains "outline_atomics" && !d.features.contains "lse")
+
+/-- A `seq_cst` 16-byte load is `ldp` followed by `dmb ish` (an aarch64 CPU with `lse2`), which is
+not an RCsc Load-Acquire: a `stlr` before it in the same thread is not ordered before it, so store
+buffering between `seq_cst` operations is possible
+(`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Without `lse2` it is `caspal` (`lse`)
+or an `ldaxp`/`stlxp` loop, both RCsc. -/
+def scLoad16ViaLdp (d : Dialect) : Bool :=
+  d.aarch64Lowers (d.features.contains "lse2")
 
 /-- The backend bit-packs vector lanes in memory (`ZigLean/Vec.lean`'s `Vec.packedEnc`,
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
 def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend
 
+/-- The backend lays a vector out as the array `[n]T` (`Zig.VecStride.array`: the lane's
+alignment, `n * @sizeOf(T)` bytes, a `bool` lane in a byte of its own): the C backend
+(`stage2_c`), with the native evidence of `tests/roadmap/vector-layouts/probe_strided.zig`
+(`stage2-c-x86_64-linux.txt`) for the target and version (`Target.arrayVecVersions`) and a
+build mode it ran in (Debug and ReleaseSafe; ReleaseFast and ReleaseSmall stay out, BM-4). Any
+other C-backend profile keeps the byte-stride layout comparison, which rejects such a vector. -/
+def arrayVectorLanes (d : Dialect) : Bool :=
+  d.backend == "stage2_c" && ["Debug", "ReleaseSafe"].contains d.buildMode &&
+    d.target?.any (·.arrayVecVersions.contains d.version)
+
+/-- A C-backend profile outside `arrayVectorLanes`: no probe shows its vector layout, so every
+vector in memory is rejected (`Layout.unprobedLanes`). The byte-stride comparison alone would
+admit a one-lane vector, whose `bool` lane the C backend reads as a C `bool` byte. -/
+def vectorLayoutUnprobed (d : Dialect) : Bool :=
+  d.backend == "stage2_c" && !d.arrayVectorLanes
+
 /-- The backend keeps integer and float lanes at their ABI stride and pads a vector to its
-alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`; a `bool` vector
-bit-packed, `x86BoolVecSize`), which the CPU's `avx`, `avx512f` (`x86VecAvx`, `x86VecAvx512f`) and
-the `bool` rule's feature (`x86VecBoolAvx`) set: the self-hosted x86_64 backend, the layout that
-`tests/roadmap/vector-layouts/probe_strided.zig` checks at the baseline CPU, `sandybridge` (AVX),
-`x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512). -/
+alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc` at `Zig.VecStride.align`): the self-hosted
+x86_64 backend (`x86VecSize`; a `bool` vector bit-packed, `x86BoolVecSize`), whose CPU's `avx`,
+`avx512f` (`x86VecAvx`, `x86VecAvx512f`) and the `bool` rule's feature (`x86VecBoolAvx`) set the
+alignment, the layout that `tests/roadmap/vector-layouts/probe_strided.zig` checks at the
+baseline CPU, `sandybridge` (AVX), `x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512); and the C
+backend's array layout (`arrayVectorLanes`). -/
 def stridedVectorLanes (d : Dialect) : Bool :=
-  d.backend == "stage2_x86_64"
+  d.backend == "stage2_x86_64" || d.arrayVectorLanes
 
 /-- The profile's CPU has AVX: an element-stride vector of more than 16 bytes is 32-byte
 aligned (`Zig.X86VecCpu.avx`). -/
@@ -478,9 +517,10 @@ lane: the self-hosted x86_64 backend's `load` and `store` through `*align(a:0:n:
 (`codegen/x86_64/CodeGen.zig` of every version; 0.14.1 takes another path only for COFF).
 Checked natively only on the targets with `Target.lanePtrProbe`
 (`tests/roadmap/vector-layouts/strided_lanes.zig` on x86_64-linux) and only for the versions with
-`ZigVersion.lanePtrEvidence`. -/
+`ZigVersion.lanePtrEvidence`. The C backend's lane pointers (`arrayVectorLanes`) have no
+translated evidence: they stay rejected. -/
 def laneStridePtrs (d : Dialect) : Bool :=
-  d.stridedVectorLanes && d.lanePtrProbed
+  d.stridedVectorLanes && !d.arrayVectorLanes && d.lanePtrProbed
 
 /-- The targets of `Target.lanePtrProbe`, for diagnostics. -/
 def lanePtrTargets : List String :=
