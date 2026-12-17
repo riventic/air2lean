@@ -1,5 +1,6 @@
 import ZigLean.Mem
 import ZigLean.Endian
+import ZigLean.Float.Ops
 import Air2Lean.Air.Op
 import Air2Lean.SemAttr
 import Air2Lean.Program
@@ -33,6 +34,8 @@ The fragment:
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
   two wraps, `try`;
+* floats (`Zig.Float`, §Floats): arithmetic, `@mulAdd`, `@sqrt`, rounding, comparisons and
+  conversions as the generated code computes them at `--float-semantics ieee`;
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
 * debug instructions have no effect.
 
@@ -79,6 +82,10 @@ inductive Value where
   and a proof goes by `induction`. -/
   | aggNil
   | aggCons (head tail : Value)
+  /-- A float of the format `fmt`: its bits (`Zig.Float`), the value the generated code holds.
+  A NaN that an operation makes is the model's canonical NaN, whose bits are no native ones:
+  only its bytes in memory (undefined) and `@bitCast` of it (`.unspecified`) see them. -/
+  | float (fmt : FloatFmt) (x : Zig.Float fmt)
   deriving DecidableEq, Inhabited
 
 /-- The aggregate of the fields or items `vs`. -/
@@ -190,6 +197,24 @@ def intTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
   | .int s w => some (s, w)
   | _ => none
 
+/-- The format of an AIR float type of `n` bits (`Check.lean` admits only these five widths). -/
+def floatFmt? : Nat → Option FloatFmt
+  | 16 => some .f16
+  | 32 => some .f32
+  | 64 => some .f64
+  | 80 => some .f80
+  | 128 => some .f128
+  | _ => none
+
+/-- The float format of an instruction's result type, or `none`. -/
+def floatTy? (f : Func) (t : TyId) : Option FloatFmt :=
+  match tyOf f t with
+  | .float n => floatFmt? n
+  | _ => none
+
+-- The certificates' `simp` set reduces a float arm's type test as it does `intTy?`'s.
+attribute [air_sem] floatTy? floatFmt?
+
 /-- The integer tag type of the enum type `t`: its signedness and width. An enum value is its tag,
 a `Value.int` of this type (as its bytes in memory and `@intFromEnum` are); the environment's type
 tells the two apart. -/
@@ -225,13 +250,18 @@ def errUnionIn (f : Func) (t : TyId) (name : String) : Bool :=
   | some (.errorUnion s _) => errIn f s name
   | _ => false
 
-/-- The payload of an optional or error-union constant: an integer, an enum, `bool` or `void`. -/
+/-- The payload of an optional or error-union constant: an integer, an enum, a float, `bool` or
+`void`. A float constant is its bits, NaN payloads included, as the generated code writes it
+(`Zig.Float.ofBits`). -/
 def constVal (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
     | _ => stuck
   | .enumTag t n => match enumTag? f t with
     | some (s, w) => pure (.int s w (litBV w n))
+    | none => stuck
+  | .float t bits => match floatTy? f t with
+    | some fmt => pure (.float fmt (Zig.Float.ofBits (BitVec.ofNat fmt.width bits)))
     | none => stuck
   | .bool b => pure (.bool b)
   | .void => pure .void
@@ -283,6 +313,7 @@ def constAgg (f : Func) : Val → Result Value
     | .int s w => pure (.int s w (litBV w n))
     | _ => stuck
   | v@(.enumTag ..) => constVal f v
+  | v@(.float ..) => constVal f v
   | .bool b => pure (.bool b)
   | .void => pure .void
   | .optNull t => if plainOpt f t then pure .optNone else stuck
@@ -305,7 +336,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | .inst id => match env id with
     | some (_, v) => pure v
     | none => stuck
-  | v@(.int ..) | v@(.enumTag ..) | v@(.bool _) | v@.void => constVal f v
+  | v@(.int ..) | v@(.enumTag ..) | v@(.float ..) | v@(.bool _) | v@.void => constVal f v
   | .optNull t => if plainOpt f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constVal f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
@@ -327,6 +358,111 @@ def Value.asInt (w : Nat) : Value → Result (BitVec w)
 def Value.asBool : Value → Result Bool
   | .bool b => pure b
   | _ => stuck
+
+/-- A float operand of the format `fmt`. -/
+def Value.asFloat (fmt : FloatFmt) : Value → Result (Zig.Float fmt)
+  | .float fmt' x => if h : fmt' = fmt then pure (h ▸ x) else stuck
+  | _ => stuck
+
+/-- The bits of an integer or float operand of width `w`, the source of a `@bitCast` to an
+integer: a float's through `Zig.Float.toBits?` (a NaN has none: `.unspecified`). -/
+def Value.bitsOf (w : Nat) : Value → Result (BitVec w)
+  | .float fmt x => if h : fmt.width = w then do pure ((← Zig.Float.toBits? x).cast h) else stuck
+  | v => v.asInt w
+
+@[air_sem] theorem Value.bitsOf_int (w : Nat) (s : Bool) (n : Nat) (x : BitVec n) :
+    (Value.int s n x).bitsOf w = (Value.int s n x).asInt w := rfl
+
+/-! ## Floats
+
+The float operations are those of the generated code at the default `--float-semantics ieee`
+(`docs/floats.md`; the semantics that proofs assume), each the `Zig.Float` function that
+`Air2Lean/Emit.lean` writes for the instruction, with the same selections by the function's
+dialect (its Zig version and target, `Dialect.floatRules`, `Dialect.f16MulAdd`). An example
+translated with `--float-semantics compiler-rt` has another model: the conformance run keeps
+it outside. -/
+
+/-- `Zig.Float.softF80Chk` over the `f80` operands among `vs` where `f80` is soft-float
+(aarch64, `Dialect.floatRules`): there a float operation reads its `f80` operands through
+compiler_rt, and a noncanonical encoding is `.unspecified` (`FCtx.softF80Reads`,
+`emitScalarGuarded`). The sign-bit operations (`neg`, `abs`) and the bit reinterpretations read
+none. Elsewhere `r`. -/
+def softF80 (f : Func) {α : Type} (vs : List Value) (r : Result α) : Result α :=
+  if f.dialect.floatRules == .aarch64 then
+    Zig.Float.softF80Chk (vs.filterMap fun | .float .f80 x => some x | _ => none) r
+  else r
+
+/-- A unary float operation of the instruction's format `fmt`: the operand must be a float of
+the format. -/
+def floatUn (f : Func) (env : Env) (fmt : FloatFmt) (a : Val)
+    (k : Zig.Float fmt → Result (Zig.Float fmt)) : Result Value := do
+  let va ← operand f env a
+  let x ← va.asFloat fmt
+  pure (.float fmt (← softF80 f [va] (k x)))
+
+/-- A binary float operation whose operands and result have the instruction's format `fmt`. -/
+def floatBin (f : Func) (env : Env) (fmt : FloatFmt) (a b : Val)
+    (k : Zig.Float fmt → Zig.Float fmt → Result (Zig.Float fmt)) : Result Value := do
+  let va ← operand f env a
+  let vb ← operand f env b
+  let x ← va.asFloat fmt
+  let y ← vb.asFloat fmt
+  pure (.float fmt (← softF80 f [va, vb] (k x y)))
+
+def floatArith (op : ArithOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Zig.Float fmt :=
+  match op with
+  | .add => Zig.Float.add a b
+  | .sub => Zig.Float.sub a b
+  | .mul => Zig.Float.mul a b
+
+def floatCmp (op : CmpOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Bool :=
+  match op with
+  | .lt => Zig.Float.lt a b
+  | .le => Zig.Float.le a b
+  | .gt => Zig.Float.gt a b
+  | .ge => Zig.Float.ge a b
+  | .eq => Zig.Float.eq a b
+  | .ne => Zig.Float.ne a b
+
+def floatRoundFn (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float fmt) : Result (Zig.Float fmt) :=
+  match op with
+  | .floor => Zig.Float.floorChk x
+  | .ceil => Zig.Float.ceilChk x
+  | .trunc => Zig.Float.truncChk x
+  | .round => Zig.Float.roundChk x
+
+/-- `@sqrt`: correctly rounded, except before Zig 0.16.0 (`CompilerRt.legacy`) `f128`, and `f80`
+on aarch64, which compiler_rt rounds through `f64` (`docs/floats.md` §Per-version differences). -/
+def floatSqrt (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt
+  | .f128, x =>
+    if f.dialect.version.compilerRt == .legacy then Zig.Float.sqrtF128ViaF64 x else Zig.Float.sqrt x
+  | .f80, x =>
+    if f.dialect.version.compilerRt == .legacy && f.dialect.floatRules == .aarch64 then
+      Zig.Float.sqrtF80ViaF64 x
+    else Zig.Float.sqrt x
+  | _, x => Zig.Float.sqrt x
+
+/-- `@mulAdd` at the target's rule (`FCtx.mulAddExpr`, `docs/floats.md` §Targets): aarch64's fused
+instruction for `f32`/`f64` (`fmaFused`, which leaves `f80`/`f128` to compiler_rt), the reference
+rule (`fmaChk`) elsewhere; an `f16` by `Dialect.f16MulAdd`: the fused `f16` instruction, through
+`f32` (`fmaChk`'s `f16` case), or the `f64` operation on the extended operands rounded to `f16`
+(the target's `f64` multiply-add, or a multiply and an add). -/
+def floatMulAdd (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt →
+    Result (Zig.Float fmt)
+  | .f16, a, b, c =>
+    let wide (x : Zig.Float .f16) := Zig.Float.conv .f64 x
+    match f.dialect.f16MulAdd with
+    | .fused => pure (Zig.Float.fmaFused a b c)
+    | .viaF32 => Zig.Float.fmaChk a b c
+    | .viaF64 _ =>
+      if f.dialect.floatRules == .aarch64 then
+        pure (Zig.Float.conv .f16 (Zig.Float.fmaFused (wide a) (wide b) (wide c)))
+      else Zig.Float.conv .f16 <$> Zig.Float.fmaChk (wide a) (wide b) (wide c)
+    | .viaF64MulAdd =>
+      pure (Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul (wide a) (wide b)) (wide c)))
+  | _, a, b, c =>
+    if f.dialect.floatRules == .aarch64 then pure (Zig.Float.fmaFused a b c)
+    else Zig.Float.fmaChk a b c
 
 /-- An operand of an error-union type. -/
 def errUnionOperand (f : Func) (env : Env) (v : Val) : Result Value :=
@@ -478,10 +614,64 @@ def Value.item (k : BitVec 64) (v : Value) : Result Value :=
 /-- The value of one straight-line instruction (no control flow, memory or calls). -/
 def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   match i.op with
-  | .arith op mode a b => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
+  | .arith op mode a b => match floatTy? f i.ty with
+    -- A float operation has no overflow mode: it rounds.
+    | some fmt => floatBin f env fmt a b fun x y => pure (floatArith op x y)
+    | none => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
   | .div op a b => intBin f env i.ty a b fun s _ x y => divFn op s x y
-  | .minMax isMax a b => intBin f env i.ty a b fun s _ x y =>
+  | .minMax isMax a b => match floatTy? f i.ty with
+    -- `@min`/`@max` of `+0` and `-0`, or of a signaling NaN and a number, is `.unspecified`.
+    | some fmt => floatBin f env fmt a b fun x y =>
+      if isMax then Zig.Float.maxChk x y else Zig.Float.minChk x y
+    | none => intBin f env i.ty a b fun s _ x y =>
       pure (if isMax then Zig.max s x y else Zig.min s x y)
+  | .divFloat a b => match floatTy? f i.ty with
+    | some fmt => floatBin f env fmt a b fun x y => pure (Zig.Float.div x y)
+    | none => stuck
+  | .mulAdd a b c => match floatTy? f i.ty with
+    | some fmt => do
+      let va ← operand f env a
+      let vb ← operand f env b
+      let vc ← operand f env c
+      let x ← va.asFloat fmt
+      let y ← vb.asFloat fmt
+      let z ← vc.asFloat fmt
+      pure (.float fmt (← softF80 f [va, vb, vc] (floatMulAdd f x y z)))
+    | none => stuck
+  -- The sign-bit operations: defined on every encoding, NaN included.
+  | .neg a => match floatTy? f i.ty with
+    | some fmt => do pure (.float fmt (Zig.Float.neg (← (← operand f env a).asFloat fmt)))
+    | none => stuck
+  | .abs a => match floatTy? f i.ty with
+    | some fmt => do pure (.float fmt (Zig.Float.abs (← (← operand f env a).asFloat fmt)))
+    | none => stuck
+  | .sqrt a => match floatTy? f i.ty with
+    | some fmt => floatUn f env fmt a fun x => pure (floatSqrt f x)
+    | none => stuck
+  | .floatRound op a => match floatTy? f i.ty with
+    | some fmt => floatUn f env fmt a (floatRoundFn op)
+    | none => stuck
+  -- `@floatCast`: to the result's format, from any format.
+  | .floatConv a => match floatTy? f i.ty with
+    | some fmt₂ => do
+      match ← operand f env a with
+      | v@(.float _ x) => pure (.float fmt₂ (← softF80 f [v] (Zig.Float.convChk fmt₂ x)))
+      | _ => stuck
+    | none => stuck
+  -- `@floatFromInt`: rounded to nearest, by the integer's signedness.
+  | .floatFromInt a => match floatTy? f i.ty with
+    | some fmt => do
+      match ← operand f env a with
+      | .int s _ x => pure (.float fmt (Zig.Float.ofInt fmt s x))
+      | _ => stuck
+    | none => stuck
+  -- `@intFromFloat`: truncated; out of the result's range a panic when `safe`, else illegal.
+  | .intFromFloat safe a => match intTy? f i.ty with
+    | some (s, n) => do
+      match ← operand f env a with
+      | v@(.float _ x) => pure (.int s n (← softF80 f [v] (Zig.Float.toInt s n safe x)))
+      | _ => stuck
+    | none => stuck
   | .bit op a b => match tyOf f i.ty with
     | .bool => do
       let x ← (← operand f env a).asBool
@@ -501,6 +691,11 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       | .eq => do pure (.bool (x == (← (← operand f env b).asBool)))
       | .ne => do pure (.bool (x != (← (← operand f env b).asBool)))
       | _ => stuck
+    -- A NaN is unordered: every comparison with one is false, but `!=` true.
+    | va@(.float fmt x) => do
+      let vb ← operand f env b
+      let y ← vb.asFloat fmt
+      pure (.bool (← softF80 f [va, vb] (pure (floatCmp op x y))))
     | _ => stuck
   | .boolAnd a b => do
     let x ← (← operand f env a).asBool
@@ -544,13 +739,16 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       (← operand f env a).errGetErr else stuck
   | .wrapErrPayload a => if isErrorUnion f i.ty then do pure (.errOk (← operand f env a)) else stuck
   | .wrapErr a => if isErrorUnion f i.ty then do (← operand f env a).errWrap else stuck
-  -- `@bitCast` between integers and enums of one width: the same bits, read with the result's
-  -- signedness (an enum result checks its tag, `enumCast`); any other `bitcast` of a value is
-  -- outside the fragment (a pointer `bitcast` is `evalMem`'s).
+  -- `@bitCast` between integers, enums and floats of one width: the same bits, read with the
+  -- result's signedness (an enum result checks its tag, `enumCast`; a float source has no bits
+  -- when it is a NaN, `Value.bitsOf`); any other `bitcast` of a value is outside the fragment (a
+  -- pointer `bitcast` is `evalMem`'s).
   | .bitcast safe a => match intTy? f i.ty, enumTag? f i.ty with
-    | some (s, w), _ => do pure (.int s w (← (← operand f env a).asInt w))
+    | some (s, w), _ => do pure (.int s w (← (← operand f env a).bitsOf w))
     | none, some (s, w) => do enumCast f i.ty safe (Zig.val s (← (← operand f env a).asInt w))
-    | none, none => stuck
+    | none, none => match floatTy? f i.ty with
+      | some fmt => do pure (.float fmt (Zig.Float.ofBits (← (← operand f env a).asInt fmt.width)))
+      | none => stuck
   -- `is_named_enum_value`: does the tag have a name?
   | .isNamedEnum a => match tyOf f ((operandTy env a).getD 0), enumTag? f ((operandTy env a).getD 0) with
     | .enum _ _ _ fields, some (_, w) => do
@@ -696,6 +894,7 @@ types of aggregates are `valOkIn`'s. -/
 def valOk (t : Ty) (v : Value) : Bool :=
   match t, v with
   | .int s w, .int s' w' _ => s == s' && w == w'
+  | .float n, .float fmt _ => floatFmt? n == some fmt
   | .bool, .bool _ => true
   | .void, .void => true
   | .ptr size _ _, .ptr _ => size == "one" || size == "many"
@@ -841,6 +1040,18 @@ def storeInt (f : Func) (s : Bool) {w : Nat} (x : BitVec w) (p : Zig.Ptr) (align
   | some e => @Zig.store (BitVec w) e align p x
   | none => StateT.lift stuck
 
+/-- The memory dictionary of the float type `fN` of the function's export: ZigLean's
+(`Enc (Zig.Float fmt)`: the bits as an integer of the width, a NaN's bits undefined) when the
+export lays the type out as that integer, the encoding the generated code then uses
+(`emitStorageEnc`); `none` for a layout under an alignment cap, whose capped encoding is not
+modelled here (fail closed). -/
+def floatEnc (f : Func) (t : TyId) (fmt : FloatFmt) : Option (Zig.Enc Value) :=
+  if layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width) then
+    some (encVia (inferInstance : Zig.Enc (Zig.Float fmt)) (.float fmt) fun
+      | .float fmt' x => if h : fmt' = fmt then some (h ▸ x) else none
+      | _ => none)
+  else none
+
 /-- The memory dictionary of the AIR type `t`, or `none` for a type that has no value in memory
 here. The fuel bounds the nesting of the type. -/
 def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
@@ -851,6 +1062,7 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
         encVia e (.int s w) fun
           | .int _ w' x => if h : w' = w then some (x.cast h) else none
           | _ => none
+    | some (.float w) => (floatFmt? w).bind (floatEnc f t)
     | some .bool => some (encVia (inferInstance : Zig.Enc Bool) .bool fun | .bool b => some b | _ => none)
     | some .void => some (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun | .void => some () | _ => none)
     | some (.ptr ..) =>
@@ -873,12 +1085,13 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       | _ => none
     | _ => none
 
-/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice or an enum: the
-kinds that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are the
-little-endian ones with 64-bit pointers; another target has none. -/
+/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum or a
+float: the kinds that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are
+the little-endian ones with 64-bit pointers; another target has none. -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
-  else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t || (enumTag? f t).isSome then
+  else if (aggCount? f t).isSome || plainOpt f t || f.plainSlice t || (enumTag? f t).isSome ||
+      (floatTy? f t).isSome then
     encOf f.noBody (f.types.size + 1) t
   else none
 
@@ -1084,6 +1297,7 @@ the address, so the `alloc` stays a block. -/
 def clearOf (a : InstId) : Val → Bool
   | .inst b => b != a
   | .int .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err .. | .errUnionErr .. => true
+  | .float .. => true
   | .optSome _ v | .errUnionOk _ v => clearOf a v
   | _ => false
 
@@ -1100,6 +1314,10 @@ def regUse (a : InstId) : Op → Bool
   | .wrapOptional x | .isErr x | .isNonErr x | .errPayload x | .errCode x | .wrapErrPayload x
   | .wrapErr x | .«try» x _ => clearOf a x
   | .ptrAdd _ x y | .elemPtr x y | .ptrElemVal x y | .sliceElemVal x y => clearOf a x && clearOf a y
+  | .divFloat x y => clearOf a x && clearOf a y
+  | .mulAdd x y z => clearOf a x && clearOf a y && clearOf a z
+  | .neg x | .abs x | .sqrt x | .floatRound _ x | .floatConv x | .floatFromInt x
+  | .intFromFloat _ x => clearOf a x
   | .call c args => clearOf a c && args.toList.all (clearOf a ·)
   | .switchBr v cs _ => clearOf a v && cs.toList.all fun sc =>
       sc.items.toList.all (clearOf a ·) && sc.ranges.toList.all fun (l, h) => clearOf a l && clearOf a h
@@ -1315,17 +1533,11 @@ def outside? : Op → Option String
   | .call .. | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr ..
   | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
   | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. | .isNamedEnum .. => none
-  -- Floats (stage 5, `Zig.Float`, the FLT premises).
-  | .divFloat .. => some "float division (stage 5)"
-  | .sqrt .. => some "float square root (stage 5)"
-  | .libm .. => some "float libm functions (stage 5)"
-  | .mulAdd .. => some "float fused multiply-add (stage 5)"
-  | .floatConv .. => some "float-to-float conversion (stage 5)"
-  | .floatFromInt .. => some "integer-to-float conversion (stage 5)"
-  | .intFromFloat .. => some "float-to-integer conversion (stage 5)"
-  | .floatRound .. => some "float rounding (stage 5)"
-  | .neg .. => some "float negation (stage 5)"
-  | .abs .. => some "float `@abs`; the checker rejects integer `abs` (stage 5)"
+  -- Floats (stage 5, `Zig.Float`, the FLT premises; `ieee` semantics).
+  | .divFloat .. | .sqrt .. | .mulAdd .. | .floatConv .. | .floatFromInt .. | .intFromFloat ..
+  | .floatRound .. | .neg .. | .abs .. => none
+  | .libm .. =>
+    some "float libm functions: `Zig.Float.libm` is uninterpreted, an extern oracle (stage 5)"
   -- Vectors (stage 5, lane-wise).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. | .vectorStoreElem .. =>
     some "vectors (stage 5)"
@@ -1386,7 +1598,8 @@ def kindReason (f : Func) : Nat → TyId → Option String
       if f.types[c]? matches some (.ptr ..) then some "pointer optionals (stage 4)"
       else kindReason f n c
     | some (.errorUnion _ p) => kindReason f n p
-    | some (.float _) => some "float values (stage 5)"
+    | some (.float n) =>
+      if (floatFmt? n).isSome then none else some "a float of a width outside 16, 32, 64, 80, 128"
     | some (.vector ..) => some "vector values (stage 5)"
     | some (.array _ c _) => kindReason f n c
     | some (.struct _ layout fields) =>
@@ -1401,17 +1614,17 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
 /-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or
-`none`: it takes an integer, `bool` or `void`. -/
+`none`: it takes an integer, enum, float, `bool` or `void`. -/
 def payloadReason : Val → Option String
-  | .int .. | .enumTag .. | .bool _ | .void => none
-  | _ => some "optional and error-union constants with a payload that is no integer, enum, `bool` or `void` (stage 4)"
+  | .int .. | .enumTag .. | .float .. | .bool _ | .void => none
+  | _ => some "optional and error-union constants with a payload that is no integer, enum, float, `bool` or `void` (stage 4)"
 
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
 `store` only: `storeOk`). -/
 def constReason (storeOk inAgg : Bool) : Val → Option String
-  | .int .. | .enumTag .. | .bool _ | .void | .optNull _ => none
+  | .int .. | .enumTag .. | .float .. | .bool _ | .void | .optNull _ => none
   -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction, error or
   -- `undefined` inside.
   | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
@@ -1425,7 +1638,6 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
   | .undef _ =>
     if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
     else if storeOk then none else some "`undefined` operands (not staged)"
-  | .float .. => some "float values (stage 5)"
   | .func .. => some "function values: indirect calls (stage 6)"
   | .unionVal .. => some "union values (stage 4)"
   | .agg _ ⟨elems⟩ => constReasons elems
@@ -1447,7 +1659,9 @@ without an arm has its `outside?` reason instead). -/
 def opVals : Op → List Val
   | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b | .cmp _ a b | .boolAnd a b
   | .boolOr a b | .sliceElemVal a b | .ptrAdd _ a b | .elemPtr a b | .ptrElemVal a b
-  | .store a b | .arrayElemVal a b => [a, b]
+  | .store a b | .arrayElemVal a b | .divFloat a b => [a, b]
+  | .mulAdd a b c => [a, b, c]
+  | .neg a | .abs a | .sqrt a | .floatRound _ a | .floatConv a | .floatFromInt a | .intFromFloat _ a
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
@@ -1481,6 +1695,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "aggregates in memory with a part that has no memory encoding (stage 4)"
   | some (.enum ..) => if (encFor f t).isSome then none
     else some "an enum in memory whose tag has no memory encoding at this target (not staged)"
+  | some (.float _) => if (encFor f t).isSome then none
+    else some "a float in memory under an alignment cap or at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
@@ -1493,6 +1709,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   let isInt (t : TyId) : Bool := (intTy? f t).isSome
   -- An integer or an enum (whose value is its tag).
   let isTag (t : TyId) : Bool := (intTy? f t).isSome || (enumTag? f t).isSome
+  let isFloat (t : TyId) : Bool := (floatTy? f t).isSome
   let cell : Val → Bool
     | .inst a => isAlloc a && regAlloc f a
     | _ => false
@@ -1513,14 +1730,17 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
         "or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
-  | .cmp _ a _ => operand a (fun t => isTag t || f.types[t]? matches some .bool || f.plainPtr t)
+  | .cmp _ a _ => operand a (fun t => isTag t || isFloat t || f.types[t]? matches some .bool || f.plainPtr t)
       "comparisons of slices, optionals and errors (stage 4)"
+  | .div _ a _ => operand a (fun t => !isFloat t)
+      "float `@divTrunc`, `@divFloor`, `@divCeil`, `@divExact`, `@rem` and `@mod` (stage 5)"
+  | .neg _ | .abs _ => if isFloat i.ty then [] else ["integer negation and `@abs` (not staged)"]
   | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
       let usize (t : TyId) : Bool := (usizeOf? f t).isSome
-      operand a (fun t => (isTag t && isTag i.ty) ||
+      operand a (fun t => (isTag t && isTag i.ty) || (isFloat t && isInt i.ty) || (isInt t && isFloat i.ty) ||
           ((f.plainPtr t || usize t) && f.plainPtr i.ty) || (f.plainPtr t && usize i.ty))
-        "casts other than integer to integer, between pointers and between a pointer and its address (stage 4)" ++
+        "casts other than integer to integer, between an integer and a float, between pointers and between a pointer and its address (stage 4)" ++
       (if !f.plainPtr i.ty then []
         else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
         else match a with

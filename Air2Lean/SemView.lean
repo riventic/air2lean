@@ -111,6 +111,7 @@ def Value.noPtr : Value → Bool
 /-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
 theorem noPtr_partWise : PartWise (·.noPtr = true) where
   int _ _ _ := rfl
+  float _ _ := rfl
   bool _ := rfl
   void := rfl
   optNone := rfl
@@ -423,6 +424,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
     · cases hw
   | int t n => exact constVal_noPtr f (.int t n) w hw
   | enumTag t n => exact constVal_noPtr f (.enumTag t n) w hw
+  | float t bits => exact constVal_noPtr f (.float t bits) w hw
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
   | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw

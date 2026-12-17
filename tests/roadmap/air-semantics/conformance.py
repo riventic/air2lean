@@ -106,6 +106,18 @@ def examples_of(version, host, requested):
     return selected, excluded
 
 
+def model_outside(example):
+    """Why the example's generated model is not the one the interpreter states, or None: `Sem`
+    has the float operations of `--float-semantics ieee` (docs/floats.md), and an example
+    translated with `compiler-rt` (examples/<ex>/translate.args) has the target helpers' ones."""
+    args = ROOT / 'examples' / example / 'translate.args'
+    words = args.read_text().split() if args.is_file() else []
+    if '--float-semantics' in words and words[words.index('--float-semantics') + 1:][:1] != ['ieee']:
+        return ('the model is translated with `--float-semantics compiler-rt`; '
+                'the interpreter states `ieee` (stage 5)')
+    return None
+
+
 def interpret(version, examples, air_dir, execute, log):
     """Run Conformance.lean on each example's exported AIR (`air_dir/<ex>/*.json`, the
     AIR2LEAN_OUT_DIR of scripts/check.sh; None: exported here): {(example, fn): record}.
@@ -126,8 +138,12 @@ def interpret(version, examples, air_dir, execute, log):
                 sys.exit(f'conformance: {air_dir / example} is not an AIR export of {example} by Zig {version}'
                          + (f' (found {", ".join(other)})' if other else ''))
             functions = sorted(p.stem for p in (ROOT / 'tests/diff' / example / 'inputs').glob('*.jsonl'))
-            manifest.append({'name': example, 'air': [str(p) for p in files],
-                             'functions': functions, 'inputs': f'tests/diff/{example}/inputs'})
+            entry = {'name': example, 'air': [str(p) for p in files],
+                     'functions': functions, 'inputs': f'tests/diff/{example}/inputs'}
+            why = model_outside(example)
+            if why:
+                entry['outside'] = why
+            manifest.append(entry)
         out = Path(tmp) / 'out.jsonl'
         (Path(tmp) / 'manifest.json').write_text(
             json.dumps({'out': str(out), 'execute': execute, 'examples': manifest}))

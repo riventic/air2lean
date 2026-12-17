@@ -129,6 +129,11 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
   | n + 1, t, j =>
     match f.types[t]? with
     | some (.int s w) => do pure (.int s w (BitVec.ofInt w (← intOf j)))
+    -- A float is `"0x"` + the hex of its bits (`Diff.lean`'s `getFloat`), a NaN's payload kept.
+    | some (.float n) => do
+      let some fmt := floatFmt? n | throw s!"a float of {n} bits"
+      let bits ← Raw.parseHexNat "conformance" fmt.width (← j.getStr?)
+      pure (.float fmt (Zig.Float.ofBits (BitVec.ofNat fmt.width bits)))
     | some .bool =>
       match j with
       | .bool b => pure (.bool b)
@@ -195,6 +200,15 @@ def makeBufs (f : Func) (bufs : Array (Sum (Array (BitVec 8)) (TyId × Array Jso
           let p ← Zig.alloc .stack (size * items.size) 16
           for k in [:items.size] do
             Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofInt w items[k]!))
+      -- Float items are the native bytes of their bits, a NaN's too (the model's `Array` holds
+      -- them as they are; `Enc (Float fmt)` would make a NaN's bytes undefined).
+      | some (.float n) => do
+        let some fmt := floatFmt? n | throw s!"a float of {n} bits"
+        let items ← xs.mapM fun x => do Raw.parseHexNat "conformance" fmt.width (← x.getStr?)
+        pure (do
+          let p ← Zig.alloc .stack (size * items.size) 16
+          for k in [:items.size] do
+            Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofNat fmt.width items[k]!))
       | _ => do
         -- Items of another kind go through the memory dictionary of their type.
         let some e := encFor f c | throw "a slice argument by value of items without a memory dictionary"
@@ -236,12 +250,32 @@ def ptrStr (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat := none) :
       "{\"bytes\":\"" ++ String.join ((bytes.extract o (o + size)).toList.map byteStr) ++ "\"}"
   | none => if size = 0 then "{\"bytes\":\"\"}" else "\"outside the buffers\""
 
+/-- `Diff.lean`'s `renderedNaN`: the harness tests a float for NaN with `v != v`, which on an
+aarch64 host reads an `f80` NaN only off the maximum exponent (compiler_rt's `__nexf2`). -/
+def renderedNaN {fmt : Zig.FloatFmt} (v : Zig.Float fmt) : Bool :=
+  match fmt with
+  | .f80 =>
+    if System.Platform.target.startsWith "arm64" || System.Platform.target.startsWith "aarch64" then
+      let n := v.bits.toNat
+      (n >>> 64) % 2 ^ 15 == 2 ^ 15 - 1 && n % 2 ^ 64 != 2 ^ 63
+    else v.isNaN
+  | _ => v.isNaN
+
+/-- `Diff.lean`'s `floatStr`: `"nan"`, or `"0x"` + the zero-padded lowercase hex of the bits. -/
+def floatStr {fmt : Zig.FloatFmt} (v : Zig.Float fmt) : String :=
+  if renderedNaN v then "\"nan\""
+  else
+    let digits := fmt.width / 4
+    let hex := (Nat.toDigits 16 v.bits.toNat).asString
+    "\"0x" ++ "".pushn '0' (digits - hex.length) ++ hex ++ "\""
+
 /-- A returned value of the AIR type `t` (`none`: a value without a rendering), and whether it
 holds a returned error. -/
 partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
   | _, .int s w v =>
     let n := if s then toString v.toInt else toString v.toNat
     some (if w ≥ 64 then "\"" ++ n ++ "\"" else n, false)
+  | _, .float _ x => some (floatStr x, false)
   | _, .bool b => some (if b then "1" else "0", false)
   | _, .void => some ("null", false)
   | t, .ptr p => ((pointee? f t).bind (layoutOf f)).map fun (size, _) => (ptrStr m p size, false)
@@ -347,6 +381,12 @@ def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
   let fns ← IO.ofExcept (ex.getObjValAs? (Array String) "functions")
   let inputs ← IO.ofExcept (ex.getObjValAs? String "inputs")
+  -- An example whose model is not the one `Sem` states (`conformance.py`: one translated with
+  -- `--float-semantics compiler-rt`) is outside as a whole.
+  if let .ok (why : String) := ex.getObjValAs? String "outside" then
+    for fn in fns do out.putStrLn (skipRecord name fn #[(name, s!"harness: {why}", 0)]).compress
+    out.flush
+    return
   let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
   let (_, texts) := Anon.renumberAllWithNames texts
   let records ← match texts.mapM decode with
