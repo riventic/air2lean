@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """Designated mutants of the `f80`-arithmetic rejection on targets whose `f80` lowering is not
-modelled (`Target.f80Arith`, `checkF80Arith`;
+modelled (`Dialect.f80Arith`, `checkF80Arith`;
 docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md).
 
 `run WORK` builds, per mutant, a check tree (scripts/check-tree.py) whose translator source
 carries the mutant, builds the translator there with Lake and runs `test_cli.py`'s `check_f80`
-(the real wasm32 and x86_64-linux exports of `f80_ops.zig` and `big-endian/f80.zig`, which
-check.sh runs) with it. The mutated translator must build and the check must fail with an
-assertion; a mutant that passes, or fails for another reason, aborts the run: a survivor is a
-finding. Only a rejected mutant reports its kill. Run it under scripts/build-guard.py.
-`--self-test` checks every anchor.
+(the real wasm32, x86_64-linux and x86_64-linux `+soft_float` exports of `f80_ops.zig` and
+`big-endian/f80.zig`, which check.sh runs) with it. The mutated translator must build and the
+check must fail on an expected `f80` rejection that did not happen; a mutant that passes, or fails
+for another reason, aborts the run: a survivor is a finding. Only a rejected mutant reports its
+kill. Run it under scripts/build-guard.py. `--self-test` checks every anchor.
 
-- `f80-arith-every-target`: every target models `f80` arithmetic (the finding back: wasm32 reads
-  the x87 rules where it runs compiler_rt's soft float); killed by wasm32's `lt`.
+- `f80-arith-every-target`: an unmodelled target admits `f80` arithmetic (the finding back:
+  wasm32 reads the x87 rules where it runs compiler_rt's soft float); killed by wasm32's `lt`.
+- `f80-arith-soft-float`: x86_64 admits it whatever its CPU features; killed by `+soft_float`'s `lt`.
 - `f80-arith-big-endian-only`: the rejection runs on big-endian targets only, as before the fix;
   killed by wasm32's `lt`.
+- `f80-narrowing-admitted`: every `@floatCast` to `f80` passes as a widening; killed by `narrow`.
 """
 import argparse
 import importlib.util
@@ -32,14 +34,18 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 SELF = "tests/roadmap/pointer-width/f80_mutants.py"
 KILLER = "tests/roadmap/pointer-width/check.sh"
 TEST = HERE / "test_cli.py"
-PROPERTY = "def Target.f80Arith (t : Target) : Bool := t.floatRules == .aarch64 || t.longDoubleBits == 80\n"
+UNMODELLED = "  | some .unmodelled => false\n"
+X87 = '  | some .x87 => d.features.contains "x87" && !d.features.contains "soft_float"\n'
 CALL = "  unless f.dialect.f80Arith do checkF80Arith f f.allInsts\n"
+WIDENING = "      | .floatConv a => narrower (tyOf a)\n"
 # mutant -> (file, [(old, new)])
 MUTANTS = {
     "f80-arith-every-target": ("Air2Lean/Air/Dialect.lean",
-                               [(PROPERTY, "def Target.f80Arith (_ : Target) : Bool := true\n")]),
+                               [(UNMODELLED, "  | some .unmodelled => true\n")]),
+    "f80-arith-soft-float": ("Air2Lean/Air/Dialect.lean", [(X87, "  | some .x87 => true\n")]),
     "f80-arith-big-endian-only": ("Air2Lean/Check.lean",
                                   [(CALL, "  if f.dialect.bigEndian then checkF80Arith f f.allInsts\n")]),
+    "f80-narrowing-admitted": ("Air2Lean/Check.lean", [(WIDENING, "      | .floatConv _ => true\n")]),
 }
 
 
@@ -73,6 +79,10 @@ def run(work, only=()):
         try:
             test.check_f80(tree / ".lake/build/bin/air2lean")
         except AssertionError as error:
+            # `run(..., error=F80_OP)` asserts the rejection with `(error, stdout)`: only that counts.
+            missed = bool(error.args) and isinstance(error.args[0], tuple) and error.args[0][:1] == (test.F80_OP,)
+            if not missed:
+                raise SystemExit(f"{name}: failed for another reason than a missed rejection: {error}")
             print(f"{name}: rejected: {str(error)[:300]}")
             log_kill(SELF, name, KILLER)
             continue

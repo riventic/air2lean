@@ -123,9 +123,11 @@
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "f80-arith-every-target", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
-        {"name": "f80-arith-big-endian-only", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"}
+        {"name": "f80-arith-soft-float", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
+        {"name": "f80-arith-big-endian-only", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
+        {"name": "f80-narrowing-admitted", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"}
       ],
-      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no target or big-endian targets only (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 exports of f80_ops.zig) fails on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
+      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no unmodelled target, ignores x86_64's soft_float, covers big-endian targets only, or takes every @floatCast to f80 as a widening (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 and x86_64 +soft_float exports of f80_ops.zig) misses an expected rejection on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
     },
     "T03": {
       "categories": [

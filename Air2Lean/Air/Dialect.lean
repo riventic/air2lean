@@ -210,7 +210,8 @@ def Endian.ofString? : String → Option Endian
 §Targets). An `f16` `@mulAdd` also depends on the Zig version and on the CPU (`F16MulAdd`). -/
 inductive FloatRules where
   /-- The reference (x86_64-linux): `f80` on the x87 and `@mulAdd` through compiler_rt (no FMA
-  instruction). The targets without rules of their own (s390x, mips64, wasm32) keep it. -/
+  instruction). The targets without rules of their own (s390x, mips64, wasm32) keep it, but for
+  `f80` arithmetic, which they compute in soft float (`F80Lowering.unmodelled`: rejected). -/
   | reference
   /-- aarch64 (premise MTH-04): soft-float `f80` (`Zig.Float.softF80Chk`; `__divxf3`; before
   0.16.0, `@sqrt` through `f64`) and the fused `fmadd` for `@mulAdd` on `f32`/`f64`. They need
@@ -233,6 +234,21 @@ inductive F16MulAdd where
   /-- As `viaF64`, with an `f64` multiplication (exact: 11 + 11 bits) and an `f64` addition in
   place of the multiply-add (wasm32, which has no such instruction). -/
   | viaF64MulAdd
+  deriving DecidableEq, Repr, Inhabited
+
+/-- How a target computes `f80` arithmetic: every `f80` op other than `@bitCast`, `-x`, `@abs`
+and the exact widening of a narrower float (`Dialect.f80Arith`, `checkF80Arith`;
+docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
+inductive F80Lowering where
+  /-- compiler_rt soft float that no float rule states (s390x, mips64, wasm32, the default of a
+  new row): it reads an unnormal as a number where the x87 reads a NaN, and `__divxf3` is not
+  correctly rounded. `f80` arithmetic is rejected. -/
+  | unmodelled
+  /-- The x87 (`FloatRules.reference`). It needs the CPU feature `x87` and no `soft_float`:
+  otherwise LLVM calls compiler_rt (`__ltxf2`, `__divxf3`) as on an `unmodelled` target. -/
+  | x87
+  /-- aarch64's compiler_rt soft float (`FloatRules.aarch64`, premise MTH-04). -/
+  | softFloat
   deriving DecidableEq, Repr, Inhabited
 
 /-- A target that the memory model admits: the architecture and OS components of the Zig
@@ -264,6 +280,8 @@ structure Target where
   (whatever the CPU: `-mcpu=arch8` too). -/
   vecAlign8 : List ZigVersion := []
   floatRules : FloatRules := .reference
+  /-- How the target computes `f80` arithmetic; a row states it, or it is rejected. -/
+  f80 : F80Lowering := .unmodelled
   /-- An `f16` `@mulAdd` from Zig 0.17.1 (`ZigVersion.f16MulAddThroughF64`) on a CPU without an
   `f16` multiply-add: LLVM's `f64` `fma`, a routine on x86_64 and an instruction on aarch64
   (`fmadd`) and s390x (`wfmadb`); wasm32 multiplies and adds in `f64`, and mips64 calls `__fmah`. -/
@@ -305,14 +323,14 @@ admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics
 The two aarch64 targets are qualified separately (`docs/aarch64-abi.md`). -/
 def Target.qualified : List Target := [
   { arch := "x86_64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 80,
-    atomicBits := 64, lanePtrProbe := true,
+    f80 := .x87, atomicBits := 64, lanePtrProbe := true,
     arrayVecVersions := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] },
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
-    floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
+    floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
     requiredFeatures := ["fp_armv8"], atomicBits := 128, versions := Target.aarch64Probed,
     lanePtrProbe := true },
   { arch := "aarch64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 128,
-    floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
+    floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
     requiredFeatures := ["fp_armv8"], atomicBits := 128,
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
@@ -330,16 +348,6 @@ def Target.qualified : List Target := [
     longDoubleBits := 128, f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true },
   { arch := "wasm32", os := "wasi", pointerBits := 32, endian := .little, longDoubleBits := 128,
     f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true }]
-
-/-- `f80` arithmetic (every `f80` op other than `@bitCast`, `-x`, `@abs` and the exact widening
-of a narrower float) has a modelled
-lowering on this target: the reference rules' x87, which is the target's own `f80` exactly where
-C's `long double` is `f80` (x86_64), or aarch64's compiler_rt soft float (`FloatRules.aarch64`,
-premise MTH-04). Everywhere else (s390x, mips64, wasm32, any later row) `f80` arithmetic is
-compiler_rt's soft float, which no rule states: it reads an unnormal as a number where the x87
-reads a NaN, and `__divxf3` is not correctly rounded. The checker rejects it there
-(`checkF80Arith`; docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
-def Target.f80Arith (t : Target) : Bool := t.floatRules == .aarch64 || t.longDoubleBits == 80
 
 /-- The qualified target of an architecture and OS name, if any. -/
 def Target.find? (arch os : String) : Option Target :=
@@ -491,8 +499,17 @@ def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)
 /-- The target's float rules; the reference for a legacy profile. -/
 def floatRules (d : Dialect) : FloatRules := (d.target?.map (·.floatRules)).getD .reference
 
-/-- `Target.f80Arith` of the profile's target; a legacy profile is the x86_64 reference. -/
-def f80Arith (d : Dialect) : Bool := (d.target?.map Target.f80Arith).getD true
+/-- `f80` arithmetic has a modelled lowering (`Target.f80`, `F80Lowering`): the x87 on a CPU with
+`x87` and without `soft_float` (conservatively also for the self-hosted backend, which uses the
+x87 even with `soft_float`), or aarch64's soft float. A legacy profile (no architecture) is the
+x86_64 reference; a profile of any other architecture without a row is rejected anyway, and
+this keeps its diagnostics closed. -/
+def f80Arith (d : Dialect) : Bool :=
+  match d.target?.map Target.f80 with
+  | none => d.arch.isEmpty
+  | some .unmodelled => false
+  | some .x87 => d.features.contains "x87" && !d.features.contains "soft_float"
+  | some .softFloat => true
 
 /-- How an `f16` `@mulAdd` is computed: by the `f16` instruction on an aarch64 CPU with
 `fullfp16` (aarch64-macos's baseline `apple_m1` has it, aarch64-linux's `generic` does not),

@@ -34,7 +34,7 @@
  "src": {
   "file": "f80_ops.zig",
   "module": "f80_ops",
-  "decl_line": 27
+  "decl_line": 29
  },
  "params": [
   0

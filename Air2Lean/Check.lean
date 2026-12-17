@@ -3868,8 +3868,8 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
     | _ => pure ()
 
-/-- `f80` arithmetic where the target's lowering of it is not modelled (`Target.f80Arith`: every
-target but x86_64 and aarch64). An `f80` value is admitted there in memory (its layout:
+/-- `f80` arithmetic where the target's lowering of it is not modelled (`Dialect.f80Arith`: every
+target but x86_64 with the x87 and aarch64). An `f80` value is admitted there in memory (its layout:
 `Dialect.f80AlignCap`, `Dialect.f80Words`, `Zig.floatEncOf`), as an argument, a result and a
 field, through `@bitCast`, `-x` and `@abs` (sign-bit ops), and as the exact widening of a
 narrower float (`@floatCast` from `f16`/`f32`/`f64`). Every other `f80` op is a
@@ -3878,24 +3878,22 @@ which reads a noncanonical encoding as a number where the reference rules model 
 divides without correct rounding (`docs/floats.md` §Targets;
 docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
 def checkF80Arith (f : Func) (insts : Array Inst) : Except String Unit := do
+  let index := ModelRegistry.valueTypeIndex f.types insts
   let tyOf (v : Val) : Option TyId := match v with
-    | .inst id => (insts.find? (·.id == id)).map (·.ty)
+    | .inst id => index.instructions[id]?
     | v => v.constTy?
-  let isF80 (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
-    match (f.types[t]? : Option Ty) with
-    | some (.float 80) => true
-    | some (.vector _ c) => f.types[c]? == some (.float 80)
-    | _ => false
-  -- A float (or vector of floats) narrower than `f80`: its widening to `f80` is exact on every
-  -- lowering (`__extenddfxf2`, …; the x87 load), with the canonical encoding the model gives.
-  let narrower (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
-    let bits? : Option Nat := match (f.types[t]? : Option Ty) with
+  -- The bits of a float, or of a vector's float lanes.
+  let floatBits (t : TyId) : Option Nat := match (f.types[t]? : Option Ty) with
+    | some (.float b) => some b
+    | some (.vector _ c) => match (f.types[c]? : Option Ty) with
       | some (.float b) => some b
-      | some (.vector _ c) => match (f.types[c]? : Option Ty) with
-        | some (.float b) => some b
-        | _ => none
       | _ => none
-    bits?.any (· < 80)
+    | _ => none
+  let isF80 (t? : Option TyId) : Bool := (t?.bind floatBits) == some 80
+  -- A float (or vector of floats) narrower than `f80`: its widening to `f80` is exact on every
+  -- lowering (`__extenddfxf2`, …; the x87 load). Its finite and infinite results are the model's
+  -- canonical encoding; a NaN's bits are unspecified in the model (`Float.toBits?`).
+  let narrower (t? : Option TyId) : Bool := (t?.bind floatBits).any (· < 80)
   for i in insts do
     let floatOperands : Array Val := match i.op with
       | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .cmp _ a b => #[a, b]
@@ -3915,8 +3913,9 @@ def checkF80Arith (f : Func) (insts : Array Inst) : Except String Unit := do
         (isF80 (some i.ty) && !movesValue) then
       throw s!"{f.name}: an `f80` operation other than `@bitCast`, `-x` and `@abs` (or a widening \
         `@floatCast`) is outside the \
-        model on {f.dialect.arch}-{f.dialect.os} (compiler_rt soft float, which the float rules \
-        state for aarch64 only: premise MTH-04; `docs/floats.md` §Targets)"
+        model on {f.dialect.arch}-{f.dialect.os} (compiler_rt soft float, which no float rule \
+        states there: `F80Lowering`, the x87 needs the CPU feature `x87` without `soft_float`; \
+        `docs/floats.md` §Targets)"
 
 /-- Is `op` a terminator: the one instruction that ends its containing body (`docs/air-json.md`
 / `PLAN.md`)? A noreturn call counts (the `unreach` Sema emits right after it is dead code). -/

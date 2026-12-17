@@ -256,7 +256,7 @@ F80_OP = "an `f80` operation other than `@bitCast`, `-x` and `@abs`"
 
 def check_f80_ops(binary, version):
     """Every `f80` op but `@bitCast`, `-x` and `@abs` (and a widening `@floatCast`) stays rejected
-    at big endian (compiler_rt soft float there, `Target.f80Arith`)."""
+    at big endian (compiler_rt soft float there, `Dialect.f80Arith`)."""
     variants = f80_op_variants(load(version, "f80/s390x-linux"), "f80.negBits.json")
     for bad in variants:
         run(binary, bad, error=F80_OP, prefix="f80.")
