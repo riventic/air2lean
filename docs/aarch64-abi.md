@@ -351,17 +351,29 @@ The 0.17.1 files (recorded with the stock 0.17.1: natively on Apple silicon, and
 
 | Row | 0.17.1 | Model |
 | --- | --- | --- |
-| `float f80` (and `float f128` on aarch64-macos-none, where it is not `c_longdouble`) | alignment 8 | 16 |
+| `float f80` (and `float f128` on aarch64-macos-none, where it is not `c_longdouble`) | size 16, alignment 8 | the same (`floatAlign8`) |
 | `vector f80x2` | alignment 8; the second lane's image is not `Vec.packedEnc`'s | 32, bit-packed |
 | `atomic u24`/`u40` `padff` | cmpxchg succeeds | succeeds (no padded-width row diverges) |
 | `rmw i24`/`i40` `Max` | the signed maximum | the signed maximum |
 
-`Model.lean` declares the layout rows as 0.17.1 divergences (`layoutDivergences017`): the file
-must record alignment 8 there and the model's table elsewhere, and the CI step compares the
-vector images without `f80x2` (`vector-layouts/Model.lean --skip f80x2`). The translator rejects
-these types in memory on 0.17.1: `checkMemTy` compares the exporter's alignment with the model's.
-The padded `cmpxchg` and `.Max`/`.Min` stay rejected on every version. Only the two soft-float
-`f80` rows remain result divergences in 0.17.0.
+The scalar float alignments are a fact of the target row and the Zig version
+(`Target.floatAlign8` in `Air2Lean/Air/Dialect.lean`: `f80` on both aarch64 rows, `f128` on
+aarch64-macos, at 0.17.1), the same mechanism as the other alignment caps
+([profiles.md](profiles.md#alignment-caps)): `normalize` records the cap of each float type,
+`modelLayout` computes the model's layout under it, and the generated code binds
+`Zig.floatEncOf .little .f80 (some 8)`. `Model.lean`'s tables are per version, and the theorems
+`linuxGnu_layouts` and `macosNone_layouts` state for every recorded version that the encoding under
+the translator's cap (`floatCap`, `Dialect.floatAlignCap`) has the recorded size and alignment.
+`tests/roadmap/aarch64-abi/test_float_align.py` checks the emitted encodings on exports of both
+profiles at every recorded version.
+
+The vector row stays a declared 0.17.1 divergence (`layoutDivergences017`; vectors of `f80` lanes
+are L09's): the file must record alignment 8 there, and the CI step compares the vector images
+without `f80x2` (`vector-layouts/Model.lean --skip f80x2`). The translator rejects that vector in
+memory on 0.17.1: `checkMemTy` compares the exporter's alignment with the model's. The probe prints
+every byte of a float's and a vector's image (padding included), so the lane positions of
+`f80x2` are recorded in full. The padded `cmpxchg` and `.Max`/`.Min` stay rejected on every
+version. Only the two soft-float `f80` rows remain result divergences in 0.17.1.
 
 ## `@mulAdd` and other CPUs
 

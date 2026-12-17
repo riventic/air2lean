@@ -52,14 +52,21 @@ structure Recorded where
   cacheLine : Nat
   deriving BEq, Repr
 
-/-- The model's layout of each recorded row. An atomic cell is a plain integer cell: the
-model's atomics need it naturally aligned (size = alignment), the premise of single-copy
-atomicity on aarch64 (LDXP/STXP, CASP need 16-byte alignment for 128 bits). -/
-def Recorded.consistent (r : Recorded) : Bool :=
+/-- The translator's alignment cap of a float of `bits` bits on the profile of `os` at Zig
+version `v` (`Air2Lean.Dialect.floatAlignCap`, the target row's `floatAlign8`). -/
+def floatCap (os : String) (v : Air2Lean.ZigVersion) (bits : Nat) : Option Nat :=
+  ({ version := v, arch := "aarch64", os } : Air2Lean.Dialect).floatAlignCap bits
+
+/-- The model's layout of each recorded row, under the float caps `cap` (the encoding the
+generated code binds, `Zig.floatEncOf .little fmt (cap bits)`). An atomic cell is a plain
+integer cell: the model's atomics need it naturally aligned (size = alignment), the premise of
+single-copy atomicity on aarch64 (LDXP/STXP, CASP need 16-byte alignment for 128 bits). -/
+def Recorded.consistent (r : Recorded) (cap : Nat → Option Nat) : Bool :=
   r.ints.all (fun (_, bits, size, align) =>
       Enc.size (BitVec bits) == size && Enc.align (BitVec bits) == align) &&
     r.floats.all (fun (_, fmt, size, align) =>
-      Enc.size (Float fmt) == size && Enc.align (Float fmt) == align) &&
+      (floatEncOf .little fmt (cap fmt.width)).size == size &&
+        (floatEncOf .little fmt (cap fmt.width)).align == align) &&
     r.vectors.all (fun (_, n, w, isBool, size, align) =>
       let l := if isBool then boolVecLayout n else packedVecLayout n w
       l == size && l == align) &&
@@ -67,13 +74,15 @@ def Recorded.consistent (r : Recorded) : Bool :=
       Enc.size (BitVec bits) == size && Enc.align (BitVec bits) == align && size == align &&
         bits ≤ r.atomicMaxBits)
 
-/-- The rows both profiles share; only `c_longdouble` differs. -/
-def common (longDouble : FloatFmt) (size : Nat) : Recorded where
+/-- The rows both profiles share; `c_longdouble` and the alignments of `f80` and `f128` are
+the profile's and the version's. -/
+def common (longDouble : FloatFmt) (size f80Align f128Align : Nat) : Recorded where
   ints := [("u7", 7, 1, 1), ("i7", 7, 1, 1), ("u24", 24, 4, 4), ("i24", 24, 4, 4),
     ("u40", 40, 8, 8), ("i40", 40, 8, 8), ("u65", 65, 16, 16), ("u96", 96, 16, 16),
     ("u128", 128, 16, 16), ("i128", 128, 16, 16)]
-  floats := [("f16", .f16, 2, 2), ("f32", .f32, 4, 4), ("f64", .f64, 8, 8), ("f80", .f80, 16, 16),
-    ("f128", .f128, 16, 16), ("c_longdouble", longDouble, size, size)]
+  floats := [("f16", .f16, 2, 2), ("f32", .f32, 4, 4), ("f64", .f64, 8, 8),
+    ("f80", .f80, 16, f80Align), ("f128", .f128, 16, f128Align),
+    ("c_longdouble", longDouble, size, size)]
   vectors := [("u9x4", 4, 9, false, 8, 8), ("i9x2", 2, 9, false, 4, 4),
     ("u12x3", 3, 12, false, 8, 8), ("u4x4", 4, 4, false, 2, 2), ("u1x8", 8, 1, false, 1, 1),
     ("u24x2", 2, 24, false, 8, 8), ("u24x3", 3, 24, false, 16, 16),
@@ -85,46 +94,54 @@ def common (longDouble : FloatFmt) (size : Nat) : Recorded where
   atomicMaxBits := 128
   cacheLine := 128
 
-/-- aarch64-linux-gnu, Zig 0.16.0, ReleaseSafe: `long double` is IEEE binary128. -/
-def linuxGnu : Recorded := common .f128 16
-/-- aarch64-macos-none, Zig 0.16.0, ReleaseSafe: `long double` is `double`. -/
-def macosNone : Recorded := common .f64 8
+/-- aarch64-linux-gnu, ReleaseSafe: `long double` is IEEE binary128. Zig 0.17.1 (LLVM 22) aligns
+`f80` to 8 bytes; `f128`, as `long double`, keeps 16 (the native `float` rows). -/
+def linuxGnu (v : Air2Lean.ZigVersion) : Recorded :=
+  if v == .v0_17_1 then common .f128 16 8 16 else common .f128 16 16 16
+/-- aarch64-macos-none, ReleaseSafe: `long double` is `double`. Zig 0.17.1 aligns `f80` and `f128`
+to 8 bytes. -/
+def macosNone (v : Air2Lean.ZigVersion) : Recorded :=
+  if v == .v0_17_1 then common .f64 8 8 8 else common .f64 8 16 16
 
-theorem linuxGnu_layouts : linuxGnu.consistent = true := by decide
-theorem macosNone_layouts : macosNone.consistent = true := by decide
+/-- Every recorded version's table is the model's under the translator's float caps
+(`floatCap`): the encoding the generated code binds has the recorded size and alignment. -/
+theorem linuxGnu_layouts :
+    Air2Lean.Target.aarch64Probed.all (fun v => (linuxGnu v).consistent (floatCap "linux" v)) = true := by
+  decide
+theorem macosNone_layouts :
+    Air2Lean.Target.aarch64Probed.all (fun v => (macosNone v).consistent (floatCap "macos" v)) = true := by
+  decide
 
 /-- The probed vectors resolve to the bit-packed instances that `packedVecLayout` describes. -/
 example : Enc.size (Vec (BitVec 24) 3) = 16 := rfl
 example : Enc.size (Vec (Float .f80) 2) = 32 := rfl
 example : Enc.size (Vec Bool 16) = 2 := rfl
-/-- The two profiles differ in `c_longdouble` only; f80 and f128 have one layout on both. -/
-example : Enc.size (Float .f80) = 16 ∧ Enc.align (Float .f80) = 16 := ⟨rfl, rfl⟩
-example : linuxGnu.floats ≠ macosNone.floats := by decide
+/-- Up to 0.16.0 `f80` is 16/16 (no cap); at 0.17.1 the capped encoding keeps the size 16 and
+aligns to 8, and on aarch64-macos so does `f128`. -/
+example : floatCap "linux" .v0_16_0 80 = none ∧ floatCap "linux" .v0_17_1 80 = some 8 ∧
+    floatCap "linux" .v0_17_1 128 = none ∧ floatCap "macos" .v0_17_1 128 = some 8 := by decide
+example : (floatEncOf .little .f80 (some 8)).size = 16 ∧ (floatEncOf .little .f80 (some 8)).align = 8 :=
+  ⟨rfl, rfl⟩
+example : (linuxGnu .v0_16_0).floats ≠ (macosNone .v0_16_0).floats := by decide
 
-/-! ### Zig 0.17.1 layouts
+/-! ### Zig 0.17.1 vector layout
 
-Zig 0.17.1 (LLVM 22) aligns `f80` to 8 bytes on both profiles, and `f128` on aarch64-macos (where
-it is not `c_longdouble`); the bit-packed `f80x2` vector is 8-aligned, and its second lane is not
-where `Vec.packedEnc` puts it. The model keeps 16 and the packed image. These rows are declared
-divergences of the 0.17.1 files: the translator compares the layout of every type in memory with
-the exporter's (`checkMemTy`), so it rejects these types in memory on 0.17.1 aarch64. -/
+Zig 0.17.1 also aligns the `f80x2` vector to 8 bytes, and its second lane is not where
+`Vec.packedEnc` puts it. The model keeps the packed image (vectors of `f80` lanes are L09's,
+`tests/roadmap/vector-layouts`), so that row is a declared divergence of the 0.17.1 files: the
+translator compares the layout of every type in memory with the exporter's (`checkMemTy`) and
+rejects such a vector in memory on 0.17.1 aarch64. -/
 
-/-- The rows of a 0.17.1 file whose alignment is 8, not the model's 16. -/
-def layoutDivergences017 (triple : String) : List String :=
-  ["float f80", "vector f80x2"] ++ (if triple == "aarch64-macos-none" then ["float f128"] else [])
+/-- The rows of a 0.17.1 file whose alignment is 8, not the model's 32. -/
+def layoutDivergences017 : List String := ["vector f80x2"]
 
 /-- The table that a file of `version` must record: the kernel-checked one, with the 0.17.1
-divergent rows at alignment 8. -/
-def Recorded.forVersion (r : Recorded) (version triple : String) : Recorded :=
+divergent vector rows at alignment 8. -/
+def Recorded.forVersion (r : Recorded) (version : String) : Recorded :=
   if version != "0.17.1" then r else
-  let ds := layoutDivergences017 triple
   { r with
-    floats := r.floats.map fun (n, f, s, a) => (n, f, s, if ds.contains s!"float {n}" then 8 else a)
     vectors := r.vectors.map fun (n, k, w, b, s, a) =>
-      (n, k, w, b, s, if ds.contains s!"vector {n}" then 8 else a) }
-
-/-- The model's `f80` and `f128` are 16-aligned, so each 0.17.1 row is a divergence. -/
-example : Enc.align (Float .f80) = 16 ∧ Enc.align (Float .f128) = 16 := ⟨rfl, rfl⟩
+      (n, k, w, b, s, if layoutDivergences017.contains s!"vector {n}" then 8 else a) }
 
 /-! ## Float and atomic results (run time) -/
 
@@ -482,10 +499,76 @@ def f80AtomicRow? : List String → Option String
     if f80AtomicOps.contains op then what.map (s!"{op}: " ++ ·) else none
   | _ => none
 
+/-! ## Whole images (`image.zig`, `expected/<zig>/<triple>-<mode>-image.txt`)
+
+Each scalar float value that `image.zig` stores (`1.0`, `-2.0`) must have the size and alignment
+of the encoding the generated code binds for it (`floatEncOf .little fmt (floatCap os v bits)`),
+and its bytes must be that encoding's: a value byte equal, a padding byte (`.undef` in the model)
+anything. The vector, array and struct rows are native observations of the layouts that L09
+models (`vector-layouts`); they are printed, never counted as matches. -/
+
+/-- The value of an `image` row: name, format, bits. -/
+def imageValues (longDouble : FloatFmt) : List (String × FloatFmt × Nat) :=
+  [("f80", .f80, 0x3fff8000000000000000), ("f80neg", .f80, 0xc0008000000000000000),
+   ("f128", .f128, 0x3fff0000000000000000000000000000),
+   ("c_longdouble", longDouble,
+     if longDouble = .f64 then 0x3ff0000000000000 else 0x3fff0000000000000000000000000000)]
+
+/-- The rows `image.zig` prints that are observations only. -/
+def imageObservations : List String := ["f80array2", "f80x2", "f80x2[1]", "f128x2"]
+
+/-- Whether an `image` row of a scalar is the model's encoding under the translator's cap. -/
+def imageCase (os : String) (v : Air2Lean.ZigVersion) (fmt : FloatFmt) (bits : Nat)
+    (size align : Nat) (bytes : List String) : Bool :=
+  let enc := floatEncOf .little fmt (floatCap os v fmt.width)
+  let model := (enc.encode (bitsF fmt bits)).toList
+  enc.size == size && enc.align == align && model.length == bytes.length &&
+    (model.zip bytes).all fun (b, s) => match b with
+      | .undef => true
+      | .int x => hexNat? s == some x.toNat
+      | _ => false
+
+/-- `Model.lean --image TRIPLE FILE`: the whole-image rows of `image.zig`. -/
+def mainImage (triple path : String) : IO UInt32 := do
+  let lines := ((← IO.FS.readFile path).splitOn "\n").filter (!·.isEmpty) |>.map
+    (·.splitOn " " |>.filter (!·.isEmpty))
+  let version := lines.findSome? fun l => match l with | ["meta", "zig", v] => some v | _ => none
+  let some zig := version.bind Air2Lean.ZigVersion.ofString?
+    | IO.eprintln s!"aarch64-abi: {path}: no `meta zig` line of a translator version"; return 1
+  unless Air2Lean.Target.aarch64Probed.contains zig do
+    IO.eprintln s!"aarch64-abi: {path}: Zig {version.getD ""} is not a probed version"; return 1
+  let (os, longDouble) ← match triple with
+    | "aarch64-linux-gnu" => pure ("linux", FloatFmt.f128)
+    | "aarch64-macos-none" => pure ("macos", FloatFmt.f64)
+    | _ => IO.eprintln s!"aarch64-abi: no profile {triple}"; return 2
+  let mut seen : List String := []
+  let mut bad : List String := []
+  for l in lines do
+    match l with
+    | "image" :: name :: size :: align :: bytes =>
+      seen := seen ++ [name]
+      match (imageValues longDouble).find? (·.1 == name), size.toNat?, align.toNat? with
+      | some (_, fmt, bits), some s, some a =>
+        unless imageCase os zig fmt bits s a bytes do bad := bad ++ [s!"image {name}"]
+      | none, some _, some _ =>
+        if imageObservations.contains name then
+          IO.println s!"observation (not a match) image {name} {size} {align}"
+        else bad := bad ++ [s!"image {name}: unknown row"]
+      | _, _, _ => bad := bad ++ [s!"image {name}: malformed"]
+    | "struct" :: _ => IO.println s!"observation (not a match) {" ".intercalate l}"
+    | _ => pure ()
+  for name in (imageValues longDouble).map (·.1) ++ imageObservations do
+    unless seen.count name == 1 do bad := bad ++ [s!"image {name}: {seen.count name} rows, expected 1"]
+  for b in bad do IO.eprintln s!"aarch64-abi: {path}: {b}"
+  unless bad.isEmpty do return 1
+  IO.println s!"aarch64-abi: {path}: {(imageValues longDouble).length} scalar images are the model's encoding at Zig {version.getD ""}"
+  return 0
+
 def main (args : List String) : IO UInt32 := do
+  if let ["--image", triple, path] := args then return ← mainImage triple path
   let [triple, path] := args
-    | IO.eprintln "usage: Model.lean aarch64-linux-gnu|aarch64-macos-none FILE"; return 2
-  let some ref := (match triple with
+    | IO.eprintln "usage: Model.lean [--image] aarch64-linux-gnu|aarch64-macos-none FILE"; return 2
+  let some table := (match triple with
       | "aarch64-linux-gnu" => some linuxGnu | "aarch64-macos-none" => some macosNone | _ => none)
     | IO.eprintln s!"aarch64-abi: no kernel-checked table for {triple}"; return 2
   let lines := ((← IO.FS.readFile path).splitOn "\n").filter (!·.isEmpty) |>.map
@@ -494,6 +577,10 @@ def main (args : List String) : IO UInt32 := do
   let some version := version | IO.eprintln s!"aarch64-abi: {path}: no `meta zig` line"; return 1
   let some zig := Air2Lean.ZigVersion.ofString? version
     | IO.eprintln s!"aarch64-abi: {path}: Zig {version} is not a version of the translator"; return 1
+  -- The kernel-checked tables cover the probed versions only (`linuxGnu_layouts`).
+  unless Air2Lean.Target.aarch64Probed.contains zig do
+    IO.eprintln s!"aarch64-abi: {path}: Zig {version} has no kernel-checked {triple} table"; return 1
+  let ref := table zig
   let os := if triple == "aarch64-linux-gnu" then "linux" else "macos"
   -- The baseline CPU's rows, and each other CPU's.
   let cpuLines := lines.filterMap fun l => match l with | "cpu" :: cpu :: row => some (cpu, row) | _ => none
@@ -515,12 +602,12 @@ def main (args : List String) : IO UInt32 := do
   let r ← match parseLayouts ref lines with
     | .ok r => pure r
     | .error e => throw (IO.userError s!"aarch64-abi: {path}: {e}")
-  unless r == ref.forVersion version triple do
+  unless r == ref.forVersion version do
     IO.eprintln s!"aarch64-abi: {path}: layout lines differ from the kernel-checked {triple} table:\n{repr r}"
     return 1
   if version == "0.17.1" then
-    for row in layoutDivergences017 triple do
-      IO.println s!"divergence (not a match) {row}: 8-aligned in Zig 0.17.0, 16 in the model"
+    for row in layoutDivergences017 do
+      IO.println s!"divergence (not a match) {row}: 8-aligned in Zig 0.17.1, 32 in the model"
   let mut matched := 0
   let mut rejected : List String := []
   let mut diverged : List String := []

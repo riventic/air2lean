@@ -229,8 +229,8 @@ inductive F16MulAdd where
 /-- A target that the memory model admits: the architecture and OS components of the Zig
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
 sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
-are 16/16) under the target's alignment caps (`intAlign8`, `longDoubleAlign`, `vecAlign8`;
-`Dialect.intAlignCap`, `f128AlignCap`, `vecAlignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
+are 16/16) under the target's alignment caps (`intAlign8`, `longDoubleAlign`, `floatAlign8`,
+`vecAlign8`; `Dialect.intAlignCap`, `floatAlignCap`, `vecAlignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
 structure Target where
   arch : String
   os : String
@@ -245,6 +245,11 @@ structure Target where
   /-- C's `long double` alignment, which Zig gives `f128` when `long double` is `f128`
   (`longDoubleBits = 128`): 8 on s390x. -/
   longDoubleAlign : Nat := 16
+  /-- The Zig versions at which a float of each width aligns to 8 bytes, not 16: on aarch64 from
+  Zig 0.17 (LLVM 22's data layout) `f80`, and `f128` where it is not `c_longdouble`
+  (aarch64-macos). The native rows: `float f80`/`float f128` of
+  `tests/roadmap/aarch64-abi/expected/<version>/`. -/
+  floatAlign8 : List (Nat × List ZigVersion) := []
   /-- The Zig versions at which a vector aligns to at most 8 bytes, not its size: s390x from 0.17
   (whatever the CPU: `-mcpu=arch8` too). -/
   vecAlign8 : List ZigVersion := []
@@ -295,10 +300,10 @@ def Target.qualified : List Target := [
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
     floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
     requiredFeatures := ["fp_armv8"], atomicBits := 128, versions := Target.aarch64Probed,
-    lanePtrProbe := true },
+    floatAlign8 := [(80, [.v0_17_1]), (128, [.v0_17_1])], lanePtrProbe := true },
   { arch := "aarch64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 128,
     floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
-    requiredFeatures := ["fp_armv8"], atomicBits := 128,
+    requiredFeatures := ["fp_armv8"], atomicBits := 128, floatAlign8 := [(80, [.v0_17_1])],
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
     intAlign8 := ZigVersion.all, longDoubleAlign := 8, vecAlign8 := [.v0_17_1],
@@ -410,10 +415,13 @@ def alignCap8 (d : Dialect) (vs : Target → List ZigVersion) : Option Nat :=
 /-- The cap on an integer's alignment at this version (`Target.intAlign8`), if any. -/
 def intAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.intAlign8)
 
-/-- The cap on `f128`'s alignment (`Target.longDoubleAlign`), if below the reference 16. -/
-def f128AlignCap (d : Dialect) : Option Nat :=
+/-- The cap on the alignment of a float of `bits` bits, if below the reference 16: `f128` as C's
+`long double` (`Target.longDoubleAlign`), and the widths of `Target.floatAlign8` at this version. -/
+def floatAlignCap (d : Dialect) (bits : Nat) : Option Nat :=
   d.target?.bind fun t =>
-    if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
+    if bits == 128 && t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign
+    else if t.floatAlign8.any fun (b, vs) => b == bits && vs.contains d.version then some 8
+    else none
 
 /-- The cap on a vector's alignment at this version (`Target.vecAlign8`), if any. -/
 def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)
