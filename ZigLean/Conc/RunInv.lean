@@ -85,6 +85,7 @@ theorem WP.liftMem_inv {x : MemM α} {Q : α → (ThreadId → γ) → Mem → N
 /-- **The end of a run**: the post. -/
 theorem WP.pure_inv {a : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop} {n : Nat}
     (h : P.WP t (pure a : ConcM Tgt α) Q G m n) : Q a G m n := by
+  unfold WP at h
   change P.Safe t Q m.threads.size G (CoN.leaf (some (.ok (a, m)))) at h
   simp only [Proto.Safe] at h; exact h.2
 
