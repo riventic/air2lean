@@ -3241,10 +3241,11 @@ where
         return ← go' rest
       let some left ← go rest (g :: undecided) | return none
       -- a hypothesis whose unknowns a later one fixed (`?x < n` before `?x = e`, ledger
-      -- #arith-word-ne-cons-length): once more by the arithmetic, now without them
+      -- #arith-word-ne-cons-length): once more by the arithmetic, now without them, as a probe
+      -- (a goal the facts do not decide, which the walk then splits on, costs no second full run)
       if !isInst && t.hasExprMVar && !(← g.isAssigned) &&
           !(← instantiateMVars (← g.getType)).hasExprMVar then
-        if ← arith g then return some left
+        if ← arith g (quick := true) then return some left
       return some (g :: left)
   /-- The bytes of a struct, `ReadsAt q n (fun bs => Enc.decode bs = pure ?v) P` for a struct
   that decodes its fields one after the other (`structFields?`): each field's bytes (a provider
