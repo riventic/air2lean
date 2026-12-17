@@ -622,12 +622,18 @@ SEM = {
                                  'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
     'global-var-read-only': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
                                 'if false then .global else .constGlobal', 'global.var.store'),
-    'global-lit-key-constant': one(
-        '  let gb := assignGlobalBlocks p.funcs fun f ids g => initBytes f (blockOf ids) g\n',
-        '  let gb := assignGlobalBlocks p.funcs fun _ _ _ => (none : Option (Array Zig.Byte))\n',
-        'global.lit.shared global.lit.distinct'),
-    'global-key-recheck-dropped': one('    if g.name.isNone && gb.keys[id - gb.named]! != bytes then\n',
-                                      '    if false then\n', 'global.lit.order'),
+    # The key of an unnamed constant's block: its bytes and its type's alignment.
+    'global-lit-key-bytes-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, some (#[] : Array Zig.Byte))\n',
+        'global.lit.distinct'),
+    'global-lit-key-align-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (1, initBytes f (blockOf ids) g)\n', 'global.lit.align'),
+    'global-cycle-accepted': one('  if let some (k, j) := gb.cyclic[0]? then\n',
+                                 '  if let some (k, j) := (none : Option (Nat × Nat)) then\n', 'global.lit.cycle'),
+    'global-noinit-accepted': one('    | none => none\n    | some init => do\n',
+                                  '    | none => some #[.undef]\n    | some init => do\n', 'global.noinit'),
     'global-init-type-unchecked': one(
         '        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none\n',
         '        pure (e.encode w)\n', 'global.init.type'),
@@ -636,8 +642,8 @@ SEM = {
     'global-extern-accepted': one('    if g.isExtern then\n', '    if false then\n', 'global.extern'),
     'global-threadlocal-accepted': one('    if g.threadlocal then throw', '    if false then throw',
                                        'global.threadlocal'),
-    'global-undefined-zero': one('      | none | some (.undef _) => pure (Array.replicate e.size .undef)\n',
-                                 '      | none | some (.undef _) => pure (Array.replicate e.size (.int 0))\n',
+    'global-undefined-zero': one('      | .undef _ => pure (Array.replicate e.size .undef)\n',
+                                 '      | .undef _ => pure (Array.replicate e.size (.int 0))\n',
                                  'global.undefined'),
 }
 

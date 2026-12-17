@@ -1479,17 +1479,21 @@ block, their order and their alignment are the program's block table (`assignGlo
 `Air2Lean/Program.lean`), which the emitter's `mem0` is built on too: AIR bookkeeping that the
 two sides share. Everything else is the interpreter's own: the bytes of a block are its initial
 value through the memory dictionary of its type (`encOf`, the one loads and stores use), and two
-unnamed constants share a block when these bytes are equal, where the emitter compares the
-terms it writes. A `var` is a writable block (`.global`), every other global read-only
-(`.constGlobal`: a store to it is illegal behaviour, `Zig.store`).
+unnamed constants share a block when these bytes and their types' alignments are equal, where
+the emitter compares the terms it writes (with their types: the interpreter's partition can only
+be coarser, which moves later blocks, so a disagreement on an address shows it). A `var` is a
+writable block (`.global`), every other global read-only (`.constGlobal`: a store to it is
+illegal behaviour, `Zig.store`).
 
 A program whose initial memory the interpreter cannot build has none (fail closed): an `extern`
-global (its initial value is the environment's), a `threadlocal` one (an instance per thread), an
-initial value without a memory dictionary, with a part that is `undefined`, a NaN (the emitter
-writes its exact bits, which `encOf` leaves undefined), an error or a union, at a target without
-the dictionaries (`encFor`). Then no global has a block, and a pointer constant has no value
-(`globalReason`). The emitter's blocks after the globals (the names of `@tagName` and
-`@errorName`) are not here: the interpreter has no arm that reads them. -/
+global (its initial value is the environment's), a `threadlocal` one (an instance per thread), a
+global without an initial value in the export, an initial value without a memory dictionary,
+with a part that is `undefined`, a NaN (the emitter writes its exact bits, which `encOf` leaves
+undefined), an error or a union, at a target without the dictionaries (`encFor`), and unnamed
+constants that point into each other in a cycle (`Func.constOrder`; `Check` rejects them too).
+Then no global has a block, and a pointer constant has no value (`globalReason`). The emitter's
+blocks after the globals (the names of `@tagName` and `@errorName`) are not here: the interpreter
+has no arm that reads them, and they come after every block the interpreter has. -/
 
 mutual
 
@@ -1529,30 +1533,36 @@ end
 
 /-- The bytes of the global `g` of `f` at program start, the globals of `f` having the blocks
 `blockOf`: its initial value (`initVal`, of the global's type: `valOkIn`) through its type's
-memory dictionary (`encOf`); undefined bytes for `undefined` or an initial value the export does
-not have; one undefined byte for a function, so that a pointer to it has a block (the
-emitter's convention). `none`: no bytes here (§Globals). -/
+memory dictionary (`encOf`); undefined bytes for `undefined`; one undefined byte for a function,
+so that a pointer to it has a block (the emitter's convention). `none`: no bytes here, also for
+a global without an initial value in the export (§Globals). -/
 def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (Array Zig.Byte) :=
   if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
   else match g.init with
     | some (.func ..) => some #[.undef]
-    | init => do
+    | none => none
+    | some init => do
       let e ← encOf f.noBody (f.types.size + 1) g.ty
       match init with
-      | none | some (.undef _) => pure (Array.replicate e.size .undef)
-      | some v =>
+      | .undef _ => pure (Array.replicate e.size .undef)
+      | v =>
         let w ← initVal f.noBody blockOf v
         if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none
 
 /-- The program `p` with the block of each of its globals (`Global.block`), and the blocks of its
 memory at program start in order: bytes, alignment and kind, the list that `Zig.Mem.ofGlobals`
-takes (`initMem`). The blocks are the program's block table (`assignGlobalBlocks`); an unnamed
-constant shares the block of an earlier one with the same bytes. An error says why there is no
-such memory (§Globals). -/
+takes (block `k` is at the address that the placement gives it, as in the emitter's `mem0`).
+The blocks are the program's block table (`assignGlobalBlocks`); an unnamed constant shares the
+block of an earlier one with the same bytes and alignment. An error says why there is no such
+memory (§Globals). -/
 def withGlobals (p : Program) :
     Except String (Program × List (Array Zig.Byte × Nat × Zig.BlockKind)) := do
   let blockOf (ids : Array Nat) (g : Nat) : Option Nat := (ids[g]?).filter (· != noGlobalBlock)
-  let gb := assignGlobalBlocks p.funcs fun f ids g => initBytes f (blockOf ids) g
+  -- A constant's key sees the final blocks of the constants it points into (`Func.constOrder`).
+  let gb := assignGlobalBlocks p.funcs fun f ids g =>
+    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)
+  if let some (k, j) := gb.cyclic[0]? then
+    throw s!"unnamed constant {j} of function {k} is on a cycle of pointers between constants (not staged)"
   let blocks : List (Array Zig.Byte × Nat × Zig.BlockKind) ← gb.defs.zipIdx.toList.mapM fun ((k, j), id) => do
     let some f := p.funcs[k]? | throw "a global block without its function"
     let some g := f.globals[j]? | throw s!"{f.name}: a global block without its global"
@@ -1560,22 +1570,13 @@ def withGlobals (p : Program) :
     if g.isExtern then
       throw s!"`{label}` is an `extern` global: its initial value is the environment's (not staged)"
     if g.threadlocal then throw s!"`{label}` is a `threadlocal` global: one instance per thread (not staged)"
-    -- The bytes with the final blocks: an unnamed constant's key saw the blocks assigned before
-    -- it, which differ only if it points to a constant whose block came later.
-    let bytes := initBytes f (blockOf gb.ids[k]!.2) g
-    if g.name.isNone && gb.keys[id - gb.named]! != bytes then
-      throw s!"`{label}` points to a constant before it in the export's order (not staged)"
+    let bytes := if g.name.isNone then gb.keys[id - gb.named]!.2 else initBytes f (blockOf gb.ids[k]!.2) g
     let some bytes := bytes
       | throw s!"the initial value of `{label}` has no memory encoding in the interpreter (stage 4)"
     pure (bytes, gb.aligns[id]!, if g.name.isSome && !g.isConst then .global else .constGlobal)
   let funcs := p.funcs.zipIdx.map fun (f, k) =>
     { f with globals := f.globals.mapIdx fun j g => { g with block := blockOf gb.ids[k]!.2 j } }
   pure ({ p with funcs }, blocks)
-
-/-- The memory at program start under the placement `σ`: block `k` is block `k` of
-`withGlobals`, at the address that `σ` gives it (`Zig.Mem.ofGlobals`, as the emitter's `mem0`). -/
-def initMem (p : Program) (σ : Zig.Placement) : Except String Zig.Mem := do
-  pure (Zig.Mem.ofGlobals σ (← withGlobals p).2)
 
 /-- Load an aggregate, optional or slice of the type `t` through its dictionary. -/
 def loadEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=

@@ -4332,6 +4332,10 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
         unless g.name == some name && g.isConst && (f.types[g.ty]?.map isFnTy).getD false do
           throw s!"{f.name}: global function initializer must be its named constant function block"
       else checkConstant f index g.ty v
+  -- The block table places an unnamed constant after the ones it points into (`constOrder`).
+  if let some (j, _) := (f.constOrder (Array.range f.globals.size)).find? (·.2) then
+    throw s!"{f.name}: unnamed constant {j} is on a cycle of pointers between unnamed constants \
+      (their blocks cannot be ordered)"
   for i in insts do
     let e := i.op.effects
     for v in e.values ++ e.places ++ e.debug do value v

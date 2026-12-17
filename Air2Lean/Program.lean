@@ -346,14 +346,16 @@ structure GlobalBlocks (κ : Type) where
   ids : Array (String × Array Nat)
   /-- The alignment of each block: what Zig guarantees for the global's address (MM-1). -/
   aligns : Array Nat
+  /-- The unnamed constants (function and global index) placed before a constant they point into
+  (a cycle, `Func.constOrder`): their keys saw a block that is not final. -/
+  cyclic : Array (Nat × Nat)
 
 /-- The blocks of the globals of `funcs`. A named global is one block, shared by name; the named
 globals come first, in the order they first occur. An unnamed constant (a string literal) shares
 the block of an earlier one with the same key (`key f ids g`: the constant `g` of `f`, whose
 globals have the blocks `ids` so far); one that the program does not use (`Func.usedGlobals`)
-has no block (`noGlobalBlock`). A constant can point to a constant after it in `Func.globals`
-(the exporter adds them in the order it finds them), so the last one is assigned first and a key
-sees the blocks of the constants it points to.
+has no block (`noGlobalBlock`). A constant's key sees the blocks of the constants it points into:
+they are placed before it (`Func.constOrder`), except on a cycle (`cyclic`).
 
 A block's alignment is what Zig guarantees for the global's address (MM-1): its declared
 alignment, which the export does not record. Each pointer constant into it at an offset its
@@ -372,21 +374,23 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
   let mut defs : Array (Nat × Nat) := named.filterMap fun n =>
     funcs.zipIdx.findSome? fun (f, k) => (f.globals.findIdx? (·.name == some n)).map (k, ·)
   let mut keys : Array κ := #[]
+  let mut cyclic : Array (Nat × Nat) := #[]
   for (f, k) in funcs.zipIdx do
     let used := f.usedGlobals
-    for j in (List.range f.globals.size).reverse do
-      let g := f.globals[j]!
-      if g.name.isNone && !used.contains j then
-        ids := ids.set! k (f.name, ids[k]!.2.set! j noGlobalBlock)
-      else if g.name.isNone then
-        let kk := key f ids[k]!.2 g
-        let id := match keys.findIdx? (· == kk) with
-          | some u => named.size + u
-          | none => named.size + keys.size
-        if id == named.size + keys.size then
-          keys := keys.push kk
-          defs := defs.push (k, j)
-        ids := ids.set! k (f.name, ids[k]!.2.set! j id)
+    let mut cur := ids[k]!.2
+    for j in List.range f.globals.size do
+      if f.globals[j]!.name.isNone && !used.contains j then cur := cur.set! j noGlobalBlock
+    for (j, early) in f.constOrder used do
+      if early then cyclic := cyclic.push (k, j)
+      let kk := key f cur f.globals[j]!
+      let id := match keys.findIdx? (· == kk) with
+        | some u => named.size + u
+        | none => named.size + keys.size
+      if id == named.size + keys.size then
+        keys := keys.push kk
+        defs := defs.push (k, j)
+      cur := cur.set! j id
+    ids := ids.set! k (f.name, cur)
   let mut aligns : Array Nat := defs.map fun (k, j) =>
     ((funcs[k]?.bind fun f => f.globals[j]?.bind fun g => f.layouts[g.ty]?.bind (·.align))).getD 1
   let mut bound : Array Nat := aligns.map fun _ => 0
@@ -397,6 +401,6 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
         if id < bound.size then bound := bound.set! id (Nat.max bound[id]! a)
   for (b, id) in bound.zipIdx do
     if 0 < b && b < aligns[id]! then aligns := aligns.set! id b
-  return { defs, keys, named := named.size, ids, aligns }
+  return { defs, keys, named := named.size, ids, aligns, cyclic }
 
 end Air2Lean
