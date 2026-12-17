@@ -57,7 +57,7 @@
   "schema": 1,
   "sources_sha256": {
     "fixture.zig": "584e60150132629abff39ee730b2e4036eb84c782a8529b76fed52c5c174fc2c",
-    "native.zig": "28d75bc1c3fa7116c158e88ea10294fe4f067d55739b4e08acde1d0c95317d8d",
+    "native.zig": "377ac21949312d50b0ae0e979a25c15caee26811ef0d0176f7da4203f6a22308",
     "policy.zig": "4bccd6ee457fcf124470bbecf7244a7e55972300cfab0c978cfd261c198a238e"
   }
 }
