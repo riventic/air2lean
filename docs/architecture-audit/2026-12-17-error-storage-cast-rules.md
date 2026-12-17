@@ -85,6 +85,7 @@ reached only by a later recovery, which is itself checked.
 | std-declared opaque types (`Io.AnyFuture`) | a model handle, not program storage; rejected in every use by `checkTy`, and neither side of a round trip in `CheckCtx.bitcast` |
 | R-d (escapes from error-bearing globals: an interface over a context in a global, `Io.Threaded.global_single_threaded.io()`) | its own PR, with the `GlobalAlias.lean` negatives as differential rows |
 | a capability walk that does not finish (unknown type, `anyerror` set, budget) | `none` fails closed |
+| recovery from an opaque pointer of a pointee that reaches a bare union | a union field write would drop foreign bytes (review finding 1 below); until `claude/sound-union-write` |
 
 ## Review findings outside the cast rules (2026-12-17)
 
@@ -102,6 +103,13 @@ rather than fixed here:
      natively `hi` is the upper half of the address.
    - Through the round trip, error bytes get the same treatment. A write `u.s.a = 1` to a `U`
      recovered over an `anyerror!u32` that holds an error makes the error union read `.ok`.
+     This input was rejected before this change, because erasing `*anyerror!u32` failed R-a.
+     So this change rejects it (fail closed): a recovery from an opaque pointer whose pointee
+     reaches a bare (extern, packed or untagged) union, by value or through a typed pointer, is
+     rejected (`CheckCtx.bitcast`, `castReach`). Erasing such a pointer stays admitted.
+   - The fix is the follow-up branch `claude/sound-union-write` (note
+     `2026-12-17-union-field-write-default.md`). Once it lands, the recovery rejection above is
+     dropped.
 2. **Over-approximation, pre-existing: `decodeLoad`'s exposure retry.** A load whose first
    decode is `.unspecified` is retried with every pointer fragment of the value exposed. A
    genuine pointer field of the same value then reads integer bytes as a pointer, which is

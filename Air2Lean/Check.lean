@@ -114,31 +114,38 @@ private partial def errorCapabilityScan (types : Array Ty) (id fuel : Nat)
 private def hasErrorCapability (types : Array Ty) (id : TyId) : Option Bool :=
   (errorCapabilityScan types id 1024).map (·.2)
 
+/-- Does a type for which `hit` holds reach from type `id` through values and typed pointers
+(`untypedPointee` edges are not followed)? Reachability: sharing and cycles add nothing. `none`:
+a reachable id is unknown, a reachable type is one `stop` cannot decide, or the graph has more
+than 1024 types. -/
+private def castReach (types : Array Ty) (id : TyId) (stop hit : Ty → Bool) : Option Bool := Id.run do
+  -- A type is queued at most once (`queued`), so the walk expands at most 1024 types.
+  let mut pending : Array TyId := #[id]
+  let mut queued : Std.HashSet TyId := ({} : Std.HashSet TyId).insert id
+  let mut found := false
+  for _ in [:1024] do
+    let some t := pending.back? | return some found
+    pending := pending.pop
+    let some ty := types[t]? | return none
+    if stop ty then return none
+    found := found || hit ty
+    unless untypedPointee types ty do
+      for c in childTys ty do
+        unless queued.contains c do
+          queued := queued.insert c
+          pending := pending.push c
+  return if pending.isEmpty then some found else none
+
 /-- The error capability of a pointee (a pointer cast's, a global alias's): can error storage be
 reached from type `id` through values and typed pointers (`untypedPointee` edges are not
 followed). It is reachability, so sharing and cycles (a list node's `?*Node`) add nothing
 (`docs/architecture-audit/error-storage-cycles.md`). `none`: a reachable type is unknown,
 unresolved (`.other`, an open `anyerror`, an opaque type by value or one std declares), or the
 graph has more than 1024 types. -/
-private def castErrorCapability (types : Array Ty) (id : TyId) : Option Bool := Id.run do
-  -- A type is queued at most once (`queued`), so the walk expands at most 1024 types.
-  let mut pending : Array TyId := #[id]
-  let mut queued : Std.HashSet TyId := ({} : Std.HashSet TyId).insert id
-  let mut symbolic := false
-  for _ in [:1024] do
-    let some t := pending.back? | return some symbolic
-    pending := pending.pop
-    let some ty := types[t]? | return none
-    match ty with
-    | .opaque .. | .other _ | .errorSet none => return none
-    | .errorSet _ | .errorUnion .. => symbolic := true
-    | _ => pure ()
-    unless untypedPointee types ty do
-      for c in childTys ty do
-        unless queued.contains c do
-          queued := queued.insert c
-          pending := pending.push c
-  return if pending.isEmpty then some symbolic else none
+private def castErrorCapability (types : Array Ty) (id : TyId) : Option Bool :=
+  castReach types id
+    (fun | .opaque .. | .other _ | .errorSet none => true | _ => false)
+    (fun | .errorSet _ | .errorUnion .. => true | _ => false)
 
 /-- The fields of a non-packed struct or tuple occupy disjoint byte ranges inside the type.
 Field storage the compiler does not lay out (a comptime field exported by an older exporter,
@@ -2212,6 +2219,15 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       let toOpaque := pointeeIs opaqueTy ty && !pointeeIs stdOpaqueTy aty
       match ptrOrOptChild cx.types aty, ptrOrOptChild cx.types ty with
       | some source, some target =>
+        -- Fail closed until the field write of a bare union is exact: `modify_f` re-encodes the
+        -- union from `Raw.getD` of the decoded field, which is `default` over bytes another type
+        -- wrote. Over a recovered error union that turns a held error into `.ok`
+        -- (`docs/architecture-audit/2026-12-17-error-storage-cast-rules.md`, review finding 1;
+        -- follow-up branch claude/sound-union-write).
+        let bareUnion := castReach cx.types target (fun | .other _ => true | _ => false)
+          (fun | .union _ _ none _ => true | _ => false)
+        if fromOpaque && bareUnion != some false then
+          cx.fail line "recovering a pointer that reaches a bare (extern, packed or untagged) union from an opaque pointer: a field write would re-encode the union and drop bytes another type wrote"
         unless qualifierOnly || optionalWrapOnly || fromOpaque || toOpaque do
           let some sourceCap := castCapability source
             | cx.fail line "a pointer cast has unresolved or cyclic symbolic storage provenance"
