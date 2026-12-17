@@ -216,7 +216,9 @@ no rule for this backend: run on it, `tests/roadmap/enc-exactness/native.zig` re
 whose padding byte is set as the whole 32-bit cell, but Zig 0.17.1 reads an `enum(u24)` from the
 same bytes as its 24 bits, unlike the self-hosted x86_64 backend), and a Zig
 ≤0.16 representation cast counts a `bool` lane as its byte (`reprBitSize`), so no cast between a
-`bool` vector and an integer is one. Lane pointers of this backend have no translated evidence
+`bool` vector and an integer is one (run on this backend, Zig 0.14.1–0.16.0 copy bytes there:
+`@Vector(4, u4){1, 2, 3, 15}` cast to `u16` gives `0x0201`, and a `bool` vector cast to an integer
+of its lane count takes the first bytes; 0.17.1 gives the logical result, `Zig.BitCast`). Lane pointers of this backend have no translated evidence
 and stay rejected (`Dialect.laneStridePtrs`), and every vector in memory of another C-backend
 profile (another target, ReleaseFast, ReleaseSmall, no build mode) is rejected
 (`Dialect.vectorLayoutUnprobed`). `c_mem.zig` (two `u8`x3 and two `u32`x3 vectors in an array,

@@ -1543,6 +1543,48 @@
       ],
       "correspondence": "model"
     },
+    "CChecks::native_5_f80Image": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "CChecks::native_6_f80Image": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "CChecks::native_7_f80Image": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "CChecks::native_8_f64Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "CChecks::native_9_f64Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "CChecks::native_10_f64Second": {
+      "semantics": "ieee",
+      "targets": [
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "StridedLanesChecks::native_28_f16Lanes": {
       "semantics": "ieee",
       "targets": [
@@ -5556,6 +5598,12 @@
       "correspondence": "model"
     },
     "tests/roadmap/vector-layouts/StridedChecks.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/vector-layouts/CChecks.lean": {
       "labels": [
         "ieee"
       ],
