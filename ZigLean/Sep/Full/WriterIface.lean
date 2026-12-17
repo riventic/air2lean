@@ -13,11 +13,13 @@ stated here once, for every implementation, in the one contract form of an inter
 * `S : Ptr → List UInt8 → FAssn` is the implementation's **sink**: the writer at `w` has
   delivered the bytes `out`. It is a parameter, opaque to a client.
 * `writerAt w vt buf pend`: the header at `w` (its vtable `vt`, its buffer slice `buf`, its
-  `end` = `pend.length`) and the buffer's bytes, whose first `pend.length` are the buffered
-  bytes `pend`. The **logical stream** of the writer is `out ++ pend`.
+  `end` = `pend.length`) and the buffer's bytes: the buffered bytes `pend`, then the free ones.
+  The **logical stream** of the writer is `out ++ pend`.
 * `drain (w, data, splat)`: the parts `D` of `data` (`DataPart`: a slice, its block and its
   bytes) are read and returned unchanged; `flat D splat` are the bytes the call offers (the last
-  part `splat` times). On `.ok n`, `n ≤ (flat D splat).length` and the logical stream grew by
+  part `splat` times). The caller calls it only when they do not fit into the buffer's free
+  bytes, or with none offered and some buffered (`defaultFlush`): Zig's obligation of the caller,
+  without which std's `fixedDrain` panics. On `.ok n`, `n ≤ (flat D splat).length` and the logical stream grew by
   exactly the first `n` offered bytes; on an error it is `error.WriteFailed`, the delivered bytes
   only grew, and the logical stream is a prefix of the old one followed by the offered bytes.
   The header may name another buffer afterwards (Zig: "modifies `end` and `buffer` in an
@@ -79,10 +81,17 @@ section WriterIface
 variable {Tgt : Type}
 
 /-- The precondition of `drain` at `(w, data, splat)`: the writer holds `pend` buffered and has
-delivered `out`; `data` holds the parts `D`, at least one. -/
+delivered `out`; `data` holds the parts `D`, at least one; and the caller's obligation of
+`VTable.drain` (Zig: "may not be called if the data to be written could have been stored in
+`buffer` instead"): the offered bytes do not fit into the free bytes of the buffer, or, as
+`defaultFlush` calls it, none are offered and some are buffered. std's `fixedDrain` relies on it
+(`assert(splat >= dest.len)` for a one-byte pattern). -/
 def writerDrainPre (S : Ptr → List UInt8 → FAssn) (vt : Ptr) (buf : Slice) (pend out : List UInt8)
     (D : List DataPart) (a : Ptr × Slice × BitVec 64) : FAssn :=
-  ⟪D ≠ [] ∧ a.2.1.len.toNat = D.length⟫ ⋆ writerAt a.1 vt buf pend ⋆ S a.1 out ⋆ dataAt a.2.1.ptr D
+  ⟪D ≠ [] ∧ a.2.1.len.toNat = D.length ∧
+    (buf.len.toNat < pend.length + (flat D a.2.2.toNat).length ∨
+      (flat D a.2.2.toNat = [] ∧ pend ≠ []))⟫ ⋆
+    writerAt a.1 vt buf pend ⋆ S a.1 out ⋆ dataAt a.2.1.ptr D
 
 /-- The postcondition of `drain`: on `.ok n`, the logical stream grew by the first `n` offered
 bytes; on an error (`WriteFailed`), it is a prefix of the old one followed by the offered bytes.
