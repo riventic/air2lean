@@ -1129,6 +1129,13 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       (ABI size {Zig.intSize bits} bytes), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
 
+/-- The pointee of an atomic op's pointer when its integer representation is 16 bytes (`u128`,
+`i128`, an `enum(u128)`, a packed struct backed by `u128`, a padded width up to 128 bits). -/
+def CheckCtx.atomicCell16? (cx : CheckCtx) (ptr : Val) : Option TyId := do
+  let c ← (cx.valTy? ptr).bind (ptrChild cx.types)
+  let bits ← packedBits cx.types c
+  if Zig.intSize bits == 16 then some c else none
+
 /-- A `cmpxchg` (strong or weak) on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a packed
 struct backed by `u128`, a padded width up to 128 bits) on an aarch64 CPU with `outline_atomics`
 and without `lse`, or without CPU features: `Dialect.cas16ViaHelper`). LLVM calls compiler_rt's
@@ -1145,19 +1152,13 @@ def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except 
   let .cmpxchg weak ptr .. := op | return
   let some d := cx.dialect | return
   unless d.cas16ViaHelper do return
-  let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
-  let some bits := packedBits cx.types c | return
-  if Zig.intSize bits == 16 then
+  if let some c := cx.atomicCell16? ptr then
     let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
-    cx.fail line s!"{what} on type {c}, a 16-byte atomic cell, on {aarch64Cpu d} is outside the \
-      subset: without `lse`, `outline_atomics` calls `__aarch64_cas16_*`, whose failure path \
+    cx.fail line s!"{what} on type {c}, a 16-byte atomic cell, on {d.aarch64CpuText} is outside \
+      the subset: without `lse`, `outline_atomics` calls `__aarch64_cas16_*`, whose failure path \
       returns an exclusive pair read without a store-exclusive, which Arm does not make \
       single-copy atomic (docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md); build \
       with `lse` or without `outline_atomics`"
-where
-  aarch64Cpu (d : Dialect) : String :=
-    if d.features.isEmpty then "an aarch64 profile without CPU features" else
-      s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
 
 /-- A `seq_cst` `@atomicLoad` of a 16-byte cell (as in `checkOutlineAtomic`) on an aarch64 CPU with
 `lse2`, or without CPU features (`Dialect.scLoad16ViaLdp`). LLVM lowers it to `ldp` followed by
@@ -1172,12 +1173,10 @@ def CheckCtx.checkSeqCstLowering (cx : CheckCtx) (line : Nat) (op : Op) : Except
   let .atomicLoad ptr .seqCst := op | return
   let some d := cx.dialect | return
   unless d.scLoad16ViaLdp do return
-  let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
-  let some bits := packedBits cx.types c | return
-  if Zig.intSize bits == 16 then
+  if let some c := cx.atomicCell16? ptr then
     cx.fail line s!"@atomicLoad(.seq_cst) on type {c}, a 16-byte atomic cell, on \
-      {CheckCtx.checkOutlineAtomic.aarch64Cpu d} is outside the subset: with `lse2` it is `ldp` then \
-      `dmb ish`, not an RCsc load-acquire, so an earlier `seq_cst` store can be reordered after \
+      {d.aarch64CpuText} is outside the subset: with `lse2` it is `ldp` then `dmb ish`, not an \
+      RCsc load-acquire, so an earlier `seq_cst` store can be reordered after \
       it (store buffering, which `seq_cst` excludes; \
       docs/architecture-audit/2026-12-14-sc-load-128-lse2.md); use `.acquire` if that suffices, \
       or build for a CPU without `lse2`"

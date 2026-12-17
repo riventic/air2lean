@@ -37,18 +37,17 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = "tests/roadmap/aarch64-abi/outline_mutants.py"
 KILLER = "tests/roadmap/aarch64-abi/test_outline_atomics.py"
-FEATURES = ('    (d.features.isEmpty || (d.features.contains "outline_atomics" && '
-            '!d.features.contains "lse"))\n')
+FEATURES = '  d.aarch64Lowers (d.features.contains "outline_atomics" && !d.features.contains "lse")\n'
 KIND = "  let .cmpxchg weak ptr .. := op | return\n"
-LSE2 = '  d.arch == "aarch64" && (d.features.isEmpty || d.features.contains "lse2")\n'
+LSE2 = '  d.aarch64Lowers (d.features.contains "lse2")\n'
 SC_LOAD = "  let .atomicLoad ptr .seqCst := op | return\n"
 # mutant -> (file, [(old, new)])
 MUTANTS = {
-    "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean", [(FEATURES, "    true\n")]),
+    "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean",
+                                        [(FEATURES, "  d.aarch64Lowers true\n")]),
     "outline-atomic-strong-only": ("Air2Lean/Check.lean", [(KIND, KIND + "  if weak then return\n")]),
-    "sc-load16-ignores-features": ("Air2Lean/Air/Dialect.lean", [(LSE2, '  d.arch == "aarch64"\n')]),
-    "sc-load16-lse2-ignored": ("Air2Lean/Air/Dialect.lean",
-                               [(LSE2, '  d.arch == "aarch64" && d.features.isEmpty\n')]),
+    "sc-load16-ignores-features": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers true\n")]),
+    "sc-load16-lse2-ignored": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers false\n")]),
     "sc-load16-any-order": ("Air2Lean/Check.lean", [(SC_LOAD, "  let .atomicLoad ptr _ := op | return\n")]),
 }
 

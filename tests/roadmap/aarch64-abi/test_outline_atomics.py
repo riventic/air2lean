@@ -103,7 +103,7 @@ def export(zig, target, cpu, air):
 
 def check(binary, zig, tmp):
     checks = 0
-    unclassified = []
+    unclassified = {}
     for target, cpu, cas16, sc_load in CPUS:
         air = tmp / f"air-{target}-{cpu}"
         air.mkdir()
@@ -155,11 +155,12 @@ def check(binary, zig, tmp):
         print(f"{version} {target} -mcpu={cpu}: {len(names)} functions, {len(rejected)} rejected")
         checks += 1
         if not unclassified:
-            unclassified = [next(d for d in docs if d["name"] == n) for n in (STRONG, SC_LOAD)]
+            unclassified = {code: next(d for d in docs if d["name"] == n)
+                            for code, n in (("OUTLINE_ATOMIC", STRONG), ("SEQ_CST_LOWERING", SC_LOAD))}
     # A profile without CPU features cannot be classified: a profile error, and the wide
     # `cmpxchg` and `seq_cst` load fail closed as well (`Dialect.cas16ViaHelper`,
     # `Dialect.scLoad16ViaLdp`).
-    for doc, code in zip(unclassified, ("OUTLINE_ATOMIC", "SEQ_CST_LOWERING")):
+    for code, doc in unclassified.items():
         doc = dict(doc, profile={k: v for k, v in doc["profile"].items() if k != "features"})
         bare = tmp / f"air-no-features-{code}"
         bare.mkdir()
