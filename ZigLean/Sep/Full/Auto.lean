@@ -6284,6 +6284,33 @@ partial def unfoldToHead (cmd x : Expr) (fuel : Nat := 6) : MetaM Expr := do
   | some c' => unfoldToHead c' x (fuel - 1)
   | none => return cmd
 
+/-- The unknown `a` of a tuple type `α × β` as the pair of two fresh unknowns, each again a pair
+where its type is a tuple (the right-nested argument tuple of a call, `Ptr × Slice × BitVec 64`).
+A tuple is the pair of its projections (structure eta), so every value of `a` is one of the pair:
+the expansion loses no instance. `false` if `a` is not an unassigned unknown of a tuple type. -/
+partial def etaTuple (a : Expr) : MetaM Bool := do
+  let .mvar m := a | return false
+  if ← m.isAssigned then return false
+  let ty ← whnfD (← instantiateMVars (← inferType a))
+  unless ty.isAppOfArity ``Prod 2 do return false
+  let x ← mkFreshExprMVar ty.appFn!.appArg!
+  let y ← mkFreshExprMVar ty.appArg!
+  unless ← isDefEq a (← mkAppM ``Prod.mk #[x, y]) do return false
+  discard <| etaTuple x
+  discard <| etaTuple y
+  return true
+
+/-- A rule's unknowns among `args` of a tuple type that its command `cmd` mentions, as tuples of
+unknowns (`etaTuple`): an interface contract `∀ a, CTriple (P a) (g a) (Q a)` (`FnSpec`) whose
+function reads its argument tuple by projections (`fun a => extCall (Ext.call0 f a.1 a.2.1 a.2.2)`)
+then unifies with a call's arguments component by component; `?a.1 =?= w` does not assign `?a`.
+`true` if one was expanded. -/
+def etaTupleArgs (args : Array Expr) (cmd : Expr) : MetaM Bool := do
+  let ms := ((← instantiateMVars cmd).collectMVars {}).result
+  args.foldlM (init := false) fun done a => do
+    unless a.isMVar && ms.contains a.mvarId! do return done
+    return (← etaTuple a) || done
+
 /-- Run `x`; a heartbeat or recursion limit hit inside it (a runtime exception, which no `catch`
 of the walk sees) is reported with `what` (the rule and the command it was trying) and rethrown:
 the limit ends the run, at the step that hit it. -/
@@ -6345,7 +6372,10 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       let cmd ← reduceProjs (← unfoldToHead (← instantiateMVars cmd) tx)
       let cmd ← reduceProjs (← expandMapLits cmd)
       unless headKey cmd == headKey tx do rollback; return none
-      unless ← isDefEq cmd tx do
+      -- (an interface contract's argument tuple `a` of `g a`, which the command reads by its
+      -- projections, `Ext.call0 f a.1 a.2.1 a.2.2`: the tuple of unknowns, `etaTupleArgs`)
+      unless (← isDefEq cmd tx) ||
+          ((← etaTupleArgs args cmd) && (← isDefEq (← instantiateMVars cmd) tx)) do
         trace[fsym] "rule {rule}: command{indentExpr cmd}\ndoes not unify with{indentExpr tx}"
         rollback; return none
     else
