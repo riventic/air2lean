@@ -2883,7 +2883,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
-  index_map evalLanes evalVec laneOf? vecTy? byteLanes checkBound
+  index_map evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
 
 end Cert
 
