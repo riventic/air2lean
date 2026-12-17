@@ -1202,11 +1202,13 @@ const W = struct {
     }
 
     /// `ty` is error storage (an error set or an error union) or holds it at any depth through
-    /// arrays, optional payloads and the fields of tuples and structs, which the cast's own
-    /// encodings decode (the translator's `Check.reprBitSize` follows the same edges: such a
-    /// field may be whatever an item may be). A tagged union's payload is not followed: the
-    /// translator rejects error storage there. Recursion follows types held by value, which cannot
-    /// form a cycle.
+    /// arrays, optional payloads, the fields of tuples and structs and the payloads of tagged
+    /// unions, which the cast's own encodings decode (`Zig.Enc.record`, `Zig.Enc.tagged`). These
+    /// are exactly the edges along which the translator's `Check.reprBitSize` admits error storage
+    /// (its `field` context: such a field or payload may be whatever an item may be); keep the two
+    /// in step. An `extern` or `packed` union is not followed: the translator decodes it with its
+    /// registered encoding and rejects error storage in it (`inField`). Recursion follows types
+    /// held by value, which cannot form a cycle.
     fn holdsErrors(zcu: *Zcu, ty: Type) bool {
         return switch (ty.zigTypeTag(zcu)) {
             .error_set, .error_union => true,
@@ -1215,6 +1217,12 @@ const W = struct {
             .@"struct" => for (0..ty.structFieldCount(zcu)) |i| {
                 if (holdsErrors(zcu, ty.fieldType(i, zcu))) break true;
             } else false,
+            .@"union" => {
+                const tag_ty = ty.unionTagType(zcu) orelse return false;
+                return for (0..tag_ty.enumFieldCount(zcu)) |i| {
+                    if (holdsErrors(zcu, ty.unionFieldTypeByIndex(i, zcu))) break true;
+                } else false;
+            },
             else => false,
         };
     }
