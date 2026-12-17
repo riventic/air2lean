@@ -38,10 +38,47 @@ def run(binary, documents, extra=(), error=None, mode="ieee"):
             assert metadata["float_semantics"] == mode
             assert metadata["correspondence"] == "model"
             assert "pure (.ret" in out.read_text()
+            return out.read_text()
+
+
+def check_libm(binary):
+    """Translate the same sin at each linkage/mode and compare the emitted opaque functions."""
+    doc = copy.deepcopy(CURRENT)
+    doc.update(params=[0], noalias=[False])
+    doc["types"][0] = dict(k="float", bits=64, abi_size=8, abi_align=8)
+    doc["body"] = [
+        dict(id=0, tag="arg", ty=0, param=0),
+        dict(id=1, tag="sin", ty=0, args=[dict(inst=0)]),
+        dict(id=2, tag="ret", ty=1, args=[dict(inst=1)]),
+    ]
+    legacy = {key: doc[key] for key in LEGACY}
+    legacy["schema"] = 11
+    run(binary, [legacy], LEGACY_PROFILE, error="profile.link_libc")
+    keys = set()
+    for libc, linkage, mode, backend in [
+            (False, "static", "ReleaseSafe", "stage2_llvm"),
+            (True, "static", "ReleaseSafe", "stage2_llvm"),
+            (True, "dynamic", "ReleaseSafe", "stage2_llvm"),
+            (True, "dynamic", "Debug", "stage2_llvm"),
+            (True, "dynamic", "Debug", "stage2_x86_64")]:
+        doc["profile"].update(link_libc=libc, link_mode=linkage, build_mode=mode, backend=backend)
+        out = run(binary, [doc], ["--allow-unqualified-build-mode"])
+        keys.add(next(line for line in out.splitlines() if "def libmImpl :" in line))
+    assert len(keys) == 5, keys
+    doc["profile"].update(build_mode="ReleaseSafe", backend="stage2_llvm")
+    for field in ("link_libc", "link_mode"):
+        missing = copy.deepcopy(doc)
+        del missing["profile"][field]
+        run(binary, [missing], error=f"profile.{field}")
+        # A non-libm function may be first and must never supply an unrelated key.
+        first = copy.deepcopy(CURRENT)
+        first.update(name="first", profile=missing["profile"])
+        run(binary, [first, doc], error=f"field '{field}' differs")
 
 
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
+    check_libm(binary)
     run(binary, [CURRENT])
     # A schema-11 export records no profile: its ABI is an assumption the caller admits by name.
     run(binary, [LEGACY], error="has no target profile")
@@ -89,6 +126,7 @@ def main():
         ("zig_version", "0.15.2", "differs from top-level"),
         ("error_set_bits", 0, "1..32-bit"), ("error_set_bits", 33, "1..32-bit"),
         ("error_tracing", "false", "error_tracing"),
+        ("link_libc", 1, "link_libc"), ("link_mode", "auto", "link_mode"),
         ("export_stage", "shipping-binary", "binary correspondence is unqualified"),
         ("float_mode", "fast", "optimized AIR remains unsupported"),
         ("features", ["sse", "sse"], "duplicate feature"),

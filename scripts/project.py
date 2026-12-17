@@ -267,8 +267,8 @@ def validate_profile(profile):
     required = ('name', 'target_triple', 'pointer_bits', 'endian', 'abi', 'zig_version',
                 'backend', 'cpu', 'features', 'build_mode', 'float_mode', 'error_set_bits',
                 'error_layout', 'export_stage', 'error_tracing')
-    # `link_libc` is additive (docs/air-json.md): an older exporter omits it.
-    obj(profile, required, ('link_libc',))
+    # Older exporters omit linkage (docs/air-json.md).
+    obj(profile, required, ('link_libc', 'link_mode'))
     for key in ('target_triple', 'abi', 'zig_version', 'backend', 'cpu'):
         string(profile[key])
     strings(profile['features'])
@@ -276,6 +276,8 @@ def validate_profile(profile):
         raise Invalid('error_tracing must be boolean')
     if type(profile.get('link_libc', False)) is not bool:
         raise Invalid('link_libc must be boolean')
+    if 'link_mode' in profile and profile['link_mode'] not in ('static', 'dynamic'):
+        raise Invalid('link_mode must be static or dynamic')
     triple = profile['target_triple'].split('-')
     if (len(triple) != 3 or (triple[0], triple[1].split('.')[0]) not in (('x86_64', 'linux'), ('aarch64', 'macos'))
             or triple[2].split('.')[0] != profile['abi']):

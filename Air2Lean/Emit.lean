@@ -5628,10 +5628,10 @@ def programPtrBits (funcs : Array Func) : Nat :=
 module is `Zig.Float.libm libmImpl`. The key is the profile's (`BuildProfile.libmKey`; every
 function of one export has the same profile), so two targets' transcendental functions are
 unrelated (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
-def libmDecl (funcs : Array Func) : Option String :=
-  if !funcs.any (·.allInsts.any (·.op matches .libm ..)) then none else
-  let key := (funcs[0]?.map (·.libmKey)).getD ""
-  some s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
+def libmDecl (funcs : Array Func) : Option String := do
+  let key ← funcs[0]?.bind (·.libmKey)
+  guard (funcs.any (·.allInsts.any (·.op matches .libm ..)))
+  return s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
     def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"
 
 /-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr`, `?*T` and `std.mem.Allocator`

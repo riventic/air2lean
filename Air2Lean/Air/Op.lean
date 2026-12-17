@@ -1037,7 +1037,7 @@ structure Func where
   profile. Selects the trusted OS model's ABI (`Zig.Os.Target`). -/
   targetOs : String := ""
   /-- The profile's transcendental-function key (`BuildProfile.libmKey`, `Zig.LibmImpl`). -/
-  libmKey : String := ""
+  libmKey : Option String := none
   /-- The compilation's error numbering, code `i + 1` = `errorTable[i]`, from the exporter's
   `error-table.air2lean` beside the AIR files (`docs/air-json.md` §Error table, L10); `none`
   without one. Integer/error casts translate only with it. -/

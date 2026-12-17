@@ -160,10 +160,15 @@ and features. It does not cover two facts that also select the routine:
   a Debug build does not ([2026-12-08-libm-fold.md](2026-12-08-libm-fold.md)); the two builds of
   one target share a key.
 
-Plan (maintainer decision 2026-12-17, option B): the export hook records `link_libc` in the
-profile (the build mode is recorded already, `BuildProfile.buildMode`), the reader rejects an
-export without it, and `libmKey` includes both (lane sound-copylen for the profile, PR #1158;
-lane t05-onestmt for the key). Engine-ledger row `libm-key-libc-mode`.
+Option B (maintainer decision 2026-12-17) separates builds by libc linkage and build mode.
+The key also includes backend and static or dynamic linkage. A transcendental call needs
+both linkage facts. The checker rejects mixed profiles even if the first function has no
+such call and omits the linkage fields. `tests/roadmap/profiles/test_cli.py` compares the
+emitted keys and checks these rejections.
+
+This separation cannot distinguish the host's constant folding from runtime execution
+within one binary. A dynamic library can also change after a binary was built. Neither
+case gains any new premise here. See engine-ledger row `libm-key-libc-mode`.
 
 ## Check
 

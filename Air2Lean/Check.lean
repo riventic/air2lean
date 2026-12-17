@@ -4052,6 +4052,9 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
     if let .union _ _ none _ := t then
       checkMemTy f.name f.types f.layouts 0 id f.errorSetBits
   let insts := f.allInsts
+  if f.libmKey.isNone && insts.any (·.op matches .libm ..) then
+    throw s!"{f.name}: transcendental functions require a target profile with profile.link_libc \
+      and profile.link_mode; re-export AIR with the current exporter"
   checkNanSentinel f insts
   checkUncheckedIbFacts f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,

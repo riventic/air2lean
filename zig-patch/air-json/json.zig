@@ -1021,6 +1021,8 @@ const W = struct {
         // routine binds to (glibc's or compiler_rt's) depends on it.
         try w.field("link_libc");
         try w.j.write(zcu.comp.config.link_libc);
+        try w.field("link_mode");
+        try w.j.write(@tagName(zcu.comp.config.link_mode));
         try w.field("export_stage");
         try w.j.write("analyzed-air");
         try w.j.endObject();

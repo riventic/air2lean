@@ -40,6 +40,7 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
     "error_layout": "type-table",
     "error_tracing": false,
     "link_libc": false,
+    "link_mode": "static",
     "export_stage": "analyzed-air"
   },
   "name": "basic.scale",

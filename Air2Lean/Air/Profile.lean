@@ -32,6 +32,8 @@ structure BuildProfile where
   /-- `link_libc`: the compilation links libc (`-lc`). Additive: an export from an exporter
   before it has `none`, and every reader that needs the fact rejects `none` (fail closed). -/
   linkLibc : Option Bool := none
+  /-- Static or dynamic linkage, when the exporter recorded it. -/
+  linkMode : Option String := none
   exportStage : String := "unverified"
   deriving BEq, Repr
 
@@ -62,12 +64,14 @@ selects the routine that implements `@sin` … `@log10` in the binary. The routi
 target's (compiler_rt without libc, libSystem on macOS, the C library otherwise), of the Zig
 version's compiler_rt, built for the CPU. Two profiles with different keys have unrelated
 transcendental functions (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md).
-A legacy (schema < 12) profile records no target: its translation is the x86_64 reference model
-(`Dialect`), so its key is that of the version's legacy reference, distinct from every recorded
-profile's. -/
-def libmKey (p : BuildProfile) : String :=
-  if p.targetTriple == unverified then s!"{p.zigVersion} legacy (x86_64 reference model)"
-  else s!"{p.zigVersion} {p.targetTriple} {p.abi} {p.cpu} {",".intercalate p.features.toList}"
+Build mode and backend can affect folding. Without linkage facts (including legacy AIR),
+the checker rejects transcendental calls. Encode fields structurally to preserve boundaries. -/
+def libmKey (p : BuildProfile) : Option String := do
+  guard (p.targetTriple != unverified)
+  let libc ← p.linkLibc
+  let mode ← p.linkMode
+  return (Json.arr #[.str p.zigVersion, .str p.targetTriple, .str p.abi, .str p.cpu,
+    Lean.toJson p.features, .str p.buildMode, .str p.backend, .bool libc, .str mode]).compress
 
 /-- The OS name of a Zig `arch-os-abi` triple without its version suffix (`linux`, `macos`);
 empty unless the triple has exactly three components (a legacy profile). -/
@@ -129,7 +133,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   let some fields ← take? (p.getObj? |>.mapError fun e => s!"profile: {e}") | return none
   let allowed := ["name", "target_triple", "pointer_bits", "endian", "abi", "zig_version",
     "backend", "cpu", "features", "build_mode", "float_mode", "error_set_bits",
-    "error_layout", "error_tracing", "link_libc", "export_stage"]
+    "error_layout", "error_tracing", "link_libc", "link_mode", "export_stage"]
   for (key, _) in fields.toArray do
     unless allowed.contains key do report s!"unsupported profile field '{key}'"
   let name ← take? (strField p "name")
@@ -234,6 +238,12 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   let linkLibc ← match p.getObjVal? "link_libc" with
     | .error _ => pure none
     | .ok v => take? (v.getBool?.mapError fun e => s!"profile.link_libc: {e}")
+  let linkMode ← match p.getObjVal? "link_mode" with
+    | .error _ => pure none
+    | .ok _ => take? (strField p "link_mode")
+  if let some mode := linkMode then
+    unless mode == "static" || mode == "dynamic" do
+      report "profile.link_mode: expected 'static' or 'dynamic'"
   let exportStage ← take? (strField p "export_stage")
   if let some exportStage := exportStage then
     unless exportStage == "analyzed-air" do
@@ -256,6 +266,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     errorLayout := errorLayout.getD base.errorLayout
     errorTracing
     linkLibc
+    linkMode
     exportStage := exportStage.getD base.exportStage
   }
 
@@ -265,15 +276,22 @@ def parse (j : Json) (schema : Nat) (zigVersion : String) : Except String BuildP
   | (some p, #[]) => .ok p
   | (_, errors) => .error (errors[0]?.getD "invalid profile metadata")
 
-/-- Serialized in generated source and proof reports. Legacy assumptions remain explicit. -/
-def toJson (p : BuildProfile) : Json :=
-  Json.mkObj [("name", .str p.name), ("schema", Lean.toJson p.schema),
+private def fields (p : BuildProfile) : List (String × Json) :=
+  [("name", .str p.name), ("schema", Lean.toJson p.schema),
     ("zig_version", .str p.zigVersion), ("target_triple", .str p.targetTriple),
     ("pointer_bits", Lean.toJson p.pointerBits), ("endian", .str p.endian),
     ("abi", .str p.abi), ("backend", .str p.backend), ("cpu", .str p.cpu),
     ("features", .arr (p.features.map Json.str)), ("build_mode", .str p.buildMode),
     ("float_mode", .str p.floatMode), ("error_set_bits", Lean.toJson p.errorSetBits),
     ("error_layout", .str p.errorLayout), ("error_tracing", Lean.toJson p.errorTracing), ("export_stage", .str p.exportStage)]
+
+/-- Stable generated header. Legacy assumptions remain explicit. -/
+def toJson (p : BuildProfile) : Json := Json.mkObj p.fields
+
+/-- Exact model bindings retain the optional linkage fields when present. -/
+def exactJson (p : BuildProfile) : Json :=
+  Json.mkObj (p.fields ++ p.linkLibc.toList.map (fun v => ("link_libc", .bool v)) ++
+    p.linkMode.toList.map (fun v => ("link_mode", .str v)))
 
 /-- The (build mode, backend) pairs that `assurance/build-modes.json` qualifies. -/
 def qualifiedBuilds : List (String × String) := [("ReleaseSafe", Target.llvmBackend)]
@@ -306,11 +324,13 @@ def programViolations (profiles : Array BuildProfile) (expected : Option String 
   if let some expected := expected then
     unless first.name == expected do
       errors := errors.push s!"selected profile '{expected}' differs from input profile '{first.name}'"
-  let fields := (first.toJson.getObj?).toOption.getD {}
+  -- Compare linkage even when absent from the first file. Emission uses one key per program.
+  let fields := first.fields ++ [("link_libc", Lean.toJson first.linkLibc),
+    ("link_mode", Lean.toJson first.linkMode)]
   for p in profiles do
     unless p == first do
-      let current := p.toJson
-      for (key, value) in fields.toArray do
+      let current := p.exactJson
+      for (key, value) in fields do
         let other := current.getObjValD key
         unless value == other do
           errors := errors.push s!"mixed AIR profiles: field '{key}' differs ({value.compress} vs {other.compress})"
