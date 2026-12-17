@@ -725,8 +725,8 @@ theorem topVals_clear {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ 
     simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h
     intro v hv
     simp only [topVals, List.mem_cons, List.mem_append] at hv
-    rcases hv with rfl | hv | hv
-    · exact h.1.1
+    rcases hv with (hv | hv) | hv
+    · rw [hv]; exact h.1.1
     · cases y with
       | none => simp at hv
       | some y =>
