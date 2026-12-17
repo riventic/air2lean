@@ -37,7 +37,7 @@ CERTIFIED = {
     'errors': ['errors.digitOrZero', 'errors.parseDigit'],
     'iogroup': ['debug.assert'],
     'options': ['options.find'],
-    'pointers': ['pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
+    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'threads': ['threads.writeFlag'],

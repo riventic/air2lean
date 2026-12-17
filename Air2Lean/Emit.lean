@@ -4633,7 +4633,7 @@ def lowerFunctionBody (fc : FCtx) (localsName exitName : String)
   -- A recursive function that uses memory charges its frame against the stack budget
   -- (`Zig.enterFrame`, MM-5): the fixed per-call part (`Zig.frameBase`); its escaping locals are
   -- charged by their own stack blocks (MM-18).
-  let (enterLines, leaveLines) := if fc.recursive && fc.mem && !fc.conc then
+  let (enterLines, leaveLines) := if fc.ticks.frame then
       (["  Zig.enterFrame"], ["  Zig.leaveFrame"])
     else ([], [])
   -- Original call-group members pay once per entry, independently of their extracted loop

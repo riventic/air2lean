@@ -142,13 +142,13 @@ theorem zero_le (t : TyId) (prog : Prog) (o : Oracle) (args : List Value) :
 /-- An `x` of the type `bool`: the comparison with the `u8` constant is stuck. -/
 theorem zero_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (zeroBeforeAt 5) [.bool true]) mem = none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, zeroBeforeAt, check, fn, types, layouts, argsOk, ht, air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, zeroBeforeAt, check, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
 
 theorem zero_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (zeroAfterAt 5) [.bool true]) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, zeroAfterAt, fn, types, layouts, argsOk, ht, air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, zeroAfterAt, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
 
 /-- Dropping `0 <= x` is no equality: the function before is stuck where the function after
 returns. -/
@@ -179,14 +179,14 @@ def addArgs : List Value := [.int true 8 127, .int true 8 1]
 
 theorem add_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (addBeforeAt 6) addArgs) mem = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, addBeforeAt, check, addArgs, fn, types, layouts, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, addBeforeAt, check, addArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem add_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (addAfterAt 6) addArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, addAfterAt, addArgs, fn, types, layouts, argsOk, ht, air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, addAfterAt, addArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
 
 /-- Dropping `x <= x + y` is not `≼` in `Sem` (so no refinement and no equality either): the
 function before fails the check and the function after returns. -/
@@ -222,14 +222,14 @@ def dupArgs : List Value := [.ptr ⟨some 0, 0⟩, .ptr ⟨some 1, 0⟩]
 
 theorem dup_before (prog : Prog) :
     outcome (execFunc prog swap dupBefore dupArgs) mem = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem dup_after (prog : Prog) :
     outcome (execFunc prog swap dupAfter dupArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, types, layouts, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 /-- Dropping a duplicate pointer comparison after a call is not `≼` for every oracle: the
@@ -251,14 +251,14 @@ def orderAfter : Func :=
 
 theorem order_before (prog : Prog) :
     outcome (execFunc prog swap orderBefore dupArgs) mem = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem order_after (prog : Prog) :
     outcome (execFunc prog swap orderAfter dupArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, types, layouts, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 /-- Where the checks are does not matter: dropping a duplicate whose comparison runs after the
@@ -328,29 +328,29 @@ that `simp` cannot reduce and `decide` cannot take (the program and oracle are f
 set_option maxHeartbeats 3200000 in
 theorem pass_before_holds (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, types, layouts, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 set_option maxHeartbeats 3200000 in
 theorem pass_after_holds (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, types, layouts, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 set_option maxHeartbeats 3200000 in
 theorem pass_before_fails (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, hf, air_sem] <;>
     decide +kernel
 
 set_option maxHeartbeats 3200000 in
 theorem pass_after_fails (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, hf, air_sem] <;>
     decide +kernel
 
 /-- Where `%0 < %1` holds, both return. -/
@@ -375,6 +375,8 @@ def intAfter : Func :=
   fn #[2, 2] 2 #[⟨0, 2, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 5 4,
     ⟨2, 0, .call (.func "g" false) #[]⟩, ⟨9, 1, .ret (.inst 0)⟩]
 
+-- Sixteen runs in one tactic: four claims, each under both tick and both frame policies.
+set_option maxHeartbeats 400000 in
 /-- `1 < 2` and `2 < 1`. -/
 theorem int_agree (prog : Prog) :
     outcome (execFunc prog swap intBefore [.int false 8 1, .int false 8 2]) mem = some none ∧
@@ -383,8 +385,8 @@ theorem int_agree (prog : Prog) :
         some (some .unreachable) ∧
       outcome (execFunc prog swap intAfter [.int false 8 2, .int false 8 1]) mem =
         some (some .unreachable) := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, air_sem] <;>
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 /-! ## The native binding -/

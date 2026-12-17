@@ -92,6 +92,10 @@ def upd (G : ThreadId → γ) (t : ThreadId) (g : γ) : ThreadId → γ :=
 theorem upd_ne (G : ThreadId → γ) {t u : ThreadId} (g : γ) (h : u ≠ t) : upd G t g u = G u := by
   simp [upd, h]
 
+/-- `main` (thread 0) and its first child (thread 1): an update of one keeps the other. -/
+theorem upd0_1 (G : ThreadId → γ) (g : γ) : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
+theorem upd1_0 (G : ThreadId → γ) (g : γ) : upd G 1 g 0 = G 0 := upd_ne _ _ (by decide)
+
 /-- The second components of ghost values that are pairs (a lock's part and the rest of a
 protocol's ghost value, `FLock.prod`): `upd` of them is `upd` of the second components. -/
 theorem upd_snd {β δ : Type} (G : ThreadId → β × δ) (t : ThreadId) (g : β × δ) :

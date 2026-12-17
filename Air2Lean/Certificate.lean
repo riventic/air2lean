@@ -585,18 +585,12 @@ def fragment (program : Program)
   let concFuncs := program.concFuncs
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
-  -- A recursive function in `Zig.MemM` charges its frame to the model's stack budget
-  -- (`Zig.enterFrame`, STK-01), which the semantics does not have.
-  let budgeted := if memFuncs.isEmpty then #[] else program.groups.flatMap fun (members, recursive) =>
-    if recursive then (members.map (·.name)).filter memFuncs.contains else #[]
   for f in funcs do
     let reason : Except String (Array String) :=
       if concFuncs.contains f.name then .error "a concurrent function (`Zig.ConcM`)"
       -- The semantics passes a call's values unchanged; the C-ABI conversion of a bound extern
       -- call (`Func.abiCalls`, `Zig.abiPtr`) is not in it.
       else if !f.abiCalls.isEmpty then .error "a call with a C-ABI conversion (`Func.abiCalls`)"
-      else if budgeted.contains f.name then
-        .error "a recursive function that uses memory (stack budget `Zig.enterFrame`, STK-01)"
       else match shapes.find? (·.1 == f.name) with
         -- Fail closed: without the emitter's shape, its locals and loops are unknown.
         | none => .error "no emitted certificate shape (`Emit.CertShape`)"
@@ -925,7 +919,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   out := out.push ""
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"]
-  let baseSet := fieldLemmas ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}"] ++
+  let baseSet := fieldLemmas ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
     calleeLemmas ++ (if calls then ["gen"] else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
@@ -1410,7 +1404,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     s!"    (execFuncV program call {viewTerm} {air} [{encArgs}]).run m =",
     s!"      (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {genArgs} := by",
     s!"  conv => rhs; rw [{gen}]"]
-  let viewLemmas := ["execFuncV", s!"view_{d}", s!"policy_{d}", s!"entry_{d}"] ++
+  let viewLemmas := ["execFuncV", s!"view_{d}", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
     views.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"]
   if (allInsts f.body).any (·.op matches .loop _) then
     let (loopLines, stepProof) ← loopCert f sh ns gen air d false (calleeLemmas ++ ["execFuncV"])
@@ -1540,7 +1534,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- its index in `funcs`.
   let table := program.tickPolicies
   let entry (p : String × TickPolicy) : String :=
-    s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry} })"
+    s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
   lines := lines.push (s!"theorem policies : program.tickPolicies =\n    #[" ++
     ",\n      ".intercalate (table.toList.map entry) ++ "] := by\n  decide +kernel\n")
   let mut sourceLemmas : Array (String × String) := #[]
@@ -1556,7 +1550,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"def {airName f} : _root_.Air2Lean.Func := source_{index}\n",
       s!"theorem lookup_{d} : program.lookup {str f.name} = some {airName f} := rfl",
       s!"theorem policy_{d} : program.ticked {str f.name} = {bool policy.loop} :=\n  congrArg _root_.Air2Lean.TickPolicy.loop {read}",
-      s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} :=\n  congrArg _root_.Air2Lean.TickPolicy.entry {read}\n"]
+      s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} :=\n  congrArg _root_.Air2Lean.TickPolicy.entry {read}",
+      s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} :=\n  congrArg _root_.Air2Lean.TickPolicy.frame {read}\n"]
   -- Functions with a viewed slice parameter, and the program of the others.
   let views := frag.filter (isView · memFuncs)
   let frag := frag.filter (!isView · memFuncs)
@@ -1600,7 +1595,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let callBinder := if calls then "" else "(call : Oracle) "
     let calleeLemmas := reductionLemmasOf f
     let simpSet := ", ".intercalate
-      ([airName f, "air_sem", s!"policy_{d}", s!"entry_{d}"] ++
+      ([airName f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
         calleeLemmas ++ (if calls then ["gen"] else []))
     let what := if calls then ", with the generated program answering its calls,"
       else " (under any call oracle)"
@@ -1755,7 +1750,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         for (helper, head, hyp) in available do
           if helper.loop.isSome then
             out := out ++ (← helper.loopClosure head hyp ns (genName helper.source) (airName helper.source) (declOf helper.source.name))
-        let definitions := ["air_sem", "id_map'", airName decl.source, s!"policy_{sd}", s!"entry_{sd}"] ++
+        let definitions := ["air_sem", "id_map'", airName decl.source, s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
           reductionLemmasOf decl.source ++
           (if decl.loop.isSome || !decl.shape.loops.isEmpty then [s!"enc_{sd}"] else []) ++
           (available.toList.filterMap fun (member, head, _) => if head == s!"b_{member.stem}" then some head else none) ++
