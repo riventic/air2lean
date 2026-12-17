@@ -67,7 +67,7 @@ def moved : InstId → Bool := (· == 3)
 theorem sinkAt_moves (t : TyId) : Sink.sinkFunc moved (sinkBeforeAt t) = sinkAfterAt t := by
   simp [Sink.sinkFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, Sink.sinkHead,
     Sink.passable, Sink.passOp, quiet, formation, checkBody, panicHead, freeBody, freeInst, freeOp,
-    opVals, clearOf, sinkBeforeAt, sinkAfterAt, formed, check, fn, moved]
+    opVals, clearOf, freeVal, sinkBeforeAt, sinkAfterAt, formed, check, fn, moved]
 
 /-- What holds for the move is `≼`, whatever the pointer's type is: the function before is stuck,
 illegal, or has the outcome of the function after, for every program, oracle, argument list and

@@ -83,12 +83,6 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo kidOf).inv G m) {k
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := Lo.st) hu.blk hk
 
-/-- The invariant at a stop of a live thread `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : (proto Lo kidOf).inv G m)
-    (hph : (G t).1.ph ≠ .gone) : (proto Lo kidOf).inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := (fitsL (Lo := Lo) (kidOf := kidOf)).cur t hi hph
-  exact h
-
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
   spawners_of_getElem fun i hi => by

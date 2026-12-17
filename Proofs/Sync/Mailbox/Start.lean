@@ -20,7 +20,8 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
 - **The message** (`wp_loadA`, `wp_loadB`): `main`'s loads of `a` and `b` on its own part after its
   take (`FCond.wp_liftPart`): 3 and 4.
 - **The join** (`inv_joins`, `wp_join`; the free is the library's `WP.liftMem_free`), and the
-  threads (`inv_cur`, `spawners`, `qkid`).
+  threads (`spawners`, `qkid`; the invariant at a thread's stop is the library's
+  `FLock.Fits.inv_cur`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
@@ -32,14 +33,6 @@ variable {K : Cfg} {Tgt : Type} {swOf : Tgt → Option Ptr}
 theorem empty_disj (h : FHeap) : FHeap.Disjoint FHeap.empty h := (FHeap.disjoint_empty h).symm
 
 /-! ## `main`'s start -/
-
-theorem heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h'; exact absurd h' h
-
-theorem heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _; exact h
 
 /-- A shared word at the start: no atomic location, each access to it happened before every
 thread, and the value 0, written at no clock. -/
@@ -166,7 +159,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     fun W hW' e he hh => hown0 e he (Word.touches_of hh fun x a b => by
       have hb0 : W.b = 0 := by rcases hW' with rfl | rfl <;> rfl
       rw [hb0, upd_self]
-      exact Res.excl_of_heap (heap_ne_r (heap_ne_l ((hBin _).mpr (two_box hW' _ ⟨hb0.symm, a, b⟩)))))
+      exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_l ((hBin _).mpr (two_box hW' _ ⟨hb0.symm, a, b⟩)))))
   obtain ⟨hwsOk, hwsz, hwsv, -⟩ := word_init (W := WS) rfl
     (by show (blk.addr + 12) % 4 = 0; rw [hAd]; omega) (by show 12 + 4 ≤ _; rw [hS32]; omega)
     hblk hl hK hat
@@ -519,12 +512,6 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     rw [Option.some.inj h00]
 
 /-! ## The threads -/
-
-/-- The invariant at a stop of a live thread `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : (proto K swOf).inv G m)
-    (hph : (G t).1.ph ≠ .gone) : (proto K swOf).inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := (fitsL (K := K) (swOf := swOf)).cur t hi hph
-  exact h
 
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=

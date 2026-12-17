@@ -1,4 +1,5 @@
 import Air2Lean.CanonBoolOps
+import Air2Lean.CanonDupCheck
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
@@ -127,6 +128,13 @@ a guess. -/
 def sinkBound (pre post : Func) : Bool :=
   sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
 
+/-- `post` is `Walk.func (g S) pre` for `S` the instructions that `post` lacks (only a guess), and
+each `alloc` of `pre` keeps its register classification under it (`Walk.keeps`): the native
+check of a `Walk.execFunc_walk` instance whose head rewrite `g` drops instructions of `S`. -/
+def dropWalkBound (g : (InstId → Bool) → List Inst → List Inst) (pre post : Func) : Bool :=
+  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
+  Walk.keeps (g gone.contains) pre && sameFunction (Walk.func (g gone.contains) pre) post
+
 /-- Native binding evidence for `TrueCheck.execFunc_trueCheck` under TRU-02, for a test `T` of
 operations that are always true (`TrueCheck.AlwaysTrue`, the theorem's premise): `post` is the
 complete `pre` without the instructions whose operation is in `T`, and their checks, among the
@@ -134,12 +142,17 @@ instructions that `post` lacks (`TrueCheck.trueFunc` drops nothing else), and ea
 `pre` keeps its register classification (`Walk.keeps`, the theorem's obligation). The dropped
 set is only a guess. -/
 def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
-  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
-  let g := TrueCheck.trueHead T gone.contains
-  Walk.keeps g pre && sameFunction (Walk.func g pre) post
+  dropWalkBound (TrueCheck.trueHead T) pre post
 
 /-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
 def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
+
+/-- Native binding evidence for `DupCheck.execFunc_dup` under TRU-02: `post` is the complete
+`pre` without the comparisons that repeat an earlier checked one with only still instructions
+between, and their checks, among the instructions that `post` lacks (`DupCheck.dupFunc` drops
+nothing else), and each `alloc` of `pre` keeps its register classification (`Walk.keeps`, the
+theorem's obligation). The dropped set is only a guess. -/
+def dupBound (pre post : Func) : Bool := dropWalkBound DupCheck.dupHead pre post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
 `pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
@@ -153,7 +166,7 @@ def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre)
 
 * an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
   rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
-  (`BoolOps.execFunc_boolOps`);
+  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dup`);
 * the refinement `⊑`, where the function before is stuck only on values that Sema's typing
   excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of
   the constant's width).
@@ -163,7 +176,7 @@ refinement says nothing about such a run), and the `≼` bindings `dropBound .ub
 (whether `≼` takes a rewrite off the line is the maintainer's decision). -/
 def bound (pre post : Func) : Bool :=
   renumberBound pre post || zeroLeBound pre post ||
-  boolOpsBound pre post
+  boolOpsBound pre post || dupBound pre post
 
 /-- The fired rewrites (`normalizeTraced`'s decoded steps) that a certificate trusts: those whose
 pair, after `fix` (the compilation's error numbering), is not `bound`, or does not decode (fail

@@ -43,10 +43,6 @@ private theorem regroup {Pre St Cnt WL S Ep P1 WM P2 Suf bx Q : FAssn} :
       (Q ⋆ (WM ⋆ ((Cnt ⋆ WL) ⋆ ((St ⋆ (S ⋆ Ep)) ⋆ ((Pre ⋆ Suf) ⋆ ((P1 ⋆ P2) ⋆ bx)))))) := by
   ac_rfl
 
-private theorem rsum_heap_ne {a c : Res} {l : Zig.Loc} :
-    (rsum a c).heap l ≠ none ↔ a.heap l ≠ none ∨ c.heap l ≠ none := by
-  rw [ne_eq, rsum_heap_none]; exact Classical.not_and_iff_not_or_not
-
 /-- **The start of a program with a reader/writer lock, from the lock's bytes** (module doc). -/
 theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {A : Nat}
     {bs : Array Byte} {Q : FAssn} {e0 : BitVec 32}

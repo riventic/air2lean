@@ -40,14 +40,6 @@ theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {blk : Block} (hW : W.b
   · rw [Word.hist_none hno]; rfl
   · rw [Word.hist_none hno]; exact hu
 
-theorem heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h'; exact absurd h' h
-
-theorem heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _; exact h
-
 theorem erase_ne {a : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : a.heap.erase l ≠ none := by
   simpa [FHeap.erase] using h
 
@@ -112,7 +104,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     rw [← hx', Array.extract_extract]; congr 1 <;> omega
   have hown24 : ∀ x, x < 24 → r.heap (0, x) ≠ none := fun x hx24 => by
     obtain ⟨_, _, -, rfl, ⟨rBy, _, -, rfl, hBy, -⟩, -⟩ := hF
-    refine heap_ne_l (heap_ne_l ((up_bytesAt_some hBy rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩))
+    refine rsum_heap_ne_l (rsum_heap_ne_l ((up_bytesAt_some hBy rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩))
     · show bPtr.off.toNat ≤ x; exact Nat.zero_le _
     · show x < bPtr.off.toNat + bs.size; rw [hs]; exact hx24
   -- each access to a byte of `main`'s part happened before `main`
@@ -283,12 +275,6 @@ theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) : BlkOk m :
 theorem projI {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {k : Nat} (hk : k ≤ 24) :
     (ptrProject bPtr (·.add k)).run m = pure (bPtr.add k, m) :=
   proj (blk_inv hi) hk
-
-/-- The invariant at a stop of a live thread `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : proto.inv G m)
-    (hph : (G t).1.ph ≠ .gone) : proto.inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := fitsL.cur t hi hph
-  exact h
 
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
