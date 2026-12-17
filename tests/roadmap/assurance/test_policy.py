@@ -154,7 +154,8 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(audit.is_compiler_axiom("fixture._native.bv_decide.ax_3_2"))
 
     def test_opaque_body_does_not_make_an_axiom(self):
-        # `rep stosb`: a block outside the instruction model, so still a generated opaque (A02).
+        # An allowlist block outside the instruction model would be a generated opaque (A02: no
+        # entry is one today, so the node is synthetic; classification goes by name and module).
         sources = {"AsmEnv.Gen": "tests/roadmap/asm-effects/AsmEnv/Gen.lean"}
         opaque = self.node("AsmEnv.airAsmFx_2696465393", "opaque", module="AsmEnv.Gen")
         report = apply_policy(self.raw([opaque["name"]], [opaque]), self.policy, None, True, sources)

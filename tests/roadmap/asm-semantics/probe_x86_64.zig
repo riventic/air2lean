@@ -65,16 +65,41 @@ fn cpuid(leaf: u32, sub: u32) [4]u32 {
     return .{ a, b, c, d };
 }
 
-/// `rep stos<s>` with the accumulator `v` (`acc` its pinned register), `n` elements at `dst`;
-/// `back` brackets it with `std`/`cld` (DF = 1). Returns rdi's move (wrapping) and the final rcx.
-fn repStos(comptime s: []const u8, comptime acc: []const u8, comptime T: type, dst: [*]u8, n: u64, v: T, comptime back: bool) [2]u64 {
+/// `rep stos{b,w,l,q}` (by `T`) with the accumulator `v`, `n` elements at `dst`; `back`
+/// brackets it with `std`/`cld` (DF = 1). Returns rdi's move (wrapping) and the final rcx.
+fn repStos(comptime T: type, dst: [*]u8, n: u64, v: T, comptime back: bool) [2]u64 {
     var d = dst;
     var c = n;
-    asm volatile ((if (back) "std\n\t" else "") ++ "rep stos" ++ s ++ (if (back) "\n\tcld" else "")
-        : [d] "+{rdi}" (d),
-          [c] "+{rcx}" (c),
-        : [v] acc (v),
-        : .{ .memory = true });
+    const s = switch (T) {
+        u8 => "b",
+        u16 => "w",
+        u32 => "l",
+        u64 => "q",
+        else => @compileError("width"),
+    };
+    const t = (if (back) "std\n\t" else "") ++ "rep stos" ++ s ++ (if (back) "\n\tcld" else "");
+    switch (T) {
+        u8 => asm volatile (t
+            : [d] "+{rdi}" (d),
+              [c] "+{rcx}" (c),
+            : [v] "{al}" (v),
+            : .{ .memory = true }),
+        u16 => asm volatile (t
+            : [d] "+{rdi}" (d),
+              [c] "+{rcx}" (c),
+            : [v] "{ax}" (v),
+            : .{ .memory = true }),
+        u32 => asm volatile (t
+            : [d] "+{rdi}" (d),
+              [c] "+{rcx}" (c),
+            : [v] "{eax}" (v),
+            : .{ .memory = true }),
+        else => asm volatile (t
+            : [d] "+{rdi}" (d),
+              [c] "+{rcx}" (c),
+            : [v] "{rax}" (v),
+            : .{ .memory = true }),
+    }
     return .{ @intFromPtr(d) -% @intFromPtr(dst), c };
 }
 /// `rep movs<s>`: `n` elements from `src` to `dst`. Returns rdi's and rsi's moves and rcx.
@@ -94,25 +119,25 @@ fn repMovs(comptime s: []const u8, dst: [*]u8, src: [*]const u8, n: u64, comptim
 /// The `rep` string rows (`ZigLean/Isa/X86String.lean`, kernel-checked in
 /// `ZigLean/Isa/X86Vectors.lean`): a 16-byte buffer of 0x11, the destination at offset 4.
 fn stringRows(p: anytype) void {
-    const fresh = [_]u8{0x11} ** 16;
+    const fresh: [16]u8 = @splat(0x11);
     var b = fresh;
-    var r = repStos("b", "{al}", u8, b[4..].ptr, 3, 0xab, false);
+    var r = repStos(u8, b[4..].ptr, 3, 0xab, false);
     p("rep stosb n=3 al=ab: {x} rdi+={} rcx={}\n", .{ b[0..], r[0], r[1] });
     b = fresh;
-    r = repStos("w", "{ax}", u16, b[4..].ptr, 2, 0xbeef, false);
+    r = repStos(u16, b[4..].ptr, 2, 0xbeef, false);
     p("rep stosw n=2 ax=beef: {x} rdi+={} rcx={}\n", .{ b[0..], r[0], r[1] });
     b = fresh;
-    r = repStos("l", "{eax}", u32, b[4..].ptr, 2, 0x0403_0201, false);
+    r = repStos(u32, b[4..].ptr, 2, 0x0403_0201, false);
     p("rep stosl n=2 eax=04030201: {x} rdi+={} rcx={}\n", .{ b[0..], r[0], r[1] });
     b = fresh;
-    r = repStos("q", "{rax}", u64, b[4..].ptr, 1, 0x0807_0605_0403_0201, false);
+    r = repStos(u64, b[4..].ptr, 1, 0x0807_0605_0403_0201, false);
     p("rep stosq n=1 rax=0807060504030201: {x} rdi+={} rcx={}\n", .{ b[0..], r[0], r[1] });
     b = fresh;
-    r = repStos("b", "{al}", u8, b[4..].ptr, 0, 0xab, false);
+    r = repStos(u8, b[4..].ptr, 0, 0xab, false);
     p("rep stosb n=0: {x} rdi+={} rcx={}\n", .{ b[0..], r[0], r[1] });
     // DF = 1: the stores go down from rdi.
     b = fresh;
-    r = repStos("b", "{al}", u8, b[4..].ptr, 3, 0xab, true);
+    r = repStos(u8, b[4..].ptr, 3, 0xab, true);
     p("std rep stosb n=3 al=ab: {x} rdi+={} rcx={}\n", .{ b[0..], @as(i64, @bitCast(r[0])), r[1] });
     const src = [_]u8{ 1, 2, 3, 4, 5, 6, 7, 8 };
     b = fresh;
