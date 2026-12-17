@@ -816,8 +816,9 @@ it of every canonical function, so that decoding reads the parameter slots `argR
 holds there: ranked indices rank to themselves (their sorted distinct values are the slots), and
 no alias target of `versionTags` is an alias key (`CanonTags.lean`). -/
 def decodesAsItself (f : RawFunc) : Bool :=
+  -- `decodeRaw` changes only the body (`versionTags` and `argRanks` both return `{ f with body }`).
   match decodeRaw f with
-  | .ok g => g == f
+  | .ok g => g.body == f.body
   | .error _ => false
 
 /-- The AIR tags of error return tracing that `errTraces` resolves before `normalizeOp`, each with

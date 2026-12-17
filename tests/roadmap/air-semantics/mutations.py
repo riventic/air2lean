@@ -687,7 +687,7 @@ CANON = {
     'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
                                 'RawFunc := return versionTags f', 'decode.ranks'),
     # The canonical function's check accepts what decoding would rank again.
-    'decodes-as-itself-any': one('  | .ok g => g == f\n', '  | .ok _ => true\n', 'decode.self.unranked'),
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
     'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
                                          '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),
