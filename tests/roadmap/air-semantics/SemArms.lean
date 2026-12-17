@@ -1019,6 +1019,65 @@ def roundTripF64 : Func := fn #[tPF64, tF64] #[store 2 0 (.inst 1), load 3 tF64 
 def mulAdd (t : TyId) : Func :=
   fn #[t, t, t] #[⟨3, t, .mulAdd (.inst 0) (.inst 1) (.inst 2)⟩, ret 4 (.inst 3)]
 
+/-- `@divExact(a, b)` on `f64` with safety: `r = div_trunc(a, b)` under Sema's
+`exactDivisionRemainder` check of `r == @floor(r)` (`rnd`: another rounding, which is not that
+check). -/
+def divExactSafe (rnd : FloatRoundOp := .floor) : Func :=
+  fn #[tF64, tF64] #[⟨2, tF64, .div .divTrunc (.inst 0) (.inst 1)⟩,
+    ⟨3, tF64, .floatRound rnd (.inst 2)⟩, ⟨4, tBool, .cmp .eq (.inst 2) (.inst 3)⟩,
+    ⟨5, tVoid, .block #[⟨6, tNoret, .condBr (.inst 4) #[⟨7, tNoret, .br 5 .void⟩]
+      #[⟨8, tNoret, .call (.func (fullPanic "exactDivisionRemainder") true none) #[]⟩,
+        ⟨9, tNoret, .unreach⟩]⟩]⟩,
+    ret 10 (.inst 2)]
+
+def fdiv (op : DivOp) (t : TyId := tF64) : Func := bin t t (.div op)
+
+/-- The division family on floats: one rounded division, then the rounding to an integer; `@rem`
+and `@mod` exact; no check of the divisor. -/
+def floatDivChecks : List Check := [
+  good "float.div.trunc" (fdiv .divTrunc) [d3, d2] d1,
+  good "float.div.trunc.negative" (fdiv .divTrunc) [d 0xC008000000000000, d2] (d 0xBFF0000000000000),
+  good "float.div.trunc.zero.sign" (fdiv .divTrunc) [d 0xBFF0000000000000, d2] (d 0x8000000000000000),
+  good "float.div.trunc.by.zero" (fdiv .divTrunc) [d1, d 0] (d 0x7FF0000000000000),
+  good "float.div.trunc.nan" (fdiv .divTrunc) [dNaNp, d1] dNaN,
+  good "float.div.floor" (fdiv .divFloor) [d 0xC008000000000000, d2] (d 0xC000000000000000),
+  good "float.div.floor.subnormal" (fdiv .divFloor) [d 0x8000000000000001, d1] (d 0xBFF0000000000000),
+  good "float.div.ceil" (fdiv .divCeil) [d3, d2] d2,
+  -- `div_exact` (no safety): every inexact quotient is illegal, an infinite or NaN one too.
+  good "float.div.exact" (fdiv .divExact) [d 0x4018000000000000, d3] d2,
+  bad "float.div.exact.inexact" (fdiv .divExact) [d3, d2] .illegal,
+  bad "float.div.exact.by.zero" (fdiv .divExact) [d1, d 0] .illegal,
+  -- With safety: an inexact quotient is illegal, a NaN one Sema's panic.
+  good "float.div.exact.checked" (divExactSafe) [d 0x4018000000000000, d3] d2,
+  bad "float.div.exact.checked.inexact" (divExactSafe) [d3, d2] .illegal,
+  bad "float.div.exact.checked.v016" (withDialect (.ofVersion .v0_16_0) (divExactSafe)) [d3, d2] .illegal,
+  bad "float.div.exact.checked.nan" (divExactSafe) [d 0, d 0] .panic,
+  -- A check that compares with another rounding is not `@divExact`'s: `@divTrunc`.
+  good "float.div.trunc.ceil.check" (divExactSafe .ceil) [d3, d2] d1,
+  -- `@rem` takes the dividend's sign, `@mod` the divisor's.
+  good "float.rem" (fdiv .rem) [d 0xC01C000000000000, d2] (d 0xBFF0000000000000),
+  good "float.mod" (fdiv .mod) [d 0xC01C000000000000, d2] d1,
+  good "float.rem.zero.sign" (fdiv .rem) [d 0xC000000000000000, d1] (d 0x8000000000000000),
+  good "float.rem.by.zero" (fdiv .rem) [d 0x401C000000000000, d 0] dNaN,
+  good "float.rem.by.inf" (fdiv .rem) [d3, d 0x7FF0000000000000] d3,
+  good "float.rem.of.inf" (fdiv .rem) [d 0x7FF0000000000000, d1] dNaN,
+  good "float.rem.subnormal" (fdiv .rem) [d 3, d 2] (d 1),
+  -- Every format.
+  good "float.div.trunc.f16" (fdiv .divTrunc tF16) [fv .f16 0x4700, fv .f16 0x4000] (fv .f16 0x4200),
+  good "float.mod.f32" (fdiv .mod tF32) [s32 0xC0E00000, s32 0x40000000] (s32 0x3F800000),
+  good "float.rem.f80" (fdiv .rem tF80) [fv .f80 0x4001E000000000000000, fv .f80 0x40008000000000000000]
+    (fv .f80 0x3FFF8000000000000000),
+  good "float.div.floor.f128" (fdiv .divFloor tF128)
+    [fv .f128 0xC0008000000000000000000000000000, fv .f128 0x40000000000000000000000000000000]
+    (fv .f128 0xC0000000000000000000000000000000),
+  -- An `f80` unnormal: group C of `@rem`; a NaN to the x87 division; soft-float on aarch64.
+  bad "float.rem.f80.unnormal" (fdiv .rem tF80) [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000]
+    .unspecified,
+  good "float.div.trunc.f80.unnormal" (fdiv .divTrunc tF80)
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] (fv .f80 0x7FFFC000000000000000),
+  bad "float.div.trunc.f80.unnormal.aarch64" (withDialect aarch64 (fdiv .divTrunc tF80))
+    [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified]
+
 def floatChecks : List Check := [
   -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
   good "float.add" (bin tF64 tF64 (.arith .add .checked)) [d1, d2] d3,
@@ -1102,8 +1161,8 @@ def floatChecks : List Check := [
     [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified,
   good "float.f80.unnormal.aarch64.neg" (withDialect aarch64 (un tF80 tF80 .neg))
     [fv .f80 0x3FFF0000000000000000] (fv .f80 0xBFFF0000000000000000),
-  -- Integer division operations of floats are outside (their model depends on `@divExact`).
-  stuckOn "float.div.trunc" (bin tF64 tF64 (.div .divTrunc)) [d3, d2]] ++
+  stuckOn "float.libm" (un tF64 tF64 (.libm .sin)) [d1]] ++
+  floatDivChecks ++
   fcmpRow "lt" .lt true false false ++ fcmpRow "le" .le true true false ++
   fcmpRow "gt" .gt false false true ++ fcmpRow "ge" .ge false true true ++
   fcmpRow "eq" .eq false true false ++ fcmpRow "ne" .ne true false true

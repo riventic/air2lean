@@ -34,8 +34,8 @@ The fragment:
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
   two wraps, `try`;
-* floats (`Zig.Float`, §Floats): arithmetic, `@mulAdd`, `@sqrt`, rounding, comparisons and
-  conversions as the generated code computes them at `--float-semantics ieee`;
+* floats (`Zig.Float`, §Floats): arithmetic, the division family, `@mulAdd`, `@sqrt`, rounding,
+  comparisons and conversions as the generated code computes them at `--float-semantics ieee`;
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
 * debug instructions have no effect.
 
@@ -380,7 +380,9 @@ The float operations are those of the generated code at the default `--float-sem
 `Air2Lean/Emit.lean` writes for the instruction, with the same selections by the function's
 dialect (its Zig version and target, `Dialect.floatRules`, `Dialect.f16MulAdd`). An example
 translated with `--float-semantics compiler-rt` has another model: the conformance run keeps
-it outside. -/
+it outside. The transcendental functions (`libm`) stay stuck: the model's `Zig.Float.libm` is
+an opaque function, premise MTH-02, so the generated code states no meaning for them that the
+interpreter could restate. -/
 
 /-- `Zig.Float.softF80Chk` over the `f80` operands among `vs` where `f80` is soft-float
 (aarch64, `Dialect.floatRules`): there a float operation reads its `f80` operands through
@@ -430,6 +432,42 @@ def floatRoundFn (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float fmt) : Resu
   | .ceil => Zig.Float.ceilChk x
   | .trunc => Zig.Float.truncChk x
   | .round => Zig.Float.roundChk x
+
+/-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
+on floats to `r = div_trunc(a, b)` and an `exactDivisionRemainder` safety check (`safetyChecks`)
+of `r == @floor(r)`, which fails only for a NaN quotient: native code returns the truncated
+quotient of every other inexact division, which the language makes illegal behaviour
+(langref §`@divExact`). Without safety Sema emits `div_exact` instead. The interpreter reads the
+pattern from the AIR itself, independently of the translator's `exactFloatDivs`, which the
+certificates and the conformance run compare it with. -/
+def exactDivChecked (f : Func) (r : InstId) : Bool :=
+  let insts := f.allInsts
+  let opOf (v : Val) : Option Op := match v with
+    | .inst k => (insts.find? (·.id == k)).map (·.op)
+    | _ => none
+  (safetyChecks "exactDivisionRemainder" insts).any fun c =>
+    match opOf c.ok with
+    | some (.cmp .eq (.inst r') fl) => r' == r && (match opOf fl with
+      | some (.floatRound .floor (.inst r'')) => r'' == r
+      | _ => false)
+    | _ => false
+
+/-- The division family on floats (`docs/floats.md` §Semantics): `@divTrunc`, `@divFloor` and
+`@divCeil` divide once, rounded, then round to an integer; `@rem` and `@mod` are exact, with
+group C's guard; `@divExact` is illegal behaviour unless the quotient is exact: without safety
+(`div_exact`) every inexact quotient, with safety (`div_trunc` under its check, `exact`) every
+inexact one but a NaN, which the check catches as Sema's `exactDivisionRemainder` panic. No
+operation has a safety check of its divisor: a zero divisor gives an infinity or a NaN. -/
+def floatDivFn (op : DivOp) (exact : Bool) {fmt : FloatFmt} (a b : Zig.Float fmt) :
+    Result (Zig.Float fmt) :=
+  match op with
+  | .divTrunc => if exact then Zig.Float.divExactTrunc a b (Zig.Float.div a b)
+      else pure (Zig.Float.divTrunc a b)
+  | .divFloor => pure (Zig.Float.divFloor a b)
+  | .divCeil => pure (Zig.Float.divCeil a b)
+  | .divExact => Zig.Float.divExactChk a b (Zig.Float.div a b)
+  | .rem => Zig.Float.remChk a b
+  | .mod => Zig.Float.modChk a b
 
 /-- `@sqrt`: correctly rounded, except before Zig 0.16.0 (`CompilerRt.legacy`) `f128`, and `f80`
 on aarch64, which compiler_rt rounds through `f64` (`docs/floats.md` §Per-version differences). -/
@@ -618,7 +656,9 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     -- A float operation has no overflow mode: it rounds.
     | some fmt => floatBin f env fmt a b fun x y => pure (floatArith op x y)
     | none => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
-  | .div op a b => intBin f env i.ty a b fun s _ x y => divFn op s x y
+  | .div op a b => match floatTy? f i.ty with
+    | some fmt => floatBin f env fmt a b (floatDivFn op (exactDivChecked f i.id))
+    | none => intBin f env i.ty a b fun s _ x y => divFn op s x y
   | .minMax isMax a b => match floatTy? f i.ty with
     -- `@min`/`@max` of `+0` and `-0`, or of a signaling NaN and a number, is `.unspecified`.
     | some fmt => floatBin f env fmt a b fun x y =>
@@ -1537,7 +1577,7 @@ def outside? : Op → Option String
   | .divFloat .. | .sqrt .. | .mulAdd .. | .floatConv .. | .floatFromInt .. | .intFromFloat ..
   | .floatRound .. | .neg .. | .abs .. => none
   | .libm .. =>
-    some "float libm functions: `Zig.Float.libm` is uninterpreted, an extern oracle (stage 5)"
+    some "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)"
   -- Vectors (stage 5, lane-wise).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. | .vectorStoreElem .. =>
     some "vectors (stage 5)"
@@ -1732,8 +1772,6 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
   | .cmp _ a _ => operand a (fun t => isTag t || isFloat t || f.types[t]? matches some .bool || f.plainPtr t)
       "comparisons of slices, optionals and errors (stage 4)"
-  | .div _ a _ => operand a (fun t => !isFloat t)
-      "float `@divTrunc`, `@divFloor`, `@divCeil`, `@divExact`, `@rem` and `@mod` (stage 5)"
   | .neg _ | .abs _ => if isFloat i.ty then [] else ["integer negation and `@abs` (not staged)"]
   | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
