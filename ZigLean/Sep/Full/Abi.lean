@@ -3,6 +3,7 @@ import ZigLean.Sep.Full.AutoAttr
 import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.Const
 import ZigLean.Mem.AbiLemmas
+import ZigLean.Mem.NullLemmas
 
 /-!
 # Full-state rules of the C-ABI conversion at a bound extern call (X01)
@@ -20,7 +21,10 @@ only. Its rules, in a thread and sequentially, as `checkAlign_of` is (`Full/Ops.
   precondition reads bytes `bs` from the pointer (`ReadsAt q n (· = bs)`, provided by a region's
   or a `const` global's bytes, `ReadsAt.regionInBytes`/`.cbytesAtBytes`) and `.int s ∈ bs`.
 
-The last three are `@[fsym]`. A value the target does not admit has no rule: the conversion is
+* `ptrToOptional_of`: a pointer into a block at a known nonzero address becomes `some` (the
+  `?*T` coercion, and `abiPtrOpt`'s second step).
+
+All but the first are `@[fsym]`. A value the target does not admit has no rule: the conversion is
 `.illegal` there (`abiPtrCheck_null_nonNull`, `abiPtrCheck_misaligned`,
 `abiPtrCheck_no_sentinel`).
 -/
@@ -75,9 +79,29 @@ theorem abiPtrCheck_sentinel_of {req : AbiPtrReq} {s : BitVec 8} {n : Nat} {bs :
     simp only at hqb h0 hal; subst hqb
     simp [Mem.abiPtrOk, addrIn, hb, h0, hal, hs, hsf]
 
+/-- **A pointer to an optional pointer** (`ptrToOptional`, `?*T` from `*T`/`[*c]T`; the
+C-ABI conversion's `abiPtrOpt` too): a pointer into block `b` at a nonzero address is `some`. -/
+theorem ptrToOptional_of (hqb : q.block = some b) (h : AddrOf b A P)
+    (h0 : (A : Int) + q.off ≠ 0) :
+    FTTotalTriple P (ptrToOptional q) (fun x => ⟪x = some q⟫ ⋆ P) := by
+  obtain ⟨qb, qo⟩ := q
+  simp only at hqb h0; subst hqb
+  refine of_read fun m r rF hh hp _ => ?_
+  obtain ⟨blk, hb, rfl⟩ := h m r rF hh hp
+  have hn := ptrIsNull_nonzero (ptrAddr_run hb qo) h0
+  simp only [ptrToOptional, StateT.run_bind, hn]
+  simp [pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind, ExceptT.bindCont, StateT.run,
+    StateT.pure]
+
 end FTTotalTriple
 
 namespace FTotalTriple
+
+/-- `FTTotalTriple.ptrToOptional_of`, sequentially. -/
+theorem ptrToOptional_of {P : FAssn} {q : Ptr} {b : BlockId} {A : Nat}
+    (hqb : q.block = some b) (h : AddrOf b A P) (h0 : (A : Int) + q.off ≠ 0) :
+    FTotalTriple P (ptrToOptional q) (fun x => ⟪x = some q⟫ ⋆ P) :=
+  (FTTotalTriple.ptrToOptional_of hqb h h0).toFTotalTriple
 
 variable {P : FAssn} {q : Ptr} {b : BlockId} {A : Nat}
 
@@ -140,6 +164,7 @@ end ReadsAt
 attribute [fsym] FTotalTriple.abiPtrCheck_null_of FTotalTriple.abiPtrCheck_addr_of
   FTTotalTriple.abiPtrCheck_null_of FTTotalTriple.abiPtrCheck_addr_of
   FTotalTriple.abiPtrCheck_sentinel_of FTTotalTriple.abiPtrCheck_sentinel_of
+  FTotalTriple.ptrToOptional_of FTTotalTriple.ptrToOptional_of
 attribute [fsym_provider] ReadsAt.regionInBytes ReadsAt.cbytesAtBytes
 
 end Full
