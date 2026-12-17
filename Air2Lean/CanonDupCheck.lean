@@ -660,7 +660,8 @@ what the comparison repeats: after it the comparison is `true` on every memory
 binds neither `x` nor the sum. An equality: no value typing of `Sem`, no premise. With a signed
 `x` the drop is in no relation (`tests/roadmap/air-semantics/CanonCheck.lean`, `add_not_ub`). -/
 
-/-- An overflow mode that checks: `add_safe` (a panic), or plain `add` (illegal). -/
+/-- An overflow mode that checks: `add_safe` (a panic), or plain `add` (illegal); `Sem.arithFn`'s
+`Zig.add` with `safe` true or false. -/
 def checkedMode : Mode → Bool
   | .checked | .unchecked => true
   | _ => false
