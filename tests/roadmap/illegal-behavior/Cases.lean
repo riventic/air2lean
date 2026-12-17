@@ -125,6 +125,9 @@ def cases : IO Unit := do
   check "sliceEnd 3..1" (memErr (do let sl ← sliceOf 4 8; sliceEnd sl 3 1)) (some .illegal)
   check "sliceArray 2..7" (memErr (do let a ← words 8; sliceArray a 2 7)) (some .illegal)
   check "sliceArray 2..4" (memErr (do let a ← words 8; sliceArray a 2 4)) none
+  -- 16 bytes of `*[4]u32` as `[*]u8` (the count is not the array's 4).
+  check "sliceCastArray 0..16" (memErr (do let a ← words 8; sliceCastArray a 16)) none
+  check "sliceCastArray 0..17" (memErr (do let a ← words 8; sliceCastArray a 17)) (some .illegal)
   check "sentinelBytes 0..2 (no 0 at 2)"
     (memErr (do let s ← buffer 4; sentinelBytes s 2)) (some .illegal)
   check "sentinelBytes 0..0 (0 at 0)" (memErr (do let s ← buffer 4; sentinelBytes s 0)) none
