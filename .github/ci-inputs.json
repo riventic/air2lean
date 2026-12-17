@@ -80,6 +80,7 @@
         "docs/env-boundaries.md",
         "docs/premises.md",
         "docs/std-models.md",
+        "docs/target-matrix.md",
         "docs/trust-report.md"
       ],
       "exclude": [

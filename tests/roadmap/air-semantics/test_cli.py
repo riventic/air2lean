@@ -241,7 +241,7 @@ def check_bound_rewrites(binary, work):
     """A fired rewrite leaves a `trusted-Canon` line exactly where its actual input and output are
     bound to a theorem (`CanonCertificate.bound`), on Zig 0.15.2 goldens that no committed
     certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) and a duplicate check with
-    only still instructions between (`DupCheck.execFunc_dup`: `s[a..b]`'s second `a <= b`) or
+    only still instructions between (`DupCheck.execFunc_dupTyped`: `s[a..b]`'s second `a <= b`) or
     with an integer constant past a store (`layout.writeTable`'s second `i < 3`) go;
     `x <= x + y` (no theorem) stays. Such a constant duplicate past a store or a load goes in the
     other versions too. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies
