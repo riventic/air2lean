@@ -176,7 +176,7 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
     (ht : m'.threads = m.threads) :
     Inv sp (upd G 0 (.main r' tk)) m' := by
   have e : ownOf (upd G 0 (.main r' tk)) m' = upd (ownOf (upd G 0 (.main r tk)) m) 0 r' := by
-    rw [ownOf_upd ht (joinedB_zero m), ← upd_upd G 0 (.main r tk) (.main r' tk)]
+    rw [ownOf_upd ht (joinedB_zero m)]
     funext w
     by_cases hw : w = 0
     · subst hw; simp [upd, Gh.res]
@@ -189,7 +189,9 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
       exact hi.tasks u r₁ tgt A d (by rw [upd_ne _ _ h0]; exact hu)
   · obtain ⟨r₀, tk₀, h0, hp⟩ := hi.main
     rw [upd_self] at h0; cases h0
-    exact ⟨r', tk, upd_self _ _ _, (hp.of_threads ht).upd_main⟩
+    refine ⟨r', tk, upd_self _ _ _, ?_⟩
+    rw [← upd_upd G 0 (.main r tk) (.main r' tk)]
+    exact (hp.of_threads ht).upd_main
   · have := hi.outside u (ht ▸ hu)
     by_cases h0 : u = 0
     · subst h0; rw [upd_self] at this; cases this
@@ -204,7 +206,7 @@ theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (
 /-- Every thread record is `main`'s: a task's handles are all consumed (`QKid`'s `joinedAll`). -/
 theorem Inv.joinedAll_task {G : ThreadId → Gh Tgt} {m : Mem} {u : ThreadId} (hi : Inv sp G m)
     (hu : 0 < u) : joinedAll u m :=
-  fun r hr hs => absurd (hs ▸ (hi.spawner0 r hr).1) (Nat.ne_of_lt hu)
+  fun r hr hs => absurd ((hi.spawner0 r hr).1.symm.trans hs) (Nat.ne_of_lt hu)
 
 /-- With no pending future every handle of `main` is consumed (`run_safe`'s `joinedAll 0`). -/
 theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
@@ -215,7 +217,7 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
   · subst h0
     have := hi.t0
     rw [Array.getElem?_eq_getElem hi'] at this
-    cases this; rfl
+    simp [Option.some.inj this]
   · obtain ⟨r₀, tk, hm, hp⟩ := hi.main
     rw [upd_self] at hm; cases hm
     have := hp.2.1 i (Nat.pos_of_ne_zero h0) hi' (fun _ h => by cases h)
@@ -262,7 +264,7 @@ theorem takeCancel_cases {m m' : Mem} {c : Except ErrName Unit}
     obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₂
     exact ⟨.inr rfl, _, rfl⟩
   · obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₁
-    exact ⟨.inl rfl, a.cancels, rfl⟩
+    exact ⟨.inl rfl, _, rfl⟩
 
 theorem takeCancel_noErr {m : Mem} {e : Error}
     (h : (Future.takeCancel.run m).run = some (.error e)) : False := by
@@ -271,6 +273,7 @@ theorem takeCancel_noErr {m : Mem} {e : Error}
   · simp [get, getThe, MonadStateOf.get, StateT.get, StateT.run, pure, ExceptT.pure, ExceptT.mk,
       ExceptT.run] at h
   · obtain ⟨rfl, rfl⟩ := Proto.MemM.get_ok hg
+    dsimp only at h
     split at h
     · rcases Proto.MemM.bind_err h with h | ⟨_, _, _, h⟩ <;>
         simp [set, StateT.set, MonadStateOf.set, StateT.run, pure, StateT.pure, ExceptT.pure,
