@@ -258,7 +258,8 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
     | "many" | "slice" | "c" => recur child
     | _ => throw s!"{fnName}: near line {line}: pointer size '{size}' is outside the subset"
   -- Aggregates of C/allowzero pointers (arrays, structs, tuples, unions, error-union payloads,
-  -- optionals) store them with the null-byte dictionary (`Zig.nullablePtrEnc`).
+  -- optionals) store them with the null-byte dictionary of the profile's width
+  -- (`Zig.nullablePtrEnc`, `Zig.nullablePtrEncOf .w32`).
   | .array _ child _ => recur child
   | .vector _ child =>
     unless (match types[child]? with
