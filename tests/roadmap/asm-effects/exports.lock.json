@@ -23,9 +23,9 @@
     "air-env/0.17.1/asm_env.ticks.json": "a52aaf25870ff6143889452084bfd666cabc980c3a8f0d8fc1c616603cca2271"
   },
   "compilers": {
-    "0.15.2": "cfc956d16c127d2a0be83886e2fce4fc3e120712d68f4cd480e5d5eed3ec0674",
-    "0.16.0": "6da4c22f2adb91cba03e0fe12dd01e6c8cb1f23f0b3433ff440f639839a6d21b",
-    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
+    "0.15.2": "1fdf899bbab2eb8dedf56a5bb9f62c542c171eb8284d2ae83178d6defc12ac8a",
+    "0.16.0": "541b1e7c01d07a8c811eeec040002c65afcfee994e40ff2f038cb0dfd3edaa9a",
+    "0.17.1": "18faf3881606cc2227efc7197c0e8c0aad868011341a23ccd0f305a60db33c89"
   },
   "manifest_sha256": "a7031a70bf7e3756bd0c4d4d9b3fe394c0cb4a6cb7727fdc4fb7eeff05e52461",
   "schema": 1,
