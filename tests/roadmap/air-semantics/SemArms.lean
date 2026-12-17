@@ -1048,10 +1048,10 @@ def floatDivChecks : List Check := [
   bad "float.div.exact.inexact" (fdiv .divExact) [d3, d2] .illegal,
   bad "float.div.exact.by.zero" (fdiv .divExact) [d1, d 0] .illegal,
   -- With safety: an inexact quotient is illegal, a NaN one Sema's panic.
-  good "float.div.exact.checked" (divExactSafe) [d 0x4018000000000000, d3] d2,
-  bad "float.div.exact.checked.inexact" (divExactSafe) [d3, d2] .illegal,
-  bad "float.div.exact.checked.v016" (withDialect (.ofVersion .v0_16_0) (divExactSafe)) [d3, d2] .illegal,
-  bad "float.div.exact.checked.nan" (divExactSafe) [d 0, d 0] .panic,
+  good "float.div.exact.checked" divExactSafe [d 0x4018000000000000, d3] d2,
+  bad "float.div.exact.checked.inexact" divExactSafe [d3, d2] .illegal,
+  bad "float.div.exact.checked.v016" (withDialect (.ofVersion .v0_16_0) divExactSafe) [d3, d2] .illegal,
+  bad "float.div.exact.checked.nan" divExactSafe [d 0, d 0] .panic,
   -- A check that compares with another rounding is not `@divExact`'s: `@divTrunc`.
   good "float.div.trunc.ceil.check" (divExactSafe .ceil) [d3, d2] d1,
   -- `@rem` takes the dividend's sign, `@mod` the divisor's.

@@ -308,7 +308,7 @@
    "constructor": "floatRound"},
   {"tag": "sin",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
@@ -316,7 +316,7 @@
    "constructor": "libm"},
   {"tag": "cos",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
@@ -324,7 +324,7 @@
    "constructor": "libm"},
   {"tag": "tan",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
@@ -332,7 +332,7 @@
    "constructor": "libm"},
   {"tag": "exp",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
@@ -340,7 +340,7 @@
    "constructor": "libm"},
   {"tag": "exp2",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
@@ -348,7 +348,7 @@
    "constructor": "libm"},
   {"tag": "log",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
@@ -356,7 +356,7 @@
    "constructor": "libm"},
   {"tag": "log2",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
@@ -364,7 +364,7 @@
    "constructor": "libm"},
   {"tag": "log10",
    "sem_outside_reason":
-   "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)",
+   "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)",
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",

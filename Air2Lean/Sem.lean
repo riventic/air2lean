@@ -381,8 +381,7 @@ The float operations are those of the generated code at the default `--float-sem
 dialect (its Zig version and target, `Dialect.floatRules`, `Dialect.f16MulAdd`). An example
 translated with `--float-semantics compiler-rt` has another model: the conformance run keeps
 it outside. The transcendental functions (`libm`) stay stuck: the model's `Zig.Float.libm` is
-an opaque function, premise MTH-02, so the generated code states no meaning for them that the
-interpreter could restate. -/
+opaque (premise MTH-02, `docs/air-semantics.md` §Floats). -/
 
 /-- `Zig.Float.softF80Chk` over the `f80` operands among `vs` where `f80` is soft-float
 (aarch64, `Dialect.floatRules`): there a float operation reads its `f80` operands through
@@ -452,16 +451,15 @@ def exactDivChecked (f : Func) (r : InstId) : Bool :=
       | _ => false)
     | _ => false
 
-/-- The division family on floats (`docs/floats.md` §Semantics): `@divTrunc`, `@divFloor` and
-`@divCeil` divide once, rounded, then round to an integer; `@rem` and `@mod` are exact, with
-group C's guard; `@divExact` is illegal behaviour unless the quotient is exact: without safety
-(`div_exact`) every inexact quotient, with safety (`div_trunc` under its check, `exact`) every
-inexact one but a NaN, which the check catches as Sema's `exactDivisionRemainder` panic. No
-operation has a safety check of its divisor: a zero divisor gives an infinity or a NaN. -/
-def floatDivFn (op : DivOp) (exact : Bool) {fmt : FloatFmt} (a b : Zig.Float fmt) :
+/-- The division family on floats, instruction `r` of `f` (`docs/floats.md` §Semantics):
+`@divTrunc`, `@divFloor` and `@divCeil` divide once, rounded, then round to an integer; `@rem`
+and `@mod` are exact, with group C's guard; `@divExact` is illegal behaviour unless the quotient
+is exact (`div_exact` without safety; with safety the checked `div_trunc` of
+`exactDivChecked`). No operation checks its divisor: a zero divisor gives an infinity or a NaN. -/
+def floatDivFn (f : Func) (r : InstId) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
     Result (Zig.Float fmt) :=
   match op with
-  | .divTrunc => if exact then Zig.Float.divExactTrunc a b (Zig.Float.div a b)
+  | .divTrunc => if exactDivChecked f r then Zig.Float.divExactTrunc a b (Zig.Float.div a b)
       else pure (Zig.Float.divTrunc a b)
   | .divFloor => pure (Zig.Float.divFloor a b)
   | .divCeil => pure (Zig.Float.divCeil a b)
@@ -657,7 +655,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | some fmt => floatBin f env fmt a b fun x y => pure (floatArith op x y)
     | none => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
   | .div op a b => match floatTy? f i.ty with
-    | some fmt => floatBin f env fmt a b (floatDivFn op (exactDivChecked f i.id))
+    | some fmt => floatBin f env fmt a b (floatDivFn f i.id op)
     | none => intBin f env i.ty a b fun s _ x y => divFn op s x y
   | .minMax isMax a b => match floatTy? f i.ty with
     -- `@min`/`@max` of `+0` and `-0`, or of a signaling NaN and a number, is `.unspecified`.
@@ -1577,7 +1575,7 @@ def outside? : Op → Option String
   | .divFloat .. | .sqrt .. | .mulAdd .. | .floatConv .. | .floatFromInt .. | .intFromFloat ..
   | .floatRound .. | .neg .. | .abs .. => none
   | .libm .. =>
-    some "float transcendental functions: the model's `Zig.Float.libm` is opaque, premise MTH-02, not a definition (stage 5)"
+    some "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)"
   -- Vectors (stage 5, lane-wise).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. | .vectorStoreElem .. =>
     some "vectors (stage 5)"
