@@ -468,12 +468,19 @@ def mkT (B : Bk) (α P c Q : Expr) : Expr :=
   mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T else ``FLogic.T))
     #[B.L, α, P, c, Q]
 
+/-- `whnfR` can expose the kernel projection `L.1` in place of `FLogic.T L`. -/
+private def ruleLogic? (concl : Expr) : Option Expr := do
+  if concl.isAppOfArity ``FLogic.T 5 then return concl.getArg! 0
+  let .proj ``FLogic 0 logic := concl.getAppFn | none
+  guard (concl.getAppNumArgs == 4)
+  return logic
+
 /-- The kind of a rule's conclusion: a total (`FTotalTriple`) or partial (`FTriple`) triple,
 a rule in a given `FLogic`, a thread's (`FTTotalTriple`, `FTTriple`), or a concurrent `CTriple`;
 `(kind, command)`. -/
 def ruleConcl? (concl : Expr) : Option (Name × Expr) :=
   if concl.isAppOfArity ``CTriple 5 then some (``CTriple, concl.getArg! 3)
-  else if concl.isAppOfArity ``FLogic.T 5 then some (``FLogic.T, concl.getArg! 3)
+  else if (ruleLogic? concl).isSome then some (``FLogic.T, concl.appFn!.appArg!)
   else
     [``FTotalTriple, ``FTriple, ``FTTotalTriple, ``FTTriple].findSome? fun k =>
       if concl.isAppOfArity k 4 then some (k, concl.getArg! 2) else none
@@ -4416,7 +4423,7 @@ private def closePtrField (g : MVarId) : TacticM Bool := do
   let gs ← withoutRecover <| evalTacticAt (← `(tactic| simp only [fsym_arith] at *)) g
   for sg in gs do
     let closed ← sg.withContext do
-      let thms ← localRewrites (← getPropHyps)
+      let thms ← simpOnlyBuiltins.foldlM (·.addConst ·) (← localRewrites (← getPropHyps))
       let ctx ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
       return (← simpTarget sg ctx).1.isNone
     unless closed do return false
@@ -6365,10 +6372,10 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let ca := concl.getAppArgs
     -- The three trailing arguments are always the precondition, command and postcondition.
     let (β, P₀, Q₀) := (ca[ca.size - 4]!, ca[ca.size - 3]!, ca.back!)
-    if kind == ``FLogic.T then
+    if let some logic := ruleLogic? concl then
       -- Specialize the rule's logic, never infer an unknown goal logic from a rule.
       if L.conc || L.thr || L.L.hasExprMVar then rollback; return none
-      unless ← isDefEq ca[0]! L.L do rollback; return none
+      unless ← isDefEq logic L.L do rollback; return none
     -- the command the rule is about, and whether the rule applies in this backend: a thread's
     -- rule only in a thread logic or a call (`CTriple`, whose `MemM` steps are a thread's;
     -- sequential logics read theirs from the sequential rules), a sequential rule there with
@@ -6516,13 +6523,15 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let k ← mkFreshExprSyntheticOpaqueMVar kTy
     if kind == ``FLogic.T then
       -- The contract is already in this logic. It need not prove total correctness.
+      let mut post := Q₀
       if !whole then
+        post ← withLocalDeclD `v β fun v => mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
         r ← mkAppOptM ``FLogic.frame #[L.L, β, P₀, R, tx, Q₀, r]
         if let some hE := planned then
-          r ← mkAppM ``pre_eupd #[L.L, hE, r]
+          r ← mkAppOptM ``pre_eupd #[L.L, β, P, mkSep P₀ R, post, tx, hE, r]
         else
-          r ← mkAppM ``pre_eq #[L.L, ← acEq P (mkSep P₀ R), r]
-      g.assign (← mkAppOptM ``FLogic.bind #[L.L, β, α, P, tx, none, Q, f, r, k])
+          r ← mkAppOptM ``pre_eq #[L.L, β, P, mkSep P₀ R, post, tx, ← acEq P (mkSep P₀ R), r]
+      g.assign (← mkAppOptM ``FLogic.bind #[L.L, β, α, P, tx, post, Q, f, r, k])
     else if let some hE := planned then
       let Q₀R ← withLocalDeclD `v β fun v => do mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
       let fr ← if kind == ``CTriple then mkAppOptM ``CTriple.frame #[none, none, P₀, R, Q₀, tx, r]
