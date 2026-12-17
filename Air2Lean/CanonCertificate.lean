@@ -86,11 +86,10 @@ def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.F
     (({}, {}) : Std.HashMap InstId Drop.Fold × Std.HashSet InstId)).1
 
 /-- The first static type of each instruction ID of `f` (`Func.allInsts` order): a guess that
-the checks of a theorem that reads it (`T i.id == some i.ty` at every instruction) confirm. -/
-def typeTable (f : Func) : InstId → Option TyId :=
-  -- A table, not a search: the checks read it at every instruction.
-  let types : Std.HashMap InstId TyId := f.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
-  (types[·]?)
+the checks of a theorem that reads it (`DupCheck.typedAt` at every instruction) confirm. A
+table, not a search: the checks read it at every instruction. -/
+def typeTable (f : Func) : Std.HashMap InstId TyId :=
+  f.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
 
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
@@ -112,7 +111,8 @@ def dropBound (r : Sem.Rel) (pre post : Func) : Bool :=
   let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
   let D : InstId → Bool := dead.contains
   let F : InstId → Option Drop.Fold := (folds[·]?)
-  let T := typeTable pre
+  let types := typeTable pre
+  let T : InstId → Option TyId := (types[·]?)
   Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
 
 /-- The IDs of the instructions of `pre` that come later in `post`: after an instruction that
@@ -163,8 +163,9 @@ classification (`Walk.keeps`, the second obligation). The dropped set and `T` ar
 guesses. Where the type table's check fails (an ID bound at two types), the evidence for
 `DupCheck.execFunc_dup` (an integer constant operand, no typing obligation) still binds. -/
 def dupBound (pre post : Func) : Bool :=
-  let T := typeTable pre
-  (Walk.everyBody (fun i => T i.id == some i.ty) pre.body.toList &&
+  let types := typeTable pre
+  let T : InstId → Option TyId := (types[·]?)
+  (Walk.everyBody (DupCheck.typedAt T) pre.body.toList &&
     dropWalkBound (fun S => DupCheck.dupHeadW S (DupCheck.noPtr pre T)) pre post) ||
   dropWalkBound DupCheck.dupHead pre post
 

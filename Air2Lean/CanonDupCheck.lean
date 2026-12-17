@@ -52,8 +52,7 @@ instruction between that may change the memory (a call, a store, a load), and, p
 instruction, a duplicate of instructions in a function that binds an ID at two types (the type
 table's check of `dupBound` fails; one with an integer constant is still bound through
 `execFunc_dup`). A pointer duplicate
-there is not even `≼` (`tests/roadmap/air-semantics/CanonCheck.lean`, `dup_not_ub`). A constant
-whose `ptrOperand` is stuck enters through `evalMem_cmp_lifted_of`.
+there is not even `≼` (`tests/roadmap/air-semantics/CanonCheck.lean`, `dup_not_ub`).
 
 These are compiler-correctness statements about `Sem`, not program judgments or premises.
 -/
@@ -394,11 +393,14 @@ abbrev dupFunc (S : InstId → Bool) (f : Func) : Func := Walk.func (dupHead S) 
 static type `T` (`Drop.EnvT`, `ptrOperand_noPtr`): an integer constant, or an instruction whose
 static type is no plain pointer (or that has no static type, so it is never bound). -/
 def noPtr (f : Func) (T : InstId → Option TyId) : Val → Bool
-  | .int .. => true
   | .inst p => match T p with
     | some t => !f.plainPtr t
     | none => true
-  | _ => false
+  | v => intConst v
+
+/-- `i` has its type in the table `T` (`execFunc_dupTyped`'s obligation at every instruction,
+which keeps `Drop.EnvT T`). -/
+def typedAt (T : InstId → Option TyId) (i : Inst) : Bool := T i.id == some i.ty
 
 /-- `f` with each repeated comparison in `S` and its check dropped, past any instruction where an
 operand is `noPtr` at the static types `T` (`execFunc_dupTyped`). -/
@@ -625,15 +627,14 @@ theorem ptrOperand_noPtr {f : Func} {T : InstId → Option TyId} {env : Env} (hT
   case int t n => exact Drop.ptrOperand_int f env t n
   case inst p =>
     cases he : env p with
-    | none => simp only [ptrOperand, operandTy, he, Option.map_none]
+    | none => exact Drop.ptrOperand_unbound f he
     | some tv =>
       obtain ⟨t, v⟩ := tv
       have hp : f.plainPtr t = false := by
         simp only [noPtr, hT p t v he, Bool.not_eq_true'] at h
         exact h
       simp only [ptrOperand, operandTy, he, Option.map_some, operand, hp]
-      try rfl
-  all_goals simp [noPtr] at h
+  all_goals simp only [noPtr, intConst, Bool.false_eq_true] at h
 
 /-- **Dropping repeated comparisons and their checks past any instruction where an operand is no
 pointer keeps a function's execution** (V02, Canon `dropTrueChecks`, the case of a duplicate past
@@ -647,11 +648,11 @@ reads no memory (`ptrOperand_noPtr`, `evalMem_cmp_lifted_of`), so it has its val
 instruction. -/
 theorem execFunc_dupTyped (S : InstId → Bool) (T : InstId → Option TyId) (prog : Prog)
     (o : Oracle) (f : Func)
-    (hT : Walk.everyBody (fun i => T i.id == some i.ty) f.body.toList = true)
+    (hT : Walk.everyBody (typedAt T) f.body.toList = true)
     (hreg : Walk.keeps (dupHeadW S (noPtr f T)) f = true) (args : List Value) :
     execFunc prog o f args = execFunc prog o (dupTypedFunc S T f) args :=
   Walk.execFunc_walk_inv (r := .eq) (dupHeadW S (noPtr f T)) f (Drop.EnvT T)
-    (fun i => T i.id == some i.ty) (fun _ _ _ h => by cases h)
+    (typedAt T) (fun _ _ _ h => by cases h)
     (fun _ _ v h hI => hI.set (beq_iff_eq.mp h) v) hT
     (fun c ⟨b, hc⟩ l env hI => execBody_dupHeadW S (noPtr f T) c l env fun o a b' id ty hw => by
       rw [hc, evalMem_withBody]

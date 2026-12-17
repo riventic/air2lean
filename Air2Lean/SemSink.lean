@@ -934,11 +934,7 @@ theorem execFunc_walk_inv {r : Rel} (g : List Inst → List Inst) (f : Func) (I 
     exact RlM.refl _
 
 /-- **A list rewrite that is in a relation on every list is in it on every function**:
-`execFunc_walk_inv` for the trivial invariant. For every relation `r`, every function `f` and
-every rewrite `g` of an instruction list that is in `r` on every list, in every environment and
-every context that runs `f` with some body, and that keeps the register classification of `f`'s
-`alloc`s (`keeps`), every argument list, memory and oracle: the function before is in `r` to the
-function with `g` applied at every suffix of every body. -/
+`execFunc_walk_inv` for the trivial invariant (the rewrite in `r` in every environment). -/
 theorem execFunc_walk {r : Rel} (g : List Inst → List Inst) (f : Func)
     (hg : ∀ (c : Ctx), (∃ b, c.func = f.withBody b) → ∀ l env,
       Rl r (execBody c l env) (execBody c (g l) env))
