@@ -503,10 +503,10 @@ SEM = {
 # that must fail. The designated mutants of assurance/mutation-map.json (V02), one per rewrite
 # that a certificate still lists as trusted.
 CANON = {
-    # versionTags: an integer `bit_and` of Zig 0.17.1 renamed to `bool_and`.
-    'version-tags-int-and-as-bool': one(
-        '    | none, "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i',
-        '    | none, "bit_and" => if true then { i with tag := "bool_and" } else i', 'versionTags.int.bit_and'),
+    # boolOps: an integer `bit_and` of Zig 0.17.1 renamed to `bool_and`.
+    'bool-ops-int-and-as-bool': one(
+        '    | "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i',
+        '    | "bit_and" => if true then { i with tag := "bool_and" } else i', 'boolOps.int.bit_and'),
     # argRanks: an `arg` takes its rank among the args, not the runtime slot of that rank.
     'arg-ranks-rank-as-slot': one(
         '  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!\n  let body := rewriteBody',
