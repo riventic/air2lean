@@ -73,15 +73,32 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
 BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps'}
 
 
-def trusted_canon(text):
-    """Each function's fired Canon rewrites, from the report's `trusted-Canon` lines."""
+def report_line(text, line):
+    """Each function's fired Canon rewrites on the report's `line` lines (`trusted-Canon`, or
+    `ub-refined-Canon`: bound only up to `≼`, a line only for a function with such a rewrite)."""
     fired = {}
-    for name, passes in re.findall(r'^\* `([^`]+)` trusted-Canon: (.*)$', text, re.M):
+    for name, passes in re.findall(rf'^\* `([^`]+)` {line}: (.*)$', text, re.M):
         assert name not in fired, name
         fired[name] = [] if passes == 'none' else passes.split(', ')
         indices = [CANON_PASSES.index(p) for p in fired[name]]
         assert indices == sorted(set(indices)), (name, passes)
     return fired
+
+
+def trusted_canon(text):
+    return report_line(text, 'trusted-Canon')
+
+
+def claim_trusted(text, needs_le):
+    """The Canon rewrites that a claim about each function trusts. A claim that needs `⊑` (no
+    illegal behaviour, carried to the native function) trusts the `ub-refined-Canon` ones too;
+    one that only needs the outcome of a run free of illegal behaviour does not."""
+    trusted, ub = trusted_canon(text), report_line(text, 'ub-refined-Canon')
+    assert set(ub) <= set(trusted), ub
+    for name, passes in ub.items():
+        assert passes and not set(passes) & set(trusted[name]), (name, passes)
+    return {name: sorted(passes + (ub.get(name, []) if needs_le else []), key=CANON_PASSES.index)
+            for name, passes in trusted.items()}
 
 
 def check_example(binary, ex, work):
@@ -108,12 +125,13 @@ def check_example(binary, ex, work):
     # Every function, certified or not, names the Canon rewrites it trusts. `renumber` is never
     # among them: the native binding (`CanonCertificate.renumberBound`) matches each function's
     # renumbering to `renFunc` of its input, so `execFunc_rename` covers it.
-    trusted = trusted_canon(text)
+    trusted = claim_trusted(text, needs_le=True)
     assert sorted(trusted) == names, ex
     assert not [name for name, passes in trusted.items() if 'renumber' in passes], (ex, trusted)
     # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
-    # and names every rewrite that fired: the trusted ones and the natively bound ones
-    # (`CanonCertificate.bound`), which only a rewrite with a theorem in `BOUND_REWRITES` can be.
+    # and names every rewrite that fired: the trusted ones (on either line) and the natively
+    # bound ones (`CanonCertificate.bound`), which only a rewrite with a theorem in
+    # `BOUND_REWRITES` can be.
     traced, trace = work / f'{ex}.traced.lean', work / f'{ex}.canon-trace.json'
     result = run(binary, ex, traced, '--canon-trace-json', str(trace))
     assert result.returncode == 0, result.stderr
@@ -262,10 +280,10 @@ def check_bound_rewrites(binary, work):
         # whose `itemReads` stays trusted), in each version that has it.
         ('0.14.1', 'layout'): {'layout.writeTable': ([], [dtc])},
         ('0.16.0', 'layout'): {'layout.writeTable': ([], [dtc])},
-        ('0.16.0', 'slices'): {'slices.sentinelArr': (['itemReads'], ['itemReads', dtc])},
+        ('0.16.0', 'slices'): {'slices.sentinelArr': ([], ['itemReads', dtc])},
         ('0.17.1', 'layout'): {'layout.writeTable': ([], ['versionTags', dtc])},
         ('0.17.1', 'slices'): {'slices.copy': ([], ['boolOps']),
-                               'slices.sentinelArr': (['itemReads'], ['versionTags', 'itemReads', dtc]),
+                               'slices.sentinelArr': ([], ['versionTags', 'itemReads', dtc]),
                                **{name: ([], None) for name in (
                                    'slices.colorName', 'slices.sumSlice', 'slices.failName')}},
     }
@@ -277,7 +295,8 @@ def check_bound_rewrites(binary, work):
                                  '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
                                 capture_output=True, text=True, timeout=300)
         assert result.returncode == 0, result.stderr
-        trusted = trusted_canon(cert.read_text())
+        text = cert.read_text()
+        trusted = trusted_canon(text)
         fired = {f['name']: [p for p in f['fired'] if p != 'renumber']
                  for f in json.loads(trace.read_text())['functions']}
         for name, (want_trusted, want_fired) in functions.items():
@@ -286,6 +305,21 @@ def check_bound_rewrites(binary, work):
                 assert got[0] == want_trusted and 'versionTags' in got[1], (version, ex, name, got)
             else:
                 assert got == (want_trusted, want_fired), (version, ex, name, got)
+        # A rewrite bound only up to `≼` (`itemReads`) is off `trusted-Canon` but on
+        # `ub-refined-Canon`: a claim of no illegal behaviour still trusts it, a claim about a run
+        # free of illegal behaviour does not.
+        want_ub = UB_REFINED.get((version, ex), {})
+        assert report_line(text, 'ub-refined-Canon') == want_ub, (version, ex)
+        for name, ub in want_ub.items():
+            assert set(ub) <= set(claim_trusted(text, needs_le=True)[name]), (version, ex, name)
+            assert not set(ub) & set(claim_trusted(text, needs_le=False)[name]), (version, ex, name)
+
+
+# The functions of check_bound_rewrites whose report has a `ub-refined-Canon` line, and its rewrites.
+UB_REFINED = {
+    ('0.16.0', 'slices'): {'slices.sentinelArr': ['itemReads']},
+    ('0.17.1', 'slices'): {'slices.sentinelArr': ['itemReads']},
+}
 
 
 def check_no_escape_hatches():

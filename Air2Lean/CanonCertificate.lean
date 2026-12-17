@@ -91,6 +91,14 @@ table, not a search: the checks read it at every instruction. -/
 def typeTable (f : Func) : Std.HashMap InstId TyId :=
   f.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
 
+/-- The guessed sets of a drop from `pre` to `post` in the relation `r`: the instructions of
+`pre` that go without a value, and those that go with one (`foldedIds`; only for `≼`). -/
+def dropSets (r : Sem.Rel) (pre post : Func) :
+    Std.HashSet InstId × Std.HashMap InstId Drop.Fold :=
+  let gone := droppedIds pre post
+  let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
+  (.ofList (gone.filter (!folds.contains ·)), folds)
+
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
 obligation (`Drop.dropOk`) for the relation `r`:
@@ -105,10 +113,8 @@ obligation (`Drop.dropOk`) for the relation `r`:
 The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
 only guesses: a wrong one fails the obligation or the final comparison. -/
 def dropBound (r : Sem.Rel) (pre post : Func) : Bool :=
-  let gone := droppedIds pre post
   -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
-  let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
-  let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
+  let (dead, folds) := dropSets r pre post
   let D : InstId → Bool := dead.contains
   let F : InstId → Option Drop.Fold := (folds[·]?)
   let types := typeTable pre
@@ -177,36 +183,61 @@ The theorem is an equality without obligation; a `bool` vector's rename is not i
 the comparison. -/
 def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre) post
 
-/-- A fired Canon rewrite's actual decoded input `pre` and output `post` are natively bound
-(TRU-02) to a generic theorem that takes the rewrite off the certificate report's
-`trusted-Canon` line (docs/air-semantics.md §Canonicalization), whichever rewrite made `post`:
+/-- `dropBound .ub` where the drop rests on no step that `Sem` leaves stuck on every run that
+reaches it, so that `≼` says something about those runs: every instruction that goes without a
+value is debug information (not one that the obligation admits only as stuck, `Drop.stuckIn`:
+Sema's placeholders), and every pointer formation that goes alone has a plain pointer type (not
+a lane pointer of a bit-packed vector, whose formation is stuck inside the count). On a stuck
+step the function before is outside the fragment (SEM-06), and the relation is vacuous there. -/
+def ubDropBound (pre post : Func) : Bool :=
+  let (dead, folds) := dropSets .ub pre post
+  dropBound .ub pre post && pre.allInsts.all fun i =>
+    (!dead.contains i.id || Drop.isDebug i.op) &&
+      (!(folds[i.id]? matches some .alone) || pre.plainPtr i.ty)
 
-* an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
+/-- The strongest relation in which a fired Canon rewrite's actual decoded input `pre` and
+output `post` are natively bound (TRU-02) to a generic theorem, whichever rewrite made `post`
+(docs/air-semantics.md §Canonicalization); `none` where no binding holds:
+
+* `.eq`, an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
   rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
   (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
-* the refinement `⊑`, where the function before is stuck only on values that Sema's typing
-  excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of
-  the constant's width).
+* `.le`, the refinement `⊑`, where the function before is stuck only on values that Sema's
+  typing excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no
+  integer of the constant's width);
+* `.ub`, the refinement `≼` that admits illegal behaviour before: `ubDropBound`
+  (`Drop.execFunc_drop_ub`) and `sinkBound` (`Sink.execFunc_sink`).
 
-Not here: `dropBound .le`, whose function before is stuck at every placeholder that it runs (the
-refinement says nothing about such a run), and the `≼` bindings `dropBound .ub` and `sinkBound`
-(whether `≼` takes a rewrite off the line is the maintainer's decision). -/
-def bound (pre post : Func) : Bool :=
-  renumberBound pre post || zeroLeBound pre post ||
-  boolOpsBound pre post || dupBound pre post
+Not here: `dropBound .le` and a `≼` drop of a stuck step, whose function before is stuck at
+every such step that it runs (the relation says nothing about such a run). -/
+def boundRel (pre post : Func) : Option Sem.Rel :=
+  if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
+  else if zeroLeBound pre post then some .le
+  else if ubDropBound pre post || sinkBound pre post then some .ub
+  else none
 
-/-- The fired rewrites (`normalizeTraced`'s decoded steps) that a certificate trusts: those whose
-pair, after `fix` (the compilation's error numbering), is not `bound`, or does not decode (fail
-closed). -/
-def trusted (fix : Func → Except String Func) (steps : Array (String × Option (Func × Func))) :
-    Array String :=
-  steps.filterMap fun (name, pair) =>
-    let ok := match pair with
+/-- The pair is bound in `=` or `⊑` (`boundRel`): the rewrite is on neither report line. -/
+def bound (pre post : Func) : Bool := (boundRel pre post).any (· != .ub)
+
+/-- The report lines of a certificate (docs/air-semantics.md §Canonicalization) for the fired
+rewrites (`normalizeTraced`'s decoded steps), each pair after `fix` (the compilation's error
+numbering), from the relation it is bound in (`boundRel`): a rewrite bound in `=` or `⊑` is on
+neither line; one bound only in `≼` is on the second, `ub-refined-Canon`, since a claim of no
+illegal behaviour about the function after it does not carry over to the function before it; and
+one without a binding, or whose pair does not decode (fail closed), is on the first,
+`trusted-Canon`. -/
+def reportLines (fix : Func → Except String Func) (steps : Array (String × Option (Func × Func))) :
+    Array String × Array String :=
+  steps.foldl (init := (#[], #[])) fun (trusted, ubRefined) (name, pair) =>
+    let rel := match pair with
       | some (pre, post) => match fix pre, fix post with
-        | .ok pre, .ok post => bound pre post
-        | _, _ => false
-      | none => false
-    if ok then none else some name
+        | .ok pre, .ok post => boundRel pre post
+        | _, _ => none
+      | none => none
+    match rel with
+    | some .eq | some .le => (trusted, ubRefined)
+    | some .ub => (trusted, ubRefined.push name)
+    | none => (trusted.push name, ubRefined)
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/

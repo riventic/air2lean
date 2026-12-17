@@ -362,11 +362,11 @@ rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 fun
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
-| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
+| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([below](#the-refinement-that-admits-illegal-behaviour-before)) |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
-| `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). What holds is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`: a pointer formation that nothing reads goes, over the silent step `Sem.evalMem_silent`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)); the rewrite stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
-| 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; the rewrite stays trusted ([audit](architecture-audit/canon-sink-rewrite.md)) |
+| `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). What holds is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`: a pointer formation that nothing reads goes, over the silent step `Sem.evalMem_silent`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)); a lane pointer of a plain pointer type leaves `trusted-Canon` for `ub-refined-Canon`, and one as Zig exports it (a bit-pointer, whose formation `Sem` leaves stuck inside the count, so `≼` is vacuous there) stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
+| 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
 | 1 `forwardReadOnlyCopies` | memory extension up to placement | the raw function's copy is an extra block. A memory extension is not preserved by later allocations under ZigLean's placement ([§Locals](#locals)); this needs a "for every `σ` there is a `σ'`" statement with a prophecy placement, and stays future work |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
@@ -374,23 +374,28 @@ compare it with `decode` of the golden JSON, removing those rewrites from the tr
 that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
 `versionTags` (decoding), `boolOps` for a `bool` result, and the `0 <= x` checks, the
 duplicates with only still instructions between and the duplicates with an integer constant of
-`dropTrueChecks`; the other rewrites stay
+`dropTrueChecks`, and up to `≼` the item reads (`itemReads`), the unread pointer formations of a
+plain pointer type (`dropDeadRuntimeLanePtrs`) and the formations moved past checks
+(`sinkPastChecks`), which a report names on a line of their own; the other rewrites stay
 trusted. The drop theorems
 ([below](#generic-drop-theorems-and-native-binding)) are proved and their native binding exists
-(`CanonCertificate.dropBound`), but the report does not use it: for the placeholders the
-refinement is vacuous (the function before is stuck at every placeholder it runs), and the other
-drops hold only up to `≼`, which takes no rewrite off the line unless the maintainer decides so.
+(`CanonCertificate.dropBound`). For the placeholders the refinement is vacuous (the function
+before is stuck at every placeholder it runs), so the report does not use `dropBound .le`, nor a
+`≼` drop that rests on such a stuck step (`CanonCertificate.ubDropBound`).
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`
 compares each rewrite's whole `RawFunc` output with its input, so any change counts, and
 `renumber` fires whenever it moves an ID; it keeps each fired rewrite's actual input and output
-(`CanonTrace.steps`, and `input` for `renumber`). The line omits a rewrite whose decoded input and
-output pass `CanonCertificate.bound`, whichever rewrite made them: an equality
-(`renumberBound`, `boolOpsBound`, `dupBound`) or a refinement `⊑` whose function before is stuck
-only on values Sema's typing excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no
-binding holds or where its
-input or output does not decode. These are the Canon rewrites a certified function trusts;
+(`CanonTrace.steps`, and `input` for `renumber`). Where the decoded input and output are bound,
+the relation of the binding (`CanonCertificate.boundRel`), whichever rewrite made them, decides
+the line (`CanonCertificate.reportLines`): an equality (`renumberBound`, `boolOpsBound`,
+`dupBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
+excludes (`zeroLeBound`) takes the rewrite off; a binding only up to `≼` (`ubDropBound`,
+`sinkBound`) moves it to a second line ``* `<fn>` ub-refined-Canon: <passes>`` (a report has
+these lines only where some function has such a rewrite;
+[below](#the-refinement-that-admits-illegal-behaviour-before)). The rewrite stays on
+`trusted-Canon` where no binding holds or where its input or output does not decode. These are the Canon rewrites a certified function trusts;
 a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
 trusted base for every function ([§Trusted base](#trusted-base-of-a-certificate)).
@@ -690,9 +695,21 @@ loop rule is proved by fixpoint induction with the relation's admissibility in i
 `.illegal` is not the bottom of the order.
 
 `≼` is weaker than `⊑` in one respect that matters for a claim: a theorem about the function
-after the rewrite says nothing about illegal behaviour of the function before it. Whether `≼`
-is enough to take a rewrite off a `trusted-Canon` line is a maintainer decision and is not taken
-here; every rewrite proved only up to `≼` stays trusted.
+after the rewrite says nothing about illegal behaviour of the function before it. So a rewrite
+bound only up to `≼` leaves the `trusted-Canon` line for a line of its own, `ub-refined-Canon`
+(decision of 2026-12-17, option C, taken under the maintainer's standing instruction to proceed
+on a recorded recommendation and reported for veto; PR record in `assurance/register/V02.md`).
+The line is derived from the relation of each binding (`CanonCertificate.boundRel`), one
+mechanism for every `≼` rewrite, not from a list of rewrites. A claim that needs `⊑` (no illegal
+behaviour, carried from the canonical function to the native one) treats both lines as trusted;
+a claim that only needs the outcome of a run free of illegal behaviour (correct if returned)
+treats only `trusted-Canon` as trusted. The options not taken: keeping every `≼` rewrite on
+`trusted-Canon` (A: the proofs then remove nothing from the trusted base of any claim), and
+taking it off silently (B: a claim of no illegal behaviour about the function after the rewrite
+would then appear to cover the function before it, which may be `.illegal` where the one after
+is not). A `≼` binding whose function before is stuck at the step (a placeholder, a lane pointer
+of a bit-packed vector) says nothing about that run and stays trusted
+(`CanonCertificate.ubDropBound`).
 
 `Air2Lean/SemItem.lean` has the step of `itemReads` in this relation, for every function,
 environment and memory:

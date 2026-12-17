@@ -21,9 +21,11 @@ on the mutated module, must complete and fail every check the mutant names (`kil
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
+- `cert`: the report line of `Air2Lean/CanonCertificate.lean` that a fired rewrite goes on
+  (`boundRel`, `ubDropBound`). `CanonLines.lean` holds a raw function per line.
 
 A mutant that passes a check, or fails it for another reason, aborts the run: a survivor is a
-finding. Both fixtures pass on the unmutated sources (the control, run first).
+finding. Every fixture passes on the unmutated sources (the control, run first).
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -48,6 +50,7 @@ VIEW = 'Air2Lean/SemView.lean'
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
+    'cert': ('Air2Lean/CanonCertificate.lean', 'tests/roadmap/air-semantics/CanonLines.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
 COMPILED = [source for source, _ in GROUPS.values()] + [VIEW]
@@ -717,9 +720,23 @@ CANON = {
                           '    let between := b.extract (p + 1) (p + 1 + q)', 'sinkPastChecks.call'),
 }
 
-MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON))
+# name -> the edit of CanonCertificate.lean that puts a rewrite bound only up to `≼` on the wrong
+# report line, and the CanonLines check that must fail.
+CERT = {
+    # A `≼` binding reported as an equality: the rewrite leaves both lines.
+    'ub-bound-as-equal': one('  else if ubDropBound pre post || sinkBound pre post then some .ub',
+                             '  else if ubDropBound pre post || sinkBound pre post then some .eq',
+                             'lines.itemReads.ub'),
+    # A drop that the obligation admits only as stuck counts as a `≼` binding.
+    'ub-stuck-drop-bound': one('    (!dead.contains i.id || Drop.isDebug i.op) &&', '    true &&',
+                               'lines.placeholder.trusted'),
+    # A lane pointer whose formation is stuck inside the count counts as a `≼` binding.
+    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.trusted'),
+}
+
+MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('cert', CERT))
            for name, mutant in mutants.items()}
-assert len(MUTANTS) == len(SEM) + len(CANON), 'a mutant name occurs in both groups'
+assert len(MUTANTS) == len(SEM) + len(CANON) + len(CERT), 'a mutant name occurs in two groups'
 
 
 def lean(cwd, *args):
@@ -753,7 +770,7 @@ def build(tree, name, source):
 
 
 def control():
-    """Both fixtures pass on the checkout, and every check a mutant names exists."""
+    """Every fixture passes on the checkout, and every check a mutant names exists."""
     for group, (_, path) in GROUPS.items():
         rc, passed, failed = fixture(ROOT, path)
         if rc != 0 or failed:

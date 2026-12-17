@@ -3,7 +3,7 @@ import Air2Lean.Air.Normalize
 
 /-!
 The native bindings of Canon's Zig 0.17.1 tag rewrites (V02, `Air2Lean/Air/Canon.lean` item 0),
-through the certificate path (`normalizeTraced`, `CanonCertificate.trusted`):
+through the certificate path (`normalizeTraced`, `CanonCertificate.reportLines`):
 
 * `versionTags` renames the 0.17.1 tags to their 0.16.0 spelling. It is decoding:
   `normalizeCanonical` reads a 0.17.1 function through the same renames, so the function before
@@ -63,7 +63,7 @@ trusts. -/
 def firedTrusted (raw : RawFunc) : Except String (List String × List String) := do
   let (_, steps) ← normalizeTraced raw (track := true)
   let names := steps.toList.map (·.1) |>.filter (· != "renumber")
-  pure (names, (CanonCertificate.trusted pure steps).toList.filter (· != "renumber"))
+  pure (names, (CanonCertificate.reportLines pure steps).1.toList.filter (· != "renumber"))
 
 end CanonTags
 
