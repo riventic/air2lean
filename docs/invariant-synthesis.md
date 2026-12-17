@@ -904,12 +904,15 @@ the arithmetic solver reads as an opaque number. So no closed form in an atom is
 row `p09-closed-form-entry`), and no caller lemma is needed for a return's pure facts. Two
 library rules feed the existing registries:
 
-* `getElem_eq_iff_prefixLen` (`@[fsym_arith]`, a conditional rewrite whose side conditions the
-  solver's discharger proves) turns the walk's test of the loaded item, `ws[k] = s`, into
-  `k = prefixLen (fun _ v => v ≠ s) ws` under `k ≤ prefixLen …`.
+* `getElem_eq_iff_prefixLen` and `eq_getElem_iff_prefixLen` (`@[fsym_arith]`, conditional
+  rewrites whose side conditions the solver's discharger proves) turn the walk's test of the
+  loaded item, `ws[k] = s` or `s = ws[k]`, into `k = prefixLen (fun _ v => v ≠ s) ws` under
+  `k ≤ prefixLen …`. They also require `prefixLen … < ws.length`, which the equation does not
+  need: it keeps the rewrite to walks that hold the family's facts (at `k = 0` the first side
+  condition holds for every list).
 * `MemFacts.arr_size` (`@[fsym_facts]`, from `Holds.owned_length_le`) states that an owned array
-  takes at most `2 ^ 63` bytes. So an index below the length, plus one, does not wrap a 64-bit
-  word, with no premise.
+  takes at most `2 ^ 63` bytes. For items of non-zero size, an index below the length, plus one,
+  then does not wrap a 64-bit `usize`, with no premise. A 32-bit `usize` needs another bound.
 
 **The generator** reads a load through `p.elem sz i`, where `p` is a loop parameter that is not
 a header and `i` is a value (`Sym.pitem`, `Sym.pval`, `St.scans`). A body that loads such an
@@ -918,7 +921,8 @@ item is a **search** (`scanCand`) when all of the following hold:
 * the one local it writes (the index `x`) goes up by 1;
 * its one test is `!=` of the item at `x` against a literal or a loop parameter `s`, and the loop
   repeats while they differ;
-* it loads only that item, at one type whose width is the item size;
+* it loads only that item, at one type whose width is the item size, at the item's natural
+  alignment;
 * it runs no other add, accesses no other memory, checks no index and makes no call;
 * its exits change nothing.
 
@@ -932,10 +936,11 @@ The invariant owns the region as `up (arr p a)` at its items `a`. Its Houdini ca
 The measure is `prefixLen … a - x`. The exit post has `x = prefixLen … a`. The credit-mode
 definitions follow from these as for every family. A store through such an item pointer, a test
 that is not `!=`, or a second test is outside the family: the loop gets no invariant, and the
-record says why.
+record says why. So is such a load in a list walk or in a nested loop.
 
 Client: `tests/roadmap/loop-tactics/search` (`search.zig`: `std.mem.len` at `u8`, `u16` and
-`u32`, Zig 0.17.1; variant 0.16.0, whose translation is the same). `Proof.lean` proves
+`u32`, Zig 0.17.1; variant 0.16.0, whose loops are the same, so the same `Proof.lean` checks
+against its translation). `Proof.lean` proves
 `len8_total`, `len16_total`, `len32_total` and the exact step count `len8_exact` by bare `fsym`,
 with no hand invariant. `check.sh` regenerates and compares the translation and `Inv.lean`,
 checks the proof, and runs six seeded mutants. Each must fail inside its theorem:
@@ -948,8 +953,10 @@ checks the proof, and runs six seeded mutants. Each must fail inside its theorem
 * a wrong step count.
 
 Zig 0.15.2 and 0.14.1 name the function `indexOfSentinel` and give it a vector path on
-x86_64/aarch64. That path is outside the family, so those versions get no invariant there (fail
-closed). Not yet covered (next increments):
+x86_64/aarch64. That path is outside the family (like `findScalarPos` below); those versions are
+not variants of the fixture yet. The spec owns the items as `up (arr p ws)`, which excludes a
+const global, so a search over a string literal needs a read-only item atom first. Not yet covered
+(next increments):
 
 * the prefix comparison: a counter test plus a side exit on a pair of items, `memcmp`'s
   `@as(c_int, a[i]) -% @as(c_int, b[i]) != 0` and `boundedOrderZ`'s compound guard;

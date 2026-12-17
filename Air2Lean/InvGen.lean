@@ -1079,6 +1079,8 @@ partial def execInner (ctx : Ctx) (st : St) (body again : Expr) : MetaM Path := 
     let ictx : Ctx := { structName := ctx.structName, fields := ctx.fields,
                         params := ys.map (·.fvarId!), arrays := ← arraysOf ys code }
     let paths ← exec ictx { locals := ctx.fields.map .local } code
+    unless paths.all (·.st.scans.isEmpty) do
+      throwError "a nested loop that loads items of a region by a value index (a search)"
     let isAgain (e : Expr) : MetaM Bool := do
       return (← whnf (mkApp (.const againName []) e)).isConstOf ``Bool.true
     let c ← try counted ictx isAgain paths
@@ -1177,10 +1179,10 @@ def listWalk (ctx : Ctx) (again : Expr → MetaM Bool) (fieldTy : Name → MetaM
   for p in exits do
     unless p.st.cond == some (.isSome (.local cur), false) do throwError "an exit guarded by another test"
     unless p.st.checked.isEmpty && p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.calls.isEmpty &&
-        (p.st.locals.zip ctx.fields).all (fun (v, f) => v == .local f) do
+        p.st.scans.isEmpty && (p.st.locals.zip ctx.fields).all (fun (v, f) => v == .local f) do
       throwError "an exit that adds, accesses memory, calls or changes a local"
-  unless c.st.cells.isEmpty && c.st.itemOps.isEmpty do
-    throwError "a list walk that accesses a cell of a parameter"
+  unless c.st.cells.isEmpty && c.st.itemOps.isEmpty && c.st.scans.isEmpty do
+    throwError "a list walk that accesses a cell or an item of a parameter"
   let ops := c.st.nodeOps
   unless ops.all (·.node == .local cur) do throwError "an access to a node other than the cursor's"
   -- the cursor moves to the node's `next`
@@ -1257,6 +1259,13 @@ def listWalk (ctx : Ctx) (again : Expr → MetaM Bool) (fieldTy : Name → MetaM
 /-- `n` without the namespace `ns`. -/
 def relName (ns n : Name) : String :=
   (n.replacePrefix ns .anonymous).toString
+
+/-- The exit post's label fact: the result is one of the exits' labels (`exitLabels`), or, for an
+exit with a payload, any result that the test `again` does not repeat. -/
+def exitLabelFact (ns : Name) (again : String) : Option (Array Name) → String
+  | some #[l] => s!"r.1 = {relName ns l}"
+  | some ls => s!"({" ∨ ".intercalate (ls.map (s!"r.1 = {relName ns ·}")).toList})"
+  | none => s!"{again} r.1 = false"
 
 /-- Names the generated text binds next to the loop's parameters (`r`: the step's result in the
 check of `walk`). -/
@@ -1700,10 +1709,7 @@ def listCand (ns : Name) (name again binders tbinders args run triple loc exit :
     | .count k => s!"{k} * {l}.length"
   let mut facts : Array Fact := #[{ text := s!"xs = {rel}" }, { text := "zs.length = n" }]
   facts := facts ++ w.pinned.map fun f => { text := s!"s.{f} = s0.{f}" }
-  let mut post := #[match w.exits with
-    | some #[l] => s!"r.1 = {relName ns l}"
-    | some ls => s!"({" ∨ ".intercalate (ls.map (s!"r.1 = {relName ns ·}")).toList})"
-    | none => s!"{again} r.1 = false"] ++ w.pinned.map fun f => s!"r.2.{f} = s0.{f}"
+  let mut post := #[exitLabelFact ns again w.exits] ++ w.pinned.map fun f => s!"r.2.{f} = s0.{f}"
   for (a, width, acc) in w.accs do
     facts := facts ++ #[{ text := s!"s.{a}.toNat = s0.{a}.toNat + {inc acc "ys"}" },
       { text := s!"s0.{a}.toNat + {inc acc "xs"} < 2 ^ {width}" }]
@@ -1763,6 +1769,9 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
       o.size == op.size do
     throwError "a search that loads another item, or at another type"
   unless bitVecWidth? op.ty == some (8 * op.size) do throwError "an item whose size is not its word's"
+  -- (the item rule `FTotalTriple.arr_load` loads at the type's natural alignment)
+  unless [1, 2, 4, 8, 16].contains op.size && op.align == op.size do
+    throwError "an item loaded at an alignment other than its size's ({op.align}, size {op.size})"
   for p in paths do
     unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty &&
         p.st.guards.isEmpty && !p.st.innerSteps && p.st.hdrs.isEmpty do
@@ -1788,10 +1797,7 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
   let facts : Array Fact := ((pinned "s").map ({ text := · })) ++
     #[{ text := s!"{X0} ≤ {X}" }, { text := s!"{X} ≤ {X0}" }, { text := s!"{X} ≤ {pl}" },
       { text := s!"{pl} < {a}.length" }]
-  let label := match exitLabels exits with
-    | some #[l] => s!"r.1 = {relName ns l}"
-    | some ls => s!"({" ∨ ".intercalate (ls.map (s!"r.1 = {relName ns ·}")).toList})"
-    | none => s!"{againName} r.1 = false"
+  let label := exitLabelFact ns againName (exitLabels exits)
   let plain := paths.any (·.st.tick)
   let owned := #[Owned.atom s!"up (arr {← pname j} {a})"] ++ if plain then #[Owned.plain] else #[]
   let entry := s!"({a} : List {paren ty}) "
@@ -2032,10 +2038,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       -- The exit post: the exit's label, the other locals at their entry values, the counter at
       -- its exit value and each written cell after all `total` iterations.
       let XR := s!"r.2.{x}.toNat"
-      let label := match c.exits with
-        | some #[l] => s!"r.1 = {relName ns l}"
-        | some ls => s!"({" ∨ ".intercalate (ls.map (s!"r.1 = {relName ns ·}")).toList})"
-        | none => s!"{relName ns again} r.1 = false"
+      let label := exitLabelFact ns (relName ns again) c.exits
       let post := #[label] ++ pinned "r.2" ++
         #[if c.down then s!"{XR}{one} = {boundAt "r.2"}" else s!"{XR} = {boundAt "r.2"}{one}"]
       let mut owned := #[]

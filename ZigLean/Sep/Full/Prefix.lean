@@ -19,9 +19,10 @@ states `i = prefixLen P ws` (the first item that fails `P`) or the bound.
 
 What a walk of such a loop needs is the step: below the prefix's end, the item at `k` satisfies
 `P` exactly when the prefix goes on past `k` (`prefixLen_step`). The instances of a test as the
-walk sees it (the loaded item compared with a value, two items compared with each other) are
-conditional rewrites of the arithmetic solver's normal form (`@[fsym_arith]`, side conditions by
-its discharger): a test of the item becomes a comparison of `k` with the atom.
+walk sees it are conditional rewrites of the arithmetic solver's normal form (`@[fsym_arith]`,
+side conditions by its discharger): a test of the item becomes a comparison of `k` with the atom.
+This module has the scalar test (the loaded item compared with a value); the comparison of two
+items with each other comes with the prefix-comparison instance.
 
 The invariant generator `air2lean-invgen` states the facts of the family
 (`docs/invariant-synthesis.md`, "the prefix family"); these lemmas are what the walks that check
@@ -124,9 +125,15 @@ fact `k ≤ prefixLen P ws` these rewrites turn the test into a comparison of `k
 which `omega` reads; the side conditions go to the solver's discharger. -/
 
 /-- **A scalar test** (a sentinel search, a scalar search): the item at `k` equals `s` exactly at
-the end of the prefix of items that differ from `s`. -/
+the end of the prefix of items that differ from `s`.
+
+`hs` (`s` occurs in `ws`) is not needed for the equation; it keeps the rewrite to the walks that
+hold the family's facts. Without it the side condition `k ≤ prefixLen …` holds at `k = 0` for
+every list, and the rewrite would turn an unrelated `ws[0] = s` into a fact about an atom that
+the rest of the goal does not mention. -/
 @[fsym_arith] theorem getElem_eq_iff_prefixLen [DecidableEq α] {ws : List α} {s : α} {k : Nat}
-    (hk : k ≤ prefixLen (fun _ x => x ≠ s) ws) (h : k < ws.length) :
+    (hk : k ≤ prefixLen (fun _ x => x ≠ s) ws) (h : k < ws.length)
+    (_hs : prefixLen (fun _ x => x ≠ s) ws < ws.length) :
     (ws[k] = s) = (k = prefixLen (fun _ x => x ≠ s) ws) := by
   have e := prefixLen_step (P := fun _ x => x ≠ s) hk h
   apply propext
@@ -138,10 +145,21 @@ the end of the prefix of items that differ from `s`. -/
   · intro hl
     exact Classical.byContradiction fun hx => absurd (e.mp hx) (by omega)
 
+/-- The scalar test with the value on the left (`s != p[i]`). -/
+@[fsym_arith] theorem eq_getElem_iff_prefixLen [DecidableEq α] {ws : List α} {s : α} {k : Nat}
+    (hk : k ≤ prefixLen (fun _ x => x ≠ s) ws) (h : k < ws.length)
+    (hs : prefixLen (fun _ x => x ≠ s) ws < ws.length) :
+    (s = ws[k]) = (k = prefixLen (fun _ x => x ≠ s) ws) := by
+  rw [← getElem_eq_iff_prefixLen hk h hs]
+  exact propext eq_comm
+
 /-! ## Owned items fit in the address space -/
 
-/-- **The items of an owned array take at most `2 ^ 63` bytes** (`Holds.owned_length_le`): an
-index below the length, plus one, does not wrap a 64-bit word. A facts lemma of every array atom. -/
+/-- **The items of an owned array take at most `2 ^ 63` bytes** (`Holds.owned_length_le`). For
+items of non-zero size this bounds the length below `2 ^ 63`, so an index below the length, plus
+one, does not wrap a 64-bit `usize`. It says nothing for zero-size items, and it does not bound an
+index of a 32-bit `usize` (a walk there needs its own bound). A facts lemma of every array atom:
+the walks that use it are the clients of a loop, not one module, so it cannot be `local`. -/
 @[fsym_facts] theorem MemFacts.arr_size {T : Type} [Enc T] {p : Ptr} {vs : List T} :
     MemFacts (up (arr p vs)) (Enc.size T * vs.length ≤ 2 ^ 63) := by
   intro m r rF hh hp hs
