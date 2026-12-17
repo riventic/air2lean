@@ -4356,14 +4356,22 @@ invariant's array `arrMove ?w x₀ d x₀` at its loop's entry, ledger #p09-clos
 normal form in the solver's simp set (`fsym_arith`, there the closed form's entry equation
 `arrMove_self`), if that differs. The unknowns stay as they are (a new metavariable depth: simp
 never assigns them, and a normal form with an unknown of its own is not taken); the caller proves
-the match it gives (`proveEq` normalizes the same way). -/
+the match it gives (`proveEq` normalizes the same way). Only a head that an equation of the set
+rewrites (its key's root, `DiscrTree.getMatch`) is normalized: the planner's match runs on every
+pair of atoms of a head, and a simp run on a head no equation names is wasted. -/
 def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
   let .const c _ := q.getAppFn | return none
   unless q.hasExprMVar && !(← getEnv).isConstructor c do return none
+  let (ctx, procs) ← arithSimpCtx
+  let keyed (thms : SimpTheorems) : MetaM Bool := do
+    let ts := (← thms.pre.getMatch q) ++ (← thms.post.getMatch q)
+    return ts.any fun (t : SimpTheorem) => match t.keys[0]? with
+      | some (DiscrTree.Key.const c' _) => c' == c
+      | _ => false
+  unless ← ctx.simpTheorems.anyM keyed do return none
   let ty ← whnfR (← inferType q)
   if ty.isSort || ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
     return none
-  let (ctx, procs) ← arithSimpCtx
   let s ← saveState
   try
     let q' ← withNewMCtxDepth do instantiateMVars (← fsimp q ctx procs).1.expr
