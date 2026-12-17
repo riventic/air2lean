@@ -3,8 +3,10 @@
 
 Every user-stated theorem whose checked dependency closure reaches `ZigLean.Float` states
 which semantics it concerns: `ieee` (the model's IEEE 754 operation semantics),
-`compiler-rt@<zig versions>` (the ported compiler_rt helpers of those Zig versions) or
-`abstract-spec` (format, rounding and value facts that select no operation semantics).
+`compiler-rt@<zig versions>` (the ported compiler_rt helpers of those Zig versions),
+`ieee+compiler-rt@<every supported version>` (a theorem stated for every dialect, so for both
+`--float-semantics` modes, that reaches both) or `abstract-spec` (format, rounding and value
+facts that select no operation semantics).
 Every label also lists the target profiles (`targets`: `x86_64-linux`, `aarch64-macos`,
 `aarch64-linux`) whose float rules it holds for (docs/floats.md §Targets). Labels live in
 `assurance/float-semantics.json`. Every label concerns the Lean model only: a binary, native or
@@ -28,7 +30,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path('assurance/float-semantics.json')
-SEMANTICS = ('ieee', 'compiler-rt', 'abstract-spec')
+# `ieee+compiler-rt`: stated for every dialect, so for both modes at every supported Zig version.
+COMBINED = 'ieee+compiler-rt'
+SEMANTICS = ('ieee', 'compiler-rt', COMBINED, 'abstract-spec')
+VERSIONED = ('compiler-rt', COMBINED)
 TARGETS = ('aarch64-linux', 'aarch64-macos', 'x86_64-linux')
 AARCH64 = ('aarch64-linux', 'aarch64-macos')
 # The model functions that only an aarch64 translation calls (docs/floats.md §Targets). A
@@ -85,8 +90,8 @@ def supported_versions(root=ROOT):
 
 
 def label_text(entry):
-    if entry['semantics'] == 'compiler-rt':
-        return 'compiler-rt@' + ','.join(entry['zig_versions'])
+    if entry['semantics'] in VERSIONED:
+        return entry['semantics'] + '@' + ','.join(entry['zig_versions'])
     return entry['semantics']
 
 
@@ -117,13 +122,16 @@ def label_entry(key, entry, versions):
     targets = entry.get('targets')
     demand(isinstance(targets, list) and targets and targets == sorted(set(targets))
            and set(targets) <= set(TARGETS), 'label needs sorted unique targets of ' + ', '.join(TARGETS) + ': ' + key)
-    if semantics == 'compiler-rt':
+    if semantics in VERSIONED:
         demand(set(entry) == {'semantics', 'zig_versions', 'targets', 'correspondence'}, 'invalid label fields: ' + key)
         chosen = entry['zig_versions']
         demand(isinstance(chosen, list) and chosen and all(isinstance(v, str) for v in chosen)
                and chosen == sorted(set(chosen), key=lambda v: tuple(map(int, v.split('.')))),
-               'compiler-rt label needs sorted unique Zig versions: ' + key)
-        demand(set(chosen) <= versions, 'compiler-rt label names an unsupported Zig version: ' + key)
+               semantics + ' label needs sorted unique Zig versions: ' + key)
+        demand(set(chosen) <= versions, semantics + ' label names an unsupported Zig version: ' + key)
+        # Stated for every dialect: every supported version, not a subset.
+        demand(semantics != COMBINED or set(chosen) == versions,
+               COMBINED + ' label must list every supported Zig version: ' + key)
     else:
         demand(set(entry) == {'semantics', 'targets', 'correspondence'}, 'invalid label fields: ' + key)
     return entry
@@ -303,17 +311,23 @@ def label_theorems(nodes, theorems, modules, registry):
                 continue
             family, entry = default
             used.add(family)
+            if entry['semantics'] == COMBINED and not bits & RT:
+                # A family stated for every dialect: a theorem that reaches no helper port
+                # concerns only what both modes share, which is `ieee`.
+                entry = {'semantics': 'ieee', 'targets': entry['targets'], 'correspondence': CORRESPONDENCE}
         semantics = entry['semantics']
-        if bits & RT and semantics != 'compiler-rt':
+        if bits & RT and semantics not in VERSIONED:
             issue(name, module, 'float-semantics-mismatch', 'depends on compiler-rt helper ports but is labeled ' + semantics)
-        elif semantics == 'compiler-rt' and not bits & RT:
-            issue(name, module, 'float-semantics-mismatch', 'compiler-rt label without a compiler-rt helper dependency')
+        elif semantics in VERSIONED and not bits & RT:
+            issue(name, module, 'float-semantics-mismatch', semantics + ' label without a compiler-rt helper dependency')
+        elif semantics == COMBINED and not bits & OPS:
+            issue(name, module, 'float-semantics-mismatch', COMBINED + ' label without an IEEE operation dependency')
         elif semantics == 'abstract-spec' and bits & (OPS | RT):
             issue(name, module, 'float-semantics-mismatch', 'abstract-spec label but depends on float operation semantics')
         text = label_text(entry)
         labels[text] = labels.get(text, 0) + 1
         record = {'scope': 'stated', 'label': text, 'semantics': semantics, 'targets': entry['targets']}
-        if semantics == 'compiler-rt':
+        if semantics in VERSIONED:
             record['zig_versions'] = entry['zig_versions']
         if family is not None:
             record['module_default'] = family
@@ -446,7 +460,7 @@ def check_sources(root=ROOT, registry=None):
                     if check is None:
                         problems.append(f'{relative}: float {kind} ({name or body.splitlines()[0][:60]}) '
                                         'in a check without float-semantics labels')
-                    elif RT_WORDS.search(body) and not any(l.startswith('compiler-rt@') for l in check['labels']):
+                    elif RT_WORDS.search(body) and not any(l.startswith(tuple(s + '@' for s in VERSIONED)) for l in check['labels']):
                         problems.append(f'{relative}: compiler-rt helper used but no compiler-rt label listed')
                 continue
             if kind == 'example':
@@ -486,6 +500,8 @@ def check_sources(root=ROOT, registry=None):
         mode = modes[module]
         if entry['semantics'] == 'compiler-rt' and mode not in (None, 'compiler-rt'):
             problems.append(f'{key}: compiler-rt label but the translation selects {mode}')
+        if entry['semantics'] == COMBINED and mode is not None:
+            problems.append(f'{key}: {COMBINED} label but the translation selects {mode} only')
     return problems
 
 
