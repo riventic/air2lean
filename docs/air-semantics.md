@@ -862,9 +862,9 @@ block that is no check, and a repetition before the first check.
 *A duplicate comparison with an integer constant, past any instruction* (same theorem). A
 comparison with an integer constant operand (`DupCheck.intConst`) reads no memory in any
 environment (`DupCheck.evalMem_cmp_lifted`: its step is a lifted result, `DupCheck.Lifted`):
-`Sem`'s comparison takes its pointer arm only for a first operand bound to a pointer, a constant
-first operand evaluates to an integer or is stuck, and with a constant second operand the
-pointer arm is stuck (`Drop.ptrOperand_int`: an integer value is no pointer operand). So where
+`Sem`'s pointer arm of the comparison reads both operands with `ptrOperand`, which is stuck on an
+integer constant (`Drop.ptrOperand_int`, a packed struct constant included), so whichever operand
+is the constant, that arm is stuck before it reads memory. So where
 the first comparison has the value `v`, it has `v` on every memory (`DupCheck.Lifted.run_ok`),
 and `DupCheck.Known` carries that past any instruction (`dupTail`'s `wide`). An instruction runs
 the rest of its list only in its own binding or, debug information, in the environment it found

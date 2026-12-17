@@ -204,9 +204,10 @@ def intConst : Val → Bool
   | .int .. => true
   | _ => false
 
-/-- **A comparison with an integer constant reads no memory**, in every environment: a constant
-first operand is an integer or stuck, so the comparison never takes `Sem`'s pointer arm, and
-with a constant second operand that arm is stuck (`Drop.ptrOperand_int`). -/
+/-- **A comparison with an integer constant reads no memory**, in every environment: `Sem`'s
+pointer arm reads its operands with `ptrOperand`, which is stuck on an integer constant
+(`Drop.ptrOperand_int`), so whichever operand is the constant, that arm is stuck before it reads
+memory. -/
 theorem evalMem_cmp_lifted (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp)
     {a b : Val} (h : (intConst a || intConst b) = true) :
     Lifted (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
@@ -219,7 +220,12 @@ theorem evalMem_cmp_lifted (f : Func) (env : Env) (id : InstId) (ty : TyId) (o :
       split
       · rw [lift_pure_bind]
         exact Lifted.lift _
-      · exact Lifted.stuck_bind _
+      · -- Any other type (a packed struct constant): its pointer arm is stuck on the constant.
+        refine Lifted.lift_bind fun w _ => ?_
+        split
+        · simp only [Drop.ptrOperand_int]
+          exact Lifted.stuck_bind _
+        · exact Lifted.lift _
   · cases b <;> try (simp [intConst] at hb; done)
     case int t n =>
       refine Lifted.lift_bind fun w _ => ?_
