@@ -116,6 +116,8 @@
         {"name": "wasm32-vector-usize-lane-stride-64", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-c-pointer-u16-stride-1", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-c-pointer-stored-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-c-pointer-zero-bytes-not-null", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
       ],
