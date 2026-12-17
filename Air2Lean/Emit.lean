@@ -297,7 +297,8 @@ Named aggregate dictionaries choose these recursively for their fields. At a non
 error width every error union also gets an explicit dictionary, since the registered
 `Enc (Except ErrName α)` instance is the 16-bit one. A C/allowzero pointer (`layouts` gives
 allowzero) is stored with `Zig.nullablePtrEnc`: null is eight zero bytes; a nullable slice
-(`[]allowzero T`) with `Zig.nullableSliceEnc`. An optional of either has a flag after the
+(`[]allowzero T`) with `Zig.nullableSliceEnc`; on a 32-bit profile with their width-generic
+forms at `.w32` (`Zig.nullablePtrEncOf`, `Zig.nullableSliceEncOf`: null is four zero bytes). An optional of either has a flag after the
 payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 
 `reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional array item, or such an
@@ -320,6 +321,8 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       s!"Zig.floatEncOf {order} .f{bits} (some {c})"
   | some (.ptr size ..) =>
     if !nullablePtrTy types layouts id then none
+    else if ptrBits != 64 then
+      some s!"(Zig.{if size == "slice" then "nullableSliceEncOf" else "nullablePtrEncOf"} .w{ptrBits})"
     else if size == "slice" then some "Zig.nullableSliceEnc" else some "Zig.nullablePtrEnc"
   | some (.errorSet (some names)) => some s!"{errOp errBits "errorEnc"} {emitErrorDomain names}"
   | some (.optional c) =>

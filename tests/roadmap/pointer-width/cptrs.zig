@@ -1,6 +1,7 @@
 //! T02: C and `allowzero` pointers as values at both pointer widths. Each pointer is made from an
 //! address (`@ptrFromInt`) or from a local, used as a value (compared, offset, converted to and
-//! from an optional, dereferenced), and never stored in memory itself; each function returns what
+//! from an optional, dereferenced) and stored in memory (struct fields, array items, a local whose
+//! bytes are zeroed, a nullable slice); each function returns what
 //! native code and the model must agree on: address zero is a value (`null` for a C pointer),
 //! offsets scale by the item size and the addresses are `usize`s of the target's width.
 //! `cptrs_native.zig` prints each case; `PointerWidth/CPtrs/*/*/Lines.lean` prints the model's.
@@ -98,7 +99,62 @@ pub fn cUnwrap(x: u16) u16 {
     return q.* +% 1;
 }
 
+// In memory: C and `allowzero` pointers stored in struct fields, array items and locals, and read
+// back. A pointer occupies the target's pointer width; `null` (address zero) is that many zero
+// bytes, and zero bytes from any source read back as `null`.
+
+/// A C pointer and a `u32` in an extern struct (8 bytes on wasm32, 16 on x86_64): stored, the
+/// `u32` updated, both read back. 1000 * size + 100 * (null) + n.
+const CBox = extern struct { p: [*c]const u8, n: u32 };
+
+pub fn cStored(a: usize) usize {
+    var b: CBox = .{ .p = @ptrFromInt(a), .n = 7 };
+    b.n += 1;
+    return @sizeOf(CBox) * 1000 + @as(usize, @intFromBool(b.p == null)) * 100 + b.n;
+}
+
+/// An array of two C pointers into a local array, the second stored from the first offset by
+/// `i` items (at most 2) and dereferenced; the first's null test. 100 * (non-null) + item.
+pub fn cArrayDeref(i: usize) u16 {
+    var a: [3]u16 = .{ 5, 6, 7 };
+    var ps: [2][*c]u16 = .{ &a, null };
+    ps[1] = ps[0] + i;
+    return @as(u16, @intFromBool(ps[0] != null)) * 100 + ps[1][0];
+}
+
+/// A C pointer local whose bytes are set to zero through a byte view: it reads back as `null`.
+pub fn cZeroedIsNull() bool {
+    var p: [*c]u8 = undefined;
+    const bytes: *[@sizeOf([*c]u8)]u8 = @ptrCast(&p);
+    @memset(bytes, 0);
+    return p == null;
+}
+
+/// An `allowzero` single pointer in an extern struct after a byte (8 bytes on wasm32, 16 on
+/// x86_64): its address read back, plus the size and the byte.
+const AzBox = extern struct { tag: u8, p: *allowzero const u32 };
+
+pub fn azStored(a: usize) usize {
+    var b: AzBox = .{ .tag = 1, .p = @ptrFromInt(a) };
+    b.tag += 1;
+    return @intFromPtr(b.p) +% @sizeOf(AzBox) * 10 +% b.tag;
+}
+
+/// A slice of an `allowzero` many pointer from an address, stored in a local and read back:
+/// its address plus 1000 * its length (`n` at most 9).
+pub fn azSliceStored(a: usize, n: usize) usize {
+    const p: [*]allowzero const u8 = @ptrFromInt(a);
+    var s: []allowzero const u8 = p[0..n];
+    s = s[0 .. n / 2];
+    return @intFromPtr(s.ptr) +% s.len * 1000;
+}
+
 comptime {
+    _ = &cStored;
+    _ = &cArrayDeref;
+    _ = &cZeroedIsNull;
+    _ = &azStored;
+    _ = &azSliceStored;
     _ = &cIsNull;
     _ = &cWordIsNull;
     _ = &cAddDiff;

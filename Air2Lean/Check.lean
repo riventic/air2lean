@@ -401,11 +401,9 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some (.float bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .void => pure (0, 1)
   | some .noreturn => throw "noreturn has no values and no storage"
-  -- A C/allowzero pointer is stored with `Zig.nullablePtrEnc` (null = eight zero bytes).
-  | some (.ptr size ..) =>
-    if pb != 8 && nullablePtrTy types layouts id then
-      throw "a C/allowzero pointer is outside the 32-bit pointer model"
-    pure (if size == "slice" then 2 * pb else pb, pb)
+  -- A C/allowzero pointer is stored with `Zig.nullablePtrEncOf` (null = `pb` zero bytes), the
+  -- size and alignment of any other pointer.
+  | some (.ptr size ..) => pure (if size == "slice" then 2 * pb else pb, pb)
   | some .allocator => pure (2 * pb, pb)
   | some .thread =>
     if pb != 8 then throw "a std.Thread handle is outside the 32-bit pointer model"

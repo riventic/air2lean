@@ -201,6 +201,72 @@ instance : LawfulEnc Slice32 where
     delta instEncSlice32
     exact sliceEnc_roundtrip .w32 s
 
+/-! ### C/allowzero pointers in memory at either width -/
+
+/-- A stored C/allowzero pointer has the bytes of the optional pointer that is `none` exactly at
+`Ptr.null`. -/
+theorem nullablePtrEncOf_encode (w : PtrWidth) (p : Ptr) : (nullablePtrEncOf w).encode p =
+    (optPtrEnc w).encode (if p = Ptr.null then none else some p) := by
+  by_cases h : p = Ptr.null <;> simp [nullablePtrEncOf, optPtrEnc, ptrEnc, h]
+
+/-- Reading a C/allowzero pointer is reading an optional pointer, `none` read as `Ptr.null`. -/
+theorem nullablePtrEncOf_decode (w : PtrWidth) (bs : Array Byte) : (nullablePtrEncOf w).decode bs =
+    (fun o => o.getD Ptr.null) <$> (optPtrEnc w).decode bs := by
+  by_cases hz : (bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0)) = true <;>
+    simp [nullablePtrEncOf, optPtrEnc, hz, Function.comp_def]
+
+theorem nullablePtrEncOf_size_encode (w : PtrWidth) (p : Ptr) :
+    ((nullablePtrEncOf w).encode p).size = w.bytes := by
+  by_cases h : p = Ptr.null <;> simp [nullablePtrEncOf, h, ptrEnc_size_encode]
+
+/-- A stored C/allowzero pointer reads back as written, `Ptr.null` included. -/
+theorem nullablePtrEncOf_roundtrip (w : PtrWidth) (p : Ptr) :
+    (nullablePtrEncOf w).decode ((nullablePtrEncOf w).encode p) = pure p := by
+  rw [nullablePtrEncOf_decode, nullablePtrEncOf_encode, optPtrEnc_roundtrip]
+  by_cases h : p = Ptr.null <;> simp [h]
+
+theorem nullablePtrEncOf_lawful (w : PtrWidth) : @LawfulEnc Ptr (nullablePtrEncOf w) :=
+  @LawfulEnc.mk Ptr (nullablePtrEncOf w) (nullablePtrEncOf_size_encode w) (nullablePtrEncOf_roundtrip w)
+
+/-- `w.bytes` zero bytes (from `@memset`, a zero-initialised global or a null `?*T`) read as
+address zero, never as an allocation. -/
+theorem nullablePtrEncOf_decode_zero (w : PtrWidth) :
+    (nullablePtrEncOf w).decode (Array.replicate w.bytes (.int 0)) = pure Ptr.null := by
+  cases w <;> simp [nullablePtrEncOf, PtrWidth.bytes, pure, ExceptT.pure, ExceptT.mk]
+
+theorem nullableSliceEncOf_size_encode (w : PtrWidth) (s : SliceOf w.bits) :
+    ((nullableSliceEncOf w).encode s).size = 2 * w.bytes := by
+  show ((nullablePtrEncOf w).encode s.ptr ++ Enc.encode s.len).size = _
+  rw [Array.size_append, nullablePtrEncOf_size_encode, (usizeEnc_lawful w s.len).1]
+  omega
+
+/-- A stored nullable slice (`[]allowzero T`) reads back as written, at address zero too. -/
+theorem nullableSliceEncOf_roundtrip (w : PtrWidth) (s : SliceOf w.bits) :
+    (nullableSliceEncOf w).decode ((nullableSliceEncOf w).encode s) = pure s := by
+  have hp := nullablePtrEncOf_roundtrip w s.ptr
+  have hs := nullablePtrEncOf_size_encode w s.ptr
+  obtain ⟨hls, hl⟩ := usizeEnc_lawful w s.len
+  show (do pure (⟨← (nullablePtrEncOf w).decode
+      (((nullablePtrEncOf w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes),
+    ← (Enc.decode (((nullablePtrEncOf w).encode s.ptr ++ Enc.encode s.len).extract w.bytes
+      (2 * w.bytes)) : Result (BitVec w.bits))⟩ : SliceOf w.bits)) = pure s
+  have h1 : ((nullablePtrEncOf w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes =
+      (nullablePtrEncOf w).encode s.ptr := by
+    rw [Array.extract_append, ← hs, Array.extract_size]
+    simp
+  have h2 : ((nullablePtrEncOf w).encode s.ptr ++ Enc.encode s.len).extract w.bytes (2 * w.bytes) =
+      Enc.encode s.len := by
+    rw [Array.extract_append, hs, show 2 * w.bytes - w.bytes = (Enc.encode s.len).size by omega]
+    simp only [Nat.sub_self, Array.extract_size]
+    have : ((nullablePtrEncOf w).encode s.ptr).extract w.bytes (2 * w.bytes) = #[] := by
+      simp [hs, Nat.min_le_right]
+    rw [this, Array.empty_append]
+  simp only [h1, h2, hp, hl, pure_bind]
+
+theorem nullableSliceEncOf_lawful (w : PtrWidth) : @LawfulEnc (SliceOf w.bits) (nullableSliceEncOf w) :=
+  @LawfulEnc.mk (SliceOf w.bits) (nullableSliceEncOf w) (nullableSliceEncOf_size_encode w)
+    (nullableSliceEncOf_roundtrip w)
+
 /-- A decoded slice length, and so the byte count of every slice of items of at most 1 byte,
 is below `2 ^ bits`. -/
 theorem sliceEnc_len_lt (w : PtrWidth) {bs : Array Byte} {s : SliceOf w.bits}
@@ -266,6 +332,19 @@ instance : LawfulEnc Slice where
 theorem sliceEnc_w64_align : (sliceEnc .w64).align = Enc.align Slice := rfl
 
 theorem allocatorEnc_w64 : allocatorEnc .w64 = (inferInstance : Enc Allocator) := rfl
+
+/-- The 64-bit C/allowzero storage dictionary is the existing `nullablePtrEnc`. -/
+theorem nullablePtrEncOf_w64 : nullablePtrEncOf .w64 = nullablePtrEnc := by
+  have he : ptrEnc .w64 = (inferInstance : Enc Ptr) := ptrEnc_w64
+  simp only [nullablePtrEncOf, he]
+  rfl
+
+/-- At `.w64`, a nullable slice has the bytes of the existing `nullableSliceEnc`. -/
+theorem nullableSliceEncOf_w64_encode (s : Slice) :
+    (nullableSliceEncOf .w64).encode s.toOf = nullableSliceEnc.encode s := by
+  show (nullablePtrEncOf .w64).encode s.ptr ++ Enc.encode s.len = _
+  rw [nullablePtrEncOf_w64]
+  rfl
 
 theorem Ptr.elemOf_64 (p : Ptr) (size : Nat) (i : BitVec 64) : p.elemOf size i = p.elem size i := rfl
 
