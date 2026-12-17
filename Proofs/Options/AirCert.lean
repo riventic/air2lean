@@ -3724,7 +3724,7 @@ theorem find_step (call : Oracle) (p0 : Zig.Slice) (p1 : BitVec 32) (m : Zig.Mem
   refine execFunc_view program m air_find _ call (view_find a0) viewTy_find
     (by simp only [roBody, roNested, roCases, roInst, argAt, air_find, air_sem, source_0, view_find, viewTy_find,
       List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
-    ⟨by simp [Value.noPtr], ?_⟩ policy_find
+    ⟨by simp [Value.noPtr], ?_⟩ policy_find (GlobalsRo.of_noBlocks (by decide) m)
   intro k items idx t hk ha
   simp only [view_find] at hk
   split at hk
