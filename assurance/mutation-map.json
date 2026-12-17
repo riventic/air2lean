@@ -2127,6 +2127,10 @@
           "anchor": "theorem take_zero"
         },
         {
+          "path": "tests/roadmap/emit-large/BigEnum.lean",
+          "anchor": "example : BigEnumDense128.of 128 = throw .panic"
+        },
+        {
           "path": "tests/roadmap/interfaces/Interfaces/RawNeg.lean",
           "anchor": "theorem give_other_length"
         },
@@ -2144,6 +2148,16 @@
         }
       ],
       "mutants": [
+        {
+          "name": "tag-tree-node-misplaced",
+          "path": "tests/roadmap/emit-large/enum_mutants.sh",
+          "category": "layout"
+        },
+        {
+          "name": "tag-tree-item-dropped",
+          "path": "tests/roadmap/emit-large/enum_mutants.sh",
+          "category": "layout"
+        },
         {
           "name": "omit-extra-byte",
           "path": "tests/roadmap/byte-sentinel/mutations.py",

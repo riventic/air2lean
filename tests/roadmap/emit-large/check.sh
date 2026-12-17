@@ -21,6 +21,8 @@
 #     (mutants.sh). Rings of measure_groups.py within the bounds stay whole, rings above them are
 #     split, and a ring still above the member bound after splitting is rejected with
 #     RECURSIVE_GROUP_LIMIT (CLI and --diagnostics-json).
+#   - Large enums (big_enum.py, BigEnum.lean): enums of up to 256 items and non-exhaustive ones of
+#     300 names elaborate, and their helpers (one balanced tag tree) agree with Zig's names.
 #   --native   zig test emit_large.zig, clique.zig and tally.zig with a stock Zig 0.17.1
 #              (AIR2LEAN_ZIG_NATIVE)
 set -euo pipefail
@@ -196,11 +198,13 @@ ring mm 65 1 - 65 195 reject     # above it even split
 # up to a full `u8`, dense, sparse and unordered `u16` tags, all 256 `i8` tags declared shuffled,
 # and non-exhaustive ones of 200 (`u8`) and 300 (`u16`) names, each with the functions that use
 # every emitted helper (`ofInt?`, `isNamed`, `tagName`, `Enc`, `Packed`), translated and
-# elaborated under Lean's default limits.
-# EXPECTED FAILURE (big_enum_fails): the decoder `ofInt?`, a non-exhaustive enum's `isNamed` and
-# its `tagName` are one chain over the names, and a chain of about 128 or more names reaches
-# Lean's maximum recursion depth.
-big_enum_fails=" dense128 dense256 sparse signed open200 openwide "
+# elaborated under Lean's default limits: the helpers are one balanced tag tree (`Zig.TagTree`),
+# logarithmic in the number of names. BigEnum.lean checks them against the fresh translations:
+# every value's tag decodes back to it, an unnamed tag panics, fsym derives each exhaustive enum's
+# LawfulEnc (a store) and LawfulPacked, and the non-exhaustive isNamed and tagName.
+# big_enum_fails: the kinds expected not to elaborate (none since the tag tree; the chains of
+# 128 or more names reached Lean's maximum recursion depth).
+big_enum_fails=" "
 for k in dense3 dense120 dense128 dense256 sparse signed open200 openwide; do
   ns=BigEnum${k^}
   d=$work/big-$k
@@ -220,4 +224,8 @@ for k in dense3 dense120 dense128 dense256 sparse signed open200 openwide; do
     *) [ "$status" -eq 0 ] || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not elaborate" >&2; exit 1; } ;;
   esac
 done
+python3 -B scripts/theorem_universe.py gate "$here/BigEnum.lean" --root "$here" --lean-path "$work" \
+  --output-dir "$work/universe-enum"
+# The designated mutants of the tag tree (enum_mutants.sh): a node out of order, an item dropped.
+bash "$here/enum_mutants.sh" "$work" "${lean_cmd[@]}"
 echo "emit-large: ok"

@@ -90,7 +90,7 @@ private def emptyPacked : Json :=
 
 private def enumHelpers : Json :=
   file "enumHelpers" #[intTy 8,
-    enumTy "E" 0 #["toBits", "ofInt?", "isNamed", "tagName", "mk", "rec"], nrTy] #[1] 0
+    enumTy "E" 0 #["toBits", "ofInt?", "isNamed", "tagName", "mk", "rec", "tags"], nrTy] #[1] 0
     #[inst 0 "arg" 1 #[] [("param", num 0)], inst 1 "intcast" 0 #[ref 0], inst 2 "ret" 2 #[ref 1]]
 
 private def structMembers : Json :=
