@@ -12,7 +12,7 @@ pub const T = union(enum) { a: u32, b: u64 };
 pub const Tup = struct { u32, u64 };
 pub const ES = extern struct { a: u32, b: u64 };
 pub const EU = extern union { a: u32, b: u64 };
-pub const PU = packed union { a: u32, b: u64 };
+pub const PU = packed union { a: i64, b: u64 };
 
 pub fn structParent(p: *u64) *S {
     return @fieldParentPtr("b", p);
