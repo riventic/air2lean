@@ -238,9 +238,8 @@ theorem producer_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : r
     · exact wp_broadcast K.C hp' io hp hi
   fsym [WP.liftMem_pure (projI (Lo := ioLo) (prodOf := K.prodOf) _ _) rfl,
     (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_tick_plain,
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_readRest rfl (by decide)
-      (io_rest (a := 8) rfl (by decide)) (fun _ _ _ hu => hu.io) (io_cov rfl)
-      (fun _ _ _ hu ht _ hcs => U_rec hu hcs rfl ht (by decide) (by decide)),
+    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
+      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht _ hcs => U_rec hu hcs rfl ht (by decide) (by decide)),
     wp_lockP (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩ hp,
     wp_unlockP (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩,
     hw _ rfl ⟨⟩,

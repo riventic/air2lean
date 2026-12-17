@@ -14,7 +14,7 @@ every layout (`Layout`) and every implementation of the sync objects (`MutexImpl
 `EventImpl`):
 
 - **`io`** (0.16.0 and 0.17.1 only): a read of the `Box`'s `io` prefix, which is read-shared in the
-  protocol's rest (`io_rest`, `StructLo.io_rest`, read by the library's `FLock.Fits.wp_readRest`).
+  protocol's rest (the library's `FLock.Fits.wp_readIo`; a read's record keeps `U`: `U_rec`).
   Its alignment comes from the rest's bytes of `io` (`StructLo.IoRest`), so the layout needs an
   `io` prefix whose load alignment divides the `Box`'s.
 - **Field pointers** (`projI`): the `Box` is block 0 (`StructLo.proj`).
@@ -65,20 +65,6 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
       · exact .inl ⟨hh, VClock.le_trans hle (hclk 0)⟩
       · exact .inr (LockWord.before_atomics rfl hb)
   · show ((Lo.WV.hist _)[(Lo.WV.hist _).size - 1]!).Val _; rw [hhV]; exact hu.fin h1
-
-/-- **`io` is in the protocol's rest** (the obligation of `FLock.Fits.wp_readRest`, the read of
-`io`), for a layout with an `io` prefix of `Io`'s size whose load alignment `a` divides the
-`Box`'s: its bytes, which decode to `io`, at the `Box`'s aligned address. -/
-theorem io_rest {a : Nat} (hio : Lo.io = Enc.size Io) (ha : a ∣ Lo.align) (G : ThreadId → Gh)
-    (rX : Res) (m : Mem) (hu : U Lo G rX m) :
-    ∃ r A S K' bs, up (bytesAt sPtr A S K' bs) r ∧
-      (∀ l fc, r.heap l = some fc → rX.heap l = some fc) ∧ bs.size = Enc.size Io ∧
-      Enc.decode bs = pure (⟨⟩ : Io) ∧ (A + sPtr.off.toNat) % a = 0 ∧ K' ≠ .constGlobal :=
-  StructLo.io_rest (S := Lo.st) hio ha hu.rest
-
-/-- `io`'s accesses cover its bytes (`FLock.Fits.wp_readRest`). -/
-theorem io_cov (hio : Lo.io = Enc.size Io) : Conc.Covers Lo.st.IoR 0 sPtr.off.toNat (Enc.size Io) :=
-  StructLo.io_cov (S := Lo.st) hio
 
 /-! ## Field pointers -/
 

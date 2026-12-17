@@ -63,7 +63,7 @@ its `WP` mode, with the protocol's steps and the rules of `threadMutex` (`Thread
 `unlock_wp`: the contract's rules stated on the program's `Thread_Mutex_lock`/`unlock`). -/
 theorem loop4_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : workLocals)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : workInv rp t s G m d) :
-    P.WP t ((work.loop4 cPtr).run s) (fun r G' m' d' =>
+    P.WP t ((work.loop4 sPtr).run s) (fun r G' m' d' =>
       if work.again4 r.1 then workInv rp t r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : workLocals) => 0) s)
       else workPost rp t r G' m' d') G m d := by
@@ -82,7 +82,7 @@ theorem loop4_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : workLocals)
 /-- `work`: two runs of its loop. -/
 theorem work_spec (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
-    P.WP t (work cPtr) (fun _ G' m' _ => m'.current = t ∧ P.inv (upd G' t (gOut rp 2)) m') G m d := by
+    P.WP t (work sPtr) (fun _ G' m' _ => m'.current = t ∧ P.inv (upd G' t (gOut rp 2)) m') G m d := by
   unfold work
   fsym [WP.loop _ _ (workInv rp t) (fun _ => 0) (workPost rp t) (loop4_body rp hp t)]
 
@@ -93,13 +93,13 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : P.init tgt g) (u : ThreadId)
   cases tgt with
   | work p =>
     obtain ⟨hp, rp, hplain, rfl⟩ := hg
-    obtain rfl : p = cPtr := Option.some.inj hp
+    obtain rfl : p = sPtr := Option.some.inj hp
     have hu1 : u = 1 := by
       obtain ⟨rX, -, hU⟩ := id hi
       have := (shape_work hU.shape (t := u) (k := 0) (by show (G u).2 = _; rw [hgu])).1
       unfold ThreadId at *; omega
     subst hu1
-    show P.WP 1 ((fun _ => ()) <$> work cPtr) _ G _ d
+    show P.WP 1 ((fun _ => ()) <$> work sPtr) _ G _ d
     refine WP.map (WP.mono ?_ (work_spec rp (Res.plain_of hplain) 1 G _ d
       (by rw [show gOut rp 0 = G 1 from hgu.symm, upd_same]
           exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
@@ -130,21 +130,21 @@ owns both words (`main_counter`). -/
 theorem wp_counter {G : ThreadId → Gh} {m : Mem} {n : Nat}
     {own : ThreadId → Res} {rX r : Res} {w : Nat} (ho : FOwned (upd own 0 r) rX m)
     (hc : m.current = 0) (ht : 0 < m.threads.size)
-    (hp : ((fun r => r = own 0) ⋆ (up (pts (cPtr.add (lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
-      fun r => r = (L lo).wordR m)) r) (hb : BlkOk lo m) (hcl : m.ClocksLe)
+    (hp : ((fun r => r = own 0) ⋆ (up (pts (sPtr.add (lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
+      fun r => r = (L lo).wordR m)) r) (hb : lo.st.BlkOk m) (hcl : m.ClocksLe)
     (hw : (L lo).U32 m (BitVec.ofNat 32 w))
     {Q : Counter → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ c m', c.n = BitVec.ofNat 32 4 → BlkOk lo m' → m'.ClocksLe →
+    (h : ∀ c m', c.n = BitVec.ofNat 32 4 → lo.st.BlkOk m' → m'.ClocksLe →
       m'.threads = m.threads → Q c G m' n) :
-    P.WP 0 (ConcM.liftMem (load Counter 4 cPtr) : ConcM Tgt Counter) Q G m n := by
+    P.WP 0 (ConcM.liftMem (load Counter 4 sPtr) : ConcM Tgt Counter) Q G m n := by
   obtain ⟨blk, hblk, hl, hsz, hk, hA, hw4, hn4, hnr⟩ := main_counter ho hc ht hp hb hw
-  have hacc : m.access cPtr (Enc.size Counter) 4 = pure (0, blk, 0) :=
-    access_of (p := cPtr) rfl hblk hl (by decide) (by rw [hsz]; decide)
-      (by simpa [cPtr] using hA) (by rw [hk]; simp [BlockKind.mappedLo, cPtr])
+  have hacc : m.access sPtr (Enc.size Counter) 4 = pure (0, blk, 0) :=
+    access_of (p := sPtr) rfl hblk hl (by decide) (by rw [hsz]; decide)
+      (by simpa [sPtr] using hA) (by rw [hk]; simp [BlockKind.mappedLo, sPtr])
   have hn4' : Enc.decode (α := BitVec 32) (blk.bytes.extract 4 8) = pure (BitVec.ofNat 32 4) := hn4
   have hd := cnt_decode (bs := blk.bytes) (by rw [hsz]; rfl) hw4 (by
     show (Enc.decode (α := BitVec 32) _).run = _; rw [hn4']; rfl)
-  have hrun : (load Counter 4 cPtr).run m =
+  have hrun : (load Counter 4 sPtr).run m =
       pure ({ m := mutexOf (BitVec.ofNat 32 w), n := BitVec.ofNat 32 4 },
         m.recordAt 0 0 (Enc.size Counter) .read) :=
     load_run hacc hd (by rw [hk]; decide) (hnr .read)
