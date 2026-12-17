@@ -523,12 +523,94 @@ theorem Mem.readAt_cases {m : Mem} {blk : Block} {block : BlockId} {off len : Na
     {kind : AccessKind} : (m.readAt blk block off len kind).host = m.host :=
   Mem.readAt_cases (P := fun x => x.host = m.host) rfl rfl
 
-/-- `m'` has `m`'s stack states, placement, step count and device state: a step that only
-records accesses, reads, writes bytes, or changes clocks, threads' views or atomic locations.
-(The stack tokens, the step meter and the device state of the full-state logic read only these
-and the blocks: `ZigLean/Sep/Full/MemAuth.lean`.) -/
+/-! ## The environment components
+
+The parts of a memory that only the environment's own primitives change: the device state
+(`Mem.dev`, L13: `vload`, `vstore`, `vasm`, `vasmEffect`), the installed host (`Mem.host`, ENV-01/03:
+`Env.Linux.read`/`write`/`close`) and the clock-read count (`Mem.os.clockReads`, OSK-01:
+`Os.readClock`). The full-state logic owns each as one exclusive fragment of one cell
+(`ZigLean/Sep/Full/MemAuth.lean`, `docs/sep-full-state.md` §Environment fragments); every other
+primitive keeps all of them at once (`Mem.env`). -/
+
+/-- An environment component (module section above). -/
+inductive EnvKey where
+  | dev
+  | host
+  | clock
+  deriving DecidableEq, Repr
+
+/-- The value of an environment component. -/
+abbrev EnvKey.Val : EnvKey → Type
+  | .dev => DevState
+  | .host => Env.Host
+  | .clock => Nat
+
+/-- The memory's environment: the value of each component. -/
+def Mem.env (m : Mem) : (k : EnvKey) → k.Val
+  | .dev => m.dev
+  | .host => m.host
+  | .clock => m.os.clockReads
+
+/-- The memory with the component `k` replaced by `v`: the step of `k`'s own primitive. -/
+def Mem.setEnv (m : Mem) : (k : EnvKey) → k.Val → Mem
+  | .dev, D => { m with dev := D }
+  | .host, H => { m with host := H }
+  | .clock, n => { m with os := { m.os with clockReads := n } }
+
+/-- Two memories have the same environment iff each component agrees: `simp` reduces a step's
+`m'.env = m.env` to its components, which a record update leaves by projection. -/
+@[simp] theorem Mem.env_eq_iff {m m' : Mem} :
+    m'.env = m.env ↔ m'.dev = m.dev ∧ m'.host = m.host ∧ m'.os.clockReads = m.os.clockReads := by
+  constructor
+  · intro h
+    exact ⟨congrFun h .dev, congrFun h .host, congrFun h .clock⟩
+  · rintro ⟨h1, h2, h3⟩
+    funext k; cases k
+    · exact h1
+    · exact h2
+    · exact h3
+
+@[simp] theorem Mem.env_setEnv_self (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).env k = v := by
+  cases k <;> rfl
+
+/-- Setting a component to its own value changes nothing. -/
+@[simp] theorem Mem.setEnv_env (m : Mem) (k : EnvKey) : m.setEnv k (m.env k) = m := by
+  cases k <;> rfl
+
+theorem Mem.env_setEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
+    (m.setEnv k v).env k' = m.env k' := by
+  cases k <;> cases k' <;> first | rfl | exact absurd rfl h
+
+@[simp] theorem Mem.setEnv_blocks (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).blocks = m.blocks := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.setEnv_stacks (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).stacks = m.stacks := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.setEnv_place (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).place = m.place := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.setEnv_ticks (m : Mem) (k : EnvKey) (v : k.Val) : (m.setEnv k v).ticks = m.ticks := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.setEnv_current (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.setEnv k v).current = m.current := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.setEnv_footprint (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.setEnv k v).footprint = m.footprint := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.setEnv_threads (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.setEnv k v).threads = m.threads := by
+  cases k <;> rfl
+
+/-- `m'` has `m`'s stack states, placement, step count and environment (`Mem.env`): a step that
+only records accesses, reads, writes bytes, or changes clocks, threads' views or atomic locations.
+(The stack tokens, the step meter and the environment fragments of the full-state logic read only
+these and the blocks: `ZigLean/Sep/Full/MemAuth.lean`.) -/
 def Mem.Aux (m m' : Mem) : Prop :=
-  m'.stacks = m.stacks ∧ m'.place = m.place ∧ m'.ticks = m.ticks ∧ m'.dev = m.dev
+  m'.stacks = m.stacks ∧ m'.place = m.place ∧ m'.ticks = m.ticks ∧ m'.env = m.env
 
 theorem Mem.Aux.refl (m : Mem) : m.Aux m := ⟨rfl, rfl, rfl, rfl⟩
 
@@ -538,8 +620,8 @@ theorem Mem.Aux.trans {m₁ m₂ m₃ : Mem} (h₁ : m₁.Aux m₂) (h₂ : m₂
 /-- The step count of an `Aux` step. -/
 theorem Mem.Aux.ticks {m m' : Mem} (h : m.Aux m') : m'.ticks = m.ticks := h.2.2.1
 
-/-- The device state of an `Aux` step. -/
-theorem Mem.Aux.dev {m m' : Mem} (h : m.Aux m') : m'.dev = m.dev := h.2.2.2
+/-- The environment of an `Aux` step. -/
+theorem Mem.Aux.env {m m' : Mem} (h : m.Aux m') : m'.env = m.env := h.2.2.2
 
 @[simp] theorem Mem.readAt_stacks {m : Mem} {blk : Block} {block : BlockId} {off len : Nat}
     {kind : AccessKind} : (m.readAt blk block off len kind).stacks = m.stacks :=

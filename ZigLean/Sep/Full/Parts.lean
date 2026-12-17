@@ -265,7 +265,7 @@ theorem FTotalTriple.storeBytes_parts {P : FAssn} {Q : Unit → FAssn} {q p : Pt
     have hax : m'.Aux m₃ ∧ m₃.current = m'.current := by
       obtain ⟨h1, hc1⟩ := storeParts_aux _ hrun'
       obtain ⟨b, blk, o, -, -, -, rfl⟩ := Conc.Proto.storeBytes_ok h3
-      exact ⟨⟨h1.1.symm, h1.2.1.symm, h1.ticks.symm, h1.dev.symm⟩, hc1.symm⟩
+      exact ⟨⟨h1.1.symm, h1.2.1.symm, h1.ticks.symm, h1.env.symm⟩, hc1.symm⟩
     refine ⟨(), m₃, r', ?_, Holds.congrMem hb3 ha3 hh' (MemAuth.Keep.of_aux hb3 hax.1 hax.2), hq,
       ⟨⟨hs3⟩, ?_, ?_⟩⟩
     · exact h3

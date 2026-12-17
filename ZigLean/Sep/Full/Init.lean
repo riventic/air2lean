@@ -72,7 +72,7 @@ theorem holds_exts {m : Mem} {h : FHeap} {k : Know} {E : BlockId → Option (Nat
   · exact exts_ok E
   · show ExtTrue m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact ht
   · show ClFresh m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact fun _ _ _ => rfl
-  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac ((Ghost.exts E).add Ghost.unit).dev
+  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac ((Ghost.exts E).add Ghost.unit).env
     simpa using MemAuth.unit hns
 
 /-! ## The memory at program start -/

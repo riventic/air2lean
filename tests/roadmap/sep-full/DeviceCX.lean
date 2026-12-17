@@ -7,7 +7,8 @@ import ZigLean.Mem.Device
 Until 2026-11-25 `Holds` did not read `Mem.dev`: a memory whose device oracles answer nothing held
 the same resources as any other, so every `FTriple` of a device read had a precondition that no
 memory satisfies (engine-ledger row `device-read-rules`). Since the maintainer decision of
-2026-11-25 the device state is an exclusive ghost component (`devOwn`, `MemAuth.dev`):
+2026-11-25 the device state is an exclusive ghost component (`devOwn`, `MemAuth.env`; since
+2026-12-17 one instance of the environment-fragment family, `envOwn .dev`):
 
 1. `vload_no_triple`, `vasm_no_triple`: **a device read has no triple without `devOwn`**. A
    resource and a frame that hold no device fragment are held as well by the memory whose oracles
@@ -15,11 +16,11 @@ memory satisfies (engine-ledger row `device-read-rules`). Since the maintainer d
    triple forbids. So the device state must be owned, exactly as before; what changed is that it
    now can be.
 2. `vload_run_of_devOwn`: **`devOwn D` fixes the read**: the memory's device state is `D`
-   (`Holds.dev`), so the read answers what `D`'s oracle answers for `D`'s trace.
+   (`Holds.env`), so the read answers what `D`'s oracle answers for `D`'s trace.
 3. `vload_step_holds`: **the read's step keeps `Holds`**: the memory after the read (one more
-   event) holds the resource with `devOwn` of the longer trace (`Holds.setDev`), with the same
+   event) holds the resource with `devOwn` of the longer trace (`Holds.setEnv`), with the same
    frame. Together with 2 this is the memory side of the `vload` rule.
-4. `devOwn_twice`: two `devOwn` are never held together (`Holds.devOwn_excl`).
+4. `devOwn_twice`: two `devOwn` are never held together (`Holds.envOwn_excl`).
 
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
@@ -37,10 +38,8 @@ def silent (m : Mem) : Mem := { m with dev := silentDev m }
 
 /-- **Without device fragments `Holds` does not read the device state.** -/
 theorem holds_silent {m : Mem} {r rF : Res} (hh : Holds m r rF)
-    (h0 : ∀ D, (r.gh.add rF.gh).dev D = 0) : Holds (silent m) r rF := by
-  exact hh.devChange (g' := r.gh) (silentDev m) rfl
-    (hh.ghost.2.2.2.withDevState (silentDev m) fun D hD =>
-      absurd hD (by rw [h0 D]; exact Nat.lt_irrefl 0))
+    (h0 : ∀ D : DevState, (r.gh.add rF.gh).env ⟨.dev, D⟩ = 0) : Holds (silent m) r rF :=
+  hh.envChange (g' := r.gh) .dev (silentDev m) rfl (hh.ghost.2.2.2.setEnv_free .dev (silentDev m) h0)
 
 theorem fseq_silent {m : Mem} (hs : m.FSeq) : (silent m).FSeq := ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩
 
@@ -69,7 +68,7 @@ theorem vasm_silent (d : Device) (t : String) (ins : List Nat) (bits : Nat) (m :
 theorem vload_no_triple {d : Device} {bits align : Nat} {p : Ptr} {P : FAssn}
     {Q : BitVec bits → FAssn} (ht : FTriple P (vload d bits align p) Q)
     {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) (hs : m.FSeq)
-    (h0 : ∀ D, (r.gh.add rF.gh).dev D = 0) : False := by
+    (h0 : ∀ D : DevState, (r.gh.add rF.gh).env ⟨.dev, D⟩ = 0) : False := by
   have h := ht (silent m) r rF (holds_silent hh h0) hp (fseq_silent hs)
   obtain ⟨e, he, hr⟩ := vload_silent d bits align p m
   rw [hr] at h
@@ -78,7 +77,7 @@ theorem vload_no_triple {d : Device} {bits align : Nat} {p : Ptr} {P : FAssn}
 theorem vasm_no_triple {d : Device} {t : String} {ins : List Nat} {bits : Nat} {P : FAssn}
     {Q : BitVec bits → FAssn} (ht : FTriple P (vasm d t ins bits) Q)
     {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) (hs : m.FSeq)
-    (h0 : ∀ D, (r.gh.add rF.gh).dev D = 0) : False := by
+    (h0 : ∀ D : DevState, (r.gh.add rF.gh).env ⟨.dev, D⟩ = 0) : False := by
   have h := ht (silent m) r rF (holds_silent hh h0) hp (fseq_silent hs)
   obtain ⟨e, he, hr⟩ := vasm_silent d t ins bits m
   rw [hr] at h
@@ -90,22 +89,22 @@ theorem vload_run_of_devOwn {d : Device} {bits align addr : Nat} {p : Ptr} {D : 
     (hr : (devOwn D ⋆ R) r) (hp : devAddr? p = some addr) (hal : addr % align = 0)
     (hrd : d.readable addr bits = true) (ho : D.oracle D.trace addr bits = some v) :
     (vload d bits align p).run m = pure (v, m.withEvent (.read addr bits v.toNat)) := by
-  obtain rfl := hh.dev hr
+  obtain rfl := hh.env hr
   exact vload_run hp hal hrd ho
 
 /-- **The read's step keeps `Holds`**, with `devOwn` of the longer trace and the same frame. -/
 theorem vload_step_holds {D : DevState} {addr bits : Nat} {v : BitVec bits} {m : Mem}
-    {r rF : Res} (hh : Holds m ⟨r.heap, r.know, (Ghost.devAt D).add r.gh⟩ rF) :
+    {r rF : Res} (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt .dev D).add r.gh⟩ rF) :
     Holds (m.withEvent (.read addr bits v.toNat))
-      ⟨r.heap, r.know, (Ghost.devAt { D with trace := D.trace ++ [.read addr bits v.toNat] }).add r.gh⟩
+      ⟨r.heap, r.know, (Ghost.envAt .dev { D with trace := D.trace ++ [.read addr bits v.toNat] }).add r.gh⟩
       rF := by
-  obtain rfl := hh.dev (devOwn_sep_intro (R := fun x => x = r) rfl)
-  exact hh.setDev _
+  obtain rfl := hh.env (envOwn_sep_intro (k := .dev) (R := fun x => x = r) rfl)
+  exact hh.setEnv (k := .dev) _
 
 /-- **Two `devOwn` are never held together.** -/
 theorem devOwn_twice {m : Mem} {r rF : Res} {D D' : DevState} (hh : Holds m r rF)
     (h : (devOwn D ⋆ devOwn D' ⋆ emp) r) : False :=
-  hh.devOwn_excl h
+  hh.envOwn_excl h
 
 end Zig.Full.DeviceCX
 

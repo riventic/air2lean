@@ -43,7 +43,7 @@ theorem _root_.Zig.Mem.FSeq.ticked {m : Mem} (hs : m.FSeq) : m.ticked.FSeq :=
 the new cell is valid and authorized in the memory after the step. -/
 theorem GOk.ticked {m : Mem} {g gF g' : Ghost} (h : GOk m g gF) (hl : g'.led = g.led)
     (hx : g'.extent = g.extent) (hc : g'.cl = g.cl) (hv : (g'.add gF).ac.Valid)
-    (hM : MemAuth m.ticked (g'.add gF).ac (g'.add gF).dev) : GOk m.ticked g' gF := by
+    (hM : MemAuth m.ticked (g'.add gF).ac (g'.add gF).env) : GOk m.ticked g' gF := by
   obtain ⟨⟨hV, hF⟩, ht, hcf, -⟩ := h
   replace ht := ht.keep (m' := m.ticked) (KeepsExt.of_blocks rfl)
   replace hcf := hcf.mono (m' := m.ticked) (Nat.le_refl _)

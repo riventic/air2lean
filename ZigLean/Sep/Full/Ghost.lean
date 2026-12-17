@@ -468,15 +468,15 @@ theorem gauth_epTok_whole {γ e e' : Nat} {M : GMap} {p : STag} {q : Frac} {r : 
 /-! ## Frame-preserving updates -/
 
 /-- `P` can become `P'` by a ghost update: every resource of `P` is replaced, with the same bytes,
-knowledge, extent claims, counter cell and device cell, by one of `P'` that composes with every
-ghost frame the old one composed with, and under whose ledgers every extent claim that was true
-stays true. (The counter cell and the device cell change only with the memory's consent:
-`EUpd`.) -/
+knowledge, extent claims, counter cell and environment cell, by one of `P'` that composes with
+every ghost frame the old one composed with, and under whose ledgers every extent claim that was
+true stays true. (The counter cell and the environment cell change only with the memory's
+consent: `EUpd`.) -/
 def Upd (P P' : FAssn) : Prop :=
   ∀ r, P r → ∀ g, Ghost.Ok r.gh g →
     ∃ r', P' r' ∧ r'.heap = r.heap ∧ r'.know = r.know ∧ r'.gh.extent = r.gh.extent ∧
       r'.gh.cl = r.gh.cl ∧ r'.gh.ac = r.gh.ac ∧ r'.gh.share = r.gh.share ∧
-        r'.gh.dev = r.gh.dev ∧ Ghost.Ok r'.gh g ∧
+        r'.gh.env = r.gh.env ∧ Ghost.Ok r'.gh g ∧
           ∀ m, ExtTrue m (r.gh.add g) → ExtTrue m (r'.gh.add g)
 
 /-- What an authority `●(e, M)` and a token `◯(e, i ↦ g)` say about a frame `d` they compose
@@ -868,7 +868,7 @@ def Ghost.ofAC (c : KCell) : Ghost := { Ghost.unit with ac := c }
 
 @[simp] theorem Ghost.ofAC_ac (c : KCell) : (Ghost.ofAC c).ac = c := rfl
 
-@[simp] theorem Ghost.ofAC_dev (c : KCell) : (Ghost.ofAC c).dev = DCell.unit := rfl
+@[simp] theorem Ghost.ofAC_env (c : KCell) : (Ghost.ofAC c).env = EnvCell.unit := rfl
 
 theorem Ghost.ofAC_add (a b : KCell) : (Ghost.ofAC a).add (Ghost.ofAC b) = Ghost.ofAC (a.add b) := by
   ext1 <;> (try funext x) <;> (try funext y) <;> simp [Ghost.ofAC, Ghost.add, Ghost.unit]
@@ -969,7 +969,7 @@ theorem Holds.credits_le {m : Mem} {r rF : Res} {R R' : FAssn} {n N : Nat} (hh :
 theorem GOk.ac_change {m : Mem} {g gF g' gF' : Ghost} (h : GOk m g gF)
     (hl : (g'.add gF').led = (g.add gF).led) (hx : (g'.add gF').extent = (g.add gF).extent)
     (hc : (g'.add gF').cl = (g.add gF).cl) (hv : (g'.add gF').ac.Valid)
-    (hM : MemAuth m (g'.add gF').ac (g'.add gF').dev) : GOk m g' gF' := by
+    (hM : MemAuth m (g'.add gF').ac (g'.add gF').env) : GOk m g' gF' := by
   obtain ⟨⟨hV, hF⟩, ht, hcf, -⟩ := h
   unfold GOk Ghost.Ok
   generalize g.add gF = G at hV hF ht hcf hl hx hc
@@ -983,7 +983,7 @@ states: a stack push or pop, a budget at program start). -/
 theorem GOk.reAC {m m' : Mem} {g gF g' gF' : Ghost} (h : GOk m g gF) (hb : m'.blocks = m.blocks)
     (hl : (g'.add gF').led = (g.add gF).led) (hx : (g'.add gF').extent = (g.add gF).extent)
     (hc : (g'.add gF').cl = (g.add gF).cl) (hv : (g'.add gF').ac.Valid)
-    (hM : MemAuth m' (g'.add gF').ac (g'.add gF').dev) : GOk m' g' gF' := by
+    (hM : MemAuth m' (g'.add gF').ac (g'.add gF').env) : GOk m' g' gF' := by
   obtain ⟨⟨hV, hF⟩, ht, hcf, -⟩ := h
   replace ht := ht.keep (m' := m') (KeepsExt.of_blocks hb)
   replace hcf := hcf.mono (m' := m') (by rw [hb]; exact Nat.le_refl _)
@@ -1184,100 +1184,127 @@ theorem Holds.dropCurF {m : Mem} {r rF : Res} {t : ThreadId}
   · funext b; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
 
-/-! ## The device state (`docs/sep-full-state.md` §Device state)
+/-! ## Environment fragments (`docs/sep-full-state.md` §Environment fragments)
 
-The device state `Mem.dev` (oracles and trace, L13, `ZigLean/Mem/Device.lean`) is an exclusive
-ghost component (maintainer decision 2026-11-25), as the stack depth and the step ticks are:
-`devOwn D` holds the device cell's one fragment, and the memory admits at most one, of its own
-device state (`MemAuth.dev`). So `devOwn D` names the memory's device state (`Holds.dev`), two of
-them never compose (`Holds.devOwn_excl`), and no step but a device step changes `Mem.dev`
-(`MemAuth.Keep.dev`). A device step replaces both together (`Holds.setDev`). A frame-preserving
-ghost update keeps the device cell (`Upd`); only an adequacy theorem hands `devOwn m.dev` to a
-program (`Holds.addDev`). Without `devOwn` no triple of a device read exists
-(`tests/roadmap/sep-full/DeviceCX.lean`). -/
+The environment components (`EnvKey`, `Mem.env`: the device state `Mem.dev` with its oracles and
+trace, L13; the installed host `Mem.host`, ENV-01/03; the clock-read count `Mem.os.clockReads`,
+OSK-01) are exclusive ghost components, one family (maintainer decisions 2026-11-25 for the
+device state, 2026-12-17 option (B) of PR #1135 for the family), as the stack depth and the step
+ticks are: `envOwn k v` holds the environment cell's one fragment of component `k`, and the memory
+admits at most one per component, of its own value (`MemAuth.env`). So `envOwn k v` names the
+memory's value (`Holds.env`), two fragments of one component never compose (`Holds.envOwn_excl`),
+and no step but `k`'s own primitive changes it (`MemAuth.Keep.env`). That primitive replaces both
+together (`Holds.setEnv`). A frame-preserving ghost update keeps the environment cell (`Upd`);
+only an adequacy theorem hands `envOwn k (m.env k)` to a program (`Holds.addEnv`). Each of these
+is proved once for every component; `devOwn`, `hostOwn` and `clockOwn` are the instances. Without
+`devOwn` no triple of a device read exists (`tests/roadmap/sep-full/DeviceCX.lean`). -/
 
-/-- The ghost state with the device fragment of `D` and nothing else. -/
-noncomputable def Ghost.devAt (D : DevState) : Ghost := { Ghost.unit with dev := DCell.one D }
+/-- The ghost state with the environment fragment `⟨k, v⟩` and nothing else. -/
+noncomputable def Ghost.envAt (k : EnvKey) (v : k.Val) : Ghost :=
+  { Ghost.unit with env := EnvCell.one ⟨k, v⟩ }
 
-@[simp] theorem Ghost.devAt_dev (D : DevState) : (Ghost.devAt D).dev = DCell.one D := rfl
+@[simp] theorem Ghost.envAt_env (k : EnvKey) (v : k.Val) : (Ghost.envAt k v).env = EnvCell.one ⟨k, v⟩ :=
+  rfl
 
-@[simp] theorem Ghost.devAt_ac (D : DevState) : (Ghost.devAt D).ac = ACell.unit := rfl
+@[simp] theorem Ghost.envAt_ac (k : EnvKey) (v : k.Val) : (Ghost.envAt k v).ac = ACell.unit := rfl
 
-/-- **`devOwn D`**: the memory's device state is `D` (its oracles and its trace), and the resource
-holds it exclusively. Owns no bytes, no knowledge. -/
-def devOwn (D : DevState) : FAssn := fun r =>
-  r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh = Ghost.devAt D
+/-- **`envOwn k v`**: the memory's environment component `k` is `v`, and the resource holds it
+exclusively. Owns no bytes, no knowledge. -/
+def envOwn (k : EnvKey) (v : k.Val) : FAssn := fun r =>
+  r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh = Ghost.envAt k v
 
-theorem devOwn_intro (D : DevState) : devOwn D ⟨FHeap.empty, Know.none, Ghost.devAt D⟩ :=
+/-- **`devOwn D`**: the memory's device state is `D` (its oracles and its trace). -/
+abbrev devOwn (D : DevState) : FAssn := envOwn .dev D
+
+/-- **`hostOwn H`**: the memory's installed host is `H` (its operations, their state and the event
+log; ENV-01/03). -/
+abbrev hostOwn (H : Env.Host) : FAssn := envOwn .host H
+
+/-- **`clockOwn n`**: `n` clock reads have run so far (the index of the next one into the clock
+oracle, OSK-01). -/
+abbrev clockOwn (n : Nat) : FAssn := envOwn .clock n
+
+theorem envOwn_intro (k : EnvKey) (v : k.Val) : envOwn k v ⟨FHeap.empty, Know.none, Ghost.envAt k v⟩ :=
   ⟨rfl, rfl, rfl⟩
 
-/-- The device cell of a resource and its frame, with the fragment of `D` split off. -/
-theorem Ghost.devAt_add_dev (D : DevState) (g gF : Ghost) (X : DevState) :
-    (((Ghost.devAt D).add g).add gF).dev X = DCell.one D X + (g.dev X + gF.dev X) := by
+/-- The environment cell of a resource and its frame, with the fragment `⟨k, v⟩` split off. -/
+theorem Ghost.envAt_add_env (k : EnvKey) (v : k.Val) (g gF : Ghost) (x : EnvFrag) :
+    (((Ghost.envAt k v).add g).add gF).env x = EnvCell.one ⟨k, v⟩ x + (g.env x + gF.env x) := by
   simp [Nat.add_assoc]
 
-/-- **`devOwn D` names the memory's device state.** -/
-theorem Holds.dev {m : Mem} {r rF : Res} {R : FAssn} {D : DevState} (hh : Holds m r rF)
-    (h : (devOwn D ⋆ R) r) : m.dev = D := by
+/-- **`envOwn k v` names the memory's value of `k`.** -/
+theorem Holds.env {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v : k.Val} (hh : Holds m r rF)
+    (h : (envOwn k v ⋆ R) r) : m.env k = v := by
   obtain ⟨r₁, r₂, -, rfl, ⟨-, -, g1⟩, -⟩ := h
-  exact (hh.ghost.2.2.2.dev_only (D := D) (e := fun X => r₂.gh.dev X + rF.gh.dev X) fun X => by
-    simp only [Ghost.add_dev, g1, Ghost.devAt_dev]; omega).1
+  exact (hh.ghost.2.2.2.env_only (v := v) (e := fun x => r₂.gh.env x + rF.gh.env x) fun x => by
+    simp only [Ghost.add_env, g1, Ghost.envAt_env]; omega).1
 
-/-- **Two `devOwn` never compose**: a held resource has at most one device fragment. -/
-theorem Holds.devOwn_excl {m : Mem} {r rF : Res} {R : FAssn} {D D' : DevState} (hh : Holds m r rF)
-    (h : (devOwn D ⋆ devOwn D' ⋆ R) r) : False := by
+/-- **Two fragments of one component never compose**: a held resource has at most one fragment
+of each environment component. -/
+theorem Holds.envOwn_excl {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v v' : k.Val}
+    (hh : Holds m r rF) (h : (envOwn k v ⋆ envOwn k v' ⋆ R) r) : False := by
   obtain ⟨r₁, r₂, -, rfl, ⟨-, -, g1⟩, ⟨r₃, r₄, -, rfl, ⟨-, -, g3⟩, -⟩⟩ := h
-  have h3 : (r₃.gh.add r₄.gh).dev D' + rF.gh.dev D' = 0 :=
-    (hh.ghost.2.2.2.dev_only (D := D) (e := fun X => (r₃.gh.add r₄.gh).dev X + rF.gh.dev X)
-      fun X => by simp only [Ghost.add_dev, g1, Ghost.devAt_dev]; omega).2 D'
-  rw [Ghost.add_dev, g3, Ghost.devAt_dev, DCell.one_self] at h3
+  have h3 : (r₃.gh.add r₄.gh).env ⟨k, v'⟩ + rF.gh.env ⟨k, v'⟩ = 0 :=
+    (hh.ghost.2.2.2.env_only (v := v) (e := fun x => (r₃.gh.add r₄.gh).env x + rF.gh.env x)
+      fun x => by simp only [Ghost.add_env, g1, Ghost.envAt_env]; omega).2 v'
+  rw [Ghost.add_env, g3, Ghost.envAt_env, EnvCell.one_self] at h3
   omega
 
-/-- A ghost state with the device fragment of `D` added differs only in its device cell. -/
-theorem Ghost.devAt_add_eq (D : DevState) (G : Ghost) :
-    (Ghost.devAt D).add G = { G with dev := fun X => DCell.one D X + G.dev X } := by
-  ext1 <;> (try funext x) <;> (try funext y) <;> simp [Ghost.add, Ghost.devAt, Ghost.unit]
+/-- A ghost state with the fragment `⟨k, v⟩` added differs only in its environment cell. -/
+theorem Ghost.envAt_add_eq (k : EnvKey) (v : k.Val) (G : Ghost) :
+    (Ghost.envAt k v).add G = { G with env := fun x => EnvCell.one ⟨k, v⟩ x + G.env x } := by
+  ext1 <;> (try funext x) <;> (try funext y) <;> simp [Ghost.add, Ghost.envAt, Ghost.unit]
 
-/-- **Only the device cell and the device state change**: the memory with the device state `D'`
-holds the resource with the ghost state `g'`, which differs from `r`'s only in the device cell
-(`he`), if it authorizes the new device cell. -/
-theorem Holds.devChange {m : Mem} {r rF : Res} {g' : Ghost} (D' : DevState) (hh : Holds m r rF)
-    (he : g'.add rF.gh = { r.gh.add rF.gh with dev := (g'.add rF.gh).dev })
-    (hM : MemAuth { m with dev := D' } (r.gh.add rF.gh).ac (g'.add rF.gh).dev) :
-    Holds { m with dev := D' } ⟨r.heap, r.know, g'⟩ rF := by
+/-- A component's own step keeps the memory's sequential well-formedness (`Mem.FSeq` reads no
+environment component). -/
+theorem _root_.Zig.Mem.FSeq.setEnv {m : Mem} (h : m.FSeq) (k : EnvKey) (v : k.Val) :
+    (m.setEnv k v).FSeq := by
+  cases k <;> exact h
+
+/-- **Only the environment cell and one component change**: the memory with `k` set to `v'` holds
+the resource with the ghost state `g'`, which differs from `r`'s only in the environment cell
+(`he`), if it authorizes the new cell. -/
+theorem Holds.envChange {m : Mem} {r rF : Res} {g' : Ghost} (k : EnvKey) (v' : k.Val)
+    (hh : Holds m r rF) (he : g'.add rF.gh = { r.gh.add rF.gh with env := (g'.add rF.gh).env })
+    (hM : MemAuth (m.setEnv k v') (r.gh.add rF.gh).ac (g'.add rF.gh).env) :
+    Holds (m.setEnv k v') ⟨r.heap, r.know, g'⟩ rF := by
   obtain ⟨hd, hm, hk, hkF, hok, ht, hcf, -⟩ := hh
-  refine ⟨hd, ?_, hk, hkF, ?_⟩
-  · show SMatch _ _ (g'.add rF.gh).share
-    rw [he]
-    exact hm.of_whole hm.whole fun _ => id
-  · show GOk _ g' rF.gh
-    unfold GOk Ghost.Ok
-    rw [he]
-    exact ⟨hok, ht, hcf, hM⟩
+  cases k <;>
+  · refine ⟨hd, ?_, hk, hkF, ?_⟩
+    · show SMatch _ _ (g'.add rF.gh).share
+      rw [he]
+      exact hm.of_whole hm.whole fun _ => id
+    · show GOk _ g' rF.gh
+      unfold GOk Ghost.Ok
+      rw [he]
+      exact ⟨hok, ht, hcf, hM⟩
 
-/-- **A device step** (`ZigLean/Mem/Device.lean`: `vload`, `vstore`, `vasm`, `vasmEffect`):
-the memory with the device state `D'` holds the resource with `devOwn D'` in place of `devOwn D`.
-Nothing else of the memory, the resource or the frame changes. -/
-theorem Holds.setDev {m : Mem} {r rF : Res} {D : DevState} (D' : DevState)
-    (hh : Holds m ⟨r.heap, r.know, (Ghost.devAt D).add r.gh⟩ rF) :
-    Holds { m with dev := D' } ⟨r.heap, r.know, (Ghost.devAt D').add r.gh⟩ rF :=
-  hh.devChange D' (Ghost.ext rfl rfl rfl rfl rfl rfl)
-    (hh.ghost.2.2.2.setDev D' (Ghost.devAt_add_dev D r.gh rF.gh) (Ghost.devAt_add_dev D' r.gh rF.gh))
+/-- **A component's own step** (a device step `vload`/`vstore`/`vasm`/`vasmEffect`, a host
+request `Env.Linux.read`/`write`/`close`, a clock read `Os.readClock`): the memory with `k` set to
+`v'` holds the resource with `envOwn k v'` in place of `envOwn k v`. Nothing else of the memory,
+the resource or the frame changes. -/
+theorem Holds.setEnv {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val)
+    (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k v).add r.gh⟩ rF) :
+    Holds (m.setEnv k v') ⟨r.heap, r.know, (Ghost.envAt k v').add r.gh⟩ rF :=
+  hh.envChange k v' (Ghost.ext rfl rfl rfl rfl rfl rfl)
+    (hh.ghost.2.2.2.setEnv v' (Ghost.envAt_add_env k v r.gh rF.gh) (Ghost.envAt_add_env k v' r.gh rF.gh))
 
-/-- **The adequacy step of the device state**: a memory that holds `r` with frame `rF`, which
-hold no device fragment, holds `r` with `devOwn m.dev` added. Only an adequacy theorem uses it: no
-judgment can (the frame is fixed, and may hold the fragment). -/
-theorem Holds.addDev {m : Mem} {r rF : Res} (hh : Holds m r rF) (h0 : ∀ X, (r.gh.add rF.gh).dev X = 0) :
-    Holds m ⟨r.heap, r.know, (Ghost.devAt m.dev).add r.gh⟩ rF :=
-  hh.devChange (g' := (Ghost.devAt m.dev).add r.gh) m.dev
-    (by rw [Ghost.add_assoc, Ghost.devAt_add_eq])
-    (hh.ghost.2.2.2.addDev h0 fun X => by simp [Nat.add_assoc])
+/-- **The adequacy step of an environment component**: a memory that holds `r` with frame `rF`,
+which hold no fragment of `k`, holds `r` with `envOwn k (m.env k)` added. Only an adequacy theorem
+uses it: no judgment can (the frame is fixed, and may hold the fragment). -/
+theorem Holds.addEnv {m : Mem} {r rF : Res} (k : EnvKey) (hh : Holds m r rF)
+    (h0 : ∀ v : k.Val, (r.gh.add rF.gh).env ⟨k, v⟩ = 0) :
+    Holds m ⟨r.heap, r.know, (Ghost.envAt k (m.env k)).add r.gh⟩ rF := by
+  have h := hh.envChange (g' := (Ghost.envAt k (m.env k)).add r.gh) k (m.env k)
+    (by rw [Ghost.add_assoc, Ghost.envAt_add_eq])
+    (by rw [Mem.setEnv_env]; exact hh.ghost.2.2.2.addEnv k h0 fun x => by simp [Nat.add_assoc])
+  rwa [Mem.setEnv_env] at h
 
-/-- The resource with `devOwn D` added. -/
-theorem devOwn_sep_intro {R : FAssn} {r : Res} {D : DevState} (h : R r) :
-    (devOwn D ⋆ R) ⟨r.heap, r.know, (Ghost.devAt D).add r.gh⟩ :=
-  ⟨⟨FHeap.empty, Know.none, Ghost.devAt D⟩, r, (FHeap.disjoint_empty _).symm,
-    by simp [FHeap.empty_union, Know.none_union], devOwn_intro D, h⟩
+/-- The resource with `envOwn k v` added. -/
+theorem envOwn_sep_intro {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : R r) :
+    (envOwn k v ⋆ R) ⟨r.heap, r.know, (Ghost.envAt k v).add r.gh⟩ :=
+  ⟨⟨FHeap.empty, Know.none, Ghost.envAt k v⟩, r, (FHeap.disjoint_empty _).symm,
+    by simp [FHeap.empty_union, Know.none_union], envOwn_intro k v, h⟩
 
 end Full
 end Zig
