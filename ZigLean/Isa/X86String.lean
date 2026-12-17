@@ -195,8 +195,13 @@ theorem run_movs (b : StrBlock) (h : b.op = .movs) (acc : BitVec 64) (src : Arra
     simp only [List.map_map]
     apply List.map_congr_left
     intro j _
-    have hn : ¬ ((((n * b.w.bytes : Nat) : Int) + (j : Int)) < 0) := by omega
-    have ht : (((n * b.w.bytes : Nat) : Int) + (j : Int)).toNat = n * b.w.bytes + j := by omega
+    have hn : ¬ ((n : Int) * (b.w.bytes : Int) + (j : Int) < 0) := by
+      have := Int.natCast_nonneg (n * b.w.bytes); push_cast at this; omega
+    have ht : ((n : Int) * (b.w.bytes : Int) + (j : Int)).toNat = n * b.w.bytes + j := by
+      have e : (n : Int) * (b.w.bytes : Int) + (j : Int) = ((n * b.w.bytes + j : Nat) : Int) := by
+        push_cast; rfl
+      rw [e]
+      simp
     simp [elemByte, h, offset, srcAt, hn, ht]
 
 /-- `rep movs` copies its source region: the written bytes are the bytes read, whenever the
