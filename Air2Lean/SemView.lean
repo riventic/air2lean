@@ -559,8 +559,6 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact noPtr_partWise.packedBitCast_ok (by assumption) _
     | exact optCast_noPtr _ _ _ (by assumption)
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
-    | ((with_reducible apply okR_pure); exact noPtr_partWise.pair (noPtr_partWise.unionTagVal ‹_›) ‹_›)
-    | (exact noPtr_partWise.unionField _ _ _ _ ‹_›)
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
     | exact ofList_mapM_noPtr h _ _
     | ((with_reducible apply okR_bind); intro _)
@@ -570,6 +568,9 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact errWrap_ok
     | (exact noPtr_partWise.field _ _ ‹_›)
     | (exact noPtr_partWise.item _ _ ‹_›)
+    -- Tagged unions last: their unifications are the costly ones on the other arms' goals.
+    | ((with_reducible apply okR_pure); exact noPtr_partWise.pair (noPtr_partWise.unionTagVal ‹_›) ‹_›)
+    | (exact noPtr_partWise.unionField _ _ _ _ ‹_›)
     | split)
 
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
