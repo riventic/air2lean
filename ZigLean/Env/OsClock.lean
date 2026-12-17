@@ -45,15 +45,19 @@ monotone clocks (`Os.Env.ClockMono`, `Valid`'s `clock_mono`) give
 theorem withOsClock_contract {σ : Type} {ops : Ops σ} {errs : List IoError} (env : Os.Env)
     (hc : Contract ops errs) (hmono : env.ClockMono) :
     Contract (ops.withOsClock env) errs where
-  readBound s h max bytes s' ho hr :=
-    hc.readBound s.1 h max bytes _ ho (Prod.ext (congrArg Prod.fst hr) rfl)
-  readError s h max e s' ho hr :=
-    hc.readError s.1 h max e _ ho (Prod.ext (congrArg Prod.fst hr) rfl)
+  readBound s h max bytes s' ho hr := by
+    simp only [Ops.withOsClock, Prod.mk.injEq] at hr
+    exact hc.readBound s.1 h max bytes _ ho (Prod.ext hr.1 rfl)
+  readError s h max e s' ho hr := by
+    simp only [Ops.withOsClock, Prod.mk.injEq] at hr
+    exact hc.readError s.1 h max e _ ho (Prod.ext hr.1 rfl)
   readFrame s h max h' ho := hc.readFrame s.1 h max h' ho
-  writeProgress s h buf n s' ho hne hw :=
-    hc.writeProgress s.1 h buf n _ ho hne (Prod.ext (congrArg Prod.fst hw) rfl)
-  writeError s h buf e s' ho hw :=
-    hc.writeError s.1 h buf e _ ho (Prod.ext (congrArg Prod.fst hw) rfl)
+  writeProgress s h buf n s' ho hne hw := by
+    simp only [Ops.withOsClock, Prod.mk.injEq] at hw
+    exact hc.writeProgress s.1 h buf n _ ho hne (Prod.ext hw.1 rfl)
+  writeError s h buf e s' ho hw := by
+    simp only [Ops.withOsClock, Prod.mk.injEq] at hw
+    exact hc.writeError s.1 h buf e _ ho (Prod.ext hw.1 rfl)
   writeFrame s h buf h' ho := hc.writeFrame s.1 h buf h' ho
   closeReleases s h ho := hc.closeReleases s.1 h ho
   closeFrame s h h' hne := hc.closeFrame s.1 h h' hne
