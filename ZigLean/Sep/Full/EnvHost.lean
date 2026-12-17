@@ -42,15 +42,19 @@ result and the host after the request (`Host.afterWrite`); the bytes stay. -/
     have hl := (loadBytes_bytesAt (q := q) (A := A) (S := S) (K := K) (bs := bs) (k := k)
       (al := 1) hn hk (Nat.mod_one _)).frame (R := hostOwn H)
     obtain ⟨x, m1, r1, hrun, hh1, hq1, hs1⟩ := hl.runs hh (sep_comm hp) hs
-    obtain ⟨rfl, hq1⟩ := sep_lift.mp (sep_assoc hq1)
-    have hH1 : m1.host = H := hh1.env (sep_comm hq1)
-    obtain ⟨r₂, hb₂, rfl⟩ := envOwn_sep_elim (sep_comm hq1)
+    have hq1' : ((⟪x = bs.extract k (k + n)⟫ ⋆ up (bytesAt q A S K bs)) ⋆ hostOwn H) r1 := hq1
+    have hq2 : (⟪x = bs.extract k (k + n)⟫ ⋆ (up (bytesAt q A S K bs) ⋆ hostOwn H)) r1 :=
+      sep_assoc hq1'
+    obtain ⟨rfl, hq3⟩ := (sep_lift.mp hq2 : x = _ ∧ (up (bytesAt q A S K bs) ⋆ hostOwn H) r1)
+    have hq4 : (hostOwn H ⋆ up (bytesAt q A S K bs)) r1 := sep_comm hq3
+    have hH1 : m1.host = H := hh1.env hq4
+    obtain ⟨r₂, hb₂, rfl⟩ := envOwn_sep_elim hq4
     have hl' : ((loadBytes (q.add k) n 1).run m).run = some (.ok (bs.extract k (k + n), m1)) := by
       rw [hrun]; try rfl
     have hw := Env.Linux.write_ok ⟨hfd, by rw [hH]; exact ho⟩ (by omega) hn64 hl' hbuf
     rw [hH1] at hw
     exact ⟨_, _, _, hw, hh1.putEnv (k := .host) (H.afterWrite h buf).2,
-      sep_lift.mpr ⟨rfl, envOwn_sep_intro hb₂⟩, hs1.putEnv _ _⟩
+      sep_lift.mpr ⟨rfl, envOwn_sep_intro hb₂⟩, hs1.putEnv .host (H.afterWrite h buf).2⟩
 
 /-- **`read` of at most `n` bytes** into byte `k` on of owned bytes (not a `const` global) on an
 open handle of a host that meets ENV-01's contract: the raw return (`readRet`), the host after the
@@ -95,9 +99,13 @@ request (`Host.afterRead`), and the received bytes (`readGot`, none on an error)
         have hsz : (Env.Linux.received bytes).size = bytes.length := Env.Linux.received_size bytes
         have hst := (storeBytes_bytesAt (q := q) (A := A) (S := S) (K := K) (bs := bs) (k := k)
           (al := 1) (bs' := Env.Linux.received bytes)
-          (by rw [hsz]; exact List.length_pos_of_ne_nil hne) (by omega) (Nat.mod_one _) hK).frame
+          (by
+            rw [hsz]
+            cases bytes with
+            | nil => exact absurd rfl hne
+            | cons _ _ => exact Nat.succ_pos _) (by omega) (Nat.mod_one _) hK).frame
           (R := hostOwn (H.afterRead h n).2)
-        obtain ⟨-, m2, r3, hrun, hh3, hq3, hs3⟩ :=
+        obtain ⟨u, m2, r3, hrun, hh3, hq3, hs3⟩ :=
           hst.runs hh1 (sep_comm (envOwn_sep_intro hb₂)) hs1
         have hse : ((storeBytes (q.add k) 1 (Env.Linux.received bytes)).run
             (m.putEnv .host (m.host.afterRead h n).2)).run = some (.ok ((), m2)) := by
@@ -116,7 +124,7 @@ request (`Host.afterRead`), and the received bytes (`readGot`, none on an error)
     have hw := Env.Linux.close_ok (m := m) ⟨hfd, by rw [hH]; exact ho⟩
     rw [hH] at hw
     exact ⟨_, _, _, hw, hh.putEnv (k := .host) (H.afterClose h),
-      sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro hb₂)⟩, hs.putEnv _ _⟩
+      sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro hb₂)⟩, hs.putEnv .host (H.afterClose h)⟩
 
 end FTotalTriple
 
