@@ -1206,9 +1206,9 @@ written through its type's memory dictionary (`itemEnc?`). A slicing is the slic
 and a length; `@fieldParentPtr` and a pointer into a slice's field are `Zig.ptrProject`s.
 
 Where Sema's safety check is a separate instruction, the operation does not repeat it: the bounds
-of a slicing (`outOfBounds`) and, for `@memcpy` from a many-item pointer, the source's length
-(`copyLenMismatch`), which the operand no longer has. The generated code checks both itself
-(`Zig.checkSliceEnd`, the source slice's length), so it is illegal behaviour there where an
+of a slicing (`outOfBounds`) and, for `@memcpy` and `@memmove` from a many-item pointer, the
+source's length (`copyLenMismatch`), which the operand no longer has. The generated code checks
+both itself (`Zig.checkSliceEnd`, the source slice's length), so it is illegal behaviour there where an
 unchecked AIR slicing past the end is not yet: a run of a safe build never reaches either. -/
 
 /-- The item type of a slice, a pointer to an array or a many-item pointer type `t`. A slice and an
@@ -1271,16 +1271,15 @@ def memsetAs (f : Func) (env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (a 
   | none => StateT.lift stuck
 
 /-- The parent check of `@fieldParentPtr` to the type `c` (`docs/illegal-behavior.md` row 40):
-`some none` for an `extern` struct, which needs none; `some (some (size, align))` for a struct
-with no defined layout, which must be a live, aligned object of its size (`Zig.checkParent`);
-`none` for every other parent (a packed struct, a union, a tuple), which stays outside. -/
+`some none` for an `extern` struct, which needs none; `some (some (size, align))` for a parent
+with no defined layout (`parentUnchecked`: an `auto` struct or union, a tuple), which must be a
+live, aligned object of its size (`Zig.checkParent`); `none` for every other parent (a packed
+struct, an `extern` or packed union), which stays outside. -/
 def parentCheck? (f : Func) (c : TyId) : Option (Option (Nat × Nat)) :=
   match f.types[c]? with
-  | some (.struct _ layout _) =>
-    if layout == "extern" then some none
-    else if layout == "auto" then (layoutOf f c).map some
-    else none
-  | _ => none
+  | some (.struct _ "extern" _) => some none
+  | some t => if parentUnchecked t then (layoutOf f c).map some else none
+  | none => none
 
 /-- The parent check of `@fieldParentPtr` to `c` at `r` (`parentCheck?`). -/
 def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
@@ -1382,14 +1381,15 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     match n with
     | some n => do memsetAs f env t p n a v; pure .void
     | none => StateT.lift stuck
-  -- The count is the destination's, else the source's; `@memcpy` checks the source's, if it has
-  -- one, and the overlap (`Zig.memcpy`).
+  -- The count is the destination's, else the source's; both check the source's, if it has one
+  -- (`Zig.checkCopyLen`), and `@memcpy` the overlap (`Zig.memcpy`).
   | .memcpy move dst src => do
     let (dp, dn, da, t) ← StateT.lift (itemsOperand f env dst)
     let (sp, sn, sa, _) ← StateT.lift (itemsOperand f env src)
     match dn.or sn, layoutOf f t with
     | some n, some (size, _) => do
-      if move then Zig.memmove size da sa dp sp n else Zig.memcpy size da sa dp sp n (sn.getD n)
+      if move then do Zig.checkCopyLen n (sn.getD n); Zig.memmove size da sa dp sp n
+      else Zig.memcpy size da sa dp sp n (sn.getD n)
       pure .void
     | _, _ => StateT.lift stuck
   | .fieldParentPtr fp idx => do

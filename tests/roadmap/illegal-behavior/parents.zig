@@ -18,12 +18,13 @@ pub fn structParent(p: *u64) *S {
     return @fieldParentPtr("b", p);
 }
 
-pub fn bareParent(p: *u32) *U {
-    return @fieldParentPtr("a", p);
+// A union's members share its address, and a `*u64` member pointer keeps the union's alignment.
+pub fn bareParent(p: *u64) *U {
+    return @fieldParentPtr("b", p);
 }
 
-pub fn taggedParent(p: *u32) *T {
-    return @fieldParentPtr("a", p);
+pub fn taggedParent(p: *u64) *T {
+    return @fieldParentPtr("b", p);
 }
 
 pub fn tupleParent(p: *u64) *Tup {
@@ -34,12 +35,12 @@ pub fn externStructParent(p: *u64) *ES {
     return @fieldParentPtr("b", p);
 }
 
-pub fn externUnionParent(p: *u32) *EU {
-    return @fieldParentPtr("a", p);
+pub fn externUnionParent(p: *u64) *EU {
+    return @fieldParentPtr("b", p);
 }
 
-pub fn packedUnionParent(p: *u32) *PU {
-    return @fieldParentPtr("a", p);
+pub fn packedUnionParent(p: *u64) *PU {
+    return @fieldParentPtr("b", p);
 }
 
 comptime {

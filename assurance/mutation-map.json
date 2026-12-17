@@ -342,6 +342,11 @@
           "name": "parent-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "memmove-length-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -4267,6 +4272,7 @@
         {"name": "memcpy-as-memmove", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "memmove-as-memcpy", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "memcpy-src-count-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "memmove-src-count-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "memset-value-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "parent-auto-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "parent-offset-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
@@ -4692,6 +4698,11 @@
         },
         {
           "name": "parent-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "memmove-length-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
         }

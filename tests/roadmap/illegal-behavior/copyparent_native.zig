@@ -18,11 +18,10 @@ noinline fn safeMove(d: []u8, s: []const u8) void {
 }
 
 pub fn main() void {
-    // A lone `u32`/`u64`: no parent around it.
-    var x: u32 = 1;
+    // A lone `u64`: no parent around it.
     var y: u64 = 1;
-    row("bareParent", @intFromPtr(parents.bareParent(&x)) -% @intFromPtr(&x));
-    row("taggedParent", @intFromPtr(parents.taggedParent(&x)) -% @intFromPtr(&x));
+    row("bareParent", @intFromPtr(parents.bareParent(&y)) -% @intFromPtr(&y));
+    row("taggedParent", @intFromPtr(parents.taggedParent(&y)) -% @intFromPtr(&y));
     row("tupleParent", @intFromPtr(&y) -% @intFromPtr(parents.tupleParent(&y)));
     row("structParent", @intFromPtr(&y) -% @intFromPtr(parents.structParent(&y)));
 

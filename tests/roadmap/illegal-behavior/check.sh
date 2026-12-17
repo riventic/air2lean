@@ -4,7 +4,8 @@
 #   - translates each probe.zig function alone (probe-air/) and checks expected.json;
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
-# The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/ and sentinel-air/<version>/) is declared in exports.json and pinned by
+# The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
+# parent-air/<version>/, copylen-air/<version>/ and move-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
 # its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
@@ -59,6 +60,33 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --namespace Sentinels --prefix sentinels.
   cat "$here/SentinelCases.lean" >> "$work/Sentinel-$version.lean"
   lake env lean --run "$work/Sentinel-$version.lean" "$here/native/sentinels.txt"
+done
+
+# `@fieldParentPtr` to every kind of parent (parents.zig, row 40) and copies of slices with
+# runtime safety off (copylen.zig, and movelen.zig from 0.15.2 on, row 25), every supported
+# version: a parent with no defined layout around a lone field and unequal copy lengths are
+# `.illegal` (ParentCases.lean, CopyLenCases.lean, MoveLenCases.lean). The mutant that drops the
+# parent check, and the one that drops `@memmove`'s length check, must fail those cases.
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  for run in parent-air:parents:Parents:ParentCases:parent-unchecked copylen-air:copylen:CopyLen:CopyLenCases: \
+      move-air:movelen:MoveLen:MoveLenCases:memmove-length-unchecked; do
+    IFS=: read -r dir prefix ns cases mutant <<< "$run"
+    [ -d "$here/$dir/$version" ] || continue
+    gen=$work/$ns-$version.lean
+    lake exe air2lean "$here/$dir/$version" -o "$gen" --namespace "$ns" --prefix "$prefix."
+    cat "$gen" "$here/$cases.lean" > "$work/$cases-$version.lean"
+    lake env lean --run "$work/$cases-$version.lean"
+    [ -n "$mutant" ] || continue
+    python3 -B "$here/mutations.py" "$gen" "$work/m-$ns-$version" "$mutant"
+    cat "$work/m-$ns-$version/$mutant/Gen.lean" "$here/$cases.lean" > "$work/m-$cases-$version.lean"
+    if lake env lean --run "$work/m-$cases-$version.lean" > "$work/m.log" 2>&1 ||
+        ! grep -q "^uncaught exception: illegal-behavior case" "$work/m.log"; then
+      echo "mutant $mutant survived ($version)" >&2; cat "$work/m.log" >&2; exit 1
+    fi
+    echo "mutant $mutant killed ($version)"
+    [ "$version" != 0.17.1 ] ||
+      python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
+  done
 done
 
 python3 -B "$here/mutations.py" "$work/Gen.lean" "$work/mutants"
