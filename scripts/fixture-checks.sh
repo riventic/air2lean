@@ -77,7 +77,7 @@ if [ "${#targets[@]}" != 0 ]; then
   status=0
   guarded build --build-only "${targets[@]}" || status=$?
   if [ "$status" != 0 ]; then
-    grep -m 20 'error:' "$logs/build.log" >&2 || tail -20 "$logs/build.log" >&2 || true
+    grep -A 6 -m 10 '^error:' "$logs/build.log" >&2 || tail -20 "$logs/build.log" >&2 || true
   fi
   exit "$status"
 fi
