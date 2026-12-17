@@ -4,7 +4,7 @@
 removed, the emission before the fix (`illegal-behavior/mutations.py parent-unchecked`). Kernel
 checks (`decide +kernel`) of candidate 1 of
 docs/architecture-audit/2026-12-17-parent-union-memmove-len.md: `@fieldParentPtr` of a lone
-`u64` to an `auto` union (bare or tagged) or a tuple is illegal behaviour (langref
+`u64` to an `auto` union (bare or tagged) is illegal behaviour (langref
 `@fieldParentPtr`: the parent has no defined layout); before the fix the model returned the
 pointer. -/
 
@@ -20,7 +20,6 @@ def auditWant : Option (Except Error Unit) :=
 
 theorem audit_bareParent_lone : auditLone bareParent = auditWant := by decide +kernel
 theorem audit_taggedParent_lone : auditLone taggedParent = auditWant := by decide +kernel
-theorem audit_tupleParent_lone : auditLone tupleParent = auditWant := by decide +kernel
 /-- The `auto` struct was checked before too. -/
 theorem audit_structParent_lone : auditLone structParent = some (.error .illegal) := by
   decide +kernel

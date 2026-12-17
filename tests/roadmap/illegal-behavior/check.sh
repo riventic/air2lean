@@ -5,7 +5,7 @@
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
 # The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
-# parent-air/<version>/, copylen-air/<version>/ and move-air/<version>/) is declared in exports.json and pinned by
+# parent-air/<version>/, tuple-air/, copylen-air/<version>/ and move-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
 # its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
@@ -88,6 +88,12 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
       python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
   done
 done
+
+# `@fieldParentPtr` to a tuple (tupleparent.zig): a tuple in memory is rejected.
+if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --prefix tupleparent. > "$work/tuple.log" 2>&1 ||
+    ! grep -q 'a tuple in memory' "$work/tuple.log"; then
+  echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
+fi
 
 python3 -B "$here/mutations.py" "$work/Gen.lean" "$work/mutants"
 # Each mutant in its own directory, in parallel (scripts/par.py, AIR2LEAN_JOBS).

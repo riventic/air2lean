@@ -22,7 +22,6 @@ pub fn main() void {
     var y: u64 = 1;
     row("bareParent", @intFromPtr(parents.bareParent(&y)) -% @intFromPtr(&y));
     row("taggedParent", @intFromPtr(parents.taggedParent(&y)) -% @intFromPtr(&y));
-    row("tupleParent", @intFromPtr(&y) -% @intFromPtr(parents.tupleParent(&y)));
     row("structParent", @intFromPtr(&y) -% @intFromPtr(parents.structParent(&y)));
 
     // Two bytes into a destination of two from a source of one, inside one buffer of four.

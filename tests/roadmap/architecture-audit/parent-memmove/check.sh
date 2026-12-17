@@ -43,7 +43,7 @@ if [ -n "${AIR2LEAN_ZIG:-}" ]; then
     status=0
     "$work/native-$mode" 2> "$work/$mode.txt" || status=$?
     echo "--- native $mode (exit $status)"; cat "$work/$mode.txt"
-    for row in bareParent taggedParent tupleParent structParent copyToArray moveSlices moveToArray; do
+    for row in bareParent taggedParent structParent copyToArray moveSlices moveToArray; do
       grep -q "^$row " "$work/$mode.txt" || { echo "native $mode: no row $row" >&2; exit 1; }
     done
     [ "$status" != 0 ] && grep -q 'non-equal lengths' "$work/$mode.txt" ||

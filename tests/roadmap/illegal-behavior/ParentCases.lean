@@ -1,7 +1,7 @@
 /-! The translation of `parents.zig` (`check.sh` appends this file to each version's fresh
 translation, namespace `Parents`): `@fieldParentPtr` to every kind of parent
 (`docs/illegal-behavior.md` row 40). A parent with no defined layout (an `auto` struct, an `auto`
-union, bare or tagged, a tuple) around a lone field is `.illegal`, and its value inside a block
+union, bare or tagged) around a lone field is `.illegal`, and its value inside a block
 that holds the parent; an `extern` parent and a packed union are defined arithmetic, a value. A
 failing row raises `illegal-behavior case …`. -/
 
@@ -28,7 +28,7 @@ def cases : IO Unit := do
   -- tag), and the field is at offset 0 or 8: a 32-byte block at offset 8 holds the parent; a
   -- lone 8-byte field does not.
   let unchecked : List (String × (Ptr → MemM Ptr)) := [("structParent", structParent),
-    ("bareParent", bareParent), ("taggedParent", taggedParent), ("tupleParent", tupleParent)]
+    ("bareParent", bareParent), ("taggedParent", taggedParent)]
   for (name, parent) in unchecked do
     check s!"{name} lone field" (onBlock 8 0 parent) (some .illegal)
     check s!"{name} in a parent" (onBlock 32 8 parent) none

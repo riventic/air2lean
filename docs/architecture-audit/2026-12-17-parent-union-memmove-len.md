@@ -1,4 +1,4 @@
-# Soundness: `@fieldParentPtr` to a union or tuple, `@memmove` and `@memcpy` of unequal lengths
+# Soundness: `@fieldParentPtr` to a union, `@memmove` and `@memcpy` of unequal lengths
 
 Class: SOUNDNESS (the model gives a value for an input with illegal behaviour, against the rule of
 [illegal-behavior.md](../illegal-behavior.md): "The model never returns a value for an input with
@@ -10,7 +10,8 @@ before the fix is the translation with the new check removed, the fixture's muta
 
 | # | Finding | Versions | Status |
 | --- | --- | --- | --- |
-| 1 | `@fieldParentPtr` to an `auto` union (bare or tagged) or a tuple: no parent check | 0.14.1, 0.15.2, 0.16.0, 0.17.1 | **fixed** |
+| 1 | `@fieldParentPtr` to an `auto` union (bare or tagged): no parent check | 0.14.1, 0.15.2, 0.16.0, 0.17.1 | **fixed** |
+| 1b | `@fieldParentPtr` to a tuple | every version | **not a finding**: a tuple in memory is rejected by the checker |
 | 2 | `@memmove` of two slices of unequal length (runtime safety off): no count check | 0.15.2, 0.16.0, 0.17.1 (0.14.1 has no `@memmove`) | **fixed** |
 | 3 | `@memcpy`/`@memmove` with one comptime-known length (runtime safety off): the AIR holds no other length | every version (`@memmove` from 0.15.2) | **open**, fix proposed below |
 
@@ -22,7 +23,7 @@ in `null-pointers`, packed structs in the rejected probes), and the only committ
 generated code now carries `Zig.checkCopyLen`, which the `fsym` rule `checkCopyLen_of` discharges
 from that check.
 
-## 1. `@fieldParentPtr` to an `auto` union or a tuple
+## 1. `@fieldParentPtr` to an `auto` union (a tuple: rejected)
 
 Zig (langref `@fieldParentPtr`, every supported version; 0.14.1 says "struct", Sema accepts a
 union there too): if the field pointer does not point to that field of an instance of the result
@@ -44,15 +45,19 @@ pub fn bareParent(p: *u64) *U { return @fieldParentPtr("b", p); }
 
 `bareParent(&y)` with `y` a lone `u64` is illegal behaviour (16-byte `U`, no `U` around `y`); the
 model returned `p` (`audit_bareParent_lone` with `auditFixed := false`: `some (.ok ())`). The same
-for `union(enum)` and `struct { u32, u64 }` (`audit_taggedParent_lone`,
-`audit_tupleParent_lone`). Native (stock 0.17.1, x86_64-linux, Debug and ReleaseSafe,
-`copyparent_native.zig`): every call returns a pointer, no safety check fires.
+for `union(enum)` (`audit_taggedParent_lone`). Native (stock 0.17.1, x86_64-linux, Debug and
+ReleaseSafe, `copyparent_native.zig`): every call returns a pointer, no safety check fires.
+
+A tuple parent (`struct { u32, u64 }`, `tupleparent.zig`) does not reach the emitter: the
+checker rejects a tuple in memory outside a Zig ≤0.16 representation `@bitCast`
+(`Check.modelLayout`, "a tuple in memory"), and `tests/roadmap/illegal-behavior/check.sh` keeps
+that rejection as a negative test. Not a finding.
 
 Fix: one predicate, `parentUnchecked` (`Air2Lean/Air/Op.lean`: `auto` struct, `auto` union,
-tuple), decides the check in the emitter and in `Sem.parentCheck?`. The model is now `.illegal`
-(`auditFixed := true`), and still the pointer inside a block that holds the parent
-(`ParentCases.lean`, every version). `Sem` stays stuck on union and tuple parents
-(`Func.fieldOffset?` has struct offsets only), so it does not contradict the model.
+tuple, so a later tuple layout is covered too), decides the check in the emitter and in
+`Sem.parentCheck?`. The model is now `.illegal` (`auditFixed := true`), and still the pointer
+inside a block that holds the parent (`ParentCases.lean`, every version). `Sem` stays stuck on
+union parents (`Func.fieldOffset?` has struct offsets only), so it does not contradict the model.
 
 ## 2. `@memmove` of two slices of unequal length
 
@@ -64,7 +69,7 @@ not for `@memmove`.
 
 Counterexample (`movelen.zig`): `moveSlices(d, s)` with `d = p[2..4]`, `s = p[0..1]` of a 4-byte
 block: the model copied two bytes (`audit_moveSlices_unequal`, `auditFixed := false`). Native:
-returns (`moveSlices 2311`), while the same call with safety on panics "source and destination
+returns (the `moveSlices` row), while the same call with safety on panics "source and destination
 arguments have non-equal lengths".
 
 Fix: when the source's count is another term than the destination's, the emitter writes

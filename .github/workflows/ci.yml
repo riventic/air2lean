@@ -1121,7 +1121,7 @@ jobs:
         run: bash tests/roadmap/architecture-audit/soundness-1014/check.sh --require-fixed posix-spoof unsafe-panic shr-unsafe libdir-spoof S6-futex-primitive
 
       # docs/architecture-audit/2026-12-17-parent-union-memmove-len.md: kernel-checked witnesses
-      # (`@fieldParentPtr` to an `auto` union or a tuple and `@memmove` of unequal slices are
+      # (`@fieldParentPtr` to an `auto` union and `@memmove` of unequal slices are
       # `.illegal`, fixed; one comptime-known copy length, open).
       - name: Soundness audit 2026-12-17 witnesses (parent pointers, copy lengths)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
