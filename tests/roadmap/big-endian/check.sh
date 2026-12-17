@@ -63,7 +63,9 @@ case "${1:---check}" in
     # The endian-aware tests of the fixtures that declare this version for native runs.
     tests=()
     for fixture in "${fixtures[@]}"; do
-      if native_versions_of "${fixture#*:}" | grep -qxF "$version"; then tests+=("${fixture#*:}"); fi
+      # `grep` reads the whole list (no `-q`): an early exit would SIGPIPE the writer and, under
+      # pipefail, silently drop the fixture.
+      if native_versions_of "${fixture#*:}" | grep -xF "$version" >/dev/null; then tests+=("${fixture#*:}"); fi
     done
     [ "${#tests[@]}" -gt 0 ] || { echo "no fixture runs natively with Zig $version" >&2; exit 2; }
     # big_endian.zig's native output is compared where an observation is retained.
