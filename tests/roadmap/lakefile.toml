@@ -97,6 +97,12 @@ name = "NanBits"
 srcDir = "nan-bits"
 globs = ["NanBits.+"]
 
+# tuple-memory/check.sh (L07): as NanBits, one retained translation and one model per Zig version.
+[[lean_lib]]
+name = "TupleMemory"
+srcDir = "tuple-memory"
+globs = ["TupleMemory.+"]
+
 # As NanBits: two retained translations and one model per Zig version, and the
 # version-independent regression rows (EncExactness.Rows).
 [[lean_lib]]
