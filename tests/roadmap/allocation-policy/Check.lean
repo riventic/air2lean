@@ -20,7 +20,7 @@ private def releaseAttempts (sizes : List Nat) : MemM (List Bool × Option Nat) 
 counts against a budget; also the live heap bytes before the frees. -/
 private def heldAttempts (sizes : List Nat) : MemM (List Bool × Option Nat) := do
   let ps ← sizes.mapM fun n => do pure (← rawAlloc n 1, n)
-  let held := (← get).liveHeapBytes
+  let held := (← get).liveAllocBytes
   for (p, n) in ps do
     if let some p := p then rawFree p n
   pure (ps.map (·.1.isSome), some held)

@@ -60,12 +60,12 @@ theorem execInst_boolOp (f : Func) (c : Ctx) (hc : ∃ b, c.func = f.withBody b)
       cases hT : tyOf f t <;> simp only [boolOp, hT]
       rw [execInst_quiet c x t rest env (op := .bit .and a₁ b₁) rfl,
         execInst_quiet c x t rest env (op := .boolAnd a₁ b₁) rfl]
-      simp only [evalMem, evalPure, hty, hT]
+      simp only [evalMem, evalLanes, laneOf?, vecTy?, evalPure, hty, hT]
     case or =>
       cases hT : tyOf f t <;> simp only [boolOp, hT]
       rw [execInst_quiet c x t rest env (op := .bit .or a₁ b₁) rfl,
         execInst_quiet c x t rest env (op := .boolOr a₁ b₁) rfl]
-      simp only [evalMem, evalPure, hty, hT]
+      simp only [evalMem, evalLanes, laneOf?, vecTy?, evalPure, hty, hT]
 
 /-- **The rename of the head keeps a list's run**, in every context that runs `f` with some
 body and every environment. -/

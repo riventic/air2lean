@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import ast
 import ctypes
+import functools
 import hashlib
 import json
 import operator
@@ -399,12 +400,13 @@ PROFILE_RE = re.compile(r'^-- air2lean-profile: (\{.*\})$', re.M)
 
 
 def theorem_text(text: str, name: str) -> str | None:
-    """The statement of `theorem name` (up to its `:=`)."""
+    """The statement of `theorem name` (up to its `:=`), without comments."""
     short = name.rsplit('.', 1)[-1]
     match = re.search(rf'^theorem {re.escape(short)}\b(.*?):=', text, re.M | re.S)
-    return match.group(1) if match else None
+    return re.sub(r'/-.*?-/|--[^\n]*', ' ', match.group(1), flags=re.S) if match else None
 
 
+@functools.cache
 def generated_targets(proof: Path) -> dict[str, str]:
     """Namespace -> recorded `arch-os` of each generated module the proof file imports. A module
     resolves against each ancestor of the proof file (its Lean root, `lean -R`); one without a
@@ -441,20 +443,28 @@ def check_claims(relation: dict, root: Path = ROOT) -> list[str]:
         if statement is None:
             errors.append(f'{where}: theorem {claim["theorem"]} not found in {claim["file"]}')
             continue
-        targets = generated_targets(proof)
         enclosing = re.findall(r'^namespace (\S+)$', text, re.M)
-        cited = set()
+        prefix, _, _ = claim['theorem'].rpartition('.')
+        if prefix and prefix not in enclosing:
+            errors.append(f'{where}: {claim["theorem"]} is not declared in {claim["file"]}')
+            continue
+        targets = generated_targets(proof)
+        cited, kernel_cited = set(), False
         for token in re.findall(r'[A-Za-z_][\w.]*', statement):
             names = [token] + [f'{e}.{token}' for e in enclosing] + \
                     [f'{e.rsplit(".", 1)[0]}.{token}' for e in enclosing if '.' in e]
-            cited |= {target for namespace, target in targets.items()
-                      if any(n.startswith(namespace + '.') for n in names)}
+            for namespace, target in targets.items():
+                if any(n.startswith(namespace + '.') for n in names):
+                    cited.add(target)
+                    kernel_cited |= f'{namespace}.{claim["kernel"]}' in names
         want = relation['targets'][claim['target']]['model_target']
         if not cited:
             errors.append(f'{where}: {claim["theorem"]} states nothing about a generated module')
         elif cited != {want}:
             errors.append(f'{where}: {claim["theorem"]} is about {", ".join(sorted(cited))}, not {want}; '
                           'a theorem is never relabeled to another target')
+        elif not kernel_cited:
+            errors.append(f'{where}: {claim["theorem"]} does not state the generated {claim["kernel"]}')
     return errors
 
 

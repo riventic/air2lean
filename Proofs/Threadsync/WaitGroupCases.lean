@@ -1,0 +1,250 @@
+import Proofs.Threadsync.WaitGroup.Code
+import Proofs.Threadsync.EventCases
+
+/-!
+# `threadsync.waitGroup` in the Zig 0.14.1 threadsync golden cases
+
+Each instance supplies only its generated names and code equations to `ThreadWaitGroupCode`
+(`Proofs/Threadsync/WaitGroup/Code.lean`), with its profile's `Thread.Mutex` and
+`Thread.ResetEvent` contracts and `debug.assert` (`mutex`, `event`, `futexCode`:
+`Proofs/Threadsync/MutexCases.lean`, `EventCases.lean`, `CondCases.lean`). The code of 0.14.1 is
+0.15.2's (the public instance `Threadsync.WG.code`, `Proofs/Threadsync/WaitGroup.lean`) up to the
+namespace and the `Tally`'s mutex (here the `FutexImpl` record itself, there `mutexOf 0`), so
+`waitGroup_spec` and `waitGroup_safe` are the structure's results at them, with the public
+statements over this case's translation, in the case's `WG` namespace (as
+`scripts/theorem-inventory.py`'s `derived_case` names them). The kernel-computed run
+(`waitGroup_completes`) is the public module's only. As there, the code equations of `dispatch`
+and `main` are stated before the instances, the others are field proofs.
+-/
+
+open Zig Zig.Conc Zig.Full
+
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578.WG
+
+open Threadsync.Gen.V0_14_1.H_6c696e7578
+
+/-- The `Tally`'s decode, from the values of its four words. -/
+theorem tally_decode {bs : Array Byte} {a : BitVec 64} {b c d : BitVec 32}
+    (ha : (intOfBytes 64 (bs.extract 0 8)).run = some (.ok a))
+    (hb : (intOfBytes 32 (bs.extract 8 12)).run = some (.ok b))
+    (hc : (intOfBytes 32 (bs.extract 16 20)).run = some (.ok c))
+    (hd : (intOfBytes 32 (bs.extract 20 24)).run = some (.ok d)) :
+    ∃ v : Tally, Enc.decode bs = pure v ∧ v.n = d := by
+  refine ⟨?v, ?hd, ?hn⟩
+  case hd =>
+    have ha' := Result.eq_pure_of_run ha
+    have hb' := Result.eq_pure_of_run hb
+    have hc' := Result.eq_pure_of_run hc
+    have hd' := Result.eq_pure_of_run hd
+    simp only [Enc.decode, Enc.decodeAt, Enc.size, Array.extract_extract, intSize,
+      show alignUp ((64 + 7) / 8) (intAlign 64) = 8 from rfl,
+      show alignUp ((32 + 7) / 8) (intAlign 32) = 4 from rfl]
+    rw [show Min.min 8 (Min.min 8 16) = 8 from rfl,
+      show Min.min (8 + 4) (Min.min (8 + 4) (Min.min (8 + 4) (Min.min (8 + 4) 16))) = 12 from rfl,
+      show Min.min (16 + 4) (Min.min (16 + 4) (Min.min (16 + 4) (16 + 4))) = 20 from rfl,
+      show (20 + 4 : Nat) = 24 from rfl, ha', hb', hc', hd']
+    rfl
+  case hn => rfl
+
+nonvacuity_witness tally_decode :=
+  ⟨Array.replicate 24 (.int 0), 0, 0, 0, 0, by with_unfolding_all rfl, by with_unfolding_all rfl,
+    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
+
+theorem dispatch_task (p : Ptr) : dispatch (Tgt.task p) = (fun _ => ()) <$> task p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (task p)
+
+/-- `waitGroup`'s match on its exit. -/
+def finWG : waitGroupExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+
+/-- The `Tally`'s start value, which `main` stores. -/
+abbrev tallyInit : Tally :=
+  { wg := { state := { raw := 0 }, event := { impl := { state := { raw := 0 } } } },
+    m := { impl := { state := { raw := 0 } } },
+    n := 0 }
+
+theorem waitGroup_eq [Zig.Os.HasEnv] :
+    waitGroup = Threadsync.WG.ThreadWaitGroupCode.mainOf Tgt.task tallyInit
+    Thread_WaitGroup_startMany Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
+    (fun p => { (default : waitGroupLocals) with s := p }) (fun s => s.s) := by
+  simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
+  rfl
+
+/-- `waitGroup`'s generated code in this profile. -/
+def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
+  M := mutex
+  Ev := event
+  F := futexCode
+  c_ok := by decide
+  μT := Tally
+  zT := tallyInit
+  zT_bytes := by decide +kernel
+  nOf t := t.n
+  size_eq := rfl
+  decode := tally_decode
+  sw := Tgt.task
+  taskOf
+    | .task p => some p
+    | _ => none
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc,
+      pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, Threadsync.WG.ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, Threadsync.WG.ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
+  task := task
+  task_eq _ := by simp only [task, Threadsync.WG.ThreadWaitGroupCode.taskFn, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_task _
+  σ := waitGroupLocals
+  init p := { (default : waitGroupLocals) with s := p }
+  bOf s := s.s
+  E := waitGroupExit
+  ret := .ret
+  fin := finWG
+  main := waitGroup
+  main_eq := waitGroup_eq
+
+/-- **`threadsync.waitGroup` gives 2 under every schedule** in this profile. -/
+theorem waitGroup_spec [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o waitGroup (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 2 :=
+  code.run_spec env henv h
+
+/-- **No run of `threadsync.waitGroup` gives an error** in this profile. -/
+theorem waitGroup_safe [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow → (Sched.run env dispatch fuel o waitGroup (mem0 σ)).run ≠ some (.error e) :=
+  code.run_safe env henv
+
+end Threadsync.CaseContracts.V0_14_1.H_6c696e7578.WG
+
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634.WG
+
+open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
+
+/-- The `Tally`'s decode, from the values of its four words. -/
+theorem tally_decode {bs : Array Byte} {a : BitVec 64} {b c d : BitVec 32}
+    (ha : (intOfBytes 64 (bs.extract 0 8)).run = some (.ok a))
+    (hb : (intOfBytes 32 (bs.extract 8 12)).run = some (.ok b))
+    (hc : (intOfBytes 32 (bs.extract 16 20)).run = some (.ok c))
+    (hd : (intOfBytes 32 (bs.extract 20 24)).run = some (.ok d)) :
+    ∃ v : Tally, Enc.decode bs = pure v ∧ v.n = d := by
+  refine ⟨?v, ?hd, ?hn⟩
+  case hd =>
+    have ha' := Result.eq_pure_of_run ha
+    have hb' := Result.eq_pure_of_run hb
+    have hc' := Result.eq_pure_of_run hc
+    have hd' := Result.eq_pure_of_run hd
+    simp only [Enc.decode, Enc.decodeAt, Enc.size, Array.extract_extract, intSize,
+      show alignUp ((64 + 7) / 8) (intAlign 64) = 8 from rfl,
+      show alignUp ((32 + 7) / 8) (intAlign 32) = 4 from rfl]
+    rw [show Min.min 8 (Min.min 8 16) = 8 from rfl,
+      show Min.min (8 + 4) (Min.min (8 + 4) (Min.min (8 + 4) (Min.min (8 + 4) 16))) = 12 from rfl,
+      show Min.min (16 + 4) (Min.min (16 + 4) (Min.min (16 + 4) (16 + 4))) = 20 from rfl,
+      show (20 + 4 : Nat) = 24 from rfl, ha', hb', hc', hd']
+    rfl
+  case hn => rfl
+
+nonvacuity_witness tally_decode :=
+  ⟨Array.replicate 24 (.int 0), 0, 0, 0, 0, by with_unfolding_all rfl, by with_unfolding_all rfl,
+    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
+
+theorem dispatch_task (p : Ptr) : dispatch (Tgt.task p) = (fun _ => ()) <$> task p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (task p)
+
+/-- `waitGroup`'s match on its exit. -/
+def finWG : waitGroupExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+
+/-- The `Tally`'s start value, which `main` stores. -/
+abbrev tallyInit : Tally :=
+  { wg := { state := { raw := 0 }, event := { impl := { state := { raw := 0 } } } },
+    m := { impl := { state := { raw := 0 } } },
+    n := 0 }
+
+theorem waitGroup_eq [Zig.Os.HasEnv] :
+    waitGroup = Threadsync.WG.ThreadWaitGroupCode.mainOf Tgt.task tallyInit
+    Thread_WaitGroup_startMany Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
+    (fun p => { (default : waitGroupLocals) with s := p }) (fun s => s.s) := by
+  simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
+  rfl
+
+/-- `waitGroup`'s generated code in this profile. -/
+def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
+  M := mutex
+  Ev := event
+  F := futexCode
+  c_ok := by decide
+  μT := Tally
+  zT := tallyInit
+  zT_bytes := by decide +kernel
+  nOf t := t.n
+  size_eq := rfl
+  decode := tally_decode
+  sw := Tgt.task
+  taskOf
+    | .task p => some p
+    | _ => none
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc,
+      pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, Threadsync.WG.ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, Threadsync.WG.ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
+  task := task
+  task_eq _ := by simp only [task, Threadsync.WG.ThreadWaitGroupCode.taskFn, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_task _
+  σ := waitGroupLocals
+  init p := { (default : waitGroupLocals) with s := p }
+  bOf s := s.s
+  E := waitGroupExit
+  ret := .ret
+  fin := finWG
+  main := waitGroup
+  main_eq := waitGroup_eq
+
+/-- **`threadsync.waitGroup` gives 2 under every schedule** in this profile. -/
+theorem waitGroup_spec [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o waitGroup (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 2 :=
+  code.run_spec env henv h
+
+/-- **No run of `threadsync.waitGroup` gives an error** in this profile. -/
+theorem waitGroup_safe [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow → (Sched.run env dispatch fuel o waitGroup (mem0 σ)).run ≠ some (.error e) :=
+  code.run_safe env henv
+
+end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634.WG
