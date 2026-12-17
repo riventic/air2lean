@@ -2205,10 +2205,16 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- natively). `.unspecified` is no native stop (`Error.nativeStops`), so no proof drops it:
       -- a recovery as another type is a conservative over-approximation where native code reads
       -- the error's number (`docs/architecture-audit/2026-12-17-error-storage-cast-rules.md`).
-      -- Between two opaque pointees nothing is erased or recovered.
+      -- Between two opaque pointees nothing is erased or recovered. An opaque type that std
+      -- declares (`Io.AnyFuture`) is a model handle, not program storage: neither side of a
+      -- round trip (`opaqueTy` excludes it; as a source it is rejected here too).
       let opaquePointee (t : TyId) : Bool := ((ptrOrOptChild cx.types t).map (opaqueTy cx.types)).getD false
-      let fromOpaque := opaquePointee aty && !opaquePointee ty
-      let toOpaque := opaquePointee ty
+      let stdOpaquePointee (t : TyId) : Bool :=
+        match (ptrOrOptChild cx.types t).bind (cx.types[·]?) with
+        | some (.opaque _ true) => true
+        | _ => false
+      let fromOpaque := opaquePointee aty && !opaquePointee ty && !stdOpaquePointee ty
+      let toOpaque := opaquePointee ty && !stdOpaquePointee aty
       match ptrOrOptChild cx.types aty, ptrOrOptChild cx.types ty with
       | some source, some target =>
         unless qualifierOnly || optionalWrapOnly || fromOpaque || toOpaque do

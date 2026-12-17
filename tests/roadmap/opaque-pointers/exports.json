@@ -67,7 +67,7 @@
     {
       "out": "air-roundtrip/{version}",
       "source": "roundtrip.zig",
-      "filter": "roundtrip.bump,roundtrip.reset,roundtrip.iface,roundtrip.lastOf,roundtrip.viaGlobal,roundtrip.viaLocal,roundtrip.peekCode,roundtrip.viaPeek",
+      "filter": "roundtrip.bump,roundtrip.reset,roundtrip.iface,roundtrip.lastOf,roundtrip.viaSeq,roundtrip.viaLocal,roundtrip.peekCode,roundtrip.viaPeek",
       "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "cwd": "repo"

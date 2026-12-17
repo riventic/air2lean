@@ -2,8 +2,9 @@
 //! interface `{ userdata: ?*anyopaque, vtable: *const VTable }` over a `State` with an error field
 //! and an opaque field, as `std.Io` over `Io.Threaded` and `std.mem.Allocator` over its
 //! implementations. `*State` is erased to `?*anyopaque` when the interface is built and recovered
-//! with `@ptrCast(@alignCast(ud))` in each vtable function; the state lives in a global, a local
-//! and a heap-like buffer. `peekCode` recovers the context as another type (`*u16` over the error
+//! with `@ptrCast(@alignCast(ud))` in each vtable function; the state is a local. (A state in a
+//! global lets a pointer into an error-bearing global escape, which `checkErrorGlobalInstruction`
+//! still rejects.) `peekCode` recovers the context as another type (`*u16` over the error
 //! field): natively the error's number, in the model `.unspecified` (RunnerRoundtrip.lean).
 const std = @import("std");
 
@@ -46,8 +47,6 @@ fn reset(ud: ?*anyopaque) void {
 
 const vtable: VTable = .{ .bump = bump, .reset = reset };
 
-var global_state: State = .{ .n = 1 };
-
 pub noinline fn iface(s: *State) Iface {
     return .{ .userdata = s, .vtable = &vtable };
 }
@@ -62,10 +61,14 @@ pub noinline fn lastOf(i: Iface) u8 {
     };
 }
 
-pub noinline fn viaGlobal(k: u32) u32 {
-    const i = iface(&global_state);
-    const r = i.vtable.bump(i.userdata, k) catch return 1000 + @as(u32, lastOf(i));
-    return r;
+/// Three calls through one interface: the state persists in the recovered context.
+pub noinline fn viaSeq(k: u32) u32 {
+    var s: State = .{ .n = 1 };
+    const i = iface(&s);
+    const a = i.vtable.bump(i.userdata, 4) catch return 2000;
+    const b = i.vtable.bump(i.userdata, k) catch return 1000 + @as(u32, lastOf(i));
+    const c = i.vtable.bump(i.userdata, 5) catch return 3000;
+    return a * 100 + b * 10 + c;
 }
 
 pub noinline fn viaLocal(k: u32) u32 {
@@ -90,7 +93,7 @@ pub noinline fn viaPeek(k: u32) u16 {
 }
 
 pub fn main() void {
-    std.debug.print("viaGlobal {d} {d} {d}\n", .{ viaGlobal(4), viaGlobal(0), viaGlobal(5) });
+    std.debug.print("viaSeq {d} {d}\n", .{ viaSeq(2), viaSeq(0) });
     std.debug.print("viaLocal {d} {d} {d}\n", .{ viaLocal(3), viaLocal(0), viaLocal(200) });
     // No error: the zero code, natively and in the model. After an error the model reads its
     // fragments as an integer: `.unspecified` (RunnerRoundtrip.lean); natively its number.

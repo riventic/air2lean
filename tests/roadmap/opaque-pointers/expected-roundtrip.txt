@@ -1,4 +1,4 @@
-viaGlobal 5 1001 10
+viaSeq 582 1001
 viaLocal 14 1001 1002
 viaPeek 0
 native viaPeek error 1

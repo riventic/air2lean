@@ -79,6 +79,17 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     "${lean_cmd[@]}" --run "$work/Roundtrip-$version-$model.lean" \
       | diff -u <(grep -v '^native ' "$here/expected-roundtrip.txt") -
   done
+  # A handle constant over an error-free global, a global that holds a handle, and the erasure of
+  # error storage translate, and Lean accepts the translation.
+  mkdir -p "$work/admitted-$version"
+  for name in globalHandle setGlobal getGlobal eraseError; do
+    cp "$here/air-reject/$version/reject.$name.json" "$work/admitted-$version/"
+  done
+  for model in std translated; do
+    "$translator" "$work/admitted-$version" -o "$work/Admitted-$version-$model.lean" \
+      --namespace Admitted --prefix reject. --profile abi64-le-v1 --allocator-model "$model"
+    "${lean_cmd[@]}" "$work/Admitted-$version-$model.lean"
+  done
   for spec in 'externHandle|`extern` global global_handle: its type can hold' \
       'fromInt|recovering a symbolic error pointer from an integer or opaque value'; do
     name=${spec%%|*} expected=${spec#*|}
@@ -195,4 +206,4 @@ for name in futBytes futPending futRecord futSibling control controlNested; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 13 compiler rejections per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 6 rejections, 18 unreadable rows and 8 controls per version) and Io.Future (0.16.0, both allocator models: 8 unreadable rows and 4 controls; 0.17.1: 12 rejections), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, the opaque round trip (expected-roundtrip.txt, both allocator models), 4 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.16.0, both allocator models: 8 unreadable rows and 4 controls; 0.17.1: 12 rejections), and the negatives per version"
