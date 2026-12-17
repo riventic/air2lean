@@ -26,7 +26,8 @@ variable (p : Ptr)
 -- `StateT.run_bind`, then the step's `pure (a, s)` packing (`bindAssocNaming`): the load's
 -- result keeps `i5`; the locals after it are `Unit` (no structure: `unknown_function`).
 example : FTotalTriple emp
-    ((do let i5 ← Zig.callM (Zig.load (BitVec 32) 4 p); pure i5 : MM Unit (BitVec 32)).run' ())
+    ((do let i5 ← Zig.callM (Zig.load (BitVec 32) 4 p); Zig.callM (Zig.load (BitVec 32) 4 (p.add i5.toNat))
+      : MM Unit (BitVec 32)).run' ())
     (fun _ => emp) := by
   set_option fsym.report true in fsym
   all_goals sorry
@@ -80,9 +81,9 @@ example (j : Basic.Job) (start : BitVec 32) :
   set_option fsym.report true in fsym
   all_goals sorry
 
--- `addDown`: no ownership of `p` at its load (`i7`).
-example (p : Ptr) (n : BitVec 32) :
-    FTotalTriple emp (Pointers.addDown p n) (fun _ => emp) := by
+-- `addTo` without ownership of `p`: its load (`i2`), the first step of a body with locals.
+example (p : Ptr) (delta : BitVec 32) :
+    FTotalTriple emp (Pointers.addTo p delta) (fun _ => emp) := by
   set_option fsym.report true in fsym
   all_goals sorry
 

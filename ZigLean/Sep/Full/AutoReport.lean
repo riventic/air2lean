@@ -91,8 +91,7 @@ partial def localsAfter (e : Expr) : MetaM (Option Name) := do
   let e := e.consumeMData
   if e.isAppOfArity ``Bind.bind 6 then return ← localsAfter (e.getArg! 4)
   if e.isAppOfArity ``StateT.lift 5 then return ← localsAfter (e.getArg! 4)
-  let ty ← whnfR (← inferType e)
-  let .app _ res := ty | return none
+  let .app _ res := (← instantiateMVars (← inferType e)).consumeMData | return none
   let res ← whnfR res
   unless res.isAppOfArity ``Prod 2 do return none
   let .const n _ := (res.getArg! 1).consumeMData.getAppFn | return none
