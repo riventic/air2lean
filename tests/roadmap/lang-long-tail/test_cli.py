@@ -145,7 +145,7 @@ def vector_casts(binary):
     # each `u3` lane in a byte, so the cast would read padding and is rejected.
     docs = one("vector_casts", "vector_casts.packedLanesToInt.json")
     docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_x86_64"
-    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at the self-hosted x86_64")
+    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at an element stride")
 
 
 ES = ["--namespace", "ExternStorage", "--prefix", "extern_storage."]
@@ -261,10 +261,11 @@ def float_lanes(binary):
     docs = one("float_lanes", "float_lanes.middle.json")
     accept(binary, docs, FL)
     # Lane pointers are bit-pointers of the LLVM layout only. (These are LLVM exports: relabelled
-    # `stage2_x86_64`, the element-stride size of `@Vector(3, f80)` already differs.)
+    # `stage2_x86_64` or `stage2_c`, the element-stride size of `@Vector(3, f80)` already differs:
+    # the C backend's array layout on x86_64-linux ReleaseSafe, `Dialect.arrayVectorLanes`.)
     other = copy.deepcopy(docs)
     other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_c"
-    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
+    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_x86_64"
     reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # Zig 0.17.1 writes `&v[k]` as a `ptr_cast` of the vector pointer to the lane pointer type
@@ -281,7 +282,7 @@ def float_lanes(binary):
     # Another backend lays lanes out differently: no bit-pointer model.
     other = copy.deepcopy(middle)
     other[name]["profile"]["backend"] = "stage2_c"
-    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
+    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # A lane pointer whose type's lane count is not its vector's (4 lanes for a 3-lane vector).
     wrong = copy.deepcopy(middle)
     for ty in {inst["ty"] for inst in lane_casts}:
