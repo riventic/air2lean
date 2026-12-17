@@ -54,6 +54,13 @@ MUTANTS = {
         'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered',
         'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered || d.backendKind != .x86_64',
         ('Stage2Rules.test_rejected_on_stage2_accepted_on_llvm',)),
+    'enum-from-int-expansion-unchecked': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version == .v0_14_1',
+        '  | .x86_64 => false', ('Stage2Rules.test_enum_from_int_expansion_checked',)),
+    'enum-from-int-expansion-any-backend': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  | .llvm | .legacy | .c | .wasm | .unrecorded => false',
+        '  | .llvm | .legacy | .c | .wasm | .unrecorded => true',
+        ('Stage2Rules.test_enum_from_int_expansion_checked',)),
 }
 
 

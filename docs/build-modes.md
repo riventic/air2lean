@@ -233,6 +233,17 @@ profile, or no longer a divergence:
   extension is not recorded (`Dialect.signExtendsNarrowUnionFields`).
 - **f80 `@min`/`@max` of signed zeros** (2 cases): the model leaves the sign of the zero
   unspecified on every target since [PR143](https://github.com/riventic/air2lean/pull/143).
+- **`@enumFromInt` at Zig 0.14.1** (253 cases of `variants.lightOf` in the 0.14.1 run): Sema
+  gives a backend without the feature `safety_checked_instructions` (every backend but LLVM)
+  an unchecked `bitcast` to the enum, then `is_named_enum_value` and an `invalidEnumValue`
+  safety check, instead of `intcast_safe`. The model read the unchecked cast as illegal
+  behaviour (`.illegal`) where the binary panics. Under `Dialect.enumFromIntExpanded` (the
+  self-hosted x86_64 backend at 0.14.1, the only one with that check) the translator reads such
+  a cast, directly followed by its check, as checked (`checkExpandedEnumCasts`), for every
+  exhaustive enum and tag type; any other shape stays `.illegal`.
+  `tests/roadmap/build-modes/stage2-air-enum/` holds the exports of
+  `reproducers/stage2-0141-enum-from-int.zig` at 0.14.1 and 0.15.2 (`stage2_rules.py`
+  `test_enum_from_int_expansion_checked`).
 
 `tests/roadmap/build-modes/stage2-air/<version>/` holds the patched compilers' self-hosted
 exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in

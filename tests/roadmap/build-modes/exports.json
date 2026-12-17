@@ -9,6 +9,19 @@
       "cwd": "repo",
       "command": "build-exe",
       "closure": ["stage2-x86_64-divergences.modF16", "stage2-x86_64-divergences.setNib"]
+    },
+    {
+      "out": "stage2-air-enum/{version}",
+      "source": "reproducers/stage2-0141-enum-from-int.zig",
+      "filter": "stage2-0141-enum-from-int.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-fno-llvm", "-target", "x86_64-linux-gnu", "-mcpu=baseline"],
+      "cwd": "repo",
+      "command": "build-exe",
+      "closure": ["stage2-0141-enum-from-int.lightOf", "stage2-0141-enum-from-int.smallOf",
+                  "stage2-0141-enum-from-int.signedOf", "stage2-0141-enum-from-int.wideOf",
+                  "stage2-0141-enum-from-int.openOf", "stage2-0141-enum-from-int.lightIf",
+                  "stage2-0141-enum-from-int.lightSum"]
     }
   ]
 }

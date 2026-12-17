@@ -25,6 +25,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
+# stage2-0141-enum-from-int.zig's self-hosted exports at 0.14.1 (Sema's expanded `@enumFromInt`)
+# and 0.15.2 (`intcast_safe`).
+ENUM = ROOT / 'tests/roadmap/build-modes/stage2-air-enum'
+ENUM_EXHAUSTIVE = ('lightOf', 'smallOf', 'signedOf', 'wideOf', 'lightIf', 'lightSum')
 BINARY = ROOT / '.lake/build/bin/air2lean'
 NIB = "a read of the signed 4-bit field 'signed' of packed union"
 NIB_UNRECORDED = 'is outside the stage2_c profile: the model states the sign extension'
@@ -102,6 +106,32 @@ class Stage2Rules(unittest.TestCase):
                 report = diagnose(doc)
                 self.assertEqual(report['status'], 'rejected', report)
                 self.assertTrue(any(MOD_REJECTED in d['message'] for d in report['diagnostics']), report)
+
+    def test_enum_from_int_expansion_checked(self):
+        """Zig 0.14.1's self-hosted x86_64 Sema expands `@enumFromInt` to an exhaustive enum into
+        an unchecked `bitcast`, `is_named_enum_value` and an `invalidEnumValue` check
+        (`Dialect.enumFromIntExpanded`): the cast is translated as checked (`Zig.enumOf` without
+        `safe := false`, an unnamed tag is `.panic`), for every tag width and signedness and in a
+        branch and a loop. The non-exhaustive `Open` has no check and keeps its unchecked cast.
+        The same 0.14.1 AIR under an LLVM profile, whose Sema emits `intcast_safe` and never this
+        shape, keeps every cast unchecked (fail closed); 0.15.2's `intcast_safe` is checked."""
+        self.assertEqual(sorted(p.name for p in ENUM.iterdir()), ['0.14.1', '0.15.2'])
+        for version, backend, checked in (('0.14.1', 'stage2_x86_64', True), ('0.14.1', 'stage2_llvm', False),
+                                          ('0.15.2', 'stage2_x86_64', True)):
+            for fn in ENUM_EXHAUSTIVE + ('openOf',):
+                with self.subTest(version=version, backend=backend, fn=fn):
+                    doc = json.loads((ENUM / version / f'stage2-0141-enum-from-int.{fn}.json').read_text())
+                    doc['profile']['backend'] = backend
+                    gen, err = translate(doc)
+                    self.assertIsNotNone(gen, err)
+                    casts = [line for line in gen.splitlines() if 'Zig.enumOf (' in line]
+                    self.assertTrue(casts, gen)
+                    unchecked = [line for line in casts if line.rstrip().endswith('(safe := false)')]
+                    if fn == 'openOf':
+                        # 0.15.2's `intcast_safe` is checked; it cannot fail for a non-exhaustive enum.
+                        self.assertEqual(bool(unchecked), version == '0.14.1', casts)
+                    else:
+                        self.assertEqual(unchecked, [] if checked else casts, casts)
 
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even

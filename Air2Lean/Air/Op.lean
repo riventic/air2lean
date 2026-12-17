@@ -913,6 +913,43 @@ instruction list finds every one). -/
 def safetyChecks (member : String) (insts : Array Inst) : Array SafetyCheck :=
   insts.filterMap fun i => i.safetyCheck?.filter (·.member == member)
 
+/-- `body[k]` is the unchecked cast of Sema's expanded safety-checked `@enumFromInt`
+(`Dialect.enumFromIntExpanded`): a `bitcast` to an exhaustive enum whose next instructions,
+debug instructions aside, are `is_named_enum_value` of it and a safety check
+(`Inst.safetyCheck?`) of that result with the `invalidEnumValue` handler. Nothing runs between
+the cast and the check, so the cast fails exactly where the check panics. -/
+def expandedEnumCast (types : Array Ty) (body : Array Inst) (k : Nat) : Bool :=
+  match body[k]? with
+  | some ⟨cast, ty, .bitcast false _⟩ =>
+    (types[ty]? matches some (.enum _ _ true _)) &&
+    match (withoutDebug (body.extract (k + 1) body.size)).toList with
+    | ⟨named, _, .isNamedEnum (.inst c)⟩ :: check :: _ =>
+      c == cast && check.safetyCheck?.any fun s =>
+        s.member == "invalidEnumValue" && s.ok == .inst named
+    | _ => false
+  | _ => false
+
+/-- `body` (nested bodies included) with each unchecked cast of an expanded `@enumFromInt`
+(`expandedEnumCast`) marked checked, the `bitcast_safe` of an exhaustive enum: an unnamed tag
+is Sema's `invalidEnumValue` panic, which the check right after it raises, instead of illegal
+behaviour. Applied where `Dialect.enumFromIntExpanded` says Sema emits that expansion; a cast
+in any other shape stays unchecked (`.illegal`, an over-approximation of the native panic). -/
+partial def checkExpandedEnumCasts (types : Array Ty) (body : Array Inst) : Array Inst :=
+  let go := checkExpandedEnumCasts types
+  let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
+  let body := body.map fun i => { i with op := match i.op with
+    | .block b => .block (go b)
+    | .loop b => .loop (go b)
+    | .condBr c t e => .condBr c (go t) (go e)
+    | .switchBr v cs e => .switchBr v (cases cs) (go e)
+    | .loopSwitchBr v cs e => .loopSwitchBr v (cases cs) (go e)
+    | .try v e => .try v (go e)
+    | .tryPtr p e => .tryPtr p (go e)
+    | op => op }
+  body.mapIdx fun k i => match i.op with
+    | .bitcast false a => if expandedEnumCast types body k then { i with op := .bitcast true a } else i
+    | _ => i
+
 /-- A global that a pointer constant points into: a container-level `var` or `const` (`name`),
 or an unnamed constant such as a string literal. -/
 structure Global where

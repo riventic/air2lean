@@ -572,6 +572,22 @@ any other backend's lowering is not recorded. `Check` rejects such a read where 
 def signExtendsNarrowUnionFields (d : Dialect) : Bool :=
   d.llvmLowered
 
+/-- Whether Sema expands a safety-checked `@enumFromInt` to an exhaustive enum into an unchecked
+`bitcast` to the enum, `is_named_enum_value` of it and a safety check with the `invalidEnumValue`
+handler (`checkExpandedEnumCasts` then reads that cast as checked). Zig 0.14.1's
+`Sema.zirEnumFromInt` (`src/Sema.zig` 8867–8883) emits `intcast_safe` only for a backend with the
+feature `safety_checked_instructions` (`src/target.zig` `backendSupportsFeature`: LLVM only);
+otherwise it emits the `bitcast`, and the check only for a backend with `is_named_enum_value`
+(LLVM and the self-hosted x86_64 backend). So the expansion with its check is the self-hosted
+x86_64 backend's at 0.14.1. The C and wasm backends get the `bitcast` without a check, which
+stays `.illegal`. From 0.15.2 Sema always emits `intcast_safe`: the AIR export precedes the
+backend's Legalize pass (`expand_intcast_safe`, `src/Air/Legalize.zig`). An unrecorded backend
+or a legacy profile is not assumed to expand. -/
+def enumFromIntExpanded (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .x86_64 => d.version == .v0_14_1
+  | .llvm | .legacy | .c | .wasm | .unrecorded => false
+
 /-- An aarch64 profile whose CPU features show an LLVM lowering (`affected`), that has no CPU
 features, or whose backend is not LLVM: such a profile cannot be classified and counts as affected
 (fail closed). -/

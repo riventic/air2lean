@@ -275,6 +275,10 @@
           "anchor": "def test_unknown_backend_rejected"
         },
         {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_enum_from_int_expansion_checked"
+        },
+        {
           "path": "tests/roadmap/build-modes/FloatMod.lean",
           "anchor": "def agrees"
         },
@@ -339,6 +343,16 @@
         },
         {
           "name": "narrow-union-field-any-backend",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-from-int-expansion-unchecked",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-from-int-expansion-any-backend",
           "path": "tests/roadmap/build-modes/mutations.py",
           "category": "profile-selection"
         },
