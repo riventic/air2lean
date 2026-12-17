@@ -1,4 +1,4 @@
-//! C08 native check: the stock Zig 0.17.1 or 0.16.0 `Io.Threaded` gives the outcomes that the model and
+//! C08 native check: the stock Zig 0.16.0 `Io.Threaded` gives the outcomes that the model and
 //! the proofs allow, with assigned tasks and with every task run eagerly in the caller.
 const std = @import("std");
 const source = @import("futures_source");
