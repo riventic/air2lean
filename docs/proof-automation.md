@@ -473,7 +473,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   that `P₀` leaves and `Q₀` names (the result `r` of the arena's `rresizePost … r`, constrained by
   a hypothesis `r = true`) is taken from the return's postcondition (`Q₀` unified with `Q v`, same
   head) before the side goals, which would otherwise take any fact of their shape; so one update
-  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. A return that
+  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. The side goals
+  are solved in order; one with an unknown that only a later one fixes (the shifting queue's
+  `len.toNat < cap.toNat` before `j = len.toNat`, `len` named by no atom) is tried again once the
+  later ones have fixed it (`solveSides`, ledger #arith-word-ne-cons-length). A return that
   neither the planner nor an update closes, of a value of a non-recursive inductive type that is
   not a constructor (the arena's `le false n len`) and that the postcondition depends on
   (`rresizePost … r` matches on it), is split by cases on the value (generalized with its

@@ -3267,7 +3267,8 @@ where
             return (rt.collectMVars {}).result.any ms.contains then
           return ← go' (rest.take (i + 1) ++ (g, depth) :: rest.drop (i + 1))
       -- (an instance is synthesized, never searched by the arithmetic solver)
-      let ok ← if (← g.withContext (isClass? t)).isSome then
+      let isInst := (← g.withContext (isClass? t)).isSome
+      let ok ← if isInst then
           (do
             let some i ← g.withContext (if t.isAppOfArity ``LawfulEnc 2 then
                 lawfulEncOf? t else observing? (synthInstance t)) | pure false
@@ -3283,6 +3284,12 @@ where
         g.assign (.mvar u)
         return ← go' rest
       let some left ← go rest (g :: undecided) | return none
+      -- a hypothesis whose unknowns a later one fixed (`?x < n` before `?x = e`, ledger
+      -- #arith-word-ne-cons-length): once more by the arithmetic, now without them, as a probe
+      -- (a goal the facts do not decide, which the walk then splits on, costs no second full run)
+      if !isInst && t.hasExprMVar && !(← g.isAssigned) &&
+          !(← instantiateMVars (← g.getType)).hasExprMVar then
+        if ← arith g (quick := true) then return some left
       return some (g :: left)
   /-- The bytes of a struct, `ReadsAt q n (fun bs => Enc.decode bs = pure ?v) P` for a struct
   that decodes its fields one after the other (`structFields?`): each field's bytes (a provider
