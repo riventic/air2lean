@@ -48,6 +48,7 @@ layout.ptrRoundTrip
 layout.readHeader
 layout.setMode
 layout.useRec
+layout.writeTable
 options.find
 options.findOr
 options.firstIndexPlusOne
@@ -67,12 +68,14 @@ recursion.gcd
 recursion.isEven
 recursion.isOdd
 slices.at
+slices.bump
 slices.bumpAt
 slices.clear
 slices.copy
 slices.copyWithin
 slices.factorial
 slices.fill
+slices.indexOfScalar
 slices.lenOr
 slices.localArr
 slices.prevItem
