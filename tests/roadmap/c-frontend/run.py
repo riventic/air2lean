@@ -488,9 +488,10 @@ def gates(entry):
     if variadic:
         found.append({"id": "EXT-VARIADIC", "evidence": ", ".join(sorted(variadic))})
     # Only when it is the translator's sole reason: every diagnostic (all recorded) is this one.
-    diags = s.get("air2lean", {}).get("diagnostics", [])
+    a2l = s.get("air2lean", {})
+    diags = a2l.get("diagnostics", [])
     if (diags and all(RT_VECTOR_PTRCAST in d["message"] for d in diags)
-            and s["air2lean"].get("diagnostic_count") == len(diags)
+            and a2l.get("diagnostic_count") == len(diags)
             and all(str(d["function"]).startswith(COMPILER_RT_FUNCTION) for d in diags)):
         lines = collections.defaultdict(set)  # the function and its failing instructions
         for d in diags:
