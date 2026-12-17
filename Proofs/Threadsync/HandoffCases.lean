@@ -1,0 +1,292 @@
+import Proofs.Handoff.ThreadCode
+import Proofs.Threadsync.EventCases
+
+/-!
+# `threadsync.handoff` and `handoffAll` in the Zig 0.14.1 threadsync golden cases
+
+Each instance supplies only its generated names and code equations to `ThreadHandoffCode`
+(`Proofs/Handoff/ThreadCode.lean`), with its profile's `Thread.Mutex`, `Thread.Condition` and
+`Thread.ResetEvent` contracts (`mutex`, `cond`, `event`: `Proofs/Threadsync/MutexCases.lean`,
+`CondCases.lean`, `EventCases.lean`). The hand-off's code of 0.14.1 is 0.15.2's (the public
+instances `Threadsync.HO.code`/`allCode`, `Proofs/Threadsync/Handoff.lean`) up to the namespace, so
+the theorems are the structure's results at them, with the public theorems' statements over this
+case's translation.
+-/
+
+open Zig Zig.Conc Zig.Full Zig.Handoff
+
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
+
+open Threadsync.Gen.V0_14_1.H_6c696e7578
+
+variable [Zig.Os.HasEnv]
+
+/-- The `Box`'s start value, which `main` stores. -/
+abbrev box0 : Box :=
+  { m := { impl := { state := { raw := 0 } } },
+    c := { impl := { state := { raw := 0 }, epoch := { raw := 0 } } },
+    ready := false,
+    done := { impl := { state := { raw := 0 } } },
+    v := 0 }
+
+/-- `handoff`'s generated code in this profile: its producer wakes `main` with `signal`. -/
+def handoffCode : ThreadHandoffCode Tgt where
+  M := mutex
+  C := cond
+  Ev := event
+  c_ok := by decide
+  hC := rfl
+  μB := Box
+  zB := box0
+  zB_bytes := by decide +kernel
+  sw := Tgt.producer
+  prodOf
+    | .producer p => some p
+    | _ => none
+  σp := producerLocals
+  Ep := producerExit
+  pret := .ret
+  pfin
+    | .ret => pure ()
+  wake := cond.signal
+  hwake := .inl rfl
+  producer := producer
+  producer_eq _ := by simp only [producer, ThreadHandoffCode.producerOf, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  σ := handoffLocals
+  init p := { (default : handoffLocals) with b := p }
+  bOf s := s.b
+  E := handoffExit
+  ret := .ret
+  stop := .br11
+  rep := .rep12
+  again := handoff.again12
+  body := handoff.loop12
+  body_eq _ := by
+    simp only [handoff.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl
+  k p tid
+    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+    | e => pure e
+  fin
+    | .ret v => pure v
+    | _ => throw .panic
+  main := handoff
+  main_eq := by
+    simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+
+/-- `handoffAll`'s generated code in this profile: its producer wakes `main` with `broadcast`. -/
+def handoffAllCode : ThreadHandoffCode Tgt where
+  M := mutex
+  C := cond
+  Ev := event
+  c_ok := by decide
+  hC := rfl
+  μB := Box
+  zB := box0
+  zB_bytes := by decide +kernel
+  sw := Tgt.producerAll
+  prodOf
+    | .producerAll p => some p
+    | _ => none
+  σp := producerAllLocals
+  Ep := producerAllExit
+  pret := .ret
+  pfin
+    | .ret => pure ()
+  wake := cond.broadcast
+  hwake := .inr rfl
+  producer := producerAll
+  producer_eq _ := by simp only [producerAll, ThreadHandoffCode.producerOf, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  σ := handoffAllLocals
+  init p := { (default : handoffAllLocals) with b := p }
+  bOf s := s.b
+  E := handoffAllExit
+  ret := .ret
+  stop := .br11
+  rep := .rep12
+  again := handoffAll.again12
+  body := handoffAll.loop12
+  body_eq _ := by
+    simp only [handoffAll.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  k p tid
+    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+    | e => pure e
+  fin
+    | .ret v => pure v
+    | _ => throw .panic
+  main := handoffAll
+  main_eq := by
+    simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+
+/-- **`threadsync.handoff` gives 7 under every schedule** in this profile. -/
+theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o handoff (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 7 :=
+  handoffCode.run_spec env henv h
+
+/-- **No run of `threadsync.handoff` gives an error** in this profile. -/
+theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow → (Sched.run env dispatch fuel o handoff (mem0 σ)).run ≠ some (.error e) :=
+  handoffCode.run_safe env henv
+
+/-- **`threadsync.handoffAll` gives 7 under every schedule** in this profile. -/
+theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 7 :=
+  handoffAllCode.run_spec env henv h
+
+/-- **No run of `threadsync.handoffAll` gives an error** in this profile. -/
+theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow →
+      (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run ≠ some (.error e) :=
+  handoffAllCode.run_safe env henv
+
+end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
+
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
+
+open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
+
+variable [Zig.Os.HasEnv]
+
+/-- The `Box`'s start value, which `main` stores. -/
+abbrev box0 : Box :=
+  { m := { impl := { state := { raw := 0 } } },
+    c := { impl := { state := { raw := 0 }, epoch := { raw := 0 } } },
+    ready := false,
+    done := { impl := { state := { raw := 0 } } },
+    v := 0 }
+
+/-- `handoff`'s generated code in this profile: its producer wakes `main` with `signal`. -/
+def handoffCode : ThreadHandoffCode Tgt where
+  M := mutex
+  C := cond
+  Ev := event
+  c_ok := by decide
+  hC := rfl
+  μB := Box
+  zB := box0
+  zB_bytes := by decide +kernel
+  sw := Tgt.producer
+  prodOf
+    | .producer p => some p
+    | _ => none
+  σp := producerLocals
+  Ep := producerExit
+  pret := .ret
+  pfin
+    | .ret => pure ()
+  wake := cond.signal
+  hwake := .inl rfl
+  producer := producer
+  producer_eq _ := by simp only [producer, ThreadHandoffCode.producerOf, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  σ := handoffLocals
+  init p := { (default : handoffLocals) with b := p }
+  bOf s := s.b
+  E := handoffExit
+  ret := .ret
+  stop := .br11
+  rep := .rep12
+  again := handoff.again12
+  body := handoff.loop12
+  body_eq _ := by
+    simp only [handoff.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl
+  k p tid
+    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+    | e => pure e
+  fin
+    | .ret v => pure v
+    | _ => throw .panic
+  main := handoff
+  main_eq := by
+    simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+
+/-- `handoffAll`'s generated code in this profile: its producer wakes `main` with `broadcast`. -/
+def handoffAllCode : ThreadHandoffCode Tgt where
+  M := mutex
+  C := cond
+  Ev := event
+  c_ok := by decide
+  hC := rfl
+  μB := Box
+  zB := box0
+  zB_bytes := by decide +kernel
+  sw := Tgt.producerAll
+  prodOf
+    | .producerAll p => some p
+    | _ => none
+  σp := producerAllLocals
+  Ep := producerAllExit
+  pret := .ret
+  pfin
+    | .ret => pure ()
+  wake := cond.broadcast
+  hwake := .inr rfl
+  producer := producerAll
+  producer_eq _ := by simp only [producerAll, ThreadHandoffCode.producerOf, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; rfl
+  σ := handoffAllLocals
+  init p := { (default : handoffAllLocals) with b := p }
+  bOf s := s.b
+  E := handoffAllExit
+  ret := .ret
+  stop := .br11
+  rep := .rep12
+  again := handoffAll.again12
+  body := handoffAll.loop12
+  body_eq _ := by
+    simp only [handoffAll.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  k p tid
+    | .br11 => ThreadHandoffCode.tailOf mutex.unlock event.wait .ret p tid
+    | e => pure e
+  fin
+    | .ret v => pure v
+    | _ => throw .panic
+  main := handoffAll
+  main_eq := by
+    simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]; rfl
+
+/-- **`threadsync.handoff` gives 7 under every schedule** in this profile. -/
+theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o handoff (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 7 :=
+  handoffCode.run_spec env henv h
+
+/-- **No run of `threadsync.handoff` gives an error** in this profile. -/
+theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow → (Sched.run env dispatch fuel o handoff (mem0 σ)).run ≠ some (.error e) :=
+  handoffCode.run_safe env henv
+
+/-- **`threadsync.handoffAll` gives 7 under every schedule** in this profile. -/
+theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 7 :=
+  handoffAllCode.run_spec env henv h
+
+/-- **No run of `threadsync.handoffAll` gives an error** in this profile. -/
+theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
+    {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow →
+      (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run ≠ some (.error e) :=
+  handoffAllCode.run_safe env henv
+
+end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
