@@ -107,12 +107,22 @@ rather than fixed here:
      So this change rejects it (fail closed): a recovery from an opaque pointer whose pointee
      reaches a bare (extern, packed or untagged) union with a partial field write is rejected,
      whether the union is reached by value or through a typed pointer (`CheckCtx.bitcast`,
-     `castReach`). A union has a partial field write when it has an aggregate field or fields of
-     different sizes. A union whose fields are all scalars of one size is exempt, because a
-     field store there covers every byte and `default` is never written back.
-     `os.linux.Sigaction`'s handler, two function pointers, is such a union, and `Io.Threaded`
-     embeds it. Without the exemption the rule rejected 101 recoveries in the twrite closure.
-     Erasing such a pointer stays admitted.
+     `castReach`). A union is exempt only when every field is a scalar whose value bits fill
+     one common size: an integer `uN`/`iN` with `N = 8·size`, a float other than `f80` with
+     `bits = 8·size`, a non-slice pointer, or an optional non-slice pointer whose null is
+     address 0. A field store then defines exactly the union's bytes, as natively, and
+     `default` is never written back. `os.linux.Sigaction`'s handler, two function pointers, is
+     such a union, and `Io.Threaded` embeds it. Without the exemption the rule rejected 101
+     recoveries in the twrite closure.
+
+     Rejected controls (`Checker.lean`):
+     - `extern union { a: u24, b: u32 }`: a padding byte in `a`;
+     - `extern union { a: f80, b: u128 }`: six padding bytes in `a`;
+     - `extern union { a: bool, b: u8 }`: `bool` has invalid bit patterns;
+     - a union with an aggregate field, or one reached through a typed pointer.
+
+     Erasing such a pointer stays admitted. The rule is transitional: engine-ledger row
+     `opaque-recovery-bare-union`, deleted by sound-union-write's PR #1183.
    - The fix is the follow-up branch `claude/sound-union-write` (note
      `2026-12-17-union-field-write-default.md`). Once it lands, the recovery rejection above is
      dropped.

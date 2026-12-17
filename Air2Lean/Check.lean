@@ -2224,19 +2224,25 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         -- wrote. Over a recovered error union that turns a held error into `.ok`
         -- (`docs/architecture-audit/2026-12-17-error-storage-cast-rules.md`, review finding 1;
         -- follow-up branch claude/sound-union-write).
-        -- A union is exempt when no field write can keep `default` bytes: every field is a
-        -- scalar (no nested path to write a part of it) of one size, so a field store covers
-        -- every byte (`os.linux.Sigaction`'s handler: two function pointers).
-        let scalar (t : TyId) : Bool := match cx.types[t]? with
-          | some (.int ..) | some .bool | some (.float _) | some (.enum ..) | some (.ptr ..) => true
-          | some (.optional c) => (cx.types[c]?.map fun | .ptr .. => true | _ => false).getD false
-          | _ => false
+        -- A union is exempt when no field write can keep `default` bytes and every byte a field
+        -- store writes is a value bit: each field is a scalar (no nested path to write a part
+        -- of it) whose value bits fill its whole size, and all fields have one size. Then a
+        -- field store defines exactly the union's bytes, as natively (`os.linux.Sigaction`'s
+        -- handler: two function pointers). Not exempt: a padding bit or byte (`u24`, `f80`), a
+        -- value with invalid bit patterns (`bool`, an enum), an aggregate or a slice.
         let size (t : TyId) : Option Nat := (cx.layouts[t]?.bind (·.size))
+        let fillsSize (t : TyId) : Bool := match cx.types[t]?, size t with
+          | some (.int _ bits), some s => bits == 8 * s
+          | some (.float bits), some s => bits != 80 && bits == 8 * s
+          | some (.ptr kind ..), some _ => kind != "slice"
+          | some (.optional c), some _ => match cx.types[c]? with
+            | some (.ptr kind ..) => kind != "slice" && !nullablePtrTy cx.types cx.layouts c
+            | _ => false
+          | _, _ => false
         let partialWrite : Ty → Bool
           | .union _ _ none fields =>
             let sizes := fields.map (size ·.2)
-            !(fields.all (scalar ·.2) && sizes.all (· == sizes[0]?.getD none) &&
-              sizes.all Option.isSome)
+            !(fields.all (fillsSize ·.2) && sizes.all (· == sizes[0]?.getD none))
           | _ => false
         let bareUnion := castReach cx.types target (fun | .other _ => true | _ => false) partialWrite
         if fromOpaque && bareUnion != some false then

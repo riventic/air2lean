@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 228 rows, 80 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 229 rows, 81 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -101,6 +101,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | `tests/roadmap/env-boundaries/StdIo.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean`, `tests/roadmap/env-boundaries/EnvStdIo.lean` | Restate `writeAllClose_spec` and `readClose_spec` as `FTotalTriple`s over `hostOwn` (same content: the result, the log `H.log ++ evs ++ [.closed h]`, the handle closed and the others unchanged, the buffer bytes; `m'.blocks = m0.blocks` becomes the triple's frame), walked by `fsym`; delete the run lemmas `write_loop_body`, `posix_write_run`, `fs_File_write_run`, `writeAll_body_*`, `writeAll_step`, `writeAll_run`, `fs_File_close_run`, `read_loop_body`, `posix_read_run`, `closeFd_run`, the run-level helpers of EnvStdIo.lean (`tick_apply` and the other lemmas about `Mem` runs; the `OnlyWrites`/`written` list lemmas stay if the new statements use them) and the run-level primitive lemmas of ZigLean/Env/Linux.lean that only they use (`write_run`, `read_run`, `close_ok`, `BytesAt.*`). The mutants of mutations.py keep their expected failures against the new statements. |
 | [libm-legacy-key](#row-libm-legacy-key) | A legacy (schema 11) profile records no target, so its transcendental functions get the version's legacy key `"<ver> legacy (x86_64 reference model)"` (legacy-to-retire) | T05 lane t05-onestmt (2026-12-17, PR #1152; coordinator conditions 2026-12-17) | `Air2Lean/Air/Profile.lean` | Delete the `targetTriple == unverified` branch of `BuildProfile.libmKey` and make the checker reject `.libm` under a legacy profile, once no legacy export with a transcendental remains; MTH-02 then drops its legacy clause. |
 | [libm-key-libc-mode](#row-libm-key-libc-mode) | The libm key (`BuildProfile.libmKey`) does not separate libc linkage or the build mode: builds of one target that differ only there share one transcendental function | T05 lane t05-onestmt, review of PR #1152 (2026-12-17); maintainer decision 2026-12-17: option B | `Air2Lean/Air/Profile.lean` | Add `link_libc` and `buildMode` to `BuildProfile.libmKey` on top of #1158's profile schema, re-pin the exports with it, regenerate the Gen files, and delete MTH-02's sentence on the gap; the row closes. |
+| [opaque-recovery-bare-union](#row-opaque-recovery-bare-union) | Transitional fail-closed rule: recovering, from an opaque pointer, a pointee that reaches a bare union whose field store does not define exactly the union's bytes is rejected until a union field write keeps foreign bytes | lane io-threaded-gaps, PR #1171 (2026-12-17); coordinator decision 2026-12-17 (lane sound-union-write does the fix) | `Air2Lean/Check.lean` | When sound-union-write's PR #1183 lands, delete the `partialWrite`/`bareUnion` test of `CheckCtx.bitcast` and its Checker.lean rejected rows (they become admitted rows), drop the audit note's fail-closed paragraph and the README row; the row closes. |
 
 ## Closed rows
 
@@ -2750,3 +2751,16 @@ Request: The export profile records `link_libc` and `link_mode` (the build mode 
 Workaround sites: `Air2Lean/Air/Profile.lean`
 
 Deletion plan: Add `link_libc` and `buildMode` to `BuildProfile.libmKey` on top of #1158's profile schema, re-pin the exports with it, regenerate the Gen files, and delete MTH-02's sentence on the gap; the row closes.
+
+<a id="row-opaque-recovery-bare-union"></a>
+### #opaque-recovery-bare-union Transitional fail-closed rule: recovering, from an opaque pointer, a pointee that reaches a bare union whose field store does not define exactly the union's bytes is rejected until a union field write keeps foreign bytes
+
+Status: **open**. Requester: lane io-threaded-gaps, PR #1171 (2026-12-17); coordinator decision 2026-12-17 (lane sound-union-write does the fix).
+
+Progress: Open. `modify_f` of a bare union re-encodes it from `Zig.Raw.getD` of the decoded field, `default` over bytes another type wrote (docs/architecture-audit/2026-12-17-error-storage-cast-rules.md, review finding 1). #1171 admits the opaque round trip for error storage, so it rejects the recovery of a pointee that reaches a bare union unless every field is a scalar whose value bits fill one common size (`CheckCtx.bitcast`, `partialWrite`; controls in tests/roadmap/opaque-pointers/Checker.lean).
+
+Request: A union field write that keeps every byte the field does not cover (lane sound-union-write, PR #1183); then the recovery rule is deleted.
+
+Workaround sites: `Air2Lean/Check.lean`
+
+Deletion plan: When sound-union-write's PR #1183 lands, delete the `partialWrite`/`bareUnion` test of `CheckCtx.bitcast` and its Checker.lean rejected rows (they become admitted rows), drop the audit note's fail-closed paragraph and the README row; the row closes.

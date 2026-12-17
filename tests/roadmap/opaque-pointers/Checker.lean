@@ -34,7 +34,10 @@ private def types : Array Ty := #[
   .tuple #[0, 23], .ptr "many" false 32, .optional 42,                       -- 41..43: tuple, [*]u8, ?[*]u8
   .union "m.U" "extern" none #[("a", 0), ("b", 28)], .ptr "one" false 44,    -- 44..45: extern union U, *U
   .struct "m.Holder" "auto" #[("u", 45)], .ptr "one" false 46,               -- 46..47: Holder{*U}, *Holder
-  .union "m.Fns" "extern" none #[("a", 6), ("b", 5)], .ptr "one" false 48]   -- 48..49: Fns{*u32, *anyopaque}, *Fns
+  .union "m.Fns" "extern" none #[("a", 6), ("b", 5)], .ptr "one" false 48,   -- 48..49: Fns{*u32, *anyopaque}, *Fns
+  .int false 24, .union "m.U24" "extern" none #[("a", 50), ("b", 0)], .ptr "one" false 51,   -- 50..52: u24, {u24, u32}, *
+  .float 80, .int false 128, .union "m.UF" "extern" none #[("a", 53), ("b", 54)],             -- 53..55: f80, u128, {f80, u128}
+  .ptr "one" false 55, .union "m.UB" "extern" none #[("a", 23), ("b", 32)], .ptr "one" false 57] -- 56..58: *UF, {bool, u8}, *UB
 
 private def layouts : Array Layout := #[
   {size := some 4, align := some 4}, {}, ptrLayout 1, optLayout,
@@ -55,7 +58,10 @@ private def layouts : Array Layout := #[
   {size := some 8, align := some 4, offsets := #[0, 4]}, ptrLayout 1, optLayout,
   {size := some 8, align := some 8}, ptrLayout 8,
   {size := some 8, align := some 8, offsets := #[0]}, ptrLayout 8,
-  {size := some 8, align := some 8}, ptrLayout 8]
+  {size := some 8, align := some 8}, ptrLayout 8,
+  {size := some 4, align := some 4}, {size := some 4, align := some 4}, ptrLayout 4,
+  {size := some 16, align := some 16}, {size := some 16, align := some 16}, {size := some 16, align := some 16},
+  ptrLayout 16, {size := some 1, align := some 1}, ptrLayout 1]
 
 private def tyOk (id : TyId) : Except String Unit := checkTy "probe.f" types layouts 0 id
 
@@ -119,7 +125,9 @@ def main : IO Unit := do
     -- field or fields of different sizes), directly or through a typed pointer, stays rejected
     -- until a union field write keeps foreign bytes (claude/sound-union-write); erasing one is
     -- admitted, and so is recovering a union whose field stores cover every byte (Fns).
-    for (s, d) in [(5, 45), (2, 45), (5, 47)] do
+    -- Same ABI size but a padding byte (`u24`), padding bytes (`f80`) or invalid bit patterns
+    -- (`bool`): a field store does not define exactly the union's bytes, so these stay rejected.
+    for (s, d) in [(5, 45), (2, 45), (5, 47), (5, 52), (5, 56), (5, 58)] do
       require (has (ptrCast model s d) "bare (extern, packed or untagged) union")
         s!"cast {s} → {d}: {describe (ptrCast model s d)}"
     for (s, d) in [(45, 5), (47, 5), (5, 49)] do

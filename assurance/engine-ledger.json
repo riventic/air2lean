@@ -2470,6 +2470,18 @@
     "Air2Lean/Air/Profile.lean"
    ],
    "deletion_plan": "Add `link_libc` and `buildMode` to `BuildProfile.libmKey` on top of #1158's profile schema, re-pin the exports with it, regenerate the Gen files, and delete MTH-02's sentence on the gap; the row closes."
+  },
+  {
+   "id": "opaque-recovery-bare-union",
+   "title": "Transitional fail-closed rule: recovering, from an opaque pointer, a pointee that reaches a bare union whose field store does not define exactly the union's bytes is rejected until a union field write keeps foreign bytes",
+   "status": "open",
+   "requester": "lane io-threaded-gaps, PR #1171 (2026-12-17); coordinator decision 2026-12-17 (lane sound-union-write does the fix)",
+   "progress": "Open. `modify_f` of a bare union re-encodes it from `Zig.Raw.getD` of the decoded field, `default` over bytes another type wrote (docs/architecture-audit/2026-12-17-error-storage-cast-rules.md, review finding 1). #1171 admits the opaque round trip for error storage, so it rejects the recovery of a pointee that reaches a bare union unless every field is a scalar whose value bits fill one common size (`CheckCtx.bitcast`, `partialWrite`; controls in tests/roadmap/opaque-pointers/Checker.lean).",
+   "request": "A union field write that keeps every byte the field does not cover (lane sound-union-write, PR #1183); then the recovery rule is deleted.",
+   "workaround_sites": [
+    "Air2Lean/Check.lean"
+   ],
+   "deletion_plan": "When sound-union-write's PR #1183 lands, delete the `partialWrite`/`bareUnion` test of `CheckCtx.bitcast` and its Checker.lean rejected rows (they become admitted rows), drop the audit note's fail-closed paragraph and the README row; the row closes."
   }
  ],
  "mechanisms": [
