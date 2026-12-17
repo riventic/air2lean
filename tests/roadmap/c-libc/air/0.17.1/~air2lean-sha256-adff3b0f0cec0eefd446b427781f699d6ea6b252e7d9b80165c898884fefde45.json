@@ -1,0 +1,230 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "compiler_rt.shortMemset__func_858",
+ "module": "compiler_rt",
+ "src": {
+  "file": "compiler_rt.zig",
+  "module": "compiler_rt",
+  "decl_line": 615
+ },
+ "instance_key": "246a30f7d17fe257f631ee0db6dab0688cd4b1ce84efe2de4d416504da509386",
+ "params": [
+  0,
+  1,
+  2
+ ],
+ "noalias": [],
+ "ret": 3,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 2
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 3
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 2,
+   "param": 4
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 10,
+   "column": 9
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 20,
+   "column": 28
+  },
+  {
+   "id": 6,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 4,
+    "func": "compiler_rt.memsetSmallPowerOf2__func_860",
+    "module": "compiler_rt",
+    "instance_key": "c07a46811c0f824f4796767971410489e7a8f5a52e187028990979234611a072",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 21,
+   "column": 31
+  },
+  {
+   "id": 8,
+   "tag": "ptr_add",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 21,
+   "column": 37
+  },
+  {
+   "id": 10,
+   "tag": "ptr_sub",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 8
+    },
+    {
+     "ty": 2,
+     "val": "4"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 21,
+   "column": 28
+  },
+  {
+   "id": 12,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 4,
+    "func": "compiler_rt.memsetSmallPowerOf2__func_860",
+    "module": "compiler_rt",
+    "instance_key": "c07a46811c0f824f4796767971410489e7a8f5a52e187028990979234611a072",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 10
+    },
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "ty": 3,
+     "val": "{}"
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 1,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn ([*]u8, u8) void"
+  },
+  {
+   "k": "noreturn"
+  }
+ ]
+}

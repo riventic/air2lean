@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# X01: a C program's libc calls run on the translations of their definitions (docs/c-frontend.md
+# §libc boundary). Needs a built translator and `lake build ZigLean`; runs no compiler. strfns.c's
+# translate-c output (strfns.zig: `zig translate-c -target x86_64-linux-musl -lc strfns.c` of
+# stock Zig 0.17.1, its host paths written `$ZIG_LIB_DIR/`) is exported with Zig's libc as the
+# module `zigc` and `-fcompiler-rt` (exports.json), so `memset`, `strlen` and `memcmp` (compiler_rt)
+# and `strcmp`, `strchr` (zigc) are functions of the program's own compilation, bound under
+# EXT-07 (`--assume-weak-exports`: Zig's libc exports them weakly). The translation evaluates to
+# expected.txt (Eval.lean). The AIR is pinned by exports.lock.json (scripts/fixture-exports.py).
+# `--native` runs native.zig with a stock Zig 0.17.1 (AIR2LEAN_ZIG_NATIVE) on x86_64-linux against
+# expected.txt.
+set -euo pipefail
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+cd "$repo_root"
+here=tests/roadmap/c-libc
+if [ "${1:-}" = --native ]; then
+  : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig 0.17.1 on x86_64-linux}"
+  work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-c-libc.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline -lc -fcompiler-rt \
+    "$here/native.zig" --cache-dir "$work/cache" --global-cache-dir "$work/cache" \
+    -femit-bin="$work/native"
+  "$work/native" 2> "$work/native.txt"
+  diff "$here/expected.txt" "$work/native.txt"
+  echo "c-libc native: ok"
+  exit 0
+fi
+python3 -B scripts/lean-deps.py --build "$here"
+translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
+[ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
+lean_cmd=(lake env lean)
+if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-c-libc.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/CLibc"
+export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+python3 -B scripts/fixture-exports.py check c-libc
+# The retained translation is the fresh one, byte for byte.
+"$translator" "$here/air/0.17.1" -o "$work/CLibc/Gen.lean" --allocator-model translated \
+  --assume-weak-exports --namespace CLibc --prefix strfns.
+cmp "$work/CLibc/Gen.lean" "$here/CLibc/Gen.lean"
+"${lean_cmd[@]}" -R "$work" -o "$work/CLibc/Gen.olean" "$work/CLibc/Gen.lean"
+"${lean_cmd[@]}" "$here/Eval.lean"
+echo "c-libc: ok"
