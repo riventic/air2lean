@@ -77,13 +77,6 @@ theorem isEven_spec (n : BitVec 32) : isEven n = pure (n.toNat % 2 == 0) :=
 theorem isOdd_spec (n : BitVec 32) : isOdd n = pure (n.toNat % 2 == 1) :=
   (isOdd_total n).result_eq
 
-/-- Compatibility with the original simultaneous statement, now from the group contract. -/
-theorem isEven_isOdd_aux :
-    ∀ k : Nat, ∀ n : BitVec 32, n.toNat = k →
-      isEven n = pure (k % 2 == 0) ∧ isOdd n = pure (k % 2 == 1) := by
-  intro k n h
-  simpa only [h] using And.intro (isEven_spec n) (isOdd_spec n)
-
 /-! ## `fact` -/
 
 /-- `Nat.factorial` is not in core Lean without Mathlib. -/
@@ -156,14 +149,6 @@ theorem fact_ok (n : BitVec 32) (h : n.toNat ≤ 12) :
     fact n = pure (BitVec.ofNat 32 (natFact n.toNat)) :=
   (fact_total n h).result_eq
 
-/-- The original bounded auxiliary statement, as a consequence of the bounded group contract. -/
-theorem fact_ok_aux :
-    ∀ k : Nat, ∀ n : BitVec 32, n.toNat = k → k ≤ 12 →
-      fact n = pure (BitVec.ofNat 32 (natFact k)) := by
-  intro k n hn hb
-  subst hn
-  exact fact_ok n hb
-
 /-- `13! = 6227020800 ≥ 2^32`: the checked multiply `13 * fact 12` overflows. -/
 theorem fact_13_panics : fact (13 : BitVec 32) = throw .overflow := by
   have h12 : fact (12#32 : BitVec 32) = pure (BitVec.ofNat 32 (natFact 12)) :=
@@ -215,16 +200,7 @@ theorem gcd_total (a b : BitVec 32) :
 theorem gcd_spec (a b : BitVec 32) : gcd a b = pure (BitVec.ofNat 32 (Nat.gcd a.toNat b.toNat)) :=
   (gcd_total a b).result_eq
 
-/-- The original auxiliary statement, as a consequence of the all-input group contract. -/
-theorem gcd_spec_aux :
-    ∀ b : Nat, ∀ a bb : BitVec 32, bb.toNat = b →
-      gcd a bb = pure (BitVec.ofNat 32 (Nat.gcd a.toNat b)) := by
-  intro b a bb hbb
-  simpa only [hbb] using gcd_spec a bb
-
 /-! ## Non-vacuity witnesses -/
 
 nonvacuity_witness fact_total := ⟨5, by decide, Witness.FAdmit.of_emp⟩
 nonvacuity_witness fact_ok := ⟨5, by decide, trivial⟩
-nonvacuity_witness fact_ok_aux := ⟨5, 5, rfl, by decide, trivial⟩
-nonvacuity_witness gcd_spec_aux := ⟨6, 4, 6, rfl, trivial⟩

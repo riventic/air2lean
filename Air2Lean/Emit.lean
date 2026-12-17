@@ -3392,7 +3392,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let opName := match op with
       | .sin => ".sin" | .cos => ".cos" | .tan => ".tan" | .exp => ".exp"
       | .exp2 => ".exp2" | .log => ".log" | .log2 => ".log2" | .log10 => ".log10"
-    let (env, l) := bindVal fc env inst.id s!"(Zig.Float.libm {opName} {rv a})"; (env, some l)
+    -- The profile's own function (`Zig.LibmImpl`, MTH-02): two targets' `@sin` are unrelated.
+    let (env, l) := bindVal fc env inst.id s!"(Zig.Float.libm libmImpl {opName} {rv a})"
+    (env, some l)
   | .mulAdd a b c =>
     let fmt := match fc.valTy a with | .float n => n | _ => 0
     let (env, l) := bindLet fc env inst.id (fc.mulAddExpr fmt (rv a) (rv b) (rv c)); (env, some l)
@@ -5611,6 +5613,17 @@ same profile (`Air2Lean/Air/Profile.lean`). -/
 def programPtrBits (funcs : Array Func) : Nat :=
   8 * ((funcs[0]?.map (ptrBytesOf ·.layouts)).getD 8)
 
+/-- The profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02), declared (and
+`libmImpl` reserved) once per program that calls one (`Op.libm`): every `@sin` … `@log10` of the
+module is `Zig.Float.libm libmImpl`. The key is the profile's (`BuildProfile.libmKey`; every
+function of one export has the same profile), so two targets' transcendental functions are
+unrelated (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
+def libmDecl (funcs : Array Func) : Option String :=
+  if !funcs.any (·.allInsts.any (·.op matches .libm ..)) then none else
+  let key := (funcs[0]?.map (·.libmKey)).getD ""
+  some s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
+    def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"
+
 /-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr`, `?*T` and `std.mem.Allocator`
 (`ZigLean/Mem/Width.lean`); a 64-bit program keeps the global ones. -/
 def wasm32Open (funcs : Array Func) : List String :=
@@ -5721,6 +5734,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let asmDefs := collectAsmOps funcs
   let hasErrorName := funcs.any (·.allInsts.any (·.op.isErrorName))
   let errorTable := errorTableOf funcs
+  let libm := libmDecl funcs
   let targets := spawnTargets funcs
   let futures := futureTargets funcs
   let extendedCapture := targets.any (fun (_, _, fields) => fields.size != 1) || !futures.isEmpty
@@ -5737,7 +5751,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if openTys.isEmpty then #[] else #["Ext"]) ++
     (if extendedCapture then #["spawnInit", "captures"] else #[]) ++
     (if hasErrorName then #["errorNameOf"] else #[]) ++
-    (if errorTable.isSome then #["errorTable"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
+    (if errorTable.isSome then #["errorTable"] else #[]) ++
+    (if libm.isSome then #["libmImpl"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
     (if device.isSome then #[deviceDefName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
     (targets ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
@@ -5904,7 +5919,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     -- A big-endian profile: the big-endian encodings (`ZigLean/Endian.lean`, T03).
     opens := wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
     preamble := loweringErrors ++ structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
-      (errorTable.map emitErrorTable).toList ++ globalsStr ++ tgtStr
+      (errorTable.map emitErrorTable).toList ++ globalsStr ++ tgtStr ++
+      libm.toList
     groups
     declGroups
     dispatch := dispatchStr ++ runAttribute (if dispatchStr.isEmpty then #[] else #["dispatch"])
