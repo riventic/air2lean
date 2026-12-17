@@ -100,7 +100,7 @@ private def emitChecked (funcs : Array Func) (ns prefix_ : String) : String := I
   let (named, functions) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_
     (runtimeNames ++ #["mem0"] ++ externReservedNames funcs) #[] false
   let structNames := named.map fun n => (n.zigName, n.leanName)
-  let mk (f : Func) (ids : Array Nat) := mkFCtx f structNames functions .ieee names ids
+  let mk (f : Func) (ids : Array Nat) := mkFCtx f structNames functions names ids
   let (globals, globalIds) := collectGlobals funcs mk prefix_
   let types := named.toList.map (emitNamed structNames (encTypeNames funcs names))
   let mut output := ["import ZigLean", "import ZigLean.Conc.TimedBody", s!"namespace {ns}"] ++

@@ -26,6 +26,12 @@ name = "AllocFba"
 srcDir = "alloc-fba"
 globs = ["AllocFba.+"]
 
+# M03: the OS-level policy cases over the translated PageAllocator (allocation-policy/README.md).
+[[lean_lib]]
+name = "AllocPolicy"
+srcDir = "allocation-policy"
+globs = ["AllocPolicy.+"]
+
 [[lean_lib]]
 name = "AllocTranslated"
 srcDir = "alloc-translated"
