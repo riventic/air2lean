@@ -256,5 +256,63 @@ theorem swWake_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {t : T
 
 end LinuxWakeCode
 
+namespace DarwinWakeCode
+
+variable {Tgt : Type} (K : DarwinWakeCode Tgt) {γ : Type} {L : FLock γ} {E : FEvent γ}
+  {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
+open FEvent (GoneUnjoined)
+
+/-- The tick of std's macOS wake loop by the setter at `sw`, paid from its positive unmetered
+fragment: out of the lock's code by the lock's invariant, `gone` by its existence (`Inv.swex`)
+and THR-12 (`FLock.Fits.wp_tick_unmetered_exactUnjoined`). -/
+theorem tickSw (hE : L.Fits (E.prim L) P U ok) {t : ThreadId} {g : γ}
+    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
+    (hjoin : GoneUnjoined L E P t g) {G : ThreadId → γ} {m : Mem} {d : Nat}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hc : m.current = t) (hi : P.inv (upd G t (E.set g .sw)) m)
+    (h : ∀ m', m'.current = t → P.inv (upd G t (E.set g .sw)) m' → Q () G m' d) :
+    P.WP t (ConcM.liftMem Zig.tick : ConcM Tgt Unit) Q G m d := by
+  have hu' : 0 < (L.part (E.set g .sw)).gh.ac.frag .unmetered := by rw [hE.lpart]; exact hu
+  rcases hgo with hgo | hgo
+  · exact hE.wp_tick_unmetered_exact hi hc (by rw [hE.lph, hgo]; decide) hu'
+      fun hc' hi' => h _ hc' hi'
+  · obtain ⟨rX, -, hU⟩ := (hE.inv _ _).mp hi
+    exact hE.wp_tick_unmetered_exactUnjoined hi hc
+      ((hE.wInv _ _ _ hU).swex t (by rw [upd_self, E.ph_set]))
+      (hjoin hgo _ m .sw (by rw [upd_self]) hi) hu' fun hc' hi' => h _ hc' hi'
+
+/-- **The setter's wake** on macOS (`ThreadEventCode.impl`'s `hwake`): `wake(maxInt(u32))` at
+`sw` is std's loop of `__ulock_wake` with `WAKE_ALL`, repeated on a spurious `EINTR`
+(`DarwinWakeCode.wake_wp`); each tick is paid by `tickSw`; it is done (`sd`). -/
+theorem swWake_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {t : ThreadId}
+    {g : γ} (hgo : L.ph g = .out ∨ L.ph g = .gone)
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hjoin : GoneUnjoined L E P t g)
+    {G : ThreadId → γ} {m : Mem} {k : Nat} (hc : m.current = t)
+    (hi : P.inv (upd G t (E.set g .sw)) m) :
+    P.WP t (K.wake E.W.ptr (4294967295 : BitVec 32)) (fun _ G' m' d' => d' < k ∧
+      m'.current = t ∧ E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m') G m k :=
+  K.wake_wp hcost (by decide)
+    (I := fun G m => m.current = t ∧ P.inv (upd G t (E.set g .sw)) m)
+    (D := fun G m => m.current = t ∧ E.IsSet m ∧ P.inv (upd G t (E.set g .sd)) m)
+    (fun _ _ hI => hE.wordWordAt (hE.wRest rfl) hI.2)
+    (fun hI hq => tickSw hE hgo hu hjoin hI.1 hI.2 fun m' hc' hi' => hq m' ⟨hc', hi'⟩)
+    (fun hI hq => FLock.wp_pick hE hI.2
+      (fun k hk a G₁ m' hc hi' => hq k hk a G₁ m' ⟨hc, hi'⟩) hcost)
+    (fun hI hq => FEvent.wp_osWake hE (spurious := true)
+      (fun k hk => by
+        rw [show (if Zig.gt false (4294967295 : BitVec 32) (1 : BitVec 32) then
+          (none : Option Nat) else some 1) = none by decide] at hk
+        cases hk)
+      (E.ph_set _ _) (by rw [hE.lph]; exact hgo) hI.2 fun k hk r G₁ m' hc hr =>
+        hq k hk r G₁ m' (by
+          rcases hr with ⟨⟨j, rfl, -⟩, hs, hi'⟩ | ⟨-, rfl, hi'⟩
+          · rw [E.set_set] at hi'
+            exact .inl ⟨⟨j, rfl⟩, hc, hs, hi'⟩
+          · exact .inr ⟨rfl, hc, hi'⟩))
+    ⟨hc, hi⟩ fun _ _ _ hd hD => ⟨hd, hD⟩
+
+end DarwinWakeCode
+
 end Full
 end Zig

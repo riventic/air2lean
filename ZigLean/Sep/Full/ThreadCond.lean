@@ -343,5 +343,50 @@ theorem epWake_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {t : T
 
 end LinuxWakeCode
 
+namespace DarwinWakeCode
+
+variable {Tgt : Type} (K : DarwinWakeCode Tgt) {γ : Type} {L : FLock γ} {C : FCond γ}
+  {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
+/-- **The signaller's wake at the epoch** on macOS (`ThreadCondCode.impl`'s `hwake`): std's wake
+repeats `__ulock_wake` (one waiter, or all with `WAKE_ALL`) after a spurious `EINTR`
+(`DarwinWakeCode.wake_wp`); the signaller's positive unmetered fragment pays each tick of that
+loop (`hu`), at the same place (`wk`); `t` is out. -/
+theorem epWake_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} {q nw : Nat} {sh : Array Word.Entry}
+    {w : BitVec 32} (hw : 0 < w.toNat) (hnw : nw ≤ w.toNat) (_hnb : nw < 2 ^ 31)
+    (hg : C.ph g = .wk nw q sh) (hgo : L.ph g ≠ .gone)
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hcur : m.current = t)
+    (hi : P.inv (upd G t g) m)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d', d' < n → ∀ G₁ m', m'.current = t → C.S.Prefix sh m' →
+      P.inv (upd G₁ t (C.set g .out)) m' → Q () G₁ m' d') :
+    P.WP t (K.wake C.Ep.ptr w) Q G m n :=
+  K.wake_wp hcost (by rintro rfl; exact absurd hw (by decide))
+    (I := fun G m => m.current = t ∧ P.inv (upd G t g) m)
+    (D := fun G m => m.current = t ∧ C.S.Prefix sh m ∧ P.inv (upd G t (C.set g .out)) m)
+    (fun _ _ hI => hC.wordWordAt (hC.wRest (.inr rfl)) hI.2)
+    (fun hI hq => hC.wp_tick_unmetered_exact hI.2 hI.1 hgo hu fun hc hi' => hq _ ⟨hc, hi'⟩)
+    (fun hI hq => FLock.wp_pick hC hI.2
+      (fun k hk a G₁ m' hc hi' => hq k hk a G₁ m' ⟨hc, hi'⟩) hcost)
+    (fun hI hq => FCond.wp_osWakeEp hC (spurious := true)
+      (fun k hk => by
+        -- one waiter (`w = 1`), or all of them (`WAKE_ALL`, `w > 1`)
+        rw [Zig.gt_unsigned] at hk
+        split at hk
+        · cases hk
+        · rename_i hle
+          cases hk
+          have h1 : (1 : BitVec 32).toNat = 1 := rfl
+          simp only [decide_eq_true_eq] at hle
+          omega)
+      hg hI.2 fun k hk r G₁ m' hc hr => hq k hk r G₁ m' (by
+        rcases hr with ⟨⟨j, rfl, -⟩, hp, hi'⟩ | ⟨-, rfl, hi'⟩
+        · exact .inl ⟨⟨j, rfl⟩, hc, hp, hi'⟩
+        · exact .inr ⟨rfl, hc, hi'⟩))
+    ⟨hcur, hi⟩ fun G' m' d' hd hD => h d' hd G' m' hD.1 hD.2.1 hD.2.2
+
+end DarwinWakeCode
+
 end Full
 end Zig
