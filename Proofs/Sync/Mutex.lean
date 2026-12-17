@@ -101,7 +101,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : P.init tgt g) (u : ThreadId)
     show P.WP 1 ((fun _ => ()) <$> work cPtr) _ G _ d
     refine WP.map (WP.mono ?_ (work_spec rp (Res.plain_of hplain) 1 G _ d
       (by rw [show gOut rp 0 = G 1 from hgu.symm, upd_same]
-          exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
+          exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
     rintro _ G' m' _ ⟨-, hi'⟩
     exact qkid (FAssn.Unshared.plain rp hplain) hi'
   | producer p => exact absurd hg.1 (by simp [workOf])

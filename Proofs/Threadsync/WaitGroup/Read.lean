@@ -194,15 +194,15 @@ theorem wp_read {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} {w : Bool}
     · rw [e24] at hx
       by_cases h16 : x < 16
       · obtain ⟨rB, -, -, rfl⟩ := hU'.rest
-        refine heap_ne_r (heap_ne_r (heap_ne_l ?_))
+        refine rsum_heap_ne_r (rsum_heap_ne_r (rsum_heap_ne_l ?_))
         rw [cellsAt_of (W := BoxW) ⟨rfl, h16⟩]
         simpa using heap0 hU'.blk hx
       by_cases h20' : x < 20
-      · exact heap_ne_l (L.wordR_some hL'.w.blk ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩)
+      · exact rsum_heap_ne_l (L.wordR_some hL'.w.blk ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩)
       · have hR := hF (free6 hU' h6 hm)
         change up (pts (bPtr.add 20) 4 _) rL at hR
         obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hR
-        refine heap_ne_r (heap_ne_l ((up_bytesAt_some hbytes rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩))
+        refine rsum_heap_ne_r (rsum_heap_ne_l ((up_bytesAt_some hbytes rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩))
         · show 20 ≤ x; omega
         · rw [hbs]; show x < 20 + 4; omega
     · -- no race: each write access is below `main`'s clock

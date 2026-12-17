@@ -210,12 +210,6 @@ theorem fits : L.Fits (FPrim.empty Gh) proto U fun _ => True :=
     (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest, hu.jle⟩) tickStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
 
-/-- The protocol's invariant at a stop of `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : proto.inv G m)
-    (hph : (G t).1.ph ≠ .gone) : proto.inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := fits.cur t hi hph
-  exact h
-
 /-! ## The blocks -/
 
 /-- The immutable resource's extent authorities are true in the actual memory, from ownership
@@ -618,7 +612,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     show proto.WP u ((fun _ => ()) <$> add cPtr) _ G _ d
     refine WP.map (WP.mono ?_ (add_spec u rp (Res.plain_of hp) _ _ (incStep_task u) G _ d
       (by rw [show gOut rp (.task false) = G u from hgu.symm, upd_same]
-          exact inv_cur u hi (by rw [hgu]; exact (by decide : LPh.out ≠ LPh.gone))) rfl))
+          exact fits.inv_cur u hi (by rw [hgu]; exact (by decide : LPh.out ≠ LPh.gone))) rfl))
     rintro _ G' m' _ ⟨-, -, hi'⟩
     have hi'' := inv_end hi'
     refine ⟨_, hi'', ⟨rfl, rfl, FAssn.Unshared.plain rp hp⟩, fun _ => ?_⟩
@@ -937,7 +931,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
         ∃ k' ≤ j + 1, proto.inv (upd G' 0 (gSpawn rM (j + 1) k')) m') G m d := by
   refine WP.groupAsyncWithPolicyC fun k₁ hk₁ => ⟨gSpawn rM j k, hi, fun G₁ m₁ hg₁ hi₁ c hc3 => ?_⟩
   have hi₁' : proto.inv (upd G₁ 0 (gSpawn rM j k)) { m₁ with current := 0 } := by
-    rw [← hg₁, upd_same]; exact inv_cur 0 hi₁ (by rw [hg₁]; exact (by decide : LPh.out ≠ LPh.gone))
+    rw [← hg₁, upd_same]; exact fits.inv_cur 0 hi₁ (by rw [hg₁]; exact (by decide : LPh.out ≠ LPh.gone))
   have heager := eager_spec (s := s) (d := k₁) hp hj hk hi₁'
   unfold groupAsyncOutcomes at hc3
   rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl
@@ -948,7 +942,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     refine ⟨fun _ => ?_, gOut rP (.task false), ⟨rfl, rP, hpP, rfl⟩, fun child m' hf => ?_⟩
     · have hi₂' : proto.inv (upd G₂ 0 (gSpawn rM j k)) { m₂ with current := 0 } := by
         rw [← hg₂, upd_same]
-        exact inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
+        exact fits.inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
       exact WP.mono (fun r G' m' d' ⟨h1, h2, h3, h4⟩ => ⟨h1, by omega, h3, h4⟩)
         (eager_spec (s := s) (d := k₂) hp hj hk hi₂')
     · obtain ⟨rfl, hc', hi'⟩ := inv_spawnParts hpP hj hiP (by rw [upd_self]) hf

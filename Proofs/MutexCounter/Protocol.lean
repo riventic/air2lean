@@ -165,12 +165,6 @@ theorem fits : (L Lo).Fits (FPrim.empty Gh) (proto Lo workOf) (U Lo) fun _ => Tr
     (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest⟩) tickStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
 
-/-- The protocol's invariant at a stop of `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : (proto Lo workOf).inv G m)
-    (hph : (G t).1.ph ≠ .gone) : (proto Lo workOf).inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := (fits (Lo := Lo) (workOf := workOf)).cur t hi hph
-  exact h
-
 /-! ## The `Counter` -/
 
 /-- **The `Counter` is block 0**: live, `size` bytes on the stack (the extent in the rest). -/
