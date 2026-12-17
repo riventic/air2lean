@@ -4728,6 +4728,20 @@ def panic_policy():
     return dict(report.PANICS)
 
 
+def harness_line(line):
+    """`(kind, value, rest)` of one harness output line: `FUZZ`/`FUZZALT <input> <outcome>`,
+    `FUZZSTART <input>` and `FUZZEXIT <status>` (the status stays text: a signal is negative);
+    `(None, None, None)` for any other line."""
+    parts = line.split(" ", 2)
+    if len(parts) == 3 and parts[0] in ("FUZZ", "FUZZALT") and parts[1].isdigit():
+        return parts[0], int(parts[1]), parts[2].strip()
+    if len(parts) == 2 and parts[0] == "FUZZSTART" and parts[1].isdigit():
+        return parts[0], int(parts[1]), ""
+    if len(parts) == 2 and parts[0] == "FUZZEXIT":
+        return parts[0], parts[1], ""
+    return None, None, None
+
+
 def verify(expected, text, side):
     """Compare the `FUZZ <k> ...` lines of one side with the reference outcomes; the mismatches.
 
@@ -4744,19 +4758,18 @@ def verify(expected, text, side):
     policy = panic_policy()
     got, alternative, crashed, start, started = {}, {}, set(), None, False
     errors = []
-    for line in text.splitlines():
-        parts = line.split(" ", 2)
-        if len(parts) == 3 and parts[0] in ("FUZZ", "FUZZALT") and parts[1].isdigit():
-            (got if parts[0] == "FUZZ" else alternative)[int(parts[1])] = parts[2].strip()
-        elif len(parts) == 2 and parts[0] == "FUZZSTART" and parts[1].isdigit():
-            start, started = int(parts[1]), True
-        elif len(parts) == 2 and parts[0] == "FUZZEXIT":
+    for kind, value, rest in map(harness_line, text.splitlines()):
+        if kind in ("FUZZ", "FUZZALT"):
+            (got if kind == "FUZZ" else alternative)[value] = rest
+        elif kind == "FUZZSTART":
+            start, started = value, True
+        elif kind == "FUZZEXIT":
             if start is None:
-                errors.append(f"error: {side} harness ended with status {parts[1]} before its start marker")
+                errors.append(f"error: {side} harness ended with status {value} before its start marker")
                 continue
             at = next((k for k in range(start, len(expected)) if k not in got), len(expected))
             if at == len(expected) or "illegal" not in expected[at]:
-                errors.append(f"error: {side} harness ended at input {at} with status {parts[1]}")
+                errors.append(f"error: {side} harness ended at input {at} with status {value}")
             crashed.add(at)
             start = None
     if side == "native" and not started:
@@ -4806,17 +4819,20 @@ def run_harness(command, count, not_started=(126, 127)):
         text += run + f"FUZZEXIT {proc.returncode}\n"
         if "FUZZSTART" not in run:
             break   # it ran no input; `verify` reports it
-        seen = {int(parts[1]) for parts in (line.split(" ", 2) for line in run.splitlines())
-                if len(parts) == 3 and parts[0] == "FUZZ" and parts[1].isdigit()}
+        seen = {k for kind, k, _ in map(harness_line, run.splitlines()) if kind == "FUZZ"}
         first = next((k for k in range(first, count) if k not in seen), count) + 1
     return text
 
 
 def cmd_harness(args):
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command:
+        print("error: harness: the harness command is missing")
+        return 2
     count = len(json.loads(Path(args.expected).read_text())["expected"])
-    text = run_harness(args.harness, count, tuple(int(s) for s in args.not_started.split(",")))
+    text = run_harness(command, count, tuple(int(s) for s in args.not_started.split(",")))
     if text is None:
-        print(f"error: the harness did not run: {shlex.join(args.harness)}")
+        print(f"error: the harness did not run: {shlex.join(command)}")
         return 1
     Path(args.output).write_text(text)
     return 0
@@ -4892,12 +4908,8 @@ def main(argv=None):
     harness.add_argument("output")
     harness.add_argument("--not-started", default="126,127",
                          help="exit statuses that mean the harness did not run (default 126,127)")
-    harness.add_argument("harness", nargs=argparse.REMAINDER, help="-- the harness command")
+    harness.add_argument("command", nargs=argparse.REMAINDER, help="-- the harness command")
     args = parser.parse_args(argv)
-    if args.command_name == "harness":
-        args.harness = args.harness[1:] if args.harness[:1] == ["--"] else args.harness
-        if not args.harness:
-            parser.error("harness: the harness command is missing")
     return {"light": cmd_light, "emit": cmd_emit, "lean-checks": cmd_lean_checks, "control": cmd_control,
             "case": cmd_case, "recorded": cmd_recorded, "shrink": cmd_shrink, "verify": cmd_verify,
             "harness": cmd_harness}[args.command_name](args)
