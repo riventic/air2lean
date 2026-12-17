@@ -75,23 +75,27 @@ partial def hasErrorStorage (types : Array Ty) (id : TyId) (seen : Array TyId :=
     | some ty => (childTys ty).any fun child => hasErrorStorage types child (seen.push id)
     | none => false
 
-/-- Unlike byte-storage classification, capability classification follows pointer
-edges. Unknown, exhausted and (unless `cycles`) cyclic type traversals cannot prove a safe view.
-With `cycles`, a type met again on the path (a list node's `?*Node`) adds nothing: whatever
-storage it reaches, its first visit counts. -/
+/-- A pointer of type `ty` whose pointee is no typed data storage, so a capability walk does not
+follow it. A function pointer stored as data is a code address (`Emit.lean`'s 1-byte function
+block, L11). A pointer to an opaque type (`*anyopaque`, a declared `opaque {}`; not one std
+declares: `opaqueTy`) cannot be loaded through: a typed view of its pointee exists only after a
+pointer cast recovers one, and that cast is checked on its own (`CheckCtx.bitcast`). -/
+private def untypedPointee (types : Array Ty) (ty : Ty) : Bool :=
+  match ty with
+  | .ptr _ _ c => (types[c]?.map isFnTy).getD false || opaqueTy types c
+  | _ => false
+
+/-- The strict capability walk (parent recovery, `checkErrorGlobalInstruction`): unknown,
+exhausted and cyclic type traversals cannot prove a safe view. -/
 private partial def errorCapabilityScan (types : Array Ty) (id fuel : Nat)
-    (seen : Array TyId := #[]) (cycles : Bool := false) : Option (Nat × Bool) := do
+    (seen : Array TyId := #[]) : Option (Nat × Bool) := do
   if fuel == 0 then none
-  if seen.contains id then if cycles then return (fuel, false) else none
+  if seen.contains id then none
   let ty ← types[id]?
-  -- A function pointer stored as data is a code address: its pointee is no data storage
-  -- (`Emit.lean`'s 1-byte function block, L11). A view of code itself stays unresolved.
-  let fnPointer := match ty with
-    | .ptr _ _ c => (types[c]?.map isFnTy).getD false
-    | _ => false
+  let untyped := untypedPointee types ty
   let count ← match ty with
     | .opaque .. | .other _ | .errorSet none => none
-    | .ptr .. => some (if fnPointer then 0 else 1)
+    | .ptr .. => some (if untyped then 0 else 1)
     | .array .. | .vector .. | .optional .. | .enum .. => some 1
     | .errorUnion .. => some 2
     | .struct _ _ fields => some fields.size
@@ -101,62 +105,42 @@ private partial def errorCapabilityScan (types : Array Ty) (id fuel : Nat)
   let mut remaining := fuel - 1
   if count > remaining then none
   let mut symbolic := match ty with | .errorSet _ | .errorUnion .. => true | _ => false
-  for child in if fnPointer then #[] else childTys ty do
-    let (next, childCap) ← errorCapabilityScan types child remaining (seen.push id) cycles
+  for child in if untyped then #[] else childTys ty do
+    let (next, childCap) ← errorCapabilityScan types child remaining (seen.push id)
     remaining := next
     symbolic := symbolic || childCap
   return (remaining, symbolic)
 
-private def hasErrorCapability (types : Array Ty) (id : TyId) (cycles : Bool := false) : Option Bool :=
-  (errorCapabilityScan types id 1024 (cycles := cycles)).map (·.2)
+private def hasErrorCapability (types : Array Ty) (id : TyId) : Option Bool :=
+  (errorCapabilityScan types id 1024).map (·.2)
 
-/-- A closed error-free graph may contain sharing or cycles. This bounded absence proof
-is used for global aliases whose strict capability traversal could not finish, and for pointer
-casts under `--allocator-model translated` (`castErrorCapability`); parent recovery
-retains the strict cycle-rejecting traversal. -/
-private def closedErrorFreeAliasGraph (types : Array Ty) (root child : TyId)
-    (opaquePtrs : Bool := false) : Bool := Id.run do
-  let mut pending : List TyId := [root, child]
+/-- The error capability of a pointee (a pointer cast's, a global alias's): can error storage be
+reached from type `id` through values and typed pointers (`untypedPointee` edges are not
+followed). It is reachability, so sharing and cycles (a list node's `?*Node`) add nothing
+(`docs/architecture-audit/error-storage-cycles.md`). `none`: a reachable type is unknown,
+unresolved (`.other`, an open `anyerror`, an opaque type by value or one std declares), or the
+graph has more than 1024 types. -/
+private def castErrorCapability (types : Array Ty) (id : TyId) : Option Bool := Id.run do
+  let mut pending : List TyId := [id]
   let mut visited : Std.HashSet TyId := {}
-  for step in [:1024] do
+  let mut symbolic := false
+  -- Each type is expanded once; a pop of a visited type costs one step of the bound.
+  for _ in [:8192] do
     match pending with
-    | [] => return true
-    | id :: rest =>
+    | [] => return some symbolic
+    | t :: rest =>
       pending := rest
-      if visited.contains id then continue
-      let some ty := types[id]? | return false
+      if visited.contains t then continue
+      if visited.size ≥ 1024 then return none
+      visited := visited.insert t
+      let some ty := types[t]? | return none
       match ty with
-      | .other _ => unless isFnTy ty do return false
-      | .opaque .. | .errorSet _ | .errorUnion .. => return false
+      | .opaque .. | .other _ | .errorSet none => return none
+      | .errorSet _ | .errorUnion .. => symbolic := true
       | _ => pure ()
-      let count := match ty with
-        | .ptr .. | .array .. | .vector .. | .optional .. | .enum .. => 1
-        | .struct _ _ fields => fields.size
-        | .union _ _ tag fields => tag.toArray.size + fields.size
-        | .tuple children => children.size
-        | _ => 0
-      let remaining := 1023 - step
-      if count > remaining || rest.length + count > remaining then return false
-      visited := visited.insert id
-      -- `opaquePtrs`: a pointer-to-opaque edge is not followed (`castErrorCapability`).
-      let opaqueEdge := opaquePtrs && match ty with
-        | .ptr _ _ c => opaqueTy types c
-        | _ => false
-      pending := (if opaqueEdge then [] else (childTys ty).toList) ++ rest
-  return pending.isEmpty
-
-/-- The error capability of a pointer cast's pointee: reachability of error storage, so a
-cycle (a list node's `?*Node`) adds nothing (`errorCapabilityScan`'s `cycles`). Under
-`--allocator-model translated`, where that traversal does not finish (a pointer-to-opaque field
-such as `Allocator.ptr: *anyopaque`), `some false` for a closed error-free type graph whose
-pointer-to-opaque edges are not followed: an opaque pointee (`anyopaque`, a declared
-`opaque {}`) is no typed storage, and every recovery of a typed pointer from it is itself a
-checked cast (`fromOpaque`). -/
-private def castErrorCapability (model : AllocatorModel) (types : Array Ty) (id : TyId) :
-    Option Bool :=
-  hasErrorCapability types id (cycles := true) <|>
-    if model == .translated && closedErrorFreeAliasGraph types id id (opaquePtrs := true) then
-      some false else none
+      unless untypedPointee types ty do
+        pending := (childTys ty).toList ++ pending
+  return if pending.isEmpty then some symbolic else none
 
 /-- The fields of a non-packed struct or tuple occupy disjoint byte ranges inside the type.
 Field storage the compiler does not lay out (a comptime field exported by an older exporter,
@@ -2206,28 +2190,25 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- A code address carries no data storage: a function pointer may be reinterpreted,
       -- and a call through it dispatches over the table of its type (`.illegal` for any
       -- other block, L11).
-      let capability := castErrorCapability cx.allocatorModel cx.types
       let castCapability (t : TyId) : Option Bool :=
-        if (cx.types[t]?.map isFnTy).getD false then some false else capability t
-      -- `--allocator-model translated`: a pointer to an opaque type → `*T` (an allocator's
-      -- `ctx: *anyopaque`, a handle `*H` of a declared `opaque {}`) carries no typed storage,
-      -- like an integer: the target must be provably error-free.
+        if (cx.types[t]?.map isFnTy).getD false then some false else castErrorCapability cx.types t
+      -- The opaque round trip, for every pointee type and in every allocator model: erasing
+      -- `*T` to a pointer to an opaque type (an allocator's `ctx`, `Io.userdata`, a futex
+      -- address, a handle `*H` of a declared `opaque {}`) and recovering `*T` from one
+      -- (`@ptrCast(@alignCast(ud))`). The pointer keeps its block and offset (`Zig.Ptr`); the
+      -- cast changes no byte, and the opaque pointer itself cannot be loaded through. Every
+      -- access through the recovered pointer is checked as any typed access (`memAccess`), and
+      -- it decodes the bytes there: exactly what a store of `T` wrote, and `.unspecified` for
+      -- bytes another type wrote, never a value (`ZigLean/Mem/ForeignBytes.lean`: an error
+      -- fragment read as an integer or a pointer, a nonzero integer code read as an error,
+      -- handle bytes read by any other decoder). `.unspecified` is no native stop
+      -- (`Error.nativeStops`), so no proof drops it: a recovery as the wrong type is a
+      -- conservative over-approximation (native would read the code). Between two opaque
+      -- pointees nothing is erased or recovered. `docs/architecture-audit/
+      -- 2026-12-17-error-storage-cast-rules.md`.
       let opaquePointee (t : TyId) : Bool := ((ptrOrOptChild cx.types t).map (opaqueTy cx.types)).getD false
-      let fromOpaque := cx.allocatorModel == .translated && opaquePointee aty && !opaquePointee ty
-      -- Erasing an error-free typed pointer to a pointer to an opaque type (an allocator's
-      -- `ctx`, a futex address for the OS, a handle) in every allocator model: the bytes carry
-      -- no symbolic error. A recovery passes `fromOpaque`, which only the translated allocator
-      -- model has; elsewhere it fails closed below.
-      -- Between two opaque pointees (`*anyopaque` ↔ `*H`, `*H` → `*G`) nothing is erased or
-      -- recovered: the pointee stays untyped, and the checks at the erasure before and at any
-      -- recovery after are unchanged.
-      let toOpaque := opaquePointee ty &&
-        (opaquePointee aty || ((ptrOrOptChild cx.types aty).bind capability) == some false)
-      -- A qualifier-only or optional-wrap cast of an opaque pointer keeps its pointee: no recovery.
-      if fromOpaque && !qualifierOnly && !optionalWrapOnly then
-        if let some target := ptrOrOptChild cx.types ty then
-          unless capability target == some false do
-            cx.fail line "recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance"
+      let fromOpaque := opaquePointee aty && !opaquePointee ty
+      let toOpaque := opaquePointee ty
       match ptrOrOptChild cx.types aty, ptrOrOptChild cx.types ty with
       | some source, some target =>
         unless qualifierOnly || optionalWrapOnly || fromOpaque || toOpaque do
@@ -3319,10 +3300,9 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
     -- Any other address in a code block (an offset, another pointee type) has no storage: a
     -- function type counts as error-free (`castCapability`), so it must not reach the scan.
     throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
-  let scanned := hasErrorCapability f.types child
-  if scanned.isNone && !hasErrorStorage f.types global.ty &&
-      closedErrorFreeAliasGraph f.types global.ty child then return
-  let some capability := scanned
+  -- The pointee's capability, as for a pointer cast (`castErrorCapability`: sharing, cycles
+  -- and opaque or function pointer fields add nothing).
+  let some capability := castErrorCapability f.types child
     | throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
   if !hasErrorStorage f.types global.ty && !capability then return
   checkMemTy f.name f.types f.layouts 0 global.ty f.errorSetBits
@@ -4101,7 +4081,7 @@ private structure AbiPtrSide where
 cast's test admits (`castErrorCapability`). -/
 private def abiErrorFree (f : Func) (t : TyId) : Bool :=
   opaqueTy f.types t ||
-    castErrorCapability f.allocatorModel f.types t == some false
+    castErrorCapability f.types t == some false
 
 /-- The type `t` of `f` as one side of a C-ABI pointer conversion, or why it is none. -/
 private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
