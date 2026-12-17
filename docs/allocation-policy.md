@@ -7,8 +7,8 @@ fails when any of these selects it:
 - `maxBytes`, a per-request cap;
 - `failures`, a finite list of zero-based attempt indices;
 - `fails`, an arbitrary failure oracle over (attempt index, request bytes);
-- `budget`, an optional bound on live heap bytes including the request
-  (`Mem.liveHeapBytes`, summed only when a budget is set).
+- `budget`, an optional bound on the live allocated bytes including the request
+  (`Mem.liveAllocBytes`: heap blocks and OS mappings, summed only when a budget is set).
 
 All failures leave the caller's existing heap intact. Each attempted nonzero request
 increments `Mem.allocs`, including failed ones. Zero-byte requests do not allocate or consume
@@ -41,7 +41,13 @@ translated from their Zig code ([allocator-identity.md](allocator-identity.md)).
 **Translated allocators.** With `--allocator-model translated` the same policy decides the OS
 primitives: `mmap` and a growing `mremap` fail exactly when `rawAlloc` would
 (`mapDenied_iff`), so the oracle embedding holds for them too (`mapDenied_asOracle`,
-`ZigLean/Os/MmapRun.lean`). `tests/roadmap/alloc-translated/AllocTranslated/Eval.lean` runs the translated
+`ZigLean/Os/MmapRun.lean`). The budget counts the live mappings (`Block.heldBytes`: a mapping's
+bytes from its first live offset), so it bounds the live mapped total; before M03's OS-level
+cases it counted heap blocks only, and under translated allocators, where every allocation is a
+mapping, it bounded each request alone (three held two-page mappings under a five-page budget
+were all allowed). A growing `mremap` is decided at its new length on top of the live bytes,
+the old mapping's included: a conservative choice, which denies more than the net growth would.
+`tests/roadmap/alloc-translated/AllocTranslated/Eval.lean` runs the translated
 `std.heap.page_allocator` under finite failure lists, index and size oracles, a cap and the
 oracle form of a list policy, with several failures in one run; every failure takes the
 allocator's `OutOfMemory` path. In the proofs a failure is the `null` that `FAllocSpec.alloc`
@@ -146,6 +152,18 @@ check requires. The designated mutant of this clause is the model itself with th
 default of `AllocPolicy.maxBytes` (`tests/roadmap/alloc-translated/mutant-cap.sh`, in a check
 tree): the runner built over it prints `page_large ok 0 0`, not the native line, so the fixture's
 check kills it (recorded in `assurance/mutation-kills.json`).
+
+**OS-level policy cases, natively denied by the kernel.** `tests/roadmap/allocation-policy`
+([README](../tests/roadmap/allocation-policy/README.md#the-os-level-cases)) runs the twenty policy
+cases below over the translated `std.heap.page_allocator` (`policy.zig`, Zig 0.17.1 and 0.16.0,
+x86_64-linux), with no allocator model: each nonzero request is one `mmap`, decided by
+`Mem.mapDenied` under the case's policy. Natively the same code runs under a seccomp
+user-notification supervisor that makes the kernel answer `ENOMEM` at exactly the calls the same
+policy denies (`native.zig`). Model and native lines are equal (`expected-linux.txt`: outcomes,
+attempt count, live mapped bytes 0 at the end), with several failures in one run. The supervisor
+decides, not real memory pressure: the native run shows that the std code takes the model's path
+under the kernel's `ENOMEM`, not that a kernel would deny these calls. The designated mutant
+`budget-ignores-mappings` (`mutant.sh`) is the budget before this change.
 
 **Standalone fixture.** `tests/roadmap/allocation-policy` compares twenty exact cases of
 `rawAlloc` against `TestAllocator`. Ten cover the failure index, the list and the cap: legacy
