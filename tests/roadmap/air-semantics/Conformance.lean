@@ -50,20 +50,24 @@ namespace Conformance
 /-- Every instruction of `f`, nested bodies included. -/
 def insts (f : Func) : Array Inst := Certificate.allInsts f.body
 
-/-- A result of the type `t` holds an array or a tuple, at any depth of optionals, error unions
-and struct fields: `valueStr` has no rendering for it (nor has `common.zig`'s `renderPayload`). -/
+/-- A result of the type `t` holds an array, a tuple or an `extern` or `packed` union, at any depth
+of optionals, error unions and struct fields: `valueStr` has no rendering for it (nor has
+`common.zig`'s `renderPayload`). -/
 def unrendered (f : Func) : Nat → TyId → Bool
   | 0, _ => false
   | n + 1, t =>
     match f.types[t]? with
     | some (.array ..) | some (.tuple _) => true
+    -- An `extern` or `packed` union: `renderPayload` renders a union by its tag.
+    | some (.union _ _ none _) => true
     | some (.optional c) | some (.errorUnion _ c) => unrendered f n c
     | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun ft => unrendered f n ft.2
     | _ => false
 
 /-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` at the depth of
-`argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. -/
-def funcReasons (p : Program) (f : Func) : List String :=
+`argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. Only the
+corpus function's own result (`top`) is rendered; a callee's result is not. -/
+def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
   let all := insts f
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs : Std.HashSet InstId :=
@@ -78,10 +82,11 @@ def funcReasons (p : Program) (f : Func) : List String :=
   let bare : Bool := isErrorSet f.ret || (match f.types[f.ret]? with
     | some (.optional c) => isErrorSet c
     | _ => false)
-  let ret := if bare then ["result: harness: a bare error has no rendering"]
+  let ret := if top && bare then ["result: harness: a bare error has no rendering"]
     else match kindReason f 3 f.ret with
       | some r => [s!"result: {r}"]
-      | none => if unrendered f 3 f.ret then ["result: harness: an array or a tuple has no rendering"]
+      | none => if top && unrendered f 3 f.ret then
+          ["result: harness: an array, a tuple or an untagged union has no rendering"]
         else []
   params ++ ret ++ all.toList.flatMap instReasons
 
@@ -103,7 +108,7 @@ def reach (p : Program) (f : Func) : Array Func := Id.run do
 reason, instruction count)`. -/
 def reasons (p : Program) (f : Func) : Array (String × String × Nat) :=
   (reach p f).flatMap fun g =>
-    let rs := funcReasons p g
+    let rs := funcReasons p g (g.name == f.name)
     rs.eraseDups.toArray.map fun r => (g.name, r, rs.count r)
 
 /-! ## Inputs -/

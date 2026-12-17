@@ -43,6 +43,7 @@ layout.growCircle
 layout.headerLen
 layout.incCount
 layout.isOk
+layout.nibArg
 layout.parentOfX
 layout.parentOfY
 layout.ptrFromAddr
@@ -57,6 +58,9 @@ layout.setNum
 layout.setRegFlags
 layout.shapeArea
 layout.useRec
+layout.wordArg
+layout.wordByte
+layout.wordHalf
 options.find
 options.findOr
 options.firstIndexPlusOne
