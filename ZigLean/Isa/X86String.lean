@@ -46,9 +46,6 @@ inductive StrOp where
   | stos | movs
   deriving DecidableEq, Repr
 
-def rcx : Fin 16 := 1
-def rsi : Fin 16 := 6
-def rdi : Fin 16 := 7
 
 /-- A `rep` string block with its declared operands. The pointer operands (`rdi`, `rsi`) are
 the regions' bases: the generated function sees only their offsets, never an address. -/
@@ -63,6 +60,11 @@ structure StrBlock where
   deriving Repr
 
 namespace StrBlock
+
+/-- The string registers (the numbering of `Loc.reg`). -/
+def rcx : Fin 16 := 1
+def rsi : Fin 16 := 6
+def rdi : Fin 16 := 7
 
 /-- The entry value of register `r`: the parameter that holds it (0 if none, never read by a
 block that passes `check`). -/
