@@ -60,16 +60,17 @@ example : FTotalTriple emp
 -- generated name of a later command (`i9`).
 #guard_msgs (drop error) in
 example (v : BitVec 32) : FTotalTriple emp
-    (do Zig.store (α := BitVec 32) 4 p v; let i9 ← Zig.load (BitVec 32) 4 p; pure i9 : MemM _)
+    (do Zig.store (α := BitVec 32) 4 p v; let i9 ← Zig.load (BitVec 32) 4 p
+        Zig.load (BitVec 32) 4 (p.add i9.toNat) : MemM _)
     (fun _ => emp) := by
   set_option fsym.report true in fsym
 
 -- the last command of its block has no continuation, so no instruction, also not the
--- generated name of an earlier result (`i3`).
+-- generated name of an earlier result (`i3`) or another binder of the goal (`i7`).
 #guard_msgs (drop error) in
 example (q : Ptr) (x : BitVec 32) : FTotalTriple (up (pts p 4 x))
     (do let i3 ← Zig.load (BitVec 32) 4 p; Zig.load (BitVec 32) 4 (q.add i3.toNat) : MemM _)
-    (fun _ => emp) := by
+    (fun i7 => ⟪i7 = x⟫ ⋆ emp) := by
   set_option fsym.report true in fsym
 
 end Rewrites

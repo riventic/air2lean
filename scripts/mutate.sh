@@ -1405,10 +1405,10 @@ tree_mutation ay pointers ZigLean/Sep/Full/AutoReport.lean \
   'some (.lam m _ _ _) => return { inst := instBinder? m' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
 
-echo "== mutation (az): a command without continuation takes the latest generated name in scope (fsym report) ==" >&2
+echo "== mutation (az): a command without continuation takes another generated binder of the goal (fsym report) ==" >&2
 tree_mutation az pointers ZigLean/Sep/Full/AutoReport.lean \
-  's#^    | return { reason := "no_continuation" }$#    | do let d? := (← getLCtx).foldl (fun acc d => if (instBinder? d.userName).isSome then some d else acc) none; return match d? with | some d => { inst := instBinder? d.userName, binder := d.userName.toString } | none => { reason := "no_continuation" }#' \
-  'let d? := (← getLCtx).foldl' check tests/roadmap/residual-sites/check.sh \
+  's#^  let \.lam n ty body _ := k\.consumeMData | return { reason := "no_continuation" }$#  let .lam n ty body _ := k.consumeMData | return match t.find? (fun e => match e with | .lam m _ _ _ => (instBinder? m).isSome | _ => false) with | some (.lam m _ _ _) => { inst := instBinder? m, binder := m.toString } | _ => { reason := "no_continuation" }#' \
+  'k.consumeMData | return match t.find?' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
 
 
