@@ -54,14 +54,19 @@ example : FTotalTriple emp
   set_option fsym.report true in fsym
   all_goals sorry
 
--- a unit command: the translator does not name it (yet), so no instruction.
+-- a unit command: the translator does not name it (yet), so no instruction, also not the
+-- generated name of a later command (`i9`).
 example (v : BitVec 32) : FTotalTriple emp
-    (do Zig.store (α := BitVec 32) 4 p v; pure () : MemM Unit) (fun _ => emp) := by
+    (do Zig.store (α := BitVec 32) 4 p v; let i9 ← Zig.load (BitVec 32) 4 p; pure i9 : MemM _)
+    (fun _ => emp) := by
   set_option fsym.report true in fsym
   all_goals sorry
 
--- the last command of its block has no continuation.
-example : FTotalTriple emp (Zig.load (BitVec 32) 4 p) (fun _ => emp) := by
+-- the last command of its block has no continuation, so no instruction, also not the
+-- generated name of an earlier result (`i3`).
+example (q : Ptr) (x : BitVec 32) : FTotalTriple (up (pts p 4 x))
+    (do let i3 ← Zig.load (BitVec 32) 4 p; Zig.load (BitVec 32) 4 (q.add i3.toNat) : MemM _)
+    (fun _ => emp) := by
   set_option fsym.report true in fsym
   all_goals sorry
 
