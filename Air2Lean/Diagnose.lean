@@ -190,31 +190,65 @@ def spanAt (src : Raw.RawSrc) (stmt : Option (Nat × Option Nat)) : SourceSpan :
   | none =>
     { file := src.file, module := src.module, line := src.declLine, granularity := "declaration" }
 
+/-- An instruction's statement scope: the `src` of its inline scope (none: the export has no
+`src` for it), its nearest preceding `dbg_stmt` there (line relative to that scope's
+declaration) and how many `dbg_inline_block`s enclose it (0: the function's own body). -/
+structure StmtScope where
+  src : Option Raw.RawSrc
+  stmt : Option (Nat × Option Nat)
+  inlineDepth : Nat
+
 /-- Every instruction's nearest preceding `dbg_stmt` in its own inline scope. Branch bodies
 start from their parent's statement and do not leak into siblings; `block`/`loop` bodies
-continue lexically; an inlined body starts from its callee's declaration, and is unresolved
-when the export has no `src` for it. -/
-partial def spanMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst)
-    (stmt : Option (Nat × Option Nat)) (acc : Std.HashMap Nat SourceSpan) :
-    Option (Nat × Option Nat) × Std.HashMap Nat SourceSpan := Id.run do
+continue lexically; an inlined body starts from its callee's declaration (its `src`, none
+when the export has none for it). -/
+partial def stmtMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst)
+    (stmt : Option (Nat × Option Nat)) (depth : Nat) (acc : Std.HashMap Nat StmtScope) :
+    Option (Nat × Option Nat) × Std.HashMap Nat StmtScope := Id.run do
   let mut stmt := stmt
   let mut acc := acc
   for i in body do
     if i.tag == "dbg_stmt" then
       if let some line := i.line then
         if line ≥ 1 then stmt := some (line, i.column)
-    if let some src := src then
-      acc := acc.insert i.id (spanAt src stmt)
+    acc := acc.insert i.id { src, stmt, inlineDepth := depth }
     if i.tag == "dbg_inline_block" then
-      acc := (spanMap i.src i.body none acc).2
+      acc := (stmtMap i.src i.body none (depth + 1) acc).2
     else if i.tag == "block" || i.tag == "loop" then
-      let (inner, nested) := spanMap src i.body stmt acc
+      let (inner, nested) := stmtMap src i.body stmt depth acc
       stmt := inner
       acc := nested
     else
       for nested in #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body) do
-        acc := (spanMap src nested stmt acc).2
+        acc := (stmtMap src nested stmt depth acc).2
   return (stmt, acc)
+
+/-- The source span of every instruction whose inline scope has `src` (`stmtMap`). -/
+def spanMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst) : Std.HashMap Nat SourceSpan :=
+  (stmtMap src body none 0 {}).2.fold (init := {}) fun acc id scope =>
+    match scope.src with
+    | some s => acc.insert id (spanAt s scope.stmt)
+    | none => acc
+
+/-- Every live instruction of `raw`'s canonical function (the IDs the generated Lean names `i<id>`)
+with its location (P08, docs/counterexamples.md §Residual goals): `tag`, the I05 `source_span`
+and `source_span_status` (`statement`, `declaration`, or `unavailable_in_AIR` when the export
+has no `src` for its inline scope), and the AIR's own hint `nearest_dbg_line` (line relative to
+the declaration of its inline scope, `inline_depth` 0 being the function's own). Without `src`
+no absolute line is derived: nothing in the AIR gives the declaration line. -/
+def siteTable (raw : Raw.RawFunc) : Except String Json := do
+  let canonical ← Raw.canonicalize raw
+  let scopes := (stmtMap raw.src canonical.body none 0 {}).2
+  let sites := (Raw.flatten canonical.body).filter (!Raw.isDbgTag ·.tag) |>.map fun i =>
+    let scope := scopes[i.id]?
+    let stmt := scope.bind (·.stmt)
+    let span := scope.bind fun s => s.src.map (spanAt · s.stmt)
+    Json.mkObj [("id", toJson i.id), ("tag", toJson i.tag),
+      ("source_span", (span.map SourceSpan.toJson).getD Json.null),
+      ("source_span_status", toJson ((span.map (·.granularity)).getD "unavailable_in_AIR")),
+      ("nearest_dbg_line", toJson (stmt.map (·.1))),
+      ("inline_depth", toJson ((scope.map (·.inlineDepth)).getD 0))]
+  return Json.arr sites
 
 private def register (log : Log) (file : String) (index : SpanIndex) : Log :=
   { log with spans := log.spans.insert file index }
@@ -293,7 +327,7 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
   let unit := { unit with function := some raw.name,
                           decodedProfile := if profileValid then some raw.profile else none }
   log := register log file { declaration := src.map (spanAt · none),
-                             exported := (spanMap src raw.body none {}).2 }
+                             exported := spanMap src raw.body }
   let mut hasMarkers := false
   for i in Raw.flatten raw.body do
     if marked i then
@@ -320,7 +354,7 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
   let .ok canonical := rewritten
     | log := log.record { boundary file name .canonicalFailure .canonicalize .validationFailure with fatal := true } rewritten
       return (unit, log.add (skipped file name .check "canonicalized_AIR"))
-  log := register log file { (log.spans.getD file {}) with canonical := (spanMap src canonical.body none {}).2 }
+  log := register log file { (log.spans.getD file {}) with canonical := spanMap src canonical.body }
   -- With the compilation's error numbering, as the translator applies it (`withErrorTable`).
   let normalized := normalizeCanonical canonical >>= (withErrorTable · errorTable)
   let .ok f := normalized

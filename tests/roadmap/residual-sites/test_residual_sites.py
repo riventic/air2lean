@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""P08 residual sites (docs/counterexamples.md §Residual goals).
+
+    test_residual_sites.py TRANSLATOR
+
+Unit cases of `scripts/residual-sites.py` on hand-made sidecars, then the end-to-end check: the
+`fsym` reports pinned in `Sites.lean` (Lean's `#guard_msgs` checks that `fsym` prints exactly
+them) resolved against the sidecar of a fresh translation of the committed goldens, with the
+diagnostic text checked line by line.
+"""
+import argparse
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+spec = importlib.util.spec_from_file_location('residual_sites', ROOT / 'scripts/residual-sites.py')
+RS = importlib.util.module_from_spec(spec); spec.loader.exec_module(RS)
+
+
+def sidecar(sites, locals_='fLocals', ns='Demo'):
+    return dict(format=RS.SIDECAR, namespace=ns, functions=[
+        dict(air_name='demo.f', definition='f', locals=locals_, sites=sites)])
+
+
+def site(id, tag, span=None, rel=None, depth=0):
+    status = 'unavailable_in_AIR' if span is None else ('statement' if span.get('column') else 'declaration')
+    return dict(id=id, tag=tag, source_span=span, source_span_status=status, nearest_dbg_line=rel, inline_depth=depth)
+
+
+def functions(doc, work):
+    path = work / 'side.json'; path.write_text(json.dumps(doc))
+    return RS.load_sidecar(path)
+
+
+def test_statement_span(work):
+    fs = functions(sidecar([site(4, 'add_safe', dict(file='demo.zig', module='demo', line=12, column=15))]), work)
+    got = RS.resolve(dict(inst=4, binder='i4', locals='Demo.fLocals'), fs)
+    assert RS.describe(0, got) == 'residual 0: demo.f %4 (add_safe) at demo.zig:12:15 [statement]', got
+
+
+def test_without_src_no_absolute_line_is_derived(work):
+    fs = functions(sidecar([site(4, 'add_safe', rel=3)]), work)
+    got = RS.resolve(dict(inst=4, binder='i4', locals='Demo.fLocals'), fs)
+    assert got['source_span'] is None and got['status'] == 'unavailable_in_AIR', got
+    assert RS.describe(0, got) == ('residual 0: demo.f %4 (add_safe): no source span in this export '
+                                   '(unavailable_in_AIR); nearest dbg_stmt line 3 relative to the declaration'), got
+
+
+def test_unnamed_binder_is_unresolved(work):
+    fs = functions(sidecar([site(4, 'store_safe')]), work)
+    got = RS.resolve(dict(binder='x', locals='Demo.fLocals', reason='unnamed_binder'), fs)
+    assert got['status'] == 'unresolved' and got['reason'] == 'unnamed_binder' and 'inst' not in got, got
+    assert RS.describe(1, got) == 'residual 1: no AIR site for its command (unnamed_binder)', got
+
+
+def test_other_function_or_id_is_unresolved(work):
+    fs = functions(sidecar([site(4, 'add_safe')]), work)
+    other = RS.resolve(dict(inst=4, binder='i4', locals='Demo.gLocals'), fs)
+    assert other['reason'] == 'function_not_in_sidecar', other
+    missing = RS.resolve(dict(inst=5, binder='i5', locals='Demo.fLocals'), fs)
+    assert missing['reason'] == 'instruction_not_in_sidecar', missing
+    assert RS.resolve(None, fs)['reason'] == 'no_command'
+
+
+def test_old_sidecar_is_rejected(work):
+    doc = sidecar([]); doc['format'] = 'air2lean-source-map-v3'
+    try: functions(doc, work)
+    except ValueError: return
+    raise AssertionError('a v3 sidecar was accepted')
+
+
+# The pinned reports of Sites.lean and the lines they must resolve to, per golden example.
+EXPECTED = HERE / 'expected.txt'
+
+
+def pinned_reports(path):
+    """Each `info: fsym-report {...}` of a `#guard_msgs` docstring, in file order."""
+    text = path.read_text()
+    return [m.group(1) for m in re.finditer(r'info: (fsym-report \{.*\})', text)]
+
+
+def test_goldens(binary, work):
+    out = []
+    reports = pinned_reports(HERE / 'Sites.lean')
+    assert reports, 'Sites.lean pins no fsym report'
+    sidecars = {}
+    for ex in ('basic', 'pointers'):
+        command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(work / f'{ex}.lean'),
+                   '--namespace', ex.capitalize(), '--prefix', ex + '.', '--profile', 'legacy-abi64-le',
+                   '--source-map-json', str(work / f'{ex}.json')]
+        args = ROOT / 'examples' / ex / 'translate.args'
+        if args.is_file(): command += args.read_text().split()
+        result = subprocess.run(command, capture_output=True, timeout=300)
+        assert result.returncode == 0, (ex, result.stderr.decode())
+        # the translation is the committed one (the report's IDs are its binders), up to the
+        # first-line profile record that committed translations omit
+        fresh = (work / f'{ex}.lean').read_text()
+        if fresh.startswith('-- air2lean-profile:'): fresh = fresh.split('\n', 1)[1]
+        assert fresh == (ROOT / 'Proofs' / ex.capitalize() / 'Gen.lean').read_text(), ex
+        sidecars.update(RS.load_sidecar(work / f'{ex}.json'))
+    for k, line in enumerate(reports):
+        for rep in RS.reports(line):
+            for i, r in enumerate(rep['residuals']):
+                out.append(f'report {k} ' + RS.describe(i, RS.resolve(r['origin'].get('air'), sidecars)))
+    want = EXPECTED.read_text().splitlines()
+    assert out == want, '\n'.join(['got:', *out, 'want:', *want])
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument('translator', type=Path)
+    binary = p.parse_args().translator.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix='air2lean-residual-sites-') as tmp:
+        work = Path(tmp)
+        for name, test in sorted(globals().items()):
+            if name.startswith('test_') and name != 'test_goldens':
+                (work / name).mkdir(); test(work / name)
+        (work / 'goldens').mkdir(); test_goldens(binary, work / 'goldens')
+    print('residual-sites: ok')
+
+
+if __name__ == '__main__':
+    main()

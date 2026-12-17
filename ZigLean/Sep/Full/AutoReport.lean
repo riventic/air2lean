@@ -48,9 +48,77 @@ structure Plan where
   missing : Array Missing
   deriving Inhabited, BEq, ToJson
 
+/-- The AIR instruction of a residual's command (P08, ledger #residual-air-site): the generated
+binder of the command's result (`i<id>`/`_i<id>`, `inst` its canonical instruction ID) and the
+locals structure of the generated function whose step follows it (`locals`, which names the
+function and so the ID space). A field that the program does not determine is null, and
+`reason` says why: `no_continuation` (the command ends its block), `unnamed_binder` (the
+binder is not a generated one: a unit command, which the translator does not name yet, or a
+rewrite that did not keep the name), `unknown_function` (no generated locals after it). -/
+structure AirSite where
+  inst : Option Nat := none
+  binder : Option String := none
+  locals : Option String := none
+  reason : Option String := none
+  deriving Inhabited, BEq, ToJson
+
+/-- A generated instruction binder `i<id>` or `_i<id>`: its canonical instruction ID. -/
+def instBinder? (n : Name) : Option Nat :=
+  match n with
+  | .str .anonymous s =>
+    let ds := match s.toList with
+      | '_' :: 'i' :: ds => ds
+      | 'i' :: ds => ds
+      | _ => []
+    if ds.isEmpty || !ds.all Char.isDigit then none else ds.asString.toNat?
+  | _ => none
+
+/-- The command at the head of `e` and its continuation (`x >>= k`, `StateT.run`/`StateT.lift`
+of one, or a map of one), the head of a nested bind first. -/
+partial def headBind? (e : Expr) : Option (Expr × Expr) :=
+  let e := e.consumeMData
+  if e.isAppOfArity ``Bind.bind 6 then
+    let x := e.getArg! 4
+    (headBind? x).orElse fun _ => some (x.consumeMData, e.getArg! 5)
+  else if e.isAppOfArity ``StateT.run 5 then headBind? (e.getArg! 3)
+  else if e.isAppOfArity ``StateT.lift 6 then headBind? (e.getArg! 5)
+  else if e.isAppOfArity ``Functor.map 6 then headBind? (e.getArg! 5)
+  else none
+
+/-- The state type `σ` of the generated step that starts `e` (`m (α × σ)`), when it is a
+structure: the locals of a generated function. -/
+partial def localsAfter (e : Expr) : MetaM (Option Name) := do
+  let e := e.consumeMData
+  if e.isAppOfArity ``Bind.bind 6 then return ← localsAfter (e.getArg! 4)
+  if e.isAppOfArity ``StateT.lift 6 then return ← localsAfter (e.getArg! 5)
+  let ty ← whnfR (← inferType e)
+  let .app _ res := ty | return none
+  let res ← whnfR res
+  unless res.isAppOfArity ``Prod 2 do return none
+  let .const n _ := (res.getArg! 1).consumeMData.getAppFn | return none
+  return if isStructure (← getEnv) n then some n else none
+
+/-- The AIR site of the command `program` in the goal `t` (`AirSite`): the continuation of the
+bind whose command is `program`, or of `program`'s own head. -/
+def airSite (t program : Expr) : MetaM AirSite := do
+  let program := (← instantiateMVars program).consumeMData
+  let parent := t.find? fun e => e.isAppOfArity ``Bind.bind 6 && (e.getArg! 4).consumeMData == program
+  let some (_, k) := (headBind? program).orElse fun _ =>
+      parent.map fun e => (program, e.getArg! 5)
+    | return { reason := "no_continuation" }
+  let .lam n ty body _ := k.consumeMData | return { reason := "no_continuation" }
+  let locals ← withLocalDeclD n ty fun x => do
+    try localsAfter (body.instantiate1 x) catch _ => pure none
+  let locals := locals.map toString
+  match instBinder? n with
+  | some id => return { inst := id, binder := n.toString, locals,
+                        reason := if locals.isNone then "unknown_function" else none }
+  | none => return { binder := n.toString, locals, reason := "unnamed_binder" }
+
 /-- Where a residual was generated. `program` is the command at that point, not the entry's
 whole program; `rule` includes the arguments of a caller-supplied rule. `plans` are the rules
-of the stopped step whose precondition had no plan (only at a stop with no rule). -/
+of the stopped step whose precondition had no plan (only at a stop with no rule). `air` is
+the command's instruction (only with a command). -/
 structure Origin where
   judgment : Option String
   source : Term
@@ -59,14 +127,16 @@ structure Origin where
   condition : String
   reason : String
   plans : Array Plan := #[]
+  air : Option AirSite := none
   deriving Inhabited
 
-/-- `plans` is left out when it is empty: the key is optional in schema version 1. -/
+/-- `plans` and `air` are left out when empty: optional keys of schema version 1. -/
 instance : ToJson Origin where
   toJson o := Json.mkObj <|
     [("judgment", toJson o.judgment), ("source", toJson o.source), ("program", toJson o.program),
      ("rule", toJson o.rule), ("condition", toJson o.condition), ("reason", toJson o.reason)] ++
-    (if o.plans.isEmpty then [] else [("plans", toJson o.plans)])
+    (if o.plans.isEmpty then [] else [("plans", toJson o.plans)]) ++
+    (match o.air with | some a => [("air", toJson a)] | none => [])
 
 structure Residual where
   index : Nat
@@ -193,7 +263,8 @@ def record (source : MVarId) (goals : List MVarId) (reason condition : String)
           rule := ← rule.mapM (fun e => do term e)
           condition
           reason
-          plans }
+          plans
+          air := ← program.mapM (airSite t) }
     origin? := some origin
     remember c g origin
 
