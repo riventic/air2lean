@@ -4345,7 +4345,8 @@ def ctorHnf? (q p : Expr) : MetaM (Option Expr) := do
 invariant's array `arrMove ?w x₀ d x₀` at its loop's entry, ledger #p09-closed-form-entry): its
 normal form in the solver's simp set (`fsym_arith`, there the closed form's entry equation
 `arrMove_self`), if that differs. The unknowns stay as they are (a new metavariable depth: simp
-never assigns them); the caller proves the match it gives (`proveEq` normalizes the same way). -/
+never assigns them, and a normal form with an unknown of its own is not taken); the caller proves
+the match it gives (`proveEq` normalizes the same way). -/
 def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
   let .const c _ := q.getAppFn | return none
   unless q.hasExprMVar && !(← getEnv).isConstructor c do return none
@@ -4356,7 +4357,9 @@ def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
   let s ← saveState
   try
     let q' ← withNewMCtxDepth do instantiateMVars (← fsimp q ctx procs).1.expr
-    return if q' == q then none else some q'
+    let ms ← getMVars q
+    if q' == q || !(← getMVars q').all ms.contains then s.restore; return none
+    return some q'
   catch _ => s.restore; return none
 
 /-- Unify a pattern atom `q` (with metavariables) with `p` argument by argument; a
