@@ -14,6 +14,7 @@ import ZigLean.Endian
 import Air2Lean.Device
 import Air2Lean.AsmAllowlist
 import Air2Lean.AsmIsa
+import Air2Lean.AsmBackends
 
 /-!
 # Subset checker
@@ -2794,6 +2795,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
             throw s!"{fnName}: near line {line}: asm {source.quote}: the allowlist entry's fault \
               condition disagrees with the instruction model on whether the block can fault \
               (Air2Lean/AsmAllowlist.lean, A02)"
+          -- The program's backend assembled the block: each instruction must be one that this
+          -- backend is shown to encode as the decoded instruction (`Air2Lean/AsmBackends.lean`).
+          if let .error e := checkAsmIsaBackend cx.dialect block then
+            throw s!"{fnName}: near line {line}: asm {source.quote} is rejected: {e} (A02)"
     pure line
   -- The operator must exist for the lane type (Sema: bitwise ops on `bool` and integer lanes,
   -- arithmetic on integer and float lanes); the result is one lane.
