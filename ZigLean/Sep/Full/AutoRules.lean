@@ -233,9 +233,15 @@ theorem AddrOf.region {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Arra
     (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (regionIn p A S K a bs)) :=
   AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr.2.2⟩
 
+/-- Nonempty owned bytes of any kind (a stack local, a `[]const u8` argument that may be a
+constant global): their block's address. -/
+theorem AddrOf.bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (bytesAt p A S K bs)) :=
+  AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr⟩
+
 end Providers
 
-attribute [fsym_provider] AddrOf.known AddrOf.region Reaches.share Reaches.bauth
+attribute [fsym_provider] AddrOf.known AddrOf.region AddrOf.bytesAt Reaches.share Reaches.bauth
 
 /-! ## Providers over the whole precondition
 
@@ -702,6 +708,11 @@ width. -/
 @[fsym] theorem checkIndex_of {n : Nat} {len i : BitVec n} (h : i.toNat < len.toNat) :
     FTotalTriple P (checkIndex len i) (fun _ => P) := by
   unfold checkIndex; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
+
+/-- The equal item counts of `@memmove`'s operands. -/
+@[fsym] theorem checkCopyLen_of {n : Nat} {a b : BitVec n} (h : a = b) :
+    FTotalTriple P (checkCopyLen a b) (fun _ => P) := by
+  unfold checkCopyLen; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
 
 /-- A checked unsigned `%` by a nonzero divisor. -/
 @[fsym] theorem rem_step {a b : BitVec w} (h : b ≠ 0) :

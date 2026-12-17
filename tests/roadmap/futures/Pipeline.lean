@@ -4,7 +4,7 @@ import Air2Lean.Emit
 import Air2Lean.Air.Anon
 
 /-! C08 translator boundary for the committed futures AIR: the qualified future API is accepted
-for Zig 0.16.0 only, a cancelation point other than `Io.checkCancel` reachable from a task is
+for Zig 0.17.1 and 0.16.0 only, a cancelation point other than `Io.checkCancel` reachable from a task is
 rejected in a program with `Future.cancel`, and the generated text names the future model.
 Run with `lake env lean --run tests/roadmap/futures/Pipeline.lean`. -/
 open Air2Lean
@@ -37,11 +37,15 @@ private def loadAir (dir : System.FilePath) : IO (Array Func) := do
   raws.mapM fun raw => get <| normalize raw
 
 def main : IO Unit := do
-  let funcs ← loadAir "tests/roadmap/futures/air/0.16.0"
+  -- Both qualified versions' exports are accepted; the rules below run on 0.17.1's.
+  let _ ← get <| checkProgram (← loadAir "tests/roadmap/futures/air/0.16.0")
+  let funcs ← loadAir "tests/roadmap/futures/air/0.17.1"
   let _ ← get <| checkProgram funcs
-  -- Version qualification: the future API is a Zig 0.16.0 model.
-  expectError (checkProgram (funcs.map fun f => { f with dialect := { f.dialect with version := .v0_15_2 } }))
-    "qualified Zig 0.16.0"
+  -- Version qualification: the future API is a Zig 0.16.0 and 0.17.1 model (`std.Io` has no
+  -- `async` before 0.16.0).
+  for version in [ZigVersion.v0_15_2, .v0_14_1] do
+    expectError (checkProgram (funcs.map fun f => { f with dialect := { f.dialect with version } }))
+      "qualified Zig 0.16.0, 0.17.1"
   -- Cancelation points: with `Future.cancel` in the program, a task may only observe a request
   -- at `Io.checkCancel`; a cancelable futex wait would observe it in std but not in the model.
   let cancelable := funcs.map fun f =>

@@ -55,7 +55,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.absDiff"
 (@_root_.List.toArray
 @_root_.Nat
@@ -577,6 +578,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -638,6 +641,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -701,6 +706,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -763,6 +770,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -814,6 +823,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -857,6 +868,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -892,7 +904,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.clampAdd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1124,6 +1137,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1186,6 +1201,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1238,6 +1255,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1280,6 +1299,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1315,7 +1335,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.classify"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1709,6 +1730,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1771,6 +1794,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1823,6 +1848,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1865,6 +1892,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1900,7 +1928,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.scale"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2162,6 +2191,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2223,6 +2254,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -2286,6 +2319,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2338,6 +2373,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2380,6 +2417,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -2415,7 +2453,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.sum"
 (@_root_.List.toArray
 @_root_.Nat
@@ -3352,6 +3391,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3413,6 +3454,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3476,6 +3519,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3543,6 +3588,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3610,6 +3657,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3672,6 +3721,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3723,6 +3774,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3786,6 +3839,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3847,6 +3902,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3890,6 +3947,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -3925,7 +3983,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.tardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -4307,6 +4366,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4369,6 +4430,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4431,6 +4494,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4482,6 +4547,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -4525,6 +4592,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -4560,7 +4628,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.totalWeightedTardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -6450,6 +6519,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6511,6 +6582,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -6574,6 +6647,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6641,6 +6716,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6703,6 +6780,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6770,6 +6849,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6837,6 +6918,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6899,6 +6982,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6950,6 +7035,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7013,6 +7100,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -7064,6 +7153,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7148,6 +7239,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -7199,6 +7292,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7261,6 +7356,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7340,6 +7437,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -7375,7 +7473,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.weightedTardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -7976,6 +8075,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8037,6 +8138,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -8100,6 +8203,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8151,6 +8256,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -8214,6 +8321,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8265,6 +8374,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -8326,6 +8437,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -8345,14 +8457,14 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 @_root_.Air2Lean.ModelBinding))⟩
 
 theorem policies : program.tickPolicies =
-    #[("basic.absDiff", { loop := false, entry := false }),
-      ("basic.clampAdd", { loop := false, entry := false }),
-      ("basic.classify", { loop := false, entry := false }),
-      ("basic.scale", { loop := false, entry := false }),
-      ("basic.sum", { loop := false, entry := false }),
-      ("basic.tardiness", { loop := false, entry := false }),
-      ("basic.totalWeightedTardiness", { loop := false, entry := false }),
-      ("basic.weightedTardiness", { loop := false, entry := false })] := by
+    #[("basic.absDiff", { loop := false, entry := false, frame := false }),
+      ("basic.clampAdd", { loop := false, entry := false, frame := false }),
+      ("basic.classify", { loop := false, entry := false, frame := false }),
+      ("basic.scale", { loop := false, entry := false, frame := false }),
+      ("basic.sum", { loop := false, entry := false, frame := false }),
+      ("basic.tardiness", { loop := false, entry := false, frame := false }),
+      ("basic.totalWeightedTardiness", { loop := false, entry := false, frame := false }),
+      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] := by
   decide +kernel
 
 /-- The decoded canonical AIR of `basic.absDiff` in the original program. -/
@@ -8363,6 +8475,8 @@ theorem policy_absDiff : program.ticked "basic.absDiff" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 theorem entry_absDiff : program.entryTicked "basic.absDiff" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem frame_absDiff : program.framed "basic.absDiff" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 
 /-- The decoded canonical AIR of `basic.clampAdd` in the original program. -/
 def air_clampAdd : _root_.Air2Lean.Func := source_1
@@ -8372,6 +8486,8 @@ theorem policy_clampAdd : program.ticked "basic.clampAdd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 theorem entry_clampAdd : program.entryTicked "basic.clampAdd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem frame_clampAdd : program.framed "basic.clampAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 
 /-- The decoded canonical AIR of `basic.classify` in the original program. -/
 def air_classify : _root_.Air2Lean.Func := source_2
@@ -8381,6 +8497,8 @@ theorem policy_classify : program.ticked "basic.classify" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 theorem entry_classify : program.entryTicked "basic.classify" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem frame_classify : program.framed "basic.classify" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 
 /-- The decoded canonical AIR of `basic.scale` in the original program. -/
 def air_scale : _root_.Air2Lean.Func := source_3
@@ -8390,6 +8508,8 @@ theorem policy_scale : program.ticked "basic.scale" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
 theorem entry_scale : program.entryTicked "basic.scale" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem frame_scale : program.framed "basic.scale" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
 
 /-- The decoded canonical AIR of `basic.sum` in the original program. -/
 def air_sum : _root_.Air2Lean.Func := source_4
@@ -8399,6 +8519,8 @@ theorem policy_sum : program.ticked "basic.sum" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
 theorem entry_sum : program.entryTicked "basic.sum" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem frame_sum : program.framed "basic.sum" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
 
 /-- The decoded canonical AIR of `basic.tardiness` in the original program. -/
 def air_tardiness : _root_.Air2Lean.Func := source_5
@@ -8408,6 +8530,8 @@ theorem policy_tardiness : program.ticked "basic.tardiness" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
 theorem entry_tardiness : program.entryTicked "basic.tardiness" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem frame_tardiness : program.framed "basic.tardiness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
 
 
 /-- The items of `basic.sum`'s slice parameters, by their `arg` instruction. -/
@@ -8484,7 +8608,7 @@ theorem sum_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice)
     ⟨23, 6, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sum r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Basic.sum.loop7 a0 x5).run s := by
   conv => rhs; rw [Basic.sum.loop7]
-  simp only [air_sum_name, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sem, enc_sum, policy_sum, entry_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp only [air_sum_name, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_))
@@ -8561,12 +8685,12 @@ theorem sum_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0 
     (execFuncV program call (view_sum a0) air_sum [Value.slice p0]).run m =
       (fun v => ((Value.int false 64 v), m)) <$> Basic.sum a0 := by
   conv => rhs; rw [Basic.sum]
-  simp only [air_sum_name, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sem, enc_sum, policy_sum, entry_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, sum_loop7, Env.val, Frame.cell]
+  simp only [air_sum_name, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, sum_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_ok _ _ (fun r hr => sum_loop7_exits a0 p0 hs0 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sum_name, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sem, enc_sum, policy_sum, entry_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sum_name, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_))
 
 /-- `basic.sum`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR
@@ -8630,7 +8754,7 @@ theorem absDiff_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.
     (execFunc program call air_absDiff [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.absDiff p0 p1 := by
   conv => rhs; rw [Basic.absDiff]
-  simp only [air_absDiff, air_sem, policy_absDiff, entry_absDiff, source_0]
+  simp only [air_absDiff, air_sem, policy_absDiff, entry_absDiff, frame_absDiff, source_0]
 
 theorem absDiff_fix (args : List Value)
     (h : argsOk air_absDiff air_absDiff.params.toList args = true) :
@@ -8653,7 +8777,7 @@ theorem clampAdd_step (call : Oracle) (p0 : BitVec 16) (p1 : BitVec 16) (m : Zig
     (execFunc program call air_clampAdd [(Value.int false 16 p0), (Value.int false 16 p1)]).run m =
       (fun v => ((Value.int false 16 v), m)) <$> Basic.clampAdd p0 p1 := by
   conv => rhs; rw [Basic.clampAdd]
-  simp only [air_clampAdd, air_sem, policy_clampAdd, entry_clampAdd, source_1]
+  simp only [air_clampAdd, air_sem, policy_clampAdd, entry_clampAdd, frame_clampAdd, source_1]
 
 theorem clampAdd_fix (args : List Value)
     (h : argsOk air_clampAdd air_clampAdd.params.toList args = true) :
@@ -8676,7 +8800,7 @@ theorem classify_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program call air_classify [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Basic.classify p0 := by
   conv => rhs; rw [Basic.classify]
-  simp only [air_classify, air_sem, policy_classify, entry_classify, source_2]
+  simp only [air_classify, air_sem, policy_classify, entry_classify, frame_classify, source_2]
 
 theorem classify_fix (args : List Value)
     (h : argsOk air_classify air_classify.params.toList args = true) :
@@ -8696,7 +8820,7 @@ theorem scale_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 8) (m : Zig.Mem
     (execFunc program call air_scale [(Value.int false 32 p0), (Value.int false 8 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.scale p0 p1 := by
   conv => rhs; rw [Basic.scale]
-  simp only [air_scale, air_sem, policy_scale, entry_scale, source_3]
+  simp only [air_scale, air_sem, policy_scale, entry_scale, frame_scale, source_3]
 
 theorem scale_fix (args : List Value)
     (h : argsOk air_scale air_scale.params.toList args = true) :
@@ -8719,7 +8843,7 @@ theorem tardiness_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zi
     (execFunc program call air_tardiness [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.tardiness p0 p1 := by
   conv => rhs; rw [Basic.tardiness]
-  simp only [air_tardiness, air_sem, policy_tardiness, entry_tardiness, source_5]
+  simp only [air_tardiness, air_sem, policy_tardiness, entry_tardiness, frame_tardiness, source_5]
 
 theorem tardiness_fix (args : List Value)
     (h : argsOk air_tardiness air_tardiness.params.toList args = true) :

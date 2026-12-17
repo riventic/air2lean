@@ -6,7 +6,7 @@
 `WORK/mutants/NAME`:
 
 - `client` mutants change the scripted `Ops` instance of `WriteAll.lean`, the non-vacuous witness of
-  the contract: the instance no longer satisfies the ENV-01 contract (a handle that stays open after
+  the contract: the instance no longer satisfies the ENV-01/ENV-02 contract (a handle that stays open after
   `close`, a write that makes no progress or reports more than it was given, a monotonic clock that
   runs backwards, an error outside the allowed list). `WriteAll.lean` must then fail in the
   declarations that state the violated field, not elsewhere.

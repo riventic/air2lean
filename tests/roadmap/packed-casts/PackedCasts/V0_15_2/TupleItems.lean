@@ -40,6 +40,12 @@ structure Holder where
   c : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
+instance : Zig.Enc Holder where
+  size := 6
+  align := 2
+  encode v := Zig.Enc.fields 6 [(0, (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.encode v.t)), (4, Zig.Enc.encode v.c)]
+  decode bs := do pure { t := ← (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.decodeAt bs 0), c := ← Zig.Enc.decodeAt bs 4 }
+
 structure Ext where
   a : BitVec 8
   b : BitVec 8

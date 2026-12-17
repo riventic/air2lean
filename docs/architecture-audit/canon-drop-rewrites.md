@@ -54,10 +54,15 @@ lane pointer type is outside the fragment, without the condition):
   `host_size`, `volatile` and `allowzero`, and not `Layout.isLanePtr`. No committed export has
   this shape (the 12 runtime lane pointer types under `tests/` all have a `host_size` of 2 to 5,
   their vector's length), and `Check.lean` rejects a lane pointer that is read, so this is a gap
-  of `Sem`'s fragment test and not of a translation: `Sem` gives such a pointer the value of a
+  of `Sem`'s fragment test and not of a translation: `Sem` gave such a pointer the value of a
   byte pointer to item `i`.
-  Excluding `isLanePtr` in `Func.plainPtr` closes it; that changes what SEM-06 trusts and is
-  left to the lane that owns `Sem`.
+  Closed (V01 vectors, 2026-12-14) where that value is wrong: `Sem.checkCount` is stuck after
+  the bounds check for a vector whose lanes have no byte of their own (`Sem.byteLanes`: `bool`
+  lanes, and integer or float lanes the LLVM backend packs into bits), so `%2` is now stuck for
+  this function too (`CanonDrop.lanePtrPlain_noBytes`, `CanonDrop.lanePtrPlain_in_range`). For
+  byte-sized or strided lanes item `i` is at byte `i * @sizeOf(T)` and the byte pointer is that
+  lane's address. A function with a lane pointer type stays outside conformance
+  (`Sem.kindReason`, "pointers to a lane of a vector").
 
 A theorem about this rewrite must therefore not rest on the dropped instruction being stuck
 after its check. The one below does not.

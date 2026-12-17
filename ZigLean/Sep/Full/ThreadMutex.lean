@@ -224,9 +224,6 @@ namespace ThreadMutexCode
 
 attribute [instance] ThreadMutexCode.encM ThreadMutexCode.inht ThreadMutexCode.inhs
 
--- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (C : ThreadMutexCode Tgt) {γ : Type} {L : FLock γ} {K : FPrim γ}
   {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 

@@ -70,6 +70,8 @@ def main():
     for version in CAP_VERSIONS:
         checks = check_caps(binary, version)
         print(f"alignment-cap CLI checks passed on {version} ({checks})")
+        checks = check_f80(binary, version)
+        print(f"f80 CLI checks passed on {version} ({checks})")
 
 
 def check_version(binary, version):
@@ -205,7 +207,8 @@ def check_version(binary, version):
     rejects = load(version, "s390x-reject")
     for name, error in [
         ("reject.atomicU12.json", "an atomic op on a 12-bit integer representation"),
-        ("reject.f80Add.json", "`f80` is outside the qualified big-endian model"),
+        # `f80` in memory is modelled (`f80.zig`); its arithmetic is compiler_rt soft float there.
+        ("reject.f80Add.json", "an `f80` operation other than `@bitCast`, `-x` and `@abs`"),
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.errorUnionByte.json", "a pointer cast exposing symbolic error storage as numeric or opaque bytes"),
@@ -230,6 +233,64 @@ def check_caps(binary, version):
     # A cap is the last argument `(some c)` of an encoding; an optional value is `(some (…))`.
     assert "(some 8)" not in run(binary, load(version, "wide_align/x86_64-linux"), prefix="wide_align.")
     return 3
+
+
+def check_f80(binary, version):
+    """`f80` in memory (`f80.zig`): up to 0.16 a `u80` at the target's order under the integer
+    cap (s390x; mips64 at 0.14.1), from 0.17 two words (`[8, 2]`) aligned to 8; x86_64 keeps the
+    reference encoding."""
+    words = " [8, 2]" if version == "0.17.1" else ""
+    s390x = run(binary, load(version, "f80/s390x-linux"), prefix="f80.")
+    assert f"Zig.floatEncOf .big .f80 (some 8){words}" in s390x
+    mips = run(binary, load(version, "f80/mips64-linux"), prefix="f80.")
+    if version in ("0.15.2", "0.16.0"):  # a `u80` aligned to 16: the scoped big-endian instance
+        assert "Zig.floatEncOf" not in mips
+    else:
+        assert f"Zig.floatEncOf .big .f80 (some 8){words}" in mips
+    assert "Of .big" not in run(binary, load(version, "f80/x86_64-linux"), prefix="f80.")
+    return 3 + check_f80_ops(binary, version)
+
+
+F80_OP = "an `f80` operation other than `@bitCast`, `-x` and `@abs`"
+
+
+def check_f80_ops(binary, version):
+    """Every `f80` op but `@bitCast`, `-x` and `@abs` (and a widening `@floatCast`) stays rejected
+    at big endian (compiler_rt soft float there, `Dialect.f80Arith`)."""
+    variants = f80_op_variants(load(version, "f80/s390x-linux"), "f80.negBits.json")
+    for bad in variants:
+        run(binary, bad, error=F80_OP, prefix="f80.")
+    return len(variants)
+
+
+def f80_op_variants(docs, name):
+    """The document `name` of `docs` (an `f80` function with a `neg`: `f80.negBits`) with its
+    `neg` made each other float op family, with the `f80` as operand or result: one document
+    each, for a target whose `f80` arithmetic is not modelled to reject (also
+    `tests/roadmap/pointer-width/test_cli.py`, wasm32)."""
+    neg = next(i for i in docs[name]["body"] if i["tag"] == "neg")
+    f80, x = neg["ty"], neg["args"][0]
+    param = docs[name]["body"][0]
+    assert param["tag"] == "arg"
+    variants = [(tag, [x], f80) for tag in ("sqrt", "floor", "ceil", "round", "trunc_float", "sin",
+                                            "exp", "log2")]
+    variants += [(tag, [x, x], f80) for tag in ("add", "sub", "mul", "div_float", "rem", "mod",
+                                                "min", "max")]
+    variants += [("mul_add", [x, x, x], f80), ("int_from_float", [x], param["ty"]),
+                 ("float_from_int", [{"inst": param["id"]}], f80), ("cmp_lt", [x, x], "bool"),
+                 ("cmp_eq", [x, x], "bool"), ("fptrunc", [x], "f64")]
+    documents = []
+    for tag, args, ty in variants:
+        bad = one(docs, name)
+        types = bad[name]["types"]
+        if ty in ("bool", "f64"):
+            types.append({"k": "bool", "abi_size": 1, "abi_align": 1} if ty == "bool" else
+                         {"k": "float", "bits": 64, "abi_size": 8, "abi_align": 8})
+            ty = len(types) - 1
+        inst = next(i for i in bad[name]["body"] if i["tag"] == "neg")
+        inst.update(tag=tag, args=args, ty=ty)
+        documents.append(bad)
+    return documents
 
 
 if __name__ == "__main__":

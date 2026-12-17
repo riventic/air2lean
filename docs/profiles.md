@@ -59,7 +59,11 @@ pass the flag; `scripts/project.py` passes it for a legacy manifest profile.
 Schema-12 profiles are admitted only for a qualified build mode and backend
 ([build-modes.md](build-modes.md): `ReleaseSafe` with `stage2_llvm`). Other profiles need
 `--allow-unqualified-build-mode`, which the generated header records as
-`"admission": "unqualified-build-mode"`.
+`"admission": "unqualified-build-mode"`. The opt-in admits only a backend that Zig names
+(`Target.zigBackends`); every backend-specific lowering is a selector of `Dialect` that matches
+on the backend (`Dialect.backendKind`), and an operation whose selector has no lowering for the
+profile's backend is rejected, never given the LLVM meaning
+([2026-12-17-backend-optin-llvm-semantics.md](architecture-audit/2026-12-17-backend-optin-llvm-semantics.md)).
 
 One translation must use identical profiles, including schema, Zig version,
 CPU/features (including their array order), build mode and error tracing. Legacy
@@ -362,9 +366,9 @@ closed):
 | An atomic op on an integer representation of more than 8 bits that is not a whole number of bytes (`u12`) | The big-endian atomic ops are the little-endian ones under a byte swap (`ZigLean/Conc/Endian.lean`) |
 | External model bindings | No big-endian qualification of their contracts |
 | A `packed union` with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one; from 0.16 every field has the union's width) | No big-endian evidence for a narrower field |
-| A vector of `f80` lanes | `f80` is rejected (below) |
+| A vector of `f80` lanes | No big-endian lane evidence (lanes at a 16-byte stride, the vector aligned to 32 up to 0.16 and to 8 from 0.17, natively) |
 | A vector field of a packed struct or union (Zig 0.14.1 and 0.15.2) | Natively lane 0 is the field's high bits, the model's `Zig.Packed` puts it lowest, and 0.15.2 loses the lanes ([architecture-audit/big-endian-packed-vector-field.md](architecture-audit/big-endian-packed-vector-field.md)) |
-| `f80` | Software format on s390x, unqualified |
+| An `f80` op other than `@bitCast`, `-x`, `@abs` and a widening `@floatCast` (arithmetic, comparison, narrowing conversion, `@sqrt`, …) | compiler_rt soft float there (`__addxf3`, `__ltxf2`, …), which reads a noncanonical encoding where the reference rules model the x87; premise MTH-04 states that lowering for aarch64 only. Not a big-endian rule: every target whose row states no `f80` lowering rejects it (`Target.f80`, `Dialect.f80Arith`; wasm32 too; [floats.md](floats.md#targets)) |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |
 | Byte pointers into packed structs (`@fieldParentPtr` to a packed struct is rejected at both orders: [upstream draft](upstream/field-parent-ptr-packed.md)) | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
@@ -399,11 +403,15 @@ so has `vector_lanes.zig` (vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `boo
 stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`, whose
 test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `agg_bytes.zig` (the
 bytes of a `?u32`, a `?u64`, a `union(enum)`, an auto-layout struct and an optional of it, read
-through a pointer cast, and an optional and a union read back from stored bytes:
-`BigEndian.AggBytes.<version>.Proofs`; a payload's bytes take the profile's order at the
-exported offsets, a flag byte is its own integer, a `u1` tag's byte only from Zig 0.17 (up to 0.16
-its padding bits are undefined); its test also passes with the stock 0.15.2
-and 0.14.1 compilers); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
+through a pointer cast, stored field by field and as whole values copied by value, and an
+optional, a union and the struct loaded whole from stored bytes: `BigEndian.AggBytes.<version>.Proofs`;
+a payload's bytes take the profile's order at the exported offsets (each field of the struct
+`{ a: u8, b: u32, c: u16 }` at its raw offset: `b` at 0, `c` at 4, `a` at 6), a flag byte is its
+own integer; a `u1` tag's byte is the tag from Zig 0.17, which stores it extended, and
+`.unspecified` in the model up to 0.16, whose padding bits are undefined (natively it reads the
+tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`;
+its test also passes with the stock 0.15.2 and 0.14.1 compilers, `check.sh --native` runs it
+there); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
 An error union's bytes are rejected on every profile (its error code is symbolic storage:
 `reject.zig` `errorUnionByte`).
 
@@ -415,17 +423,24 @@ cap as the second parameter of the one encoding (`Zig.capAlign`, `Zig.intAlignAt
 c`, `Zig.intEncExt o s n c`, `Zig.floatEncOf o fmt c`, `Zig.Vec.packedEncOf … c` and
 `Zig.Packed.encodeOf o v c`. An integer's ABI size is its byte count rounded up to the capped
 alignment, so the cap moves the size of an integer wider than 128 bits too. The caps are facts of
-the target row and the Zig version (`Target.intAlign8`, `longDoubleAlign`, `vecAlign8`,
-`Air2Lean/Air/Dialect.lean`); `normalize` records each type's in `Layout.alignCap`, the layout
-check (`modelLayout`) computes the model's size and alignment under it and compares them with the
-exporter's (a mismatch is rejected), and the generated code binds the capped encoding where the
-cap changes it (`emitStorageEnc`). The native layouts, printed by every supported version:
+the target row and the Zig version (`Target.intAlign8`, `longDoubleAlign`, `floatAlign8`,
+`vecAlign8`, `Air2Lean/Air/Dialect.lean`); `normalize` records each type's in `Layout.alignCap`,
+the layout check (`modelLayout`) computes the model's size and alignment under it and compares
+them with the exporter's (a mismatch is rejected), and the generated code binds the capped
+encoding where the cap changes it (`emitStorageEnc`). The native layouts, printed by every
+supported version:
 
-| Target | Integers above 64 bits (packed backing integers, enum tags) | `f128`, `c_longdouble` | Vectors of 16 bytes or more |
-| --- | --- | --- | --- |
-| x86_64-linux, aarch64 | 16 | 16 | their size (LLVM backend) |
-| s390x-linux | 8 (`u136`: 24 bytes; x86_64: 32) | 8 | 8 from Zig 0.17 (the size up to 0.16; Zig's rule, whatever the `-mcpu`) |
-| mips64-linux | 8 at Zig 0.14.1, 16 from 0.15 | 16 | their size |
+| Target | Integers above 64 bits (packed backing integers, enum tags) | `f128`, `c_longdouble` | `f80` | Vectors of 16 bytes or more |
+| --- | --- | --- | --- | --- |
+| x86_64-linux | 16 | 16 | 16 | their size (LLVM backend) |
+| aarch64-linux | 16 | 16 | 8 from Zig 0.17 (16 up to 0.16) | their size |
+| aarch64-macos | 16 | `f128` 8 from Zig 0.17 (16 up to 0.16); `c_longdouble` is `f64` | 8 from Zig 0.17 (16 up to 0.16) | their size |
+| s390x-linux | 8 (`u136`: 24 bytes; x86_64: 32) | 8 | rejected at big endian | 8 from Zig 0.17 (the size up to 0.16; Zig's rule, whatever the `-mcpu`) |
+| mips64-linux | 8 at Zig 0.14.1, 16 from 0.15 | 16 | rejected at big endian | their size |
+
+The aarch64 float caps are checked by `tests/roadmap/aarch64-abi` (`Model.lean`'s per-version
+tables under `Dialect.floatAlignCap`, the whole images of `image.zig`, and `test_float_align.py`
+on real exports; [aarch64-abi.md](aarch64-abi.md#zig-0171)).
 
 `wide_align.zig` (a `u128`'s, an `i128`'s, a `u136`'s and an `f128`'s bytes in memory, a
 `c_longdouble` through memory, an `auto` struct and an `extern` struct whose field offset the cap
@@ -433,8 +448,7 @@ moves, an array of `u136`, `?u128`, `E!u128`, a tagged union of `u136`, a packed
 `u136`, an `enum(u128)`, 16- and 32-byte vectors and a vector field) is exported by Zig 0.17.1,
 0.16.0, 0.15.2 and 0.14.1 for s390x, mips64 and x86_64; its translations are kernel-evaluated on
 each (`BigEndian.WideAlign.<version>.Proofs`) and its native test passes with each stock compiler
-on each target. `f80` keeps its rejection at big endian (its layout is version-dependent there).
-The checker's padding and lane-stride rules take the same capped size (`Check.lean`'s
+on each target. The checker's padding and lane-stride rules take the same capped size (`Check.lean`'s
 `fillsAbiSize`, the size `modelLayout` gives the type): whether an integer has padding bits
 (`storesPaddedInt`, the padded-atomic rule), whether a 16-byte atomic cell calls the outline
 helper, and whether a vector's lanes are byte-strided (`byteStridedLane`). Where integers align
@@ -442,6 +456,16 @@ to 8 a `u192` fills its 24 bytes, so a Zig ≤0.16 `@bitCast` between `[2]u192` 
 `@Vector(2, u192)` reinterprets memory there (`wide_align.zig` `u192Lanes`, exported where
 `@sizeOf(u192)` is 24: s390x, mips64 at 0.14.1); where it takes 32 the two have different bit
 sizes.
+`f80.zig` does for `f80` in memory what `wide_align.zig` does for the caps: where `long double` is not `f80`,
+Zig up to 0.16 stores it as a `u80` (10 value bytes at the target's order, aligned as integers:
+8 on s390x and on mips64 at 0.14.1, else 16), and 0.17 as the 64-bit mantissa word then the 16-bit
+sign and exponent word, each at the target's order, aligned to 8 on both (`Target.floatAlign8`,
+`Dialect.f80Words`, `Zig.floatEncOf`'s words; stock-compiler probes in Debug and ReleaseSafe).
+Its byte facts are kernel-evaluated per version against that version's expected bytes
+(`BigEndian.F80.<version>.Expected`, written per version; the proofs are one statement), and the
+model's lines of `f80_native.zig` equal the native output on each target and version
+(`observed/f80-<version>-<arch>-linux.txt`). Zig 0.17 writes the 6 padding bytes as zeros; the
+model leaves them undefined, an over-approximation (a read of them is `.unspecified`).
 `concurrency.sh` does the same for atomics, futexes, threads and the
 allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary

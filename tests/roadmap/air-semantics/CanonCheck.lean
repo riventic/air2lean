@@ -15,8 +15,9 @@ Kernel-checked, for every program:
   the comparison and the function after returns.
 * `add_not_ub`: dropping `x <= x + y` and its check is in none of the three relations in `Sem`.
   `Raw.dropTrueChecks` reads the type of the `add`; `Sem`'s comparison takes its sign from the
-  value of its first operand. For a signed `x` under an unsigned `add`, the function before
-  fails the check (`127 <= -128` is false) and the function after returns.
+  static type of its first operand (`Sem.cmpTy?`). For an `x` of a signed type under an unsigned
+  `add`, the function before fails the check (`127 <= -128` is false) and the function after
+  returns.
 * `dup_not_ub`, `order_not_ub`: dropping a comparison that an earlier check of the same body made
   is not `≼` for every oracle when the operands are pointers and a call comes between the two
   comparisons (between the checks, or between the first comparison and its check). `Sem`
@@ -33,11 +34,16 @@ comparison and of an `add` alike, and no call moves an allocated block.
 
 `main` (`lean --run`) binds the actual output of `Raw.dropTrueChecks` for `0 <= x` to the
 theorem, and a duplicate with only still instructions between the two comparisons (among them
-`slice_len`) to `DupCheck.execFunc_dup` (`CanonCertificate.dupBound`, an equality). It checks
-that every other drop stays unbound (`x <= x + y`, a duplicate past a call, a load, a store, an
-`alloc`, a pointer `bitcast` or a block that is no check, a repetition before the first check),
-and that the rewrite keeps a pointer duplicate past every instruction that is not
-`sinkPassable` and across bodies.
+`slice_len`) to `DupCheck.execFunc_dupTyped` (`CanonCertificate.dupBound`, an equality), and so a
+duplicate comparison with an integer constant, or of two instructions whose static types are no
+pointers, past each of those instructions and past a call, a load, a store, an `alloc`, a
+pointer `bitcast` or a block that is no check, and `x <= x + y` with `x` unsigned at the `add`'s
+type (`DupCheck.addLe`, the same theorem). It checks that every other drop stays unbound
+(`x <= x + y` with `x` signed, `add_not_ub`'s function, a pointer duplicate past a call, a
+duplicate whose operand's ID is also bound at a
+pointer type, a duplicate with an instruction between that binds its operand again, a repetition
+before the first check, a repetition at a vector type), and that the rewrite keeps a pointer duplicate past every instruction
+that is not `sinkPassable` and across bodies.
 -/
 
 namespace CanonCheck
@@ -56,9 +62,13 @@ def layouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
   { size := some 8, align := some 8, ptrAlign := some 1 }]
 
+/-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
+def profile : BuildProfile :=
+  { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString }
+
 def fn (params : Array TyId) (ret : TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret, body, types, layouts,
-    globals := #[] }
+    globals := #[], libmKey := profile.libmKey }
 
 /-- The safety check `%i` of the condition `%c`:
 `block { cond_br(%c) { br(%i) } else { unreach } }`. -/
@@ -120,7 +130,7 @@ theorem zeroAt_drops (t : TyId) :
 theorem zeroAt_keeps (t : TyId) :
     Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped) (zeroBeforeAt t) =
       true := by
-  simp [Walk.keeps, Walk.allocsBody, Walk.allocsInst, zeroBeforeAt, check, fn]
+  simp [Walk.keeps, Walk.everyBody, Walk.everyInst, Walk.allocAt, zeroBeforeAt, check, fn]
 
 open Lean.Order in
 /-- What holds for the drop is `⊑`, whatever the type of `x` is: the function after has every
@@ -132,13 +142,13 @@ theorem zero_le (t : TyId) (prog : Prog) (o : Oracle) (args : List Value) :
 /-- An `x` of the type `bool`: the comparison with the `u8` constant is stuck. -/
 theorem zero_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (zeroBeforeAt 5) [.bool true]) mem = none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, zeroBeforeAt, check, fn, argsOk, ht, air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, zeroBeforeAt, check, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
 
 theorem zero_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (zeroAfterAt 5) [.bool true]) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, zeroAfterAt, fn, argsOk, ht, air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, zeroAfterAt, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
 
 /-- Dropping `0 <= x` is no equality: the function before is stuck where the function after
 returns. -/
@@ -163,19 +173,20 @@ def addAfterAt (t : TyId) : Func :=
     ⟨9, 1, .ret (.inst 2)⟩]
 
 /-- `x = 127` and `y = 1` of the type `i8`: their sum at `u8` is 128, which is `-128` for the
-signed comparison that the value of `x` selects. -/
+signed comparison that the static type of `x` selects (`Sem.cmpTy?`). So a drop of `x <= x + y`
+needs `x`'s static type unsigned and the `add` at that type. -/
 def addArgs : List Value := [.int true 8 127, .int true 8 1]
 
 theorem add_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (addBeforeAt 6) addArgs) mem = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, addBeforeAt, check, addArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, addBeforeAt, check, addArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem add_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (addAfterAt 6) addArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, addAfterAt, addArgs, fn, argsOk, ht, air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, addAfterAt, addArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
 
 /-- Dropping `x <= x + y` is not `≼` in `Sem` (so no refinement and no equality either): the
 function before fails the check and the function after returns. -/
@@ -211,14 +222,14 @@ def dupArgs : List Value := [.ptr ⟨some 0, 0⟩, .ptr ⟨some 1, 0⟩]
 
 theorem dup_before (prog : Prog) :
     outcome (execFunc prog swap dupBefore dupArgs) mem = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem dup_after (prog : Prog) :
     outcome (execFunc prog swap dupAfter dupArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 /-- Dropping a duplicate pointer comparison after a call is not `≼` for every oracle: the
@@ -240,14 +251,14 @@ def orderAfter : Func :=
 
 theorem order_before (prog : Prog) :
     outcome (execFunc prog swap orderBefore dupArgs) mem = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem order_after (prog : Prog) :
     outcome (execFunc prog swap orderAfter dupArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 /-- Where the checks are does not matter: dropping a duplicate whose comparison runs after the
@@ -309,34 +320,37 @@ def memHigh : Zig.Mem := memAt 16384
 program `prog` is universal). That takes more than `simp`'s default 100000 steps since the float
 family of `Sem` (batch AE, PR #1087: under 100000 before it, at most 140000 after it and after
 #1089 and #1101): each family that adds a case to an arm these instructions reach adds steps.
-The bound is 400000, about three times the measured need. -/
+The bound is 400000, about three times the measured need. Every run of this file unfolds the
+fixture's `types` and `layouts`: since the vector family (PR #1094) a straight-line step tests
+its type (`evalLanes`: `vecTy?`, `vecLane`), and with the table folded that test stays a `match`
+that `simp` cannot reduce and `decide` cannot take (the program and oracle are free). -/
 
 set_option maxHeartbeats 3200000 in
 theorem pass_before_holds (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 set_option maxHeartbeats 3200000 in
 theorem pass_after_holds (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 set_option maxHeartbeats 3200000 in
 theorem pass_before_fails (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, hf, air_sem] <;>
     decide +kernel
 
 set_option maxHeartbeats 3200000 in
 theorem pass_after_fails (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, hf, air_sem] <;>
     decide +kernel
 
 /-- Where `%0 < %1` holds, both return. -/
@@ -361,6 +375,8 @@ def intAfter : Func :=
   fn #[2, 2] 2 #[⟨0, 2, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 5 4,
     ⟨2, 0, .call (.func "g" false) #[]⟩, ⟨9, 1, .ret (.inst 0)⟩]
 
+-- Sixteen runs in one tactic: four claims, each under both tick and both frame policies.
+set_option maxHeartbeats 400000 in
 /-- `1 < 2` and `2 < 1`. -/
 theorem int_agree (prog : Prog) :
     outcome (execFunc prog swap intBefore [.int false 8 1, .int false 8 2]) mem = some none ∧
@@ -369,8 +385,8 @@ theorem int_agree (prog : Prog) :
         some (some .unreachable) ∧
       outcome (execFunc prog swap intAfter [.int false 8 2, .int false 8 1]) mem =
         some (some .unreachable) := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, intBefore, intAfter, check, fn, argsOk, ht, air_sem] <;>
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 /-! ## The native binding -/
@@ -385,8 +401,7 @@ def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : Ra
 
 def rawFn (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
   { schema := 12, version? := some .v0_15_2,
-    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString },
-    name := "canon.f", params, ret, body, types, layouts, globals := #[] }
+    profile, name := "canon.f", params, ret, body, types, layouts, globals := #[] }
 
 def rawCheck (i c : InstId) : RawInst :=
   { inst i "block" 0 with body := #[{ inst (i + 1) "cond_br" 1 #[.inst c] with
@@ -398,9 +413,9 @@ def rawZero : RawFunc :=
   rawFn #[2] 2 #[{ inst 0 "arg" 2 with param := some 0 }, inst 4 "cmp_lte" 5 #[.int 2 0, .inst 0],
     rawCheck 5 4, inst 9 "ret" 1 #[.inst 0]]
 
-/-- `addBeforeAt 2` as raw AIR. -/
-def rawAdd : RawFunc :=
-  rawFn #[2, 2] 2 #[{ inst 0 "arg" 2 with param := some 0 }, { inst 1 "arg" 2 with param := some 1 },
+/-- `addBeforeAt t` as raw AIR. -/
+def rawAddAt (t : TyId) : RawFunc :=
+  rawFn #[t, t] 2 #[{ inst 0 "arg" t with param := some 0 }, { inst 1 "arg" t with param := some 1 },
     inst 2 "add" 2 #[.inst 0, .inst 1], inst 4 "cmp_lte" 5 #[.inst 0, .inst 2], rawCheck 5 4,
     inst 9 "ret" 1 #[.inst 2]]
 
@@ -412,6 +427,13 @@ def rawDupWith (t : TyId) (between : Array RawInst) (early : Array RawInst := #[
   rawFn #[t, t] t (#[{ inst 0 "arg" t with param := some 0 }, { inst 1 "arg" t with param := some 1 },
     inst 4 "cmp_lt" 5 #[.inst 0, .inst 1]] ++ early ++ #[rawCheck 5 4] ++ between ++
     #[inst 10 "cmp_lt" 5 #[.inst 0, .inst 1], rawCheck 11 10, inst 9 "ret" 1 #[.inst 0]])
+
+/-- A `u8` argument, `%4 = cmp_lt(%0, 3)`, `early` then `%4`'s check, `between`, the same
+comparison `%10` and its check: a duplicate comparison with an integer constant. -/
+def rawConstWith (between : Array RawInst) (early : Array RawInst := #[]) : RawFunc :=
+  rawFn #[2] 2 (#[{ inst 0 "arg" 2 with param := some 0 }, inst 4 "cmp_lt" 5 #[.inst 0, .int 2 3]] ++
+    early ++ #[rawCheck 5 4] ++ between ++
+    #[inst 10 "cmp_lt" 5 #[.inst 0, .int 2 3], rawCheck 11 10, inst 9 "ret" 1 #[.inst 0]])
 
 /-- `dupBefore` as raw AIR. -/
 def rawDup : RawFunc := rawDupWith 3 #[rawCall 2]
@@ -517,10 +539,22 @@ def main : IO Unit := do
   expect "added check rejected" false (CanonCertificate.zeroLeBound post pre)
   -- `Raw.dropTrueChecks` makes drops that the theorem does not cover (`add_not_ub`, a
   -- duplicate); the binding rejects them.
-  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawAdd)
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawAddAt 2))
   expect "x <= x + y dropped by the rewrite (the counterexample's function, at u8)" true
     (same pre (addBeforeAt 2) && same post (addAfterAt 2))
-  expect "x <= x + y rejected" false (CanonCertificate.zeroLeBound pre post)
+  expect "x <= x + y not bound to 0 <= x" false (CanonCertificate.zeroLeBound pre post)
+  -- `x` unsigned at the `add`'s type: `x <= x + y` is `true` after the `add`
+  -- (`DupCheck.evalMem_addLe`), bound to `=` (`DupCheck.execFunc_dupTyped`).
+  expect "x <= x + y at u8 bound" true (CanonCertificate.dupBound pre post)
+  expect "x <= x + y in the other direction rejected" false (CanonCertificate.dupBound post pre)
+  expect "x <= x + y with a changed operand rejected" false (CanonCertificate.dupBound pre
+    { post with body := post.body.modify 3 fun i => { i with op := .ret (.inst 0) } })
+  -- `x` signed (`add_not_ub`'s function: the rewrite reads only the `add`'s type and drops it):
+  -- the comparison is signed at `x`'s static type, so the binding rejects the drop.
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawAddAt 6))
+  expect "x <= x + y with x signed dropped by the rewrite (add_not_ub's function)" true
+    (same pre (addBeforeAt 6) && same post (addAfterAt 6))
+  expect "x <= x + y with x signed rejected" false (CanonCertificate.bound pre post)
   -- A pointer duplicate stays unless both comparisons ran on one memory (`dup_not_ub`,
   -- `order_not_ub`).
   let kept (label : String) (raw : Raw.RawFunc) : IO Unit :=
@@ -540,9 +574,10 @@ def main : IO Unit := do
   expect "duplicate integer comparison past a call dropped (int_agree)" true
     (same pre intBefore && same post intAfter)
   expect "duplicate integer comparison rejected" false (CanonCertificate.zeroLeBound pre post)
-  -- A duplicate with only still instructions between the two comparisons is bound to `=`
-  -- (`DupCheck.execFunc_dup`); past an instruction that may change the memory it stays unbound.
-  expect "duplicate integer comparison past a call not bound to =" false
+  -- A duplicate of two instructions' values whose static types are no pointers reads no memory
+  -- (`DupCheck.ptrOperand_noPtr`): it is bound to `=` past any instruction that binds neither it
+  -- nor an operand (`DupCheck.execFunc_dupTyped`), here past a call.
+  expect "duplicate integer comparison past a call bound to =" true
     (CanonCertificate.dupBound pre post)
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawPass)
   expect "duplicate pointer comparison past sinkPassable instructions bound to =" true
@@ -556,11 +591,95 @@ def main : IO Unit := do
     let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 is))
     expect s!"duplicate integer comparison past {label} bound to =" true
       (CanonCertificate.dupBound pre post)
-  -- The instructions that are not `sinkPassable` but still (`stillBetween`) are bound above.
-  for (label, i) in notPassable.filter (fun (l, _) => !stillBetween.any (·.1 == l)) do
+  -- Past an instruction that may change the memory: bound where the operands' static types are
+  -- no pointers (`DupCheck.noPtr`).
+  for (label, i) in notPassable do
     let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 #[i]))
-    expect s!"duplicate integer comparison past {label} not bound to =" false
+    expect s!"duplicate integer comparison past {label} bound to =" true
       (CanonCertificate.dupBound pre post)
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 #[] #[i]))
+    expect s!"duplicate integer comparison, compared before {label} and checked after it, bound to ="
+      true (CanonCertificate.dupBound pre post)
+  -- A pointer duplicate past a call (`dup_not_ub`, `order_not_ub`) stays unbound, as does an
+  -- integer duplicate where an operand's ID is bound again at a pointer type (the type table's
+  -- check, `execFunc_dupTyped`'s first obligation, fails).
+  let twoDup (t : TyId) (between : Array Inst) (dup : Bool) (extra : Array Inst := #[]) : Func :=
+    fn #[t, t] t (#[⟨0, t, .arg 0⟩, ⟨1, t, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+      check 5 4] ++ between ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 11 10] else #[]) ++ extra ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+  let callAt2 : Inst := ⟨30, 2, .call (.func "g" false) #[]⟩
+  expect "duplicate integer comparison past a call bound to = (by hand)" true
+    (CanonCertificate.dupBound (twoDup 2 #[callAt2] true) (twoDup 2 #[callAt2] false))
+  expect "duplicate pointer comparison past a call not bound" false
+    (CanonCertificate.dupBound (twoDup 3 #[callAt2] true) (twoDup 3 #[callAt2] false))
+  expect "duplicate pointer comparison compared before a call and checked after it not bound" false
+    (CanonCertificate.dupBound
+      (fn #[3, 3] 3 #[⟨0, 3, .arg 0⟩, ⟨1, 3, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+        callAt2, check 5 4, ⟨10, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 11 10,
+        ⟨9, 1, .ret (.inst 0)⟩])
+      (fn #[3, 3] 3 #[⟨0, 3, .arg 0⟩, ⟨1, 3, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+        callAt2, check 5 4, ⟨9, 1, .ret (.inst 0)⟩]))
+  let rebind : Array Inst := #[⟨40, 0, .block #[⟨0, 3, .arg 0⟩, ⟨41, 1, .br 40 .void⟩]⟩]
+  expect "duplicate integer comparison past a call with an operand's ID also at a pointer type not bound"
+    false (CanonCertificate.dupBound (twoDup 2 #[callAt2] true rebind)
+      (twoDup 2 #[callAt2] false rebind))
+  expect "duplicate single-item pointer comparison past a call not bound" false
+    (CanonCertificate.dupBound (twoDup 7 #[callAt2] true) (twoDup 7 #[callAt2] false))
+  -- One operand that is no pointer suffices: the pointer arm reads both with `ptrOperand`.
+  let mixed (dup : Bool) : Func :=
+    fn #[3, 2] 3 (#[⟨0, 3, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+      check 5 4, callAt2] ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 11 10] else #[]) ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison of a pointer with an integer past a call bound to =" true
+    (CanonCertificate.dupBound (mixed true) (mixed false))
+  -- Where the type table's check fails, a duplicate with an integer constant is still bound
+  -- (`DupCheck.execFunc_dup`, no typing obligation).
+  let constRebind (dup : Bool) : Func :=
+    fn #[2] 2 (#[⟨0, 2, .arg 0⟩, ⟨4, 5, .cmp .lt (.inst 0) (.int 2 3)⟩, check 5 4, callAt2] ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.int 2 3)⟩, check 11 10] else #[]) ++
+      rebind ++ #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison with a constant past a call bound where an ID has two types" true
+    (CanonCertificate.dupBound (constRebind true) (constRebind false))
+  -- A repetition at another type is no repetition: at a vector type a comparison is lane-wise
+  -- (`evalLanes`), so `cmp_lt a b : @Vector(2,bool)` (type 8) is stuck in `Sem` where the same
+  -- comparison at `bool` has a value. Dropping it past a call would turn stuck into a value, on
+  -- the typed path (two instructions, `execFunc_dupTyped`) and on the constant one (`execFunc_dup`).
+  let atTy (b : Val) (rt : TyId) (dup : Bool) : Func :=
+    let f := fn #[2, 2] 2 (#[⟨0, 2, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) b⟩,
+      check 5 4, callAt2] ++ (if dup then #[⟨10, rt, .cmp .lt (.inst 0) b⟩, check 11 10] else #[]) ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+    { f with types := types.push (.vector 2 5),
+             layouts := layouts.push { size := some 1, align := some 1 } }
+  for (label, b) in [("of two integers", Val.inst 1), ("with a constant", .int 2 3)] do
+    expect s!"comparison {label} repeated at a vector type past a call not bound" false
+      (CanonCertificate.dupBound (atTy b 8 true) (atTy b 8 false))
+    expect s!"comparison {label} repeated at its own type past a call bound (control)" true
+      (CanonCertificate.dupBound (atTy b 5 true) (atTy b 5 false))
+  -- A comparison with an integer constant reads no memory (`DupCheck.evalMem_cmp_lifted`): its
+  -- duplicate is bound to `=` past every instruction that binds neither it nor an operand
+  -- (`layout.writeTable`'s `i < 3` past a store, `slices.sentinelArr`'s `i <= 3` past a load).
+  for (label, i) in notPassable do
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawConstWith #[i]))
+    expect s!"duplicate comparison with a constant past {label} bound to =" true
+      (CanonCertificate.dupBound pre post)
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawConstWith #[] #[i]))
+    expect s!"duplicate comparison with a constant, compared before {label} and checked after it, bound to ="
+      true (CanonCertificate.dupBound pre post)
+  -- An instruction between that changes the compared value (it binds the operand again) keeps
+  -- the duplicate unbound.
+  let cmpC (id : InstId) : Inst := ⟨id, 5, .cmp .lt (.inst 0) (.int 2 3)⟩
+  let callAt (id : InstId) : Inst := ⟨id, 2, .call (.func "g" false) #[]⟩
+  let constDup (between : Array Inst) (dup : Bool) : Func :=
+    fn #[2] 2 (#[⟨0, 2, .arg 0⟩, cmpC 4, check 5 4] ++ between ++
+      (if dup then #[cmpC 10, check 11 10] else #[]) ++ #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison with a constant past a call bound to =" true
+    (CanonCertificate.dupBound (constDup #[callAt 30] true) (constDup #[callAt 30] false))
+  expect "duplicate comparison with a constant past a call that binds its operand again not bound"
+    false (CanonCertificate.dupBound (constDup #[callAt 0] true) (constDup #[callAt 0] false))
+  expect "duplicate comparison with a constant past a call that binds the comparison again not bound"
+    false (CanonCertificate.dupBound (constDup #[callAt 4] true) (constDup #[callAt 4] false))
   -- The first comparison's check must come before the repetition.
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawUnchecked)
   expect "duplicate before the first check not bound to =" false (CanonCertificate.dupBound pre post)

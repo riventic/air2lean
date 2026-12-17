@@ -107,6 +107,9 @@ class Passes(unittest.TestCase):
         self.assertEqual(status, 1, out + err)  # rerun, not the first run's pass
         self.assertIn("1 failed", out)
         self.assertIn("FAILED synthetic: hidden input", err)
+        progress = (self.temp / "logs" / "progress.txt").read_text()
+        self.assertIn("1/1 done, 1 failed | FAILED exit=1", progress)
+        self.assertNotIn("| ok ", progress)
         self.assertEqual(self.run_checks()[0], 1)  # a failure records no pass
         self.assertEqual(self.runs_of_unit(), 3)
         (self.hidden / "input").write_text("ok\n")
@@ -365,6 +368,21 @@ class Passes(unittest.TestCase):
         self.assertIn("FAILED the proof-fixture package:", err)
         self.assertIn("lake failed", (self.temp / "logs" / "shared-build.log").read_text())
         self.assertFalse(marker.exists(), "a unit ran without the fixture package")
+
+    def test_build_only_samples_after_admission_and_preserves_explicit_count(self):
+        with mock.patch.object(fc, "build_package", return_value=0) as build, \
+                mock.patch.object(fc.par, "build_workers", return_value=13) as sample:
+            for value, expected in [("auto", 13), ("5", 5)]:
+                self.assertEqual(fc.main(["--build-lean-threads", value, "--build-only", "SepAuto.WP"]), 0)
+                build.assert_called_with(expected, ["SepAuto.WP"])
+            sample.assert_called_once_with()
+
+    def test_build_only_uses_one_graph_and_propagates_failure_without_running_units(self):
+        with mock.patch.object(fc, "build_package", return_value=7) as build, \
+                mock.patch.object(fc, "discover", side_effect=AssertionError):
+            self.assertEqual(fc.main(["--build-lean-threads", "12", "--build-only",
+                                      "SepAuto.Walk", "SepAuto.WP"]), 7)
+            build.assert_called_once_with(12, ["SepAuto.Walk", "SepAuto.WP"])
 
     def test_the_fixture_package_is_built_by_several_lean_processes_only_when_each_is_admitted(self):
         # With the units' LEAN_NUM_THREADS (1 in the full build) Lake built the package one module

@@ -52,6 +52,8 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
+       gen-integrity.py instances (check marked Threadsync case declarations)
+       gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
 normalized functions and every per-function proof root, and freshly replays the batch
@@ -214,7 +216,7 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
-    ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.16.0",
+    ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
      ["--namespace", "Futures", "--prefix", "futures."], "exact"),
     ("tests/roadmap/loop-tactics/nested/Nested/Gen.lean", "tests/roadmap/loop-tactics/nested/air",
      ["--namespace", "Nested", "--prefix", "nested."], "exact"),
@@ -276,6 +278,14 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog in ("page", "fba", "arena") for target in ("linux", "macos")
 ] + [
+    # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
+    # in a check tree).
+    (f"tests/roadmap/allocation-policy/AllocPolicy/{module}.lean",
+     f"tests/roadmap/allocation-policy/air/0.17.1/{prog}-linux",
+     ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
+      "--allocator-model", "translated"], "exact")
+    for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
+] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
@@ -313,7 +323,8 @@ FIXTURES = [
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
     # structs with a float field), vector_lanes.zig (vectors in memory), wide_align.zig (the
-    # targets' alignment caps) and agg_bytes.zig (the bytes of aggregates) per Zig version and target.
+    # targets' alignment caps), agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in
+    # memory) per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
@@ -321,7 +332,8 @@ FIXTURES = [
                                ("PackedBits", "packed_bits", ("0.16.0", "0.17.1")),
                                ("VectorLanes", "vector_lanes", ("0.16.0", "0.17.1")),
                                ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-                               ("AggBytes", "agg_bytes", ("0.16.0", "0.17.1")))
+                               ("AggBytes", "agg_bytes", ("0.16.0", "0.17.1")),
+                               ("F80", "f80", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
     for v in versions
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -366,6 +378,13 @@ FIXTURES = [
     # nan-bits/check.sh (docs/architecture-audit/nan-bits.md): one translation per version.
     (f"tests/roadmap/nan-bits/NanBits/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/nan-bits/air/{v}/nan_bits",
      ["--namespace", f"NanBits.V{v.replace('.', '_')}", "--prefix", "nan_bits."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # tuple-memory/check.sh (L07, docs/aggregate-casts.md §Tuples in memory): one translation per
+    # version.
+    (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/tuple-memory/air/{v}/tuple_memory",
+     ["--namespace", f"TupleMemory.V{v.replace('.', '_')}", "--prefix", "tuple_memory."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
@@ -464,6 +483,8 @@ FIXTURES = [
         ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("bool_casts", "BoolCasts", "BoolCasts", "bool_casts.", "0.16.0",
+         ("0.16.0", "0.17.1")),
         ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
@@ -1161,10 +1182,72 @@ def run_attest(translator, cases, paths):
     return errors
 
 
+# A nonempty map renames the public module's declarations. Otherwise a named case
+# supplies the block verbatim. Lean checks each copy against its own Gen module.
+INSTANCE_NAMES = {
+    "Mutex": {}, "Cond": {}, "Event": {},
+    "Handoff": dict(threadMutex="mutex", threadCond="cond", resetEvent="event",
+                    code="handoffCode", allCode="handoffAllCode"),
+    "WaitGroup": dict(threadMutex="mutex", resetEvent="event",
+                      ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
+}
+
+
+def instance_block(text, path):
+    start, end = "-- BEGIN case instances", "-- END case instances"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ValueError(f"{path}: expected one delimited case instance block")
+    header = re.search(r"^-- BEGIN case instances(?: (source|from) (\w+))?\n", text, re.M)
+    footer = re.search(r"^-- END case instances\n", text, re.M)
+    if not header or not footer or header.end() >= footer.start():
+        raise ValueError(f"{path}: invalid case instance block")
+    return header.end(), footer.start(), *header.groups()
+
+
+def case_instances(write=False):
+    """Derive each namespaced instance from a checked public or case declaration."""
+    changes = {}
+    root = ROOT / "Proofs/Threadsync"
+    for module, names in INSTANCE_NAMES.items():
+        src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
+        current = dst.read_text()
+        sources = {}
+        if names:
+            public = src.read_text()
+            lo, hi, role, key = instance_block(public, src)
+            if role:
+                raise ValueError(f"{src}: public instance must be unnamed")
+            # Match complete identifiers, including primes and Lean predicate suffixes.
+            sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), public[lo:hi])
+        parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
+        if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
+            raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        for i, case in enumerate(parts[1:], 1):
+            lo, hi, role, key = instance_block(case, dst)
+            if role == "source":
+                if names or key in sources:
+                    raise ValueError(f"{dst}: unexpected or repeated source {key}")
+                sources[key] = case[lo:hi]
+            elif key not in sources:
+                raise ValueError(f"{dst}: missing source for case instance {key}")
+            else:
+                parts[i] = case[:lo] + sources[key] + case[hi:]
+        expected = "".join(parts)
+        if current != expected:
+            changes[dst] = expected
+    if not write:
+        return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
+    # Validate every namespace and source before changing any file.
+    for dst, expected in changes.items():
+        dst.write_text(expected)
+    return []
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "write", "attest", "certify", "list", "invgen",
-                                            "case-coverage", "case-check", "case-targets", "enrollment"))
+                                            "case-coverage", "case-check", "case-targets", "enrollment",
+                                            "instances", "write-instances"))
     parser.add_argument("paths", nargs="*", help="attest: generated files (default: every tracked one)")
     parser.add_argument("--translator", default=os.environ.get("AIR2LEAN_TRANSLATOR",
                                                              str(ROOT / ".lake/build/bin/air2lean")))
@@ -1181,10 +1264,13 @@ def main(argv=None):
         parser.error("--base is only accepted by enrollment")
     if args.only and args.command == "invgen":
         parser.error("invgen checks every target of scripts/invgen.py")
-    if args.only and (args.command.startswith("case-") or args.command == "enrollment"):
+    if args.only and (args.command.startswith("case-") or
+                      args.command in ("enrollment", "instances", "write-instances")):
         parser.error("case-family coverage cannot select individual cases")
     try:
-        if args.command == "invgen":
+        if args.command in ("instances", "write-instances"):
+            errors = case_instances(write=args.command == "write-instances")
+        elif args.command == "invgen":
             errors = invgen_errors()
         elif args.command == "enrollment":
             errors = enrollment_errors(args.base if args.base is not None else os.environ.get("AIR2LEAN_CASE_BASE"))

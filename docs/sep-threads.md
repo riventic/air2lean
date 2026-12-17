@@ -1,7 +1,8 @@
 # Threads in the full-state separation logic
 
-Status: design (Plan A, phase A4: one proof logic; `~/.cache/air2lean/handoffs/plans/architecture-ABC.md`)
-and the first library modules (`ZigLean/Sep/Full/Thread.lean`, `ZigLean/Sep/Full/ThreadOwned.lean`).
+This page is the design of the thread judgments of the full-state logic and a guide to their library
+(`ZigLean/Sep/Full/Thread*.lean`, `Conc.lean`, `AutoThread.lean`, `AutoConc.lean`). "Before the
+migration" below is the 2026-10 starting point, kept as a record.
 The sequential full-state logic is [sep-full-state.md](sep-full-state.md); `fsym` is
 [proof-automation.md](proof-automation.md).
 

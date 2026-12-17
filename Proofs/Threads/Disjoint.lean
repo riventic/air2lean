@@ -38,9 +38,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Threads
 
 namespace Threads.Disjoint
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## Assertions -/
 
 /-- A stack block of the thread: its bytes and its full extent. -/

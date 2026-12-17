@@ -1,13 +1,17 @@
 import Air2Lean.SemCheck
+import Air2Lean.SemDrop
 
 /-!
 # Dropping a safety check that repeats an earlier one
 
 Canon's `dropTrueChecks` drops a safety check and its comparison when an earlier check of the
 same body checked the same comparison (same operation, same operands): for `s[a..b]`, Zig 0.15.2
-checks `a <= b` twice. This file proves against `Air2Lean.Sem` that the drop keeps every
-function's execution (an equality) where only instructions that leave the frame and the memory
-alone stand between the two comparisons.
+checks `a <= b` twice, and every version checks `i < 3` twice for `table[i] = v; return k[i]`.
+This file proves against `Air2Lean.Sem` that the drop keeps every function's execution (an
+equality) where only instructions that leave the frame and the memory alone stand between the two
+comparisons, and, for a comparison with an operand that is no pointer (an integer constant, or an
+instruction whose static type is no plain pointer), past any instruction that binds neither the
+comparison nor an operand.
 
 * **Still operations** (`stillOp`, `evalMem_stillOp`): every operation that `execInst` runs by
   its last arm and whose `evalMem` reads and writes no memory: the quiet operations
@@ -15,22 +19,45 @@ alone stand between the two comparisons.
   `evalPure` (`struct_field_val`, `array_elem_val`, shifts, casts, float operations, ...). Not a
   `load` or an item load (a load records its access in the memory, `Zig.loadBytes`), a pointer
   `bitcast`, a store, an atomic or memory operation, an `alloc`, a call or control flow.
-* **The repetition** (`dupHead`, `execBody_dupHead`): the head of a list is a comparison `x`;
-  after it come instructions that may stand between (`pass`: debug information, a safety check,
-  a still operation, none binding `x` or an operand) among which a check of `x` (`checkOn`), then
-  the same comparison `y`, its check and a rest that names neither. Both comparisons see the same
-  operands and the same memory, so `y` has `x`'s value, which the check of `x` made `true` where
-  the run goes on; `y`'s check then leaves its block (`TrueCheck.execBody_dropCheck`). The list
+* **A comparison with an operand that is no pointer** (`evalMem_cmp_lifted_of`): it reads no
+  memory (`Sem.Lifted`: its step only lifts a result). `Sem`'s comparison reads the memory only
+  in its pointer arm, which reads both operands with `ptrOperand` first; where either is stuck,
+  so is that arm. So where the comparison has a value on one memory, it has that value on every
+  memory (`Lifted.run_ok`). `ptrOperand` is stuck for an integer constant
+  (`Drop.ptrOperand_int`, `evalMem_cmp_lifted`, every environment) and for an instruction that
+  the environment binds at a type that is no plain pointer: where every binding has its static
+  type (`Drop.EnvT`), an instruction whose static type is no plain pointer (`noPtr`,
+  `ptrOperand_noPtr`).
+* **The repetition** (`dupHeadW`, `execBody_dupHeadW`): the head of a list is a comparison `x`;
+  after it come instructions that may stand between (`pass`), among which a check of `x`
+  (`checkOn`), then the same comparison `y` at the same type (on every path, `wide` or not: a
+  comparison at a vector type is lane-wise), its check and a rest that names neither. What may
+  stand between binds neither `x` nor an operand and is debug information, a safety check or a
+  still operation; for a comparison with an operand in the test `W` of operands that make it
+  read no memory (`wide`) it is any instruction (`Sem.execInst_congr`: an instruction runs the
+  rest of its list only after binding its own ID, or with the environment unchanged). Both
+  comparisons see the same operands, and either the same memory or (`wide`) any memory that the
+  comparison does not read, so `y` has `x`'s value, which the check of `x` made `true` where the
+  run goes on; `y`'s check then leaves its block (`TrueCheck.execBody_dropCheck`). The list
   without `y` and its check has the same run, on every frame and memory.
-* **The walk** (`execFunc_dup`): the drop at every suffix of every body (`Walk.execFunc_walk`
-  in `=`), with the obligation that every `alloc` keeps its register classification
-  (`Walk.keeps`).
+* **The walk**: `execFunc_dup` (`dupHead`, `W` the integer constants) is the drop at every suffix
+  of every body (`Walk.execFunc_walk` in `=`), with the obligation that every `alloc` keeps its
+  register classification (`Walk.keeps`). `execFunc_dupTyped` (`W = noPtr f T`) carries the
+  invariant `Drop.EnvT T` (`Walk.execFunc_walk_inv`), with the further obligation that every
+  instruction of `f` has its type in `T`; it binds Canon's output (`CanonCertificate.dupBound`).
+* **`x <= x + y` after its `add`** (`addLe`, `evalMem_addLe`, `execBody_addHead`): in the same
+  walk (`typedHead`), the `add` takes the first comparison's place: after it returned, the
+  comparison at `x`'s unsigned static type is `true` on every memory.
 
-A duplicate with an instruction between that may change the memory (a call, a store, a load) or
-whose first check comes after the repetition is not covered: `dupHead` keeps it, and the native
-binding (`CanonCertificate.dupBound`) then rejects Canon's output. An integer duplicate past a call
-or a store is equal in `Sem` only where its operands are bound to integers, which needs a typing
-invariant of the environment (docs/air-semantics.md §Dropping a check that is true).
+Not covered, so `dupHeadW` keeps it and the native binding (`CanonCertificate.dupBound`) rejects
+Canon's output: a repetition at another type than the first comparison's, a duplicate whose
+first check comes after the repetition, and a duplicate whose
+operands are both pointers, or constants other than integers (an enum tag, a float), with an
+instruction between that may change the memory (a call, a store, a load), and, past such an
+instruction, a duplicate of instructions in a function that binds an ID at two types (the type
+table's check of `dupBound` fails; one with an integer constant is still bound through
+`execFunc_dup`). A pointer duplicate
+there is not even `≼` (`tests/roadmap/air-semantics/CanonCheck.lean`, `dup_not_ub`).
 
 These are compiler-correctness statements about `Sem`, not program judgments or premises.
 -/
@@ -93,7 +120,7 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
     · exact StillM.lift _
   all_goals first
     | (simp [stillOp] at h; done)
-    | exact StillM.lift (evalPure f env _)
+    | exact StillM.lift (evalLanes f env _)
 
 /-- A still operation runs by `execInst`'s last arm. -/
 theorem execInst_stillOp (c : Ctx) (id : InstId) (ty : TyId) {op : Op} (rest : List Inst)
@@ -128,6 +155,42 @@ theorem step_still {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α →
   · simp only [h]; rfl
   · simp only [h]; rfl
   · simp only [h]; exact hk a h
+
+/-! ## Comparisons that read no memory -/
+
+/-- **A comparison with an operand that is no pointer operand reads no memory**, in every
+environment: `Sem`'s pointer arm reads both operands with `ptrOperand` before it reads memory, so
+where either is stuck, that arm is stuck, and every other arm only lifts a pure result. -/
+theorem evalMem_cmp_lifted_of (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp)
+    {a b : Val} (h : ptrOperand f env a = stuck ∨ ptrOperand f env b = stuck) :
+    Lifted (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
+  simp only [evalMem]
+  refine Lifted.lift_bind fun w _ => ?_
+  split
+  · rcases h with ha | hb
+    · simp only [ha]
+      exact Lifted.stuck_bind _
+    · simp only [hb]
+      refine Lifted.bind (Lifted.lift _) fun pa => ?_
+      obtain ⟨p, al⟩ := pa
+      exact Lifted.stuck_bind _
+  · exact Lifted.lift _
+
+/-- An integer constant: no pointer operand (`Drop.ptrOperand_int`). -/
+def intConst : Val → Bool
+  | .int .. => true
+  | _ => false
+
+/-- **A comparison with an integer constant reads no memory**, in every environment
+(`evalMem_cmp_lifted_of`, `Drop.ptrOperand_int`). -/
+theorem evalMem_cmp_lifted (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp)
+    {a b : Val} (h : (intConst a || intConst b) = true) :
+    Lifted (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
+  refine evalMem_cmp_lifted_of f env id ty o ?_
+  rw [Bool.or_eq_true] at h
+  rcases h with ha | hb
+  · cases a <;> first | exact .inl (Drop.ptrOperand_int ..) | simp [intConst] at ha
+  · cases b <;> first | exact .inr (Drop.ptrOperand_int ..) | simp [intConst] at hb
 
 /-! ## A check that the run passes -/
 
@@ -238,10 +301,11 @@ theorem sameCmp_eq {o : CmpOp} {a b : Val} {op : Op} (h : sameCmp o a b op = tru
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
     rw [sameCmpOp_eq h1, sameVal_eq h2, sameVal_eq h3]
 
-/-- A comparison's value does not depend on its instruction's ID or type. -/
-theorem evalMem_cmp_any (f : Func) (env : Env) (id id' : InstId) (ty ty' : TyId) (o : CmpOp)
-    (a b : Val) : evalMem f env ⟨id, ty, .cmp o a b⟩ = evalMem f env ⟨id', ty', .cmp o a b⟩ := by
-  simp only [evalMem, evalPure]
+/-- A comparison's value does not depend on its instruction's ID. (It depends on its type: at a
+vector type it is lane-wise, `evalLanes`.) -/
+theorem evalMem_cmp_any (f : Func) (env : Env) (id id' : InstId) (ty : TyId) (o : CmpOp)
+    (a b : Val) : evalMem f env ⟨id, ty, .cmp o a b⟩ = evalMem f env ⟨id', ty, .cmp o a b⟩ := by
+  simp only [evalMem, evalLanes, laneOf?, evalPure]
 
 /-- What may stand between a comparison and its repetition: debug information, a safety check,
 a still operation. -/
@@ -259,10 +323,11 @@ theorem passKind_cases {op : Op} (h : passKind op = true) :
   case block b => exact .inr (.inr (.inl ⟨b, rfl, h⟩))
   all_goals exact .inr (.inr (.inr h))
 
-/-- `j` may stand between the comparison `x` of `op` and its repetition: of `passKind`, binding
-neither `x` nor an operand of `op`. -/
-def pass (x : InstId) (op : Op) (j : Inst) : Bool :=
-  passKind j.op && j.id != x && freeOp j.id op
+/-- `j` may stand between the comparison `x` of `op` and its repetition: of `passKind`, or any
+instruction where the comparison reads no memory (`wide`), binding neither `x` nor an operand of
+`op`. -/
+def pass (wide : Bool) (x : InstId) (op : Op) (j : Inst) : Bool :=
+  (wide || passKind j.op) && j.id != x && freeOp j.id op
 
 /-- `j` is a safety check of `x`. -/
 def checkOn (x : InstId) (j : Inst) : Bool :=
@@ -280,6 +345,13 @@ theorem checkOn_block {x : InstId} {j : Inst} (h : checkOn x j = true) :
     exact ⟨bd, hj, h.1, h.2⟩
   · cases h
 
+/-- A check is of `passKind`. -/
+theorem passKind_of_checkOn {x : InstId} {j : Inst} (h : checkOn x j = true) :
+    passKind j.op = true := by
+  obtain ⟨bd, hbd, _, hc⟩ := checkOn_block h
+  rw [hbd]
+  exact hc
+
 /-- After the repeated comparison `y`: `Q`, instructions that may stand between `y` and its
 check (`TrueCheck.between`), the check `i` of `y`, in `S`, then `R`, which names neither: the
 list `Q ++ R`. -/
@@ -290,32 +362,52 @@ def checkTail (S : InstId → Bool) (y : InstId) (r : List Inst) : Option (List 
     then some (r.takeWhile (TrueCheck.between y) ++ R) else none
   | _ => none
 
-/-- The list after the comparison `x` of `o a b`, without the first instruction in `S` that
-repeats the comparison and its check (`checkTail`), if every instruction before the repetition
-may stand between (`pass`) and one of them checks `x` (`seen`). -/
-def dupTail (S : InstId → Bool) (x : InstId) (o : CmpOp) (a b : Val) :
+/-- The list after the comparison `x` of `o a b` at type `t`, without the first instruction in
+`S` that repeats the comparison at the same type and its check (`checkTail`), if every
+instruction before the repetition may stand between (`pass wide`) and one of them checks `x`
+(`seen`). The type is part of the match: a comparison at a vector type is lane-wise. -/
+def dupTail (S : InstId → Bool) (wide : Bool) (x : InstId) (t : TyId) (o : CmpOp) (a b : Val) :
     Bool → List Inst → Option (List Inst)
   | _, [] => none
   | seen, j :: r =>
-    if S j.id && sameCmp o a b j.op then
+    if S j.id && j.ty == t && sameCmp o a b j.op then
       if seen then checkTail S j.id r else none
-    else if pass x (.cmp o a b) j then
-      (dupTail S x o a b (seen || checkOn x j) r).map (j :: ·)
+    else if pass wide x (.cmp o a b) j then
+      (dupTail S wide x t o a b (seen || checkOn x j) r).map (j :: ·)
     else none
 
 /-- The head of `l`, if it is a comparison that its operands do not name, with its first
-repetition in `S` and that repetition's check dropped (`dupTail`). -/
-def dupHead (S : InstId → Bool) : List Inst → List Inst
+repetition in `S` and that repetition's check dropped (`dupTail`); past any instruction
+(`wide`) if an operand is in `W`, a test of operands whose comparison reads no memory
+(`execBody_dupHeadW`'s premise). -/
+def dupHeadW (S : InstId → Bool) (W : Val → Bool) : List Inst → List Inst
   | ⟨x, t, .cmp o a b⟩ :: r =>
     if freeOp x (.cmp o a b) then
-      match dupTail S x o a b false r with
+      match dupTail S (W a || W b) x t o a b false r with
       | some r' => ⟨x, t, .cmp o a b⟩ :: r'
       | none => ⟨x, t, .cmp o a b⟩ :: r
     else ⟨x, t, .cmp o a b⟩ :: r
   | l => l
 
+/-- `dupHeadW` past any instruction for a comparison with an integer constant
+(`evalMem_cmp_lifted`): no invariant of the environment needed. -/
+abbrev dupHead (S : InstId → Bool) : List Inst → List Inst := dupHeadW S intConst
+
 /-- `f` with each repeated comparison in `S` and its check dropped (`dupHead`), in every body. -/
 abbrev dupFunc (S : InstId → Bool) (f : Func) : Func := Walk.func (dupHead S) f
+
+/-- An operand that is no pointer operand in an environment that binds every instruction at its
+static type `T` (`Drop.EnvT`, `ptrOperand_noPtr`): an integer constant, or an instruction whose
+static type is no plain pointer (or that has no static type, so it is never bound). -/
+def noPtr (f : Func) (T : InstId → Option TyId) : Val → Bool
+  | .inst p => match T p with
+    | some t => !f.plainPtr t
+    | none => true
+  | v => intConst v
+
+/-- `i` has its type in the table `T` (`execFunc_dupTyped`'s obligation at every instruction,
+which keeps `Drop.EnvT T`). -/
+def typedAt (T : InstId → Option TyId) (i : Inst) : Bool := T i.id == some i.ty
 
 /-- A binding of another instruction leaves `x`'s binding alone. -/
 theorem set_other {env : Env} {j x : InstId} (h : ¬j = x) (t : TyId) (w : Value) :
@@ -323,48 +415,62 @@ theorem set_other {env : Env} {j x : InstId} (h : ¬j = x) (t : TyId) (w : Value
   simp only [Env.set, show ¬x = j from fun h' => h h'.symm, ↓reduceIte]
 
 section Tail
-variable (S : InstId → Bool) (x : InstId) (o : CmpOp) (a b : Val)
+variable (S : InstId → Bool) (wide : Bool) (x : InstId) (t : TyId) (o : CmpOp) (a b : Val)
 
-/-- What a run knows after the comparison `x` of `o a b` on the memory `m` in `env`: `x` is
-bound to `v`, and the comparison has the value `v` there, with the memory unchanged. -/
+/-- What a run knows after the comparison `x` of `o a b` at type `t` on the memory `m` in
+`env`: `v` is `true` or `x` is bound to `v`, and the comparison at `t` has the value `v` there,
+with the memory unchanged, and, if it reads no memory (`wide`), on every memory. (A comparison
+known `true` from what ran before it, not from a first comparison, has no binding: `x <= x + y`
+after the `add`, `execBody_addHead`.) -/
 def Known (c : Ctx) (m : Zig.Mem) (env : Env) (v : Value) : Prop :=
-  (∃ t, env x = some (t, v)) ∧
-    ∀ id ty, ((evalMem c.func env ⟨id, ty, .cmp o a b⟩).run m).run = some (.ok (v, m))
+  (v = .bool true ∨ ∃ tx, env x = some (tx, v)) ∧
+    ∀ m', (wide = true ∨ m' = m) →
+      ∀ id, ((evalMem c.func env ⟨id, t, .cmp o a b⟩).run m').run = some (.ok (v, m'))
 
-theorem Known.set {c : Ctx} {m : Zig.Mem} {env : Env} {v : Value} (hk : Known x o a b c m env v)
-    {j : InstId} (hne : ¬j = x) (hfree : freeOp j (.cmp o a b) = true) (t : TyId) (w : Value) :
-    Known x o a b c m (env.set j t w) v := by
-  refine ⟨?_, fun id ty => ?_⟩
-  · obtain ⟨tx, h⟩ := hk.1
-    exact ⟨tx, by rw [set_other hne]; exact h⟩
-  · rw [evalMem_off (EnvOff.unset j env t w) c.func ⟨id, ty, .cmp o a b⟩ hfree]
-    exact hk.2 id ty
+theorem Known.set {c : Ctx} {m : Zig.Mem} {env : Env} {v : Value}
+    (hk : Known wide x t o a b c m env v) {j : InstId} (hne : ¬j = x)
+    (hfree : freeOp j (.cmp o a b) = true) (tj : TyId) (w : Value) :
+    Known wide x t o a b c m (env.set j tj w) v := by
+  refine ⟨?_, fun m' hm id => ?_⟩
+  · rcases hk.1 with hv | ⟨tx, h⟩
+    · exact .inl hv
+    · exact .inr ⟨tx, by rw [set_other hne]; exact h⟩
+  · rw [evalMem_off (EnvOff.unset j env tj w) c.func ⟨id, t, .cmp o a b⟩ hfree]
+    exact hk.2 m' hm id
+
+/-- What is known of a comparison that reads no memory is known on every memory. -/
+theorem Known.move {c : Ctx} {m : Zig.Mem} {env : Env} {v : Value} (hw : wide = true)
+    (hk : Known wide x t o a b c m env v) (m' : Zig.Mem) : Known wide x t o a b c m' env v :=
+  ⟨hk.1, fun m'' _ => hk.2 m'' (.inl hw)⟩
 
 /-- **The list after the first comparison**: where `x` is known (`Known`) and, once a check of
 `x` has passed (`seen`), `true`, the list and the list without the repetition (`dupTail`) have
-the same run on the memory `m`, on every frame. -/
-theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
-    ∀ (r r' : List Inst) (seen : Bool) (env : Env) (v : Value),
-      dupTail S x o a b seen r = some r' → Known x o a b c m env v →
+the same run, on every frame and memory. -/
+theorem execBody_dupTail (c : Ctx) :
+    ∀ (r r' : List Inst) (seen : Bool) (env : Env) (v : Value) (m : Zig.Mem),
+      dupTail S wide x t o a b seen r = some r' → Known wide x t o a b c m env v →
       (seen = true → v = .bool true) → ∀ fr : Frame,
         (((execBody c r env).run fr).run m).run = (((execBody c r' env).run fr).run m).run := by
   intro r
   induction r with
-  | nil => intro r' seen env v hd; simp [dupTail] at hd
+  | nil => intro r' seen env v m hd; simp [dupTail] at hd
   | cons j r ih =>
-    intro r' seen env v hd hk hs fr
+    intro r' seen env v m hd hk hs fr
     simp only [dupTail] at hd
     split at hd
     · -- `j` repeats the comparison.
       rename_i hrep
-      simp only [Bool.and_eq_true] at hrep
+      simp only [Bool.and_eq_true, beq_iff_eq] at hrep
       split at hd
       · rename_i hseen
         have hv := hs hseen
         subst hv
         obtain ⟨y, ty, op⟩ := j
-        have hop : op = .cmp o a b := sameCmp_eq hrep.2
+        obtain ⟨⟨_, hty⟩, hsc⟩ := hrep
+        have hop : op = .cmp o a b := sameCmp_eq hsc
         subst hop
+        dsimp only at hty
+        subst hty
         simp only [checkTail] at hd
         split at hd
         next i ti bd R hdrop =>
@@ -379,7 +485,7 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
               (r.takeWhile (TrueCheck.between y) ++ ⟨i, ti, .block bd⟩ :: R)) env from by rw [← hr]]
             simp only [execBody]
             rw [execInst_quiet c y ty _ env (op := .cmp o a b) rfl, liftMem_bind_run,
-              StateT.run_bind, ExceptT.run_bind, hk.2 y ty]
+              StateT.run_bind, ExceptT.run_bind, hk.2 m (.inr rfl) y]
             show (((execBody c (r.takeWhile (TrueCheck.between y) ++ ⟨i, ti, .block bd⟩ :: R)
               (env.set y ty (.bool true))).run fr).run m).run = _
             exact TrueCheck.execBody_dropCheck c y ty i ti hck hfy hfi _
@@ -390,7 +496,7 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
     · -- `j` stands between.
       split at hd
       · rename_i _ hpass
-        cases hdt : dupTail S x o a b (seen || checkOn x j) r with
+        cases hdt : dupTail S wide x t o a b (seen || checkOn x j) r with
         | none => simp [hdt, Option.map] at hd
         | some r₀ =>
           simp only [hdt, Option.map, Option.some.injEq] at hd
@@ -398,32 +504,60 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
           obtain ⟨jid, jty, jop⟩ := j
           simp only [pass, Bool.and_eq_true, bne_iff_ne, ne_eq] at hpass
           obtain ⟨⟨hkind, hne⟩, hfree⟩ := hpass
-          have hseen : ∀ env' : Env, (∃ t, env' x = some (t, v)) →
+          simp only [execBody]
+          by_cases hpk : passKind jop = false
+          · -- Past any instruction, where the comparison reads no memory: the instruction runs
+            -- the rest only in its own binding (`execInst_congr`), on whatever memory.
+            have hw : wide = true := by
+              rw [hpk, Bool.or_false] at hkind
+              exact hkind
+            have hc : checkOn x ⟨jid, jty, jop⟩ = false := by
+              cases hc : checkOn x ⟨jid, jty, jop⟩
+              · rfl
+              · have h : passKind jop = true := passKind_of_checkOn hc
+                rw [hpk] at h
+                cases h
+            rw [hc, Bool.or_false] at hdt
+            have hrest : ∀ w, execBody c r (env.set jid jty w) = execBody c r₀ (env.set jid jty w) := by
+              intro w
+              apply StateT.ext; intro fr'; apply StateT.ext; intro m'; apply ExceptT.ext
+              exact ih r₀ seen (env.set jid jty w) v m' hdt
+                ((hk.set wide x t o a b hne hfree jty w).move wide x t o a b hw m') hs fr'
+            have h0 : execBody c r env = execBody c r₀ env := by
+              apply StateT.ext; intro fr'; apply StateT.ext; intro m'; apply ExceptT.ext
+              exact ih r₀ seen env v m' hdt (hk.move wide x t o a b hw m') hs fr'
+            rw [execInst_congr c jid jty jop hrest h0]
+          have hkind : passKind jop = true := by
+            cases h : passKind jop
+            · exact absurd h hpk
+            · rfl
+          have hseen : ∀ env' : Env, (v = .bool true ∨ ∃ t, env' x = some (t, v)) →
               (checkOn x ⟨jid, jty, jop⟩ = true → ∃ t, env' x = some (t, .bool true)) →
               (seen || checkOn x ⟨jid, jty, jop⟩) = true → v = .bool true := by
-            intro env' ⟨tx, hx⟩ hcheck h
+            intro env' hb hcheck h
             simp only [Bool.or_eq_true] at h
+            rcases hb with hv | ⟨tx, hx⟩
+            · exact hv
             rcases h with h | h
             · exact hs h
             · obtain ⟨t', ht'⟩ := hcheck h
               rw [hx] at ht'
               cases ht'
               rfl
-          simp only [execBody]
           rcases passKind_cases hkind with ⟨n, rfl⟩ | ⟨n, dv, rfl⟩ | ⟨bd, rfl, hck⟩ | hst
           · simp only [execInst]
-            exact ih r₀ _ env v hdt hk (hseen env hk.1 (fun h => by simp [checkOn] at h)) fr
+            exact ih r₀ _ env v m hdt hk (hseen env hk.1 (fun h => by simp [checkOn] at h)) fr
           · simp only [execInst]
-            exact ih r₀ _ env v hdt hk (hseen env hk.1 (fun h => by simp [checkOn] at h)) fr
+            exact ih r₀ _ env v m hdt hk (hseen env hk.1 (fun h => by simp [checkOn] at h)) fr
           · simp only [execInst]
             refine step_still (execBody_check c env hck) fr m fun e he => ?_
             cases e with
-            | br t u =>
-              by_cases ht : t = jid
+            | br tg u =>
+              by_cases ht : tg = jid
               · subst ht
                 simp only [↓reduceIte]
-                have hk' := hk.set x o a b hne hfree jty u
-                refine ih r₀ _ _ v hdt hk' (hseen _ hk'.1 fun h => ?_) fr
+                have hk' := hk.set wide x t o a b hne hfree jty u
+                refine ih r₀ _ _ v m hdt hk' (hseen _ hk'.1 fun h => ?_) fr
                 obtain ⟨bd', hbd, hc1, hc2⟩ := checkOn_block h
                 have hb : Op.block bd = Op.block bd' := hbd
                 injection hb with hb
@@ -431,12 +565,12 @@ theorem execBody_dupTail (c : Ctx) (m : Zig.Mem) :
                 obtain ⟨t', ht'⟩ := checkOf_ok c hc1 hc2 env fr m he
                 exact ⟨t', by rw [set_other hne]; exact ht'⟩
               · simp only [ht, ↓reduceIte]
-            | rep t => rfl
+            | rep _ => rfl
             | ret u => rfl
           · rw [execInst_stillOp c jid jty r env hst, execInst_stillOp c jid jty r₀ env hst]
             refine step_mem (evalMem_stillOp c.func env jid jty hst) fr m fun w _ => ?_
-            refine ih r₀ _ (env.set jid jty w) v hdt (hk.set x o a b hne hfree jty w)
-              (hseen _ (hk.set x o a b hne hfree jty w).1 fun h => ?_) fr
+            refine ih r₀ _ (env.set jid jty w) v m hdt (hk.set wide x t o a b hne hfree jty w)
+              (hseen _ (hk.set wide x t o a b hne hfree jty w).1 fun h => ?_) fr
             obtain ⟨bd', hbd, _, _⟩ := checkOn_block h
             have hj : jop = .block bd' := hbd
             subst hj
@@ -447,16 +581,19 @@ end Tail
 
 /-- **Dropping a repeated comparison and its check keeps a list's run**, in every context and
 environment. -/
-theorem execBody_dupHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env : Env) :
-    execBody c l env = execBody c (dupHead S l) env := by
+theorem execBody_dupHeadW (S : InstId → Bool) (W : Val → Bool) (c : Ctx) (l : List Inst)
+    (env : Env)
+    (hW : ∀ (o : CmpOp) (a b : Val) (id : InstId) (ty : TyId), (W a || W b) = true →
+      Lifted (evalMem c.func env ⟨id, ty, .cmp o a b⟩)) :
+    execBody c l env = execBody c (dupHeadW S W l) env := by
   rcases l with _ | ⟨⟨x, t, op⟩, r⟩
   · rfl
   cases op <;> try rfl
   case cmp o a b =>
-    simp only [dupHead]
+    simp only [dupHeadW]
     by_cases hfx : freeOp x (.cmp o a b) = true
     · simp only [hfx, ↓reduceIte]
-      cases hdt : dupTail S x o a b false r with
+      cases hdt : dupTail S (W a || W b) x t o a b false r with
       | none => rfl
       | some r' =>
         show execBody c (⟨x, t, .cmp o a b⟩ :: r) env = execBody c (⟨x, t, .cmp o a b⟩ :: r') env
@@ -465,12 +602,21 @@ theorem execBody_dupHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env : 
         rw [execInst_quiet c x t r env (op := .cmp o a b) rfl,
           execInst_quiet c x t r' env (op := .cmp o a b) rfl]
         refine step_mem (evalMem_cmp_still c.func env x t o a b) fr m fun v hv => ?_
-        refine execBody_dupTail S x o a b c m r r' false (env.set x t v) v hdt
-          ⟨⟨t, by simp only [Env.set, ↓reduceIte]⟩, fun id ty => ?_⟩ (fun h => by cases h) fr
-        rw [evalMem_off (EnvOff.unset x env t v) c.func ⟨id, ty, .cmp o a b⟩ hfx,
-          evalMem_cmp_any c.func env id x ty t o a b]
-        exact hv
+        refine execBody_dupTail S (W a || W b) x t o a b c r r' false (env.set x t v) v
+          m hdt ⟨.inr ⟨t, by simp only [Env.set, ↓reduceIte]⟩, fun m' hm id => ?_⟩
+          (fun h => by cases h) fr
+        rw [evalMem_off (EnvOff.unset x env t v) c.func ⟨id, t, .cmp o a b⟩ hfx,
+          evalMem_cmp_any c.func env id x t o a b]
+        rcases hm with hw | rfl
+        · exact (hW o a b x t hw).run_ok hv m'
+        · exact hv
     · simp only [hfx, Bool.false_eq_true, ↓reduceIte]
+
+/-- **Dropping a repeated comparison with an integer constant past any instruction keeps a
+list's run**, in every context and environment. -/
+theorem execBody_dupHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env : Env) :
+    execBody c l env = execBody c (dupHead S l) env :=
+  execBody_dupHeadW S intConst c l env fun o _ _ id ty hw => evalMem_cmp_lifted c.func env id ty o hw
 
 /-- **Dropping repeated comparisons and their checks keeps a function's execution** (V02, Canon
 `dropTrueChecks`, the case of a duplicate): for every function `f`, every set `S` of instruction
@@ -482,5 +628,226 @@ theorem execFunc_dup (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
     execFunc prog o f args = execFunc prog o (dupFunc S f) args :=
   Walk.execFunc_walk (r := .eq) (dupHead S) f (fun c _ l env => execBody_dupHead S c l env) hreg
     prog o args
+
+/-- **An operand that is `noPtr` is no pointer operand** where every binding has its static type
+(`Drop.EnvT`): `ptrOperand` reads the type that the environment records for an instruction. -/
+theorem ptrOperand_noPtr {f : Func} {T : InstId → Option TyId} {env : Env} (hT : Drop.EnvT T env)
+    {a : Val} (h : noPtr f T a = true) : ptrOperand f env a = stuck := by
+  cases a
+  case int t n => exact Drop.ptrOperand_int f env t n
+  case inst p =>
+    cases he : env p with
+    | none => exact Drop.ptrOperand_unbound f he
+    | some tv =>
+      obtain ⟨t, v⟩ := tv
+      have hp : f.plainPtr t = false := by
+        simp only [noPtr, hT p t v he, Bool.not_eq_true'] at h
+        exact h
+      simp only [ptrOperand, operandTy, he, Option.map_some, operand, hp]
+      -- The `do` block's match on `false` is left for `rfl`.
+      rfl
+  all_goals simp only [noPtr, intConst, Bool.false_eq_true] at h
+
+/-! ## `x <= x + y` after the `add`
+
+0.15.2 checks `s[x..][0..y]` with `x <= x + y` after the `add` (`slices.copyWithin`). An `add`
+with an overflow check that returned did not wrap, so at its unsigned type `x <= x + y`. `Sem`'s
+comparison takes its signedness and width from the static type of `x` that the environment
+records (`Sem.cmpTy?`): where every binding has its static type `T` (`Drop.EnvT`), the comparison
+is unsigned at the `add`'s width exactly when `x`'s type in `T` is (`addLe`). Then the `add` is
+what the comparison repeats: after it the comparison is `true` on every memory
+(`evalMem_addLe`), and `dupTail` drops the comparison and its check past any instruction that
+binds neither `x` nor the sum. An equality: no value typing of `Sem`, no premise. With a signed
+`x` the drop is in no relation (`tests/roadmap/air-semantics/CanonCheck.lean`, `add_not_ub`). -/
+
+/-- An overflow mode that checks: `add_safe` (a panic), or plain `add` (illegal); `Sem.arithFn`'s
+`Zig.add` with `safe` true or false. -/
+def checkedMode : Mode → Bool
+  | .checked | .unchecked => true
+  | _ => false
+
+/-- `op` adds to `x` with an overflow check at the type `ta`, an unsigned integer type of some
+width `w`, and `x`'s static type in `T` compares unsigned at `w` (`Sem.cmpTy?`). -/
+def addLe (f : Func) (T : InstId → Option TyId) (ta : TyId) : Op → Bool
+  | .arith .add md (.inst x) _ =>
+    checkedMode md && (match intTy? f ta, (T x).bind (cmpTy? f) with
+      | some (false, w), some (false, w') => w == w'
+      | _, _ => false)
+  | _ => false
+
+/-- An unsigned sum that does not overflow is at least its first summand. -/
+theorem le_add_of_not_overflow {w : Nat} {k d : BitVec w} (h : k.uaddOverflow d = false) :
+    cmpFn .le false k (k + d) = true := by
+  simp only [BitVec.uaddOverflow, decide_eq_false_iff_not, Nat.not_le] at h
+  simp only [cmpFn, Zig.le, Bool.false_eq_true, ↓reduceIte, BitVec.ule, BitVec.toNat_add,
+    Nat.mod_eq_of_lt h, decide_eq_true_eq]
+  omega
+
+/-- **After an `add` of `x` that returned, `x <= x + y` is `true`**, on every memory, at every
+type that is no vector, where every binding has its static type (`Drop.EnvT`) and the `add` and
+`x`'s static type meet `addLe`. -/
+theorem evalMem_addLe (f : Func) {T : InstId → Option TyId} {env : Env} (hI : Drop.EnvT T env)
+    {a : InstId} {ta : TyId} {md : Mode} {x : InstId} {y : Val}
+    (hle : addLe f T ta (.arith .add md (.inst x) y) = true) (hxa : x ≠ a) {m : Zig.Mem}
+    {v : Value}
+    (hv : ((evalMem f env ⟨a, ta, .arith .add md (.inst x) y⟩).run m).run = some (.ok (v, m)))
+    {t : TyId} (ht : vecTy? f t = none) (id : InstId) (m' : Zig.Mem) :
+    ((evalMem f (env.set a ta v) ⟨id, t, .cmp .le (.inst x) (.inst a)⟩).run m').run =
+      some (.ok (.bool true, m')) := by
+  simp only [addLe, Bool.and_eq_true] at hle
+  obtain ⟨hmd, hw⟩ := hle
+  split at hw
+  next w w' hta hcx =>
+    have hww : w = w' := beq_iff_eq.mp hw
+    subst hww
+    cases htf : tyOf f ta <;> simp only [intTy?, htf, reduceCtorEq] at hta
+    case int s w0 =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at hta
+    obtain ⟨rfl, rfl⟩ := hta
+    have hvec : vecTy? f ta = none := by simp only [vecTy?, htf]
+    have hfl : floatTy? f ta = none := by simp only [floatTy?, htf]
+    have hint : intTy? f ta = some (false, w0) := by simp only [intTy?, htf]
+    simp only [evalMem, evalLanes, laneOf?, hvec, evalPure, hfl, intBin, hint] at hv
+    cases hxe : env x with
+    | none =>
+      have hxo : operand f env (.inst x) = stuck := by simp only [operand, hxe]
+      simp [hxo, stuck_bind] at hv; obtain ⟨_, h, _⟩ := hv; cases h
+    | some p =>
+      obtain ⟨tx, vx⟩ := p
+      have hxo : operand f env (.inst x) = pure vx := by simp only [operand, hxe]
+      rcases asInt_cases w0 vx with hk | ⟨k, hk⟩
+      · simp [hxo, hk, stuck_bind] at hv; obtain ⟨_, h, _⟩ := hv; cases h
+      · rcases result_cases (operand_run f env y) with hy | ⟨yv, hy⟩
+        · simp [hxo, hk, hy, stuck_bind] at hv; obtain ⟨_, h, _⟩ := hv; cases h
+        · rcases asInt_cases w0 yv with hd | ⟨d, hd⟩
+          · simp [hxo, hk, hy, hd, stuck_bind] at hv; obtain ⟨_, h, _⟩ := hv; cases h
+          · cases hov : k.uaddOverflow d
+            · have hv' : v = .int false w0 (k + d) := by
+                cases md <;> simp [checkedMode] at hmd <;>
+                  simp [hxo, hk, hy, hd, arithFn, Zig.add, hov] at hv <;> exact hv.symm
+              subst hv'
+              have hT : T x = some tx := hI x tx vx hxe
+              rw [hT] at hcx
+              have hcmp : cmpTy? f tx = some (false, w0) := hcx
+              have hx' : (env.set a ta (.int false w0 (k + d))) x = some (tx, vx) := by
+                rw [set_other (Ne.symm hxa)]; exact hxe
+              have ha' : (env.set a ta (.int false w0 (k + d))) a =
+                  some (ta, .int false w0 (k + d)) := by simp only [Env.set, ↓reduceIte]
+              cases vx
+              case int s w1 z =>
+                by_cases hw1 : w1 = w0
+                · subst hw1
+                  simp only [Value.asInt, ↓reduceDIte, BitVec.cast_eq] at hk
+                  have hz : z = k := by cases hk; rfl
+                  subst hz
+                  simp [evalMem, operand, hx', ha', evalLanes, laneOf?, ht, evalPure, operandTy,
+                    hcmp, Value.asInt, le_add_of_not_overflow hov]
+                · simp [Value.asInt, hw1] at hk; cases hk
+              all_goals (simp [Value.asInt] at hk; cases hk)
+            · cases md <;> simp [checkedMode] at hmd <;>
+                simp [hxo, hk, hy, hd, arithFn, Zig.add, hov] at hv
+  next => simp at hw
+
+/-- The list after `a = x + y` at the type `ta` (`addLe`), without the first comparison
+`x <= a` in `S` at a type that is no vector and its check: `dupTail` with the comparison known
+`true` and past any instruction. -/
+def addTail (f : Func) (T : InstId → Option TyId) (S : InstId → Bool) (a : InstId) (ta : TyId) :
+    Op → List Inst → Option (List Inst)
+  | .arith .add md (.inst x) y, r =>
+    if addLe f T ta (.arith .add md (.inst x) y) && x != a then
+      (r.find? fun j => sameCmp .le (.inst x) (.inst a) j.op).bind fun j =>
+        if (vecTy? f j.ty).isNone then dupTail S true a j.ty .le (.inst x) (.inst a) true r
+        else none
+    else none
+  | _, _ => none
+
+/-- The head of `l`, if it is such an `add`, with its comparison in `S` and that comparison's
+check dropped (`addTail`). -/
+def addHead (f : Func) (T : InstId → Option TyId) (S : InstId → Bool) : List Inst → List Inst
+  | [] => []
+  | h :: r => match addTail f T S h.id h.ty h.op r with
+    | some r' => h :: r'
+    | none => h :: r
+
+/-- **Dropping `x <= x + y` and its check after the `add` keeps a list's run**, in every context
+of `f` and environment that binds every instruction at its static type. -/
+theorem execBody_addHead (f : Func) (T : InstId → Option TyId) (S : InstId → Bool) (c : Ctx)
+    (hc : ∃ b, c.func = f.withBody b) (l : List Inst) (env : Env) (hI : Drop.EnvT T env) :
+    execBody c l env = execBody c (addHead f T S l) env := by
+  rcases l with _ | ⟨⟨a, ta, op⟩, r⟩
+  · rfl
+  simp only [addHead]
+  cases hat : addTail f T S a ta op r with
+  | none => rfl
+  | some r' =>
+    obtain ⟨b, hb⟩ := hc
+    unfold addTail at hat
+    split at hat
+    next md x y =>
+      split at hat
+      next hcond =>
+        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hcond
+        obtain ⟨hle, hxa⟩ := hcond
+        cases hj : r.find? (fun j => sameCmp .le (.inst x) (.inst a) j.op) with
+        | none => simp [hj] at hat
+        | some j =>
+          simp only [hj, Option.bind_some] at hat
+          split at hat
+          next hvec =>
+            have ht : vecTy? f j.ty = none := Option.isNone_iff_eq_none.mp hvec
+            apply StateT.ext; intro fr; apply StateT.ext; intro m; apply ExceptT.ext
+            simp only [execBody]
+            rw [execInst_stillOp c a ta r env rfl, execInst_stillOp c a ta r' env rfl]
+            refine step_mem (evalMem_stillOp c.func env a ta rfl) fr m fun v hv => ?_
+            refine execBody_dupTail S true a j.ty .le (.inst x) (.inst a) c r r' true
+              (env.set a ta v) (.bool true) m hat ⟨.inl rfl, fun m' _ id => ?_⟩ (fun _ => rfl) fr
+            rw [hb, evalMem_withBody] at hv ⊢
+            exact evalMem_addLe f hI hle hxa hv ht id m'
+          next => cases hat
+      next => cases hat
+    next => cases hat
+
+/-- Both true checks that need the environment's typing: `x <= x + y` after its `add`
+(`addHead`), then a repeated comparison past any instruction where an operand is `noPtr`
+(`dupHeadW`). -/
+def typedHead (f : Func) (T : InstId → Option TyId) (S : InstId → Bool) (l : List Inst) :
+    List Inst :=
+  dupHeadW S (noPtr f T) (addHead f T S l)
+
+/-- `f` with each comparison in `S` that `typedHead` drops and its check dropped, in every body
+(`execFunc_dupTyped`). -/
+abbrev dupTypedFunc (S : InstId → Bool) (T : InstId → Option TyId) (f : Func) : Func :=
+  Walk.func (typedHead f T S) f
+
+/-- **Dropping repeated comparisons past any instruction where an operand is no pointer, and
+`x <= x + y` after its `add`, with their checks, keeps a function's execution** (V02, Canon
+`dropTrueChecks`, the cases of a duplicate past a call, a store or a load, and of `x <= x + y`):
+for every function `f`, every table `T` of static types that gives every instruction of `f` its
+type (a check of `f`), every set `S` of instruction IDs whose drop keeps the register
+classification of `f`'s `alloc`s (`Walk.keeps`, a check of `f`), every argument list, the full
+memory and every oracle, `f` and `f` without each such comparison in `S` and its check
+(`dupTypedFunc`) have the same execution. The walk carries `Drop.EnvT T`
+(`Walk.execFunc_walk_inv`): a comparison with an operand whose static type is no plain pointer
+reads no memory (`ptrOperand_noPtr`, `evalMem_cmp_lifted_of`), so it has its value past any
+instruction; `x <= x + y` compares at `x`'s static type, so it is `true` after the `add`
+(`evalMem_addLe`). -/
+theorem execFunc_dupTyped (S : InstId → Bool) (T : InstId → Option TyId) (prog : Prog)
+    (o : Oracle) (f : Func)
+    (hT : Walk.everyBody (typedAt T) f.body.toList = true)
+    (hreg : Walk.keeps (typedHead f T S) f = true) (args : List Value) :
+    execFunc prog o f args = execFunc prog o (dupTypedFunc S T f) args :=
+  Walk.execFunc_walk_inv (r := .eq) (typedHead f T S) f (Drop.EnvT T)
+    (typedAt T) (fun _ _ _ h => by cases h)
+    (fun _ _ v h hI => hI.set (beq_iff_eq.mp h) v) hT
+    (fun c hc l env hI => by
+      obtain ⟨b, hb⟩ := hc
+      rw [execBody_addHead f T S c ⟨b, hb⟩ l env hI]
+      exact execBody_dupHeadW S (noPtr f T) c _ env fun o a b' id ty hw => by
+        rw [hb, evalMem_withBody]
+        refine evalMem_cmp_lifted_of f env id ty o ?_
+        rcases (Bool.or_eq_true _ _).mp hw with ha | hb
+        · exact .inl (ptrOperand_noPtr hI ha)
+        · exact .inr (ptrOperand_noPtr hI hb))
+    hreg prog o args
 
 end Air2Lean.DupCheck

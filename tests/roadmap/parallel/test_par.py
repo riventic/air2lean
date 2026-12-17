@@ -31,6 +31,31 @@ def run_par(*args, env=None):
 
 
 class Output(unittest.TestCase):
+    def test_adaptive_dispatch_recovers_after_a_busy_start(self):
+        progress = io.StringIO()
+        samples = iter([0])
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(par, 'SAMPLE_SECONDS', 0.01), \
+                mock.patch.object(par, 'idle_cores', side_effect=lambda: next(samples, 10)), \
+                mock.patch.object(par, 'build_ceiling', return_value=18):
+            jobs = self.recording_jobs(tmp, [1, 1, 1], together=[0, 1])
+            statuses = par.run(jobs, 2, progress=progress, adaptive=True)
+        self.assertEqual(statuses, [0, 0, 0])
+        self.assertIn('0/3 done, 0 failed | start 1', progress.getvalue())
+        self.assertNotIn('0/3 done, 0 failed | start 2', progress.getvalue())
+
+    def test_progress_follows_dispatch_while_output_stays_ordered(self):
+        jobs = [par.Job('last', ['echo', 'last']), par.Job('missing', ['/nonexistent/tool']),
+                par.Job('first', ['bash', '-c', 'echo first; exit 7'])]
+        progress, out = io.StringIO(), io.BytesIO()
+        statuses = par.run(jobs, 1, out, io.BytesIO(), order=[2, 1, 0], progress=progress)
+        self.assertEqual(statuses, [0, 127, 7])
+        self.assertEqual(out.getvalue(), b'last\nfirst\n')
+        self.assertEqual(progress.getvalue().splitlines(), [
+            '0/3 done, 0 failed | start first', '1/3 done, 1 failed | FAILED exit=7 first',
+            '1/3 done, 1 failed | start missing', '2/3 done, 2 failed | FAILED exit=127 missing',
+            '2/3 done, 2 failed | start last', '3/3 done, 2 failed | ok last'])
+
     def test_same_streams_for_any_worker_count(self):
         items = [str(n) for n in range(1, 7)]
         runs = [run_par('--jobs', str(jobs), '--', 'bash', '-c', JOB, ':::', *items) for jobs in (1, 3, 6)]
@@ -185,6 +210,21 @@ class Output(unittest.TestCase):
 
 
 class Workers(unittest.TestCase):
+    @mock.patch.object(par.sys, 'platform', 'darwin')
+    @mock.patch.object(par, 'cpu_count', return_value=18)
+    @mock.patch.object(par.subprocess, 'check_output')
+    def test_build_workers(self, sample, cores):
+        for output, expected in [('0.0', 18), ('200.0\n99.9', 15), ('1900', 1),
+                                 ('invalid', 8), ('', 8)]:
+            sample.return_value = output
+            self.assertEqual(par.build_workers(), expected)
+        sample.return_value = '1800'
+        self.assertEqual(par.build_workers(4), 4)
+        sample.return_value = '1500'
+        self.assertEqual(par.build_workers(4), 7)
+        sample.side_effect = subprocess.TimeoutExpired('ps', 3)
+        self.assertEqual(par.build_workers(), 8)
+
     def test_bounds(self):
         with mock.patch.dict(os.environ, {'AIR2LEAN_JOBS': '6', 'AIR2LEAN_MEM_MIB': '4000'}):
             self.assertEqual(par.workers(), 6)

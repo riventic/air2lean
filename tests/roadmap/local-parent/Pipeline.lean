@@ -146,7 +146,8 @@ def main (args : List String) : IO Unit := do
   reject (file "escapedBadIndex" (setup ++ #[parent 20 11 1, inst 21 "ret" 2 #[ref 20]]) types 4)
     matching
   let packed := types.set! 3 ((types[3]!).setObjVal! "layout" (.str "packed"))
-  reject (bad (parent 20 11 0) packed) matching
+  -- A packed parent is rejected earlier, by the packed-layout rule (L08, `Check.checkPackedLayout`).
+  reject (bad (parent 20 11 0) packed) "`@fieldParentPtr` to the packed struct 'Pair'"
   let union := types.set! 3 (obj [("k", .str "union"), ("name", .str "U"),
     ("layout", .str "auto"), ("tag", num 17),
     ("fields", .arr #[obj [("name", .str "x"), ("ty", num 0)], obj [("name", .str "y"), ("ty", num 0)]])])
