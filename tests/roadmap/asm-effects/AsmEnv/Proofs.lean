@@ -73,7 +73,11 @@ theorem fill_eq (p : Ptr) (n : BitVec 64) (b : BitVec 8) :
 (`ZigLean/Isa/X86String.lean`, A02 phase 5), no hypothesis. -/
 theorem fill_block (b : BitVec 8) (n : BitVec 64) :
     (airIsaFx_2696465393 b n).2.2 = (List.replicate n.toNat [Byte.int b]).flatten.toArray := by
-  simp [zig_unfold, Isa.X86.StrBlock.written, Isa.X86.StrBlock.count, Isa.X86.StrBlock.arg,
+  have hx : BitVec.extractLsb' 0 8 (b.setWidth 64) = b := by
+    apply BitVec.eq_of_toNat_eq
+    have := b.isLt
+    simp <;> omega
+  simp [hx, zig_unfold, Isa.X86.StrBlock.written, Isa.X86.StrBlock.count, Isa.X86.StrBlock.arg,
     Isa.X86.StrBlock.run_stos, Isa.X86.Width.bytes, Isa.X86.Width.bits, Isa.X86.StrBlock.rcx]
 
 /-- `fill` writes `b` into each of the `n` bytes at `p`. -/
