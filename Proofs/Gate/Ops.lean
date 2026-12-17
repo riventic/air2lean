@@ -212,14 +212,15 @@ theorem U_openStore {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem}
 
 /-- **A waiter's store of `n + 1`** holding the mutex (`wl → cnt`). -/
 theorem U_cntStore {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} {t : ThreadId}
-    {rK rL r : Res} (ht : t = 1 ∨ t = 2)
+    {rK rL r : Res}
     (hiL : (L Lo).Inv (upd G t (gH rK rL { ph := .wl })) rX m)
     (hu : U Lo (upd G t (gH rK rL { ph := .wl })) rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).owned m m'
       ((rsum ((L Lo).wordR m) rX).shared.inter hO))
     (hL : (L Lo).Inv G' rX m') (hc : m.current = t) :
     U Lo (upd G t (gH rK r { ph := .cnt })) rX m' :=
-  U_cnt (kid_ne ht) (U_holdStep hiL hu hs hL hc)
+  U_cnt (kid_ne (hu.shape.kid (u := t) (by show (upd G t _ t).2.ph.isKid = true; rw [upd_self]; rfl)))
+    (U_holdStep hiL hu hs hL hc)
 
 /-! `n`'s bound and next value at a waiter's increment are one forward fact of the shape at `wl`
 (as `Iogroup`'s `sum_inc`): `fsym` adds it when that shape enters, for the checked `n + 1` and
