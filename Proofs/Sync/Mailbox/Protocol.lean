@@ -832,8 +832,8 @@ theorem fitsS : (S K).Fits (proto K swOf) (U K) ok where
   kjoins g h := by show ((g.2.c, g.2.s) : CPh × SPh) = (.out, .out); rw [h.2]
   sub _ _ _ hu := ⟨⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl
-    · exact ⟨hu.ws, StructLo.Rest.split (fun _ => ws_box) hu.rest⟩
-    · exact ⟨hu.we, StructLo.Rest.split (fun _ => we_box) hu.rest⟩⟩, hu.sinv⟩
+    · exact ⟨hu.ws, StructLo.Rest.split (S := st) (fun _ => ws_box) hu.rest⟩
+    · exact ⟨hu.we, StructLo.Rest.split (S := st) (fun _ => we_box) hu.rest⟩⟩, hu.sinv⟩
   apart W hW := by rcases hW with rfl | rfl <;> first | exact apS | exact apE
   lph _ _ := rfl
   lpart _ _ := rfl
