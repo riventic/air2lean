@@ -379,21 +379,23 @@ theorem loadBits_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.
     ∀ r, ((@Zig.loadBits Value d.bits d.inst host align off p).run m).run = some (.ok r) → P r.1 := by
   intro r hr
   have e : @Zig.loadBits Value d.bits d.inst host align off p =
-      Zig.loadBytes p host align >>= fun bs => StateT.lift (match Zig.readBits bs off d.bits with
-        | some b => @Zig.Packed.ofBits? Value d.bits d.inst b
-        | none => throw .unspecified) := by
+      Zig.loadBytes p host align >>= fun bs => match Zig.readBits bs off d.bits with
+        | some b => StateT.lift (@Zig.Packed.ofBits? Value d.bits d.inst b)
+        | none => StateT.lift (throw .unspecified) := by
     first | rfl | (unfold Zig.loadBits; congr 1; funext bs; split <;> rfl)
   rw [e, StateT.run_bind] at hr
   obtain ⟨⟨bs, m'⟩, _, hr⟩ := Result.bind_ok hr
-  rw [StateT.run_lift] at hr
-  obtain ⟨a, ha, hk⟩ := Result.bind_ok hr
-  cases hk
-  split at ha
-  · unfold Zig.Packed.ofBits? at ha
+  split at hr
+  · rw [StateT.run_lift] at hr
+    obtain ⟨a, ha, hk⟩ := Result.bind_ok hr
+    cases hk
+    unfold Zig.Packed.ofBits? at ha
     split at ha
     · cases ha; exact hd _
     · cases ha
-  · cases ha
+  · rw [StateT.run_lift] at hr
+    obtain ⟨a, ha, _⟩ := Result.bind_ok hr
+    cases ha
 
 /-- A packed struct's dictionary decodes a value of its bits. -/
 theorem decodes_packedEnc (size align : Nat) (d : PackedDict)
