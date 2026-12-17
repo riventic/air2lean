@@ -472,6 +472,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -533,6 +535,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -596,6 +600,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -647,6 +653,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -710,6 +718,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -761,6 +771,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -823,6 +835,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -875,6 +889,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1452,6 +1467,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1513,6 +1530,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1576,6 +1595,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1638,6 +1659,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1689,6 +1712,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1751,6 +1776,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1794,6 +1821,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -2992,6 +3020,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3053,6 +3083,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3116,6 +3148,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3183,6 +3217,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3245,6 +3281,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3312,6 +3350,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3374,6 +3414,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3425,6 +3467,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3487,6 +3531,72 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3550,67 +3660,7 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3674,6 +3724,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3725,6 +3777,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3787,6 +3841,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3839,6 +3895,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
