@@ -119,27 +119,44 @@ class Stage2Rules(unittest.TestCase):
                 self.assertTrue(any(MOD_REJECTED in d['message'] for d in report['diagnostics']), report)
 
     def test_stage2_admitted_where_qualified(self):
-        """ReleaseSafe stage2_x86_64 AIR of a Zig version with native run records is translated
-        without the opt-in (`BuildProfile.qualifiedBuilds`); another mode, or a version without a
-        record, still needs `--allow-unqualified-build-mode`."""
+        """ReleaseSafe stage2_x86_64 AIR of a Zig version with native run records, on the target
+        those records cover, is translated without the opt-in (`BuildProfile.qualifiedBuilds`);
+        another version, mode, backend, OS, ABI, CPU or feature set still needs
+        `--allow-unqualified-build-mode`. The input is a function that no backend rule rejects
+        (`ascii.isUpper` of the wide-mul closures; 0.16.0 and 0.17.1 profiles from `stage2-air`)."""
+        docs = {v: json.loads((WIDE_MUL / v / 'ascii.isUpper.json').read_text()) for v in ('0.14.1', '0.15.2')}
         for version in sorted(AIR.iterdir()):
-            doc = export(version, 'modF16')
-            with self.subTest(version=version.name):
+            doc = json.loads(json.dumps(docs['0.15.2']))
+            doc['profile'] = export(version, 'modF16')['profile']
+            doc['zig_version'] = version.name
+            docs[version.name] = doc
+        self.assertEqual(QUALIFIED_VERSIONS, {'0.15.2', '0.16.0', '0.17.1'})
+        for version, doc in sorted(docs.items()):
+            with self.subTest(version=version):
                 gen, err = translate(doc, opt_in=False)
-                if version.name in QUALIFIED_VERSIONS:
+                if version in QUALIFIED_VERSIONS:
                     self.assertIsNotNone(gen, err)
                 else:
                     self.assertIsNone(gen)
                     self.assertIn('is not qualified', err)
-            for change in ({'build_mode': 'Debug'}, {'backend': 'stage2_c'}):
-                with self.subTest(version=version.name, change=change):
+            if version not in QUALIFIED_VERSIONS:
+                continue
+            p = doc['profile']
+            # Each change leaves the profile self-consistent; the run records cover none of them.
+            for change in ({'build_mode': 'Debug'}, {'backend': 'stage2_c'}, {'cpu': 'x86_64_v3'},
+                           {'features': p['features'] + ['avx2']}, {'features': p['features'][1:]},
+                           {'abi': 'musl', 'target_triple': p['target_triple'].replace('-gnu', '-musl')},
+                           {'target_triple': p['target_triple'].replace('x86_64-', 'aarch64-'),
+                            'cpu': 'generic', 'features': ['fp_armv8', 'neon']}):
+                with self.subTest(version=version, change=change):
                     changed = json.loads(json.dumps(doc))
                     changed['profile'].update(change)
                     gen, err = translate(changed, opt_in=False)
                     self.assertIsNone(gen)
                     self.assertIn('is not qualified', err)
                     # The qualified versions are exactly those with native records.
-                    self.assertIn(f"stage2_x86_64 (Zig {', '.join(sorted(QUALIFIED_VERSIONS))})", err)
+                    self.assertIn(f"stage2_x86_64 (Zig {', '.join(sorted(QUALIFIED_VERSIONS))}) on "
+                                  'x86_64-linux-gnu at -mcpu=baseline', err)
 
     def test_wide_mul_rejected_at_0141(self):
         """Zig 0.14.1's self-hosted x86_64 backend multiplies integers wider than 64 bits wrongly

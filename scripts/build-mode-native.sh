@@ -27,6 +27,13 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) target=aarch64-macos arch=aarch64 ;;
   *) echo "error: no build-mode target for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
+# `emulated: false` is claimed, so refuse a user-mode emulator: under Rosetta or qemu-user,
+# `uname -m` says x86_64 while the kernel's /proc/cpuinfo describes the aarch64 host (no x86
+# `vendor_id`). Use scripts/build-mode-docker.sh there; it records `emulated: true`.
+if [ "$target" = x86_64-linux ] && ! /usr/bin/grep -q '^vendor_id' /proc/cpuinfo; then
+  echo "error: /proc/cpuinfo has no x86 vendor_id: an emulated x86_64-linux (Rosetta, qemu-user) is not a native run" >&2
+  exit 1
+fi
 if [ "$backend" = stage2_x86_64 ] && [ "$target" != x86_64-linux ]; then
   echo "error: stage2_x86_64 runs on x86_64-linux only" >&2; exit 1
 fi
@@ -50,9 +57,14 @@ status=0
 for mode in "$@"; do
   summary=$out/$mode.json
   echo "== $version $target $mode $backend: $examples"
-  (cd "$tree" && AIR2LEAN_ZIG=$zig AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=$backend \
-    AIR2LEAN_EXAMPLES=$examples AIR2LEAN_DIFF_REPORT=$summary bash scripts/diff.sh) >"$out/diff-$mode.log" 2>&1 \
-    || { status=1; echo "scripts/diff.sh failed: $out/diff-$mode.log" >&2; }
+  if ! (cd "$tree" && AIR2LEAN_ZIG=$zig AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=$backend \
+      AIR2LEAN_EXAMPLES=$examples AIR2LEAN_DIFF_REPORT=$summary bash scripts/diff.sh) >"$out/diff-$mode.log" 2>&1; then
+    # A failed run (a mismatch, a build error) never replaces or verifies a committed record.
+    status=1
+    echo "scripts/diff.sh failed: $out/diff-$mode.log (no record written)" >&2
+    tail -n 15 "$out/diff-$mode.log"
+    continue
+  fi
   tail -n 15 "$out/diff-$mode.log"
   python3 -B scripts/build-modes.py record $verify --summary "$summary" --zig "$zig" \
     --zig-version "$version" --target "$target" --mode "$mode" --backend "$backend" \

@@ -271,19 +271,36 @@ def toJson (p : BuildProfile) : Json :=
 versions it qualifies them at: every version for the reference build (`none`); for the
 self-hosted x86_64 backend the versions with a native x86_64-linux run record of its own
 translations, ReleaseSafe and Debug (`assurance/build-mode-runs/<version>--x86_64-linux--*--stage2_x86_64.json`,
-docs/build-modes.md §stage2_x86_64). -/
+docs/build-modes.md §stage2_x86_64), and only for the target those runs cover
+(`stage2RecordTarget`). -/
 def qualifiedBuilds : List (String × String × Option (List String)) :=
   [("ReleaseSafe", Target.llvmBackend, none),
    ("ReleaseSafe", "stage2_x86_64", some ["0.15.2", "0.16.0", "0.17.1"])]
 
+/-- The CPU features of `-mcpu=baseline` on x86_64 (Zig's `x86_64` model), as every version's
+exporter lists them. -/
+def x86BaselineFeatures : List String :=
+  ["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea",
+   "slow_incdec", "sse", "sse2", "vzeroupper", "x87"]
+
+/-- The target of the stage2_x86_64 run records: x86_64-linux with the GNU ABI at
+`-mcpu=baseline` (the `x86_64` CPU model with exactly its features). Another OS, ABI, CPU or
+feature set (an AVX lowering, `Dialect.x86VecAvx`) was not run, so its AIR needs the opt-in. -/
+def stage2RecordTarget (p : BuildProfile) : Bool :=
+  p.targetTriple.startsWith "x86_64-" && tripleOs p.targetTriple == "linux" && p.abi == "gnu" &&
+    p.cpu == "x86_64" && p.features.size == x86BaselineFeatures.length &&
+    x86BaselineFeatures.all p.features.contains
+
 def qualified (p : BuildProfile) : Bool :=
   qualifiedBuilds.any fun (mode, backend, versions) =>
-    mode == p.buildMode && backend == p.backend && versions.all (·.contains p.zigVersion)
+    mode == p.buildMode && backend == p.backend && versions.all (·.contains p.zigVersion) &&
+      (backend == Target.llvmBackend || stage2RecordTarget p)
 
 /-- `qualifiedBuilds` as a diagnostic names it. -/
 def qualifiedText : String :=
   ", ".intercalate <| qualifiedBuilds.map fun (mode, backend, versions) =>
-    s!"{mode}/{backend}" ++ (versions.map (fun vs => s!" (Zig {", ".intercalate vs})")).getD ""
+    s!"{mode}/{backend}" ++ (versions.map (fun vs => s!" (Zig {", ".intercalate vs})")).getD "" ++
+      if backend == Target.llvmBackend then "" else " on x86_64-linux-gnu at -mcpu=baseline"
 
 /-- Admission (deny by default): a legacy profile needs `--profile legacy-abi64-le`, and a
 current profile (either byte order) outside `qualifiedBuilds` needs

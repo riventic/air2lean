@@ -41,8 +41,9 @@ no illegal behaviour on that input. This holds only if export, translation and L
 lowering are faithful (TRU-02, TRU-03). This is the premise behind the README sentence on
 ReleaseFast. No output, layout or performance correspondence is claimed beyond the tested
 inputs, and ReleaseFast AIR is never translated by default: the translator admits only the
-qualified `ReleaseSafe`/`stage2_llvm` profile unless `--allow-unqualified-build-mode` is
-given, and that opt-in is recorded in the generated header (`docs/air-json.md` §Schema
+qualified profiles (`BuildProfile.qualifiedBuilds`: `ReleaseSafe`/`stage2_llvm`, and
+`ReleaseSafe`/`stage2_x86_64` at the versions with native records, on x86_64-linux-gnu at
+`-mcpu=baseline`) unless `--allow-unqualified-build-mode` is given, and that opt-in is recorded in the generated header (`docs/air-json.md` §Schema
 table). The premise does not cover code under
 `@setRuntimeSafety(false)` or `@setFloatMode(.optimized)`. It also does not cover other
 CPU features, other error-tracing settings, or comptime branches on
