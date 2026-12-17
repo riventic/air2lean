@@ -415,6 +415,12 @@ SEM = {
                             'flow.loop.ticks.pure'),
     'entry-tick-dropped': one('    if prog.entryTicked f.name then Zig.tick\n', '    if false then Zig.tick\n',
                               'flow.entry.tick'),
+    # The frame of a recursive memory function (`Program.framed`, P03/STK-01): the generated
+    # `pointers.addDown` charges and releases it, so its certificate fails without either step.
+    'entry-frame-dropped': one('    if prog.framed f.name then Zig.enterFrame\n', '    if false then Zig.enterFrame\n',
+                               'flow.entry.frame.overflow', ('Pointers', ['addDown_step'])),
+    'entry-frame-kept': one('    if prog.framed f.name then Zig.leaveFrame\n', '    if false then Zig.leaveFrame\n',
+                            'flow.entry.frame.released', ('Pointers', ['addDown_step'])),
     'unreach-as-panic': one('  | .unreach => liftR (throw .unreachable)', '  | .unreach => liftR (throw .panic)',
                             'flow.unreachable'),
     'trap-as-unreachable': one('  | .trap => liftR (throw .panic)', '  | .trap => liftR (throw .unreachable)', 'flow.trap'),

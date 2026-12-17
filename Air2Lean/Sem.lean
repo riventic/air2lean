@@ -889,6 +889,9 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).integerPartOutOfBounds" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).shlOverflow" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).shrOverflow" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).shiftRhsTooBig" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).castTruncatedData" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).negativeToUnsigned" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).outOfBounds" => some .outOfBounds
   | "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" => some .outOfBounds
   | "debug.FullPanic((function 'defaultPanic')).divideByZero" => some .divByZero
@@ -908,6 +911,8 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).castToNull" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).incorrectAlignment" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).sliceCastLenRemainder" => some .panic
+  | "debug.FullPanic((function 'defaultPanic')).unexpectedErrorCode" => some .panic
+  | "debug.FullPanic((function 'defaultPanic')).loadUninstantiableType" => some .panic
   | _ => none
 
 /-- `struct_field_val`: field `idx` of a struct or tuple value. -/
@@ -3160,11 +3165,14 @@ def argsOk (f : Func) : List TyId → List Value → Bool
 binds its parameter) and no local cells. A call whose arguments do not match the parameter
 types, and a function that ends other than by `ret`, are stuck. The original program fixes
 instrumentation even when a generic preservation theorem changes debug IDs in `f`;
-`run` and `runOn` bind `f` to that program's actual lookup. The existing recursive-MM
-stack-budget certificate exclusion is unchanged. -/
+`run` and `runOn` bind `f` to that program's actual lookup. A recursive memory function
+(`Program.framed`) charges its frame to the thread's stack budget after its entry tick
+(`Zig.enterFrame`, a `.stackOverflow` past the budget) and releases it after its stack blocks
+(`Zig.leaveFrame`), as the emitted definition does (MM-5, STK-01); a panic leaves it charged. -/
 def execFunc (prog : Prog) (call : Oracle) (f : Func) (args : List Value) : MemM Value :=
   if argsOk f f.params.toList args then do
     if prog.entryTicked f.name then Zig.tick
+    if prog.framed f.name then Zig.enterFrame
     let (e, frame) ← (execBody ⟨prog, f, args, call, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
     -- The stack frame ends at the return (a panic leaves the memory behind), its blocks in
     -- reverse order of their allocation (`Frame.blocks` is newest first), so each free is of
@@ -3173,6 +3181,7 @@ def execFunc (prog : Prog) (call : Oracle) (f : Func) (args : List Value) : MemM
     -- stack entry pops lazily (`StackState.held`), and nothing runs between these frees, so the
     -- memory after the last one is the same for any order.
     frame.blocks.forM Zig.free
+    if prog.framed f.name then Zig.leaveFrame
     match e with
     | .ret v => pure v
     | _ => StateT.lift stuck
@@ -3323,12 +3332,13 @@ theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Or
       (monotone_stateTRun _ (execBody_mono prog f args _ _ _) _)
   unfold execFunc
   apply monotone_ite _ _ _ _ (monotone_const _)
-  apply monotone_ite
-  · apply monotone_bind
-    · exact monotone_const _
-    · apply monotone_of_monotone_apply; intro
-      exact monotone_bind _ _ _ hrun (monotone_const _)
-  · exact monotone_bind _ _ _ hrun (monotone_const _)
+  -- The entry tick and the frame's charge are unit steps that do not read the oracle.
+  repeat' (first
+    | exact monotone_bind _ _ _ hrun (monotone_const _)
+    | apply monotone_ite
+    | (apply monotone_bind
+       exact monotone_const _
+       apply monotone_of_monotone_apply; intro))
 
 end Monotone
 

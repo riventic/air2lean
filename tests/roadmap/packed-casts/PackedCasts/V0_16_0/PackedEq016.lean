@@ -10,13 +10,13 @@ structure U where
 
 def U.get_i (u : U) : Zig.Result (BitVec 32) := Zig.PackedU.get (BitVec 32) u.bytes
 
-def U.modify_i (g : BitVec 32 → BitVec 32) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 32) u.bytes)))⟩
+def U.set_i (v : BitVec 32) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_h (u : U) : Zig.Result (Zig.F32) := Zig.PackedU.get (Zig.F32) u.bytes
 
-def U.modify_h (g : Zig.F32 → Zig.F32) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Zig.F32) u.bytes)))⟩
+def U.set_h (v : Zig.F32) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed U 32 where
   toBits u := Zig.PackedU.bitsOf 32 u.bytes.toArray
@@ -35,13 +35,13 @@ structure P where
 
 def P.get_i (u : P) : Zig.Result (BitVec 12) := Zig.PackedU.get (BitVec 12) u.bytes
 
-def P.modify_i (g : BitVec 12 → BitVec 12) (u : P) : P :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 12) u.bytes)))⟩
+def P.set_i (v : BitVec 12) (u : P) : P :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def P.get_j (u : P) : Zig.Result (BitVec 12) := Zig.PackedU.get (BitVec 12) u.bytes
 
-def P.modify_j (g : BitVec 12 → BitVec 12) (u : P) : P :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 12) u.bytes)))⟩
+def P.set_j (v : BitVec 12) (u : P) : P :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed P 12 where
   toBits u := Zig.PackedU.bitsOf 12 u.bytes.toArray
@@ -80,7 +80,7 @@ def eqPadding (p0 : BitVec 12) : Zig.MemM (Bool) := do
   let e ← ((do
     Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (61731 : BitVec 16)
     let i2 ← Zig.load (P) 2 (⟨some 0, 0⟩ : Zig.Ptr)
-    modify (fun s => { s with local3 := (P.modify_i (fun _ => p0) s.local3) })
+    modify (fun s => { s with local3 := (P.set_i (p0) s.local3) })
     let i7 ← pure ((← get).local3)
     let i8 ← Zig.Packed.eq? i2 i7
     pure (.ret i8)) : Zig.MM eqPaddingLocals eqPaddingExit).run' (default : eqPaddingLocals)
@@ -100,9 +100,9 @@ inductive eqUnionNegNanExit where
 def eqUnionNegNan (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
     let i1 ← pure (Zig.Float.div p0 p0)
-    modify (fun s => { s with local2 := (U.modify_h (fun _ => i1) s.local2) })
+    modify (fun s => { s with local2 := (U.set_h (i1) s.local2) })
     let i8 ← pure (Zig.Float.neg i1)
-    modify (fun s => { s with local6 := (U.modify_h (fun _ => i8) s.local6) })
+    modify (fun s => { s with local6 := (U.set_h (i8) s.local6) })
     let i11 ← pure ((← get).local2)
     let i12 ← pure ((← get).local6)
     let i13 ← Zig.Packed.eq? i11 i12
@@ -122,8 +122,8 @@ inductive eqUnionViewsExit where
 
 def eqUnionViews (p0 : BitVec 32) (p1 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local2 := (U.modify_i (fun _ => p0) s.local2) })
-    modify (fun s => { s with local6 := (U.modify_h (fun _ => p1) s.local6) })
+    modify (fun s => { s with local2 := (U.set_i (p0) s.local2) })
+    modify (fun s => { s with local6 := (U.set_h (p1) s.local6) })
     let i10 ← pure ((← get).local2)
     let i11 ← pure ((← get).local6)
     let i12 ← Zig.Packed.eq? i10 i11

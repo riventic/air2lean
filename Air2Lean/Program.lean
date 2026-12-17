@@ -247,20 +247,36 @@ helpers use the original function's classification and do not introduce another 
 def Program.entryTicked (p : Program) (name : String) : Bool :=
   p.recursive name && p.ticked name
 
-/-- A function's step-tick policy: one tick per loop-body run (`loop`) and one per entry
-(`entry`). The emitter reads it from the same `Program` as the semantics (`tickPolicy`). -/
+/-- A recursive original function in `Zig.MemM` (memory, not concurrent) charges its frame to
+the running thread's stack budget on entry (`Zig.enterFrame`) and releases it on return
+(`Zig.leaveFrame`): MM-5, STK-01. A call graph without recursion bounds the depth, so no other
+function is charged. A concurrent function's frames are outside the budget model. -/
+def Program.framed (p : Program) (name : String) : Bool :=
+  p.recursive name && p.usesMemory name && !p.concurrent name
+
+/-- A function without step ticks has no charged frame. -/
+theorem Program.framed_of_ticked {p : Program} {name : String} (h : p.ticked name = false) :
+    p.framed name = false := by
+  simp only [Program.ticked, Bool.or_eq_false_iff] at h
+  simp only [Program.framed, h.1, Bool.and_false, Bool.false_and]
+
+/-- A function's entry/step policy: one tick per loop-body run (`loop`), one per entry (`entry`)
+and a charged stack frame per entry (`frame`). The emitter reads it from the same `Program` as
+the semantics (`tickPolicy`). -/
 structure TickPolicy where
   loop : Bool := false
   entry : Bool := false
+  frame : Bool := false
   deriving Inhabited, DecidableEq, Repr
 
-/-- The policy of a function from its classification: the formula of `Program.ticked` and
-`Program.entryTicked` (`Program.tickPolicy_eq`), also used by standalone emission. -/
+/-- The policy of a function from its classification: the formula of `Program.ticked`,
+`Program.entryTicked` and `Program.framed` (`Program.tickPolicy_eq`), also used by standalone
+emission. -/
 def TickPolicy.of (recursive mem conc : Bool) : TickPolicy :=
-  { loop := mem || conc, entry := recursive && (mem || conc) }
+  { loop := mem || conc, entry := recursive && (mem || conc), frame := recursive && mem && !conc }
 
 def Program.tickPolicy (p : Program) (name : String) : TickPolicy :=
-  { loop := p.ticked name, entry := p.entryTicked name }
+  { loop := p.ticked name, entry := p.entryTicked name, frame := p.framed name }
 
 theorem Program.tickPolicy_eq (p : Program) (name : String) :
     p.tickPolicy name = TickPolicy.of (p.recursive name) (p.usesMemory name) (p.concurrent name) :=
