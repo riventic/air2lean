@@ -95,10 +95,12 @@ def block(source, fn, path):
     return found[0]
 
 
-def mutants():
-    """(name, mutated translation, the module it replaces, proof module, imports, declarations
-    that must fail) of every mutant."""
+def mutants(only=None):
+    """(name, source, mutated translation, the module it replaces, proof module, imports,
+    declarations that must fail) of every mutant (of those named in `only`, when given)."""
     for name, (fn, pattern, change, module, imports, broken) in MUTANTS.items():
+        if only and name not in only:
+            continue
         path = IN_PLACE.get(name, GEN)
         source = (ROOT / path).read_text(encoding="utf-8")
         decls = block(source, fn, path)
@@ -106,15 +108,15 @@ def mutants():
         if len(lines) != 1:
             raise SystemExit(f"{path}: {len(lines)} anchors of {name} in {fn}, expected one")
         changed = decls.replace(lines[0], change(lines[0]))
-        yield (name, edit(source, [(decls, changed)], name), IN_PLACE.get(name, PUBLIC), module,
-               imports, broken)
+        yield (name, source, edit(source, [(decls, changed)], name), IN_PLACE.get(name, PUBLIC),
+               module, imports, broken)
 
 
 def run(work, only=None):
     work = Path(work)
-    for name, text, target, module, imports, broken in mutants():
-        if only and name not in only:
-            continue
+    if only and only - MUTANTS.keys():
+        raise SystemExit(f"unknown mutants: {sorted(only - MUTANTS.keys())}")
+    for name, _, text, target, module, imports, broken in mutants(only):
         module_source = ROOT / (module.replace(".", "/") + ".lean")
         mutated = work / f"{name}.Gen.lean"
         mutated.write_text(text, encoding="utf-8")
@@ -145,8 +147,8 @@ def run(work, only=None):
 def main(argv):
     if argv[1:] == ["--self-test"]:
         count = 0
-        for name, text, *_ in mutants():
-            assert text != (ROOT / IN_PLACE.get(name, GEN)).read_text(encoding="utf-8"), name
+        for name, source, text, *_ in mutants():
+            assert text != source, name
             count += 1
         assert count == len(MUTANTS), count
         print(f"threadsync-versions mutant self-test: {count}")
