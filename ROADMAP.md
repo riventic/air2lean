@@ -11,52 +11,41 @@ The register has <!-- register:counts -->**90 requirements: 57 complete, 24 part
 bounded feature has shipped. A bounded slice does not change a requirement's classification
 until its full acceptance is established.
 
-## Current state (2026-11-06, main `95199990e`)
+## Current state
 
-**Current goal: one proof framework on main.** All active work serves it (CLAUDE.md, "One proof
-framework", "Coordination"). The full-state separation logic with `fsym` (`FTriple`,
-`FTotalTriple`, `CTriple`) is the end state; the legacy layer (`ZigLean/Sep` outside `Full/`,
-the Conc CSL chain) is migrated and deleted.
+**Current goal: one proof framework on main.** Use full-state separation logic with
+`fsym` for partial, total and concurrent proofs. The legacy logic has been removed.
+The [framework register](assurance/proof-framework.json) tracks what remains, and
+[legacy retirement](docs/legacy-retirement.md) records the migration history.
 
-| Gate (`assurance/proof-framework.json`) | earlier | 2026-10-21 | now |
-|---|---|---|---|
-| `legacy_users` | 97 at the arena landing (2026-10-14) | 41 | **0** |
-| tactic entries | 34 before #471 (2026-10-19) | 29 | **8** (`legacy-to-retire`: `when_defined`) |
-| judgments / registries | | | 62 / 14 (all `target`) |
+1. Retire the last transitional command, `when_defined`, when
+   [case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete.
+2. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
+   deletion PR. It preserves the old statements for comparison.
+3. Reorganize the proof directories separately from semantic changes.
 
-The legacy layer is deleted (stage D-d and the modules of D-e, [legacy-retirement](docs/legacy-retirement.md)):
-the legacy RwLock, Semaphore and Sync/Lock proofs, `Contracts.RwContract`, the Conc library chain
-(Conc/{Word,WeakWord,LockRules,Lock,LockBase,Csl,Own,Witness}) and Sep/{Block,Triple}. What is left of
-the goal, in order:
+### Find the next check
 
-1. **RwLock clients: done.** `rwLockRead` and `rwLockSnapshotPair` are clients of `RwLockImpl`
-   (`Sync.ioRwLock` is its `Io.RwLock` instance, over `SemImpl` and `MutexImpl`) in
-   `Proofs/Sync/RwLockFixture.lean`, statements unchanged.
-2. **The last `legacy-to-retire` entries: judgments done, one tactic left.** No judgment is
-   `legacy-to-retire` any more: `Grows`, the `Conc/Total` outcome predicates and the fixtures'
-   `FWrapped`, `FTripleCell`, `FTripleExact` are `target` (maintainer 2026-11-25), the two
-   `TimedBudget` entries are renamed postconditions, asm-wrappers' `Spec` is now `Insn` and
-   futures' `CancelSpec` is written out ([legacy-retirement](docs/legacy-retirement.md), section 5).
-   The tactic `when_defined` remains.
-3. **Stage D-e, final step.** The strength log (`tests/roadmap/strength-log/`, `Full/Strength`) is
-   kept compiled until that final PR; it writes each legacy statement out and imports no legacy
-   module.
-4. **Legacy tactics.** `unroll_sched` and `ZigLean/Conc/Unroll` are deleted (L17).
-   `within` is deleted: its uses are `fsym_entail` on the `Within X P` goal (engine-ledger row 9,
-   closed). `when_defined` keeps its recorded plan (it retires with engine-ledger row
-   case-family-enrollment).
-5. **Directory structure** on the one framework: `ZigLean/Sep` becomes the one logic, then a
-   target tree for proofs, fixtures, docs and scripts (mechanical `git mv` PRs).
+Run these read-only commands from the repository root. Replace `P09` with the ID
+you are working on.
+
+```sh
+python3 scripts/register.py remaining
+python3 scripts/register.py show P09
+```
+
+The list includes partial, open and research items in register order. For the work
+already delivered, read the matching file in [assurance/register](assurance/register/).
+Choose a specific outstanding criterion and a check that would demonstrate it.
+If multiple proofs need the same missing rule, track the rule once and keep each
+proof's failing example with it.
 
 The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
 (229 rows: 80 open, 149 closed).
 
-**Open PRs** are the list on GitHub (`gh pr list`). On 2026-11-06: #637, #480 and #403 (Codex
-drafts); #443 (an infrastructure draft, superseded by the light merge gate); #602 (its measurement failed) and #581 (obsolete), to be closed.
-
-**Main health.** The ~3-hourly run (`scripts/preflight.sh` with the full build and fixture
-checks, then `scripts/regen.sh`) was red on 2026-11-06 for `PageSpec.remap_spec` after #699; #703
-fixed it, and the run restarted on current main.
+For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
+and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
+A PR marked ready still needs to land before it counts as progress on main.
 
 ## Decisions
 
@@ -189,7 +178,7 @@ The table keeps all <!-- register:total -->90<!-- /register:total --> IDs, their
 classifications. The [remaining acceptance companion](remaining-acceptance.md) keeps every
 broader acceptance statement.
 
-The table below is generated from `assurance/register/<ID>.md` by `scripts/register.py generate`;
+The table below is generated from `assurance/register/<ID>.md` by `python3 scripts/register.py generate`;
 edit those files, not the table.
 
 <!-- register:table:begin -->

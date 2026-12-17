@@ -107,6 +107,9 @@ class Passes(unittest.TestCase):
         self.assertEqual(status, 1, out + err)  # rerun, not the first run's pass
         self.assertIn("1 failed", out)
         self.assertIn("FAILED synthetic: hidden input", err)
+        progress = (self.temp / "logs" / "progress.txt").read_text()
+        self.assertIn("1/1 done, 1 failed | FAILED exit=1", progress)
+        self.assertNotIn("| ok ", progress)
         self.assertEqual(self.run_checks()[0], 1)  # a failure records no pass
         self.assertEqual(self.runs_of_unit(), 3)
         (self.hidden / "input").write_text("ok\n")
