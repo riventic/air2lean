@@ -52,7 +52,18 @@ python3 -B scripts/fixtures.py build WasmCorrespondence
 python3 -B scripts/fixtures.py audit "${modules[@]}" \
   --declaration WasmCorrespondence.V0_17_1.Proofs.meets \
   --declaration WasmCorrespondence.Kernels.Meets.exact_agree \
-  --declaration WasmCorrespondence.Kernels.Meets.usize_bits_eq_iff
+  --declaration WasmCorrespondence.Kernels.Meets.usize_bits_eq_iff \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_byte_count_eq_iff \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_succ_eq_iff \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_byte_count_agree \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_succ_agree
+# Mutants of the retained 0.17.1 wasm32 translation of the integer kernels (mutations.py): the
+# translation builds, the one statement every target shares fails on it.
+python3 -B "$case_dir/mutations.py" --self-test
+python3 -B "$case_dir/mutations.py" generate "$work/mutants" | while read -r name proofs; do
+  python3 -B scripts/fixtures.py mutant "wasm-correspondence-$name" --src "$work/mutants/$name" --fails "$proofs"
+  python3 -B "$case_dir/mutations.py" kill "$name"
+done
 python3 -B "$case_dir/test_correspondence.py"
 python3 -B scripts/wasm-correspondence.py check
 echo 'wasm-correspondence translation, contract and relation gates passed'

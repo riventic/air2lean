@@ -92,6 +92,22 @@ theorem addWithOverflow_max_cases {w : Nat} (a b m : BitVec w) (hm : m.toNat = 2
       exact .inr (.inr (by
         simp [addWithOverflow, BitVec.uaddOverflow, addBelowMaxOpt, hov, mt he.mp hr, this]))
 
+/-- An unsigned `@intCast` to `m` bits, from any width: the value when it fits, else the check's
+outcome (`Error.ifSafe`). -/
+theorem intCast_unsigned_eq {n : Nat} (m : Nat) (a : BitVec n) (safe : Bool) :
+    intCast false false m a safe =
+      if a.toNat < 2 ^ m then pure (BitVec.ofNat m a.toNat) else throw (.ifSafe safe .overflow) := by
+  have hp : ((2 ^ m : Nat) : Int) = (2 : Int) ^ m := by push_cast; rfl
+  have hc : (0 ≤ (a.toNat : Int) ∧ (a.toNat : Int) ≤ 2 ^ m - 1) ↔ a.toNat < 2 ^ m := by omega
+  simp only [intCast, val, intLo_unsigned, intHi_unsigned, Bool.false_eq_true, ↓reduceIte, hc,
+    BitVec.ofInt_natCast]
+
+/-- `@mulWithOverflow` on unsigned operands: the wrapped product and whether the exact product
+reaches `2 ^ w`. -/
+theorem mulWithOverflow_unsigned {w : Nat} (a b : BitVec w) :
+    mulWithOverflow false a b = (a * b, if 2 ^ w ≤ a.toNat * b.toNat then 1 else 0) := by
+  simp [mulWithOverflow, BitVec.umulOverflow]
+
 /-- A sum below the reserved maximum is the exact sum. -/
 theorem addBelowMaxOpt_eq_some {w : Nat} (a b : BitVec w) (h : a.toNat + b.toNat < 2 ^ w - 1) :
     addBelowMaxOpt a b = some (a + b) ∧ (a + b).toNat = a.toNat + b.toNat := by

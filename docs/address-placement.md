@@ -57,7 +57,7 @@ address facts available are the ones above:
 | `Mem.ofGlobals_block`, `Mem.ofGlobals_getElem?` | block `k` at program start is global `k` |
 | `BlkAt.alloc`, `BlkAt.afterAlloc` | a stack block is live, of its size, aligned, and stays so across later allocations |
 
-`Mem.Seq` (the invariant of `Triple`) is only the single-thread condition: there is no
+`Mem.Seq` (the invariant the `*_run` lemmas take) is only the single-thread condition: there is no
 address invariant (`Mem.AddrBelow` and `Mem.nextAddr` are gone), so no rule exports an order
 between blocks (MM-8). In-place growth (`Mem.growFree`) needs only that the grown range is clear
 of the other live blocks.
