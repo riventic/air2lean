@@ -32,7 +32,11 @@ def translate(binary, document, directory):
     return result, out
 
 
+REJECTED = []
+
+
 def reject(binary, document, marker):
+    REJECTED.append(marker)
     with tempfile.TemporaryDirectory(prefix="air2lean-tuple-memory-") as d:
         result, out = translate(binary, document, Path(d))
         assert result.returncode == 1, (marker, result.returncode, result.stderr)
@@ -82,7 +86,7 @@ def main():
     tuple3(doc)["abi_align"] = 8
     reject(binary, doc, "its alignment 8 is not its largest field alignment 4")
 
-    print("tuple-memory CLI regressions passed (1 accepted, 5 rejected)")
+    print(f"tuple-memory CLI regressions passed (1 accepted, {len(REJECTED)} rejected)")
 
 
 if __name__ == "__main__":

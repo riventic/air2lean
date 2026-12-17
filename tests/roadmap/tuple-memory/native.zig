@@ -23,12 +23,7 @@ fn byteLine(comptime i: usize) void {
 
 pub fn main() void {
     hex("storeLoad", tm.storeLoad(ld(u8, v8a), ld(u32, v32), ld(u8, v8b)));
-    byteLine(0);
-    byteLine(4);
-    byteLine(5);
-    byteLine(6);
-    byteLine(7);
-    byteLine(8);
+    inline for (.{ 0, 4, 5, 6, 7, 8 }) |i| byteLine(i);
     hex("fieldPtr", tm.fieldPtr(ld(u32, 0x100)));
     hex("byPointer", tm.byPointer(ld(u16, 0x1234), ld(u64, 0x10000)));
     hex("nested", tm.nested(ld(u8, 1), ld(u16, 2), ld(u64, 3)));

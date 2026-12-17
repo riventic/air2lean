@@ -328,8 +328,8 @@ def errCodeLayout (layouts : Array Layout) (id : TyId) (errBits : Nat) : Bool :=
     l.align == some (Zig.errCodeAlign errBits)).getD false
 
 /-- What keeps the exporter's layout of a tuple from being the tuple rule, if anything (L07,
-`docs/aggregate-casts.md` §Tuples in memory). `fields`: each field's exported offset, its type's
-size and alignment, in declaration order; `size`, `align`: the tuple's. Every Zig version from
+`docs/aggregate-casts.md` §Tuples in memory). `offsets`: each field's exported offset;
+`fields`: its type's size and alignment, in declaration order; `size`, `align`: the tuple's. Every Zig version from
 0.14.1 to 0.17.1 lays a tuple out by one rule (`Type.structFieldOffset`): unlike an `auto` struct
 its fields stay in declaration order, each at its predecessor's end rounded up to its type's ABI
 alignment, the size is the last end rounded up to the tuple's alignment, and the alignment is the
@@ -339,16 +339,19 @@ Zig 0.16, is outside the subset: `Schema.unmodeledAttrs`, rejected by `checkTy`.
 size is not a multiple of its alignment (a zero-bit field's alignment counts for the alignment but
 not for the size: `struct { u8, [0]u64 }` has size 1 and alignment 8,
 `docs/upstream/tuple-size-alignment.md`) is rejected: its array items would not be aligned. -/
-def tupleLayoutError? (fields : Array ((Nat × Nat) × Nat)) (size align : Nat) :
+def tupleLayoutError? (offsets : Array Nat) (fields : Array (Nat × Nat)) (size align : Nat) :
     Option String := Id.run do
-  let largest := fields.foldl (fun m ((_, _), a) => Nat.max m a) 1
+  unless offsets.size == fields.size do
+    return some s!"it has {offsets.size} field offsets for {fields.size} fields"
+  let largest := fields.foldl (fun m (_, a) => Nat.max m a) 1
   unless align == largest do
     return some s!"its alignment {align} is not its largest field alignment {largest}"
   unless size % align == 0 do
     return some s!"its size {size} is not a multiple of its alignment {align}"
   let mut stop := 0
-  for (((off, s), a), i) in fields.zipIdx do
+  for ((s, a), i) in fields.zipIdx do
     if s == 0 then continue
+    let off := offsets[i]?.getD 0
     unless off == Zig.alignUp stop a do
       return some s!"field {i} is at offset {off}, not at the end {stop} of the fields before \
         it rounded up to its alignment {a}"
@@ -535,8 +538,7 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       throw s!"tuple type {id} has no field offsets in the AIR file"
     let fieldLayouts ← fields.mapM fun fty => field s!"tuple type {id}" fty
     let (size, align) ← exported
-    if let some e := tupleLayoutError? ((l.offsets.zip (fieldLayouts.map (·.1))).zip
-        (fieldLayouts.map (·.2))) size align then
+    if let some e := tupleLayoutError? l.offsets fieldLayouts size align then
       throw s!"the compiler's layout of tuple type {id} is not the tuple rule: {e}"
     pure (size, align)
   | some (.errorUnion set payload) =>
@@ -709,7 +711,7 @@ types, so an *array item* may be an `auto` struct or a tagged union; its bits ar
 tag included (`compile-errors/README.md` in `tests/roadmap/packed-casts`). So may a
 non-pointer optional, whose bits are its ABI size: the payload (any item type above), a flag
 byte, padding (`Zig.Enc.optionRepr`). So may a tuple: its bits are its ABI size, its memory image
-the exporter's layout (`Zig.Enc.tupleCons`; `modelLayout` with `reprCast`).
+the exporter's layout, the tuple rule (`Zig.Enc.tupleCons`, `tupleLayoutError?`).
 
 The cast's own dictionaries (`emitStorageEnc`'s `reprOpt`) decode an item, an optional's or an
 error union's payload, and the fields of a tuple (`Zig.Enc.tupleCons`) and of an `auto` struct
@@ -3111,9 +3113,13 @@ private def unionMemberBases (f : Func) (ty : Ty) : Option (Array (TyId × Nat))
     pure ((inhabitedFields f.types fields).map fun (_, child) => (child, po))
   | _ => none
 
-/-- The fields of the struct or tuple `id` (field types `children`) with their exported byte
-offsets; `none` when the exporter gave no offset per field. -/
-private def fieldBases (f : Func) (id : TyId) (children : Array TyId) : Option (Array (TyId × Nat)) :=
+/-- The fields of the struct or tuple `id` with their exported byte offsets; `none` for another
+type or when the exporter gave no offset per field. -/
+private def fieldBases (f : Func) (id : TyId) : Option (Array (TyId × Nat)) := do
+  let children ← match f.types[id]? with
+    | some (.struct _ _ fields) => some (fields.map (·.2))
+    | some (.tuple fields) => some fields
+    | _ => none
   let offsets := (f.layouts[id]?.getD {}).offsets
   if offsets.size != children.size then none
   else some (children.zipIdx.map fun (child, k) => (child, offsets[k]!))
@@ -3161,8 +3167,7 @@ private partial def errorFreeGlobalRange (f : Func) (root off width fuel : Nat) 
       remaining := next
       if !safe then return (remaining, false)
     return (remaining, true)
-  | .struct _ _ fields => within (← fieldBases f root (fields.map (·.2)))
-  | .tuple fields => within (← fieldBases f root fields)
+  | .struct .. | .tuple _ => within (← fieldBases f root)
   -- Any member of a union can be active: every member that the range overlaps must be
   -- error-free (`unionMemberBases`). The tag is an enum integer.
   | ty@(.union ..) => within (← unionMemberBases f ty)
@@ -3200,8 +3205,7 @@ private partial def matchingGlobalSubobject (f : Func) (root off target fuel : N
     let (stride, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
     if stride == 0 || off / stride ≥ len + (if sentinel then 1 else 0) then return (remaining, false)
     matchingGlobalSubobject f child (off % stride) target remaining
-  | .struct _ _ fields => within (← fieldBases f root (fields.map (·.2)))
-  | .tuple fields => within (← fieldBases f root fields)
+  | .struct .. | .tuple _ => within (← fieldBases f root)
   | _ => return (remaining, false)
 
 private def globalAliasPointer? (f : Func) (id : TyId) : Option (String × TyId) :=
@@ -3299,10 +3303,8 @@ private partial def llvmPayloadOffsetScan (f : Func) (id off fuel : Nat) : Optio
     let items := (if k < count then #[(child, k * stride)] else #[]) ++
       (if off % stride == 0 && 0 < k && k ≤ count then #[(child, (k - 1) * stride)] else #[])
     within items
-  | .struct _ layout fields =>
-    if layout == "packed" then return (remaining, false)
-    within (← fieldBases f id (fields.map (·.2)))
-  | .tuple fields => within (← fieldBases f id fields)
+  | .struct _ "packed" _ => return (remaining, false)
+  | .struct .. | .tuple _ => within (← fieldBases f id)
   -- A `packed` union has no member bases; its type scan (no error union) decides.
   | .union _ "packed" none _ => llvmPayloadTypeScan f id remaining
   | ty@(.union ..) => within (← unionMemberBases f ty)

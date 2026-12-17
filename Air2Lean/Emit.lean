@@ -40,7 +40,15 @@ def vectorLit (items : Array String) : String :=
   let lit := s!"#v[{", ".intercalate items.toList}]"
   if items.size ≤ 64 then lit else s!"(set_option maxRecDepth {512 + 8 * items.size} in {lit})"
 
-/-! ## Name mangling (`docs/generated-code.md` §Names) -/
+/-- The term of a tuple value: the right-nested tuple of its fields (`emitTy`), `()` for none,
+ascribed the type `ty` when given (a constant, whose numeric fields need it). -/
+def tupleLit (items : Array String) (ty : Option String := none) : String :=
+  if items.isEmpty then "()"
+  else
+    let lit := s!"({", ".intercalate items.toList})"
+    match ty with
+    | some t => s!"({lit} : {t})"
+    | none => lit
 
 /-- Identifier-shaped reserved tokens from the pinned Lean parser and core notation modules.
 Contextual `nonReservedSymbol` words and the non-reserved leading words of tactic/attribute syntax are excluded. -/
@@ -1558,10 +1566,7 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       let assigns := (fields.zip elems).toList.map fun ((f, _), e) =>
         s!"{fm f} := {resolve e}"
       s!"(\{ {", ".intercalate assigns} } : {fc.emitTyOf tid})"
-    -- The right-nested tuple of the fields (`emitTy`), as `aggregate_init` builds it.
-    | .tuple _ =>
-      if elems.isEmpty then "()"
-      else s!"(({", ".intercalate (elems.map resolve).toList}) : {fc.emitTyOf tid})"
+    | .tuple _ => tupleLit (elems.map resolve) (some (fc.emitTyOf tid))
     -- The type's only constant (`Json.lean`'s `parseVal`).
     | .ioGroup => "Zig.IoGroup.init"
     | _ => placeholder "an aggregate constant of another type"
@@ -3853,9 +3858,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     | .tuple _ =>
       -- Positional, no field names: the right-nested tuple of the items (`emitTy`), as a
       -- `Thread.spawn` `args` tuple (`docs/std-models.md` §Thread model) or a tuple in memory.
-      let items := ", ".intercalate (elems.map rv).toList
-      let term := if elems.isEmpty then "()" else s!"({items})"
-      let (env, l) := bindVal fc env inst.id s!"{term}"
+      let (env, l) := bindVal fc env inst.id (tupleLit (elems.map rv))
       (env, some l)
     | .vector .. =>
       let (env, l) := bindVal fc env inst.id s!"((⟨{vectorLit (elems.map rv)}⟩ : {fc.emitTyOf inst.ty}))"

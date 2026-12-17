@@ -57,6 +57,7 @@ wrong_models_rejected() {
       echo "the wrong model '$wrong' matches $2" >&2; return 1
     fi
     count=$((count + 1))
+    case " ${killed[*]-} " in *" $name "*) echo "expected/wrong.txt has two lines for $name" >&2; return 1 ;; esac
     killed+=("$name")
   done < "$dir/expected/wrong.txt"
   [ "$count" -gt 0 ] || { echo "no wrong model of expected/wrong.txt applies to $2" >&2; return 1; }
