@@ -310,8 +310,8 @@ types carry with no profile field: `tests/roadmap/pointer-width/c_char.zig`), fl
 bits). Both fail closed outside the probes: a Zig version without an expected file is a profile
 error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu`, and on
 both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`) or with a feature whose
-atomics lowering no record checks (`lse128`, `d128`, `rcpc3`, `cmpbr`, `v9_6a`, `v9_7a`,
-`disable_ldp`, `ldp_aligned_only`; `Target.unmodelledFeatures`), both `CPU_FEATURE_UNMODELLED`.
+atomics lowering no record checks (`Target.unmodelledFeatures`, from the feature sweep:
+[audit](architecture-audit/unprobed-cpu-feature-sets.md)), both `CPU_FEATURE_UNMODELLED`.
 An x86_64-linux CPU without `sse` and `sse2` is rejected the same way (x87 double rounding).
 An `f16` `@mulAdd`
 follows the profile's `fullfp16` feature and Zig version (`Dialect.f16MulAdd`,

@@ -48,8 +48,9 @@ class RequiredFeatures(unittest.TestCase):
         rows = lean_rows('requiredFeatures')
         self.assertIn('x86_64', rows)
         self.assertIn('aarch64', rows)
-        self.assertEqual(lean_rows('unmodelledFeatures')['aarch64'],
-                         {('cmpbr', 'd128', 'disable_ldp', 'ldp_aligned_only', 'lse128', 'rcpc3', 'v9_6a', 'v9_7a')})
+        # The list itself is the feature records' (test_cpu_features.py); here: one per aarch64 row.
+        (unmodelled,) = lean_rows('unmodelledFeatures')['aarch64']
+        self.assertIn('lse128', unmodelled)
 
     def test_every_row_of_an_arch_agrees(self):
         for field in FIELDS:

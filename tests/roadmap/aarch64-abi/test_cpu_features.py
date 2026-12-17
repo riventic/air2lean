@@ -102,9 +102,8 @@ def check(binary, _zig=None, _tmp=None):
         air = Path(work)
         for triple, base in PROFILES.items():
             for version in float_atomics.VERSIONS:
-                switched = [] if not triple.startswith("aarch64-") else \
-                    recorded if version == float_atomics.VERSIONS[0] else unmodelled
-                for f in switched:
+                switched = recorded if version == float_atomics.VERSIONS[0] else unmodelled
+                for f in switched if triple.startswith("aarch64-") else ():
                     features = sorted(set(base["features"]) | {f})
                     code, status, codes, messages = verdict(binary, air, document(triple, version, features))
                     where = (triple, version, f)
