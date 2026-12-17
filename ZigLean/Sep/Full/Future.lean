@@ -247,6 +247,29 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
     · rw [upd_ne _ _ h0] at hu
       rw [hjb]; exact hi.pend u r₁ tgt A (by rw [upd_ne _ _ h0]; exact hu)
 
+/-- **The start**: `main` alone, with its part `r` and no pending future. -/
+theorem Inv.init {m : Mem} {r rO : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) rO m)
+    (ht : m.threads = #[{ spawner := 0, joined := true }]) :
+    Inv slotOf Done R (upd (fun _ => (Gh.none : Gh Tgt)) 0 (.main r [])) m := by
+  have e : ownOf (upd (fun _ => (Gh.none : Gh Tgt)) 0 (.main r [])) m = upd (fun _ => rnil) 0 r := by
+    funext u
+    by_cases h0 : u = 0
+    · subst h0; simp [ownOf, joinedB_zero, Gh.res]
+    · simp only [ownOf, upd, h0, ↓reduceIte, Gh.res]; split <;> rfl
+  refine ⟨⟨rO, by rw [e]; exact ho⟩, by rw [ht]; rfl, fun x hx => by
+    rw [ht] at hx; simp at hx; subst hx; exact ⟨rfl, rfl⟩, fun u r' tgt A d hu => ?_,
+    ⟨r, [], upd_self _ _ _, fun _ _ _ h => by cases h, fun u hu hus _ => ?_, List.nodup_nil⟩,
+    fun u hu => ?_, fun u r' tgt A hu => ?_⟩
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu; cases hu
+  · rw [ht] at hus; simp at hus; omega
+  · rw [ht] at hu; simp at hu
+    rw [upd_ne _ _ (by omega)]
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu; cases hu
+
 /-- At a stop of `main` with the ghost value `.main r tk`, the invariant at its resumption is
 again `main`'s context. -/
 theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt × Nat)}

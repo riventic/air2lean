@@ -26,7 +26,8 @@ case "${1:---check-artifacts}" in
 esac
 python3 -B scripts/fixture-exports.py check futures
 python3 -B scripts/lean-deps.py --build tests/roadmap/futures
-for proof in $case_dir/Futures/Proofs.lean ZigLean/Conc/FutureLemmas.lean ZigLean/Conc/Future.lean; do
+for proof in $case_dir/Futures/Proofs.lean $case_dir/Futures/Strict.lean ZigLean/Conc/FutureLemmas.lean \
+    ZigLean/Conc/Future.lean ZigLean/Sep/Full/Future.lean; do
   if grep -nE '\b(sorry|admit|native_decide|axiom)\b' "$proof"; then
     echo "untrusted declaration in $proof" >&2; exit 1
   fi
@@ -50,6 +51,7 @@ for version in "${versions[@]}"; do
   "${lean_cmd[@]}" -R "$out" -o "$out/Futures/Gen.olean" "$out/Futures/Gen.lean"
   "${lean_cmd[@]}" -R "$out" -o "$out/FuturesFallible/Gen.olean" "$out/FuturesFallible/Gen.lean"
   "${lean_cmd[@]}" -R $case_dir $case_dir/Futures/Proofs.lean
+  "${lean_cmd[@]}" -R $case_dir $case_dir/Futures/Strict.lean
   "${lean_cmd[@]}" -R $case_dir --run $case_dir/Futures/Runtime.lean
   "${lean_cmd[@]}" --run $case_dir/FallibleRuntime.lean
   echo "futures: proofs and schedules over the $version translation passed"
