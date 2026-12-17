@@ -2116,6 +2116,7 @@ class Renderer:
         self.shape = shape_of(program)
         self.slice_len = {}
         self.blocks = 0  # labels and temporaries of ext expression blocks
+        self.errs = 0  # error captures of lang expressions (`errN`)
         self.heap = False
         self.arena = False  # a lang program's `with_arena` (LangRenderer)
 
@@ -4223,13 +4224,14 @@ class LangRenderer(Renderer):
         # rejects a capture that shadows the outer one.
         if tag == "catch_sw":
             call = f"{e[1]}({', '.join(self.expr(a) for a in e[2])})"
-            self.blocks += 1
-            err = f"err{self.blocks}"
+            self.errs += 1
+            err = f"err{self.errs}"
             return (f"({call} catch |{err}| switch ({err}) {{ error.Fuzz => {self.expr(e[3])}, "
                     f"error.Other => {self.expr(e[4])} }})")
         if tag == "eu_val":
             self.blocks += 1
-            v, err = f"ev{self.blocks}", f"err{self.blocks}"
+            self.errs += 1
+            v, err = f"ev{self.blocks}", f"err{self.errs}"
             return (f"(if ({e[1]}) |{v}| {v} else |{err}| switch ({err}) {{ error.Fuzz => {self.expr(e[2])}, "
                     f"error.Other => {self.expr(e[3])} }})")
         if tag == "rcall":
