@@ -1021,7 +1021,7 @@ without the native fields), so `a.ptr`, `io.vtable`, `f.result` and a literal
 `Allocator{ .ptr = …, .vtable = … }` have no translation: the projection or record that the
 emitter would write does not type in Lean. A field *pointer* into memory is an address and is
 not concerned (`fieldKnown`); what a load through it reads is the decoder's business
-(`docs/model-handle-bytes.md`). -/
+(`docs/architecture-audit/model-handle-bytes.md`). -/
 def valueFields? (types : Array Ty) (c : TyId) : Option Nat :=
   match types[c]? with
   | some (.struct _ _ fs) | some (.union _ _ _ fs) => some fs.size
@@ -3799,7 +3799,8 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
   | _ => pure ()
 
 /-- A big-endian profile (T03, `ZigLean/Endian.lean`) parameterizes the byte order of
-integers, floats, slices, enums, packed structs and unions (their backing integer and bit-pointer
+integers, floats (an `f80` in memory as a `u80` up to Zig 0.16, as two words from 0.17:
+`Dialect.f80Words`; its soft-float arithmetic stays rejected), slices, enums, packed structs and unions (their backing integer and bit-pointer
 hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
 aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
 memory except the futex word, so they are the same at both orders. The rest is unqualified on a
@@ -3830,7 +3831,6 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
           (Zig 0.17)"
     | _ => pure ()
     match t with
-    | .float 80 => fail "`f80`"
     -- A packed union is its backing integer at the profile's order (`Zig.PackedU.getOf`, …,
     -- `ZigLean/PackedRepr.lean`), every field at its low bits. Zig 0.16 on gives every field the
     -- union's width; a narrower field (up to 0.15.2) has no big-endian evidence.
@@ -3865,7 +3865,34 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       unless bits ≤ 8 || bits % 8 == 0 do
         fail s!"an atomic op on a {bits}-bit integer representation (neither at most one byte nor a \
           whole number of bytes)"
+  let isF80 (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
+    match (f.types[t]? : Option Ty) with
+    | some (.float 80) => true
+    | some (.vector _ c) => f.types[c]? == some (.float 80)
+    | _ => false
   for i in insts do
+    -- An `f80` value is admitted in memory (its layout: `Dialect.f80AlignCap`, `Zig.floatEncOf`),
+    -- through `@bitCast`, `-x` and `@abs` (sign-bit ops). Every other `f80` op is a compiler_rt
+    -- soft-float routine on these targets (`__addxf3`, `__ltxf2`, `__extendxftf2`, …), which reads
+    -- a noncanonical encoding where the reference rules model the x87 (`docs/floats.md` §Targets);
+    -- premise MTH-04 states that lowering for aarch64 only.
+    let floatOperands : Array Val := match i.op with
+      | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .cmp _ a b => #[a, b]
+      | .floatRound _ a | .sqrt a | .libm _ a | .floatConv a | .floatFromInt a
+      | .intFromFloat _ a | .reduce _ a => #[a]
+      | .mulAdd a b c => #[a, b, c]
+      | _ => #[]
+    -- Fail closed on the result side: an instruction whose value is an `f80` only moves one or
+    -- flips its sign bit (an op not named here, a future one too, is rejected).
+    let movesValue : Bool := match i.op with
+      | .arg _ | .bitcast .. | .neg _ | .abs _ | .load _ | .retLoad _ | .ptrElemVal .. | .arrayElemVal ..
+      | .sliceElemVal .. | .structFieldVal .. | .optPayload _ | .errPayload _ | .call .. | .block _
+      | .select .. | .«try» .. => true
+      | _ => false
+    if (!floatOperands.isEmpty && floatOperands.any (isF80 ∘ tyOf)) ||
+        (isF80 (some i.ty) && !movesValue) then
+      fail "an `f80` operation other than `@bitCast`, `-x` and `@abs` (compiler_rt soft float on \
+        this target; premise MTH-04 covers aarch64 only)"
     match i.op with
     | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
     | .asm .. => fail "inline assembly"
@@ -3914,6 +3941,60 @@ def checkForLenFact (f : Func) (insts : Array Inst) : Except String Unit := do
         (`unchecked_ib` lacks \"for_len\"): with runtime safety off it may hide an unequal \
         `for` operand length; re-export with a compiler built from zig-patch"
 
+/-- The slice `s` whose pointer `v` is, through pointer casts: `v` is `slice_ptr(s)` cast to an
+array pointer, the operand `Sema.upgradeToArrayPtr` leaves (`checkCopyLenFact`). -/
+def castSlicePtr? (byId : Std.HashMap InstId Inst) : Nat → Val → Option Val
+  | fuel + 1, .inst id => match byId[id]? with
+    | some ⟨_, _, .bitcast _ a⟩ => match a with
+      | .inst a' => match byId[a']? with
+        | some ⟨_, _, .slicePtr s⟩ => some s
+        | _ => castSlicePtr? byId fuel a
+      | _ => none
+    | _ => none
+  | _, _ => none
+
+/-- Interim, fail closed (audit 2026-12-17, candidate 3; `docs/illegal-behavior.md` row 25):
+when exactly one length of a `@memcpy`/`@memmove` is comptime-known, Sema casts the other
+operand, a slice `s`, to `*[N]T` (`upgradeToArrayPtr`). With runtime safety on it first checks
+`s.len == N` (`copyLenMismatch`; `memcpyLenMismatch` in 0.14.1); with it off the AIR holds no
+other length, so both operands have the count `N` and `s.len ≠ N`, illegal behaviour, would
+copy `N` items. Each such operand needs that check of its slice earlier in the copy's own body,
+else the function is rejected. This also rejects the legal `s[0..N]` with safety off (the same
+AIR): a conservative over-approximation. Transitional, ledger `copy-len-fact`: replaced by a
+fact check once the exporter records the length (`unchecked_ib` `copy_len`, the row-27
+mechanism of `checkForLenFact`). -/
+def checkCopyLenFact (f : Func) (insts : Array Inst) : Except String Unit := do
+  let byId : Std.HashMap InstId Inst := insts.foldl (init := {}) fun m i => m.insert i.id i
+  let checked (s : Val) (n : Nat) (g : Inst) : Bool := g.safetyCheck?.any fun c =>
+    (c.member == "copyLenMismatch" || c.member == "memcpyLenMismatch") && match c.ok with
+      | .inst cid => match byId[cid]? with
+        | some ⟨_, _, .cmp .eq a b⟩ =>
+          let isLen (v : Val) := match v with
+            | .inst l => match byId[l]? with
+              | some ⟨_, _, .sliceLen s'⟩ => s' == s
+              | _ => false
+            | _ => false
+          let isN (v : Val) := match v with | .int _ k => k == (n : Int) | _ => false
+          (isLen a && isN b) || (isLen b && isN a)
+        | _ => false
+      | _ => false
+  for body in bodyLists f.body do
+    for (i, k) in body.zipIdx do
+      let .memcpy _ dst src := i.op | continue
+      for v in #[dst, src] do
+        let .inst vid := v | continue
+        let some o := byId[vid]? | continue
+        let some (.ptr "one" _ c) := f.types[o.ty]? | continue
+        let some (.array n _ _) := f.types[c]? | continue
+        let some s := castSlicePtr? byId insts.size v | continue
+        unless (body.extract 0 k).any (checked s n) do
+          throw s!"{f.name}: inst {i.id}: a `@memcpy`/`@memmove` operand is a slice cast to \
+            `*[{n}]T` with no check that its length is {n}: with runtime safety off Sema drops the \
+            other operand's length (`upgradeToArrayPtr`), so unequal lengths would go unnoticed; \
+            this needs the copy length fact in the export (`unchecked_ib`), which no exporter \
+            records yet (docs/illegal-behavior.md row 25). Turn runtime safety on around the copy, \
+            or pass two slices"
+
 /-- `@errorName` (`error_name`). -/
 def Op.isErrorName : Op → Bool
   | .errorName _ => true
@@ -3953,6 +4034,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
   let insts := f.allInsts
   checkNanSentinel f insts
   checkForLenFact f insts
+  checkCopyLenFact f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,
   -- `usize`, allocation and the `@tagName`/`@errorName` slices. An integer atomic op is the same
   -- op at every pointer width (`ZigLean/Conc/Call.lean`); a pointer atomic is rejected in
@@ -5724,6 +5806,8 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with
     category := .unsupportedSemantics } (checkForLenFact f insts)
+  log := log.record { (checkDiagnostic file f .instructionFailure) with
+    category := .unsupportedSemantics } (checkCopyLenFact f insts)
   let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)
   let escaping := escapingAllocs f
   let localRoots := placeRoots insts

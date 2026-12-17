@@ -44,7 +44,7 @@ private def reject (j : Json) (diagnostic : String) : IO Unit :=
   | .error e => require ((e.splitOn diagnostic).length > 1) s!"wrong diagnostic: {e} (expected {diagnostic})"
 private def writeCase (dir : System.FilePath) (name : String) (j : Json) (checks : String) : IO Unit := do
   let f ← accept j
-  IO.FS.writeFile (dir / (name ++ ".lean")) (emit #[f] "Dispatch" "" .ieee ++
+  IO.FS.writeFile (dir / (name ++ ".lean")) (emit #[f] "Dispatch" "" ++
     "\nprivate def successful {α : Type} (r : Zig.Result α) : Option α := Option.bind r Except.toOption\n" ++ checks ++ "\n")
 
 private def stepFile : Json := file "step" #[0]

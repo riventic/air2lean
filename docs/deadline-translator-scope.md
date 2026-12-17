@@ -1,5 +1,8 @@
 # Selected timed emission: acyclic source candidate
 
+This page is a historical record of the timed emission candidate that ROOT selected; it is not
+updated. The current timed scheduler is described in [deadline-runtime.md](deadline-runtime.md).
+
 Status: ROOT selected q3 passed the bounded acyclic generated interpreter pipeline.
 All four retained AIR exports produced actual generated definitions, elaborated and ran
 successfully. Ordinary timed source emission remains unsupported; source atomic
