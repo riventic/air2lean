@@ -33,7 +33,8 @@ private def types : Array Ty := #[
   .ptr "one" false 34, .optional 33, .ptr "one" false 13,                    -- 38..40: *Allocator, ?[]u8, *Cell
   .tuple #[0, 23], .ptr "many" false 32, .optional 42,                       -- 41..43: tuple, [*]u8, ?[*]u8
   .union "m.U" "extern" none #[("a", 0), ("b", 28)], .ptr "one" false 44,    -- 44..45: extern union U, *U
-  .struct "m.Holder" "auto" #[("u", 45)], .ptr "one" false 46]               -- 46..47: Holder{*U}, *Holder
+  .struct "m.Holder" "auto" #[("u", 45)], .ptr "one" false 46,               -- 46..47: Holder{*U}, *Holder
+  .union "m.Fns" "extern" none #[("a", 6), ("b", 5)], .ptr "one" false 48]   -- 48..49: Fns{*u32, *anyopaque}, *Fns
 
 private def layouts : Array Layout := #[
   {size := some 4, align := some 4}, {}, ptrLayout 1, optLayout,
@@ -53,7 +54,8 @@ private def layouts : Array Layout := #[
   ptrLayout 8, {size := some 16, align := some 8}, ptrLayout 8,
   {size := some 8, align := some 4, offsets := #[0, 4]}, ptrLayout 1, optLayout,
   {size := some 8, align := some 8}, ptrLayout 8,
-  {size := some 8, align := some 8, offsets := #[0]}, ptrLayout 8]
+  {size := some 8, align := some 8, offsets := #[0]}, ptrLayout 8,
+  {size := some 8, align := some 8}, ptrLayout 8]
 
 private def tyOk (id : TyId) : Except String Unit := checkTy "probe.f" types layouts 0 id
 
@@ -113,13 +115,14 @@ def main : IO Unit := do
     -- A typed↔typed cast that changes the decoder over error storage stays rejected.
     for (s, d) in [(20, 6), (6, 20)] do
       require (has (ptrCast model s d) "symbolic") s!"cast {s} → {d}: {describe (ptrCast model s d)}"
-    -- Recovering a pointer that reaches a bare union, directly or through a typed pointer, stays
-    -- rejected until a union field write keeps foreign bytes (claude/sound-union-write); erasing
-    -- one is admitted.
+    -- Recovering a pointer that reaches a bare union with a partial field write (an aggregate
+    -- field or fields of different sizes), directly or through a typed pointer, stays rejected
+    -- until a union field write keeps foreign bytes (claude/sound-union-write); erasing one is
+    -- admitted, and so is recovering a union whose field stores cover every byte (Fns).
     for (s, d) in [(5, 45), (2, 45), (5, 47)] do
       require (has (ptrCast model s d) "bare (extern, packed or untagged) union")
         s!"cast {s} → {d}: {describe (ptrCast model s d)}"
-    for (s, d) in [(45, 5), (47, 5)] do
+    for (s, d) in [(45, 5), (47, 5), (5, 49)] do
       require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
   -- Zig rejects these at compile time; a hand-made AIR that has them is rejected all the same.
   let arg : Inst := { id := 0, ty := 2, op := .arg 0 }

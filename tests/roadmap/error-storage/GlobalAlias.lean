@@ -172,8 +172,10 @@ def main : IO Unit := do
   let capBudgetLayouts := layouts ++ #[{size := some 2, align := some 2, offsets := #[0]}, pointer 2] ++ budgetChainLayouts
   -- The cast alone (`checkOp`): a whole function stops earlier, at `checkTy`'s 256-level
   -- traversal bound for the 1100-deep chain.
-  let budgetCx : CheckCtx := { fnName := "folded_alias.exhaustedCapabilityCast", types := capBudgetTypes,
-    layouts := capBudgetLayouts, instTys := #[(0, 8)], places := #[], dialect := some (.ofVersion .v0_16_0) }
+  let budgetCx : CheckCtx := {
+    fnName := "folded_alias.exhaustedCapabilityCast", types := capBudgetTypes,
+    layouts := capBudgetLayouts, instTys := #[(0, 8)], places := #[],
+    dialect := some (.ofVersion .v0_16_0) }
   match checkOp budgetCx 0 cyclePtr (.bitcast false (.inst 0)) with
   | .ok _ => throw (IO.userError "accepted negative folded_alias.exhaustedCapabilityCast")
   | .error e => unless (e.splitOn "unresolved or cyclic symbolic storage provenance").length > 1 do

@@ -85,7 +85,7 @@ reached only by a later recovery, which is itself checked.
 | std-declared opaque types (`Io.AnyFuture`) | a model handle, not program storage; rejected in every use by `checkTy`, and neither side of a round trip in `CheckCtx.bitcast` |
 | R-d (escapes from error-bearing globals: an interface over a context in a global, `Io.Threaded.global_single_threaded.io()`) | its own PR, with the `GlobalAlias.lean` negatives as differential rows |
 | a capability walk that does not finish (unknown type, `anyerror` set, budget) | `none` fails closed |
-| recovery from an opaque pointer of a pointee that reaches a bare union | a union field write would drop foreign bytes (review finding 1 below); until `claude/sound-union-write` |
+| recovery from an opaque pointer of a pointee that reaches a bare union with an aggregate field or fields of different sizes | a union field write would drop foreign bytes (review finding 1 below); until `claude/sound-union-write` |
 
 ## Review findings outside the cast rules (2026-12-17)
 
@@ -105,8 +105,14 @@ rather than fixed here:
      recovered over an `anyerror!u32` that holds an error makes the error union read `.ok`.
      This input was rejected before this change, because erasing `*anyerror!u32` failed R-a.
      So this change rejects it (fail closed): a recovery from an opaque pointer whose pointee
-     reaches a bare (extern, packed or untagged) union, by value or through a typed pointer, is
-     rejected (`CheckCtx.bitcast`, `castReach`). Erasing such a pointer stays admitted.
+     reaches a bare (extern, packed or untagged) union with a partial field write is rejected,
+     whether the union is reached by value or through a typed pointer (`CheckCtx.bitcast`,
+     `castReach`). A union has a partial field write when it has an aggregate field or fields of
+     different sizes. A union whose fields are all scalars of one size is exempt, because a
+     field store there covers every byte and `default` is never written back.
+     `os.linux.Sigaction`'s handler, two function pointers, is such a union, and `Io.Threaded`
+     embeds it. Without the exemption the rule rejected 101 recoveries in the twrite closure.
+     Erasing such a pointer stays admitted.
    - The fix is the follow-up branch `claude/sound-union-write` (note
      `2026-12-17-union-field-write-default.md`). Once it lands, the recovery rejection above is
      dropped.

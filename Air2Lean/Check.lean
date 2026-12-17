@@ -2224,10 +2224,23 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         -- wrote. Over a recovered error union that turns a held error into `.ok`
         -- (`docs/architecture-audit/2026-12-17-error-storage-cast-rules.md`, review finding 1;
         -- follow-up branch claude/sound-union-write).
-        let bareUnion := castReach cx.types target (fun | .other _ => true | _ => false)
-          (fun | .union _ _ none _ => true | _ => false)
+        -- A union is exempt when no field write can keep `default` bytes: every field is a
+        -- scalar (no nested path to write a part of it) of one size, so a field store covers
+        -- every byte (`os.linux.Sigaction`'s handler: two function pointers).
+        let scalar (t : TyId) : Bool := match cx.types[t]? with
+          | some (.int ..) | some .bool | some (.float _) | some (.enum ..) | some (.ptr ..) => true
+          | some (.optional c) => (cx.types[c]?.map fun | .ptr .. => true | _ => false).getD false
+          | _ => false
+        let size (t : TyId) : Option Nat := (cx.layouts[t]?.bind (·.size))
+        let partialWrite : Ty → Bool
+          | .union _ _ none fields =>
+            let sizes := fields.map (size ·.2)
+            !(fields.all (scalar ·.2) && sizes.all (· == sizes[0]?.getD none) &&
+              sizes.all Option.isSome)
+          | _ => false
+        let bareUnion := castReach cx.types target (fun | .other _ => true | _ => false) partialWrite
         if fromOpaque && bareUnion != some false then
-          cx.fail line "recovering a pointer that reaches a bare (extern, packed or untagged) union from an opaque pointer: a field write would re-encode the union and drop bytes another type wrote"
+          cx.fail line "recovering a pointer that reaches a bare (extern, packed or untagged) union with an aggregate field or fields of different sizes from an opaque pointer: a field write would re-encode the union and drop bytes another type wrote"
         unless qualifierOnly || optionalWrapOnly || fromOpaque || toOpaque do
           let some sourceCap := castCapability source
             | cx.fail line "a pointer cast has unresolved or cyclic symbolic storage provenance"
