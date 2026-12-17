@@ -69,7 +69,7 @@ f.c ──zig translate-c──▶ c_f.zig ──patched Zig 0.17.1 (AIR only)�
 > `compiler_rt` function (`memcpy`, `memset`, `memcmp`, `strlen`): the image is the program's
 > object built with `-fcompiler-rt` (`compiler_rt` a module of the program's compilation, in
 > ReleaseSafe), linked with no second `compiler_rt`, not the image of a plain `zig build-exe`,
-> which links a separately built ReleaseFast `compiler_rt` (pending maintainer decision D1). It is not a
+> which links a separately built ReleaseFast `compiler_rt` (maintainer decision D1, 2026-12-17). It is not a
 > claim about `f.c` under ISO C or as compiled by gcc or clang. translate-c, the musl headers
 > it reads, the Zig front end up to AIR and the patched AIR exporter are in the trusted base.
 > Where translate-c's Zig is stricter than C (a ReleaseSafe panic on signed overflow, on a
