@@ -151,9 +151,13 @@ run_meta do
   let y := mkConst `y
   let z := mkConst `z
   let f := mkApp (mkConst `f)
-  unless cyclicRewrite #[] x (f x) &&
-      cyclicRewrite #[(x, f y), (y, f z)] z (f x) &&
-      !cyclicRewrite #[(x, f y), (y, f z)] z (mkNatLit 2) do
+  unless cyclicRewrite #[(x, f x)] &&
+      cyclicRewrite #[(x, f y), (y, f z), (z, f x)] &&
+      cyclicRewrite #[(x, f y), (y, z), (f z, x)] &&
+      cyclicRewrite #[(x, f y), (f z, x), (y, z)] &&
+      cyclicRewrite #[(f y, mkNatLit 2), (x, f y), (f z, x), (y, z)] &&
+      !cyclicRewrite #[(x, f y), (y, z), (f z, mkNatLit 2)] &&
+      !cyclicRewrite #[(x, f y), (y, f z), (z, mkNatLit 2)] do
     throwError "incorrect local rewrite cycle detection"
 
 -- The value types: words, numbers, enumerations, structures of values and proofs; not a

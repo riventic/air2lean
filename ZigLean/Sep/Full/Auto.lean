@@ -4389,32 +4389,47 @@ def stuckUnknown? (Q : Expr) : MetaM (Option (MVarId × List Name × Array Expr)
 
 /-! ## Updates into a postcondition: the planner -/
 
-/-- Does rewriting `lhs` to `rhs` expose `lhs` again, possibly through earlier local
-equations? Follow occurrences in right sides without expanding terms. Each earlier
-equation needs visiting at most once, even when it duplicates a subterm. -/
-def cyclicRewrite (rules : Array (Expr × Expr)) (lhs rhs : Expr) : Bool := Id.run do
-  let mut pending := [rhs]
-  let mut seen : Std.HashSet Expr := {}
-  for _ in [:rules.size + 1] do
-    let e :: rest := pending | return false
-    if (e.find? (· == lhs)).isSome then return true
-    pending := rest
-    for (l, r) in rules do
-      if !seen.contains r && (e.find? (· == l)).isSome then
-        pending := r :: pending
-        seen := seen.insert r
+/-- Screen local equations for syntactic cycles. Recheck every right side because a
+new rule can create a redex inside an old term (`x = f y`, `f z = x`, then `y = z`).
+`Expr.replace` shares repeated subterms. Conservatively decline competing rewrites
+of the same term and chains that do not stabilize within the traversal budget. -/
+def cyclicRewrite (rules : Array (Expr × Expr)) : Bool := Id.run do
+  let mut rewrites : Std.HashMap Expr Expr := {}
+  for (l, r) in rules do
+    if let some prev := rewrites.get? l then
+      if prev != r then return true
+    rewrites := rewrites.insert l r
+  for (l, r) in rules do
+    let mut e := r
+    for i in [:rules.size + 1] do
+      if (e.find? (· == l)).isSome then return true
+      -- Simplify inner redexes first, as simp does. A rule for `f y` must not
+      -- mask the redex `f z` created when `y` simplifies to `z`.
+      let next := e.replace fun x => do
+        let value ← rewrites.get? x
+        guard (x.find? (fun y => y != x && rewrites.contains y)).isNone
+        return value
+      if next == e then break
+      if i == rules.size then return true
+      e := next
   return false
 
 /-- Local equations are facts even when unsafe as forward rewrites. Keep the first
 direction in context order and skip an equation that would close a syntactic cycle. -/
 private def localRewrites (hs : Array FVarId) : MetaM SimpTheorems := do
   let mut thms : SimpTheorems := {}
-  let mut rules := #[]
-  for h in hs do
+  let eqs ← hs.mapM fun h => do
     let ty ← instantiateMVars (← h.getType)
-    if let some (_, lhs, rhs) := ty.eq? then
-      if cyclicRewrite rules lhs rhs then continue
-      rules := rules.push (lhs, rhs)
+    return ty.eq?.map fun (_, lhs, rhs) => (lhs, rhs)
+  -- The common acyclic context needs only one pass over the equations.
+  let screen := cyclicRewrite (eqs.filterMap id)
+  let mut rules := #[]
+  for h in hs, eq in eqs do
+    if screen then
+      if let some rule := eq then
+        let next := rules.push rule
+        if cyclicRewrite next then continue
+        rules := next
     thms ← thms.add (.fvar h) #[] (mkFVar h)
   return thms
 
