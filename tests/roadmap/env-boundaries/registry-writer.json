@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "models": [],
+  "interfaces": [
+    {
+      "interface": "std.Io.Writer",
+      "struct": "Io.Writer.VTable",
+      "contract": "Zig.Full.writerDrainPre",
+      "premise": "EXT-05"
+    }
+  ]
+}
