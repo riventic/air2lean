@@ -106,7 +106,17 @@ original unnarrowed `fmt` — matching `Float fmt` inside each branch would only
 *expected type*, not substitute `fmt` in an explicit argument used there (see `Value.lean`'s
 `Float.inf`/`Float.nan`). -/
 
-private def Float.libmImpl (op : LibmOp) {fmt : FloatFmt} (x : Float fmt) : Float fmt :=
+/-- The routine that implements the transcendental functions of one profile: its key is
+`BuildProfile.libmKey` (Zig version, target triple, ABI, CPU and features), written by the
+translator into every call. The targets link different routines (compiler_rt without libc,
+libSystem on macOS) and compiler_rt itself differs between targets and versions, so the model has
+one unrelated function per key (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
+structure LibmImpl where
+  key : String
+  deriving DecidableEq, Repr, Inhabited
+
+private def Float.libmImpl (_ : LibmImpl) (op : LibmOp) {fmt : FloatFmt} (x : Float fmt) :
+    Float fmt :=
   let raw := x.bits.toNat
   let resultBits : Nat := match fmt with
     | .f16 =>
@@ -147,8 +157,10 @@ private def Float.libmImpl (op : LibmOp) {fmt : FloatFmt} (x : Float fmt) : Floa
   ⟨.ofNat fmt.width resultBits⟩
 
 /-- `@sin`/`@cos`/`@tan`/`@exp`/`@exp2`/`@log`/`@log2`/`@log10`: no defining equation (see the
-module docstring) — `Float.libmImpl` supplies the compiled behaviour. -/
+module docstring) — `Float.libmImpl` supplies the compiled behaviour (the differential test's
+compiler_rt archive, for every key). One function per profile key `impl`; functions of
+different keys are unrelated (premise MTH-02). -/
 @[implemented_by Float.libmImpl]
-opaque Float.libm (op : LibmOp) {fmt : FloatFmt} (x : Float fmt) : Float fmt
+opaque Float.libm (impl : LibmImpl) (op : LibmOp) {fmt : FloatFmt} (x : Float fmt) : Float fmt
 
 end Zig

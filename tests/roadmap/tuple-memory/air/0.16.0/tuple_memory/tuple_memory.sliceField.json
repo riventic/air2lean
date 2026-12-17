@@ -1,0 +1,501 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "tuple_memory.sliceField",
+ "module": "root",
+ "src": {
+  "file": "tuple_memory.zig",
+  "module": "tuple_memory",
+  "decl_line": 103
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 3,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
+    },
+    {
+     "ty": 1,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 4,
+     "ptr": {
+      "global": 0,
+      "off": 8
+     }
+    },
+    {
+     "ty": 5,
+     "slice_ptr": {
+      "ty": 6,
+      "ptr": {
+       "global": 1,
+       "off": 0
+      }
+     },
+     "slice_len": {
+      "ty": 0,
+      "val": "4"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 17
+  },
+  {
+   "id": 5,
+   "tag": "load",
+   "ty": 5,
+   "args": [
+    {
+     "ty": 4,
+     "ptr": {
+      "global": 0,
+      "off": 8
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "slice_len",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "cmp_lt",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "inst": 6
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 11,
+     "tag": "cond_br",
+     "ty": 8,
+     "args": [
+      {
+       "inst": 7
+      }
+     ],
+     "then": [
+      {
+       "id": 12,
+       "tag": "br",
+       "ty": 8,
+       "target": 10,
+       "args": [
+        {
+         "ty": 2,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 8,
+       "tag": "call",
+       "ty": 8,
+       "callee": {
+        "ty": 9,
+        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "inst": 0
+        },
+        {
+         "inst": 6
+        }
+       ]
+      },
+      {
+       "id": 9,
+       "tag": "unreach",
+       "ty": 8
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "tag": "slice_elem_ptr",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 5
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 13
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 26
+  },
+  {
+   "id": 16,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "ty": 3,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "tag": "add_wrap",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 14
+    },
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 19,
+   "tag": "ret_safe",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 17
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "name": "tuple_memory.gs",
+   "module": "root",
+   "ty": 11,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 11,
+    "elems": [
+     {
+      "ty": 1,
+      "val": "0"
+     },
+     {
+      "ty": 5,
+      "slice_ptr": {
+       "ty": 6,
+       "ptr": {
+        "global": 2,
+        "off": 0
+       }
+      },
+      "slice_len": {
+       "ty": 0,
+       "val": "0"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "tuple_memory.word",
+   "module": "root",
+   "ty": 12,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 12,
+    "elems": [
+     {
+      "ty": 1,
+      "val": "16"
+     },
+     {
+      "ty": 1,
+      "val": "32"
+     },
+     {
+      "ty": 1,
+      "val": "48"
+     },
+     {
+      "ty": 1,
+      "val": "64"
+     }
+    ]
+   }
+  },
+  {
+   "ty": 13,
+   "const": true,
+   "init": {
+    "ty": 13,
+    "elems": [
+     {
+      "ty": 1,
+      "val": "0"
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 1,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 5,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": true,
+   "child": 1,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": true,
+   "child": 1,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn (usize, usize) noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 1,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "tuple",
+   "fields": [
+    {
+     "ty": 1,
+     "offset": 0
+    },
+    {
+     "ty": 5,
+     "offset": 8
+    }
+   ],
+   "abi_size": 24,
+   "abi_align": 8
+  },
+  {
+   "k": "array",
+   "len": 4,
+   "child": 1,
+   "sentinel": false,
+   "abi_size": 4,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 0,
+   "child": 1,
+   "sentinel": true,
+   "sentinel_value": {
+    "ty": 1,
+    "val": "0"
+   },
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ]
+}

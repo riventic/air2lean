@@ -10,8 +10,8 @@ Each version's walk of `main` and the two waiters is its generated code; every s
 lemma here, for every layout (`Layout`) and every implementation of the sync objects
 (`MutexImpl`, `CondImpl`), as `Proofs/Handoff/Ops.lean` for the one-waiter hand-off:
 
-- **`io`**: a read of the `Gate`'s `io` prefix, read-shared in the protocol's rest (`U_rec`,
-  `io_rest`, `io_cov`; `StructLo.io_rest`).
+- **`io`**: a read of the `Gate`'s `io` prefix, read-shared in the protocol's rest (the
+  library's `FLock.Fits.wp_readIo`; a read's record keeps `U`: `U_rec`).
 - **Field pointers** (`projI`): the `Gate` is block 0 (`StructLo.proj`).
 - **The sync objects**: `main`'s and a waiter's `lock` and `unlock`, a waiter's condition wait
   (`wp_cwait`, with the contract's client premises `cwait_ok`, `cwait_live`), `main`'s
@@ -60,20 +60,6 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
     rcases h' with ⟨u, hh, hle⟩ | hb
     · exact .inl ⟨u, hh, VClock.le_trans hle (hclk u)⟩
     · exact .inr (LockWord.before_atomics rfl hb)
-
-/-- **`io` is in the protocol's rest** (the obligation of `FLock.Fits.wp_readRest`), for a layout
-with an `io` prefix of `Io`'s size whose load alignment `a` divides the `Gate`'s. -/
-theorem io_rest {a : Nat} (hio : Lo.io = Enc.size Io) (ha : a ∣ Lo.align) (G : ThreadId → Gh)
-    (rX : Res) (m : Mem) (hu : U Lo G rX m) :
-    ∃ r A S K' bs, up (bytesAt sPtr A S K' bs) r ∧
-      (∀ l fc, r.heap l = some fc → rX.heap l = some fc) ∧ bs.size = Enc.size Io ∧
-      Enc.decode bs = pure (⟨⟩ : Io) ∧ (A + sPtr.off.toNat) % a = 0 ∧ K' ≠ .constGlobal :=
-  StructLo.io_rest (S := Lo.st) hio ha hu.rest
-
-/-- `io`'s accesses cover its bytes (`FLock.Fits.wp_readRest`). -/
-theorem io_cov (hio : Lo.io = Enc.size Io) :
-    Conc.Covers Lo.st.IoR 0 sPtr.off.toNat (Enc.size Io) :=
-  StructLo.io_cov (S := Lo.st) hio
 
 /-! ## Field pointers and the threads -/
 

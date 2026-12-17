@@ -49,7 +49,7 @@ FEATURES = '  d.aarch64Lowers (d.features.contains "outline_atomics" && !d.featu
 KIND = "  let .cmpxchg weak ptr .. := op | return\n"
 LSE2 = '  d.aarch64Lowers (d.features.contains "lse2")\n'
 SC_LOAD = "  let .atomicLoad ptr .seqCst := op | return\n"
-FLOAT_CAP = "    | some (.float bits) => { l with alignCap := dialect.floatAlignCap bits }\n"
+FLOAT_CAP = "      let l := { l with alignCap := dialect.floatAlignCap bits }\n"
 FLOAT_VERSIONS = "    else if t.floatAlign8.any fun (b, vs) => b == bits && vs.contains d.version then some 8\n"
 # mutant -> (file, [(old, new)])
 MUTANTS = {
@@ -60,7 +60,7 @@ MUTANTS = {
     "sc-load16-lse2-ignored": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers false\n")]),
     "sc-load16-any-order": ("Air2Lean/Check.lean", [(SC_LOAD, "  let .atomicLoad ptr _ := op | return\n")]),
     "float-align-cap-dropped": ("Air2Lean/Air/Normalize.lean",
-                                [(FLOAT_CAP, "    | some (.float _) => { l with alignCap := none }\n")]),
+                                [(FLOAT_CAP, "      let l := { l with alignCap := none }\n")]),
     "float-align8-every-version": ("Air2Lean/Air/Dialect.lean",
                                    [(FLOAT_VERSIONS, FLOAT_VERSIONS.replace("vs.contains d.version", "!vs.isEmpty"))]),
 }

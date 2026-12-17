@@ -141,12 +141,7 @@ theorem reallocAdvanced_spec (s : Slice) (n ra : BitVec 64) (bs : Array Byte)
       (mem_Allocator_reallocAdvanced__anon_0df1ef68623e ⟨ctx, vtp⟩ s n ra)
       (fun r => I.own ⋆ (I.reallocResult 0 φ s.ptr bs n n.toNat r ⋆ (vtR vtp fns.toList ⋆
         (cur t ⋆ sp t S D)))) := by
-  -- The wrapper names alignment 1 both as the enum literal and as its log2 `⟨0#6⟩`, which `fsym`
-  -- does not unify (ledger `enum-literal-unify`).
-  fsym [hA, fun len ra (h1 : 0 < len.toNat) (h2 : I.fits len.toNat 0) =>
-      show FTotalTriple (I.own ⋆ I.fee φ) (heap_FixedBufferAllocator_alloc ctx len ⟨0#6⟩ ra)
-        (I.allocPost len.toNat 0 φ) from hA len ra h1 h2,
-    hM, mulWithOverflow_one, free_spec ctx vtp I φ _ _ _ hF,
+  fsym [hA, hM, mulWithOverflow_one, free_spec ctx vtp I φ _ _ _ hF,
     fun (s : Slice) ra (h : 0 < s.len.toNat) =>
       hF s ra (Array.replicate s.len.toNat .undef) (by simp) (by simpa using h)]
 
@@ -170,10 +165,7 @@ theorem realloc_spec (s : Slice) (n : BitVec 64) (bs : Array Byte)
       (mem_Allocator_realloc__anon_af0c43114565 ⟨ctx, vtp⟩ s n)
       (fun r => I.own ⋆ (I.reallocResult 0 φ s.ptr bs n n.toNat r ⋆ (vtR vtp fns.toList ⋆
         (cur t ⋆ sp t S D)))) := by
-  fsym [hA, fun len ra (h1 : 0 < len.toNat) (h2 : I.fits len.toNat 0) =>
-      show FTotalTriple (I.own ⋆ I.fee φ) (heap_FixedBufferAllocator_alloc ctx len ⟨0#6⟩ ra)
-        (I.allocPost len.toNat 0 φ) from hA len ra h1 h2,
-    hM, mulWithOverflow_one, free_spec ctx vtp I φ _ _ _ hF,
+  fsym [hA, hM, mulWithOverflow_one, free_spec ctx vtp I φ _ _ _ hF,
     fun (s : Slice) ra (h : 0 < s.len.toNat) =>
       hF s ra (Array.replicate s.len.toNat .undef) (by simp) (by simpa using h)]
 

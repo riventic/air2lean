@@ -255,7 +255,7 @@ def copyWithin (p0 : Zig.Slice) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : BitVec 6
             throw .panic)) : Zig.MM copyWithinLocals copyWithinExit) with
         | .br29 => (do
           let i34 ← pure i25.ptr
-          Zig.callM (Zig.memmove 4 4 4 i14.ptr i34 i14.len)
+          Zig.callM (Zig.checkCopyLen i14.len i25.len >>= fun _ => Zig.memmove 4 4 4 i14.ptr i34 i14.len)
           pure .ret)
         | e => pure e)
       | e => pure e)
