@@ -470,6 +470,21 @@ class FixtureTests(unittest.TestCase):
                 errors, _ = self.fixture.check(write=True)
                 self.assertTrue(any(message in e for e in errors), errors)
 
+    def test_register_cites_only_defined_or_marked_premises(self):
+        """A register clause naming an undefined premise ID fails unless it marks the ID."""
+        register = self.fixture.root / "assurance/register"
+        register.mkdir(parents=True, exist_ok=True)
+        (register / "X01.md").write_text(
+            "row: a defined one, premise SEM-01; a planned rule, proposed SEM-08; "
+            "premises MTH-09/MTH-10 to be assigned; premise ALC-07 deleted; "
+            "the row ASM-08, which is not in the premise catalogue yet; requirement OSM-02 and V01-03.\n")
+        self.assertEqual(self.fixture.check(write=True)[0], [])
+        (register / "X01.md").write_text("row: lazy poison, premise SEM-08; done.\n")
+        errors = self.fixture.check()[0]
+        self.assertEqual([e for e in errors if "register" in e],
+                         ["assurance/register/X01.md:1: cites undefined premise SEM-08 "
+                          "(say proposed, to be assigned, deleted or not in the catalogue)"])
+
     def test_admission_is_a_premise(self):
         """An `--assume-no-libc` translation: every theorem over it lists MTH-05."""
         self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(

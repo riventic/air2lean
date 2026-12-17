@@ -1122,9 +1122,33 @@ def runtime_errors(repo: Repository) -> list[str]:
     return errors
 
 
+# A clause of a register file may name a premise ID the catalogue does not define only when it
+# says so: an ID still to be allocated, or one that was removed.
+REGISTER_DIR = "assurance/register"
+UNDEFINED_MARK_RE = re.compile(r"proposed|to be assigned|deleted|not in the (?:premise )?catalogue",
+                               re.IGNORECASE)
+
+
+def register_errors(root: Path, premises: dict) -> list[str]:
+    """Register clauses that cite a premise ID (a catalogue prefix) the catalogue does not define."""
+    prefixes = {pid[:3] for pid in premises}
+    errors = []
+    for path in sorted((root / REGISTER_DIR).glob("*.md")):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            for clause in re.split(r";|\.\s", line):
+                undefined = {pid for pid in ID_RE.findall(clause)
+                             if pid[:3] in prefixes and pid not in premises}
+                if undefined and not UNDEFINED_MARK_RE.search(clause):
+                    errors += [f"{REGISTER_DIR}/{path.name}:{number}: cites undefined premise {pid} "
+                               "(say proposed, to be assigned, deleted or not in the catalogue)"
+                               for pid in sorted(undefined)]
+    return errors
+
+
 def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = None) -> tuple[list[str], list[dict]]:
     config = load_config(root / CONFIG)
     premises, reports, errors = load_catalog(root / config["catalog"])
+    errors += register_errors(root, premises)
     referenced = set()
     for where, pid in config_ids(config):
         referenced.add(pid)

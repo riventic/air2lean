@@ -52,7 +52,11 @@ python3 -B scripts/fixtures.py build WasmCorrespondence
 python3 -B scripts/fixtures.py audit "${modules[@]}" \
   --declaration WasmCorrespondence.V0_17_1.Proofs.meets \
   --declaration WasmCorrespondence.Kernels.Meets.exact_agree \
-  --declaration WasmCorrespondence.Kernels.Meets.usize_bits_eq_iff
+  --declaration WasmCorrespondence.Kernels.Meets.usize_bits_eq_iff \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_byte_count_eq_iff \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_succ_eq_iff \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_byte_count_agree \
+  --declaration WasmCorrespondence.Kernels.Meets.pw_succ_agree
 python3 -B "$case_dir/test_correspondence.py"
 python3 -B scripts/wasm-correspondence.py check
 echo 'wasm-correspondence translation, contract and relation gates passed'
