@@ -32,13 +32,22 @@ for version in 0.17.1 0.15.2 0.14.1; do
   [ ! -e "$work/Gen-$version.lean" ] || { echo "error: Zig $version: a rejected input wrote output" >&2; exit 1; }
 done
 
+# Moved join handles (handles.zig): every version admits it; 0.17.1's translation is retained.
+"$translator" "$dir/air-handles/0.17.1" -o "$work/Handles.lean" --namespace Handles --prefix handles.
+cmp "$work/Handles.lean" "$dir/Handles/Gen.lean"
+for version in 0.16.0 0.15.2 0.14.1; do
+  "$translator" "$dir/air-handles/$version" -o "$work/Handles-$version.lean" --namespace Handles --prefix handles.
+done
+
 # The proof and the witnesses, with Lake's native fsym where a module reaches it.
-mkdir -p "$work/olean/Detached"
+mkdir -p "$work/olean/Detached" "$work/olean/Handles"
 export LEAN_PATH="$work/olean:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 for mod in Gen Global; do
   python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/Detached/$mod.olean" "$dir/Detached/$mod.lean"
 done
 python3 -B scripts/lean-deps.py --lean -R "$dir" "$dir/Detached/Witness.lean"
+python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/Handles/Gen.olean" "$dir/Handles/Gen.lean"
+python3 -B scripts/lean-deps.py --lean -R "$dir" "$dir/Handles/Witness.lean"
 
 # The hand-written run-level witnesses and the synthetic admission/emission test.
 lake env lean "$dir/Runtime.lean"

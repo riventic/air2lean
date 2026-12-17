@@ -155,9 +155,13 @@ def main : IO Unit := do
       -- An integer with padding bits stays rejected in memory (`Dialect.intPadding` is unknown
       -- for this backend, `checkPaddedStorage`), also as a vector lane.
       let f ← funcOf "stage2_c" (layouts := cExported) (version := version) (buildMode := mode)
-      require (f.dialect.intPadding == .unknown && storesPaddedInt types 1 &&
-          storesPaddedInt types 9 && !storesPaddedInt types 4 && !storesPaddedInt types 14)
+      require (f.dialect.intPadding == .unknown && storesPaddedInt types c 1 &&
+          storesPaddedInt types c 9 && !storesPaddedInt types c 4 && !storesPaddedInt types c 14)
         s!"stage2_c {version} {mode}: a vector of padded integer lanes in memory is accepted"
+      -- Only at an element stride: a vector without a stride layout (bit-packed lanes, or a
+      -- legacy profile's, which `modelLayout` decides) holds no padded integer.
+      require (!storesPaddedInt types #[] 1 && !storesPaddedInt types #[] 9)
+        s!"stage2_c {version} {mode}: a vector without an element stride counts as padded storage"
       -- No lane pointer: the C backend's have no translated evidence.
       require ([12, 16, 17, 19].all fun i => !tyOk c i) s!"stage2_c {version} {mode}: a lane pointer is accepted"
   -- Every other C-backend cell fails closed (`Dialect.vectorLayoutUnprobed`): ReleaseFast,

@@ -1202,16 +1202,17 @@ const W = struct {
     }
 
     /// `ty` is error storage (an error set or an error union) or holds it at any depth through
-    /// arrays, optional payloads and the fields of tuples, which the cast's own encodings decode
-    /// (the translator's `Check.reprBitSize` follows the same edges: a tuple's fields are items).
-    /// A field of a struct or union is not followed: the translator rejects error storage there.
-    /// Recursion follows types held by value, which cannot form a cycle.
+    /// arrays, optional payloads and the fields of tuples and structs, which the cast's own
+    /// encodings decode (the translator's `Check.reprBitSize` follows the same edges: such a
+    /// field may be whatever an item may be). A tagged union's payload is not followed: the
+    /// translator rejects error storage there. Recursion follows types held by value, which cannot
+    /// form a cycle.
     fn holdsErrors(zcu: *Zcu, ty: Type) bool {
         return switch (ty.zigTypeTag(zcu)) {
             .error_set, .error_union => true,
             .array => holdsErrors(zcu, ty.childType(zcu)),
             .optional => holdsErrors(zcu, ty.optionalChild(zcu)),
-            .@"struct" => ty.isTuple(zcu) and for (0..ty.structFieldCount(zcu)) |i| {
+            .@"struct" => for (0..ty.structFieldCount(zcu)) |i| {
                 if (holdsErrors(zcu, ty.fieldType(i, zcu))) break true;
             } else false,
             else => false,

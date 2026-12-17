@@ -1438,6 +1438,14 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"SEM-03", "ORD-01"},
                              set(self.premises_of("Proofs/Threadsync/CondCode.lean",
                                                   "Zig.Full.ThreadCondCode.gRD_lph")))
+        # A theorem at an instance of a code structure reaches its translation (TRU-02) and that
+        # translation's profile: the public module's PRF-01, a golden case's PRF-02.
+        self.assertLessEqual({"PRF-01", "TRU-02"},
+                             set(self.premises_of("Proofs/Threadsync/Handoff.lean",
+                                                  "Threadsync.HO.handoff_spec")))
+        self.assertLessEqual({"PRF-02", "TRU-02"},
+                             set(self.premises_of("Proofs/Threadsync/HandoffCases.lean",
+                                                  "Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
         self.assertIn("ORD-01", self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.
