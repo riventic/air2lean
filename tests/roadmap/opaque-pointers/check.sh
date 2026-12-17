@@ -29,12 +29,19 @@ case "${1:-}" in
     zig=${2:?usage: check.sh --native ZIG}
     # shellcheck source=scripts/rosetta.sh
     . scripts/rosetta.sh
-    "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing "$here/opaque_ptrs.zig" \
-      -femit-bin="$work/native" --cache-dir "$work/cache" --global-cache-dir "$work/global-cache"
-    "$work/native" > "$work/stdout" 2> "$work/transcript.txt"
-    [ ! -s "$work/stdout" ] || { echo 'unexpected native stdout' >&2; exit 1; }
-    grep -v '^model ' "$here/expected.txt" | diff -u - "$work/transcript.txt"
-    echo "opaque pointer native: Zig $("$zig" version), $(wc -l < "$work/transcript.txt" | tr -d ' ') lines match"
+    lines=0
+    for spec in opaque_ptrs:expected.txt roundtrip:expected-roundtrip.txt; do
+      stem=${spec%%:*} expected=${spec#*:}
+      "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing "$here/$stem.zig" \
+        -femit-bin="$work/$stem" --cache-dir "$work/cache" --global-cache-dir "$work/global-cache"
+      "$work/$stem" > "$work/stdout" 2> "$work/$stem.txt"
+      [ ! -s "$work/stdout" ] || { echo "unexpected native stdout ($stem)" >&2; exit 1; }
+      # `model ` lines are the model's alone; a `native ` line is a value the model does not
+      # claim (it is `.unspecified` there).
+      grep -v '^model ' "$here/$expected" | sed 's/^native //' | diff -u - "$work/$stem.txt"
+      lines=$((lines + $(wc -l < "$work/$stem.txt")))
+    done
+    echo "opaque pointer native: Zig $("$zig" version), $lines lines match"
     exit 0 ;;
 esac
 python3 -B scripts/lean-deps.py --build "$here"
@@ -58,21 +65,22 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --prefix opaque_ptrs. --profile abi64-le-v1
   cat "$here/Runner.lean" >> "$work/Gen-$version.lean"
   "${lean_cmd[@]}" --run "$work/Gen-$version.lean" > "$work/lean-$version.txt"
-  "$translator" "$here/air-recover/$version" -o "$work/Recover-$version.lean" --namespace OpaquePtrs \
-    --prefix opaque_ptrs. --profile abi64-le-v1 --allocator-model translated
-  cat "$here/RunnerRecover.lean" >> "$work/Recover-$version.lean"
-  "${lean_cmd[@]}" --run "$work/Recover-$version.lean" >> "$work/lean-$version.txt"
-  diff -u "$here/expected.txt" "$work/lean-$version.txt"
-  # Recovering the typed pointer from the handle needs the translated allocator model.
-  rejected "$version: recovery in the default allocator model" \
-    'a pointer cast has unresolved or cyclic symbolic storage provenance' \
-    "$here/air-recover/$version" --profile abi64-le-v1
+  # The opaque round trip in every allocator model: the recovery of a typed pointer
+  # (air-recover) and the interface over a context with error storage (air-roundtrip).
+  for model in std translated; do
+    "$translator" "$here/air-recover/$version" -o "$work/Recover-$version-$model.lean" \
+      --namespace OpaquePtrs --prefix opaque_ptrs. --profile abi64-le-v1 --allocator-model "$model"
+    cat "$here/RunnerRecover.lean" >> "$work/Recover-$version-$model.lean"
+    "${lean_cmd[@]}" --run "$work/Recover-$version-$model.lean" > "$work/recover-$version-$model.txt"
+    cat "$work/lean-$version.txt" "$work/recover-$version-$model.txt" | diff -u "$here/expected.txt" -
+    "$translator" "$here/air-roundtrip/$version" -o "$work/Roundtrip-$version-$model.lean" \
+      --namespace Roundtrip --prefix roundtrip. --profile abi64-le-v1 --allocator-model "$model"
+    cat "$here/RunnerRoundtrip.lean" >> "$work/Roundtrip-$version-$model.lean"
+    "${lean_cmd[@]}" --run "$work/Roundtrip-$version-$model.lean" \
+      | diff -u <(grep -v '^native ' "$here/expected-roundtrip.txt") -
+  done
   for spec in 'externHandle|`extern` global global_handle: its type can hold' \
-      'fromInt|recovering a symbolic error pointer from an integer or opaque value' \
-      'globalHandle|global alias has unresolved or cyclic symbolic storage provenance' \
-      'setGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
-      'getGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
-      'eraseError|a pointer cast has unresolved or cyclic symbolic storage provenance'; do
+      'fromInt|recovering a symbolic error pointer from an integer or opaque value'; do
     name=${spec%%|*} expected=${spec#*|}
     mkdir -p "$work/reject-$version-$name"
     cp "$here/air-reject/$version/reject.$name.json" "$work/reject-$version-$name/"

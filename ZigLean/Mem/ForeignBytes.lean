@@ -51,7 +51,6 @@ private theorem intFold_cases (n : Nat) (trunc : Bool) (l : List (Byte × Nat)) 
     rcases ih with h | ⟨v, h⟩
     · left; rw [ExceptT.run_bind, h]; rfl
     · rw [ExceptT.run_bind, h]
-      simp only
       split
       · exact .inr ⟨_, rfl⟩
       · exact .inl rfl
@@ -69,7 +68,7 @@ private theorem intFold_bad (n : Nat) (trunc : Bool) (l : List (Byte × Nat))
     rcases List.mem_cons.mp hy with rfl | hy
     · rcases intFold_cases n trunc xs with h' | ⟨v, h'⟩
       · rw [h']; rfl
-      · rw [h']; simp [hb]; rfl
+      · rw [h']; simp [hb]
     · rw [ih ⟨y, hy, hb⟩]; rfl
 
 theorem intOfBytes_eq_fold (n : Nat) (bs : Array Byte) (trunc : Bool) :
@@ -99,10 +98,13 @@ theorem intOfBytes_symbolic (n : Nat) (bs : Array Byte) (trunc : Bool) {i : Nat}
 
 /-- The 16-bit error code (`errOfBytes`): integer bytes read as an error give "no error" for
 the zero code and `.unspecified` for any other code. -/
-theorem errOfBytes_int (a b : BitVec 8) (bs : Array Byte) :
-    errOfBytes (#[.int a, .int b] ++ bs) =
-      if a = 0 ∧ b = 0 then pure none else throw .unspecified := by
-  simp [errOfBytes]
+theorem errOfBytes_int (bs : Array Byte) {a b : BitVec 8} (h0 : bs[0]? = some (.int a))
+    (h1 : bs[1]? = some (.int b)) :
+    errOfBytes bs = if a = 0 ∧ b = 0 then pure none else throw .unspecified := by
+  first
+    | (unfold errOfBytes; rw [h0, h1]; done)
+    | (unfold errOfBytes; rw [h0, h1]; rfl)
+    | simp [errOfBytes, h0, h1]
 
 /-- `errOfBytes`: a first byte that is not an error fragment or integer bits gives
 `.unspecified` (a pointer or handle byte, undefined or partial bits). -/
