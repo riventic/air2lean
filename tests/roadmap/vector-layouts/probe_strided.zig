@@ -15,7 +15,11 @@
 //! lane's bits (`f80`: 10 of 16 bytes), and the bytes after a `bool` vector's bits, whose last
 //! byte prints without its unused high bits. An integer lane's padding bits print as stored (the
 //! backend stores the extension of the value, `Zig.intEncExt`).
+//!
+//! The C backend (`-ofmt=c`) lays every vector out as the array `[n]T`, a `bool` lane in a byte
+//! of its own: there a `bool` vector's bytes print as stored and get a `cell` line too.
 const std = @import("std");
+const bool_bytes = @import("builtin").zig_backend == .stage2_c;
 
 fn rt(comptime T: type, value: T) T {
     var storage = value;
@@ -31,7 +35,7 @@ fn image(comptime N: comptime_int, comptime T: type, value: *const @Vector(N, T)
     const V = @Vector(N, T);
     const bytes: *const volatile [@sizeOf(V)]u8 = @ptrCast(value);
     for (0..@sizeOf(V)) |k| {
-        if (T == bool) {
+        if (T == bool and !bool_bytes) {
             if (8 * k >= N) {
                 print(" --", .{});
             } else {
@@ -72,7 +76,7 @@ fn probe(comptime name: []const u8, comptime N: comptime_int, comptime T: type, 
     const j = (lane + 1) % N;
     const q = &w[j];
     print("load {s} {d} {x}\n", .{ name, j, laneBits(T, rt(T, q.*)) });
-    if (T == bool) return;
+    if (T == bool and !bool_bytes) return;
     const bytes: *volatile [@sizeOf(V)]u8 = @ptrCast(&w);
     for (0..@sizeOf(V)) |k| bytes[k] = 0xa5;
     const cell = &w[lane];

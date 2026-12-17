@@ -36,8 +36,8 @@ The fragment:
 * optionals whose payload is not a pointer (`?T`) and error unions as values: `is_null`,
   `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`, the two unwraps, the
   two wraps, `try`;
-* floats (`Zig.Float`, §Floats): arithmetic, `@mulAdd`, `@sqrt`, rounding, comparisons and
-  conversions as the generated code computes them at `--float-semantics ieee`;
+* floats (`Zig.Float`, §Floats): arithmetic, the division family, `@mulAdd`, `@sqrt`, rounding,
+  comparisons and conversions as the generated code computes them at `--float-semantics ieee`;
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
 * debug instructions have no effect.
 
@@ -252,13 +252,150 @@ def errUnionIn (f : Func) (t : TyId) (name : String) : Bool :=
   | some (.errorUnion s _) => errIn f s name
   | _ => false
 
+/-! ## Packed structs
+
+A `packed struct` value is its fields in order (`Value.ofList`), as the generated structure is
+(`Emit.lean`'s `emitNamedType`). Its bits are ZigLean's `Zig.Packed` class at a dictionary over
+`Value`s built the way `Emit.lean` builds the struct's instance: an integer is its bits, `bool` one
+bit, an enum its tag (bits that are no named tag of an exhaustive enum are not `valid`), and a
+packed struct its fields' bits, field 0 lowest (`toBits`, `Zig.Packed.get`, `Zig.Packed.validAt`).
+`@bitCast`, `==`, a constant, a load and a store and a bit-pointer access then go through
+ZigLean's own functions of that class (`Zig.Packed.bitCast`, `Zig.Packed.eq?`,
+`Zig.Packed.ofBits`, `Zig.loadBits`, `Zig.storeBits`). A field whose bits can be undetermined (a
+float, a packed union) or a vector field has no dictionary here: the struct is no value (stuck). -/
+
+/-- The `Zig.Packed` dictionary of a packable type over `Value`s, and the test that a value is one
+of the type (`ok`; the dictionary's `toBits` reads only the parts of such a value). -/
+structure PackedDict where
+  bits : Nat
+  inst : Zig.Packed Value bits
+  ok : Value → Bool
+
+/-- `uN`/`iN`: its bits. -/
+def intPacked (s : Bool) (w : Nat) : PackedDict where
+  bits := w
+  inst := {
+    toBits := fun
+      | .int _ w' x => if h : w' = w then x.cast h else 0
+      | _ => 0
+    ofBits := fun b => .int s w b }
+  ok := fun
+    | .int s' w' _ => s' == s && w' == w
+    | _ => false
+
+/-- `bool`: one bit (ZigLean's `Zig.Packed Bool 1`). -/
+def boolPacked : PackedDict where
+  bits := 1
+  inst := {
+    toBits := fun
+      | .bool b => if b then 1#1 else 0#1
+      | _ => 0
+    ofBits := fun b => .bool (b == 1#1) }
+  ok := fun
+    | .bool _ => true
+    | _ => false
+
+/-- An enum whose tag is `uN`/`iN`: its tag's bits; the bits of a tag without a name are not
+`valid` in an exhaustive enum (the generated instance's `valid`). -/
+def enumPacked (s : Bool) (w : Nat) (exhaustive : Bool) (fields : Array (String × Int)) : PackedDict where
+  bits := w
+  inst := {
+    toBits := fun
+      | .int _ w' x => if h : w' = w then x.cast h else 0
+      | _ => 0
+    ofBits := fun b => .int s w b
+    valid := fun b => !exhaustive || (Value.int s w b).named fields }
+  ok := fun
+    | v@(.int s' w' _) => s' == s && w' == w && (!exhaustive || v.named fields)
+    | _ => false
+
+/-- The fields' dictionaries, each with its first bit (the sum of the earlier fields' bits). -/
+def packedOffsets : List PackedDict → Nat → List (PackedDict × Nat)
+  | [], _ => []
+  | d :: ds, o => (d, o) :: packedOffsets ds (o + d.bits)
+
+/-- A packed struct of the fields `parts`: field 0 in the lowest bits. -/
+def structPacked (parts : List PackedDict) : PackedDict :=
+  let n := (parts.map (·.bits)).sum
+  let offs := packedOffsets parts 0
+  { bits := n
+    inst := {
+      toBits := fun v => ((offs.zip (v.items?.getD [])).map fun ((d, o), x) =>
+          (@Zig.Packed.toBits Value d.bits d.inst x).setWidth n <<< o).foldl (· ||| ·) 0
+      ofBits := fun b => .ofList (offs.map fun (d, o) => @Zig.Packed.get Value d.bits n d.inst b o)
+      valid := fun b => offs.all fun (d, o) => @Zig.Packed.validAt Value d.bits n d.inst b o }
+    ok := fun v => match v.items? with
+      | some xs => xs.length == parts.length && (parts.zip xs).all fun (d, x) => d.ok x
+      | none => false }
+
+/-- The `Zig.Packed` dictionary of the packable type `t`: an integer, `bool`, an enum with an
+integer tag, or a packed struct of these. The fuel bounds the nesting. -/
+def packedOf (f : Func) : Nat → TyId → Option PackedDict
+  | 0, _ => none
+  | k + 1, t =>
+    match f.types[t]? with
+    | some (.int s w) => some (intPacked s w)
+    | some .bool => some boolPacked
+    | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
+      | some (.int s w) => some (enumPacked s w exhaustive fields)
+      | _ => none
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then (fields.toList.mapM fun ft => packedOf f k ft.2).map structPacked
+      else none
+    | _ => none
+
+/-- The dictionary of a packable type `t` (`packedOf`), at `f` without its body (`Func.noBody`):
+two functions that differ in their bodies only have equal dictionaries by `rfl`. -/
+def packable? (f : Func) (t : TyId) : Option PackedDict :=
+  packedOf { f with body := #[] } (f.types.size + 1) t
+
+/-- The dictionary of the packed struct type `t`; `none` for every other type, and for a packed
+struct with a field that has none. -/
+def packedStruct? (f : Func) (t : TyId) : Option PackedDict :=
+  match f.types[t]? with
+  | some (.struct _ layout _) => if layout == "packed" then packable? f t else none
+  | _ => none
+
+/-- A packed struct constant: the value of its backing integer's bits (`Zig.Packed.ofBits`, as the
+generated constant). -/
+def packedConst (f : Func) (t : TyId) (n : Int) : Result Value :=
+  match packedStruct? f t with
+  | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (litBV d.bits n))
+  | none => stuck
+
+/-- `==` of two packed struct values: their bits (`Zig.Packed.eq?`). -/
+def packedEq (d : PackedDict) (x y : Value) : Result Bool :=
+  if d.ok x && d.ok y then @Zig.Packed.eq? Value d.bits d.inst x y else stuck
+
+/-- The dictionaries of a `@bitCast` between a packed struct and a packable type that is no enum
+(an integer, `bool` or packed struct) of the same bit size; `none` otherwise. -/
+def packedCast? (f : Func) (src dst : TyId) : Option (PackedDict × PackedDict) :=
+  if (packedStruct? f src).isSome || (packedStruct? f dst).isSome then
+    match packable? f src, packable? f dst with
+    | some d₁, some d₂ =>
+      if (enumTag? f src).isNone && (enumTag? f dst).isNone && d₁.bits == d₂.bits then some (d₁, d₂)
+      else none
+    | _, _ => none
+  else none
+
+/-- `@bitCast` of `x` through its bits: `Zig.Packed.toBits?`, then `Zig.Packed.ofBits?` (bits that
+are no value of the result, an enum tag without a name, are illegal behaviour), as the generated
+code casts a packed struct to and from its backing integer. -/
+def packedBitCast (d₁ d₂ : PackedDict) (x : Value) : Result Value :=
+  if h : d₁.bits = d₂.bits then
+    if d₁.ok x then do
+      let b ← @Zig.Packed.toBits? Value d₁.bits d₁.inst x
+      @Zig.Packed.ofBits? Value d₂.bits d₂.inst (b.cast h)
+    else stuck
+  else stuck
+
 /-- The payload of an optional or error-union constant: an integer, an enum, a float, `bool` or
 `void`. A float constant is its bits, NaN payloads included, as the generated code writes it
 (`Zig.Float.ofBits`). -/
 def constVal (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
-    | _ => stuck
+    | _ => packedConst f t n
   | .enumTag t n => match enumTag? f t with
     | some (s, w) => pure (.int s w (litBV w n))
     | none => stuck
@@ -269,10 +406,11 @@ def constVal (f : Func) : Val → Result Value
   | .void => pure .void
   | _ => stuck
 
-/-- Is `t` a struct that is not `packed`, or a tuple: a type with fields (`struct_field_val`)? -/
+/-- Is `t` a struct (a `packed` one with a dictionary, `packedStruct?`) or a tuple: a type with
+fields (`struct_field_val`)? -/
 def structTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
-  | some (.struct _ layout _) => layout != "packed"
+  | some (.struct _ layout _) => layout != "packed" || (packedStruct? f t).isSome
   | some (.tuple _) => true
   | _ => false
 
@@ -280,12 +418,13 @@ def structTy (f : Func) (t : TyId) : Bool :=
 def arrayTy (f : Func) (t : TyId) : Bool := f.types[t]? matches some (.array ..)
 
 /-- The number of fields or items of a value of an aggregate type, whose values are
-`Value.ofList`s: the fields of a struct (not `packed`) or tuple, the items of an array (its sentinel
-included). `none` for every other type (a `packed` struct is its backing integer, a vector is
-lane-wise: other stages). -/
+`Value.ofList`s: the fields of a struct (a `packed` one with a dictionary, `packedStruct?`) or
+tuple, the items of an array (its sentinel included). `none` for every other type (a vector is
+lane-wise: another stage). -/
 def aggCount? (f : Func) (t : TyId) : Option Nat :=
   match f.types[t]? with
-  | some (.struct _ layout fields) => if layout != "packed" then some fields.size else none
+  | some (.struct _ layout fields) =>
+    if layout != "packed" || (packedStruct? f t).isSome then some fields.size else none
   | some (.tuple fields) => some fields.size
   | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)
   | _ => none
@@ -304,7 +443,7 @@ with a sentinel include the sentinel). The type of each part is the constant's o
 def constAgg (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
-    | _ => stuck
+    | _ => packedConst f t n
   | v@(.enumTag ..) => constVal f v
   | v@(.float ..) => constVal f v
   | .bool b => pure (.bool b)
@@ -393,7 +532,8 @@ The float operations are those of the generated code at the default `--float-sem
 `Air2Lean/Emit.lean` writes for the instruction, with the same selections by the function's
 dialect (its Zig version and target, `Dialect.floatRules`, `Dialect.f16MulAdd`). An example
 translated with `--float-semantics compiler-rt` has another model: the conformance run keeps
-it outside. -/
+it outside. The transcendental functions (`libm`) stay stuck: the model's `Zig.Float.libm` is
+opaque (premise MTH-02, `docs/air-semantics.md` §Floats). -/
 
 /-- `Zig.Float.softF80Chk` over the `f80` operands among `vs` where `f80` is soft-float
 (aarch64, `Dialect.floatRules`): there a float operation reads its `f80` operands through
@@ -443,6 +583,21 @@ def floatRoundFn (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float fmt) : Resu
   | .ceil => Zig.Float.ceilChk x
   | .trunc => Zig.Float.truncChk x
   | .round => Zig.Float.roundChk x
+
+/-- The division family on floats (`docs/floats.md` §Semantics): `div_trunc`, `div_floor` and
+`div_ceil` divide once, rounded, then round to an integer; `rem` and `mod` are exact, with
+group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless the
+quotient is exact. No operation checks its divisor: a zero divisor gives an infinity or a NaN.
+Each is the meaning of the instruction alone: `@divExact` with safety is a `div_trunc` under a
+check (`exactDivChecked`), which this states as native code runs it. -/
+def floatDivFn (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Result (Zig.Float fmt) :=
+  match op with
+  | .divTrunc => pure (Zig.Float.divTrunc a b)
+  | .divFloor => pure (Zig.Float.divFloor a b)
+  | .divCeil => pure (Zig.Float.divCeil a b)
+  | .divExact => Zig.Float.divExactChk a b (Zig.Float.div a b)
+  | .rem => Zig.Float.remChk a b
+  | .mod => Zig.Float.modChk a b
 
 /-- `@sqrt`: correctly rounded, except before Zig 0.16.0 (`CompilerRt.legacy`) `f128`, and `f80`
 on aarch64, which compiler_rt rounds through `f64` (`docs/floats.md` §Per-version differences). -/
@@ -631,7 +786,9 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     -- A float operation has no overflow mode: it rounds.
     | some fmt => floatBin f env fmt a b fun x y => pure (floatArith op x y)
     | none => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
-  | .div op a b => intBin f env i.ty a b fun s _ x y => divFn op s x y
+  | .div op a b => match floatTy? f i.ty with
+    | some fmt => floatBin f env fmt a b (floatDivFn op)
+    | none => intBin f env i.ty a b fun s _ x y => divFn op s x y
   | .minMax isMax a b => match floatTy? f i.ty with
     -- `@min`/`@max` of `+0` and `-0`, or of a signaling NaN and a number, is `.unspecified`.
     | some fmt => floatBin f env fmt a b fun x y =>
@@ -709,7 +866,11 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       let vb ← operand f env b
       let y ← vb.asFloat fmt
       pure (.bool (← softF80 f [va, vb] (pure (floatCmp op x y))))
-    | _ => stuck
+    -- A packed struct: its bits (`packedEq`).
+    | x => match (operandTy env a).bind (packedStruct? f), op with
+      | some d, .eq => do pure (.bool (← packedEq d x (← operand f env b)))
+      | some d, .ne => do pure (.bool (!(← packedEq d x (← operand f env b))))
+      | _, _ => stuck
   | .boolAnd a b => do
     let x ← (← operand f env a).asBool
     let y ← (← operand f env b).asBool
@@ -756,12 +917,15 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   -- result's signedness (an enum result checks its tag, `enumCast`; a float source has no bits
   -- when it is a NaN, `Value.bitsOf`); any other `bitcast` of a value is outside the fragment (a
   -- pointer `bitcast` is `evalMem`'s).
-  | .bitcast safe a => match intTy? f i.ty, enumTag? f i.ty with
-    | some (s, w), _ => do pure (.int s w (← (← operand f env a).bitsOf w))
-    | none, some (s, w) => do enumCast f i.ty safe (Zig.val s (← (← operand f env a).asInt w))
-    | none, none => match floatTy? f i.ty with
-      | some fmt => do pure (.float fmt (Zig.Float.ofBits (← (← operand f env a).asInt fmt.width)))
-      | none => stuck
+  -- A packed struct and an integer, `bool` or packed struct: its bits (`packedBitCast`).
+  | .bitcast safe a => match packedCast? f ((operandTy env a).getD 0) i.ty with
+    | some (d₁, d₂) => do packedBitCast d₁ d₂ (← operand f env a)
+    | none => match intTy? f i.ty, enumTag? f i.ty with
+      | some (s, w), _ => do pure (.int s w (← (← operand f env a).bitsOf w))
+      | none, some (s, w) => do enumCast f i.ty safe (Zig.val s (← (← operand f env a).asInt w))
+      | none, none => match floatTy? f i.ty with
+        | some fmt => do pure (.float fmt (Zig.Float.ofBits (← (← operand f env a).asInt fmt.width)))
+        | none => stuck
   -- `is_named_enum_value`: does the tag have a name?
   | .isNamedEnum a => match tyOf f ((operandTy env a).getD 0), enumTag? f ((operandTy env a).getD 0) with
     | .enum _ _ _ fields, some (_, w) => do
@@ -769,7 +933,8 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       let _ ← v.asInt w
       pure (.bool (v.named fields))
     | _, _ => stuck
-  -- Aggregates as values: structs (not `packed`), tuples and arrays.
+  -- Aggregates as values: structs (a `packed` one with a dictionary, `packedStruct?`), tuples
+  -- and arrays.
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
       (← operand f env a).field idx else stuck
   | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
@@ -847,6 +1012,90 @@ def sliceOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Slice × Nat) :=
     | _, _, _ => stuck
   | none => stuck
 
+/-! ### Bit-pointers
+
+A pointer to a field of a packed struct that does not start and end at byte boundaries is a
+*bit-pointer* `*align(a:o:h) T`: the address of its host integer (`h` bytes) and the field's first
+bit `o` in it. A load and a store read and write the field's bits of the host (`Zig.loadBits`,
+`Zig.storeBits`, `Zig.storeUndefBits`, little-endian) through the pointee's `Zig.Packed`
+dictionary, as the generated code does (`Emit.lean`'s `loadMem` and `store`). -/
+
+/-- The host size and bit offset of a bit-pointer type `t` into a packed struct field: a single
+pointer, not `volatile` or `allowzero`, no vector lane pointer (an export that does not say so has
+no bit-pointer here), at a little-endian target. `none` for every other type. -/
+def bitPtr? (f : Func) (t : TyId) : Option (Nat × Nat) :=
+  match f.types[t]?, f.layouts[t]? with
+  | some (.ptr size _ _), some l =>
+    if size == "one" && l.hostSize != 0 && !l.isVolatile && !l.allowzero && !l.isLanePtr &&
+        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)
+    else none
+  | _, _ => none
+
+/-- A bit-pointer type's host size, bit offset and its pointee's `Zig.Packed` dictionary, when the
+pointee's bits lie inside the host (Sema checks only that the offset does: `*align(1:6:1) u3`
+is a type, through which no access is modelled here). -/
+def bitAccess? (f : Func) (t : TyId) : Option (Nat × Nat × PackedDict) :=
+  match bitPtr? f t with
+  | some (host, off) => match (pointee? f t).bind (packable? f) with
+    | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none
+    | none => none
+  | none => none
+
+/-- A plain pointer is no bit-pointer. -/
+theorem bitAccess?_plain {f : Func} {t : TyId} (hp : f.plainPtr t = true) : bitAccess? f t = none := by
+  have h : bitPtr? f t = none := by
+    unfold bitPtr?
+    unfold Func.plainPtr at hp
+    split at hp <;> simp_all
+  simp only [bitAccess?, h]
+
+/-- The base of a field pointer: a plain pointer or a bit-pointer, with its alignment. -/
+def fieldBaseOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
+  match operandTy env v with
+  | some t =>
+    match f.plainPtr t || (bitPtr? f t).isSome, ptrAlignOf f t, ← operand f env v with
+    | true, some a, .ptr p => pure (p, a)
+    | _, _, _ => stuck
+  | none => stuck
+
+/-- The byte offset of the pointer of type `rt` to field `idx` of the packed struct that a pointer
+of type `t` (plain, or a bit-pointer) points to. The field's first bit is the sum of the earlier
+fields' bits, plus `t`'s bit offset if `t` is a bit-pointer (the compiler's
+`Type.packedStructFieldPtrInfo`). A bit-pointer result is the base's address (offset 0) and must
+have that bit offset and a host that holds the field: the base's host, else the struct's bytes
+or its ABI size. A plain result points to the field's byte, when the field starts at a byte
+boundary and fills its ABI size, at a little-endian target (bit `8k` is in byte `k`). Any other
+`rt` is `none` (stuck). -/
+def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat := do
+  let c ← pointee? f t
+  let d ← packedStruct? f c
+  let fields ← match f.types[c]? with
+    | some (.struct _ _ fields) => some fields
+    | _ => none
+  let (_, ft) ← fields[idx]?
+  let parts ← fields.toList.mapM fun (_, t) => packable? f t
+  let (fd, o) ← (packedOffsets parts 0)[idx]?
+  let base := bitPtr? f t
+  let bit := (base.map (·.2)).getD 0 + o
+  match bitPtr? f rt with
+  | some (host, off) =>
+    let hostOk := match base with
+      | some (h, _) => host == h
+      | none => host == (d.bits + 7) / 8 || some host == (layoutOf f c).map (·.1)
+    if hostOk && off == bit && bit + fd.bits ≤ 8 * host then some 0 else none
+  | none =>
+    if f.plainPtr rt && !f.dialect.bigEndian && bit % 8 == 0 &&
+        (layoutOf f ft).map (8 * ·.1) == some fd.bits
+    then some (bit / 8) else none
+
+/-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` from a base of type `t`:
+a field of a struct between plain pointers (`Func.fieldOffset?`), or of a packed struct
+(`packedFieldOffset?`). `evalMem` and the coverage classifier both decide by it. -/
+def fieldPtrOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
+  match f.fieldOffset? t idx with
+  | some off => if f.plainPtr t && f.plainPtr rt then some off else none
+  | none => packedFieldOffset? f t idx rt
+
 /-- The item count of a pointer to an array or vector (`*[n]T`, `*@Vector(n, T)`), and whether a
 sentinel follows the items (`*[n:s]T`). A many-item pointer has no length. -/
 def countOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
@@ -915,7 +1164,7 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .ptr size _ _, .slice _ => size == "slice"
   -- An aggregate by its shape (the field types are `valOkIn`'s): the contents of a register
   -- local, which never hold a register's address.
-  | .struct _ layout fields, w => layout != "packed" && w.hasCount fields.size && w.noCell
+  | .struct _ _ fields, w => w.hasCount fields.size && w.noCell
   | .tuple fields, w => w.hasCount fields.size && w.noCell
   | .array len _ sentinel, w => w.hasCount (len + if sentinel then 1 else 0) && w.noCell
   -- An enum by its tag (the tag type is `valOkIn`'s): a named one if the enum is exhaustive.
@@ -937,8 +1186,11 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some (.errorUnion _ p), .errOk w => valOkIn f n p w
     | some (.errorUnion s _), .errErr name => errIn f s name
     | some (.errorSet _), .errName name => errIn f t name
+    -- A packed struct: a value of its dictionary (`PackedDict.ok`), at any nesting, as
+    -- `kindReason` admits it; `noCell` follows from `ok` and is stated for `cellFree`.
     | some (.struct _ layout fields), w =>
-      layout != "packed" && w.hasCount fields.size &&
+      if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell
+      else w.hasCount fields.size &&
         (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x
     | some (.tuple fields), w =>
       w.hasCount fields.size && (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft x
@@ -1023,6 +1275,35 @@ generated `instance : Zig.Enc E` decodes them. -/
     let x ← e.decode bs
     if !exhaustive || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal
 
+/-- A packed struct of the exporter's `size` and alignment: its backing integer's bytes (ZigLean's
+`Zig.Enc (BitVec n)` of `toBits`); a decode reads them back with `Zig.Packed.ofBits?` (bits that are
+no value, an enum tag without a name, are illegal behaviour): the generated `instance : Zig.Enc S`
+of a packed struct (`Emit.lean`'s `emitEnc`). -/
+@[instance_reducible] def packedEnc (size align : Nat) (d : PackedDict) : Zig.Enc Value where
+  size := size
+  align := align
+  encode v := Zig.Enc.encode (@Zig.Packed.toBits Value d.bits d.inst v)
+  decode bs := do
+    let b : BitVec d.bits ← Zig.Enc.decode bs
+    @Zig.Packed.ofBits? Value d.bits d.inst b
+
+/-- `packedEnc` from the exporter's layout. A profile alignment cap (`Layout.alignCap`), under
+which the generated code stores the backing integer at `Zig.intSizeAt`, has none here (stuck: a
+conservative over-approximation). A backing integer with padding bits (`d.bits ≠ 8 *
+Zig.intSize d.bits`) at a dialect whose padding rule is unknown (`padKnown = false`,
+`Dialect.intPadding`) has none either, as such an integer has none (`intEnc`; fail closed). Where
+the rule is known the padding bits are undefined, which is conservative also where the backend
+stores the integer extended. -/
+def packedEncOf (padKnown : Bool) (l : Option Layout) (d : Option PackedDict) : Option (Zig.Enc Value) :=
+  match l, d with
+  | some l, some d =>
+    if padKnown || d.bits == 8 * Zig.intSize d.bits then
+      match l.size, l.align, l.alignCap with
+      | some size, some align, none => some (packedEnc size align d)
+      | _, _, _ => none
+    else none
+  | _, _ => none
+
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
 generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
 instance. One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
@@ -1090,7 +1371,8 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       if plainOpt f t && !(f.types[c]? matches some (.errorSet _)) then (encOf f n c).map optEnc else none
     | some (.array len c sentinel) => (encOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
     | some (.struct _ layout fields) =>
-      if layout == "packed" then none
+      if layout == "packed" then
+        packedEncOf (f.dialect.intPadding != .unknown) f.layouts[t]? (packable? f t)
       else structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft.2)
     | some (.tuple fields) =>
       structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft)
@@ -1132,12 +1414,13 @@ def storeEnc (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (w : Value
     | none => StateT.lift stuck
   | none => StateT.lift stuck
 
-/-- Load a value of the AIR type `t`. -/
+/-- Load a value of the AIR type `t` (a bit-pointer is a `Zig.Ptr` in memory, its host's address). -/
 def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match tyOf f t with
   | .int s w => loadInt f s w p align
   | .bool => do pure (.bool (← Zig.load Bool align p))
-  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p)) else loadEnc f t p align
+  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))
+    else loadEnc f t p align
   | _ => loadEnc f t p align
 
 /-- Store the operand `v`: an integer, `bool` or pointer through its ZigLean dictionary, an
@@ -1148,7 +1431,8 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
   | .undef t => match tyOf f t with
     | .int s w => storeUndefInt f s w p align
     | .bool => Zig.storeUndef Bool align p
-    | .ptr .. => if f.plainPtr t then Zig.storeUndef Zig.Ptr align p else storeUndefEnc f t p align
+    | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then Zig.storeUndef Zig.Ptr align p
+      else storeUndefEnc f t p align
     | _ => storeUndefEnc f t p align
   | v => do
     match ← StateT.lift (operand f env v) with
@@ -1157,6 +1441,17 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
     | .ptr q => Zig.store align p q
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
+
+/-- Store the operand `v` through a bit-pointer to a field of the dictionary `d` (its host `host`
+bytes at alignment `align`, the field at bit `off`): its bits (`Zig.storeBits`); `undefined` makes
+them undefined (`Zig.storeUndefBits`). A value that is not of the field's type is stuck. -/
+def storeBitsAs (f : Func) (env : Env) (d : PackedDict) (host align off : Nat) (q : Zig.Ptr)
+    (v : Val) : MemM Unit :=
+  match v with
+  | .undef _ => Zig.storeUndefBits d.bits host align off q
+  | v => do
+    let x ← StateT.lift (operand f env v)
+    if d.ok x then @Zig.storeBits Value d.bits d.inst host align off q x else StateT.lift stuck
 
 /-! ## Pointers and addresses
 
@@ -1294,18 +1589,32 @@ pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer compar
 memory, slicing and parent pointers. -/
 def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   match i.op with
-  | .load p => do
-    let (q, a) ← StateT.lift (ptrOperand f env p)
-    loadAs f i.ty q a
-  | .store p v => do
-    let (q, a) ← StateT.lift (ptrOperand f env p)
-    storeAs f env q a v
-    pure .void
+  -- Through a bit-pointer: the field's bits of the host (`Zig.loadBits`).
+  | .load p => match (operandTy env p).bind (bitAccess? f) with
+    | some (host, off, d) => do
+      let (q, a) ← StateT.lift (fieldBaseOperand f env p)
+      @Zig.loadBits Value d.bits d.inst host a off q
+    | none => do
+      let (q, a) ← StateT.lift (ptrOperand f env p)
+      loadAs f i.ty q a
+  -- Through a bit-pointer: the field's bits of the host (`Zig.storeBits`, `Zig.storeUndefBits`);
+  -- a value that is not of the pointee type is stuck.
+  | .store p v => match (operandTy env p).bind (bitAccess? f) with
+    | some (host, off, d) => do
+      let (q, a) ← StateT.lift (fieldBaseOperand f env p)
+      storeBitsAs f env d host a off q v
+      pure .void
+    | none => do
+      let (q, a) ← StateT.lift (ptrOperand f env p)
+      storeAs f env q a v
+      pure .void
+  -- A field of a struct at its offset, or of a packed struct (`packedFieldOffset?`), from a plain
+  -- pointer or a bit-pointer.
   | .fieldPtr base idx => do
-    let (q, _) ← StateT.lift (ptrOperand f env base)
-    match (operandTy env base).bind (f.fieldOffset? · idx), f.plainPtr i.ty with
-    | some off, true => do pure (.ptr (← Zig.ptrProject q (·.add off)))
-    | _, _ => StateT.lift stuck
+    let (q, _) ← StateT.lift (fieldBaseOperand f env base)
+    match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
+    | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))
+    | none => StateT.lift stuck
   -- To a plain pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
   -- of an integer constant to a pointer is Sema's placeholder for a comptime-known local
   -- (`Raw.dropDeadAllocPlaceholders`), not `@ptrFromInt` (a comptime address is a pointer
@@ -1684,7 +1993,7 @@ def outside? : Op → Option String
   | .divFloat .. | .sqrt .. | .mulAdd .. | .floatConv .. | .floatFromInt .. | .intFromFloat ..
   | .floatRound .. | .neg .. | .abs .. => none
   | .libm .. =>
-    some "float libm functions: `Zig.Float.libm` is uninterpreted, an extern oracle (stage 5)"
+    some "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)"
   -- Vectors (stage 5, lane-wise).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. | .vectorStoreElem .. =>
     some "vectors (stage 5)"
@@ -1733,7 +2042,7 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | none => some "a type id outside the type table"
     | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
     | some (.ptr size ..) =>
-      if f.plainPtr t || f.plainSlice t then none
+      if f.plainPtr t || f.plainSlice t || (bitAccess? f t).isSome then none
       else if size == "c" then some "C pointers (not staged)"
       else some "volatile, allowzero, bit-packed or sentinel-terminated pointers (not staged)"
     | some (.optional c) =>
@@ -1745,7 +2054,9 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.vector ..) => some "vector values (stage 5)"
     | some (.array _ c _) => kindReason f n c
     | some (.struct _ layout fields) =>
-      if layout == "packed" then some "packed struct values (stage 4)"
+      if layout == "packed" then
+        if (packedStruct? f t).isSome then none
+        else some "packed struct values with a field that is no integer, `bool`, enum or packed struct (stage 4)"
       else fields.toList.findSome? fun ft => kindReason f n ft.2
     | some (.tuple fields) => fields.toList.findSome? (kindReason f n)
     | some (.enum ..) =>
@@ -1831,7 +2142,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "an integer with padding bits in memory, at a backend whose rule is unknown (not staged)"
   | some .bool => none
   | some (.ptr ..) =>
-    if f.plainPtr t || (encFor f t).isSome then none else some "slices in memory (stage 4)"
+    if f.plainPtr t || (bitPtr? f t).isSome || (encFor f t).isSome then none
+    else some "slices in memory (stage 4)"
   | some (.optional _) => if (encFor f t).isSome then none else some "optionals in memory (stage 4)"
   | some (.errorUnion ..) | some (.errorSet _) => some "error unions and errors in memory (stage 4)"
   | some (.struct ..) | some (.tuple _) | some (.array ..) =>
@@ -1842,6 +2154,25 @@ def memReason (f : Func) (t : TyId) : Option String :=
   | some (.float _) => if (encFor f t).isSome then none
     else some "a float in memory under an alignment cap or at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
+
+/-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
+on floats to `r = div_trunc(a, b)` and an `exactDivisionRemainder` safety check (`safetyChecks`)
+of `r == @floor(r)`, which fails only for a NaN quotient: native code returns the truncated
+quotient of every other inexact division, which the language makes illegal behaviour
+(langref §`@divExact`). The instruction alone (`floatDivFn`) cannot say so, and the generated
+code does (`Zig.Float.divExactTrunc`, through the translator's `exactFloatDivs`), so such a
+function is outside the conformance run. Read from the AIR itself, not from the translator. -/
+def exactDivChecked (f : Func) (r : InstId) : Bool :=
+  let insts := f.allInsts
+  let opOf (v : Val) : Option Op := match v with
+    | .inst k => (insts.find? (·.id == k)).map (·.op)
+    | _ => none
+  (safetyChecks "exactDivisionRemainder" insts).any fun c =>
+    match opOf c.ok with
+    | some (.cmp .eq (.inst r') fl) => r' == r && (match opOf fl with
+      | some (.floatRound .floor (.inst r'')) => r'' == r
+      | _ => false)
+    | _ => false
 
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
 that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
@@ -1857,6 +2188,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   let cell : Val → Bool
     | .inst a => isAlloc a && regAlloc f a
     | _ => false
+  let bitPtrVal (v : Val) : Bool := (valTy tyOf v).any fun t => (bitAccess? f t).isSome
   let mem (t : Option TyId) : List String :=
     (t.bind fun t => if valued t then memReason f t else none).toList
   -- `ok t` of the operand's type, when it has a value kind.
@@ -1865,24 +2197,28 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     | some t => if !valued t || ok t then [] else [reason]
     | none => []
   match i.op with
-  | .load p => if cell p then [] else mem (some i.ty)
+  -- A bit-pointer access reads the pointee's bits (`bitAccess?`), which `kindReason` decides.
+  | .load p => if cell p || bitPtrVal p then [] else mem (some i.ty)
   -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
   | .retLoad p =>
     match (valTy tyOf p).bind (retLoadTy? f) with
     | some t => (kindReason f (f.types.size + 1) t).toList ++ if cell p then [] else mem (some t)
     | none => ["a result through the return pointer without bits or without a size in the export, " ++
         "or through an operand that is no pointer (not staged)"]
-  | .store p v => if cell p then [] else mem (valTy tyOf v)
+  | .store p v => if cell p || bitPtrVal p then [] else mem (valTy tyOf v)
   | .ptrElemVal .. | .sliceElemVal .. => mem (some i.ty)
-  | .cmp _ a _ => operand a (fun t => isTag t || isFloat t || f.types[t]? matches some .bool || f.plainPtr t)
+  | .cmp op a _ => operand a (fun t => isTag t || isFloat t || f.types[t]? matches some .bool ||
+      f.plainPtr t || ((op == .eq || op == .ne) && (packedStruct? f t).isSome))
       "comparisons of slices, optionals and errors (stage 4)"
-  | .div _ a _ => operand a (fun t => !isFloat t)
-      "float `@divTrunc`, `@divFloor`, `@divCeil`, `@divExact`, `@rem` and `@mod` (stage 5)"
+  | .div .divTrunc _ _ => if isFloat i.ty && exactDivChecked f i.id then
+      ["float `@divExact` with safety: the generated code makes an inexact quotient illegal " ++
+        "behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)"] else []
   | .neg _ | .abs _ => if isFloat i.ty then [] else ["integer negation and `@abs` (not staged)"]
   | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
       let usize (t : TyId) : Bool := (usizeOf? f t).isSome
       operand a (fun t => (isTag t && isTag i.ty) || (isFloat t && isInt i.ty) || (isInt t && isFloat i.ty) ||
+          (packedCast? f t i.ty).isSome ||
           ((f.plainPtr t || usize t) && f.plainPtr i.ty) || (f.plainPtr t && usize i.ty))
         "casts other than integer to integer, between an integer and a float, between pointers and between a pointer and its address (stage 4)" ++
       (if !f.plainPtr i.ty then []
@@ -1897,10 +2233,10 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .trunc a => if !valued i.ty then [] else
       operand a (fun t => isInt t && isInt i.ty) "integer casts of values that are not integers (stage 4)"
   | .isNamedEnum a => operand a (fun t => (enumTag? f t).isSome) "`is_named_enum_value` of a value that is no enum"
-  | .fieldPtr base idx => operand base (fun t => (f.fieldOffset? t idx).isSome)
+  | .fieldPtr base idx => operand base (fun t => (fieldPtrOffset? f t idx i.ty).isSome)
       "fields of packed structs and unions (stage 4)"
-  -- A union and a `packed` struct have no value kind (`kindReason`); an error union's or a
-  -- slice's field is no `struct_field_val`.
+  -- A union and a `packed` struct without a dictionary have no value kind (`kindReason`); an
+  -- error union's or a slice's field is no `struct_field_val`.
   | .structFieldVal a _ => operand a (structTy f) "a field of a value that is no struct (stage 4)"
   | .arrayElemVal a _ => operand a (arrayTy f) "an item of a value that is no array (stage 4)"
   | .aggregateInit _ => if valued i.ty && (initCount? f i.ty).isNone
@@ -2949,6 +3285,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
+  bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  Option.isSome_some
 
 end Cert
 

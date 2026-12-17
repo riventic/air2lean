@@ -375,10 +375,11 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       | none => s!"(inferInstance : Zig.Enc ({emitTy structNames types types[t]! (ptrBits := ptrBits)}))"
     some <| fieldsOffs.pop.foldr (fun (t, o) rest => s!"Zig.Enc.tupleCons {o} {enc t} ({rest})")
       s!"Zig.Enc.tupleLast {size} {align} {lastOff} {enc lastTy}"
-  -- A vector of the self-hosted x86_64 backend (`Layout.stridedLanes`): integer and float lanes
-  -- at their ABI stride, each in its storage encoding (`Zig.Vec.stridedEnc`); `bool` lanes
-  -- bit-packed at that backend's size (`Zig.Vec.x86BoolEnc`). `Check.lean`'s `modelLayout` gives
-  -- the same size and alignment.
+  -- A vector of the self-hosted x86_64 or the C backend (`Layout.stridedLanes`): integer and
+  -- float lanes at their ABI stride, each in its storage encoding (`Zig.Vec.stridedEnc` at
+  -- `Zig.VecStride.align`); `bool` lanes bit-packed at the x86_64 backend's size
+  -- (`Zig.Vec.x86BoolEnc`), a byte each on the C backend. `Check.lean`'s `modelLayout` gives the
+  -- same size and alignment.
   | some (.vector n c) =>
     let l := layouts[id]?.getD {}
     if !l.stridedLanes then
@@ -392,14 +393,19 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
         | _ => none
       capped.bind fun (natural, enc) =>
         (alignCapBelow layouts id natural).map fun k => s!"{enc} (some {k})"
-    else match types[c]? with
-      | some .bool => some s!"Zig.Vec.x86BoolEnc {n} {Zig.x86BoolVecAlign l.x86VecCpu n}"
-      | some (.int _ bits) | some (.float bits) =>
+    else l.vecStride?.bind fun r =>
+      match types[c]?, r with
+      | some .bool, .x86 cpu => some s!"Zig.Vec.x86BoolEnc {n} {Zig.x86BoolVecAlign cpu n}"
+      -- The C backend: a `bool` lane in a byte (`Enc Bool`).
+      | some .bool, .array => some s!"@Zig.Vec.stridedEnc Bool (inferInstance : Zig.Enc Bool) {n} {r.align n 1 1}"
+      | some (.int _ bits), _ | some (.float bits), _ =>
         let lane := emitTy structNames types types[c]! (ptrBits := ptrBits)
         let laneEnc := (emitStorageEnc structNames types errBits c layouts).getD
           s!"(inferInstance : Zig.Enc ({lane}))"
-        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} {Zig.x86VecAlign l.x86VecCpu n (Zig.intSize bits)}"
-      | _ => none
+        let cap := layouts[c]?.bind (·.alignCap)
+        some s!"@Zig.Vec.stridedEnc ({lane}) ({laneEnc}) {n} \
+          {r.align n (Zig.intSizeAt cap bits) (Zig.intAlignAt cap bits)}"
+      | _, _ => none
   | _ => none
 
 /-- Bind a dictionary only around the storage operation that needs it. This preserves the

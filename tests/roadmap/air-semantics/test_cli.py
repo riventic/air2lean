@@ -240,15 +240,20 @@ def check_flags(binary, work):
 def check_bound_rewrites(binary, work):
     """A fired rewrite leaves a `trusted-Canon` line exactly where its actual input and output are
     bound to a theorem (`CanonCertificate.bound`), on Zig 0.15.2 goldens that no committed
-    certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) go, a duplicate check (no
-    theorem) stays. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies too,
-    bound by `renumberBound`) goes; `None` as the fired list asks only that `versionTags` fired."""
+    certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) and a duplicate check with
+    only still instructions between (`DupCheck.execFunc_dup`: `s[a..b]`'s second `a <= b`) go; a
+    duplicate past stores and calls and `x <= x + y` (no theorem) stay. On Zig 0.17.1,
+    `versionTags` (a renaming of tags that the decoder applies too, bound by `renumberBound`) goes;
+    `None` as the fired list asks only that `versionTags` fired."""
+    fro, dtc = 'forwardReadOnlyCopies', 'dropTrueChecks'
     expected = {
-        ('0.15.2', 'lists'): {
-            'array_list.Aligned(u32,null).allocatedSlice': ([], ['dropTrueChecks']),
-            'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
-                (['forwardReadOnlyCopies'], ['forwardReadOnlyCopies', 'dropTrueChecks'])},
-        ('0.15.2', 'layout'): {'layout.writeTable': (['dropTrueChecks'], ['dropTrueChecks'])},
+        ('0.15.2', 'lists'): {'array_list.Aligned(u32,null).allocatedSlice': ([], [dtc]),
+                              'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
+                                  ([fro], [fro, dtc])},
+        ('0.15.2', 'layout'): {'layout.writeTable': ([dtc], [dtc])},
+        ('0.15.2', 'slices'): {'slices.subZ': ([fro], [fro, dtc]), 'slices.sumMid': ([fro], [fro, dtc]),
+                               'slices.sentinelArr': ([], [dtc]),
+                               'slices.copyWithin': ([fro, dtc], [fro, dtc])},
         # `boolOps` (a `bool` `bit_and`/`bit_or`, `BoolOps.execFunc_boolOps`) goes too.
         ('0.17.1', 'slices'): {'slices.copy': ([], ['boolOps']),
                                **{name: ([], None) for name in (

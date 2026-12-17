@@ -109,14 +109,15 @@ stride, as in the array `[n]T` (`@Vector(4, u9)`: four 2-byte lanes; `@Vector(2,
 |---|---|---|
 | `stage2_x86_64`, integer or float lanes | 16 at the baseline CPU (32 with AVX above 16 bytes, 64 with AVX-512 above 32 bytes); 1 for no lanes | `n * @sizeOf(T)` rounded up to the alignment |
 | `stage2_x86_64`, `bool` lanes (bit-packed, lane `i` is bit `i`) | `⌈n / 8⌉` rounded up to a power of 2 up to 64 lanes, 16 above (32 above 128 lanes with AVX, with AVX2 in Zig 0.14.1; 64 with AVX-512 above 256) | `⌈n / 8⌉` rounded up to the alignment |
-| `stage2_c` | the lane's | `n * @sizeOf(T)` |
+| `stage2_c`, every lane type (a `bool` lane is a byte, 0 or 1) | the lane's; 1 for no lanes | `n * @sizeOf(T)` |
 
 The table is Zig's `src/Type.zig`; the probe below confirms the `stage2_x86_64` rows for Zig
 0.14.1–0.17.1 at the baseline CPU, `sandybridge` (AVX without AVX2: Zig 0.14.1's `bool` rule
-differs here), `x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512F), and nothing here confirms the
-`stage2_c` row. `ZigLean/VecStride.lean` has the `stage2_x86_64` rows (`x86VecAlign`,
+differs here), `x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512F), and the `stage2_c` row on
+x86_64-linux. `ZigLean/VecStride.lean` has the rows (`VecStride`: `x86 cpu` with `x86VecAlign`,
 `x86VecSize`, `x86BoolVecAlign`, `x86BoolVecSize` at a CPU's `X86VecCpu`: `avx`, `avx512f` and
-the `bool` rule's `boolAvx`) and one encoding for every row with a byte stride:
+the `bool` rule's `boolAvx`; `array` with `arrayVecAlign`, `VecStride.array_size`) and one
+encoding for every row with a byte stride:
 `Vec.stridedEnc n align` is the image of the array of the lanes (any lane encoding `Enc α`),
 then undefined padding bytes up to its size, `n * Enc.size α` rounded up to `align`.
 
@@ -194,7 +195,38 @@ CPU except Zig 0.14.1 at `sandybridge`), and `StridedAvx<Cpu>Checks.lean` checks
 on each translation (mutant `avx512_item_stride`). A byte that holds a `bool` vector's last lanes
 and its padding bits is undefined in the model past the lanes (`Vec.x86BoolEnc`), so a program
 that reads it as a `u8` gets `.unspecified`, where natively the padding has some value: a
-conservative over-approximation. Not covered: the `stage2_c` rows (probed, not modelled).
+conservative over-approximation.
+
+The C backend (`stage2_c`). `probe_strided.zig` compiled with `-ofmt=c -target
+x86_64-linux-musl` (the C file built and linked with the same compiler's `zig cc` and `zig.h`)
+printed `stage2-c-x86_64-linux.txt` with the stock compilers of Zig 0.14.1–0.17.1 in Debug and
+ReleaseSafe, all eight byte for byte: every vector is the array `[n]T` (`u9x4`: 8 bytes at
+alignment 2, `u8x3`: 3 bytes at alignment 1, `f80x2`: 32 bytes at alignment 16, `u65` lanes 16
+bytes each), a `bool` lane is a byte holding 0 or 1 (`bool5`: 5 bytes at alignment 1), an
+integer lane with padding bits is stored extended, and lane pointers address the lane's cell;
+`ModelStrided.lean … c` (`VecStride.array`) prints the same 912 lines. A profile of that backend
+on x86_64-linux in Debug or ReleaseSafe, at the four versions (`Dialect.arrayVectorLanes`,
+`Target.arrayVecVersions`), marks its vector types `Layout.stridedLanes` and `arrayLanes`:
+`modelLayout` gives `VecStride.array`'s size and alignment and `Emit.lean` the encoding
+`Vec.stridedEnc` at the lane's alignment over each lane's storage encoding, for `bool` lanes over
+`Enc Bool` (`Vec.arrayBoolEnc_lawful`; a byte other than 0 or 1 read as a lane is illegal
+behaviour, as a C `bool` holding it is undefined behaviour). An integer lane with padding bits
+(`u9`, `i24`, `u65`) is rejected in memory there (`checkPaddedStorage`: `Dialect.intPadding` has
+no rule for this backend: run on it, `tests/roadmap/enc-exactness/native.zig` reads a `u24`
+whose padding byte is set as the whole 32-bit cell, but Zig 0.17.1 reads an `enum(u24)` from the
+same bytes as its 24 bits, unlike the self-hosted x86_64 backend), and a Zig
+≤0.16 representation cast counts a `bool` lane as its byte (`reprBitSize`), so no cast between a
+`bool` vector and an integer is one (run on this backend, Zig 0.14.1–0.16.0 copy bytes there:
+`@Vector(4, u4){1, 2, 3, 15}` cast to `u16` gives `0x0201`, and a `bool` vector cast to an integer
+of its lane count takes the first bytes; 0.17.1 gives the logical result, `Zig.BitCast`). Lane pointers of this backend have no translated evidence
+and stay rejected (`Dialect.laneStridePtrs`), and every vector in memory of another C-backend
+profile (another target, ReleaseFast, ReleaseSmall, no build mode; [build-modes.md](build-modes.md)) is rejected
+(`Dialect.vectorLayoutUnprobed`). `c_mem.zig` (two `u8`x3 and two `u32`x3 vectors in an array,
+`f80`x2, two `f64`x3, two `bool`x5, bytes loaded as `bool`x8 and `u16`x3, a `u16`x3 struct field)
+printed `c-mem-x86_64-linux.txt` with the stock compilers of 0.14.1–0.17.1 in Debug and
+ReleaseSafe, and `CChecks.lean` checks the same results on each version's translation
+(`air-c/<version>`; mutants `c_array_padded`, `c_bool_packed`); `c_padded.zig`
+(`air-c-padded/0.17.1`) is rejected.
 
 ## Lane pointers
 
