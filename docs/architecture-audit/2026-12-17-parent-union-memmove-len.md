@@ -54,6 +54,12 @@ checker rejects a tuple in memory outside a Zig ≤0.16 representation `@bitCast
 (`Check.modelLayout`, "a tuple in memory"), and `tests/roadmap/illegal-behavior/check.sh` keeps
 that rejection as a negative test. Not a finding.
 
+Update, same day (batch AF): tuples in memory are modelled at every version (#1146), so a tuple
+parent now reaches the emitter. `parentUnchecked` already covers it: the translation of
+`tupleparent.zig` ends in `Zig.checkParent 16 8`, and `TupleCases.lean` (run by `check.sh` in
+place of the negative test) requires `.illegal` around a lone field and a value inside a block
+that holds the tuple.
+
 Fix: one predicate, `parentUnchecked` (`Air2Lean/Air/Op.lean`: `auto` struct, `auto` union,
 tuple, so a later tuple layout is covered too), decides the check in the emitter and in
 `Sem.parentCheck?`. The model is now `.illegal` (`auditFixed := true`), and still the pointer

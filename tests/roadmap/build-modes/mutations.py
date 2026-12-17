@@ -54,6 +54,9 @@ MUTANTS = {
         'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered',
         'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered || d.backendKind != .x86_64',
         ('Stage2Rules.test_rejected_on_stage2_accepted_on_llvm',)),
+    'wide-mul-0141-admitted': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64',
+        '  | .x86_64 => true', ('Stage2Rules.test_wide_mul_rejected_at_0141',)),
 }
 
 

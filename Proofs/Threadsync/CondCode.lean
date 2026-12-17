@@ -15,7 +15,7 @@ condition next to its mutex.
 
 The one step the walk takes as a premise is the signaller's wake at the epoch (`hwake`): the code's
 `Thread.Futex.wake` is the OS's, and the OS's code differs (Linux: one `futex_wake`,
-`LinuxWakeCode.epWake_wp`; macOS: a loop over `__ulock_wake`, `Proofs/Threadsync/Cond.lean`). Each
+`LinuxWakeCode.epWake_wp`; macOS: a loop over `__ulock_wake`, `DarwinWakeCode.epWake_wp`). Each
 program discharges it for its target and instantiates `ThreadCondCode.impl` (`Threadsync.threadCond`,
 `Proofs/Threadsync/CondCases.lean`).
 -/
@@ -28,45 +28,12 @@ namespace Zig.Full.ThreadCondCode
 -- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
 attribute [local irreducible] Proto.WP
 
-/-! ## The state word's halves on bits
-
-`waiters` the low and `signals` the high 16 bits (`FCond`). -/
-
-/-- The low half of the state word (`waiters`), masked in place. -/
-theorem condT_lo (b : BitVec 32) : (b &&& 65535).toNat = b.toNat % 65536 := by
-  rw [BitVec.toNat_and, show (65535 : BitVec 32).toNat = 2 ^ 16 - 1 from rfl,
-    Nat.and_two_pow_sub_one_eq_mod]
-
-/-- The high half of the state word (`signals`), masked in place. -/
-theorem condT_hi (b : BitVec 32) : (b &&& 4294901760).toNat = 65536 * (b.toNat / 65536) := by
-  fsym_arith
-
-/-- No signal: the high half is zero. -/
-theorem condT_hi0 {b : BitVec 32} (h : b.toNat / 65536 = 0) :
-    (b &&& 4294901760 != 0) = false := by
-  have : b &&& 4294901760 = 0 := BitVec.eq_of_toNat_eq (by rw [condT_hi, h]; rfl)
-  rw [this]; rfl
-
-/-- A signal: the high half is not zero. -/
-theorem condT_hi1 {b : BitVec 32} (h : ¬b.toNat / 65536 = 0) :
-    (b &&& 4294901760 != 0) = true := by
-  have : b &&& 4294901760 ≠ 0 := fun he => by
-    have := congrArg BitVec.toNat he; rw [condT_hi] at this; simp at this; omega
-  simpa using this
-
-/-- Room for one more waiter (`assert(prev_state & waiter_mask != waiter_mask)`). -/
-theorem condT_room {b : BitVec 32} (h : FCond.RegOld b) : (b &&& 65535 != 65535) = true := by
-  unfold FCond.RegOld at h
-  have : b &&& 65535 ≠ 65535 := fun he => by
-    have := congrArg BitVec.toNat he; rw [condT_lo] at this; simp at this; omega
-  simpa using this
-
 variable {Tgt : Type} (X : ThreadCondCode Tgt)
 
 /-! `hwake`: the signaller's wake of up to `w` waiters at the epoch (`signal`: `wake(1)`;
 `broadcast`: `wake(waiters - signals)`) by the code's `Thread.Futex.wake`, at `wk nw q h` with
 `0 < nw ≤ w` (and `nw < 2^31`, within std's clamp): it is out. The target's rule (Linux:
-`LinuxWakeCode.epWake_wp`; macOS: `Proofs/Threadsync/Cond.lean`). -/
+`LinuxWakeCode.epWake_wp`; macOS: `DarwinWakeCode.epWake_wp`). -/
 
 variable (hwake : ∀ {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop},
@@ -306,62 +273,8 @@ end wake
 
 /-! ## `wait`
 
-The waiter's ghost values carry its deadline block in its part (`FLock.setPart`): `gD g p r` in
-the critical code, `gRD g i jr sn e r` registered and out of the lock's code. -/
-
-/-- `g` at the condition's place `p`, with the part `r`. -/
-abbrev gD (L : FLock γ) (C : FCond γ) (g : γ) (p : CPh) (r : Res) : γ := L.setPart (C.set g p) r
-
-/-- The waiter registered, out of the lock's code, with the part `r`. -/
-abbrev gRD (L : FLock γ) (C : FCond γ) (g : γ) (i jr : Nat) (sn : Bool) (e : BitVec 32)
-    (r : Res) : γ :=
-  L.setPart (C.set (L.set g .out rnil) (.reg i jr sn e)) r
-
-theorem gD_ph (hC : L.Fits (C.prim L) P U ok) {g : γ} {p : CPh} {r : Res} :
-    C.ph (gD L C g p r) = p := by
-  rw [hC.ph_part, C.ph_set]
-
-theorem gD_lph (hC : L.Fits (C.prim L) P U ok) {g : γ} {p : CPh} {r : Res} :
-    L.ph (gD L C g p r) = L.ph g := by
-  rw [L.ph_setPart, hC.lph]
-
-theorem gD_set (hC : L.Fits (C.prim L) P U ok) {g : γ} {p q : CPh} {r : Res} :
-    C.set (gD L C g p r) q = gD L C g q r := by
-  rw [hC.set_part, C.set_set]
-
-theorem gRD_ph (hC : L.Fits (C.prim L) P U ok) {g : γ} {i jr : Nat} {sn : Bool} {e : BitVec 32}
-    {r : Res} : C.ph (gRD L C g i jr sn e r) = .reg i jr sn e := by
-  rw [hC.ph_part, C.ph_set]
-
-theorem gRD_lph (hC : L.Fits (C.prim L) P U ok) {g : γ} {i jr : Nat} {sn : Bool} {e : BitVec 32}
-    {r : Res} : L.ph (gRD L C g i jr sn e r) = .out := by
-  rw [L.ph_setPart, hC.lph, L.ph_set]
-
-theorem gRD_set (hC : L.Fits (C.prim L) P U ok) {g : γ} {i jr i' jr' : Nat} {sn sn' : Bool}
-    {e e' : BitVec 32} {r : Res} :
-    C.set (gRD L C g i jr sn e r) (.reg i' jr' sn' e') = gRD L C g i' jr' sn' e' r := by
-  rw [hC.set_part, C.set_set]
-
-/-- The waiter's `unlock`: registered, out of the lock's code. -/
-theorem gD_unlock (hC : L.Fits (C.prim L) P U ok) {g : γ} {i jr : Nat} {e : BitVec 32}
-    {r : Res} : L.set (gD L C g (.reg i jr false e) r) .out rnil = gRD L C g i jr false e r := by
-  rw [← L.setPart_set, ← hC.set_l]
-
-/-- After the waiter took the signal: `g` out of the lock's code, with the part `r`. -/
-theorem gRD_out (hC : L.Fits (C.prim L) P U ok) {g : γ} (hgx : C.ph g = .out) {i jr : Nat}
-    {sn : Bool} {e : BitVec 32} {r : Res} :
-    C.set (gRD L C g i jr sn e r) .out = L.setPart (L.set g .out rnil) r := by
-  rw [hC.set_part, C.set_set, FCond.set_of (by rw [hC.ph_l]; exact hgx)]
-
-/-- The waiter's `lock`: it holds the lock again, with the part `r`. -/
-theorem gD_lock {g : γ} {r rL : Res} :
-    L.set (L.setPart (L.set g .out rnil) r) .holds rL = L.setPart (L.set g .holds rL) r := by
-  rw [← L.setPart_set, L.set_set]
-
-/-- The `free` of the deadline block: the part is `g`'s again. -/
-theorem gD_free {g : γ} {r rL : Res} :
-    L.setPart (L.setPart (L.set g .holds rL) r) (L.part g) = L.set g .holds rL := by
-  rw [L.setPart_setPart, L.setPart_set, L.setPart_self]
+The waiter's ghost values (`gD`, `gRD`) and their rules are the library's
+(`ZigLean/Sep/Full/ThreadCond.lean`). -/
 
 /-- `Deadline.wait` with no timeout (`dwaitOf`), by the registered waiter with its deadline
 block `q`: one futex wait at the epoch with its value `e`. -/
