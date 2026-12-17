@@ -201,6 +201,7 @@ theorem evalMem_still (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
   case ptrAdd s p n => exact StillM.of_silent (evalMem_silent f env id ty rfl)
   all_goals first
     | (simp [quiet, formation] at h; done)
+    | exact StillM.lift (evalLanes f env _)
     | exact StillM.lift (evalPure f env _)
 
 /-- A quiet operation runs by `execInst`'s last arm. -/

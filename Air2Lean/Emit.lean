@@ -912,22 +912,6 @@ def emitNamed (structNames : Array (String × String)) (encNames : Array String)
   let body := emitNamedType structNames s
   if encNames.contains s.zigName then s!"{body}\n\n{emitEnc structNames s}" else body
 
-/-! ## Float semantics mode (`--float-semantics`, `docs/floats.md` §Semantics) -/
-
-/-- `ieee`: every float op is the model's own IEEE-correct result (`ZigLean/Float/Ops.lean`;
-what a proof assumes). `compilerRt`: `f128` division and `@mulAdd` instead match the compiler_rt
-routines the reference target (`x86_64-linux -mcpu=baseline`) actually calls, bit-exact
-(`ZigLean/Float/CompilerRt.lean`) — opt-in per example (`examples/<ex>/translate.args`), since
-most examples never reach the divergence and a proof should not have to know it exists. Groups C
-(f80 invalid encodings), D (f32/f64 mixed-sign-zero `@min`/`@max`) and I (a signaling NaN in
-`@min`/`@max`) throw `.unspecified` in both modes, unconditionally: `docs/floats.md` §f80
-invalid encodings, §+0 and −0 in @min/@max. The profile's target (`Dialect.floatRules`) selects
-the aarch64 rules (`FCtx.aarch64Floats`, `docs/floats.md` §Targets) in both modes. -/
-inductive FloatSemantics where
-  | ieee
-  | compilerRt
-  deriving DecidableEq, Repr
-
 /-! ## Per-function static context -/
 
 /-- One step from a local to a place inside it: a struct field, or the payload of a union
@@ -1128,8 +1112,6 @@ structure FCtx where
   (see `FCtx.ascribedDo`). -/
   localsName : String
   exitName : String
-  /-- `--float-semantics` (default `ieee`), for `.div`/`.divFloat`/`.mulAdd` on a float operand. -/
-  floatSemantics : FloatSemantics
   spawnSemantics : SpawnSemantics := .available
   /-- Typed caller execution of each complete capture, including pure slice adapters. -/
   spawnFallbacks : Array (String × EmittedCode) := #[]
@@ -1362,10 +1344,11 @@ def FCtx.isPtrTy (fc : FCtx) (tid : TyId) : Bool := match fc.tyOfId tid with | .
 `@ptrFromInt`) picks this side by it (M20). -/
 def FCtx.isPtr (fc : FCtx) (v : Val) : Bool := match fc.valTy v with | .ptr .. => true | _ => false
 
-/-- `"Rt"` in `compiler-rt` mode: the model ops that differ from IEEE on the reference target
+/-- `"Rt"` in `compiler-rt` mode (`Dialect.floatSemantics`, which the AIR interpreter `Sem`
+selects by as well): the model ops that differ from IEEE on the reference target
 (`Zig.Float.divRt`, `fmaRtChk`, …; `docs/floats.md` §`--float-semantics`). -/
 def FCtx.rtSuffix (fc : FCtx) : String :=
-  match fc.floatSemantics with | .ieee => "" | .compilerRt => "Rt"
+  match fc.dialect.floatSemantics with | .ieee => "" | .compilerRt => "Rt"
 
 /-- Before 0.16.0, compiler_rt rounded the `f128` square root through `f64` (`sqrt.zig`) and
 flushed a subnormal `f128` quotient to zero (`divtf3.zig`). 0.16.0 rounds the square root
@@ -3361,10 +3344,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .floatRound op a =>
     -- Only f80's legacy extension changes rounding; vector lanes carry their scalar type here.
-    let legacyRt := fc.zigBefore016 && fc.floatSemantics == .compilerRt &&
+    let legacyRt := fc.zigBefore016 && fc.dialect.floatSemantics == .compilerRt &&
       fc.tyOfId inst.ty == .float 80
     -- Zig 0.17.1's f80 `@trunc` keeps a pseudo-denormal whose f128 extension is zero.
-    let trunc017 := fc.dialect.version.compilerRt == .v017 && fc.floatSemantics == .compilerRt &&
+    let trunc017 := fc.dialect.version.compilerRt == .v017 && fc.dialect.floatSemantics == .compilerRt &&
       fc.tyOfId inst.ty == .float 80
     let f := match op with
       | .floor => if legacyRt then "Zig.Float.floorRtLegacyChk" else "Zig.Float.floorChk"
@@ -4712,7 +4695,7 @@ structure FuncParts where
 
 /-- The static context without block-emission membership, for global encoding. -/
 private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String)) (funcNames : Array (String × String))
-    (floatSemantics : FloatSemantics) (memFuncs : Array String) (globalIds : Array Nat)
+    (memFuncs : Array String) (globalIds : Array Nat)
     (concFuncs : Array String := #[]) (rawFuncs : Array String := #[]) : FCtx :=
   let allInsts := f.allInsts
   let leanName := (funcNames.find? (·.1 == f.name)).map (·.2) |>.getD f.name
@@ -4725,7 +4708,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
       allInsts, brT := brTargets allInsts, repT := repTargets allInsts,
        retTy := f.ret, sourceName := f.name, fnName := leanName,
        localsName := mangleField s!"{plain}Locals",
-      exitName := mangleField s!"{plain}Exit", floatSemantics, dialect := f.dialect,
+      exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
       allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
@@ -4739,24 +4722,22 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
 /-- The static context of `f`, prepared for block emission. `globalIds`: the block of
  each global of `f.globals`. Bare contexts are also prepared by `emitStmts`. -/
 def mkFCtx (f : Func) (structNames : Array (String × String)) (funcNames : Array (String × String))
-    (floatSemantics : FloatSemantics) (memFuncs : Array String) (globalIds : Array Nat)
+    (memFuncs : Array String) (globalIds : Array Nat)
     (concFuncs : Array String := #[]) (rawFuncs : Array String := #[]) : FCtx :=
-  let fc := mkFCtxUnprepared f structNames funcNames floatSemantics memFuncs globalIds concFuncs
-    rawFuncs
+  let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs rawFuncs
   { fc with outwardBlocks := (controlFlowSummaries f.body).outwardBlocks
   }.prepareInstUses.prepareBranchTargets
 
 private def emitOneFunctionWithFallbackMap (f : Func)
     (spawnFallbackMap : Std.HashMap String EmittedCode) (structNames : Array (String × String))
-    (funcNames : Array (String × String)) (floatSemantics : FloatSemantics)
+    (funcNames : Array (String × String))
     (memFuncs : Array String) (globalIds : Array Nat) (fnBlocks : Array (String × String × Nat))
     (concFuncs : Array String := #[]) (spawnSemantics : SpawnSemantics := .available)
     (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[])
     (recursive : Bool) (ticks : TickPolicy) (device : Option DeviceContract := none)
     (naCallee : Bool := false) (envFuncs : Array String := #[]) (split : SplitBound := {})
     (returning : Array String := #[]) : FuncParts :=
-  let fc := mkFCtxUnprepared f structNames funcNames floatSemantics memFuncs globalIds concFuncs
-    rawFuncs
+  let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs rawFuncs
   let fc := { fc with osEnv := envFuncs.contains f.name }
   let fc := { fc with fnBlocks := fnBlocks, spawnSemantics := spawnSemantics, spawnFallbacks := spawnFallbacks, spawnFallbackMap := some spawnFallbackMap, recursive, ticks,
                       deviceContract := device.isSome, deviceAsms := device, split,
@@ -4916,14 +4897,14 @@ def emitProofApi (f : Func) (p : FuncParts) (recursive : DeclId → Bool) : Stri
 emission shares one prepared map across all functions. Alone, `f` is recursive when it calls
 itself, and its ticks follow `TickPolicy.of` on the given classification. -/
 def emitOneFunction (f : Func) (structNames : Array (String × String))
-    (funcNames : Array (String × String)) (floatSemantics : FloatSemantics)
+    (funcNames : Array (String × String))
     (memFuncs : Array String) (globalIds : Array Nat) (fnBlocks : Array (String × String × Nat))
     (concFuncs : Array String := #[]) (spawnSemantics : SpawnSemantics := .available)
     (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[]) :
     FuncParts :=
   let recursive := (callGroups #[f]).any (·.2)
   emitOneFunctionWithFallbackMap f (prepareSpawnFallbackMap spawnFallbacks) structNames funcNames
-    floatSemantics memFuncs globalIds fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs
+    memFuncs globalIds fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs
     recursive (TickPolicy.of recursive (memFuncs.contains f.name) (concFuncs.contains f.name))
 
 /-- The functions that return `Zig.Bytes T`: those with a `ret` of a raw instruction
@@ -5697,10 +5678,9 @@ def EmitParts.headerImports (parts : EmitParts) : List String :=
   parts.header.filterMap fun line => (line.dropPrefix? "import ").map (·.toString)
 
 /-- Emit a complete original program, using its canonical effect and call-group analysis.
-`prefix_` is stripped from every Zig name (function or struct) before mangling.
-`floatSemantics` selects `--float-semantics` (default `ieee`). -/
+`prefix_` is stripped from every Zig name (function or struct) before mangling. Each
+function's dialect carries its `--float-semantics` (`Dialect.floatSemantics`). -/
 def emitProgramParts (program : Program) (prefix_ : String)
-    (floatSemantics : FloatSemantics := .ieee)
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
     (device : Option DeviceContract := none) (split : SplitBound := {}) : EmitParts :=
   let funcs := program.funcs
@@ -5740,9 +5720,9 @@ def emitProgramParts (program : Program) (prefix_ : String)
     match modelCalls[model.symbol]? with
     | some site => emitModel model index site structNames (!concFuncs.isEmpty)
     | none => "").toList
-  let mkFc (f : Func) (ids : Array Nat) := mkFCtxUnprepared f structNames funcNames floatSemantics memFuncs ids
+  let mkFc (f : Func) (ids : Array Nat) := mkFCtxUnprepared f structNames funcNames memFuncs ids
   let rawFuncs := rawFunctions funcs fun f raw =>
-    mkFCtxUnprepared f structNames funcNames floatSemantics memFuncs #[] concFuncs raw
+    mkFCtxUnprepared f structNames funcNames memFuncs #[] concFuncs raw
   let (globals, ids) := collectGlobals funcs mkFc prefix_
   -- The tag names are blocks after the globals.
   let ptrBits := programPtrBits funcs
@@ -5815,7 +5795,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let tickPolicies : Std.HashMap String TickPolicy := Std.HashMap.ofList program.tickPolicies.toList
   let emitGroup (members : Array Func) (recursive : Bool) (returning : Array String) :=
     (members, recursive, members.toList.map fun f =>
-      emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames floatSemantics memFuncs
+      emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
         (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split returning)
   let sourceOwners : Std.HashMap String Nat := program.groups.zipIdx.foldl
@@ -5907,10 +5887,10 @@ def emitProgramParts (program : Program) (prefix_ : String)
 /-- Convenience entry point for callers with checked source functions and model bindings. The
 CLI shares the constructed `Program` with reference semantics and certificates directly. -/
 def emitParts (funcs : Array Func) (prefix_ : String)
-    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
+    (models : Array ModelBinding := #[])
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
     (device : Option DeviceContract := none) (split : SplitBound := {}) : EmitParts :=
-  emitProgramParts ⟨funcs, models⟩ prefix_ floatSemantics spawnSemantics proofApi device split
+  emitProgramParts ⟨funcs, models⟩ prefix_ spawnSemantics proofApi device split
 
 /-- The single-file output: every part in order under one `namespace`. -/
 def EmitParts.render (p : EmitParts) (ns : String) : String :=
@@ -5919,11 +5899,11 @@ def EmitParts.render (p : EmitParts) (ns : String) : String :=
 
 /-- `funcs → one Lean source file` (`emitParts`). Also returns each function's declaration name. -/
 def emitWithNames (funcs : Array Func) (ns : String) (prefix_ : String)
-    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
+    (models : Array ModelBinding := #[])
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
     (device : Option DeviceContract := none) :
     String × Array (String × String) :=
-  let p := emitParts funcs prefix_ floatSemantics models spawnSemantics proofApi device
+  let p := emitParts funcs prefix_ models spawnSemantics proofApi device
   (p.render ns, p.declNames)
 
 /-- The kinds of the placeholders in the generated source `src`, deduplicated, in order. -/
@@ -5956,10 +5936,10 @@ def EmitParts.checkGroupLimits (p : EmitParts) : Except String Unit := do
 
 /-- `emitWithNames`, failing closed (`EmitParts.checkGroupLimits`, `checkPlaceholders`). -/
 def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)
-    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
+    (models : Array ModelBinding := #[])
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false) :
     Except String (String × Array (String × String)) := do
-  let p := emitParts funcs prefix_ floatSemantics models spawnSemantics proofApi
+  let p := emitParts funcs prefix_ models spawnSemantics proofApi
   p.checkGroupLimits
   let src := p.render ns
   checkPlaceholders src
@@ -5967,8 +5947,8 @@ def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)
 
 /-- `emitWithNames`'s Lean source only. -/
 def emit (funcs : Array Func) (ns : String) (prefix_ : String)
-    (floatSemantics : FloatSemantics := .ieee) (models : Array ModelBinding := #[])
+    (models : Array ModelBinding := #[])
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false) : String :=
-  (emitWithNames funcs ns prefix_ floatSemantics models spawnSemantics proofApi).1
+  (emitWithNames funcs ns prefix_ models spawnSemantics proofApi).1
 
 end Air2Lean

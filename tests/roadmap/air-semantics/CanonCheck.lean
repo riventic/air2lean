@@ -33,9 +33,11 @@ comparison and of an `add` alike, and no call moves an allocated block.
 
 `main` (`lean --run`) binds the actual output of `Raw.dropTrueChecks` for `0 <= x` to the
 theorem, and a duplicate with only still instructions between the two comparisons (among them
-`slice_len`) to `DupCheck.execFunc_dup` (`CanonCertificate.dupBound`, an equality). It checks
-that every other drop stays unbound (`x <= x + y`, a duplicate past a call, a load, a store, an
-`alloc`, a pointer `bitcast` or a block that is no check, a repetition before the first check),
+`slice_len`) to `DupCheck.execFunc_dup` (`CanonCertificate.dupBound`, an equality), and so a
+duplicate comparison with an integer constant past each of those instructions. It checks that
+every other drop stays unbound (`x <= x + y`, a duplicate of two instructions' values past a
+call, a load, a store, an `alloc`, a pointer `bitcast` or a block that is no check, a duplicate
+with an instruction between that binds its operand again, a repetition before the first check),
 and that the rewrite keeps a pointer duplicate past every instruction that is not
 `sinkPassable` and across bodies.
 -/
@@ -415,6 +417,13 @@ def rawDupWith (t : TyId) (between : Array RawInst) (early : Array RawInst := #[
     inst 4 "cmp_lt" 5 #[.inst 0, .inst 1]] ++ early ++ #[rawCheck 5 4] ++ between ++
     #[inst 10 "cmp_lt" 5 #[.inst 0, .inst 1], rawCheck 11 10, inst 9 "ret" 1 #[.inst 0]])
 
+/-- A `u8` argument, `%4 = cmp_lt(%0, 3)`, `early` then `%4`'s check, `between`, the same
+comparison `%10` and its check: a duplicate comparison with an integer constant. -/
+def rawConstWith (between : Array RawInst) (early : Array RawInst := #[]) : RawFunc :=
+  rawFn #[2] 2 (#[{ inst 0 "arg" 2 with param := some 0 }, inst 4 "cmp_lt" 5 #[.inst 0, .int 2 3]] ++
+    early ++ #[rawCheck 5 4] ++ between ++
+    #[inst 10 "cmp_lt" 5 #[.inst 0, .int 2 3], rawCheck 11 10, inst 9 "ret" 1 #[.inst 0]])
+
 /-- `dupBefore` as raw AIR. -/
 def rawDup : RawFunc := rawDupWith 3 #[rawCall 2]
 
@@ -543,7 +552,8 @@ def main : IO Unit := do
     (same pre intBefore && same post intAfter)
   expect "duplicate integer comparison rejected" false (CanonCertificate.zeroLeBound pre post)
   -- A duplicate with only still instructions between the two comparisons is bound to `=`
-  -- (`DupCheck.execFunc_dup`); past an instruction that may change the memory it stays unbound.
+  -- (`DupCheck.execFunc_dup`); one of two instructions' values past an instruction that may
+  -- change the memory stays unbound.
   expect "duplicate integer comparison past a call not bound to =" false
     (CanonCertificate.dupBound pre post)
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawPass)
@@ -563,6 +573,29 @@ def main : IO Unit := do
     let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 #[i]))
     expect s!"duplicate integer comparison past {label} not bound to =" false
       (CanonCertificate.dupBound pre post)
+  -- A comparison with an integer constant reads no memory (`DupCheck.evalMem_cmp_lifted`): its
+  -- duplicate is bound to `=` past every instruction that binds neither it nor an operand
+  -- (`layout.writeTable`'s `i < 3` past a store, `slices.sentinelArr`'s `i <= 3` past a load).
+  for (label, i) in notPassable do
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawConstWith #[i]))
+    expect s!"duplicate comparison with a constant past {label} bound to =" true
+      (CanonCertificate.dupBound pre post)
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawConstWith #[] #[i]))
+    expect s!"duplicate comparison with a constant, compared before {label} and checked after it, bound to ="
+      true (CanonCertificate.dupBound pre post)
+  -- An instruction between that changes the compared value (it binds the operand again) keeps
+  -- the duplicate unbound.
+  let cmpC (id : InstId) : Inst := ⟨id, 5, .cmp .lt (.inst 0) (.int 2 3)⟩
+  let callAt (id : InstId) : Inst := ⟨id, 2, .call (.func "g" false) #[]⟩
+  let constDup (between : Array Inst) (dup : Bool) : Func :=
+    fn #[2] 2 (#[⟨0, 2, .arg 0⟩, cmpC 4, check 5 4] ++ between ++
+      (if dup then #[cmpC 10, check 11 10] else #[]) ++ #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison with a constant past a call bound to =" true
+    (CanonCertificate.dupBound (constDup #[callAt 30] true) (constDup #[callAt 30] false))
+  expect "duplicate comparison with a constant past a call that binds its operand again not bound"
+    false (CanonCertificate.dupBound (constDup #[callAt 0] true) (constDup #[callAt 0] false))
+  expect "duplicate comparison with a constant past a call that binds the comparison again not bound"
+    false (CanonCertificate.dupBound (constDup #[callAt 4] true) (constDup #[callAt 4] false))
   -- The first comparison's check must come before the repetition.
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawUnchecked)
   expect "duplicate before the first check not bound to =" false (CanonCertificate.dupBound pre post)

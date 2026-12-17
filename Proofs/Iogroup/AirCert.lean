@@ -60,7 +60,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.lock"
 (@_root_.List.toArray
 @_root_.Nat
@@ -19858,7 +19859,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.lockUncancelable"
 (@_root_.List.toArray
 @_root_.Nat
@@ -39288,7 +39290,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.tryLock"
 (@_root_.List.toArray
 @_root_.Nat
@@ -41265,7 +41268,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.unlock"
 (@_root_.List.toArray
 @_root_.Nat
@@ -59844,7 +59848,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "debug.assert"
 (@_root_.List.toArray
 @_root_.Nat
@@ -60390,7 +60395,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "iogroup.add"
 (@_root_.List.toArray
 @_root_.Nat
@@ -78151,7 +78157,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "iogroup.groupConcurrent"
 (@_root_.List.toArray
 @_root_.Nat
@@ -97461,7 +97468,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "iogroup.groupCounter"
 (@_root_.List.toArray
 @_root_.Nat
