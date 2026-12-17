@@ -55,7 +55,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.absDiff"
 (@_root_.List.toArray
 @_root_.Nat
@@ -577,6 +578,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -638,6 +641,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -701,6 +706,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -763,6 +770,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -814,6 +823,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -857,6 +868,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -892,7 +904,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.clampAdd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1124,6 +1137,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1186,6 +1201,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1238,6 +1255,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1280,6 +1299,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1315,7 +1335,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.classify"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1709,6 +1730,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1771,6 +1794,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1823,6 +1848,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1865,6 +1892,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1900,7 +1928,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.scale"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2162,6 +2191,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2223,6 +2254,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -2286,6 +2319,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2338,6 +2373,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2380,6 +2417,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -2415,7 +2453,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.sum"
 (@_root_.List.toArray
 @_root_.Nat
@@ -3352,6 +3391,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3413,6 +3454,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3476,6 +3519,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3543,6 +3588,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3610,6 +3657,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3672,6 +3721,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3723,6 +3774,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3786,6 +3839,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3847,6 +3902,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3890,6 +3947,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -3925,7 +3983,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.tardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -4307,6 +4366,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4369,6 +4430,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4431,6 +4494,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4482,6 +4547,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -4525,6 +4592,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -4560,7 +4628,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.totalWeightedTardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -6450,6 +6519,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6511,6 +6582,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -6574,6 +6647,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6641,6 +6716,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6703,6 +6780,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6770,6 +6849,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6837,6 +6918,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6899,6 +6982,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6950,6 +7035,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7013,6 +7100,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -7064,6 +7153,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7148,6 +7239,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -7199,6 +7292,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7261,6 +7356,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -7340,6 +7437,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -7375,7 +7473,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.weightedTardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -7976,6 +8075,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8037,6 +8138,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -8100,6 +8203,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8151,6 +8256,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -8214,6 +8321,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8265,6 +8374,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -8326,6 +8437,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))

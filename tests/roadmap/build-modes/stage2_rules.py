@@ -52,10 +52,10 @@ def diagnose(doc):
         return diagnose_dir(tmp)
 
 
-def diagnose_dir(air):
+def diagnose_dir(air, timeout=60):
     """The `--diagnostics-json` report of the AIR directory `air` (under the opt-in)."""
     done = subprocess.run([str(BINARY), '--diagnostics-json', str(air), '--allow-unqualified-build-mode'],
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=300)
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
     return json.loads(done.stdout)
 
 
@@ -147,13 +147,13 @@ class Stage2Rules(unittest.TestCase):
         `parseInt(u128, …)` that multiplies by the radix are rejected there and accepted at
         0.15.2."""
         self.assertEqual(sorted(p.name for p in WIDE_MUL.iterdir()), ['0.14.1', '0.15.2'])
-        report = diagnose_dir(WIDE_MUL / '0.14.1')
+        report = diagnose_dir(WIDE_MUL / '0.14.1', timeout=300)
         self.assertEqual(report['status'], 'rejected', report)
         rejected = {d.get('function') for d in report['diagnostics'] if WIDE_MUL_REJECTED in d['message']}
         for name in ('stage2-0141-wide-mul.mulOvU128', 'stage2-0141-wide-mul.mulWrapU100', 'math.mul'):
             with self.subTest(function=name):
                 self.assertTrue(any(f and f.startswith(name) for f in rejected), (name, sorted(map(str, rejected))))
-        report = diagnose_dir(WIDE_MUL / '0.15.2')
+        report = diagnose_dir(WIDE_MUL / '0.15.2', timeout=300)
         self.assertEqual(report['status'], 'checked', report)
 
     def test_unknown_backend_rejected(self):

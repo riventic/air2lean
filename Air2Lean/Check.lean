@@ -977,6 +977,12 @@ def CheckCtx.valTy? (cx : CheckCtx) (v : Val) : Option TyId :=
   | .inst p => (cx.instTys.find? (·.1 == p)).map (·.2)
   | v => v.constTy?
 
+/-- The type of `v`'s lanes: a vector's element type, else `v`'s own type. -/
+def CheckCtx.laneTy? (cx : CheckCtx) (v : Val) : Option Ty :=
+  (cx.valTy? v).bind fun t => match cx.types[t]? with
+    | some (.vector _ c) => cx.types[c]?
+    | other => other
+
 def CheckCtx.fail {α : Type} (cx : CheckCtx) (line : Nat) (msg : String) : Except String α :=
   throw s!"{cx.fnName}: near line {line}: {msg}"
 
@@ -1021,7 +1027,7 @@ without the native fields), so `a.ptr`, `io.vtable`, `f.result` and a literal
 `Allocator{ .ptr = …, .vtable = … }` have no translation: the projection or record that the
 emitter would write does not type in Lean. A field *pointer* into memory is an address and is
 not concerned (`fieldKnown`); what a load through it reads is the decoder's business
-(`docs/model-handle-bytes.md`). -/
+(`docs/architecture-audit/model-handle-bytes.md`). -/
 def valueFields? (types : Array Ty) (c : TyId) : Option Nat :=
   match types[c]? with
   | some (.struct _ _ fs) | some (.union _ _ _ fs) => some fs.size
@@ -1296,18 +1302,15 @@ def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
         outside the {d.backend} profile: {why}; use the LLVM backend or a field of 8, 16, 32 or \
         64 bits"
 
-/-- An integer multiplication (`*`, `*%`, `@mulWithOverflow`; scalar or vector lanes) whose width
-the backend does not multiply as the model does (`Dialect.intMulLowered`) is outside the subset. -/
+/-- An integer multiplication (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`; scalar or
+vector lanes) whose width the backend does not multiply as the model does
+(`Dialect.intMulLowered`) is outside the subset. -/
 def CheckCtx.checkIntMul (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let some d := cx.dialect | return
   let a ← match op with
-    | .arith .mul _ a _ | .withOverflow .mul a _ => pure a
+    | .arith .mul _ a _ | .withOverflow .mul a _ | .reduce .mul a => pure a
     | _ => return
-  let bits? := match (cx.valTy? a).bind (cx.types[·]?) with
-    | some (.int _ bits) => some bits
-    | some (.vector _ lane) => match cx.types[lane]? with | some (.int _ bits) => some bits | _ => none
-    | _ => none
-  let some bits := bits? | return
+  let some (.int _ bits) := cx.laneTy? a | return
   unless d.intMulLowered bits do
     cx.fail line s!"a {bits}-bit integer multiplication is outside the subset with backend \
       {d.backend} at Zig {d.version}: the self-hosted x86_64 backend of Zig 0.14.1 gets the \
@@ -1321,11 +1324,7 @@ subset. -/
 def CheckCtx.checkFloatMod (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let (some d, .div .mod a _) := (cx.dialect, op) | return
   if d.floatModLowering?.isSome then return
-  let isFloat := match (cx.valTy? a).bind (cx.types[·]?) with
-    | some (.float _) => true
-    | some (.vector _ lane) => match cx.types[lane]? with | some (.float _) => true | _ => false
-    | _ => false
-  if isFloat then
+  if cx.laneTy? a matches some (.float _) then
     cx.fail line s!"a float `@mod` with backend {d.backend} is outside the subset: the model states \
       the lowering of the LLVM backend and of the self-hosted x86_64 backend only \
       (docs/build-modes.md §stage2_x86_64)"
@@ -1349,19 +1348,14 @@ def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except
     | .minMax _ a _ => pure ("@min/@max", a)
     | .div _ a _ => pure ("@divTrunc/@divFloor/@divExact/@rem/@mod", a)
     | _ => return
-  let some aty := cx.valTy? a | return
-  let elem := match cx.types[aty]? with
-    | some (.vector _ c) => cx.types[c]?
-    | other => other
-  if elem == some (.float 128) then
-    unless d.llvmLowered do
-      cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model for backend \
-        '{d.backend}': f128 is this target's c_longdouble, and only LLVM's lowering of the op \
-        (a long double libm routine, compiler_rt's without libc) is recorded (docs/floats.md §Targets)"
+  if cx.laneTy? a == some (.float 128) then
+    let why := if d.llvmLowered then
+        "so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
+        compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
+        fact; pass --assume-no-libc for a program linked without libc"
+      else s!"and only LLVM's lowering of the op is recorded, not backend '{d.backend}''s"
     cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model: f128 is this target's \
-      c_longdouble, so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
-      compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
-      fact; pass --assume-no-libc for a program linked without libc (docs/floats.md §Targets)"
+      c_longdouble, {why} (docs/floats.md §Targets)"
 
 /-- How a `@mulAdd` on `f16`, `f32` or `f64` is computed (`docs/floats.md` §Targets). -/
 inductive MulAddLowering where
@@ -1440,14 +1434,10 @@ conservative over-approximation. `f80` and `f128` are compiler_rt's routines on 
 def CheckCtx.checkMulAdd (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .mulAdd a _ _ := op | return
   let some d := cx.dialect | return
-  let some aty := cx.valTy? a | return
-  let elem := match cx.types[aty]? with
-    | some (.vector _ c) => cx.types[c]?
-    | other => other
-  let some (.float bits) := elem | return
+  let some (.float bits) := cx.laneTy? a | return
   unless [16, 32, 64].contains bits do
-    -- f80/f128: compiler_rt's routine, recorded for the LLVM and self-hosted x86_64 backends only.
-    if d.llvmLowered || d.backendKind == .x86_64 then return
+    -- f80/f128: compiler_rt's routine wherever the lowering is recorded (`mulAddLowering?`).
+    if (d.mulAddLowering? bits).isSome then return
     cx.fail line s!"`@mulAdd` on f{bits} is outside the subset for this profile: the lowering of \
       backend '{d.backend}' is not recorded (docs/floats.md §Targets)"
   let model := d.mulAddModel bits
@@ -3836,7 +3826,8 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
   | _ => pure ()
 
 /-- A big-endian profile (T03, `ZigLean/Endian.lean`) parameterizes the byte order of
-integers, floats, slices, enums, packed structs and unions (their backing integer and bit-pointer
+integers, floats (an `f80` in memory as a `u80` up to Zig 0.16, as two words from 0.17:
+`Dialect.f80Words`; its soft-float arithmetic stays rejected), slices, enums, packed structs and unions (their backing integer and bit-pointer
 hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
 aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
 memory except the futex word, so they are the same at both orders. The rest is unqualified on a
@@ -3867,7 +3858,6 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
           (Zig 0.17)"
     | _ => pure ()
     match t with
-    | .float 80 => fail "`f80`"
     -- A packed union is its backing integer at the profile's order (`Zig.PackedU.getOf`, …,
     -- `ZigLean/PackedRepr.lean`), every field at its low bits. Zig 0.16 on gives every field the
     -- union's width; a narrower field (up to 0.15.2) has no big-endian evidence.
@@ -3902,7 +3892,34 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       unless bits ≤ 8 || bits % 8 == 0 do
         fail s!"an atomic op on a {bits}-bit integer representation (neither at most one byte nor a \
           whole number of bytes)"
+  let isF80 (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
+    match (f.types[t]? : Option Ty) with
+    | some (.float 80) => true
+    | some (.vector _ c) => f.types[c]? == some (.float 80)
+    | _ => false
   for i in insts do
+    -- An `f80` value is admitted in memory (its layout: `Dialect.f80AlignCap`, `Zig.floatEncOf`),
+    -- through `@bitCast`, `-x` and `@abs` (sign-bit ops). Every other `f80` op is a compiler_rt
+    -- soft-float routine on these targets (`__addxf3`, `__ltxf2`, `__extendxftf2`, …), which reads
+    -- a noncanonical encoding where the reference rules model the x87 (`docs/floats.md` §Targets);
+    -- premise MTH-04 states that lowering for aarch64 only.
+    let floatOperands : Array Val := match i.op with
+      | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .cmp _ a b => #[a, b]
+      | .floatRound _ a | .sqrt a | .libm _ a | .floatConv a | .floatFromInt a
+      | .intFromFloat _ a | .reduce _ a => #[a]
+      | .mulAdd a b c => #[a, b, c]
+      | _ => #[]
+    -- Fail closed on the result side: an instruction whose value is an `f80` only moves one or
+    -- flips its sign bit (an op not named here, a future one too, is rejected).
+    let movesValue : Bool := match i.op with
+      | .arg _ | .bitcast .. | .neg _ | .abs _ | .load _ | .retLoad _ | .ptrElemVal .. | .arrayElemVal ..
+      | .sliceElemVal .. | .structFieldVal .. | .optPayload _ | .errPayload _ | .call .. | .block _
+      | .select .. | .«try» .. => true
+      | _ => false
+    if (!floatOperands.isEmpty && floatOperands.any (isF80 ∘ tyOf)) ||
+        (isF80 (some i.ty) && !movesValue) then
+      fail "an `f80` operation other than `@bitCast`, `-x` and `@abs` (compiler_rt soft float on \
+        this target; premise MTH-04 covers aarch64 only)"
     match i.op with
     | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
     | .asm .. => fail "inline assembly"
@@ -3951,6 +3968,60 @@ def checkForLenFact (f : Func) (insts : Array Inst) : Except String Unit := do
         (`unchecked_ib` lacks \"for_len\"): with runtime safety off it may hide an unequal \
         `for` operand length; re-export with a compiler built from zig-patch"
 
+/-- The slice `s` whose pointer `v` is, through pointer casts: `v` is `slice_ptr(s)` cast to an
+array pointer, the operand `Sema.upgradeToArrayPtr` leaves (`checkCopyLenFact`). -/
+def castSlicePtr? (byId : Std.HashMap InstId Inst) : Nat → Val → Option Val
+  | fuel + 1, .inst id => match byId[id]? with
+    | some ⟨_, _, .bitcast _ a⟩ => match a with
+      | .inst a' => match byId[a']? with
+        | some ⟨_, _, .slicePtr s⟩ => some s
+        | _ => castSlicePtr? byId fuel a
+      | _ => none
+    | _ => none
+  | _, _ => none
+
+/-- Interim, fail closed (audit 2026-12-17, candidate 3; `docs/illegal-behavior.md` row 25):
+when exactly one length of a `@memcpy`/`@memmove` is comptime-known, Sema casts the other
+operand, a slice `s`, to `*[N]T` (`upgradeToArrayPtr`). With runtime safety on it first checks
+`s.len == N` (`copyLenMismatch`; `memcpyLenMismatch` in 0.14.1); with it off the AIR holds no
+other length, so both operands have the count `N` and `s.len ≠ N`, illegal behaviour, would
+copy `N` items. Each such operand needs that check of its slice earlier in the copy's own body,
+else the function is rejected. This also rejects the legal `s[0..N]` with safety off (the same
+AIR): a conservative over-approximation. Transitional, ledger `copy-len-fact`: replaced by a
+fact check once the exporter records the length (`unchecked_ib` `copy_len`, the row-27
+mechanism of `checkForLenFact`). -/
+def checkCopyLenFact (f : Func) (insts : Array Inst) : Except String Unit := do
+  let byId : Std.HashMap InstId Inst := insts.foldl (init := {}) fun m i => m.insert i.id i
+  let checked (s : Val) (n : Nat) (g : Inst) : Bool := g.safetyCheck?.any fun c =>
+    (c.member == "copyLenMismatch" || c.member == "memcpyLenMismatch") && match c.ok with
+      | .inst cid => match byId[cid]? with
+        | some ⟨_, _, .cmp .eq a b⟩ =>
+          let isLen (v : Val) := match v with
+            | .inst l => match byId[l]? with
+              | some ⟨_, _, .sliceLen s'⟩ => s' == s
+              | _ => false
+            | _ => false
+          let isN (v : Val) := match v with | .int _ k => k == (n : Int) | _ => false
+          (isLen a && isN b) || (isLen b && isN a)
+        | _ => false
+      | _ => false
+  for body in bodyLists f.body do
+    for (i, k) in body.zipIdx do
+      let .memcpy _ dst src := i.op | continue
+      for v in #[dst, src] do
+        let .inst vid := v | continue
+        let some o := byId[vid]? | continue
+        let some (.ptr "one" _ c) := f.types[o.ty]? | continue
+        let some (.array n _ _) := f.types[c]? | continue
+        let some s := castSlicePtr? byId insts.size v | continue
+        unless (body.extract 0 k).any (checked s n) do
+          throw s!"{f.name}: inst {i.id}: a `@memcpy`/`@memmove` operand is a slice cast to \
+            `*[{n}]T` with no check that its length is {n}: with runtime safety off Sema drops the \
+            other operand's length (`upgradeToArrayPtr`), so unequal lengths would go unnoticed; \
+            this needs the copy length fact in the export (`unchecked_ib`), which no exporter \
+            records yet (docs/illegal-behavior.md row 25). Turn runtime safety on around the copy, \
+            or pass two slices"
+
 /-- `@errorName` (`error_name`). -/
 def Op.isErrorName : Op → Bool
   | .errorName _ => true
@@ -3990,6 +4061,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
   let insts := f.allInsts
   checkNanSentinel f insts
   checkForLenFact f insts
+  checkCopyLenFact f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,
   -- `usize`, allocation and the `@tagName`/`@errorName` slices. An integer atomic op is the same
   -- op at every pointer width (`ZigLean/Conc/Call.lean`); a pointer atomic is rejected in
@@ -5761,6 +5833,8 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with
     category := .unsupportedSemantics } (checkForLenFact f insts)
+  log := log.record { (checkDiagnostic file f .instructionFailure) with
+    category := .unsupportedSemantics } (checkCopyLenFact f insts)
   let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)
   let escaping := escapingAllocs f
   let localRoots := placeRoots insts
