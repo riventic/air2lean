@@ -3,7 +3,8 @@
 
 `generate OUT` copies the Lake library BigEndian to `OUT/<name>/BigEndian` with one mutation
 applied and prints `<name> <module>`: the module of byte-order theorems that must fail on it.
-Each mutant is well-typed Lean that changes only the byte order of a layout:
+Each mutant is well-typed Lean that changes only a layout (a byte order, an offset, an alignment
+cap, a padding encoding):
 
 * `BigEndian/V0_17_1/S390x/Gen.lean` (`big_endian.zig`): a bit-pointer access with the
   little-endian order, or the big-endian instances not opened (every memory encoding
@@ -18,9 +19,11 @@ Each mutant is well-typed Lean that changes only the byte order of a layout:
 * `BigEndian/WideAlign/V0_17_1/S390x/Gen.lean` (`wide_align.zig`): a `u136`'s alignment cap
   dropped (32 bytes, not 24) in an array store or a load, or a capped `u128` stored at the
   little-endian order. `BigEndian.WideAlign.V0_17_1.Proofs` (`caps_s390x`) fails;
-* `BigEndian/AggBytes/V0_17_1/S390x/Gen.lean` (`agg_bytes.zig`): an optional stored, or an auto
-  struct's field or a tagged union's payload encoded, at the little-endian order.
-  `BigEndian.AggBytes.V0_17_1.Proofs` (`bytes_s390x`, `flags_s390x`) fails.
+* `BigEndian/AggBytes/V0_17_1/S390x/Gen.lean` (`agg_bytes.zig`): an optional stored, an auto
+  struct's field stored, or a tagged union's payload decoded, at the little-endian order; the
+  struct's encoding (`Enc A`) with two field offsets swapped; or the union's `u1` tag stored with
+  undefined padding bits (Zig 0.16's encoding). `BigEndian.AggBytes.V0_17_1.Proofs`
+  (`bytes_s390x`, `flags_s390x`, `whole_s390x`, `tags`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -79,6 +82,12 @@ MUTANTS = {
     "agg-union-payload-little-order": (
         AGG, "| .a => pure (.a (← Zig.Enc.decodeAt bs 0))",
         "| .a => pure (.a (← (letI : Zig.Enc (BitVec 32) := Zig.intEncOf .little 32; Zig.Enc.decodeAt bs 0)))"),
+    "agg-struct-offsets-swapped": (
+        AGG, "encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]",
+        "encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (6, Zig.Enc.encode v.c)]"),
+    "agg-tag-padding-undefined": (
+        AGG, "encode v := (Zig.intEncExt .big false 1).encode v.toBits",
+        "encode v := (Zig.intEncOf .big 1).encode v.toBits"),
     "u136-array-cap-dropped": (
         WIDE, "Zig.Enc.vectorWith 3 (Zig.intEncExt .big false 136 (some 8))",
         "Zig.Enc.vectorWith 3 (Zig.intEncExt .big false 136)"),

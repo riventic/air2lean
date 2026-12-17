@@ -11,10 +11,12 @@
 #                             model's lines with the retained native observations
 #                             (observed/<version>-<arch>-linux-musl-ReleaseSafe.txt), and check
 #                             the big-endian rejections of every version (test_cli.py)
-#   check.sh --native VERSION build native.zig with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for
-#                             s390x-linux-musl, mips64-linux-muslabi64 and x86_64-linux-musl, run
-#                             each, and compare its output with the retained observation (which
-#                             the default run compares with the model)
+#   check.sh --native VERSION build native.zig and the endian-aware test of each fixture that
+#                             declares VERSION for native runs (`native_versions_of`) with a stock
+#                             Zig VERSION (AIR2LEAN_ZIG_NATIVE) for s390x-linux-musl,
+#                             mips64-linux-muslabi64 and x86_64-linux-musl, run each, and compare
+#                             native.zig's output with the retained observation where VERSION has
+#                             one (which the default run compares with the model)
 #
 # The AIR is declared in exports.json and pinned by exports.lock.json (the default run checks the
 # lock; scripts/fixture-exports.py verify|export big-endian re-exports it).
@@ -46,16 +48,24 @@ pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_6
 # The fixtures with their own translations, proofs and endian-aware native test: library:source.
 fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes WideAlign:wide_align
   AggBytes:agg_bytes)
+# The Zig versions whose stock compiler runs a fixture's endian-aware native test (`--native`)
+# beyond those exports.json exports it for: source:versions. Every claim that a test passes
+# natively at a version is backed by `check.sh --native` at that version.
+native_extra=(vector_lanes:0.15.2,0.14.1 agg_bytes:0.15.2,0.14.1)
+native_versions_of() {
+  versions_of "$1"
+  for e in "${native_extra[@]}"; do [ "${e%%:*}" != "$1" ] || tr , '\n' <<<"${e#*:}"; done
+}
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
     version=$2
-    # The endian-aware tests of the fixtures exported by this version.
+    # The endian-aware tests of the fixtures that declare this version for native runs.
     tests=()
     for fixture in "${fixtures[@]}"; do
-      if versions_of "${fixture#*:}" | grep -qxF "$version"; then tests+=("${fixture#*:}"); fi
+      if native_versions_of "${fixture#*:}" | grep -qxF "$version"; then tests+=("${fixture#*:}"); fi
     done
-    [ "${#tests[@]}" -gt 0 ] || { echo "no fixture is exported by Zig $version" >&2; exit 2; }
+    [ "${#tests[@]}" -gt 0 ] || { echo "no fixture runs natively with Zig $version" >&2; exit 2; }
     # big_endian.zig's native output is compared where an observation is retained.
     observed=true
     [ -f "$case_dir/observed/$version-x86_64-linux-musl-ReleaseSafe.txt" ] || observed=false

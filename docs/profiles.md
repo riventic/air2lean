@@ -399,11 +399,15 @@ so has `vector_lanes.zig` (vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `boo
 stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`, whose
 test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `agg_bytes.zig` (the
 bytes of a `?u32`, a `?u64`, a `union(enum)`, an auto-layout struct and an optional of it, read
-through a pointer cast, and an optional and a union read back from stored bytes:
-`BigEndian.AggBytes.<version>.Proofs`; a payload's bytes take the profile's order at the
-exported offsets, a flag byte is its own integer, a `u1` tag's byte only from Zig 0.17 (up to 0.16
-its padding bits are undefined); its test also passes with the stock 0.15.2
-and 0.14.1 compilers); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
+through a pointer cast, stored field by field and as whole values copied by value, and an
+optional, a union and the struct loaded whole from stored bytes: `BigEndian.AggBytes.<version>.Proofs`;
+a payload's bytes take the profile's order at the exported offsets (each field of the struct
+`{ a: u8, b: u32, c: u16 }` at its raw offset: `b` at 0, `c` at 4, `a` at 6), a flag byte is its
+own integer; a `u1` tag's byte is the tag from Zig 0.17, which stores it extended, and
+`.unspecified` in the model up to 0.16, whose padding bits are undefined (natively it reads the
+tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`;
+its test also passes with the stock 0.15.2 and 0.14.1 compilers, `check.sh --native` runs it
+there); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
 An error union's bytes are rejected on every profile (its error code is symbolic storage:
 `reject.zig` `errorUnionByte`).
 
