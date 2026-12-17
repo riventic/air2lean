@@ -30,7 +30,12 @@ A fixture whose AIR is a patched-compiler export declares how it is made in
                      (a primitive the model binds, the panic handlers the translator normalizes).
                      `modules`, if given, are the named modules SOURCE imports (`@import("dep")`;
                      paths relative to the fixture): the compiler then gets `--dep NAME...
-                     -Mroot=SOURCE -MNAME=PATH...` in place of SOURCE.
+                     -Mroot=SOURCE -MNAME=PATH...` in place of SOURCE. A module may be
+                     {"path": PATH, "args": [...]}: its per-module flags go right before its
+                     -M (Zig's libc as `zigc` needs `-fno-stack-check -fno-stack-protector
+                     -fno-builtin`), and PATH may be `{zig_lib}/...`, a file of the patched
+                     compiler's own library (`zig env`'s lib_dir), which the compiler identity
+                     below pins instead of a source hash.
   exports.lock.json  the manifest's hash, the hash of every .zig file of the fixture and of the
                      directory of each SOURCE or module outside it (an import may change an export), the
                      identity of each version's patched compiler
@@ -75,6 +80,11 @@ MANIFEST, LOCK = 'exports.json', 'exports.lock.json'
 SCHEMA = 1
 ENTRY_KEYS = {'out', 'source', 'versions', 'args'}
 OPTIONAL_KEYS = {'filter', 'cwd', 'command', 'closure', 'stop', 'modules'}
+# A module path that starts with this placeholder lies in the patched compiler's own library
+# (`zig env`'s lib_dir: Zig's libc `c.zig`, `compiler_rt.zig`). The lock does not hash it: the
+# compiler identity (`compiler_identity`, the version's zig-patch/versions.toml table with the
+# pinned source tarball's sha256, and the patch files) already fixes those files.
+ZIG_LIB = '{zig_lib}'
 # The exporter's `build_mode` for `-O<mode>` (0.17's `std.lang.Optimize` tags, Dialect.lean
 # buildModeRenames, or the 0.16.0 spelling).
 BUILD_MODES = {'Debug': {'Debug', 'debug'}, 'ReleaseSafe': {'ReleaseSafe', 'safe'},
@@ -167,10 +177,26 @@ def manifest(fixture):
         if not in_repository(entry['source']):
             raise Error('%s: no source %s in the repository' % (where, entry['source']))
         modules = entry.get('modules')
-        if 'modules' in entry and (not isinstance(modules, dict) or not modules or 'root' in modules or not all(
-                re.fullmatch(r'[A-Za-z_]\w*', name) and isinstance(path, str) and in_repository(path)
-                for name, path in modules.items())):
-            raise Error('%s: modules maps module names (not `root`) to sources in the repository' % where)
+        def module_ok(name, value):
+            if not re.fullmatch(r'[A-Za-z_]\w*', name) or name == 'root':
+                return False
+            if isinstance(value, dict):
+                if set(value) - {'path', 'args'} or 'path' not in value or not all(
+                        isinstance(a, str) and not a.startswith('-M') and a != '--dep'
+                        for a in value.get('args', [])) or not isinstance(value.get('args', []), list):
+                    return False
+                value = value['path']
+            if not isinstance(value, str):
+                return False
+            if value.startswith(ZIG_LIB + '/'):
+                rest = value[len(ZIG_LIB) + 1:]
+                return bool(rest) and '{' not in rest and '..' not in Path(rest).parts
+            return '{' not in value and in_repository(value)
+        if 'modules' in entry and (not isinstance(modules, dict) or not modules or not all(
+                module_ok(name, value) for name, value in modules.items())):
+            raise Error('%s: modules maps module names (not `root`) to sources in the repository or in the '
+                        "compiler's library (%s/...), each a path or {\"path\": ..., \"args\": [...]}"
+                        % (where, ZIG_LIB))
         if 'filter' not in entry and example_of(fixture, entry) is None:
             raise Error('%s: without a filter the source must be examples/<x>/<x>.zig' % where)
         if not all(isinstance(a, str) for a in entry['args']) or '-fno-emit-bin' in entry['args']:
@@ -209,7 +235,9 @@ def sources(fixture, data):
     found = {p.relative_to(here).as_posix(): sha256(p) for p in sorted(here.rglob('*.zig'))
              if not any(o in p.parents for o in owned)}
     for entry in data['exports']:
-        for path in (entry['source'], *entry.get('modules', {}).values()):
+        for path in (entry['source'], *(module_path(v) for v in entry.get('modules', {}).values())):
+            if path.startswith(ZIG_LIB + '/'):
+                continue  # the compiler's own library: part of the compiler identity
             directory = (here / path).resolve().parent
             if here.resolve() != directory and here.resolve() not in directory.parents:
                 found.update({os.path.relpath(p, here.resolve()): sha256(p)
@@ -328,13 +356,42 @@ def keep_closure(directory, roots, stop=()):
         path.unlink()
 
 
+def module_path(value):
+    """The source path of a `modules` value (a path, or {"path": ..., "args": [...]})."""
+    return value['path'] if isinstance(value, dict) else value
+
+
 def module_args(source, modules):
     """The compiler's source arguments: SOURCE alone, or SOURCE as the root module that imports
-    the named MODULES ({name: path})."""
+    the named MODULES ({name: (path, args)}); each module's ARGS (its per-module flags, such as
+    `-fno-builtin`) come right before its `-MNAME=PATH`, where the compiler applies them."""
     if not modules:
         return [source]
     return ([arg for name in modules for arg in ('--dep', name)] + ['-Mroot=' + source]
-            + ['-M%s=%s' % item for item in modules.items()])
+            + [arg for name, (path, args) in modules.items() for arg in (*args, '-M%s=%s' % (name, path))])
+
+
+def zig_lib_dir(zig):
+    """The library directory of the compiler ZIG (`zig env`'s `lib_dir`)."""
+    out = subprocess.run([str(zig), 'env'], capture_output=True, text=True).stdout
+    found = re.search(r'\.lib_dir = "([^"]+)"', out) or re.search(r'"lib_dir":\s*"([^"]+)"', out)
+    if not found:
+        raise Error('%s env names no lib_dir' % zig)
+    return found.group(1)
+
+
+def resolve_modules(modules, here, cwd, zig_lib):
+    """{name: (path, args)} for the compiler: a repository path relative to CWD, a `{zig_lib}/...`
+    path inside the compiler's library ZIG_LIB (a callable, asked only when needed)."""
+    resolved = {}
+    for name, value in modules.items():
+        path, args = module_path(value), (value.get('args', []) if isinstance(value, dict) else [])
+        if path.startswith(ZIG_LIB + '/'):
+            path = str(Path(zig_lib()) / path[len(ZIG_LIB) + 1:])
+        else:
+            path = os.path.relpath(here / path, cwd)
+        resolved[name] = (path, list(args))
+    return resolved
 
 
 def run_exports(fixture, data, scratch, only=()):
@@ -360,8 +417,8 @@ def run_exports(fixture, data, scratch, only=()):
         if platform.system() == 'Darwin' and version in cas.DARWIN_NO_XCRUN:
             env['PATH'] = str(shim) + os.pathsep + env.get('PATH', '')  # zig-patch/README.md
         command = ([str(compilers[version]), entry.get('command', 'build-obj'), '-fno-emit-bin']
-                   + entry['args'] + module_args(source, {name: os.path.relpath(here / path, cwd)
-                                                          for name, path in entry.get('modules', {}).items()}))
+                   + entry['args'] + module_args(source, resolve_modules(
+                       entry.get('modules', {}), here, cwd, lambda: zig_lib_dir(compilers[version]))))
         done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
         if done.returncode:
             raise Error('%s %s (%s): export failed (exit %d)\n%s' % (fixture, out, version, done.returncode,
