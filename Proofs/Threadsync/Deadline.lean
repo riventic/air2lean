@@ -18,7 +18,7 @@ does one futex wait. `DLb` and `DL` are the facts on the block that a waiter kee
 its definitions take the OS environment (`[Zig.Os.HasEnv]`); every theorem here holds for every
 environment. Without a timeout no clock is read. This module names no translation: the facts that
 read a translation's `Thread.Futex.Deadline` type and its `init` are in
-`Proofs/Threadsync/DeadlineInit.lean` (and the instances' `ThreadCondCode.dinit_eq`).
+`Proofs/Threadsync/DeadlineInit.lean` (and the instances' `ThreadFutexCode.dinit_eq`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Assn
@@ -26,8 +26,8 @@ open Zig Zig.Conc Zig.Conc.Proto Assn
 namespace Threadsync
 
 /-- The deadline with no timeout, as `Deadline.init(null)` returns it: the bytes of
-`timeout = null`, and `started` undefined (`ThreadCondCode.dl0`). -/
-abbrev dl0 : Array Byte := Zig.Full.ThreadCondCode.dl0
+`timeout = null`, and `started` undefined (`ThreadFutexCode.dl0`). -/
+abbrev dl0 : Array Byte := Zig.Full.ThreadFutexCode.dl0
 
 /-- The deadline block after the store of `dl0`. -/
 def bsD : Array Byte := writeBytes (Array.replicate 48 Byte.undef) 0 dl0

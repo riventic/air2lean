@@ -9,7 +9,8 @@ import ZigLean.Sep.Full.WPSteps
 # The operations of `handoff`, once for every version
 
 Each version's walk of `main` and the producer (`Proofs/Handoff/IoCode.lean`, once for every `Io`
-translation; `Proofs/Threadsync/Handoff.lean`) is its generated code; every step of it is a lemma here, for
+translation; `Proofs/Handoff/ThreadCode.lean`, once for every `std.Thread` translation) is its
+generated code; every step of it is a lemma here, for
 every layout (`Layout`) and every implementation of the sync objects (`MutexImpl`, `CondImpl`,
 `EventImpl`):
 
