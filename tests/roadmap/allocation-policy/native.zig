@@ -24,7 +24,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const linux = std.os.linux;
-const seccomp = linux.seccomp;
+const seccomp = linux.SECCOMP;
 const policy = @import("policy.zig");
 
 /// The model's `AllocPolicy` with `Mem.failAt`.
