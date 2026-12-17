@@ -242,6 +242,8 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   `lake env lean`.
 - **No polling.** Do not loop on CI or on other agents; CI does not gate merges. Prefer one
   background completion notification per job. Record its ID, SHA and log in the handoff.
+  For `fixture-checks.sh --logs DIR` use a fresh DIR. For a status request, read the last
+  line of `DIR/units/progress.txt` and any `FAILED` lines before opening individual logs.
   Do independent work or yield. Read a bounded error excerpt on failure. If notifications
   are unavailable, set a deadline and use at most one `until` loop. Wait on a log line
   (`until grep -qE "<done>|failed" <log>`), never on `pgrep -f <pattern>`: the pattern matches the

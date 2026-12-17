@@ -224,10 +224,12 @@ class _Sampler(threading.Thread):
 
 def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | None = None,
         stats: list | None = None, order: list[int] | None = None,
-        mem_budget_mib: int | None = None) -> list[int]:
+        mem_budget_mib: int | None = None, progress=None) -> list[int]:
     """Run `jobs`, at most `max_workers` at once; return their exit statuses in job order. With
     `stats` (a list), set each finished job's {'status', 'elapsed_s', 'peak_rss_kib', 'busy_s'} in
     job order (None for a job that did not finish).
+    `progress`: optional text stream for live dispatch and completion events, independent
+    of the ordered output. Counts cover finished jobs, including failures.
     `order`: the job indices in the order to start them (default: job order). `mem_budget_mib`:
     a job starts only while the `mem_mib` requests of the running jobs and its own fit in it (one
     job always runs). The first job in `order` that fits starts; jobs pass the first waiting one
@@ -273,8 +275,26 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
         entry.spool.seek(0)
         entry.spool.truncate()
 
+    completed = failures = 0
+
+    def event(index, status=None):
+        nonlocal completed, failures, progress
+        if progress is None:
+            return
+        if status is not None:
+            completed += 1
+            failures += int(status != 0)
+        action = 'start' if status is None else ('ok' if status == 0 else f'FAILED exit={status}')
+        try:
+            print(f'{completed}/{len(jobs)} done, {failures} failed | {action} {jobs[index].name}',
+                  file=progress, flush=True)
+        except OSError:
+            # A lost observer must not leave the other process groups running unattended.
+            progress = None
+
     def start(index: int):
         job = jobs[index]
+        event(index)
         env = dict(job.env if job.env is not None else os.environ, AIR2LEAN_JOBS='1')
         try:
             process = subprocess.Popen(job.argv, cwd=job.cwd, env=env, stdin=subprocess.DEVNULL,
@@ -285,6 +305,7 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
             entry.spool.write(message)
             entry.chunks.append((2, len(message)))
             finished[index] = entry
+            event(index, entry.status)
             return
         entry = _Running(job, process, tempfile.TemporaryFile())
         running[index] = entry
@@ -398,6 +419,7 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
                 status = _status(entry.process.wait())
                 entry.status = status if entry.stopped is None else TIMEOUT_STATUS
                 finished[index] = entry
+                event(index, entry.status)
                 reserved -= entry.job.mem_mib or 0
                 if sampler:
                     stats[index] = {'status': entry.status, 'elapsed_s': round(time.monotonic() - entry.started, 1),
