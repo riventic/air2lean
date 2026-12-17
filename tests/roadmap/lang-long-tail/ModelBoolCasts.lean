@@ -7,13 +7,16 @@ import LangLongTail.BoolCasts
 (with the compiled `LangLongTail.BoolCasts` of a version on `LEAN_PATH`, as `check.sh` does)
 prints the probe's lines from the translation: `@bitCast` between `@Vector(n, bool)` and `uN`
 at 65, 129 and 257 lanes, both ways, as a checksum that weighs lane or bit `i` by `(i + 1)^2`.
-The theorems are the same results, kernel-checked on the translation: they hold for every
-version's translation (`check.sh` elaborates this file against each), with the results that the
-stock compilers printed (LLVM backend: x86_64-linux 0.14.1–0.17.1, Debug and ReleaseSafe;
-aarch64-macos 0.17.1). It fails unless the native file has exactly these lines. Two results are not
-kernel-checked: `fromInt129` and `fromInt257` with a nonzero second word (lanes 64–127 set from the
-integer) evaluate to the native value (`modelLines`), but `decide +kernel` gets stuck on them
-(every `fromInt` run with lanes 64–127 set does, at every version; the cause is open: see the PR). -/
+It fails unless the native file has exactly these lines (the stock compilers' output, LLVM
+backend: x86_64-linux 0.14.1–0.17.1, Debug and ReleaseSafe; aarch64-macos 0.17.1).
+
+The theorems are the 65- and 129-lane results, kernel-checked on the translation of every version
+(`check.sh` elaborates this file against each). They are kernel-run witnesses
+(docs/proof-automation.md): each loop is rewritten to its unrolling (`Zig.loop_eq_unroll`), which
+the kernel runs; a plain `decide +kernel` cannot run a loop, a `partial_fixpoint`. The 257-lane
+results are checked only by the compiled run of `modelLines` against the native lines: a
+257-lane witness of the same shape takes 5 GB (`fromInt257`) to more than 6 GB (`toInt257`) to
+elaborate. -/
 
 open BoolCasts Zig
 
@@ -23,32 +26,72 @@ def memoryValue {α : Type} (r : MemM α) : Option α :=
 
 def hexNat (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 
-theorem toInt65_0 : (memoryValue (toInt65 0 0)).map BitVec.toNat = some 17043 := by decide +kernel
-theorem toInt129_0 : (memoryValue (toInt129 0 0)).map BitVec.toNat = some 141401 := by decide +kernel
-theorem toInt257_0 : (memoryValue (toInt257 0 0)).map BitVec.toNat = some 1151462 := by decide +kernel
-theorem fromInt65_0 : (memoryValue (fromInt65 0 0)).map BitVec.toNat = some 0 := by decide +kernel
-theorem fromInt129_0 : (memoryValue (fromInt129 0 0)).map BitVec.toNat = some 0 := by decide +kernel
-theorem fromInt257_0 : (memoryValue (fromInt257 0 0)).map BitVec.toNat = some 0 := by decide +kernel
+-- Each witness: 6 single passes of `zig_run` reach every loop (`loop_eq_unroll` rewrites it to
+-- 300 unrolled iterations, more than the 129 + 1 a loop here runs), then the kernel runs it.
+set_option maxRecDepth 8000 in
+theorem toInt65_0 : (memoryValue (toInt65 0 0)).map BitVec.toNat = some 17043 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
+set_option maxRecDepth 8000 in
+theorem toInt129_0 : (memoryValue (toInt129 0 0)).map BitVec.toNat = some 141401 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
+set_option maxRecDepth 8000 in
+theorem fromInt65_0 : (memoryValue (fromInt65 0 0)).map BitVec.toNat = some 0 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
+set_option maxRecDepth 8000 in
+theorem fromInt129_0 : (memoryValue (fromInt129 0 0)).map BitVec.toNat = some 0 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
+set_option maxRecDepth 8000 in
 theorem toInt65_1 : (memoryValue (toInt65 0xffffffffffffffff 0)).map BitVec.toNat = some 72397 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
   decide +kernel
+set_option maxRecDepth 8000 in
 theorem toInt129_1 : (memoryValue (toInt129 0xffffffffffffffff 0)).map BitVec.toNat = some 213396 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
   decide +kernel
-theorem toInt257_1 : (memoryValue (toInt257 0xffffffffffffffff 0)).map BitVec.toNat = some 2260315 := by
-  decide +kernel
+set_option maxRecDepth 8000 in
 theorem fromInt65_1 : (memoryValue (fromInt65 0xffffffffffffffff 0)).map BitVec.toNat = some 89440 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
   decide +kernel
+set_option maxRecDepth 8000 in
 theorem fromInt129_1 : (memoryValue (fromInt129 0xffffffffffffffff 0)).map BitVec.toNat = some 106081 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
   decide +kernel
-theorem fromInt257_1 : (memoryValue (fromInt257 0xffffffffffffffff 0)).map BitVec.toNat = some 1825985 := by
-  decide +kernel
+set_option maxRecDepth 8000 in
 theorem toInt65_2 : (memoryValue (toInt65 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
-    some 53527 := by decide +kernel
+    some 53527 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
+set_option maxRecDepth 8000 in
 theorem toInt129_2 : (memoryValue (toInt129 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
-    some 413258 := by decide +kernel
-theorem toInt257_2 : (memoryValue (toInt257 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
-    some 3053611 := by decide +kernel
+    some 413258 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
+set_option maxRecDepth 8000 in
 theorem fromInt65_2 : (memoryValue (fromInt65 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
-    some 28752 := by decide +kernel
+    some 28752 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
+set_option maxRecDepth 8000 in
+theorem fromInt129_2 : (memoryValue (fromInt129 0x0123456789abcdef 0xfedcba9876543210)).map BitVec.toNat =
+    some 400993 := by
+  iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+    only [Zig.loop_eq_unroll 300, zig_run])
+  decide +kernel
 
 def decimal (r : Option (BitVec 64)) : String :=
   match r with
