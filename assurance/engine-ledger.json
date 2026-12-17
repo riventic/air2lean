@@ -2276,14 +2276,12 @@
   {
    "id": "arith-rem-divisor-bound",
    "title": "the arithmetic has no bound for a remainder by a divisor that is not a literal",
-   "status": "open",
+   "status": "closed",
    "requester": "p03-loops (P03 gap list, 2026-12-08): the gcd recursion of Proofs/Recursion/Proofs.lean",
-   "progress": "Open. `rem_step` (AutoRules.lean) states `r.toNat = a.toNat % b.toNat` under `b ≠ 0`, and so do the new `mod_step` (IntSteps.lean); `omega` reads `%` only by a literal, and the solver adds bounds only for remainders by `2 ^ x`. Smallest goal (SepAuto/LedgerOpen.lean): `(hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat) ⊢ r.toNat < y.toNat` by fsym_arith fails. In the walk: gcd's smaller-call rank `(a.snd, r).snd.toNat < a.snd.toNat` is left.",
+   "progress": "Done 2026-12-17 (lane fsym-engine7): `extraFacts` (ZigLean/Sep/Full/Auto.lean) adds, for every remainder `x % y` of natural numbers in the facts and the target whose divisor is neither a literal (which `omega` reads) nor a symbolic power of two (handled before), `x % y ≤ x` (`Nat.mod_le`) and, where `omega` shows `0 < y` from the facts (a cached probe), `x % y < y` (`Nat.mod_lt`). Regressions SepAuto.Arith `rem_lt_divisor` and a rejected bound for a divisor that may be zero. History: `rem_step` (AutoRules.lean) states `r.toNat = a.toNat % b.toNat` under `b ≠ 0`, and so do the new `mod_step` (IntSteps.lean); `omega` reads `%` only by a literal, and the solver adds bounds only for remainders by `2 ^ x`. Smallest goal (SepAuto/LedgerOpen.lean): `(hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat) ⊢ r.toNat < y.toNat` by fsym_arith fails. In the walk: gcd's smaller-call rank `(a.snd, r).snd.toNat < a.snd.toNat` is left.",
    "request": "For every term `x % y` of the facts and the target whose divisor `y` is not a literal and that the facts show nonzero, the solver adds `x % y < y` (and `x % y ≤ x`), as it does for `2 ^ x`; or the unsigned remainder rules state the bound in their postcondition. Either is an engine change (AutoArith/AutoRules, owned by the fsym lane).",
-   "workaround_sites": [
-    "Proofs/Recursion/Proofs.lean"
-   ],
-   "deletion_plan": "Delete `gcd_rank_step` and its arm of the dispatch in `gcd_pair_total` (Proofs/Recursion/Proofs.lean) once the rank goal closes in the walk; move the LedgerOpen example to Arith.lean as a theorem."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `gcd_rank_step` and its arm of the dispatch in `gcd_pair_total` (Proofs/Recursion/Proofs.lean) are deleted, the rank goal closes in the walk; the LedgerOpen example is the theorem SepAuto.Arith `rem_lt_divisor`."
   },
   {
    "id": "chain-equation-conclusion",
