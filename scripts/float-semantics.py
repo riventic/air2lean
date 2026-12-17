@@ -155,7 +155,7 @@ def load_registry(path=None, root=ROOT):
     for prefix, entry in defaults.items():
         # A family default labels theorems about the interpreter and canonical form of every
         # program (`Air2Lean.*`); a `ZigLean`/`Proofs` theorem states its own label.
-        demand(isinstance(prefix, str) and prefix.startswith(DEFAULT_ROOT) and len(prefix) > len(DEFAULT_ROOT)
+        demand(isinstance(prefix, str) and prefix.startswith(DEFAULT_ROOT)
                and bool(lean_deps().MODULE_NAME.fullmatch(prefix)),
                'module default prefix must name Air2Lean modules (Air2Lean.<prefix>): ' + repr(prefix))
         demand(not any(other != prefix and other.startswith(prefix) for other in defaults),
