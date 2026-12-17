@@ -262,7 +262,7 @@ translations, ReleaseSafe and Debug (`assurance/build-mode-runs/<version>--x86_6
 docs/build-modes.md §stage2_x86_64). -/
 def qualifiedBuilds : List (String × String × Option (List String)) :=
   [("ReleaseSafe", Target.llvmBackend, none),
-   ("ReleaseSafe", "stage2_x86_64", some ["0.16.0", "0.17.1"])]
+   ("ReleaseSafe", "stage2_x86_64", some ["0.15.2", "0.16.0", "0.17.1"])]
 
 def qualified (p : BuildProfile) : Bool :=
   qualifiedBuilds.any fun (mode, backend, versions) =>

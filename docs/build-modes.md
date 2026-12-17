@@ -138,8 +138,8 @@ timing); `record --verify` does not compare that count.
 | aarch64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
 | x86_64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
 | x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
-| x86_64-linux | ReleaseSafe, Debug | stage2_x86_64 | 0 (34343 cases; `floatops`, `layout` rejected, `asm` not compiled) | 0 |
-| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (34343 cases) | 4035 |
+| x86_64-linux | ReleaseSafe, Debug | stage2_x86_64 | 0 at 0.15.2, 0.16.0 and 0.17.1 (native, 74121–74221 cases each; `layout` rejected, `asm` not compiled) | 0 |
+| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (0.16.0, emulated, 34343 cases; `floatops` rejected then) | 4035 |
 | x86_64-linux | ReleaseSmall | stage2_x86_64 | no run | |
 
 No run counts a `host_difference`: each host tests its own translation, whose float rules are
@@ -229,7 +229,9 @@ profile, or no longer a divergence:
   `packed union` whose width is not 8, 16, 32 or 64 bits (`i4` `-8` reads as `8`,
   also through `@as(i64, ...)` and `< 0`), while packed struct fields and `@bitCast` are
   correct. The translator rejects such a read (or a pointer to the field, or a signed enum
-  tag field) on a `stage2_x86_64` profile.
+  tag field) on a `stage2_x86_64` profile. On x86_64-linux hardware the `i4` case reproduces at 0.14.1,
+  0.15.2, 0.16.0 and 0.17.1, in Debug and ReleaseSafe
+  ([upstream draft](upstream/x86_64-stage2-packed-union-signed-field.md)).
 - **f80 `@min`/`@max` of signed zeros** (2 cases): the model leaves the sign of the zero
   unspecified on every target since [PR143](https://github.com/riventic/air2lean/pull/143).
 
@@ -249,6 +251,15 @@ differs from the committed one (a float `@mod`, the self-hosted backend's vector
 rejected example is left out with its diagnostics in the run record's `excluded_examples`, as is
 `examples/asm`, which the backend cannot compile at `-mcpu=baseline` (it cannot encode the
 `lzcnt` and `popcnt` inline asm). So the runs compare the stage2 binary with its own model.
+
+The Debug and ReleaseSafe records
+(`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
+`scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`), one per Zig version.
+ReleaseSafe stage2_x86_64 AIR of a version with both records is translated without
+`--allow-unqualified-build-mode` (`BuildProfile.qualifiedBuilds`; `stage2_rules.py` derives the
+versions from the records and checks the translator's list against them). No ReleaseFast or
+ReleaseSmall stage2 record is added: the maintainer's decision on BM-4 admits no new
+ReleaseFast/ReleaseSmall records or claims.
 
 ### Fresh inputs
 
