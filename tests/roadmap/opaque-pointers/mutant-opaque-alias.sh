@@ -19,8 +19,11 @@ trap 'rm -rf "$work"' EXIT
 python3 -B - "$checker" "$work/Check.lean" <<'EOF'
 import sys
 text = open(sys.argv[1]).read()
-old = ("    if !hasErrorStorage f.types global.ty && (hasErrorCapability f.types global.ty == some false ||\n"
-       "        closedErrorFreeAliasGraph f.types global.ty global.ty) then return\n")
+start = "    if hasErrorStorage f.types global.ty then\n"
+end = "        closedErrorFreeAliasGraph f.types global.ty global.ty then return\n"
+i = text.find(start)
+j = text.find(end, i)
+old = text[i:j + len(end)] if i >= 0 and j >= 0 else start
 if text.count(old) != 1:
     sys.exit('opaque-pointers mutant: the opaque-alias test of checkGlobalAliasAt is not the text this mutant changes')
 open(sys.argv[2], 'w').write(text.replace(old, '    if true then return\n'))
