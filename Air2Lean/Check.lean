@@ -643,7 +643,7 @@ the cast's flag rule (`emitStorageEnc`'s `reprOpt`). So may a tuple, at any dept
 its bits are its ABI size, its memory image the exporter's layout (`Zig.Enc.tupleCons`; `modelLayout`
 with `tuples`). A tuple is no container of its own here: the cast's dictionaries decode its
 fields (`emitStorageEnc` threads `reprOpt` into `Zig.Enc.tupleCons`), so a tuple field may be
-whatever an item may be, and `inField` is the tuple's.
+whatever an item may be. Below a struct or union field (`inField`) its fields stay fields.
 
 So may error storage (`autoItems`): an error set (`anyerror` too), an error union or an optional
 of either, as an item, an optional item's payload, an error union item's payload or a tuple field
@@ -709,8 +709,9 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     else do
       -- An item, an item's payload or a field of one (0.14.1/0.15.2): its bits are its ABI
       -- size, its memory image the exporter's layout (`Zig.Enc.tupleCons`), padding undefined.
-      -- Its fields are items, in the tuple's context (see above).
-      for t in fields do let _ ← item t
+      -- Below an item its fields are items (see above); below a struct or union field the
+      -- container's dictionary decodes them, and they stay fields.
+      for t in fields do let _ ← if inField then field t else item t
       let _ ← modelLayout types layouts id errBits (tuples := true)
       (8 * ·) <$> sizeOf id
   | .errorSet _ | .errorUnion .. =>
