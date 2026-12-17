@@ -1,17 +1,17 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
+ "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.16.0",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject.globalHandle",
+ "name": "literal_ptrs.handleConst",
  "module": "root",
  "src": {
-  "file": "reject.zig",
-  "module": "reject",
-  "decl_line": 19
+  "file": "literal_ptrs.zig",
+  "module": "literal_ptrs",
+  "decl_line": 43
  },
  "params": [],
  "noalias": [],
@@ -72,7 +72,7 @@
  ],
  "globals": [
   {
-   "name": "reject.backing",
+   "name": "literal_ptrs.backing",
    "module": "root",
    "ty": 3,
    "const": false,
@@ -116,7 +116,7 @@
   },
   {
    "k": "opaque",
-   "name": "reject.Handle",
+   "name": "literal_ptrs.Handle",
    "module": "root"
   }
  ]

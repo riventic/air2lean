@@ -3319,6 +3319,15 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
     -- Any other address in a code block (an offset, another pointee type) has no storage: a
     -- function type counts as error-free (`castCapability`), so it must not reach the scan.
     throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
+  -- A pointer to an opaque type (`*anyopaque`, a C `void *`: translate-c's `@constCast("…")`
+  -- passed to one) addresses the global's own bytes with their type erased, as a pointer cast to
+  -- an opaque pointee does (`toOpaque`, `checkInst`): admitted when the global's storage carries no
+  -- symbolic error; a typed pointer recovered from it is checked at that cast. Its pointee has
+  -- no layout, so the subobject checks below do not apply.
+  if opaqueTy f.types child then
+    if !hasErrorStorage f.types global.ty && (hasErrorCapability f.types global.ty == some false ||
+        closedErrorFreeAliasGraph f.types global.ty global.ty) then return
+    throw s!"{f.name}: an opaque pointer to global {g} would erase symbolic error storage; finalized error ordinals are outside the finite error-storage fragment"
   let scanned := hasErrorCapability f.types child
   if scanned.isNone && !hasErrorStorage f.types global.ty &&
       closedErrorFreeAliasGraph f.types global.ty child then return

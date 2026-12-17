@@ -12,14 +12,6 @@ pub noinline fn fromInt(a: usize) *Handle {
     return @ptrFromInt(a);
 }
 
-// A handle as a constant: the address of a global behind the opaque type. A constant pointer
-// to a global needs the global's storage behind its pointee type, as for `*anyopaque`.
-var backing: u32 = 5;
-const backing_handle: *Handle = @ptrCast(&backing);
-pub noinline fn globalHandle() *Handle {
-    return backing_handle;
-}
-
 // A global that holds a handle: the alias proof of a global needs the storage behind every
 // pointer it can hold, and an opaque pointee has none to state, as for `?*anyopaque`.
 var current: ?*Handle = null;
@@ -42,5 +34,14 @@ comptime {
     _ = &eraseError;
     _ = &externHandle;
     _ = &fromInt;
-    _ = &globalHandle;
+    _ = &errorHandle;
+}
+
+// A handle constant of a global that can hold an error value: the bytes behind the handle would
+// lose their symbolic errors, as for `*anyopaque` (a constant of an error-free global is in the
+// subset: literal_ptrs.zig).
+var failing: anyerror!u32 = 5;
+const failing_handle: *Handle = @ptrCast(&failing);
+pub noinline fn errorHandle() *Handle {
+    return failing_handle;
 }

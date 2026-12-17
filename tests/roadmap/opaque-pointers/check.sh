@@ -11,8 +11,9 @@
 #   check.sh                 the gate above (needs a built translator and `lake`; no compiler)
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched
 #                            compilers of versions V (default all) equals the committed one
-#   check.sh --native ZIG    run opaque_ptrs.zig with a stock Zig on this host and compare its
-#                            transcript with expected.txt (without the `model` lines)
+#   check.sh --native ZIG    run opaque_ptrs.zig and literal_ptrs.zig with a stock Zig on this
+#                            host and compare their transcripts with expected.txt and
+#                            expected-literal.txt (without the `model` lines)
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -35,6 +36,11 @@ case "${1:-}" in
     [ ! -s "$work/stdout" ] || { echo 'unexpected native stdout' >&2; exit 1; }
     grep -v '^model ' "$here/expected.txt" | diff -u - "$work/transcript.txt"
     echo "opaque pointer native: Zig $("$zig" version), $(wc -l < "$work/transcript.txt" | tr -d ' ') lines match"
+    "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing "$here/literal_ptrs.zig" \
+      -femit-bin="$work/literal" --cache-dir "$work/cache" --global-cache-dir "$work/global-cache"
+    "$work/literal" 2> "$work/literal.txt"
+    grep -v '^model ' "$here/expected-literal.txt" | diff -u - "$work/literal.txt"
+    echo "literal pointer native: Zig $("$zig" version), lines match"
     exit 0 ;;
 esac
 python3 -B scripts/lean-deps.py --build "$here"
@@ -63,16 +69,24 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   cat "$here/RunnerRecover.lean" >> "$work/Recover-$version.lean"
   "${lean_cmd[@]}" --run "$work/Recover-$version.lean" >> "$work/lean-$version.txt"
   diff -u "$here/expected.txt" "$work/lean-$version.txt"
+  # Constant opaque pointers to a global (literal_ptrs.zig): a literal read back through the
+  # recovered typed pointer (so `--allocator-model translated`), a handle constant, and the write
+  # into the literal, `.illegal`.
+  "$translator" "$here/air-literal/$version" -o "$work/Literal-$version.lean" --namespace LiteralPtrs \
+    --prefix literal_ptrs. --profile abi64-le-v1 --allocator-model translated
+  cat "$here/RunnerLiteral.lean" >> "$work/Literal-$version.lean"
+  "${lean_cmd[@]}" --run "$work/Literal-$version.lean" > "$work/literal-$version.txt"
+  diff -u "$here/expected-literal.txt" "$work/literal-$version.txt"
   # Recovering the typed pointer from the handle needs the translated allocator model.
   rejected "$version: recovery in the default allocator model" \
     'a pointer cast has unresolved or cyclic symbolic storage provenance' \
     "$here/air-recover/$version" --profile abi64-le-v1
   for spec in 'externHandle|`extern` global global_handle: its type can hold' \
       'fromInt|recovering a symbolic error pointer from an integer or opaque value' \
-      'globalHandle|global alias has unresolved or cyclic symbolic storage provenance' \
       'setGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
       'getGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
-      'eraseError|a pointer cast has unresolved or cyclic symbolic storage provenance'; do
+      'eraseError|a pointer cast has unresolved or cyclic symbolic storage provenance' \
+      'errorHandle|would erase symbolic error storage'; do
     name=${spec%%|*} expected=${spec#*|}
     mkdir -p "$work/reject-$version-$name"
     cp "$here/air-reject/$version/reject.$name.json" "$work/reject-$version-$name/"

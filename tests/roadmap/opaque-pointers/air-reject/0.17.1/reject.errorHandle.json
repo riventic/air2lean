@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject.globalHandle",
+ "name": "reject.errorHandle",
  "module": "root",
  "src": {
   "file": "reject.zig",
   "module": "reject",
-  "decl_line": 19
+  "decl_line": 45
  },
  "params": [],
  "noalias": [],
@@ -72,7 +72,7 @@
  ],
  "globals": [
   {
-   "name": "reject.backing",
+   "name": "reject.failing",
    "module": "root",
    "ty": 3,
    "const": false,
@@ -80,7 +80,10 @@
    "extern": false,
    "init": {
     "ty": 3,
-    "val": "5"
+    "payload": {
+     "ty": 4,
+     "val": "5"
+    }
    }
   }
  ],
@@ -89,7 +92,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 4,
+   "child": 5,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -108,6 +111,13 @@
    "k": "noreturn"
   },
   {
+   "k": "error_union",
+   "error": 6,
+   "payload": 4,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
    "k": "int",
    "signed": false,
    "bits": 32,
@@ -118,6 +128,12 @@
    "k": "opaque",
    "name": "reject.Handle",
    "module": "root"
+  },
+  {
+   "k": "error_set",
+   "any": true,
+   "abi_size": 2,
+   "abi_align": 2
   }
  ]
 }
