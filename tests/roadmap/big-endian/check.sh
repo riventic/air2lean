@@ -145,7 +145,8 @@ for v in "${versions[@]}"; do
   # opened big-endian instances and the byte order of the two bit-pointer accesses.
   diff <(unversioned "$gen/S390x/Gen.lean") <(unversioned "$gen/X64/Gen.lean") \
     | grep '^[<>]' | sed -E 's/^([<>]) .*air2lean-profile.*/\1 PROFILE/' > "$work/gen-$v.diff" || true
-  cmp "$work/gen-$v.diff" "$case_dir/expected-gen.diff"
+  # Compared as sorted lines: GNU diff and macOS's diff order the lines of one hunk differently.
+  cmp <(sort "$work/gen-$v.diff") <(sort "$case_dir/expected-gen.diff")
 done
 # names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
 # float field), vector_lanes.zig (vectors in memory), wide_align.zig (alignment caps) and
