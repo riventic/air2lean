@@ -81,11 +81,12 @@ def main():
         soft = copy.deepcopy(base)
         soft["profile"]["features"] = [f for f in fs if f != "fp_armv8"]
         run(binary, [soft], error="needs the CPU feature fp_armv8")
-        # A feature whose lowering no record checks (`Target.unmodelledFeatures`, T04).
-        for feature in ("lse128", "rcpc3"):
+        # A feature without evidence in the version's feature-sweep record (`Target.sweptFeatures`,
+        # T04): one whose lowering no record checks, and one the record does not name.
+        for feature in ("lse128", "rcpc3", "not_a_feature"):
             wide = copy.deepcopy(base)
             wide["profile"]["features"] = sorted(fs + [feature])
-            run(binary, [wide], error=f"the CPU feature {feature} changes the lowering")
+            run(binary, [wide], error=f"the CPU feature {feature} is outside")
     run(binary, [CURRENT], ["--profile", "abi64-le-v1", "--float-semantics", "compiler-rt"], mode="compiler-rt")
     for field in CURRENT["profile"]:
         malformed = copy.deepcopy(CURRENT)

@@ -575,9 +575,10 @@ Not covered:
 - the futex cases listed as not probed in §Futex;
 - the `-mcpu` features other than those of the profile's `CPUS` (§`@mulAdd` and other CPUs).
   A profile with another feature set is translated by the same rules, without a native
-  observation of that set, unless it has a feature whose atomics lowering `Lowering.lean` does
-  not check (`Target.unmodelledFeatures`, from the feature sweep in
-  `features/<version>.txt`); that profile is rejected with `CPU_FEATURE_UNMODELLED`
+  observation of that set, provided each of its features has evidence: every row of the
+  feature in the version's sweep record (`features/<version>.txt`) is `same` or `checked`
+  (`Target.sweptFeatures`). A profile with any other feature, unknown ones included, is
+  rejected with `CPU_FEATURE_UNMODELLED`
   ([audit](architecture-audit/unprobed-cpu-feature-sets.md));
 - other Zig versions. A new version needs its own `expected/<version>/` files; without them
   `compare` reports `excluded`, and the translator rejects its aarch64 AIR;

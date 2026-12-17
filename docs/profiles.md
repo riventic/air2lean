@@ -313,8 +313,9 @@ its own row: pointer width, byte order, `c_longdouble` (aarch64-linux `f128`, aa
 types carry with no profile field: `tests/roadmap/pointer-width/c_char.zig`), float rules (premise MTH-04, [floats.md](floats.md#targets)) and the widest atomic (128
 bits). Both fail closed outside the probes: a Zig version without an expected file is a profile
 error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu`, and on
-both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`) or with a feature whose
-atomics lowering no record checks (`Target.unmodelledFeatures`, from the feature sweep:
+both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`) or with a feature the
+feature sweep of its Zig version gives no evidence for (`Target.sweptFeatures`: every row `same`
+or `checked`; an unknown feature has none:
 [audit](architecture-audit/unprobed-cpu-feature-sets.md)), both `CPU_FEATURE_UNMODELLED`.
 An x86_64-linux CPU without `sse` and `sse2` is rejected the same way (x87 double rounding).
 An `f16` `@mulAdd`

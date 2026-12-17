@@ -1715,9 +1715,9 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_atomics.py "$PWD/.lake/build/bin/air2lean"
 
-      # T04: a profile whose CPU features include one that changes a lowering no record checks
-      # (`Target.unmodelledFeatures`, from the feature sweep in tests/roadmap/aarch64-abi/features)
-      # or lacks one the rules need is rejected with CPU_FEATURE_UNMODELLED; the golden CPUs pass.
+      # T04: a profile with an aarch64 CPU feature the feature sweep of its Zig version gives no
+      # evidence for (`Target.sweptFeatures`, generated from tests/roadmap/aarch64-abi/features)
+      # or without one the rules need is rejected with CPU_FEATURE_UNMODELLED; the golden CPUs pass.
       - name: Reject CPU features outside the target models
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |

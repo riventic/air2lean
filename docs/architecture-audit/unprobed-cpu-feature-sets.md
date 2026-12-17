@@ -131,15 +131,19 @@ Other x86_64 features checked against the rules:
 
 ## Closed: the features with a known effect
 
-- **aarch64.** `Target.unmodelledFeatures` (`Target.aarch64Unmodelled`) lists every feature that
-  changes the lowering of an admitted operation in a way `Lowering.lean` does not check. The list
-  is derived from data: `tests/roadmap/aarch64-abi/feature_sweep.py` switches each of Zig's
-  aarch64 features on or off at the probed CPUs (`generic`, `apple_m1`,
+- **aarch64.** A feature is admitted only on evidence. `tests/roadmap/aarch64-abi/feature_sweep.py`
+  switches each of Zig's aarch64 features on or off at the probed CPUs (`generic`, `apple_m1`,
   `generic+outline_atomics`), compiles `lowering.zig` and records whether the `lower` rows are
   the same, differ and pass `Lowering.lean`, or differ and fail it
-  (`tests/roadmap/aarch64-abi/features/<version>.txt`, every recorded version).
-  `test_cpu_features.py` fails when the list and the records differ. A profile with such a
-  feature is rejected with `CPU_FEATURE_UNMODELLED`, naming it.
+  (`tests/roadmap/aarch64-abi/features/<version>.txt`, every recorded version). At a Zig
+  version the translator admits exactly the features whose every row in that version's record
+  is `same` or `checked` (`Target.sweptFeatures`, `Air2Lean/Air/CpuFeatures.lean`, generated
+  from the records by `feature_sweep.py emit`; `scripts/normalize-generated.py` reads the same
+  module). Every other feature is rejected with `CPU_FEATURE_UNMODELLED`, naming it: one with an
+  `unchecked` or `no-compile` row, and one the record does not name, as a feature a later Zig
+  adds (it needs that version's record first). A hand-written reject list would admit such a
+  feature silently; the first one missed six of the eight `unchecked` features below.
+  `test_cpu_features.py --self-test` fails when the module is not the records'.
 - **x86_64.** The row requires `sse` and `sse2` (`Target.requiredFeatures`). A profile without
   them is rejected with `CPU_FEATURE_UNMODELLED`, as an aarch64 profile without `fp_armv8` now is.
 
@@ -159,8 +163,9 @@ Every other feature lowers as at its base (`same`), is checked (`checked`; the a
 versions up to `v9_5a`, `lse`, `lse2`, `rcpc`, `rcpc_immo`, `outline_atomics`,
 `harden_sls_retbr`), or does not compile (`no-compile`).
 
-The committed goldens stay accepted: `apple_m5` has none of these features, and every
-x86_64 golden CPU (`znver4`, the baseline) has `sse2`. Mutant `cpu-feature-unmodelled-dropped`
+The committed goldens stay accepted: every feature of every aarch64 golden CPU (`generic`,
+`apple_m1`, `apple_m5`) and of both probed baselines is admitted at its version, and every
+x86_64 golden CPU (`znver4`, the baseline) has `sse2`. Mutant `cpu-feature-admission-dropped`
 (`tests/roadmap/aarch64-abi/outline_mutants.py`) drops the rejection; `test_cpu_features.py`
 kills it.
 

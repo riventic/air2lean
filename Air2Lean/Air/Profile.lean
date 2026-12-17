@@ -1,6 +1,6 @@
 import Lean.Data.Json
 import Std.Data.HashSet
-import Air2Lean.Air.Dialect
+import Air2Lean.Air.CpuFeatures
 import Air2Lean.Diagnostic
 
 /-! Target/build metadata is an input contract, not a binary correspondence theorem.
@@ -95,7 +95,7 @@ def canonicalBuildMode (zigVersion mode : String) : Except String String :=
 
 /-- One profile violation and its diagnostic code: `CPU_FEATURE_UNMODELLED` when the CPU's
 feature set is outside the target's model (`Target.requiredFeatures`,
-`Target.unmodelledFeatures`), `PROFILE_FAILURE` otherwise. -/
+`Target.sweptFeatures`), `PROFILE_FAILURE` otherwise. -/
 structure Violation where
   message : String
   code : Diagnostics.Code := .profileFailure
@@ -213,18 +213,22 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   for f in features.getD #[] do
     unless !f.isEmpty && !seen.contains f do report "profile.features: empty or duplicate feature"
     seen := seen.insert f
-  -- The target's rules need these CPU features (`Target.requiredFeatures`), and describe no
-  -- CPU with these (`Target.unmodelledFeatures`): fail closed.
+  -- The target's rules need these CPU features (`Target.requiredFeatures`), and on a swept
+  -- architecture admit only the features the version's sweep record gives evidence for
+  -- (`Target.sweptFeatures`): any other one, unknown or new in a later Zig, fails closed.
   if let (some t, some fs) := (qualifiedTarget, features) then
     for f in t.requiredFeatures do
       unless fs.contains f do
         report (code := .cpuFeatureUnmodelled) s!"profile.features: the {t.arch}-{t.os} model \
           needs the CPU feature {f} (docs/floats.md §Targets)"
-    for f in t.unmodelledFeatures do
-      if fs.contains f then
-        report (code := .cpuFeatureUnmodelled) s!"profile.features: the CPU feature {f} changes \
-          the lowering of operations the {t.arch}-{t.os} model admits, and no native record \
-          checks that lowering (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
+    if let some byVersion := List.lookup t.arch Target.sweptFeatures then
+      let admitted := ((ZigVersion.ofString? zigVersion).bind (List.lookup · byVersion)).getD []
+      for f in fs do
+        unless admitted.contains f do
+          report (code := .cpuFeatureUnmodelled) s!"profile.features: the CPU feature {f} is \
+            outside the {t.arch}-{t.os} model at Zig {zigVersion}: no feature-sweep record shows \
+            that it leaves the lowering of the admitted atomic operations unchanged or checked \
+            (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
   let buildMode ← take? (do canonicalBuildMode zigVersion (← strField p "build_mode"))
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then
