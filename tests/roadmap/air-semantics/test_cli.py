@@ -241,16 +241,21 @@ def check_bound_rewrites(binary, work):
     """A fired rewrite leaves a `trusted-Canon` line exactly where its actual input and output are
     bound to a theorem (`CanonCertificate.bound`), on Zig 0.15.2 goldens that no committed
     certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) go, a duplicate check (no
-    theorem) stays."""
+    theorem) stays. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies too,
+    bound by `renumberBound`) goes; `None` as the fired list asks only that `versionTags` fired."""
     expected = {
-        'lists': {'array_list.Aligned(u32,null).allocatedSlice': ([], ['dropTrueChecks']),
-                  'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
-                      (['forwardReadOnlyCopies'], ['forwardReadOnlyCopies', 'dropTrueChecks'])},
-        'layout': {'layout.writeTable': (['dropTrueChecks'], ['dropTrueChecks'])},
+        ('0.15.2', 'lists'): {
+            'array_list.Aligned(u32,null).allocatedSlice': ([], ['dropTrueChecks']),
+            'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
+                (['forwardReadOnlyCopies'], ['forwardReadOnlyCopies', 'dropTrueChecks'])},
+        ('0.15.2', 'layout'): {'layout.writeTable': (['dropTrueChecks'], ['dropTrueChecks'])},
+        ('0.17.1', 'slices'): {name: ([], None) for name in (
+            'slices.colorName', 'slices.copy', 'slices.sumSlice', 'slices.failName')},
     }
-    for ex, functions in expected.items():
-        out, cert, trace = work / f'{ex}-0.15.2.lean', work / f'{ex}-0.15.2.cert.lean', work / f'{ex}-0.15.2.json'
-        result = subprocess.run([str(binary), str(ROOT / 'tests/golden/0.15.2' / ex / 'air'), '-o', str(out),
+    for (version, ex), functions in expected.items():
+        stem = f'{ex}-{version}'
+        out, cert, trace = work / f'{stem}.lean', work / f'{stem}.cert.lean', work / f'{stem}.json'
+        result = subprocess.run([str(binary), str(ROOT / 'tests/golden' / version / ex / 'air'), '-o', str(out),
                                  '--namespace', 'X', '--air-certificate', str(cert),
                                  '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
                                 capture_output=True, text=True, timeout=300)
@@ -259,7 +264,11 @@ def check_bound_rewrites(binary, work):
         fired = {f['name']: [p for p in f['fired'] if p != 'renumber']
                  for f in json.loads(trace.read_text())['functions']}
         for name, (want_trusted, want_fired) in functions.items():
-            assert (trusted[name], fired[name]) == (want_trusted, want_fired), (ex, name, trusted[name], fired[name])
+            got = (trusted[name], fired[name])
+            if want_fired is None:
+                assert got[0] == want_trusted and 'versionTags' in got[1], (version, ex, name, got)
+            else:
+                assert got == (want_trusted, want_fired), (version, ex, name, got)
 
 
 def check_no_escape_hatches():
