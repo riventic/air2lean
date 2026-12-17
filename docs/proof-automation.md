@@ -473,7 +473,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   that `P₀` leaves and `Q₀` names (the result `r` of the arena's `rresizePost … r`, constrained by
   a hypothesis `r = true`) is taken from the return's postcondition (`Q₀` unified with `Q v`, same
   head) before the side goals, which would otherwise take any fact of their shape; so one update
-  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. A return that
+  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. The side goals
+  are solved in order; one with an unknown that only a later one fixes (the shifting queue's
+  `len.toNat < cap.toNat` before `j = len.toNat`, `len` named by no atom) is tried again once the
+  later ones have fixed it (`solveSides`, ledger #arith-word-ne-cons-length). A return that
   neither the planner nor an update closes, of a value of a non-recursive inductive type that is
   not a constructor (the arena's `le false n len`) and that the postcondition depends on
   (`rresizePost … r` matches on it), is split by cases on the value (generalized with its
@@ -1142,6 +1145,22 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   fails, but the remaining `Zig.loop` of an unfinished loop always rewrites. `unfoldPartialApp`
   unfolds `dispatch`, which `Sched.run` takes unapplied. A hand-written client definition on the
   path (a test's `vt`, `client`) is unfolded by name first.
+* **Long loops.** A loop of many iterations (a loop over 129 vector lanes) would need as many
+  passes, each over a growing term. Add `Zig.loop_eq_unroll N` (`ZigLean/Loop.lean`) to the simp
+  call: it rewrites each loop once to `Zig.loopUnroll N`, its first `N` iterations by
+  structural recursion, which the kernel runs itself, so `iterate` needs only the nesting depth
+  of the definitions and loops. A loop that runs past `N` iterations ends at `Zig.loop` again and
+  the kernel check fails. Since a pass may then change nothing, each pass is a `try`:
+
+  ```lean
+    iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+      only [Zig.loop_eq_unroll 300, zig_run])
+    decide +kernel
+  ```
+
+  (`tests/roadmap/lang-long-tail/ChecksBoolCasts.lean`). A witness file holds only theorems: a
+  model runner (`lean --run`) with a theorem in it stops at that theorem's failure, before the
+  mismatch report a mutant run looks for.
 * **Kernel-run witnesses only.** The rewrites unfold loops and recursive groups without end. Use
   the set only under `singlePass`. Never add its members to `zig_unfold` or another set, and never
   pass it to `fsym` or to a simp call without `singlePass`.

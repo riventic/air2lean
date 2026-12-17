@@ -6,9 +6,32 @@ import ZigLean.Basic
 `loop_spec` turns a loop proof into one proof about a single iteration: an invariant `inv`,
 a measure `m` that each repeating iteration makes smaller, and a post-condition `post` on the
 exit that ends the loop.
+
+`loopUnroll`/`loop_eq_unroll` serve kernel-run witnesses: `loop` is a `partial_fixpoint`
+(`Lean.Order.fix`, through `Classical.choice`), which the kernel never reduces, so a witness
+rewrites each loop to its first `n` iterations, which the kernel runs itself
+(docs/proof-automation.md, kernel-run witnesses).
 -/
 
 namespace Zig
+
+/-- `loop body again` with its first `n` iterations unrolled by structural recursion on `n`, which
+the kernel reduces; after them it is `loop` again, so it equals `loop` at every `n`
+(`loop_eq_unroll`) and a run longer than `n` iterations stays stuck in the kernel. -/
+def loopUnroll {m : Type → Type} [Monad m] [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
+    {ε : Type} : Nat → m ε → (ε → Bool) → m ε
+  | 0, body, again => loop body again
+  | n + 1, body, again => do
+    let e ← body
+    if again e then loopUnroll n body again else pure e
+
+/-- A loop is its unrolling by any number of iterations. -/
+theorem loop_eq_unroll {m : Type → Type} [Monad m] [∀ α, Lean.Order.CCPO (m α)]
+    [Lean.Order.MonoBind m] {ε : Type} (n : Nat) (body : m ε) (again : ε → Bool) :
+    loop body again = loopUnroll n body again := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [loop, loopUnroll, ← ih]
 
 theorem loop_run {σ ε : Type} (body : M σ ε) (again : ε → Bool) (s : σ) :
     (loop body again).run s =

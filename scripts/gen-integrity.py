@@ -378,6 +378,13 @@ FIXTURES = [
      ["--namespace", f"NanBits.V{v.replace('.', '_')}", "--prefix", "nan_bits."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
+    # tuple-memory/check.sh (L07, docs/aggregate-casts.md §Tuples in memory): one translation per
+    # version.
+    (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/tuple-memory/air/{v}/tuple_memory",
+     ["--namespace", f"TupleMemory.V{v.replace('.', '_')}", "--prefix", "tuple_memory."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
@@ -462,6 +469,8 @@ FIXTURES = [
         ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("bool_casts", "BoolCasts", "BoolCasts", "bool_casts.", "0.16.0",
+         ("0.16.0", "0.17.1")),
         ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))

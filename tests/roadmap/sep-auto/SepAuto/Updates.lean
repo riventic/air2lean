@@ -50,6 +50,30 @@ example (p q : Ptr) (x : BitVec 64) (hx : x.toNat = 12) : True := by
       fsym [pub_upd]
   trivial
 
+/-- A small word at `p`: a raw predicate, which the planner does not unfold. -/
+def Lt10 (p : Ptr) : FAssn := fun r => (FAssn.ex fun v : BitVec 64 => ⟪v.toNat < 10⟫ ⋆ apts p v) r
+
+/-- An update whose first hypothesis names a variable `n` that only its second fixes (the shifting
+queue's count update: `len.toNat < cap.toNat` before `j = len.toNat`). -/
+theorem lt10_upd {p : Ptr} {v n : BitVec 64} (h : n.toNat < 10) (hv : v = n) :
+    EUpd (apts p v) (Lt10 p) :=
+  EUpd.of_imp fun _ hr => ⟨v, sep_lift.mpr ⟨by subst hv; exact h, hr⟩⟩
+
+/-- The hypothesis with the unknown is proved once the later one fixed it (ledger
+#arith-word-ne-cons-length). -/
+theorem ret_later_fixed (p : Ptr) (x : BitVec 64) (hx : x.toNat < 3) :
+    FTotalTriple (apts p x) (pure ()) (fun _ => Lt10 p) := by
+  fsym [lt10_upd]
+
+set_option linter.unusedVariables false in
+/-- Rejected: once fixed, the hypothesis does not hold. -/
+example (p : Ptr) (x : BitVec 64) (hx : x.toNat = 12) : True := by
+  fail_if_success
+    have : FTotalTriple (apts p x) (pure ()) (fun _ => Lt10 p) := by
+      fsym [lt10_upd]
+      done
+  trivial
+
 /-- Two owned nonempty regions of one block: the same address and kind labels. -/
 theorem region_labels (p q : Ptr) (b : BlockId) (A S A' S' : Nat) (K K' : BlockKind) (bs cs : Array Byte)
     (hp : p.block = some b) (hq : q.block = some b) (hb : 0 < bs.size) (hc : 0 < cs.size) :
