@@ -30,6 +30,9 @@ NIB = "a read of the signed 4-bit field 'signed' of packed union"
 NIB_UNRECORDED = 'is outside the stage2_c profile: the model states the sign extension'
 MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
 MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
+# stage2-0141-wide-mul.zig exported with its std closure (`exports.json`), at 0.14.1 and 0.15.2.
+WIDE_MUL = ROOT / 'tests/roadmap/build-modes/stage2-air-wide-mul'
+WIDE_MUL_REJECTED = 'integer multiplication is outside the subset with backend stage2_x86_64 at Zig 0.14.1'
 
 
 def export(version, name):
@@ -39,9 +42,14 @@ def export(version, name):
 def diagnose(doc):
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / 'f.json').write_text(json.dumps(doc), encoding='utf-8')
-        done = subprocess.run([str(BINARY), '--diagnostics-json', tmp, '--allow-unqualified-build-mode'],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
-        return json.loads(done.stdout)
+        return diagnose_dir(tmp)
+
+
+def diagnose_dir(air):
+    """The `--diagnostics-json` report of the AIR directory `air` (under the opt-in)."""
+    done = subprocess.run([str(BINARY), '--diagnostics-json', str(air), '--allow-unqualified-build-mode'],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=300)
+    return json.loads(done.stdout)
 
 
 def translate(doc, opt_in=True):
@@ -102,6 +110,21 @@ class Stage2Rules(unittest.TestCase):
                 report = diagnose(doc)
                 self.assertEqual(report['status'], 'rejected', report)
                 self.assertTrue(any(MOD_REJECTED in d['message'] for d in report['diagnostics']), report)
+
+    def test_wide_mul_rejected_at_0141(self):
+        """Zig 0.14.1's self-hosted x86_64 backend multiplies integers wider than 64 bits wrongly
+        (`Dialect.intMulLowered`): `@mulWithOverflow` on u128, `*%` on u100 and the std
+        `parseInt(u128, …)` that multiplies by the radix are rejected there and accepted at
+        0.15.2."""
+        self.assertEqual(sorted(p.name for p in WIDE_MUL.iterdir()), ['0.14.1', '0.15.2'])
+        report = diagnose_dir(WIDE_MUL / '0.14.1')
+        self.assertEqual(report['status'], 'rejected', report)
+        rejected = {d.get('function') for d in report['diagnostics'] if WIDE_MUL_REJECTED in d['message']}
+        for name in ('stage2-0141-wide-mul.mulOvU128', 'stage2-0141-wide-mul.mulWrapU100', 'math.mul'):
+            with self.subTest(function=name):
+                self.assertTrue(any(f and f.startswith(name) for f in rejected), (name, sorted(map(str, rejected))))
+        report = diagnose_dir(WIDE_MUL / '0.15.2')
+        self.assertEqual(report['status'], 'checked', report)
 
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even
