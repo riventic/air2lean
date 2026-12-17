@@ -432,7 +432,8 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
   have hJ := hu.einv.frame (G' := G) (t := 0) (fun _ _ => rfl) rfl rfl hhV rfl hclk (by simp <;> omega) id id
     hu.einv.fresh rfl rfl
   have hJ' := FEvent.Inv.out_upd
-    (FEvent.Inv.out_upd hJ (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl
+    (FEvent.Inv.out_upd hJ (t := 1) (g := gO rP { ph := .lk })
+      (by show (G 1).2.e = _; rw [hG1]) rfl
       (fun h => by
         have h' : (G 1).2.ph = .ev ∨ (G 1).2.ph = .joins := h
         rw [hG1] at h'; rcases h' with h' | h' <;> cases h'))
