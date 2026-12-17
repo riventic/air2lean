@@ -229,7 +229,8 @@ profile, or no longer a divergence:
   `packed union` whose width is not 8, 16, 32 or 64 bits (`i4` `-8` reads as `8`,
   also through `@as(i64, ...)` and `< 0`), while packed struct fields and `@bitCast` are
   correct. The translator rejects such a read (or a pointer to the field, or a signed enum
-  tag field) on a `stage2_x86_64` profile.
+  tag field) on a `stage2_x86_64` profile, and on every backend other than LLVM whose sign
+  extension is not recorded (`Dialect.signExtendsNarrowUnionFields`).
 - **f80 `@min`/`@max` of signed zeros** (2 cases): the model leaves the sign of the zero
   unspecified on every target since [PR143](https://github.com/riventic/air2lean/pull/143).
 

@@ -236,6 +236,11 @@ inductive FloatModLowering where
   | addOnce
   deriving DecidableEq, Repr, Inhabited
 
+/-- The `Zig.Float` function of the lowering (`<name>Chk`, `<name>RtChk`). -/
+def FloatModLowering.fnName : FloatModLowering → String
+  | .select => "mod"
+  | .addOnce => "modAddOnce"
+
 /-- A target that the memory model admits: the architecture and OS components of the Zig
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
 sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
@@ -332,13 +337,15 @@ def Target.find? (arch os : String) : Option Target :=
 def Target.scope : String :=
   "/".intercalate (Target.qualified.map fun t => s!"{t.arch}-{t.os}")
 
-/-- The code generators Zig names (`std.builtin.CompilerBackend`, Zig 0.14.1–0.17.1): the only
-values of a profile's `backend` that `BuildProfile.collect` admits (any other string is rejected
-by name). -/
+/-- The code generators Zig names (the union of `std.builtin.CompilerBackend` of Zig 0.14.1–0.16.0
+and `std.lang.CompilerBackend` of 0.17.1; `stage2_spirv64` is 0.14.1's name, `stage2_spirv` and
+`stage2_powerpc` came in 0.15, `stage2_loongarch` and `zsf_spork8` in 0.17): the only values of a
+profile's `backend` that `BuildProfile.collect` admits (any other string is rejected by name). Every
+one but LLVM and self-hosted x86_64 has unrecorded lowerings (`Dialect.backendKind`). -/
 def Target.zigBackends : List String :=
   ["other", "stage1", "stage2_llvm", "stage2_c", "stage2_wasm", "stage2_arm", "stage2_x86_64",
    "stage2_aarch64", "stage2_x86", "stage2_riscv64", "stage2_sparc64", "stage2_spirv",
-   "stage2_spirv64", "stage2_powerpc"]
+   "stage2_spirv64", "stage2_powerpc", "stage2_loongarch", "zsf_spork8"]
 
 /-- A translation's code generator, as the backend-specific lowerings read it
 (`Dialect.backendKind`). Every lowering selector of `Dialect` and `Check` matches on it
@@ -491,10 +498,25 @@ def floatModLowering? (d : Dialect) : Option FloatModLowering :=
   | .x86_64 => some .addOnce
   | .c | .wasm | .unrecorded => none
 
-/-- An aarch64 profile whose CPU features show a lowering (`affected`), or that has no CPU features:
-such a profile cannot be classified and counts as affected (fail closed). -/
+/-- The backend is LLVM (or a legacy profile, the LLVM reference model): the lowerings recorded
+from LLVM (its aarch64 atomics, its `long double` libm calls) are its own. -/
+def llvmLowered (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .llvm | .legacy => true
+  | .x86_64 | .c | .wasm | .unrecorded => false
+
+/-- Whether the backend sign-extends a read of a signed `packed union` field (or signed enum tag)
+whose width is not 8, 16, 32 or 64 bits, as the model reads it: the LLVM backend (and a legacy
+profile) does; the self-hosted x86_64 backend does not (`docs/build-modes.md` §stage2_x86_64);
+any other backend's lowering is not recorded. `Check` rejects such a read where this is false. -/
+def signExtendsNarrowUnionFields (d : Dialect) : Bool :=
+  d.llvmLowered
+
+/-- An aarch64 profile whose CPU features show an LLVM lowering (`affected`), that has no CPU
+features, or whose backend is not LLVM: such a profile cannot be classified and counts as affected
+(fail closed). -/
 def aarch64Lowers (d : Dialect) (affected : Bool) : Bool :=
-  d.arch == "aarch64" && (d.features.isEmpty || affected)
+  d.arch == "aarch64" && (d.features.isEmpty || affected || !d.llvmLowered)
 
 /-- The CPU, as a diagnostic names it. -/
 def aarch64CpuText (d : Dialect) : String :=
@@ -536,7 +558,10 @@ def arrayVectorLanes (d : Dialect) : Bool :=
 vector in memory is rejected (`Layout.unprobedLanes`). The byte-stride comparison alone would
 admit a one-lane vector, whose `bool` lane the C backend reads as a C `bool` byte. -/
 def vectorLayoutUnprobed (d : Dialect) : Bool :=
-  d.backendKind == .c && !d.arrayVectorLanes
+  match d.backendKind with
+  | .c => !d.arrayVectorLanes
+  | .wasm | .unrecorded => true
+  | .llvm | .x86_64 | .legacy => false
 
 /-- The backend keeps integer and float lanes at their ABI stride and pads a vector to its
 alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc` at `Zig.VecStride.align`): the self-hosted

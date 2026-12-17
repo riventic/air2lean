@@ -1259,21 +1259,20 @@ def CheckCtx.checkSeqCstLowering (cx : CheckCtx) (line : Nat) (op : Op) : Except
       docs/architecture-audit/2026-12-14-sc-load-128-lse2.md); use `.acquire` if that suffices, \
       or build for a CPU without `lse2`"
 
-/-- The constructs whose native code under the self-hosted x86_64 backend (`stage2_x86_64`,
-Zig 0.16.0 and 0.17.1) differs from the model on legal inputs (`docs/build-modes.md`
-§stage2_x86_64, `tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig`); on a
-`stage2_x86_64` profile they are outside the subset. Every other backend is unaffected.
-
-* A read of a signed integer field (or a signed enum tag) of a `packed union` whose width is not a
-  register width (8, 16, 32, 64 bits), by `struct_field_val` or through a field pointer: the
-  backend does not sign-extend it (`i4` `-8` reads as `8`, also through `@as(i64, ...)` and
-  `< 0`). Packed struct fields and `@bitCast` are sign-extended correctly.
+/-- A read of a signed integer field (or a signed enum tag) of a `packed union` whose width is not a
+register width (8, 16, 32, 64 bits), by `struct_field_val` or through a field pointer, on a backend
+that does not sign-extend it as the model does (`Dialect.signExtendsNarrowUnionFields`) is outside
+the subset. The self-hosted x86_64 backend (`stage2_x86_64`) reads `i4` `-8` as `8`, also through
+`@as(i64, ...)` and `< 0` (`docs/build-modes.md` §stage2_x86_64,
+`tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig`); packed struct fields and
+`@bitCast` are sign-extended correctly. A backend whose lowering is not recorded is rejected too.
 
 A float `@mod` is modelled with the backend's own lowering instead (`Dialect.floatModLowering?`,
 `CheckCtx.checkFloatMod`). -/
 def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
     Except String Unit := do
-  unless (cx.dialect.map (·.backend)) == some "stage2_x86_64" do return
+  let some d := cx.dialect | return
+  if d.signExtendsNarrowUnionFields then return
   let (union?, idx) := match op with
     | .structFieldVal s idx => (cx.valTy? s, idx)
     | .fieldPtr b idx => ((cx.valTy? b).bind (ptrChild cx.types), idx)
@@ -1289,10 +1288,13 @@ def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
     | _ => none
   if let some bits := signedBits? then
     unless [8, 16, 32, 64].contains bits do
+      let why := if d.backendKind == .x86_64 then
+          "the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a \
+          large positive one)"
+        else "the model states the sign extension of the LLVM and the self-hosted x86_64 backends only"
       cx.fail line s!"a read of the signed {bits}-bit field '{field}' of packed union '{name}' is \
-        outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it \
-        (it reads a negative value as a large positive one); use the LLVM backend or a field of \
-        8, 16, 32 or 64 bits"
+        outside the {d.backend} profile: {why}; use the LLVM backend or a field of 8, 16, 32 or \
+        64 bits"
 
 /-- A float `@mod` (scalar or vector) on a backend whose lowering the model does not state
 (`Dialect.floatModLowering?`: only the LLVM and the self-hosted x86_64 backends) is outside the
@@ -1319,7 +1321,8 @@ opaque transcendentals (`sinl`, …) state nothing about either routine and stay
 def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let some d := cx.dialect | return
   let some t := d.target? | return
-  if t.longDoubleBits != 128 || d.noLibc then return
+  -- Without libc the op is compiler_rt's; that holds for LLVM's lowering only (`llvmLowered`).
+  if t.longDoubleBits != 128 || (d.noLibc && d.llvmLowered) then return
   let (what, a) ← match op with
     | .sqrt a => pure ("@sqrt", a)
     | .mulAdd a _ _ => pure ("@mulAdd", a)
@@ -1332,6 +1335,10 @@ def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except
     | some (.vector _ c) => cx.types[c]?
     | other => other
   if elem == some (.float 128) then
+    unless d.llvmLowered do
+      cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model for backend \
+        '{d.backend}': f128 is this target's c_longdouble, and only LLVM's lowering of the op \
+        (a long double libm routine, compiler_rt's without libc) is recorded (docs/floats.md §Targets)"
     cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model: f128 is this target's \
       c_longdouble, so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
       compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
@@ -1419,7 +1426,11 @@ def CheckCtx.checkMulAdd (cx : CheckCtx) (line : Nat) (op : Op) : Except String 
     | some (.vector _ c) => cx.types[c]?
     | other => other
   let some (.float bits) := elem | return
-  unless [16, 32, 64].contains bits do return
+  unless [16, 32, 64].contains bits do
+    -- f80/f128: compiler_rt's routine, recorded for the LLVM and self-hosted x86_64 backends only.
+    if d.llvmLowered || d.backendKind == .x86_64 then return
+    cx.fail line s!"`@mulAdd` on f{bits} is outside the subset for this profile: the lowering of \
+      backend '{d.backend}' is not recorded (docs/floats.md §Targets)"
   let model := d.mulAddModel bits
   let lowering := d.mulAddLowering? bits
   unless lowering == some model do

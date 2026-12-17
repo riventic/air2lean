@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[3]
 AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
 BINARY = ROOT / '.lake/build/bin/air2lean'
 NIB = "a read of the signed 4-bit field 'signed' of packed union"
+NIB_UNRECORDED = 'is outside the stage2_c profile: the model states the sign extension'
 MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
 MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
 
@@ -59,12 +60,11 @@ class Stage2Rules(unittest.TestCase):
     def test_versions_present(self):
         self.assertEqual(sorted(p.name for p in AIR.iterdir()), ['0.16.0', '0.17.1'])
         for version in AIR.iterdir():
-            self.assertTrue((version / 'stage2-x86_64-divergences.modF16.json').is_file(), version)
+            for name in ('modF16', 'setNib'):
+                self.assertTrue((version / f'stage2-x86_64-divergences.{name}.json').is_file(), (version, name))
 
     def test_rejected_on_stage2_accepted_on_llvm(self):
-        versions = [v for v in sorted(AIR.iterdir()) if (v / 'stage2-x86_64-divergences.setNib.json').is_file()]
-        self.assertTrue(versions)
-        for version in versions:
+        for version in sorted(AIR.iterdir()):
             with self.subTest(version=version.name):
                 doc = export(version, 'setNib')
                 self.assertEqual(doc['profile']['backend'], 'stage2_x86_64')
@@ -74,6 +74,11 @@ class Stage2Rules(unittest.TestCase):
                 doc['profile']['backend'] = 'stage2_llvm'
                 report = diagnose(doc)
                 self.assertEqual(report['status'], 'checked', report)
+                # A backend whose sign extension is not recorded is rejected too (fail closed).
+                doc['profile']['backend'] = 'stage2_c'
+                report = diagnose(doc)
+                self.assertEqual(report['status'], 'rejected', report)
+                self.assertTrue(any(NIB_UNRECORDED in d['message'] for d in report['diagnostics']), report)
 
     def test_float_mod_lowering_per_backend(self):
         for version in sorted(AIR.iterdir()):
@@ -82,8 +87,8 @@ class Stage2Rules(unittest.TestCase):
             for backend, call in MOD_CALLS.items():
                 with self.subTest(version=version.name, backend=backend):
                     doc['profile']['backend'] = backend
-                    gen, _ = translate(doc)
-                    self.assertIsNotNone(gen, diagnose(doc))
+                    gen, err = translate(doc)
+                    self.assertIsNotNone(gen, err)
                     self.assertIn(call, gen)
                     other, = set(MOD_CALLS.values()) - {call}
                     self.assertNotIn(other, gen)
@@ -103,8 +108,9 @@ class Stage2Rules(unittest.TestCase):
         under the opt-in (`Target.zigBackends`)."""
         doc = export(sorted(AIR.iterdir())[-1], 'modF16')
         doc['profile']['backend'] = 'stage3_llvm'
-        self.assertIsNone(translate(doc)[0])
-        self.assertIn("profile.backend 'stage3_llvm' is not a Zig code generator", translate(doc)[1])
+        gen, err = translate(doc)
+        self.assertIsNone(gen)
+        self.assertIn("profile.backend 'stage3_llvm' is not a Zig code generator", err)
 
 
 if __name__ == '__main__':

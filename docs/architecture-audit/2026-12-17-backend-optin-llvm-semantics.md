@@ -35,18 +35,20 @@ One selector per backend-specific lowering, matched exhaustively on the backend:
   `unrecorded`, `legacy`); `BuildProfile.collect` rejects a backend string that is not one of Zig's
   code generators (`Target.zigBackends`, `std.builtin.CompilerBackend` of 0.14.1–0.17.1) by name.
 - Every lowering selector (`floatModLowering?`, `mulAddLowering?`, `intPadding`,
-  `packedVectorLanes`, `stridedVectorLanes`, `misplacesEuPayload`, …) matches on `Backend`
-  exhaustively, so a new kind must be answered by each, and returns `none` (or its fail-closed value)
-  for a backend without evidence. `Check` rejects the operation then:
+  `packedVectorLanes`, `stridedVectorLanes`, `misplacesEuPayload`, `signExtendsNarrowUnionFields`,
+  …) matches on `Backend` exhaustively, so a new kind must be answered by each, and returns `none`
+  (or its fail-closed value) for a backend without evidence. `Check` rejects the operation then:
   `CheckCtx.checkFloatMod` (float `@mod`), `checkMulAdd` (`@mulAdd` at any width on an unrecorded
-  backend; before, only `f16` from 0.17.1), `checkPaddedStorage`, the vector layout checks and
-  `checkLlvmPayloadConstant` (now also for an unrecorded backend).
+  backend; before, only `f16` from 0.17.1), `checkPaddedStorage`, the vector layout checks,
+  `checkLlvmPayloadConstant` (now also for an unrecorded backend) and `checkStage2Backend` (a
+  signed packed-union field narrower than a register; before, only on `stage2_x86_64`).
 - The float `@mod` lowering is `Dialect.floatModLowering?`: `.select` (LLVM, legacy), `.addOnce`
   (`stage2_x86_64`, `Zig.Float.modAddOnce`), `none` otherwise.
 
 Tests: `tests/roadmap/build-modes/stage2_rules.py` (`test_float_mod_lowering_per_backend`,
-`test_float_mod_rejected_without_a_lowering`, `test_unknown_backend_rejected`); mutants
-`stage2-mod-emitted-as-llvm`, `float-mod-any-backend` (`tests/roadmap/build-modes/mutations.py`).
+`test_float_mod_rejected_without_a_lowering`, `test_unknown_backend_rejected`,
+`test_rejected_on_stage2_accepted_on_llvm`); mutants `stage2-mod-emitted-as-llvm`,
+`float-mod-any-backend`, `narrow-union-field-any-backend` (`tests/roadmap/build-modes/mutations.py`).
 
 ## What stays open
 
