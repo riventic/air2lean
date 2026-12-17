@@ -96,9 +96,10 @@ is written for 0.17.1 wasm32-freestanding and instantiated for the others (`scri
 instance`). `check.sh` compares the lines with `observed/atomics-wasm32.txt` (both wasm32
 translations; Node's WASI runs wasm32-wasi, wasm32-freestanding has no runner) and
 `observed/atomics-x86_64-linux.txt`; five lines differ between the widths. This fixture states no
-theorem: wasm32 has no memory-model qualification (premise ORD-06, `memory_model.unqualified` in
-`assurance/premises.json`), so `scripts/premises.py` fails a concurrency theorem about these
-translations. Two mutants of `mutations.py` change the lines of their cases: an eight-byte store
+theorem about these lines. A theorem about them could carry ORD-06: wasm32 is qualified
+(`memory_model.targets` in `assurance/premises.json`) for an export whose CPU lacks `atomics`,
+as the default CPU of these exports does; without that feature LLVM lowers the atomic ops to
+plain accesses of an unshared memory (`wasm_threads.py`). Two mutants of `mutations.py` change the lines of their cases: an eight-byte store
 of the four-byte wasm32 `usize` word, and a 32-bit RMW on the x86_64 word.
 
 `c_char.zig` (`c_char` under each C ABI) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1 for
