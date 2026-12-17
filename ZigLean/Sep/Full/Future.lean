@@ -494,6 +494,159 @@ theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : Threa
   have hi₂ : Inv slotOf Cap Done R (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
   exact ⟨rfl, hQ c G₁ _ k hc ((hi₂.current t).cancels cs) rfl⟩
 
+/-! ## `Io.async` -/
+
+variable (α) in
+/-- The record's bytes before the result, which `main` keeps after `Io.async`: the task's thread
+id `c` (its 8 handle bytes), then the padding up to the result (undefined). -/
+def headCells (slot : Ptr) (A : Nat) (c : ThreadId) : FAssn :=
+  up (bytesAt slot A (Future.size α) .heap
+    (writeBytes (Array.replicate (Future.resultOff α) .undef) 0 (Enc.encode c)))
+
+theorem resultOff_le_size : Future.resultOff α ≤ Future.size α :=
+  Nat.le_trans (Nat.le_add_right _ _) Future.resultOff_add_le_size
+
+theorem size_pos : 0 < Future.size α := by
+  have := Future.eight_le_resultOff (α := α); have := resultOff_le_size (α := α); omega
+
+/-- A new record's bytes: the bytes before the result (`main`'s) and the result cells (the
+task's, `resCells`). -/
+theorem record_split {slot : Ptr} {A : Nat} {r : Res}
+    (h : up (bytesAt slot A (Future.size α) .heap (Array.replicate (Future.size α) .undef)) r) :
+    (up (bytesAt slot A (Future.size α) .heap (Array.replicate (Future.resultOff α) .undef)) ⋆
+      resCells α slot A (resPending α)) r := by
+  have hle := resultOff_le_size (α := α)
+  have := up_sep ⟨bytesAt_split h.1 (k := Future.resultOff α) (by simpa using hle), h.2⟩
+  have e1 : (Array.replicate (Future.size α) Byte.undef).extract 0 (Future.resultOff α) =
+      Array.replicate (Future.resultOff α) .undef := by
+    simpa using Future.extract_replicate (Future.size α) 0 (Future.resultOff α) (by omega)
+  have e2 : (Array.replicate (Future.size α) Byte.undef).extract (Future.resultOff α) =
+      resPending α := by
+    apply Array.ext
+    · simp [resPending, resLen]
+    · intro i _ _; simp [resPending]
+  rw [e1, e2] at this
+  exact this
+
+/-- **The runtime record** (`Future.slotAlloc`, in a thread): its bytes before the result
+(`main`'s), its result cells (`resCells`, the task's), its whole extent and its address. -/
+theorem slotAlloc_tt : FTTriple emp (Future.slotAlloc α) (fun slot =>
+    FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪slot.block = some b ∧ slot.off = 0 ∧ A % Future.align α = 0⟫ ⋆
+        (up (bytesAt slot A (Future.size α) .heap (Array.replicate (Future.resultOff α) .undef)) ⋆
+          (resCells α slot A (resPending α) ⋆ (bext b (Future.size α) .heap ⋆ known b A)))) := by
+  have halp : 0 < Future.align α := Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left 8 _)
+  refine (FTTriple.ofSeq (FTriple.alloc .heap (Future.size α) (Future.align α) halp size_pos
+    (by decide) rfl) (ThreadLocal.alloc _ _ _)).eupd_post fun slot m r rF hh hp hfs => ?_
+  obtain ⟨A, b, hp⟩ := hp
+  obtain ⟨hφ, hp⟩ := sep_lift.mp hp
+  obtain ⟨r', hh', hq⟩ := (known_of_bytesAt (S := Future.size α) (K := .heap) hφ.1
+    (by simpa using size_pos (α := α))).frame m r rF hh hp hfs
+  refine ⟨r', hh', A, b, sep_lift.mpr ⟨hφ, ?_⟩⟩
+  obtain ⟨r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hby, hkn⟩, hbx⟩ := hq
+  have := sep_assoc ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, record_split hby, hkn⟩, hbx⟩
+  exact sep_assoc (sep_mono_right (fun _ h => sep_comm h) this)
+
+/-- **`Io.async`'s spawned outcome** in `main` (`asyncC`): the record (`slotAlloc_tt`), the
+spawn, which gives the task its result cells, the record's extent and `C` (`Inv.spawn`), and the
+store of the task's id into the record's first word, which `main` keeps. -/
+theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : ThreadId → Gh Tgt}
+    {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt)} {M C : FAssn}
+    {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Cap Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : (M ⋆ C) r) (hal : Future.align α % 8 = 0)
+    (hslot : ∀ slot, slotOf (mk slot) = some slot) (hcap : ∀ slot r', C r' → Cap (mk slot) r')
+    (hQ : ∀ slot A c G₁ m₁ k r₁,
+      Inv slotOf Cap Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
+      (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((asyncC mk eager : CM Tgt σ (Future α)).run s) Q
+      (upd G 0 (.main r tk)) m n := by
+  obtain ⟨rO, ho⟩ := hi.own
+  have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
+  have hown : ownOf (upd G 0 (.main r tk)) m 0 = r := by simp [ownOf, joinedB_zero, Gh.res]
+  unfold asyncC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((slotAlloc_tt (α := α)).frameL (R := M ⋆ C)) ho hc
+    (hc ▸ hsz) (by rw [hown]; exact sep_emp.mpr hr) fun slot m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
+  have hi₁ := Inv.mainStep hi ho₁ ht₁
+  -- `main` keeps `M` and the bytes before the result; the task gets the rest and `C`
+  obtain ⟨rMC, rA, hdA, rfl, hMC, A, b, hAB⟩ := hq₁
+  obtain ⟨⟨hb, h0, hA⟩, hAB⟩ := sep_lift.mp hAB
+  have hKT : ((M ⋆ up (bytesAt slot A (Future.size α) .heap
+      (Array.replicate (Future.resultOff α) .undef))) ⋆ TaskA slotOf Cap Done R (mk slot) A false)
+      ⟨rMC.heap ∪ rA.heap, rMC.know.union rA.know, rMC.gh.add rA.gh⟩ := by
+    have hx := sep_assoc (show ((M ⋆ C) ⋆ _) _ from ⟨rMC, rA, hdA, rfl, hMC, hAB⟩)
+    refine sep_mono_right (fun r' h => ?_) (sep_assoc' (sep_mono_right (fun _ h =>
+      sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))) hx))
+    refine ⟨slot, sep_lift.mpr ⟨hslot slot, sep_mono (fun _ h => sep_mono_right
+      (fun _ h => ⟨b, sep_lift.mpr ⟨⟨hb, h0⟩, h⟩⟩) h) (fun _ h => hcap slot _ h) (sep_comm h)⟩⟩
+  obtain ⟨rK, rT, hdKT, e, hK, hT⟩ := hKT
+  rw [e] at hi₁
+  refine WP.bind (WP.bind (WP.sync (fun k _ => ⟨.main _ tk, by rw [upd_upd]; exact hi₁,
+    fun G₁ m₂ hg hi₂ _ => ?_⟩)))
+  refine ⟨fun hp => ?_, Gh.task rT (mk slot) A false, ⟨by simp [hslot], rT, A, rfl⟩,
+    fun child m₃ hf => ?_⟩
+  · rw [proto_spawnFails] at hp; cases hp
+  have hi₃ := Inv.spawn hi₂ hg hdKT hT hf
+  obtain ⟨-, hm₃⟩ := fork_eq hf
+  have hc₃ : m₃.current = 0 := by rw [hm₃]
+  obtain ⟨rO₃, ho₃⟩ := hi₃.own
+  have hown₃ : ownOf (upd (upd G₁ child (Gh.task rT (mk slot) A false)) 0
+      (Gh.main rK ((child, mk slot) :: tk))) m₃ 0 = rK := by simp [ownOf, joinedB_zero, Gh.res]
+  have hsz₃ : 0 < m₃.threads.size := (Array.getElem?_eq_some_iff.mp hi₃.t0).1
+  -- the spawner writes the task's id into the record
+  have h8 : (Enc.encode child).size = 8 := LawfulEnc.size_encode child
+  have hro := Future.eight_le_resultOff (α := α)
+  have hst := (FTTotalTriple.ofSeq (FTotalTriple.store_bytesAt (q := slot) (k := 0) (al := 8)
+    (A := A) (S := Future.size α) (K := .heap)
+    (bs := Array.replicate (Future.resultOff α) .undef) child (by omega)
+    (by simp only [h8, Array.size_replicate]; omega)
+    (by rw [h0]; exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal)
+      (Nat.dvd_of_mod_eq_zero hA)))
+    (by decide))
+    (ThreadLocal.store (by
+      rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero, h8]
+      exact fun b hb r hp x h1 h2 => OwnsPtr.bytesAt b hb r hp x h1
+        (by simp only [Array.size_replicate]; omega)))).1
+  rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero] at hst
+  dsimp only
+  refine WP.pure' ?_
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned (hst.frameL (R := M)) ho₃ hc₃ (hc₃ ▸ hsz₃)
+    (by rw [hown₃]; exact hK) fun _ m₄ r₄ _ ho₄ hq₄ hc₄ ht₄ => WP.pure' ?_)
+  exact hQ slot A child _ m₄ k r₄ (Inv.mainStep hi₃ ho₄ ht₄) hc₄ hq₄
+
+/-- **`Io.async` in `main`** (strict, `available` environments), for every client: the
+environment's choice (`SyncOp.asyncChoice`) runs the task in `main` (`heager`: `main` proves
+the task's body as a call, and gets a consumed future), or spawns it (`wp_asyncC`: `main` keeps
+`M` and the record's bytes before the result, the task gets the result cells, the record's
+extent and `C`, and the table gets the task). -/
+theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt)}
+    {M C : FAssn} {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Cap Done R (upd G 0 (.main r tk)) m) (hr : (M ⋆ C) r)
+    (hal : Future.align α % 8 = 0)
+    (hslot : ∀ slot, slotOf (mk slot) = some slot) (hcap : ∀ slot r', C r' → Cap (mk slot) r')
+    (hQ : ∀ slot A c G₁ m₁ k r₁,
+      Inv slotOf Cap Done R (upd G₁ 0 (.main r₁ ((c, mk slot) :: tk))) m₁ → m₁.current = 0 →
+      (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k)
+    (heager : ∀ G₁ m₁ k, Inv slotOf Cap Done R (upd G₁ 0 (.main r tk)) m₁ → m₁.current = 0 →
+      (proto slotOf Cap Done R).WP 0 eager
+        (fun v G₂ m₂ d => Q ({ task := none, result := some v }, s) G₂ m₂ d)
+        (upd G₁ 0 (.main r tk)) m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s)
+      Q (upd G 0 (.main r tk)) m n := by
+  refine FutureProto.wp_asyncWithPolicyC fun k _ => ⟨.main r tk, by rw [upd_upd]; exact hi,
+    fun G₁ m₁ hg hi₁ c _ => ?_⟩
+  have e : G₁ = upd G₁ 0 (.main r tk) := by rw [← hg, upd_same]
+  have hi₂ : Inv slotOf Cap Done R (upd G₁ 0 (.main r tk)) { m₁ with current := 0 } :=
+    e ▸ hi₁.current 0
+  rw [e]
+  unfold asyncOutcomeC
+  split
+  · exact FutureProto.wp_asyncEagerC (heager G₁ _ k hi₂ rfl)
+  · exact wp_asyncC hi₂ rfl hr hal hslot hcap hQ
+
 end FutureS
 end Full
 end Zig
