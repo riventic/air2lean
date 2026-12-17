@@ -71,3 +71,16 @@ tf_intToUnionFields: 0x0
 tf_intToOptTuples: 0x300
 tf_intToUnionTuples: 0x10004
 tf_intToTaggedFields: 0x1234
+# `auto` struct fields of items (0.14.1, 0.15.2) read with other layouts: the items in reverse
+# order, a field read from an error union field's padding, an optional field's flag before its
+# payload, nested struct items in reverse order, a tuple's second field at its declaration-order
+# offset, an error union's code read before its payload struct, an error field read from the
+# other item, an optional struct item's flag ignored (always null):
+sf_intToErrStructs: 0x2212
+sf_intToUnionStructs: 0x5a
+sf_intToOptStructs: 0x3301
+sf_intToNestedStructs: 0x34
+sf_intToStructTuples: 0x22222204
+sf_intToUnionStructItems: 0x10004
+sf_intToWithUnionStructs: 0x11234
+sf_intToOptStructItems: 0x300

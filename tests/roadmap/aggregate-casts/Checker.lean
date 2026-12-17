@@ -35,7 +35,8 @@ private def types : Array Ty := #[
   .optional 1, .array 1 25 false,                                      -- 25..26: ?u8, [1]?u8
   .struct "AO" "auto" #[("o", 25)], .array 1 27 false,                 -- 27..28: auto {?u8}, [1]AO
   .int false 16,                                                       -- 29: u16
-  .struct "AA" "auto" #[("a", 26)], .array 1 30 false]                 -- 30..31: auto {[1]?u8}, [1]AA
+  .struct "AA" "auto" #[("a", 26)], .array 1 30 false,                 -- 30..31: auto {[1]?u8}, [1]AA
+  .union "UO" "auto" (some 29) #[("o", 25)], .array 1 32 false]        -- 32..33: union(enum(u16)) {?u8}, [1]UO
 
 private def layouts : Array Layout := #[
   {size := some 4, align := some 4}, {size := some 1, align := some 1},
@@ -57,7 +58,8 @@ private def layouts : Array Layout := #[
   {size := some 2, align := some 1}, {size := some 2, align := some 1},
   {size := some 2, align := some 1, offsets := #[0]}, {size := some 2, align := some 1},
   {size := some 2, align := some 2},
-  {size := some 2, align := some 1, offsets := #[0]}, {size := some 2, align := some 1}]
+  {size := some 2, align := some 1, offsets := #[0]}, {size := some 2, align := some 1},
+  {size := some 4, align := some 2}, {size := some 4, align := some 2}]
 
 /-- `backend`: the profile's code generator; the default is the legacy profile's (`unverified`). -/
 private def cx (version : String) (src : TyId) (backend : String := "unverified") : CheckCtx :=
@@ -115,14 +117,18 @@ def main : IO Unit := do
   require (rejects "0.16.0" 10 5 "between types of 56 and 64 bits" Target.llvmBackend)
     "[2]u24 → u64 is accepted"
   -- Zig 0.14.1 and 0.15.2: an optional array item is decoded with the cast's flag rule
-  -- (`Zig.Enc.optionRepr`); an optional in a field of an `auto` struct item (also as an item of
-  -- an array field) is decoded by the struct's own encoding, and is rejected.
+  -- (`Zig.Enc.optionRepr`), and so is one in a field of an `auto` struct item (also as an item
+  -- of an array field: `Zig.Enc.record`); one in a tagged union item's payload is decoded by the
+  -- union's own encoding, and is rejected.
   for v in ["0.14.1", "0.15.2"] do
     require (accepts v 26 29 && accepts v 29 26) s!"{v}: [1]?u8 ↔ u16: {result v 26 29}"
     for a in [28, 31] do
       for (s, d) in [(a, 29), (29, a)] do
-        require (rejects v s d "an optional in a field of a struct or union")
+        require (accepts v s d)
           s!"{v}: an optional in a field of an auto struct item, cast {s} → {d}: {result v s d}"
+    for (s, d) in [(33, 0), (0, 33)] do
+      require (rejects v s d "an optional in a tagged union's payload")
+        s!"{v}: an optional in a tagged union item's payload, cast {s} → {d}: {result v s d}"
   require (rejects "0.16.0" 26 29 "involving an optional") "0.16.0: [1]?u8 → u16 is accepted"
   -- A sentinel-terminated array is one more item (`lenIncludingSentinel`): `[4:0]u8` has 40 bits
   -- up to 0.16. Zig 0.17 is rejected by name (docs/upstream/bitcast-sentinel-array.md), and so
