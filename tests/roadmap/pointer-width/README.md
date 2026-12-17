@@ -21,11 +21,13 @@ and the pointer at their target offsets. `ZigLean/Mem/WidthLemmas.lean` proves t
 of both widths round-trip and that every `.w64` definition is the 64-bit model.
 
 `PointerWidth/Rules.lean` proves `copy4` (the length check, the `@memcpy` aliasing check through
-`&d[4]`, `&s[4]` and `ptrLe`, then `@memcpy`) for the wasm32-freestanding, wasm32-wasi and
-x86_64-linux translations with one statement and one proof text, `fsym`: the library's rules
-about lengths, indices, item pointers and byte counts are stated for a `usize` of any width
-(`ZigLean/Mem/Width.lean`'s `elemOf`, `memcpyOf`, …), their 64-bit forms are instances.
-`check.sh` also shows that with a 3-byte source the 32-bit proof fails.
+`&d[4]`, `&s[4]` and `ptrLe`, then `@memcpy`) for the x86_64-linux translation with `fsym`: the
+library's rules about lengths, indices, item pointers and byte counts are stated for a `usize`
+of any width (`ZigLean/Mem/Width.lean`'s `elemOf`, `memcpyOf`, …), their 64-bit forms are
+instances. `check.sh` elaborates the same statement and proof text over the wasm32-freestanding
+and wasm32-wasi translations, and shows that with a 3-byte source the 32-bit proof fails. The
+32-bit runs are gate-time checks, not committed theorems: a full-state theorem carries ORD-06,
+which has no qualification for wasm32 (`assurance/premises.json` `memory_model`).
 
 Zig 0.17.1, 0.15.2 and 0.14.1 exports of `pointer_width.zig` (`air/<version>/pointer_width/<target>/`)
 and the 0.17.1 export of `reject.zig` (`air/0.17.1/reject/wasm32-freestanding/`) are declared in
