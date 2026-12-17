@@ -18,18 +18,18 @@ by its spawner, after it has ended.
   writes its result there (`Future.complete`); at the join the spawner takes the task's part back
   (`FOwned.join`), reads the result and frees the whole record (`Future.take`). The record's first
   word (the task's thread id) stays the spawner's throughout.
-- **Ghost values** (`Gh`): `main` has its part and its pending task (`none`, or the task's thread
-  and spawn target); a task has its part, its spawn target, the record's address and whether it
-  has completed.
+- **Ghost values** (`Gh`): `main` has its part and its table of pending futures (each pending
+  task's thread and spawn target; any number, in any order of consumption); a task has its part,
+  its spawn target, the record's address and whether it has completed.
 - **The invariant** (`Inv`): the parts (`FOwned` of `ownOf`), the threads' records (all spawned
-  by `main`, none gated; `main`'s pending task not joined, every other thread joined), and each
-  task's part (`TaskA`: its result bytes undefined and its capture before completion; a result
-  satisfying `Spec.R` and the capture's end state `Spec.Done` after).
-- **Scope**: the spawner is `main` (thread 0) and it has at most one pending future at a time
-  (futures in sequence are covered; two outstanding futures need a table of pending tasks, which
-  this protocol does not have, so a proof of such a program fails at its second `Io.async`).
+  by `main`, none gated; every task in `main`'s table live and not joined, every other thread
+  joined), and each task's part (`TaskA`: its result bytes undefined and its capture before
+  completion; a result satisfying `Spec.R` and the capture's end state `Spec.Done` after).
+- **Scope**: the spawner and consumer of every future is `main` (thread 0), a hypothesis of this
+  protocol instance (the restriction R3, consumer = spawner, of the hand model; a future
+  awaited by another thread is rejected by the model, `Thread.join`).
 
-`main` between its stops is described by `Inv sp (upd G 0 (.main r tk)) m` with `m.current = 0`
+`main` between its stops is described by `Inv sp (upd G 0 (.main r tbl)) m` with `m.current = 0`
 and an assertion about its part `r` (`Inv.mainStep` carries it over a `MemM` step of `main`).
 -/
 
@@ -54,8 +54,9 @@ structure Spec (Tgt α : Type) where
 /-- A thread's ghost value. -/
 inductive Gh (Tgt : Type) where
   | none
-  /-- `main`: it owns `r`; its pending task is the thread `c` with the spawn target `tgt`. -/
-  | main (r : Res) (task : Option (ThreadId × Tgt))
+  /-- `main`: it owns `r`; its pending futures are the tasks `(c, tgt)` of `tbl` (thread `c`,
+  spawn target `tgt`). -/
+  | main (r : Res) (tbl : List (ThreadId × Tgt))
   /-- A task of the spawn target `tgt`, whose record is at address `A`: it owns `r`; `done`: it
   wrote its result. -/
   | task (r : Res) (tgt : Tgt) (A : Nat) (done : Bool)
@@ -95,14 +96,14 @@ def TaskA (sp : Spec Tgt α) (tgt : Tgt) (A : Nat) : Bool → FAssn
   | true => FAssn.ex fun slot : Ptr => FAssn.ex fun v : α =>
       ⟪sp.slotOf tgt = some slot ∧ sp.R v⟫ ⋆ (resCells α slot A (resDone v) ⋆ sp.Done tgt v)
 
-/-- The threads after `main`'s state `tk`: with no pending task every spawned thread has been
-joined; with the pending task `c` of target `tgt`, `c` is a live thread of `main` with that
-target, and every other spawned thread has been joined. -/
-def Pending (G : ThreadId → Gh Tgt) (m : Mem) : Option (ThreadId × Tgt) → Prop
-  | none => ∀ u, 0 < u → u < m.threads.size → joinedB m u = true
-  | some (c, tgt) => 0 < c ∧ m.threads[c]? = some { spawner := 0, joined := false } ∧
-      (∃ r A d, G c = .task r tgt A d) ∧
-      ∀ u, 0 < u → u ≠ c → u < m.threads.size → joinedB m u = true
+/-- The threads after `main`'s table `tbl` of pending futures: each task `(c, tgt)` of the table
+is a live thread of `main` with that target, listed once; every other spawned thread has been
+joined. -/
+def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt)) : Prop :=
+  (∀ c tgt, (c, tgt) ∈ tbl → 0 < c ∧ m.threads[c]? = some { spawner := 0, joined := false } ∧
+    ∃ r A d, G c = .task r tgt A d) ∧
+  (∀ u, 0 < u → u < m.threads.size → (∀ tgt, (u, tgt) ∉ tbl) → joinedB m u = true) ∧
+  (tbl.map Prod.fst).Nodup
 
 variable (sp : Spec Tgt α)
 
@@ -151,30 +152,26 @@ theorem ownOf_upd {G : ThreadId → Gh Tgt} {m m' : Mem} {t : ThreadId} {g : Gh 
 
 /-- The threads' records after a step that keeps them: `Pending` stays. -/
 theorem Pending.of_threads {G : ThreadId → Gh Tgt} {m m' : Mem}
-    {tk : Option (ThreadId × Tgt)} (ht : m'.threads = m.threads) (h : Pending G m tk) :
+    {tk : List (ThreadId × Tgt)} (ht : m'.threads = m.threads) (h : Pending G m tk) :
     Pending G m' tk := by
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
-  cases tk with
-  | none => intro u hu hl; rw [hjb]; exact h u hu (ht ▸ hl)
-  | some ct =>
-    obtain ⟨c, tgt⟩ := ct
-    obtain ⟨hc, hr, hg, hj⟩ := h
-    exact ⟨hc, ht ▸ hr, hg, fun u hu huc hl => by rw [hjb]; exact hj u hu huc (ht ▸ hl)⟩
+  obtain ⟨hl, hj, hn⟩ := h
+  exact ⟨fun c tgt hc => by rw [ht]; exact hl c tgt hc,
+    fun u hu hs hn' => by rw [hjb]; exact hj u hu (ht ▸ hs) hn', hn⟩
 
-/-- `Pending` reads `main`'s pending task's ghost value only: a change of `main`'s keeps it. -/
-theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : Option (ThreadId × Tgt)}
+/-- `Pending` reads the ghost values of the tasks in the table only: a change of `main`'s
+keeps it. -/
+theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : List (ThreadId × Tgt)}
     {g : Gh Tgt} (h : Pending G m tk) : Pending (upd G 0 g) m tk := by
-  cases tk with
-  | none => exact h
-  | some ct =>
-    obtain ⟨c, tgt⟩ := ct
-    obtain ⟨hc, hr, ⟨r, A, d, hg⟩, hj⟩ := h
-    exact ⟨hc, hr, ⟨r, A, d, by rw [upd_ne _ _ (Nat.ne_of_gt hc)]; exact hg⟩, hj⟩
+  obtain ⟨hl, hj, hn⟩ := h
+  refine ⟨fun c tgt hc => ?_, hj, hn⟩
+  obtain ⟨hc0, hr, r, A, d, hg⟩ := hl c tgt hc
+  exact ⟨hc0, hr, r, A, d, by rw [upd_ne _ _ (Nat.ne_of_gt hc0)]; exact hg⟩
 
 /-- **A `MemM` step of `main`** that keeps the threads (`WP.liftMem_fowned`'s continuation):
-`main`'s new part `r'` with the same pending task, the invariant at `main`'s next stop. -/
+`main`'s new part `r'` with the same pending futures, the invariant at `main`'s next stop. -/
 theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
-    {tk : Option (ThreadId × Tgt)} (hi : Inv sp (upd G 0 (.main r tk)) m)
+    {tk : List (ThreadId × Tgt)} (hi : Inv sp (upd G 0 (.main r tk)) m)
     (ho : FOwned (upd (ownOf (upd G 0 (.main r tk)) m) 0 r') rO m')
     (ht : m'.threads = m.threads) :
     Inv sp (upd G 0 (.main r' tk)) m' := by
@@ -200,7 +197,7 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
 
 /-- At a stop of `main` with the ghost value `.main r tk`, the invariant at its resumption is
 again `main`'s context. -/
-theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : Option (ThreadId × Tgt)}
+theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt)}
     (hg : G₁ 0 = .main r tk) (hi : Inv sp G₁ m) : Inv sp (upd G₁ 0 (.main r tk)) m := by
   rw [← hg, upd_same]; exact hi
 
@@ -209,9 +206,9 @@ theorem Inv.joinedAll_task {G : ThreadId → Gh Tgt} {m : Mem} {u : ThreadId} (h
     (hu : 0 < u) : joinedAll u m :=
   fun r hr hs => absurd (hs ▸ (hi.spawner0 r hr).1) (Nat.ne_of_lt hu)
 
-/-- With no pending task every handle of `main` is consumed (`run_safe`'s `joinedAll 0`). -/
+/-- With no pending future every handle of `main` is consumed (`run_safe`'s `joinedAll 0`). -/
 theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
-    (hi : Inv sp (upd G 0 (.main r none)) m) : joinedAll 0 m := by
+    (hi : Inv sp (upd G 0 (.main r [])) m) : joinedAll 0 m := by
   intro rec hr _
   obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases h0 : i = 0
@@ -221,7 +218,7 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
     cases this; rfl
   · obtain ⟨r₀, tk, hm, hp⟩ := hi.main
     rw [upd_self] at hm; cases hm
-    have := hp i (Nat.pos_of_ne_zero h0) hi'
+    have := hp.2.1 i (Nat.pos_of_ne_zero h0) hi' (fun _ h => by cases h)
     simp [joinedB, h0, Array.getElem?_eq_getElem hi'] at this
     exact this
 
@@ -279,6 +276,19 @@ theorem takeCancel_noErr {m : Mem} {e : Error}
         simp [set, StateT.set, MonadStateOf.set, StateT.run, pure, StateT.pure, ExceptT.pure,
           ExceptT.mk, ExceptT.run] at h
     · simp [StateT.run, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h
+
+/-- **A task's start** (`run_safe`'s dispatch hypotheses): its ghost value is a pending task
+of its target, whose record is at `slot`; it owns the record's undefined result bytes and its
+capture, and the invariant is its context. -/
+theorem task_start {tgt : Tgt} {g : Gh Tgt} (hg : (proto sp).init tgt g) {u : ThreadId}
+    {G : ThreadId → Gh Tgt} {m : Mem} (hgu : G u = g) (hi : (proto sp).inv G m) :
+    ∃ r A slot, g = .task r tgt A false ∧ sp.slotOf tgt = some slot ∧
+      Inv sp (upd G u (.task r tgt A false)) m ∧
+      (resCells α slot A (resPending α) ⋆ sp.Cap tgt) r := by
+  obtain ⟨-, r, A, rfl⟩ := hg
+  obtain ⟨-, slot, hs⟩ := hi.tasks u r tgt A false hgu
+  obtain ⟨hsl, hp⟩ := sep_lift.mp hs
+  exact ⟨r, A, slot, rfl, hsl, by rw [← hgu, upd_same]; exact hi, hp⟩
 
 variable {σ : Type}
 
