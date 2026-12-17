@@ -47,7 +47,7 @@ FEATURES = '  d.aarch64Lowers (d.features.contains "outline_atomics" && !d.featu
 KIND = "  let .cmpxchg weak ptr .. := op | return\n"
 LSE2 = '  d.aarch64Lowers (d.features.contains "lse2")\n'
 SC_LOAD = "  let .atomicLoad ptr .seqCst := op | return\n"
-ADMITTED = "        unless admitted.contains f do\n"
+ADMITTED = "          unless admitted.contains f do\n"
 # mutant -> (file, [(old, new)])
 MUTANTS = {
     "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean",
@@ -57,7 +57,7 @@ MUTANTS = {
     "sc-load16-lse2-ignored": ("Air2Lean/Air/Dialect.lean", [(LSE2, "  d.aarch64Lowers false\n")]),
     "sc-load16-any-order": ("Air2Lean/Check.lean", [(SC_LOAD, "  let .atomicLoad ptr _ := op | return\n")]),
     "cpu-feature-admission-dropped": ("Air2Lean/Air/Profile.lean",
-                                      [(ADMITTED, "        unless true do\n")]),
+                                      [(ADMITTED, "          unless true do\n")]),
 }
 # mutant -> its killer, when not KILLER
 KILLERS = {"cpu-feature-admission-dropped": "tests/roadmap/aarch64-abi/test_cpu_features.py"}

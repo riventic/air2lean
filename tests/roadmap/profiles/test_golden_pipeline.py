@@ -323,6 +323,9 @@ class FakePipelineTests(unittest.TestCase):
             if name.endswith(".sh"):
                 text = (ROOT / "scripts" / name).read_text()
                 pending += re.findall(r"repo_root/scripts/([\w.-]+\.(?:sh|py))", text)
+        # normalize-generated.py reads the admitted CPU features from the translator's module.
+        (self.repo / "Air2Lean/Air").mkdir(parents=True)
+        shutil.copy2(ROOT / "Air2Lean/Air/CpuFeatures.lean", self.repo / "Air2Lean/Air/CpuFeatures.lean")
         (self.repo / "examples/basic/basic.zig").touch()
         self.fixture = copy.deepcopy(CURRENT)
         self.fixture["name"] = "basic.fixture"

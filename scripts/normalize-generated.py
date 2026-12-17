@@ -6,6 +6,7 @@ verify the report's full generated hash before permitting metadata-only normaliz
 This receipt records checked inputs; it is not a semantic preservation theorem.
 """
 import argparse
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -62,6 +63,12 @@ def swept_features(text=None):
     if not out:
         raise ValueError(f"{SWEPT_FEATURES}: no Target.sweptFeatures rows")
     return out
+
+
+@functools.lru_cache(maxsize=None)
+def committed_swept_features():
+    """`swept_features()` of the committed module, read once per process."""
+    return swept_features()
 
 
 def profile_for_air(doc):
@@ -124,10 +131,13 @@ def profile_for_air(doc):
     for feature in REQUIRED_FEATURES.get(target[0], ()):
         if feature not in fs:
             raise ValueError(f"incompatible target profile: the {target[0]} model needs the CPU feature {feature}")
-    swept = swept_features().get(target[0])
+    swept = committed_swept_features().get(target[0])
     if swept is not None:
+        if version not in swept:
+            raise ValueError(f"incompatible target profile: the {target[0]} model has no feature-sweep "
+                             f"record for Zig {version}")
         for feature in fs:
-            if feature not in swept.get(version, ()):
+            if feature not in swept[version]:
                 raise ValueError(f"incompatible target profile: the CPU feature {feature} is outside "
                                  f"the {target[0]} model at Zig {version}")
     if (p["build_mode"] not in {"Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"} or

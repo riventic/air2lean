@@ -402,6 +402,9 @@ def step_provenance(check, allow_commit, written):
 
 # name, scope, outputs, function; in dependency order (provenance is handled last, separately).
 STEPS = [
+    ('cpu-features', 'pr', ['Air2Lean/Air/CpuFeatures.lean (from tests/roadmap/aarch64-abi/features)'],
+     simple([PY, '-B', 'tests/roadmap/aarch64-abi/feature_sweep.py', 'emit', '--check'],
+            [PY, '-B', 'tests/roadmap/aarch64-abi/feature_sweep.py', 'emit'])),
     ('translator', 'pr', [], step_translator),
     ('precompiled', 'pr', ['lakefile.toml (the globs of FsymDeps)'],
      simple([PY, '-B', 'scripts/lean-deps.py', '--precompiled', 'check'],

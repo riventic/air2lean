@@ -221,14 +221,20 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
       unless fs.contains f do
         report (code := .cpuFeatureUnmodelled) s!"profile.features: the {t.arch}-{t.os} model \
           needs the CPU feature {f} (docs/floats.md §Targets)"
-    if let some byVersion := List.lookup t.arch Target.sweptFeatures then
-      let admitted := ((ZigVersion.ofString? zigVersion).bind (List.lookup · byVersion)).getD []
-      for f in fs do
-        unless admitted.contains f do
-          report (code := .cpuFeatureUnmodelled) s!"profile.features: the CPU feature {f} is \
-            outside the {t.arch}-{t.os} model at Zig {zigVersion}: no feature-sweep record shows \
-            that it leaves the lowering of the admitted atomic operations unchanged or checked \
-            (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
+    if t.featureSweep then
+      let byVersion := (List.lookup t.arch Target.sweptFeatures).getD []
+      match (ZigVersion.ofString? zigVersion).bind (List.lookup · byVersion) with
+      | none =>
+        report (code := .cpuFeatureUnmodelled) s!"profile.features: the {t.arch}-{t.os} model has \
+          no feature-sweep record for Zig {zigVersion}, so it admits no CPU feature \
+          (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
+      | some admitted =>
+        for f in fs do
+          unless admitted.contains f do
+            report (code := .cpuFeatureUnmodelled) s!"profile.features: the CPU feature {f} is \
+              outside the {t.arch}-{t.os} model at Zig {zigVersion}: no feature-sweep record shows \
+              that it leaves the lowering of the admitted atomic operations unchanged or checked \
+              (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
   let buildMode ← take? (do canonicalBuildMode zigVersion (← strField p "build_mode"))
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then

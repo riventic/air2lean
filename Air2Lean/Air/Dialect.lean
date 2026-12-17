@@ -288,10 +288,13 @@ structure Target where
   of `FloatRules.aarch64` (without them every float op is a compiler_rt call, which those rules do
   not state). x86_64: `sse` and `sse2`; without them LLVM computes `f32`/`f64` arithmetic on the
   x87 at 64-bit precision and rounds twice (a native `f64` product off by one ulp:
-  docs/architecture-audit/unprobed-cpu-feature-sets.md). The features a profile may list at all
-  are, on an architecture with feature-sweep records (aarch64), those the records give evidence
-  for (`Target.sweptFeatures`, `Air2Lean/Air/CpuFeatures.lean`). -/
+  docs/architecture-audit/unprobed-cpu-feature-sets.md). -/
   requiredFeatures : List String := []
+  /-- A profile lists only the CPU features that the feature-sweep record of its Zig version gives
+  evidence for (`Target.sweptFeatures`, `Air2Lean/Air/CpuFeatures.lean`, generated from
+  `tests/roadmap/aarch64-abi/features/<version>.txt`); without a record for the architecture or
+  the version, none (`BuildProfile.collect`). aarch64. -/
+  featureSweep : Bool := false
   /-- The widest atomic integer in bits (Zig's `max_atomic_bits` at the baseline CPU: x86_64
   has no `cx16`). The checker rejects a wider one. -/
   atomicBits : Nat
@@ -329,11 +332,11 @@ def Target.qualified : List Target := [
     arrayVecVersions := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] },
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
     floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
-    requiredFeatures := ["fp_armv8"], atomicBits := 128, versions := Target.aarch64Probed,
-    lanePtrProbe := true },
+    requiredFeatures := ["fp_armv8"], featureSweep := true, atomicBits := 128,
+    versions := Target.aarch64Probed, lanePtrProbe := true },
   { arch := "aarch64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 128,
     floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
-    requiredFeatures := ["fp_armv8"], atomicBits := 128,
+    requiredFeatures := ["fp_armv8"], featureSweep := true, atomicBits := 128,
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
     intAlign8 := ZigVersion.all, longDoubleAlign := 8, f80Align8 := ZigVersion.all,
