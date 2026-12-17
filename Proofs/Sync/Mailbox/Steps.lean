@@ -321,7 +321,7 @@ theorem wait_room : ∀ (G₁ : ThreadId → Gh) rL m₁,
 theorem wp_waitM (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
     {d : Nat} (hpl : rM.Plain) (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .wt })) m)
     (hc : m.current = 0) :
-    (proto K swOf).WP 0 (I.wait cPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧ ∃ r, Msg 2 r ∧
+    (proto K swOf).WP 0 (I.wait sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧ ∃ r, Msg 2 r ∧
       FHeap.Disjoint rM.heap r.heap ∧
       (proto K swOf).inv (upd G' 0 (gO (rsum rM r) { ph := .got })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', _, r, hT, hdj, hi'⟩ => ⟨hd, hc', r, hT, hdj, hi'⟩)
@@ -401,7 +401,7 @@ theorem post_U : ∀ (G : ThreadId → Gh) rX m h₁ h₂ sh sc,
 theorem wp_postP (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
     {d : Nat} (hpl : rp.Plain) (hm : Msg 2 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 2 })) m) (hc : m.current = 1) :
-    (proto K swOf).WP 1 (I.post cPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
+    (proto K swOf).WP 1 (I.post sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (gO rp { ph := .pd })) m') G m d :=
   I.post_wp (fitsS (K := K) (swOf := swOf)) rfl hLc rfl 1 (gP rp rc) (gD rp) rc rfl rfl rfl ⟨rfl, .inl rfl⟩
     rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io G m d
@@ -426,13 +426,13 @@ theorem msg2 : Msg 2 = (up (pts aPtr 4 (3 : BitVec 32)) ⋆ up (pts bPtr 4 (4 : 
 
 /-- The producer's store of `a`, on its part. -/
 theorem st_a (rp : Res) :
-    FTTriple ((fun r => r = rp) ⋆ Msg 0) (Zig.store 4 (cPtr.add 24) (3 : BitVec 32))
+    FTTriple ((fun r => r = rp) ⋆ Msg 0) (Zig.store 4 (sPtr.add 24) (3 : BitVec 32))
       (fun _ => (fun r => r = rp) ⋆ Msg 1) := by
   rw [msg0, msg1]; exact FTTriple.frameL (FTTriple.frame (st32 aPtr 0 3))
 
 /-- The producer's store of `b`, on its part. -/
 theorem st_b (rp : Res) :
-    FTTriple ((fun r => r = rp) ⋆ Msg 1) (Zig.store 4 (cPtr.add 28) (4 : BitVec 32))
+    FTTriple ((fun r => r = rp) ⋆ Msg 1) (Zig.store 4 (sPtr.add 28) (4 : BitVec 32))
       (fun _ => (fun r => r = rp) ⋆ Msg 2) := by
   rw [msg1, msg2]; exact FTTriple.frameL (FTTriple.frameL (st32 bPtr 0 4))
 
@@ -440,7 +440,7 @@ theorem st_b (rp : Res) :
 theorem producer_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     {rp rc : Res} (hp : rp.Plain) (hrc : Msg 0 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 0 })) m) (hc : m.current = 1) :
-    (proto K swOf).WP 1 (producer I cPtr) (fun _ G' m' _ => m'.current = 1 ∧
+    (proto K swOf).WP 1 (producer I sPtr) (fun _ G' m' _ => m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   have hF := (fitsS (K := K) (swOf := swOf)).toC.toFits
   unfold producer
