@@ -1607,11 +1607,56 @@ def numAliases (e : Expr) : MetaM Expr :=
     let v ← whnfR x
     return if v.isConstOf ``Nat || v.isConstOf ``Int then .done v else .continue)
 
+/-- `c` a full application of a constructor of a type with several: that constructor. -/
+def caseCtorName? (env : Environment) (c : Expr) : Option Name := do
+  let .const n _ := c.getAppFn | none
+  let .ctorInfo ci ← env.find? n | none
+  let .inductInfo ii ← env.find? ci.induct | none
+  guard (ii.ctors.length ≥ 2 && c.getAppNumArgs == ci.numParams + ci.numFields)
+  return n
+
+/-- `ctorClash?` on one fact `pf : ty` (conjunctions looked into): its equations `t = c …` of a
+constructor, each against the first of its term in `seen`. -/
+partial def ctorClashFact (seen : IO.Ref (Std.HashMap Expr (Name × Expr))) (pf ty : Expr) :
+    MetaM (Option Expr) := do
+  let ty := ty.consumeMData
+  if ty.isAppOfArity ``And 2 then
+    if let some r ← ctorClashFact seen (mkProj ``And 0 pf) ty.appFn!.appArg! then return some r
+    return ← ctorClashFact seen (mkProj ``And 1 pf) ty.appArg!
+  let some (_, l, r) := ty.eq? | return none
+  let env ← getEnv
+  for flip in [false, true] do
+    let (t, c) := if flip then (r, l) else (l, r)
+    if let .const tn _ := t.getAppFn then
+      if env.isConstructor tn then continue
+    let some n := caseCtorName? env c | continue
+    let p ← if flip then mkEqSymm pf else pure pf
+    match (← seen.get).get? t with
+    | some (n', p') =>
+      if n' != n then
+        try return some (← mkNoConfusion (mkConst ``False) (← mkEqTrans (← mkEqSymm p') p))
+        catch _ => pure ()
+    | none => seen.modify (·.insert t (n, p))
+    return none
+  return none
+
+/-- Two facts that equate one term to different constructors of its type (`m b = some w` and,
+from a later outcome in normal form, `m b = none`): the context is contradictory, by
+`noConfusion` of the two constructors (ledger #ctor-term-two-ctors). The facts come with their
+types; the term is compared syntactically. -/
+def ctorClash? (facts : Array (Expr × Expr)) : MetaM (Option Expr) := do
+  let seen ← IO.mkRef ({} : Std.HashMap Expr (Name × Expr))
+  for (pf, ty) in facts do
+    if let some r ← ctorClashFact seen pf ty then return some r
+  return none
+
 /-- The facts of the current context: its hypotheses in normal form, each normalized with the
 facts before it (`none`: a hypothesis normalized to `False`, with its proof). -/
 def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   let (ctx, procs) ← arithSimpCtx
   let mut facts : Array Expr := #[]
+  -- (the facts with their types, for `ctorClash?`)
+  let mut typed : Array (Expr × Expr) := #[]
   let lctx ← getLCtx
   -- a cached proof is reused only where its free variables are in scope (`cases` and `subst`
   -- reintroduce the hypotheses it may use)
@@ -1626,11 +1671,15 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
         | none => normHyp ctx procs facts d cases
       else normHyp ctx procs facts d cases
     match r with
-    | none => facts := facts.push d.toExpr
+    | none =>
+      facts := facts.push d.toExpr
+      typed := typed.push (d.toExpr, ← instantiateMVars d.type)
     | some (t, pf) =>
       if t.isFalse then return (facts, some pf)
-      unless t.isTrue do facts := facts.push pf
-  return (facts, none)
+      unless t.isTrue do
+        facts := facts.push pf
+        typed := typed.push (pf, t)
+  return (facts, ← ctorClash? typed)
 where normHyp (ctx : Simp.Context) (procs : Simp.SimprocsArray) (facts : Array Expr) (d : LocalDecl)
     (cases : Bool) :
     MetaM (Option (Expr × Expr)) := do
@@ -3587,6 +3636,16 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
         let (h', g') ← (← g.assert `hopt pty pf).intro1
         return ← destruct g' h'
   if let some (_, l, r) := ty.eq? then
+    -- one constructor of a type with several on both sides (a callee's `some v` against a
+    -- hypothesis's `some w` after the callee's `m k` was substituted): the fields' equations
+    -- (`injection`), each split again, so that `v = w` is substituted (ledger
+    -- #ctor-eq-injection)
+    if l.getAppFn == r.getAppFn && (← isCaseCtorApp l) then
+      let s ← saveState
+      try
+        if let .subgoal g' hs _ ← injection g h then return ← destructAll g' hs
+      catch ex => trace[fsym] "injection: {ex.toMessageData}"
+      s.restore
     if l.isFVar || r.isFVar then
       if let some g' ← substRecorded g h l r then return g'
     if let some g' ← substCtor g h l r then return g'
@@ -4402,9 +4461,40 @@ def ctorHnf? (q p : Expr) : MetaM (Option Expr) := do
   let some p' ← withBudget probeCaseBudget (some <$> whnfD p) | return none
   return if p'.getAppFn.isConstOf c && p'.getAppNumArgs == q.getAppNumArgs then some p' else none
 
+/-- A closed form with unknowns that is not a constructor application nor a number (an
+invariant's array `arrMove ?w x₀ d x₀` at its loop's entry, ledger #p09-closed-form-entry): its
+normal form in the solver's simp set (`fsym_arith`, there the closed form's entry equation
+`arrMove_self`), if that differs. The unknowns stay as they are (a new metavariable depth: simp
+never assigns them, and a normal form with an unknown of its own is not taken); the caller proves
+the match it gives (`proveEq` normalizes the same way). Only a head that an equation of the set
+rewrites (its key's root, `DiscrTree.getMatch`) is normalized: the planner's match runs on every
+pair of atoms of a head, and a simp run on a head no equation names is wasted. -/
+def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
+  let .const c _ := q.getAppFn | return none
+  unless q.hasExprMVar && !(← getEnv).isConstructor c do return none
+  let (ctx, procs) ← arithSimpCtx
+  let keyed (thms : SimpTheorems) : MetaM Bool := do
+    let ts := (← thms.pre.getMatch q) ++ (← thms.post.getMatch q)
+    return ts.any fun (t : SimpTheorem) => match t.keys[0]? with
+      | some (DiscrTree.Key.const c' _) => c' == c
+      | _ => false
+  unless ← ctx.simpTheorems.anyM keyed do return none
+  let ty ← whnfR (← inferType q)
+  if ty.isSort || ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
+    return none
+  let s ← saveState
+  try
+    let q' ← withNewMCtxDepth do instantiateMVars (← fsimp q ctx procs).1.expr
+    if q' == q then return none
+    let ms ← getMVars q
+    if !(← getMVars q').all ms.contains then s.restore; return none
+    return some q'
+  catch _ => s.restore; return none
+
 /-- Unify a pattern atom `q` (with metavariables) with `p` argument by argument; a
-`BitVec.ofNat w ?m` against a value `v` takes `?m := v.toNat`. Arguments that still differ
-must be provably equal (checked by the caller). -/
+`BitVec.ofNat w ?m` against a value `v` takes `?m := v.toNat`; a closed form with unknowns is
+read in its normal form (`closedFormNorm?`). Arguments that still differ must be provably equal
+(checked by the caller). -/
 partial def matchArgs (q p : Expr) : MetaM Bool := do
   let q ← instantiateMVars q
   if q.isAppOfArity ``BitVec.ofNat 2 && q.appArg!.isMVar && !p.isAppOfArity ``BitVec.ofNat 2 then
@@ -4420,6 +4510,7 @@ partial def matchArgs (q p : Expr) : MetaM Bool := do
   -- a constructor of the pattern against the value's head normal form (`ctorHnf?`); the caller
   -- proves the match (`proveEq`)
   if let some p' ← ctorHnf? q p then return ← matchArgs q p'
+  if let some q' ← closedFormNorm? q then return ← matchArgs q' p
   return !q.hasExprMVar && !(← inferType q).isSort
 
 /-- The planner's state: the atoms of the resource and `EUpd P₀ (sepOf ats)`. -/
