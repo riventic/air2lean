@@ -41,6 +41,13 @@ theorem rem_lt_divisor (x y r : BitVec 32) (hy : ¬y = 0#32) (hr : r.toNat = x.t
     r.toNat < y.toNat ∧ r.toNat ≤ x.toNat := by
   constructor <;> fsym_arith
 
+/-- … also next to a fact with a remainder under a binder that names its variable (no bound is
+stated for that one). -/
+theorem rem_lt_divisor_binder (x y r : BitVec 32) (hy : ¬y = 0#32)
+    (_hall : ∀ i : Nat, (x.toNat + i) % y.toNat ≤ x.toNat + i)
+    (hr : r.toNat = x.toNat % y.toNat) : r.toNat < y.toNat := by
+  fsym_arith
+
 /-- … but a remainder by a divisor that may be zero is not below it. -/
 example (x y r : BitVec 32) (_hr : r.toNat = x.toNat % y.toNat) : True := by
   fail_if_success
