@@ -184,5 +184,56 @@ theorem wake_wp (hcost : P.cost = none) {t : ThreadId} {G : ThreadId → γ} {m 
 
 end LinuxWakeCode
 
+namespace ThreadFutexCode
+
+/-- The bytes of `Deadline.init(null)`: `timeout = null`, `started` undefined. -/
+def dl0 : Array Byte :=
+  writeBytes (Array.replicate 48 Byte.undef) 0 (Enc.encode (none : Option (BitVec 64)))
+
+variable {Tgt σ E : Type}
+
+/-- `Deadline.wait` in normal form: the load of `timeout`; with none, one futex wait at
+`(p, e)`; with a timeout, `kT` (the timed wait, never taken by the proofs over this code). -/
+def dwaitOf [Inhabited σ] (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σ E)
+    (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit)) (q p : Ptr)
+    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
+  let r ← StateT.run' (do
+      let x ← load (Option (BitVec 64)) 8 q
+      if Option.isSome x then kT q p e x
+      else do
+        threadFutexWaitC p e
+        pure (ret (.ok ()))) default
+  fin r
+
+end ThreadFutexCode
+
+/-- The futex code every `Thread.*` primitive of a program calls (`ThreadCondCode`,
+`ThreadEventCode`): the program's `Thread.Futex.wake` (on Linux a `LinuxWakeCode`'s `wake`; on
+macOS `DarwinImpl.wake`), its `debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`
+(with no timeout `wait` is one futex wait; its timeout branch is a continuation the proofs never
+take). The fields are programs and equations between programs; a translation gives them once
+(`Threadsync.futexCode`, `Proofs/Threadsync/DeadlineInit.lean`; the cases' `futexCode`,
+`Proofs/Threadsync/CondCases.lean`), and each primitive's code structure extends it. -/
+structure ThreadFutexCode (Tgt : Type) where
+  /-- The program's `Thread.Futex.wake` and `debug.assert`. -/
+  wake : Ptr → BitVec 32 → ConcM Tgt Unit
+  dassert : Bool → Result Unit
+  dassert_true : (dassert true).run = some (.ok ()) := by rfl
+  /-- `Thread.Futex.Deadline.init`: with no timeout, the bytes `dl0`. -/
+  dinit : Option (BitVec 64) → ConcM Tgt (Array Byte)
+  dinit_eq : dinit none = pure ThreadFutexCode.dl0
+  /-- `Thread.Futex.Deadline.wait`: its locals and exits, its return. -/
+  σd : Type
+  [inhd : Inhabited σd]
+  Ed : Type
+  dret : Except ErrName Unit → Ed
+  dwait : Ptr → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)
+  dwait_eq : ∃ (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σd Ed)
+      (fin : Ed → ConcM Tgt (Except ErrName Unit)),
+    (∀ q p e, dwait q p e = ThreadFutexCode.dwaitOf kT dret fin q p e) ∧
+      ∀ v, fin (dret v) = pure v
+
+attribute [instance] ThreadFutexCode.inhd
+
 end Full
 end Zig
