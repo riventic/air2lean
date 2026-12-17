@@ -8,7 +8,7 @@ import BigEndian.AggBytes.V0_14_1.Expected
 
 `agg_bytes.zig` translated from its s390x-linux, mips64-linux (big endian) and x86_64-linux
 (little endian) exports by one Zig version (`check.sh`). The file of the 0.17.1 translations is
-written; the file of 0.16.0 is it with that version's names (`scripts/fixtures.py instance`). An
+written; the file of each older version is it with that version's names (`scripts/fixtures.py instance`). An
 optional, a tagged union and an auto-layout struct are stored and read back byte by byte, field
 by field and as whole values (their encodings `Enc A`, `Enc (Option A)`, `Enc U`): a payload's
 bytes are at the target's byte order and at the exported offsets (the auto struct

@@ -461,7 +461,7 @@ def check_sources(root=ROOT, registry=None):
             if entry and A64_WORDS.search(body) and not set(AARCH64) & set(entry['targets']):
                 problems.append(f'{key}: uses an aarch64-only float rule but its label lists no aarch64 target')
     for key in sorted(labeled - declared):
-        # A test module's theorem is named by its `lean -R` module (`BigEndian.Proofs::…`), which
+        # A test module's theorem is named by its `lean -R` module (`BigEndian.V0_17_1.Proofs::…`), which
         # this scan does not resolve; the compiled theorem-universe audit (F2) labels it and
         # reports a stale label.
         if not key.startswith(('ZigLean.', 'Proofs.')):

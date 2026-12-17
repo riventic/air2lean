@@ -405,9 +405,7 @@ a payload's bytes take the profile's order at the exported offsets (each field o
 `{ a: u8, b: u32, c: u16 }` at its raw offset: `b` at 0, `c` at 4, `a` at 6), a flag byte is its
 own integer; a `u1` tag's byte is the tag from Zig 0.17, which stores it extended, and
 `.unspecified` in the model up to 0.16, whose padding bits are undefined (natively it reads the
-tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`;
-its test also passes with the stock 0.15.2 and 0.14.1 compilers, `check.sh --native` runs it
-there); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
+tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
 An error union's bytes are rejected on every profile (its error code is symbolic storage:
 `reject.zig` `errorUnionByte`).
 

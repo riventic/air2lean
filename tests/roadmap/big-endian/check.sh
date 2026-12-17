@@ -155,9 +155,13 @@ for v in "${versions[@]}"; do
   done
   # The byte-order facts: written for 0.17.1 (`@bitCast` in logical order) and for 0.16.0 (memory
   # reinterpretation); an older version's are 0.16.0's renamed.
+  # A version without a written file: up to 0.16 it shares 0.16.0's `@bitCast`; a later one needs
+  # its own (fail closed).
+  minor=${v#*.} minor=${minor%%.*}
   case "$V" in
     V0_17_1|V0_16_0) ;;
-    *) python3 -B scripts/fixtures.py instance "$case_dir/BigEndian/V0_16_0/Proofs.lean" --subst "V0_16_0=$V" ;;
+    *) [ "$minor" -lt 17 ] || { echo "$v: write BigEndian/$V/Proofs.lean (no proofs to instance)" >&2; exit 1; }
+       python3 -B scripts/fixtures.py instance "$case_dir/BigEndian/V0_16_0/Proofs.lean" --subst "V0_16_0=$V" ;;
   esac
   # The two big-endian translations differ only in the profile header and the namespace.
   body_diff=$(diff "$gen/S390x/Gen.lean" "$gen/Mips64/Gen.lean" | grep '^[<>]' \
@@ -217,8 +221,9 @@ for v in "${versions[@]}"; do
   # The fixtures observe byte order: the two profiles disagree on most lines. Up to 0.16 every
   # `@bitCast` to or from bytes does too; from 0.17 on it is logical, and only the memory views
   # do (docs/bitcast-semantics.md).
+  minor=${v#*.} minor=${minor%%.*}
   floor=60
-  [ "$v" = 0.17.1 ] && floor=50
+  [ "$minor" -lt 17 ] || floor=50
   differ=$(paste -d'\n' "$case_dir/observed/$v-s390x-linux-musl-ReleaseSafe.txt" \
     "$case_dir/observed/$v-x86_64-linux-musl-ReleaseSafe.txt" | paste - - | awk -F'\t' '$1 != $2' | wc -l)
   [ "$differ" -ge "$floor" ] || { echo "$v: only $differ lines depend on the byte order" >&2; exit 1; }

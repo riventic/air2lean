@@ -217,7 +217,7 @@ def check_version(binary, version):
         ("reject.errorUnionByte.json", "a pointer cast exposing symbolic error storage as numeric or opaque bytes"),
         # Translated up to 0.16, which leaves integer padding undefined (`Dialect.intPadding`):
         # the value bytes first, as the model stores them (`reject.zig`).
-        ("reject.paddedPacked.json", None if version != "0.17.1" else
+        ("reject.paddedPacked.json", None if int(version.split(".")[1]) < 17 else
          "a packed struct or union whose backing integer has padding bytes"),
     ]:
         run(binary, one(rejects, name), error=error, prefix="reject.")

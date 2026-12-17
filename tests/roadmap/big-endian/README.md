@@ -110,5 +110,5 @@ bash tests/roadmap/big-endian/concurrency.sh                  # translate, compa
 AIR2LEAN_ZIG_NATIVE=<stock zig V> bash tests/roadmap/big-endian/concurrency.sh --native V
 ```
 
-The model's lines equal the native output on all three targets and both versions. The two
+The model's lines equal the native output on all three targets and both versions (0.17.1, 0.15.2). The two
 big-endian targets give identical lines, and they differ from x86_64 on 5 of the 7 or 8 lines.
