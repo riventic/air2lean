@@ -1105,6 +1105,23 @@ theorem SigPost.unserved {G : ThreadId → γ} {h : Array Word.Entry} {c : VCloc
     show _ ≤ _ + (wOf (C.S.hist m)[jr]! - 1)
     omega
 
+/-- The newest rise of a sequence (of a history's waiter counts: the newest registration, the
+`jr` of `SigPost.sated`): some index `j` below `N` is `0` or a rise, and the sequence does not
+rise after it. -/
+theorem newest_rise (f : Nat → Nat) : ∀ N, 0 < N → ∃ j < N, (j = 0 ∨ f (j - 1) < f j) ∧
+    ∀ p, j ≤ p → p + 1 < N → f (p + 1) ≤ f p
+  | 0, h => absurd h (Nat.lt_irrefl 0)
+  | 1, _ => ⟨0, Nat.one_pos, .inl rfl, fun p _ hp => absurd hp (by omega)⟩
+  | N + 2, _ => by
+    obtain ⟨j, hj, hr, hle⟩ := newest_rise f (N + 1) (Nat.succ_pos N)
+    by_cases hlt : f N < f (N + 1)
+    · exact ⟨N + 1, by omega, .inr (by simpa using hlt), fun p hp1 hp2 => absurd hp2 (by omega)⟩
+    · refine ⟨j, by omega, hr, fun p hp1 hp2 => ?_⟩
+      by_cases hp : p + 1 < N + 1
+      · exact hle p hp1 hp
+      · obtain rfl : p = N := by omega
+        omega
+
 /-- **A broadcast with any number of waiters**: if a state write `jr` happened before the call
 and no waiter registers after it (`SigPost.unserved`), then at the return every registered waiter
 has its signal: the newest state has `signals = waiters`. Without a later registration a later

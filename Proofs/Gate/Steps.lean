@@ -13,7 +13,7 @@ once for every layout and every implementation of the sync objects:
   memory moves its `Ph` (and `main`'s call snapshot); the shared words and the futex queue stay.
 - **The contracts' client premises** at a waiter's condition wait (`cwait_ok`: `hroom`, `hent`
   from the waiter's read of `open = false` holding the mutex, `main_pre`), and the broadcast's
-  post (`bc_sated`: `FCond.SigPost.sated` with the newest registration as `hseen`, `newest_rise`).
+  post (`bc_sated`: `FCond.SigPost.sated` with the newest registration as `hseen`, `FCond.newest_rise`).
 -/
 
 namespace Zig
@@ -469,22 +469,6 @@ theorem cwait_ok {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rK rL : Res} (h
     · rw [e, hXt]; exact .inl rfl
     · rw [hX u e] at hu' ⊢; exact hU.xc u hu'
 
-/-- The newest rise of a sequence: some index `j` below `N` is `0` or a rise, and the sequence
-does not rise after it. -/
-theorem newest_rise (f : Nat → Nat) : ∀ N, 0 < N → ∃ j < N, (j = 0 ∨ f (j - 1) < f j) ∧
-    ∀ p, j ≤ p → p + 1 < N → f (p + 1) ≤ f p
-  | 0, h => absurd h (Nat.lt_irrefl 0)
-  | 1, _ => ⟨0, Nat.one_pos, .inl rfl, fun p _ hp => absurd hp (by omega)⟩
-  | N + 2, _ => by
-    obtain ⟨j, hj, hr, hle⟩ := newest_rise f (N + 1) (Nat.succ_pos N)
-    by_cases hlt : f N < f (N + 1)
-    · exact ⟨N + 1, by omega, .inr (by simpa using hlt), fun p hp1 hp2 => absurd hp2 (by omega)⟩
-    · refine ⟨j, by omega, hr, fun p hp1 hp2 => ?_⟩
-      by_cases hp : p + 1 < N + 1
-      · exact hle p hp1 hp
-      · obtain rfl : p = N := by omega
-        omega
-
 /-- **The broadcast sates the state** (`FCond.SigPost.sated`): at `main`'s call (at `out`, before
 its relabel to `bc` with the call snapshot), the newest registration (or the state's first write)
 happened before `main` (`reg`); no registration follows it in the call's writes, nor after them
@@ -494,7 +478,7 @@ theorem bc_sated {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U Lo
     (hz : (G' 0).2.sz = some ((C Lo).S.hist m).size)
     (hp : (C Lo).SigPost ((C Lo).S.hist m) (m.clocks[0]!) true m') : (C Lo).Sated m' := by
   have hpos := hu.cinv.spos
-  obtain ⟨jr, hjr, hr, hle⟩ := newest_rise (fun j => FCond.wOf ((C Lo).S.hist m)[j]!) _ hpos
+  obtain ⟨jr, hjr, hr, hle⟩ := FCond.newest_rise (fun j => FCond.wOf ((C Lo).S.hist m)[j]!) _ hpos
   have hseen := (hu.reg (by rw [h0]; rfl) jr hjr hr).resolve_right fun h => by
     rw [h0] at h; exact absurd h.1 (by decide)
   obtain ⟨-, -, hsn⟩ := hu'.snap _ hz
