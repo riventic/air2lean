@@ -358,7 +358,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   rules) whose command unifies. The caller's terms are elaborated in the goal's context (its
   `have`s); their unknowns become leading binders (fresh at each use), and a local that the walk
   replaced (a substitution reintroduces the hypotheses after the variable it eliminates) is the
-  current local of the same name and type, else a binder of the term (`refreshUser`). Commands of one head are unified argument by argument: a
+  current local of the same name and type, else a binder of the term (`refreshUser`). A
+  caller's closed Boolean fact (`b = true`/`b = false` with no binders, `hP.wordAt hi :
+  m.wordAt p = true`) is also a hypothesis of the walk from its start (`isBoolFact`), where a
+  rule's guard (an autoParam's `assumption`, the OS rules' `hword`) finds it. Commands of one head are unified argument by argument: a
   mismatch never unfolds `load`/`store`. Ground arguments of different heads are compared by
   evaluation when their type is a value type (`isValueType`: a word, a number, an enumeration,
   a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
