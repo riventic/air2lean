@@ -226,6 +226,16 @@ inductive F16MulAdd where
   | viaF64MulAdd
   deriving DecidableEq, Repr, Inhabited
 
+/-- How the backend computes a float `@mod` (`Dialect.floatModLowering?`, `docs/floats.md`
+§Semantics, `docs/build-modes.md` §stage2_x86_64). -/
+inductive FloatModLowering where
+  /-- The LLVM backend: `a < 0 ? @rem(@rem(a, b) + b, b) : @rem(a, b)` (`Zig.Float.mod`). -/
+  | select
+  /-- The self-hosted x86_64 backend at every version: `r = @rem(a, b)`, plus `b` once when `r`
+  is not zero and its sign bit differs from `b`'s (`Zig.Float.modAddOnce`). -/
+  | addOnce
+  deriving DecidableEq, Repr, Inhabited
+
 /-- A target that the memory model admits: the architecture and OS components of the Zig
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
 sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
@@ -430,6 +440,16 @@ def f16MulAdd (d : Dialect) : F16MulAdd :=
   else if d.version.f16MulAddThroughF64 && d.backend != "stage2_x86_64" then
     (d.target?.map (·.f16MulAdd017)).getD (.viaF64 (libcall := true))
   else .viaF32
+
+/-- How a float `@mod` is computed: the LLVM lowering (also for a legacy profile, the LLVM
+reference model) or the self-hosted x86_64 backend's; `none` for any other backend, whose lowering
+is not modelled (the C backend's `zig_mod_f*` is `a - @divFloor(a, b) * b`, rounded twice), so
+`Check` rejects the op there. -/
+def floatModLowering? (d : Dialect) : Option FloatModLowering :=
+  if d.backend == "stage2_x86_64" then some .addOnce
+  else if d.backend == Target.llvmBackend || d.backend == "unverified" then
+    some .select
+  else none
 
 /-- An aarch64 profile whose CPU features show a lowering (`affected`), or that has no CPU features:
 such a profile cannot be classified and counts as affected (fail closed). -/

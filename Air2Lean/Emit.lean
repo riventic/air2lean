@@ -3011,7 +3011,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           -- `div_exact` (no safety): every inexact quotient, NaN included, is `.illegal`.
           .act s!"Zig.Float.divExactChk {rv a} {rv b} (Zig.Float.div{fc.floatDivSuffix a} {rv a} {rv b})"
         | .rem => .act s!"Zig.Float.rem{fc.rtSuffix}Chk {rv a} {rv b}"
-        | .mod => .act s!"Zig.Float.mod{fc.rtSuffix}Chk {rv a} {rv b}"
+        | .mod =>
+          -- `Check` rejects a backend without a modelled lowering (`Dialect.floatModLowering?`).
+          let lowering := if fc.dialect.floatModLowering? == some .addOnce then "AddOnce" else ""
+          .act s!"Zig.Float.mod{lowering}{fc.rtSuffix}Chk {rv a} {rv b}"
       else
         let sgn := if fc.valSigned a then "true" else "false"
         let f := match op with

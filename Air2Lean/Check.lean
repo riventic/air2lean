@@ -1268,21 +1268,12 @@ Zig 0.16.0 and 0.17.1) differs from the model on legal inputs (`docs/build-modes
   register width (8, 16, 32, 64 bits), by `struct_field_val` or through a field pointer: the
   backend does not sign-extend it (`i4` `-8` reads as `8`, also through `@as(i64, ...)` and
   `< 0`). Packed struct fields and `@bitCast` are sign-extended correctly.
-* A float `@mod`: the backend computes `r = fmod(a, b)` and adds `b` once when `r` and `b` differ
-  in sign, where the model is the LLVM lowering `rem(rem(a, b) + b, b)`; they differ when
-  `r + b` rounds to `b` (`@mod(-2^-24, 1.0)` in `f16`: `1.0` against `0`). -/
+
+A float `@mod` is modelled with the backend's own lowering instead (`Dialect.floatModLowering?`,
+`CheckCtx.checkFloatMod`). -/
 def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
     Except String Unit := do
   unless (cx.dialect.map (·.backend)) == some "stage2_x86_64" do return
-  if let .div .mod a _ := op then
-    let isFloat := match (cx.valTy? a).bind (cx.types[·]?) with
-      | some (.float _) => true
-      | some (.vector _ lane) => match cx.types[lane]? with | some (.float _) => true | _ => false
-      | _ => false
-    if isFloat then
-      cx.fail line "a float `@mod` is outside the stage2_x86_64 profile: the self-hosted x86_64 \
-        backend adds the divisor once to a remainder of the other sign, where the model is the \
-        LLVM lowering `@rem(@rem(a, b) + b, b)`; they differ when that sum rounds to the divisor"
   let (union?, idx) := match op with
     | .structFieldVal s idx => (cx.valTy? s, idx)
     | .fieldPtr b idx => ((cx.valTy? b).bind (ptrChild cx.types), idx)
@@ -1302,6 +1293,21 @@ def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
         outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it \
         (it reads a negative value as a large positive one); use the LLVM backend or a field of \
         8, 16, 32 or 64 bits"
+
+/-- A float `@mod` (scalar or vector) on a backend whose lowering the model does not state
+(`Dialect.floatModLowering?`: only the LLVM and the self-hosted x86_64 backends) is outside the
+subset. -/
+def CheckCtx.checkFloatMod (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let (some d, .div .mod a _) := (cx.dialect, op) | return
+  if d.floatModLowering?.isSome then return
+  let isFloat := match (cx.valTy? a).bind (cx.types[·]?) with
+    | some (.float _) => true
+    | some (.vector _ lane) => match cx.types[lane]? with | some (.float _) => true | _ => false
+    | _ => false
+  if isFloat then
+    cx.fail line s!"a float `@mod` with backend {d.backend} is outside the subset: the model states \
+      the lowering of the LLVM backend and of the self-hosted x86_64 backend only \
+      (docs/build-modes.md §stage2_x86_64)"
 
 /-- An `f128` op that LLVM lowers to a `long double` libm call where `c_longdouble` is `f128`
 (`Target.longDoubleBits`: aarch64-linux, s390x, wasm32): `@sqrt` (`sqrtl`), `@mulAdd` (`fmal`),
@@ -2059,6 +2065,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkOutlineAtomic line op
   cx.checkSeqCstLowering line op
   cx.checkStage2Backend line op
+  cx.checkFloatMod line op
   cx.checkLongDoubleCall line op
   cx.checkMulAdd line op
   cx.checkNoreturnVariant line ty op
