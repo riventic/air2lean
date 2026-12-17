@@ -53,4 +53,8 @@ from every version. The `std.mem.Allocator` wrappers differ: 0.17.1's `alloc`,
 `reallocAdvanced`, `allocSentinel` and `create` keep their result in a stack slot. Their contracts
 own the stack room for it (one statement for every version, engine ledger row
 `fba-0171-wrapper-stack`, option (a)); the earlier versions' push none and frame the stack token.
-`fsym` evaluates `mem.Alignment.fromByteUnits` on its literal (engine ledger row 21a).
+`fsym` evaluates `mem.Alignment.fromByteUnits` on its literal (engine ledger row 21a). A generic
+instance is named by its key, which covers its comptime arguments, so 0.14.1's `alignedAlloc`
+(a `u29` alignment) has another name: its check tree's proof modules take it
+(`scripts/fixtures.py version-names`, which matches an instance only where each translation has
+exactly one of that function).

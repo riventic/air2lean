@@ -83,46 +83,21 @@ check_library
 # version; the wrappers before 0.17.1 push no result slot and frame the stack token (Wrappers.lean,
 # "Stack room"). 0.14.1's AIR is of client-0.14.1/client.zig (its `alignedAlloc` API).
 #
-# A generic instance is named by its key (`<fn>__anon_<key>`, Air2Lean/Air/Anon.lean), which
-# covers its comptime arguments: 0.14.1's `alignedAlloc(u8, 4, n)` takes a `u29` where the
-# later versions take a `mem.Alignment`, so the same instance has another name there. In each
-# check tree the proof modules use the version's names: every instance name they use that the
-# version's translation lacks becomes that translation's only instance of the same function (more
-# than one, or none, fails).
-version_names() {  # version_names GEN OUTDIR: OUTDIR/<Module>.lean for each renamed proof module
-  python3 - "$1" "$2" "$here/AllocFba" <<'EOF'
-import pathlib, re, sys
-gen, out, lib = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
-defs = set(re.findall(r'^def ([A-Za-z0-9_]+)', gen.read_text(), re.M))
-inst = re.compile(r'\b([A-Za-z0-9_]+?)__anon_([0-9a-f]+)\b')
-for src in sorted(lib.glob('*.lean')):
-    if src.name == 'Gen.lean':
-        continue
-    text = src.read_text()
-    renames = {}
-    for m in inst.finditer(text):
-        name = m.group(0)
-        if name in defs or name in renames:
-            continue
-        same = sorted(d for d in defs if d.startswith(m.group(1) + '__anon_'))
-        if len(same) != 1:
-            sys.exit('alloc-fba: %s uses %s; %s has %s' % (src.name, name, gen.name,
-                     ', '.join(same) or 'no instance of it'))
-        renames[name] = same[0]
-    if renames:
-        out.mkdir(parents=True, exist_ok=True)
-        text = re.sub(r'\b(%s)\b' % '|'.join(map(re.escape, renames)), lambda m: renames[m.group(0)], text)
-        (out / src.name).write_text(text)
-        print(src.name, ' '.join('%s=%s' % kv for kv in sorted(renames.items())), file=sys.stderr)
-EOF
-}
+# Instances are named by their key, which covers their comptime arguments: 0.14.1's
+# `alignedAlloc` instance has another name, which its check tree's proof modules take
+# (scripts/fixtures.py version-names: matched only where each translation has one instance).
+proofs=()
+for f in "$here"/AllocFba/*.lean; do
+  if [ "$(basename "$f")" != Gen.lean ]; then proofs+=("$f"); fi
+done
 for v in 0.16.0 0.15.2 0.14.1; do
   tree=$repo_root/.lake/check-tree/alloc-fba-$v
   translate "$v" "$work/Gen-$v.lean"
-  version_names "$work/Gen-$v.lean" "$work/names-$v"
+  python3 -B scripts/fixtures.py version-names "$here/AllocFba/Gen.lean" "$work/Gen-$v.lean" \
+    "$work/names-$v" "${proofs[@]}"
   replace=(--replace "$here/AllocFba/Gen.lean=$work/Gen-$v.lean")
   for f in "$work/names-$v"/*.lean; do
-    [ -e "$f" ] && replace+=(--replace "$here/AllocFba/$(basename "$f")=$f")
+    if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
   done
   python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
   (cd "$tree" && check_library)
