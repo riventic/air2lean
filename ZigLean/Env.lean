@@ -4,7 +4,7 @@ import ZigLean.Env.Host
 # Selected environment-operation interface (E03)
 
 A boundary for handle-based reads/writes, partial success, enumerated errors, cleanup and
-two distinct clocks. `Zig.Mem` carries one installed `Host`; translated code reaches it only
+clock reads (OSK-01's clocks, each read an operation; ENV-02). `Zig.Mem` carries one installed `Host`; translated code reaches it only
 through the registry-bound Linux primitives of `ZigLean/Env/Linux.lean` (ENV-03), never
 through a built-in call. Every environment-dependent result is a field of `Ops` over an
 arbitrary state `σ`; `σ` may hold an oracle stream, so the model fixes no host behavior.

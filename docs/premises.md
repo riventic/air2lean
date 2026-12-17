@@ -642,8 +642,10 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   (`Contract.clockMonotone`). `real` has no ordering and may decrease. OSK-01's model of
   `clock_gettime` is an instance (the state is the run's read count; OSK-01's `clock_mono`
   gives the field), so the bound primitive stays OSK-01's row and there is one clock model.
-  Not related to `Zig.Time.AwakeEnvironment` (TMR-02).
-- Derived from: tokens `Ops.clock`, `clockMonotone`.
+  Readings are natural numbers, as OSK-01's (no `real` reading before the epoch). Not related
+  to `Zig.Time.AwakeEnvironment` (TMR-02).
+- Derived from: tokens `<…>ops.clock`/`Ops.clock`, `Req.clock`, `ClockLe`, `clockMonotone`,
+  `withOsClock`.
 - Sources: [env-boundaries.md](env-boundaries.md#operations).
 
 <a id="env-03"></a>

@@ -6,7 +6,7 @@ import ZigLean.Env
 `writeAllClose_spec` holds for every state type, every `Ops` and every allowed error list
 that satisfy `Contract`: it either writes the whole buffer or returns the first error, and
 in both cases closes the handle exactly once. `Scripted` is a non-vacuous contract instance
-driven by an explicit result oracle whose wall clock runs backwards.
+driven by an explicit result oracle whose `real` clock runs backwards.
 -/
 namespace Zig.Env.Client
 open Zig.Env
@@ -73,7 +73,7 @@ decreasing_by simp only [List.length_drop]; omega
 
 /-- The E03 client theorem: under the contract only, `writeAllClose` never faults, writes
 the whole buffer or stops at its first error, closes `h` exactly once, leaves other handles
-unchanged and does not move the monotonic clock backwards. -/
+unchanged and no monotone clock reads less afterwards. -/
 theorem writeAllClose_spec {σ : Type} {ops : Ops σ} {errs : List IoError}
     (hc : Contract ops errs) (h : Handle) (buf : List UInt8) (w : World σ)
     (hopen : ops.isOpen w.env h = true) :
@@ -166,7 +166,7 @@ theorem scripted_wall_runs_backwards (s : Scripted) (h : Handle) (hw : 0 < s.wal
   simp [scriptedOps, Scripted.tick]; omega
 
 def demoWorld (script : List (Except IoError Nat)) : World Scripted :=
-  ⟨⟨script, fun h => h == 3, 0, 0⟩, []⟩
+  ⟨⟨script, fun h => h == 3, 0, 1000⟩, []⟩
 
 /-- Two partial writes, then the rest: five bytes across three events, then one close. -/
 theorem demo_partial :

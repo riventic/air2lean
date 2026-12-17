@@ -59,8 +59,9 @@ Every contract clause covers an open handle only:
   later read return less (`clockMonotone`); `real` has no ordering.
   `scripted_wall_runs_backwards` shows a contract instance whose `real` clock decreases.
   OSK-01's model of `clock_gettime` (`Zig.Os.readClock`) is an instance
-  (`tests/roadmap/env-boundaries/OsClock.lean`: the state is the run's read count, and OSK-01's
-  `clock_mono` gives the field), so the two clock models of E03 are one. This clock is separate
+  (`ZigLean/Env/OsClock.lean`, `Ops.withOsClock`: the state is the run's read count, and
+  OSK-01's `clock_mono` gives the field; `tests/roadmap/env-boundaries/OsClock.lean`: a
+  non-vacuous instance), so the two clock models of E03 are one. This clock is separate
   from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02). No bridge between them is
   proved.
 
