@@ -1217,8 +1217,9 @@ const W = struct {
             .@"struct" => for (0..ty.structFieldCount(zcu)) |i| {
                 if (holdsErrors(zcu, ty.fieldType(i, zcu))) break true;
             } else false,
+            // A bare union with a safety tag (`ReleaseSafe`) is a tagged union to the translator.
             .@"union" => {
-                const tag_ty = ty.unionTagType(zcu) orelse return false;
+                const tag_ty = ty.unionTagType(zcu) orelse unionSafetyTag(zcu, ty) orelse return false;
                 return for (0..tag_ty.enumFieldCount(zcu)) |i| {
                     if (holdsErrors(zcu, ty.unionFieldTypeByIndex(i, zcu))) break true;
                 } else false;
