@@ -4,10 +4,13 @@ Each page is listed once, under the task it serves, with the question it answers
 [getting-started.md](getting-started.md) if you are new. Project rules live in
 [CLAUDE.md](../CLAUDE.md); status and the requirement register live in [ROADMAP.md](../ROADMAP.md)
 and [remaining-acceptance.md](../remaining-acceptance.md); [PLAN.md](../PLAN.md) holds the design
-decisions, the subset reference and the milestone history.
+decisions, the current open work, Zig version support, the subset reference and the milestone
+history.
 
 Pages marked *(record)* are dated records: they describe a past state on purpose and are not
 updated. Pages marked *(generated)* are written by a script; edit their source, not the page.
+Whole-tree generated pages (the premise index, the theorem inventory) are not committed; they are
+published on the `generated` branch ([ci.md](ci.md#whole-tree-generated-files)).
 
 ## 1. Use the tool
 
@@ -79,7 +82,7 @@ Tutorials with checked proofs: [tutorials/](../tutorials/) (`first-proof`, `memo
 | [alloc-arena.md](alloc-arena.md) | How is the translated `ArenaAllocator` proved, what obstructs it, and how are allocator identity and cross-allocator frees handled? |
 | [allocation-policy.md](allocation-policy.md) | How are allocation failure and request sizes chosen (`Mem.allocPolicy`)? |
 | [os-mmap.md](os-mmap.md) | What is the trusted page-mapping model (premise OSM-01)? |
-| [kernel-eval-bytes.md](kernel-eval-bytes.md) | Why are writes into page-sized byte blocks cheap to evaluate in the kernel? (measurements) |
+| [kernel-eval-bytes.md](kernel-eval-bytes.md) | Why are small writes into page-sized byte blocks cheap to evaluate in the kernel, and which regressions pin it? |
 
 ## 5. Threads, synchronization and I/O
 
@@ -114,7 +117,7 @@ Tutorials with checked proofs: [tutorials/](../tutorials/) (`first-proof`, `memo
 | [build-modes.md](build-modes.md) | Which optimize modes and backends are qualified, with which records? |
 | [rosetta.md](rosetta.md) | How do I run x86_64-linux binaries locally under Rosetta? |
 | [zig-0.17-delta.md](zig-0.17-delta.md) | What changed in the language and std from 0.16.0 to 0.17.x? |
-| [zig-0.17-ci.md](zig-0.17-ci.md) | How was Zig 0.17.1 brought into CI and release metadata? *(record)* |
+| [zig-0.17-ci.md](zig-0.17-ci.md) | How is Zig 0.17.1 wired into CI and the release metadata? |
 
 ## 7. The proof framework and automation
 
@@ -129,7 +132,7 @@ Tutorials with checked proofs: [tutorials/](../tutorials/) (`first-proof`, `memo
 | [vcs.md](vcs.md) | Where do verification conditions come from? |
 | [invariant-synthesis.md](invariant-synthesis.md) | How are invariants, measures and bounds generated (P09)? |
 | [engine-ledger.md](engine-ledger.md) *(generated)* | Which `fsym` engine features are missing or done, and who waits for them? |
-| [legacy-retirement.md](legacy-retirement.md) | How was the legacy proof layer deleted? *(record)* |
+| [legacy-retirement.md](legacy-retirement.md) | What is the plan, per lane and stage, for retiring the legacy proof layer, and what is left? |
 
 ## 8. Project process, CI and generated files
 
