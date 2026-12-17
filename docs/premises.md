@@ -857,8 +857,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   (`Air2Lean/AsmAllowlist.lean` `semantics := .isa`; `air2lean --print-asm-isa-table`) is the
   defined function `airIsa_<hash>` (`airIsaFx_<hash>` with an effect contract, ASM-03): the
   declared outputs after running the decoded instructions of the block
-  (`airIsa_<hash>_block`) in `ZigLean/Isa/X86.lean` (a `rep` string block:
-  `ZigLean/Isa/X86String.lean`) from the declared inputs. A theorem about it
+  (`airIsa_<hash>_block`) in `ZigLean/Isa/X86.lean` from the declared inputs. A theorem about it
   is proved from that definition and holds for the compiled block on the target CPU if:
   1. *Instruction semantics.* Each modelled instruction (`mov`, `add`, `sub`, `and`, `or`,
      `xor`, `inc`, `dec`, `neg`, `not`, `bswap`, `lzcnt`, `tzcnt`, `popcnt`, `bsr`, `bsf`,
@@ -894,20 +893,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      locations here; that they do not overlap is ASM-03.
   5. *Flags.* The model has no flag state. No modelled instruction reads a flag, and Zig's LLVM
      backend declares the flags clobbered for every x86 asm block, so a block needs no `cc`
-     clobber for the flags it writes. The one exception is the direction flag, which the
-     string instructions read (item 6).
-  6. *String instructions.* `rep stos{b,w,l,q}` and `rep movs{b,w,l,q}` (`ZigLean/Isa/X86String.lean`,
-     `airIsaFx_<hash>_block : StrBlock`) compute on the CPU what `StrBlock.stores` computes:
-     `rcx` iterations, each storing the accumulator's low bytes (`stos`, little-endian) or the
-     source's bytes (`movs`) at the next element, the pointers moving up with DF = 0 and down
-     with DF = 1, `rcx` 0 at the end; for disjoint source and destination (the wrapper refuses
-     an overlap) each iteration reads the source as it was on entry. DF is clear at every
-     function entry and at every inline-asm block's entry: the System V and Windows x64 ABIs
-     keep it clear at calls and returns, the compiler emits no `std`, and the translator rejects
-     an asm block that leaves it set (`asmLeavesDirectionFlagSet`); `popf` and `iret` are not in
-     the feature table, so an asm with one is rejected. The generated block is therefore the
-     instance at DF = 0 (`entryDF`), whose stores are exactly the entry's declared regions
-     (`stores_forward_offsets`).
+     clobber for the flags it writes.
   The CPU features of the instructions are ASM-09. An entry the model does not cover stays an
   opaque (ASM-01).
 - Evidence (not proof): `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
