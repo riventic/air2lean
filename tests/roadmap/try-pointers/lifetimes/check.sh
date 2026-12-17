@@ -7,7 +7,8 @@
 #                               Lifetimes.lean and Payloads.lean are the 0.17.1 ones with the
 #                               version renamed, build the library, audit the axioms and run each
 #                               version's `main`s (kernel-checked sequential theorems, 32 scheduler
-#                               oracles; the payload-shape runtime cases)
+#                               oracles; the payload-shape runtime cases), then build each mutant
+#                               of mutations.py and require the named theorem to fail
 #   check.sh --native VERSION   with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE): the tests of
 #                               try_pointers.zig, try_aliases.zig, try_lifetimes.zig and
 #                               try_payloads.zig for x86_64-linux-musl, ReleaseSafe and Debug, in

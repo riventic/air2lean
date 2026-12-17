@@ -31,8 +31,10 @@ MODULE = "TryLifetimes.V0_17_1.Payloads"
 
 # name -> (old, new, the theorem of MODULE that must fail). Each `old` occurs exactly once in GEN.
 MUTANTS = {
-    "payload-byte-index-moved": ("ANCHOR-BYTE1", "ANCHOR-BYTE2", "payloadBytes32_native"),
-    "payload-write-into-error-code": ("ANCHOR-BYTE1", "ANCHOR-BYTE4", "payloadBytes32_native"),
+    "payload-byte-index-moved": ("(·.elem 1 (1 : BitVec 64))", "(·.elem 1 (2 : BitVec 64))",
+                                 "payloadBytes32_native"),
+    "payload-write-into-error-code": ("(·.elem 1 (1 : BitVec 64))", "(·.elem 1 (4 : BitVec 64))",
+                                      "payloadBytes32_native"),
 }
 
 
