@@ -5177,7 +5177,9 @@ def emitTagName (lean : String) (fields : Array (String × Int)) (exhaustive : B
   let ty := Ty.enum "" 0 exhaustive fields
   let fm := memberLookup ty reserved
   let hn := helperLookup ty reserved
-  let slice (k : Nat) (f : String) := s!"⟨⟨some {first + k}, 0⟩, {f.toUTF8.size}⟩"
+  -- `Option.some`/`Option.none` here and below: in the namespace of the enum, a field named
+  -- `some` or `none` would be the enum's (big_enum.py's non-exhaustive enums).
+  let slice (k : Nat) (f : String) := s!"⟨⟨Option.some {first + k}, 0⟩, {f.toUTF8.size}⟩"
   let head := s!"def {lean}.{hn "tagName"} (e : {lean}) : Zig.Result {sliceTyName ptrBits} :="
   if exhaustive then
     let arms := fields.toList.zipIdx.map fun ((f, _), k) => s!"  | .{fm f} => pure {slice k f}"
@@ -5185,8 +5187,7 @@ def emitTagName (lean : String) (fields : Array (String × Int)) (exhaustive : B
   else
     -- A value without a name has no tag name: illegal behaviour, which with safety the AIR
     -- checks before (`is_named_enum_value`). The names keyed by the tag's bits read unsigned, in
-    -- their own balanced search tree (`Zig.TagTree`). `Option.some`/`Option.none`: in the
-    -- namespace of the enum, a field named `some` or `none` would be the enum's.
+    -- their own balanced search tree (`Zig.TagTree`).
     let names := tagTreeText (fields.zipIdx.map fun ((f, v), k) => (v % 2 ^ bits, slice k f))
     String.intercalate "\n" [head,
       s!"  match Zig.TagTree.find? (α := {sliceTyName ptrBits}) {names} (Zig.val false e.{hn "toBits"}) with",
