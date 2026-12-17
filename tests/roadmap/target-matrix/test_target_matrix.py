@@ -121,12 +121,34 @@ class CommittedMatrix(Scratch):
         self.assertEqual(run('render', '--root', self.root)[0], 0)
         self.assertEqual((self.root/TM['PAGE']).read_text(), page)
 
+    def test_page_only_checks_the_tables(self):
+        self.assertEqual(run('check', '--page-only', '--root', self.root)[0], 0)
+        self.edit_text(TM['PAGE'], '| 0.17.1 | x86_64-linux |', '| 0.17.0 | x86_64-linux |')
+        code, output = run('check', '--page-only', '--root', self.root)
+        self.assertEqual(code, 1, output)
+        self.assertIn('is stale', output)
+
     def test_page_without_markers_fails(self):
         self.edit_text(TM['PAGE'], '<!-- target-matrix:abi-profiles:end -->', '')
         self.check_fails('needs exactly one target-matrix:abi-profiles:begin/end marker pair')
         self.assertEqual(run('render', '--root', self.root)[0], 2)
+
+    def test_repeated_begin_marker_fails_without_deleting_prose(self):
+        marker = '<!-- target-matrix:paths:begin -->\n'
+        self.edit_text(TM['PAGE'], '## Current paths\n', '## Current paths\n' + marker)
+        before = (self.root/TM['PAGE']).read_text()
+        self.check_fails('needs exactly one target-matrix:paths:begin/end marker pair')
+        self.assertEqual(run('render', '--root', self.root)[0], 2)
+        self.assertEqual((self.root/TM['PAGE']).read_text(), before)
+
+    def test_unreadable_page_is_exit_2(self):
         (self.root/TM['PAGE']).unlink()
-        self.check_fails(f'{TM["PAGE"]} is missing')
+        self.assertEqual(run('check', '--root', self.root)[0], 2)
+        (self.root/TM['PAGE']).mkdir()
+        self.assertEqual(run('check', '--root', self.root)[0], 2)
+
+    def test_cells_stay_on_one_line(self):
+        self.assertEqual(TM['cell']('a |\n b'), 'a \\| b')
 
     def test_missing_input_is_exit_2(self):
         (self.root/TM['MAP']).unlink()

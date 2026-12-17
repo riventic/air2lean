@@ -45,7 +45,7 @@ Generated from the map (`scripts/target-matrix.py render`; `check` fails when it
 evidence columns name the CI steps.
 
 <!-- target-matrix:paths:begin -->
-| Zig | Host = target | Profile | Job | Native execution | Target probe | Proofs |
+| Zig | Host (-> target) | Profile | Job | Native execution | Target probe | Proofs |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0.17.1 | x86_64-linux | abi64-le-v1 | `test` (zig 0.17.1, part golden) | Golden AIR, translate, build, differential test | Float target probe | Build proofs |
 | 0.16.0 | x86_64-linux | abi64-le-v1 | `test` (zig 0.16.0, part golden) | Golden AIR, translate, build, differential test | Float target probe | Build proofs |

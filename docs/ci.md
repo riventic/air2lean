@@ -992,8 +992,8 @@ scripts, which likewise start no Lean and no compiler.
   documentation files their gates read (found with `scripts/local-ci.sh discover`, which
   attributes every read to its step): `docs/allocation-policy-report.json`; `README.md` for the
   host-accounting claims of the golden rows; `docs/premises.md` for `audit` and `receipt`;
-  `docs/c-frontend.md`, `docs/env-boundaries.md`, `docs/premises.md`, `docs/std-models.md` and
-  `docs/trust-report.md` for `inputs`. These are the 0.16.0 `golden`, `lean`, `inputs`,
+  `docs/c-frontend.md`, `docs/env-boundaries.md`, `docs/premises.md`, `docs/std-models.md`,
+  `docs/target-matrix.md` (its generated tables) and `docs/trust-report.md` for `inputs`. These are the 0.16.0 `golden`, `lean`, `inputs`,
   `native` and `audit` parts, the golden rows of 0.14.1, 0.15.2 and 0.17.1, the macOS rows and
   the aarch64-linux jobs. They were commit-bound (their gates read `HEAD`) or `"reuse": false`
   (`audit`: under the former tracer it exceeded the job limit); in the restricted checkout
