@@ -273,16 +273,8 @@ def gclaimsAt (n : Nat) (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
 /-- **The claims of `gs ++ rest`**: those of `rest` at the blocks after `gs`'s, and `gs`'s
 (`globals_append`). -/
 theorem gclaims_append (gs rest : List (Array Byte × Nat × BlockKind)) :
-    gclaims (gs ++ rest) = (gclaimsAt gs.length rest ⋆ gclaims gs) := by
-  unfold gclaims gclaimsAt
-  rw [List.length_append, sepN_add]
-  congr 1
-  · exact sepN_congr fun j _ => by
-      try dsimp only
-      rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
-  · exact sepN_congr fun j hj => by
-      try dsimp only
-      rw [List.getElem?_append_left hj]
+    gclaims (gs ++ rest) = (gclaimsAt gs.length rest ⋆ gclaims gs) :=
+  sepN_list_append (fun j g => bclaim j 0 g.1.size) gs rest
 
 /-- **Add the claims of existing blocks to the same memory and frame.** Neither the owned part
 nor its frame may already claim one of the named blocks. The original assertion stays beside
@@ -376,6 +368,22 @@ theorem _root_.Zig.Full.FTotalTriple.run_init_stack_claims {α : Type} {c : MemM
       Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧ Q v r' ∧ m'.FSeq := by
   obtain ⟨r, hh, hp⟩ := initRes_holds_stack_claims σ gs hK S hr
   exact ht.runs hh hp ((Mem.init_fseq σ gs h).withStack S)
+
+/-- **Total adequacy for a client of some of the globals.** A triple from the start resources of
+the globals `gs` the client uses runs from the start memory of `gs ++ rest`; the others (`rest`,
+the generated `globals0` after `gs`, whatever their number) and their claims stay a frame. -/
+theorem _root_.Zig.Full.FTotalTriple.run_init_stack_claims_prefix {α : Type} {c : MemM α}
+    {Q : α → FAssn} (σ : Placement) (gs rest : List (Array Byte × Nat × BlockKind))
+    (h : Mem.GlobalsFit (gs ++ rest)) (hK : ∀ g ∈ gs ++ rest, g.2.2.mappedLo = 0) (S : Nat)
+    (hr : ((Mem.ofGlobals σ (gs ++ rest)).reserveAt? 0 S).isSome)
+    (ht : FTotalTriple ((globals gs ⋆ stackStart S) ⋆ gclaims gs) c Q) :
+    ∃ v m' r', c.run ((Mem.ofGlobals σ (gs ++ rest)).withStack S) = pure (v, m') ∧
+      Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
+      (Q v ⋆ (globalsAt gs.length rest ⋆ gclaimsAt gs.length rest)) r' ∧ m'.FSeq := by
+  refine FTotalTriple.run_init_stack_claims σ _ h hK S hr ?_
+  rw [globals_append, gclaims_append]
+  exact (ht.frame (R := globalsAt gs.length rest ⋆ gclaimsAt gs.length rest)).pre
+    fun _ h => ac_cast h (by ac_rfl)
 
 /-- **The globals at program start, with their claims, are admissible** (`FAdmit.Start.init_claims`). -/
 theorem FAdmit.init_claims (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))

@@ -8,13 +8,13 @@ import ZigLean.Sep.Full.WitnessStart
 
 `client_start`: from the program's actual start memory (`Gen.mem0`) with a stack budget, the
 client runs to a result that satisfies `Res`. The precondition of `client_spec` (`Client.lean`)
-is derived from the start resources (`FTotalTriple.run_init_stack_claims`), so the contract is
-not vacuous.
+is derived from the start resources (`FTotalTriple.run_init_stack_claims_prefix`), so the
+contract is not vacuous.
 
 The proof names the globals the client uses (`gs`): the buffer, the four entry functions and the
 vtable constant, blocks 0–5 in every Zig version. The others (`Gen.globals0` after them: Zig
 0.15.2's and 0.14.1's empty constant that their std's `mem.sliceAsBytes` returns for an empty
-slice, none in 0.16.0 and 0.17.1) are framed (`globals_append`, `gclaims_append`), so one proof
+slice, none in 0.16.0 and 0.17.1) stay a frame (`run_init_stack_claims_prefix`), so one proof
 text holds for every version.
 -/
 
@@ -108,16 +108,6 @@ theorem client_start_own (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤
       have h := sep_lift.mpr ⟨(by omega : 0 + stackCharge 24 8 + stackCharge 24 8 ≤ S), h⟩
       exact ac_cast h (by ac_rfl)
 
-/-- The globals the client does not use, and their claims, are a frame. -/
-theorem client_start_framed (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤ S) (v : BitVec 8)
-    (Rg Rc : FAssn) :
-    FTotalTriple (((Rg ⋆ globals gs) ⋆ stackStart S) ⋆ (Rc ⋆ gclaims gs)) (fba_client v)
-      (fun x => FAssn.ex fun R : FAssn => ⟪Res v x⟫ ⋆ R) :=
-  (((client_start_own S hS v).frame (R := Rg ⋆ Rc)).post fun _ _ h => by
-    simp only [sep_ex_eq] at h
-    obtain ⟨R, hR⟩ := h
-    exact ⟨_, sep_assoc hR⟩).pre fun _ h => ac_cast h (by ac_rfl)
-
 /-- **The client from the program's start.** With a stack budget that covers its frame and the
 slot of a wrapper it calls, and a placement that has room for the stack, the client run from
 `Gen.mem0` returns a result that satisfies `Res`. -/
@@ -125,10 +115,10 @@ theorem client_start (σ : Placement) (S : Nat) (hS : stackCharge 24 8 + stackCh
     (hr : ((mem0 σ).reserveAt? 0 S).isSome) (v : BitVec 8) :
     ∃ x m', (fba_client v).run ((mem0 σ).withStack S) = pure (x, m') ∧ Res v x := by
   rw [mem0_eq] at hr ⊢
-  have ht := client_start_framed S hS v (globalsAt gs.length (globals0.drop gs.length))
-    (gclaimsAt gs.length (globals0.drop gs.length))
-  rw [← globals_append, ← gclaims_append] at ht
-  obtain ⟨x, m', r', hrun, -, ⟨R, hq⟩, -⟩ := FTotalTriple.run_init_stack_claims σ _ gs_fit gs_lo S hr ht
-  exact ⟨x, m', hrun, (sep_lift.mp hq).1⟩
+  obtain ⟨x, m', r', hrun, -, hq, -⟩ :=
+    FTotalTriple.run_init_stack_claims_prefix σ gs _ gs_fit gs_lo S hr (client_start_own S hS v)
+  simp only [sep_ex_eq] at hq
+  obtain ⟨R, hq⟩ := hq
+  exact ⟨x, m', hrun, (sep_lift.mp (sep_assoc hq)).1⟩
 
 end AllocFba.Client

@@ -560,16 +560,8 @@ def globalsAt (n : Nat) (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
 start proof states the globals it uses (`gs`) and frames the others, whatever their number
 (the generated `globals0`). -/
 theorem globals_append (gs rest : List (Array Byte × Nat × BlockKind)) :
-    globals (gs ++ rest) = (globalsAt gs.length rest ⋆ globals gs) := by
-  unfold globals globalsAt
-  rw [List.length_append, sepN_add]
-  congr 1
-  · exact sepN_congr fun j _ => by
-      try dsimp only
-      rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
-  · exact sepN_congr fun j hj => by
-      try dsimp only
-      rw [List.getElem?_append_left hj]
+    globals (gs ++ rest) = (globalsAt gs.length rest ⋆ globals gs) :=
+  sepN_list_append (fun j g => gblock j g.1 g.2.1 g.2.2) gs rest
 
 /-- What a global keeps besides its bytes: the knowledge of its address and its full extent. -/
 def gblock_rest (j : BlockId) (S : Nat) (K : BlockKind) : FAssn :=

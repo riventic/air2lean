@@ -257,7 +257,7 @@ def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
 The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
 `mem0` places, so a proof from `mem0` states the globals it uses as a prefix
 (`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
-`globals_append`/`gclaims_append` (ZigLean/Sep/Full/Init.lean, WitnessStart.lean), however many
+`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Full/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).

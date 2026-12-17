@@ -5136,7 +5136,7 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
     initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/\n\
     @[simp] abbrev {startGlobalsName}{if hasExt then s!" (ext : {externInitName})" else ""} : \
     List (Array Zig.Byte × Nat × Zig.BlockKind) := {body}\n\n"
-  let body := if hasExt then s!"{startGlobalsName} ext" else startGlobalsName
+  let body := if hasExt then s!"({startGlobalsName} ext)" else startGlobalsName
   let keys := gs.toList.zipIdx.filterMap fun (g, k) => if g.tls then some s!"{k}" else none
   let body := if keys.isEmpty then s!"Zig.Mem.ofGlobals σ {body}" else
     s!"(Zig.Mem.ofGlobals σ {body}).mainTls #[{", ".intercalate keys}]"

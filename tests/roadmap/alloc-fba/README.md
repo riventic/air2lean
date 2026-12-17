@@ -62,8 +62,8 @@ exactly one of that function).
 
 `Client.client_start` (`Start.lean`) names the six globals the client uses (`gs`) and frames the
 program's others: the translator names the start globals (`Gen.globals0`, which `mem0` places),
-so `mem0_eq` states `gs ++ globals0.drop gs.length` and `globals_append`/`gclaims_append` split
-off the rest. 0.15.2's and 0.14.1's start memory has a seventh global, the empty constant that
+so `mem0_eq` states `gs ++ globals0.drop gs.length` and `FTotalTriple.run_init_stack_claims_prefix`
+frames the rest. 0.15.2's and 0.14.1's start memory has a seventh global, the empty constant that
 their std's `mem.sliceAsBytes` returns for an empty slice; 0.16.0's and 0.17.1's has none.
 
 0.14.1's wrappers compute the vtable call's alignment at run time (`Alignment.fromByteUnits(1)`,
