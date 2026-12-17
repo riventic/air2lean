@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""T06: the stage2_x86_64 fail-closed rules (`CheckCtx.checkStage2Backend`) on real exports.
+"""T06: the backend rules of a stage2_x86_64 profile on real exports.
 
 stage2-air/<version>/ holds the patched compilers' exports (`-fno-llvm -target x86_64-linux-gnu
--mcpu=baseline`) of reproducers/stage2-x86_64-divergences.zig's `modF16` (a float `@mod`) and
-`setNib` (an `i4` read from a packed union). Each is rejected under its stage2_x86_64 profile
-with the rule's message, and the same file with the profile's backend set to stage2_llvm is
-accepted: the rule is keyed on the backend, not on the construct. The exports are declared in
-../exports.json and pinned by ../exports.lock.json (scripts/fixture-exports.py).
+-mcpu=baseline`) of reproducers/stage2-x86_64-divergences.zig's `modF16` (a float `@mod`) and,
+where the export has it, `setNib` (an `i4` read from a packed union). The exports are declared
+in ../exports.json and pinned by ../exports.lock.json (scripts/fixture-exports.py).
+
+* `setNib` is rejected under its stage2_x86_64 profile with the rule's message
+  (`CheckCtx.checkStage2Backend`), and accepted when the profile's backend is stage2_llvm: the
+  rule is keyed on the backend, not on the construct.
+* `modF16` is translated with the backend's own `@mod` lowering (`Dialect.floatModLowering?`):
+  `Zig.Float.modAddOnceChk` under stage2_x86_64, `Zig.Float.modChk` under stage2_llvm, and
+  rejected under a backend whose lowering the model does not state (stage2_c,
+  `CheckCtx.checkFloatMod`).
 
 Usage: stage2_rules.py [AIR2LEAN_BINARY]  (default .lake/build/bin/air2lean)
 """
@@ -20,8 +26,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
 BINARY = ROOT / '.lake/build/bin/air2lean'
-CASES = {'modF16': 'a float `@mod` is outside the stage2_x86_64 profile',
-         'setNib': "a read of the signed 4-bit field 'signed' of packed union"}
+NIB = "a read of the signed 4-bit field 'signed' of packed union"
+MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
+MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
+
+
+def export(version, name):
+    return json.loads((version / f'stage2-x86_64-divergences.{name}.json').read_text())
 
 
 def diagnose(doc):
@@ -32,22 +43,60 @@ def diagnose(doc):
         return json.loads(done.stdout)
 
 
+def translate(doc):
+    """The generated module of `doc`, or None if the translator rejects it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / 'air').mkdir()
+        (Path(tmp) / 'air/f.json').write_text(json.dumps(doc), encoding='utf-8')
+        gen = Path(tmp) / 'Gen.lean'
+        done = subprocess.run([str(BINARY), str(Path(tmp) / 'air'), '-o', str(gen), '--namespace', 'T06',
+                               '--allow-unqualified-build-mode'],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+        return gen.read_text(encoding='utf-8') if done.returncode == 0 else None
+
+
 class Stage2Rules(unittest.TestCase):
     def test_versions_present(self):
         self.assertEqual(sorted(p.name for p in AIR.iterdir()), ['0.16.0', '0.17.1'])
+        for version in AIR.iterdir():
+            self.assertTrue((version / 'stage2-x86_64-divergences.modF16.json').is_file(), version)
 
     def test_rejected_on_stage2_accepted_on_llvm(self):
+        versions = [v for v in sorted(AIR.iterdir()) if (v / 'stage2-x86_64-divergences.setNib.json').is_file()]
+        self.assertTrue(versions)
+        for version in versions:
+            with self.subTest(version=version.name):
+                doc = export(version, 'setNib')
+                self.assertEqual(doc['profile']['backend'], 'stage2_x86_64')
+                report = diagnose(doc)
+                self.assertEqual(report['status'], 'rejected', report)
+                self.assertTrue(any(NIB in d['message'] for d in report['diagnostics']), report)
+                doc['profile']['backend'] = 'stage2_llvm'
+                report = diagnose(doc)
+                self.assertEqual(report['status'], 'checked', report)
+
+    def test_float_mod_lowering_per_backend(self):
         for version in sorted(AIR.iterdir()):
-            for name, message in CASES.items():
-                with self.subTest(version=version.name, function=name):
-                    doc = json.loads((version / f'stage2-x86_64-divergences.{name}.json').read_text())
-                    self.assertEqual(doc['profile']['backend'], 'stage2_x86_64')
-                    report = diagnose(doc)
-                    self.assertEqual(report['status'], 'rejected', report)
-                    self.assertTrue(any(message in d['message'] for d in report['diagnostics']), report)
-                    doc['profile']['backend'] = 'stage2_llvm'
-                    report = diagnose(doc)
-                    self.assertEqual(report['status'], 'checked', report)
+            doc = export(version, 'modF16')
+            self.assertEqual(doc['profile']['backend'], 'stage2_x86_64')
+            for backend, call in MOD_CALLS.items():
+                with self.subTest(version=version.name, backend=backend):
+                    doc['profile']['backend'] = backend
+                    gen = translate(doc)
+                    self.assertIsNotNone(gen, diagnose(doc))
+                    self.assertIn(call, gen)
+                    other, = set(MOD_CALLS.values()) - {call}
+                    self.assertNotIn(other, gen)
+
+    def test_float_mod_rejected_without_a_lowering(self):
+        for version in sorted(AIR.iterdir()):
+            with self.subTest(version=version.name):
+                doc = export(version, 'modF16')
+                doc['profile']['backend'] = 'stage2_c'
+                self.assertIsNone(translate(doc))
+                report = diagnose(doc)
+                self.assertEqual(report['status'], 'rejected', report)
+                self.assertTrue(any(MOD_REJECTED in d['message'] for d in report['diagnostics']), report)
 
 
 if __name__ == '__main__':

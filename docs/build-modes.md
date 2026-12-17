@@ -203,12 +203,24 @@ LLVM modes run on the hosted runner in about 16 minutes, Lean build excluded.
 **stage2_x86_64.** The self-hosted backend disagreed with the LLVM backend and the model on
 legal inputs in three places
 ([`stage2-x86_64-divergences.zig`](../tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig)).
-Each is now outside the subset on a `stage2_x86_64` profile, or no longer a divergence:
+Each is now modelled with the backend's own lowering, outside the subset on a `stage2_x86_64`
+profile, or no longer a divergence:
 
 - **float `@mod`** with a remainder of the other sign (346 cases): the backend computes
-  `r = fmod(a, b)` and adds `b` once when `r` and `b` differ in sign; the model is the LLVM
-  lowering `rem(rem(a, b) + b, b)`. They differ when `r + b` rounds to `b`. The translator
-  rejects a float `@mod` on a `stage2_x86_64` profile (`CheckCtx.checkStage2Backend`).
+  `r = fmod(a, b)` (compiler_rt's `__fmodh`, `fmodf`, `fmod`, `__fmodx`, `fmodq`/`fmodf128`) and
+  adds `b` once (`__addhf3`, `addss`/`addsd`, x87 `fadd`, `__addtf3`) when `r`'s sign bit differs
+  from `b`'s and its other bits are not all zero; the LLVM lowering is
+  `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`. They differ when `r + b` rounds to `b`, when `b`
+  is negative or infinite, and on a zero remainder of a negative `a`. The code generator
+  (`src/codegen/x86_64/CodeGen.zig`, `.mod`; `src/arch/x86_64` before 0.16.0) has this sequence,
+  for scalars and vector lanes of every float width, at 0.14.1, 0.15.2, 0.16.0 and 0.17.1. The
+  translator emits it on a `stage2_x86_64` profile (`Dialect.floatModLowering?` `.addOnce`,
+  `Zig.Float.modAddOnceChk`/`modAddOnceRtChk`) and rejects a float `@mod` on a backend whose
+  lowering it does not state (`CheckCtx.checkFloatMod`; the C backend's `zig_mod_f*` is
+  `a - @divFloor(a, b) * b`, rounded twice). `tests/roadmap/build-modes/float_mod.zig` runs both
+  lowerings natively on every width, scalar and vector, in Debug and ReleaseSafe
+  (`float_mod.expected`), and `FloatMod.lean` checks `Zig.Float.modRt` and
+  `Zig.Float.modAddOnceRt` against every row in the kernel.
 - **a signed packed-union field** narrower than a register (173 cases): a native probe
   (Zig 0.16.0 and 0.17.1; widths 1, 2, 3, 4, 7, 12, 20, 24, 33, 48 and 63 diverge, 8, 16, 32
   and 64 do not) shows that the backend does not sign-extend a signed field of a
@@ -222,17 +234,19 @@ Each is now outside the subset on a `stage2_x86_64` profile, or no longer a dive
 `tests/roadmap/build-modes/stage2-air/<version>/` holds the patched compilers' self-hosted
 exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in
 `tests/roadmap/build-modes/exports.json`, pinned by its `exports.lock.json`); `stage2_rules.py` checks
-that both are rejected under their profile and accepted when the profile names stage2_llvm.
+that `setNib` is rejected under its profile and accepted when the profile names stage2_llvm, and
+that `modF16` is translated with each backend's `@mod` lowering and rejected under stage2_c.
 
-A stage2_x86_64 run tests the backend's own translation. `scripts/build-mode-docker.sh` first
-runs `scripts/stage2-translations.py`: each example is exported by the patched compiler with
+A stage2_x86_64 run tests the backend's own translation. `scripts/build-mode-native.sh` (on a
+native x86_64-linux host) and `scripts/build-mode-docker.sh` first run
+`scripts/stage2-translations.py`: each example is exported by the patched compiler with
 `-fno-llvm -target x86_64-linux-gnu -mcpu=baseline` and translated under that stage2_x86_64
-profile. An accepted translation must equal the committed one that the run's Lean side builds
-(compared after the profile header); a different one fails the run. A rejected example (0.16.0:
-`floatops`, `layout`) is left out with its diagnostics in the run record's `excluded_examples`,
-as is `examples/asm`, which the backend cannot compile at `-mcpu=baseline` (it cannot encode
-the `lzcnt` and `popcnt` inline asm). For every other example the stage2_x86_64 translation is
-the committed translation, so the runs compare the stage2 binary with its own model.
+profile, and the run's Lean side builds that translation in place of the committed one (a
+check tree, `check-tree.py create --replace`); `own-lowering` lists the examples where it
+differs from the committed one (a float `@mod`, the self-hosted backend's vector layouts). A
+rejected example is left out with its diagnostics in the run record's `excluded_examples`, as is
+`examples/asm`, which the backend cannot compile at `-mcpu=baseline` (it cannot encode the
+`lzcnt` and `popcnt` inline asm). So the runs compare the stage2 binary with its own model.
 
 ### Fresh inputs
 
