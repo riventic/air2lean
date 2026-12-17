@@ -224,7 +224,7 @@ variable {Tgt : Type} (K : IoHandoffCode Tgt)
 /-- **The producer**: from its start at `lk` to its end. -/
 theorem producer_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
     (hi : (proto ioLo K.prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (hc : m.current = 1) :
-    (proto ioLo K.prodOf).WP 1 (K.producer bPtr) (fun _ G' m' _ => m'.current = 1 ∧
+    (proto ioLo K.prodOf).WP 1 (K.producer sPtr) (fun _ G' m' _ => m'.current = 1 ∧
       (proto ioLo K.prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   rw [K.producer_eq, producerOf]
   -- the wake-up is the contract's `signal` or its `broadcast`
@@ -282,7 +282,7 @@ def loopPost (rM : Res) (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : N
 
 theorem loop_body (rM : Res) (hpl : rM.Plain) (io : Io) (s : K.σ) (G : ThreadId → Gh) (m : Mem)
     (d : Nat) (h : K.loopInv rM s G m d) :
-    (proto ioLo K.prodOf).WP 0 ((K.body io bPtr).run s) (fun r G' m' d' =>
+    (proto ioLo K.prodOf).WP 0 ((K.body io sPtr).run s) (fun r G' m' d' =>
       if K.again r.1 then K.loopInv rM r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
       else K.loopPost rM r G' m' d') G m d := by
@@ -318,7 +318,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     U_holdStep (Lo := ioLo), vOf_ready,
     wp_unlockM (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩,
     wp_ewait (Lo := ioLo) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ _,
-    wp_join (Lo := ioLo) (prodOf := K.prodOf), Mem.Freeable.of_clocksLe,
+    wp_join (Lo := ioLo) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
     joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.zE_bytes, K.k_stop, tailOf,
     K.fin_ret, loopInv, loopPost, hb]
 

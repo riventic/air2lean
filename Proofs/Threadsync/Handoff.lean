@@ -64,7 +64,7 @@ def prodOf : Tgt → Option Ptr
 
 theorem producer_spec (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
     (hi : (proto lo prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (_hc : m.current = 1) :
-    (proto lo prodOf).WP 1 (producer bPtr) (fun _ G' m' _ => m'.current = 1 ∧
+    (proto lo prodOf).WP 1 (producer sPtr) (fun _ G' m' _ => m'.current = 1 ∧
       (proto lo prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   unfold producer
   -- `lock`, `v = 7` and `ready = true` (the lock holder's step, `FLock.Fits.wp_hold`, to the
@@ -83,7 +83,7 @@ theorem producer_spec (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp :
 (`Handoff.wp_broadcast`: the contract's `CondImpl.broadcast_wp`) in place of `signal`. -/
 theorem producerAll_spec (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
     (hi : (proto lo prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (_hc : m.current = 1) :
-    (proto lo prodOf).WP 1 (producerAll bPtr) (fun _ G' m' _ => m'.current = 1 ∧
+    (proto lo prodOf).WP 1 (producerAll sPtr) (fun _ G' m' _ => m'.current = 1 ∧
       (proto lo prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   unfold producerAll
   -- `lock`, `v = 7` and `ready = true`, `unlock`, `broadcast`, `set`
@@ -117,7 +117,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto lo prodOf).init tgt g) (
   cases tgt with
   | producer p =>
     obtain ⟨hp, rp, hpP, rfl⟩ := hg
-    obtain rfl : p = bPtr := Option.some.inj hp
+    obtain rfl : p = sPtr := Option.some.inj hp
     have hu1 : u = 1 := by
       obtain ⟨rX, -, hU⟩ := id hi
       exact hU.shape.one (u := u) (by show (G u).2.ph.isProd = true; rw [hgu]; rfl)
@@ -130,7 +130,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto lo prodOf).init tgt g) (
     exact qkid hi'
   | producerAll p =>
     obtain ⟨hp, rp, hpP, rfl⟩ := hg
-    obtain rfl : p = bPtr := Option.some.inj hp
+    obtain rfl : p = sPtr := Option.some.inj hp
     have hu1 : u = 1 := by
       obtain ⟨rX, -, hU⟩ := id hi
       exact hU.shape.one (u := u) (by show (G u).2.ph.isProd = true; rw [hgu]; rfl)
@@ -159,7 +159,7 @@ def post12 (rM : Res) {X S : Type} (e : X) (r : X × S) (G : ThreadId → Gh) (m
 
 theorem loop12_body (rM : Res) (hpl : rM.Plain) (s : handoffLocals) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (h : inv12 rM s G m d) :
-    (proto lo prodOf).WP 0 ((handoff.loop12 bPtr).run s) (fun r G' m' d' =>
+    (proto lo prodOf).WP 0 ((handoff.loop12 sPtr).run s) (fun r G' m' d' =>
       if handoff.again12 r.1 then inv12 rM r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : handoffLocals) => 0) s)
       else post12 rM handoffExit.br11 r G' m' d') G m d := by
@@ -189,7 +189,7 @@ theorem main_spec (σ : Placement) (d : Nat) :
     U_holdStep (Lo := lo), vOf_ready,
     wp_unlockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
     wp_ewait (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ _,
-    wp_join (Lo := lo) (prodOf := prodOf), Mem.Freeable.of_clocksLe,
+    wp_join (Lo := lo) (prodOf := prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
     joinedAll_of_threads]
 
 /-! ## `handoffAll`'s `main`
@@ -199,7 +199,7 @@ The same walk over `handoffAll`'s generated code, with the same loop invariant (
 
 theorem loopA12_body (rM : Res) (hpl : rM.Plain) (s : handoffAllLocals) (G : ThreadId → Gh)
     (m : Mem) (d : Nat) (h : inv12 rM s G m d) :
-    (proto lo prodOf).WP 0 ((handoffAll.loop12 bPtr).run s) (fun r G' m' d' =>
+    (proto lo prodOf).WP 0 ((handoffAll.loop12 sPtr).run s) (fun r G' m' d' =>
       if handoffAll.again12 r.1 then inv12 rM r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : handoffAllLocals) => 0) s)
       else post12 rM handoffAllExit.br11 r G' m' d') G m d := by
@@ -223,7 +223,7 @@ theorem mainAll_spec (σ : Placement) (d : Nat) :
     U_holdStep (Lo := lo), vOf_ready,
     wp_unlockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
     wp_ewait (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ _,
-    wp_join (Lo := lo) (prodOf := prodOf), Mem.Freeable.of_clocksLe,
+    wp_join (Lo := lo) (prodOf := prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
     joinedAll_of_threads]
 
 /-! ## The results -/

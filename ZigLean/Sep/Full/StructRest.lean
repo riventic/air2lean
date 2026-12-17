@@ -22,8 +22,8 @@ pins the block), `cells_same` (a step that keeps the rest keeps the words' cells
 `BlkOk.lstep` (a step of the lock's code keeps the block), and `BlkOk.freeable` (`main` may free
 the struct after its joins).
 
-`Proofs/Gate/Protocol.lean` is its first client. The protocols of `handoff`
-(`Proofs/Handoff/Protocol.lean`), `mutexCounter` and the other fixture clients still carry their
+Its clients are the protocols of `gatePair` (`Proofs/Gate/Protocol.lean`) and `handoff`
+(`Proofs/Handoff/Protocol.lean`). `mutexCounter` and the other fixture clients still carry their
 own copies of these definitions and lemmas (engine-ledger row `struct-rest-copies`).
 -/
 
