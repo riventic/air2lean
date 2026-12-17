@@ -113,7 +113,12 @@ folding finding (2026-12-08-libm-fold) applies to the compiler-rt helpers as wel
    - Cost: the emitter (`.libm`), `ZigLean/Float/Libm.lean`, the goldens of every float
      fixture, and `Proofs/Floatops`'s `opSpec` (arms 18–25 take the build's key).
    - Within one profile the folding finding still needs its own fix: its option 1, a per-call
-     result relation, would take the key as its implementation set.
+     result relation, would take the key as its implementation set. The key is that end state's
+     index, so the emitted `libmImpl` declaration and the call sites keep their shape; the
+     folding fix changes only what `Zig.Float.libm` is.
+   - The key is conservative: it includes the CPU and its features, which may select different
+     code (FMA, vector paths) in the same library. Two profiles that in fact share a routine
+     then have unrelated functions, which is sound and only forgoes an equality.
 2. **Keep one function; forbid cross-profile equalities by a checker** (a claim or theorem that
    names two profiles' libm results fails). The false fact stays provable in the logic and is
    only hidden. It also fails open for a statement that never names `libm`: `f64_sin_same` above

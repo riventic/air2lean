@@ -28,12 +28,11 @@ if out=$(lake env lean "$file" 2>&1); then
   [ "$require_fixed" = 1 ] && exit 1
   exit 0
 fi
-# Every error must lie at or after `theorem f64_sin_same`, and there must be exactly one.
+# Exactly one error, and it lies at or after `theorem f64_sin_same` (the file's last theorem).
 first=$(grep -n '^theorem f64_sin_same' "$file" | cut -d: -f1)
-errors=$(printf '%s\n' "$out" | grep -E ':[0-9]+:[0-9]+: error' || true)
-count=$(printf '%s' "$errors" | grep -c . || true)
-outside=$(printf '%s\n' "$errors" | awk -F: -v first="$first" 'NF && $2 < first { n++ } END { print n + 0 }')
-if [ -z "$first" ] || [ "$count" != 1 ] || [ "$outside" != 0 ]; then
+errors=$(grep -E ':[0-9]+:[0-9]+: error' <<<"$out" || true)
+if [ -z "$first" ] || [ -z "$errors" ] || [ "$(grep -c . <<<"$errors")" != 1 ] ||
+   [ "$(cut -d: -f2 <<<"$errors")" -lt "$first" ]; then
   printf '%s\n' "$out" >&2
   echo 'libm-targets: LibmTargets.lean fails outside f64_sin_same; the check is broken' >&2
   exit 2
