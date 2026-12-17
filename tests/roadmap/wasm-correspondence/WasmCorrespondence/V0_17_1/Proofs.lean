@@ -34,11 +34,14 @@ def Target.width : Target → PtrWidth
 
 /-- A target's translation. -/
 def kernels : Target → Kernels
-  | .x64 => ⟨X64.des_time_add32, X64.des_time_add64, X64.des_event_before, X64.usize_bits⟩
-  | .a64 => ⟨A64.des_time_add32, A64.des_time_add64, A64.des_event_before, A64.usize_bits⟩
-  | .wasm32 =>
-    ⟨Wasm32.des_time_add32, Wasm32.des_time_add64, Wasm32.des_event_before, Wasm32.usize_bits⟩
-  | .wasi => ⟨Wasi.des_time_add32, Wasi.des_time_add64, Wasi.des_event_before, Wasi.usize_bits⟩
+  | .x64 => ⟨X64.des_time_add32, X64.des_time_add64, X64.des_event_before, X64.usize_bits,
+      X64.pw_byte_count, X64.pw_succ⟩
+  | .a64 => ⟨A64.des_time_add32, A64.des_time_add64, A64.des_event_before, A64.usize_bits,
+      A64.pw_byte_count, A64.pw_succ⟩
+  | .wasm32 => ⟨Wasm32.des_time_add32, Wasm32.des_time_add64, Wasm32.des_event_before,
+      Wasm32.usize_bits, Wasm32.pw_byte_count, Wasm32.pw_succ⟩
+  | .wasi => ⟨Wasi.des_time_add32, Wasi.des_time_add64, Wasi.des_event_before, Wasi.usize_bits,
+      Wasi.pw_byte_count, Wasi.pw_succ⟩
 
 /-- Every translation meets the contract at its profile's pointer width. -/
 theorem meets (t : Target) : (kernels t).Meets t.width where
@@ -58,6 +61,16 @@ theorem meets (t : Target) : (kernels t).Meets t.width where
       by_cases h3 : s1.toNat % 2 ^ 32 < s2.toNat % 2 ^ 32 <;>
       simp [kernels, zig_run, zig_unfold, eventBefore, trunc, h1, h2, h3]
   usize_bits := by cases t <;> simp [kernels, Target.width, zig_run, zig_unfold] <;> rfl
+  pw_byte_count n := by
+    cases t <;>
+      by_cases h1 : 2 ^ 32 ≤ n.toNat <;> by_cases h2 : 2 ^ 32 ≤ 4 * n.toNat <;>
+      by_cases h3 : 2 ^ 64 ≤ 4 * n.toNat <;>
+      simp [kernels, Target.width, byteCountAt, zig_run, zig_unfold, intCast_unsigned_eq,
+        mulWithOverflow_unsigned, h1, h2, h3] <;> omega
+  pw_succ n := by
+    cases t <;> by_cases h : PtrWidth.bound (Target.width t) ≤ n.toNat % PtrWidth.bound (Target.width t) + 1 <;>
+      simp [kernels, Target.width, succAt, zig_run, zig_unfold, intCast_unsigned_eq,
+        add_one_unsigned_eq, succUnsigned, trunc, h]
 
 /-! ## Instances: one target's generated module each -/
 
@@ -96,5 +109,20 @@ theorem usize_bits_x64 : X64.usize_bits = pure 64 := (meets .x64).usize_bits
 theorem usize_bits_a64 : A64.usize_bits = pure 64 := (meets .a64).usize_bits
 theorem usize_bits_wasm32 : Wasm32.usize_bits = pure 32 := (meets .wasm32).usize_bits
 theorem usize_bits_wasi : Wasi.usize_bits = pure 32 := (meets .wasi).usize_bits
+
+theorem pw_byte_count_x64 (n : BitVec 64) : X64.pw_byte_count n = pure (byteCountAt .w64 n) :=
+  (meets .x64).pw_byte_count n
+theorem pw_byte_count_a64 (n : BitVec 64) : A64.pw_byte_count n = pure (byteCountAt .w64 n) :=
+  (meets .a64).pw_byte_count n
+theorem pw_byte_count_wasm32 (n : BitVec 64) :
+    Wasm32.pw_byte_count n = pure (byteCountAt .w32 n) := (meets .wasm32).pw_byte_count n
+theorem pw_byte_count_wasi (n : BitVec 64) : Wasi.pw_byte_count n = pure (byteCountAt .w32 n) :=
+  (meets .wasi).pw_byte_count n
+
+theorem pw_succ_x64 (n : BitVec 64) : X64.pw_succ n = succAt .w64 n := (meets .x64).pw_succ n
+theorem pw_succ_a64 (n : BitVec 64) : A64.pw_succ n = succAt .w64 n := (meets .a64).pw_succ n
+theorem pw_succ_wasm32 (n : BitVec 64) : Wasm32.pw_succ n = succAt .w32 n :=
+  (meets .wasm32).pw_succ n
+theorem pw_succ_wasi (n : BitVec 64) : Wasi.pw_succ n = succAt .w32 n := (meets .wasi).pw_succ n
 
 end WasmCorrespondence.V0_17_1.Proofs

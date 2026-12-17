@@ -95,7 +95,8 @@ class Relation(unittest.TestCase):
 
     def test_every_contract_kernel_is_claimed_on_every_target(self):
         claimed = {(c['kernel'], c['target']) for c in self.relation['claims']}
-        for kernel in ('des_time_add32', 'des_time_add64', 'des_event_before', 'usize_bits'):
+        for kernel in ('des_time_add32', 'des_time_add64', 'des_event_before', 'usize_bits',
+                       'pw_byte_count', 'pw_succ'):
             for target in self.relation['targets']:
                 self.assertIn((kernel, target), claimed)
 
@@ -198,7 +199,17 @@ class Relation(unittest.TestCase):
 
     def test_relabeled_native_theorem_fails(self):
         relation = copy.deepcopy(self.relation)
-        relation['claims'][0] = {**relation['claims'][0], 'theorem': 'PointerWidth.Proofs.byteCount_x64'}
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_byte_count_wasm32'))
+        claim['theorem'] = claim['theorem'].replace('_wasm32', '_x64')
+        errors = self.check(relation)
+        self.assertTrue(any('never relabeled' in e and 'x86_64-linux' in e for e in errors), errors)
+
+    def test_relabeled_t02_theorem_fails(self):
+        """A theorem about another fixture's native translation of the same function is refused."""
+        relation = copy.deepcopy(self.relation)
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_byte_count_wasm32'))
+        claim.update(theorem='PointerWidth.Proofs.byteCount_x64',
+                     file='tests/roadmap/pointer-width/PointerWidth/Proofs.lean')
         errors = self.check(relation)
         self.assertTrue(any('never relabeled' in e and 'x86_64-linux' in e for e in errors), errors)
 
@@ -211,7 +222,9 @@ class Relation(unittest.TestCase):
 
     def test_mixed_target_theorem_fails(self):
         relation = copy.deepcopy(self.relation)
-        relation['claims'][0] = {**relation['claims'][0], 'theorem': 'PointerWidth.Proofs.byteCount_boundary'}
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_byte_count_wasm32'))
+        claim.update(theorem='PointerWidth.Proofs.byteCount_boundary',
+                     file='tests/roadmap/pointer-width/PointerWidth/Proofs.lean')
         self.assertTrue(any('never relabeled' in e for e in self.check(relation)))
 
 

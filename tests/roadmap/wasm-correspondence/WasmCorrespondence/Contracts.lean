@@ -27,6 +27,8 @@ structure Kernels where
   des_time_add64 : BitVec 64 → BitVec 64 → Result (BitVec 64)
   des_event_before : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → Result (BitVec 64)
   usize_bits : Result (BitVec 64)
+  pw_byte_count : BitVec 64 → Result (BitVec 64)
+  pw_succ : BitVec 64 → Result (BitVec 64)
 
 /-- Flow's `addDuration` rule at `n` bits on operands truncated to `n` bits: the sum, or
 `maxInt(u64)` (the kernels' `none`) when it overflows `n` bits or is the reserved `2 ^ n - 1`. -/
@@ -37,12 +39,26 @@ def timeAdd (n : Nat) (a b : BitVec 64) : BitVec 64 :=
 def eventBefore (t1 s1 t2 s2 : BitVec 64) : BitVec 64 :=
   if t1.toNat < t2.toNat ∨ (t1 = t2 ∧ s1.toNat % 2 ^ 32 < s2.toNat % 2 ^ 32) then 1 else 0
 
-/-- The contract of a translation for a profile of pointer width `w`. No kernel panics. -/
+/-- `pointer_width.byteCount` (T02) on a `u64` at pointer width `w`: `maxInt(u64)` (the kernels'
+`none`) when `n` does not fit a `usize` or `4 * n` overflows it, else `4 * n`. -/
+def byteCountAt (w : PtrWidth) (n : BitVec 64) : BitVec 64 :=
+  if w.bound ≤ n.toNat ∨ w.bound ≤ 4 * n.toNat then -1 else BitVec.ofNat 64 (4 * n.toNat)
+
+/-- `pointer_width.succ` (T02) on a `u64` truncated to a `usize` of width `w`: the checked
+increment, which overflows at `maxInt(usize)`. -/
+def succAt (w : PtrWidth) (n : BitVec 64) : Result (BitVec 64) :=
+  if w.bound ≤ n.toNat % w.bound + 1 then throw .overflow
+  else pure (BitVec.ofNat 64 (n.toNat % w.bound + 1))
+
+/-- The contract of a translation for a profile of pointer width `w`. No kernel but `pw_succ`
+panics; `pw_succ` panics exactly at the width's maximum. -/
 structure Kernels.Meets (k : Kernels) (w : PtrWidth) : Prop where
   time_add32 : ∀ a b, k.des_time_add32 a b = pure (timeAdd 32 a b)
   time_add64 : ∀ a b, k.des_time_add64 a b = pure (timeAdd 64 a b)
   event_before : ∀ t1 s1 t2 s2, k.des_event_before t1 s1 t2 s2 = pure (eventBefore t1 s1 t2 s2)
   usize_bits : k.usize_bits = pure (BitVec.ofNat 64 w.bits)
+  pw_byte_count : ∀ n, k.pw_byte_count n = pure (byteCountAt w n)
+  pw_succ : ∀ n, k.pw_succ n = succAt w n
 
 /-! ## The representability rule -/
 
@@ -94,13 +110,63 @@ theorem Kernels.Meets.exact_agree {k k' : Kernels} {w w' : PtrWidth} (h : k.Meet
   · funext a b; rw [h.time_add64, h'.time_add64]
   · funext t1 s1 t2 s2; rw [h.event_before, h'.event_before]
 
+private theorem pure_eq_pure (x y : BitVec 64) : (pure x : Result (BitVec 64)) = pure y ↔ x = y :=
+  ⟨fun e => Except.ok.inj (Option.some.inj e), fun e => e ▸ rfl⟩
+
 /-- The target-specific kernel tells the pointer widths apart, and nothing else. -/
 theorem Kernels.Meets.usize_bits_eq_iff {k k' : Kernels} {w w' : PtrWidth} (h : k.Meets w)
     (h' : k'.Meets w') : k.usize_bits = k'.usize_bits ↔ w = w' := by
   rw [h.usize_bits, h'.usize_bits]
-  have inj (x y : BitVec 64) : (pure x : Result (BitVec 64)) = pure y ↔ x = y :=
-    ⟨fun e => Except.ok.inj (Option.some.inj e), fun e => e ▸ rfl⟩
-  cases w <;> cases w' <;> simp only [inj] <;> decide
+  cases w <;> cases w' <;> simp only [pure_eq_pure] <;> decide
+
+/-! ## The pointer-width kernels
+
+Both are target-specific: two translations compute the same function exactly when their widths
+agree (`2 ^ 30` items of 4 bytes overflow a 32-bit `usize` only; `2 ^ 32 - 1` is the 32-bit
+maximum only), and on an input whose result fits both widths they agree whatever the widths. -/
+
+/-- Where `4 * n` fits both widths, the byte count does not depend on the width. -/
+theorem Kernels.Meets.pw_byte_count_agree {k k' : Kernels} {w w' : PtrWidth} (h : k.Meets w)
+    (h' : k'.Meets w') (n : BitVec 64) (hw : 4 * n.toNat < w.bound)
+    (hw' : 4 * n.toNat < w'.bound) :
+    k.pw_byte_count n = k'.pw_byte_count n ∧
+      k.pw_byte_count n = pure (BitVec.ofNat 64 (4 * n.toNat)) := by
+  have e : ∀ v : PtrWidth, 4 * n.toNat < v.bound →
+      byteCountAt v n = BitVec.ofNat 64 (4 * n.toNat) := fun v hv => if_neg (by omega)
+  rw [h.pw_byte_count, h'.pw_byte_count, e w hw, e w' hw']
+  exact ⟨rfl, rfl⟩
+
+/-- Where `n + 1` fits both widths, the increment does not depend on the width. -/
+theorem Kernels.Meets.pw_succ_agree {k k' : Kernels} {w w' : PtrWidth} (h : k.Meets w)
+    (h' : k'.Meets w') (n : BitVec 64) (hw : n.toNat + 1 < w.bound)
+    (hw' : n.toNat + 1 < w'.bound) :
+    k.pw_succ n = k'.pw_succ n ∧ k.pw_succ n = pure (n + 1) := by
+  have e : ∀ v : PtrWidth, n.toNat + 1 < v.bound → succAt v n = pure (n + 1) := by
+    intro v hv
+    have hb : v.bound ≤ 2 ^ 64 := by cases v <;> decide
+    have hm : n.toNat % v.bound = n.toNat := Nat.mod_eq_of_lt (by omega)
+    have hn : BitVec.ofNat 64 (n.toNat + 1) = n + 1 := by
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_one]
+    simp only [succAt, hm, if_neg (show ¬ v.bound ≤ n.toNat + 1 by omega), hn]
+  rw [h.pw_succ, h'.pw_succ, e w hw, e w' hw']
+  exact ⟨rfl, rfl⟩
+
+/-- The byte count tells the pointer widths apart, and nothing else. -/
+theorem Kernels.Meets.pw_byte_count_eq_iff {k k' : Kernels} {w w' : PtrWidth} (h : k.Meets w)
+    (h' : k'.Meets w') : k.pw_byte_count = k'.pw_byte_count ↔ w = w' := by
+  refine ⟨fun e => ?_, fun e => funext fun n => by subst e; rw [h.pw_byte_count, h'.pw_byte_count]⟩
+  have d := congrFun e (BitVec.ofNat 64 (2 ^ 30))
+  rw [h.pw_byte_count, h'.pw_byte_count, pure_eq_pure] at d
+  cases w <;> cases w' <;> first | rfl | exact absurd d (by decide)
+
+/-- The increment tells the pointer widths apart, and nothing else. -/
+theorem Kernels.Meets.pw_succ_eq_iff {k k' : Kernels} {w w' : PtrWidth} (h : k.Meets w)
+    (h' : k'.Meets w') : k.pw_succ = k'.pw_succ ↔ w = w' := by
+  refine ⟨fun e => ?_, fun e => funext fun n => by subst e; rw [h.pw_succ, h'.pw_succ]⟩
+  have d := congrFun e (BitVec.ofNat 64 (2 ^ 32 - 1))
+  rw [h.pw_succ, h'.pw_succ] at d
+  cases w <;> cases w' <;> first | rfl | exact absurd d (by decide)
 
 /-- `des_time_add64` below the reserved maximum, on any target: the exact `u64` sum. -/
 theorem Kernels.Meets.time_add64_exact {k : Kernels} {w : PtrWidth} (h : k.Meets w)
