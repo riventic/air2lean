@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 219 rows, 76 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 220 rows, 77 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -95,6 +95,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [page-alloc-large-align](#row-page-alloc-large-align) | PageAllocator.alloc for alignments above a page: the walk does not pass map's tail and prefix munmap for a symbolic 2 ^ k | m01-page-total lane (2026-11-26) | `tests/roadmap/alloc-translated/PageAlloc.lean`, `tests/roadmap/alloc-translated/PageAllocMacos.lean` | Drop `∧ k ≤ 12` / `∧ k ≤ 14` from `PageAlloc.ainv.fits` and `PageAllocMacos.ainv.fits` (then `ainv = PageSpec.inv own`), and the `.1` projections of `hfit` in both `fallocSpec`s and in `PageThread.cAllocSpec`. |
 | [typed-cell-other-elem](#row-typed-cell-other-elem) | a store or load at another element type under a typed cell (`*u32` as `*[4]u8`; L04 payload view) | fsym-engine lane for L04 (2026-12-04; report only, nothing built) | - | No workaround in the tree: L04's register entry lists `a payload accessed at another element type` under Remaining. When closed: fixtures for `*u32` as `*[4]u8` under an owned union in tests/roadmap/sep-auto and the L04 lifetimes fixture, and that line of assurance/register/L04.md goes. |
 | [struct-rest-copies](#row-struct-rest-copies) | Per-client copies of the struct-on-the-stack rest plumbing | C14 lane c14-gate2 (2026-12-08, PR 2b of the two-waiter broadcast client) | `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Main.lean` | Migrate each site to `StructLo` (its layout gives `st : StructLo`, as `Gate.Layout.st`), one client per PR; the row closes when no site keeps its own `IoRest`, `Rest`, `BlkOk`, `blk_of`, `cells_same`, `res_eq`, `word_init`, `split_at`, `clk_fork` or `le_nil`. |
+| [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts | C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up) | `Proofs/Sync/Mutex.lean`, `Proofs/SemCounter/Code.lean` | Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row. |
 | [p09-closed-form-entry](#row-p09-closed-form-entry) | a loop invariant with an atom in closed form (`arr p (arrMove a x₀ d x)`) is not planned at the loop's entry, nor its list equation at a return | P09 lane p09-move (S2e item moves, client `Shift_pop.loop22` of tests/roadmap/queue-adt; observed 2026-12-08 on branch claude/p09-invgen, PR #990) | `tests/roadmap/queue-adt/QueueAdt/Shift.lean` | When closed: tests/roadmap/queue-adt/QueueAdt/Inv.lean becomes a `scripts/invgen.py` target (the generator already emits it, branch claude/p09-invgen), Shift.lean's `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` and Moved.lean's `moved` lemmas are deleted, `pop_spec` is a bare `fsym` with its statement unchanged, and queue-adt/check.sh runs the seeded move mutants. |
 | [sched-turn-copy](#row-sched-turn-copy) | `Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace` | C13 lane c13-fair (2026-12-08, PR #1024) | `ZigLean/Conc/Fair.lean` | Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean. |
 
@@ -2590,6 +2591,19 @@ Request: Each client protocol of a struct in block 0 with sync words in the prot
 Workaround sites: `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`
 
 Deletion plan: Migrate each site to `StructLo` (its layout gives `st : StructLo`, as `Gate.Layout.st`), one client per PR; the row closes when no site keeps its own `IoRest`, `Rest`, `BlkOk`, `blk_of`, `cells_same`, `res_eq`, `word_init`, `split_at`, `clk_fork` or `le_nil`.
+
+<a id="row-structlo-blkok-start"></a>
+### #structlo-blkok-start fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts
+
+Status: **open**. Requester: C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up).
+
+Progress: Open. Observed in `Proofs/Sync/Mutex.lean` (`main_spec`) and `Proofs/SemCounter/Code.lean` (`Counted.main_wp`): their `fsym` hint lists keep `Mem.Freeable.of_clocksLe` with the definitions `StructLo.BlkOk` and the layout `st` (`Layout.st`) unfolded, where Handoff (`Proofs/Handoff/ThreadCode.lean`, `Proofs/Threadsync/Handoff.lean`), the mailbox and the snapshot cache use `StructLo.BlkOk.freeable` and `StructLo.BlkOk.of_blocks`. Experiment (Sync.Mutex at 7bb6e7f3a with the hints `StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads` in place of `Mem.Freeable.of_clocksLe, joinedAll_of_threads, StructLo.BlkOk, Layout.st`): the free is not the obstruction. The first unsolved goal is `⊢ lo.st.BlkOk m'`, the premise of `StructLo.proj (S := lo.st)` at `main`'s field projection (`ptrProject sPtr (·.add 16)`, the store of the mutex) right after `allocStack 24 8` and the store of `io`, before `inv_start`: there is no protocol invariant yet, only `FOwned (upd (fun _ => rnil) 0 r') rnil m'`, `((up (bytesAt sPtr A 24 .stack bs) ⋆ bext 0 24 .stack) ⋆ plain) r'`, `A % 8 = 0` and `FStepIn hF m₀ m'`. With `StructLo.BlkOk` unfolded fsym closes the existential from the allocation's facts; folded, no rule concludes `S.BlkOk m` from an owned extent.
+
+Request: One library rule for every `StructLo`: `S.BlkOk m` from `FOwned own rest m` with `(… ⋆ bext 0 S.size .stack) (own t)` (the same reading as `FOwned.bytesOf`), registered for fsym; then the two clients drop the unfolding hints and use `StructLo.BlkOk.freeable` as the others.
+
+Workaround sites: `Proofs/Sync/Mutex.lean`, `Proofs/SemCounter/Code.lean`
+
+Deletion plan: Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row.
 
 <a id="row-prim-step-live"></a>
 ### #prim-step-live A primitive's code step does not say that the stepping thread is live
