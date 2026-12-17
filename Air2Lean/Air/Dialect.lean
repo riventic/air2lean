@@ -320,9 +320,26 @@ def Target.scope : String :=
 host) the model follows. -/
 def Target.llvmBackend : String := "stage2_llvm"
 
+/-- The float semantics mode (`--float-semantics`, `docs/floats.md` §Semantics). `ieee`: every
+float op is the model's own IEEE-correct result (`ZigLean/Float/Ops.lean`; what a proof assumes).
+`compilerRt`: `f128` division and `@mulAdd` instead match the compiler_rt routines the reference
+target (`x86_64-linux -mcpu=baseline`) actually calls, bit-exact (`ZigLean/Float/CompilerRt.lean`)
+— opt-in per example (`examples/<ex>/translate.args`), since most examples never reach the
+divergence and a proof should not have to know it exists. Groups C (f80 invalid encodings), D
+(f32/f64 mixed-sign-zero `@min`/`@max`) and I (a signaling NaN in `@min`/`@max`) throw
+`.unspecified` in both modes, unconditionally: `docs/floats.md` §f80 invalid encodings, §+0 and −0
+in @min/@max. The profile's target (`Dialect.floatRules`) selects the aarch64 rules in both
+modes. -/
+inductive FloatSemantics where
+  | ieee
+  | compilerRt
+  deriving DecidableEq, Repr, Inhabited
+
 /-- The facts of one translation, derived from its validated build profile
-(`Dialect.ofProfile`). A legacy (schema < 12) profile has the unverified 64-bit little-endian
-facts: no architecture, an `unverified` backend and build mode, 16-bit errors. -/
+(`Dialect.ofProfile`), and the translation options that select a model (`noLibc`,
+`floatSemantics`), which the translator's command line sets. A legacy (schema < 12) profile has
+the unverified 64-bit little-endian facts: no architecture, an `unverified` backend and build
+mode, 16-bit errors. -/
 structure Dialect where
   version : ZigVersion
   /-- The target architecture (`x86_64`, `aarch64`, `s390x`, `mips64`, `wasm32`); empty for a legacy
@@ -348,6 +365,9 @@ structure Dialect where
   /-- The profile's CPU features (`profile.features`); none for a legacy profile. A rule that
   depends on the CPU reads its feature here (`f16MulAdd`: `fullfp16`). -/
   features : Array String := #[]
+  /-- `--float-semantics` (`FloatSemantics`): which float functions the model, and so the AIR
+  interpreter (`Air2Lean/Sem.lean` §Floats), states. -/
+  floatSemantics : FloatSemantics := .ieee
   deriving Repr, Inhabited, BEq
 
 namespace Dialect

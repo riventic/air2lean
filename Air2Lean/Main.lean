@@ -523,7 +523,10 @@ private def run (args : List String) : IO UInt32 := do
               else
                 canonFired := canonFired.push (f.name, trusted)
                 canonTrace := canonTrace.push (f.name, fired)
-              let f := if a.assumeNoLibc then { f with dialect := { f.dialect with noLibc := true } } else f
+              -- The options that select the model travel with the function (`Dialect`): the
+              -- emitter and the AIR interpreter (`Sem`) read them there.
+              let f := { f with dialect := { f.dialect with
+                noLibc := f.dialect.noLibc || a.assumeNoLibc, floatSemantics := a.floatSemantics } }
               let (checkedOne, checkNs) ← timed fun _ => check f device
               times := { times with check := times.check + checkNs }
               match checkedOne with
@@ -608,7 +611,7 @@ private def run (args : List String) : IO UInt32 := do
               { split with groupWeight := weight, groupConcWeight := weight }
             let split := a.splitGroupMembers.elim split fun groupMembers => { split with groupMembers }
             let ((src, parts), emitNs) ← timed fun _ =>
-              let parts := emitProgramParts program a.prefix_ a.floatSemantics a.spawnSemantics
+              let parts := emitProgramParts program a.prefix_ a.spawnSemantics
                 a.proofApi device split
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames

@@ -75,7 +75,7 @@ def export_air(example, version, zig_air, dest):
     same command, the filter of scripts/fixture-exports.py and the same CPU; through the shared
     cache when AIR2LEAN_CAS_DIR is set)."""
     command = [zig_air, 'build-obj', '-fno-emit-bin', '-OReleaseSafe', '-fno-error-tracing']
-    if (platform.system(), platform.machine()) == ('Linux', 'aarch64'):
+    if platform.system() == 'Linux':
         command.append('-mcpu=baseline')
     command.append(f'examples/{example}/{example}.zig')
     if os.environ.get('AIR2LEAN_CAS_DIR'):
@@ -106,16 +106,18 @@ def examples_of(version, host, requested):
     return selected, excluded
 
 
-def model_outside(example):
-    """Why the example's generated model is not the one the interpreter states, or None: `Sem`
-    has the float operations of `--float-semantics ieee` (docs/floats.md), and an example
-    translated with `compiler-rt` (examples/<ex>/translate.args) has the target helpers' ones."""
+def dialect_options(example):
+    """The translation options of the example (examples/<ex>/translate.args, as scripts/check.sh
+    passes them) that its functions' dialect carries, so that the interpreter states the model's
+    semantics (`Dialect.floatSemantics`, `Dialect.noLibc`; `Air2Lean/Main.lean` sets both)."""
     args = ROOT / 'examples' / example / 'translate.args'
     words = args.read_text().split() if args.is_file() else []
-    if '--float-semantics' in words and words[words.index('--float-semantics') + 1:][:1] != ['ieee']:
-        return ('the model is translated with `--float-semantics compiler-rt`; '
-                'the interpreter states `ieee` (stage 5)')
-    return None
+    semantics = 'ieee'
+    if '--float-semantics' in words:
+        semantics = (words[words.index('--float-semantics') + 1:] or [''])[0]
+        if semantics not in ('ieee', 'compiler-rt'):
+            sys.exit(f'conformance: {args}: unknown --float-semantics {semantics!r}')
+    return {'float_semantics': semantics, 'no_libc': '--assume-no-libc' in words}
 
 
 def interpret(version, examples, air_dir, execute, log):
@@ -139,10 +141,8 @@ def interpret(version, examples, air_dir, execute, log):
                          + (f' (found {", ".join(other)})' if other else ''))
             functions = sorted(p.stem for p in (ROOT / 'tests/diff' / example / 'inputs').glob('*.jsonl'))
             entry = {'name': example, 'air': [str(p) for p in files],
-                     'functions': functions, 'inputs': f'tests/diff/{example}/inputs'}
-            why = model_outside(example)
-            if why:
-                entry['outside'] = why
+                     'functions': functions, 'inputs': f'tests/diff/{example}/inputs',
+                     **dialect_options(example)}
             manifest.append(entry)
         out = Path(tmp) / 'out.jsonl'
         (Path(tmp) / 'manifest.json').write_text(

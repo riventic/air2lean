@@ -92,11 +92,13 @@ report_dir=${AIR2LEAN_CHECK_REPORT_DIR:-.lake/check-reports/$zig_version}
 namespace_of() { printf '%s%s' "$(printf '%s' "${1:0:1}" | tr '[:lower:]' '[:upper:]')" "${1:1}"; }
 host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
 host_arch=$(uname -m)
-# aarch64-linux AIR is exported for the baseline CPU (`generic`), the CPU of the committed goldens:
-# an `f16` `@mulAdd` depends on `fullfp16` (docs/floats.md §Targets), so the native harness is
-# built for the baseline CPU too. The other hosts keep the native CPU of their goldens.
+# Linux AIR (x86_64 and aarch64) is exported for the baseline CPU, the CPU of the committed goldens
+# and of the native harness (scripts/diff.sh): the AIR must not depend on the build host's CPU, and
+# an `f16`/`f32` `@mulAdd` does (x86_64 `fma`, aarch64 `fullfp16`; docs/floats.md §Targets).
+# macOS keeps the native CPU of its goldens. tests/roadmap/air-semantics/conformance.py and
+# tests/roadmap/dispatch/check.sh export by the same rule.
 mcpu=''
-if [ "$host_os-$host_arch" = linux-aarch64 ]; then mcpu=-mcpu=baseline; fi
+if [ "$host_os" = linux ]; then mcpu=-mcpu=baseline; fi
 
 if [ "${1:-}" = --example ]; then
   # Steps 1-2 for one example, run by scripts/par.py below. When the checkout's module is not
