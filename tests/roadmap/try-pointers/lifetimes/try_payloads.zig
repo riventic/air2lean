@@ -112,7 +112,26 @@ pub fn resetOnErrorPair(cell: *Failure!Pair, fallback: Pair) Failure!*Pair {
     return &(try cell.*);
 }
 
+// The payload read and written at another element type: the pointer-try result is cast to an
+// array of smaller elements. The tag is not written.
+
+/// A `u32` payload as its four bytes: byte 1 is written, byte 3 is read.
+pub fn payloadBytes32(cell: *Failure!u32, value: u8) Failure!u8 {
+    const bytes: *[4]u8 = @ptrCast(&(try cell.*));
+    bytes[1] = value;
+    return bytes[3];
+}
+
+/// A `u64` payload as its two `u32` halves: half 0 is written, half 1 is read.
+pub fn payloadHalves64(cell: *Failure!u64, value: u32) Failure!u32 {
+    const halves: *[2]u32 = @ptrCast(&(try cell.*));
+    halves[0] = value;
+    return halves[1];
+}
+
 comptime {
+    _ = &payloadBytes32;
+    _ = &payloadHalves64;
     _ = &writeAlias16;
     _ = &writeAlias32;
     _ = &writeAlias64;
@@ -154,6 +173,22 @@ test "an alias cast to a signed element type" {
     a = error.Other;
     try std.testing.expectError(error.Other, writeAliasSigned(&a, -2));
     try std.testing.expectError(error.Other, a);
+}
+
+test "a payload read and written at another element type" {
+    // x86_64 is little-endian: byte 0 and half 0 are the least significant.
+    var a: Failure!u32 = 0x01020304;
+    try std.testing.expectEqual(@as(u8, 0x01), try payloadBytes32(&a, 0xaa));
+    try std.testing.expectEqual(@as(u32, 0x0102aa04), try a);
+    a = error.Bad;
+    try std.testing.expectError(error.Bad, payloadBytes32(&a, 0xaa));
+    try std.testing.expectError(error.Bad, a);
+    var b: Failure!u64 = 0x0102030405060708;
+    try std.testing.expectEqual(@as(u32, 0x01020304), try payloadHalves64(&b, 0xa1b2c3d4));
+    try std.testing.expectEqual(@as(u64, 0x01020304a1b2c3d4), try b);
+    b = error.Bad;
+    try std.testing.expectError(error.Bad, payloadHalves64(&b, 0xa1b2c3d4));
+    try std.testing.expectError(error.Bad, b);
 }
 
 fn expectCleanup(comptime T: type, comptime E: type, comptime f: anytype, value: T) !void {

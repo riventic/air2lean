@@ -149,9 +149,10 @@ def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre
 
 /-- Native binding evidence for `DupCheck.execFunc_dup` under TRU-02: `post` is the complete
 `pre` without the comparisons that repeat an earlier checked one with only still instructions
-between, and their checks, among the instructions that `post` lacks (`DupCheck.dupFunc` drops
-nothing else), and each `alloc` of `pre` keeps its register classification (`Walk.keeps`, the
-theorem's obligation). The dropped set is only a guess. -/
+between (with an integer constant operand: any instruction that binds neither), and their
+checks, among the instructions that `post` lacks (`DupCheck.dupFunc` drops nothing else), and
+each `alloc` of `pre` keeps its register classification (`Walk.keeps`, the theorem's
+obligation). The dropped set is only a guess. -/
 def dupBound (pre post : Func) : Bool := dropWalkBound DupCheck.dupHead pre post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete

@@ -200,7 +200,7 @@ def workPost (rp : Res) (t : ThreadId) (r : K.Ew × K.σw) (G : ThreadId → Gh)
 its `WP` mode, with the protocol's steps and the mutex contract's rules. -/
 theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : K.workInv rp t s G m d) :
-    K.P.WP t ((K.body cPtr).run s) (fun r G' m' d' =>
+    K.P.WP t ((K.body sPtr).run s) (fun r G' m' d' =>
       if K.again r.1 then K.workInv rp t r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σw) => 0) s)
       else K.workPost rp t r G' m' d') G m d := by
@@ -219,7 +219,7 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
 /-- **`work`**: two runs of its loop. -/
 theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : K.P.inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
-    K.P.WP t (K.work cPtr) (fun _ G' m' _ => m'.current = t ∧ K.P.inv (upd G' t (gOut rp 2)) m')
+    K.P.WP t (K.work sPtr) (fun _ G' m' _ => m'.current = t ∧ K.P.inv (upd G' t (gOut rp 2)) m')
       G m d := by
   rw [K.work_eq, workFn]
   fsym [WP.loop _ _ (K.workInv rp t) (fun _ => 0) (K.workPost rp t) (K.loop_body rp hp t),
@@ -250,21 +250,21 @@ owns both words (`main_counter`). -/
 theorem wp_counter {G : ThreadId → Gh} {m : Mem} {n : Nat}
     {own : ThreadId → Res} {rX r : Res} {w : Nat} (ho : FOwned (upd own 0 r) rX m)
     (hc : m.current = 0) (ht : 0 < m.threads.size)
-    (hp : ((fun r => r = own 0) ⋆ (up (pts (cPtr.add (K.lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
-      fun r => r = (L K.lo).wordR m)) r) (hb : BlkOk K.lo m) (hcl : m.ClocksLe)
+    (hp : ((fun r => r = own 0) ⋆ (up (pts (sPtr.add (K.lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
+      fun r => r = (L K.lo).wordR m)) r) (hb : K.lo.st.BlkOk m) (hcl : m.ClocksLe)
     (hw : (L K.lo).U32 m (BitVec.ofNat 32 w))
     {Q : K.μC → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ c m', K.nOf c = BitVec.ofNat 32 4 → BlkOk K.lo m' → m'.ClocksLe →
+    (h : ∀ c m', K.nOf c = BitVec.ofNat 32 4 → K.lo.st.BlkOk m' → m'.ClocksLe →
       m'.threads = m.threads → Q c G m' n) :
-    K.P.WP 0 (ConcM.liftMem (load K.μC 4 cPtr) : ConcM Tgt K.μC) Q G m n := by
+    K.P.WP 0 (ConcM.liftMem (load K.μC 4 sPtr) : ConcM Tgt K.μC) Q G m n := by
   obtain ⟨blk, hblk, hl, hsz, hk, hA, hw4, hn4, hnr⟩ := main_counter ho hc ht hp hb hw
-  have hacc : m.access cPtr (Enc.size K.μC) 4 = pure (0, blk, 0) :=
-    access_of (p := cPtr) rfl hblk hl (by decide) (by rw [hsz, K.size_eq]; exact of_decide_eq_true rfl)
-      (by simpa [cPtr] using hA) (by rw [hk]; simp [BlockKind.mappedLo, cPtr])
+  have hacc : m.access sPtr (Enc.size K.μC) 4 = pure (0, blk, 0) :=
+    access_of (p := sPtr) rfl hblk hl (by decide) (by rw [hsz, K.size_eq]; exact of_decide_eq_true rfl)
+      (by simpa [sPtr] using hA) (by rw [hk]; simp [BlockKind.mappedLo, sPtr])
   have hn4' : Enc.decode (α := BitVec 32) (blk.bytes.extract 4 8) = pure (BitVec.ofNat 32 4) := hn4
   obtain ⟨v, hd, hv⟩ := K.decode (bs := blk.bytes) (by rw [hsz]; rfl) hw4 (by
     show (Enc.decode (α := BitVec 32) _).run = _; rw [hn4']; rfl)
-  have hrun : (load K.μC 4 cPtr).run m = pure (v, m.recordAt 0 0 (Enc.size K.μC) .read) :=
+  have hrun : (load K.μC 4 sPtr).run m = pure (v, m.recordAt 0 0 (Enc.size K.μC) .read) :=
     load_run hacc hd (by rw [hk]; decide) (by rw [K.size_eq]; exact hnr .read)
   refine WP.liftMem (fun e he => (MemM.noErr_of_run hrun e he).elim) fun v' m' hr => ?_
   rw [hrun] at hr
@@ -287,7 +287,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     inv_start (Lo := K.lo) (workOf := K.workOf) (hs := hs) (hW := hW) (hC := hC)
       (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
     inv_spawn (Lo := K.lo) (workOf := K.workOf), K.work_wp, inv_end (Lo := K.lo) (workOf := K.workOf),
-    wp_join (Lo := K.lo) (workOf := K.workOf), K.wp_counter, Mem.Freeable.of_clocksLe,
+    wp_join (Lo := K.lo) (workOf := K.workOf), K.wp_counter, StructLo.BlkOk.freeable,
     joinedAll_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
