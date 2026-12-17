@@ -15,8 +15,9 @@ Kernel-checked, for every program:
   the comparison and the function after returns.
 * `add_not_ub`: dropping `x <= x + y` and its check is in none of the three relations in `Sem`.
   `Raw.dropTrueChecks` reads the type of the `add`; `Sem`'s comparison takes its sign from the
-  value of its first operand. For a signed `x` under an unsigned `add`, the function before
-  fails the check (`127 <= -128` is false) and the function after returns.
+  static type of its first operand (`Sem.cmpTy?`). For an `x` of a signed type under an unsigned
+  `add`, the function before fails the check (`127 <= -128` is false) and the function after
+  returns.
 * `dup_not_ub`, `order_not_ub`: dropping a comparison that an earlier check of the same body made
   is not `≼` for every oracle when the operands are pointers and a call comes between the two
   comparisons (between the checks, or between the first comparison and its check). `Sem`
@@ -33,13 +34,14 @@ comparison and of an `add` alike, and no call moves an allocated block.
 
 `main` (`lean --run`) binds the actual output of `Raw.dropTrueChecks` for `0 <= x` to the
 theorem, and a duplicate with only still instructions between the two comparisons (among them
-`slice_len`) to `DupCheck.execFunc_dup` (`CanonCertificate.dupBound`, an equality), and so a
-duplicate comparison with an integer constant past each of those instructions. It checks that
-every other drop stays unbound (`x <= x + y`, a duplicate of two instructions' values past a
-call, a load, a store, an `alloc`, a pointer `bitcast` or a block that is no check, a duplicate
-with an instruction between that binds its operand again, a repetition before the first check),
-and that the rewrite keeps a pointer duplicate past every instruction that is not
-`sinkPassable` and across bodies.
+`slice_len`) to `DupCheck.execFunc_dupTyped` (`CanonCertificate.dupBound`, an equality), and so a
+duplicate comparison with an integer constant, or of two instructions whose static types are no
+pointers, past each of those instructions and past a call, a load, a store, an `alloc`, a
+pointer `bitcast` or a block that is no check. It checks that every other drop stays unbound
+(`x <= x + y`, a pointer duplicate past a call, a duplicate whose operand's ID is also bound at a
+pointer type, a duplicate with an instruction between that binds its operand again, a repetition
+before the first check, a repetition at a vector type), and that the rewrite keeps a pointer duplicate past every instruction
+that is not `sinkPassable` and across bodies.
 -/
 
 namespace CanonCheck
@@ -122,7 +124,7 @@ theorem zeroAt_drops (t : TyId) :
 theorem zeroAt_keeps (t : TyId) :
     Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped) (zeroBeforeAt t) =
       true := by
-  simp [Walk.keeps, Walk.allocsBody, Walk.allocsInst, zeroBeforeAt, check, fn]
+  simp [Walk.keeps, Walk.everyBody, Walk.everyInst, Walk.allocAt, zeroBeforeAt, check, fn]
 
 open Lean.Order in
 /-- What holds for the drop is `⊑`, whatever the type of `x` is: the function after has every
@@ -165,7 +167,8 @@ def addAfterAt (t : TyId) : Func :=
     ⟨9, 1, .ret (.inst 2)⟩]
 
 /-- `x = 127` and `y = 1` of the type `i8`: their sum at `u8` is 128, which is `-128` for the
-signed comparison that the value of `x` selects. -/
+signed comparison that the static type of `x` selects (`Sem.cmpTy?`). So a drop of `x <= x + y`
+needs `x`'s static type unsigned and the `add` at that type. -/
 def addArgs : List Value := [.int true 8 127, .int true 8 1]
 
 theorem add_before (prog : Prog) (o : Oracle) :
@@ -554,10 +557,10 @@ def main : IO Unit := do
   expect "duplicate integer comparison past a call dropped (int_agree)" true
     (same pre intBefore && same post intAfter)
   expect "duplicate integer comparison rejected" false (CanonCertificate.zeroLeBound pre post)
-  -- A duplicate with only still instructions between the two comparisons is bound to `=`
-  -- (`DupCheck.execFunc_dup`); one of two instructions' values past an instruction that may
-  -- change the memory stays unbound.
-  expect "duplicate integer comparison past a call not bound to =" false
+  -- A duplicate of two instructions' values whose static types are no pointers reads no memory
+  -- (`DupCheck.ptrOperand_noPtr`): it is bound to `=` past any instruction that binds neither it
+  -- nor an operand (`DupCheck.execFunc_dupTyped`), here past a call.
+  expect "duplicate integer comparison past a call bound to =" true
     (CanonCertificate.dupBound pre post)
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawPass)
   expect "duplicate pointer comparison past sinkPassable instructions bound to =" true
@@ -571,11 +574,72 @@ def main : IO Unit := do
     let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 is))
     expect s!"duplicate integer comparison past {label} bound to =" true
       (CanonCertificate.dupBound pre post)
-  -- The instructions that are not `sinkPassable` but still (`stillBetween`) are bound above.
-  for (label, i) in notPassable.filter (fun (l, _) => !stillBetween.any (·.1 == l)) do
+  -- Past an instruction that may change the memory: bound where the operands' static types are
+  -- no pointers (`DupCheck.noPtr`).
+  for (label, i) in notPassable do
     let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 #[i]))
-    expect s!"duplicate integer comparison past {label} not bound to =" false
+    expect s!"duplicate integer comparison past {label} bound to =" true
       (CanonCertificate.dupBound pre post)
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 #[] #[i]))
+    expect s!"duplicate integer comparison, compared before {label} and checked after it, bound to ="
+      true (CanonCertificate.dupBound pre post)
+  -- A pointer duplicate past a call (`dup_not_ub`, `order_not_ub`) stays unbound, as does an
+  -- integer duplicate where an operand's ID is bound again at a pointer type (the type table's
+  -- check, `execFunc_dupTyped`'s first obligation, fails).
+  let twoDup (t : TyId) (between : Array Inst) (dup : Bool) (extra : Array Inst := #[]) : Func :=
+    fn #[t, t] t (#[⟨0, t, .arg 0⟩, ⟨1, t, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+      check 5 4] ++ between ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 11 10] else #[]) ++ extra ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+  let callAt2 : Inst := ⟨30, 2, .call (.func "g" false) #[]⟩
+  expect "duplicate integer comparison past a call bound to = (by hand)" true
+    (CanonCertificate.dupBound (twoDup 2 #[callAt2] true) (twoDup 2 #[callAt2] false))
+  expect "duplicate pointer comparison past a call not bound" false
+    (CanonCertificate.dupBound (twoDup 3 #[callAt2] true) (twoDup 3 #[callAt2] false))
+  expect "duplicate pointer comparison compared before a call and checked after it not bound" false
+    (CanonCertificate.dupBound
+      (fn #[3, 3] 3 #[⟨0, 3, .arg 0⟩, ⟨1, 3, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+        callAt2, check 5 4, ⟨10, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 11 10,
+        ⟨9, 1, .ret (.inst 0)⟩])
+      (fn #[3, 3] 3 #[⟨0, 3, .arg 0⟩, ⟨1, 3, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+        callAt2, check 5 4, ⟨9, 1, .ret (.inst 0)⟩]))
+  let rebind : Array Inst := #[⟨40, 0, .block #[⟨0, 3, .arg 0⟩, ⟨41, 1, .br 40 .void⟩]⟩]
+  expect "duplicate integer comparison past a call with an operand's ID also at a pointer type not bound"
+    false (CanonCertificate.dupBound (twoDup 2 #[callAt2] true rebind)
+      (twoDup 2 #[callAt2] false rebind))
+  expect "duplicate single-item pointer comparison past a call not bound" false
+    (CanonCertificate.dupBound (twoDup 7 #[callAt2] true) (twoDup 7 #[callAt2] false))
+  -- One operand that is no pointer suffices: the pointer arm reads both with `ptrOperand`.
+  let mixed (dup : Bool) : Func :=
+    fn #[3, 2] 3 (#[⟨0, 3, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
+      check 5 4, callAt2] ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 11 10] else #[]) ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison of a pointer with an integer past a call bound to =" true
+    (CanonCertificate.dupBound (mixed true) (mixed false))
+  -- Where the type table's check fails, a duplicate with an integer constant is still bound
+  -- (`DupCheck.execFunc_dup`, no typing obligation).
+  let constRebind (dup : Bool) : Func :=
+    fn #[2] 2 (#[⟨0, 2, .arg 0⟩, ⟨4, 5, .cmp .lt (.inst 0) (.int 2 3)⟩, check 5 4, callAt2] ++
+      (if dup then #[⟨10, 5, .cmp .lt (.inst 0) (.int 2 3)⟩, check 11 10] else #[]) ++
+      rebind ++ #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "duplicate comparison with a constant past a call bound where an ID has two types" true
+    (CanonCertificate.dupBound (constRebind true) (constRebind false))
+  -- A repetition at another type is no repetition: at a vector type a comparison is lane-wise
+  -- (`evalLanes`), so `cmp_lt a b : @Vector(2,bool)` (type 8) is stuck in `Sem` where the same
+  -- comparison at `bool` has a value. Dropping it past a call would turn stuck into a value, on
+  -- the typed path (two instructions, `execFunc_dupTyped`) and on the constant one (`execFunc_dup`).
+  let atTy (b : Val) (rt : TyId) (dup : Bool) : Func :=
+    let f := fn #[2, 2] 2 (#[⟨0, 2, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) b⟩,
+      check 5 4, callAt2] ++ (if dup then #[⟨10, rt, .cmp .lt (.inst 0) b⟩, check 11 10] else #[]) ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+    { f with types := types.push (.vector 2 5),
+             layouts := layouts.push { size := some 1, align := some 1 } }
+  for (label, b) in [("of two integers", Val.inst 1), ("with a constant", .int 2 3)] do
+    expect s!"comparison {label} repeated at a vector type past a call not bound" false
+      (CanonCertificate.dupBound (atTy b 8 true) (atTy b 8 false))
+    expect s!"comparison {label} repeated at its own type past a call bound (control)" true
+      (CanonCertificate.dupBound (atTy b 5 true) (atTy b 5 false))
   -- A comparison with an integer constant reads no memory (`DupCheck.evalMem_cmp_lifted`): its
   -- duplicate is bound to `=` past every instruction that binds neither it nor an operand
   -- (`layout.writeTable`'s `i < 3` past a store, `slices.sentinelArr`'s `i <= 3` past a load).

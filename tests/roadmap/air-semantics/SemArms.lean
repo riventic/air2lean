@@ -377,12 +377,26 @@ def ptrCmp (label : String) (op : CmpOp) (a b : Nat) (want : Bool) : Check :=
     exec (bin tMany tBool (.cmp op)) [.ptr (p.elem 1 (BitVec.ofNat 64 a)), .ptr (p.elem 1 (BitVec.ofNat 64 b))],
     .val (.bool want)⟩
 
+/-- `%0 < %1` in an environment that binds `%0` and `%1` at the type `t` to `a` and `b`. -/
+def cmpIn (t : TyId) (a b : Value) : Zig.MemM Value :=
+  StateT.lift (evalPure (bin t tBool (.cmp .lt))
+    (Env.set (Env.set (fun _ => none) 0 t a) 1 t b) ⟨2, tBool, .cmp .lt (.inst 0) (.inst 1)⟩)
+
 def cmpChecks : List Check :=
   cmpRow "lt" .lt true false false ++ cmpRow "le" .le true true false ++
   cmpRow "gt" .gt false false true ++ cmpRow "ge" .ge false true true ++
   cmpRow "eq" .eq false true false ++ cmpRow "ne" .ne true false true ++ [
   good "cmp.lt.signed" (bin tI8 tBool (.cmp .lt)) [i8 (-1), i8 1] (.bool true),
   good "cmp.ge.signed" (bin tI8 tBool (.cmp .ge)) [i8 (-1), i8 1] (.bool false),
+  -- The static type chooses the sign and width (`cmpTy?`), not the value: in an environment
+  -- that binds a value of the other sign at the type, `0xff < 1` is unsigned at `u8`, signed at
+  -- `i8`; at a type that is no integer, an integer value is stuck.
+  ⟨"cmp.lt.sign-of-type.unsigned", cmpIn tU8 (i8 (-1)) (i8 1), .val (.bool false)⟩,
+  ⟨"cmp.lt.sign-of-type.signed", cmpIn tI8 (u8 255) (u8 1), .val (.bool true)⟩,
+  ⟨"cmp.lt.sign-of-type.no-integer", cmpIn tBool (u8 0) (u8 1), .stuck⟩,
+  -- An enum compares at its tag type (`Pr` is `enum(i8)`); another width is stuck.
+  ⟨"cmp.lt.sign-of-type.enum-tag", cmpIn tPr (u8 255) (u8 5), .val (.bool true)⟩,
+  ⟨"cmp.lt.width-of-type", cmpIn tU32 (u8 1) (u8 2), .stuck⟩,
   good "cmp.bool.eq" (bin tBool tBool (.cmp .eq)) [.bool true, .bool true] (.bool true),
   good "cmp.bool.eq.differ" (bin tBool tBool (.cmp .eq)) [.bool true, .bool false] (.bool false),
   good "cmp.bool.ne" (bin tBool tBool (.cmp .ne)) [.bool true, .bool false] (.bool true),
