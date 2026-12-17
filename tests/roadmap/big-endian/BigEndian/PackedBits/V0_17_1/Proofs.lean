@@ -27,6 +27,18 @@ def one : F16 := ⟨0x3c00⟩
 /-- A quiet NaN `f16`. -/
 def nan : F16 := ⟨0x7e00⟩
 
+/-- Byte stores through field pointers bypass the generated whole-value accessor.
+Check both the accessor and packed conversion on the same asymmetric bytes. -/
+theorem union_accessors :
+    let bytes : Vector Zig.Byte 2 := #v[.int 0x12, .int 0x34]
+    (S390x.U.get_a ⟨bytes⟩).run = some (.ok 0x1234) ∧
+    Zig.Packed.toBits (⟨bytes⟩ : S390x.U) = (0x1234 : BitVec 16) ∧
+    (Mips64.U.get_a ⟨bytes⟩).run = some (.ok 0x1234) ∧
+    Zig.Packed.toBits (⟨bytes⟩ : Mips64.U) = (0x1234 : BitVec 16) ∧
+    (X64.U.get_a ⟨bytes⟩).run = some (.ok 0x3412) ∧
+    Zig.Packed.toBits (⟨bytes⟩ : X64.U) = (0x3412 : BitVec 16) := by
+  decide +kernel
+
 /-! ## s390x-linux (big endian) -/
 
 /-- A union's bytes are its backing integer's, most significant first; a field read takes its
