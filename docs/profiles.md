@@ -434,6 +434,14 @@ moves, an array of `u136`, `?u128`, `E!u128`, a tagged union of `u136`, a packed
 0.16.0, 0.15.2 and 0.14.1 for s390x, mips64 and x86_64; its translations are kernel-evaluated on
 each (`BigEndian.WideAlign.<version>.Proofs`) and its native test passes with each stock compiler
 on each target. `f80` keeps its rejection at big endian (its layout is version-dependent there).
+The checker's padding and lane-stride rules take the same capped size (`Check.lean`'s
+`fillsAbiSize`, the size `modelLayout` gives the type): whether an integer has padding bits
+(`storesPaddedInt`, the padded-atomic rule), whether a 16-byte atomic cell calls the outline
+helper, and whether a vector's lanes are byte-strided (`byteStridedLane`). Where integers align
+to 8 a `u192` fills its 24 bytes, so a Zig ≤0.16 `@bitCast` between `[2]u192` and
+`@Vector(2, u192)` reinterprets memory there (`wide_align.zig` `u192Lanes`, exported where
+`@sizeOf(u192)` is 24: s390x, mips64 at 0.14.1); where it takes 32 the two have different bit
+sizes.
 `concurrency.sh` does the same for atomics, futexes, threads and the
 allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary
