@@ -182,7 +182,8 @@ def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre)
 `trusted-Canon` line (docs/air-semantics.md §Canonicalization), whichever rewrite made `post`:
 
 * an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
-  rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
+  rewrite whose input decodes as its output, as `versionTags`' renames and `argRanks`' ranks
+  do), `boolOpsBound`
   (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * the refinement `⊑`, where the function before is stuck only on values that Sema's typing
   excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of

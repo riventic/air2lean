@@ -349,16 +349,18 @@ caller step also has to carry `UpToReads` across the reads (the composition is n
 decode (R r) = c  →  decode r = d  →  (execFunc o d args).run m  ≈  (execFunc o c args).run m
 ```
 
-where `decode` is `normalizeCanonical ∘ argRanks` (parameter ranking is decoding, not
-rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 function through
-`versionTags`' renames, `Raw.renameTags017`) and `≈` is:
+where `decode` is `normalizeCanonical`, which reads every function through `Raw.decodeRaw`:
+parameter ranking (`argRanks`) and the tag vocabulary (`versionTags`' renames of a Zig 0.17.1
+function, `Raw.renameTags017`) are decoding, not rewriting. Every canonical function decodes as
+itself (`Raw.decodesAsItself`; `Raw.canonicalizeTraced` rejects one that does not), so decoding
+the final function changes nothing. `≈` is:
 
 | Rewrite | Relation | Proof |
 |---|---|---|
 | 0 `versionTags` | part of `decode`: the function before the renames decodes as the function after them | the identity renaming, natively checked (`CanonCertificate.renumberBound`); a fired `versionTags` leaves the `trusted-Canon` line where the two decode alike |
 | 0 `boolOps` | equality, for a `bool` result type, every oracle, argument list and full memory: `Sem`'s `bit` on `bool` computes `&&`/`\|\|` as `boolAnd`/`boolOr` do. For a `bool` vector `bit` is stuck, so only `⊑` | one generic kernel theorem (`BoolOps.execFunc_boolOps`, over `Walk.execFunc_walk` in `=`, `Air2Lean/CanonBoolOps.lean`) plus the native binding `CanonCertificate.boolOpsBound`; a `bool` vector's rename stays trusted |
 | 0 `laneElemPtrs` | none yet: it may append the `usize` type, and both sides are lane pointers, which `Sem` does not model (bit-pointers) | stays trusted |
-| 4 `argRanks` | part of `decode` (the function before has no meaning in `Sem`: `.arg` reads runtime slots) | stays trusted; `argViolations` checks the result natively |
+| 4 `argRanks` | part of `decode`: the function before the ranks decodes as the function after them (an `arg`'s source index counts `comptime` parameters, `Sem`'s `.arg` reads runtime slots, and decoding ranks) | the identity renaming, natively checked (`CanonCertificate.renumberBound`); a fired `argRanks` leaves the `trusted-Canon` line where the two decode alike. A ranked function ranks to itself (its sorted distinct indices are the slots), which `Raw.decodesAsItself` checks natively of every canonical function; `argViolations` rejects an `arg` that ranks to no slot or to a slot of another type ([CanonTags](../tests/roadmap/air-semantics/CanonTags.lean)) |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
@@ -372,7 +374,7 @@ rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 fun
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
 that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
-`versionTags` (decoding), `boolOps` for a `bool` result, and the `0 <= x` checks, the
+`versionTags` and `argRanks` (decoding), `boolOps` for a `bool` result, and the `0 <= x` checks, the
 duplicates with only still instructions between and the duplicates with an integer constant of
 `dropTrueChecks`; the other rewrites stay
 trusted. The drop theorems

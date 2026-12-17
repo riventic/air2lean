@@ -70,7 +70,7 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
 
 # The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
 # line (`CanonCertificate.bound`).
-BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps'}
+BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks'}
 
 
 def trusted_canon(text):

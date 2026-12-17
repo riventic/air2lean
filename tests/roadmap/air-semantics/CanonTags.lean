@@ -14,6 +14,12 @@ through the certificate path (`normalizeTraced`, `CanonCertificate.trusted`):
   equality `BoolOps.execFunc_boolOps` (`CanonCertificate.boolOpsBound`). A `bool` vector's rename
   is no equality in `Sem` (`bit` is stuck there), so it stays trusted, and a rename of an integer
   `bit_and` is rejected.
+* `argRanks` ranks each `arg`'s source index (which counts `comptime` parameters) to its runtime
+  slot (which keeps one-possible-value parameters). It is decoding too: `normalizeCanonical`
+  ranks (`Raw.decodeRaw`), a ranked function ranks to itself (`Raw.decodesAsItself`, which
+  `Raw.canonicalizeTraced` requires of every canonical function), so the identity renaming binds
+  the pair. A swapped ranking does not bind, and an `arg` missing for a runtime parameter is
+  rejected and does not decode.
 
 `main` (`lean --run`) prints one line per check and fails on a wrong outcome.
 -/
@@ -57,6 +63,18 @@ def widen (version : ZigVersion) (tag : String) : RawFunc :=
 def binop (tag : String) (t : TyId) : RawFunc :=
   fn .v0_17_1 #[t, t] t
     #[arg 0 t 0, arg 1 t 1, inst 2 tag t #[.inst 0, .inst 1], inst 3 "ret" tNoret #[.inst 2]]
+
+/-- `f(a: u8, comptime T: type, v: void, b: u8) u8`, returning `a -% b`, with the `arg`s'
+indices `params`: AIR counts the `comptime` parameter in each `arg`'s source index (0 and 3)
+and keeps the `void` slot (slots 0 and 2). -/
+def generic (params : Nat × Nat := (0, 3)) : RawFunc :=
+  fn .v0_16_0 #[tU8, tVoid, tU8] tU8
+    #[arg 0 tU8 params.1, arg 1 tU8 params.2, inst 2 "sub_wrap" tU8 #[.inst 0, .inst 1],
+      inst 3 "ret" tNoret #[.inst 2]]
+
+/-- `generic` without `b`'s `arg`: a runtime slot that no index ranks to. -/
+def missing : RawFunc :=
+  fn .v0_16_0 #[tU8, tVoid, tU8] tU8 #[arg 0 tU8 0, inst 1 "ret" tNoret #[.inst 0]]
 
 /-- The rewrites that fired on `raw` (`renumber` aside) and those of them that a certificate
 trusts. -/
@@ -108,3 +126,18 @@ def main : IO Unit := do
   expect "the other direction rejected" false
     (CanonCertificate.boolOpsBound (← IO.ofExcept (normalizeCanonical (binop "bool_and" tBool)))
       (← IO.ofExcept (normalizeCanonical (binop "bit_and" tBool))))
+  -- `argRanks`: decoding, bound by the identity renaming.
+  firing "comptime and void parameters ranked and bound" (generic) ["argRanks"] []
+  firing "ranked parameters not ranked again" (generic (0, 2)) [] []
+  let pre ← IO.ofExcept (normalizeCanonical (generic))
+  let post ← IO.ofExcept (normalizeCanonical (generic (0, 2)))
+  expect "source index 3 decodes as slot 2" true (CanonCertificate.sameFunction pre post)
+  expect "the ranks bound to execFunc_rename" true (CanonCertificate.renumberBound pre post)
+  expect "a canonical function decodes as itself" true (Raw.decodesAsItself (generic (0, 2)))
+  -- Negative controls: a swapped ranking is another function, and an index that ranks to no slot
+  -- (a runtime parameter without its `arg`) is rejected before any rewrite and does not decode.
+  let swapped ← IO.ofExcept (normalizeCanonical (generic (2, 0)))
+  expect "swapped slots not bound" false (CanonCertificate.bound pre swapped)
+  expect "an unranked function does not decode as itself" false (Raw.decodesAsItself (generic))
+  expect "a missing arg rejected" true (Raw.canonicalizeTraced missing true matches .error _)
+  expect "a missing arg does not decode" true (normalizeCanonical missing matches .error _)

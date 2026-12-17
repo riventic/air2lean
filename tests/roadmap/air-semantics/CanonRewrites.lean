@@ -14,7 +14,9 @@ a hand-built raw function on which the rewrite's own condition decides the outco
   a pointer comparison repeated after a call, a read placeholder or lane pointer, a load that is
   no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
-  stays, an `arg` takes its runtime slot, a call receives the error return trace).
+  stays, an `arg` takes its runtime slot, a call receives the error return trace), and decoding
+  must rank (`decodeRaw`) and accept a canonical function only where it decodes as itself
+  (`decodesAsItself`), which binds `argRanks` (`CanonTags.lean`).
 
 These are negative tests of the rewrites, not preservation proofs: the rewrites stay trusted.
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
@@ -153,6 +155,10 @@ def checks : List (String × Bool) := [
   ("boolOps.int.bit_and", tagOf (boolOps (bitAnd tU8)) 2 == some "bit_and"),
   ("boolOps.bool.bit_and", tagOf (boolOps (bitAnd tBool)) 2 == some "bool_and"),
   ("argRanks.slot", ((argRanks ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
+  -- Decoding ranks (`decodeRaw`), and only a ranked function decodes as itself.
+  ("decode.ranks", ((decodeRaw ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
+  ("decode.self.unranked", !decodesAsItself ranked),
+  ("decode.self.ranked", (argRanks ranked).toOption.any decodesAsItself),
   -- The trace parameter is the new last one (instruction 2), and the call passes it.
   ("errTraces.call", ((errTraces traced).toOption.map fun f =>
       (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))) ==
