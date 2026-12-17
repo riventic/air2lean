@@ -18,11 +18,11 @@ Kernel-checked, for every program, call oracle and memory:
   past the count, and the function after returns. What holds is `≼` (`lanePtr_ub`, an instance
   of `Drop.execFunc_drop_ub`).
 * `lanePtr_in_range`, `lanePtrPlain_in_range`: for an index inside the count, the function before
-  the drop is stuck when the lane pointer type is a bit-pointer (`host_size` is the vector
-  length, as the compiler exports it), and returns when the type entry has no `host_size`:
-  `Func.plainPtr` reads `host_size` and not `runtimeLane`, so `Sem` then gives the unread lane
-  pointer a value. `≼` holds in both (`lanePtr_ub`, `lanePtrPlain_ub`): the theorem asks nothing
-  of the dropped pointer's type.
+  the drop is stuck, both when the lane pointer type is a bit-pointer (`host_size` is the vector
+  length, as the compiler exports it) and when the type entry has no `host_size`: the `bool`
+  lanes have no byte of their own (`Sem.byteLanes`), so `Sem.checkCount` gives no item pointer
+  into them whatever the pointer's type. `≼` holds in both (`lanePtr_ub`, `lanePtrPlain_ub`):
+  the theorem asks nothing of the dropped pointer's type.
 
 * `adj_ub`, `slice_ub`: what holds for `Raw.itemReads` on a pointer pair and on a slice pair is
   `≼` (`Drop.execFunc_drop_ub`), whose obligation `Drop.dropOk .ub` is satisfiable.
@@ -55,9 +55,13 @@ def layouts : Array Layout := #[
   { size := some 4, align := some 1 }, ptrLayout,
   { size := some 16, align := some 8, ptrAlign := some 1 }, { ptrLayout with runtimeLane := true }]
 
+/-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
+def profile : BuildProfile :=
+  { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString }
+
 def fn (params : Array TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret := 0, body, types, layouts,
-    globals := #[] }
+    globals := #[], libmKey := profile.libmKey }
 
 /-- `%0 = bitcast(*u8, @as(usize, 0))`, the placeholder, then `ret void`. -/
 def placeholder : Func := fn #[] #[⟨0, 3, .bitcast false (.int 4 0)⟩, ⟨1, 1, .ret .void⟩]
@@ -167,11 +171,11 @@ theorem lanePtr_ub (prog : Prog) (o : Oracle) (args : List Value) :
 
 /-! ### An index inside the count
 
-The lane pointer's own type decides what `Sem` does after the index check. With the exported
-`host_size` it is a bit-pointer, no `Func.plainPtr`, and the instruction is stuck. Without it
-the type entry is a plain pointer to the lane type, and the instruction has a value: `Sem`
-reads `host_size`, not `runtimeLane`. Neither matters to `Drop.execFunc_drop_ub`, which asks
-nothing of the type of a pointer formation that goes alone. -/
+After the index check the instruction is stuck whatever the lane pointer's own type: the
+vector's `bool` lanes have no byte of their own (`Sem.byteLanes`), so `Sem.checkCount` gives no
+item pointer into them, also where the type entry without a `host_size` is a plain pointer to the
+lane type. Neither matters to `Drop.execFunc_drop_ub`, which asks nothing of the type of a
+pointer formation that goes alone. -/
 
 /-- A vector pointer and the index 0. -/
 def laneArgs (p : Zig.Ptr) : List Value := [.ptr p, .int false 64 0]
@@ -191,16 +195,14 @@ theorem lanePtrPlain_ty : lanePtrPlain.plainPtr 12 = true ∧
     (pointee? lanePtrPlain 12).bind (layoutOf lanePtrPlain) = some (1, 1) :=
   ⟨rfl, rfl⟩
 
-/-- `Sem` gives that lane pointer a value: with it in the body, the function returns. -/
+/-- The vector's `bool` lanes have no byte of their own. -/
+theorem lanePtrPlain_noBytes : byteLanes lanePtrPlain 7 = false := rfl
+
+/-- So `Sem` gives that lane pointer no value either: the function is stuck at it. -/
 theorem lanePtrPlain_in_range (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
-    ∃ m', ((execFunc prog o lanePtrPlain (laneArgs p)).run m).run = some (.ok (.void, m')) := by
+    ((execFunc prog o lanePtrPlain (laneArgs p)).run m).run = none := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, lanePtrPlain, lanePtrAt, laneArgs, fn, argsOk, ht, air_sem] <;>
-    simp [layoutOf, types, layouts, ptrLayout, Zig.checkIndex] <;>
-    exact ⟨_, .ok (p, _), by
-      rw [show Zig.ptrProject p (fun x => x.elem 1 0#64) = pure p from
-        Cert.ptrProject_elem_zero p 1]
-      rfl, rfl⟩
+    simp only [execFunc, lanePtrPlain, lanePtrAt, laneArgs, fn, argsOk, ht, air_sem] <;> simp <;> rfl
 
 /-- `≼` holds for the plain-typed lane pointer too (`lanePtrAt_ub`). -/
 theorem lanePtrPlain_ub (prog : Prog) (o : Oracle) (args : List Value) :
@@ -397,8 +399,7 @@ def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : Ra
 
 def rawFn (params : Array TyId) (body : Array RawInst) : RawFunc :=
   { schema := 12, version? := some .v0_15_2,
-    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString },
-    name := "canon.f", params, ret := 0, body, types, layouts, globals := #[] }
+    profile, name := "canon.f", params, ret := 0, body, types, layouts, globals := #[] }
 
 /-- The placeholder, a pointer `bitcast` of it, a debug instruction that names that, a line, and
 `ret void`. -/
