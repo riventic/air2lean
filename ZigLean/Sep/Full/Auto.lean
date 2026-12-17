@@ -562,7 +562,6 @@ def isDefEqChecked (a b : Expr) : MetaM Bool :=
 (without unfolding the constant when the arguments differ: `load (BitVec 64) …` against
 `load Ptr …` fails without unfolding `load`). Ground terms whose heads differ are unfolded when
 the heads are reducible (a rule stated at `StateT σ MemM` matches the generated `MM σ`, ledger
-<<<<<<< HEAD
 #4), and ground values of a value type (`isValueType`) are compared by evaluation (a generated
 enum literal `mem_Alignment.«1»` against the `{ bits := 0#6 }` that Zig 0.14.1's run-time
 `Alignment.fromByteUnits(1)` gives, ledger `enum-literal-unify`). Otherwise `isDefEq`, its
