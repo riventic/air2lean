@@ -361,7 +361,7 @@ rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 fun
 | 4 `argRanks` | part of `decode` (the function before has no meaning in `Sem`: `.arg` reads runtime slots) | stays trusted; `argViolations` checks the result natively |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
-| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an integer constant operand past any instruction: equality. `x <= x + y` and a duplicate of two instructions' values past an instruction that may change the memory: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate with only still instructions between, `DupCheck.execFunc_dup` plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
+| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` and a duplicate of two pointers past an instruction that may change the memory: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
@@ -858,7 +858,8 @@ that read or write through a pointer. It includes `slice_len`, `slice_ptr`, `arr
 (`DupCheck.evalMem_stillOp`). `DupCheck.dupHead S` is the list rewrite: a head comparison `x`
 that its operands do not name, then instructions that may stand between (`DupCheck.pass`: debug
 information, a safety check, a still operation, none binding `x` or an operand) among which a
-check of `x`, then the first comparison in `S` with the same operation and operands (`y`), the
+check of `x`, then the first comparison in `S` with the same operation and operands at the same
+type (`y`; a comparison at a vector type is lane-wise), the
 instructions `Q` between `y` and its check (`TrueCheck.between`), the check in `S`, and a rest
 that names neither: `y` and its check go. The proof carries what the run knows past the
 instructions between: `x` is bound to the comparison's value `v`, and the comparison has the value
@@ -867,46 +868,62 @@ instructions between: `x` is bound to the comparison's value `v`, and the compar
 value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
 The native binding `CanonCertificate.dupBound` guesses `S` as `zeroLeBound` does and compares
-`DupCheck.dupFunc S pre` with `post`, every field. It binds the integer duplicates of 0.15.2's
+the rewritten `pre` with `post`, every field: through `DupCheck.execFunc_dupTyped` below, or,
+where its type table's check fails, `DupCheck.dupFunc S pre`. It binds the integer duplicates of 0.15.2's
 `s[a..b]` (a `slice_len` and arithmetic between the two checks of `a <= b`), the two checks of
 `i <= 3` of 0.15.2's `slices.sentinelArr` (an `array_elem_val` between, and a later item of a
 constant array: the rest after the check must not name it, and only an instruction reference
 names one, `Sem.freeVal`, since `Sem.operand` evaluates every constant without the environment)
 and the pointer duplicates that `Raw.dropTrueChecks` drops; `CanonCheck.lean` binds one duplicate past each kind
-of still instruction and rejects one past a call, load, store, `alloc`, pointer `bitcast` or
-block that is no check, and a repetition before the first check.
+of still instruction and rejects a repetition before the first check.
 
-*A duplicate comparison with an integer constant, past any instruction* (same theorem). A
-comparison with an integer constant operand (`DupCheck.intConst`) reads no memory in any
-environment (`DupCheck.evalMem_cmp_lifted`: its step is a lifted result, `DupCheck.Lifted`):
-`Sem`'s pointer arm of the comparison reads both operands with `ptrOperand`, which is stuck on an
-integer constant (`Drop.ptrOperand_int`, a packed struct constant included), so whichever operand
-is the constant, that arm is stuck before it reads memory. So where
-the first comparison has the value `v`, it has `v` on every memory (`DupCheck.Lifted.run_ok`),
-and `DupCheck.Known` carries that past any instruction (`dupTail`'s `wide`). An instruction runs
-the rest of its list only in its own binding or, debug information, in the environment it found
-(`DupCheck.execInst_congr`, by cases on every operation), so it may stand between where it binds
-neither `x` nor an operand. This binds `layout.writeTable`'s second check of `i < 3` in every
-version (a store between) and `slices.sentinelArr`'s second `i <= 3` at 0.16 and 0.17 (a load
-between). `CanonCheck.lean` binds a duplicate with a constant past each of its instructions that
-are not still (a call, a load, a store, an alloc, a pointer bitcast, an empty block, an inline
-block with a call, a `slice_len`), compared before it and checked after it too, and rejects one
-whose instruction between binds the operand or the comparison again.
+*A duplicate comparison with an operand that is no pointer, past any instruction*
+(`DupCheck.execFunc_dupTyped`). A comparison reads no memory where an operand is no pointer
+operand (`DupCheck.evalMem_cmp_lifted_of`: its step is a lifted result, `Sem.Lifted`): `Sem`'s
+pointer arm of the comparison reads both operands with `ptrOperand` before it reads memory, and
+`ptrOperand` is stuck on an integer constant (`Drop.ptrOperand_int`, a packed struct constant
+included; `DupCheck.evalMem_cmp_lifted`, every environment) and on an instruction that the
+environment binds at a type that is no plain pointer: `ptrOperand` reads the type that the
+environment records with the value (`Sem.operandTy`), and every binding is at its instruction's
+own type. So where the first comparison has the value `v`, it has `v` on every memory
+(`Sem.Lifted.run_ok`), and `DupCheck.Known` carries that past any instruction (`dupTail`'s
+`wide`). An instruction runs the rest of its list only in its own binding or, debug information,
+in the environment it found (`Sem.execInst_congr`, by cases on every operation), so it may stand
+between where it binds neither `x` nor an operand.
 
-Not covered, and rejected by the binding: `x <= x + y`, a duplicate with a constant other than an
-integer (an enum tag, a float) or of two instructions' values
-past an instruction that may change the memory (a call, a store, or a load, which records its
-access in the memory), and a `0 <= x` whose comparison and check are separated by an instruction
-that is not `TrueCheck.between`. The first is true only after what ran before it, and only for
-operands of one signedness: `Sem`'s `add` takes its operands at the width of its type whatever
-their signedness, and the comparison takes its sign and width from the static type of its
-first operand (`Sem.cmpTy?`, decision 2026-12-17; before it the value's sign, audit finding 2),
-so it holds for an `x` of an unsigned type with the `add` at that type, past an `add` that
-returned. The second needs that its operands are
-not bound to pointers, which `Sem` does not carry: `evalMem`'s pointer arm of a comparison
-dispatches on the runtime value of its first operand (a pointer reads the memory), and `Walk.execFunc_walk` quantifies
-over every environment. Its proof needs a walk that carries a typing fact about the bindings
-(each ID bound at its instruction's type) past the instructions between.
+For an instruction operand, the walk carries the typing of the environment:
+`Walk.execFunc_walk_inv` is the walk for an invariant `I` of the environment that holds of the
+empty one and that each binding of an instruction of the function keeps (a test `P` of every
+instruction that the body runs, `Walk.everyBody`), and needs the list rewrite only in the
+environments of `I`; `Walk.execFunc_walk` is its instance for the trivial invariant.
+`DupCheck.execFunc_dupTyped` takes `I = Drop.EnvT T` (every binding at its static type in a
+table `T`), with the obligation that every instruction of the function has its type in `T`, and
+drops a duplicate past any instruction where an operand is `DupCheck.noPtr` (an integer
+constant, or an instruction whose type in `T` is no plain pointer). The native binding
+`CanonCertificate.dupBound` builds `T` from the first type of each ID (`typeTable`, as
+`dropBound` does) and checks the obligation; a function that binds an ID at two types fails it,
+so only its duplicates with an integer constant are bound (`DupCheck.execFunc_dup`, no typing
+obligation) and the others stay trusted. This binds `layout.writeTable`'s second check of `i < 3` in every
+version (a store between), `slices.sentinelArr`'s second `i <= 3` at 0.16 and 0.17 (a load
+between), and integer duplicates of two instructions' values past a call, a store or a load.
+`CanonCheck.lean` binds a duplicate with a constant and one of two integer arguments past each of
+its instructions that are not still (a call, a load, a store, an alloc, a pointer bitcast, an
+empty block, an inline block with a call, a `slice_len`), compared before it and checked after
+it too, and rejects one whose instruction between binds the operand or the comparison again, a
+pointer duplicate past a call, and one whose operand's ID is bound at a pointer type as well.
+
+Not covered, and rejected by the binding: `x <= x + y`, a duplicate whose operands are both
+pointers, or constants other than integers (an enum tag, a float), past an instruction that may
+change the memory (a call, a store, or a load, which records its access in the memory), and a
+`0 <= x` whose comparison and check are separated by an instruction that is not
+`TrueCheck.between`. The first is true only after what ran before it, and only for operands of
+one signedness: `Sem`'s `add` takes its operands at the width of its type whatever their
+signedness, and the comparison takes its sign and width from the static type of its first
+operand (`Sem.cmpTy?`, decision 2026-12-17; before it the value's sign, audit finding 2), so it
+holds for an `x` of an unsigned type with the `add` at that type, past an `add` that returned:
+the recorded types (`Drop.EnvT`, which `Walk.execFunc_walk_inv` carries) suffice, and no value
+typing of `Sem` is needed. Its binding is not built yet. A pointer duplicate past a call is not
+even `≼` (`CanonCheck.lean`, `dup_not_ub`).
 
 ### How SEM-06 shrinks
 
@@ -1120,9 +1137,9 @@ causal controls on fabricated outcomes.
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
   `zeroLeBound` and of `dupBound` (a duplicate past each kind of still instruction bound, and
-  one with an integer constant past every other kind; one of two instructions' values past an
-  instruction that may change the memory, one past an instruction that binds its operand again,
-  or one before the first check not), and the duplicates the rewrite still drops and keeps.
+  one with an integer constant or of two integer arguments past every other kind; a pointer
+  one past a call, one whose operand's ID is also bound at a pointer type, one past an
+  instruction that binds its operand again, or one before the first check not), and the duplicates the rewrite still drops and keeps.
 * `tests/roadmap/air-semantics/CanonTags.lean` (`lake env lean --run`): the Zig 0.17.1 tag
   rewrites through the certificate path: a `versionTags` rename decodes alike and binds, a 0.17.1
   tag in a 0.16.0 file (and the reverse) is rejected before any rewrite, a `boolOps` rename of a

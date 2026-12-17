@@ -11,13 +11,15 @@ import ZigLean.Sep.Full.LockSteps
 16 bytes (the state, the event, the padding) with the `Tally`'s extent to the protocol's rest
 (`FOwned.give`; the bytes are then read as their cells, `Rest`), and the mutex with the counter to
 the lock (`FLock.Inv.make`). The event starts with every thread out of its code
-(`FEvent.Inv.start`). Once for every version; each version's walk gives the `Tally`'s bytes after
-its store.
+(`FEvent.Inv.start`). Once for every version: the one walk (`ThreadWaitGroupCode.main_wp`,
+`Code.lean`) gives the `Tally`'s bytes after its store (`bs0`, from the instance's `zT_bytes`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Threadsync.WG
+
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
@@ -91,7 +93,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (hN : bs.extract 20 24 = Enc.encode (0 : BitVec 32))
     (hA : A % 8 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rM, rM.Plain ∧ proto.inv (upd G0 0 (gO rM { ph := .pre })) m := by
+    ∃ rM, rM.Plain ∧ (proto Lo taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   -- the block: every byte of the `Tally` is `main`'s
@@ -139,7 +141,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       rw [hext 8 12 (by decide), hE]; exact intOfBytes_rmw 0)
     (hfpW EV rfl (by decide))
   -- the mutex holds 0
-  have h0 : L.U32 m 0 := by
+  have h0 : (L Lo).U32 m 0 := by
     show (intOfBytes 32 (curBytes m 0 16 4)).run = _
     unfold curBytes; rw [hblk]
     simp only [Option.map_some, Option.getD_some]
@@ -206,7 +208,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   refine ⟨rsum (cellsAt BoxW m) rE, FLock.Inv.make (t := 0) (rL := rN) (rW := rW) ho''
     rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdNW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
-    ⟨blk, hblk, hl, by rw [hS]; decide, by show (blk.addr + 16) % 4 = 0; rw [hAd]; omega,
+    ⟨blk, hblk, hl, by rw [hS]; exact of_decide_eq_true rfl, by show (blk.addr + 16) % 4 = 0; rw [hAd]; omega,
       by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
     h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
@@ -268,11 +270,11 @@ theorem proj {m : Mem} (hb : BlkOk m) {k : Nat} (hk : k ≤ 24) :
   exact ptrProject_block_run hb rfl (by decide) (by simp [bPtr, hsz]; omega)
 
 /-- The `Tally` is block 0, from the protocol's invariant. -/
-theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) : BlkOk m := by
+theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) : BlkOk m := by
   obtain ⟨rX, -, hu⟩ := hi; exact hu.blk
 
 /-- A field pointer of the `Tally` from the protocol's invariant. -/
-theorem projI {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {k : Nat} (hk : k ≤ 24) :
+theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) {k : Nat} (hk : k ≤ 24) :
     (ptrProject bPtr (·.add k)).run m = pure (bPtr.add k, m) :=
   proj (blk_inv hi) hk
 
