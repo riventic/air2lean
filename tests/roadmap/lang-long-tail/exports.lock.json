@@ -857,7 +857,7 @@
   "manifest_sha256": "572c88c9e7e2115e4805ce7850c3b83bd4e5908cf2f746890a0450e97cdbb870",
   "schema": 1,
   "sources_sha256": {
-    "bool_casts.zig": "67aa31daecacced8ecbc5c0bee0e631bca0d81d2c3175da54b2534ac4ae1616b",
+    "bool_casts.zig": "ed6e8580b2dc3a5d0d3d22ccde71dd9311afe9031f87b326d4c38b1f7895e21a",
     "error_ints.zig": "db4f8b072e23f7189edf6216131c7dc67c9eb9d5a32c74ee42eb962bfc798417",
     "error_params.zig": "eb0589f0c0d6a4a48aac6c452116ac3f3e5618a8c3d1a1354cff5b9cc565d69a",
     "extern_storage.zig": "c5da4528e0ce93b6b1ad539a8647552a86266e4411a391cd1098779e932657ad",
