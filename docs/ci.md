@@ -978,6 +978,10 @@ each test stands. A test file that runs longer than `--timeout` (default: the sc
 and has failed (`scripts/par.py`, `Job.timeout_s`), so a hung test fails the gate. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
 scripts, which likewise start no Lean and no compiler.
 
+Preflight also runs `scripts/doc-links.py`: every Markdown link and anchor in the tracked files,
+and every `docs/<page>.md` or `<page>.md#anchor` named in a script, workflow, data file or Lean
+comment, must resolve (offline; external URLs are not fetched).
+
 ### Current declarations
 
 - Narrowed to top-level directories (from the syscall traces of run 38187552806 under the

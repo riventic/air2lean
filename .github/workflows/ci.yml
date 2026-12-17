@@ -14,7 +14,7 @@ on:
   merge_group:
   workflow_dispatch:
   # Nightly on main: every part on the whole, unrestricted checkout, nothing reused or recorded
-  # (docs/ci.md#nightly-full-run).
+  # (docs/ci.md#restricted-checkout).
   schedule:
     - cron: "17 2 * * *"
 
