@@ -10,8 +10,12 @@ state, so two adjacent reads may differ, and no request makes a monotone clock r
 translator binds) gives the `i`-th clock read of the run `Env.clock k i` and counts the read.
 So OSK-01 is ENV-02's clock with the run's read count as the state (`Ops.withOsClock`, for any
 I/O operations): `readClock_withOsClock` is the read, and `withOsClock_contract` gives the
-contract from the clock conjunct of `Os.Env.Valid` (`clock_mono`) and the contract of the I/O
-operations. There is one clock model in E03 (decision of 2026-12-17, PR #1138).
+contract from the clock conjunct of `Os.Env.Valid` (`Os.Env.ClockMono`) and the contract of the
+I/O operations (decision of 2026-12-17, PR #1138). What this does not give: the host installed in
+`Zig.Mem` (`Mem.host`) and the run's read count (`Mem.os.clockReads`) are two places, and nothing
+yet keeps a host state equal to `(s, clockReads)` along a run; that tie is the environment
+resource of engine-ledger row `env-host-resource`, so a client proved against `Contract` does not
+yet speak about translated `clock_gettime`.
 -/
 
 namespace Zig.Env
@@ -36,10 +40,10 @@ theorem readClock_withOsClock {σ : Type} (ops : Ops σ) (env : Os.Env) (k : Os.
           clockReads := ((ops.withOsClock env).clock (s, m.os.clockReads) k).2.2 } }) := rfl
 
 /-- **The contract holds for OSK-01's clocks**: the I/O operations' contract and OSK-01's
-monotone clocks (`Os.Env.Valid.clock_mono`) give `Contract (ops.withOsClock env)`. -/
+monotone clocks (`Os.Env.ClockMono`, `Valid`'s `clock_mono`) give
+`Contract (ops.withOsClock env)`. -/
 theorem withOsClock_contract {σ : Type} {ops : Ops σ} {errs : List IoError} (env : Os.Env)
-    (hc : Contract ops errs)
-    (hmono : ∀ k, k.monotone = true → ∀ i j, i ≤ j → env.clock k i ≤ env.clock k j) :
+    (hc : Contract ops errs) (hmono : env.ClockMono) :
     Contract (ops.withOsClock env) errs where
   readBound s h max bytes s' ho hr :=
     hc.readBound s.1 h max bytes _ ho (Prod.ext (congrArg Prod.fst hr) rfl)

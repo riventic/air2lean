@@ -4,9 +4,9 @@ import ZigLean.Env.Host
 # Selected environment-operation interface (E03)
 
 A boundary for handle-based reads/writes, partial success, enumerated errors, cleanup and
-clock reads (OSK-01's clocks, each read an operation; ENV-02). `Zig.Mem` carries one installed `Host`; translated code reaches it only
-through the registry-bound Linux primitives of `ZigLean/Env/Linux.lean` (ENV-03), never
-through a built-in call. Every environment-dependent result is a field of `Ops` over an
+clock reads. `Zig.Mem` carries one installed `Host`; translated code reaches it only through
+the registry-bound Linux primitives of `ZigLean/Env/Linux.lean` (ENV-03), never through a
+built-in call. Every environment-dependent result is a field of `Ops` over an
 arbitrary state `σ`; `σ` may hold an oracle stream, so the model fixes no host behavior.
 `Contract` is the only knowledge a client gets about those results. No correspondence to
 an operating system, CPython or browser host import is claimed; see
@@ -168,5 +168,17 @@ theorem Contract.replay {σ : Type} {ops : Ops σ} {errors : List IoError} (hc :
     rw [Ops.replay_next]
     simpa only [Ops.replay, Ops.stateAfter_append] using
       hc.clockMonotone (ops.stateAfter s0 hist) r k hk
+
+/-- The default host meets the contract: no handle is open, and its clocks read 0. -/
+theorem closedAll_contract (errors : List IoError) : Contract Ops.closedAll errors where
+  readBound := by intro s h max bytes s' ho; simp [Ops.closedAll] at ho
+  readError := by intro s h max e s' ho; simp [Ops.closedAll] at ho
+  readFrame := by intro s h max h' ho; simp [Ops.closedAll] at ho
+  writeProgress := by intro s h buf n s' ho; simp [Ops.closedAll] at ho
+  writeError := by intro s h buf e s' ho; simp [Ops.closedAll] at ho
+  writeFrame := by intro s h buf h' ho; simp [Ops.closedAll] at ho
+  closeReleases := by intro s h ho; simp [Ops.closedAll] at ho
+  closeFrame := by intro s h h' _; rfl
+  clockMonotone := by intro s r k _; cases r <;> simp [Ops.next, Ops.closedAll]
 
 end Zig.Env
