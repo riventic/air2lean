@@ -2,7 +2,8 @@
 """Designated mutants of the aarch64 CPU-feature rejections: the outline-atomics `cmpxchg`
 (`CheckCtx.checkOutlineAtomic`, `Dialect.cas16ViaHelper`), the `seq_cst` load with `lse2`
 (`CheckCtx.checkSeqCstLowering`, `Dialect.scLoad16ViaLdp`) and the CPU features without
-evidence (`BuildProfile.collect`, `Target.sweptFeatures`).
+evidence (`BuildProfile.collect`, `Target.sweptFeatures`) and aarch64 float alignment caps (`Dialect.floatAlignCap`,
+`Target.floatAlign8`).
 
 `run WORK --zig-air ZIG...` builds, per mutant, a check tree (scripts/check-tree.py) whose
 mutated translator source carries the mutant, builds the translator there with Lake and runs
@@ -26,6 +27,12 @@ kill. Run it under scripts/build-guard.py. `--self-test` checks every anchor.
   evidence for (`lse128`, `rcpc3`, an unknown name) is admitted (the finding of
   docs/architecture-audit/unprobed-cpu-feature-sets.md back); killed by `test_cpu_features.py`'s
   check.
+- `float-align-cap-dropped`: `normalize` gives a float no alignment cap; killed by
+  `test_float_align.py` at Zig 0.17.1 (the 8-aligned `f80` export is rejected).
+- `float-align8-every-version`: the `floatAlign8` caps hold at every Zig version; killed by
+  `test_float_align.py` at Zig 0.16.0 and older (the 16-aligned `f80` export is rejected).
+  The two float mutants are killed at different versions: run them with a 0.17.1 compiler and an
+  older one (`--zig-air` twice).
 """
 import argparse
 import importlib.util
@@ -48,6 +55,8 @@ KIND = "  let .cmpxchg weak ptr .. := op | return\n"
 LSE2 = '  d.aarch64Lowers (d.features.contains "lse2")\n'
 SC_LOAD = "  let .atomicLoad ptr .seqCst := op | return\n"
 ADMITTED = "          unless admitted.contains f do\n"
+FLOAT_CAP = "      let l := { l with alignCap := dialect.floatAlignCap bits }\n"
+FLOAT_VERSIONS = "    else if t.floatAlign8.any fun (b, vs) => b == bits && vs.contains d.version then some 8\n"
 # mutant -> (file, [(old, new)])
 MUTANTS = {
     "outline-atomic-ignores-features": ("Air2Lean/Air/Dialect.lean",
@@ -58,9 +67,15 @@ MUTANTS = {
     "sc-load16-any-order": ("Air2Lean/Check.lean", [(SC_LOAD, "  let .atomicLoad ptr _ := op | return\n")]),
     "cpu-feature-admission-dropped": ("Air2Lean/Air/Profile.lean",
                                       [(ADMITTED, "          unless true do\n")]),
+    "float-align-cap-dropped": ("Air2Lean/Air/Normalize.lean",
+                                [(FLOAT_CAP, "      let l := { l with alignCap := none }\n")]),
+    "float-align8-every-version": ("Air2Lean/Air/Dialect.lean",
+                                   [(FLOAT_VERSIONS, FLOAT_VERSIONS.replace("vs.contains d.version", "!vs.isEmpty"))]),
 }
 # mutant -> its killer, when not KILLER
-KILLERS = {"cpu-feature-admission-dropped": "tests/roadmap/aarch64-abi/test_cpu_features.py"}
+KILLERS = {"float-align-cap-dropped": "tests/roadmap/aarch64-abi/test_float_align.py",
+           "float-align8-every-version": "tests/roadmap/aarch64-abi/test_float_align.py",
+           "cpu-feature-admission-dropped": "tests/roadmap/aarch64-abi/test_cpu_features.py"}
 
 
 def load_test(killer):

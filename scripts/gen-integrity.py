@@ -282,7 +282,7 @@ FIXTURES = [
      f"tests/roadmap/allocation-policy/air/0.17.1/{prog}-linux",
      ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog, module in (("policy", "PolicyLinux"),)
+    for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
 ] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
@@ -383,6 +383,13 @@ FIXTURES = [
     (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/Gen.lean",
      f"tests/roadmap/tuple-memory/air/{v}/tuple_memory",
      ["--namespace", f"TupleMemory.V{v.replace('.', '_')}", "--prefix", "tuple_memory."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # union-field-write/check.sh (docs/architecture-audit/2026-12-17-union-field-write-default.md):
+    # one translation per version.
+    (f"tests/roadmap/union-field-write/UnionFieldWrite/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/union-field-write/air/{v}/union_field_write",
+     ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.

@@ -19,7 +19,9 @@
 # inside a plain admission) the guard is plain, at most 11000 MiB or the enclosing limit, the
 # units' requests share it, and the package is built with --lean-threads. Each unit's wall time, peak RSS and time by process kind go to
 # DIR/units.json; the longest are printed. The guard waits up to AIR2LEAN_LOCK_WAIT seconds
-# (default 3600) for the build lock.
+# (default 3600) for the build lock. Use a fresh DIR per run. During execution,
+# DIR/units/progress.txt shows starts and results in real time. Only the final
+# exit status covers shared checks and whole-run failures.
 set -euo pipefail
 cd "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -33,7 +35,7 @@ while [ $# -gt 0 ]; do
     --lean-threads) threads=${2:?--lean-threads needs a number}; shift 2 ;;
     --only) args+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
     --rerun) args+=("$1"); shift ;;
-    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "fixture-checks: unknown argument $1" >&2; exit 2 ;;
   esac
 done

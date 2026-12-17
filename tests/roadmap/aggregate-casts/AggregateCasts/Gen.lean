@@ -10,13 +10,13 @@ structure Word where
 
 def Word.get_int (u : Word) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def Word.modify_int (g : BitVec 32 → BitVec 32) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def Word.set_int (v : BitVec 32) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Word.get_bytes (u : Word) : Zig.Result (Vector (BitVec 8) 4) := Zig.Raw.get (Vector (BitVec 8) 4) u.bytes
 
-def Word.modify_bytes (g : Vector (BitVec 8) 4 → Vector (BitVec 8) 4) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 8) 4) u.bytes)))⟩
+def Word.set_bytes (v : Vector (BitVec 8) 4) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc Word where
   size := 4
@@ -30,13 +30,13 @@ structure Short where
 
 def Short.get_a (u : Short) : Zig.Result (BitVec 8) := Zig.Raw.get (BitVec 8) u.bytes
 
-def Short.modify_a (g : BitVec 8 → BitVec 8) (u : Short) : Short :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 8) u.bytes)))⟩
+def Short.set_a (v : BitVec 8) (u : Short) : Short :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Short.get_b (u : Short) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def Short.modify_b (g : BitVec 32 → BitVec 32) (u : Short) : Short :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def Short.set_b (v : BitVec 32) (u : Short) : Short :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc Short where
   size := 4

@@ -1402,7 +1402,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_every_shipped_proof_module_is_indexed(self):
         # Every module with a theorem the selected translation elaborates (one outside an inactive
-        # `when_defined` block, as `Proofs/Threadsync/Cond.lean`'s macOS `epWake_wp` on Linux).
+        # `when_defined` block, as `Proofs/Threadsync/ThreadMutex.lean`'s macOS `lock_wp` on Linux).
         files = {f for f, _ in self.entries}
         repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
         for rel, lean in sorted(repo.files.items()):
@@ -1446,13 +1446,13 @@ class RepositoryTests(unittest.TestCase):
     def test_kernel_reviewed_gaps_are_indexed(self):
         """Premises that the compiled graph showed and the source index once missed."""
         # Field notation on `hC : L.Fits (C.prim L) P U ok` (`hC.lph`, `L.ph_set`) reaches the lock
-        # contract and the translation. (`Sync.gR_lph`, where the gap was found, is now the library's
-        # `IoCondCode.gR_lph`, which the index does not cover; this is its `Thread.Condition` twin,
-        # which names no translation since `ThreadCondCode`, so it reaches neither a TRU premise nor
-        # a generated module's profile premise PRF-01.)
+        # contract and the translation. (`Sync.gR_lph`, where the gap was found, and its
+        # `Thread.Condition` twin `gRD_lph` are now library lemmas, which the index does not cover;
+        # `w1_body` uses `hC.lph` in its walk and names no translation since `ThreadCondCode`, so it
+        # reaches neither a TRU premise nor a generated module's profile premise PRF-01.)
         self.assertLessEqual({"SEM-03", "ORD-01"},
                              set(self.premises_of("Proofs/Threadsync/CondCode.lean",
-                                                  "Zig.Full.ThreadCondCode.gRD_lph")))
+                                                  "Zig.Full.ThreadCondCode.w1_body")))
         # A theorem at an instance of a code structure reaches its translation (TRU-02) and that
         # translation's profile: the public module's PRF-01, a golden case's PRF-02.
         self.assertLessEqual({"PRF-01", "TRU-02"},

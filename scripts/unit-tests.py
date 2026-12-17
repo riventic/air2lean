@@ -64,6 +64,7 @@ BUILT = 'uses build outputs or a compiler when it finds them'
 OUTSIDE = {
     'tests/roadmap/aarch64-abi/test_cpu.py': LAKE,
     'tests/roadmap/aarch64-abi/test_cpu_features.py': SELF_TEST,
+    'tests/roadmap/aarch64-abi/test_float_align.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_float_atomics.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_futex.py': LAKE,
     'tests/roadmap/aarch64-abi/test_mul_add.py': SELF_TEST,
@@ -115,6 +116,7 @@ OUTSIDE = {
     'tests/roadmap/profiles/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_lemmas.py': ARGUMENT,
+    'tests/roadmap/residual-sites/test_residual_sites.py': SELF_TEST,
     'tests/roadmap/stable-generation/test_cli.py': ARGUMENT,
     'tests/roadmap/theorem-universe/test_universe.py': LAKE,
     'tests/roadmap/thread-locals/test_cli.py': ARGUMENT,
