@@ -44,12 +44,12 @@ theorem signed_of_tag (e : BigEnumSigned.E) :
 
 /-! ## A tag without a name panics (`invalidEnumValue`), a named one is its value -/
 
-example : BigEnumDense128.of 128 = throw .panic := by decide +kernel
-example : BigEnumDense128.of 127 = pure .v127 := by decide +kernel
-example : BigEnumSparse.of 1 = throw .panic := by decide +kernel
-example : BigEnumSparse.of 65535 = pure .v30 := by decide +kernel
-example : BigEnumSigned.of (-128) = pure .v154 := by decide +kernel
-example : BigEnumSigned.of 127 = pure .v239 := by decide +kernel
+example : BigEnumDense128.of 128 = throw .panic := rfl
+example : BigEnumDense128.of 127 = pure .v127 := rfl
+example : BigEnumSparse.of 1 = throw .panic := rfl
+example : BigEnumSparse.of 65535 = pure .v30 := rfl
+example : BigEnumSigned.of (-128) = pure .v154 := rfl
+example : BigEnumSigned.of 127 = pure .v239 := rfl
 
 /-! ## `fsym`: each exhaustive enum's encoding is lawful (a store), derived from its tree -/
 
