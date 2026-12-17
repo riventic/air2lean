@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.autoTupleErrToInt",
+ "name": "reject_items.unionErrToInt",
  "module": "root",
  "src": {
   "file": "reject_items.zig",
   "module": "reject_items",
-  "decl_line": 25
+  "decl_line": 34
  },
  "params": [
   0
@@ -116,38 +116,42 @@
    "k": "noreturn"
   },
   {
-   "k": "struct",
-   "name": "reject_items.autoTupleErrToInt__struct_232",
+   "k": "union",
+   "name": "reject_items.V",
    "module": "root",
    "layout": "auto",
+   "tag": 5,
    "fields": [
     {
-     "name": "t",
-     "ty": 5,
-     "offset": 0
+     "name": "e",
+     "ty": 6
+    },
+    {
+     "name": "x",
+     "ty": 7
     }
    ],
    "abi_size": 4,
    "abi_align": 2
   },
   {
-   "k": "tuple",
+   "k": "enum",
+   "name": "@typeInfo(reject_items.V).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 8,
+   "exhaustive": true,
    "fields": [
     {
-     "ty": 6,
-     "offset": 0
+     "name": "e",
+     "value": "0"
     },
     {
-     "ty": 7,
-     "offset": 2
-    },
-    {
-     "ty": 7,
-     "offset": 3
+     "name": "x",
+     "value": "1"
     }
    ],
-   "abi_size": 4,
-   "abi_align": 2
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "error_set",
@@ -162,6 +166,13 @@
    "k": "int",
    "signed": false,
    "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
    "abi_size": 1,
    "abi_align": 1
   }
