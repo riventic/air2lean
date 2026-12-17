@@ -385,8 +385,8 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
       have hc : packedCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
-        simpa only [operandTy, Val.constTy?, Option.getD_some] using h.2.2
-      simp only [evalMem, ptrOperand_int, evalPure, hc, h.1, h.2.1, usizeOf?]
+        simpa only [operandTy, Val.constTy?, Option.getD_some] using h.2
+      simp only [evalMem, ptrOperand_int, evalPure, hc, h.1.1, h.1.2, usizeOf?]
       split
       · split <;> rfl
       · split
