@@ -110,4 +110,10 @@ for v in "${versions[@]}"; do
   done
   echo "$v: translation, kernel proofs and $(wc -l < "$lines" | tr -d ' ') model lines match x86_64 and aarch64"
 done
+# Mutants of the retained 0.17.1 translation (mutations.py): each builds and fails the model.
+python3 -B "$dir/mutations.py" --self-test
+python3 -B "$dir/mutations.py" generate "$work/mutants" | while read -r name module; do
+  python3 -B scripts/fixtures.py mutant "union-field-write-$name" --src "$work/mutants/$name" --fails "$module"
+  python3 -B "$dir/mutations.py" kill "$name"
+done
 echo 'union-field-write translation, proof and native-agreement gates passed'

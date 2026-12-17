@@ -35,7 +35,7 @@ theorem union_s390x :
     ((S390x.unionBytes 0x1234).run' (S390x.mem0 .fresh)).run = some (.ok #v[0x12, 0x34]) ∧
     ((S390x.unionFromBytes #v[0x12, 0x34]).run' (S390x.mem0 .fresh)).run = some (.ok 0x1234) ∧
     (S390x.unionLow 0x1234).run = some (.ok 0x34) ∧
-    (S390x.unionWriteLow 0x1234 0xab).run = some (.ok 0x12ab) ∧
+    ((S390x.unionWriteLow 0x1234 0xab).run' (S390x.mem0 .fresh)).run = some (.ok 0x12ab) ∧
     ((S390x.halfBytes one).run' (S390x.mem0 .fresh)).run = some (.ok #v[0x3c, 0x00]) := by
   decide +kernel
 
@@ -75,7 +75,7 @@ theorem union_mips64 :
     ((Mips64.unionBytes 0x1234).run' (Mips64.mem0 .fresh)).run = some (.ok #v[0x12, 0x34]) ∧
     ((Mips64.unionFromBytes #v[0x12, 0x34]).run' (Mips64.mem0 .fresh)).run = some (.ok 0x1234) ∧
     (Mips64.unionLow 0x1234).run = some (.ok 0x34) ∧
-    (Mips64.unionWriteLow 0x1234 0xab).run = some (.ok 0x12ab) ∧
+    ((Mips64.unionWriteLow 0x1234 0xab).run' (Mips64.mem0 .fresh)).run = some (.ok 0x12ab) ∧
     ((Mips64.halfBytes one).run' (Mips64.mem0 .fresh)).run = some (.ok #v[0x3c, 0x00]) := by
   decide +kernel
 
@@ -111,7 +111,7 @@ theorem union_x64 :
     ((X64.unionBytes 0x1234).run' (X64.mem0 .fresh)).run = some (.ok #v[0x34, 0x12]) ∧
     ((X64.unionFromBytes #v[0x12, 0x34]).run' (X64.mem0 .fresh)).run = some (.ok 0x3412) ∧
     (X64.unionLow 0x1234).run = some (.ok 0x34) ∧
-    (X64.unionWriteLow 0x1234 0xab).run = some (.ok 0x12ab) ∧
+    ((X64.unionWriteLow 0x1234 0xab).run' (X64.mem0 .fresh)).run = some (.ok 0x12ab) ∧
     ((X64.halfBytes one).run' (X64.mem0 .fresh)).run = some (.ok #v[0x00, 0x3c]) := by
   decide +kernel
 
