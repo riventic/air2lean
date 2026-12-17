@@ -1633,9 +1633,9 @@ theorem execFunc_cellFree (prog : Prog) {o : Oracle} (ho : Oracle.CellFree o) (f
     -- The entry tick and frame, the frees and the frame's release are unit steps around it.
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
       simp only [execFunc, h, ht, hf, Bool.false_eq_true, ↓reduceIte] <;>
-      repeat' (first
+      (repeat' (first
         | refine hcore _ fun e _ he => ?_
-        | refine mok_bind fun _ => ?_) <;>
+        | refine mok_bind fun _ => ?_)) <;>
       cases e <;> first | exact mok_pure he | exact mok_lift rok_stuck
   · simp only [execFunc, h, Bool.false_eq_true, ↓reduceIte]
     exact mok_lift rok_stuck

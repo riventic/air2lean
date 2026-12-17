@@ -3033,9 +3033,19 @@
           "path": "tests/roadmap/loop-tactics/Queue.lean",
           "category": "other",
           "anchor": "/-- `queue-sum-off-by-one`: the same walk does not prove a sum one too large. -/"
+        },
+        {
+          "name": "entry-frame-dropped",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "entry-frame-kept",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "The queue mutants are fail_if_success walks next to a control walk in Queue.lean; the CI step that elaborates the file records their kills."
+      "note": "The queue mutants are fail_if_success walks next to a control walk in Queue.lean; the CI step that elaborates the file records their kills. The entry-frame mutants drop a step of the AIR reference's frame charge of a recursive memory function (Sem.execFunc, Program.framed); SemArms and the committed pointers.addDown certificate kill them (tests/roadmap/air-semantics/mutations.py)."
     },
     "P04": {
       "categories": [],

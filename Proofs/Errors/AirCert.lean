@@ -3855,9 +3855,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_
 @_root_.Air2Lean.ModelBinding))⟩
 
 theorem policies : program.tickPolicies =
-    #[("errors.digitOrZero", { loop := false, entry := false }),
-      ("errors.parseDigit", { loop := false, entry := false }),
-      ("errors.sumDigits", { loop := false, entry := false })] := by
+    #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
+      ("errors.parseDigit", { loop := false, entry := false, frame := false }),
+      ("errors.sumDigits", { loop := false, entry := false, frame := false })] := by
   decide +kernel
 
 /-- The decoded canonical AIR of `errors.digitOrZero` in the original program. -/
@@ -3868,6 +3868,8 @@ theorem policy_digitOrZero : program.ticked "errors.digitOrZero" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 theorem entry_digitOrZero : program.entryTicked "errors.digitOrZero" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem frame_digitOrZero : program.framed "errors.digitOrZero" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 
 /-- The decoded canonical AIR of `errors.parseDigit` in the original program. -/
 def air_parseDigit : _root_.Air2Lean.Func := source_1
@@ -3877,6 +3879,8 @@ theorem policy_parseDigit : program.ticked "errors.parseDigit" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 theorem entry_parseDigit : program.entryTicked "errors.parseDigit" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem frame_parseDigit : program.framed "errors.parseDigit" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
 
@@ -3898,7 +3902,7 @@ theorem digitOrZero_step (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program gen air_digitOrZero [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0 := by
   conv => rhs; rw [Errors.digitOrZero]
-  simp only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, source_0, callee_0, gen]
+  simp only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, gen]
 
 theorem digitOrZero_fix (args : List Value)
     (h : argsOk air_digitOrZero air_digitOrZero.params.toList args = true) :
@@ -3918,7 +3922,7 @@ theorem parseDigit_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program call air_parseDigit [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.ofExcept (fun x => (Value.int false 8 x)) v), m)) <$> Errors.parseDigit p0 := by
   conv => rhs; rw [Errors.parseDigit]
-  simp only [air_parseDigit, air_sem, policy_parseDigit, entry_parseDigit, source_1]
+  simp only [air_parseDigit, air_sem, policy_parseDigit, entry_parseDigit, frame_parseDigit, source_1]
 
 theorem parseDigit_fix (args : List Value)
     (h : argsOk air_parseDigit air_parseDigit.params.toList args = true) :
@@ -3972,7 +3976,7 @@ theorem digitOrZero_complete (p0 : BitVec 8) (m : Zig.Mem) :
     intro a0 m hfixed
     conv => lhs; delta Errors.digitOrZero
     rw [runOn_of_lookup (by decide) lookup_digitOrZero]
-    simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, source_0, callee_0, Env.val, Frame.cell]
+    simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, Env.val, Frame.cell]
     all_goals repeat (first
       | exact Lean.Order.PartialOrder.rel_refl
       | exact parseDigit_complete _ _
@@ -3983,10 +3987,10 @@ theorem digitOrZero_complete (p0 : BitVec 8) (m : Zig.Mem) :
          | (conv => lhs; rw [← bind_pure_comp]
             refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
          intro r _
-         cases r <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, source_0, callee_0, Env.val, Frame.cell])
+         cases r <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, Env.val, Frame.cell])
       | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-         intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, source_0, callee_0, Env.val, Frame.cell])
-      | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, source_0, callee_0, Env.val, Frame.cell, *])
+         intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, Env.val, Frame.cell])
+      | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, Env.val, Frame.cell, *])
       | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
       | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)
