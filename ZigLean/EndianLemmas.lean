@@ -273,7 +273,12 @@ theorem ByteOrder.arrangeWords_arrangeWords (o : ByteOrder) : ∀ (ws : List Nat
     show o.arrangeWords (k :: ks)
       (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)) = bs
     rw [ByteOrder.arrangeWords, h1, h2, o.arrange_arrange, ByteOrder.arrangeWords_arrangeWords o ks]
-    simp
+    by_cases hk : k ≤ bs.size
+    · rw [Array.extract_append_extract, Nat.min_eq_left (Nat.zero_le k), Nat.max_eq_right hk]
+      simp
+    · rw [Array.eq_empty_of_size_eq_zero (show (bs.extract k bs.size).size = 0 by simp; omega),
+        Array.append_empty]
+      apply Array.ext <;> simp <;> omega
 
 /-- Undefined bytes stay undefined in any words. -/
 theorem ByteOrder.arrangeWords_replicate (o : ByteOrder) : ∀ (ws : List Nat) (n : Nat),
