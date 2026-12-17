@@ -5403,22 +5403,40 @@ def verify(expected, text, side):
     the next run starts after it, so every other input still has its own native outcome. A run
     that ended before its start marker is a mismatch: it ran no input."""
     policy = panic_policy()
-    got, alternative, crashed, start, started = {}, {}, set(), None, False
+    got, alternative, crashed = {}, {}, set()
+    cursor, running, started = 0, False, False
     errors = []
     for kind, value, rest in map(harness_line, text.splitlines()):
+        if side != "native" and kind in ("FUZZSTART", "FUZZEXIT"):
+            errors.append(f"error: unexpected {kind} in {side} output")
+            continue
         if kind in ("FUZZ", "FUZZALT"):
-            (got if kind == "FUZZ" else alternative)[value] = rest
+            outcomes = got if kind == "FUZZ" else alternative
+            if value in outcomes or value >= len(expected):
+                errors.append(f"error: {side} unexpected {kind} input {value}")
+                continue
+            if side == "native":
+                if not running or value != cursor or kind != "FUZZ":
+                    errors.append(f"error: native outcome {value} outside the expected run at {cursor}")
+                    continue
+                cursor += 1
+            outcomes[value] = rest
         elif kind == "FUZZSTART":
-            start, started = value, True
+            if running or value != cursor or value >= len(expected):
+                errors.append(f"error: unexpected native harness start at {value}, expected {cursor}")
+            running = started = True
         elif kind == "FUZZEXIT":
-            if start is None:
+            if not value.removeprefix("-").isdecimal() or int(value) == 0:
+                errors.append(f"error: invalid harness exit status {value}")
+                continue
+            if not running:
                 errors.append(f"error: {side} harness ended with status {value} before its start marker")
                 continue
-            at = next((k for k in range(start, len(expected)) if k not in got), len(expected))
-            if at == len(expected) or "illegal" not in expected[at]:
-                errors.append(f"error: {side} harness ended at input {at} with status {value}")
-            crashed.add(at)
-            start = None
+            if cursor >= len(expected) or "illegal" not in expected[cursor]:
+                errors.append(f"error: {side} harness ended at input {cursor} with status {value}")
+            crashed.add(cursor)
+            cursor += 1
+            running = False
     if side == "native" and not started:
         errors.append("error: native harness printed no start marker (FUZZSTART)")
     # A single-threaded concurrent entry: another schedule oracle must not change an outcome.
@@ -5429,6 +5447,8 @@ def verify(expected, text, side):
             continue
         if "illegal" in outcome:
             if side == "native":
+                if k not in got:
+                    errors.append(f"error: native input {k}: no outcome line or crash")
                 continue
             want = ["fail Zig.Error.illegal"]
         elif "ok" in outcome:
@@ -5472,10 +5492,7 @@ def run_harness(command, count, not_started=(126, 127)):
 
 
 def cmd_harness(args):
-    command = args.command[1:] if args.command[:1] == ["--"] else args.command
-    if not command:
-        print("error: harness: the harness command is missing")
-        return 2
+    command = args.command
     count = len(json.loads(Path(args.expected).read_text())["expected"])
     text = run_harness(command, count, tuple(int(s) for s in args.not_started.split(",")))
     if text is None:
@@ -5557,7 +5574,7 @@ def main(argv=None):
     harness.add_argument("output")
     harness.add_argument("--not-started", default="126,127",
                          help="exit statuses that mean the harness did not run (default 126,127)")
-    harness.add_argument("command", nargs=argparse.REMAINDER, help="-- the harness command")
+    harness.add_argument("command", nargs="+", help="-- the harness command")
     args = parser.parse_args(argv)
     return {"light": cmd_light, "emit": cmd_emit, "lean-checks": cmd_lean_checks, "control": cmd_control,
             "case": cmd_case, "recorded": cmd_recorded, "shrink": cmd_shrink, "verify": cmd_verify,

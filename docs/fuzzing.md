@@ -252,7 +252,9 @@ behaviour: any native outcome is accepted, the model must say `.illegal` (docs/f
 `zig_gen.py harness` then starts it again after that input (the harness takes its first input as
 an argument), so every other input still gets its own native outcome. Each run prints `FUZZSTART
 <input>` before it runs an input: a run that ends before its marker (killed at start-up) ran no
-input and is a mismatch, even where its first input is illegal.
+input and is a mismatch, even where its first input is illegal. Every input needs exactly one
+outcome or a recorded crash, in order. Only native runs may restart. A missing model outcome
+always fails verification.
 
 The profiles share these parts:
 

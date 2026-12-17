@@ -969,6 +969,26 @@ class ZigGenerator(unittest.TestCase):
         self.assertEqual(zig_gen.verify(expected, lean, "lean"), [])
         self.assertEqual(len(zig_gen.verify(expected, lean.replace("illegal", "overflow"), "lean")), 1)
 
+    def test_harness_docker_options_are_separate_from_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(zig_gen, "run_harness", return_value="") as run:
+            case = Path(tmp) / "expected.json"
+            case.write_text(json.dumps({"expected": [{"ok": 0}]}))
+            command = ["docker", "run", "--rm", "--platform", "linux/amd64", "image", "/case/driver"]
+            status = zig_gen.main(["harness", str(case), str(Path(tmp) / "output"),
+                                   "--not-started", "125,126,127", "--", *command])
+            self.assertEqual(status, 0)
+            run.assert_called_once_with(command, 1, (125, 126, 127))
+
+    def test_harness_rejects_missing_or_misordered_evidence(self):
+        expected = [{"illegal": "integerPartOutOfBounds"}, {"ok": 7}]
+        for text in ["FUZZSTART 0\nFUZZ 1 ok 7\n",
+                     "FUZZSTART 0\nFUZZEXIT 139\nFUZZSTART 0\nFUZZ 1 ok 7\n",
+                     "FUZZSTART 0\nFUZZEXIT 0\nFUZZSTART 1\nFUZZ 1 ok 7\n",
+                     "FUZZSTART 0\nFUZZ 0 ok 0\nFUZZ 1 ok 6\nFUZZ 1 ok 7\n"]:
+            self.assertTrue(zig_gen.verify(expected, text, "native"), text)
+        self.assertTrue(zig_gen.verify(expected[:1], "FUZZSTART 0\n", "native"))
+        self.assertTrue(zig_gen.verify(expected[:1], "FUZZSTART 0\nFUZZEXIT 139\n", "lean"))
+
     def test_harness_restarts_after_a_crash(self):
         """`run_harness` starts the harness again after the input it crashed at; every other input
         gets its own outcome line, and a harness that did not start is reported."""
