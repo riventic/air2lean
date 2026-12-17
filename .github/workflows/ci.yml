@@ -2259,15 +2259,14 @@ jobs:
       - name: Io.Future model, proofs and schedules (C08)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
-          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: |
           set -euo pipefail
           lake build ZigLean.Conc.FutureLemmas
-          work=$(mktemp -d "$RUNNER_TEMP/futures.XXXXXX")
-          trap 'rm -rf "$work"' EXIT
-          bash tests/roadmap/futures/check.sh --export "$work/export"
+          # A fresh 0.16.0 export equals the committed AIR (exports.json; 0.17.1's export is
+          # pinned by the lock, which `fixture-exports.py check` in check.sh verifies).
+          python3 -B scripts/fixture-exports.py verify futures --version ${{ matrix.zig }}
           bash tests/roadmap/futures/check.sh --native
           bash tests/roadmap/futures/check.sh --check-artifacts
           lake env lean --run tests/roadmap/models/StdModels.lean
