@@ -736,7 +736,8 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true
   cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
-    | exact cellFree_partWise.loadEnc_ok (fun _ => rfl) (fun _ => rfl) _ _ _ _
+    | exact fun m => cellFree_partWise.loadEnc_ok (R := fun _ => True) (fun _ _ => rfl)
+        (fun _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
     | exact cellFree_partWise.loadBits_ok (cellFree_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
     | (apply mok_bind; intro _)
     | split)

@@ -21,9 +21,13 @@ on the mutated module, must complete and fail every check the mutant names (`kil
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
+- `view`: a hypothesis of the view theorem of `Air2Lean/SemView.lean` (`execFunc_view`) weakened.
+  The mutated module must not build: its own proof needs the hypothesis, and fails in the
+  declarations the mutant names (`proof`; scripts/lean_mutant.py `reject`). `ViewGlobals.lean`
+  is the counterexample that makes it necessary.
 
 A mutant that passes a check, or fails it for another reason, aborts the run: a survivor is a
-finding. Both fixtures pass on the unmutated sources (the control, run first).
+finding. Every group's fixture passes on the unmutated sources (the control, run first).
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -48,14 +52,15 @@ VIEW = 'Air2Lean/SemView.lean'
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
+    'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
-COMPILED = [source for source, _ in GROUPS.values()] + [VIEW]
+COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]))
 TREES = ROOT / '.lake/check-tree'
 
 
-def one(old, new, kills, cert=None):
-    return dict(edits=[(old, new)], kills=kills.split(), cert=cert)
+def one(old, new, kills, cert=None, proof=()):
+    return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof))
 
 
 def arith(op, mode, new, kills, cert=None):
@@ -781,9 +786,27 @@ CANON = {
                           '    let between := b.extract (p + 1) (p + 1 + q)', 'sinkPastChecks.call'),
 }
 
-MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON))
+# name -> the edit of SemView.lean that weakens a hypothesis of `execFunc_view`, and the
+# declarations of SemView.lean whose proofs it breaks. The designated mutants of
+# assurance/mutation-map.json (V01).
+VIEWS = {
+    # A read-only block (`RoBlock`, of `GlobalsRo`) without the kind condition: a writable global
+    # block (`.global`) records the view's loads, so the view's memory is no longer `m₀`
+    # (ViewGlobals.lean, `view.global.var.records`); the proof that a load keeps the memory breaks.
+    'globals-ro-kind-dropped': one(
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ BytesIn R blk.bytes\n', '', proof=['memFree_loadBytes']),
+    # ... without the pointer-byte condition: a pointer loaded from a `const` block may point into
+    # a writable block (ViewGlobals.lean, `view.global.ptr.records`); the proof that loaded bytes
+    # point into the blocks breaks.
+    'globals-ro-bytes-dropped': one(
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal\n', '', proof=['memFree_loadBytes']),
+}
+
+MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('view', VIEWS))
            for name, mutant in mutants.items()}
-assert len(MUTANTS) == len(SEM) + len(CANON), 'a mutant name occurs in both groups'
+assert len(MUTANTS) == len(SEM) + len(CANON) + len(VIEWS), 'a mutant name occurs in two groups'
 
 
 def lean(cwd, *args):
@@ -817,7 +840,7 @@ def build(tree, name, source):
 
 
 def control():
-    """Both fixtures pass on the checkout, and every check a mutant names exists."""
+    """Every group's fixture passes on the checkout, and every check a mutant names exists."""
     for group, (_, path) in GROUPS.items():
         rc, passed, failed = fixture(ROOT, path)
         if rc != 0 or failed:
@@ -856,12 +879,18 @@ def kill(tree, work, name):
     try:
         text = lean_mutant.edit((ROOT / source).read_text(encoding='utf-8'), mutant['edits'], name)
         (tree / source).write_text(text, encoding='utf-8')
-        build(tree, name, source)
-        rc, _, failed = fixture(tree, path)
-        missing = sorted(set(mutant['kills']) - failed)
-        if rc == 0 or missing:
-            raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
-        killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
+        if mutant['proof']:
+            # The mutated module's own proof needs what the mutant dropped.
+            rc, out = lean(tree, source)
+            lean_mutant.reject(name, rc, out, tree / source, mutant['proof'])
+            killers = f'{source} ({", ".join(mutant["proof"])})'
+        else:
+            build(tree, name, source)
+            rc, _, failed = fixture(tree, path)
+            missing = sorted(set(mutant['kills']) - failed)
+            if rc == 0 or missing:
+                raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
+            killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
         if mutant['cert']:
             example, theorems = mutant['cert']
             cert = f'Proofs/{example}/AirCert.lean'
