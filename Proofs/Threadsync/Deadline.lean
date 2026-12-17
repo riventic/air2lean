@@ -59,8 +59,8 @@ theorem dl_none : (Enc.decode (bsD.extract 0 (0 + 16)) : Result (Option (BitVec 
 /-- Its read of `timeout` decodes only the bytes of `timeout`, in the bytes of every struct type
 `α` (the `Thread.Futex.Deadline` of each translation; `Bytes α` names `α` only). -/
 theorem dinit_timeout {α : Type} :
-    (Bytes.get (Option (BitVec 64)) (dl0 : Bytes α) 0 : Result (Option (BitVec 64))) = pure none :=
-  none_of_isNone (r := Bytes.get (Option (BitVec 64)) (dl0 : Bytes Unit) 0) (by decide +kernel)
+    (Bytes.get (Option (BitVec 64)) (α := α) dl0 0 : Result (Option (BitVec 64))) = pure none :=
+  none_of_isNone (r := Bytes.get (Option (BitVec 64)) (α := Unit) dl0 0) (by decide +kernel)
 
 /-- A heap of bytes in another block than block 0. -/
 theorem hb0_of {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {h : Heap} {b : Nat}

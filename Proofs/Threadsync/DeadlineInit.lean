@@ -19,12 +19,12 @@ theorem dinit_bytes : Bytes.set (Bytes.setUndef Thread_Futex_Deadline (Bytes.und
   decide +kernel
 
 /-- `started` stays undefined: a read of it throws `.unspecified`. -/
-theorem dinit_started : (Bytes.get time_Timer (dl0 : Bytes Thread_Futex_Deadline) 16 : Result time_Timer).run = some (.error .unspecified) := by
-  have h : (match (Bytes.get time_Timer (dl0 : Bytes Thread_Futex_Deadline) 16 : Result time_Timer).run with
+theorem dinit_started : (Bytes.get time_Timer (α := Thread_Futex_Deadline) dl0 16 : Result time_Timer).run = some (.error .unspecified) := by
+  have h : (match (Bytes.get time_Timer (α := Thread_Futex_Deadline) dl0 16 : Result time_Timer).run with
     | some (.error .unspecified) => true
     | _ => false) = true := by decide +kernel
   revert h
-  generalize (Bytes.get time_Timer (dl0 : Bytes Thread_Futex_Deadline) 16 : Result time_Timer).run = r
+  generalize (Bytes.get time_Timer (α := Thread_Futex_Deadline) dl0 16 : Result time_Timer).run = r
   intro h
   split at h
   · rfl
