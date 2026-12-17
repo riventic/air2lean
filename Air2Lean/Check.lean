@@ -977,6 +977,12 @@ def CheckCtx.valTy? (cx : CheckCtx) (v : Val) : Option TyId :=
   | .inst p => (cx.instTys.find? (·.1 == p)).map (·.2)
   | v => v.constTy?
 
+/-- The type of `v`'s lanes: a vector's element type, else `v`'s own type. -/
+def CheckCtx.laneTy? (cx : CheckCtx) (v : Val) : Option Ty :=
+  (cx.valTy? v).bind fun t => match cx.types[t]? with
+    | some (.vector _ c) => cx.types[c]?
+    | other => other
+
 def CheckCtx.fail {α : Type} (cx : CheckCtx) (line : Nat) (msg : String) : Except String α :=
   throw s!"{cx.fnName}: near line {line}: {msg}"
 
@@ -1302,11 +1308,7 @@ subset. -/
 def CheckCtx.checkFloatMod (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let (some d, .div .mod a _) := (cx.dialect, op) | return
   if d.floatModLowering?.isSome then return
-  let isFloat := match (cx.valTy? a).bind (cx.types[·]?) with
-    | some (.float _) => true
-    | some (.vector _ lane) => match cx.types[lane]? with | some (.float _) => true | _ => false
-    | _ => false
-  if isFloat then
+  if cx.laneTy? a matches some (.float _) then
     cx.fail line s!"a float `@mod` with backend {d.backend} is outside the subset: the model states \
       the lowering of the LLVM backend and of the self-hosted x86_64 backend only \
       (docs/build-modes.md §stage2_x86_64)"
@@ -1330,19 +1332,14 @@ def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except
     | .minMax _ a _ => pure ("@min/@max", a)
     | .div _ a _ => pure ("@divTrunc/@divFloor/@divExact/@rem/@mod", a)
     | _ => return
-  let some aty := cx.valTy? a | return
-  let elem := match cx.types[aty]? with
-    | some (.vector _ c) => cx.types[c]?
-    | other => other
-  if elem == some (.float 128) then
-    unless d.llvmLowered do
-      cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model for backend \
-        '{d.backend}': f128 is this target's c_longdouble, and only LLVM's lowering of the op \
-        (a long double libm routine, compiler_rt's without libc) is recorded (docs/floats.md §Targets)"
+  if cx.laneTy? a == some (.float 128) then
+    let why := if d.llvmLowered then
+        "so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
+        compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
+        fact; pass --assume-no-libc for a program linked without libc"
+      else s!"and only LLVM's lowering of the op is recorded, not backend '{d.backend}''s"
     cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model: f128 is this target's \
-      c_longdouble, so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
-      compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
-      fact; pass --assume-no-libc for a program linked without libc (docs/floats.md §Targets)"
+      c_longdouble, {why} (docs/floats.md §Targets)"
 
 /-- How a `@mulAdd` on `f16`, `f32` or `f64` is computed (`docs/floats.md` §Targets). -/
 inductive MulAddLowering where
@@ -1421,14 +1418,10 @@ conservative over-approximation. `f80` and `f128` are compiler_rt's routines on 
 def CheckCtx.checkMulAdd (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .mulAdd a _ _ := op | return
   let some d := cx.dialect | return
-  let some aty := cx.valTy? a | return
-  let elem := match cx.types[aty]? with
-    | some (.vector _ c) => cx.types[c]?
-    | other => other
-  let some (.float bits) := elem | return
+  let some (.float bits) := cx.laneTy? a | return
   unless [16, 32, 64].contains bits do
-    -- f80/f128: compiler_rt's routine, recorded for the LLVM and self-hosted x86_64 backends only.
-    if d.llvmLowered || d.backendKind == .x86_64 then return
+    -- f80/f128: compiler_rt's routine wherever the lowering is recorded (`mulAddLowering?`).
+    if (d.mulAddLowering? bits).isSome then return
     cx.fail line s!"`@mulAdd` on f{bits} is outside the subset for this profile: the lowering of \
       backend '{d.backend}' is not recorded (docs/floats.md §Targets)"
   let model := d.mulAddModel bits
