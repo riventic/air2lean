@@ -263,7 +263,7 @@ inductive splatAddExit where
 
 def splatAdd (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) : Zig.Result (Zig.Vec (BitVec 32) 4) := do
   let e ← ((do
-    let i2 ← pure (Zig.Vec.splat p1)
+    let i2 ← pure ((Zig.Vec.splat p1 : Zig.Vec (BitVec 32) 4))
     let i3 ← pure (Zig.Vec.map2 Zig.addWrap p0 i2)
     pure (.ret i3)) : Zig.M splatAddLocals splatAddExit).run' (default : splatAddLocals)
   match e with

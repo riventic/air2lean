@@ -295,7 +295,7 @@ def returns {α : Type} (x : Zig.MemM α) (m : Zig.Mem) : Bool :=
 theorem adj_after (prog : Prog) (o : Oracle) :
     returns (execFunc prog o adjAfter adjArgs) adjMem = true := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [returns, execFunc, adjAfter, adjArgs, fn, argsOk, ht, air_sem] <;> decide +kernel
+    simp only [returns, execFunc, adjAfter, adjArgs, fn, argsOk, ht, air_sem, types] <;> decide +kernel
 
 /-- `itemReads` does not preserve `Sem.execFunc` on an adjacent pair either. -/
 theorem itemReads_adjacent_not_preserved (prog : Prog) (o : Oracle) :

@@ -5,8 +5,10 @@ open Air2Lean
 /-! L09 checker controls: a vector with non-byte (`u9`) or ABI-padded (`u24`, `f80`) lanes is a
 memory type only for an AIR file whose schema-12 profile names the LLVM backend, with the
 bit-packed size and alignment, or the self-hosted x86_64 backend, with the element-stride size
-and the alignment of the profile CPU's features (`x86VecSize`); byte-strided lanes keep their
-backend-independent layout elsewhere. A lane
+and the alignment of the profile CPU's features (`x86VecSize`), or the C backend on x86_64-linux
+in Debug and ReleaseSafe, as the array `[n]T` (`Zig.VecStride.array`, a `bool` lane a byte;
+padded integer lanes rejected); any other C-backend profile rejects every vector in memory, and
+byte-strided lanes keep their byte-stride layout elsewhere. A lane
 pointer (`vector_index`) into an integer, float or `bool` vector becomes a bit-pointer into the
 vector's integer only for an LLVM profile on a target with a vector-layouts probe
 (`Target.lanePtrProbe`: x86_64-linux, aarch64-macos, aarch64-linux, s390x-linux, mips64-linux;
@@ -58,20 +60,37 @@ private def exported : Array Layout := #[
 
 private def raw (backend : String) (schema : Nat := 12)
     (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0)
-    (layouts : Array Layout := exported) (features : Array String := #[]) :
+    (layouts : Array Layout := exported) (features : Array String := #[])
+    (buildMode : String := "unverified") :
     Raw.RawFunc :=
   { schema, version? := some version, name := "probe.f", params := #[], ret := 3, body := #[],
     types, layouts, globals := #[],
     profile := { name := "abi64-le-v1", schema, zigVersion := toString version, backend, targetTriple,
-                 features } }
+                 features, buildMode } }
+
+private def funcOf (backend : String) (schema : Nat := 12)
+    (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0)
+    (layouts : Array Layout := exported) (features : Array String := #[])
+    (buildMode : String := "unverified") : IO Func := do
+  match normalizeCanonical (raw backend schema targetTriple version layouts features buildMode) with
+  | .ok f => pure f
+  | .error e => throw (IO.userError e)
 
 private def layoutsOf (backend : String) (schema : Nat := 12)
     (targetTriple : String := "x86_64-linux.5.10...6.19-musl") (version : ZigVersion := .v0_16_0)
-    (layouts : Array Layout := exported) (features : Array String := #[]) :
-    IO (Array Layout) := do
-  match normalizeCanonical (raw backend schema targetTriple version layouts features) with
-  | .ok f => pure f.layouts
-  | .error e => throw (IO.userError e)
+    (layouts : Array Layout := exported) (features : Array String := #[])
+    (buildMode : String := "unverified") : IO (Array Layout) :=
+  (·.layouts) <$> funcOf backend schema targetTriple version layouts features buildMode
+
+/-- The C backend's sizes and alignments (`probe_strided.zig` with `-ofmt=c`,
+`stage2-c-x86_64-linux.txt`): the array `[n]T`, a `bool` lane in a byte. -/
+private def cExported : Array Layout :=
+  exported
+    |>.set! 1 {size := some 8, align := some 2}     -- u9x4: 4 × 2 bytes
+    |>.set! 4 {size := some 16, align := some 4}    -- u32x4
+    |>.set! 7 {size := some 32, align := some 16}   -- f80x2: 2 × 16 bytes
+    |>.set! 9 {size := some 12, align := some 4}    -- u24x3: 3 × 4 bytes
+    |>.set! 14 {size := some 5, align := some 1}    -- bool5: 5 bytes
 
 /-- The self-hosted x86_64 backend's sizes and alignments at the baseline CPU
 (`probe_strided.zig`): integer and float lanes at their ABI stride, padded to 16 bytes. -/
@@ -106,11 +125,56 @@ def main : IO Unit := do
   require (!accepts (llvm.set! 1 {llvm[1]! with size := some 16, align := some 16}) 1)
     "a u9x4 with a 16-byte exported layout is accepted"
   IO.println "LLVM-profile bit-packed vector layouts accepted"
-  for (backend, schema) in [("stage2_c", 12), ("unverified", 11)] do
-    let other ← layoutsOf backend schema
-    require ([1, 7, 9].all fun i => !accepts other i) s!"{backend}: a non-byte-lane vector is accepted"
-    require (accepts other 4) s!"{backend}: the byte-lane u32x4 vector is rejected"
-  IO.println "other non-LLVM and legacy profiles reject non-byte lanes, keep byte lanes"
+  let legacy ← layoutsOf "unverified" 11
+  require ([1, 7, 9].all fun i => !accepts legacy i) "unverified: a non-byte-lane vector is accepted"
+  require (accepts legacy 4) "unverified: the byte-lane u32x4 vector is rejected"
+  IO.println "legacy profiles reject non-byte lanes, keep byte lanes"
+  -- The C backend on x86_64-linux in Debug and ReleaseSafe, every version
+  -- (`Dialect.arrayVectorLanes`): the array `[n]T` (`Zig.VecStride.array`), a `bool` lane a byte.
+  for version in ZigVersion.all do
+    for mode in ["Debug", "ReleaseSafe"] do
+      let c ← layoutsOf "stage2_c" (layouts := cExported) (version := version) (buildMode := mode)
+      require ([1, 4, 7, 9, 11, 14].all fun i => c[i]!.stridedLanes && c[i]!.arrayLanes &&
+          !c[i]!.packedLanes && !c[i]!.unprobedLanes && !c[i]!.x86Avx)
+        s!"stage2_c {version} {mode}: a vector layout is not the array rule"
+      require (modelLayout types c 4 == .ok (16, 4) && modelLayout types c 7 == .ok (32, 16) &&
+          modelLayout types c 14 == .ok (5, 1) && modelLayout types c 1 == .ok (8, 2) &&
+          modelLayout types c 9 == .ok (12, 4))
+        s!"stage2_c {version} {mode}: a vector is not n * @sizeOf(T) at the lane's alignment"
+      require ([1, 4, 7, 9, 14].all (accepts c)) s!"stage2_c {version} {mode}: a layout is rejected"
+      require (!accepts c 11) s!"stage2_c {version} {mode}: a vector of u0 lanes is accepted"
+      -- The LLVM sizes on a C profile fail closed.
+      let cllvm ← layoutsOf "stage2_c" (version := version) (buildMode := mode)
+      require ([1, 4, 7, 9, 14].all fun i => !accepts cllvm i)
+        s!"stage2_c {version} {mode}: an LLVM-size vector is accepted"
+      -- The array's lanes are its bytes: a padded lane fails a representation cast, and a `bool`
+      -- lane is a whole byte (`reprBitSize`).
+      require ((reprBitSize types c 1).toOption.isNone && (reprBitSize types c 7).toOption.isNone &&
+          reprBitSize types c 4 == .ok 128 && reprBitSize types c 14 == .ok 40)
+        s!"stage2_c {version} {mode}: a representation cast's bit size is not the array's"
+      -- An integer with padding bits stays rejected in memory (`Dialect.intPadding` is unknown
+      -- for this backend, `checkPaddedStorage`), also as a vector lane.
+      let f ← funcOf "stage2_c" (layouts := cExported) (version := version) (buildMode := mode)
+      require (f.dialect.intPadding == .unknown && storesPaddedInt types c 1 &&
+          storesPaddedInt types c 9 && !storesPaddedInt types c 4 && !storesPaddedInt types c 14)
+        s!"stage2_c {version} {mode}: a vector of padded integer lanes in memory is accepted"
+      -- Only at an element stride: a vector without a stride layout (bit-packed lanes, or a
+      -- legacy profile's, which `modelLayout` decides) holds no padded integer.
+      require (!storesPaddedInt types #[] 1 && !storesPaddedInt types #[] 9)
+        s!"stage2_c {version} {mode}: a vector without an element stride counts as padded storage"
+      -- No lane pointer: the C backend's have no translated evidence.
+      require ([12, 16, 17, 19].all fun i => !tyOk c i) s!"stage2_c {version} {mode}: a lane pointer is accepted"
+  -- Every other C-backend cell fails closed (`Dialect.vectorLayoutUnprobed`): ReleaseFast,
+  -- ReleaseSmall, no build mode, another target.
+  for (mode, triple) in [("ReleaseFast", "x86_64-linux.5.10...6.19-musl"),
+      ("ReleaseSmall", "x86_64-linux.5.10...6.19-musl"), ("unverified", "x86_64-linux.5.10...6.19-musl"),
+      ("Debug", "aarch64-macos.13.0...15.0-none"), ("Debug", "aarch64-linux.6.8...6.8-gnu.2.39")] do
+    for layouts in [cExported, exported] do
+      let c ← layoutsOf "stage2_c" (layouts := layouts) (buildMode := mode) (targetTriple := triple)
+      require ([1, 4, 7, 9, 11, 14].all fun i => c[i]!.unprobedLanes && !c[i]!.stridedLanes &&
+          !accepts c i)
+        s!"stage2_c {mode} {triple}: a vector in memory is accepted"
+  IO.println "stage2_c array vector layouts accepted on x86_64-linux Debug/ReleaseSafe, rejected elsewhere"
   -- The self-hosted x86_64 backend at the baseline CPU: every lane at its ABI stride
   -- (`Vec.stridedEnc`), `bool` lanes bit-packed (`Vec.x86BoolEnc`).
   let x86 ← layoutsOf "stage2_x86_64" (layouts := x86Exported)
