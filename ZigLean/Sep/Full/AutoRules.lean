@@ -993,14 +993,14 @@ keeps the lemma's name: the report then has no instruction, never another one. -
 open Report (instBinder?)
 
 open Lean Meta Simp in
-/-- `e` rewritten by the equation `lem` (from left to right, the match at reducible
+/-- `e` rewritten by the equation `lem` (from left to right, the match at simp's `instances`
 transparency, instance arguments synthesized), the continuation binder of the result
 (`x >>= fun _ => …`) named `n` when `n` is a generated instruction binder. -/
 def rewriteNaming (lem : Name) (e : Expr) (n : Name) : SimpM Step := do
   let thm ← mkConstWithFreshMVarLevels lem
   let (xs, bis, ty) ← forallMetaTelescopeReducing (← inferType thm)
   let some (_, lhs, rhs) := ty.eq? | return .continue
-  unless ← withReducible (isDefEq lhs e) do return .continue
+  unless ← withTransparency .instances (isDefEq lhs e) do return .continue
   for x in xs, bi in bis do
     if bi.isInstImplicit && !(← x.mvarId!.isAssigned) then
       let some inst ← synthInstance? (← inferType x) | return .continue
