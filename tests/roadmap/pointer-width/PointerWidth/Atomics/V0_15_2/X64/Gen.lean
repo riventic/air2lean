@@ -66,8 +66,8 @@ structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: atomics.wb
   (Zig.Enc.encode (false : Bool), 1, .global),
   -- 1: atomics.we
@@ -88,6 +88,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (Zig.Enc.encode ((0 : BitVec 64) : BitVec 64), 8, .global),
   -- 9: atomics.av
   (Zig.Enc.encode (({ raw := (0 : BitVec 64) } : atomic_Value_usize) : atomic_Value_usize), 8, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program. -/
 inductive Tgt where

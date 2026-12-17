@@ -5064,6 +5064,9 @@ structure ProgGlobal where
 /-- The structure of the explicit external initial state that `mem0` takes (§Globals). -/
 def externInitName : String := "ExternInit"
 
+/-- The list of the globals at program start that `mem0` places (`emitMem0`). -/
+def startGlobalsName : String := "globals0"
+
 /-- The name reserved for the initial bytes of the `threadlocal` globals, only if there is one. -/
 def tlsReservedNames (funcs : Array Func) : Array String :=
   if funcs.any (·.globals.any (·.threadlocal)) then #["tlsInit"] else #[]
@@ -5071,6 +5074,11 @@ def tlsReservedNames (funcs : Array Func) : Array String :=
 /-- Program names reserved for explicit external initial state, only if a global is `extern`. -/
 def externReservedNames (funcs : Array Func) : Array String :=
   if funcs.any (·.globals.any (·.isExtern)) then #[externInitName] else #[]
+
+/-- The names `emitMem0` defines (`mem0`, `globals0`, and `ExternInit`/`tlsInit` when there is
+an `extern`/`threadlocal` global), reserved wherever it is emitted. -/
+def mem0ReservedNames (funcs : Array Func) : Array String :=
+  #["mem0", startGlobalsName] ++ externReservedNames funcs ++ tlsReservedNames funcs
 
 /-- The bytes of `term : ty`. -/
 def encodeTerm (term ty : String) : String := s!"Zig.Enc.encode ({term} : {ty})"
@@ -5256,7 +5264,9 @@ so it cannot depend on where a block is. With an `extern` global, `mem0` also ta
 external initial state `ext : ExternInit`, one field per `extern` global in block order: a proof
 from `mem0 σ ext` states its assumptions about external storage on `ext`. If an `extern` global
 holds a pointer, `ExternInit` also lists the external blocks (`Zig.ExternBlock`) that `mem0`
-adds after the program's globals, which such a pointer can point into (L12). -/
+adds after the program's globals, which such a pointer can point into (L12). The globals it
+places are the reducible `globals0` (`globals0 ext`), so a start proof names the globals it uses
+and frames the rest by that name, whatever their number (it differs between Zig versions). -/
 def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
   let kind (g : ProgGlobal) := if g.isVar then ".global" else ".constGlobal"
   let lines := gs.toList.zipIdx.map fun (g, k) =>
@@ -5270,6 +5280,25 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
   let body := match storage with
     | some field => s!"({body} ++ ext.{field}.map Zig.ExternBlock.global)"
     | none => body
+  -- The fields of `ExternInit`: one per `extern` global, and the external storage.
+  let externs := gs.toList.zipIdx.filterMap fun (g, k) => g.externField.map fun (field, ty) =>
+    let access := if g.isVar then "`var`, writable" else "`const`, read-only"
+    s!"  /-- Block {k}: `{g.label}` ({access}). -/\n  {field} : {ty}"
+  let externs := match storage with
+    | some field => externs ++ [s!"  /-- External storage: block {gs.size} + `i` is `{field}[i]`, after the \
+        program's globals. A pointer field may point into it, into a program global or nowhere; \
+        any assumption about where is a hypothesis on this value. -/\n  {field} : List Zig.ExternBlock"]
+    | none => externs
+  -- The start globals by name, so that a proof from `mem0` states the globals it uses and frames
+  -- the rest without spelling them out (their number and order differ between Zig versions);
+  -- `simp` unfolds it, so `simp [mem0, …]` sees the list as before. They take `ext` exactly when
+  -- `mem0` does.
+  let hasExt := !externs.isEmpty
+  let globalsDef := s!"/-- The program's globals at start, in block order (block `k` is global `k`): \
+    initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/\n\
+    @[simp] abbrev {startGlobalsName}{if hasExt then s!" (ext : {externInitName})" else ""} : \
+    List (Array Zig.Byte × Nat × Zig.BlockKind) := {body}\n\n"
+  let body := if hasExt then s!"({startGlobalsName} ext)" else startGlobalsName
   let keys := gs.toList.zipIdx.filterMap fun (g, k) => if g.tls then some s!"{k}" else none
   let body := if keys.isEmpty then s!"Zig.Mem.ofGlobals σ {body}" else
     s!"(Zig.Mem.ofGlobals σ {body}).mainTls #[{", ".intercalate keys}]"
@@ -5287,16 +5316,8 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
     s!"\n\n/-- The `threadlocal` globals: key, initial bytes and alignment. A spawned thread \
       makes its own instance of each from these (`Zig.ConcM.tlsThread`). -/\n\
       def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [\n{",\n".intercalate items}]"
-  let externs := gs.toList.zipIdx.filterMap fun (g, k) => g.externField.map fun (field, ty) =>
-    let access := if g.isVar then "`var`, writable" else "`const`, read-only"
-    s!"  /-- Block {k}: `{g.label}` ({access}). -/\n  {field} : {ty}"
-  let externs := match storage with
-    | some field => externs ++ [s!"  /-- External storage: block {gs.size} + `i` is `{field}[i]`, after the \
-        program's globals. A pointer field may point into it, into a program global or nowhere; \
-        any assumption about where is a hypothesis on this value. -/\n  {field} : List Zig.ExternBlock"]
-    | none => externs
   if externs.isEmpty then
-    s!"/-- The memory at program start under the placement `σ`: block `k` is global `k`.{tlsDoc}{oracleDoc} -/\n\
+    s!"{globalsDef}/-- The memory at program start under the placement `σ`: block `k` is global `k`.{tlsDoc}{oracleDoc} -/\n\
       def mem0 (σ : Zig.Placement){oracleParam} : Zig.Mem := {body}{tlsInit}"
   else
     s!"/-- External initial state: the initial value of each `extern` global, which this program \
@@ -5304,7 +5325,7 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
       definition holds a valid encoding of the field's type before the program starts; any \
       other assumption about external storage is a hypothesis on this value. -/\n\
       structure {externInitName} where\n{"\n".intercalate externs}\n\n\
-      /-- The memory at program start under the placement `σ`: block `k` is global `k`. Blocks \
+      {globalsDef}/-- The memory at program start under the placement `σ`: block `k` is global `k`. Blocks \
       are added in order; an `extern` block holds its `ext` field, never a default.{tlsDoc}{oracleDoc} -/\n\
       def mem0 (σ : Zig.Placement) (ext : {externInitName}){oracleParam} : Zig.Mem := {body}{tlsInit}"
 
@@ -5830,7 +5851,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
       (if m.footprint.isSome then #[s!"air2lean_model_{i}_footprint"] else #[])
   let apiNames := if proofApi then funcs.flatMap proofLemmaNames else #[]
   let fixed := runtimeNames ++ apiNames ++ modelNames ++ modelBinders ++
-    (if memFuncs.isEmpty then #[] else #["mem0"] ++ externReservedNames funcs ++ tlsReservedNames funcs) ++
+    (if memFuncs.isEmpty then #[] else
+      mem0ReservedNames funcs) ++
     (if concFuncs.isEmpty then #[] else #["Tgt", "dispatch"]) ++
     (if openTys.isEmpty then #[] else #["Ext"]) ++
     (if extendedCapture then #["spawnInit", "captures"] else #[]) ++

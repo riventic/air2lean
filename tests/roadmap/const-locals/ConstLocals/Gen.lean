@@ -184,10 +184,13 @@ def F.set_b (v : BitVec 32) (_ : F) : F := .b v
 instance : Zig.Enc F :=
   Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc FTag) F.tag (F.encArms (inferInstance : Zig.Enc (BitVec 32)) (inferInstance : Zig.Enc (BitVec 32)))
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: a constant
   (Zig.Enc.encode ((U.b (-(7 : BitVec 32))) : U), 4, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure bumpLocals where
   deriving Inhabited
