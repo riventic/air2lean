@@ -296,12 +296,12 @@ def label_theorems(nodes, theorems, modules, registry):
             continue
         entry, family = registry['theorems'].get(key), None
         if entry is None:
-            family = module_default(module, registry['module_defaults'])
-            if family is None:
+            default = module_default(module, registry['module_defaults'])
+            if default is None:
                 issue(name, module, 'unlabeled-numerical-theorem',
                       'numerical theorem lacks a float-semantics label (assurance/float-semantics.json)')
                 continue
-            family, entry = family
+            family, entry = default
             used.add(family)
         semantics = entry['semantics']
         if bits & RT and semantics != 'compiler-rt':
@@ -467,8 +467,11 @@ def check_sources(root=ROOT, registry=None):
         if not key.startswith(('ZigLean.', 'Proofs.')):
             continue
         problems.append(f'{key}: registry names no declared theorem')
-    modules = ['.'.join(path.relative_to(root).with_suffix('').parts)
-               for path in sorted((root / DEFAULT_ROOT.rstrip('.')).rglob('*.lean'))]
+    modules = []
+    for path in (root / DEFAULT_ROOT.rstrip('.')).rglob('*.lean'):
+        parts = path.relative_to(root).with_suffix('').parts
+        if not any(part.startswith('.') for part in parts):  # like `lean_files`
+            modules.append('.'.join(parts))
     for prefix in sorted(registry['module_defaults']):
         if not any(module.startswith(prefix) for module in modules):
             problems.append(f'module_defaults::{prefix}: module default names no module')

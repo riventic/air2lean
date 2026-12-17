@@ -40,14 +40,16 @@ Lean-generated companions are reported as `compiler-generated` and need no label
 own: equation, `inj`/`injEq`, `sizeOf_spec`, sparse-case and abstracted `_proof_` lemmas.
 
 `module_defaults` gives one label to a family of modules (module-name prefix → label fields
-plus a `reason`). A numerical theorem of a matching module that has no entry of its own gets
+plus a `reason`). The prefix is a string prefix of the module name, not a namespace:
+`Air2Lean.Sem` covers `Air2Lean.Sem`, `Air2Lean.SemSink` and every module added later whose
+name starts with it. A numerical theorem of a matching module that has no entry of its own gets
 the family label, and its report record names the family (`module_default`). A theorem's own
 entry wins over the default. The graph rules above are checked per theorem as for an own label,
 so an `ieee` default on a theorem that reaches `ZigLean.Float.CompilerRt` is a
 `float-semantics-mismatch`. A default is allowed only for a family whose theorems are stated
 about the interpreter or canonical form of every program, never for a model or example proof:
 a prefix must start with `Air2Lean.`, so `ZigLean/Float/` and `Proofs/` theorems always state
-their own label. Prefixes may not overlap. A family whose audited modules have no numerical
+their own label. Prefixes may not overlap (none is a prefix of another). A family whose audited modules have no numerical
 theorem that takes its label is a `stale-float-semantics-label`, and the source check reports a
 prefix that names no `Air2Lean/` module.
 
@@ -71,7 +73,7 @@ environment. The audit gate is authoritative.
 
 `scripts/assumptions.py` adds `float_semantics` to every numerical theorem in the report.
 A labeled theorem gets `scope: stated`, `label`, `semantics`, `targets`, and `zig_versions`
-when the label is compiler-rt, and `module_default` when the label is a family default. A generated companion gets `scope: compiler-generated`. Both kinds
+when the label is compiler-rt, and `module_default` (the prefix) for a family default. A generated companion gets `scope: compiler-generated`. Both kinds
 have `correspondence: model` and `binary_correspondence: not_claimed`. The top-level
 `float_semantics` summary records the registry SHA256 and the number of stated theorems
 per label. A label violation makes the audit fail (exit 1), like an unlisted axiom.
