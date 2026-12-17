@@ -170,8 +170,8 @@ rejects; widths without padding (`u8` to `u64`, `i8` to `i64`) agree with the mo
 
 The model has no float atomic messages, and the translator rejects every atomic op on a float
 cell on every target and version (`CheckCtx.atomicChild`: "a float atomic is outside the
-subset"; on 0.17.1 aarch64 the `f80` cell's alignment is rejected first, see below, and an `f80`
-`.Max`/`.Min` is `PADDED_ATOMIC`). The `f80atomic` rows show that nothing weaker would be sound.
+subset"; an `f80` `.Max`/`.Min` is `PADDED_ATOMIC`). On 0.17.1 the 8-aligned `f80` cell passes the
+layout check (`Target.floatAlign8`), so the float atomic rule is the one that rejects it. The `f80atomic` rows show that nothing weaker would be sound.
 On both profiles:
 
 | Op | 0.14.1, 0.15.2, 0.16.0 | 0.17.1 |

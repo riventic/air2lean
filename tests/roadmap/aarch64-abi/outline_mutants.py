@@ -26,6 +26,8 @@ kill. Run it under scripts/build-guard.py. `--self-test` checks every anchor.
   `test_float_align.py` at Zig 0.17.1 (the 8-aligned `f80` export is rejected).
 - `float-align8-every-version`: the `floatAlign8` caps hold at every Zig version; killed by
   `test_float_align.py` at Zig 0.16.0 and older (the 16-aligned `f80` export is rejected).
+  The two float mutants are killed at different versions: run them with a 0.17.1 compiler and an
+  older one (`--zig-air` twice).
 """
 import argparse
 import importlib.util

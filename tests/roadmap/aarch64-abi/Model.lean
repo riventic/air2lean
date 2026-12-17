@@ -542,6 +542,9 @@ def mainImage (triple path : String) : IO UInt32 := do
     | "aarch64-linux-gnu" => pure ("linux", FloatFmt.f128)
     | "aarch64-macos-none" => pure ("macos", FloatFmt.f64)
     | _ => IO.eprintln s!"aarch64-abi: no profile {triple}"; return 2
+  -- The file must be this profile's: its caps and `c_longdouble` are the triple's.
+  unless lines.contains ["meta", "os", os] do
+    IO.eprintln s!"aarch64-abi: {path}: no `meta os {os}` line (not a {triple} file)"; return 1
   let mut seen : List String := []
   let mut bad : List String := []
   for l in lines do

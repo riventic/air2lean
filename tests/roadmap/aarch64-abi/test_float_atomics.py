@@ -51,7 +51,7 @@ def profile(triple, version):
 
 
 def under_aligned(bits, triple, version):
-    """The exporter's alignment of `f<bits>` is 8 where the model's is 16."""
+    """The exporter aligns `f<bits>` to 8, not 16 (the cap of `Target.floatAlign8`)."""
     return version == "0.17.1" and (bits == 80 or bits == 128 and triple == "aarch64-macos-none")
 
 

@@ -31,7 +31,9 @@ TARGETS = ("aarch64-linux-gnu", "aarch64-macos-none", "x86_64-linux-gnu")
 VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
 # (target, version) -> the float widths aligned to 8 (16 bytes in size).
 CAPPED = {("aarch64-linux-gnu", "0.17.1"): {80}, ("aarch64-macos-none", "0.17.1"): {80, 128}}
-LAYOUT = re.compile(r"the memory model gives type \d+ size 16 and alignment (8|16), the compiler 16 and (8|16)")
+# `checkMemTy`'s layout mismatch, of a type in memory or of a field of one (Check.lean).
+LAYOUT = re.compile(r"the memory model gives type \d+(?:, a field of .+?)?,? size 16 and alignment (8|16), "
+                    r"the compiler 16 and (?!\1)(8|16)\b")
 
 
 def capped(target, version):
@@ -89,7 +91,10 @@ def check(binary, zig, tmp):
         for bits in (80, 128):
             assert layouts.get(bits) == {(16, 8 if bits in caps else 16)}, (where, bits, layouts)
         result = run(binary, "--diagnostics-json", air, timeout=600)
-        report = json.loads(result.stdout)
+        try:
+            report = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            raise AssertionError((where, "no diagnostics report", result.stderr[-500:])) from None
         assert result.returncode == 0 and report["status"] == "checked", (where, report["diagnostics"][:3])
         out = tmp / f"Gen-{target}.lean"
         result = run(binary, air, "-o", out, "--namespace", "FloatAlign", timeout=600)
@@ -128,6 +133,13 @@ class SelfTest(unittest.TestCase):
                     self.assertIsNotNone(row, (target, version, bits))
                     want = (16, 8 if bits in capped(target, version) else 16)
                     self.assertEqual((int(row.group(1)), int(row.group(2))), want, (target, version, bits))
+
+    def test_layout_message(self):
+        """Both of `checkMemTy`'s messages match, and only with two different alignments."""
+        top = "f: near line 3: the memory model gives type 7 size 16 and alignment 8, the compiler 16 and 16"
+        field = "the memory model gives type 7, a field of struct 'S', size 16 and alignment 16, the compiler 16 and 8"
+        self.assertTrue(LAYOUT.search(top) and LAYOUT.search(field))
+        self.assertIsNone(LAYOUT.search(top.replace("and 16", "and 8")))
 
     def test_flipped(self):
         doc = {"types": [{"k": "float", "bits": 80, "abi_size": 16, "abi_align": 8},
