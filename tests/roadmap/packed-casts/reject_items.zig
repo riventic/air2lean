@@ -5,7 +5,8 @@
 //!     reinterpretations (`opt_items.zig`), and so is error storage (`error_items.zig`);
 //!   * an optional or error storage in a field of a struct or union, also below a tuple: the
 //!     container's own encoding decodes it (errors symbolically, an optional's flag by the core
-//!     rule), not the cast's. A tuple's own fields are the cast's (`tuple_fields.zig`).
+//!     rule), not the cast's. A tuple's own fields are the cast's (`tuple_fields.zig`);
+//!   * a tuple with a comptime field (no runtime storage, rejected where the AIR file is read).
 //! Each function is translated alone and must be rejected with its diagnostic (`check.sh`,
 //! `reject/expected.txt`).
 pub const E = error{ A, B };
