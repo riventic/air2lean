@@ -151,6 +151,15 @@ fn stmt(code: u16, k: u32) SockFilter {
     return .{ .code = code, .jt = 0, .jf = 0, .k = k };
 }
 
+/// `seccomp_data.arch` of this target's native syscall ABI: `AUDIT_ARCH_*`, the ELF machine
+/// with the 64-bit and little-endian bits. Spelled out because `linux.AUDIT.ARCH.current` does
+/// not compile in Zig 0.17.1 (its `FRV` member names an `elf.EM` member that no longer exists).
+const audit_arch: u32 = switch (builtin.cpu.arch) {
+    .x86_64 => 0xC000_003E, // EM_X86_64 = 62
+    .aarch64 => 0xC000_00B7, // EM_AARCH64 = 183
+    else => @compileError("allocation-policy native: no AUDIT_ARCH for this target"),
+};
+
 /// Send this thread's `mmap`, `munmap` and `mremap` to the supervisor (not its other threads':
 /// no `TSYNC`, so the supervisor's own calls run unfiltered).
 fn install() void {
@@ -160,7 +169,7 @@ fn install() void {
     // A call of another syscall ABI (x86_64's i386 or x32 calls) has other numbers: allowed.
     const filter = [_]SockFilter{
         stmt(ld, 4),
-        .{ .code = jeq, .jt = 1, .jf = 0, .k = @intFromEnum(linux.AUDIT.ARCH.current) },
+        .{ .code = jeq, .jt = 1, .jf = 0, .k = audit_arch },
         stmt(ret, seccomp.RET.ALLOW),
         stmt(ld, 0),
         .{ .code = jeq, .jt = 3, .jf = 0, .k = @intFromEnum(linux.SYS.mmap) },

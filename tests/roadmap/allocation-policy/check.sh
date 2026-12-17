@@ -30,27 +30,35 @@ python3 tests/roadmap/allocation-policy/compare.py "$work/lean.jsonl" "$work/zig
 translator=${AIR2LEAN_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 python3 -B scripts/fixture-exports.py check allocation-policy
-translate() {  # translate VERSION OUT
-  "$translator" "$here/air/$1/policy-linux" -o "$2" --namespace AllocPolicy.PolicyLinux \
-    --prefix policy. --allocator-model translated
+# The generated lists cases (AllocPolicy/ListsCases.lean, lists_cases.zig) are gen_cases.py's.
+python3 -B "$here/gen_cases.py" check
+translate() {  # translate VERSION PROG MODULE OUT
+  "$translator" "$here/air/$1/$2-linux" -o "$4" --namespace "AllocPolicy.$3" \
+    --prefix "$2." --allocator-model translated
 }
-translate 0.17.1 "$work/PolicyLinux.lean"
-cmp "$work/PolicyLinux.lean" "$here/AllocPolicy/PolicyLinux.lean"
-translate 0.16.0 "$work/PolicyLinux-0.16.0.lean"
+replace=()
+for pm in policy:PolicyLinux lp:LpLinux; do
+  prog=${pm%%:*} mod=${pm#*:}
+  translate 0.17.1 "$prog" "$mod" "$work/$mod.lean"
+  cmp "$work/$mod.lean" "$here/AllocPolicy/$mod.lean"
+  translate 0.16.0 "$prog" "$mod" "$work/$mod-0.16.0.lean"
+  replace+=(--replace "$here/AllocPolicy/$mod.lean=$work/$mod-0.16.0.lean")
+done
 lines() {  # lines OUT: build AllocPolicy in the current tree and compare its lines
   python3 -B scripts/fixtures.py build AllocPolicy
-  python3 -B scripts/fixtures.py run "$1" AllocPolicy.Os:AllocPolicy.Os.lines
-  diff "$here/expected-linux.txt" "$1/AllocPolicy.Os.lines.txt"
+  python3 -B scripts/fixtures.py run "$1" AllocPolicy.Os:AllocPolicy.Os.lines \
+    AllocPolicy.ListsLines:AllocPolicy.ListsLines.lines
+  diff <(grep '^policy ' "$here/expected-linux.txt") "$1/AllocPolicy.Os.lines.txt"
+  diff <(grep '^lists ' "$here/expected-linux.txt") "$1/AllocPolicy.ListsLines.lines.txt"
 }
 lines "$work/lines"
 tree=$repo/.lake/check-tree/allocation-policy-0.16.0
-python3 -B scripts/check-tree.py create "$tree" \
-  --replace "$here/AllocPolicy/PolicyLinux.lean=$work/PolicyLinux-0.16.0.lean"
+python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && lines "$work/lines-0.16.0")
 bash "$here/mutant.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   # The supervisor needs a Linux kernel with 4 KiB pages (the cases are written in them); under
-  # Rosetta the translator's own mapping calls on the main thread would be counted and denied.
+  # Rosetta its own mapping calls on the main thread would be counted and denied.
   [ "$(uname -s)" = Linux ] || { echo 'allocation-policy: the native run needs Linux' >&2; exit 1; }
   [ "$(getconf PAGESIZE)" = 4096 ] || { echo 'allocation-policy: the native cases need 4 KiB pages' >&2; exit 1; }
   source scripts/rosetta.sh
@@ -58,7 +66,8 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
     echo 'allocation-policy: the native run needs a Linux kernel, not Rosetta' >&2
     exit 1
   fi
-  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -mcpu=baseline "$here/native.zig" \
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -mcpu=baseline --dep lists -Mroot="$here/native.zig" \
+    -Mlists=examples/lists/lists.zig \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native"
   "$work/native" 2> "$work/native.txt"
   diff "$here/expected-linux.txt" "$work/native.txt"
