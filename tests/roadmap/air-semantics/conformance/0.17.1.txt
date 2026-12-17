@@ -18,6 +18,7 @@ layout.byteToFlags
 layout.ctlMode
 layout.ctlSum
 layout.dropConst
+layout.flagsToByte
 layout.floatBits
 layout.incCount
 layout.isOk

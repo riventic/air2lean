@@ -883,6 +883,20 @@ only on x86_64, `threadsync` is not built with these versions):
 |---|---|---|---|---|---|---|---|---|
 | 0.17.1 | 52 of 184 | 14577 | 11784 | 446 | 2345 | 2 | 0 | 0 |
 | 0.16.0 | 53 of 184 | 14877 | 12084 | 446 | 2345 | 2 | 0 | 0 |
+| 0.17.1, `layout` after packed structs | 17 of 46 | 5648 | 5070 | 0 | 450 | 128 | 0 | 0 |
+| 0.16.0, `layout` after packed structs | 18 of 46 | 5948 | 5370 | 0 | 450 | 128 | 0 | 0 |
+
+Packed structs and bit-pointers (row *Packed structs*) raise the pinned coverage to 61 of 191
+functions at 0.17.1 and 62 of 191 at 0.16.0 (the corpus now has 191 functions). They add nine
+functions of `layout`: `flagsToByte`, `byteToFlags`, `setMode`, `ctlSum` (`@bitCast` to and from
+a packed struct, an enum field), `incCount`, `isOk`, `ctlMode` (bit-pointer loads and stores),
+`bumpPair` (a 6-bit packed struct whose padding bits are undefined) and `bumpInner` (a field
+pointer through a bit-pointer base into a nested packed struct). Their counts come from the
+bounded run (`--examples layout`): 17 functions and 5648 cases at 0.17.1, 18 functions and 5948
+cases at 0.16.0, with no disagreement and nothing stuck; the full-corpus row above predates them.
+`flagsToByte` takes a packed struct argument, which both harnesses pass as its backing integer;
+`Conformance.lean` decodes it field by field, independently of `Sem`'s `Zig.Packed.ofBits`.
+The other packed functions of the corpus keep a union reason (stage 4).
 
 The 52 functions: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
