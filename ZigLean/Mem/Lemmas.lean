@@ -606,7 +606,8 @@ theorem Mem.env_putEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
   cases k <;> rfl
 
 /-- `m'` has `m`'s stack states, placement, step count and environment (`Mem.env`): a step that
-only records accesses, reads, writes bytes, or changes clocks, threads' views or atomic locations.
+only records accesses, reads, writes bytes, or changes the threads' vector clocks (`Mem.clocks`,
+not the clock-read count `Mem.os.clockReads`), threads' views or atomic locations.
 (The stack tokens, the step meter and the environment fragments of the full-state logic read only
 these and the blocks: `ZigLean/Sep/Full/MemAuth.lean`.) -/
 def Mem.Aux (m m' : Mem) : Prop :=

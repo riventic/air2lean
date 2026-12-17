@@ -1204,11 +1204,13 @@ conjunct for the memory authority of all keys, `MemAuth m (g.add gF).ac`
 | `noStack` | a `noStack` fragment implies `m.NoStack` (no thread has a stack budget) |
 | `onlyCred` | only the key `cred` has authorities |
 | `cur` | the `cur` token's value is the running thread (`m.current`) |
+| `env` | each environment fragment `⟨k, v⟩` of `Ghost.env` is held at most once and names the memory's value, `m.env k = v` (§Environment fragments) |
 
 A step re-establishes `MemAuth` through `MemAuth.Keep m m'` (stack states kept, `ticks`
-unchanged, `NoStack` kept, `current` unchanged). It is the fourth component of `Tame`, so each
-primitive proves it once; `MemAuth.Keep.of_blocks` (a change of `blocks` only) and
-`Keep.of_aux` (`Mem.Aux`: stacks, placement and ticks unchanged) cover most of them, with the
+unchanged, `NoStack` kept, `current` unchanged, the environment `Mem.env` unchanged). It is the
+fourth component of `Tame`, so each primitive proves it once; `MemAuth.Keep.of_blocks` (a change
+of `blocks` only) and `Keep.of_aux` (`Mem.Aux`: stacks, placement, ticks and environment
+unchanged) cover most of them, with the
 current thread by default (`rfl`). A scheduler stop is not a `Keep`: it keeps `MemAuth` of a cell
 without `cur` (`MemAuth.stop`). A stack push or pop changes the stack states and the cell together
 (`MemAuth.restack`, `Holds.reAC`).
