@@ -273,7 +273,7 @@ def target_binding_problems(config: dict, premises, targets) -> list[str]:
                 problems.append(f"carries {record['premise']} for target {target.name}, which has no qualification "
                                 f"entry in {key}.targets" + (f" (unqualified: {reason})" if reason else ""))
             else:
-                problem = condition_problem(record["targets"][target.name].get("condition"), target)
+                problem = condition_problem(record["targets"].get(target.name, {}).get("condition"), target)
                 if problem:
                     problems.append(f"carries {record['premise']} for target {target.name} in {key}.targets, "
                                     + problem)
