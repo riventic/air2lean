@@ -5620,6 +5620,12 @@
       ],
       "correspondence": "model"
     },
+    "tests/roadmap/build-modes/FloatMod.lean": {
+      "labels": [
+        "compiler-rt@0.14.1,0.15.2,0.16.0,0.17.1"
+      ],
+      "correspondence": "model"
+    },
     "tests/roadmap/assurance/FloatLabels.lean": {
       "labels": [
         "ieee"
