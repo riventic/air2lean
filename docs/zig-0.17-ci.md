@@ -1,5 +1,9 @@
 # Zig 0.17.1 in CI and release metadata
 
+Status: record of the 0.17.1 upgrade work. For the versions supported today see
+[support-matrix.md](support-matrix.md) and `compatibility.json`; for the declared
+version × host × target paths see [target-matrix.md](target-matrix.md).
+
 Zig 0.17.1 (released 2026-11-02, LLVM 22) is **qualified**: `qualification/0.17.1.json`
 (from 0.17.0, `scripts/qualify-upgrade.py check` exit 0) records its upgrade obligations as
 passed, and `compatibility.json` gives it `status: qualified`. 0.17.1 replaced 0.17.0
