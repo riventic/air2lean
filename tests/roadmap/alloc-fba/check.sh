@@ -63,19 +63,15 @@ grep -q "@returnAddress must have type usize" "$work/retaddr64.err" \
   || { cat "$work/retaddr64.err" >&2; echo "alloc-fba: wrong rejection of the 64-bit @returnAddress" >&2; exit 1; }
 # Axioms of every theorem of the proof modules, from the built environment: only the standard ones.
 # Named: the theorems, and `FBA.ledger`, a definition (a `ResetLedger` whose fields are proofs).
-impl_named=()
+named=()
 for name in FBA.fallocSpec FBA.fthread_alloc \
     FBA.fthread_resize FBA.fthread_remap FBA.fthread_free FBA.freset_spec FBA.fown_init \
     FBA.fallocator_init FBA.fallocator_creation FBA.fallocSpec.creation FBA.ledger \
-    FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room FBA.fown_init_at; do
-  impl_named+=(--declaration "AllocFba.$name")
-done
-named=("${impl_named[@]}")
-for name in Wrappers.realloc_of Wrappers.allocSentinel_of Client.client_spec; do
+    FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room FBA.fown_init_at \
+    Wrappers.realloc_of Wrappers.allocSentinel_of Client.client_spec; do
   named+=(--declaration "AllocFba.$name")
 done
-impl_modules=(AllocFba.Full AllocFba.Creation AllocFba.CreationDomain)
-modules=(AllocFba.Client AllocFba.Wrappers "${impl_modules[@]}")
+modules=(AllocFba.Client AllocFba.Wrappers AllocFba.Full AllocFba.Creation AllocFba.CreationDomain)
 # The library, including creation/domain controls and AllocFba/Eval.lean (`#guard`s).
 python3 -B scripts/fixtures.py build AllocFba
 python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
@@ -92,9 +88,7 @@ python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}
 # The start-memory example (AllocFba/Start.lean) names 0.16.0's and 0.17.1's six globals; 0.15.2
 # and 0.14.1 have a seventh (the empty constant their `mem.sliceAsBytes` returns), so their trees
 # build and audit every other module. 0.14.1's wrappers compute the vtable call's alignment at run
-# time (`{ bits := 0#6 }`), which `fsym` does not unify with the rules' `mem_Alignment.«1»`
-# (ledger `enum-literal-unify`): its tree builds and audits the allocator (Full, Creation,
-# CreationDomain) and Eval, not Wrappers and Client.
+# time (`{ bits := 0#6 }`), which `fsym` compares with the rules' `mem_Alignment.«1»` by value.
 proofs=()
 for f in "$here"/AllocFba/*.lean; do
   if [ "$(basename "$f")" != Gen.lean ]; then proofs+=("$f"); fi
@@ -114,12 +108,9 @@ for v in 0.16.0 0.15.2 0.14.1; do
       (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval AllocFba.Start &&
         python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
           --declaration AllocFba.Client.client_start) ;;
-    0.15.2)
+    0.15.2|0.14.1)
       (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval &&
         python3 -B scripts/fixtures.py audit "${modules[@]}" "${named[@]}") ;;
-    0.14.1)
-      (cd "$tree" && python3 -B scripts/fixtures.py build "${impl_modules[@]}" AllocFba.Eval &&
-        python3 -B scripts/fixtures.py audit "${impl_modules[@]}" "${impl_named[@]}") ;;
   esac
 done
 bash "$here/mutant.sh"

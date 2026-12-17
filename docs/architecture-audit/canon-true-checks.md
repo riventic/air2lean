@@ -170,12 +170,27 @@ pointer duplicates that the rewrite drops. For `sentinelArr` the free-variable t
 counted as naming every instruction (`Sem.clearOf`, the register classification's conservative
 test). `SemFree` now tests `Sem.freeVal` (only an instruction reference names one; `Sem.operand`
 evaluates every constant without the environment); `clearOf` and the register classification are
-unchanged, and every theorem over `freeBody` keeps its statement. Not covered, and still rejected by the binding: an integer duplicate past a call, a store
-or a load (a load records its access in the memory, so even a load-only gap is no still step),
-and finding 2. Both need a walk that carries a typing invariant of the environment (integer-typed
-instructions are bound to integers), since `Sem`'s comparison dispatches on the runtime value of
-its first operand and a pointer comparison reads the memory: a fact about the memory cannot be
-carried past a call, but "these operands are integers" can.
+unchanged, and every theorem over `freeBody` keeps its statement.
+
+*A duplicate with an integer constant, past any instruction* (same theorem, lane v02-dups4). A
+comparison with an integer constant operand reads no memory in any environment
+(`DupCheck.evalMem_cmp_lifted`): `Sem`'s pointer arm reads both operands with `ptrOperand`,
+which is stuck on an integer constant (`Drop.ptrOperand_int`; this covers a packed struct
+constant too), so that arm is stuck before it reads memory. Its value then holds on every memory, and the walk passes any
+instruction that binds neither the comparison nor an operand (`DupCheck.execInst_congr`). This
+binds `layout.writeTable` (`i < 3` twice, a store between) in every version and
+`slices.sentinelArr` (`i <= 3` twice, a load between) at 0.16 and 0.17; a control whose
+instruction between binds the operand or the comparison again stays unbound.
+
+Not covered, and still rejected by the binding: a duplicate with a constant other than an integer
+(an enum tag, a float) or of two instructions' values past a
+call, a store or a load (a load records its access in the memory, so even a load-only gap is no
+still step), and finding 2. The former needs a walk that carries a typing invariant of the
+environment (each ID bound at its instruction's type, so an operand of an integer type is no
+pointer operand: `Sem.ptrOperand` checks the bound type), since `Sem`'s comparison dispatches on
+the runtime value of its first operand and a pointer comparison reads the memory, and
+`Walk.execFunc_walk` quantifies over every environment; finding 2 needs a value typing of `Sem`
+(the comparison takes its sign from the value).
 
 ## Reachability
 

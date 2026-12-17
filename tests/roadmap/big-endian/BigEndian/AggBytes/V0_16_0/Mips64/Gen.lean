@@ -267,6 +267,37 @@ def optionalStructByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : B
 
 attribute [zig_run] optionalStructByte
 
+structure optionalStructValueByteLocals where
+  w : Zig.Ptr
+  deriving Inhabited
+
+inductive optionalStructValueByteExit where
+  | ret (v : BitVec 8)
+  | br6
+
+def optionalStructValueByte (p0 : Option (A)) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s2 ← Zig.allocStack 12 4
+  let e ← ((do
+    let i2 ← pure (← get).w
+    Zig.store (α := Option (A)) 4 i2 p0
+    let i4 ← pure (i2)
+    let i5 ← pure (Zig.lt false p1 (12 : BitVec 64))
+    match ← ((do
+      if i5 then (do
+        pure .br6)
+      else (do
+        throw .outOfBounds)) : Zig.MM optionalStructValueByteLocals optionalStructValueByteExit) with
+    | .br6 => (do
+      let i11 ← Zig.callM (Zig.checkIndex (12 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
+      pure (.ret i11))
+    | e => pure e) : Zig.MM optionalStructValueByteLocals optionalStructValueByteExit).run' { (default : optionalStructValueByteLocals) with w := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] optionalStructValueByte
+
 structure structByteLocals where
   v : Zig.Ptr
   deriving Inhabited
@@ -314,6 +345,75 @@ def structByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : BitVec 8)
   | _ => throw .panic
 
 attribute [zig_run] structByte
+
+structure structFromBytesLocals where
+  bytes : Zig.Ptr
+  deriving Inhabited
+
+inductive structFromBytesExit where
+  | ret (v : BitVec 32)
+  | br6 (v : BitVec 32)
+
+def structFromBytes (p0 : Vector (BitVec 8) 8) (p1 : BitVec 8) : Zig.MemM (BitVec 32) := do
+  let s2 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i2 ← pure (← get).bytes
+    Zig.store (α := Vector (BitVec 8) 8) 4 i2 p0
+    let i4 ← pure (i2)
+    let i5 ← Zig.load (A) 4 i4
+    match ← ((do
+      if p1 == (1 : BitVec 8) then (do
+        let i11 ← pure ((i5).b)
+        pure (.br6 i11))
+      else (do
+        if p1 == (2 : BitVec 8) then (do
+          let i13 ← pure ((i5).c)
+          let i14 ← Zig.intCast false false 32 i13 (safe := false)
+          pure (.br6 i14))
+        else (do
+          let i8 ← pure ((i5).a)
+          let i9 ← Zig.intCast false false 32 i8 (safe := false)
+          pure (.br6 i9)))) : Zig.MM structFromBytesLocals structFromBytesExit) with
+    | .br6 v6 => (do
+      pure (.ret v6))
+    | e => pure e) : Zig.MM structFromBytesLocals structFromBytesExit).run' { (default : structFromBytesLocals) with bytes := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] structFromBytes
+
+structure structValueByteLocals where
+  w : Zig.Ptr
+  deriving Inhabited
+
+inductive structValueByteExit where
+  | ret (v : BitVec 8)
+  | br6
+
+def structValueByte (p0 : A) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s2 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i2 ← pure (← get).w
+    Zig.store (α := A) 4 i2 p0
+    let i4 ← pure (i2)
+    let i5 ← pure (Zig.lt false p1 (8 : BitVec 64))
+    match ← ((do
+      if i5 then (do
+        pure .br6)
+      else (do
+        throw .outOfBounds)) : Zig.MM structValueByteLocals structValueByteExit) with
+    | .br6 => (do
+      let i11 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
+      pure (.ret i11))
+    | e => pure e) : Zig.MM structValueByteLocals structValueByteExit).run' { (default : structValueByteLocals) with w := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] structValueByte
 
 structure unionByteLocals where
   v : Zig.Ptr
@@ -407,5 +507,36 @@ def unionFromBytes (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 
   | _ => throw .panic
 
 attribute [zig_run] unionFromBytes
+
+structure unionValueByteLocals where
+  w : Zig.Ptr
+  deriving Inhabited
+
+inductive unionValueByteExit where
+  | ret (v : BitVec 8)
+  | br6
+
+def unionValueByte (p0 : U) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s2 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i2 ← pure (← get).w
+    Zig.store (α := U) 4 i2 p0
+    let i4 ← pure (i2)
+    let i5 ← pure (Zig.lt false p1 (8 : BitVec 64))
+    match ← ((do
+      if i5 then (do
+        pure .br6)
+      else (do
+        throw .outOfBounds)) : Zig.MM unionValueByteLocals unionValueByteExit) with
+    | .br6 => (do
+      let i11 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
+      pure (.ret i11))
+    | e => pure e) : Zig.MM unionValueByteLocals unionValueByteExit).run' { (default : unionValueByteLocals) with w := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] unionValueByte
 
 end BigEndian.AggBytes.V0_16_0.Mips64
