@@ -508,7 +508,7 @@ def castOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
     | some (.optional c) => if ptrOpt f t then some c else none
     | _ => some t
   p.bind fun c =>
-    if f.plainPtr c || f.plainSlice c then (ptrAlignOf f c).map (·, f.plainSlice c)
+    if f.plainPtr c || f.plainSlice c then ((f.layouts[c]?).bind (·.ptrAlign)).map (·, f.plainSlice c)
     else none
 
 /-- `optCast` from the type `s` to the type `t` has a meaning: both are plain pointers or slices
