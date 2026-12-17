@@ -257,8 +257,9 @@ private def reset {α : Type} [Enc α] (a : Nat) (f : Ptr → α → MemM (Excep
 /-- `writeAlias*` on a union holding `x`, and on one holding an error. -/
 private def aliasCase {α : Type} [Enc α] [DecidableEq α] (name : String) (a : Nat) (x y : α)
     (f : Ptr → α → MemM (Except ErrName α)) : IO Unit := do
-  require (value (aliased a f (.ok x) y) == some (.ok (.ok y, .ok y))) s!"{name}: alias write"
-  require (value (aliased a f (.error "Other") y) == some (.ok (.error "Other", .error "Other")))
+  require (value (aliased (α := α) a f (.ok x) y) == some (.ok (.ok y, .ok y)))
+    s!"{name}: alias write"
+  require (value (aliased (α := α) a f (.error "Other") y) ==some (.ok (.error "Other", .error "Other")))
     s!"{name}: alias error"
 
 /-- `cleanup*` with distinct counters and with one counter, on a payload and on an error. -/
