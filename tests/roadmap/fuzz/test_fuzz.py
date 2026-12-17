@@ -804,7 +804,7 @@ class ZigGenerator(unittest.TestCase):
 
     def test_ext_outcomes_are_compared_by_kind(self):
         expected = [{"ok": 5}, {"panic": "divideByZero"}, {"panic": "shiftRhsTooBig"}, {"ok": 1, "nan": True}]
-        native = "noise\nFUZZ 0 ok 5\nFUZZ 1 panic divideByZero\nFUZZ 2 panic shiftRhsTooBig\nFUZZ 3 ok 1\n"
+        native = "noise\nFUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 panic divideByZero\nFUZZ 2 panic shiftRhsTooBig\nFUZZ 3 ok 1\n"
         self.assertEqual(zig_gen.verify(expected, native, "native"), [])
         lean = "FUZZ 0 ok 5\nFUZZ 1 fail Zig.Error.divByZero\nFUZZ 2 fail Zig.Error.overflow\nFUZZ 3 fail Zig.Error.unspecified\n"
         self.assertEqual(zig_gen.verify(expected, lean, "lean"), [])
@@ -852,15 +852,51 @@ class ZigGenerator(unittest.TestCase):
         # Such an input has any native outcome, a harness that crashed at it included (`FUZZEXIT`), and
         # `.illegal` in the model; a harness that ended at any other input is a mismatch.
         expected = [{"ok": 5}, {"illegal": "integerPartOutOfBounds"}, {"ok": 1}]
-        self.assertEqual(zig_gen.verify(expected, "FUZZ 0 ok 5\nFUZZ 1 ok 77\nFUZZ 2 ok 1\n", "native"), [])
-        self.assertEqual(zig_gen.verify(expected, "FUZZ 0 ok 5\nFUZZEXIT 139\n", "native"), [])
-        errors = zig_gen.verify(expected, "FUZZEXIT 139\n", "native")
-        self.assertEqual(len(errors), 1)
+        self.assertEqual(zig_gen.verify(expected, "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 ok 77\nFUZZ 2 ok 1\n", "native"), [])
+        # After the crash the harness runs again from the next input, which is compared as usual.
+        crash = "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZEXIT 139\nFUZZSTART 2\n"
+        self.assertEqual(zig_gen.verify(expected, crash + "FUZZ 2 ok 1\n", "native"), [])
+        errors = zig_gen.verify(expected, crash + "FUZZ 2 ok 2\n", "native")
+        self.assertEqual(errors, ["error: native input 2: expected ok 1, got ok 2"])
+        self.assertIn("input 2: expected ok 1, got no outcome line", zig_gen.verify(expected, crash, "native")[0])
+        errors = zig_gen.verify(expected, "FUZZSTART 0\nFUZZEXIT 139\n", "native")
         self.assertIn("harness ended at input 0 with status 139", errors[0])
-        self.assertEqual(len(zig_gen.verify(expected, "FUZZ 0 ok 5\nFUZZ 1 ok 7\nFUZZ 2 ok 1\nFUZZEXIT 1\n", "native")), 1)
+        self.assertEqual(len(zig_gen.verify(expected, "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 ok 7\nFUZZ 2 ok 1\nFUZZEXIT 1\n",
+                                            "native")), 1)
+        # A harness killed before its start marker ran no input, even where input 0 would be illegal.
+        first_illegal = [{"illegal": "integerPartOutOfBounds"}, {"ok": 1}]
+        self.assertEqual(zig_gen.verify(first_illegal, "FUZZSTART 0\nFUZZEXIT 139\nFUZZSTART 1\nFUZZ 1 ok 1\n", "native"), [])
+        errors = zig_gen.verify(first_illegal, "FUZZEXIT 139\n", "native")
+        self.assertIn("ended with status 139 before its start marker", errors[0])
+        self.assertIn("no start marker", errors[1])
+        self.assertIn("error: native harness printed no start marker (FUZZSTART)",
+                      zig_gen.verify([{"ok": 1}], "FUZZ 0 ok 1\n", "native"))
         lean = "FUZZ 0 ok 5\nFUZZ 1 fail Zig.Error.illegal\nFUZZ 2 ok 1\n"
         self.assertEqual(zig_gen.verify(expected, lean, "lean"), [])
         self.assertEqual(len(zig_gen.verify(expected, lean.replace("illegal", "overflow"), "lean")), 1)
+
+    def test_harness_restarts_after_a_crash(self):
+        """`run_harness` starts the harness again after the input it crashed at; every other input
+        gets its own outcome line, and a harness that did not start is reported."""
+        script = ("import os, sys\nfirst = int(sys.argv[-1])\nprint(f'FUZZSTART {first}', file=sys.stderr)\n"
+                  "for k in range(first, 4):\n"
+                  "    if k in CRASH:\n        sys.stderr.write(f'FUZZ {k} o'); sys.stderr.flush(); os._exit(139)\n"
+                  "    print(f'FUZZ {k} ok {k}', file=sys.stderr)\n")
+        expected = [{"ok": 0}, {"illegal": "integerPartOutOfBounds"}, {"illegal": "integerPartOutOfBounds"}, {"ok": 3}]
+        with tempfile.TemporaryDirectory() as tmp:
+            def run(crash, not_started=(126, 127)):
+                path = Path(tmp) / "harness.py"
+                path.write_text(f"CRASH = {crash!r}\n" + script)
+                return zig_gen.run_harness([sys.executable, str(path)], 4, not_started)
+            text = run({1, 2})
+            self.assertEqual([line for line in text.splitlines() if line.startswith("FUZZSTART")],
+                             ["FUZZSTART 0", "FUZZSTART 2", "FUZZSTART 3"])
+            self.assertEqual(zig_gen.verify(expected, text, "native"), [])
+            self.assertEqual(zig_gen.verify(expected, run(set()), "native"), [])
+            # A crash at a legal input is a mismatch; the inputs after it are still compared.
+            errors = zig_gen.verify(expected, run({0}), "native")
+            self.assertEqual(errors, ["error: native harness ended at input 0 with status 139"])
+            self.assertIsNone(run({0}, not_started=(139,)))
 
     def test_ext_shrinker_is_minimal_for_synthetic_oracle(self):
         def panics_on_division(program):

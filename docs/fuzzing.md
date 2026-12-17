@@ -222,8 +222,11 @@ is not a power of two, where later versions saturate; and `@intFromFloat` conver
 checks, so an integer part out of range is a poison value that the optimizer may pass on unchecked
 (natively another check fires later, or the harness crashes). Such an input is unchecked illegal
 behaviour: any native outcome is accepted, the model must say `.illegal` (docs/floats.md,
-`int_from_float`). A harness that crashes is accepted only at such an input (`FUZZEXIT`), and the
-inputs after it have no native outcome.
+`int_from_float`). A harness that crashes is accepted only at such an input (`FUZZEXIT`).
+`zig_gen.py harness` then starts it again after that input (the harness takes its first input as
+an argument), so every other input still gets its own native outcome. Each run prints `FUZZSTART
+<input>` before it runs an input: a run that ends before its marker (killed at start-up) ran no
+input and is a mismatch, even where its first input is illegal.
 
 The profiles share these parts:
 
