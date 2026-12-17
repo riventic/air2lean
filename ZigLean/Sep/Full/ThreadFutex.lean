@@ -2,7 +2,7 @@ import ZigLean.Sep.Full.OsFutex
 import ZigLean.Sep.Full.AutoWP
 
 /-!
-# `Thread.Futex.wake` on Linux, once for every program
+# `Thread.Futex.wake` on Linux and macOS, once for every program
 
 `Thread.Futex.wake` with its `LinuxImpl.wake` (the x86_64 and aarch64 Linux translations) is
 the contract `LinuxWakeCode Tgt`: the two functions with their equations to the programs the
@@ -61,8 +61,8 @@ def implOf [BEq Er] (errno : BitVec 64 → Result Er) (success inval fault : Er)
   else if x == fault then pure ()
   else throw .unreachable
 
-/-- `Thread.Futex.wake` as the contract states it: nothing for `c = 0`, else `LinuxImpl.wake`
-(`impl`). -/
+/-- `Thread.Futex.wake` as the contract states it: nothing for `c = 0`, else the OS's wake
+(`impl`: `LinuxImpl.wake` here, `DarwinImpl.wake` in `DarwinWakeCode`). -/
 def wakeOf (impl : Ptr → BitVec 32 → ConcM Tgt Unit) (p : Ptr) (c : BitVec 32) :
     ConcM Tgt Unit :=
   if c == (0 : BitVec 32) then pure () else impl p c
@@ -441,7 +441,7 @@ end ThreadFutexCode
 
 /-- The futex code every `Thread.*` primitive of a program calls (`ThreadCondCode`,
 `ThreadEventCode`): the program's `Thread.Futex.wake` (on Linux a `LinuxWakeCode`'s `wake`; on
-macOS `DarwinImpl.wake`), its `debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`
+macOS a `DarwinWakeCode`'s `wake`), its `debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`
 (with no timeout `wait` is one futex wait; its timeout branch is a continuation the proofs never
 take). The fields are programs and equations between programs; a translation gives them once
 (`Threadsync.futexCode`, `Proofs/Threadsync/DeadlineInit.lean`; the cases' `futexCode`,
