@@ -186,8 +186,8 @@ writer, a buffered reader, stdout through `Io.Threaded.global_single_threaded`, 
   `File.Writer.initInterface` and `File.Reader.initInterface` have an unresolved global alias.
   `Io.Writer` / `Io.Reader` are also inconsistent shared types.
 - `Threaded.io()` places every vtable function in a global initializer, so stdout through
-  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect at most 256
-  input files.
+  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect every input file
+  (the 256-file cap was removed; the 64 MiB byte budget is the one bound).
 - `os.linux.x86_64.syscall1` / `syscall3`: the asm `memory` clobber (M21). This is the
   intended boundary.
 

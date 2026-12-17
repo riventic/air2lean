@@ -163,10 +163,14 @@ private def pathsFrom (index : Std.HashMap String (Array String)) (start : Strin
         queue := queue.push callee
   return paths
 
+/-- A bound on the names a search of `graph` queues: only callers (at most one per edge), the
+start and the goal enter the queue, so a search within it is never cut. -/
+def chainNames (graph : Array Edge) : Nat := graph.size + 2
+
 /-- Deterministic shortest named-call path; cycles and terminal symbols are bounded. The
-default bound, two names per edge and the start, holds every name of the graph, so it never
-cuts a chain. Absence is unavailable evidence, not a claim that no dependency exists. -/
-def shortestChain (graph : Array Edge) (start goal : String) (maxNodes : Nat := 2 * graph.size + 1) :
+default bound (`chainNames`) never cuts a chain. Absence is unavailable evidence, not a claim
+that no dependency exists. -/
+def shortestChain (graph : Array Edge) (start goal : String) (maxNodes : Nat := chainNames graph) :
     Option (Array String) :=
   (pathsFrom (adjacency graph) start maxNodes (some goal))[goal]?
 
@@ -404,8 +408,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
       for root in units do
         if log.exhausted then break
         if let some name := root.function then
-          -- Every name of the graph (two per edge, and the root): no chain is cut.
-          let paths := pathsFrom index name (2 * graph.size + 1)
+          let paths := pathsFrom index name (chainNames graph)
           for (edge, code, unsupported) in blockers do
             if log.exhausted then break
             if let some chain := paths[edge.caller]? then
@@ -564,12 +567,13 @@ private def readInput (path : System.FilePath) (charged : IO.Ref Nat) : IO (Exce
     if reached > maxInputBytes then
       return .error (.limit reached)
     unless metadata.type == .file do throw (IO.userError "AIR input must be a regular file")
-    let contents ← IO.FS.withFile path .read fun handle => readCharged handle.read charged
-    return .ok contents
-  catch error =>
-    -- A file that grew past the budget while it was read is a limit, as one that was too large.
-    let reached ← charged.get
-    return .error (if reached > maxInputBytes then .limit reached else .read error.toString)
+    match ← (IO.FS.withFile path .read fun handle => readCharged handle.read charged).toBaseIO with
+    | .ok contents => return .ok contents
+    | .error error =>
+      -- A file that grew past the budget while it was read is a limit, as one that was too large.
+      let reached ← charged.get
+      return .error (if reached > maxInputBytes then .limit reached else .read error.toString)
+  catch error => return .error (.read error.toString)
 
 private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   let mut log : Log := { limit := a.limit, unitLimit := a.unitLimit }
