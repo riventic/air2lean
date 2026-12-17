@@ -971,7 +971,7 @@ in `test_lean.py`.
 A certificate proves that the emitted model refines the interpreter; nothing in it says that the
 interpreter is the semantics of the AIR. `tests/roadmap/air-semantics/conformance.py` (V01 stage 7)
 tests that on the differential corpus (`tests/diff/<ex>/inputs/<fn>.jsonl`,
-[differential-testing.md](differential-testing.md)). For every corpus function, the compiled
+[differential test](generated-code.md#differential-test)). For every corpus function, the compiled
 `Conformance.lean` runs `Sem.run` on the function's freshly exported AIR (the patched compiler's
 export for the Zig version, never a golden of another version) with every corpus input, from the
 empty memory plus the input's buffers. Each outcome is compared three ways:
