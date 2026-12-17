@@ -264,13 +264,17 @@ def gclaims (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
     | some (bs, _, _) => bclaim j 0 bs.size
     | none => emp
 
+/-- The claims on the globals `gs` at the blocks from `n` on (`gclaims gs` at `0`). -/
+def gclaimsAt (n : Nat) (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
+  sepN gs.length fun j => match gs[j]? with
+    | some (bs, _, _) => bclaim (n + j) 0 bs.size
+    | none => emp
+
 /-- **The claims of `gs ++ rest`**: those of `rest` at the blocks after `gs`'s, and `gs`'s
 (`globals_append`). -/
 theorem gclaims_append (gs rest : List (Array Byte × Nat × BlockKind)) :
-    gclaims (gs ++ rest) = ((sepN rest.length fun j => match rest[j]? with
-      | some (bs, _, _) => bclaim (gs.length + j) 0 bs.size
-      | none => emp) ⋆ gclaims gs) := by
-  unfold gclaims
+    gclaims (gs ++ rest) = (gclaimsAt gs.length rest ⋆ gclaims gs) := by
+  unfold gclaims gclaimsAt
   rw [List.length_append, sepN_add]
   congr 1
   · exact sepN_congr fun j _ => by
