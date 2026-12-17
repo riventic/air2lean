@@ -282,12 +282,16 @@ caller step also has to carry `UpToReads` across the reads (the composition is n
 decode (R r) = c  →  decode r = d  →  (execFunc o d args).run m  ≈  (execFunc o c args).run m
 ```
 
-where `decode` is `normalizeCanonical ∘ argRanks ∘ versionTags` (tag vocabulary and parameter
-ranking are decoding, not rewriting) and `≈` is:
+where `decode` is `normalizeCanonical ∘ argRanks` (parameter ranking is decoding, not
+rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 function through
+`versionTags`' renames, `Raw.renameTags017`) and `≈` is:
 
 | Rewrite | Relation | Proof |
 |---|---|---|
-| 0 `versionTags`, 4 `argRanks` | part of `decode` | — |
+| 0 `versionTags` | part of `decode`: the function before the renames decodes as the function after them | the identity renaming, natively checked (`CanonCertificate.renumberBound`); a fired `versionTags` leaves the `trusted-Canon` line where the two decode alike |
+| 0 `boolOps` | equality, for a `bool` result type, every oracle, argument list and full memory: `Sem`'s `bit` on `bool` computes `&&`/`\|\|` as `boolAnd`/`boolOr` do. For a `bool` vector `bit` is stuck, so only `⊑` | one generic kernel theorem (`BoolOps.execFunc_boolOps`, over `Walk.execFunc_walk` in `=`, `Air2Lean/CanonBoolOps.lean`) plus the native binding `CanonCertificate.boolOpsBound`; a `bool` vector's rename stays trusted |
+| 0 `laneElemPtrs` | none yet: it may append the `usize` type, and both sides are lane pointers, which `Sem` does not model (bit-pointers) | stays trusted |
+| 4 `argRanks` | part of `decode` (the function before has no meaning in `Sem`: `.arg` reads runtime slots) | stays trusted; `argViolations` checks the result natively |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between: equality. `x <= x + y` and a duplicate past an instruction that may change the memory: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate with only still instructions between, `DupCheck.execFunc_dup` plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
@@ -300,9 +304,10 @@ ranking are decoding, not rewriting) and `≈` is:
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
-that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs) and
-the `0 <= x` checks and the duplicates with only still instructions between of
-`dropTrueChecks`; the other rewrites stay trusted. The drop theorems
+that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
+`versionTags` (decoding), `boolOps` for a `bool` result, and the `0 <= x` checks and the
+duplicates with only still instructions between of `dropTrueChecks`; the other rewrites stay
+trusted. The drop theorems
 ([below](#generic-drop-theorems-and-native-binding)) are proved and their native binding exists
 (`CanonCertificate.dropBound`), but the report does not use it: for the placeholders the
 refinement is vacuous (the function before is stuck at every placeholder it runs), and the other
@@ -314,8 +319,9 @@ compares each rewrite's whole `RawFunc` output with its input, so any change cou
 `renumber` fires whenever it moves an ID; it keeps each fired rewrite's actual input and output
 (`CanonTrace.steps`, and `input` for `renumber`). The line omits a rewrite whose decoded input and
 output pass `CanonCertificate.bound`, whichever rewrite made them: an equality
-(`renumberBound`, `dupBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
-excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no binding holds or where its
+(`renumberBound`, `boolOpsBound`, `dupBound`) or a refinement `⊑` whose function before is stuck
+only on values Sema's typing excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no
+binding holds or where its
 input or output does not decode. These are the Canon rewrites a certified function trusts;
 a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
@@ -991,10 +997,16 @@ causal controls on fabricated outcomes.
   `zeroLeBound` and of `dupBound` (a duplicate past each kind of still instruction bound, past
   an instruction that may change the memory or before the first check not), and the duplicates
   the rewrite still drops and keeps.
+* `tests/roadmap/air-semantics/CanonTags.lean` (`lake env lean --run`): the Zig 0.17.1 tag
+  rewrites through the certificate path: a `versionTags` rename decodes alike and binds, a 0.17.1
+  tag in a 0.16.0 file (and the reverse) is rejected before any rewrite, a `boolOps` rename of a
+  `bool` binds to `BoolOps.execFunc_boolOps`, and one of a `bool` vector stays trusted; the causal
+  controls of `boolOpsBound` (an integer `bit_and` renamed, another operation, the other
+  direction).
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
-  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck` and `CanonDupCheck` with their
-  theorem roots.
+  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck`, `CanonBoolOps` and
+  `CanonDupCheck` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); ten one-operator mutations (arithmetic, a
