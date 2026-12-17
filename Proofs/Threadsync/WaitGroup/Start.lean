@@ -208,7 +208,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   refine ⟨rsum (cellsAt BoxW m) rE, FLock.Inv.make (t := 0) (rL := rN) (rW := rW) ho''
     rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdNW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
-    ⟨blk, hblk, hl, by rw [hS]; decide, by show (blk.addr + 16) % 4 = 0; rw [hAd]; omega,
+    ⟨blk, hblk, hl, by rw [hS]; exact of_decide_eq_true rfl, by show (blk.addr + 16) % 4 = 0; rw [hAd]; omega,
       by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
     h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩

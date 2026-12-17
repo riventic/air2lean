@@ -260,7 +260,7 @@ theorem wp_counter {G : ThreadId → Gh} {m : Mem} {n : Nat}
     K.P.WP 0 (ConcM.liftMem (load K.μC 4 cPtr) : ConcM Tgt K.μC) Q G m n := by
   obtain ⟨blk, hblk, hl, hsz, hk, hA, hw4, hn4, hnr⟩ := main_counter ho hc ht hp hb hw
   have hacc : m.access cPtr (Enc.size K.μC) 4 = pure (0, blk, 0) :=
-    access_of (p := cPtr) rfl hblk hl (by decide) (by rw [hsz, K.size_eq]; decide)
+    access_of (p := cPtr) rfl hblk hl (by decide) (by rw [hsz, K.size_eq]; exact of_decide_eq_true rfl)
       (by simpa [cPtr] using hA) (by rw [hk]; simp [BlockKind.mappedLo, cPtr])
   have hn4' : Enc.decode (α := BitVec 32) (blk.bytes.extract 4 8) = pure (BitVec.ofNat 32 4) := hn4
   obtain ⟨v, hd, hv⟩ := K.decode (bs := blk.bytes) (by rw [hsz]; rfl) hw4 (by
@@ -281,6 +281,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     K.P.WP 0 K.main QM G0 { m₀ with current := 0 } d := by
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
+  have hzC : (Enc.encode K.zC).size = 8 := by rw [K.zC_bytes]; decide +kernel
   obtain ⟨hs, hW, hC⟩ := bs0_facts
   rw [K.main_eq, mainOf]
   fsym [FTriple.allocStack',
