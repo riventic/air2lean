@@ -997,6 +997,15 @@ at 0.16.0 (8100 cases: 7333 values, the same others), with no disagreement and n
 `floatops` (7 functions) stays outside: its model is translated with `--float-semantics
 compiler-rt`, and the interpreter states `ieee`.
 
+Globals (row *Globals*) add three functions at each version: `layout.writeTable` (a store into a
+`var` table of `[3]u32`), `slices.bump` (a load and a store of a `var u32`) and
+`slices.indexOfScalar` (a constant array literal, read through a slice of its block). With the
+merged families the pins are 95 of 191 functions at Zig 0.17.1 and 96 of 191 at Zig 0.16.0.
+BOUNDED_RUN No corpus function keeps a globals reason: the other three with a pointer to a global
+(`layout.applyOp` and `layout.twice`, which call through a function value, and `lists.evens`) are
+outside for another reason, and no corpus program has an `extern` or
+`threadlocal` global.
+
 The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
 `layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
@@ -1027,7 +1036,7 @@ its reasons):
 
 | Stage | Functions | Largest reasons (functions) |
 |---|---|---|
-| 4 (unions, packed structs, casts, globals) | 75 | casts other than integer to integer, between pointers and between a pointer and its address 26, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 |
+| 4 (unions, packed structs, casts, globals) | 75 | casts other than integer to integer, between pointers and between a pointer and its address 26, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 (none since §Globals) |
 | 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
 | 6 (atomics, threads, externals) | 31 | a call out of the program 28, std handles 25, atomics 14, indirect calls 2 |
 | not staged | 21 | volatile, allowzero, bit-packed or sentinel-terminated pointers 18, integer shifts 4 |
