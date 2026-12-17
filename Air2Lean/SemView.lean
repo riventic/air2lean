@@ -400,7 +400,8 @@ theorem EnvOk.set {f : Func} {V : InstId → Option (Array Value)} {args : List 
 
 theorem constVal_noPtr (f : Func) (v : Val) : OkR (·.noPtr = true) (constVal f v) := by
   intro w hw
-  cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;> first | (cases hw; rfl) | cases hw
+  cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;>
+    first | (cases hw; rfl) | cases hw | exact noPtr_partWise.packedConst_ok _ _ _ _ hw
 
 theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (v : Val) : OkR (·.noPtr = true) (operand f env v) := by
@@ -457,6 +458,18 @@ theorem ptrOperand_none {f : Func} {V : InstId → Option (Array Value)} {args :
     (h : EnvOk f V args env) (v : Val) : OkR (fun _ => False) (ptrOperand f env v) := by
   intro p hp
   unfold ptrOperand at hp
+  split at hp
+  · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
+    have := operand_noPtr h v w hw
+    cases w with
+    | ptr q => simp [Value.noPtr] at this
+    | _ => revert hm; split <;> intro hm <;> first | contradiction | (cases hm; done)
+  · cases hp
+
+theorem fieldBaseOperand_none {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
+    {env : Env} (h : EnvOk f V args env) (v : Val) : OkR (fun _ => False) (fieldBaseOperand f env v) := by
+  intro p hp
+  unfold fieldBaseOperand at hp
   split at hp
   · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
     have := operand_noPtr h v w hw
@@ -525,6 +538,15 @@ theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
   all_goals try simp only [Zig.enumOf] at hw
   all_goals first | (cases hw; rfl) | cases hw
 
+/-- A cast to an optional pointer or slice of a value without a pointer has none: a pointer operand
+is the only one it wraps into a pointer optional. -/
+theorem optCast_noPtr (f : Func) (t s : TyId) {v : Value} (hv : v.noPtr = true) :
+    OkR (·.noPtr = true) (optCast f t s v) := by
+  intro w hw
+  unfold optCast at hw
+  repeat' split at hw
+  all_goals (cases hw <;> simp_all [Value.noPtr])
+
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -533,6 +555,8 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact okR_stuck
     | exact okR_throw
     | exact enumCast_noPtr _ _ _ _
+    | exact noPtr_partWise.packedBitCast_ok (by assumption) _
+    | exact optCast_noPtr _ _ _ (by assumption)
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
     | exact ofList_mapM_noPtr h _ _
@@ -582,9 +606,19 @@ theorem evalMem_memFree {f : Func} {V : InstId → Option (Array Value)} {args :
         · exact memFree_lift hpure
       · exact memFree_lift hpure
     · exact memFree_lift hpure
+  -- A load or store through a bit-pointer or a plain pointer: never a pointer here.
+  case load p =>
+    split
+    · exact memFree_none (fieldBaseOperand_none h _) _
+    · exact memFree_none (ptrOperand_none h _) _
+  case store p v =>
+    split
+    · exact memFree_none (fieldBaseOperand_none h _) _
+    · exact memFree_none (ptrOperand_none h _) _
   all_goals first
     | exact memFree_lift hpure
     | exact memFree_none (ptrOperand_none h _) _
+    | exact memFree_none (fieldBaseOperand_none h _) _
     | (split
        · exact memFree_none (ptrOperand_none h _) _
        · exact memFree_lift hpure)

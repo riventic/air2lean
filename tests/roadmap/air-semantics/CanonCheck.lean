@@ -32,8 +32,12 @@ These are statements about `Sem`, not native miscompilations: Sema types the ope
 comparison and of an `add` alike, and no call moves an allocated block.
 
 `main` (`lean --run`) binds the actual output of `Raw.dropTrueChecks` for `0 <= x` to the
-theorem, checks that every other drop stays unbound, and that the rewrite keeps a pointer
-duplicate past every instruction that is not `sinkPassable` and across bodies.
+theorem, and a duplicate with only still instructions between the two comparisons (among them
+`slice_len`) to `DupCheck.execFunc_dup` (`CanonCertificate.dupBound`, an equality). It checks
+that every other drop stays unbound (`x <= x + y`, a duplicate past a call, a load, a store, an
+`alloc`, a pointer `bitcast` or a block that is no check, a repetition before the first check),
+and that the rewrite keeps a pointer duplicate past every instruction that is not
+`sinkPassable` and across bodies.
 -/
 
 namespace CanonCheck
@@ -110,7 +114,7 @@ theorem zeroAt_drops (t : TyId) :
   simp [TrueCheck.zeroLeFunc, TrueCheck.trueFunc, Walk.func, Walk.body, Walk.inst, Func.withBody,
     TrueCheck.trueHead, TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, quiet, formation, checkBody,
     panicHead,
-    freeBody, freeInst, freeOp, opVals, clearOf, tyOf, zeroBeforeAt, zeroAfterAt, check, fn, types,
+    freeBody, freeInst, freeOp, opVals, clearOf, freeVal, tyOf, zeroBeforeAt, zeroAfterAt, check, fn, types,
     dropped]
 
 theorem zeroAt_keeps (t : TyId) :
@@ -300,32 +304,39 @@ def passArgs : List Value := [.ptr ⟨some 0, 0⟩, .ptr ⟨some 1, 0⟩, .int f
 /-- The first block above the second: `%0 < %1` is false. -/
 def memHigh : Zig.Mem := memAt 16384
 
-set_option maxHeartbeats 800000 in
+/-! The four runs below unfold `Sem` over 25 instructions with `air_sem` (`execBody` and
+`execInst` are well-founded recursion, so the kernel cannot evaluate them by `decide`, and the
+program `prog` is universal). That takes more than `simp`'s default 100000 steps since the float
+family of `Sem` (batch AE, PR #1087: under 100000 before it, at most 140000 after it and after
+#1089 and #1101): each family that adds a case to an arm these instructions reach adds steps.
+The bound is 400000, about three times the measured need. -/
+
+set_option maxHeartbeats 3200000 in
 theorem pass_before_holds (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, ht, air_sem] <;>
     decide +kernel
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 3200000 in
 theorem pass_after_holds (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, ht, air_sem] <;>
     decide +kernel
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 3200000 in
 theorem pass_before_fails (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
     decide +kernel
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 3200000 in
 theorem pass_after_fails (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
     decide +kernel
 
 /-- Where `%0 < %1` holds, both return. -/
@@ -460,6 +471,23 @@ def otherBodies : List (String × RawFunc) :=
    ("in one loop iteration past a call",
      rawFn #[3, 3] 3 (args ++ #[rawLoop 30 (first ++ #[rawCall 2] ++ second)]))]
 
+/-- Still instructions (`DupCheck.stillOp`, debug information, a safety check) between two
+integer comparisons, among them `slice_len`, which 0.15.2 puts between the two checks of
+`s[a..b]`. -/
+def stillBetween : List (String × Array RawInst) := [
+  ("a slice_len", #[inst 30 "slice_len" 4 #[.inst 0]]),
+  ("a slice_ptr", #[inst 30 "slice_ptr" 3 #[.inst 0]]),
+  ("an array_elem_val", #[inst 30 "array_elem_val" 2 #[.inst 0, .int 4 0]]),
+  ("a shift", #[inst 30 "shl" 2 #[.inst 0, .int 2 1]]),
+  ("debug information", #[{ inst 30 "dbg_stmt" 0 with line := some 7 }]),
+  ("a check of another condition", #[inst 30 "cmp_eq" 5 #[.inst 0, .inst 1], rawCheck 31 30])]
+
+/-- The repetition `%10` before the first comparison's check. -/
+def rawUnchecked : RawFunc :=
+  rawFn #[2, 2] 2 #[{ inst 0 "arg" 2 with param := some 0 }, { inst 1 "arg" 2 with param := some 1 },
+    inst 4 "cmp_lt" 5 #[.inst 0, .inst 1], inst 10 "cmp_lt" 5 #[.inst 0, .inst 1], rawCheck 5 4,
+    rawCheck 11 10, inst 9 "ret" 1 #[.inst 0]]
+
 def decoded (rewrite : RawFunc → RawFunc) (raw : RawFunc) : Except String (Func × Func) := do
   let pre ← normalizeCanonical raw
   let post ← normalizeCanonical (rewrite raw)
@@ -512,6 +540,30 @@ def main : IO Unit := do
   expect "duplicate integer comparison past a call dropped (int_agree)" true
     (same pre intBefore && same post intAfter)
   expect "duplicate integer comparison rejected" false (CanonCertificate.zeroLeBound pre post)
+  -- A duplicate with only still instructions between the two comparisons is bound to `=`
+  -- (`DupCheck.execFunc_dup`); past an instruction that may change the memory it stays unbound.
+  expect "duplicate integer comparison past a call not bound to =" false
+    (CanonCertificate.dupBound pre post)
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawPass)
+  expect "duplicate pointer comparison past sinkPassable instructions bound to =" true
+    (CanonCertificate.dupBound pre post)
+  expect "the certificate's bound takes the duplicate off the trusted line" true
+    (CanonCertificate.bound pre post)
+  expect "duplicate bound in the other direction rejected" false (CanonCertificate.dupBound post pre)
+  expect "duplicate with changed function metadata rejected" false
+    (CanonCertificate.dupBound pre { post with ret := 2 })
+  for (label, is) in stillBetween do
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 is))
+    expect s!"duplicate integer comparison past {label} bound to =" true
+      (CanonCertificate.dupBound pre post)
+  -- The instructions that are not `sinkPassable` but still (`stillBetween`) are bound above.
+  for (label, i) in notPassable.filter (fun (l, _) => !stillBetween.any (·.1 == l)) do
+    let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 #[i]))
+    expect s!"duplicate integer comparison past {label} not bound to =" false
+      (CanonCertificate.dupBound pre post)
+  -- The first comparison's check must come before the repetition.
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawUnchecked)
+  expect "duplicate before the first check not bound to =" false (CanonCertificate.dupBound pre post)
   let body (is : Array Inst) : Func := fn #[2] 2 (#[⟨0, 2, .arg 0⟩] ++ is)
   let ret : Inst := ⟨9, 1, .ret (.inst 0)⟩
   let drop (label : String) (want : Bool) (cmp : Inst) (between : Array Inst) (chk : Inst)

@@ -377,7 +377,7 @@ theorem dwait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none)
         P.inv (upd G' t (gRD L C g i jr true e r')) m') G m d := by
   have hF := hC.toFits
   obtain ⟨kT, fin, hdw, hfin⟩ := X.dwait_eq
-  rw [hdw, dwaitOf]
+  rw [hdw, ThreadFutexCode.dwaitOf]
   refine WP.bind ?_
   rw [StateT.run'_eq]
   refine WP.map ?_

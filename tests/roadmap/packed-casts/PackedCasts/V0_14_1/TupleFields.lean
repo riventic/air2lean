@@ -226,7 +226,7 @@ inductive intToAutoFieldsExit where
 
 def intToAutoFields (p0 : BitVec 64) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (S × BitVec 8) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (S)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (Vector (S × BitVec 8) 2) (p0 : BitVec 64))
+    let i1 ← (letI : Zig.Enc (Vector (S × BitVec 8) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleCons 0 (Zig.Enc.record 2 2 (fun (v : S) => (v.a)) (fun t => ({ a := t } : S)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 16)))) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (Vector (S × BitVec 8) 2) (p0 : BitVec 64))
     let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
     let i3 ← pure ((i2).1)
     let i4 ← pure ((i3).a)

@@ -35,7 +35,7 @@
  "src": {
   "file": "cptrs.zig",
   "module": "cptrs",
-  "decl_line": 79
+  "decl_line": 80
  },
  "params": [
   0,
