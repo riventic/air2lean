@@ -234,6 +234,15 @@ def enumTag? (f : Func) (t : TyId) : Option (Bool × Nat) :=
   | .enum _ tag _ _ => intTy? f tag
   | _ => none
 
+/-- The signedness and width at which an integer comparison of operands of the type `t` compares:
+an integer type's own, an enum's tag type's. Taken from the static type, as `intBin` takes
+arithmetic's, so the value of an operand never chooses it. -/
+def cmpTy? (f : Func) (t : TyId) : Option (Bool × Nat) :=
+  match tyOf f t with
+  | .int s w => some (s, w)
+  | .enum _ tag _ _ => intTy? f tag
+  | _ => none
+
 /-- Is the integer `v` a tag with a name among `fields` (`is_named_enum_value`)? -/
 def Value.named (fields : Array (String × Int)) : Value → Bool
   | .int _ w x => fields.any fun (_, n) => litBV w n == x
@@ -1066,11 +1075,15 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | .bool => do pure (.bool (!(← (← operand f env a).asBool)))
     | .int s w => do pure (.int s w (~~~(← (← operand f env a).asInt w)))
     | _ => stuck
-  | .cmp op a b => do
-    match ← operand f env a with
-    | .int s w x => do
+  -- An integer or enum comparison compares at its first operand's static type (`cmpTy?`):
+  -- both operands are integers of its width.
+  | .cmp op a b => match (operandTy env a).bind (cmpTy? f) with
+    | some (s, w) => do
+      let x ← (← operand f env a).asInt w
       let y ← (← operand f env b).asInt w
       pure (.bool (cmpFn op s x y))
+    | none => do
+    match ← operand f env a with
     | .bool x => match op with
       | .eq => do pure (.bool (x == (← (← operand f env b).asBool)))
       | .ne => do pure (.bool (x != (← (← operand f env b).asBool)))
@@ -3761,7 +3774,7 @@ theorem ptrProject_elem_size_zero (p : Zig.Ptr) (k : BitVec 64) :
 /-- A field offset, a natural-number literal, as the integer literal the generated code writes. -/
 theorem natCast_ofNat (n : Nat) : ((no_index (OfNat.ofNat n : Nat)) : Int) = (OfNat.ofNat n : Int) := rfl
 
-attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? tyOf
+attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
