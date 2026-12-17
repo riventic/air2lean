@@ -240,6 +240,55 @@ theorem rule_fact_implication_state (c : Cursor → MemM Nat) (P : FAssn) (s : C
       (fun r => ⟪r = 0⟫ ⋆ P) := by
   fsym [h]
 
+/-! ## Unreachable branches (ledger #branch-end-hyp-contradiction) -/
+
+/-- A call's outcome by cases that exclude each other (the shape of `QueueImpl.Pushed`). -/
+def Pushed (Rep : List Nat → FAssn) (C : Nat) (xs : List Nat) (v : Nat) :
+    Except ErrName Unit → FAssn
+  | .ok _ => ⟪xs.length < C⟫ ⋆ Rep (xs ++ [v])
+  | .error _ => ⟪xs.length = C⟫ ⋆ Rep xs
+
+/-- **A branch whose fact contradicts a hypothesis is unreachable**: the `.ok` outcome's fact
+`xs.length < C` against `hc`, so that branch's return, which the state does not pay, is not
+left. -/
+theorem branch_hyp_refuted (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit)) (C : Nat)
+    (xs : List Nat) (v : Nat) (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v))
+    (hc : ¬ xs.length < C) :
+    FTotalTriple (Rep xs)
+      (do let r ← push; match r with | .ok _ => pure true | .error _ => pure false)
+      (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+  fsym [h]
+
+/-- … refuted by arithmetic. -/
+theorem branch_arith_refuted (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit))
+    (C : Nat) (xs : List Nat) (v : Nat) (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v))
+    (hc : C + 1 ≤ xs.length + 1) :
+    FTotalTriple (Rep xs)
+      (do let r ← push; match r with | .ok _ => pure true | .error _ => pure false)
+      (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+  fsym [h]
+
+/-- … and a branch that stops at a command without a rule (`c`, of which nothing is known). -/
+theorem branch_no_rule_refuted (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit))
+    (c : MemM Bool) (C : Nat) (xs : List Nat) (v : Nat)
+    (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v)) (hc : ¬ xs.length < C) :
+    FTotalTriple (Rep xs)
+      (do let r ← push; match r with | .ok _ => c | .error _ => pure false)
+      (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: without the hypothesis, the `.ok` branch is reachable and its return is left. -/
+example (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit)) (C : Nat) (xs : List Nat)
+    (v : Nat) (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v)) : True := by
+  fail_if_success
+    have : FTotalTriple (Rep xs)
+        (do let r ← push; match r with | .ok _ => pure true | .error _ => pure false)
+        (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+      fsym [h]
+      done
+  trivial
+
 /-! ## The names of a residual goal -/
 
 /-- **A command's result has the program's name in a residual goal** (ledger #18): the loaded
