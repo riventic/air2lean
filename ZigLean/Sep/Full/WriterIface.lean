@@ -147,11 +147,23 @@ end"), so the drain contract above admits a writer under which a client's loop n
 client proved against it alone is partial (`CTriple`). `WriterProgress` is a second contract that
 an implementation may meet besides it, not a part of it (decision on PR #1151, option B): every
 `.ok n` takes an offered byte (`0 < n`) or delivers a buffered one (the delivered bytes grew
-strictly). Under it a client's drain loop ends: the bytes left to offer, then the buffered bytes,
-decrease. A writer that meets it meets the drain contract (`FnSpec.writerDrain_of_progress`).
-Which writers meet it: `Io.Writer.Discarding` (an offered byte is counted, and with none offered
-the caller's obligation leaves some buffered, which `count` takes); `File.Writer` from ENV-01's
-`writeProgress`; `Allocating` and the fixed writer are partial-only until proved. -/
+strictly). This bounds successful iterations. The contract is still a `CTriple`, so it does
+not establish that an individual call returns. An implementation must separately discharge
+the contract. A writer that meets it meets the base contract (`FnSpec.writerDrain_of_progress`). -/
+
+/-- Every successful drain under `WriterProgress` decreases the remaining work. An offered
+byte may first be buffered and then delivered, whereas a buffered byte only needs delivery.
+Even an `.ok 0` step decreases this measure by delivering buffered bytes. -/
+theorem writerDrainProgress_decreases {out pend offered out' pend' : List UInt8} {n : Nat}
+    (hout : out <+: out') (hn : n ≤ offered.length)
+    (hstream : out' ++ pend' = out ++ pend ++ offered.take n)
+    (hprogress : 0 < n ∨ out.length < out'.length) :
+    2 * (offered.drop n).length + pend'.length < 2 * offered.length + pend.length := by
+  have hgrow := hout.length_le
+  have hlen := congrArg List.length hstream
+  simp only [List.length_append, List.length_take, Nat.min_eq_left hn] at hlen
+  rw [List.length_drop]
+  omega
 
 /-- The postcondition of a `drain` under `WriterProgress`: `writerDrainPost`, and every `.ok n`
 has `0 < n` or delivered bytes grew strictly. -/

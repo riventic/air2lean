@@ -2461,9 +2461,9 @@
   {
    "id": "ptrle-bytes-region",
    "title": "No `ptrLe` rule for the `@memcpy` aliasing check between owned bytes of any block kind (`bytesAt`, a `[]const u8` argument that may be a constant global) and a region",
-   "status": "open",
+   "status": "closed",
    "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
-   "progress": "Open. Reached by `std.Io.Writer.write`'s copy into the buffer (`tests/roadmap/env-boundaries/Writer/EnvWriter17.lean`, `write_spec`, Zig 0.17.1 translation): the walk passes the checked `end + len` and the fits test, then stops.",
+   "progress": "Closed. #1191 supplies MemFacts.bytes_apart, the bytesAt address provider and memcpy rules. SepAuto.Region.aliasCheck_bytes and aliasCheck_bytes_bytes check the alias test and copy.",
    "request": "fsym stops with `no rule for the command ConcM.liftMem (ptrLe s.ptr buf.ptr)` in a `CTriple` walk whose precondition holds `up (bytesAt s.ptr A' S' K' bs)` (any `K'`) and `up (regionIn buf.ptr A S K 1 pend) ⋆ up (regionIn (buf.ptr.add pend.length) A S K 1 rest)`. Needed: the `AddrOf` provider for a `bytesAt` atom (as for `regionIn`), and `MemFacts` that a `bytesAt` and a separately owned region lie at disjoint address ranges (the `regions_apart` fact for one side `bytesAt`), so `ptrLe(src + n, dst) or ptrLe(dst + n, src)` is decided true; then `@memcpy` from `bytesAt` (any kind) into the start of a region (a `memcpyRegions` form with a `bytesAt` source).",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -2471,9 +2471,9 @@
   {
    "id": "callc-ext-vtable-pointer",
    "title": "A caller's `FnSpec` rule about an environment call through a vtable entry does not apply after the walk renames the loaded entry pointer",
-   "status": "open",
+   "status": "closed",
    "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
-   "progress": "Open. Reached by `std.Io.Writer.write`'s drain path (`Writer/EnvWriter17.lean`, `write_spec`, rule `FnSpec.writerDrain h` with `h` about `Table.callOr [] drainEnv dF` rewritten to `fun a => extCall (drainEnv dF a)`). `flush_spec`, the same shape through `Ext.call1`, closes.",
+   "progress": "Closed. #1190 retries failed CTriple rule matching with a componentwise argument tuple. SepAuto.Conc.callTuple_spec checks the loaded vtable call. The failure was an unassigned argument tuple, not the renamed function pointer. The next precondition problem is drain-data-array.",
    "request": "After `i61 ← load Ptr 8 w` and `i63 ← load Ptr 8 i61` against `up (pts w 8 vt) ⋆ cpts vt 8 dF ⋆ …`, the state reads `up (pts w 8 x✝¹) ⋆ cpts x✝¹ 8 x✝ ⋆ …` (the user's `vt`, `dF` substituted away by the loads' equations) and fsym stops with `no rule for the command extCall (Ext.call0 x✝ w { ptr := s64, len := 1#64 } 1#64)`: the rule's command `extCall (Ext.call0 dF …)` names the eliminated `dF`. Needed: the substitution keeps the caller's variables (`refreshUser` maps `dF` to `x✝`), or eliminates the loaded value in favour of the precondition's term. Behind it (not reached yet): the stack-local one-slice array `&.{bytes}` is `up (bytesAt s64 A 16 .stack (writeBytes (replicate 16 .undef) 0 (Enc.encode s)))` while `writerDrainPre`'s `dataAt s64 [d]` wants `up (pts s64 8 s) ⋆ up (bytesAt s.ptr …)`: the `pts_fold_write` view must fire for a rule's precondition planned against a stack block, and the block must come back as bytes for `free`.",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -2481,10 +2481,20 @@
   {
    "id": "owned-ranges-total-size",
    "title": "No memory fact that two separately owned byte ranges have total size below 2^64 (the checked `end + len` of a write loop)",
-   "status": "open",
+   "status": "closed",
    "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
-   "progress": "Open. `write_spec` takes `buf.len + bs.length < 2 ^ 64` as a hypothesis, which suffices for one call; `writeAll`'s loop cannot carry it: after `drain` the header may name another buffer `buf'` (the contract allows it), and nothing bounds `buf'.len + (bs.length - index)`.",
+   "progress": "Closed. #1191 supplies the opt-in MemFacts.bytes_region_total, bytes_total and regions_total rules. SepAuto.Region.total_add checks the arithmetic bound.",
    "request": "A `@[fsym_facts]` `MemFacts` lemma: two separately owned nonempty ranges (`regionIn`/`bytesAt`, any kinds) in live blocks satisfy `size₁ + size₂ < 2 ^ 64` (disjoint address ranges inside the address space, address 0 never live; from `Holds.apart` as `regions_apart`), so the checked `Zig.add false end len` of `Io.Writer.write` is proved at every iteration from the state.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "drain-data-array",
+   "title": "Infer the element descriptors of an owned array of slices at a contract call",
+   "status": "open",
+   "requester": "E03 lane e03-writer (PR #1151)",
+   "progress": "Open. The writer probe after #1190 reaches the precondition of FnSpec.writerDrain. The generated stack array is currently an owned byte range and the list in dataAt is unknown.",
+   "request": "At Io_Writer_write instruction i69 (tests/roadmap/env-boundaries/expected/EnvWriter17.lean), match dataAt s64 ?D against the stack-local slice stored at i66 and the separately owned source bytes. Infer the slice descriptors and expose the stored slice as pts s64 8 s, preserving its ownership when the call returns. Generalize to owned arrays and their element assertions. Test that an unrelated slice or missing source ownership is rejected.",
    "workaround_sites": [],
    "deletion_plan": ""
   },

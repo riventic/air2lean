@@ -52,10 +52,11 @@ theorem flush_spec (buf : Slice) (pend out : List UInt8)
 `writerAt w vt buf pend ⋆ Sk w out ⋆ vtR vt [dF, sF, fF, rF] ⋆ up (bytesAt s.ptr A S K bs') ⋆ plain`;
 post: `∃ buf' pend' out'`, the writer and the sink, `out <+: out'`, on `.ok n` `n ≤ bs.length`
 and `out' ++ pend' = out ++ pend ++ bs.take n`, on an error `WriteFailed` and a prefix of
-`out ++ pend ++ bs`) is not stated as a theorem yet: the walk passes the checked `end + len` and
-the fits test and stops at two engine gaps, engine-ledger rows `ptrle-bytes-region` (the
-`@memcpy` aliasing check) and `callc-ext-vtable-pointer` (the drain call through the loaded
-vtable entry; the stack-local `&.{bytes}` behind it). `writeAll`'s loop also needs
-`owned-ranges-total-size` and a generated loop invariant (PR #1151). -/
+`out ++ pend ++ bs`) is not stated as a theorem yet. The drain call now matches the tuple
+argument of the rule. Its precondition still needs the stack-local `&.{bytes}` as a slice
+array with its owned bytes (engine ledger row `drain-data-array`). The alias and size rules
+are exercised in `SepAuto.Region`. The client still needs a generated loop invariant.
+`writerDrainProgress_decreases` bounds successful drain iterations under the optional
+progress contract. It does not imply termination of the drain itself. -/
 
 end EnvWriter16.Proofs

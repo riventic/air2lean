@@ -47,8 +47,8 @@ for v in 16 17; do
   if [ "$update" = --update ]; then cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"; fi
   cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
 done
-# `std_writer_discard.zig`'s implementation `Io.Writer.Discarding.drain`: a writer of the program
-# that proves the drain contract (`FnSpec.writerDrain`), the client's non-vacuity instance.
+# Translate the candidate drain implementation. Its contract proof still needs
+# the parent-object access rule tracked by checkparent-owned-cells.
 for v in 16 17; do
   ns=EnvDiscard$v
   case $v in
