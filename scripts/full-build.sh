@@ -39,7 +39,7 @@
 # module's measured peak (scripts/lean-peaks.py: a guess for a changed or new module) and stopped
 # and run again at 11000 MiB if it outgrows that. So does each fixture-check
 # unit (its measured peak, scripts/fixture-checks.py). Lake runs up to --lean-threads Lean
-# processes at once (default min(8, cores)), each on one Lean thread; the slots they hold, not the
+# processes at once (default par.py --build-workers), each on one Lean thread; the slots they hold, not the
 # thread count, bound the memory, and other workloads are admitted beside them. A budget without
 # room for the base beside one 11000 MiB process gets one plain admission of 11000 MiB and one
 # Lean thread instead. The guards wait up to AIR2LEAN_LOCK_WAIT seconds (default 3600) for the
@@ -80,8 +80,9 @@ if [ -z "${AIR2LEAN_FULL_BUILD_INNER:-}" ]; then
   # cannot be provided fails its units in the run, naming it, as before.
   [ "$fixtures" = 0 ] || python3 -B scripts/fixture-checks.py --prepare
   read -r mode rss < <(python3 -B scripts/build-guard.py --elastic-plan "$rss")
-  cores=$(python3 -c 'import os; print(os.cpu_count() or 1)')
-  [ -n "$threads" ] || { [ "$mode" = elastic ] && threads=$((cores < 8 ? cores : 8)) || threads=1; }
+  if [ -z "$threads" ]; then
+    if [ "$mode" = elastic ]; then threads=$(python3 -B scripts/par.py --build-workers); else threads=1; fi
+  fi
   inner=(--lean-threads "$threads" --rss-mib "$rss" --logs "$logs")
   [ "$fixtures" = 1 ] || inner+=(--no-fixtures)
   elastic=()
@@ -161,7 +162,7 @@ if [ "$fixtures" = 1 ]; then
   # sub-admissions, each unit charged its measured peak (scripts/fixture-checks.py `schedule`).
   # The package is built by up to $threads Lean processes at once, like the phases above; a
   # unit's own Lake keeps one.
-  scripts/fixture-checks.sh --logs "$logs/fixtures" --rss-mib "$rss" --jobs 8 --lean-threads 1 \
+  scripts/fixture-checks.sh --logs "$logs/fixtures" --rss-mib "$rss" --lean-threads 1 \
     --build-lean-threads "$threads" \
     || { echo 'full-build: fixtures failed' >&2; exit 1; }
 fi

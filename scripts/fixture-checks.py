@@ -479,6 +479,16 @@ def log_tail(log: Path, lines=15):
     return ''.join('\n    ' + line for line in tail)
 
 
+def build_package(build_threads, targets=(), out=None):
+    """One Lake graph, with per-module guard admissions when elastic."""
+    grant = elastic_grant()
+    env = lean_processes_env(grant) if grant else None
+    if env is not None and build_threads:
+        env['LEAN_NUM_THREADS'] = str(build_threads)
+    return subprocess.run([*FIXTURE_BUILD, *targets], cwd=ROOT, env=env,
+                          stdout=out, stderr=subprocess.STDOUT).returncode
+
+
 def prepare_shared(log: Path, build_threads=None):
     """Build what the units share before any of them starts, so no unit builds it under the
     others: every library of the proof-fixture package (a unit's own `fixtures.py build` is then
@@ -489,12 +499,8 @@ def prepare_shared(log: Path, build_threads=None):
     With the units' one thread the package (the largest modules of the tree) was built one module
     at a time. Returns the failure, or None."""
     try:
-        grant = elastic_grant()
-        env = lean_processes_env(grant) if grant else None
-        if env is not None and build_threads:
-            env['LEAN_NUM_THREADS'] = str(build_threads)
         with open(log, 'wb') as out:
-            status = subprocess.run(FIXTURE_BUILD, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT).returncode
+            status = build_package(build_threads, out=out)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return 'the proof-fixture package: %s' % error
     if status:
@@ -743,6 +749,7 @@ def record(key, unit, elapsed, head):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--list', action='store_true', help='print the units, their checks and toolchains')
+    parser.add_argument('--build-only', nargs='+', metavar='MODULE', help='build named modules without checking units')
     parser.add_argument('--prepare', action='store_true', help='resolve the units\' toolchains only')
     parser.add_argument('--only', action='append', default=[], help='units whose name or checks contain TEXT')
     parser.add_argument('--jobs', type=int)
@@ -758,6 +765,10 @@ def main(argv=None):
     parser.add_argument('--pending', action='store_true',
                         help='exit 0 when every unit has a recorded pass of its inputs (nothing to run), else 1')
     a = parser.parse_args(argv)
+    if a.build_only:
+        if a.only or a.rerun or a.pending or a.list or a.prepare or a.report:
+            parser.error('--build-only excludes unit operations')
+        return build_package(a.build_lean_threads, a.build_only)
     tree = Tree()
     units = [u for u in discover(tree)
              if not a.only or any(t in u['name'] or any(t in c for c in u['checks']) for t in a.only)]

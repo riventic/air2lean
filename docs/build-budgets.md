@@ -198,9 +198,12 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   traces and replays it). Server, worker, `--run`, `--stdin` and `--deps` runs go straight to the
   real `lean`. Each process runs on one Lean thread, charged
   1.3 x its module's measured peak (a guess for a changed or new module: Measured peaks, below).
-  Lake runs up to
-  `--lean-threads` of them at once (full-build.sh: min(8, cores)), and the slots they hold, not
-  the thread count, bound their memory. The assurance tools refuse a `LEAN_SYSROOT` overlay, so
+  Lake runs up to `--lean-threads` of them at once. The slots they hold bound their memory.
+  Elastic builds on macOS use `scripts/par.py --build-workers` to estimate idle cores at
+  launch from total process CPU use. The count stays fixed for that phase while the guard
+  admits work as memory slots become available. Other hosts and failed samples use
+  `min(8, cores)`. Explicit counts take precedence.
+  The assurance tools refuse a `LEAN_SYSROOT` overlay, so
   only builds use it: the root, tests/diff and standalone-file phases and the proof-fixture
   package's build in fixture-checks.
 - **Measured peaks** (`scripts/lean-peaks.py`). Each successful elaboration records the

@@ -197,6 +197,17 @@ class Output(unittest.TestCase):
 
 
 class Workers(unittest.TestCase):
+    @mock.patch.object(par.sys, 'platform', 'darwin')
+    @mock.patch.object(par, 'cpu_count', return_value=18)
+    @mock.patch.object(par.subprocess, 'check_output')
+    def test_build_workers(self, sample, cores):
+        for output, expected in [('0.0', 18), ('200.0\n99.9', 15), ('1900', 1),
+                                 ('invalid', 8), ('', 8)]:
+            sample.return_value = output
+            self.assertEqual(par.build_workers(), expected)
+        sample.side_effect = subprocess.TimeoutExpired('ps', 3)
+        self.assertEqual(par.build_workers(), 8)
+
     def test_bounds(self):
         with mock.patch.dict(os.environ, {'AIR2LEAN_JOBS': '6', 'AIR2LEAN_MEM_MIB': '4000'}):
             self.assertEqual(par.workers(), 6)

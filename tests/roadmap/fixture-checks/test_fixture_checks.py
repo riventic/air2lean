@@ -369,6 +369,13 @@ class Passes(unittest.TestCase):
         self.assertIn("lake failed", (self.temp / "logs" / "shared-build.log").read_text())
         self.assertFalse(marker.exists(), "a unit ran without the fixture package")
 
+    def test_build_only_uses_one_graph_and_propagates_failure_without_running_units(self):
+        with mock.patch.object(fc, "build_package", return_value=7) as build, \
+                mock.patch.object(fc, "discover", side_effect=AssertionError):
+            self.assertEqual(fc.main(["--build-lean-threads", "12", "--build-only",
+                                      "SepAuto.Walk", "SepAuto.WP"]), 7)
+            build.assert_called_once_with(12, ["SepAuto.Walk", "SepAuto.WP"])
+
     def test_the_fixture_package_is_built_by_several_lean_processes_only_when_each_is_admitted(self):
         # With the units' LEAN_NUM_THREADS (1 in the full build) Lake built the package one module
         # at a time. In an elastic admission each Lean process is a sub-admission, so Lake may run

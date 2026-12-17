@@ -86,6 +86,27 @@ def cpu_count() -> int:
     return max(1, count)
 
 
+def build_workers() -> int:
+    """Initial concurrency for elastic builds. The guard admits each job separately.
+
+    On the dev Mac, sample total CPU use (100% per busy core). A one-minute load
+    average still counts the previous build. Keep the existing default elsewhere,
+    including containers where ps may see a different CPU set.
+    """
+    cores = cpu_count()
+    if sys.platform == 'darwin':
+        try:
+            sample = subprocess.check_output(
+                ['ps', '-A', '-o', '%cpu='], text=True, timeout=3,
+                env={**os.environ, 'LC_ALL': 'C'}).split()
+            if sample:
+                busy = sum(map(float, sample)) / 100
+                return max(1, min(256, cores, round(cores - busy)))
+        except (OSError, subprocess.SubprocessError, ValueError, OverflowError):
+            pass
+    return min(8, cores)
+
+
 def memory_budget_mib() -> int:
     """$AIR2LEAN_MEM_MIB, else 80% of the physical memory or of a lower cgroup limit."""
     if os.environ.get('AIR2LEAN_MEM_MIB'):
@@ -456,9 +477,13 @@ def main(argv=None) -> int:
     parser.add_argument('--timeout', type=lambda v: positive_int(v, '--timeout'), metavar='SECONDS',
                         help=f'stop a job that runs longer; it fails with exit status {TIMEOUT_STATUS}')
     parser.add_argument('--log-dir', type=Path, help="also write each job's output to DIR/<item>.log")
+    parser.add_argument('--build-workers', action='store_true', help='print initial elastic build concurrency')
     parser.add_argument('--print-jobs', action='store_true', help='print the number of workers and exit')
     parser.add_argument('--count', type=int, help='with --print-jobs: the number of jobs')
     args = parser.parse_args(argv)
+    if args.build_workers:
+        print(build_workers())
+        return 0
     if args.print_jobs:
         print(workers(args.jobs, args.mem_mib, args.count))
         return 0
