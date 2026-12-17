@@ -5579,6 +5579,38 @@
       "correspondence": "model"
     }
   },
+  "module_defaults": {
+    "Air2Lean.Canon": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model",
+      "reason": "Air2Lean.Canon* modules: generic canonicalization theorems (CanonSem, CanonDupCheck, CanonBoolOps, CanonCertificate) about the independent interpreter Air2Lean.Sem for every program and dialect; its float operations are the --float-semantics ieee model (Sem.lean §Floats; no ZigLean.Float.CompilerRt import)"
+    },
+    "Air2Lean.Renumber": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model",
+      "reason": "Air2Lean.Renumber* modules: generic instruction-ID renaming theorems about the independent interpreter Air2Lean.Sem for every program and dialect; its float operations are the --float-semantics ieee model (Sem.lean §Floats; no ZigLean.Float.CompilerRt import)"
+    },
+    "Air2Lean.Sem": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model",
+      "reason": "Air2Lean.Sem* modules: the independent interpreter of canonical AIR and its generic rewrite, refinement and simulation theorems for every program and dialect; its float operations are the --float-semantics ieee model (Sem.lean §Floats; no ZigLean.Float.CompilerRt import)"
+    }
+  },
   "non_numerical": {},
   "checks": {
     "tests/review/Floats.lean": {
