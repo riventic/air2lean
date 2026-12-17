@@ -57,4 +57,20 @@ instance : Runs Zig.MemM where
 def lineR {m : Type → Type} {α : Type} [Runs m] [Show α] (name : String) (f : m α) : IO Unit :=
   IO.println s!"{name}: {fmt (Runs.result f)}"
 
+/-- The code of `e` in an exported compilation's numbering `table` (its `errorTable`;
+`@intFromError`, `Zig.intFromErrorIn`); 0 for a name outside it. Codes differ between
+compilations, so a model names none: it reads them here, as `native.zig` reads its own. -/
+def codeIn (table : Array Zig.ErrName) (e : Zig.ErrName) : Nat :=
+  match (Zig.intFromErrorIn 16 table e).run with
+  | some (.ok c) => c.toNat
+  | _ => 0
+
+/-- `native.zig`'s `ixs` over the numbering `table`: each 16-bit code of `x` as 1 to 4 (`A` to
+`D`) or 0, the code at bit `16 i` in nibble `i`. -/
+def ixsIn (table : Array Zig.ErrName) {w : Nat} (x : BitVec w) : BitVec 32 :=
+  let ix (c : Nat) : Nat :=
+    (([("A" : Zig.ErrName), "B", "C", "D"].findIdx? (codeIn table · = c)).map (· + 1)).getD 0
+  BitVec.ofNat 32 <| (List.range (w / 16)).foldl
+    (fun n i => n + ix (x.toNat / 2 ^ (16 * i) % 2 ^ 16) * 16 ^ i) 0
+
 end PackedCastsShow
