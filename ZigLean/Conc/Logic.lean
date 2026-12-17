@@ -1395,7 +1395,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
   | zero => intro s G _ r h; simp [Sched.go] at h
   | succ fuel ih =>
     intro s G hs r h
-    simp only [Sched.go, Sched.State.choose] at h
+    simp only [Sched.go, Sched.nextWith, Sched.State.choose] at h
     split at h
     · rename_i hemp
       have hrun : s.anyRunning = true := by
@@ -1532,7 +1532,7 @@ theorem run_specE {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     {fuel : Nat} {o : Nat → Nat} {r : Except Error (α × Mem)}
     (h : (Sched.run env dispatch fuel o main m0).run = some r) :
     P.Good QM r ∧ ∀ e, r = .error e → P.ErrOk e := by
-  simp only [Sched.run, Sched.runTrace, ExceptT.run, ExceptT.mk] at h
+  simp only [Sched.run, Sched.runTrace, Sched.startWith, ExceptT.run, ExceptT.mk] at h
   have hsafe : P.Safe 0 QM 1 G0 (main fuel { m0 with current := 0 }) := by
     have := hmain fuel; unfold WP at this; rwa [show ({ m0 with current := 0 } : Mem).threads.size = 1
       from hsize] at this

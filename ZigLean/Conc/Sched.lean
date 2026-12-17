@@ -228,45 +228,68 @@ def turn {β : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat
     Except (Option Error) (TS Tgt β × Option β × State Tgt α) :=
   (turnTrace env dispatch fuel o t s p).1
 
+/-- Pick one ready thread and run its turn. The runner continues with the new state,
+while the fairness trace records both the thread and the state. -/
+@[inline] def nextWith {β : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
+    (fuel : Nat) (s : State Tgt α) (resumeAt : ThreadId → State Tgt α → β)
+    (finish : Out α × Array Nat → β) : β :=
+  let ready := s.ready
+  if ready.isEmpty then
+    finish (if s.anyRunning then some (.error .deadlock) else none, s.trace)
+  else
+  let (i, s) := s.choose o ready.size
+  let t := ready[i]!
+  if t = 0 then
+    match s.main with
+    | .done => finish (none, s.trace)
+    | .paused p =>
+      let result := turnTrace env dispatch fuel o 0 s p
+      match result.1 with
+      | .error e => finish (outOf e, result.2)
+      | .ok (_, some v, s) => finish (some (.ok (v, s.mem)), s.trace)
+      | .ok (ts, none, s) => resumeAt 0 { s with main := ts }
+  else
+    match s.kids[t - 1]? with
+    | some (.paused p) =>
+      let result := turnTrace env dispatch fuel o t s p
+      match result.1 with
+      | .error e => finish (outOf e, result.2)
+      | .ok (ts, _, s) => resumeAt t { s with kids := s.kids.set! (t - 1) ts }
+    | _ => finish (none, s.trace)
+
+/-- One turn of `go` with `fuel` turns left after it: the picked thread and the state after its
+turn (`.inl`), or the result of the run (`.inr`). -/
+def next (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (fuel : Nat)
+    (s : State Tgt α) : (ThreadId × State Tgt α) ⊕ (Out α × Array Nat) :=
+  nextWith env dispatch o fuel s (fun t s' => .inl (t, s')) .inr
+
 /-- Up to `fuel` turns. -/
 def go (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) :
     Nat → State Tgt α → Out α × Array Nat
   | 0, s => (none, s.trace)
   | fuel + 1, s =>
-    let ready := s.ready
-    if ready.isEmpty then
-      (if s.anyRunning then some (.error .deadlock) else none, s.trace)
-    else
-    let (i, s) := s.choose o ready.size
-    let t := ready[i]!
-    if t = 0 then
-      match s.main with
-      | .done => (none, s.trace)
-      | .paused p =>
-        let result := turnTrace env dispatch fuel o 0 s p
-        match result.1 with
-        | .error e => (outOf e, result.2)
-        | .ok (_, some v, s) => (some (.ok (v, s.mem)), s.trace)
-        | .ok (ts, none, s) => go env dispatch o fuel { s with main := ts }
-    else
-      match s.kids[t - 1]? with
-      | some (.paused p) =>
-        let result := turnTrace env dispatch fuel o t s p
-        match result.1 with
-        | .error e => (outOf e, result.2)
-        | .ok (ts, _, s) => go env dispatch o fuel { s with kids := s.kids.set! (t - 1) ts }
-      | _ => (none, s.trace)
+    nextWith env dispatch o fuel s (fun _ s' => go env dispatch o fuel s') (fun r => r)
+
+/-- Run the main thread to its first sync op, or finish immediately. -/
+@[inline] def startWith {β : Type} (main : ConcM Tgt α) (m0 : Mem) (fuel : Nat)
+    (resumeAt : State Tgt α → β) (finish : Out α × Array Nat → β) : β :=
+  let s0 : State Tgt α := { main := .done, kids := #[], mem := { m0 with current := 0 },
+                            step := 0, trace := #[] }
+  match settle 0 s0 (main fuel s0.mem) with
+  | .error e => finish (outOf e, #[])
+  | .ok (_, some v, s) => finish (some (.ok (v, s.mem)), #[])
+  | .ok (ts, none, s) => resumeAt { s with main := ts }
+
+/-- The state of a run before its first turn (`runTrace`); `none` when `main` ends or fails
+before its first sync op. -/
+def start (main : ConcM Tgt α) (m0 : Mem) (fuel : Nat) : Option (State Tgt α) :=
+  startWith main m0 fuel some (fun _ => none)
 
 /-- `run`, and the number of options of each choice. -/
 def runTrace (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat) (o : Nat → Nat)
     (main : ConcM Tgt α)
     (m0 : Mem) : Out α × Array Nat :=
-  let s0 : State Tgt α := { main := .done, kids := #[], mem := { m0 with current := 0 },
-                            step := 0, trace := #[] }
-  match settle 0 s0 (main fuel s0.mem) with
-  | .error e => (outOf e, #[])
-  | .ok (_, some v, s) => (some (.ok (v, s.mem)), #[])
-  | .ok (ts, none, s) => go env dispatch o fuel { s with main := ts }
+  startWith main m0 fuel (go env dispatch o fuel) (fun r => r)
 
 /-- The result of `main` under the schedule `o`, with at most `fuel` turns. -/
 def run (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat) (o : Nat → Nat)
