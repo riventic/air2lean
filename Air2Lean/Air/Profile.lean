@@ -267,40 +267,46 @@ def toJson (p : BuildProfile) : Json :=
     ("float_mode", .str p.floatMode), ("error_set_bits", Lean.toJson p.errorSetBits),
     ("error_layout", .str p.errorLayout), ("error_tracing", Lean.toJson p.errorTracing), ("export_stage", .str p.exportStage)]
 
-/-- The (build mode, backend) pairs whose AIR `assurance/build-modes.json` qualifies, with the Zig
-versions it qualifies them at: every version for the reference build (`none`); for the
-self-hosted x86_64 backend the versions with a native x86_64-linux run record of its own
-translations, ReleaseSafe and Debug (`assurance/build-mode-runs/<version>--x86_64-linux--*--stage2_x86_64.json`,
-docs/build-modes.md §stage2_x86_64), and only for the target those runs cover
-(`stage2RecordTarget`). -/
-def qualifiedBuilds : List (String × String × Option (List String)) :=
-  [("ReleaseSafe", Target.llvmBackend, none),
-   ("ReleaseSafe", "stage2_x86_64", some ["0.15.2", "0.16.0", "0.17.1"])]
+/-- The CPU features of `-mcpu=baseline` on x86_64 (Zig's `x86_64` model), sorted, as the
+exporters of 0.15.2, 0.16.0 and 0.17.1 list them (`scripts/normalize-generated.py`
+`BASELINE_FEATURES` is the same list). -/
+def x86BaselineFeatures : Array String :=
+  #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea",
+    "slow_incdec", "sse", "sse2", "vzeroupper", "x87"]
 
-/-- The CPU features of `-mcpu=baseline` on x86_64 (Zig's `x86_64` model), as every version's
-exporter lists them. -/
-def x86BaselineFeatures : List String :=
-  ["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea",
-   "slow_incdec", "sse", "sse2", "vzeroupper", "x87"]
+/-- A build whose AIR `assurance/build-modes.json` qualifies: its build mode and backend, the Zig
+versions (`none`: every version) and the targets (`target`, named by `targetText`) its evidence
+covers. -/
+structure QualifiedBuild where
+  mode : String
+  backend : String
+  versions : Option (List String) := none
+  target : BuildProfile → Bool := fun _ => true
+  targetText : String := ""
 
-/-- The target of the stage2_x86_64 run records: x86_64-linux with the GNU ABI at
-`-mcpu=baseline` (the `x86_64` CPU model with exactly its features). Another OS, ABI, CPU or
-feature set (an AVX lowering, `Dialect.x86VecAvx`) was not run, so its AIR needs the opt-in. -/
-def stage2RecordTarget (p : BuildProfile) : Bool :=
-  p.targetTriple.startsWith "x86_64-" && tripleOs p.targetTriple == "linux" && p.abi == "gnu" &&
-    p.cpu == "x86_64" && p.features.size == x86BaselineFeatures.length &&
-    x86BaselineFeatures.all p.features.contains
+/-- The qualified builds: the reference build on every version and target; the self-hosted x86_64
+backend at the versions with a native x86_64-linux run record of its own translations,
+ReleaseSafe and Debug (`assurance/build-mode-runs/<version>--x86_64-linux--*--stage2_x86_64.json`,
+docs/build-modes.md §stage2_x86_64), on the target those runs cover: x86_64-linux with the GNU
+ABI at `-mcpu=baseline` (the `x86_64` CPU model with exactly its features). Another OS, ABI, CPU
+or feature set (an AVX lowering, `Dialect.x86VecAvx`) was not run, so its AIR needs the opt-in. -/
+def qualifiedBuilds : List QualifiedBuild :=
+  [{ mode := "ReleaseSafe", backend := Target.llvmBackend },
+   { mode := "ReleaseSafe", backend := "stage2_x86_64", versions := some ["0.15.2", "0.16.0", "0.17.1"],
+     target := fun p => p.targetTriple.startsWith "x86_64-" && tripleOs p.targetTriple == "linux" &&
+       p.abi == "gnu" && p.cpu == "x86_64" && p.features.qsort (· < ·) == x86BaselineFeatures,
+     targetText := " on x86_64-linux-gnu at -mcpu=baseline" }]
 
 def qualified (p : BuildProfile) : Bool :=
-  qualifiedBuilds.any fun (mode, backend, versions) =>
-    mode == p.buildMode && backend == p.backend && versions.all (·.contains p.zigVersion) &&
-      (backend == Target.llvmBackend || stage2RecordTarget p)
+  qualifiedBuilds.any fun q =>
+    q.mode == p.buildMode && q.backend == p.backend && q.versions.all (·.contains p.zigVersion) &&
+      q.target p
 
 /-- `qualifiedBuilds` as a diagnostic names it. -/
 def qualifiedText : String :=
-  ", ".intercalate <| qualifiedBuilds.map fun (mode, backend, versions) =>
-    s!"{mode}/{backend}" ++ (versions.map (fun vs => s!" (Zig {", ".intercalate vs})")).getD "" ++
-      if backend == Target.llvmBackend then "" else " on x86_64-linux-gnu at -mcpu=baseline"
+  ", ".intercalate <| qualifiedBuilds.map fun q =>
+    s!"{q.mode}/{q.backend}" ++ (q.versions.map (fun vs => s!" (Zig {", ".intercalate vs})")).getD "" ++
+      q.targetText
 
 /-- Admission (deny by default): a legacy profile needs `--profile legacy-abi64-le`, and a
 current profile (either byte order) outside `qualifiedBuilds` needs

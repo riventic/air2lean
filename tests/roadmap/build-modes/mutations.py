@@ -59,7 +59,7 @@ MUTANTS = {
         '  | .x86_64 => true', ('Stage2Rules.test_wide_mul_rejected_at_0141',)),
     'stage2-admitted-any-target': (
         'translator', 'Air2Lean/Air/Profile.lean',
-        '      (backend == Target.llvmBackend || stage2RecordTarget p)', '      true',
+        '      q.target p', '      true',
         ('Stage2Rules.test_stage2_admitted_where_qualified',)),
 }
 
