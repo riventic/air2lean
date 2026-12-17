@@ -95,8 +95,8 @@ theorem checkSentinelIndex_silent {n : Nat} (len i : BitVec n) :
   · exact Silent.pure _
   · exact Silent.illegal
 
-theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkCount f t k) := by
-  unfold checkCount
+theorem checkBound_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkBound f t k) := by
+  unfold checkBound
   cases countOf? f t with
   | none => exact Silent.pure _
   | some ns =>
@@ -104,6 +104,12 @@ theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkC
     split
     · exact checkSentinelIndex_silent _ _
     · exact checkIndex_silent _ _
+
+theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkCount f t k) := by
+  unfold checkCount
+  split
+  · exact checkBound_silent f t k
+  · exact Silent.bind (checkBound_silent f t k) fun _ => Silent.lift (.inl rfl)
 
 /-- The base of an item pointer has no behaviour but an index past the count. -/
 theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :

@@ -59,8 +59,13 @@ EXT_FEATURES = WIDE_FEATURES + ("int_width", "divmod", "shift", "checked", "conv
 LANG_FEATURES = EXT_FEATURES + ("packed", "vector", "tuple", "enum", "errset", "recursion", "multidim", "labels",
                                 "bitops", "optptr", "bare_union", "memcpy", "fnptr", "sentinel", "arena", "atomic",
                                 "switch_items", "overflow")
-PROFILES = {"core": FEATURES, "wide": WIDE_FEATURES, "ext": EXT_FEATURES, "lang": LANG_FEATURES}
-EXT_PROFILES = ("ext", "lang")  # the profiles with illegal behaviour, their own types and a native harness
+# The mem profile: lang plus unions in memory (`MemGen`): tagged unions as locals, struct fields and
+# array items, written whole and by field, through pointers to the union, its payload and its
+# fields; `extern` and `packed` unions read and written through every member.
+MEM_FEATURES = LANG_FEATURES + ("union_mem", "union_ptr", "extern_union", "packed_union")
+PROFILES = {"core": FEATURES, "wide": WIDE_FEATURES, "ext": EXT_FEATURES, "lang": LANG_FEATURES, "mem": MEM_FEATURES}
+EXT_PROFILES = ("ext", "lang", "mem")  # the profiles with illegal behaviour, their own types and a native harness
+LANG_PROFILES = ("lang", "mem")  # the profiles with the lang families
 
 
 def is_ext(program):
@@ -140,7 +145,7 @@ class Gen:
         self.seed = seed
         self.profile = profile
         self.ext = profile in EXT_PROFILES
-        self.lang = profile == "lang"
+        self.lang = profile in LANG_PROFILES
         self.wide = profile != "core"
         self.scalars = SCALARS if self.wide else CORE_SCALARS
         self.shape = DEFAULT_SHAPE
@@ -773,7 +778,9 @@ def _block_exits(block):
 RESERVED = {"U", "P", "FuzzError", "std", "bump", "bumpP", "swap", "entry", "r", "a", "b", "t", "p", "d",
             "fuzz_buf", "fuzz_fba", "fuzz_base", "gsel", "gmix", "gany", "grep", "gscale", "GPair", "T",
             # the lang profile's declarations (`LangRenderer.lang_source`, `REC_SOURCE`)
-            "K", "V", "Tu", "M", "E", "B", "rec", "even", "odd", "rdown"}
+            "K", "V", "Tu", "M", "E", "B", "rec", "even", "odd", "rdown",
+            # the mem profile's (`MemRenderer.lang_source`)
+            "MU", "MS", "XU", "PU"}
 PURE_TAGS = {"lit", "var", "bin", "shr", "mod", "cast"}
 EXT_STMT_TAGS = {"unreach_if", "with_alloc", "with_create"}
 EXT_EXPR_TAGS = {"div", "shift", "arith", "neg", "conv", "uindex", "usindex", "unwrap", "cunreach", "try", "gcall",
@@ -783,16 +790,25 @@ FREE_MODES = ("defer", "end", "leak")
 # statements of their own; `@V` and `@E` are the static types of vector and enum expressions.
 LANG_EXIT_TAGS = {"continue", "break_to", "continue_to", "break_blk", "fail2"}
 EXIT = {"return", "fail", "break"} | LANG_EXIT_TAGS
-LANG_COMPOUND = ("switch_enum", "switch2", "for_mat", "lblock", "if_optp", "with_arena")
+LANG_COMPOUND = ("switch_enum", "switch2", "for_mat", "lblock", "if_optp", "with_arena", "sw_u")
+# mem profile (`MemGen`): a union place is `["uv", u]` (a `MU` local), `["us", s]` (`s.u` of an `MS`),
+# `["ua", a, i]` (`a[i]` of a `[2]MU`) or `["up", q]` (`q.*` of a `*MU`).
+MEM_STMT_TAGS = {"let_mu", "let_ms", "let_mua", "set_u", "fset_u", "ptr_u", "fptr_u", "swp_u", "set_msk",
+                 "let_xu", "set_xu", "xptr", "let_pu", "set_pu", "sw_u"}
+MEM_EXPR_TAGS = {"ufield", "uis", "msk", "xread", "pread"}
+MEM_SHAPE_KEYS = ("mu", "pu")
+# `const XU = extern union { w: u32, h: [2]u16, b: [4]u8 };`: member -> (item type, items).
+XU_MEMBERS = {"w": ("u32", 1), "h": ("u16", 2), "b": ("u8", 4)}
 LANG_STMT_TAGS = {"let_packed", "set_pfield", "ptr_pfield", "set_pbits", "let_vec", "set_vec", "set_lane",
                   "let_tuple", "set_titem", "ptr_titem", "let_enum", "set_enum", "let_eu", "let_mat", "mat_set",
                   "ptr_row", "row_set", "let_optp", "let_bunion", "set_bunion", "memcpy", "memset", "let_sarr",
-                  "sarr_set", "atomic_rmw", "atomic_store", "cmpxchg"} | set(LANG_COMPOUND) | LANG_EXIT_TAGS
+                  "sarr_set", "atomic_rmw", "atomic_store", "cmpxchg"} | set(LANG_COMPOUND) | LANG_EXIT_TAGS \
+    | MEM_STMT_TAGS
 VEC_TAGS = {"vvar", "vsplat", "vbin"}
 ENUM_TAGS = {"evar", "elit", "efrom"}
 LANG_EXPR_TAGS = {"pfield", "pbits", "vreduce", "vlane", "vall", "titem", "ovf", "eint", "catch_sw", "eu_val",
                   "rcall", "reven", "rdown", "mindex", "rindex", "lblk", "bitop", "sat", "minmax", "iabs",
-                  "optp_deref", "bfield", "fpcall", "sindex0", "sslice", "aload"} | VEC_TAGS | ENUM_TAGS
+                  "optp_deref", "bfield", "fpcall", "sindex0", "sslice", "aload"} | VEC_TAGS | ENUM_TAGS | MEM_EXPR_TAGS
 LANG_SHAPE_KEYS = ("packed", "vec", "tuple", "mat", "bunion", "sarr")
 LANG_GLOBAL_TYPES = ("u8", "u16", "u64", "i64")
 ATOMIC_TYPES = ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64")
@@ -816,6 +832,10 @@ LANG_NAME_REFS = {
     "memcpy": [(1, "write"), (3, "read")], "memset": [(1, "write")], "sarr_set": [(1, "write")],
     "sindex0": [(1, "read")], "sslice": [(1, "read")], "atomic_rmw": [(4, "addr")], "atomic_store": [(1, "addr")],
     "cmpxchg": [(2, "addr")], "aload": [(1, "addr")],
+    # mem: a union, `extern` or `packed` union is always a `var` with `_ = &x;` (`MemRenderer`).
+    "uv": [(1, "read")], "us": [(1, "read")], "ua": [(1, "read")], "up": [(1, "read")], "set_msk": [(1, "read")],
+    "set_xu": [(1, "read")], "xptr": [(2, "read")], "set_pu": [(1, "read")], "msk": [(1, "read")],
+    "xread": [(1, "read")], "pread": [(1, "read")],
 }
 
 
@@ -859,10 +879,10 @@ class Checker:
     def __init__(self, program):
         self.program = program
         profile = program.get("profile", "core")
-        if profile not in PROFILES or (profile == "lang") != isinstance(self, LangChecker):
+        if profile not in PROFILES or type(self) is not profile_classes(profile).checker:
             raise TypeError_("profile")
         self.ext = profile in EXT_PROFILES
-        self.lang = profile == "lang"
+        self.lang = profile in LANG_PROFILES
         self.wide = profile != "core"
         self.shape = shape_of(program)
         if ("types" in program) != self.ext:
@@ -890,7 +910,9 @@ class Checker:
 
     def check_shape(self):
         shape = self.shape
-        if sorted(shape) != sorted(list(DEFAULT_SHAPE) + (list(LANG_SHAPE_KEYS) if self.lang else [])) or \
+        keys = list(DEFAULT_SHAPE) + (list(LANG_SHAPE_KEYS) if self.lang else []) \
+            + (list(MEM_SHAPE_KEYS) if self.program.get("profile") == "mem" else [])
+        if sorted(shape) != sorted(keys) or \
                 sorted(shape["fields"]) != ["x", "y"]:
             raise TypeError_("types")
         ints, floats = shape["ints"], shape["floats"]
@@ -2692,7 +2714,20 @@ def lang_infer(e, name_type, shape):
         return shape["bunion"][e[2]]
     if tag == "sindex0":
         return "u8"
+    if tag in MEM_EXPR_TAGS and "mu" in shape:
+        if tag == "ufield":
+            return shape["mu"][e[2]]
+        if tag == "xread":
+            return XU_MEMBERS[e[2]][0]
+        if tag == "pread":
+            return pu_type(shape, e[2])
+        return "bool" if tag == "uis" else "u8"  # msk
     raise TypeError_("infer")
+
+
+def pu_type(shape, field):
+    """The type of a field of `const PU = packed union { x: uN, y: iN };`."""
+    return f"{'u' if field == 'x' else 'i'}{shape['pu']}"
 
 
 def lang_var_types(node, types, shape):
@@ -2711,6 +2746,13 @@ def lang_var_types(node, types, shape):
         types[node[2]] = types.get(node[1])
     elif tag == "for_mat" and len(node) == 4:
         types[node[2]] = shape["elem"]
+    elif tag == "fptr_u" and len(node) == 4:
+        types[node[1]] = shape["mu"].get(node[3])
+    elif tag == "xptr" and len(node) == 5 and node[3] in XU_MEMBERS:
+        types[node[1]] = XU_MEMBERS[node[3]][0]
+    elif tag == "sw_u" and len(node) == 3 and len(node[2]) == 3:
+        for field, arm in zip("ab", node[2]):
+            types[arm[0]] = shape["mu"][field]
 
 
 def _breaks_to(node, label):
@@ -2733,6 +2775,8 @@ def lang_exits(stmt):
         return _block_exits(stmt[5])
     if tag == "lblock":  # noreturn unless something breaks out of it
         return _block_exits(stmt[2]) and not _breaks_to(stmt[2], stmt[1])
+    if tag == "sw_u":
+        return all(_block_exits(body) for body in lang_bodies(stmt))
     return False
 
 
@@ -2746,7 +2790,11 @@ def lang_bodies(s):
         return [s[2]]
     if tag == "if_optp":
         return [s[3], s[4]]
-    return [s[5]]  # with_arena
+    if tag == "sw_u":  # the `a` and `b` arms (capture, body), then the `n` arm's body
+        return [s[2][0][1], s[2][1][1], s[2][2]]
+    if tag == "with_arena":
+        return [s[5]]
+    raise ValueError(f"lang_bodies: {tag} is not a compound statement")
 
 
 def lang_features(program):
@@ -4287,8 +4335,546 @@ class LangRenderer(Renderer):
         raise ValueError(tag)
 
 
+# --- mem profile: unions in memory -------------------------------------------------------
+#
+# `const MU = union(enum) { a: A, b: B, n };` as a local, the `u` field of `const MS = struct { k: u8,
+# u: MU };` and the items of a `[2]MU`, reached directly or through a `*MU` (a place, see
+# MEM_STMT_TAGS): written whole (`place = .{ .a = t }`, the payload computed first) and by field
+# (`place.a op= e`, the tag checked first), switched on by value and by payload pointer (`|*p|`),
+# a field pointer `&place.a` (tag checked) used as any `*A`, and `place == .a`. A union with a live
+# field pointer is not written whole (the pointer would then reach another member's bytes; the
+# checker's pins). `const XU = extern union { w: u32, h: [2]u16, b: [4]u8 };` and `const PU = packed
+# union { x: uN, y: iN };` are written and read through every member, also through member pointers
+# (little-endian: both targets are).
+
+class MemGen(LangGen):
+    def draw_shape(self):
+        shape = super().draw_shape()
+        a, b = self.rng.sample(shape["ints"] + ["u32", "i32", "u8"], 2)
+        shape.update({"mu": {"a": a, "b": b}, "pu": self.rng.randint(2, 32)})
+        return shape
+
+    def extra_scope(self):
+        return {**super().extra_scope(), "mus": [], "mss": [], "muas": [], "mups": {}, "pins": [], "xus": [],
+                "pus": []}
+
+    def lang_kinds(self, depth):
+        mem = ["let_mu", "let_ms", "let_mua", "set_u", "set_u", "fset_u", "fset_u", "ptr_u", "ptr_u", "fptr_u",
+               "fptr_u", "swp_u", "set_msk", "let_xu", "set_xu", "set_xu", "xptr", "let_pu", "set_pu"]
+        if depth < 3:
+            mem += ["sw_u", "sw_u"]
+        return super().lang_kinds(depth) + mem * 2
+
+    def root(self, place):
+        return self.scope["mups"][place[1]] if place[0] == "up" else place[1]
+
+    def places(self, whole=False):
+        """The union places in scope; `whole`: those that may be written whole (no live field pointer)."""
+        sc = self.scope
+        found = [["uv", n] for n in sc["mus"]] + [["us", n] for n in sc["mss"]] \
+            + [["ua", n, k] for n in sc["muas"] for k in (0, 1)] + [["up", q] for q in sorted(sc["mups"])]
+        return [p for p in found if self.root(p) not in sc["pins"]] if whole else found
+
+    def mu_value(self):
+        tag = self.rng.choice("aabbn")
+        return [tag, None if tag == "n" else self.expr(self.shape["mu"][tag], 2)]
+
+    def _place(self, whole=False):
+        places = self.places(whole)
+        return self.rng.choice(places) if places else None
+
+    def s_let_mu(self, depth, loop, in_defer):
+        name, value = self.fresh("mu"), self.mu_value()
+        self.scope["mus"].append(name)
+        return ["let_mu", name, *value]
+
+    def s_let_ms(self, depth, loop, in_defer):
+        name, k, value = self.fresh("ms"), self.expr("u8", 2), self.mu_value()
+        self.scope["mss"].append(name)
+        return ["let_ms", name, k, *value]
+
+    def s_let_mua(self, depth, loop, in_defer):
+        name, items = self.fresh("ma"), [self.mu_value(), self.mu_value()]
+        self.scope["muas"].append(name)
+        return ["let_mua", name, items]
+
+    def s_set_u(self, depth, loop, in_defer):
+        place = self._place(whole=True)
+        return None if place is None else ["set_u", place, *self.mu_value()]
+
+    def s_fset_u(self, depth, loop, in_defer):
+        place, tag = self._place(), self.rng.choice("ab")
+        if place is None:
+            return None
+        return ["fset_u", place, tag, self.rng.choice(["=", "+%="]), self.expr(self.shape["mu"][tag], 2)]
+
+    def s_ptr_u(self, depth, loop, in_defer):
+        place = self._place()
+        if place is None or place[0] == "up":
+            return None
+        name = self.fresh("uq")
+        self.scope["mups"][name] = self.root(place)
+        return ["ptr_u", name, place]
+
+    def s_fptr_u(self, depth, loop, in_defer):
+        place, tag = self._place(), self.rng.choice("ab")
+        if place is None:
+            return None
+        name = self.fresh("q")
+        self.scope["ptrs"][name] = self.shape["mu"][tag]
+        self.scope["pins"].append(self.root(place))
+        return ["fptr_u", name, place, tag]
+
+    def s_sw_u(self, depth, loop, in_defer):
+        place = self._place()
+        if place is None:
+            return None
+        arms = []
+        for tag in "ab":
+            cap = self.fresh("c")
+            self.scope["vals"][cap] = self.shape["mu"][tag]
+            arms.append([cap, self.block(depth + 1, loop, True)])
+            del self.scope["vals"][cap]
+        return ["sw_u", place, arms + [self.block(depth + 1, loop, False)]]
+
+    def s_swp_u(self, depth, loop, in_defer):
+        place = self._place()
+        if place is None:
+            return None
+        arms = [[self.fresh("pp"), self.rng.choice(["=", "+%="]), self.expr(self.shape["mu"][tag], 2)] for tag in "ab"]
+        return ["swp_u", place, *arms]
+
+    def s_set_msk(self, depth, loop, in_defer):
+        name = self._pick("mss")
+        return None if name is None else ["set_msk", name, self.rng.choice(["=", "+%="]), self.expr("u8", 2)]
+
+    def s_let_xu(self, depth, loop, in_defer):
+        name, init = self.fresh("xu"), self.expr("u32", 2)
+        self.scope["xus"].append(name)
+        return ["let_xu", name, init]
+
+    def xu_item(self):
+        member = self.rng.choice(sorted(XU_MEMBERS))
+        return member, self.rng.randrange(XU_MEMBERS[member][1])
+
+    def s_set_xu(self, depth, loop, in_defer):
+        name = self._pick("xus")
+        if name is None:
+            return None
+        member, k = self.xu_item()
+        return ["set_xu", name, member, k, self.rng.choice(["=", "+%="]), self.expr(XU_MEMBERS[member][0], 2)]
+
+    def s_xptr(self, depth, loop, in_defer):
+        source = self._pick("xus")
+        if source is None:
+            return None
+        (member, k), name = self.xu_item(), self.fresh("q")
+        self.scope["ptrs"][name] = XU_MEMBERS[member][0]
+        return ["xptr", name, source, member, k]
+
+    def s_let_pu(self, depth, loop, in_defer):
+        name, field = self.fresh("pn"), self.rng.choice("xy")
+        built = ["let_pu", name, field, self.expr(pu_type(self.shape, field), 2)]
+        self.scope["pus"].append(name)
+        return built
+
+    def s_set_pu(self, depth, loop, in_defer):
+        name, field = self._pick("pus"), self.rng.choice("xy")
+        return None if name is None else ["set_pu", name, field, self.expr(pu_type(self.shape, field), 2)]
+
+    def lang_expr(self, ty, depth):
+        rng, sc, shape = self.rng, self.scope, self.shape
+        places, kinds = self.places(), []
+        if places and ty in shape["mu"].values():
+            kinds += ["ufield", "ufield"]
+        if places and ty == "bool":
+            kinds.append("uis")
+        if sc["mss"] and ty == "u8":
+            kinds.append("msk")
+        if sc["xus"] and ty in ("u32", "u16", "u8"):
+            kinds += ["xread", "xread"]
+        if sc["pus"] and ty in (pu_type(shape, "x"), pu_type(shape, "y")):
+            kinds.append("pread")
+        if not kinds or rng.random() < 0.4:
+            return super().lang_expr(ty, depth)
+        kind = rng.choice(kinds)
+        if kind == "ufield":
+            return ["ufield", rng.choice(places), rng.choice([f for f in "ab" if shape["mu"][f] == ty])]
+        if kind == "uis":
+            return ["uis", rng.choice(places), rng.choice("abn")]
+        if kind == "msk":
+            return ["msk", self._pick("mss")]
+        if kind == "xread":
+            member = next(m for m, (t, _) in XU_MEMBERS.items() if t == ty)
+            return ["xread", self._pick("xus"), member, rng.randrange(XU_MEMBERS[member][1])]
+        return ["pread", self._pick("pus"), "x" if ty[0] == "u" else "y"]
+
+
+class MemChecker(LangChecker):
+    def check_shape(self):
+        super().check_shape()
+        mu, pu = self.shape["mu"], self.shape["pu"]
+        if sorted(mu) != ["a", "b"] or not all(is_int(t) for t in mu.values()) \
+                or isinstance(pu, bool) or not isinstance(pu, int) or not 2 <= pu <= 32:
+            raise TypeError_("types: mem")
+
+    def pinned(self, root):
+        return any(f"pin {root}" in scope for scope in self.scopes)
+
+    def place(self, p):
+        """Check a union place; its root variable."""
+        if not isinstance(p, list) or not p:
+            raise TypeError_("union place")
+        if p[0] in ("uv", "us") and len(p) == 2:
+            self.need(p[1], "mu" if p[0] == "uv" else "ms")
+            return p[1]
+        if p[0] == "ua" and len(p) == 3:
+            self.need(p[1], "mua")
+            self._count(p[2], 0, 1)
+            return p[1]
+        if p[0] == "up" and len(p) == 2:
+            return self.need(p[1], "mup")
+        raise TypeError_("union place")
+
+    def mu_value(self, tag, e):
+        if tag == "n":
+            if e is not None:
+                raise TypeError_("void member")
+        elif tag in ("a", "b"):
+            self.expr(e, self.shape["mu"][tag])
+        else:
+            raise TypeError_("union member")
+
+    def member(self, tag):
+        if tag not in ("a", "b"):
+            raise TypeError_("union member")
+        return self.shape["mu"][tag]
+
+    def xu_item(self, member, k):
+        if member not in XU_MEMBERS:
+            raise TypeError_("extern union member")
+        self._count(k, 0, XU_MEMBERS[member][1] - 1)
+        return XU_MEMBERS[member][0]
+
+    def pu_field(self, field):
+        if field not in ("x", "y"):
+            raise TypeError_("packed union field")
+        return pu_type(self.shape, field)
+
+    def lang_stmt(self, s, loop):
+        tag = s[0]
+        if tag not in MEM_STMT_TAGS:
+            return super().lang_stmt(s, loop)
+        if tag == "let_mu":
+            _, name, t, e = s
+            self.mu_value(t, e)
+            self._declare(name, ("mu", None))
+        elif tag == "let_ms":
+            _, name, k, t, e = s
+            self.expr(k, "u8")
+            self.mu_value(t, e)
+            self._declare(name, ("ms", None))
+        elif tag == "let_mua":
+            _, name, items = s
+            if not isinstance(items, list) or len(items) != 2 or not all(isinstance(i, list) and len(i) == 2
+                                                                          for i in items):
+                raise TypeError_("union array")
+            for t, e in items:
+                self.mu_value(t, e)
+            self._declare(name, ("mua", None))
+        elif tag == "set_u":
+            _, place, t, e = s
+            self.mu_value(t, e)
+            if self.pinned(self.place(place)):
+                raise TypeError_("a union with a live field pointer written whole")
+        elif tag == "fset_u":
+            _, place, t, op, e = s
+            self.place(place)
+            ty = self.member(t)
+            self._op(op, ty)
+            self.expr(e, ty)
+        elif tag == "ptr_u":
+            _, name, place = s
+            if place[0] == "up":
+                raise TypeError_("pointer to a union pointer's target")
+            self._declare(name, ("mup", self.place(place)))
+        elif tag == "fptr_u":
+            _, name, place, t = s
+            root = self.place(place)
+            self._declare(name, ("ptr", self.member(t)))
+            self.scopes[-1][f"pin {root}"] = ("pin", None)
+        elif tag == "sw_u":
+            _, place, arms = s
+            self.place(place)
+            if not isinstance(arms, list) or len(arms) != 3:
+                raise TypeError_("union switch")
+            for t, (cap, body) in zip("ab", arms):
+                self.scopes.append({})
+                self._declare(cap, ("val", self.member(t)))
+                self.block(body, loop, False)
+                self.scopes.pop()
+            self.block(arms[2], loop, False)
+        elif tag == "swp_u":
+            _, place, *arms = s
+            self.place(place)
+            if len(arms) != 2:
+                raise TypeError_("union payload switch")
+            for t, (cap, op, e) in zip("ab", arms):
+                ty = self.member(t)
+                self._op(op, ty)
+                self.expr(e, ty)  # before the capture exists: the operand cannot name it
+                self.scopes.append({})
+                self._declare(cap, ("payload", ty))  # only checks that the capture's name is fresh
+                self.scopes.pop()
+        elif tag == "set_msk":
+            _, name, op, e = s
+            self.need(name, "ms")
+            self._op(op, "u8")
+            self.expr(e, "u8")
+        elif tag == "let_xu":
+            self.expr(s[2], "u32")
+            self._declare(s[1], ("xu", None))
+        elif tag == "set_xu":
+            _, name, member, k, op, e = s
+            self.need(name, "xu")
+            ty = self.xu_item(member, k)
+            self._op(op, ty)
+            self.expr(e, ty)
+        elif tag == "xptr":
+            _, name, source, member, k = s
+            self.need(source, "xu")
+            self._declare(name, ("ptr", self.xu_item(member, k)))
+        else:  # let_pu, set_pu
+            _, name, field, e = s
+            self.expr(e, self.pu_field(field))
+            if tag == "let_pu":
+                self._declare(name, ("pu", None))
+            else:
+                self.need(name, "pu")
+
+    def lang_expr(self, e, ty):
+        tag = e[0]
+        if tag not in MEM_EXPR_TAGS:
+            return super().lang_expr(e, ty)
+        if ty != self.infer(e):
+            raise TypeError_(f"{tag} type")
+        if tag in ("ufield", "uis"):
+            self.place(e[1])
+            if tag == "ufield":
+                self.member(e[2])
+            elif e[2] not in ("a", "b", "n"):
+                raise TypeError_("union tag")
+        elif tag == "msk":
+            self.need(e[1], "ms")
+        elif tag == "xread":
+            self.need(e[1], "xu")
+            self.xu_item(e[2], e[3])
+        else:
+            self.need(e[1], "pu")
+            self.pu_field(e[2])
+
+
+class _BitsView:
+    """A pointer into the storage of an `extern` or `packed` union (`cell[0]`, an unsigned integer):
+    the `ty` bits from bit `offset`, little-endian. `view[0]` reads and writes like a variable cell."""
+
+    def __init__(self, cell, offset, ty):
+        self.cell, self.offset, self.ty = cell, offset, ty
+        self.mask = (1 << bits(ty)) - 1
+
+    def __getitem__(self, k):
+        return wrap(self.ty, self.cell[0] >> self.offset)
+
+    def __setitem__(self, k, value):
+        self.cell[0] = (self.cell[0] & ~(self.mask << self.offset)) | ((value & self.mask) << self.offset)
+
+
+class MemMachine(LangMachine):
+    """A union value is `[tag, payload cell]` (`[None]` for `n`), so a payload or field pointer is
+    the payload cell; an `extern` or `packed` union is its storage bits (`_BitsView`)."""
+
+    def place_cell(self, p, env):
+        cell = self.cell(env, p[1])
+        if p[0] == "us":
+            return cell[0]["u"]
+        if p[0] == "ua":
+            return cell[0][p[2]]
+        return cell[0] if p[0] == "up" else cell
+
+    def mu_new(self, tag, e, env):
+        return [tag, [None if tag == "n" else self.expr(e, env)]]
+
+    @staticmethod
+    def active(cell, tag):
+        if cell[0][0] != tag:
+            raise _Panic("inactiveUnionField")
+        return cell[0][1]
+
+    def xu_view(self, env, name, member, k):
+        ty = XU_MEMBERS[member][0]
+        return _BitsView(self.cell(env, name), bits(ty) * k, ty)
+
+    def pu_view(self, env, name, field):  # both fields cover every bit
+        return _BitsView(self.cell(env, name), 0, pu_type(self.shape, field))
+
+    def stmt(self, s, env, defers):
+        tag = s[0]
+        if tag not in MEM_STMT_TAGS:
+            return super().stmt(s, env, defers)
+        self.tick()
+        mu = self.shape["mu"]
+        if tag == "let_mu":
+            env[-1][s[1]] = [self.mu_new(s[2], s[3], env)]
+        elif tag == "let_ms":
+            k = self.expr(s[2], env)
+            env[-1][s[1]] = [{"k": [k], "u": [self.mu_new(s[3], s[4], env)]}]
+        elif tag == "let_mua":
+            env[-1][s[1]] = [[[self.mu_new(t, e, env)] for t, e in s[2]]]
+        elif tag == "set_u":
+            value = self.mu_new(s[2], s[3], env)  # rendered through a temporary: the payload first
+            self.place_cell(s[1], env)[0] = value
+        elif tag == "fset_u":
+            _, place, t, op, e = s
+            self.assign(self.active(self.place_cell(place, env), t), op, mu[t], lambda: self.expr(e, env))
+        elif tag == "ptr_u":
+            env[-1][s[1]] = [self.place_cell(s[2], env)]
+        elif tag == "fptr_u":
+            env[-1][s[1]] = [self.active(self.place_cell(s[2], env), s[3])]
+        elif tag == "sw_u":
+            active, payload = self.place_cell(s[1], env)[0]
+            if active == "n":
+                self.block(s[2][2], env)
+            else:
+                cap, body = s[2][0 if active == "a" else 1]
+                env.append({cap: [payload[0]]})
+                try:
+                    self.block(body, env)
+                finally:
+                    env.pop()
+        elif tag == "swp_u":
+            active, payload = self.place_cell(s[1], env)[0]
+            if active != "n":
+                _, op, e = s[2 if active == "a" else 3]
+                self.assign(payload, op, mu[active], lambda: self.expr(e, env))
+        elif tag == "set_msk":
+            self.assign(self.cell(env, s[1])[0]["k"], s[2], "u8", lambda: self.expr(s[3], env))
+        elif tag == "let_xu":
+            env[-1][s[1]] = [self.expr(s[2], env)]
+        elif tag == "set_xu":
+            _, name, member, k, op, e = s
+            self.assign(self.xu_view(env, name, member, k), op, XU_MEMBERS[member][0], lambda: self.expr(e, env))
+        elif tag == "xptr":
+            env[-1][s[1]] = [self.xu_view(env, *s[2:])]
+        elif tag == "let_pu":
+            env[-1][s[1]] = [self.expr(s[3], env) & ((1 << self.shape["pu"]) - 1)]
+        else:  # set_pu
+            self.pu_view(env, s[1], s[2])[0] = self.expr(s[3], env)
+
+    def lang_expr(self, e, env):
+        tag = e[0]
+        if tag == "ufield":
+            return self.active(self.place_cell(e[1], env), e[2])[0]
+        if tag == "uis":
+            return self.place_cell(e[1], env)[0][0] == e[2]
+        if tag == "msk":
+            return self.cell(env, e[1])[0]["k"][0]
+        if tag == "xread":
+            return self.xu_view(env, *e[1:])[0]
+        if tag == "pread":
+            return self.pu_view(env, e[1], e[2])[0]
+        return super().lang_expr(e, env)
+
+
+class MemRenderer(LangRenderer):
+    def lang_source(self):
+        shape = self.shape
+        mu, n = shape["mu"], shape["pu"]
+        return super().lang_source() + [
+            f"const MU = union(enum) {{ a: {mu['a']}, b: {mu['b']}, n }};", "const MS = struct { k: u8, u: MU };",
+            "const XU = extern union { w: u32, h: [2]u16, b: [4]u8 };",
+            f"const PU = packed union {{ x: u{n}, y: i{n} }};", ""]
+
+    @staticmethod
+    def place(p):
+        return {"uv": p[1], "us": f"{p[1]}.u", "up": f"{p[1]}.*", "ua": f"{p[1]}[{p[-1]}]"}[p[0]]
+
+    def mu_init(self, tag, e):
+        return ".n" if tag == "n" else f".{{ .{tag} = {self.expr(e)} }}"
+
+    @staticmethod
+    def xu_item(name, member, k):
+        return f"{name}.w" if member == "w" else f"{name}.{member}[{k}]"
+
+    @staticmethod
+    def var(pad, name, ty, init):
+        # Always a run-time `var`: Sema would fold a comptime-known union's field reads and checks.
+        return [f"{pad}var {name}: {ty} = {init};", f"{pad}_ = &{name};"]
+
+    def lang_stmt(self, s, indent, refs):
+        tag = s[0]
+        if tag not in MEM_STMT_TAGS:
+            return super().lang_stmt(s, indent, refs)
+        pad = "    " * indent
+        if tag == "let_mu":
+            return self.var(pad, s[1], "MU", self.mu_init(s[2], s[3]))
+        if tag == "let_ms":
+            return self.var(pad, s[1], "MS", f".{{ .k = {self.expr(s[2])}, .u = {self.mu_init(s[3], s[4])} }}")
+        if tag == "let_mua":
+            return self.var(pad, s[1], "[2]MU", ".{ " + ", ".join(self.mu_init(t, e) for t, e in s[2]) + " }")
+        if tag == "set_u":
+            place, t, e = self.place(s[1]), s[2], s[3]
+            if t == "n":
+                return [f"{pad}{place} = .n;"]
+            self.blocks += 1
+            temp = f"ut{self.blocks}"  # no generated name starts with `ut`
+            return [f"{pad}{{", f"{pad}    const {temp}: {self.shape['mu'][t]} = {self.expr(e)};",
+                    f"{pad}    {place} = .{{ .{t} = {temp} }};", f"{pad}}}"]
+        if tag == "fset_u":
+            return [f"{pad}{self.place(s[1])}.{s[2]} {s[3]} {self.expr(s[4])};"]
+        if tag == "ptr_u":
+            return self.addr_decl(pad, s[1], f"&{self.place(s[2])}", refs)
+        if tag == "fptr_u":
+            return self.addr_decl(pad, s[1], f"&{self.place(s[2])}.{s[3]}", refs)
+        if tag == "sw_u":
+            lines = [f"{pad}switch ({self.place(s[1])}) {{"]
+            for t, (cap, body) in zip("ab", s[2]):
+                capture = f" |{cap}|" if self._uses(cap, refs) else ""
+                lines += [f"{pad}    .{t} =>{capture} {{"] + self.block(body, indent + 2, refs) + [f"{pad}    }},"]
+            return lines + [f"{pad}    .n => {{"] + self.block(s[2][2], indent + 2, refs) + [f"{pad}    }},", f"{pad}}}"]
+        if tag == "swp_u":
+            lines = [f"{pad}switch ({self.place(s[1])}) {{"]
+            for t, (cap, op, e) in zip("ab", s[2:]):
+                lines += [f"{pad}    .{t} => |*{cap}| {{", f"{pad}        {cap}.* {op} {self.expr(e)};", f"{pad}    }},"]
+            return lines + [f"{pad}    .n => {{}},", f"{pad}}}"]
+        if tag == "set_msk":
+            return [f"{pad}{s[1]}.k {s[2]} {self.expr(s[3])};"]
+        if tag == "let_xu":
+            return self.var(pad, s[1], "XU", f".{{ .w = {self.expr(s[2])} }}")
+        if tag == "set_xu":
+            return [f"{pad}{self.xu_item(*s[1:4])} {s[4]} {self.expr(s[5])};"]
+        if tag == "xptr":
+            return self.addr_decl(pad, s[1], f"&{self.xu_item(*s[2:5])}", refs)
+        if tag == "let_pu":
+            return self.var(pad, s[1], "PU", f".{{ .{s[2]} = {self.expr(s[3])} }}")
+        return [f"{pad}{s[1]}.{s[2]} = {self.expr(s[3])};"]  # set_pu
+
+    def lang_expr(self, e):
+        tag = e[0]
+        if tag == "ufield":
+            return f"{self.place(e[1])}.{e[2]}"
+        if tag == "uis":
+            return f"({self.place(e[1])} == .{e[2]})"
+        if tag == "msk":
+            return f"{e[1]}.k"
+        if tag == "xread":
+            return self.xu_item(*e[1:])
+        if tag == "pread":
+            return f"{e[1]}.{e[2]}"
+        return super().lang_expr(e)
+
+
 def module_name(program):
-    return f"fuzz_{ {'wide': 'w', 'ext': 'e', 'lang': 'l'}.get(program.get('profile', 'core'), 's')}{program['seed']}"
+    return f"fuzz_{ {'wide': 'w', 'ext': 'e', 'lang': 'l', 'mem': 'm'}.get(program.get('profile', 'core'), 's')}{program['seed']}"
 
 
 class ProfileClasses(NamedTuple):
@@ -4299,7 +4885,8 @@ class ProfileClasses(NamedTuple):
 
 
 # The classes of a profile; every other profile uses the base ones.
-PROFILE_CLASSES = {"lang": ProfileClasses(LangGen, LangChecker, LangMachine, LangRenderer)}
+PROFILE_CLASSES = {"lang": ProfileClasses(LangGen, LangChecker, LangMachine, LangRenderer),
+                   "mem": ProfileClasses(MemGen, MemChecker, MemMachine, MemRenderer)}
 
 
 def profile_classes(profile):
@@ -4348,8 +4935,14 @@ def features(program):
                               ("generic", ("gcall", "gpair", "grep", "gscale"))):
             if any(f'["{tag}"' in body for tag in tags):
                 found.add(feature)
-    if program.get("profile") == "lang":
+    if program.get("profile") in LANG_PROFILES:
         found |= lang_features(program)
+    if program.get("profile") == "mem":
+        body = json.dumps(program["funcs"])
+        for feature, tags in (("union_mem", ("let_mu", "let_ms", "let_mua")), ("union_ptr", ("ptr_u", "fptr_u", "swp_u")),
+                              ("extern_union", ("let_xu",)), ("packed_union", ("let_pu",))):
+            if any(f'["{tag}"' in body for tag in tags):
+                found.add(feature)
 
     def nested(node, depth):
         if isinstance(node, list) and node and node[0] in ("while", "switch", "switch_union", "if", "for_slice",
@@ -4658,17 +5251,31 @@ def cmd_lean_checks(args):
 # --- negative control of the ext comparison ----------------------------------------------
 
 # Seeded model bugs: each rewrites, in a translated file, every use of one operation of the model
-# (ZigLean) into a wrong one of the same type. name -> (pattern, replacement, what goes wrong).
+# (ZigLean) into a wrong one of the same type.
+# name -> (pattern, replacement, what goes wrong, the profile of its control program in `CONTROL_PROGRAMS`).
 CONTROL_BUGS = {
-    "add-is-sub": (r"\bZig\.add\b", "Zig.sub", "checked addition subtracts"),
-    "divtrunc-is-divfloor": (r"\bZig\.divTrunc\b", "Zig.divFloor", "@divTrunc rounds down"),
-    "lt-is-le": (r"\bZig\.lt\b", "Zig.le", "< also holds for equal operands"),
+    "add-is-sub": (r"\bZig\.add\b", "Zig.sub", "checked addition subtracts", "ext"),
+    "divtrunc-is-divfloor": (r"\bZig\.divTrunc\b", "Zig.divFloor", "@divTrunc rounds down", "ext"),
+    "lt-is-le": (r"\bZig\.lt\b", "Zig.le", "< also holds for equal operands", "ext"),
     "intcast-unchecked": (r"(\bZig\.intCast (?:true|false) (?:true|false) \d+ \w+\b)(?! \(safe)", r"\1 (safe := false)",
-                          "@intCast has no safety check"),
+                          "@intCast has no safety check", "ext"),
     # Not `Zig.checkIndex`: Sema's own bounds check precedes it in the AIR, so dropping it changes nothing.
-    "elem-off-by-one": (r"\.elem (\d+) (\w+)\b", r".elem \1 (\2 + 1)", "a run-time element address is the next element's"),
-    "float-add-is-sub": (r"\bZig\.Float\.add\b", "Zig.Float.sub", "float addition subtracts"),
+    "elem-off-by-one": (r"\.elem (\d+) (\w+)\b", r".elem \1 (\2 + 1)", "a run-time element address is the next element's",
+                        "ext"),
+    "float-add-is-sub": (r"\bZig\.Float\.add\b", "Zig.Float.sub", "float addition subtracts", "ext"),
+    # Sema checks a union's tag with `MU.tag x == MUTag.f` before a field access.
+    "union-tag-unchecked": (r"\bpure \((\w+) == (\w+)Tag\.\w+\)", "pure true",
+                            "a tagged union's field access does not check the active tag", "mem"),
+    "union-tag-at-payload": (r"(Zig\.store \(α := \w+Tag\) \d+ \(\w+\.add) \d+\)", r"\1 0)",
+                             "a union's tag is stored over its payload", "mem"),
+    "extern-byte-off-by-one": (r"\(·\.elem 1 \((\d+) : BitVec 64\)\)", lambda m: f"(·.elem 1 ({int(m[1]) + 1} : BitVec 64))",
+                               "a constant byte index of an extern union member is the next byte", "mem"),
 }
+
+
+def control_bugs(profile):
+    """The seeded bugs of one control program, in `CONTROL_BUGS` order."""
+    return [name for name, bug in CONTROL_BUGS.items() if bug[3] == profile]
 
 
 def control_program():
@@ -4701,20 +5308,56 @@ def control_program():
     return program
 
 
+def mem_control_program():
+    """A fixed mem program whose outcomes depend on every union access the mem bugs of
+    `CONTROL_BUGS` change: a tagged union's payload and tag in a struct field and in an array item,
+    reached through a `*MU` and a field pointer, and an `extern` and a `packed` union's members."""
+    lit, var = (lambda ty, v: ["lit", ty, v]), (lambda name: ["var", name])
+    body = [
+        ["let_ms", "ms1", lit("u8", 1), "a", var("p0")],
+        ["ptr_u", "uq2", ["us", "ms1"]],
+        ["fset_u", ["up", "uq2"], "a", "+%=", var("p1")],
+        ["let_mua", "ma3", [["b", lit("i7", -1)], ["a", lit("u32", 7)]]],
+        ["fptr_u", "q4", ["ua", "ma3", 1], "a"],
+        ["store", "q4", "+%=", var("p0")],
+        # Input (0, 5) writes the inactive `a` of `ma3[0]`: `inactiveUnionField`.
+        ["if", ["cmp", "==", var("p0"), lit("u32", 0)], [["fset_u", ["ua", "ma3", 0], "a", "=", var("p1")]], []],
+        ["let_xu", "xu5", var("p1")],
+        ["set_xu", "xu5", "b", 1, "=", ["conv", "trunc", "u32", "u8", var("p0")]],
+        ["let_pu", "pn6", "y", lit("i5", -2)],
+    ]
+    ret = ["ufield", ["us", "ms1"], "a"]
+    for term in (["ufield", ["ua", "ma3", 1], "a"], ["xread", "xu5", "w", 0],
+                 ["conv", "widen", "u5", "u32", ["pread", "pn6", "x"]]):
+        ret = ["bin", "^", ret, term]
+    types = {"ints": ["i7", "u9"], "floats": ["f32"], "elem": "u32", "len": 3, "fields": {"x": "i7", "y": "u9"},
+             "opt": "u9", "packed": {"a": "u5", "c": "i9"}, "vec": {"len": 2, "elem": "u32"}, "tuple": ["u32", "i7"],
+             "mat": {"rows": 1, "cols": 1}, "bunion": {"a": "u32", "b": "i7"}, "sarr": 1,
+             "mu": {"a": "u32", "b": "i7"}, "pu": 5}
+    program = {"seed": 0, "globals": [], "profile": "mem", "types": types,
+               "funcs": [{"name": "work", "params": [["p0", "u32"], ["p1", "u32"]], "err": False, "body": body, "ret": ret}]}
+    error = typecheck_error(program)
+    assert error is None, error
+    return program
+
+
 def seed_bug(gen_text, name):
     """The translated file with the seeded model bug `name`; it must change the file."""
-    pattern, replacement, _ = CONTROL_BUGS[name]
+    pattern, replacement = CONTROL_BUGS[name][:2]
     mutated, count = re.subn(pattern, replacement, gen_text)
     if not count:
         raise ValueError(f"seeded bug {name}: the translated file does not use the operation")
     return mutated
 
 
+CONTROL_PROGRAMS = {"ext": control_program, "mem": mem_control_program}
+
+
 def cmd_control(args):
     if args.out:
-        print(write_case(control_program(), args.out))
+        print(write_case(CONTROL_PROGRAMS[args.profile](), args.out))
     else:
-        print("\n".join(CONTROL_BUGS))
+        print("\n".join(control_bugs(args.profile)))
     return 0
 
 
@@ -4893,6 +5536,8 @@ def main(argv=None):
     recorded_.add_argument("case")
     control = sub.add_parser("control", help="list the seeded model bugs, or write the control case to OUT_DIR")
     control.add_argument("out", nargs="?")
+    control.add_argument("--profile", choices=sorted(CONTROL_PROGRAMS), default="ext",
+                         help="the control program: ext (every profile's operations) or mem (unions in memory)")
     shrink_ = sub.add_parser("shrink", parents=[zig_version])
     shrink_.add_argument("program")
     shrink_.add_argument("--command", required=True, help="shell command; {dir} is the case directory")

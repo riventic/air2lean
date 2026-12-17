@@ -12,6 +12,7 @@ loop (tagged where they are defined: `Zig.osUnfairLockC`, `ZigLean.Conc.Call`). 
 uses it as
 `iterate n (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])`
 and then `decide +kernel`, naming no generated declaration (docs/proof-automation.md, kernel-run
-witnesses). Its rewrites unfold loops and recursive groups without end: use it only with
-`singlePass`, and never mix it into `zig_unfold`. -/
+witnesses); a loop of many iterations adds `Zig.loop_eq_unroll N` to the call and wraps each
+pass in `try` (docs/proof-automation.md, long loops). Its rewrites unfold loops and recursive
+groups without end: use it only with `singlePass`, and never mix it into `zig_unfold`. -/
 register_simp_attr zig_run
