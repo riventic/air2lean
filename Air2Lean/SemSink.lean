@@ -520,25 +520,29 @@ theorem everyBody_both : ∀ l, everyBody P l = true → everyBody Q l = true �
     exact ⟨everyInst_both i hp.1 hq.1, everyBody_both rest hp.2 hq.2⟩
 termination_by l => (sizeOf l, 0)
 
-theorem everyInst_both (i : Inst) (hp : everyInst P i = true) (hq : everyInst Q i = true) :
-    everyInst R i = true := by
+theorem everyInst_both (i : Inst) :
+    everyInst P i = true → everyInst Q i = true → everyInst R i = true := by
   obtain ⟨id, ty, op⟩ := i
   cases op
   case block b | loop b | «try» _ b =>
+    intro hp hq
     unfold everyInst at hp hq ⊢
     simp only [Bool.and_eq_true] at hp hq ⊢
     exact ⟨hR _ hp.1 hq.1, everyBody_both b.toList hp.2 hq.2⟩
   case condBr v t e =>
+    intro hp hq
     unfold everyInst at hp hq ⊢
     simp only [Bool.and_eq_true] at hp hq ⊢
     exact ⟨hR _ hp.1 hq.1, everyBody_both t.toList hp.2.1 hq.2.1,
       everyBody_both e.toList hp.2.2 hq.2.2⟩
   case switchBr v cs e =>
+    intro hp hq
     unfold everyInst at hp hq ⊢
     simp only [Bool.and_eq_true] at hp hq ⊢
     exact ⟨hR _ hp.1 hq.1, everyCases_both cs.toList hp.2.1 hq.2.1,
       everyBody_both e.toList hp.2.2 hq.2.2⟩
   all_goals
+    intro hp hq
     unfold everyInst at hp hq ⊢
     simp only [Bool.and_true] at hp hq ⊢
     exact hR _ hp hq
@@ -903,7 +907,7 @@ theorem execFunc_walk_inv {r : Rel} (g : List Inst → List Inst) (f : Func) (I 
       simp only [K, allocAt, ha] at hk
       exact beq_iff_eq.mp hk)
     f.body.toList (fun _ => none) h0
-    (everyBody_both K P _ (fun _ hk hp => by rw [hk, hp]; rfl) _ hreg hP)).run {}
+    (everyBody_both K P _ (fun _ hk hp => by simp only [hk, hp, Bool.and_self]) _ hreg hP)).run {}
   simp only [execFunc, argsOk_withBody, show (func g f).params = f.params from rfl,
     show (func g f).name = f.name from rfl]
   by_cases h : argsOk f f.params.toList args = true
