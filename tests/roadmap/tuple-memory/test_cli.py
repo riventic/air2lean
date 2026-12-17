@@ -88,7 +88,8 @@ def main():
     u64 = len(doc["types"])
     doc["types"].append({"k": "int", "signed": False, "bits": 64, "abi_size": 8, "abi_align": 8})
     zero = len(doc["types"])
-    doc["types"].append({"k": "array", "len": 0, "child": u64, "abi_size": 0, "abi_align": 8})
+    doc["types"].append({"k": "array", "len": 0, "child": u64, "sentinel": False,
+                         "abi_size": 0, "abi_align": 8})
     t["fields"].append({"ty": zero, "offset": 0})
     t["abi_align"] = 8
     reject(binary, doc, "its size 12 is not a multiple of its alignment 8")
