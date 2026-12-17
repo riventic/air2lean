@@ -1,9 +1,10 @@
 # CI: structure, result reuse, merge queue and caches
 
-This document is the design of `.github/workflows/ci.yml` and `.github/workflows/ci-cache.yml`:
-what runs where, when a check's earlier result may stand in for a new run, how a change reaches
-`main`, and how the Actions cache is kept useful. Local runs come first (CLAUDE.md, "Local first,
-CI confirms"); CI is the final, independent check.
+This document is the design of the CI workflows (`.github/workflows/`: `ci.yml`, `ci-macos.yml`,
+`ci-cache.yml`, `generated.yml`, `cancel-closed-pr.yml`): what runs where, when a check's earlier
+result may stand in for a new run, how a change reaches `main`, and how the Actions cache is kept
+useful. The rules for local runs, merging and CI's role are in
+[CLAUDE.md, "Workflow"](../CLAUDE.md#workflow); this page describes the mechanism.
 
 ## Baseline (2026-10-11, after PR #141 split CI into part rows)
 
@@ -344,6 +345,49 @@ Single-part runs use the existing `ci-reuse.py --seal` history removal too, so o
 cannot be read with `git show`. Discovery remains an unrestricted diagnostic; full/matrix runs
 keep their existing unrestricted recipe behavior.
 
+### Local runner (`scripts/local-ci.sh`)
+
+`scripts/local-ci.sh targeted <version> "<examples>" | full [version] | part|discover <job/part> |
+matrix | mutations` runs CI's rows in a local Ubuntu 24.04 container (Python 3.12, pinned x86_64
+Lean/Zig, matching CI's float/export target). The 0.14.1 row uses CI's restricted examples;
+0.15.2 also builds the macOS threadsync translation's proofs. If every full-version row already
+passed locally, run `mutations` to finish the matrix without repeating them. Full, matrix and
+mutations modes execute the actual shell steps and environments from
+`.github/workflows/ci.yml`, including coverage, budgets, project/flow gates and proof
+receipts. Before builds and between matrix rows, the local runner prunes recognized
+Lake v4.34.0 module artifacts whose declared repository module has no tracked current
+`.lean` source. It preserves current modules and never clears package/toolchain caches;
+unsafe symlink paths fail explicitly. Unsupported workflow syntax fails explicitly. Only checkout/cache/upload
+actions and the three equivalent pinned tool setup recipes are replaced locally.
+Matrix rows and mutation shards run sequentially in one container limited to 8 GiB
+memory (including swap), two CPUs and 512 processes. The container always uses
+`linux/amd64`, preserving CI's x86 shell, coreutils, example selection and GNU
+compiler target. On an arm64 Docker engine, only Ubuntu's Python 3.12 and its YAML
+package use native arm64 binaries; Python memory gates then exclude x86 emulator
+overhead. Lean, Zig and other tools remain x86 binaries. The first compiler build
+can be slow. Docker Desktop provides the required binary emulation on Apple
+Silicon; an arm64 Linux engine needs x86 binfmt support.
+
+The runner snapshots current contents of Git-tracked files, including staged additions
+and unstaged edits/deletions. Stage new source files first (`git add`); untracked files,
+Git metadata and host `.lake`/compiler caches are excluded. Tests work on a private
+writable checkout, so generated translations and mutation tests never change host files.
+Zig and elan downloads use the checksums in `zig-patch/versions.toml`; Lean uses
+`lean-toolchain`. Linux toolchains persist in `air2lean-local-linux-toolchains`
+(override with `AIR2LEAN_LOCAL_TOOL_VOLUME`); Lake outputs persist in separate
+`air2lean-linux-amd64-*` volumes, namespaced by the toolchain volume name so
+different toolchain volumes also have separate Lake caches. Concurrent runs sharing these
+caches are rejected. GNU `timeout` (or macOS `gtimeout` from coreutils) bounds each attached
+run to six hours; override with `AIR2LEAN_LOCAL_TIMEOUT`. Without it, stop the runner
+with Ctrl-C. Cleanup removes only its own container and temporary source snapshot.
+Published reports, receipts and the container log are exported to a unique run directory under
+`.lake/local-ci-results`, whose absolute path is printed on success or failure.
+Set `AIR2LEAN_LOCAL_RESULTS` to use another parent directory. Each matrix row has
+its own output directory in the container; export gives files the host caller's
+ownership. Workflow scratch cleanup still runs as written. If export fails, the
+runner reports failure and retains its stopped container for recovery. Results are
+excluded from source snapshots.
+
 ### The key
 
 The **key** of a part is SHA-256 over:
@@ -459,10 +503,8 @@ its job.
 
 ## 2. Merging
 
-Merges are admin merges (maintainer decision 2026-10-12, CLAUDE.md "Workflow"): once the PR
-has `main` merged in and every CI part it touches is green locally, `gh pr merge <N> --admin
---merge`, one PR at a time. CI runs on every PR and on `main` as a warning; a red result after
-the merge is fixed forward at once. The admin merge bypasses the ruleset below, so no
+Merges are admin merges after the light merge gate; the gate and the merge command are the rules of
+[CLAUDE.md, "Workflow"](../CLAUDE.md#workflow). The admin merge bypasses the ruleset below, so no
 `merge_group` run exists for such a commit; the `push` run on `main` takes its place.
 
 - `ci.yml` triggers: `pull_request`, `push` to `main` (every merge: the run on the commit `main`
@@ -531,7 +573,8 @@ restricted checkout" below.
 ### Whole-tree generated files
 
 Decision (user, 2026-10-11): generated files that describe the whole tree leave PRs; they are
-produced in CI at merge, they are still in the repository, and they are still checked. They are
+produced in CI at merge, published on the `generated` branch (not committed, below), and still
+checked. They are
 listed in `assurance/generated.json` (scripts/generated.py is the one tool that produces,
 publishes and supplies them):
 

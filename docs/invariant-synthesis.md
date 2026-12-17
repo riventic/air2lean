@@ -37,8 +37,9 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 | Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand (measured at S0; since S2d the loop invariants are generated, `Proofs/Lists/OpenInv.lean`, and since 2026-11-24 `sum_exact`'s too: the credit-mode invariant) |
 | Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand (measured at S0; since 2026-11-24 the loop invariant is generated from `destroy`'s contract, `Proofs/Lists/AllocInv.lean`, and `freeAll_exact`'s too: the credit-mode invariant) |
 
-Of the 95 arena lemmas, 11 are declared by the `arena_spec_statements` command. The 12 macros are
-the `legacy-to-retire` entries of `assurance/proof-framework.json` for `AllocArena.Core`.
+Of the 95 arena lemmas, 11 are declared by the `arena_spec_statements` command. At that measurement the 12 macros
+were the `legacy-to-retire` entries of `assurance/proof-framework.json` for `AllocArena.Core`;
+the file lists none of them now.
 
 The FBA on main is close to the target: a hand invariant, and `fsym` for every entry. The ledger
 version shows where the cost goes. Once ghost state enters, every entry needs hand-written
