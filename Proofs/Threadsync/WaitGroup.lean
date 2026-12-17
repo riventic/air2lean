@@ -78,6 +78,7 @@ abbrev tallyInit : Tally :=
     m := mutexOf 0,
     n := 0 }
 
+-- BEGIN case instances
 theorem waitGroup_eq [Zig.Os.HasEnv] :
     waitGroup = ThreadWaitGroupCode.mainOf Tgt.task tallyInit Thread_WaitGroup_startMany
     Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
@@ -134,6 +135,7 @@ def code [Zig.Os.HasEnv] : ThreadWaitGroupCode Tgt where
   fin := finWG
   main := waitGroup
   main_eq := waitGroup_eq
+-- END case instances
 
 /-! ## The results -/
 

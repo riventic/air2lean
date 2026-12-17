@@ -49,6 +49,7 @@ abbrev box0 : Box :=
 heartbeat limit): `dispatch`'s with the producer abstracted, `main`'s with its two matches as the
 named `kH`/`finH` (`kA`/`finA`). -/
 
+-- BEGIN case instances
 omit [Zig.Os.HasEnv] in
 theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p)
@@ -90,8 +91,7 @@ theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll bo
   simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
   rfl
 
-/-- `handoff`'s generated code is the `std.Thread` hand-off's (`ThreadHandoffCode`): its producer
-wakes `main` with the condition's `signal`. -/
+/-- The `handoff` producer wakes `main` with the condition's `signal`. -/
 def code : ThreadHandoffCode Tgt where
   M := threadMutex
   C := threadCond
@@ -133,8 +133,7 @@ def code : ThreadHandoffCode Tgt where
   main := handoff
   main_eq := handoff_eq
 
-/-- `handoffAll`'s generated code is the `std.Thread` hand-off's (`ThreadHandoffCode`): its
-producer wakes `main` with the condition's `broadcast`. -/
+/-- The `handoffAll` producer wakes `main` with the condition's `broadcast`. -/
 def allCode : ThreadHandoffCode Tgt where
   M := threadMutex
   C := threadCond
@@ -176,6 +175,7 @@ def allCode : ThreadHandoffCode Tgt where
   fin := finA
   main := handoffAll
   main_eq := handoffAll_eq
+-- END case instances
 
 /-! ## The results -/
 

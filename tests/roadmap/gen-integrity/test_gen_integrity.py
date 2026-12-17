@@ -615,6 +615,52 @@ class SyntheticTests(unittest.TestCase):
         self.assertFails("Proofs/Demo/Gen.lean: not a fresh translation", "attest")
 
 
+class CaseInstanceTests(unittest.TestCase):
+    def test_named_case_sources(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            cases = root / "DemoCases.lean"
+
+            def block(ns, role, value):
+                return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
+                        f"def code := {value}\n-- END case instances\nend\n")
+
+            sources = block("A", "source first", 1) + block("B", "source second", 2)
+            cases.write_text(sources + block("C", "from second", 0))
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), sources + block("C", "from second", 2))
+            for role in ("source first", "from missing", "invalid"):
+                cases.write_text(sources + block("C", role, 0))
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+
+    def test_derivation_and_drift(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            source = root / "Demo.lean"
+            cases = root / "DemoCases.lean"
+            block = "-- BEGIN case instances\ndef lockOf := lock lock' lock?\n-- END case instances\n"
+            source.write_text(block)
+            original = "".join(f"namespace Threadsync.CaseContracts.{ns}\n{block}end\n" for ns in "AB")
+            cases.write_text(original)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), original.replace(":= lock ", ":= mutex "))
+            self.assertEqual(gi.case_instances(), [])
+            source.write_text(block.replace("lockOf", "unlock"))
+            self.assertTrue(gi.case_instances())
+            for broken in (original.replace(block, "", 1), original + block, block + original, ""):
+                cases.write_text(broken)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(cases.read_text(), broken)
+
+
 class InvgenRecordTests(unittest.TestCase):
     """`invgen`: an `Inv.lean` record against the checkout's generator and inputs."""
 
