@@ -241,9 +241,13 @@
         {"name": "wasm-profile-model-native-width", "path": "tests/roadmap/mutation-map/mutants.py", "category": "profile-selection"},
         {"name": "wasm-one-sided-nan-tolerated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "wasm-ulp-bound-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "wasm-stale-sources-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
+        {"name": "wasm-stale-sources-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "int-mix-constant", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "divmod-panics-swapped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "add-checked-wraps", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "shl-exact-cast-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"}
       ],
-      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale."
+      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast) fails the statement every target shares, built by check.sh."
     },
     "T06": {
       "categories": [
