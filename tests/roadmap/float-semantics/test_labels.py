@@ -498,6 +498,9 @@ class GraphTests(unittest.TestCase):
         report, _ = self.family('Air2Lean.SemFixture', [('add_spec', ['Zig.Float.add'])],
                                 {'Air2Lean.Sem': BOTH}, add_spec=BOTH)
         self.assertIn(('add_spec', 'float-semantics-mismatch'), self.classes(report))
+        # A combined default that gives no theorem its own label is dead: it claims too much.
+        report, _ = self.family('Air2Lean.SemFixture', [('add_spec', ['Zig.Float.add'])], {'Air2Lean.Sem': BOTH})
+        self.assertEqual(self.classes(report), [('module_defaults::Air2Lean.Sem', 'stale-float-semantics-label')])
         # A helper port without an IEEE operation: the derived combined label fails.
         extra = [self.node('Zig.Float.rtOnly', 'ZigLean.Float.CompilerRt')]
         raw = self.raw([], extra)
