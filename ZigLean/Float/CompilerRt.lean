@@ -98,11 +98,18 @@ def Float.modRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   if Float.lt a (Float.zero false) then Float.remRt (Float.add (Float.remRt a b) b) b
   else Float.remRt a b
 
+/-- `Float.modAddOnce` with compiler_rt's remainder (`__fmodx` on `f80`). -/
+def Float.modAddOnceRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
+  Float.addOnceIfSignDiffers (Float.remRt a b) b
+
 def Float.remRtChk {fmt : FloatFmt} (a b : Float fmt) : Result (Float fmt) :=
   if a.isInvalidF80 || b.isInvalidF80 then throw .unspecified else pure (Float.remRt a b)
 
 def Float.modRtChk {fmt : FloatFmt} (a b : Float fmt) : Result (Float fmt) :=
   if a.isInvalidF80 || b.isInvalidF80 then throw .unspecified else pure (Float.modRt a b)
+
+def Float.modAddOnceRtChk {fmt : FloatFmt} (a b : Float fmt) : Result (Float fmt) :=
+  if a.isInvalidF80 || b.isInvalidF80 then throw .unspecified else pure (Float.modAddOnceRt a b)
 
 /-- Before 0.16.0, f80 floor/ceil extend to f128 first. The extension of a pseudo-denormal
 uses its fraction with exponent zero, discarding the explicit integer bit. -/

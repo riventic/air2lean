@@ -1749,10 +1749,16 @@ jobs:
           python3 -B scripts/fixture-exports.py check mul-add-lowering
 
       # T06: the stage2_x86_64 rules (`CheckCtx.checkStage2Backend`) on the patched compilers'
-      # self-hosted exports of the divergence reproducers: rejected there, accepted on LLVM.
-      - name: Reject stage2_x86_64 backend divergences
+      # self-hosted exports of the divergence reproducers: rejected there, accepted on LLVM; a
+      # float `@mod` gets each backend's lowering. FloatMod.lean checks both lowerings against
+      # the native rows of float_mod.expected in the kernel.
+      - name: stage2_x86_64 backend rules and float `@mod` lowerings
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
-        run: PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/build-modes/stage2_rules.py "$PWD/.lake/build/bin/air2lean"
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/build-modes/stage2_rules.py "$PWD/.lake/build/bin/air2lean"
+          python3 -B tests/roadmap/build-modes/float_mod.py lean
+          lake env lean tests/roadmap/build-modes/FloatMod.lean
 
       # Zig's shift-count safety check (`shiftRhsTooBig`) maps to `.overflow`: committed
       # patched-compiler AIR for 0.14.1, 0.15.2 and 0.16.0, no compiler needed.
