@@ -647,7 +647,8 @@ class FixtureTests(unittest.TestCase):
                                       "memory_model.targets, whose qualification holds only without the CPU "
                                       f"features atomics, and {problem}"])
         for bad in ({"absent_cpu_features": []}, {"absent_cpu_features": ["atomics"]},
-                    {"absent_cpu_features": ["atomics"], "reason": "r", "present_cpu_features": ["simd128"]}, "atomics"):
+                    {"absent_cpu_features": ["atomics"], "reason": "r", "present_cpu_features": ["simd128"]}, "atomics",
+                    None):
             self.fixture.config["memory_model"]["targets"]["wasm32-wasi"]["condition"] = bad
             self.fixture.write()
             with self.assertRaisesRegex(ValueError, "memory_model.targets.wasm32-wasi.condition needs"):

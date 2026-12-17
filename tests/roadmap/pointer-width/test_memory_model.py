@@ -21,7 +21,9 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
+sys.path.insert(0, str(HERE))
+from test_cli import POINTER_WIDTH  # noqa: E402  (pointer_width.zig's AIR directory per version)
+
 TRANSLATOR = None
 
 
@@ -35,38 +37,32 @@ def _premises():
 PREMISES = _premises()
 
 
-def default_dir(version: str, target: str) -> Path:
-    """pointer_width.zig's export for `target` (0.16.0's by check.sh --export, the others by
-    exports.json)."""
-    return HERE / "air" / version / (target if version == "0.16.0" else f"pointer_width/{target}")
-
-
-def recorded(air: Path, work: Path):
+def recorded(air: Path):
     """The `RecordedTarget` of the translator's output for the export `air`."""
-    out = work / f"{air.parent.name}-{air.name}-{len(list(work.iterdir()))}.lean"
-    subprocess.run([TRANSLATOR, str(air), "-o", str(out), "--namespace", "MemoryModel",
-                    "--prefix", "pointer_width."], check=True, capture_output=True, text=True)
-    return PREMISES.recorded_target(PREMISES.profile_header(out.read_text()))
+    with tempfile.TemporaryDirectory() as work:
+        out = Path(work) / "Gen.lean"
+        subprocess.run([TRANSLATOR, str(air), "-o", str(out), "--namespace", "MemoryModel",
+                        "--prefix", "pointer_width."], check=True, capture_output=True, text=True)
+        return PREMISES.recorded_target(PREMISES.profile_header(out.read_text()))
 
 
 class MemoryModelTests(unittest.TestCase):
     def setUp(self):
         self.config = PREMISES.load_config(ROOT / PREMISES.CONFIG)
-        self.work = Path(tempfile.mkdtemp())
 
     def problems(self, premise, target):
         return PREMISES.target_binding_problems(self.config, PREMISES.close(self.config, {premise: []}), {target})
 
     def test_wasm32_qualified_only_without_atomics(self):
-        for version in VERSIONS:
+        for version, layout in POINTER_WIDTH.items():
             for target in ("wasm32-freestanding", "wasm32-wasi"):
-                found = recorded(default_dir(version, target), self.work)
+                found = recorded(HERE / "air" / version / layout.format(target=target))
                 self.assertEqual(found.name, target)
                 self.assertIsNotNone(found.features, f"{version} {target} records no CPU features")
                 self.assertNotIn("atomics", found.features)
                 for premise in ("ORD-06", "THR-01"):
                     self.assertEqual(self.problems(premise, found), [], f"{version} {target}")
-            found = recorded(HERE / "air" / version / "pointer_width/wasm32-atomics", self.work)
+            found = recorded(HERE / "air" / version / "pointer_width/wasm32-atomics")
             self.assertEqual(found.name, "wasm32-freestanding")
             self.assertIn("atomics", found.features, version)
             for premise in ("ORD-06", "THR-01"):

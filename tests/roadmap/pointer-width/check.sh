@@ -206,12 +206,20 @@ done
 # the wasm32 theorems carry ORD-06 under memory_model's wasm32 condition, test_memory_model.py).
 # Negative: with a 3-byte source the 4-byte `@memcpy` is provable for none of them.
 "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Rules.lean"
-sed -e 's/(hs : bs.size = 4)/(hs : bs.size = 3)/' "$case_dir/PointerWidth/Rules.lean" > "$work/RulesShort.lean"
-if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
-  echo "pointer-width: copy4 from a 3-byte source was proved" >&2; exit 1
-fi
-[ "$(grep -c "RulesShort.lean:[0-9]*:[0-9]*: error: unsolved goals" "$work/rules-short.out")" = 3 ] \
-  || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4" >&2; exit 1; }
+for t in w32 wasi x64; do
+  # Only copy4_$t gets the short source: its line, and no other, must fail.
+  sed -e "/theorem copy4_$t /s/(hs : bs.size = 4)/(hs : bs.size = 3)/" "$case_dir/PointerWidth/Rules.lean" \
+    > "$work/RulesShort.lean"
+  line=$(grep -n "theorem copy4_$t .*bs.size = 3" "$work/RulesShort.lean" | cut -d: -f1)
+  [ -n "$line" ] || { echo "pointer-width: no copy4_$t to shorten" >&2; exit 1; }
+  if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
+    echo "pointer-width: copy4_$t from a 3-byte source was proved" >&2; exit 1
+  fi
+  errors=$(grep -o "RulesShort.lean:[0-9]*:[0-9]*: error" "$work/rules-short.out" | cut -d: -f2 | sort -u)
+  grep -q "RulesShort.lean:[0-9]*:[0-9]*: error: unsolved goals" "$work/rules-short.out" \
+    && [ "$(wc -l <<<"$errors" | tr -d ' ')" = 1 ] && [ "$errors" -ge "$line" ] && [ "$errors" -le $((line + 3)) ] \
+    || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4_$t" >&2; exit 1; }
+done
 # pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1 (exports.json): the same proofs,
 # instantiated from the 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace
 # deeper.

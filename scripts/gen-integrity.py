@@ -932,7 +932,25 @@ def header_error(committed, fresh, own=True):
     if own and len(targets) == 2 and None not in targets and targets[0] != targets[1]:
         return (f"profile record says target {mine['profile'].get('target_triple')}, "
                 f"translation used {theirs['profile'].get('target_triple')}")
+    # The binding also reads the recorded CPU features that a qualification entry's condition
+    # names (`premises.py condition_problem`, wasm32's `atomics`): those must be the translation's.
+    if own and len(targets) == 2 and None not in targets:
+        named = condition_features()
+        mine_f, theirs_f = (named & set(f) if isinstance(f := r["profile"].get("features"), list) else None
+                            for r in (mine, theirs))
+        if mine_f != theirs_f:
+            return (f"profile record's CPU features {sorted(mine_f) if mine_f is not None else None} differ from the "
+                    f"translation's {sorted(theirs_f) if theirs_f is not None else None} in a feature a "
+                    "qualification condition names")
     return None
+
+
+@functools.cache
+def condition_features():
+    """Every CPU feature a target entry's condition names (assurance/premises.json
+    `target_qualified` records, `condition.absent_cpu_features`)."""
+    premises = runpy.run_path(str(Path(__file__).with_name("premises.py")))
+    return premises["condition_features"](premises["load_config"](premises["ROOT"] / premises["CONFIG"]))
 
 
 def first_difference(committed, fresh):

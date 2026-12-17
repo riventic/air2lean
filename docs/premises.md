@@ -596,7 +596,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   big-endian profile, PRF-05, but there is no hardware model, mapping argument or hardware
   evidence). A
   theorem over a generated module that records no target (PRF-01, PRF-03) carries the premise
-  for the qualified targets only (`unrecorded`).
+  for the qualified targets only, each within its entry's condition (`unrecorded`).
 - Derived from: implied by THR-01 and ORD-01, so every concurrency theorem carries it.
   `scripts/premises.py` (`check` and `compiled`) fails when a theorem or a report below whose
   premises contain THR-01 or ORD-01 omits it; `scripts/claims.py` lists it in each concurrency

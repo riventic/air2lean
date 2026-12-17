@@ -332,6 +332,17 @@ class SyntheticTests(unittest.TestCase):
                       gi.header_error(generated("x86_64-linux-gnu"), generated("aarch64-macos-none")))
         # A darwin case whose body equals the linux one shares the linux module and its record.
         self.assertIsNone(gi.header_error(generated("x86_64-linux-gnu"), generated("aarch64-macos-none"), own=False))
+
+        # The CPU features a qualification condition names (wasm32: `atomics`) are the
+        # translation's; the others may differ (the binding does not read them).
+        def wasm(*features):
+            record = dict(correspondence="model", float_semantics="ieee",
+                          profile=dict(profile("0.17.1", "wasm32-freestanding-none"), schema=12,
+                                       pointer_bits=32, features=list(features)))
+            return gi.PROFILE_PREFIX + json.dumps(record).encode() + b"\nimport ZigLean\n"
+        self.assertIsNone(gi.header_error(wasm("sign_ext"), wasm("sign_ext", "simd128")))
+        self.assertIn("in a feature a qualification condition names",
+                      gi.header_error(wasm("sign_ext"), wasm("atomics", "sign_ext")))
         golden = lambda host: gi.Case("p", [], [], "golden", "l", host=host)
         self.assertTrue(gi.owns_record(golden("linux"), "Proofs/Demo/Gen.lean"))
         self.assertTrue(gi.owns_record(golden("linux"), "tests/golden/0.17.1/demo/Gen.lean"))

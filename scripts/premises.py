@@ -69,6 +69,8 @@ DOT_FIELD_RE = re.compile(r"·\.(" + IDENT + r")")
 BINDER_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)\s*@?("
                        + IDENT + r"(?:\." + IDENT + r")*)")
 PROFILE_MARKER = "-- air2lean-profile:"
+# The keys of a target entry's `condition` in a target-qualified record (`condition_problem`).
+CONDITION_KEYS = {"absent_cpu_features", "reason"}
 
 
 # ----------------------------------------------------------------------------- catalogue
@@ -153,13 +155,12 @@ def load_config(path: Path) -> dict:
                 or not isinstance(record.get("unrecorded", ""), str)):
             raise ValueError(f"target-qualified record {key} needs a premise, targets and unqualified targets")
         for target, entry in record["targets"].items():
-            condition = entry.get("condition") if isinstance(entry, dict) else None
-            if condition is None:
+            if not isinstance(entry, dict) or "condition" not in entry:
                 continue
-            absent = condition.get("absent_cpu_features") if isinstance(condition, dict) else None
+            condition = entry["condition"]
             if (not isinstance(condition, dict) or set(condition) != CONDITION_KEYS
-                    or not isinstance(absent, list) or not absent
-                    or not all(isinstance(f, str) and f for f in absent)
+                    or not isinstance(condition["absent_cpu_features"], list) or not condition["absent_cpu_features"]
+                    or not all(isinstance(f, str) and f for f in condition["absent_cpu_features"])
                     or not isinstance(condition["reason"], str) or not condition["reason"]):
                 raise ValueError(f"{key}.targets.{target}.condition needs exactly a non-empty "
                                  "absent_cpu_features list and a reason")
@@ -225,12 +226,16 @@ def recorded_target(header: str) -> RecordedTarget | None:
     if name is None:
         return None
     features = json.loads(header[len(PROFILE_MARKER):]).get("profile", {}).get("features")
-    if not isinstance(features, list) or not all(isinstance(f, str) for f in features):
-        features = None
-    return RecordedTarget(name, None if features is None else frozenset(features))
+    ok = isinstance(features, list) and all(isinstance(f, str) for f in features)
+    return RecordedTarget(name, frozenset(features) if ok else None)
 
 
-CONDITION_KEYS = {"absent_cpu_features", "reason"}
+def condition_features(config: dict) -> frozenset[str]:
+    """Every CPU feature a target entry's condition names: the part of a recorded feature set
+    the target binding reads (scripts/gen-integrity.py compares it with the translation's)."""
+    return frozenset(f for key in config["target_qualified"] for entry in config[key]["targets"].values()
+                     if isinstance(entry, dict)
+                     for f in (entry.get("condition") or {}).get("absent_cpu_features", ()))
 
 
 def condition_problem(condition: dict | None, target: RecordedTarget) -> str | None:
@@ -239,15 +244,12 @@ def condition_problem(condition: dict | None, target: RecordedTarget) -> str | N
     records no CPU features cannot show the condition: fail closed."""
     if not condition:
         return None
-    absent = condition["absent_cpu_features"]
+    head = (f"whose qualification holds only without the CPU features "
+            f"{', '.join(condition['absent_cpu_features'])}, and the translation")
     if target.features is None:
-        return (f"whose qualification holds only without the CPU features {', '.join(absent)}, and the "
-                "translation records no CPU features")
-    present = sorted(set(absent) & target.features)
-    if present:
-        return (f"whose qualification holds only without the CPU features {', '.join(absent)}, and the "
-                f"translation's CPU has {', '.join(present)} ({condition['reason']})")
-    return None
+        return f"{head} records no CPU features"
+    present = sorted(set(condition["absent_cpu_features"]) & target.features)
+    return f"{head}'s CPU has {', '.join(present)} ({condition['reason']})" if present else None
 
 
 def target_binding_problems(config: dict, premises, targets) -> list[str]:

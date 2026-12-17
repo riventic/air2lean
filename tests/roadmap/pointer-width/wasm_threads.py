@@ -63,6 +63,8 @@ class Reader:
 
     def limits(self) -> int:
         flags = self.uleb()
+        if flags & ~0x07:  # max, shared, memory64; a later flag (custom page sizes) adds fields
+            raise ValueError(f"unknown limits flags {flags:#x}")
         self.uleb()
         if flags & 0x01:
             self.uleb()
@@ -151,8 +153,8 @@ def main() -> int:
         bad = {k: facts[k] for k in ("shared_memories", "thread_imports", "thread_exports", "atomic_instructions")
                if facts[k]}
         if bad or "+atomics" in facts["target_features"]:
-            print(f"{args.wasm}: not a single-agent module: {json.dumps(bad)} {facts['target_features']}",
-                  file=sys.stderr)
+            bad["target_features"] = facts["target_features"]
+            print(f"{args.wasm}: not a single-agent module: {json.dumps(bad)}", file=sys.stderr)
             return 1
         print(f"{args.wasm}: no shared memory, no wasi-threads interface, no atomic instruction")
         return 0
