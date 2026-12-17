@@ -279,6 +279,9 @@ FIXTURES = [
     # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
+    # The same check: moved join handles (handles.zig), Zig 0.17.1.
+    ("tests/roadmap/detached-threads/Handles/Gen.lean", "tests/roadmap/detached-threads/air-handles/0.17.1",
+     ["--namespace", "Handles", "--prefix", "handles."], "exact"),
 ] + [
     # tests/roadmap/alloc-arena/check.sh: the stock arena (both targets) and the patched one.
     (f"tests/roadmap/alloc-arena/AllocArena/{module}.lean", f"tests/roadmap/alloc-arena/air/0.16.0/{d}",
