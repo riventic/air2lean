@@ -342,7 +342,7 @@ features that consume it and serve as its oracle.**
 are `FAssn`-valued; facts are `Prop`-valued over values, not over programs; the generator never
 emits a structure with program and assertion fields. No new `tactics` or commands: the generator
 is an executable, and the generated file uses only built-in commands. No new `legacy_users`. The
-list **shrinks**: stage S4 deletes the 12 `AllocArena.Core` entries (11 tactics,
+list **shrinks**: stage S4 deleted the 12 `AllocArena.Core` entries (11 tactics,
 `arena_spec_statements`). `scripts/proof-framework.py` stays the gate. A generated file that
 declared a tactic would fail it like any other file.
 
@@ -371,7 +371,7 @@ candidate's residual goals (the remaining premises, P03's acceptance wording). P
 
 The arena's three modules (stock and patched x86_64-linux, aarch64-macos) read the same layout.
 The generator writes one invariant module for them when the fingerprints of the types it read
-agree, as `arena_spec_statements` shares statements today.
+agree, as `arena_spec_statements` shared statements before stage S4 deleted it.
 
 **Staleness and reproducibility.** `scripts/gen-integrity.py check` recomputes the input hashes in
 the record. Equal hashes mean the file is current (the generator is deterministic). Different

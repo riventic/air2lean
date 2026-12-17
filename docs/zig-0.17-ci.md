@@ -108,7 +108,7 @@ the version metadata, run `python3 scripts/support-matrix.py generate` to refres
 README/PLAN/support-matrix regions.
 
 0.17.1 is qualified (`status: qualified`, `qualification/0.17.1.json`) and the default
-(`compatibility.json` `zig.default`); the once-per-run parts and the mutation shards stay on
+(`compatibility.json` `zig.default`); the once-per-run parts and the mutation shards run on
 0.16.0 (`zig.ci_once`). Still open: extending each class (b) gate after running it on 0.17.1.
 
 ## Probe contracts (0.17.1)

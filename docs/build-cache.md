@@ -423,7 +423,7 @@ A step whose own check passes is skipped, so a second run changes nothing. Heavy
 Scope: the `tree` steps generate the whole-tree files of `assurance/generated.json` (coverage
 inventories, premise index, theorem inventory, provenance fixtures). They are never committed: CI
 regenerates them on every tested tree and publishes `main`'s on the `generated` branch
-([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every `pr` step's output is
-committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
+([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every `pr` step that writes a file has
+it committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
 records, performance budgets, mutation kills, exporter-hash fixture records) are checked by
 `--check` and keep their own commands.
