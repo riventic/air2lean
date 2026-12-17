@@ -163,7 +163,7 @@ class SourceTests(unittest.TestCase):
         sem = ('def evalPure (f : Func) : Result Value :=\n  match i.op with\n  | .arith op => x\n'
                '  | .bit op => match t with\n    | .bool => y\n  -- | .shift a b => z\n'
                '  /- removed:\n  | .not a => z\n  -/\n  | .isNull a | .isNonNull a => w\n  | .neg a => stuck\n  | _ => stuck\n'
-               'def evalMem := 0\ndef execInst :=\n  match _h : i.op with\n  | .«try» v b => z\n'
+               'def evalVec := 0\ndef evalMem := 0\ndef execInst :=\n  match _h : i.op with\n  | .«try» v b => z\n'
                'abbrev later := match op with\n  | .load p => x\n')
         self.assertEqual(set(sem_arms(sem)), {'arith', 'bit', 'isNull', 'isNonNull', 'neg', 'try'})
         self.assertEqual(sem_problems(sem, {'arith', 'bit', 'try', 'isNull', 'shift', 'not', 'load'}), [
