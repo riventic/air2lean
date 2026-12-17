@@ -1461,11 +1461,15 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       | _ => none
     | _ => none
 
+/-- The target has the memory dictionaries of `encOf`: they are the little-endian ones with
+64-bit pointers. -/
+def hasDicts (f : Func) : Bool := !f.dialect.bigEndian && f.dialect.ptrBytes == 8
+
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum or a
-float: the kinds that `loadAs` and `storeAs` read and write through `encOf`. The dictionaries are
-the little-endian ones with 64-bit pointers; another target has none. -/
+float: the kinds that `loadAs` and `storeAs` read and write through `encOf`; none at a target
+without the dictionaries (`hasDicts`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
-  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
+  if !hasDicts f then none
   else if (aggCount? f t).isSome || optTy f t || f.plainSlice t || (enumTag? f t).isSome ||
       (floatTy? f t).isSome then
     encOf f.noBody (f.types.size + 1) t
@@ -1537,7 +1541,7 @@ memory dictionary (`encOf`); undefined bytes for `undefined`; one undefined byte
 so that a pointer to it has a block (the emitter's convention). `none`: no bytes here, also for
 a global without an initial value in the export (§Globals). -/
 def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (Array Zig.Byte) :=
-  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
+  if !hasDicts f then none
   else match g.init with
     | some (.func ..) => some #[.undef]
     | none => none

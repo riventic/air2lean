@@ -1534,12 +1534,12 @@ def fnG (gs : Array Global) (body : Array Inst) : Func :=
 
 /-- `f` in a program of its own, run from that program's memory at program start
 (`withGlobals`); a program without one runs as it is from the empty memory. -/
-def execG (f : Func) (args : List Value) : Zig.MemM Value :=
+def execG (f : Func) : Zig.MemM Value :=
   match withGlobals { funcs := #[f] } with
   | .ok (p, blocks) => do
     set (Zig.Mem.ofGlobals .fresh blocks)
-    execFunc p oracle ((p.lookup f.name).getD f) args
-  | .error _ => exec f args
+    execFunc p oracle (p.funcs.getD 0 f) []
+  | .error _ => exec f []
 
 def gptr (t g : Nat) (off : Nat := 0) : Val := .ptrConst t g off
 
@@ -1547,7 +1547,7 @@ def gArr (a b c d : Int) : Val := .agg tArr #[cU8 a, cU8 b, cU8 c, cU8 d]
 
 /-- `f()` of the globals `gs` and the body `body`. -/
 def globalCheck (name : String) (gs : Array Global) (body : Array Inst) (want : Outcome) : Check :=
-  ⟨name, execG (fnG gs body) [], want⟩
+  ⟨name, execG (fnG gs body), want⟩
 
 def globalChecks : List Check := [
   -- A `var` holds its initial value, takes a store, and keeps it.

@@ -383,13 +383,12 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
     for (j, early) in f.constOrder used do
       if early then cyclic := cyclic.push (k, j)
       let kk := key f cur f.globals[j]!
-      let id := match keys.findIdx? (· == kk) with
-        | some u => named.size + u
-        | none => named.size + keys.size
-      if id == named.size + keys.size then
+      match keys.findIdx? (· == kk) with
+      | some u => cur := cur.set! j (named.size + u)
+      | none =>
+        cur := cur.set! j (named.size + keys.size)
         keys := keys.push kk
         defs := defs.push (k, j)
-      cur := cur.set! j id
     ids := ids.set! k (f.name, cur)
   let mut aligns : Array Nat := defs.map fun (k, j) =>
     ((funcs[k]?.bind fun f => f.globals[j]?.bind fun g => f.layouts[g.ty]?.bind (·.align))).getD 1
