@@ -874,7 +874,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      mnemonic's size suffix, source-then-destination operand order, `%[name]`, `%%reg`, `$imm`)
      is the assembler's. The statements come from the one template scanner
      (`asmTemplateStmts`), which also feeds the CPU-feature table (ASM-09). A template with
-     anything else (a prefix, an address, a symbol, a modifier) is not covered.
+     anything else (a prefix, an address, a symbol, a modifier) is not covered; the one
+     exception is an entry with memory regions, whose template is exactly `rep` and one
+     implicit-operand string instruction with its size suffix (`asmIsaStrStmt`, item 6).
   4. *Operand placement.* The compiler places operands as their constraints say
      (`Placement.Admissible`, `ZigLean/Isa/X86Placement.lean`): a pinned operand is in its
      register; no operand and no register of a memory operand's address is a clobbered
@@ -890,7 +892,10 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      rules of the check are needed for that: `tests/roadmap/asm-effects/Placement.lean` has,
      for each of the six rules on reads, writes and outputs, a block that only this rule
      rejects and that computes another value on the machine. Two memory operands are two
-     locations here; that they do not overlap is ASM-03.
+     locations here; that they do not overlap is ASM-03. A string block (item 6) has every
+     operand pinned (`rcx`, `rdi`, `rsi` read-write, the accumulator an input), so its
+     placement is the pins themselves; `StrBlock.check` (`airIsaFx_<hash>_wf`) admits no other
+     register operand and no register twice.
   5. *Flags.* The model has no flag state. No modelled instruction reads a flag, and Zig's LLVM
      backend declares the flags clobbered for every x86 asm block, so a block needs no `cc`
      clobber for the flags it writes. The one exception is the direction flag, which the
@@ -910,7 +915,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   The CPU features of the instructions are ASM-09. An entry the model does not cover stays an
   opaque (ASM-01).
 - Evidence (not proof): `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
-  native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE);
+  native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
+  `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
+  DF = 1);
   the differential test runs the generated wrappers of `examples/asm` against the real inline
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its
