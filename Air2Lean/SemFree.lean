@@ -129,6 +129,12 @@ theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) 
     | rfl
     | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
+theorem storeBitsAs_off {v : Val} (hv : freeVal x v = true) (d : PackedDict) (host a o : Nat)
+    (q : Zig.Ptr) : storeBitsAs f env d host a o q v = storeBitsAs f env' d host a o q v := by
+  cases v <;> first
+    | rfl
+    | simp only [storeBitsAs, operand_off h f hv]
+
 theorem errUnionOperand_off {v : Val} (hv : freeVal x v = true) :
     errUnionOperand f env v = errUnionOperand f env' v := by
   simp only [errUnionOperand, operand_off h f hv, operandTy_off h hv]
@@ -148,7 +154,8 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   cases op
   case store p v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
-    simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
+    simp only [evalMem, ptrOperand, fieldBaseOperand, operand_off h f hf.1, operandTy_off h hf.1,
+      storeAs_off h f hf.2, storeBitsAs_off h f hf.2]
   case aggregateInit elems =>
     simp only [opVals] at hf
     simp only [evalMem, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
@@ -161,8 +168,8 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
-      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, sliceOperand,
-          indexOperand, itemBase, itemsOperand, operand_off h f, operandTy_off h, hf]
+      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, fieldBaseOperand,
+          sliceOperand, indexOperand, itemBase, itemsOperand, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
 
 end Off
