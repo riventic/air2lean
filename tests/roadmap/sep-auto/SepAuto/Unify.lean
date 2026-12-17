@@ -134,6 +134,7 @@ theorem literal_rule_defined_call (R : Prop) (hA : FTotalTriple emp (allocAt Ali
     FTotalTriple emp (allocAt (Align.ofLog2 0#6)) (fun _ => ⟪R⟫) := by
   fsym [hA]
 
+set_option linter.unusedVariables false in
 /-- Rejected: another value. -/
 example (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫)) : True := by
   fail_if_success
@@ -146,7 +147,7 @@ open Lean Meta in
 run_meta do
   for (ty, want) in [(mkConst ``Align, true), (mkConst ``Bool, true), (mkConst ``Nat, true),
       (mkApp (mkConst ``Fin) (mkNatLit 3), true), (mkConst ``Ordering, true),
-      (← mkAppM ``MemM #[mkConst ``Unit], false), (mkConst ``Ptr, false),
+      (← mkAppM ``MemM #[mkConst ``Unit], false), (mkConst ``Zig.Ptr, false),
       (mkConst ``String, false), (← mkArrow (mkConst ``Nat) (mkConst ``Nat), false)] do
     unless (← Zig.Full.Auto.isValueType ty) == want do
       throwError "isValueType {ty}: expected {want}"
