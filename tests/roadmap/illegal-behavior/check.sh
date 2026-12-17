@@ -90,13 +90,13 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
 done
 
 # `@fieldParentPtr` to a tuple (tupleparent.zig): a tuple in memory is rejected.
-if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --prefix tupleparent. > "$work/tuple.log" 2>&1 ||
+if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent. > "$work/tuple.log" 2>&1 ||
     ! grep -q 'a tuple in memory' "$work/tuple.log"; then
   echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
 fi
 # One comptime-known copy length with runtime safety off (arraylen.zig): each copy is rejected
 # (`Check.checkCopyLenFact`).
-if lake exe air2lean "$here/arraylen-air" -o "$work/ArrayLen.lean" --prefix arraylen. > "$work/arraylen.log" 2>&1; then
+if lake exe air2lean "$here/arraylen-air" -o "$work/ArrayLen.lean" --namespace ArrayLen --prefix arraylen. > "$work/arraylen.log" 2>&1; then
   echo 'arraylen.zig: a copy with one comptime-known length is not rejected' >&2; exit 1
 fi
 for fn in copyToArray copyFromArray moveToArray moveFromArray; do
