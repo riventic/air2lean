@@ -65,12 +65,16 @@ Options:
   help alone: without the value typing, the type of the binding instruction says nothing about
   the value.
 
-State: neither is taken. The theorem does not cover this case, and the native binding
-`CanonCertificate.zeroLeBound` rejects it (a control in `CanonCheck.lean`, on the rewrite's
-actual output). The first option is the one that removes the cause. It adds no premise and
-changes no statement, but it is work in `Sem.lean`, so it is that lane's to schedule. With it
-the case still needs the walk of finding 3: the comparison is true only after the `add` ran
-without overflow.
+State: fixed for an unsigned `x` without either option (decision 2026-12-17, candidate B, PR
+#1173: the comparison takes its signedness and width from `x`'s static type, which the
+environment records). Where every binding has its static type (`Drop.EnvT`, carried by
+`Walk.execFunc_walk_inv`), `x <= x + y` after an `add` that returned at an unsigned type, with
+`x`'s static type comparing unsigned at the same width (`DupCheck.addLe`), is `true` on every
+memory (`DupCheck.evalMem_addLe`), so the drop is an equality (`DupCheck.execBody_addHead`, in
+`execFunc_dupTyped`), bound by `CanonCertificate.dupBound` (0.15.2 `slices.copyWithin` leaves
+its `trusted-Canon` line). The counterexample's function (`x : i8`) is still dropped by the
+rewrite, which reads only the `add`'s type, and the binding rejects it (a control in
+`CanonCheck.lean`), so it stays trusted.
 
 ## 3. A duplicate pointer comparison after a call: not `≼` for every oracle
 
