@@ -238,14 +238,14 @@ x86_64-linux build host.
   static locals, globals, function pointer tables, recursion, macros, pointer↔integer casts,
   `void *` byte loops (`memcpy`/`memmove`/`memset` written in C), and the realistic programs
   `strings_loops`, `linked_list`, `ring_buffer`, `hash_table` and `memcpy_loops`.
-* **10 files are rejected by a named gate** (§Gates): six translate-c demotions (`goto` × 2,
+* **11 files are rejected by a named gate** (§Gates): six translate-c demotions (`goto` × 2,
   bitfields × 2, a variadic definition, Duff's device), `setjmp`/`longjmp`, a variadic libc
-  call (`snprintf`), and two programs whose translated Zig panics natively where C does not
-  (G8, the comparator idiom in `sort_callback` and `libc_stdlib`).
-* **4 files are open:** `casts` (G2: an optional-pointer cast of Zig 0.17.1), `libc_string`
-  and `malloc_vec` (G1b: their libc symbols have a definition in Zig, but none binds yet, for
-  the three reasons of §libc boundary; `malloc_vec` also G2), and `ptr_arith` (G4: accepted,
-  but the model's result is `.illegal` where native Zig and C are defined).
+  call (`snprintf`), two programs whose translated Zig panics natively where C does not
+  (G8, the comparator idiom in `sort_callback` and `libc_stdlib`), and `libc_string`, whose
+  `memcpy` is `compiler_rt`'s illegal vector cast (`RT-VECTOR-PTRCAST`).
+* **2 files are open:** `malloc_vec` (G1b: `lib/c/malloc.zig` leaves the subset, reason 3 of
+  §libc boundary) and `ptr_arith` (G4: accepted, but the model's result is `.illegal` where
+  native Zig and C are defined).
 * Every C program ran cleanly under UBSan; translate-c's Zig agreed with C natively in 32
   files. The 9 others: 6 do not compile (the demotions), `libc_stdlib`/`sort_callback` panic
   in ReleaseSafe on the comparator idiom (G8), and `setjmp_longjmp` returns 1000 where C
@@ -286,7 +286,7 @@ generated headline: {"lean_ok": 30}
 | libc_ctype | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_stdio | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×1, PROGRAM_FAILURE×1 | EXT-VARIADIC |
 | libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_BLOCKED×4, CALLEE_EXTERN_UNBOUND×7, CONSTANT_FAILURE×2, INSTRUCTION_FAILURE×1, PROGRAM_FAILURE×9 | NATIVE-DIVERGENCE |
-| libc_string | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×4, PROGRAM_FAILURE×5 | – |
+| libc_string | ok | ok | ok | ok | ok | rejected | – | INSTRUCTION_FAILURE×14 | RT-VECTOR-PTRCAST |
 | linked_list | ok | ok | ok | ok | ok | checked | ok | – | – |
 | loops | ok | ok | ok | ok | ok | checked | ok | – | – |
 | macros | ok | ok | ok | ok | ok | checked | ok | – | – |
@@ -298,7 +298,7 @@ generated headline: {"lean_ok": 30}
 | ring_buffer | ok | ok | ok | ok | ok | checked | ok | – | – |
 | setjmp_longjmp | ok | ok | ok | mismatch | ok | rejected | – | CALLEE_BLOCKED×1, CALLEE_EXTERN_UNBOUND×2, INSTRUCTION_FAILURE×2, PROGRAM_FAILURE×1 | LIBC-SETJMP, NATIVE-DIVERGENCE |
 | signed_ops | ok | ok | ok | ok | ok | checked | ok | – | – |
-| sort_callback | ok | ok | ok | runtime_error | ok | rejected | – | INSTRUCTION_FAILURE×2 | NATIVE-DIVERGENCE |
+| sort_callback | ok | ok | ok | runtime_error | ok | checked | – | – | NATIVE-DIVERGENCE |
 | static_locals | ok | ok | ok | ok | ok | checked | ok | – | – |
 | string_literals | ok | ok | ok | ok | ok | checked | ok | – | – |
 | strings_loops | ok | ok | ok | ok | ok | checked | ok | – | – |
@@ -313,8 +313,8 @@ Headline outcome (`lean_ok` = translated and #guard-checked; `gated` = rejected 
 
 | outcome | files |
 |---|---|
-| air2lean | 2 |
-| gated | 10 |
+| air2lean | 1 |
+| gated | 11 |
 | lean | 1 |
 | lean_ok | 28 |
 
@@ -325,6 +325,7 @@ Gates (files each named gate rejects):
 | EXT-VARIADIC | libc_stdio |
 | LIBC-SETJMP | setjmp_longjmp |
 | NATIVE-DIVERGENCE | libc_stdlib, setjmp_longjmp, sort_callback |
+| RT-VECTOR-PTRCAST | libc_string |
 | TC-BITFIELD | bitfield_packet, bitfields |
 | TC-COMPLEX-SWITCH | switch_fallthrough |
 | TC-GOTO | goto_cleanup, goto_state_machine |
@@ -335,10 +336,10 @@ Rejection histogram (files whose diagnostics contain the code):
 | code | files |
 |---|---|
 | CALLEE_BLOCKED | 3 |
-| CALLEE_EXTERN_UNBOUND | 9 |
+| CALLEE_EXTERN_UNBOUND | 8 |
 | CONSTANT_FAILURE | 2 |
 | INSTRUCTION_FAILURE | 4 |
-| PROGRAM_FAILURE | 9 |
+| PROGRAM_FAILURE | 8 |
 
 Outcome by C construct family:
 
@@ -357,7 +358,7 @@ Outcome by C construct family:
 | libc ctype | lean_ok: 1 |
 | libc stdio | gated: 1 |
 | libc stdlib | air2lean: 1, gated: 1, lean_ok: 1 |
-| libc string | air2lean: 1, gated: 1 |
+| libc string | gated: 2 |
 | loops/break/continue | lean_ok: 1 |
 | macros | lean_ok: 1 |
 | multi-dim arrays | lean_ok: 1 |
