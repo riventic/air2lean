@@ -774,33 +774,33 @@ partial def onePossibleValue (types : Array Ty) (id : TyId) (seen : Array TyId :
   | some (.optional c) => types[c]? == some .noreturn
   | _ => false
 
-private def argRanking (f : RawFunc) : Array Nat × Array Nat :=
-  let ps := ((flatten f.body).filterMap fun i => if i.tag == "arg" then i.param else none)
+/-- Collect the argument instructions once for ranking and validation. -/
+private def argRanking (f : RawFunc) : Array Nat × Array Nat × Array Violation := Id.run do
+  let args := (flatten f.body).filter (·.tag == "arg")
+  let ps := args.filterMap (·.param)
   let ranks := (ps.qsort (· < ·)).toList.eraseDups.toArray
   let slots := (Array.range f.params.size).filter fun k => !onePossibleValue f.types f.params[k]!
-  (ranks, slots)
+  unless ranks.size == slots.size do
+    return (ranks, slots, #[⟨none, s!"{f.name}: AIR args do not match non-OPV runtime parameters ({ranks.size} args, {slots.size} slots)"⟩])
+  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!
+  let mut acc : Array Violation := #[]
+  for i in args do
+    match i.param with
+    | none => acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: 'arg' needs 'param'"⟩
+    | some p =>
+      unless i.ty == some f.params[rank p]! do
+        acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: arg type does not match its runtime parameter"⟩
+  return (ranks, slots, acc)
 
 /-- Every `arg` that cannot be ranked. A count mismatch makes every rank meaningless, so it
 is reported alone; otherwise each malformed `arg` is reported. -/
-def argViolations (f : RawFunc) : Array Violation := Id.run do
-  let (ranks, slots) := argRanking f
-  unless ranks.size == slots.size do
-    return #[⟨none, s!"{f.name}: AIR args do not match non-OPV runtime parameters ({ranks.size} args, {slots.size} slots)"⟩]
-  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!
-  let mut acc := #[]
-  for i in flatten f.body do
-    if i.tag == "arg" then
-      match i.param with
-      | none => acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: 'arg' needs 'param'"⟩
-      | some p =>
-        unless i.ty == some f.params[rank p]! do
-          acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: arg type does not match its runtime parameter"⟩
-  return acc
+def argViolations (f : RawFunc) : Array Violation := (argRanking f).2.2
 
 /-- Rank source indexes against non-OPV runtime slots, preserving omitted OPV parameters. -/
 def argRanks (f : RawFunc) : Except String RawFunc := do
-  if let some v := (argViolations f)[0]? then throw v.message
-  let (ranks, slots) := argRanking f
+  let (ranks, slots, violations) := argRanking f
+  if let some v := violations[0]? then throw v.message
+  if ranks == slots then return f
   let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!
   let body := rewriteBody (body := f.body) fun i =>
     some (if i.tag == "arg" then { i with param := i.param.map rank } else i)

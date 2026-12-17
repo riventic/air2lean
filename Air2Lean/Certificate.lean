@@ -1525,9 +1525,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       ubRefined := ubRefined.push s!"* `{f.name}` ub-refined-Canon: {", ".intercalate ub.toList}"
   -- Only a report with a rewrite bound up to `≼` has these lines.
   unless ubRefined.isEmpty do
-    lines := lines ++ #["", "The rewrites bound only up to `≼` (`CanonCertificate.boundRel`): a run of the function",
-      "before the rewrite that is free of illegal behaviour is a run of the function after it, but a",
-      "claim of no illegal behaviour does not carry over, so such a claim treats them as trusted:", ""] ++
+    lines := lines ++ #["", "The rewrites below are bound only up to `≼` (`CanonCertificate.boundRel`). A run that",
+      "is neither stuck nor illegal before the rewrite has the same outcome after it. A claim",
+      "of no illegal behaviour must still treat these rewrites as trusted.", ""] ++
       ubRefined
   lines := lines ++ #["-/", ""]
   if frag.isEmpty then

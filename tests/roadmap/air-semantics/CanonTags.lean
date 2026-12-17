@@ -81,7 +81,10 @@ trusts. -/
 def firedTrusted (raw : RawFunc) : Except String (List String × List String) := do
   let (_, steps) ← normalizeTraced raw (track := true)
   let names := steps.toList.map (·.1) |>.filter (· != "renumber")
-  pure (names, (CanonCertificate.reportLines pure steps).1.toList.filter (· != "renumber"))
+  let (trusted, ubRefined) := CanonCertificate.reportLines pure steps
+  unless ubRefined.isEmpty do
+    throw s!"{raw.name}: unexpected ub-refined-Canon entries {ubRefined}"
+  pure (names, trusted.toList.filter (· != "renumber"))
 
 end CanonTags
 

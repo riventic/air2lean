@@ -99,6 +99,15 @@ def dropSets (r : Sem.Rel) (pre post : Func) :
   let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
   (.ofList (gone.filter (!folds.contains ·)), folds)
 
+private def dropBoundWith (r : Sem.Rel) (pre post : Func)
+    (dead : Std.HashSet InstId) (folds : Std.HashMap InstId Drop.Fold) : Bool :=
+  -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
+  let D : InstId → Bool := dead.contains
+  let F : InstId → Option Drop.Fold := (folds[·]?)
+  let types := typeTable pre
+  let T : InstId → Option TyId := (types[·]?)
+  Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
+
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
 obligation (`Drop.dropOk`) for the relation `r`:
@@ -113,13 +122,8 @@ obligation (`Drop.dropOk`) for the relation `r`:
 The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
 only guesses: a wrong one fails the obligation or the final comparison. -/
 def dropBound (r : Sem.Rel) (pre post : Func) : Bool :=
-  -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
   let (dead, folds) := dropSets r pre post
-  let D : InstId → Bool := dead.contains
-  let F : InstId → Option Drop.Fold := (folds[·]?)
-  let types := typeTable pre
-  let T : InstId → Option TyId := (types[·]?)
-  Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
+  dropBoundWith r pre post dead folds
 
 /-- The IDs of the instructions of `pre` that come later in `post`: after an instruction that
 they came before (`Func.allInsts` is the order of both). -/
@@ -191,7 +195,7 @@ a lane pointer of a bit-packed vector, whose formation is stuck inside the count
 step the function before is outside the fragment (SEM-06), and the relation is vacuous there. -/
 def ubDropBound (pre post : Func) : Bool :=
   let (dead, folds) := dropSets .ub pre post
-  dropBound .ub pre post && pre.allInsts.all fun i =>
+  dropBoundWith .ub pre post dead folds && pre.allInsts.all fun i =>
     (!dead.contains i.id || Drop.isDebug i.op) &&
       (!(folds[i.id]? matches some .alone) || pre.plainPtr i.ty)
 
