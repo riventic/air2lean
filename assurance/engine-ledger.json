@@ -2388,6 +2388,16 @@
    "deletion_plan": "Restate `writeAllClose_spec` and `readClose_spec` as `FTotalTriple`s over `hostOwn` (same content: the result, the log `H.log ++ evs ++ [.closed h]`, the handle closed and the others unchanged, the buffer bytes; `m'.blocks = m0.blocks` becomes the triple's frame), walked by `fsym`; delete the run lemmas `write_loop_body`, `posix_write_run`, `fs_File_write_run`, `writeAll_body_*`, `writeAll_step`, `writeAll_run`, `fs_File_close_run`, `read_loop_body`, `posix_read_run`, `closeFd_run` and the run-level primitive lemmas of ZigLean/Env/Linux.lean that only they use (`write_run`, `read_run`, `close_ok`, `BytesAt.*`). The mutants of mutations.py keep their expected failures against the new statements."
   },
   {
+   "id": "checkparent-owned-cells",
+   "title": "No rule for `checkParent` (`@fieldParentPtr`): the parent object's access check from owned cells that cover it",
+   "status": "open",
+   "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
+   "progress": "Open. Reached by `std.Io.Writer.Discarding.drain` (`tests/roadmap/env-boundaries/expected/EnvDiscard17.lean`, Zig 0.17.1; the same at 0.16.0), the first command: `@fieldParentPtr(\"writer\", w)` to the 40-byte `Discarding { count, writer }`. Blocks the instance proof of `FnSpec.writerDrain` (the Io.Writer client's non-vacuity instance).",
+   "request": "fsym stops with `no rule for the command checkParent 40 8 (w.add (-8))` in an `FTriple` walk whose precondition holds `up (pts (w.add (-8)) 8 cnt)`, `up (pts w 8 vt)`, `up (pts (w.add 8) 8 buf)` and `up (pts (w.add 24) 8 end)` (`writerAt`): four owned cells of one block that together cover the 40 bytes at `w.add (-8)`, the first at alignment 8. Needed: a generic rule `checkParent size align q` keeps the state and every resource when the precondition owns cells (`pts`/`regionIn`/`bytesAt`) of one block covering `q .. q + size` with `q` aligned to `align` (`checkParent` is `Mem.access q size align` without a record), so every `@fieldParentPtr` of an owned parent walks.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
    "id": "ptrle-bytes-region",
    "title": "No `ptrLe` rule for the `@memcpy` aliasing check between owned bytes of any block kind (`bytesAt`, a `[]const u8` argument that may be a constant global) and a region",
    "status": "open",
