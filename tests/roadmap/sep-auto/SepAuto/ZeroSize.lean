@@ -59,25 +59,29 @@ theorem store_past_end_illegal :
     ((Zig.store 1 ⟨some 0, 9⟩ ()).run (zmem true)).run = some (.error .illegal) := by
   simp [Zig.store, storeBytes, Mem.accessW, access_past_end, Enc.encode, StateT.run, bind,
     StateT.bind, get, getThe, MonadStateOf.get, StateT.get, throw, throwThe, MonadExceptOf.throw,
-    StateT.lift, ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont, pure, ExceptT.pure]
+    liftM, monadLift, MonadLift.monadLift, StateT.lift, ExceptT.mk, ExceptT.run, ExceptT.bind,
+    ExceptT.bindCont, pure, ExceptT.pure, Option.bind]
 
 theorem store_dead_illegal :
     ((Zig.store 1 ⟨some 0, 0⟩ ()).run (zmem false)).run = some (.error .illegal) := by
   simp [Zig.store, storeBytes, Mem.accessW, access_dead, Enc.encode, StateT.run, bind,
     StateT.bind, get, getThe, MonadStateOf.get, StateT.get, throw, throwThe, MonadExceptOf.throw,
-    StateT.lift, ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont, pure, ExceptT.pure]
+    liftM, monadLift, MonadLift.monadLift, StateT.lift, ExceptT.mk, ExceptT.run, ExceptT.bind,
+    ExceptT.bindCont, pure, ExceptT.pure, Option.bind]
 
 theorem load_past_end_illegal :
     ((Zig.load Unit 1 ⟨some 0, 9⟩).run (zmem true)).run = some (.error .illegal) := by
   simp [Zig.load, loadBytes, access_past_end, Enc.size, StateT.run, bind, StateT.bind, get,
-    getThe, MonadStateOf.get, StateT.get, throw, throwThe, MonadExceptOf.throw, StateT.lift,
-    ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont, pure, ExceptT.pure]
+    getThe, MonadStateOf.get, StateT.get, throw, throwThe, MonadExceptOf.throw, liftM, monadLift,
+    MonadLift.monadLift, StateT.lift, ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont,
+    pure, ExceptT.pure, Option.bind]
 
 theorem load_dead_illegal :
     ((Zig.load Unit 1 ⟨some 0, 0⟩).run (zmem false)).run = some (.error .illegal) := by
   simp [Zig.load, loadBytes, access_dead, Enc.size, StateT.run, bind, StateT.bind, get,
-    getThe, MonadStateOf.get, StateT.get, throw, throwThe, MonadExceptOf.throw, StateT.lift,
-    ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont, pure, ExceptT.pure]
+    getThe, MonadStateOf.get, StateT.get, throw, throwThe, MonadExceptOf.throw, liftM, monadLift,
+    MonadLift.monadLift, StateT.lift, ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont,
+    pure, ExceptT.pure, Option.bind]
 
 end SepAuto.ZeroSize
 

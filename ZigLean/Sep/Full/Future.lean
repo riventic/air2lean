@@ -93,11 +93,11 @@ def recExt (slot : Ptr) (A : Nat) : FAssn :=
   FAssn.ex fun b : BlockId => ⟪slot.block = some b ∧ slot.off = 0⟫ ⋆
     (bext b (Future.size α) .heap ⋆ known b A)
 
+variable (slotOf : Tgt → Option Ptr) (Cap : Tgt → FAssn) (Done : Tgt → α → FAssn) (R : α → Prop)
+
 /-- A task's part: its record's result bytes and the record's extent (`recExt`); before
 completion the result bytes are undefined and it holds its capture; after, they hold a result
 that satisfies `R`, and the capture is at its end state. -/
-variable (slotOf : Tgt → Option Ptr) (Cap : Tgt → FAssn) (Done : Tgt → α → FAssn) (R : α → Prop)
-
 def TaskA (tgt : Tgt) (A : Nat) : Bool → FAssn
   | false => FAssn.ex fun slot : Ptr => ⟪slotOf tgt = some slot⟫ ⋆
       ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ Cap tgt)
@@ -105,10 +105,10 @@ def TaskA (tgt : Tgt) (A : Nat) : Bool → FAssn
       ⟪slotOf tgt = some slot ∧ R v⟫ ⋆
         ((resCells α slot A (resDone v) ⋆ recExt α slot A) ⋆ Done tgt v)
 
+variable {slotOf Cap Done R} in
 /-- **The full extent comes back at the join**: a task's part, pending or completed, holds its
 record's whole extent; the join (`FOwned.join`) gives the task's part to the spawner, whose
 `free` of the record needs exactly that extent. -/
-variable {slotOf Cap Done R} in
 theorem TaskA.ext {tgt : Tgt} {A : Nat} {d : Bool} {r : Res}
     (h : TaskA slotOf Cap Done R tgt A d r) : ∃ slot b, slotOf tgt = some slot ∧
       slot.block = some b ∧ slot.off = 0 ∧ ∃ F : FAssn, (bext b (Future.size α) .heap ⋆ F) r := by
@@ -300,7 +300,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
     simp [ownOf, joinedB_zero, hg, Gh.res]
   have ho' := FOwned.fork (ho.current 0) (by simpa using hsz) hown hd hf
   have hjc : joinedB m m.threads.size = false := by
-    simp [joinedB, Array.getElem?_eq_none (Nat.le_refl _)]
+    simp [joinedB]
   -- the table's old entries are threads below the new one
   have hlt : ∀ c' tgt', (c', tgt') ∈ tk → c' < m.threads.size := fun c' tgt' h =>
     (Array.getElem?_eq_some_iff.mp (hl c' tgt' h).2.1).1
@@ -346,10 +346,12 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
     · refine List.nodup_cons.mpr ⟨fun h => ?_, hn⟩
       obtain ⟨⟨c', tgt'⟩, hm, e⟩ := List.mem_map.mp h
       have := hlt c' tgt' hm
-      simp only at e
+      have e' : c' = m.threads.size := e
       omega
   · rw [hth, Array.size_push] at hu
-    rw [upd_ne _ _ (by omega), upd_ne _ _ (by omega)]
+    have hu0 : u ≠ 0 := by omega
+    have huc : u ≠ m.threads.size := by omega
+    rw [upd_ne _ _ hu0, upd_ne _ _ huc]
     exact hi.outside u (by omega)
 
 /-- **A join of `main`** with the completed task `c` of its table (`Thread.join c` after the stop
@@ -371,7 +373,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
   obtain ⟨rO, ho⟩ := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   have hcs : c < m.threads.size := (Array.getElem?_eq_some_iff.mp hrec).1
-  have hjc : joinedB m c = false := by simp [joinedB, hrec, Nat.ne_of_gt hc0]
+  have hjc : joinedB m c = false := by simp [joinedB, hrec]
   have ho' := FOwned.join (ho.current 0) (by simpa using hsz) (Nat.ne_of_gt hc0) hj
     (fun l => .inl (by simp [ownOf, joinedB_zero, hg, Gh.res, hsh l]))
   have hjb : ∀ u, joinedB m' u = if u = c then true else joinedB m u := by
@@ -411,7 +413,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; exact hi.tasks u r' tgt' A' d hu
   · refine ⟨fun c' tgt' hm' => ?_, fun u hu hus hnt => ?_,
-      List.Nodup.sublist ((List.filter_sublist _).map _) hn⟩
+      List.Nodup.sublist (List.Sublist.map Prod.fst List.filter_sublist) hn⟩
     · obtain ⟨hm', hne⟩ := List.mem_filter.mp hm'
       have hne : c' ≠ c := by simpa using hne
       obtain ⟨hc'0, hr', r'', A'', d'', hg'⟩ := hl c' tgt' hm'
@@ -425,7 +427,8 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
         rw [hsz'] at hus
         exact hjd u hu hus fun tgt' h => hnt tgt' (List.mem_filter.mpr ⟨h, by simpa using huc⟩)
   · rw [hsz'] at hu
-    rw [upd_ne _ _ (by omega)]
+    have hu0 : u ≠ 0 := by omega
+    rw [upd_ne _ _ hu0]
     exact hi.outside u hu
 
 /-! ## Cancelation points -/
@@ -448,10 +451,10 @@ theorem takeCancel_cases {m m' : Mem} {c : Except ErrName Unit}
 
 /-- The run of a cancelation point. -/
 theorem takeCancel_run (m : Mem) :
-    (Future.takeCancel.run m).run = some (.ok (if m.cancels.contains m.current = true then
+    (Future.takeCancel.run m).run = some (.ok (if m.current ∈ m.cancels then
       (.error "Canceled", { m with cancels := m.cancels.erase m.current }) else (.ok (), m))) := by
   unfold Future.takeCancel
-  by_cases hc : m.cancels.contains m.current = true <;>
+  by_cases hc : m.current ∈ m.cancels <;>
     simp [hc, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, set,
       StateT.set, MonadStateOf.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
       ExceptT.bind, ExceptT.bindCont]

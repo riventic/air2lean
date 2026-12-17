@@ -553,6 +553,12 @@ attribute [fsym] FTotalTriple.load FTotalTriple.store FTotalTriple.ptrAddr_of
 -- block's extent authority and its address; their size hypothesis keeps them off every other access.
 attribute [fsym] FTotalTriple.load_zeroSize FTotalTriple.store_zeroSize
 
+-- A block kind's first live offset (`BlockKind.mappedLo`) for the arithmetic solver: a rule's
+-- side goal `K.mappedLo ≤ o` (the zero-size rules, the word rules) at a known kind is closed by
+-- its value (`.mapped lo` gives `lo`, every other kind 0).
+attribute [fsym_arith] BlockKind.mappedLo_mapped BlockKind.mappedLo_stack BlockKind.mappedLo_heap
+  BlockKind.mappedLo_global BlockKind.mappedLo_constGlobal
+
 /-- The size of written bytes, for the arithmetic solver (a region written after its
 allocation, or twice). -/
 @[fsym_arith] theorem _root_.Zig.Full.size_writeBytes (a : Array Byte) (o : Nat) (bs : Array Byte) :
