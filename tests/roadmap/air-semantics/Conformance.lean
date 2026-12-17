@@ -364,14 +364,14 @@ partial def valueStr (f : Func) (g : Nat) (m : Zig.Mem) : TyId → Value → Opt
         pure ("{" ++ ",".intercalate parts ++ "}", false)
     | some (.vector len c), some vs =>
       if len != vs.length then none else do
-        let parts ← vs.mapM fun v => do pure (← valueStr f m c v).1
+        let parts ← vs.mapM fun v => do pure (← valueStr f g m c v).1
         pure ("[" ++ ",".intercalate parts ++ "]", false)
     -- A tagged union is `{"<active field>":<payload>}` (`renderPayload`; `null` for `void`).
     | some (.union _ _ (some tag) fields), some [.int _ _ x, p] => do
       let some (.enum _ _ _ tagFields) := f.types[tag]? | none
       let (name, _) ← tagFields.find? fun (_, v) => BitVec.ofInt _ v == x
       let (_, ft) ← fields.find? (·.1 == name)
-      let (s, _) ← valueStr f m ft p
+      let (s, _) ← valueStr f g m ft p
       pure ("{\"" ++ name ++ "\":" ++ s ++ "}", false)
     | _, _ => none
 
