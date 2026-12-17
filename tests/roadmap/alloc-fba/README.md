@@ -67,8 +67,7 @@ every other module. One proof text for every version needs the translator to nam
 globals (a `Gen` definition that `mem0` unfolds to), so that a start proof frames the globals it
 does not use generically.
 
-Not over 0.14.1: `Wrappers` and `Client`. 0.14.1's wrappers compute the vtable call's alignment at
-run time (`Alignment.fromByteUnits(1)`, which `fsym` evaluates to `{ bits := 0#6 }`); the
-contracts' allocator rules are stated at the literal `mem_Alignment.«1»` that 0.15.2 and later
-pass, and `fsym` does not unify the two (engine ledger row `enum-literal-unify`). Its check tree
-builds and audits the allocator (`Full`, `Creation`, `CreationDomain`) and `Eval`.
+0.14.1's wrappers compute the vtable call's alignment at run time (`Alignment.fromByteUnits(1)`,
+which `fsym` evaluates to `{ bits := 0#6 }`), while the contracts' allocator rules are stated at
+the literal `mem_Alignment.«1»` that 0.15.2 and later pass: `fsym` compares ground values of a
+value type by evaluation (`isValueType`, `docs/proof-automation.md`), so the same rules apply.

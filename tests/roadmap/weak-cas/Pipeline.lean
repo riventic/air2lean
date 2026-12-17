@@ -46,7 +46,7 @@ def main (args : List String) : IO Unit := do
       "normalization lost the weak tag"
     require (strong.body.any fun i => match i.op with | .cmpxchg false _ _ _ _ _ => true | _ => false)
       "normalization lost the strong tag"
-    let source := emit #[weak, strong, packed] "WeakCasPipeline" "" .ieee
+    let source := emit #[weak, strong, packed] "WeakCasPipeline" ""
     require ((source.splitOn "Zig.cmpxchgWeakC").length > 1) "weak integer dispatch lost"
     require ((source.splitOn "Zig.cmpxchgWeakAsC").length > 1) "weak Packed dispatch lost"
     require ((source.splitOn "Zig.cmpxchgC ").length > 1) "strong dispatch changed"

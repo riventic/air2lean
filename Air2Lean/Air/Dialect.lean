@@ -74,6 +74,15 @@ def intPaddingExtended : ZigVersion → Bool
   | v0_14_1 | v0_15_2 | v0_16_0 => false
   | v0_17_1 => true
 
+/-- How Zig lays out an `f80` where `long double` is not `f80` (every qualified target but
+x86_64): the byte widths of the integer words it stores its 80 bits in, lowest word first
+(`Zig.floatEncOf`'s `words`). Up to 0.16 one `u80` (`[]`); from 0.17 the 64-bit mantissa, then the
+16-bit sign and exponent, each at the target's byte order (`[8, 2]`; native:
+`tests/roadmap/big-endian/f80.zig`). At little endian both are the same bytes. -/
+def f80Words : ZigVersion → List Nat
+  | v0_14_1 | v0_15_2 | v0_16_0 => []
+  | v0_17_1 => [8, 2]
+
 /-- The compiler_rt float routines whose results differ by version (`docs/floats.md`
 §Per-version differences; `--float-semantics compiler-rt`). -/
 inductive CompilerRt where
@@ -260,6 +269,12 @@ structure Target where
   /-- C's `long double` alignment, which Zig gives `f128` when `long double` is `f128`
   (`longDoubleBits = 128`): 8 on s390x. -/
   longDoubleAlign : Nat := 16
+  /-- The Zig versions at which an `f80` aligns to 8, not 16. Where `long double` is not `f80`,
+  Zig lays it out as a `u80` up to 0.16 (the integer alignment, `intAlign8`) and as a 64-bit and a
+  16-bit word from 0.17 (`ZigVersion.f80Words`, aligned as a `u64`): s390x at every version,
+  mips64 at 0.14.1 and 0.17.1 (`tests/roadmap/big-endian/f80.zig`). Unprobed targets keep 16; the
+  alignment comparison rejects an `f80` in memory there if the compiler disagrees. -/
+  f80Align8 : List ZigVersion := []
   /-- The Zig versions at which a vector aligns to at most 8 bytes, not its size: s390x from 0.17
   (whatever the CPU: `-mcpu=arch8` too). -/
   vecAlign8 : List ZigVersion := []
@@ -316,12 +331,14 @@ def Target.qualified : List Target := [
     requiredFeatures := ["fp_armv8"], atomicBits := 128,
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := ZigVersion.all, longDoubleAlign := 8, vecAlign8 := [.v0_17_1],
+    intAlign8 := ZigVersion.all, longDoubleAlign := 8, f80Align8 := ZigVersion.all,
+    vecAlign8 := [.v0_17_1],
     f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64, lanePtrProbe := true },
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := [.v0_14_1], f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
+    intAlign8 := [.v0_14_1], f80Align8 := [.v0_14_1, .v0_17_1],
+    f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
   -- `lanePtrProbe`: the probe runs under Node's WASI; LLVM lays out wasm32-freestanding the same
   -- (one data layout for both OSes).
   { arch := "wasm32", os := "freestanding", pointerBits := 32, endian := .little,
@@ -373,9 +390,35 @@ inductive Backend where
 host) the model follows. -/
 def Target.llvmBackend : String := "stage2_llvm"
 
+/-- The float semantics mode (`--float-semantics`, `docs/floats.md` §Semantics). `ieee`: every
+float op is the model's own IEEE-correct result (`ZigLean/Float/Ops.lean`; what a proof assumes).
+`compilerRt`: `f128` division and `@mulAdd` instead match the compiler_rt routines the reference
+target (`x86_64-linux -mcpu=baseline`) actually calls, bit-exact (`ZigLean/Float/CompilerRt.lean`)
+— opt-in per example (`examples/<ex>/translate.args`), since most examples never reach the
+divergence and a proof should not have to know it exists. Groups C (f80 invalid encodings), D
+(f32/f64 mixed-sign-zero `@min`/`@max`) and I (a signaling NaN in `@min`/`@max`) throw
+`.unspecified` in both modes, unconditionally: `docs/floats.md` §f80 invalid encodings, §+0 and −0
+in @min/@max. The profile's target (`Dialect.floatRules`) selects the aarch64 rules in both
+modes. -/
+inductive FloatSemantics where
+  | ieee
+  | compilerRt
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The `--float-semantics` spelling (`ieee`, `compiler-rt`). -/
+def FloatSemantics.name : FloatSemantics → String
+  | .ieee => "ieee"
+  | .compilerRt => "compiler-rt"
+
+/-- The mode a `--float-semantics` spelling names; `none` for any other word. -/
+def FloatSemantics.ofName? (s : String) : Option FloatSemantics :=
+  [FloatSemantics.ieee, .compilerRt].find? (·.name == s)
+
 /-- The facts of one translation, derived from its validated build profile
-(`Dialect.ofProfile`). A legacy (schema < 12) profile has the unverified 64-bit little-endian
-facts: no architecture, an `unverified` backend and build mode, 16-bit errors. -/
+(`Dialect.ofProfile`), and the translation options that select a model (`noLibc`,
+`floatSemantics`), which the translator's command line sets. A legacy (schema < 12) profile has
+the unverified 64-bit little-endian facts: no architecture, an `unverified` backend and build
+mode, 16-bit errors. -/
 structure Dialect where
   version : ZigVersion
   /-- The target architecture (`x86_64`, `aarch64`, `s390x`, `mips64`, `wasm32`); empty for a legacy
@@ -401,6 +444,9 @@ structure Dialect where
   /-- The profile's CPU features (`profile.features`); none for a legacy profile. A rule that
   depends on the CPU reads its feature here (`f16MulAdd`: `fullfp16`). -/
   features : Array String := #[]
+  /-- `--float-semantics` (`FloatSemantics`): which float functions the model, and so the AIR
+  interpreter (`Air2Lean/Sem.lean` §Floats), states. -/
+  floatSemantics : FloatSemantics := .ieee
   deriving Repr, Inhabited, BEq
 
 namespace Dialect
@@ -417,6 +463,12 @@ def backendKind (d : Dialect) : Backend :=
   | "stage2_wasm" => .wasm
   | "unverified" => .legacy
   | _ => .unrecorded
+
+/-- The dialect with the translation options that select the model: `--assume-no-libc`
+(`noLibc`) and `--float-semantics`. The translator (`Air2Lean/Main.lean`) and the AIR
+interpreter's conformance harness apply them through this one function. -/
+def withOptions (d : Dialect) (noLibc : Bool) (floatSemantics : FloatSemantics) : Dialect :=
+  { d with noLibc := d.noLibc || noLibc, floatSemantics }
 
 def bigEndian (d : Dialect) : Bool := d.endian == .big
 
@@ -471,6 +523,14 @@ def intAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.intAlign8)
 def f128AlignCap (d : Dialect) : Option Nat :=
   d.target?.bind fun t =>
     if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
+
+/-- The cap on `f80`'s alignment at this version (`Target.f80Align8`), if any. -/
+def f80AlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.f80Align8)
+
+/-- The words of an `f80` in memory (`ZigVersion.f80Words`); `[]` where `long double` is `f80`
+and at little endian, where every word split gives the same bytes. -/
+def f80Words (d : Dialect) : List Nat :=
+  if !d.bigEndian || d.target?.any (·.longDoubleBits == 80) then [] else d.version.f80Words
 
 /-- The cap on a vector's alignment at this version (`Target.vecAlign8`), if any. -/
 def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)

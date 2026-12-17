@@ -148,6 +148,10 @@
         },
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "\"an `f80` operation other than `@bitCast`, `-x` and `@abs`\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "(\"reject.paddedPacked.json\""
         },
         {
@@ -170,9 +174,15 @@
         {"name": "capped-u128-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "agg-optional-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "agg-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "agg-union-payload-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
+        {"name": "agg-union-payload-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-struct-offsets-swapped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-tag-padding-undefined", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "f80-store-u80-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "f80-load-words-swapped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig and agg_bytes.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
@@ -386,6 +396,11 @@
           "name": "parent-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "memmove-length-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -567,6 +582,16 @@
           "path": "tests/roadmap/try-pointers/mutate-offset.py",
           "category": "layout",
           "anchor": "v2.add 1"
+        },
+        {
+          "name": "payload-byte-index-moved",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "payload-write-into-error-code",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "layout"
         }
       ]
     },
@@ -2246,6 +2271,11 @@
         {
           "name": "default-policy-capped",
           "path": "tests/roadmap/alloc-translated/mutant-cap.sh",
+          "category": "other"
+        },
+        {
+          "name": "budget-ignores-mappings",
+          "path": "tests/roadmap/allocation-policy/mutant.sh",
           "category": "other"
         },
         {
@@ -4336,6 +4366,22 @@
         {"name": "int-padding-load-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "int-padding-store-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "int-padding-store-undef-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-lanes-reversed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
+        {"name": "vec-lanes-length-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-reduce-add-saturates", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-reduce-min-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-reduce-bool-xor-as-or", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-select-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
+        {"name": "vec-shuffle-b-as-a", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
+        {"name": "vec-shuffle-undef-as-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-shuffle-mask-size-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-splat-sentinel-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-lane-cast-length-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-lane-cast-sentinel-kept", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "vec-mem-any-lanes-packed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "vec-byte-lanes-all", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "vec-lane-any-kind", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-byte-lanes-before-bound", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "addr-of-offset-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "addr-of-w32-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "usize-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
@@ -4366,9 +4412,14 @@
         {"name": "float-enc-capped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "float-const-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-arg-any-format", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-rt-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-rt-div-legacy-flush-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-rt-round-any-version", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-rt-muladd-ieee", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "memcpy-as-memmove", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "memmove-as-memcpy", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "memcpy-src-count-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "memmove-src-count-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "memset-value-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "parent-auto-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "parent-offset-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
@@ -4827,6 +4878,11 @@
         },
         {
           "name": "parent-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "memmove-length-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
         }

@@ -51,7 +51,7 @@ for version in 0.16.0 0.15.2 0.14.1; do
 done
 named=()
 for name in Direct.get_thread Direct.put_thread Bits.get_thread Bits.put_thread \
-    Map_get_spec Map_put_spec Map_get_eq Map_put_present swap_spec swap_absent_left \
+    Map_get_spec Map_put_spec swap_spec swap_absent_left \
     swap_absent_right bump_present bump_absent Direct.get_fn Direct.put_fn \
     Bits.get_fn Bits.put_fn Direct_map_spec Bits_map_spec swap_direct swap_bits bump_direct \
     bump_bits swap_env; do

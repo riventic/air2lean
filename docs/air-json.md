@@ -395,7 +395,7 @@ this is the numbering of the compiled program and its error count is the bound t
 AIR files, requires its version and width to be the files', and translates the casts over it
 (L10, `docs/profiles.md` §Error-code width); without it every integer/error cast is rejected. The
 numbering is per compilation: a fixture exports the compilation of its native probe
-(`tests/roadmap/lang-long-tail/error_ints.export`).
+(`tests/roadmap/lang-long-tail/exports.json`, entry `air/error_ints/{version}`).
 
 `vector_store_elem` (0.14.1, 0.15.2): `args` are the vector pointer, the runtime lane index and
 the lane value (`v[i] = x`; 0.16.0 rejects a runtime vector index in Sema).

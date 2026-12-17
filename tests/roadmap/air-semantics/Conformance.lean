@@ -193,6 +193,12 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
       -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
       | _, _ => do
         pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
+    -- A vector is a JSON array of its lanes, lane 0 first (`common.zig`'s `vectorFromJson`).
+    | some (.vector len c) => match j with
+      | .arr xs =>
+        if xs.size != len then throw "a vector argument with another number of lanes" else do
+          pure (.ofList (← xs.toList.mapM (argOf f n c)))
+      | _ => throw "a vector argument that is no array"
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the
@@ -333,14 +339,18 @@ partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (Strin
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
   | _, .errName _ | _, .cell _ => none
-  -- A struct is `{"<field>":<value>,…}` in field order (`common.zig`'s `renderPayload`); an
-  -- array or a tuple as a result has no rendering there.
+  -- A struct is `{"<field>":<value>,…}` in field order and a vector `[<lane>,…]` lane 0 first
+  -- (`common.zig`'s `renderPayload`); an array or a tuple as a result has no rendering there.
   | t, w => match f.types[t]?, w.items? with
     | some (.struct _ _ fields), some vs =>
       if fields.size != vs.length then none else do
         let parts ← (fields.toList.zip vs).mapM fun ((name, ft), v) => do
           pure ("\"" ++ name ++ "\":" ++ (← valueStr f m ft v).1)
         pure ("{" ++ ",".intercalate parts ++ "}", false)
+    | some (.vector len c), some vs =>
+      if len != vs.length then none else do
+        let parts ← vs.mapM fun v => do pure (← valueStr f m c v).1
+        pure ("[" ++ ",".intercalate parts ++ "]", false)
     | _, _ => none
 
 /-- `Outcome.lean`'s kind of a model error. -/
@@ -382,10 +392,13 @@ def runLine (p : Program) (f : Func) (input : Input) (args : List Value) (m0 : Z
 
 def str (s : String) : Json := .str s
 
-/-- One AIR file as the translator reads it: parsed, normalized, checked (`Air2Lean.processOne`,
-whose module declares the translator's `main`). -/
-def decode (contents : String) : Except String Func := do
+/-- One AIR file as the translator reads it: parsed, normalized, its dialect given the example's
+translation options (`Dialect.withOptions`, as `Air2Lean/Main.lean` applies them), checked
+(`Air2Lean.processOne`, whose module declares the translator's `main`). -/
+def decode (floatSemantics : FloatSemantics) (noLibc : Bool) (contents : String) :
+    Except String Func := do
   let f ← normalize (← Raw.parseFile contents)
+  let f := { f with dialect := f.dialect.withOptions noLibc floatSemantics }
   check f
   pure f
 
@@ -424,15 +437,13 @@ def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
   let fns ← IO.ofExcept (ex.getObjValAs? (Array String) "functions")
   let inputs ← IO.ofExcept (ex.getObjValAs? String "inputs")
-  -- An example whose model is not the one `Sem` states (`conformance.py`: one translated with
-  -- `--float-semantics compiler-rt`) is outside as a whole.
-  if let .ok (why : String) := ex.getObjValAs? String "outside" then
-    for fn in fns do out.putStrLn (skipRecord name fn #[(name, s!"harness: {why}", 0)]).compress
-    out.flush
-    return
+  let some floatSemantics := (ex.getObjValAs? String "float_semantics").toOption.bind
+      FloatSemantics.ofName?
+    | throw (IO.userError s!"{name}: the manifest has no valid float_semantics")
+  let noLibc ← IO.ofExcept (ex.getObjValAs? Bool "no_libc")
   let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
   let (_, texts) := Anon.renumberAllWithNames texts
-  let records ← match texts.mapM decode with
+  let records ← match texts.mapM (decode floatSemantics noLibc) with
     | .ok funcs =>
       let p : Program := ⟨funcs, #[]⟩
       fns.mapM fun fn => runFunction p name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") execute
