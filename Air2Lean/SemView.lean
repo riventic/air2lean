@@ -455,7 +455,9 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
             obtain ⟨_, rfl⟩ := hj
             exact hops' _ (List.mem_of_getElem? hoj) x (List.mem_of_getElem? hxk)
     · exact hself
-  · split
+  · unfold evalVec
+    dsimp only
+    split
     · exact okR_bind' (hops _ (by simp [opVals])) fun w hw => hP.splatOf_ok hw
     · split
       · exact okR_bind fun _ => okR_bind' (hops _ (by simp [opVals])) fun _ ha =>

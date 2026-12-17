@@ -96,7 +96,7 @@ def op_constructors(text):
 
 
 # V01: the interpreter definitions whose top-level arms interpret an `Op` constructor.
-SEM_INTERPRETERS = ('evalPure', 'evalMem', 'execInst')
+SEM_INTERPRETERS = ('evalPure', 'evalVec', 'evalMem', 'execInst')
 STUCK = re.compile(r'(?:StateT\.lift |liftR )?\(?stuck\)?')
 
 

@@ -560,12 +560,12 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [Agree] at ha
     cases b with
     | none =>
-      simp only [renFlat, evalMem, evalLanes, laneOf?, vecOperand, Option.map_none, ha.1, ha.2,
+      simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, vecOperand, Option.map_none, ha.1, ha.2,
         Array.toList_map, Array.size_map, shuffle_agree mask.toList hm]
     | some y =>
       have hy : Agree ρ f E₁ E₂ y := h y (by simp [topVals])
       simp only [Agree] at hy
-      simp only [renFlat, evalMem, evalLanes, laneOf?, vecOperand, Option.map_some, ha.1, ha.2,
+      simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, vecOperand, Option.map_some, ha.1, ha.2,
         hy.1, hy.2, Array.toList_map, Array.size_map, shuffle_agree mask.toList hm]
   case store p v =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
@@ -573,7 +573,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
   case aggregateInit es =>
     simp only [topVals] at h
-    simp only [renFlat, evalMem, evalLanes, laneOf?, evalPure, Array.toList_map, Array.size_map,
+    simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, Array.toList_map, Array.size_map,
       mapM_agree _ h]
   case bitcast s a =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
@@ -585,7 +585,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
     simp only [renFlat, evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase,
-      evalLanes, laneOf?, laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
+      evalLanes, evalVec, laneOf?, laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
 
 /-! ## Values without cell names -/
 

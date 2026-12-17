@@ -144,7 +144,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
   case aggregateInit elems =>
     simp only [opVals] at hf
-    simp only [evalMem, evalLanes, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
+    simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
       operand_off h f (List.all_eq_true.mp hf v hv)]
   case shuffle a b mask =>
     have hv := List.all_eq_true.mp hf
@@ -161,17 +161,17 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
               | exact .inr (.inr ⟨_, hl, by simp [laneVals]⟩)))
         | _ => rfl
     cases b with
-    | none => simp only [evalMem, evalLanes, laneOf?, vecOperand, operand_off h f ha, operandTy_off h ha, hm]
+    | none => simp only [evalMem, evalLanes, evalVec, laneOf?, vecOperand, operand_off h f ha, operandTy_off h ha, hm]
     | some y =>
       have hy := hv y (by simp [opVals])
-      simp only [evalMem, evalLanes, laneOf?, vecOperand, operand_off h f ha, operandTy_off h ha,
+      simp only [evalMem, evalLanes, evalVec, laneOf?, vecOperand, operand_off h f ha, operandTy_off h ha,
         operand_off h f hy, operandTy_off h hy, hm]
   all_goals
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
       | simp only [evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase,
-          evalLanes, laneOf?, laneOperand, vecOperand, List.mapM_cons, List.mapM_nil,
+          evalLanes, evalVec, laneOf?, laneOperand, vecOperand, List.mapM_cons, List.mapM_nil,
           operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
 

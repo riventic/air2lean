@@ -726,10 +726,32 @@ def laneOperand (f : Func) (env : Env) (n : Nat) (v : Val) : Result (TyId × Lis
   | some (m, c) => if m = n then do pure (c, ← (← operand f env v).lanes n) else stuck
   | none => stuck
 
+/-- The vector arms: `splat`, `select`, `@reduce`, `@shuffle` and `array_to_vector`. Every other
+instruction is `evalPure`'s. -/
+def evalVec (f : Func) (env : Env) (i : Inst) : Result Value :=
+  match i.op with
+  | .splat a => do splatOf f i.ty (← operand f env a)
+  | .select pred a b => match vecTy? f i.ty with
+    | some (n, _) => do selectOf n (← operand f env pred) (← operand f env a) (← operand f env b)
+    | none => stuck
+  | .reduce op a => do reduceLanes op (← vecOperand f env a)
+  | .shuffle a b mask => match vecTy? f i.ty with
+    | some (n, _) =>
+      if mask.size = n then do
+        let xs ← vecOperand f env a
+        let ys ← match b with
+          | some b => vecOperand f env b
+          | none => pure []
+        pure (.ofList (← mask.toList.mapM (shuffleLane f env xs ys)))
+      else stuck
+    | none => stuck
+  | .arrayToVector a => do laneCast f ((operandTy env a).getD 0) i.ty (← operand f env a)
+  | _ => evalPure f env i
+
 /-- The value of one straight-line instruction: a lane-wise operation (`laneOf?`) of a vector type
 is the operation on each lane, lane 0 first, at the lane type, so the first lane that fails gives
-the error; each operand must be a vector of the same length. `splat`, `select`, `@reduce`,
-`@shuffle` and `array_to_vector` are the vector arms. Every other instruction is `evalPure`'s. -/
+the error; each operand must be a vector of the same length. Every other instruction is
+`evalVec`'s. -/
 def evalLanes (f : Func) (env : Env) (i : Inst) : Result Value :=
   match laneOf? i.op with
   | some (vs, op) => match vecTy? f i.ty with
@@ -737,24 +759,7 @@ def evalLanes (f : Func) (env : Env) (i : Inst) : Result Value :=
       let ops ← vs.mapM (laneOperand f env n)
       pure (.ofList (← (List.range n).mapM fun k => evalPure f (laneEnv ops k) ⟨i.id, c, op⟩))
     | none => evalPure f env i
-  | none => match i.op with
-    | .splat a => do splatOf f i.ty (← operand f env a)
-    | .select pred a b => match vecTy? f i.ty with
-      | some (n, _) => do selectOf n (← operand f env pred) (← operand f env a) (← operand f env b)
-      | none => stuck
-    | .reduce op a => do reduceLanes op (← vecOperand f env a)
-    | .shuffle a b mask => match vecTy? f i.ty with
-      | some (n, _) =>
-        if mask.size = n then do
-          let xs ← vecOperand f env a
-          let ys ← match b with
-            | some b => vecOperand f env b
-            | none => pure []
-          pure (.ofList (← mask.toList.mapM (shuffleLane f env xs ys)))
-        else stuck
-      | none => stuck
-    | .arrayToVector a => do laneCast f ((operandTy env a).getD 0) i.ty (← operand f env a)
-    | _ => evalPure f env i
+  | none => evalVec f env i
 
 /-- Does the integer `x` select this `switch_br` case (an item equal, or inside a range)? -/
 def caseHit (f : Func) (env : Env) (s : Bool) {w : Nat} (x : BitVec w) (sc : SwitchCase) :
@@ -2864,7 +2869,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
-  index_map evalLanes laneOf? vecTy? byteLanes checkBound
+  index_map evalLanes evalVec laneOf? vecTy? byteLanes checkBound
 
 end Cert
 
