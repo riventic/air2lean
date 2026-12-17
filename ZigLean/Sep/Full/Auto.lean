@@ -3239,6 +3239,12 @@ where
         g.assign (.mvar u)
         return ← go' rest
       let some left ← go rest (g :: undecided) | return none
+      -- a hypothesis whose unknowns a later one fixed (`?z < n` before `?z = 0`, `?len.toNat <
+      -- cap.toNat` before `?j = ?len.toNat`, ledger #arith-word-ne-cons-length): once more, now
+      -- without them
+      if t.hasExprMVar && !(← instantiateMVars (← g.getType)).hasExprMVar then
+        if (← g.withContext (isClass? t)).isNone then
+          if ← arith g then return some left
       return some (g :: left)
   /-- The bytes of a struct, `ReadsAt q n (fun bs => Enc.decode bs = pure ?v) P` for a struct
   that decodes its fields one after the other (`structFields?`): each field's bytes (a provider
