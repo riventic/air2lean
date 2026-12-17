@@ -282,7 +282,7 @@ def float_lanes(binary):
     # Another backend lays lanes out differently: no bit-pointer model.
     other = copy.deepcopy(middle)
     other[name]["profile"]["backend"] = "stage2_c"
-    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
+    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # A lane pointer whose type's lane count is not its vector's (4 lanes for a 3-lane vector).
     wrong = copy.deepcopy(middle)
     for ty in {inst["ty"] for inst in lane_casts}:
