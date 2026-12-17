@@ -90,6 +90,10 @@
         {
           "path": "tests/roadmap/pointer-width/PointerWidth/CPtrs/V0_17_1/Wasm32/Lines.lean",
           "anchor": "#guard run bool (cWordIsNull 2) == \"error Zig.Error.panic\""
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "def check_f80(binary):"
         }
       ],
       "mutants": [
@@ -117,9 +121,11 @@
         {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-c-pointer-u16-stride-1", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
-        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
+        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "f80-arith-every-target", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
+        {"name": "f80-arith-big-endian-only", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
+      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no target or big-endian targets only (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 exports of f80_ops.zig) fails on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
     },
     "T03": {
       "categories": [

@@ -3793,7 +3793,7 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
 
 /-- A big-endian profile (T03, `ZigLean/Endian.lean`) parameterizes the byte order of
 integers, floats (an `f80` in memory as a `u80` up to Zig 0.16, as two words from 0.17:
-`Dialect.f80Words`; its soft-float arithmetic stays rejected), slices, enums, packed structs and unions (their backing integer and bit-pointer
+`Dialect.f80Words`; its soft-float arithmetic is rejected by `checkF80Arith`), slices, enums, packed structs and unions (their backing integer and bit-pointer
 hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
 aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
 memory except the futex word, so they are the same at both orders. The rest is unqualified on a
@@ -3858,17 +3858,45 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       unless bits ≤ 8 || bits % 8 == 0 do
         fail s!"an atomic op on a {bits}-bit integer representation (neither at most one byte nor a \
           whole number of bytes)"
+  for i in insts do
+    match i.op with
+    | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
+    | .asm .. => fail "inline assembly"
+    -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
+    | .fieldPtr b _ =>
+      if (tyOf b).any packedPtr && hostOf i.ty == 0 then fail "a byte pointer to a packed struct field"
+    -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
+    | _ => pure ()
+
+/-- `f80` arithmetic where the target's lowering of it is not modelled (`Target.f80Arith`: every
+target but x86_64 and aarch64). An `f80` value is admitted there in memory (its layout:
+`Dialect.f80AlignCap`, `Dialect.f80Words`, `Zig.floatEncOf`), as an argument, a result and a
+field, through `@bitCast`, `-x` and `@abs` (sign-bit ops), and as the exact widening of a
+narrower float (`@floatCast` from `f16`/`f32`/`f64`). Every other `f80` op is a
+compiler_rt soft-float routine there (`__addxf3`, `__ltxf2`, `__divxf3`, `__extendxftf2`, …),
+which reads a noncanonical encoding as a number where the reference rules model the x87, and
+divides without correct rounding (`docs/floats.md` §Targets;
+docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
+def checkF80Arith (f : Func) (insts : Array Inst) : Except String Unit := do
+  let tyOf (v : Val) : Option TyId := match v with
+    | .inst id => (insts.find? (·.id == id)).map (·.ty)
+    | v => v.constTy?
   let isF80 (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
     match (f.types[t]? : Option Ty) with
     | some (.float 80) => true
     | some (.vector _ c) => f.types[c]? == some (.float 80)
     | _ => false
+  -- A float (or vector of floats) narrower than `f80`: its widening to `f80` is exact on every
+  -- lowering (`__extenddfxf2`, …; the x87 load), with the canonical encoding the model gives.
+  let narrower (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
+    let bits? : Option Nat := match (f.types[t]? : Option Ty) with
+      | some (.float b) => some b
+      | some (.vector _ c) => match (f.types[c]? : Option Ty) with
+        | some (.float b) => some b
+        | _ => none
+      | _ => none
+    bits?.any (· < 80)
   for i in insts do
-    -- An `f80` value is admitted in memory (its layout: `Dialect.f80AlignCap`, `Zig.floatEncOf`),
-    -- through `@bitCast`, `-x` and `@abs` (sign-bit ops). Every other `f80` op is a compiler_rt
-    -- soft-float routine on these targets (`__addxf3`, `__ltxf2`, `__extendxftf2`, …), which reads
-    -- a noncanonical encoding where the reference rules model the x87 (`docs/floats.md` §Targets);
-    -- premise MTH-04 states that lowering for aarch64 only.
     let floatOperands : Array Val := match i.op with
       | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .cmp _ a b => #[a, b]
       | .floatRound _ a | .sqrt a | .libm _ a | .floatConv a | .floatFromInt a
@@ -3881,19 +3909,14 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       | .arg _ | .bitcast .. | .neg _ | .abs _ | .load _ | .retLoad _ | .ptrElemVal .. | .arrayElemVal ..
       | .sliceElemVal .. | .structFieldVal .. | .optPayload _ | .errPayload _ | .call .. | .block _
       | .select .. | .«try» .. => true
+      | .floatConv a => narrower (tyOf a)
       | _ => false
     if (!floatOperands.isEmpty && floatOperands.any (isF80 ∘ tyOf)) ||
         (isF80 (some i.ty) && !movesValue) then
-      fail "an `f80` operation other than `@bitCast`, `-x` and `@abs` (compiler_rt soft float on \
-        this target; premise MTH-04 covers aarch64 only)"
-    match i.op with
-    | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
-    | .asm .. => fail "inline assembly"
-    -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
-    | .fieldPtr b _ =>
-      if (tyOf b).any packedPtr && hostOf i.ty == 0 then fail "a byte pointer to a packed struct field"
-    -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
-    | _ => pure ()
+      throw s!"{f.name}: an `f80` operation other than `@bitCast`, `-x` and `@abs` (or a widening \
+        `@floatCast`) is outside the \
+        model on {f.dialect.arch}-{f.dialect.os} (compiler_rt soft float, which the float rules \
+        state for aarch64 only: premise MTH-04; `docs/floats.md` §Targets)"
 
 /-- Is `op` a terminator: the one instruction that ends its containing body (`docs/air-json.md`
 / `PLAN.md`)? A noreturn call counts (the `unreach` Sema emits right after it is dead code). -/
@@ -4016,6 +4039,7 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
 def check (f : Func) (device : Option DeviceContract := none) : Except String Unit := do
   validateTypeGraph f.name f.types
   if f.dialect.bigEndian then checkBigEndian f f.allInsts
+  unless f.dialect.f80Arith do checkF80Arith f f.allInsts
   for p in f.params do
     checkTy f.name f.types f.layouts 0 p
     checkBitPtrParam f p

@@ -331,6 +331,16 @@ def Target.qualified : List Target := [
   { arch := "wasm32", os := "wasi", pointerBits := 32, endian := .little, longDoubleBits := 128,
     f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true }]
 
+/-- `f80` arithmetic (every `f80` op other than `@bitCast`, `-x`, `@abs` and the exact widening
+of a narrower float) has a modelled
+lowering on this target: the reference rules' x87, which is the target's own `f80` exactly where
+C's `long double` is `f80` (x86_64), or aarch64's compiler_rt soft float (`FloatRules.aarch64`,
+premise MTH-04). Everywhere else (s390x, mips64, wasm32, any later row) `f80` arithmetic is
+compiler_rt's soft float, which no rule states: it reads an unnormal as a number where the x87
+reads a NaN, and `__divxf3` is not correctly rounded. The checker rejects it there
+(`checkF80Arith`; docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
+def Target.f80Arith (t : Target) : Bool := t.floatRules == .aarch64 || t.longDoubleBits == 80
+
 /-- The qualified target of an architecture and OS name, if any. -/
 def Target.find? (arch os : String) : Option Target :=
   Target.qualified.find? fun t => t.arch == arch && t.os == os
@@ -480,6 +490,9 @@ def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)
 
 /-- The target's float rules; the reference for a legacy profile. -/
 def floatRules (d : Dialect) : FloatRules := (d.target?.map (·.floatRules)).getD .reference
+
+/-- `Target.f80Arith` of the profile's target; a legacy profile is the x86_64 reference. -/
+def f80Arith (d : Dialect) : Bool := (d.target?.map Target.f80Arith).getD true
 
 /-- How an `f16` `@mulAdd` is computed: by the `f16` instruction on an aarch64 CPU with
 `fullfp16` (aarch64-macos's baseline `apple_m1` has it, aarch64-linux's `generic` does not),
