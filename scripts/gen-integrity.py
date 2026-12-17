@@ -1182,18 +1182,19 @@ INSTANCE_NAMES = {
 
 
 def instance_block(text, path):
-    start, end = "-- BEGIN case instances", "-- END case instances\n"
+    start, end = "-- BEGIN case instances", "-- END case instances"
     if text.count(start) != 1 or text.count(end) != 1:
         raise ValueError(f"{path}: expected one delimited case instance block")
     header = re.search(r"^-- BEGIN case instances(?: (source|from) (\w+))?\n", text, re.M)
-    if not header or header.end() >= text.index(end):
+    footer = re.search(r"^-- END case instances\n", text, re.M)
+    if not header or not footer or header.end() >= footer.start():
         raise ValueError(f"{path}: invalid case instance block")
-    return header.end(), text.index(end), *header.groups()
+    return header.end(), footer.start(), *header.groups()
 
 
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
-    errors = []
+    changes = {}
     root = ROOT / "Proofs/Threadsync"
     for module, names in INSTANCE_NAMES.items():
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
@@ -1221,11 +1222,13 @@ def case_instances(write=False):
                 parts[i] = case[:lo] + sources[key] + case[hi:]
         expected = "".join(parts)
         if current != expected:
-            if write:
-                dst.write_text(expected)
-            else:
-                errors.append(f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances")
-    return errors
+            changes[dst] = expected
+    if not write:
+        return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
+    # Validate every namespace and source before changing any file.
+    for dst, expected in changes.items():
+        dst.write_text(expected)
+    return []
 
 
 def main(argv=None):

@@ -616,6 +616,29 @@ class SyntheticTests(unittest.TestCase):
 
 
 class CaseInstanceTests(unittest.TestCase):
+    def test_validate_all_markers_before_writing(self):
+        names = {"Early": {"lock": "mutex"}, "Late": {"lock": "mutex"}}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", names):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            block = "-- BEGIN case instances\ndef code := lock\n-- END case instances\n"
+            for name in names:
+                (root / f"{name}.lean").write_text(block)
+            stale = f"namespace Threadsync.CaseContracts.A\n{block}end\n"
+            early, late = root / "EarlyCases.lean", root / "LateCases.lean"
+            early.write_text(stale)
+            end = "-- END case instances"
+            client = "theorem client : True := trivial"
+            for marker in ("", f"{client} {end}", f"{end} \n{client}\n{end}"):
+                with self.subTest(marker=marker):
+                    broken = stale.replace(end, marker)
+                    late.write_text(broken)
+                    with self.assertRaisesRegex(ValueError, "LateCases"):
+                        gi.case_instances(write=True)
+                    self.assertEqual(early.read_text(), stale)
+                    self.assertEqual(late.read_text(), broken)
+
     def test_named_case_sources(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {}}):
