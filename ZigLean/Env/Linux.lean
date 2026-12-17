@@ -247,8 +247,12 @@ def writeContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64
   frame := fun _ before after => after.blocks = before.blocks
   access := fun args _ entry => some entry.block = args.2.1.block ∧ entry.kind = .read
   failure := fun args before error =>
-    (error = .illegal ∧ (NotOpen args.1 before ∨ args.2.2.toNat ≠ 0)) ∨
-    (error = .unspecified ∧ args.2.2.toNat ≠ 0)
+    (error = .illegal ∧ (NotOpen args.1 before ∨
+      ((∃ h, OpenAt args.1 before h) ∧ args.2.2.toNat ≠ 0 ∧
+        ((loadBytes args.2.1 args.2.2.toNat 1).run before).run = some (.error .illegal)))) ∨
+    (error = .unspecified ∧ (∃ h, OpenAt args.1 before h) ∧ args.2.2.toNat ≠ 0 ∧
+      ∃ bytes m1, ((loadBytes args.2.1 args.2.2.toNat 1).run before).run = some (.ok (bytes, m1)) ∧
+        byteValues? bytes.toList = none)
   divergence := fun _ _ => False
 
 def writeFootprint : External.Footprint (BitVec 32 × Ptr × BitVec 64) where
@@ -272,14 +276,14 @@ theorem writeEvidence :
       · simp only [hn, if_false]
         rcases loadBytes_cases p n.toNat 1 before with hl | ⟨b, blk, o, hacc, hl⟩
         · simp only [hl]
-          exact ⟨by simp, .inl ⟨rfl, .inr hn⟩⟩
+          exact ⟨by simp, .inl ⟨rfl, .inr ⟨⟨h, hopen⟩, hn, hl⟩⟩⟩
         · obtain ⟨hb, -⟩ := access_eq hacc
           by_cases hK : blk.kind = .constGlobal
           · -- A read of a `const` global records nothing.
             rw [Mem.readAt_const hK] at hl
             simp only [hl]
             cases hv : byteValues? (blk.bytes.extract o (o + n.toNat)).toList with
-            | none => exact ⟨by simp, .inr ⟨rfl, hn⟩⟩
+            | none => exact ⟨by simp, .inr ⟨rfl, ⟨h, hopen⟩, hn, _, _, hl, hv⟩⟩
             | some buf =>
               exact ⟨⟨h, hopen, rfl, .inr ⟨_, _, buf, hl, hv, rfl, rfl⟩⟩, rfl,
                 ⟨#[], by simp, fun _ mem => by simp at mem⟩,
@@ -287,7 +291,7 @@ theorem writeEvidence :
           rw [Mem.readAt_of_ne hK] at hl
           simp only [hl]
           cases hv : byteValues? (blk.bytes.extract o (o + n.toNat)).toList with
-          | none => exact ⟨by simp, .inr ⟨rfl, hn⟩⟩
+          | none => exact ⟨by simp, .inr ⟨rfl, ⟨h, hopen⟩, hn, _, _, hl, hv⟩⟩
           | some buf =>
             refine ⟨⟨h, hopen, rfl, .inr ⟨_, _, buf, hl, hv, rfl, rfl⟩⟩, rfl, ⟨#[_], rfl, fun entry mem => ?_⟩,
               fun h => nomatch h⟩
@@ -316,7 +320,11 @@ def readContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64)
   frame := fun args before after =>
     ∀ b, some b ≠ args.2.1.block → after.blocks[b]? = before.blocks[b]?
   access := fun args _ entry => some entry.block = args.2.1.block ∧ entry.kind = .write
-  failure := fun args before error => error = .illegal ∧ (NotOpen args.1 before ∨ args.2.2.toNat ≠ 0)
+  failure := fun args before error => error = .illegal ∧ (NotOpen args.1 before ∨
+    ∃ h bytes, OpenAt args.1 before h ∧ args.2.2.toNat ≠ 0 ∧
+      (before.host.afterRead h args.2.2.toNat).1 = .ok bytes ∧ bytes ≠ [] ∧
+      ((storeBytes args.2.1 1 (received bytes)).run
+        (before.setEnv .host (before.host.afterRead h args.2.2.toNat).2)).run = some (.error .illegal))
   divergence := fun _ _ => False
 
 def readFootprint : External.Footprint (BitVec 32 × Ptr × BitVec 64) where
@@ -356,7 +364,7 @@ theorem readEvidence :
                 { before with host := (before.host.afterRead h n.toNat).2 }
               with hs | ⟨b, blk, o, hacc, hs⟩
             · simp only [hs]
-              exact ⟨by simp, rfl, .inr hn⟩
+              exact ⟨by simp, rfl, .inr ⟨h, bytes, hopen, hn, hr, fun e => he (by simp [e]), hs⟩⟩
             · simp only [hs]
               obtain ⟨hb, -⟩ := access_eq hacc
               refine ⟨⟨h, hopen, .inr ⟨hn, rfl, by (try simp only [hr]); exact ⟨rfl, .inr hs⟩⟩⟩, ?_,
@@ -536,6 +544,26 @@ theorem read_run {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {k : Nat}
           rw [Array.toList_extract] at this
           rw [received_eq] at this ⊢
           simpa [List.extract] using this
+/-- **The write contract's success post is reached** (it is not vacuous): `write` of a whole
+owned, defined buffer on an open handle, single-threaded, succeeds and meets the post. -/
+theorem writeContract_reached {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {buf : List UInt8}
+    (ho : OpenAt fd m h) (hb : BytesAt m p buf) (hne : buf ≠ []) (hlen : buf.length < 2 ^ 64)
+    (hst : m.SingleThread) :
+    ∃ r after, write (fd, p, BitVec.ofNat 64 buf.length) m = pure (r, after) ∧
+      writeContract.post (fd, p, BitVec.ofNat 64 buf.length) m r after := by
+  obtain ⟨m1, hrun, -⟩ := write_run ho hb hne hlen hst
+  exact ⟨_, _, hrun, External.Contract.success writeContract writeEvidence.1 trivial hrun⟩
+
+/-- **The read contract's success post is reached** (it is not vacuous): `read` of at most
+`k > 0` bytes into a writable buffer on an open handle, single-threaded, succeeds and meets it. -/
+theorem readContract_reached {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {k : Nat}
+    {errs : List IoError} (hc : Contract m.host.ops errs) (ho : OpenAt fd m h)
+    (hw : WritableAt m p k) (hk0 : k ≠ 0) (hk : k < 2 ^ 64) (hst : m.SingleThread) :
+    ∃ r after, read (fd, p, BitVec.ofNat 64 k) m = pure (r, after) ∧
+      readContract.post (fd, p, BitVec.ofNat 64 k) m r after := by
+  obtain ⟨m', hrun, -⟩ := read_run hc ho hw hk0 hk hst
+  exact ⟨_, _, hrun, External.Contract.success readContract readEvidence.1 trivial hrun⟩
+
 /-- `close` of an open descriptor. -/
 theorem close_ok {m : Mem} {fd : BitVec 32} {h : Handle} (ho : OpenAt fd m h) :
     close fd m = pure (0, { m with host := m.host.afterClose h }) := by
