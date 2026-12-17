@@ -7,7 +7,8 @@
 # sum laws (Sums: credits and receipts counted at steps and calls), the
 # region library (Region) and providers over the whole precondition (Providers: tagged shares,
 # pointer `==` across live blocks, `Within`) and the planning order with terms equal up to
-# arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic) and the caller's
+# arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic, a rule's binder
+# unified only by well-typed assignments) and the caller's
 # updates at returns (Updates: `fsym [u]` with `u : EUpd P Q`) and the fields of a stored struct
 # (Fields: `EncField`, whole and field access) and plain accesses of atomic words that keep
 # their tag (AtomicPlain) and accesses of a struct whose fields several parts own (Parts) and

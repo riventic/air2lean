@@ -1,4 +1,5 @@
 import ZigLean.Sep.Full.Auto
+import ZigLean.Mem.Width
 
 /-!
 # `fsym`: planning order and terms equal up to arithmetic (`docs/proof-automation.md` §Planner)
@@ -15,7 +16,9 @@ The cases come from the generated `std.mem.Allocator` wrappers (`tests/roadmap/a
 * **hypotheses equal up to arithmetic** (`assumptionEq`): a rule's side condition
   `I.fits x.toNat 0` by `I.fits (n + 1) 0`;
 * **hypotheses equal up to unfolding**: a side condition about a structure value's field
-  (`{ names := … }.names.contains e = true`) by a hypothesis that unfolds to it.
+  (`{ names := … }.names.contains e = true`) by a hypothesis that unfolds to it;
+* **a rule's binder** (`ptrProject p (·.elem size ?i)`) unifies only by well-typed assignments:
+  a 64-bit index is not matched to a 32-bit one (ledger unify-binder-ill-typed).
 -/
 
 namespace SepAuto.Unify
@@ -162,5 +165,44 @@ theorem post_if_exists (p : Ptr) (A S : Nat) (K : BlockKind) (cs : Array Byte) (
     FTotalTriple (up (regionIn p A S K 1 cs)) (pure ())
       (fun _ => FAssn.ex fun bs => ⟪bs.size = 4⟫ ⋆ Buf p A S K bs) := by
   fsym
+
+/-! ### A rule's binder unifies only by well-typed assignments (ledger unify-binder-ill-typed) -/
+
+section UnifyBinder
+open Lean Meta Zig.Full.Auto
+
+/-- `unifyKeyed` on the 64-bit item-pointer pattern of `ptrProject_elem_of`,
+`fun x => x.elem 1 ?i` (`?i : BitVec 64`), and the 32-bit item pointer of a wasm32 translation,
+`fun x => x.elemOf 1 (4 : BitVec 32)`: whether it unifies them, and `?i`'s value. -/
+def unifyBinderWidths : MetaM (Bool × Expr) := do
+  let bv (n : Nat) := mkApp (mkConst ``BitVec) (mkNatLit n)
+  let item (f : Expr → MetaM Expr) : MetaM Expr :=
+    withLocalDeclD `x (mkConst ``Zig.Ptr) fun x => do mkLambdaFVars #[x] (← f x)
+  let i ← mkFreshExprMVar (bv 64)
+  let pat ← item fun x => pure (mkApp3 (mkConst ``Zig.Ptr.elem) x (mkNatLit 1) i)
+  let four ← mkAppOptM ``OfNat.ofNat #[bv 32, mkRawNatLit 4, none]
+  let tgt ← item fun x => mkAppM ``Zig.Ptr.elemOf #[x, mkNatLit 1, four]
+  return (← unifyKeyed pat tgt, ← instantiateMVars i)
+
+/-- **Rejected where it is made**: `isDefEq` alone sets `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }` (a
+`Fin (2 ^ 32)` in a `BitVec 64`, by structure eta), which only the kernel rejected, at the end
+of the walk; `unifyKeyed` fails and leaves `?i` unassigned. -/
+def unifyBinderRejected : MetaM Unit := do
+  let (ok, v) ← unifyBinderWidths
+  if ok then throwError "unify-binder-ill-typed: unified, with ?i := {v}"
+  unless v.isMVar do throwError "unify-binder-ill-typed: rejected, but ?i := {v} was kept"
+
+run_meta unifyBinderRejected
+
+/-- The walk: a 64-bit item-pointer rule (`ptrProject_elem_of`) does not take the step on a
+32-bit item pointer; a rule that fits it does (`ptrProject_of` here: the item pointer as
+`p.add k`, by unfolding). -/
+theorem project_elemOf_32 (p : Ptr) (n : BitVec 32) (A S : Nat) (K : BlockKind) (bs : Array Byte)
+    (hn : n.toNat = bs.size) (hpos : 0 < bs.size) :
+    FTotalTriple (up (regionIn p A S K 1 bs)) (do let _ ← Zig.ptrProject p (·.elemOf 1 n); pure ())
+      (fun _ => up (regionIn p A S K 1 bs)) := by
+  fsym
+
+end UnifyBinder
 
 end SepAuto.Unify
