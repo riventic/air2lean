@@ -73,7 +73,8 @@ private def ptrCast (model : AllocatorModel) (src dst : TyId) : Except String Na
   checkOp (cx model src) 0 dst (.bitcast false (.inst 0))
 
 private def func (params : Array TyId) (ret : TyId) (body : Array Inst) : Func := {
-  dialect := .ofVersion .v0_17_1
+  -- The shared type table includes a pointer to a union containing u24.
+  dialect := { version := .v0_17_1, backend := "stage2_llvm" }
   name := "probe.f"
   types, layouts, params, ret, body, globals := #[] }
 
@@ -168,6 +169,8 @@ def main : IO Unit := do
   -- The pointer itself passes through a function.
   let passes := func #[2] 2 #[arg, { id := 1, ty := 22, op := .ret (.inst 0) }]
   require (check passes).isOk s!"*Handle → *Handle: {describe (check passes)}"
+  require (has (check { passes with dialect := .ofVersion .v0_17_1 }) "integer with padding bits")
+    "an unknown backend accepted a pointer to the padded union"
   -- A field of a value (`valueFields?`): a struct, a union and a tuple have fields; a std model
   -- handle is one whole value. The emitter's projection or record would not type in Lean.
   let noFields := "which has no fields in the model"
