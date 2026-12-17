@@ -31,10 +31,23 @@ theorem linux_wait (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId)
     P.WP t (Linux.futex_4arg L.ptr 0x80 (BitVec.ofNat 32 L.c) none)
       (fun r G' m' d' => (∃ w : WaitResult, w ≠ .timedOut ∧ r = Linux.waitCode w) ∧ d' < d ∧
         m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
-  -- workaround (ledger #fsym-forward-bool-fact): the rows' `hword` guard needs the word fact in
-  -- the context, and `fsym` does not forward it from a hint term; so here and below
-  have hw := hP.wordAt hi
-  fsym [wp_osWait hP rfl hg hok hi]
+  -- (the rows' `hword` guard: the word fact, a closed Boolean fact of the list, is a hypothesis
+  -- of the walk; so here and below)
+  fsym [hP.wordAt hi, wp_osWait hP rfl hg hok hi]
+
+set_option linter.unusedVariables false in
+/-- Rejected: a closed Boolean fact about another word (`q`) is a hypothesis too, but not the
+guard of the wait at the lock's word. -/
+example (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
+    (hg : L.ph g = .spin) (hok : ok g) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (q : Ptr) (hq : ∀ m : Mem, m.wordAt q = true) : True := by
+  fail_if_success
+    have : P.WP t (Linux.futex_4arg L.ptr 0x80 (BitVec.ofNat 32 L.c) none)
+        (fun r G' m' d' => (∃ w : WaitResult, w ≠ .timedOut ∧ r = Linux.waitCode w) ∧ d' < d ∧
+          m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
+      fsym [hq m, wp_osWait hP rfl hg hok hi]
+      done
+  trivial
 
 /-- Linux: `unlock`'s wake of one waiter at the word (`futex_3arg(WAKE | PRIVATE, 1)`), by the
 thread at `wake`: it goes on at `out`. -/
@@ -44,8 +57,7 @@ theorem linux_wake (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId)
     P.WP t (Linux.futex_3arg L.ptr 0x81 1)
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t (L.set g .out rnil)) m')
       G m d := by
-  have hw := hP.wordAt hi
-  fsym [wp_osWake hP (w := some (Linux.wakeLimit 1))
+  fsym [hP.wordAt hi, wp_osWake hP (w := some (Linux.wakeLimit 1))
       (fun k hk => by cases hk; exact Linux.wakeLimit_pos 1) hg hok hi]
 
 /-- macOS: the OS wait for `c` at the word, by a thread at `spin`: it goes on at `spin`. -/
@@ -56,8 +68,7 @@ theorem darwin_wait (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   have he : (BitVec.ofNat 64 L.c).setWidth 32 = BitVec.ofNat 32 L.c := by
     apply BitVec.eq_of_toNat_eq; simp
-  have hw := hP.wordAt hi
-  fsym [wp_osWait hP he hg hok hi, wp_ulockResult hP]
+  fsym [hP.wordAt hi, wp_osWait hP he hg hok hi, wp_ulockResult hP]
 
 /-- macOS: `wake(p, n)` with `n > 1` sets `WAKE_ALL` (`__ulock_wake(… | WAKE_ALL, 0)`): by the
 thread at `wake`, after the oracle's stop for the code's `live` (`wp_pick`), it goes on at `out`,
@@ -69,8 +80,7 @@ theorem darwin_wakeAll (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : Threa
       (fun r G' m' d' => d' < d ∧ m'.current = t ∧
         (P.inv (upd G' t (L.set g .out rnil)) m' ∨
          r = negErrno32 Darwin.E.INTR ∧ P.inv (upd G' t g) m')) G m d := by
-  have hw := hP.wordAt hi
-  fsym [wp_pick hP hi, wp_osWake hP (w := none) (fun k hk => by cases hk) hg hok,
+  fsym [hP.wordAt hi, wp_pick hP hi, wp_osWake hP (w := none) (fun k hk => by cases hk) hg hok,
     Darwin.wakeCode_none]
 
 /-- Linux: an event's waiter at `w1` waits for `waiting` (1) at the event's word, by the word
@@ -83,8 +93,7 @@ theorem event_wait (E : FEvent γ) (hE : L.Fits (E.prim L) P U ok) (hcost : P.co
     P.WP t (Linux.futex_4arg E.W.ptr 0x80 1 none)
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   -- the rule's term takes `hc`, which the walk substitutes away (ledger #current-thread-subst)
-  have hw := hE.wordWordAt (hE.wRest rfl) hi
-  fsym [FEvent.wp_osWait hE rfl hg hgo hc hi hlive]
+  fsym [hE.wordWordAt (hE.wRest rfl) hi, FEvent.wp_osWait hE rfl hg hgo hc hi hlive]
 
 /-- macOS: an event's setter at `sw` wakes every waiter (`__ulock_wake(… | WAKE_ALL, 0)`,
 `FEvent.wp_osWake`, over `wp_wordOsWake`), after the oracle's stop for the code's `live`
@@ -97,8 +106,7 @@ theorem event_wakeAll (E : FEvent γ) (hE : L.Fits (E.prim L) P U ok) (hcost : P
       (fun r G' m' d' => d' < d ∧ m'.current = t ∧
         (E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m' ∨
          r = negErrno32 Darwin.E.INTR ∧ P.inv (upd G' t g) m')) G m d := by
-  have hw := hE.wordWordAt (hE.wRest rfl) hi
-  fsym [wp_pick hE hi, FEvent.wp_osWake hE (w := none) (fun k hk => by cases hk) hg (.inl hgo),
+  fsym [hE.wordWordAt (hE.wRest rfl) hi, wp_pick hE hi, FEvent.wp_osWake hE (w := none) (fun k hk => by cases hk) hg (.inl hgo),
     Darwin.wakeCode_none]
 
 /-- A retained address run (`ha`, `hal`) must not make the walker commit to the unaligned case

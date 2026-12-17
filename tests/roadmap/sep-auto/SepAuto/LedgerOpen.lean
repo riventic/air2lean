@@ -76,7 +76,7 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : 
       done
   trivial
 
-/-! ## The protocol backend: rows fsym-or-witness-order, fsym-forward-bool-fact -/
+/-! ## The protocol backend: row fsym-or-witness-order -/
 
 section WP
 open Zig.Conc Zig.Conc.Proto
@@ -94,28 +94,5 @@ example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) 
   trivial
 
 end WP
-
-section Os
-open Zig.Conc Zig.Conc.Proto Zig.Full.FLock Zig.Os
-
-attribute [local irreducible] Proto.WP
-
-variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
-  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
-
-/-- Row fsym-forward-bool-fact: the futex wait of a lock's slow path, with the word's fact
-(`hP.wordAt hi`) and the wait's rule as terms: the error case and the wait's result are left. -/
-example (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
-    (hg : L.ph g = .spin) (hok : ok g) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hi : P.inv (upd G t g) m) : True := by
-  fail_if_success
-    have : P.WP t (Linux.futex_4arg L.ptr 0x80 (BitVec.ofNat 32 L.c) none)
-        (fun r G' m' d' => (∃ w : WaitResult, w ≠ .timedOut ∧ r = Linux.waitCode w) ∧ d' < d ∧
-          m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
-      fsym [hP.wordAt hi, wp_osWait hP rfl hg hok hi]
-      done
-  trivial
-
-end Os
 
 end SepAuto.LedgerOpen
