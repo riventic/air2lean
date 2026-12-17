@@ -299,11 +299,11 @@ SEM = {
     # `--float-semantics compiler-rt` (`Dialect.floatSemantics`).
     'float-rt-ignored': one('def floatRt (f : Func) : Bool := f.dialect.floatSemantics == .compilerRt',
                             'def floatRt (f : Func) : Bool := false',
-                            'float.rt.div.f128.flush float.rt.div.exact.f128.flush float.rt.trunc.f80.pseudo '
+                            'float.rt.div.f128.flush float.rt.div.floor.f128.flush float.rt.trunc.f80.pseudo '
                             'float.rt.floor.f80.pseudo.legacy float.rt.mul.f128 float.rt.muladd.f128'),
     'float-rt-div-legacy-flush-dropped': one('    else if f.dialect.version.compilerRt == .legacy then Zig.Float.divRt a b',
                                              '    else if false then Zig.Float.divRt a b',
-                                             'float.rt.div.f128.flush float.rt.div.exact.f128.flush'),
+                                             'float.rt.div.f128.flush float.rt.div.floor.f128.flush'),
     'float-rt-round-any-version': one('  let rt (v : ZigVersion.CompilerRt) := floatRt f && fmt == .f80 && f.dialect.version.compilerRt == v',
                                       '  let rt (_ : ZigVersion.CompilerRt) := floatRt f && fmt == .f80',
                                       'float.rt.trunc.f80.pseudo.016'),

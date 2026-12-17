@@ -292,7 +292,11 @@ interpreter could restate; they stay stuck until a libm contract (F02) defines o
 vectors are the vector family's. An example translated with `--float-semantics compiler-rt`
 (`floatops`, `examples/<ex>/translate.args`) runs at that mode: `conformance.py` hands the
 example's dialect options (`--float-semantics`, `--assume-no-libc`) to the harness, which sets them
-on each function as the translator does.
+on each function as the translator does. Where the export's CPU computes an `f16`/`f32` `@mulAdd`
+with an instruction the model does not state (an x86_64 host with `fma`: `scripts/check.sh`
+exports Linux x86_64 AIR at the host's CPU), its AIR does not decode and the example is outside
+with that reason; at the baseline CPU `floatops.cmp64` runs (300 cases at 0.17.1 and 0.16.0, no
+disagreement), `divExact64` is outside by `Sem.exactDivChecked` and `op16` … `op128` by `libm`.
 
 ### Pure-function slices
 

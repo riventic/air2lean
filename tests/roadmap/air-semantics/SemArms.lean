@@ -1121,8 +1121,11 @@ def floatRtChecks : List Check := [
     [f128MinNormal, f128Two] (fv .f128 0x00008000000000000000000000000000),
   good "float.rt.div.f128.flush" (withDialect (rtAt .v0_15_2) (bin tF128 tF128 .divFloat))
     [f128MinNormal, f128Two] (fv .f128 0),
-  bad "float.rt.div.exact.f128.flush" (withDialect (rtAt .v0_15_2) (fdiv .divExact tF128))
-    [f128MinNormal, f128Two] .illegal,
+  -- `@divFloor` floors the flushed quotient: `-0`, where the IEEE quotient floors to `-1`.
+  good "float.div.floor.f128.subnormal" (withDialect (.ofVersion .v0_15_2) (fdiv .divFloor tF128))
+    [fv .f128 0x80010000000000000000000000000000, f128Two] (fv .f128 0xbfff0000000000000000000000000000),
+  good "float.rt.div.floor.f128.flush" (withDialect (rtAt .v0_15_2) (fdiv .divFloor tF128))
+    [fv .f128 0x80010000000000000000000000000000, f128Two] (fv .f128 0x80000000000000000000000000000000),
   -- 0.17.1's `f80` `@trunc` leaves a pseudo-denormal whose `f128` extension is zero unspecified.
   good "float.trunc.f80.pseudo" (withDialect (.ofVersion .v0_17_1) (un tF80 tF80 (.floatRound .trunc)))
     [f80Pseudo] (fv .f80 0),
