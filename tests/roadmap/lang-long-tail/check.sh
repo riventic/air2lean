@@ -31,6 +31,8 @@ python3 -B scripts/fixture-exports.py check lang-long-tail
 fixtures=(
   "error_params ErrorParams"
   "vector_casts VectorCasts"
+  "bool_casts BoolCasts"
+  "bool_casts_aarch64 BoolCasts"
   "tls_pointers TlsPointers"
   "extern_storage ExternStorage"
   "error_ints ErrorInts"
@@ -139,6 +141,9 @@ if [ "${1:-}" = --native ]; then
       zig=${!var:-}
       [ -n "$zig" ] || continue
       rejected "$stem" "$version" && continue
+      # Another target's export (`bool_casts_aarch64`): its native output is recorded on that
+      # target, not run here.
+      [[ " $args " == *" -target x86_64-linux "* ]] || continue
       # shellcheck disable=SC2086 # args, native_extra and the Rosetta link flags (scripts/rosetta.sh) hold whitespace-separated flags
       (cd "$here" && "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} $args \
         "${root_src:-probe_$stem.zig}" $native_extra -femit-bin="$work/probe-$stem-$version")
