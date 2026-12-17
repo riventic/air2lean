@@ -1395,7 +1395,7 @@ tree_mutation aw layout Air2Lean/Emit.lean \
 # must report no instruction, never another one. Killed by the reports of Sites.lean (expected.txt).
 echo "== mutation (ax): bind_assoc names the result of any inner program by the outer continuation (fsym report) ==" >&2
 tree_mutation ax pointers ZigLean/Sep/Full/AutoRules.lean \
-  's#^    | none, \.lam _ _ b _ => if b\.consumeMData\.isAppOfArity ``Pure\.pure 4 then contBinder (e\.getArg! 5) else \.anonymous$#    | none, .lam _ _ b _ => contBinder (e.getArg! 5)#' \
+  's#^    | none, \.lam _ _ b _ => if packsBound b then contBinder (e\.getArg! 5) else \.anonymous$#    | none, .lam _ _ b _ => contBinder (e.getArg! 5)#' \
   '| none, .lam _ _ b _ => contBinder (e.getArg! 5)' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
 
@@ -1407,7 +1407,7 @@ tree_mutation ay pointers ZigLean/Sep/Full/AutoReport.lean \
 
 echo "== mutation (az): a command without continuation takes another generated binder of the goal (fsym report) ==" >&2
 tree_mutation az pointers ZigLean/Sep/Full/AutoReport.lean \
-  's#^  let \.lam n ty body _ := k\.consumeMData | return { reason := "no_continuation" }$#  let .lam n ty body _ := k.consumeMData | return match t.find? (fun e => match e with | .lam m _ _ _ => (instBinder? m).isSome | _ => false) with | some (.lam m _ _ _) => { inst := instBinder? m, binder := m.toString } | _ => { reason := "no_continuation" }#' \
+  's#^  let \.lam n _ body _ := k\.consumeMData | return { reason := "no_continuation" }$#  let .lam n _ body _ := k.consumeMData | return match t.find? (fun e => match e with | .lam m _ _ _ => (instBinder? m).isSome | _ => false) with | some (.lam m _ _ _) => { inst := instBinder? m, binder := m.toString } | _ => { reason := "no_continuation" }#' \
   'k.consumeMData | return match t.find?' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
 

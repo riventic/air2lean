@@ -89,16 +89,20 @@ names the AIR instruction of the command it stopped at (`origin.air`, ledger row
 
 ```sh
 air2lean <air-dir> -o Gen.lean --source-map-json Gen.source-map.json …   # the walked translation
-python3 scripts/residual-sites.py lean-output.txt Gen.source-map.json [--json]
+python3 scripts/residual-sites.py lean-output.txt Gen.source-map.json Gen.lean [--json]
 ```
+
+The sidecar must belong to that translation (`semantic-fingerprints.py`'s check of the profile
+header and declarations); a stale one is rejected, since its IDs could name other instructions.
 
 The carrier is the generated code itself. The translator binds a command's result to `i<id>`
 (`_i<id>` when unused), the canonical ID of its AIR instruction. The program normal form keeps
 these names where it rebinds a continuation (`runBindNaming`, `liftBindNaming`,
-`bindAssocNaming` and `bindMapNaming` in `ZigLean/Sep/Full/AutoRules.lean`). `Report.record` reads the
-binder of the stopped command's continuation (`inst`) and the locals structure of the
-generated step after it (`locals`, which names the function, and so the ID space of an inlined
-callee or a loop body). The sidecar's `locals` and `sites` (`air2lean-source-map-v4`,
+`bindAssocNaming`, `bindMapNaming` and `mapBindNaming` in `ZigLean/Sep/Full/AutoRules.lean`).
+`Report.record` reads the binder of the stopped command's continuation on the walk's head
+(`inst`) and, from the same step, the locals structure its value is packed with (`pure (i<id>,
+s)`, the step `StateT.run` makes of the command; `locals`, which names the function, and so the
+ID space of an inlined callee or a loop body). The sidecar's `locals` and `sites` (`air2lean-source-map-v4`,
 [stable-generation.md](stable-generation.md)) give the AIR function and the instruction's
 location after the translator's rewrites (`Diagnostics.siteTable`, the spans of
 [diagnostics.md](diagnostics.md)).
@@ -109,7 +113,7 @@ Every step fails closed: it reports no instruction with a reason, never another 
 | --- | --- |
 | the command ends its block (no continuation) | `air.reason: no_continuation` |
 | the binder is not generated: a unit command (`Zig.store`, a local's `modify`; the translator does not name them yet), or a rewrite that did not keep the name | `air.reason: unnamed_binder`, `air.binder` the name found |
-| no generated locals after the command (a `Zig.Result` function has none, so its instruction IDs name no function) | `air.reason: unknown_function` |
+| the step does not pack the value with a locals structure (a `Zig.Result` function has none, so its instruction IDs name no function; a continuation normalized further) | `air.reason: unknown_function` |
 | a function or ID that the sidecar does not hold (another translation) | `function_not_in_sidecar`, `instruction_not_in_sidecar` |
 | an export without `src` (the schema-11 goldens) | the instruction, `unavailable_in_AIR` and the AIR's `nearest_dbg_line` (relative to the declaration of its inline scope); no absolute line |
 

@@ -65,6 +65,15 @@ example (v : BitVec 32) : FTotalTriple emp
     (fun _ => emp) := by
   set_option fsym.report true in fsym
 
+-- a block whose value is a constant: after `StateT.run` its unit store packs the constant, not
+-- the store's result, so the store does not take the block's generated name (`i7`).
+#guard_msgs (drop error) in
+example (v : BitVec 32) : FTotalTriple emp
+    ((do let i7 ← (do Zig.callM (Zig.store (α := BitVec 32) 4 p v); pure (5 : BitVec 32))
+         Zig.callM (Zig.load (BitVec 32) 4 (p.add i7.toNat)) : MM Unit (BitVec 32)).run' ())
+    (fun _ => emp) := by
+  set_option fsym.report true in fsym
+
 -- the last command of its block has no continuation, so no instruction, also not the
 -- generated name of an earlier result (`i3`) or another binder of the goal (`i7`).
 #guard_msgs (drop error) in

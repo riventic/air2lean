@@ -990,7 +990,7 @@ the walk's results are named `i<id>`. Each proof is the lemma's; only a binder n
 so the rewrite is the lemma's up to α-equivalence. A binder that no generated binder names
 keeps the lemma's name: the report then has no instruction, never another one. -/
 
-open Report (instBinder?)
+open Report (instBinder? packsBound)
 
 open Lean Meta Simp in
 /-- `e` rewritten by the equation `lem` (from left to right, the match at simp's `instances`
@@ -1006,7 +1006,7 @@ def rewriteNaming (lem : Name) (e : Expr) (n : Name) : SimpM Step := do
       let some inst ← synthInstance? (← inferType x) | return .continue
       unless ← isDefEq x inst do return .continue
   let pf ← instantiateMVars (mkAppN thm xs)
-  if pf.hasExprMVar then return .continue
+  if pf.hasExprMVar || pf.hasLevelMVar then return .continue
   let rhs ← instantiateMVars rhs
   let rhs := match instBinder? n, rhs with
     | some _, .app f (.lam _ t b bi) =>
@@ -1039,15 +1039,17 @@ simproc [fsym_norm] liftBindNaming (StateT.lift (_ >>= _)) := fun e => do
 
 open Lean Meta Simp in
 /-- `(x >>= f) >>= g`: the result of `x` keeps `f`'s generated name, else, when `f` only packs it
-(`fun a => pure t`: a lifted or `StateT.run` step), takes `g`'s. -/
+with a state (`fun a => pure (a, s)`: a `StateT.run` step), takes `g`'s. A continuation that
+drops or recomputes the value (`fun _ => pure (c, s)`) gives no name. -/
 simproc [fsym_norm] bindAssocNaming ((_ >>= _) >>= _) := fun e => do
   unless e.isAppOfArity ``Bind.bind 6 do return .continue
   let x := (e.getArg! 4).consumeMData
   unless x.isAppOfArity ``Bind.bind 6 do return .continue
   let f := (x.getArg! 5).consumeMData
-  let n := match instBinder? (contBinder f), f with
-    | some _, _ => contBinder f
-    | none, .lam _ _ b _ => if b.consumeMData.isAppOfArity ``Pure.pure 4 then contBinder (e.getArg! 5) else .anonymous
+  let nf := contBinder f
+  let n := match instBinder? nf, f with
+    | some _, _ => nf
+    | none, .lam _ _ b _ => if packsBound b then contBinder (e.getArg! 5) else .anonymous
     | none, _ => .anonymous
   rewriteNaming ``bind_assoc e n
 

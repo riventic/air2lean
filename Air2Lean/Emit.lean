@@ -91,6 +91,10 @@ def mangleField (raw : String) : String :=
 def plainName (name : String) : String :=
   ((name.dropPrefix "«").dropSuffix "»").toString
 
+/-- The locals structure of the function declared as `leanName` (`«at»` gives `atLocals`). -/
+def localsStructName (leanName : String) : String :=
+  mangleField s!"{plainName leanName}Locals"
+
 /-- Preserve the preferred spelling unless it is already occupied. -/
 def freshName (raw : String) (used : Array String) : String := Id.run do
   let base := mangleField raw
@@ -4724,7 +4728,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
       allocFields := allocs.map fun (i, n, _) => (i, n), blockTys := blockLoopTys allInsts,
       allInsts, brT := brTargets allInsts, repT := repTargets allInsts,
        retTy := f.ret, sourceName := f.name, fnName := leanName,
-       localsName := mangleField s!"{plain}Locals",
+       localsName := localsStructName leanName,
       exitName := mangleField s!"{plain}Exit", floatSemantics, dialect := f.dialect,
       allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,

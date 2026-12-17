@@ -50,11 +50,13 @@ structure Plan where
 
 /-- The AIR instruction of a residual's command (P08, ledger #residual-air-site): the generated
 binder of the command's result (`i<id>`/`_i<id>`, `inst` its canonical instruction ID) and the
-locals structure of the generated function whose step follows it (`locals`, which names the
-function and so the ID space). A field that the program does not determine is null, and
+locals structure of the generated function the same step packs it with (`locals`, which names
+the function and so the ID space). A field that the program does not determine is null, and
 `reason` says why: `no_continuation` (the command ends its block), `unnamed_binder` (the
 binder is not a generated one: a unit command, which the translator does not name yet, or a
-rewrite that did not keep the name), `unknown_function` (no generated locals after it). -/
+rewrite that did not keep the name), `unknown_function` (no locals packed with it). A binder
+`i<id>` claims the generated convention: hand-written normal forms of generated bodies that use
+it (`IoCond.sbodyOf`) name the instructions of the translation they were written from. -/
 structure AirSite where
   inst : Option Nat := none
   binder : Option String := none
@@ -73,43 +75,52 @@ def instBinder? (n : Name) : Option Nat :=
     if ds.isEmpty || !ds.all Char.isDigit then none else ds.asString.toNat?
   | _ => none
 
-/-- The command at the head of `e` and its continuation (`x >>= k`, `StateT.run`/`StateT.lift`
-of one, or a map of one), the head of a nested bind first. -/
-partial def headBind? (e : Expr) : Option (Expr × Expr) :=
+/-- `b` packs the value of the enclosing binder with a state, `pure (x, s)` for that binder `x`
+(loose bound variable 0): the step `StateT.run` makes of a generated command. -/
+def packsBound (b : Expr) : Bool :=
+  let b := b.consumeMData
+  b.isAppOfArity ``Pure.pure 4 &&
+    let v := (b.getArg! 3).consumeMData
+    v.isAppOfArity ``Prod.mk 4 && (v.getArg! 2).consumeMData == .bvar 0
+
+/-- The first bind satisfying `p` on the head spine of `e` (through the commands of binds,
+`StateT.run`, `StateT.lift` and maps: the walk's head, never a term elsewhere and never under a
+binder). -/
+partial def spineBind? (p : Expr → Bool) (e : Expr) : Option Expr :=
   let e := e.consumeMData
   if e.isAppOfArity ``Bind.bind 6 then
-    let x := e.getArg! 4
-    (headBind? x).orElse fun _ => some (x.consumeMData, e.getArg! 5)
-  else if e.isAppOfArity ``StateT.run 5 then headBind? (e.getArg! 3)
-  else if e.isAppOfArity ``StateT.lift 5 then headBind? (e.getArg! 4)
-  else if e.isAppOfArity ``Functor.map 6 then headBind? (e.getArg! 5)
+    if p e then some e else spineBind? p (e.getArg! 4)
+  else if e.isAppOfArity ``StateT.run 5 then spineBind? p (e.getArg! 3)
+  else if e.isAppOfArity ``StateT.lift 5 then spineBind? p (e.getArg! 4)
+  else if e.isAppOfArity ``Functor.map 6 then spineBind? p (e.getArg! 5)
   else none
 
-/-- The state type `σ` of the generated step that starts `e` (`m (α × σ)`), when it is a
-structure: the locals of a generated function. -/
-partial def localsAfter (e : Expr) : MetaM (Option Name) := do
-  let e := e.consumeMData
-  if e.isAppOfArity ``Bind.bind 6 then return ← localsAfter (e.getArg! 4)
-  if e.isAppOfArity ``StateT.lift 5 then return ← localsAfter (e.getArg! 4)
-  if e.isAppOfArity ``Functor.map 6 then return ← localsAfter (e.getArg! 5)
-  let .app _ res := (← instantiateMVars (← inferType e)).consumeMData | return none
-  let res ← whnfR res
-  unless res.isAppOfArity ``Prod 2 do return none
-  let .const n _ := (res.getArg! 1).consumeMData.getAppFn | return none
-  return if isStructure (← getEnv) n then some n else none
+/-- The locals of the function the command bound to `n` runs in, read from the same step: on
+the head spine of the continuation's body, `n` is packed with that function's state,
+`pure (n, s) >>= fun n => …` (the shape `StateT.run` of a generated `let n ← c` takes), and the
+state `σ` of the pair is a structure. Any other body (normalized further, a `Zig.Result`
+function) gives none. -/
+def localsOf (n : Name) (body : Expr) : MetaM (Option Name) := do
+  let some b := spineBind? (fun b => packsBound (b.getArg! 4)) body | return none
+  let .lam m ty _ _ := (b.getArg! 5).consumeMData | return none
+  if m != n || ty.hasLooseBVars then return none
+  let ty ← whnfR ty
+  unless ty.isAppOfArity ``Prod 2 do return none
+  let .const σ _ := (ty.getArg! 1).consumeMData.getAppFn | return none
+  return if isStructure (← getEnv) σ then some σ else none
 
 /-- The AIR site of the command `program` in the goal `t` (`AirSite`): the continuation of the
-bind whose command is `program`, or of `program`'s own head. -/
+bind on the head spine of one of `t`'s arguments whose command is `program`, else of
+`program` itself when it is a bind. -/
 def airSite (t program : Expr) : MetaM AirSite := do
   let program := (← instantiateMVars program).consumeMData
-  let parent := t.find? fun e => e.isAppOfArity ``Bind.bind 6 && (e.getArg! 4).consumeMData == program
-  let some (_, k) := (headBind? program).orElse fun _ =>
-      parent.map fun e => (program, e.getArg! 5)
+  let own := if program.isAppOfArity ``Bind.bind 6 then some program else none
+  let isCmd (e : Expr) := (e.getArg! 4).consumeMData == program
+  let some e := (t.getAppArgs.findSome? (spineBind? isCmd)).orElse fun _ => own
     | return { reason := "no_continuation" }
-  let .lam n ty body _ := k.consumeMData | return { reason := "no_continuation" }
-  let locals ← withLocalDeclD n ty fun x => do
-    try localsAfter (body.instantiate1 x) catch _ => pure none
-  let locals := locals.map toString
+  let k := e.getArg! 5
+  let .lam n _ body _ := k.consumeMData | return { reason := "no_continuation" }
+  let locals := (← localsOf n body).map toString
   match instBinder? n with
   | some id => return { inst := id, binder := n.toString, locals,
                         reason := if locals.isNone then "unknown_function" else none }

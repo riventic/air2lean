@@ -708,8 +708,7 @@ private def run (args : List String) : IO UInt32 := do
                 let sites ← match Raw.parseFile text a.allocatorModel >>= Diagnostics.siteTable with
                   | .ok sites => pure sites
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
-                -- the emitter's locals structure of the function (`FCtx.localsName`)
-                let locals := mangleField s!"{plainName definition}Locals"
+                let locals := localsStructName definition
                 pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api
                   locals sites)
               let spawn := match a.spawnSemantics with | .available => "available" | .fallible => "fallible"

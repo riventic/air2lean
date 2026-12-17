@@ -22,9 +22,19 @@ spec = importlib.util.spec_from_file_location('residual_sites', ROOT / 'scripts/
 RS = importlib.util.module_from_spec(spec); spec.loader.exec_module(RS)
 
 
+def revision(modules):
+    t = dict(lean='4.34.0', modules=modules, revision='')
+    t['revision'] = RS._fingerprints.translator_revision(t)
+    return t
+
+
 def sidecar(sites, locals_='fLocals', ns='Demo'):
-    return dict(format=RS.SIDECAR, namespace=ns, functions=[
-        dict(air_name='demo.f', definition='f', locals=locals_, sites=sites)])
+    record = dict(source='demo.f', air_name='demo.f', air_file='f.json', definition='f', proof_api=None,
+                  callees=[], lines=[], locals=locals_, sites=sites, canonical=dict(body=[]))
+    return dict(format=RS.SIDECAR, namespace=ns, metadata=dict(profile='p'),
+                options=dict(spawn_policy='available', models=None),
+                translator=revision([['Air2Lean.Emit', 'e' * 64]]), runtime=revision([['ZigLean.Basic', 'b' * 64]]),
+                functions=[record])
 
 
 def site(id, tag, span=None, rel=None, depth=0):
@@ -34,7 +44,7 @@ def site(id, tag, span=None, rel=None, depth=0):
 
 def functions(doc, work):
     path = work / 'side.json'; path.write_text(json.dumps(doc))
-    return RS.load_sidecar(path)
+    return RS.load_sidecar(path, None)  # a hand-made record has no translation to bind
 
 
 def test_statement_span(work):
@@ -74,6 +84,13 @@ def test_old_sidecar_is_rejected(work):
     raise AssertionError('a v3 sidecar was accepted')
 
 
+def test_duplicate_locals_are_rejected(work):
+    doc = sidecar([]); doc['functions'].append(dict(doc['functions'][0], source='demo.g', air_name='demo.g'))
+    try: functions(doc, work)
+    except ValueError: return
+    raise AssertionError('two functions with the same locals were accepted')
+
+
 def test_reason_is_kept_with_an_id(work):
     fs = functions(sidecar([site(4, 'add_safe')]), work)
     got = RS.resolve(dict(inst=4, binder='i4', locals=None, reason='unknown_function'), fs)
@@ -102,7 +119,9 @@ def test_goldens(binary, lean_output, work):
         fresh = (work / f'{ex}.lean').read_text()
         if fresh.startswith('-- air2lean-profile:'): fresh = fresh.split('\n', 1)[1]
         assert fresh == (ROOT / 'Proofs' / ex.capitalize() / 'Gen.lean').read_text(), ex
-        sidecars.update(RS.load_sidecar(work / f'{ex}.json'))
+        loaded = RS.load_sidecar(work / f'{ex}.json', work / f'{ex}.lean')
+        assert not loaded.keys() & sidecars.keys(), (ex, sorted(loaded.keys() & sidecars.keys()))
+        sidecars.update(loaded)
     for k, rep in enumerate(reports):
         for i, r in enumerate(rep['residuals']):
             out.append(f'report {k} ' + RS.describe(i, RS.resolve(r['origin'].get('air'), sidecars)))
