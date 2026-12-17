@@ -23,7 +23,10 @@ divides `a` and the payload's offset:
 `fsym` does not take these views by itself yet: its view step splits and joins a typed atom
 only along a struct's layout (`splitFor`, `joinView?`), and an access at another element type
 under the payload's cell needs that type's `EncField` of the payload's type (engine ledger row
-`typed-cell-other-elem`, parts A, B1 and B2). Proof-only: not reachable from `ZigLean.lean`.
+`typed-cell-other-elem`, parts A, B1 and B2). Like the rules of `Full/Try.lean`, these are for
+the default 16-bit error code (`errPayloadPtr`, `errUnionOffsets`); a union under another
+`--error-limit` (`errPayloadPtrW`) has no such rule yet. Proof-only: not reachable from
+`ZigLean.lean`.
 -/
 
 namespace Zig

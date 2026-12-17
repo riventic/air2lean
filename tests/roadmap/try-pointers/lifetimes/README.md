@@ -32,8 +32,8 @@
 The rules are the general ones of `ZigLean/Sep/Full/Try.lean` and `Typed.lean`. No rule was added
 for a payload type: each `_owned` theorem of `Payloads.lean` is `fsym` on each shape of the
 union. `payloadBytes32` and `payloadHalves64` have kernel-checked native values, no triple (see
-below). `mutations.py` holds their mutants (a byte index moved, a write into the error code),
-each rejected by those values.
+below). `mutations.py` holds two mutants of the byte `payloadBytes32` writes (byte 2 instead of
+byte 1; byte 4, a write into the error code), each rejected by those values.
 
 | File | Role |
 |---|---|

@@ -231,8 +231,8 @@ private def counter (v : BitVec 32) : MemM Ptr := do
   pure p
 
 /-- The result of `f` on a union holding `v`, and the union afterwards. -/
-private def aliased {α : Type} [Enc α] (a : Nat) (f : Ptr → α → MemM (Except ErrName α))
-    (v : Except ErrName α) (y : α) : MemM (Except ErrName α × Except ErrName α) := do
+private def aliased {α β γ : Type} [Enc α] (a : Nat) (f : Ptr → β → MemM (Except ErrName γ))
+    (v : Except ErrName α) (y : β) : MemM (Except ErrName γ × Except ErrName α) := do
   let c ← cell a v
   let r ← f c y
   pure (r, ← load (Except ErrName α) a c)
@@ -287,35 +287,29 @@ read, the error code is not touched. The library rules that make the payload a c
 are `errPayload_split`/`errPayload_join` (`ZigLean/Sep/Full/TryPayload.lean`); `fsym` does not
 take them yet, nor does it read a `u32` cell at `u8` (engine ledger row `typed-cell-other-elem`,
 parts A, B1 and B2), so these functions have no triple here: the native tests' values are
-kernel-checked on concrete memories instead. -/
-
-/-- The element read, and the union after the element write. -/
-private def viewed {α β γ : Type} [Enc α] (a : Nat) (f : Ptr → β → MemM (Except ErrName γ))
-    (v : Except ErrName α) (y : β) : MemM (Except ErrName γ × Except ErrName α) := do
-  let c ← cell a v
-  let r ← f c y
-  pure (r, ← load (Except ErrName α) a c)
+kernel-checked on concrete memories instead (`aliased`: the element read, and the union after
+the element write). -/
 
 /-- `*u32` as `*[4]u8` (little-endian): byte 1 written, byte 3 read. -/
 theorem payloadBytes32_native :
-    value (viewed 4 payloadBytes32 (.ok (0x01020304 : BitVec 32)) (0xaa : BitVec 8)) =
+    value (aliased 4 payloadBytes32 (.ok (0x01020304 : BitVec 32)) (0xaa : BitVec 8)) =
       some (.ok (.ok 0x01, .ok 0x0102aa04)) := by
   decide +kernel
 
 /-- `*u64` as `*[2]u32`: half 0 written, half 1 read. -/
 theorem payloadHalves64_native :
-    value (viewed 8 payloadHalves64 (.ok (0x0102030405060708 : BitVec 64)) (0xa1b2c3d4 : BitVec 32)) =
+    value (aliased 8 payloadHalves64 (.ok (0x0102030405060708 : BitVec 64)) (0xa1b2c3d4 : BitVec 32)) =
       some (.ok (.ok 0x01020304, .ok 0x01020304a1b2c3d4)) := by
   decide +kernel
 
 /-- An error: no element is accessed, the union keeps its error. -/
 theorem payloadBytes32_error :
-    value (viewed 4 payloadBytes32 (.error "Bad" : Except ErrName (BitVec 32)) (0xaa : BitVec 8)) =
+    value (aliased 4 payloadBytes32 (.error "Bad" : Except ErrName (BitVec 32)) (0xaa : BitVec 8)) =
       some (.ok (.error "Bad", .error "Bad")) := by
   decide +kernel
 
 theorem payloadHalves64_error :
-    value (viewed 8 payloadHalves64 (.error "Bad" : Except ErrName (BitVec 64)) (0xa1b2c3d4 : BitVec 32)) =
+    value (aliased 8 payloadHalves64 (.error "Bad" : Except ErrName (BitVec 64)) (0xa1b2c3d4 : BitVec 32)) =
       some (.ok (.error "Bad", .error "Bad")) := by
   decide +kernel
 

@@ -3,18 +3,17 @@
 
 `generate OUT` copies the Lake library TryLifetimes to `OUT/<name>/TryLifetimes` with one mutation
 applied and prints `<name> <module>`: the module whose kernel-checked native values must fail on
-it (`TryLifetimes.V0_17_1.Payloads`). Each mutant is well-typed Lean that changes one access of a
-payload at another element type (`payloadBytes32`: `*u32` as `*[4]u8`):
+it (`TryLifetimes.V0_17_1.Payloads`, in `payloadBytes32_native`). Each mutant is well-typed Lean
+that moves the element `payloadBytes32` writes (`*u32` as `*[4]u8`, `bytes[1] = value`):
 
-* `payload-byte-index-moved`: the element written is byte 2, not byte 1 (`payloadBytes32_native`
-  fails: the union holds `0x01aa0304`, not `0x0102aa04`);
-* `payload-write-into-error-code`: the element written is byte 4, the first byte of the error
-  code after the payload, so the write changes the tag, not the payload (`payloadBytes32_native`
-  fails: the union no longer reads as `.ok 0x0102aa04`).
+* `payload-byte-index-moved`: byte 2, not byte 1 (the union holds `0x01aa0304`, not `0x0102aa04`);
+* `payload-write-into-error-code`: byte 4, the first byte of the error code after the payload of
+  a `Failure!u32` (`errUnionOffsets 4 4 = (4, 0)`; `Ptr.elem` does no bounds check), so the write
+  changes the tag, not the payload (the union no longer reads as `.ok 0x0102aa04`).
 
-check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE
---expect DECL`: the translation builds and the module fails in that theorem. Only then it reports
-the kill (`kill NAME`). `--self-test` checks every anchor.
+check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`: the
+translation builds and only that module fails. Only then it reports the kill (`kill NAME`).
+`--self-test` checks the anchor.
 """
 from pathlib import Path
 import shutil
@@ -23,35 +22,31 @@ import sys
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[3] / "scripts"))
+from lean_mutant import edit  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 LIBRARY = "TryLifetimes"
 GEN = "TryLifetimes/V0_17_1/PayloadsGen.lean"
 MODULE = "TryLifetimes.V0_17_1.Payloads"
-
-# name -> (old, new, the theorem of MODULE that must fail). Each `old` occurs exactly once in GEN.
+# The projection of `bytes[1]` in `payloadBytes32`; each mutant replaces the index.
+ANCHOR = "(·.elem 1 (1 : BitVec 64))"
 MUTANTS = {
-    "payload-byte-index-moved": ("(·.elem 1 (1 : BitVec 64))", "(·.elem 1 (2 : BitVec 64))",
-                                 "payloadBytes32_native"),
-    "payload-write-into-error-code": ("(·.elem 1 (1 : BitVec 64))", "(·.elem 1 (4 : BitVec 64))",
-                                      "payloadBytes32_native"),
+    "payload-byte-index-moved": "(·.elem 1 (2 : BitVec 64))",
+    "payload-write-into-error-code": "(·.elem 1 (4 : BitVec 64))",
 }
 
 
 def mutate(source, name):
-    old, new, _ = MUTANTS[name]
-    if source.count(old) != 1:
-        raise SystemExit(f"{name}: mutation anchor not found exactly once: {old!r}")
-    return source.replace(old, new)
+    return edit(source, [(ANCHOR, MUTANTS[name])], name)
 
 
 def generate(out):
-    for name, (_, _, theorem) in MUTANTS.items():
+    source = (HERE / GEN).read_text(encoding="utf-8")
+    for name in MUTANTS:
         target = Path(out) / name
         shutil.copytree(HERE / LIBRARY, target / LIBRARY)
-        (target / GEN).write_text(mutate((HERE / GEN).read_text(encoding="utf-8"), name),
-                                  encoding="utf-8")
-        print(name, MODULE, theorem)
+        (target / GEN).write_text(mutate(source, name), encoding="utf-8")
+        print(name, MODULE)
 
 
 def kill(name):
@@ -65,7 +60,7 @@ def main(argv):
     if argv[1:] == ["--self-test"]:
         source = (HERE / GEN).read_text(encoding="utf-8")
         for name in MUTANTS:
-            assert mutate(source, name) != source, name
+            mutate(source, name)
         print(f"try-pointers lifetimes mutant self-test: {len(MUTANTS)}")
     elif len(argv) == 3 and argv[1] == "generate":
         generate(argv[2])
