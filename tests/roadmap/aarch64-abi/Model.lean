@@ -1,4 +1,5 @@
 import ZigLean.VecMem
+import ZigLean.Endian
 import ZigLean.Float.Allowed
 import ZigLean.Mem.Thread
 import Air2Lean.Air.Dialect
