@@ -19,7 +19,7 @@ lemma here, for every layout (`Layout`) and every implementation of the sync obj
   `bc_sated`).
 - **`open` and `n`**: the holder's loads and stores, on the mutex's resource: the library's
   `FLock.Fits.wp_hold`, which the walks apply, with `U_holdStep`, `U_openStore` and
-  `U_cntStore` (`nOf_cnt`: a waiter's store of `n + 1`).
+  `U_cntStore` (`nOf_cnt`: `n`'s bound and next value at a waiter's store of `n + 1`).
 - **A waiter's end** (`qkid`), **`main`'s joins** (`wp_join1`: it takes waiter 1's part,
   `U_join1`; `wp_join2`: waiter 2's part and the mutex's free resource, `FLock.Inv.take`, so
   `main` reads `n = 2` after the joins without the mutex; every clock is below `main`'s, waiter
@@ -221,22 +221,24 @@ theorem U_cntStore {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} 
     U Lo (upd G t (gH rK r { ph := .cnt })) rX m' :=
   U_cnt (kid_ne ht) (U_holdStep hiL hu hs hL hc)
 
-/-! `n`'s bound and next value are forward facts of the shape (as `MutexCounter`'s `sum_le4` and
-`sum_next`): `fsym` adds them when the shape enters, for the checked `n + 1` and the store's
-resource. -/
+/-! `n`'s bound and next value at a waiter's increment are one forward fact of the shape at `wl`
+(as `Iogroup`'s `sum_inc`): `fsym` adds it when that shape enters, for the checked `n + 1` and
+the store's resource. -/
 
-/-- `n` is at most 2. -/
-theorem nOf_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : nOf Y ≤ 2 := by
-  unfold nOf; split <;> split <;> omega
-
-/-- **A waiter counts itself** (`wl → cnt`): `n` grows by one. -/
+/-- **A waiter counts itself** (`wl → cnt`): before, `n` is at most 1 (the waiter is not
+counted); after, it is one more. -/
 theorem nOf_cnt {Y : ThreadId → X} {m : Mem} {t : ThreadId} (h : Shape (upd Y t { ph := .wl }) m) :
-    nOf (upd Y t { ph := .cnt }) = nOf (upd Y t { ph := .wl }) + 1 := by
+    nOf (upd Y t { ph := .wl }) ≤ 1 ∧
+      nOf (upd Y t { ph := .cnt }) = nOf (upd Y t { ph := .wl }) + 1 := by
   have ht := h.kid (u := t) (by rw [upd_self]; rfl)
   unfold nOf
   rcases ht with rfl | rfl <;>
     simp only [upd_self, upd_ne _ _ (by decide : (2 : ThreadId) ≠ 1),
-      upd_ne _ _ (by decide : (1 : ThreadId) ≠ 2)] <;> simp [Ph.counted] <;> omega
+      upd_ne _ _ (by decide : (1 : ThreadId) ≠ 2)] <;>
+    first
+      | (simp [Ph.counted] <;> split <;> omega)
+      | (split <;> simp_all [Ph.counted])
+      | (split <;> simp [Ph.counted] <;> omega)
 
 /-! ## A waiter's end -/
 

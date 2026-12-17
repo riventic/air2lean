@@ -220,9 +220,6 @@ attribute [instance] IoGateCode.encM IoGateCode.encC IoGateCode.inhw IoGateCode.
 
 -- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
 attribute [local irreducible] Proto.WP
--- `n`'s value is an atom of the arithmetic, with its bound and next value from the shape
--- (`nOf_le`, `nOf_cnt`): unfolded, each fact would be a sum of two case splits.
-attribute [local irreducible] nOf
 
 variable {Tgt : Type} (K : IoGateCode Tgt)
 
@@ -272,7 +269,7 @@ theorem waiter_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rK : Res} (hp : rK.
     WP.loop _ _ (K.loopInv rK t) (fun _ => 0) (K.loopPost rK t) (K.loop_body rK hp ht),
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .cnt }),
-    U_holdStep (Lo := ioLo), U_cntStore (Lo := ioLo) ht, nOf_le, nOf_cnt,
+    U_holdStep (Lo := ioLo), U_cntStore (Lo := ioLo) ht, nOf_cnt,
     wp_unlockK (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ ht,
     K.wk_stop, cntOf, K.wfin_ret, loopInv, loopPost]
 
