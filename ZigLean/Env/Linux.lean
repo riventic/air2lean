@@ -241,7 +241,9 @@ def writeContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64
   pre := fun _ _ => True
   post := fun args before r after => ∃ h, OpenAt args.1 before h ∧ after.blocks = before.blocks ∧
     ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before) ∨
-     (∃ buf, (r, after.host) = before.host.afterWrite h buf))
+     (∃ bytes m1 buf, ((loadBytes args.2.1 args.2.2.toNat 1).run before).run = some (.ok (bytes, m1)) ∧
+       byteValues? bytes.toList = some buf ∧ r = (m1.host.afterWrite h buf).1 ∧
+       after = m1.setEnv .host (m1.host.afterWrite h buf).2))
   frame := fun _ before after => after.blocks = before.blocks
   access := fun args _ entry => some entry.block = args.2.1.block ∧ entry.kind = .read
   failure := fun args before error =>
@@ -279,14 +281,15 @@ theorem writeEvidence :
             cases hv : byteValues? (blk.bytes.extract o (o + n.toNat)).toList with
             | none => exact ⟨by simp, .inr ⟨rfl, hn⟩⟩
             | some buf =>
-              exact ⟨⟨h, hopen, rfl, .inr ⟨buf, rfl⟩⟩, rfl, ⟨#[], by simp, fun _ mem => by simp at mem⟩,
+              exact ⟨⟨h, hopen, rfl, .inr ⟨_, _, buf, hl, hv, rfl, rfl⟩⟩, rfl,
+                ⟨#[], by simp, fun _ mem => by simp at mem⟩,
                 fun h => nomatch h⟩
           rw [Mem.readAt_of_ne hK] at hl
           simp only [hl]
           cases hv : byteValues? (blk.bytes.extract o (o + n.toNat)).toList with
           | none => exact ⟨by simp, .inr ⟨rfl, hn⟩⟩
           | some buf =>
-            refine ⟨⟨h, hopen, rfl, .inr ⟨buf, rfl⟩⟩, rfl, ⟨#[_], rfl, fun entry mem => ?_⟩,
+            refine ⟨⟨h, hopen, rfl, .inr ⟨_, _, buf, hl, hv, rfl, rfl⟩⟩, rfl, ⟨#[_], rfl, fun entry mem => ?_⟩,
               fun h => nomatch h⟩
             simp only [List.mem_singleton] at mem
             subst mem
@@ -303,8 +306,13 @@ def readContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64)
     ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before) ∨
      (args.2.2.toNat ≠ 0 ∧ after.host = (before.host.afterRead h args.2.2.toNat).2 ∧
       match (before.host.afterRead h args.2.2.toNat).1 with
-      | .error e => r = errReturn e
-      | .ok bytes => r = BitVec.ofNat 64 bytes.length))
+      | .error e => r = errReturn e ∧
+        after = before.setEnv .host (before.host.afterRead h args.2.2.toNat).2
+      | .ok bytes => r = BitVec.ofNat 64 bytes.length ∧
+        ((bytes = [] ∧ after = before.setEnv .host (before.host.afterRead h args.2.2.toNat).2) ∨
+         ((storeBytes args.2.1 1 (received bytes)).run
+            (before.setEnv .host (before.host.afterRead h args.2.2.toNat).2)).run =
+          some (.ok ((), after)))))
   frame := fun args before after =>
     ∀ b, some b ≠ args.2.1.block → after.blocks[b]? = before.blocks[b]?
   access := fun args _ entry => some entry.block = args.2.1.block ∧ entry.kind = .write
@@ -333,13 +341,16 @@ theorem readEvidence :
         | error e =>
           refine ⟨⟨h, hopen, .inr ⟨hn, rfl, ?_⟩⟩, fun _ _ => rfl, ⟨#[], by simp, by simp⟩,
             fun h => nomatch h⟩
-          simp [hr]
+          (try simp only [hr])
+          exact ⟨rfl, rfl⟩
         | ok bytes =>
           by_cases he : bytes.isEmpty = true
           · simp only [he, if_true]
             refine ⟨⟨h, hopen, .inr ⟨hn, rfl, ?_⟩⟩, fun _ _ => rfl, ⟨#[], by simp, by simp⟩,
               fun h => nomatch h⟩
-            simp [hr, List.isEmpty_iff.mp he]
+            obtain rfl := List.isEmpty_iff.mp he
+            (try simp only [hr])
+            exact ⟨rfl, .inl ⟨rfl, rfl⟩⟩
           · simp only [he, if_false]
             rcases storeBytes_cases p 1 (received bytes)
                 { before with host := (before.host.afterRead h n.toNat).2 }
@@ -348,7 +359,7 @@ theorem readEvidence :
               exact ⟨by simp, rfl, .inr hn⟩
             · simp only [hs]
               obtain ⟨hb, -⟩ := access_eq hacc
-              refine ⟨⟨h, hopen, .inr ⟨hn, rfl, by simp [hr]⟩⟩, ?_,
+              refine ⟨⟨h, hopen, .inr ⟨hn, rfl, by (try simp only [hr]); exact ⟨rfl, .inr hs⟩⟩⟩, ?_,
                 ⟨#[_], rfl, fun entry mem => ?_⟩, fun h => nomatch h⟩
               · intro b' hne
                 have : b ≠ b' := fun e => hne (e ▸ hb.symm)
