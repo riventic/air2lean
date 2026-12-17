@@ -205,7 +205,7 @@
         },
         {
           "path": "tests/roadmap/aarch64-abi/test_float_align.py",
-          "anchor": "assert result.returncode == 1 and LAYOUT.search(result.stderr), (where, bits, result.stderr[-500:])"
+          "anchor": "assert result.returncode == 1 and layout in result.stderr, (where, bits, result.stderr[-500:])"
         }
       ],
       "mutants": [

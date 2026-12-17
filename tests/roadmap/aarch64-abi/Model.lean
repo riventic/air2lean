@@ -66,8 +66,8 @@ def Recorded.consistent (r : Recorded) (cap : Nat → Option Nat) : Bool :=
   r.ints.all (fun (_, bits, size, align) =>
       Enc.size (BitVec bits) == size && Enc.align (BitVec bits) == align) &&
     r.floats.all (fun (_, fmt, size, align) =>
-      (floatEncOf .little fmt (cap fmt.width)).size == size &&
-        (floatEncOf .little fmt (cap fmt.width)).align == align) &&
+      let e := floatEncOf .little fmt (cap fmt.width)
+      e.size == size && e.align == align) &&
     r.vectors.all (fun (_, n, w, isBool, size, align) =>
       let l := if isBool then boolVecLayout n else packedVecLayout n w
       l == size && l == align) &&
@@ -98,11 +98,12 @@ def common (longDouble : FloatFmt) (size f80Align f128Align : Nat) : Recorded wh
 /-- aarch64-linux-gnu, ReleaseSafe: `long double` is IEEE binary128. Zig 0.17.1 (LLVM 22) aligns
 `f80` to 8 bytes; `f128`, as `long double`, keeps 16 (the native `float` rows). -/
 def linuxGnu (v : Air2Lean.ZigVersion) : Recorded :=
-  if v == .v0_17_1 then common .f128 16 8 16 else common .f128 16 16 16
+  common .f128 16 (if v == .v0_17_1 then 8 else 16) 16
 /-- aarch64-macos-none, ReleaseSafe: `long double` is `double`. Zig 0.17.1 aligns `f80` and `f128`
 to 8 bytes. -/
 def macosNone (v : Air2Lean.ZigVersion) : Recorded :=
-  if v == .v0_17_1 then common .f64 8 8 8 else common .f64 8 16 16
+  let a := if v == .v0_17_1 then 8 else 16
+  common .f64 8 a a
 
 /-- Every recorded version's table is the model's under the translator's float caps
 (`floatCap`): the encoding the generated code binds has the recorded size and alignment. -/

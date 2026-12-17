@@ -7,10 +7,10 @@ it is not `c_longdouble`); before 0.17 both align to 16 (the native `float` rows
 exports `float_align.zig` (`f80`/`f128` alone in memory, as an `auto` struct field and as an array
 item) for both aarch64 profiles and the x86_64-linux control at `-mcpu=baseline`, and checks:
 
-- the exporter's layouts are the table `CAPPED` (which `--self-test` checks against the native
-  rows of every expected file);
+- the exporter's layouts are the native rows (`capped`; the x86_64 control has no cap);
 - the translator accepts each export, and the translation binds the capped encoding
-  (`Zig.floatEncOf .little .f80 (some 8)`) exactly where the table has a cap, and no cap elsewhere;
+  (`Zig.floatEncOf .little .f80 (some 8)`) exactly where the native rows have a cap, and no cap
+  elsewhere;
 - fail closed: the same export with the float's alignment changed to the other value (16 where
   the model caps it at 8, 8 where it does not) is rejected by the layout check and leaves the
   output untouched.
@@ -29,15 +29,20 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "float_align.zig"
 TARGETS = ("aarch64-linux-gnu", "aarch64-macos-none", "x86_64-linux-gnu")
 VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
-# (target, version) -> the float widths aligned to 8 (16 bytes in size).
-CAPPED = {("aarch64-linux-gnu", "0.17.1"): {80}, ("aarch64-macos-none", "0.17.1"): {80, 128}}
-# `checkMemTy`'s layout mismatch, of a type in memory or of a field of one (Check.lean).
-LAYOUT = re.compile(r"the memory model gives type \d+(?:, a field of .+?)?,? size 16 and alignment (8|16), "
-                    r"the compiler 16 and (?!\1)(8|16)\b")
+
+
+def native_rows(target, version):
+    """bits -> (size, align) of the `float f80`/`float f128` rows of the native expected file."""
+    text = (HERE / "expected" / version / f"{target}-ReleaseSafe.txt").read_text()
+    rows = {bits: re.search(rf"^float f{bits} (\d+) (\d+) ", text, re.M) for bits in (80, 128)}
+    return {bits: (int(row.group(1)), int(row.group(2))) for bits, row in rows.items() if row}
 
 
 def capped(target, version):
-    return CAPPED.get((target, version), set())
+    """The float widths that `target` aligns to 8 at `version` (16 bytes in size)."""
+    if not target.startswith("aarch64"):
+        return set()
+    return {bits for bits, (_, align) in native_rows(target, version).items() if align == 8}
 
 
 def run(*argv, **kw):
@@ -115,7 +120,10 @@ def check(binary, zig, tmp):
                 (bad / path.name).write_text(json.dumps(flipped(doc, bits)))
             out.write_text("KEEP\n")
             result = run(binary, bad, "-o", out, "--namespace", "FloatAlign", timeout=600)
-            assert result.returncode == 1 and LAYOUT.search(result.stderr), (where, bits, result.stderr[-500:])
+            model = 8 if bits in caps else 16
+            # `checkMemTy`'s message, of a type in memory or of a field of one (Check.lean).
+            layout = f"size 16 and alignment {model}, the compiler 16 and {24 - model}"
+            assert result.returncode == 1 and layout in result.stderr, (where, bits, result.stderr[-500:])
             assert out.read_text() == "KEEP\n", (where, bits)
         print(f"{version} {target}: {len(docs)} functions, capped {sorted(caps) or 'none'}")
         checks += 1
@@ -123,23 +131,13 @@ def check(binary, zig, tmp):
 
 
 class SelfTest(unittest.TestCase):
-    def test_table_is_the_native_rows(self):
-        """`CAPPED` is what every recorded aarch64 expected file prints (`float f80`/`float f128`)."""
+    def test_native_rows(self):
+        """Every recorded aarch64 expected file has both float rows, 16 bytes at alignment 8 or 16."""
         for target in TARGETS[:2]:
             for version in VERSIONS:
-                text = (HERE / "expected" / version / f"{target}-ReleaseSafe.txt").read_text()
-                for bits in (80, 128):
-                    row = re.search(rf"^float f{bits} (\d+) (\d+) ", text, re.M)
-                    self.assertIsNotNone(row, (target, version, bits))
-                    want = (16, 8 if bits in capped(target, version) else 16)
-                    self.assertEqual((int(row.group(1)), int(row.group(2))), want, (target, version, bits))
-
-    def test_layout_message(self):
-        """Both of `checkMemTy`'s messages match, and only with two different alignments."""
-        top = "f: near line 3: the memory model gives type 7 size 16 and alignment 8, the compiler 16 and 16"
-        field = "the memory model gives type 7, a field of struct 'S', size 16 and alignment 16, the compiler 16 and 8"
-        self.assertTrue(LAYOUT.search(top) and LAYOUT.search(field))
-        self.assertIsNone(LAYOUT.search(top.replace("and 16", "and 8")))
+                rows = native_rows(target, version)
+                self.assertEqual(sorted(rows), [80, 128], (target, version))
+                self.assertTrue(all(size == 16 and align in (8, 16) for size, align in rows.values()), rows)
 
     def test_flipped(self):
         doc = {"types": [{"k": "float", "bits": 80, "abi_size": 16, "abi_align": 8},
