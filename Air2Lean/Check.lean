@@ -1130,9 +1130,7 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
   -- byte, 0 or 1, in both the model and the native code.
   if cx.types[c]? == some .bool then return
   let some bits := packedBits cx.types c | return
-  -- Padding bits where `bits` does not fill the ABI size the model gives `c` (`fillsAbiSize`).
-  let size? := modelSize? cx.types cx.layouts c
-  unless size?.any (bits == 8 * ·) do
+  unless fillsAbiSize cx.types cx.layouts c do
     -- A signed `.Max`/`.Min` is wrong even with zero padding (natively on 0.14.1-0.17.1,
     -- x86_64 and aarch64; `docs/upstream/padded-rmw-minmax.md`): LLVM gets the sign-extended
     -- operand but the cell's raw bytes, so a negative cell orders as a large unsigned value.
@@ -1145,7 +1143,7 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       else
         "the native op compares the whole ABI cell, padding included, which the model leaves \
         undefined"
-    let size := match size? with
+    let size := match modelSize? cx.types cx.layouts c with
       | some s => s!"ABI size {s} bytes"
       | none => "no modelled ABI size"
     cx.fail line s!"{what} on type {c}, a {bits}-bit integer representation with padding bits \
@@ -1171,10 +1169,7 @@ def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except 
   if (packedBits cx.types c).isNone then return
   -- The cell is the ABI size the model gives `c` (`modelSize?`); a 16-byte cell, or one without a
   -- modelled size (fail closed), is rejected.
-  let sixteen := match modelSize? cx.types cx.layouts c with
-    | some s => s == 16
-    | none => true
-  if sixteen then
+  if (modelSize? cx.types cx.layouts c).all (· == 16) then
     let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
     let cpu := if d.features.isEmpty then "an aarch64 profile without CPU features" else
       s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
