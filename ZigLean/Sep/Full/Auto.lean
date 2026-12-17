@@ -38,7 +38,8 @@ walking the generated program `c` (`docs/proof-automation.md`); a thread's run i
   left to the caller.
 * **Branches**: an `if` whose condition (or its negation) is proved takes one side; otherwise
   both are walked with the condition as a fact. A `match`/`Option.elim` on a variable is split by
-  cases. A `throw` must be unreachable: the context is refuted, else the goal is left.
+  cases. A `throw` must be unreachable: the context is refuted, else the goal is left. A branch
+  where the walk would stop is closed too when the context is refuted.
 * **Returns** `pure v`: the goal becomes the frame-preserving update `EUpd P (Q v)`, which
   `fsym` closes when `Q v` is the precondition up to its existentials (found by unification),
   its facts (by the arithmetic solver), `Junk` (which absorbs `up` atoms) and AC of `⋆`;
@@ -7785,18 +7786,38 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   g.withContext do
   let (g, L, α, P, c, Q) ← view g
   let c := c.consumeMData
+  -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
+  let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
+    let s ← saveState
+    let some [g'] ← observing? (evalTacticAt
+        (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g) | do s.restore; return false
+    if ← close g' then return true
+    s.restore; return false
+  -- a branch whose context is contradictory (a call's outcome `⟪xs.length < C⟫` under a
+  -- hypothesis `¬ xs.length < C`) is unreachable, wherever the walk stops on it: the context
+  -- refuted reducibly, else by the arithmetic solver's probe; only a stop pays for it (ledger
+  -- #branch-end-hyp-contradiction)
+  let unreachable : TacticM Bool := ofFalse fun g' => do
+    if ← refute g' then return true
+    arith g' (quick := true)
+  -- the walk stops at `g` (`Report.leave`, with its message), unless the branch is unreachable
+  let stop (reason condition : String) (program : Option Expr) (plans : Array Report.Plan)
+      (msg : Option MessageData) : TacticM (List MVarId) := do
+    if ← unreachable then return []
+    if let some m := msg then Report.stopMessage m
+    Report.leave g [g] reason condition program (plans := plans)
   if let some boundary ← (← caches).recBoundary.get then
     unless boundary.entered do
       if let some (member, _) ← recMember? (← recCommandHead c) then
         if boundary.members.contains member then
           let some (body, eq) ← recEntryEquation? c boundary.members
-            | return ← Report.leave g [g] "no_rule" "program" (some c)
+            | return ← stop "no_rule" "program" (some c) #[] none
           (← caches).recBoundary.set (some { boundary with entered := true })
           return ← walk (← rewriteCmd g L α P Q c c { expr := body, proof? := some eq }) user
             extra (fuel - 1)
       if recUnknownConditional (← recCommandHead c) then
         -- Constructor-specialized contracts do not license an unreviewed initial ite walk.
-        return ← Report.leave g [g] "no_rule" "program" (some c)
+        return ← stop "no_rule" "program" (some c) #[] none
       let invocation ← refreshSubsts boundary.invocation
       let lctx ← getLCtx
       unless invocation.hasAnyFVar (fun f => !lctx.contains f) do
@@ -7952,6 +7973,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if part?.isNone then part? := some (← saveState, left)
     let wanted ← (← caches).wanted.get
     s.restore
+    -- (before the value's split, the extra facts and the views: a refuted branch costs no walk)
+    if ← unreachable then return []
     -- a returned value of an enumeration (a `Bool` expression `n ≤ len`, not a constructor) that
     -- the postcondition matches on: split it, each case a return of a constructor (ledger
     -- #return-bool-split), as a `match` of the program on a term. Kept only if it closes the
@@ -7977,13 +8000,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return left
   -- panic: the branch must be unreachable
   if isThrow c then
-    let s ← saveState
-    try
-      let [g'] ← evalTacticAt (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g | throwError "x"
-      if ← closeWith g' (← `(tactic| contradiction)) then return []
-      if ← arithCore g' then return []
-      s.restore
-    catch _ => s.restore
+    if ← ofFalse fun g' => do
+        if ← closeWith g' (← `(tactic| contradiction)) then return true
+        arithCore g' then
+      return []
     if let some r ← moreFacts then return r
     trace[fsym] "reachable panic"
     return ← Report.leave g [g] "panic_not_refuted" "reachability" (some c)
@@ -8143,7 +8163,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       restoreArith
       return left ++ (← walk k user extra (fuel - 1))
     if let some r ← viewed (← (← caches).wanted.get) then return r
-    return ← Report.leave g [g] "no_rule" "program" (some x) (plans := ← (← caches).plans.get)
+    return ← stop "no_rule" "program" (some x) (← (← caches).plans.get) none
   -- a body's `match` on a variable as the command (`StateT.run (match x with …) s`: a callee's
   -- result, `.error`/`.ok`, ledger #20/#35): split the variable (after a rule about the `match`)
   if x.isAppOfArity ``StateT.run 5 then
@@ -8232,9 +8252,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if let some (x', e) ← rebaseLitPtr? P x then
         return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
           (fuel - 1)
-      Report.stopMessage m!"fsym: {why}{indentExpr x}\nwith the precondition{indentExpr P}"
-      return ← Report.leave g [g] "invariant_not_established" "loop_entry" (some x)
-        (plans := ← (← caches).plans.get)
+      return ← stop "invariant_not_established" "loop_entry" (some x) (← (← caches).plans.get)
+        (some m!"fsym: {why}{indentExpr x}\nwith the precondition{indentExpr P}")
   -- a precondition with an assertion-level `if` that the facts do not decide (the refined
   -- `resize`'s `relBytes … n len …`, or the state's): its plan cannot take both cases with one
   -- frame, so the goal is split on the condition and each case plans the decided precondition
@@ -8288,8 +8307,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
-  Report.stopMessage m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}"
-  return ← Report.leave g [g] "no_rule" "program" (some x) (plans := ← (← caches).plans.get)
+  return ← stop "no_rule" "program" (some x) (← (← caches).plans.get)
+    (some m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}")
 
 end
 
