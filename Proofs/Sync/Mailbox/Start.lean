@@ -474,13 +474,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
 
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨h0, ⟨h1, -⟩ | ⟨h2, h1, -⟩⟩ := h
-    · obtain rfl : i = 0 := by omega
-      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
+  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-- **The producer's end** (`QKid`): it is `gone` at `fin` and spawned no thread. -/
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res}

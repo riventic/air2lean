@@ -47,6 +47,21 @@ theorem spawners_of_getElem {m : Mem}
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
   exact h i hi
 
+/-- `main` spawned every thread, when the threads are `main` alone or `main` and one child of
+`main` (a client with one spawn). -/
+theorem spawners_of_two {m : Mem} {r₀ : ThreadRec} (h0 : m.threads[0]? = some r₀)
+    (hr₀ : r₀.spawner = 0)
+    (h : m.threads.size = 1 ∨
+      m.threads.size = 2 ∧ ∃ r₁ : ThreadRec, m.threads[1]? = some r₁ ∧ r₁.spawner = 0) :
+    ∀ r ∈ m.threads, r.spawner = 0 :=
+  spawners_of_getElem fun i hi => by
+    rcases h with h | ⟨h, r₁, h1, hr₁⟩
+    · obtain rfl : i = 0 := by omega
+      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]; exact hr₀
+    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]; exact hr₀
+      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]; exact hr₁
+
 /-- While `main` is the only thread, a clock below `main`'s is below every thread's. -/
 theorem allLe_of_one {m : Mem} {c : VClock} (h1 : m.threads.size = 1)
     (h : VClock.le c (m.clocks[0]!) = true) : AllLe m c := fun u hu => by

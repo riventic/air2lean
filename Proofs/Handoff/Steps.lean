@@ -377,15 +377,6 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {rp : Res}
 
 /-! ## `main`'s spawn -/
 
-/-- A thread out of the event's code gets another ghost value out of it (`FEvent.Inv.toOut`). -/
-theorem einv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
-    (hI : (E Lo).Inv (L Lo) G m) (h₀ : (G t).2.e = .out) (h₁ : g.2.e = .out)
-    (hwx : (E Lo).wx (G t) → (E Lo).wx g) :
-    (E Lo).Inv (L Lo) (upd G t g) m :=
-  have hsd : (E Lo).ph g ≠ .sd := fun h => by
-    rw [show (E Lo).ph g = g.2.e from rfl, h₁] at h; cases h
-  hI.toOut (.inl h₀) (.inl h₁) (fun h => absurd h hsd) hwx (fun h => absurd h hsd)
-
 /-- Spawn after the parent's caller part has been split. The child gets the copied plain
 resource; `main` keeps its entire original caller part. -/
 theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP : Res}
@@ -435,12 +426,13 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
   have hG0e : (G 0).2.e = .out := by rw [hg]; rfl
   -- the condition's and the event's invariants
   have hI := hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (by simp) hclk
-  have hI' := FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl)
-    (t := 0) (g := gO rM { ph := .run })
+  have hI' := FCond.Inv.out_upd
+    (FCond.Inv.out_upd hI (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl) (t := 0) (g := gO rM { ph := .run })
     (by rw [upd1_0]; exact hG0c) rfl
   have hJ := hu.einv.frame (G' := G) (t := 0) (fun _ _ => rfl) rfl rfl hhV rfl hclk (by simp <;> omega) id id
     hu.einv.fresh rfl rfl
-  have hJ' := einv_out (einv_out hJ (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl
+  have hJ' := FEvent.Inv.out_upd
+    (FEvent.Inv.out_upd hJ (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl
       (fun h => by
         have h' : (G 1).2.ph = .ev ∨ (G 1).2.ph = .joins := h
         rw [hG1] at h'; rcases h' with h' | h' <;> cases h'))
