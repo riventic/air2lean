@@ -340,7 +340,19 @@ theorem bind_lift_stuck {α β : Type} {x : Result α}
 theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
-  cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl)
+  cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl) | skip
+  -- A packed struct constant: a plain pointer type is no packed struct.
+  all_goals
+    unfold packedConst
+    cases hp : f.plainPtr t
+    · split <;> (cases ptrAlignOf f t <;> rfl)
+    · split
+      · rename_i d hd
+        exfalso
+        unfold packedStruct? at hd
+        unfold Func.plainPtr at hp
+        split at hd <;> split at hp <;> simp_all
+      · cases ptrAlignOf f t <;> rfl
 
 theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     ptrOperand f env (.inst p) = stuck := by
