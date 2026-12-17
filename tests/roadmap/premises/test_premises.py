@@ -1430,9 +1430,11 @@ class RepositoryTests(unittest.TestCase):
         """Premises that the compiled graph showed and the source index once missed."""
         # Field notation on `hC : L.Fits (C.prim L) P U ok` (`hC.lph`, `L.ph_set`) reaches the lock
         # contract and the translation. (`Sync.gR_lph`, where the gap was found, is now the library's
-        # `IoCondCode.gR_lph`, which the index does not cover; this is its `Threadsync` twin.)
-        self.assertLessEqual({"PRF-01", "SEM-03", "ORD-01", "TRU-02"},
-                             set(self.premises_of("Proofs/Threadsync/Cond.lean", "Threadsync.gRD_lph")))
+        # `IoCondCode.gR_lph`, which the index does not cover; this is its `Thread.Condition` twin,
+        # which names no translation since `ThreadCondCode`, so it reaches no TRU premise.)
+        self.assertLessEqual({"PRF-01", "SEM-03", "ORD-01"},
+                             set(self.premises_of("Proofs/Threadsync/CondCode.lean",
+                                                  "Zig.Full.ThreadCondCode.gRD_lph")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
         self.assertIn("ORD-01", self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.

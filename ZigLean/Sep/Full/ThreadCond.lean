@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.ThreadMutex
 import ZigLean.Sep.Full.Mutex
+import ZigLean.Sep.Full.Cond
 
 /-!
 # `Thread.Condition` (`FutexImpl`) as code, once for every program and Zig version
@@ -20,8 +21,11 @@ the wait unlocks and locks (`M : MutexImpl`), the program's `Thread.Futex.wake` 
 futex wait; its timeout branch is a continuation the proof never takes).
 
 The fields are programs and equations between programs only; the condition contract (`CondImpl`)
-is proved once over them, and each translation instantiates the fields with its generated names
-and `rfl`/`simp` proofs of the equations.
+is proved once over them (`ThreadCondCode.impl`, `Proofs/Threadsync/CondCode.lean`), and each
+translation instantiates the fields with its generated names and `rfl`/`simp` proofs of the
+equations. The proof takes the target's wake at the epoch as a premise: on Linux it is
+`LinuxWakeCode.epWake_wp` (below), on macOS the program's `DarwinImpl.wake` loop
+(`Proofs/Threadsync/Cond.lean`).
 -/
 
 namespace Zig
@@ -336,6 +340,42 @@ attribute [instance] ThreadCondCode.inhd ThreadCondCode.inhs ThreadCondCode.inhb
   ThreadCondCode.inh ThreadCondCode.inhw
 
 end ThreadCondCode
+
+namespace LinuxWakeCode
+
+open Proto
+
+-- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
+attribute [local irreducible] Proto.WP
+
+variable {Tgt : Type} (K : LinuxWakeCode Tgt) {γ : Type} {L : FLock γ} {C : FCond γ}
+  {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
+/-- **The signaller's wake at the epoch** on Linux (`ThreadCondCode.impl`'s `hwake`): the wake of
+up to `w` waiters (`signal`: `wake(1)`; `broadcast`: `wake(waiters - signals)`) by `Thread.Futex.wake`
+(`wake_wp`, down to the OS wake `FCond.wp_osWakeEp`), at `wk nw q h` with `0 < nw ≤ w` (and
+`nw < 2^31`, within std's clamp): one OS wake of `min(w, 2^31 − 1)`, no tick; `t` is out. -/
+theorem epWake_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} {q nw : Nat} {sh : Array Word.Entry}
+    {w : BitVec 32} (hw : 0 < w.toNat) (hnw : nw ≤ w.toNat) (hnb : nw < 2 ^ 31)
+    (hg : C.ph g = .wk nw q sh) (_hgo : L.ph g ≠ .gone)
+    (_hu : 0 < (L.part g).gh.ac.frag .unmetered) (_hcur : m.current = t)
+    (hi : P.inv (upd G t g) m)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d', d' < n → ∀ G₁ m', m'.current = t → C.S.Prefix sh m' →
+      P.inv (upd G₁ t (C.set g .out)) m' → Q () G₁ m' d') :
+    P.WP t (K.wake C.Ep.ptr w) Q G m n :=
+  K.wake_wp hcost (by rintro rfl; exact absurd hw (by decide))
+    (hC.wordWordAt (hC.wRest (.inr rfl)) hi) fun v hv =>
+    FCond.wp_osWakeEp hC (fun k hk => by cases hk; exact Os.Linux.le_wakeLimit (by omega) (by omega))
+      hg hi
+      fun k hk r G₁ m' hcu hr => by
+        rcases hr with ⟨⟨j, rfl, hj⟩, hp, hi'⟩ | ⟨hs, -⟩
+        · exact ⟨j, rfl, Nat.le_trans (hj _ rfl) (Os.Linux.wakeLimit_le v),
+            h k (by omega) G₁ m' hcu hp hi'⟩
+        · cases hs
+
+end LinuxWakeCode
 
 end Full
 end Zig

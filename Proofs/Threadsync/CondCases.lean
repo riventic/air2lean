@@ -1,5 +1,5 @@
 import Proofs.Threadsync.MutexCases
-import Proofs.Threadsync.Deadline
+import Proofs.Threadsync.CondCode
 
 /-!
 # `Thread.Condition`'s code in the Zig 0.14.1 threadsync golden cases
@@ -11,7 +11,8 @@ Each instance supplies only its generated names and code equations to `ThreadCon
 of `FutexImpl.wait`'s inner loop (`loop108`, `.br107`, `.rep108`) and in the payload unwraps after
 a successful `Deadline.wait` and `FutexImpl.wait` (`pay`, `payW`). `Deadline.init(null)` reads this
 case's `Thread.Futex.Deadline` (`dinit_eq`, as `Proofs/Threadsync/DeadlineInit.lean` for the public
-translation).
+translation). Each case's `cond` is the contract (`CondImpl`) from the generic proof
+(`ThreadCondCode.impl`, `Proofs/Threadsync/CondCode.lean`) with Linux's wake at the epoch.
 -/
 
 open Zig Zig.Conc Zig.Full
@@ -123,6 +124,12 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
     simp only [Thread_Condition_wait, ThreadCondCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl⟩
 
+/-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile, with its `Thread.Mutex`
+(`mutex`): the generic proof (`ThreadCondCode.impl`) with Linux's wake at the epoch
+(`LinuxWakeCode.epWake_wp` at this profile's `linuxWake`). -/
+def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
+  condCode.impl fun hC hcost => linuxWake.epWake_wp hC hcost
+
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
 namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
@@ -231,5 +238,9 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   wait_eq := ⟨_, _, fun _ _ => by
     simp only [Thread_Condition_wait, ThreadCondCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl⟩
+
+/-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile (as the x86_64 one). -/
+def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
+  condCode.impl fun hC hcost => linuxWake.epWake_wp hC hcost
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
