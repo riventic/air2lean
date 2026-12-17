@@ -58,8 +58,11 @@ def profile_check(profile):
     required = {'name', 'target_triple', 'pointer_bits', 'endian', 'abi', 'zig_version',
                 'backend', 'cpu', 'features', 'build_mode', 'float_mode', 'error_set_bits',
                 'error_layout', 'error_tracing', 'export_stage'}
-    if not isinstance(profile, dict) or set(profile) != required:
+    # `link_libc` is additive (docs/air-json.md): an older exporter omits it.
+    if not isinstance(profile, dict) or not required <= set(profile) <= required | {'link_libc'}:
         raise ValueError('expected an exact schema-12 raw source profile')
+    if type(profile.get('link_libc', False)) is not bool:
+        raise ValueError('profile.link_libc must be boolean')
     if (profile['name'] != 'abi64-le-v1' or profile['target_triple'] not in NATIVE
             or type(profile['pointer_bits']) is not int or profile['pointer_bits'] != 64
             or profile['endian'] != 'little' or profile['abi'] != NATIVE[profile['target_triple']][2]

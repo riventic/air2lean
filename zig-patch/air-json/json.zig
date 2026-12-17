@@ -1017,6 +1017,10 @@ const W = struct {
         try w.j.write("type-table");
         try w.field("error_tracing");
         try w.j.write(mod.error_tracing);
+        // Whether the compilation links libc (`-lc`): which library a libm call or a soft-float
+        // routine binds to (glibc's or compiler_rt's) depends on it.
+        try w.field("link_libc");
+        try w.j.write(zcu.comp.config.link_libc);
         try w.field("export_stage");
         try w.j.write("analyzed-air");
         try w.j.endObject();

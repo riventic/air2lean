@@ -29,6 +29,9 @@ structure BuildProfile where
   errorSetBits : Nat := 16
   errorLayout : String := "reference-model"
   errorTracing : Option Bool := none
+  /-- `link_libc`: the compilation links libc (`-lc`). Additive: an export from an exporter
+  before it has `none`, and every reader that needs the fact rejects `none` (fail closed). -/
+  linkLibc : Option Bool := none
   exportStage : String := "unverified"
   deriving BEq, Repr
 
@@ -114,7 +117,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   let some fields ← take? (p.getObj? |>.mapError fun e => s!"profile: {e}") | return none
   let allowed := ["name", "target_triple", "pointer_bits", "endian", "abi", "zig_version",
     "backend", "cpu", "features", "build_mode", "float_mode", "error_set_bits",
-    "error_layout", "error_tracing", "export_stage"]
+    "error_layout", "error_tracing", "link_libc", "export_stage"]
   for (key, _) in fields.toArray do
     unless allowed.contains key do report s!"unsupported profile field '{key}'"
   let name ← take? (strField p "name")
@@ -210,6 +213,10 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     unless errorLayout == "type-table" do report "profile.error_layout: expected 'type-table'"
   let errorTracing ← take? (((p.getObjVal? "error_tracing").bind Json.getBool?).mapError
     fun e => s!"profile.error_tracing: {e}")
+  -- Optional (additive): absent in an export from an exporter before it.
+  let linkLibc ← match p.getObjVal? "link_libc" with
+    | .error _ => pure none
+    | .ok v => take? (v.getBool?.mapError fun e => s!"profile.link_libc: {e}")
   let exportStage ← take? (strField p "export_stage")
   if let some exportStage := exportStage then
     unless exportStage == "analyzed-air" do
@@ -231,6 +238,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     errorSetBits := errorSetBits.getD base.errorSetBits
     errorLayout := errorLayout.getD base.errorLayout
     errorTracing
+    linkLibc
     exportStage := exportStage.getD base.exportStage
   }
 

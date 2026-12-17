@@ -38,6 +38,7 @@ Every schema-12 function has a mandatory `profile` object:
 | `error_set_bits` | `1`–`32` (the error integer that `--error-limit` selects); `0` and wider values are rejected. Every error-set layout must match it. Widths 1–32 are compared with native observations: [§Error-code width](#error-code-width---error-limit) |
 | `error_layout` | `"type-table"`; each exported type's ABI size/alignment remains checked against the model |
 | `error_tracing` | Boolean from the owning module |
+| `link_libc` | Boolean: the compilation links libc (`-lc`), which decides whether a libm call or soft-float routine binds to libc or compiler_rt. Additive: an export from an exporter before it omits the field (the parsed profile holds `none`), and every rule that needs the fact rejects such an export. Not part of the generated header |
 | `export_stage` | `"analyzed-air"`; a shipping-binary correspondence claim is rejected |
 
 Unknown profile fields are rejected. A schema-12 file with absent, null, malformed

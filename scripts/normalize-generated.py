@@ -63,6 +63,11 @@ def profile_for_air(doc):
                     float_mode="unverified", error_set_bits=16, error_layout="reference-model",
                     error_tracing=None, export_stage="unverified")
     p = doc.get("profile")
+    # `link_libc` is additive (an older exporter omits it) and not part of the generated header.
+    if isinstance(p, dict) and "link_libc" in p:
+        if type(p["link_libc"]) is not bool:
+            raise ValueError("profile.link_libc must be boolean")
+        p = {k: v for k, v in p.items() if k != "link_libc"}
     if not isinstance(p, dict) or set(p) != RAW_FIELDS:
         raise ValueError("schema 12 requires exactly the supported profile fields")
     string_fields = RAW_FIELDS - {"pointer_bits", "error_set_bits", "error_tracing", "features"}
