@@ -28,6 +28,8 @@ AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
 BINARY = ROOT / '.lake/build/bin/air2lean'
 NIB = "a read of the signed 4-bit field 'signed' of packed union"
 MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
+# The versions whose stage2_x86_64 ReleaseSafe AIR is qualified (`BuildProfile.qualifiedBuilds`).
+QUALIFIED_VERSIONS = {'0.17.1'}
 MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
 
 
@@ -43,16 +45,16 @@ def diagnose(doc):
         return json.loads(done.stdout)
 
 
-def translate(doc):
-    """The generated module of `doc`, or None if the translator rejects it."""
+def translate(doc, opt_in=True):
+    """(the generated module of `doc` or None if the translator rejects it, its stderr)."""
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / 'air').mkdir()
         (Path(tmp) / 'air/f.json').write_text(json.dumps(doc), encoding='utf-8')
         gen = Path(tmp) / 'Gen.lean'
-        done = subprocess.run([str(BINARY), str(Path(tmp) / 'air'), '-o', str(gen), '--namespace', 'T06',
-                               '--allow-unqualified-build-mode'],
+        flags = ['--allow-unqualified-build-mode'] if opt_in else []
+        done = subprocess.run([str(BINARY), str(Path(tmp) / 'air'), '-o', str(gen), '--namespace', 'T06', *flags],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
-        return gen.read_text(encoding='utf-8') if done.returncode == 0 else None
+        return (gen.read_text(encoding='utf-8') if done.returncode == 0 else None), done.stderr
 
 
 class Stage2Rules(unittest.TestCase):
@@ -82,7 +84,7 @@ class Stage2Rules(unittest.TestCase):
             for backend, call in MOD_CALLS.items():
                 with self.subTest(version=version.name, backend=backend):
                     doc['profile']['backend'] = backend
-                    gen = translate(doc)
+                    gen, _ = translate(doc)
                     self.assertIsNotNone(gen, diagnose(doc))
                     self.assertIn(call, gen)
                     other, = set(MOD_CALLS.values()) - {call}
@@ -93,10 +95,30 @@ class Stage2Rules(unittest.TestCase):
             with self.subTest(version=version.name):
                 doc = export(version, 'modF16')
                 doc['profile']['backend'] = 'stage2_c'
-                self.assertIsNone(translate(doc))
+                self.assertIsNone(translate(doc)[0])
                 report = diagnose(doc)
                 self.assertEqual(report['status'], 'rejected', report)
                 self.assertTrue(any(MOD_REJECTED in d['message'] for d in report['diagnostics']), report)
+
+    def test_stage2_admitted_where_qualified(self):
+        """ReleaseSafe stage2_x86_64 AIR of a Zig version with native run records is translated
+        without the opt-in (`BuildProfile.qualifiedBuilds`); another mode, or a version without a
+        record, still needs `--allow-unqualified-build-mode`."""
+        for version in sorted(AIR.iterdir()):
+            doc = export(version, 'modF16')
+            with self.subTest(version=version.name):
+                gen, err = translate(doc, opt_in=False)
+                if version.name in QUALIFIED_VERSIONS:
+                    self.assertIsNotNone(gen, err)
+                else:
+                    self.assertIsNone(gen)
+                    self.assertIn('is not qualified', err)
+            for change in ({'build_mode': 'Debug'}, {'zig_version': '0.13.0'}):
+                with self.subTest(version=version.name, change=change):
+                    changed = json.loads(json.dumps(doc))
+                    changed['profile'].update(change)
+                    gen, err = translate(changed, opt_in=False)
+                    self.assertIsNone(gen)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,176 @@
+{
+  "backend": "stage2_x86_64",
+  "cases": 74221,
+  "counts": {
+    "error_return_match": 1003,
+    "illegal_exclusion": 489,
+    "panic_match": 4058,
+    "unspecified_exclusion": 471,
+    "value_match": 68200
+  },
+  "emulated": false,
+  "examples": {
+    "atomics": 100,
+    "basic": 2400,
+    "errors": 900,
+    "floatconv": 3000,
+    "floatops": 39631,
+    "floats": 2100,
+    "iogroup": 40,
+    "lists": 1710,
+    "options": 900,
+    "pointers": 3300,
+    "recursion": 1200,
+    "slices": 6003,
+    "sync": 140,
+    "threads": 1220,
+    "variants": 2577,
+    "vectors": 9000
+  },
+  "excluded_examples": [
+    {
+      "example": "asm",
+      "note": "zig build-obj -fno-llvm -mcpu=baseline examples/asm/asm.zig fails on 0.16.0 with 'emit MIR failed: InvalidInstruction (Zig compiler bug)' for the lzcnt and popcnt inline asm: the self-hosted x86_64 backend cannot encode them at the baseline CPU. No code is generated, so there is no behaviour to compare.",
+      "reason": "compile error",
+      "reproducer": "examples/asm/asm.zig"
+    },
+    {
+      "example": "layout",
+      "note": "The stage2_x86_64 export is outside the subset (CheckCtx.checkStage2Backend): layout.nibSigned: layout.nibSigned: near line 2: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.setNib: layout.setNib: near line 3: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.nibArg: named dependency is absent, ambiguous or blocked; see diagnostic code",
+      "reason": "rejected by the translator",
+      "reproducer": "tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig"
+    }
+  ],
+  "exclusions": [
+    {
+      "cases": 2,
+      "example": "floatconv",
+      "function": "bits32",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 3,
+      "example": "floatconv",
+      "function": "toByte",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 2,
+      "example": "floatconv",
+      "function": "toI32",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 2,
+      "example": "floatconv",
+      "function": "toU64",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 123,
+      "example": "floatops",
+      "function": "divExact64",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op128",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 17,
+      "example": "floatops",
+      "function": "op16",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op32",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op64",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 383,
+      "example": "floatops",
+      "function": "op80",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 1,
+      "example": "lists",
+      "function": "allocatorWord",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 26,
+      "example": "slices",
+      "function": "copyWithin",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 27,
+      "example": "slices",
+      "function": "subZ",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 300,
+      "example": "threads",
+      "function": "race",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 10,
+      "example": "vectors",
+      "function": "fMax",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 10,
+      "example": "vectors",
+      "function": "fMin",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 1,
+      "example": "vectors",
+      "function": "sMod",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 1,
+      "example": "vectors",
+      "function": "sRem",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 4,
+      "example": "vectors",
+      "function": "vMod",
+      "status": "illegal_exclusion"
+    }
+  ],
+  "flags": "-ODebug -mcpu=baseline -fno-llvm",
+  "float_mode_optimized_sources": [],
+  "host": "Linux-x86_64",
+  "mode": "Debug",
+  "pin_violations": 0,
+  "schema": "air2lean-build-mode-run/1",
+  "skipped_examples": {
+    "asm": "not_requested",
+    "layout": "not_requested",
+    "threadsync": "version_excluded"
+  },
+  "sources_sha256": "e3e6e75f0d4e07306d1d47e11336b942d59c48bdf91db599c095ffe1764f8386",
+  "stock_zig_sha256": "58959f01285c05a74276f09327b551d42ed6006bf325a78dc661a024e314987b",
+  "target": "x86_64-linux",
+  "triage": [],
+  "zig_version": "0.17.1"
+}
