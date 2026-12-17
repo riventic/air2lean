@@ -240,13 +240,13 @@ theorem ByteOrder.arrangeWords_arrangeWords (o : ByteOrder) : ∀ (ws : List Nat
     o.arrangeWords ws (o.arrangeWords ws bs) = bs
   | [], bs => o.arrange_arrange bs
   | k :: ks, bs => by
-    have hA : (o.arrange (bs.extract 0 k)).size = _root_.min k bs.size := by simp
+    have hA : (o.arrange (bs.extract 0 k)).size = Min.min k bs.size := by simp
     have hR : (o.arrangeWords ks (bs.extract k bs.size)).size = bs.size - k := by simp
     have h1 : (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).extract 0 k =
         o.arrange (bs.extract 0 k) := by
       rw [Array.extract_append, hA]
-      have : (o.arrangeWords ks (bs.extract k bs.size)).extract (0 - _root_.min k bs.size)
-          (k - _root_.min k bs.size) = #[] := by
+      have : (o.arrangeWords ks (bs.extract k bs.size)).extract (0 - Min.min k bs.size)
+          (k - Min.min k bs.size) = #[] := by
         apply Array.eq_empty_of_size_eq_zero
         simp only [Array.size_extract, hR]
         omega

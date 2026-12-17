@@ -148,6 +148,10 @@
         },
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "\"an `f80` operation other than `@bitCast`, `-x` and `@abs`\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "(\"reject.paddedPacked.json\""
         },
         {
