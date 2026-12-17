@@ -140,6 +140,63 @@ theorem FnSpec.writerFlush {S : Ptr → List UInt8 → FAssn} {g : Ptr → ConcM
     CTriple (writerFlushPre S vt buf pend out w) (g w) (writerFlushPost S vt buf pend out w) :=
   (h vt buf pend out).call w
 
+/-! ## `WriterProgress`: a drain that makes progress
+
+Zig's interface allows `drain` to return `.ok 0` without progress ("does not indicate stream
+end"), so the drain contract above admits a writer under which a client's loop never ends, and a
+client proved against it alone is partial (`CTriple`). `WriterProgress` is a second contract that
+an implementation may meet besides it, not a part of it (decision on PR #1151, option B): every
+`.ok n` takes an offered byte (`0 < n`) or delivers a buffered one (the delivered bytes grew
+strictly). Under it a client's drain loop ends: the bytes left to offer, then the buffered bytes,
+decrease. A writer that meets it meets the drain contract (`FnSpec.writerDrain_of_progress`).
+Which writers meet it: `Io.Writer.Discarding` (an offered byte is counted, and with none offered
+the caller's obligation leaves some buffered, which `count` takes); `File.Writer` from ENV-01's
+`writeProgress`; `Allocating` and the fixed writer are partial-only until proved. -/
+
+/-- The postcondition of a `drain` under `WriterProgress`: `writerDrainPost`, and every `.ok n`
+has `0 < n` or delivered bytes grew strictly. -/
+def writerDrainProgressPost (S : Ptr → List UInt8 → FAssn) (vt : Ptr) (_buf : Slice)
+    (pend out : List UInt8) (D : List DataPart) (a : Ptr × Slice × BitVec 64)
+    (r : Except ErrName (BitVec 64)) : FAssn :=
+  dataAt a.2.1.ptr D ⋆ FAssn.ex fun buf' : Slice => FAssn.ex fun pend' : List UInt8 =>
+    FAssn.ex fun out' : List UInt8 => writerAt a.1 vt buf' pend' ⋆ S a.1 out' ⋆
+      ⟪out <+: out' ∧ match r with
+        | .ok n => n.toNat ≤ (flat D a.2.2.toNat).length ∧
+            out' ++ pend' = out ++ pend ++ (flat D a.2.2.toNat).take n.toNat ∧
+            (0 < n.toNat ∨ out.length < out'.length)
+        | .error e => e = "WriteFailed" ∧ out' ++ pend' <+: out ++ pend ++ flat D a.2.2.toNat⟫
+
+/-- The `drain` step of `WriterProgress` (an `fsym` rule: `fsym [FnSpec.writerDrainProgress h]`). -/
+theorem FnSpec.writerDrainProgress {S : Ptr → List UInt8 → FAssn}
+    {g : Ptr × Slice × BitVec 64 → ConcM Tgt (Except ErrName (BitVec 64))}
+    (h : ∀ vt buf pend out D, FnSpec (writerDrainPre S vt buf pend out D)
+      (writerDrainProgressPost S vt buf pend out D) g)
+    (vt : Ptr) (buf : Slice) (pend out : List UInt8) (D : List DataPart)
+    (a : Ptr × Slice × BitVec 64) :
+    CTriple (writerDrainPre S vt buf pend out D a) (g a)
+      (writerDrainProgressPost S vt buf pend out D a) :=
+  (h vt buf pend out D).call a
+
+/-- A writer that meets `WriterProgress` meets the drain contract: its postcondition is a
+strengthening of `writerDrainPost`. -/
+theorem FnSpec.writerDrain_of_progress {S : Ptr → List UInt8 → FAssn}
+    {g : Ptr × Slice × BitVec 64 → ConcM Tgt (Except ErrName (BitVec 64))}
+    (h : ∀ vt buf pend out D, FnSpec (writerDrainPre S vt buf pend out D)
+      (writerDrainProgressPost S vt buf pend out D) g) :
+    ∀ vt buf pend out D, FnSpec (writerDrainPre S vt buf pend out D)
+      (writerDrainPost S vt buf pend out D) g := by
+  intro vt buf pend out D a
+  refine (h vt buf pend out D a).post fun r res hq => ?_
+  unfold writerDrainProgressPost at hq
+  unfold writerDrainPost
+  refine sep_mono (fun _ h => h) (fun r' ⟨buf', pend', out', h'⟩ => ⟨buf', pend', out', ?_⟩) hq
+  refine sep_mono_right (fun _ h2 => sep_mono_right (fun _ h3 => ?_) h2) h'
+  obtain ⟨⟨hout, hr⟩, he⟩ := h3
+  refine ⟨⟨hout, ?_⟩, he⟩
+  cases r with
+  | ok n => exact ⟨hr.1, hr.2.1⟩
+  | error e => exact hr
+
 end WriterIface
 
 end Full
