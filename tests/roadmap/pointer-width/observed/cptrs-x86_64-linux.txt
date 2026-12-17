@@ -20,3 +20,12 @@ optAddrNull: 0
 optAddr: 18446744073709551614
 cDeref: 18
 cUnwrap: 0
+cStoredNull: 16188
+cStoredTop: 16088
+cArrayDeref: 107
+cArrayDerefZero: 105
+cZeroedIsNull: 1
+azStoredZero: 362
+azStoredTop: 358
+azSliceStoredZero: 4400
+azSliceStored: 2264
