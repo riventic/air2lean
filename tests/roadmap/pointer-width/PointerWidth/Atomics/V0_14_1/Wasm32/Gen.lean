@@ -34,8 +34,10 @@ def E.toBits : E → BitVec 8
   | .b => (1 : BitVec 8)
   | .c => (2 : BitVec 8)
 
-def E.ofInt? (v : Int) : Option E :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else Option.none
+def E.tags : Zig.TagTree E :=
+  (.node (.node .nil 0 .a .nil) 1 .b (.node .nil 2 .c .nil))
+
+def E.ofInt? (v : Int) : Option E := Zig.TagTree.find? E.tags v
 
 def E.isNamed (_ : E) : Bool := true
 

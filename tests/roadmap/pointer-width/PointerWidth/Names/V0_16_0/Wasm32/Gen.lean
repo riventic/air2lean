@@ -18,7 +18,11 @@ def Level.toBits (e : Level) : BitVec 8 := e.bits
 def Level.ofInt? (v : Int) : Option Level :=
   if 0 ≤ v ∧ v ≤ 255 then Option.some ⟨BitVec.ofInt 8 v⟩ else Option.none
 
-def Level.isNamed (e : Level) : Bool := e.bits == (1 : BitVec 8) || e.bits == (200 : BitVec 8)
+def Level.tags : Zig.TagTree Level :=
+  (.node (.node .nil 1 .low .nil) 200 .high .nil)
+
+def Level.isNamed (e : Level) : Bool :=
+  (Zig.TagTree.find? Level.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed Level 8 where
   toBits := Level.toBits
@@ -35,8 +39,10 @@ def Color.toBits : Color → BitVec 2
   | .green => (1 : BitVec 2)
   | .blue => (2 : BitVec 2)
 
-def Color.ofInt? (v : Int) : Option Color :=
-  if v = 0 then Option.some .red else if v = 1 then Option.some .green else if v = 2 then Option.some .blue else Option.none
+def Color.tags : Zig.TagTree Color :=
+  (.node (.node .nil 0 .red .nil) 1 .green (.node .nil 2 .blue .nil))
+
+def Color.ofInt? (v : Int) : Option Color := Zig.TagTree.find? Color.tags v
 
 def Color.isNamed (_ : Color) : Bool := true
 
@@ -64,14 +70,14 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
 
 def Color.tagName (e : Color) : Zig.Result Zig.Slice32 :=
   match e with
-  | .red => pure ⟨⟨some 0, 0⟩, 3⟩
-  | .green => pure ⟨⟨some 1, 0⟩, 5⟩
-  | .blue => pure ⟨⟨some 2, 0⟩, 4⟩
+  | .red => pure ⟨⟨Option.some 0, 0⟩, 3⟩
+  | .green => pure ⟨⟨Option.some 1, 0⟩, 5⟩
+  | .blue => pure ⟨⟨Option.some 2, 0⟩, 4⟩
 
 def Level.tagName (e : Level) : Zig.Result Zig.Slice32 :=
-  if e.toBits == (1 : BitVec 8) then pure ⟨⟨some 3, 0⟩, 3⟩ else
-  if e.toBits == (200 : BitVec 8) then pure ⟨⟨some 4, 0⟩, 4⟩ else
-  throw .illegal
+  match Zig.TagTree.find? (α := Zig.Slice32) (.node (.node .nil 1 ⟨⟨Option.some 3, 0⟩, 3⟩ .nil) 200 ⟨⟨Option.some 4, 0⟩, 4⟩ .nil) (Zig.val false e.toBits) with
+  | Option.some s => pure s
+  | Option.none => throw .illegal
 
 def errorNameOf (e : Zig.ErrName) : Zig.Result Zig.Slice32 :=
   if e = "Empty" then pure ⟨⟨some 5, 0⟩, 5⟩ else
