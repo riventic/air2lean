@@ -26,7 +26,7 @@
 set -euo pipefail
 cd "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
-logs= args=() jobs= rss= threads=1 build_threads= targets=()
+logs= args=() jobs= rss= threads=1 build_threads= targets=() adaptive=()
 while [ $# -gt 0 ]; do
   case $1 in
     --build-only)
@@ -36,6 +36,11 @@ while [ $# -gt 0 ]; do
         exit 2
       fi
       targets=("$@")
+      for target in "$@"; do
+        case "$target" in
+          -*|'') echo "fixture-checks: expected a module, got '$target'" >&2; exit 2 ;;
+        esac
+      done
       break ;;
     --build-lean-threads) build_threads=${2:?--build-lean-threads needs a number}; shift 2 ;;
     --logs) logs=${2:?--logs needs a directory}; shift 2 ;;
@@ -55,10 +60,12 @@ elastic=()
 if [ "$mode" = plain ]; then
   jobs=${jobs:-8}
   build_threads=${build_threads:-$threads}
-elif [ -z "$build_threads" ] || [ -z "$jobs" ]; then
-  workers=$(python3 -B scripts/par.py --build-workers)
-  jobs=${jobs:-$workers}
-  build_threads=${build_threads:-$workers}
+else
+  build_threads=${build_threads:-auto}
+  if [ -z "$jobs" ]; then
+    jobs=$(python3 -B scripts/par.py --build-ceiling)
+    adaptive=(--adaptive-jobs)
+  fi
 fi
 [ -n "$logs" ] || logs=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-fixture-checks.XXXXXX")
 mkdir -p "$logs"
@@ -69,11 +76,11 @@ guarded() {
   python3 -B scripts/cas.py run -- python3 -B scripts/build-guard.py --cwd "$PWD" ${elastic[@]+"${elastic[@]}"} \
     --lean-threads "$threads" --jobs "$jobs" --rss-mib "$rss" --report "$logs/$name.json" --log "$logs/$name.log" \
     --timeout 28800 --lock-wait "${AIR2LEAN_LOCK_WAIT:-3600}" -- \
-    python3 -B scripts/fixture-checks.py --build-lean-threads "$build_threads" "$@"
+    python3 -B scripts/fixture-checks.py --build-lean-threads "$build_threads" ${adaptive[@]+"${adaptive[@]}"} "$@"
 }
 if [ "${#targets[@]}" != 0 ]; then
   [ "$mode" = elastic ] || build_threads=$threads
-  echo "fixture-checks: build only, up to $build_threads Lean processes (logs: $logs)"
+  echo "fixture-checks: build only, Lean processes $build_threads (logs: $logs)"
   status=0
   guarded build --build-only "${targets[@]}" || status=$?
   if [ "$status" != 0 ]; then

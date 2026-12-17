@@ -369,6 +369,14 @@ class Passes(unittest.TestCase):
         self.assertIn("lake failed", (self.temp / "logs" / "shared-build.log").read_text())
         self.assertFalse(marker.exists(), "a unit ran without the fixture package")
 
+    def test_build_only_samples_after_admission_and_preserves_explicit_count(self):
+        with mock.patch.object(fc, "build_package", return_value=0) as build, \
+                mock.patch.object(fc.par, "build_workers", return_value=13) as sample:
+            for value, expected in [("auto", 13), ("5", 5)]:
+                self.assertEqual(fc.main(["--build-lean-threads", value, "--build-only", "SepAuto.WP"]), 0)
+                build.assert_called_with(expected, ["SepAuto.WP"])
+            sample.assert_called_once_with()
+
     def test_build_only_uses_one_graph_and_propagates_failure_without_running_units(self):
         with mock.patch.object(fc, "build_package", return_value=7) as build, \
                 mock.patch.object(fc, "discover", side_effect=AssertionError):

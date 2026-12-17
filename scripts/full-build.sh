@@ -80,15 +80,18 @@ if [ -z "${AIR2LEAN_FULL_BUILD_INNER:-}" ]; then
   # cannot be provided fails its units in the run, naming it, as before.
   [ "$fixtures" = 0 ] || python3 -B scripts/fixture-checks.py --prepare
   read -r mode rss < <(python3 -B scripts/build-guard.py --elastic-plan "$rss")
-  if [ -z "$threads" ]; then
-    if [ "$mode" = elastic ]; then threads=$(python3 -B scripts/par.py --build-workers); else threads=1; fi
+  inner=(--rss-mib "$rss" --logs "$logs")
+  if [ -n "$threads" ] || [ "$mode" = plain ]; then
+    threads=${threads:-1}
+    inner+=(--lean-threads "$threads")
+  else
+    threads=$(python3 -B scripts/par.py --build-ceiling)
   fi
-  inner=(--lean-threads "$threads" --rss-mib "$rss" --logs "$logs")
   [ "$fixtures" = 1 ] || inner+=(--no-fixtures)
   elastic=()
   if [ "$mode" = elastic ]; then
     elastic=(--elastic)
-    echo "full-build: up to $threads Lean processes, each charged its measured need; elastic base $rss MiB (logs: $logs)"
+    echo "full-build: elastic base $rss MiB, each Lean process charged its measured need (logs: $logs)"
   else
     echo "full-build: no room for an elastic build; one admission of $rss MiB, $threads Lean thread(s) (logs: $logs)"
   fi
@@ -101,6 +104,14 @@ if [ -z "${AIR2LEAN_FULL_BUILD_INNER:-}" ]; then
   exit "$status"
 fi
 lean=()
+fixture_threads=()
+if [ -z "$threads" ]; then
+  # Measure after waiting for the workspace so the previous build doesn't count.
+  threads=$(python3 -B scripts/par.py --build-workers)
+else
+  fixture_threads=(--build-lean-threads "$threads")
+fi
+echo "full-build: up to $threads Lean processes after admission"
 if [ "$AIR2LEAN_FULL_BUILD_INNER" = elastic ]; then
   lean=(--lean-processes "$(lean --print-prefix)")  # the toolchain's lean, run through the guard
   # Each Lean process's guard report (module, charge, wait, time, exact peak), beside the phase logs.
@@ -163,6 +174,6 @@ if [ "$fixtures" = 1 ]; then
   # The package is built by up to $threads Lean processes at once, like the phases above; a
   # unit's own Lake keeps one.
   scripts/fixture-checks.sh --logs "$logs/fixtures" --rss-mib "$rss" --lean-threads 1 \
-    --build-lean-threads "$threads" \
+    ${fixture_threads[@]+"${fixture_threads[@]}"} \
     || { echo 'full-build: fixtures failed' >&2; exit 1; }
 fi
