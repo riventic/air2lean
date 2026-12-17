@@ -2197,15 +2197,15 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- address, a handle `*H` of a declared `opaque {}`) and recovering `*T` from one
       -- (`@ptrCast(@alignCast(ud))`). The pointer keeps its block and offset (`Zig.Ptr`); the
       -- cast changes no byte, and the opaque pointer itself cannot be loaded through. Every
-      -- access through the recovered pointer is checked as any typed access (`memAccess`), and
-      -- it decodes the bytes there: exactly what a store of `T` wrote, and `.unspecified` for
-      -- bytes another type wrote, never a value (`ZigLean/Mem/ForeignBytes.lean`: an error
-      -- fragment read as an integer or a pointer, a nonzero integer code read as an error,
-      -- handle bytes read by any other decoder). `.unspecified` is no native stop
-      -- (`Error.nativeStops`), so no proof drops it: a recovery as the wrong type is a
-      -- conservative over-approximation (native would read the code). Between two opaque
-      -- pointees nothing is erased or recovered. `docs/architecture-audit/
-      -- 2026-12-17-error-storage-cast-rules.md`.
+      -- access through the recovered pointer is checked as any typed access (`memAccess`) and
+      -- decodes the bytes there: exactly what a store of `T` wrote, and `.unspecified` for bytes
+      -- another type wrote, never a value (`ZigLean/Mem/ForeignBytes.lean`: an error fragment
+      -- read as integer bits or a pointer, a nonzero integer code or a mixed code read as an
+      -- error, handle bytes read by any other decoder; the zero code reads as "no error", as
+      -- natively). `.unspecified` is no native stop (`Error.nativeStops`), so no proof drops it:
+      -- a recovery as another type is a conservative over-approximation where native code reads
+      -- the error's number (`docs/architecture-audit/2026-12-17-error-storage-cast-rules.md`).
+      -- Between two opaque pointees nothing is erased or recovered.
       let opaquePointee (t : TyId) : Bool := ((ptrOrOptChild cx.types t).map (opaqueTy cx.types)).getD false
       let fromOpaque := opaquePointee aty && !opaquePointee ty
       let toOpaque := opaquePointee ty
