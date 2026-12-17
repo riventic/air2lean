@@ -192,6 +192,7 @@ theorem run_movs (b : StrBlock) (h : b.op = .movs) (acc : BitVec 64) (src : Arra
     simp only [run, entryDF] at ih ⊢
     rw [stores, List.map_append, ih, Nat.succ_mul, List.range_add, List.map_append, List.map_map]
     congr 1
+    simp only [List.map_map]
     apply List.map_congr_left
     intro j _
     have hn : ¬ ((((n * b.w.bytes : Nat) : Int) + (j : Int)) < 0) := by omega

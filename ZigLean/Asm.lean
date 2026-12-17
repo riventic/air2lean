@@ -103,8 +103,11 @@ theorem fitBytes_range_getD (n : Nat) (bs : Array Byte) :
   · intro i h1 _
     have hi : i < n := by simpa [fitBytes_size] using h1
     by_cases hb : i < bs.size
-    · simp [fitBytes, Array.getElem_append, hi, hb, Array.getD]
-    · simp [fitBytes, Array.getElem_append, hi, hb, Array.getD]
+    · simp [fitBytes, Array.getElem_append, hb, Array.getD]
+      intro h
+      have := Nat.lt_min.mpr ⟨hi, hb⟩
+      omega
+    · simp [fitBytes, Array.getElem_append, hb, Array.getD]
       omega
 
 /-- A region written with the bytes `bs` read one by one is the region written with `bs`: the
