@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 226 rows, 78 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 228 rows, 80 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -99,6 +99,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts | C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up) | `Proofs/Sync/Mutex.lean`, `Proofs/SemCounter/Code.lean` | Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row. |
 | [sched-turn-copy](#row-sched-turn-copy) | `Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace` | C13 lane c13-fair (2026-12-08, PR #1024) | `ZigLean/Conc/Fair.lean` | Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | `tests/roadmap/env-boundaries/StdIo.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean`, `tests/roadmap/env-boundaries/EnvStdIo.lean` | Restate `writeAllClose_spec` and `readClose_spec` as `FTotalTriple`s over `hostOwn` (same content: the result, the log `H.log ++ evs ++ [.closed h]`, the handle closed and the others unchanged, the buffer bytes; `m'.blocks = m0.blocks` becomes the triple's frame), walked by `fsym`; delete the run lemmas `write_loop_body`, `posix_write_run`, `fs_File_write_run`, `writeAll_body_*`, `writeAll_step`, `writeAll_run`, `fs_File_close_run`, `read_loop_body`, `posix_read_run`, `closeFd_run`, the run-level helpers of EnvStdIo.lean (`tick_apply` and the other lemmas about `Mem` runs; the `OnlyWrites`/`written` list lemmas stay if the new statements use them) and the run-level primitive lemmas of ZigLean/Env/Linux.lean that only they use (`write_run`, `read_run`, `close_ok`, `BytesAt.*`). The mutants of mutations.py keep their expected failures against the new statements. |
+| [libm-legacy-key](#row-libm-legacy-key) | A legacy (schema 11) profile records no target, so its transcendental functions get the version's legacy key `"<ver> legacy (x86_64 reference model)"` (legacy-to-retire) | T05 lane t05-onestmt (2026-12-17, PR #1152; coordinator conditions 2026-12-17) | `Air2Lean/Air/Profile.lean` | Delete the `targetTriple == unverified` branch of `BuildProfile.libmKey` and make the checker reject `.libm` under a legacy profile, once no legacy export with a transcendental remains; MTH-02 then drops its legacy clause. |
+| [libm-key-libc-mode](#row-libm-key-libc-mode) | The libm key (`BuildProfile.libmKey`) does not separate libc linkage or the build mode: builds of one target that differ only there share one transcendental function | T05 lane t05-onestmt, review of PR #1152 (2026-12-17); maintainer decision 2026-12-17: option B | `Air2Lean/Air/Profile.lean` | Add `link_libc` and `buildMode` to `BuildProfile.libmKey` on top of #1158's profile schema, re-pin the exports with it, regenerate the Gen files, and delete MTH-02's sentence on the gap; the row closes. |
 
 ## Closed rows
 
@@ -2722,3 +2724,29 @@ Request: An exclusive environment fragment in the device-cell family (generalize
 Workaround sites: `tests/roadmap/env-boundaries/StdIo.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean`, `tests/roadmap/env-boundaries/EnvStdIo.lean`
 
 Deletion plan: Restate `writeAllClose_spec` and `readClose_spec` as `FTotalTriple`s over `hostOwn` (same content: the result, the log `H.log ++ evs ++ [.closed h]`, the handle closed and the others unchanged, the buffer bytes; `m'.blocks = m0.blocks` becomes the triple's frame), walked by `fsym`; delete the run lemmas `write_loop_body`, `posix_write_run`, `fs_File_write_run`, `writeAll_body_*`, `writeAll_step`, `writeAll_run`, `fs_File_close_run`, `read_loop_body`, `posix_read_run`, `closeFd_run`, the run-level helpers of EnvStdIo.lean (`tick_apply` and the other lemmas about `Mem` runs; the `OnlyWrites`/`written` list lemmas stay if the new statements use them) and the run-level primitive lemmas of ZigLean/Env/Linux.lean that only they use (`write_run`, `read_run`, `close_ok`, `BytesAt.*`). The mutants of mutations.py keep their expected failures against the new statements.
+
+<a id="row-libm-legacy-key"></a>
+### #libm-legacy-key A legacy (schema 11) profile records no target, so its transcendental functions get the version's legacy key `"<ver> legacy (x86_64 reference model)"` (legacy-to-retire)
+
+Status: **open**. Requester: T05 lane t05-onestmt (2026-12-17, PR #1152; coordinator conditions 2026-12-17).
+
+Progress: Open. `BuildProfile.libmKey` (Air2Lean/Air/Profile.lean) keys `Zig.Float.libm` by Zig version, target triple, ABI, CPU and features (MTH-02). A legacy profile (PRF-01) leaves the target unverified, so every legacy translation of one Zig version shares one transcendental function, taken as the x86_64 reference model as `Dialect` already does. Legacy exports with transcendentals in the tree: the floatops `air` overlays (tests/golden/floatops/air, tests/golden/{0.16.0,0.17.1}/floatops/air), i.e. Proofs/Floatops/Gen.lean and tests/golden/{0.14.1,0.15.2,0.17.1}/floatops/Gen.lean, all x86_64-linux exports.
+
+Request: Re-export the legacy floatops overlays with a current (schema 12) profile per version (x86_64-linux), regenerate their Gen files, and delete the legacy branch of `BuildProfile.libmKey`; then a legacy profile with a transcendental fails closed in the translator.
+
+Workaround sites: `Air2Lean/Air/Profile.lean`
+
+Deletion plan: Delete the `targetTriple == unverified` branch of `BuildProfile.libmKey` and make the checker reject `.libm` under a legacy profile, once no legacy export with a transcendental remains; MTH-02 then drops its legacy clause.
+
+<a id="row-libm-key-libc-mode"></a>
+### #libm-key-libc-mode The libm key (`BuildProfile.libmKey`) does not separate libc linkage or the build mode: builds of one target that differ only there share one transcendental function
+
+Status: **open**. Requester: T05 lane t05-onestmt, review of PR #1152 (2026-12-17); maintainer decision 2026-12-17: option B.
+
+Progress: Open. Found by the review of #1152 (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md, section Remaining). Counterexample: `export fn f(x: f64) f64 { return @sin(x); }` exported for x86_64-linux-gnu with `-lc` (glibc's `sin`) and without (compiler_rt's `sin`) gets one key, since the export profile records no `link_libc`; a ReleaseSafe and a Debug build of one target share one key although ReleaseSafe folds constant calls with the host libm (2026-12-08-libm-fold.md). MTH-02 states the gap. Owners: lane sound-copylen (PR #1158, the export hook records `link_libc` and the reader rejects an export without it) and lane t05-onestmt (the key).
+
+Request: The export profile records `link_libc` and `link_mode` (the build mode and backend are already recorded) and the reader rejects a current export without them; `BuildProfile.libmKey` includes all four, so two builds that may call different routines have unrelated `Zig.Float.libm` functions (field list: PR #1158 comment 7815422038).
+
+Workaround sites: `Air2Lean/Air/Profile.lean`
+
+Deletion plan: Add `link_libc` and `buildMode` to `BuildProfile.libmKey` on top of #1158's profile schema, re-pin the exports with it, regenerate the Gen files, and delete MTH-02's sentence on the gap; the row closes.
