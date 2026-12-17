@@ -622,9 +622,12 @@ partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : Ty
   match types[id]? with
   | some (.int ..) => !fillsAbiSize types layouts id
   | some (.enum _ tag _ _) => go tag
-  -- A vector's lanes: bit-packed (LLVM) they have no padding, but at an element stride (the C
-  -- backend) each lane is stored as the integer is.
-  | some (.array _ c _) | some (.vector _ c) | some (.optional c) | some (.future c) => go c
+  | some (.array _ c _) | some (.optional c) | some (.future c) => go c
+  -- A vector's lanes are stored as the integer is only at an element stride
+  -- (`Layout.stridedLanes`: the C or the self-hosted x86_64 backend). Bit-packed (LLVM) lanes have
+  -- no padding bits; any other vector layout is `modelLayout`'s to decide (it rejects non-byte and
+  -- ABI-padded lanes without `packedLanes`).
+  | some (.vector _ c) => (layouts[id]?.any (·.stridedLanes)) && go c
   | some (.errorUnion _ p) => go p
   | some (.struct _ layout fields) => layout != "packed" && fields.any (go ·.2)
   | some (.union _ layout _ fields) => layout != "packed" && fields.any (go ·.2)
