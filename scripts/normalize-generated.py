@@ -42,6 +42,8 @@ def digest(data):
 # profile must list. aarch64: the float rules need the float instructions; x86_64: SSE, not x87.
 # tests/roadmap/profiles/test_required_features.py fails when this copy and the Lean rows differ.
 REQUIRED_FEATURES = {"aarch64": ("fp_armv8",), "x86_64": ("sse", "sse2")}
+# Mirror Target.featureSweep independently of the records. Missing evidence fails closed.
+SWEPT_ARCHES = {"aarch64"}
 # `Target.sweptFeatures`: the CPU features a profile of a swept architecture may list, per Zig
 # version (docs/architecture-audit/unprobed-cpu-feature-sets.md). Read from the translator's own
 # generated module, not copied: `tests/roadmap/aarch64-abi/feature_sweep.py emit` writes it from
@@ -131,8 +133,8 @@ def profile_for_air(doc):
     for feature in REQUIRED_FEATURES.get(target[0], ()):
         if feature not in fs:
             raise ValueError(f"incompatible target profile: the {target[0]} model needs the CPU feature {feature}")
-    swept = committed_swept_features().get(target[0])
-    if swept is not None:
+    if target[0] in SWEPT_ARCHES:
+        swept = committed_swept_features().get(target[0], {})
         if version not in swept:
             raise ValueError(f"incompatible target profile: the {target[0]} model has no feature-sweep "
                              f"record for Zig {version}")

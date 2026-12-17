@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Designated mutants of the aarch64 CPU-feature rejections: the outline-atomics `cmpxchg`
+"""Designated mutants of aarch64 CPU-feature rejections and float alignment caps.
+
+The probes cover the outline-atomics `cmpxchg`
 (`CheckCtx.checkOutlineAtomic`, `Dialect.cas16ViaHelper`), the `seq_cst` load with `lse2`
-(`CheckCtx.checkSeqCstLowering`, `Dialect.scLoad16ViaLdp`) and the CPU features without
-evidence (`BuildProfile.collect`, `Target.sweptFeatures`) and aarch64 float alignment caps (`Dialect.floatAlignCap`,
-`Target.floatAlign8`).
+(`CheckCtx.checkSeqCstLowering`, `Dialect.scLoad16ViaLdp`), CPU features without
+evidence (`BuildProfile.collect`, `Target.sweptFeatures`) and float alignment caps
+(`Dialect.floatAlignCap`, `Target.floatAlign8`).
 
 `run WORK --zig-air ZIG...` builds, per mutant, a check tree (scripts/check-tree.py) whose
 mutated translator source carries the mutant, builds the translator there with Lake and runs

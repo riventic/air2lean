@@ -163,11 +163,13 @@ Every other feature lowers as at its base (`same`), is checked (`checked`; the a
 versions up to `v9_5a`, `lse`, `lse2`, `rcpc`, `rcpc_immo`, `outline_atomics`,
 `harden_sls_retbr`), or does not compile (`no-compile`).
 
-The committed goldens stay accepted: every feature of every aarch64 golden CPU (`generic`,
-`apple_m1`, `apple_m5`) and of both probed baselines is admitted at its version, and every
-x86_64 golden CPU (`znver4`, the baseline) has `sse2`. Mutant `cpu-feature-admission-dropped`
-(`tests/roadmap/aarch64-abi/outline_mutants.py`) drops the rejection; `test_cpu_features.py`
-kills it.
+`test_cpu_features.py --self-test` requires a sweep record for each supported Zig version
+and checks every golden CPU and baseline against its version's model. Without a record,
+the translator and normalizer both reject aarch64 profiles at that version. The probe
+currently targets `aarch64-linux-gnu`. Its architecture-wide table also governs macOS,
+so the record alone does not establish that the same lowering holds on macOS.
+Mutant `cpu-feature-admission-dropped` (`tests/roadmap/aarch64-abi/outline_mutants.py`)
+drops the rejection. The CLI test requires a diagnostic for every unadmitted feature.
 
 What stays open is the class: a feature whose effect lies outside `lowering.zig` (floats,
 layouts) at a CPU no probe ran. The full fix below closes it.

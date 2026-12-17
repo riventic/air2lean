@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -137,6 +138,35 @@ def check(binary, _zig=None, _tmp=None):
 
 
 class SelfTest(unittest.TestCase):
+    def test_bad_evidence_cannot_generate_an_admission(self):
+        source = sweep.RECORDS[0]
+        with self.assertRaisesRegex(ValueError, "duplicate sweep record"):
+            sweep.module_text([source, source])
+        lines = source.read_text().splitlines()
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / source.name
+            for bad in (["meta zig 0.0.0", *lines[1:]], lines[:-1], lines + lines[-1:],
+                        lines + ["feature bad generic + unknown"]):
+                path.write_text("\n".join(bad))
+                with self.assertRaises(ValueError):
+                    sweep.module_text([path])
+
+    def test_normalizer_fails_closed(self):
+        normalize = NORM["profile_for_air"]
+        for triple, base in PROFILES.items():
+            if not triple.startswith("aarch64-"):
+                continue
+            for version, features in admitted().items():
+                doc = document(triple, version, base["features"])
+                normalize(doc)
+                with patch.dict(normalize.__globals__, committed_swept_features=lambda: {}):
+                    with self.assertRaisesRegex(ValueError, "no feature-sweep record"):
+                        normalize(doc)
+                for feature in ("lse128", "d128", "rcpc3", UNKNOWN):
+                    self.assertNotIn(feature, features)
+                    with self.assertRaisesRegex(ValueError, f"CPU feature {feature} is outside"):
+                        normalize(document(triple, version, [*base["features"], feature]))
+
     def test_module_is_the_records(self):
         self.assertTrue(sweep.RECORDS, "no feature records")
         done = subprocess.run([sys.executable, "-B", str(HERE / "feature_sweep.py"), "emit", "--check"],
@@ -180,6 +210,7 @@ class SelfTest(unittest.TestCase):
         for (version, triple, cpu), profile in cpus.items():
             features = set(profile["features"])
             if triple.startswith("aarch64-"):
+                self.assertIn(version, admitted(), f"missing sweep record for {version} ({cpu})")
                 self.assertLessEqual(features, admitted()[version], (version, cpu))
             self.assertTrue(set(required(triple)) <= features, (version, cpu))
 
