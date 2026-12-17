@@ -11,7 +11,8 @@ field alignment. The translator accepts a tuple whose exported layout is that ru
 |---|---|
 | `tuple_memory.zig` | The cases: a tuple stored and loaded, read back byte by byte, addressed by a field pointer, passed by pointer, nested in a tuple, held by a struct, an array, an optional and a tagged union, with an optional error field and with a slice field. Compiles on 0.14.1, 0.15.2, 0.16.0 and 0.17.1 |
 | `zero_bit.zig` | A tuple with a `void` field: a runtime zero-bit field from 0.16 (translated), a comptime field before (rejected) |
-| `air/<version>/{tuple_memory,zero_bit}/` | Patched-compiler exports (x86_64-linux, baseline, ReleaseSafe), declared in `exports.json` and pinned by `exports.lock.json` (`scripts/fixture-exports.py`) |
+| `zero_align.zig` | `struct { u8, [0]u64 }` read through a pointer: size 1, alignment 8 from 0.16 (rejected: not the tuple rule, `docs/upstream/tuple-size-alignment.md`), a comptime field before (rejected) |
+| `air/<version>/{tuple_memory,zero_bit,zero_align}/` | Patched-compiler exports (x86_64-linux, baseline, ReleaseSafe), declared in `exports.json` and pinned by `exports.lock.json` (`scripts/fixture-exports.py`) |
 | `TupleMemory/<version>/Gen.lean` | Their retained translations (`<version>` as a name: `V0_17_1`) |
 | `TupleMemory/<version>/Model.lean` | The tuple dictionary's byte order and lawfulness (`byteAt_order`, `t3_lawful`), kernel-checked results (`decide +kernel`) of each translation, then `main` prints `native.zig`'s lines. Written for 0.17.1; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit) |
 | `native.zig`, `expected/<version>-<arch>.txt` | The native program (volatile operands) and its output on x86_64-linux-musl and aarch64-linux-musl, ReleaseSafe and Debug |

@@ -26,9 +26,16 @@ and rounds the end up to the largest alignment of the fields *with* runtime bits
 `@sizeOf(T)` is not a multiple of `@alignOf(T)`, and the items of `[2]T` are 1 byte apart: the
 second item violates the alignment its type claims (a `*T` to it is misaligned).
 
-An `auto` or `extern` struct of the same fields has size 8.
+An `auto` or `extern` struct of the same fields has size 8. Before 0.16 a zero-bit tuple field
+is a comptime field (its export marks it so).
+
+A compiler built with safety checks (air2lean's patched 0.16.0) also stops at `reached
+unreachable code` on a global of this type that is stored and loaded (`var g: T = ...; g = .{ a,
+.{} }; return g[0];`); a release compiler builds it. 0.17.1 builds it either way.
 
 ## Effect on air2lean
 
 None on the model: the translator rejects a tuple in memory whose size is not a multiple of its
-alignment (`Air2Lean/Check.lean`'s `tupleLayoutError?`), so it never models such an array.
+alignment (`Air2Lean/Check.lean`'s `tupleLayoutError?`), so it never models such an array. The
+0.16.0 and 0.17.1 exports of `tests/roadmap/tuple-memory/zero_align.zig` are the regression
+(`check.sh`).

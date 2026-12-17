@@ -141,5 +141,20 @@ for v in "${versions[@]}"; do
     echo "$v zero_bit.zig: rejected (a comptime field)"
   fi
 done
+# A zero-bit field with the largest alignment (docs/upstream/tuple-size-alignment.md): from 0.16
+# the export's size 1 is not a multiple of its alignment 8; before, the `[0]u64` field is a
+# comptime field. Both are rejected.
+for v in "${versions[@]}"; do
+  case $v in
+    0.14.*|0.15.*) want='a comptime field (no runtime storage)' ;;
+    *) want='is not the tuple rule: its size 1 is not a multiple of its alignment 8' ;;
+  esac
+  if "$translator" "$dir/air/$v/zero_align" -o "$work/za-$v.lean" --namespace Z \
+      --prefix zero_align. 2> "$work/za-$v.err"; then
+    echo "$v zero_align.zig: translated, expected the rejection: $want" >&2; exit 1
+  fi
+  grep -qF "$want" "$work/za-$v.err" || { cat "$work/za-$v.err" >&2; exit 1; }
+  echo "$v zero_align.zig: rejected ($want)"
+done
 python3 -B "$dir/test_cli.py" "$translator"
 echo 'tuple-memory translation, proof, native-agreement and rejection gates passed'

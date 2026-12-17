@@ -3111,6 +3111,13 @@ private def unionMemberBases (f : Func) (ty : Ty) : Option (Array (TyId × Nat))
     pure ((inhabitedFields f.types fields).map fun (_, child) => (child, po))
   | _ => none
 
+/-- The fields of the struct or tuple `id` (field types `children`) with their exported byte
+offsets; `none` when the exporter gave no offset per field. -/
+private def fieldBases (f : Func) (id : TyId) (children : Array TyId) : Option (Array (TyId × Nat)) :=
+  let offsets := (f.layouts[id]?.getD {}).offsets
+  if offsets.size != children.size then none
+  else some (children.zipIdx.map fun (child, k) => (child, offsets[k]!))
+
 /-- Clipped overlap queries use a shared work budget. `none` means that the
 layout or budget cannot establish absence of symbolic bytes, so callers fail closed. -/
 private partial def errorFreeGlobalRange (f : Func) (root off width fuel : Nat) :
@@ -3154,10 +3161,8 @@ private partial def errorFreeGlobalRange (f : Func) (root off width fuel : Nat) 
       remaining := next
       if !safe then return (remaining, false)
     return (remaining, true)
-  | .struct _ _ fields =>
-    let offsets := (f.layouts[root]?.getD {}).offsets
-    if offsets.size != fields.size then none
-    within (fields.zipIdx.map fun ((_, child), k) => (child, offsets[k]!))
+  | .struct _ _ fields => within (← fieldBases f root (fields.map (·.2)))
+  | .tuple fields => within (← fieldBases f root fields)
   -- Any member of a union can be active: every member that the range overlaps must be
   -- error-free (`unionMemberBases`). The tag is an enum integer.
   | ty@(.union ..) => within (← unionMemberBases f ty)
@@ -3172,6 +3177,17 @@ private partial def matchingGlobalSubobject (f : Func) (root off target fuel : N
   if fuel == 0 then none
   let mut remaining := fuel - 1
   if off == 0 && compatibleType f f root target then return (remaining, true)
+  -- A field of `members` (type, offset) that holds byte `off` matches `target`.
+  let within (members : Array (TyId × Nat)) : Option (Nat × Bool) := do
+    let mut remaining := remaining
+    if members.size > remaining then none
+    for (child, base) in members do
+      let (childSize, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
+      if base ≤ off && off < base + childSize then
+        let (next, matched) ← matchingGlobalSubobject f child (off - base) target remaining
+        remaining := next
+        if matched then return (remaining, true)
+    return (remaining, false)
   match ← f.types[root]? with
   | .optional child => matchingGlobalSubobject f child off target remaining
   | .errorUnion set payload =>
@@ -3184,17 +3200,8 @@ private partial def matchingGlobalSubobject (f : Func) (root off target fuel : N
     let (stride, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
     if stride == 0 || off / stride ≥ len + (if sentinel then 1 else 0) then return (remaining, false)
     matchingGlobalSubobject f child (off % stride) target remaining
-  | .struct _ _ fields =>
-    let offsets := (f.layouts[root]?.getD {}).offsets
-    if offsets.size != fields.size || fields.size > remaining then none
-    for ((_, child), k) in fields.zipIdx do
-      let base := offsets[k]!
-      let (childSize, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      if base ≤ off && off < base + childSize then
-        let (next, matched) ← matchingGlobalSubobject f child (off - base) target remaining
-        remaining := next
-        if matched then return (remaining, true)
-    return (remaining, false)
+  | .struct _ _ fields => within (← fieldBases f root (fields.map (·.2)))
+  | .tuple fields => within (← fieldBases f root fields)
   | _ => return (remaining, false)
 
 private def globalAliasPointer? (f : Func) (id : TyId) : Option (String × TyId) :=
@@ -3294,13 +3301,8 @@ private partial def llvmPayloadOffsetScan (f : Func) (id off fuel : Nat) : Optio
     within items
   | .struct _ layout fields =>
     if layout == "packed" then return (remaining, false)
-    let offsets := (f.layouts[id]?.getD {}).offsets
-    if offsets.size != fields.size then none
-    within (fields.zipIdx.map fun ((_, child), k) => (child, offsets[k]!))
-  | .tuple fields =>
-    let offsets := (f.layouts[id]?.getD {}).offsets
-    if offsets.size != fields.size then none
-    within (fields.zipIdx.map fun (child, k) => (child, offsets[k]!))
+    within (← fieldBases f id (fields.map (·.2)))
+  | .tuple fields => within (← fieldBases f id fields)
   -- A `packed` union has no member bases; its type scan (no error union) decides.
   | .union _ "packed" none _ => llvmPayloadTypeScan f id remaining
   | ty@(.union ..) => within (← unionMemberBases f ty)

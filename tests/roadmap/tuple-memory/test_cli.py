@@ -4,9 +4,10 @@
 Each case edits the committed 0.17.1 export of `tuple_memory.storeLoad` (the tuple
 `struct { u8, u32, u8 }`: offsets 0, 4, 8, 12 bytes, alignment 4) and requires a stable
 rejection: a layout that is not the tuple rule (fields out of declaration order, padding
-dropped), a comptime field with runtime bits, a size that is not a multiple of the alignment
-(`docs/upstream/tuple-size-alignment.md`). The unedited export translates. Never builds or
-invokes a compiler.
+dropped), a comptime field with runtime bits, a size that is not a multiple of the alignment,
+an alignment above the largest field alignment. The real export of such a size
+(`docs/upstream/tuple-size-alignment.md`) is `zero_align.zig`'s row of `check.sh`. The
+unedited export translates. Never builds or invokes a compiler.
 """
 import copy
 import json
@@ -81,20 +82,7 @@ def main():
     tuple3(doc)["abi_align"] = 8
     reject(binary, doc, "its alignment 8 is not its largest field alignment 4")
 
-    # A zero-bit field's alignment (`struct { u8, [0]u64 }`: size 1, alignment 8): a `[0]u64`
-    # field appended, the size left at 12.
-    doc = copy.deepcopy(base)
-    t = tuple3(doc)
-    u64 = len(doc["types"])
-    doc["types"].append({"k": "int", "signed": False, "bits": 64, "abi_size": 8, "abi_align": 8})
-    zero = len(doc["types"])
-    doc["types"].append({"k": "array", "len": 0, "child": u64, "sentinel": False,
-                         "abi_size": 0, "abi_align": 8})
-    t["fields"].append({"ty": zero, "offset": 0})
-    t["abi_align"] = 8
-    reject(binary, doc, "its size 12 is not a multiple of its alignment 8")
-
-    print("tuple-memory CLI regressions passed (1 accepted, 6 rejected)")
+    print("tuple-memory CLI regressions passed (1 accepted, 5 rejected)")
 
 
 if __name__ == "__main__":
