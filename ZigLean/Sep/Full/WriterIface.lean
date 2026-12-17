@@ -45,13 +45,15 @@ open FAssn
 def wbyte (x : UInt8) : Byte := .int (BitVec.ofNat 8 x.toNat)
 
 /-- The header of a `std.Io.Writer` at `w` (`vtable`, `buffer`, `end` at bytes 0, 8 and 24) and
-its buffer's bytes: the buffered bytes `pend`, then any bytes, in a writable block. -/
+its buffer's bytes, two regions of one writable block: the buffered bytes `pend` at
+`buffer[0..end]` and the free bytes `rest` at `buffer[end..]`, where a client copies to. -/
 def writerAt (w vt : Ptr) (buf : Slice) (pend : List UInt8) : FAssn :=
   up (pts w 8 vt) ⋆ up (pts (w.add 8) 8 buf) ⋆ up (pts (w.add 24) 8 (BitVec.ofNat 64 pend.length)) ⋆
     FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind =>
       FAssn.ex fun rest : Array Byte =>
-        ⟪K ≠ .constGlobal ∧ pend.length + rest.size = buf.len.toNat⟫ ⋆
-          up (bytesAt buf.ptr A S K ((pend.map wbyte).toArray ++ rest))
+        ⟪pend.length + rest.size = buf.len.toNat⟫ ⋆
+          up (regionIn buf.ptr A S K 1 (pend.map wbyte).toArray) ⋆
+          up (regionIn (buf.ptr.add pend.length) A S K 1 rest)
 
 /-- One element of a `drain`'s `data`: the slice, its block's address, size and kind, and its
 bytes. -/
