@@ -561,7 +561,7 @@ start proof states the globals it uses (`gs`) and frames the others, whatever th
 (the generated `globals0`). -/
 theorem globals_append (gs rest : List (Array Byte × Nat × BlockKind)) :
     globals (gs ++ rest) = (globalsAt gs.length rest ⋆ globals gs) :=
-  sepN_list_append (fun j o => match o with
+  sepN_list_append (fun j (o : Option (Array Byte × Nat × BlockKind)) => match o with
     | some (bs, a, K) => gblock j bs a K
     | none => emp) gs rest
 

@@ -274,7 +274,7 @@ def gclaimsAt (n : Nat) (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
 (`globals_append`). -/
 theorem gclaims_append (gs rest : List (Array Byte × Nat × BlockKind)) :
     gclaims (gs ++ rest) = (gclaimsAt gs.length rest ⋆ gclaims gs) :=
-  sepN_list_append (fun j o => match o with
+  sepN_list_append (fun j (o : Option (Array Byte × Nat × BlockKind)) => match o with
     | some (bs, _, _) => bclaim j 0 bs.size
     | none => emp) gs rest
 
