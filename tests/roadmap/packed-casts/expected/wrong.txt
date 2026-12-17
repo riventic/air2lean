@@ -53,3 +53,11 @@ c_passConst: 0x1234
 # A zero-bit field (L08) with a bit of its own:
 z_zeroField: 0x23
 z_zeroFirst: 0x4e
+# Error items (0.14.1, 0.15.2) read with other layouts: the items in reverse order, an error
+# union's code before its payload, `?E`'s code 0 an error rather than null, an error union's
+# payload read whatever its code, `?(E!u8)`'s flag in the item's last byte:
+err_intToErrors: 0x12
+err_errorUnionsToInt: 0x5678000012340000
+err_intToOptErrors: 0x20
+err_intToErrorUnionsErr: 0xbeef
+err_intToOptErrorUnions: 0x300

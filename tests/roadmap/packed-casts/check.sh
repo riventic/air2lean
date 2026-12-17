@@ -10,6 +10,7 @@
 #   tuple_items.zig    0.14.1 0.15.2                 (PackedCasts/<version>/TupleItems.lean, ModelTuple.lean;
 #                                                    air/<version>/tuple_items_x64, the self-hosted
 #                                                    x86_64 backend: TupleItemsX64.lean, ModelTupleX64.lean)
+#   error_items.zig    0.14.1 0.15.2                 (PackedCasts/<version>/ErrorItems.lean, ModelErr.lean)
 #   sentinel_arrays.zig 0.14.1 0.15.2 0.16.0         (PackedCasts/<version>/SentinelArrays.lean, ModelSentinel.lean)
 #   void_casts.zig     0.14.1 0.15.2 0.16.0 0.17.1   (PackedCasts/<version>/VoidCasts.lean, ModelVoid.lean)
 #   void017.zig        0.17.1                        (PackedCasts/<version>/Void017.lean, ModelVoid017.lean)
@@ -24,8 +25,10 @@
 #                                                    type, which Sema folds and no compiler emits)
 #   reject_lanes.zig   0.14.1 0.15.2                 (rejected: docs/upstream/packed-vector-lane-ptr.md)
 #   reject_sentinel.zig 0.17.1                       (rejected: docs/upstream/bitcast-sentinel-array.md)
-#   reject_items.zig   0.14.1 0.15.2                 (rejected: arrays of errors, of optional errors
-#                                                    or pointers; tuple fields an item may not have)
+#   reject_items.zig   0.14.1 0.15.2                 (rejected: arrays of optional pointers; tuple
+#                                                    fields an item may not have)
+#   reject_errwidth.zig 0.14.1 0.15.2                (rejected: error items with a padded error
+#                                                    integer, `--error-limit 1000`)
 #   reject_ptrfield.zig 0.14.1 0.15.2                (rejected: a pointer field in a packed struct)
 #   reject_parentptr.zig 0.14.1 0.17.1               (rejected: docs/upstream/field-parent-ptr-packed.md)
 # (<version> as a name: V0_17_1). Each model is written for the newest version of its source; the
@@ -65,6 +68,7 @@ sources=(
   "auto_items:AutoItems:ModelAuto:0.15.2 0.14.1"
   "opt_items:OptItems:ModelOpt:0.15.2 0.14.1"
   "tuple_items:TupleItems:ModelTuple:0.15.2 0.14.1"
+  "error_items:ErrorItems:ModelErr:0.15.2 0.14.1"
   "sentinel_arrays:SentinelArrays:ModelSentinel:0.16.0 0.15.2 0.14.1"
   "void_casts:VoidCasts:ModelVoid:0.17.1 0.16.0 0.15.2 0.14.1"
   "void017:Void017:ModelVoid017:0.17.1"
@@ -216,7 +220,9 @@ for t in V0_14_1 V0_15_2; do
   theorems+=(--declaration "PackedCasts.$t.ModelVector.laneSum_ok" --declaration "PackedCasts.$t.ModelAuto.unionsToInt_padding"
     --declaration "PackedCasts.$t.ModelOpt.intToU24s_padding" --declaration "PackedCasts.$t.ModelOpt.intToU8s_badFlag"
     --declaration "PackedCasts.$t.ModelTuple.pairsToInt_padding" --declaration "PackedCasts.$t.ModelTuple.intToPair11_ok"
-    --declaration "PackedCasts.$t.ModelTuple.trisToInt_padding" --declaration "PackedCasts.$t.ModelTuple.intToTri10_padding")
+    --declaration "PackedCasts.$t.ModelTuple.trisToInt_padding" --declaration "PackedCasts.$t.ModelTuple.intToTri10_padding"
+    --declaration "PackedCasts.$t.ModelErr.errorsToInt_ok" --declaration "PackedCasts.$t.ModelErr.intToErrors_other"
+    --declaration "PackedCasts.$t.ModelErr.intToOptErrorUnions_badFlag")
 done
 theorems+=(--declaration PackedCasts.V0_17_1.ModelLogical.intToModes_unnamed)
 for t in V0_14_1 V0_15_2 V0_16_0; do
@@ -246,6 +252,9 @@ while read -r v src fn text; do
   case $v in ''|'#'*) continue ;; esac
   mkdir "$work/reject-air"
   cp "$dir/air/$v/$src/$src.$fn.json" "$work/reject-air/"
+  # `reject_errwidth` is rejected for its error integer, which needs the compilation's numbering
+  # to get that far; the other rows are translated without it (reject/expected.txt).
+  if [ "$src" = reject_errwidth ]; then cp "$dir/air/$v/$src/error-table.air2lean" "$work/reject-air/"; fi
   if out=$("$translator" "$work/reject-air" -o "$work/reject.lean" --namespace Reject --prefix "$src." 2>&1); then
     echo "$src.$fn ($v) translated, expected a rejection" >&2; exit 1
   fi
@@ -256,7 +265,7 @@ while read -r v src fn text; do
 done < "$dir/reject/expected.txt"
 # Every exported function of those sources has a line there.
 for v in "${versions[@]}"; do
-  for src in reject_sentinel reject_items reject_ptrfield reject_parentptr; do
+  for src in reject_sentinel reject_items reject_errwidth reject_ptrfield reject_parentptr; do
     [ -d "$dir/air/$v/$src" ] || continue
     for f in "$dir/air/$v/$src"/*.json; do
       fn=$(basename "$f" .json)

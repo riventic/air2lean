@@ -1135,15 +1135,34 @@ const W = struct {
     /// `@errorFromInt` bound check `cmp_lt_errors_len` (`cmp_lte_errors_len` from 0.16.0). Also
     /// 0.14.1's `error_name`, which indexes the name table with the sign-extended code: only the
     /// error count bounds the codes it reads. Tags are compared by name: not every version has
-    /// each.
+    /// each. Also a `bitcast` whose operand or result holds error storage in an array item
+    /// (`itemHoldsErrors`): Zig 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`, a memory
+    /// reinterpretation whose bytes are the compilation's codes (L07).
     fn convertsErrorInt(w: *W, tag: Air.Inst.Tag, inst: Air.Inst.Index) bool {
         if (Compat.isErrorIntTag(tag)) return true;
         if (!Compat.isBitcast(tag)) return false;
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
-        const result = w.air.typeOfIndex(inst, ip).zigTypeTag(zcu) == .error_set;
-        const operand = w.air.typeOf(w.data(inst).ty_op.operand, ip).zigTypeTag(zcu) == .error_set;
-        return result != operand;
+        const result_ty = w.air.typeOfIndex(inst, ip);
+        const operand_ty = w.air.typeOf(w.data(inst).ty_op.operand, ip);
+        const result = result_ty.zigTypeTag(zcu) == .error_set;
+        const operand = operand_ty.zigTypeTag(zcu) == .error_set;
+        return result != operand or itemHoldsErrors(zcu, result_ty) or itemHoldsErrors(zcu, operand_ty);
+    }
+
+    /// `ty` is an array whose items are error storage, at any depth through arrays, optional
+    /// payloads and error unions (an error set or an error union is error storage). A field of
+    /// a struct, tuple or union item is not followed: the translator rejects error storage
+    /// there. Recursion follows child types only, which cannot form a cycle.
+    fn itemHoldsErrors(zcu: *Zcu, ty: Type) bool {
+        if (ty.zigTypeTag(zcu) != .array) return false;
+        var item = ty.childType(zcu);
+        while (true) switch (item.zigTypeTag(zcu)) {
+            .error_set, .error_union => return true,
+            .array => item = item.childType(zcu),
+            .optional => item = item.optionalChild(zcu),
+            else => return false,
+        };
     }
 
     fn data(w: *W, inst: Air.Inst.Index) Air.Inst.Data {
