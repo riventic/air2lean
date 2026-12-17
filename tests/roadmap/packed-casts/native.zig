@@ -17,6 +17,7 @@ const ai = if (vector_fields) @import("auto_items.zig") else struct {};
 const oi = if (vector_fields) @import("opt_items.zig") else struct {};
 const ti = if (vector_fields) @import("tuple_items.zig") else struct {};
 const ei = if (vector_fields) @import("error_items.zig") else struct {};
+const tf = if (vector_fields) @import("tuple_fields.zig") else struct {};
 /// Sentinel arrays cast as memory up to 0.16; 0.17 is rejected (`reject_sentinel.zig`).
 const memory = builtin.zig_version.minor <= 16;
 const sa = if (memory) @import("sentinel_arrays.zig") else struct {};
@@ -235,6 +236,44 @@ pub fn main() void {
         hex("err_gridToInt", ixs(ei.gridToInt(.{ .{ error.A, error.B }, .{ error.B, error.A } })));
         // Every item valid: one corrupt item makes the model's whole cast `unspecified`.
         hex("err_intToGrid", ei.intToGrid(@intCast(cA | cA << 16 | cB << 32 | cA << 48)));
+        // `tuple_fields.zig`: error storage, optionals, `auto` structs and tagged unions as tuple
+        // fields of items. Codes as for `error_items.zig`; the other bytes of an integer holding
+        // codes are printed apart (`ixs` reads every 16 bits as a code).
+        const ef = tf.errFieldsToInt(.{ .{ error.A, 0x11, 0x22 }, .{ error.B, 0x33, 0x44 } });
+        hex("tf_errFieldsToInt", ixs(ef & 0x0000_ffff_0000_ffff));
+        hex("tf_errFieldsToIntBytes", ef & 0xffff_0000_ffff_0000);
+        hex("tf_intToErrFields", tf.intToErrFields(@intCast(0x4433 << 48 | cB << 32 | 0x2211 << 16 | cA)));
+        hex("tf_intToErrFieldsZero", tf.intToErrFields(@intCast(0x4433 << 48 | 0x2211 << 16 | cA)));
+        hex("tf_intToErrFieldsOther", tf.intToErrFields(@intCast(cC << 32 | cA)));
+        const af = tf.anyFieldsToInt(.{ .{ 0x1111, error.C }, .{ 0x2222, error.D } });
+        hex("tf_anyFieldsToInt", ixs(af & 0xffff_0000_ffff_0000));
+        hex("tf_anyFieldsToIntData", af & 0x0000_ffff_0000_ffff);
+        hex("tf_intToAnyFields", tf.intToAnyFields(@intCast(cD << 48 | 0x2222 << 32 | cC << 16 | 0x1111)));
+        hex("tf_intToAnyFieldsZero", tf.intToAnyFields(@intCast(cC << 16)));
+        hex("tf_intToOptErrFields", tf.intToOptErrFields(@intCast(0x5555 << 48 | cB << 32)));
+        hex("tf_intToOptErrFieldsNull", tf.intToOptErrFields(0x5555 << 48));
+        hex("tf_intToUnionFields", tf.intToUnionFields(0x5A << 80 | 0x77 << 48));
+        hex("tf_intToUnionFieldsErr", tf.intToUnionFields(@intCast(cA << 64)));
+        hex("tf_intToOptUnionFields", tf.intToOptUnionFields(1 << 96 | 0x5A << 80));
+        hex("tf_intToOptUnionFieldsErr", tf.intToOptUnionFields(@intCast(1 << 96 | cB << 64)));
+        hex("tf_intToOptUnionFieldsNull", tf.intToOptUnionFields(0x5A << 80));
+        hex("tf_intToOptUnionFieldsBadFlag", tf.intToOptUnionFields(2 << 96));
+        hex("tf_optFieldsToInt", tf.optFieldsToInt(.{ .{ 0x11, 0x22 }, .{ 0x44, 0x33 } }));
+        // A null payload's byte is undefined: `unspecified`.
+        hex("tf_optFieldsToIntNull", tf.optFieldsToInt(.{ .{ 0x11, 0x22 }, .{ null, 0x33 } }));
+        hex("tf_intToOptFields", tf.intToOptFields(0x33_01_44 << 24));
+        hex("tf_intToOptFieldsNull", tf.intToOptFields(0x33_00_44 << 24));
+        hex("tf_intToOptFieldsBadFlag", tf.intToOptFields(0x33_02_44 << 24));
+        hex("tf_intToAutoFields", tf.intToAutoFields(0x05_1234 << 32));
+        hex("tf_intToTaggedFields", tf.intToTaggedFields(0x07 << 80 | 0x01 << 64 | 0x1234 << 48));
+        hex("tf_intToTaggedFieldsA", tf.intToTaggedFields(0x07 << 80 | 0x12 << 48));
+        hex("tf_nestedToInt", ixs(tf.nestedToInt(.{ .{.{ error.B, 0x1111 }}, .{.{ error.A, 0x2222 }} }) & 0x0000_ffff_0000_ffff));
+        hex("tf_intToNested", tf.intToNested(@intCast(cA << 32 | cB)));
+        hex("tf_intToOptTuples", tf.intToOptTuples(@intCast(1 << 80 | 0xBEEF << 64 | cB << 48)));
+        hex("tf_intToOptTuplesNull", tf.intToOptTuples(0xBEEF << 64));
+        hex("tf_intToUnionTuples", tf.intToUnionTuples(@intCast(0x1234 << 64 | cD << 48 | cC)));
+        hex("tf_intToUnionTuplesErr", tf.intToUnionTuples(@intCast(cB << 80 | cC)));
+        hex("tf_intToUnionTuplesOther", tf.intToUnionTuples(@intCast(0x1234 << 64 | cA << 48 | cC)));
     }
     if (logical) {
         hex("nestedToInt", l17.nestedToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));
