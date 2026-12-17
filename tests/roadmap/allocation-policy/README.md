@@ -2,13 +2,16 @@
 
 Two comparisons ([docs/allocation-policy.md](../../../docs/allocation-policy.md)):
 
-1. **The `std` allocator model** (`Check.lean`, `fixture.zig`, `Oracle.lean`, `mutations.py`):
-   `rawAlloc` of the hand-written `std` heap against the differential harness's `TestAllocator`.
-   It is the evidence that the lists differential's harness allocator decides as the `std` model
-   does, and goes when that differential moves to translated code (allocator plan step 5,
+1. **The `std` allocator model and its harness** (`Oracle.lean`, `fixture.zig`, `mutations.py`):
+   Lean-only checks of `rawAlloc` under the general policy, and the twenty cases' expected
+   outcomes asserted of the lists differential's `TestAllocator` (its mutants in `mutations.py`).
+   They go when that differential moves to translated code (allocator plan step 5,
    [allocator-model.md](../../../docs/allocator-model.md#removing-the-hand-written-allocator-models-plan)).
-2. **The OS-level decision over translated code** (`policy.zig`, `AllocPolicy/`, `native.zig`,
-   `expected-linux.txt`, `mutant.sh`): no allocator model.
+   The former comparison of `rawAlloc` with `TestAllocator` (`Check.lean`, `compare.py`) is
+   retired: the twenty cases run over translated code below, and the lists differential compares
+   the `std` model with `TestAllocator` line by line on its own.
+2. **The OS-level decision over translated code** (`policy.zig`, `lp.zig`, `AllocPolicy/`,
+   `supervisor.zig`, `native.zig`, `expected-linux.txt`, `mutant.sh`): no allocator model.
 
 ## The OS-level cases
 
@@ -19,8 +22,8 @@ the real `PageAllocator` down to `Zig.Os.mmap`/`munmap` (premise OSM-01). Each n
 one `mmap` of its page-rounded length, and its failure decision is `Mem.mapDenied` under the case's
 policy: the legacy index `failAt`, a failure list, a request cap, an oracle over (attempt, bytes)
 and a budget on the live mapped bytes (`Mem.liveAllocBytes`). `AllocPolicy/Os.lean` prints one
-line per case (outcomes, attempts, live bytes at the end); the twenty cases are those of the
-`std`-model comparison, with sizes in pages: several failures in one run, the cap at its boundary,
+line per case (outcomes, attempts, live bytes at the end); the twenty cases are `fixture.zig`'s,
+with sizes in pages: several failures in one run, the cap at its boundary,
 a cap above and at the old 1 MiB, a zero-byte request, six oracles, four budgets.
 
 **Native side.** `native.zig` runs the same `policy_run`, compiled by a stock Zig, with the same

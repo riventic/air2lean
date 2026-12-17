@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Compiler execution must be scheduled by the coordinator's global resource guard.
-# README.md: (1) the `std` allocator model against TestAllocator; (2) the OS-level decision over
-# the translated PageAllocator (AllocPolicy/Os.lean) against expected-linux.txt, natively with
-# AIR2LEAN_NATIVE_ZIG on Linux, and its designated mutant (mutant.sh).
+# README.md: (1) the `std` model's Lean-only checks and the lists differential's TestAllocator;
+# (2) the OS-level decision over the translated PageAllocator and lists clients (AllocPolicy/)
+# against expected-linux.txt, natively with AIR2LEAN_NATIVE_ZIG on Linux, and its designated
+# mutant (mutant.sh).
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo"
@@ -11,19 +12,18 @@ python3 -B scripts/lean-deps.py --build tests/roadmap/allocation-policy
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-allocation-policy.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 zig_bin=${AIR2LEAN_ZIG:-zig}
-lake env lean --run tests/roadmap/allocation-policy/Check.lean > "$work/lean.jsonl"
-# Lean-only general-policy checks (embedding, uncapped default, large fixture, append loop).
+# Lean-only general-policy checks of the `std` model (embedding, uncapped default, large fixture,
+# append loop).
 lake env lean --run tests/roadmap/allocation-policy/Oracle.lean
+# The lists differential's TestAllocator against the twenty cases' expected outcomes.
 "$zig_bin" build-exe -OReleaseSafe -mcpu=baseline -femit-bin="$work/fixture" \
   --dep common -Mroot=tests/roadmap/allocation-policy/fixture.zig -Mcommon=tests/diff/common.zig
-"$work/fixture" 2> "$work/zig.jsonl"
-# Preserve raw comparison evidence only when explicitly requested, outside compiler caches.
+"$work/fixture" 2> "$work/zig.jsonl" || { cat "$work/zig.jsonl" >&2; exit 1; }
+# Preserve the harness's lines only when explicitly requested, outside compiler caches.
 if [ -n "${AIR2LEAN_ALLOCATION_REPORT_DIR:-}" ]; then
   mkdir -p "$AIR2LEAN_ALLOCATION_REPORT_DIR"
-  cp "$work/lean.jsonl" "$AIR2LEAN_ALLOCATION_REPORT_DIR/lean.jsonl"
   cp "$work/zig.jsonl" "$AIR2LEAN_ALLOCATION_REPORT_DIR/zig.jsonl"
 fi
-python3 tests/roadmap/allocation-policy/compare.py "$work/lean.jsonl" "$work/zig.jsonl"
 
 # (2) The OS-level cases. The retained translation is Zig 0.17.1's, byte for byte; the same
 # lines are required over the 0.16.0 translation in a check tree.

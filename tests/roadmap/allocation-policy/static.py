@@ -3,7 +3,6 @@
 import importlib.util
 import json
 from pathlib import Path
-import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -16,7 +15,10 @@ def module(name):
     return result
 
 MUTATIONS = module('mutations')
-COMPARE = module('compare')
+# Every oracle and budget case: a side that drops them all would still agree on the rest.
+REQUIRED = ('oracle-even-attempts', 'oracle-by-size', 'oracle-attempt-and-size', 'oracle-two-rules',
+            'oracle-all', 'oracle-with-list-and-cap', 'budget-held', 'budget-released', 'budget-zero',
+            'budget-and-oracle')
 
 class PolicyChecks(unittest.TestCase):
     def test_mutants_change_exactly_one_real_boundary(self):
@@ -32,29 +34,25 @@ class PolicyChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 MUTATIONS.mutated('', name)
 
-    def test_comparison_rejects_missing_or_duplicate_cases(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / 'lines.jsonl'
-            # No case, one case repeated, and the right number without the oracle/budget cases.
-            for lines in ([], [{'case': 'duplicate'}] * COMPARE.CASES,
-                          [{'case': str(i)} for i in range(COMPARE.CASES)]):
-                path.write_text('\n'.join(json.dumps(line) for line in lines))
-                with self.assertRaises(ValueError):
-                    COMPARE.records(path)
-
-    def test_comparison_accepts_the_distinct_cases(self):
-        names = [*COMPARE.REQUIRED, *map(str, range(COMPARE.CASES - len(COMPARE.REQUIRED)))]
-        lines = [{'case': name, 'outcomes': [0, 1], 'attempts': 2, 'live': 0} for name in names]
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / 'lines.jsonl'
-            path.write_text('\n'.join(json.dumps(line) for line in lines))
-            self.assertEqual(COMPARE.records(path), lines)
-
-    def test_both_sides_run_every_oracle_and_budget_case(self):
-        for fixture in ('Check.lean', 'fixture.zig'):
+    def test_every_side_runs_every_oracle_and_budget_case(self):
+        """The model (`AllocPolicy/Os.lean`), the native run (`native.zig`) and the harness
+        self-test (`fixture.zig`) each run every case; the expected lines (which both runs must
+        print exactly) hold twenty distinct cases."""
+        for fixture in ('AllocPolicy/Os.lean', 'native.zig', 'fixture.zig'):
             source = (HERE / fixture).read_text()
-            for case in COMPARE.REQUIRED:
-                self.assertEqual(source.count(f'"{case}"'), 1, (fixture, case))
+            for case in REQUIRED:
+                self.assertIn(f'"{case}"', source, fixture)
+        names = [line.split()[1] for line in (HERE / 'expected-linux.txt').read_text().splitlines()
+                 if line.startswith('policy ')]
+        self.assertEqual(len(names), 20)
+        self.assertEqual(len(set(names)), 20)
+        self.assertLessEqual(set(REQUIRED), set(names))
+
+    def test_lists_lines_cover_every_generated_case(self):
+        lines = [line for line in (HERE / 'expected-linux.txt').read_text().splitlines()
+                 if line.startswith('lists ')]
+        self.assertEqual(len(lines), 200)
+        self.assertEqual(len({line.split()[1] for line in lines}), 200)
 
     def test_oracle_and_budget_have_mutants(self):
         for name in ('ignore-failure-oracle', 'ignore-budget', 'budget-ignores-live-bytes',
@@ -89,20 +87,14 @@ class PolicyChecks(unittest.TestCase):
         self.assertGreaterEqual(sum(1 << 18 < n <= 1 << 20 for n in large), 4)
         self.assertTrue(all(n <= 1 << 20 or 4 * n >= 1 << 64 for n in large))
 
-    def test_lean_fixture_uses_json_serializer(self):
-        fixture = (HERE / 'Check.lean').read_text()
-        self.assertIn('Lean.Json.mkObj', fixture)
-        self.assertNotIn('s!"{{', fixture)
-
     def test_gate_builds_imports_first(self):
         gate = (HERE / 'check.sh').read_text()
         build = gate.index('scripts/lean-deps.py --build tests/roadmap/allocation-policy')
-        for fixture in ('Check.lean', 'Oracle.lean'):
-            self.assertLess(build, gate.index(f'lake env lean --run tests/roadmap/allocation-policy/{fixture}'))
+        self.assertLess(build, gate.index('lake env lean --run tests/roadmap/allocation-policy/Oracle.lean'))
         self.assertIn('AIR2LEAN_ALLOCATION_REPORT_DIR', gate)
 
     def test_fixtures_import_no_legacy_logic(self):
-        for fixture in ('Check.lean', 'Oracle.lean'):
+        for fixture in ('Oracle.lean', *(p.relative_to(HERE) for p in (HERE / 'AllocPolicy').glob('*.lean'))):
             self.assertNotIn('ZigLean.Sep', (HERE / fixture).read_text())
 
     def test_gate_runs_general_policy_checks(self):

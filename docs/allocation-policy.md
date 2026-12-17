@@ -126,7 +126,14 @@ other inputs stay the same, and `scripts/fresh-inputs.sh` regenerates them with 
 and `listSum` (every node live) make the budget and the attempt rules decide later requests
 too. Each case compares the result, the buffers and the live-allocation count, as every lists
 case does; there are no exclusion pins for these lines. The functions return at their first
-`OutOfMemory`, so a run with several failures is compared by the standalone fixture.
+`OutOfMemory`, so runs with several failures are the OS-level policy cases' (below).
+These lines run the `std` allocator model. The same five functions run without it in
+`tests/roadmap/allocation-policy`
+([README](../tests/roadmap/allocation-policy/README.md#the-lists-clients-under-generated-policies)):
+`lp.zig` calls them with the translated `std.heap.page_allocator`, `gen_cases.py` writes 200
+generated policies in the same rule language for both sides, the model decides each `mmap` by
+`Mem.mapDenied`, and natively the seccomp supervisor makes the kernel deny the same calls; the
+lines (result, attempts, live bytes) are equal.
 
 **Large requests under the default policy.** After its policy lines, `sumRange` gets six lines
 under `{"max_bytes": null}` (`large_lines`, a generator stream of their own): a buffer of
@@ -168,17 +175,21 @@ decides, not real memory pressure: the native run shows that the std code takes 
 under the kernel's `ENOMEM`, not that a kernel would deny these calls. The designated mutant
 `budget-ignores-mappings` (`mutant.sh`) is the budget before this change.
 
-**Standalone fixture.** `tests/roadmap/allocation-policy` compares twenty exact cases of
-`rawAlloc` against `TestAllocator`. Ten cover the failure index, the list and the cap: legacy
+**Standalone fixture.** `tests/roadmap/allocation-policy` has twenty exact cases. Ten cover the failure index, the list and the cap: legacy
 success/failure, several failures, combined legacy/trace failure, duplicate indices, all
 failures, cap equality/overflow, raised-cap success above 1 MiB, harness-cap rejection (case
 `default-cap`, the legacy 1 MiB cap), and zero-size allocation. Ten cover the oracle and the
 budget: every even attempt (three failures in one run), by size, by attempt and size, two
 rules, every request, an oracle with a list and a cap; a budget with every block held (its
 boundary and the held bytes are compared), a budget whose blocks are released, a budget of 0,
-and a budget with an oracle. `Check.lean` states each oracle as a Lean function and
-`fixture.zig` as rules, so the comparison also checks the rule semantics. Each run checks the
-attempt count and the absence of live blocks. `compare.py` requires all twenty cases by name.
+and a budget with an oracle. They run over the translated page allocator as the OS-level cases
+above (`AllocPolicy/Os.lean` states each oracle as a Lean function, `native.zig` as a Zig
+function; `static.py` requires every oracle and budget case on each side, and `check.sh` all
+twenty lines). `fixture.zig` asserts the same outcomes, the attempt count and the absence of
+live blocks of the lists differential's `TestAllocator`, with the oracles in its rule language.
+Until 2026-12-17 the cases compared the `std` model's `rawAlloc` with `TestAllocator`
+(`Check.lean`, `compare.py`); that comparison is retired, as the lists differential compares the
+two line by line and the cases themselves now run without an allocator model.
 
 Qualification commands (the coordinator runs compiler commands sequentially under its
 sampled memory/time guard):
@@ -202,7 +213,7 @@ were detected. This is a local run, not a qualification record.
 
 The seven semantic mutants ignore the failure trace, ignore the cap, omit live-allocation
 removal, ignore the failure oracle, ignore the budget, count only the request against the
-budget, or drop a rule's upper bound on the request. Each must compile, then fail an explicit fixture outcome/ownership assertion.
+budget, or drop a rule's upper bound on the request, all in `TestAllocator`. Each must compile, then fail an explicit fixture outcome/ownership assertion.
 Compiler errors, unexpected panics, missing tools and killed processes do not count as
 mutation detection. Temporary copies preserve the original source. Existing mutation (h)
 continues to remove only legacy `failAt`, retaining the configured policy.
