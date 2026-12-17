@@ -20,19 +20,9 @@ A function that uses memory (`docs/generated-code.md` §Memory) returns `Zig.Mem
 
 ## Triples
 
-`Triple P c Q`: if `P` holds of a part of the memory, `c` does not throw; if `c` returns `v`, `Q v` holds of that part after it, and the rest of the memory (the frame) is unchanged. A program that does not terminate satisfies every triple (partial correctness).
+The judgments are those of the full-state logic: `FTriple P c Q` (partial correctness) and `FTotalTriple P c Q` (total), with their structural rules (`FTriple.frame`, `conseq`, `ret`, `bind`, …) and memory rules (`ZigLean/Sep/Full/`); [sep-full-state.md](sep-full-state.md) describes them and `fsym` walks them ([proof-automation.md](proof-automation.md)). The legacy `Triple` over the `Assn` above, its `Mem.Seq` threading and its rules (`Triple.frame`, `Triple.load`, `Triple.store`, `Triple.alloc`, `Triple.free`, `Triple.arr_ptrProject`, `Triple.of_run`) left with the legacy layer ([legacy-retirement.md](legacy-retirement.md)).
 
-`Triple` also needs `Mem.Seq m` before `c` runs, and gives it back for the result memory. `Mem.Seq` is `Mem.SingleThread` (one thread); it says nothing about addresses, which the placement chooses ([address-placement.md](address-placement.md)): `alloc_run`'s last fact is only that a new block is clear of every live block. A program that never spawns a thread (`Proofs/Threads/`, `Proofs/Atomics/` and `Proofs/Sync/` do; §Proofs over all schedules) gets this for free: `Triple.of_run` and every rule below thread it through, so a proof never states it. `ZigLean/Mem/Lemmas.lean` has the pieces: `singleThread_empty` (true at program start, from an empty footprint), `singleThread_write`/`singleThread_recordAt` (preserved by a write or a recorded access), `noRace_of_singleThread` (turns it into the `NoRace` a `*_run` lemma below needs).
-
-| Rule | Statement |
-|---|---|
-| `Triple.frame` | `Triple P c Q → Triple (P ∗ R) c (fun v => Q v ∗ R)` |
-| `Triple.conseq`, `ret`, `bind`, `ex`, `lift` | the structural rules |
-| `Triple.load`, `Triple.store` | `pts p a v` before and after (`0 < Enc.size T`; `store` needs `LawfulEnc T`) |
-| `Triple.alloc`, `Triple.free` | a new block with undefined bytes; `free` needs every byte of the block, from offset 0 |
-| `Triple.arr_ptrProject` | `&xs[i]` of an owned array, `i ≤ len`: the checked pointer formation `ptrProject` (MM-3) returns `p.elem size i` and keeps `arr p xs` |
-
-A proof about generated code does not apply the rules one by one. It unfolds the code with `simp [f, zig_unfold, …]` and gives it the result of each memory operation. The `*_run` lemmas give that result, for a heap `h` that owns the bytes, in a memory whose heap is `h ∪ hF`. Unlike `Triple`, a `*_run` lemma is not wrapped: it takes `Mem.Seq m` as an explicit hypothesis and returns `Mem.Seq m'` as part of its conclusion, so a hand-written proof that calls one directly (`Proofs/Lists/Cost.lean`, `Proofs/Pointers/Proofs.lean`) threads it from one call to the next, starting from `singleThread_empty`.
+The `*_run` lemmas below (`ZigLean/Sep/Base/`) give the result of one memory operation, for a heap `h` that owns the bytes, in a memory whose heap is `h ∪ hF`. A `*_run` lemma takes `Mem.Seq m` as an explicit hypothesis and returns `Mem.Seq m'` as part of its conclusion. `Mem.Seq` is `Mem.SingleThread` (one thread); it says nothing about addresses, which the placement chooses ([address-placement.md](address-placement.md)): `alloc_run`'s last fact is only that a new block is clear of every live block. `ZigLean/Mem/Lemmas.lean` has the pieces: `singleThread_empty` (true at program start, from an empty footprint), `singleThread_write`/`singleThread_recordAt` (preserved by a write or a recorded access), `noRace_of_singleThread` (turns it into the `NoRace` a `*_run` lemma needs). `create_run` and `rawFree_run` left with the legacy layer.
 
 | Lemma | Operation | After |
 |---|---|---|
@@ -43,7 +33,6 @@ A proof about generated code does not apply the rules one by one. It unfolds the
 | `arr_memmove_run` | `Zig.memmove` of `n` items from `s` to `d` | `arr p (copyItems vs d s n)`: all bytes read before the first write |
 | `arr_memset_run` | `Zig.memset` of all items | `arr p (List.replicate n w)` |
 | `alloc_run`, `free_run` | `Zig.alloc`, `Zig.free` | a new owned block; the block removed |
-| `create_run`, `rawFree_run` | `Allocator.create`, `Zig.rawFree` | `newBlock`; the `.heap` block removed |
 
 ## A spec
 
