@@ -359,7 +359,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `have`s); their unknowns become leading binders (fresh at each use), and a local that the walk
   replaced (a substitution reintroduces the hypotheses after the variable it eliminates) is the
   current local of the same name and type, else a binder of the term (`refreshUser`). Commands of one head are unified argument by argument: a
-  mismatch never unfolds `load`/`store`. A rule about a part of the precondition is framed (the
+  mismatch never unfolds `load`/`store`. Ground arguments of different heads are compared by
+  evaluation when their type is a value type (`isValueType`: a word, a number, an enumeration,
+  a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
+  `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
+  `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
   part is matched structurally, the rest is the frame). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
@@ -824,7 +828,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
 2. normalizes the target the same way;
 3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`), masks of
    opaque words (`a &&& b` with `b = 2 ^ x - 1` or `b = 2 ^ w - 2 ^ x`, checked by `omega`),
-   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so);
+   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so), and
+   remainders `z % y` by any other divisor that is not a literal (`z % y ≤ z`, and `z % y < y`
+   where `omega` shows `0 < y`);
 4. adds `z % 2 ^ x = z % L % 2 ^ x` for a literal power of two `L = 2 ^ c` of the problem with
    `x ≤ c` (`mod_pow_of_le`: `omega` reads `z % L`, not `z % 2 ^ x`), and runs `omega` on the facts. `omega` case-splits on every truncated subtraction, `Int.toNat`,
    `min` and `max`; a term whose case the split-free (linear) facts decide becomes an opaque

@@ -20,7 +20,7 @@
   ]
  ],
  "translate_c_target": "x86_64-linux-musl",
- "air_target": "-target x86_64-linux-musl -mcpu=baseline -lc",
+ "air_target": "-target x86_64-linux-musl -mcpu=baseline -lc -fcompiler-rt",
  "std_filter": [
   "zig.c_translation."
  ],
@@ -129,7 +129,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfield_packet_native.zig:446\n    note:               $HOME/.cache/zig/o/583aba27734eff2da5d9c3f2c5552e91/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:447\n    note:               $HOME/.cache/zig/o/583aba27734eff2da5d9c3f2c5552e91/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:448\n    note:               $HOME/.cache/zig/o/583aba27734eff2da5d9c3f2c5552e91/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
+     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfield_packet_native.zig:446\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:447\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:448\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
     },
     "air_export": {
      "status": "failed",
@@ -191,7 +191,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfields_native.zig:369\n    note:               $HOME/.cache/zig/o/60e18290da8d94e5678e00303c67ecb1/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:370\n    note:               $HOME/.cache/zig/o/60e18290da8d94e5678e00303c67ecb1/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:371\n    note:               $HOME/.cache/zig/o/60e18290da8d94e5678e00303c67ecb1/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
+     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfields_native.zig:369\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:370\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:371\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
     },
     "air_export": {
      "status": "failed",
@@ -685,7 +685,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: run\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/70e8839b16256d950bb540168c3d5941/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/70e8839b16256d950bb540168c3d5941/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/70e8839b16256d950bb540168c3d5941/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced 7 more times\n"
+     "log": "error: ld.lld: undefined symbol: run\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced 7 more times\n"
     },
     "air_export": {
      "status": "ok",
@@ -783,7 +783,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: scan\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/5e8b4c37938ee8749b211ee5a505adc9/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/5e8b4c37938ee8749b211ee5a505adc9/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/5e8b4c37938ee8749b211ee5a505adc9/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced 2 more times\n    note: did you mean: scanf\n    note: defined in: /usr/lib/x86_64-linux-gnu/libc.so.6\n"
+     "log": "error: ld.lld: undefined symbol: scan\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced 2 more times\n    note: did you mean: scanf\n    note: defined in: /usr/lib/x86_64-linux-gnu/libc.so.6\n"
     },
     "air_export": {
      "status": "ok",
@@ -1349,7 +1349,7 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 37663190 panic: integer overflow\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x10089e863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x182e1207b in ??? (/usr/lib/system/libsystem_c.dylib)\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x10085da9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x10085d96b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10089f22f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x182d18d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/6c5adfaef98b3d6f6754df73ca2841c6/test --seed=0x86081159\n"
+     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 3650272 panic: integer overflow\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x10736cd in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x758bc244ad4c in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244ac20 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244ac04 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244b0c0 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244b1bc in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x101c4c4 in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x101c36c in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x107464f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x758bc242a600 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc242a717 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x101bee4 in _start (???)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/c57ce425c4aedd65bc18815f755572c1/test --seed=0x9e089c30\n"
     },
     "air_export": {
      "status": "ok",
@@ -1732,42 +1732,92 @@
     },
     "air_export": {
      "status": "ok",
-     "functions": 14,
+     "functions": 38,
      "filter": [
       "c_libc_string.",
       "zig.c_translation.",
       "c.string.strchr",
       "c.string.strcmp",
+      "compiler_rt.fastMemset",
+      "compiler_rt.memcmp",
+      "compiler_rt.memcpy.memcpyFast",
+      "compiler_rt.strlen",
       "c.string.strncmp",
+      "compiler_rt.memsetSmallPowerOf2__func_851",
+      "compiler_rt.shortMemset__func_852",
+      "mem.alignBackward__func_70",
+      "mem.alignForward__func_88",
       "mem.findScalar__func_55",
       "mem.len__func_563",
+      "mem.len__func_740",
+      "compiler_rt.shortMemset__func_853",
+      "compiler_rt.shortMemset__func_854",
+      "debug.assert",
       "mem.boundedOrderZ__func_742",
       "mem.findScalarPos__func_56",
       "mem.findSentinel__func_400",
+      "mem.findSentinel__func_741",
+      "mem.isValidAlignGeneric__func_74",
+      "compiler_rt.shortMemset__func_855",
+      "compiler_rt.shortMemset__func_856",
+      "compiler_rt.shortMemset__func_857",
+      "compiler_rt.shortMemset__func_858",
       "math.isPowerOfTwo__func_57",
+      "math.isPowerOfTwo__func_73",
       "math.order__func_726",
       "simd.firstTrue__func_58",
       "simd.firstTrue__func_59",
-      "debug.assert"
+      "compiler_rt.memsetSmallPowerOf2__func_859",
+      "compiler_rt.memsetSmallPowerOf2__func_860",
+      "compiler_rt.memsetSmallPowerOf2__func_863",
+      "compiler_rt.shortMemset__func_861",
+      "compiler_rt.shortMemset__func_862",
+      "compiler_rt.memsetSmallPowerOf2__func_864"
      ],
      "std_functions": [
       "c.string.strchr",
       "c.string.strcmp",
       "c.string.strncmp",
+      "compiler_rt.fastMemset",
+      "compiler_rt.memcmp",
+      "compiler_rt.memcpy.memcpyFast",
+      "compiler_rt.memsetSmallPowerOf2__func_851",
+      "compiler_rt.memsetSmallPowerOf2__func_859",
+      "compiler_rt.memsetSmallPowerOf2__func_860",
+      "compiler_rt.memsetSmallPowerOf2__func_863",
+      "compiler_rt.memsetSmallPowerOf2__func_864",
+      "compiler_rt.shortMemset__func_852",
+      "compiler_rt.shortMemset__func_853",
+      "compiler_rt.shortMemset__func_854",
+      "compiler_rt.shortMemset__func_855",
+      "compiler_rt.shortMemset__func_856",
+      "compiler_rt.shortMemset__func_857",
+      "compiler_rt.shortMemset__func_858",
+      "compiler_rt.shortMemset__func_861",
+      "compiler_rt.shortMemset__func_862",
+      "compiler_rt.strlen",
       "debug.assert",
       "math.isPowerOfTwo__func_57",
+      "math.isPowerOfTwo__func_73",
       "math.order__func_726",
+      "mem.alignBackward__func_70",
+      "mem.alignForward__func_88",
       "mem.boundedOrderZ__func_742",
       "mem.findScalarPos__func_56",
       "mem.findScalar__func_55",
       "mem.findSentinel__func_400",
+      "mem.findSentinel__func_741",
+      "mem.isValidAlignGeneric__func_74",
       "mem.len__func_563",
+      "mem.len__func_740",
       "simd.firstTrue__func_58",
       "simd.firstTrue__func_59"
      ],
      "unexported_callees": [
+      "debug.FullPanic((function 'defaultPanic')).castToNull",
       "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
       "debug.FullPanic((function 'defaultPanic')).exactDivisionRemainder",
+      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
       "debug.FullPanic((function 'defaultPanic')).outOfBounds",
       "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
       "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd",
@@ -1777,75 +1827,109 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "CALLEE_EXTERN_UNBOUND": 4,
-      "PROGRAM_FAILURE": 5
+      "INSTRUCTION_FAILURE": 14
      },
      "diagnostics": [
       {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'memset' has no definition in the program (an `export fn memset` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:memset' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'strlen' has no definition in the program (an `export fn strlen` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:strlen' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'memcpy' has no definition in the program (an `export fn memcpy` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:memcpy' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'memcmp' has no definition in the program (an `export fn memcmp` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:memcmp' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'memset' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
       },
       {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'strlen' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
       },
       {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'memcpy' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
       },
       {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'strlen' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
       },
       {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "c_libc_string.entry",
-       "message": "c_libc_string.entry: CALLEE_EXTERN_UNBOUND: extern function 'memcmp' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 14: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 14: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
       }
      ],
-     "diagnostic_count": 9
+     "diagnostic_count": 14
     }
    },
    "c_defined_functions": [
@@ -1873,7 +1957,12 @@
      "strlen"
     ]
    },
-   "gates": []
+   "gates": [
+    {
+     "id": "RT-VECTOR-PTRCAST",
+     "evidence": "compiler_rt:compiler_rt.memcpy.memcpyFast (line 14, 18, 19)"
+    }
+   ]
   },
   "linked_list": {
    "source_sha256": "acc9202d31e3e8617ea686cc5201505e616dd0811b6cedd81dd2f05edd0ac311",
@@ -2786,7 +2875,7 @@
     },
     "zig_native": {
      "status": "mismatch",
-     "log": "1/1 c_setjmp_longjmp_native.test.c_frontend_native...expected 1006, found 1000\nFAIL (TestExpectedEqual)\n0 passed; 0 skipped; 1 failed.\nerror: the following test command failed with exit code 1:\n$HOME/.cache/zig/o/b3fa3a5cb9bf430d4b6ed6ee844964a1/test --seed=0x40fe3cc\n"
+     "log": "1/1 c_setjmp_longjmp_native.test.c_frontend_native...expected 1006, found 1000\nFAIL (TestExpectedEqual)\n0 passed; 0 skipped; 1 failed.\nerror: the following test command failed with exit code 1:\n$HOME/.cache/zig/o/4f83c4a92aaa34d577d301943101e513/test --seed=0xb025078c\n"
     },
     "air_export": {
      "status": "ok",
@@ -2978,7 +3067,7 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 c_sort_callback_native.test.c_frontend_native...thread 435021 panic: integer overflow\n/tmp/x01-libc-full/work/sort_callback/c_sort_callback_native.zig:72:32: 0x107218d in by_value (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n/tmp/x01-libc-full/work/sort_callback/c_sort_callback_native.zig:57:50: 0x101aec2 in isort (test)\n            while ((j > @as(usize, 0)) and (cmp.?(@ptrCast(@alignCast(b + ((j -% @as(usize, 1)) *% size))), @ptrCast(@alignCast(b + (j *% size)))) > @as(c_int, 0))) : (j -%= 1) {\n                                                 ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x1073191 in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n../sysdeps/nptl/libc_start_call_main.h:59:16: 0x7db82ae2a600 in __libc_start_call_main (../sysdeps/x86/libc-start.c)\n../csu/libc-start.c:360:3: 0x7db82ae2a717 in __libc_start_main_impl (../sysdeps/x86/libc-start.c)\n???:?:?: 0x101a664 in _start (???)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/da5de0178450695ce8625197ce302ccd/test --seed=0xaa45616b\n"
+     "log": "1/1 c_sort_callback_native.test.c_frontend_native...thread 29681 panic: integer overflow\n$WORK/sort_callback/c_sort_callback_native.zig:72:32: 0x107435d in by_value (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n$WORK/sort_callback/c_sort_callback_native.zig:57:50: 0x101c6c3 in isort (test)\n            while ((j > @as(usize, 0)) and (cmp.?(@ptrCast(@alignCast(b + ((j -% @as(usize, 1)) *% size))), @ptrCast(@alignCast(b + (j *% size)))) > @as(c_int, 0))) : (j -%= 1) {\n                                                 ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10752e9 in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x79ff1042a600 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x79ff1042a717 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x101be74 in _start (???)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/8d95cb8141a04e8622a746a33fb7e0c6/test --seed=0x776283a0\n"
     },
     "air_export": {
      "status": "ok",
@@ -2995,27 +3084,10 @@
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "INSTRUCTION_FAILURE": 2
-     },
-     "diagnostics": [
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "c_sort_callback.by_value",
-       "message": "c_sort_callback.by_value: near line 6: a bitcast between an optional pointer (`?*T`) and another type is outside the subset"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "c_sort_callback.by_value",
-       "message": "c_sort_callback.by_value: near line 8: a bitcast between an optional pointer (`?*T`) and another type is outside the subset"
-      }
-     ],
-     "diagnostic_count": 2
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
     }
    },
    "c_defined_functions": [
@@ -3325,7 +3397,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: duff_sum\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/fba1a5522024b84e4fea30f0c9e0ce11/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/fba1a5522024b84e4fea30f0c9e0ce11/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/fba1a5522024b84e4fea30f0c9e0ce11/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced 2 more times\n"
+     "log": "error: ld.lld: undefined symbol: duff_sum\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced 2 more times\n"
     },
     "air_export": {
      "status": "ok",
@@ -3539,7 +3611,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: sum\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/ed1c9f8f4d309a8f52e7005f7c7dbf6b/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/ed1c9f8f4d309a8f52e7005f7c7dbf6b/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/ed1c9f8f4d309a8f52e7005f7c7dbf6b/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced 12 more times\n"
+     "log": "error: ld.lld: undefined symbol: sum\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced 12 more times\n"
     },
     "air_export": {
      "status": "ok",
@@ -3696,8 +3768,8 @@
     "ok": 39
    },
    "air2lean": {
-    "checked": 29,
-    "rejected": 10
+    "checked": 30,
+    "rejected": 9
    },
    "lean": {
     "guard_failed": 1,
@@ -3705,8 +3777,8 @@
    }
   },
   "headline": {
-   "air2lean": 2,
-   "gated": 10,
+   "air2lean": 1,
+   "gated": 11,
    "lean": 1,
    "lean_ok": 28
   },
@@ -3721,6 +3793,9 @@
     "libc_stdlib",
     "setjmp_longjmp",
     "sort_callback"
+   ],
+   "RT-VECTOR-PTRCAST": [
+    "libc_string"
    ],
    "TC-BITFIELD": [
     "bitfield_packet",
@@ -3739,10 +3814,10 @@
   },
   "rejection_codes_by_file": {
    "CALLEE_BLOCKED": 3,
-   "CALLEE_EXTERN_UNBOUND": 9,
+   "CALLEE_EXTERN_UNBOUND": 8,
    "CONSTANT_FAILURE": 2,
    "INSTRUCTION_FAILURE": 4,
-   "PROGRAM_FAILURE": 9
+   "PROGRAM_FAILURE": 8
   },
   "outcome_by_construct": {
    "64-bit arithmetic": {
@@ -3788,8 +3863,7 @@
     "lean_ok": 1
    },
    "libc string": {
-    "air2lean": 1,
-    "gated": 1
+    "gated": 2
    },
    "loops/break/continue": {
     "lean_ok": 1
