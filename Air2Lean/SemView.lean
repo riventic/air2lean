@@ -776,6 +776,7 @@ theorem optCast_noPtr (f : Func) (t s : TyId) {v : Value} (hv : v.noPtr = true) 
   repeat' split at hw
   all_goals (cases hw <;> simp_all [Value.noPtr])
 
+set_option maxHeartbeats 300000 in
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -807,7 +808,7 @@ only lanes of the operands. -/
 theorem evalLanes_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalLanes f env i) :=
   noPtr_partWise.evalLanes_ok (evalPure_noPtr h i) (fun v _ => operand_noPtr h v)
-    fun E' hE' i' => evalPure_noPtr (V := fun _ => none) (args := []) ⟨hE', fun _ _ _ _ hV => by cases hV⟩ i'
+    fun E' hE' i' => evalPure_noPtr (V := fun _ => none) (args := []) ⟨hE', fun _ _ _ _ hV => (by cases hV), h.noBlocks⟩ i'
 
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
 theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
