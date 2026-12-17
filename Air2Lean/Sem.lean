@@ -1,6 +1,7 @@
 import ZigLean.Mem
 import ZigLean.Endian
 import ZigLean.Float.Ops
+import ZigLean.Float.CompilerRt
 import Air2Lean.Air.Op
 import Air2Lean.SemAttr
 import Air2Lean.Program
@@ -540,13 +541,17 @@ def Value.bitsOf (w : Nat) : Value → Result (BitVec w)
 
 /-! ## Floats
 
-The float operations are those of the generated code at the default `--float-semantics ieee`
-(`docs/floats.md`; the semantics that proofs assume), each the `Zig.Float` function that
-`Air2Lean/Emit.lean` writes for the instruction, with the same selections by the function's
-dialect (its Zig version and target, `Dialect.floatRules`, `Dialect.f16MulAdd`). An example
-translated with `--float-semantics compiler-rt` has another model: the conformance run keeps
-it outside. The transcendental functions (`libm`) stay stuck: the model's `Zig.Float.libm` is
-opaque (premise MTH-02, `docs/air-semantics.md` §Floats). -/
+The float operations are those of the generated code (`docs/floats.md`), each the `Zig.Float`
+function that `Air2Lean/Emit.lean` writes for the instruction, with the same selections by the
+function's dialect: its Zig version and target (`Dialect.floatRules`, `Dialect.f16MulAdd`) and its
+`--float-semantics` (`Dialect.floatSemantics`): at the default `ieee` (the semantics that proofs
+assume) the IEEE operations, at `compiler-rt` the compiler_rt routines of the reference target
+where they differ (`floatRt`, the emitter's `FCtx.rtSuffix`). The transcendental functions
+(`libm`) stay stuck: the model's `Zig.Float.libm` is opaque (premise MTH-02,
+`docs/air-semantics.md` §Floats). -/
+
+/-- `--float-semantics compiler-rt` (`Dialect.floatSemantics`; the emitter's `FCtx.rtSuffix`). -/
+def floatRt (f : Func) : Bool := f.dialect.floatSemantics == .compilerRt
 
 /-- `Zig.Float.softF80Chk` over the `f80` operands among `vs` where `f80` is soft-float
 (aarch64, `Dialect.floatRules`): there a float operation reads its `f80` operands through
@@ -575,11 +580,12 @@ def floatBin (f : Func) (env : Env) (fmt : FloatFmt) (a b : Val)
   let y ← vb.asFloat fmt
   pure (.float fmt (← softF80 f [va, vb] (k x y)))
 
-def floatArith (op : ArithOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Zig.Float fmt :=
+/-- `+`, `-`, `*`; at `compiler-rt` the multiply is `Float.mulRt` (soft `f128`). -/
+def floatArith (f : Func) (op : ArithOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Zig.Float fmt :=
   match op with
   | .add => Zig.Float.add a b
   | .sub => Zig.Float.sub a b
-  | .mul => Zig.Float.mul a b
+  | .mul => if floatRt f then Zig.Float.mulRt a b else Zig.Float.mul a b
 
 def floatCmp (op : CmpOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Bool :=
   match op with
@@ -590,27 +596,49 @@ def floatCmp (op : CmpOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Bool :=
   | .eq => Zig.Float.eq a b
   | .ne => Zig.Float.ne a b
 
-def floatRoundFn (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float fmt) : Result (Zig.Float fmt) :=
+/-- `@floor`/`@ceil`/`@trunc`/`@round`. At `compiler-rt` an `f80` operand takes the target's
+routine where it differs (the emitter's `.floatRound` arm): before Zig 0.16.0 `@floor`/`@ceil`
+through the legacy extension (`floorRtLegacyChk`), on 0.17.1 `@trunc` keeping a pseudo-denormal
+(`truncRt017Chk`). -/
+def floatRoundFn (f : Func) (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float fmt) :
+    Result (Zig.Float fmt) :=
+  let rt (v : ZigVersion.CompilerRt) := floatRt f && fmt == .f80 && f.dialect.version.compilerRt == v
   match op with
-  | .floor => Zig.Float.floorChk x
-  | .ceil => Zig.Float.ceilChk x
-  | .trunc => Zig.Float.truncChk x
+  | .floor => if rt .legacy then Zig.Float.floorRtLegacyChk x else Zig.Float.floorChk x
+  | .ceil => if rt .legacy then Zig.Float.ceilRtLegacyChk x else Zig.Float.ceilChk x
+  | .trunc => if rt .v017 then Zig.Float.truncRt017Chk x else Zig.Float.truncChk x
   | .round => Zig.Float.roundChk x
 
+/-- The rounded quotient `a / b` that the division family rounds on (the emitter's
+`FCtx.floatDivSuffix`): `Float.div`; at `compiler-rt` compiler_rt's `f128` division before Zig
+0.16.0 (`divRt`) and from it (`divRt016`), and aarch64's soft-float `f80` division `__divxf3`
+(`divXf3`, every version). -/
+def floatQuot (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt
+  | .f80, a, b =>
+    if floatRt f && f.dialect.floatRules == .aarch64 then Zig.Float.divXf3 a b else anyFmt a b
+  | _, a, b => anyFmt a b
+where
+  /-- The quotient in every format (`divXf3` is `f80` only). -/
+  anyFmt {fmt : FloatFmt} (a b : Zig.Float fmt) : Zig.Float fmt :=
+    if !floatRt f then Zig.Float.div a b
+    else if f.dialect.version.compilerRt == .legacy then Zig.Float.divRt a b
+    else Zig.Float.divRt016 a b
+
 /-- The division family on floats (`docs/floats.md` §Semantics): `div_trunc`, `div_floor` and
-`div_ceil` divide once, rounded, then round to an integer; `rem` and `mod` are exact, with
-group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless the
-quotient is exact. No operation checks its divisor: a zero divisor gives an infinity or a NaN.
+`div_ceil` divide once, rounded (`floatQuot`), then round to an integer; `rem` and `mod` are
+exact, with group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless
+the quotient is exact. No operation checks its divisor: a zero divisor gives an infinity or a NaN.
 Each is the meaning of the instruction alone: `@divExact` with safety is a `div_trunc` under a
 check (`exactDivChecked`), which this states as native code runs it. -/
-def floatDivFn (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Result (Zig.Float fmt) :=
+def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
+    Result (Zig.Float fmt) :=
   match op with
-  | .divTrunc => pure (Zig.Float.divTrunc a b)
-  | .divFloor => pure (Zig.Float.divFloor a b)
-  | .divCeil => pure (Zig.Float.divCeil a b)
-  | .divExact => Zig.Float.divExactChk a b (Zig.Float.div a b)
-  | .rem => Zig.Float.remChk a b
-  | .mod => Zig.Float.modChk a b
+  | .divTrunc => pure (Zig.Float.trunc (floatQuot f a b))
+  | .divFloor => pure (Zig.Float.floor (floatQuot f a b))
+  | .divCeil => pure (Zig.Float.ceil (floatQuot f a b))
+  | .divExact => Zig.Float.divExactChk a b (floatQuot f a b)
+  | .rem => if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
+  | .mod => if floatRt f then Zig.Float.modRtChk a b else Zig.Float.modChk a b
 
 /-- `@sqrt`: correctly rounded, except before Zig 0.16.0 (`CompilerRt.legacy`) `f128`, and `f80`
 on aarch64, which compiler_rt rounds through `f64` (`docs/floats.md` §Per-version differences). -/
@@ -627,23 +655,38 @@ def floatSqrt (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt
 instruction for `f32`/`f64` (`fmaFused`, which leaves `f80`/`f128` to compiler_rt), the reference
 rule (`fmaChk`) elsewhere; an `f16` by `Dialect.f16MulAdd`: the fused `f16` instruction, through
 `f32` (`fmaChk`'s `f16` case), or the `f64` operation on the extended operands rounded to `f16`
-(the target's `f64` multiply-add, or a multiply and an add). -/
+(the target's `f64` multiply-add, or a multiply and an add). At `compiler-rt` the fused and the
+reference rule are compiler_rt's (`fmaFusedOf`, `fmaChkOf`), except for an `f16` done in `f64` by
+the target's own instruction (`F16MulAdd.viaF64 false`). -/
 def floatMulAdd (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt →
     Result (Zig.Float fmt)
   | .f16, a, b, c =>
     let wide (x : Zig.Float .f16) := Zig.Float.conv .f64 x
     match f.dialect.f16MulAdd with
-    | .fused => pure (Zig.Float.fmaFused a b c)
-    | .viaF32 => Zig.Float.fmaChk a b c
-    | .viaF64 _ =>
+    | .fused => pure (fmaFusedOf a b c)
+    | .viaF32 => fmaChkOf (floatRt f) a b c
+    | .viaF64 libcall =>
       if f.dialect.floatRules == .aarch64 then
-        pure (Zig.Float.conv .f16 (Zig.Float.fmaFused (wide a) (wide b) (wide c)))
-      else Zig.Float.conv .f16 <$> Zig.Float.fmaChk (wide a) (wide b) (wide c)
+        pure (Zig.Float.conv .f16 (fmaFusedOf (wide a) (wide b) (wide c)))
+      else Zig.Float.conv .f16 <$> fmaChkOf (floatRt f && libcall) (wide a) (wide b) (wide c)
     | .viaF64MulAdd =>
       pure (Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul (wide a) (wide b)) (wide c)))
   | _, a, b, c =>
-    if f.dialect.floatRules == .aarch64 then pure (Zig.Float.fmaFused a b c)
-    else Zig.Float.fmaChk a b c
+    if f.dialect.floatRules == .aarch64 then pure (fmaFusedOf a b c)
+    else fmaChkOf (floatRt f) a b c
+where
+  /-- The fused instruction (`fmaFused`); at `compiler-rt` with compiler_rt's `f80`/`f128`
+  routine, 0.17.1's from it (the emitter's `FCtx.fmaRtSuffix`). -/
+  fmaFusedOf {fmt : FloatFmt} (a b c : Zig.Float fmt) : Zig.Float fmt :=
+    if !floatRt f then Zig.Float.fmaFused a b c
+    else if f.dialect.version.compilerRt == .v017 then Zig.Float.fmaRt017Fused a b c
+    else Zig.Float.fmaRtFused a b c
+  /-- The reference rule (`fmaChk`); with `rt` compiler_rt's routine, 0.17.1's from it. -/
+  fmaChkOf (rt : Bool) {fmt : FloatFmt} (a b c : Zig.Float fmt) :
+      Result (Zig.Float fmt) :=
+    if !rt then Zig.Float.fmaChk a b c
+    else if f.dialect.version.compilerRt == .v017 then Zig.Float.fmaRt017Chk a b c
+    else Zig.Float.fmaRtChk a b c
 
 /-- An operand of an error-union type. -/
 def errUnionOperand (f : Func) (env : Env) (v : Val) : Result Value :=
@@ -827,10 +870,10 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   match i.op with
   | .arith op mode a b => match floatTy? f i.ty with
     -- A float operation has no overflow mode: it rounds.
-    | some fmt => floatBin f env fmt a b fun x y => pure (floatArith op x y)
+    | some fmt => floatBin f env fmt a b fun x y => pure (floatArith f op x y)
     | none => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
   | .div op a b => match floatTy? f i.ty with
-    | some fmt => floatBin f env fmt a b (floatDivFn op)
+    | some fmt => floatBin f env fmt a b (floatDivFn f op)
     | none => intBin f env i.ty a b fun s _ x y => divFn op s x y
   | .minMax isMax a b => match floatTy? f i.ty with
     -- `@min`/`@max` of `+0` and `-0`, or of a signaling NaN and a number, is `.unspecified`.
@@ -839,7 +882,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | none => intBin f env i.ty a b fun s _ x y =>
       pure (if isMax then Zig.max s x y else Zig.min s x y)
   | .divFloat a b => match floatTy? f i.ty with
-    | some fmt => floatBin f env fmt a b fun x y => pure (Zig.Float.div x y)
+    | some fmt => floatBin f env fmt a b fun x y => pure (floatQuot f x y)
     | none => stuck
   | .mulAdd a b c => match floatTy? f i.ty with
     | some fmt => do
@@ -862,13 +905,14 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | some fmt => floatUn f env fmt a fun x => pure (floatSqrt f x)
     | none => stuck
   | .floatRound op a => match floatTy? f i.ty with
-    | some fmt => floatUn f env fmt a (floatRoundFn op)
+    | some fmt => floatUn f env fmt a (floatRoundFn f op)
     | none => stuck
   -- `@floatCast`: to the result's format, from any format.
   | .floatConv a => match floatTy? f i.ty with
     | some fmt₂ => do
       match ← operand f env a with
-      | v@(.float _ x) => pure (.float fmt₂ (← softF80 f [v] (Zig.Float.convChk fmt₂ x)))
+      | v@(.float _ x) => pure (.float fmt₂ (← softF80 f [v]
+          (if floatRt f then Zig.Float.convRtChk fmt₂ x else Zig.Float.convChk fmt₂ x)))
       | _ => stuck
     | none => stuck
   -- `@floatFromInt`: rounded to nearest, by the integer's signedness.

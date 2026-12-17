@@ -382,10 +382,13 @@ def runLine (p : Program) (f : Func) (input : Input) (args : List Value) (m0 : Z
 
 def str (s : String) : Json := .str s
 
-/-- One AIR file as the translator reads it: parsed, normalized, checked (`Air2Lean.processOne`,
-whose module declares the translator's `main`). -/
-def decode (contents : String) : Except String Func := do
+/-- One AIR file as the translator reads it: parsed, normalized, its dialect given the example's
+translation options (`Dialect.withOptions`, as `Air2Lean/Main.lean` applies them), checked
+(`Air2Lean.processOne`, whose module declares the translator's `main`). -/
+def decode (floatSemantics : FloatSemantics) (noLibc : Bool) (contents : String) :
+    Except String Func := do
   let f ← normalize (← Raw.parseFile contents)
+  let f := { f with dialect := f.dialect.withOptions noLibc floatSemantics }
   check f
   pure f
 
@@ -424,15 +427,13 @@ def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
   let fns ← IO.ofExcept (ex.getObjValAs? (Array String) "functions")
   let inputs ← IO.ofExcept (ex.getObjValAs? String "inputs")
-  -- An example whose model is not the one `Sem` states (`conformance.py`: one translated with
-  -- `--float-semantics compiler-rt`) is outside as a whole.
-  if let .ok (why : String) := ex.getObjValAs? String "outside" then
-    for fn in fns do out.putStrLn (skipRecord name fn #[(name, s!"harness: {why}", 0)]).compress
-    out.flush
-    return
+  let some floatSemantics := (ex.getObjValAs? String "float_semantics").toOption.bind
+      FloatSemantics.ofName?
+    | throw (IO.userError s!"{name}: the manifest has no valid float_semantics")
+  let noLibc ← IO.ofExcept (ex.getObjValAs? Bool "no_libc")
   let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
   let (_, texts) := Anon.renumberAllWithNames texts
-  let records ← match texts.mapM decode with
+  let records ← match texts.mapM (decode floatSemantics noLibc) with
     | .ok funcs =>
       let p : Program := ⟨funcs, #[]⟩
       fns.mapM fun fn => runFunction p name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") execute

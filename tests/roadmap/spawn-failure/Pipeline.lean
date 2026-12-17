@@ -110,12 +110,12 @@ private def fallbackChecks : IO Unit := do
   require ((spawnTargets onlyConcurrent).size == 1 &&
     (emitSpawnFallbacks onlyConcurrent descriptions).isEmpty)
     "concurrent-only target rendered an unused fallback"
-  let output := emit mixed "Mixed" "" .ieee #[] .fallible
+  let output := emit mixed "Mixed" "" #[] .fallible
   require (hasText output "Zig.spawnWithPolicyC .fallible" &&
     hasText output "Zig.groupConcurrentWithPolicyC .fallible" &&
     hasText output "Zig.groupAsyncWithPolicyC .fallible" &&
     hasText output "worker capture0 capture1") "mixed-site emission lost a call path"
-  let base := mkFCtx task #[] #[("worker", "worker")] .ieee #[] #[]
+  let base := mkFCtx task #[] #[("worker", "worker")] #[] #[]
   let bare := { base with spawnSemantics := .fallible, spawnFallbacks := #[("worker", "FIRST"), ("worker", "SECOND"), ("late", "LAST")] }
   let prepared := bare.prepareSpawnFallbacks
   require (bare.spawnFallback "worker" == "FIRST" && prepared.spawnFallback "worker" == "FIRST" &&
@@ -126,7 +126,7 @@ private def fallbackChecks : IO Unit := do
     let callee := Val.func "Io.Group.async" false (some workerName)
     require (bare.threadCall #[] .groupAsync callee #[] ==
       prepared.threadCall #[] .groupAsync callee #[]) "prepared/unprepared async emission differs"
-  let standalone := emitOneFunction async #[] #[("worker", "worker")] .ieee #[] #[] #[]
+  let standalone := emitOneFunction async #[] #[("worker", "worker")] #[] #[] #[]
     #[async.name] .fallible bare.spawnFallbacks
   require (hasText standalone.defn "FIRST" && !hasText standalone.defn "SECOND")
     "standalone function emission did not prepare a first-match fallback map"
@@ -144,9 +144,9 @@ def main (args : List String) : IO Unit := do
   for (version, label) in #[("0.14.1", "14"), ("0.15.2", "15"), ("0.16.0", "16")] do
     let fs ← checked #[spawner version "Thread.spawn", worker version]
     require (checkFallibleSpawnCalls fs |>.toOption.isSome) s!"rejected supported {version}"
-    require (emit fs "Synthetic" "" == emit fs "Synthetic" "" .ieee #[] .available)
+    require (emit fs "Synthetic" "" == emit fs "Synthetic" "" #[] .available)
       "default emission changed from explicit available policy"
-    let output := emit fs "Synthetic" "" .ieee #[] .fallible
+    let output := emit fs "Synthetic" "" #[] .fallible
     require (hasText output "Thread assignment policy: fallible") "fallible header lost"
     require (hasText output "Zig.spawnWithPolicyC .fallible") "fallible spawn wrapper lost"
     IO.FS.writeFile (System.FilePath.mk directory / s!"spawn-{label}.lean")
@@ -165,7 +165,7 @@ def main (args : List String) : IO Unit := do
       ("Io.Group.concurrent", "concurrent", "groupConcurrentWithPolicyC")] do
     let fs ← checked #[spawner "0.16.0" callee, worker "0.16.0"]
     require (checkFallibleSpawnCalls fs |>.toOption.isSome) "supported group boundary rejected"
-    let output := emit fs "Synthetic" "" .ieee #[] .fallible
+    let output := emit fs "Synthetic" "" #[] .fallible
     require (hasText output s!"Zig.{op} .fallible") "wrong group wrapper name"
     if label == "async" then
       require (hasText output "worker capture0 capture1") "caller fallback lost complete captures"

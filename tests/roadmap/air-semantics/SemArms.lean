@@ -1303,6 +1303,53 @@ def floatDivChecks : List Check := [
   bad "float.div.trunc.f80.unnormal.aarch64" (withDialect aarch64 (fdiv .divTrunc tF80))
     [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified]
 
+/-- The dialect of Zig `v` translated with `--float-semantics compiler-rt`. -/
+def rtAt (v : ZigVersion) : Dialect := { Dialect.ofVersion v with floatSemantics := .compilerRt }
+
+def f128MinNormal := fv .f128 0x00010000000000000000000000000000
+def f128Two := fv .f128 0x40000000000000000000000000000000
+/-- An `f80` pseudo-denormal (exponent 0, integer bit set): the model's value `2⁻¹⁶³⁸²`. -/
+def f80Pseudo := fv .f80 0x00008000000000000000
+/-- `(2 - 2⁻¹¹²)·2³⁰` and `(2 - 2⁻¹¹²)·2³¹` as `f128`. -/
+def f128X30 := fv .f128 0x401dffffffffffffffffffffffffffff
+def f128X31 := fv .f128 0x401effffffffffffffffffffffffffff
+
+/-- `--float-semantics compiler-rt` (`Dialect.floatSemantics`): the routines of the reference
+target where they differ from IEEE, each against the same input at `ieee`. -/
+def floatRtChecks : List Check := [
+  -- Before Zig 0.16.0 compiler_rt's `f128` division flushes a subnormal quotient to zero.
+  good "float.div.f128.subnormal" (withDialect (.ofVersion .v0_15_2) (bin tF128 tF128 .divFloat))
+    [f128MinNormal, f128Two] (fv .f128 0x00008000000000000000000000000000),
+  good "float.rt.div.f128.flush" (withDialect (rtAt .v0_15_2) (bin tF128 tF128 .divFloat))
+    [f128MinNormal, f128Two] (fv .f128 0),
+  -- `@divFloor` floors the flushed quotient: `-0`, where the IEEE quotient floors to `-1`.
+  good "float.div.floor.f128.subnormal" (withDialect (.ofVersion .v0_15_2) (fdiv .divFloor tF128))
+    [fv .f128 0x80010000000000000000000000000000, f128Two] (fv .f128 0xbfff0000000000000000000000000000),
+  good "float.rt.div.floor.f128.flush" (withDialect (rtAt .v0_15_2) (fdiv .divFloor tF128))
+    [fv .f128 0x80010000000000000000000000000000, f128Two] (fv .f128 0x80000000000000000000000000000000),
+  -- 0.17.1's `f80` `@trunc` leaves a pseudo-denormal whose `f128` extension is zero unspecified.
+  good "float.trunc.f80.pseudo" (withDialect (.ofVersion .v0_17_1) (un tF80 tF80 (.floatRound .trunc)))
+    [f80Pseudo] (fv .f80 0),
+  bad "float.rt.trunc.f80.pseudo" (withDialect (rtAt .v0_17_1) (un tF80 tF80 (.floatRound .trunc)))
+    [f80Pseudo] .unspecified,
+  good "float.rt.trunc.f80.pseudo.016" (withDialect (rtAt .v0_16_0) (un tF80 tF80 (.floatRound .trunc)))
+    [f80Pseudo] (fv .f80 0),
+  -- Before 0.16.0 `@floor` extends an `f80` to `f128`, which drops a pseudo-denormal's integer bit.
+  good "float.floor.f80.pseudo" (withDialect (.ofVersion .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+    [fv .f80 0x80008000000000000000] (fv .f80 0xBFFF8000000000000000),
+  good "float.rt.floor.f80.pseudo.legacy" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+    [fv .f80 0x80008000000000000000] (fv .f80 0x80000000000000000000),
+  -- compiler_rt's soft `f128` multiply (`mulf3`) and `fmaq` round `x²` of
+  -- `x = (2 - 2⁻¹¹²)·2³⁰` one unit lower than IEEE (`tests/review/Floats.lean`).
+  good "float.mul.f128" (bin tF128 tF128 (.arith .mul .checked)) [f128X30, f128X30]
+    (fv .f128 0x403cfffffffffffffffffffffffffffe),
+  good "float.rt.mul.f128" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+    [f128X31, f128X31] (fv .f128 0x403efffffffffffffffffffffffffffd),
+  good "float.muladd.f128" (withDialect (.ofVersion .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
+    (fv .f128 0x403cfffffffffffffffffffffffffffe),
+  good "float.rt.muladd.f128" (withDialect (rtAt .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
+    (fv .f128 0x403cfffffffffffffffffffffffffffd)]
+
 def floatChecks : List Check := [
   -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
   good "float.add" (bin tF64 tF64 (.arith .add .checked)) [d1, d2] d3,
@@ -1387,7 +1434,7 @@ def floatChecks : List Check := [
   good "float.f80.unnormal.aarch64.neg" (withDialect aarch64 (un tF80 tF80 .neg))
     [fv .f80 0x3FFF0000000000000000] (fv .f80 0xBFFF0000000000000000),
   stuckOn "float.libm" (un tF64 tF64 (.libm .sin)) [d1]] ++
-  floatDivChecks ++
+  floatDivChecks ++ floatRtChecks ++
   fcmpRow "lt" .lt true false false ++ fcmpRow "le" .le true true false ++
   fcmpRow "gt" .gt false false true ++ fcmpRow "ge" .ge false true true ++
   fcmpRow "eq" .eq false true false ++ fcmpRow "ne" .ne true false true
