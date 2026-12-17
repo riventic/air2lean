@@ -452,7 +452,8 @@ theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     refine WP.bind (WP.callRC_ok (v := b - 1) (by rw [Auto.sub_ok (by simp; omega)]; rfl) ?_)
     try simp only [StateT.run_get, pure_bind, hsb]
     refine WP.bind (WP.callRC_ok (v := b - 1 - 65536)
-      (by dsimp only; rw [Auto.sub_ok (by bv_omega)]; rfl) ?_)
+      (by try dsimp only
+          rw [Auto.sub_ok (by bv_omega)]; rfl) ?_)
     try simp only [StateT.run_get, pure_bind, hsb]
     refine WP.bind (FCond.wp_consume hC (exp := b) (new := b - 1 - 65536) (by omega) (by bv_omega)
       (gRD_ph hC) hi
