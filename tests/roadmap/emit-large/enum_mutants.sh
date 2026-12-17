@@ -36,7 +36,7 @@ mutate() {  # NAME NS THEOREM PYTHON-REWRITE
     tests/roadmap/emit-large/enum_mutants.sh "$mutant"
 }
 lean_cmd=("$@")
-mutate tag-tree-node-misplaced BigEnumSparse sparse_of_tag '
+mutate 'tag-tree-node-misplaced' BigEnumSparse sparse_of_tag '
 import re, sys
 text = open(sys.argv[1]).read()
 leaves = list(re.finditer(r"\(\.node \.nil (\d+) (\.v\d+) \.nil\)", text))
@@ -46,7 +46,7 @@ assert int(lo.group(1)) == 0 and lo.start() < hi.start()
 text = text[:lo.start()] + hi.group(0) + text[lo.end():hi.start()] + lo.group(0) + text[hi.end():]
 open(sys.argv[2], "w").write(text)
 '
-mutate tag-tree-item-dropped BigEnumDense256 dense256_of_tag '
+mutate 'tag-tree-item-dropped' BigEnumDense256 dense256_of_tag '
 import sys
 text = open(sys.argv[1]).read()
 assert text.count("(.node .nil 0 .v0 .nil)") == 1
