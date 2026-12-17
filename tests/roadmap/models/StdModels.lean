@@ -139,7 +139,8 @@ def main : IO Unit := do
   require ((rejectedThreadFn? "Io.Select(union).async__anon_9").isSome) "Select rejection"
   require ((rejectedThreadFn? "Io.concurrent__anon_3").isSome) "Io.concurrent rejection"
   require ((stdModel? "Io.Futurex(u32).await").isNone) "generic prefix is exact"
-  require ((stdModel? "Io.async").map (·.zigVersions) == some #[.v0_16_0]) "futures are 0.16.0 only"
+  require ((stdModel? "Io.async").map (·.zigVersions) == some #[.v0_16_0, .v0_17_1])
+    "futures are 0.16.0 and 0.17.1"
 
   let raw ← get <| Raw.parseFile (← IO.FS.readFile "tests/roadmap/models/client.json")
   let f ← get <| normalize raw
@@ -179,9 +180,10 @@ def main : IO Unit := do
   -- A rejection row qualifies no version; it is rejected in every version.
   require (!qualifies "Io.futexWaitTimeout" .v0_17_1 && (rejectedThreadFn? "Io.futexWaitTimeout").isSome)
     "a rejection holds in every version"
-  -- C07 detach and the C08 future API are audited for 0.16.0 only.
-  for symbol in #["Thread.detach", "Io.async", "Io.checkCancel"] do
-    require (!qualifies symbol .v0_17_1) s!"{symbol}: not qualified for 0.17.1"
+  -- C07 detach is audited for 0.16.0 only; the C08 future API for 0.16.0 and 0.17.1.
+  require (!qualifies "Thread.detach" .v0_17_1) "Thread.detach: not qualified for 0.17.1"
+  for symbol in #["Io.async", "Io.Future.await", "Io.Future.cancel", "Io.checkCancel"] do
+    require (qualifies symbol .v0_17_1 && !qualifies symbol .v0_15_2) s!"{symbol}: 0.16.0 and 0.17.1"
   expectError (checkProgram #[atVersion .v0_17_1 (caller f "client" "Thread.Futex.wait")])
     "Thread.Futex.wait qualified Zig 0.14.1, 0.15.2"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "mem.Allocator.realloc__anon_1")])
@@ -190,7 +192,7 @@ def main : IO Unit := do
     "Thread.detach qualified Zig 0.16.0"
   expectError (checkProgram #[caller f "client" "Thread.detach"]) "has an incompatible Thread/void signature"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "Io.Future(u8).await")])
-    "Io.Future.await qualified Zig 0.16.0"
+    "Io.Future.await qualified Zig 0.16.0, 0.17.1"
   expectError (checkProgram #[caller f "client" "Io.concurrent__anon_1"])
     "Io.concurrent is not a qualified async API"
   -- An empty review list qualifies nothing (it never means "every audited version").

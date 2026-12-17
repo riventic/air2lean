@@ -280,8 +280,8 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
   -- the body is still inspected under a placeholder of the valid fields, but the unit can
   -- neither pass nor join the cross-file profile comparison.
   let (profile?, profileErrors) := (BuildProfile.collect json schema zigVersion).run #[]
-  for message in profileErrors do
-    log := log.add { (boundary file name .profileFailure .profile .validationFailure s!"{fnName}: {message}") with
+  for v in profileErrors do
+    log := log.add { (boundary file name v.code .profile .validationFailure s!"{fnName}: {v.message}") with
       fatal := profile?.isNone }
   let some profile := profile?
     | return (unit, log.add (skipped file name .normalize "decoded_AIR_profile"))
@@ -484,7 +484,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
     -- models, no proof API, the default `SplitBound`) under the declared device, which the
     -- lowering reads; the namespace and prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
-      let parts := emitParts funcs "" .ieee #[] spawnPolicy (device := device)
+      let parts := emitParts funcs "" #[] spawnPolicy (device := device)
       log := log.record {
         code := .recursiveGroupLimit
         phase := .program

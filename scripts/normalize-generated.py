@@ -6,9 +6,11 @@ verify the report's full generated hash before permitting metadata-only normaliz
 This receipt records checked inputs; it is not a semantic preservation theorem.
 """
 import argparse
+import functools
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -37,9 +39,36 @@ def digest(data):
 
 
 # `Target.requiredFeatures` (Air2Lean/Air/Dialect.lean) by architecture: the CPU features a
-# profile must list. aarch64: the float rules need the float instructions.
+# profile must list. aarch64: the float rules need the float instructions; x86_64: SSE, not x87.
 # tests/roadmap/profiles/test_required_features.py fails when this copy and the Lean rows differ.
-REQUIRED_FEATURES = {"aarch64": ("fp_armv8",)}
+REQUIRED_FEATURES = {"aarch64": ("fp_armv8",), "x86_64": ("sse", "sse2")}
+# `Target.sweptFeatures`: the CPU features a profile of a swept architecture may list, per Zig
+# version (docs/architecture-audit/unprobed-cpu-feature-sets.md). Read from the translator's own
+# generated module, not copied: `tests/roadmap/aarch64-abi/feature_sweep.py emit` writes it from
+# the feature-sweep records.
+SWEPT_FEATURES = Path(__file__).resolve().parent.parent / "Air2Lean/Air/CpuFeatures.lean"
+
+
+def swept_features(text=None):
+    """{arch: {zig version: frozenset of admitted features}} of `Target.sweptFeatures`."""
+    out, arch, version = {}, None, None
+    for line in (SWEPT_FEATURES.read_text(encoding="utf-8") if text is None else text).splitlines():
+        if m := re.fullmatch(r'  \("(\w+)", \[', line):
+            arch = out.setdefault(m.group(1), {})
+        elif m := re.fullmatch(r"    \(\.v(\d+)_(\d+)_(\d+), \[", line):
+            version = ".".join(m.groups())
+            arch[version] = frozenset()
+        elif arch is not None and version is not None and line.startswith("      \""):
+            arch[version] |= frozenset(re.findall(r'"([^"]+)"', line))
+    if not out:
+        raise ValueError(f"{SWEPT_FEATURES}: no Target.sweptFeatures rows")
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def committed_swept_features():
+    """`swept_features()` of the committed module, read once per process."""
+    return swept_features()
 
 
 def profile_for_air(doc):
@@ -102,6 +131,15 @@ def profile_for_air(doc):
     for feature in REQUIRED_FEATURES.get(target[0], ()):
         if feature not in fs:
             raise ValueError(f"incompatible target profile: the {target[0]} model needs the CPU feature {feature}")
+    swept = committed_swept_features().get(target[0])
+    if swept is not None:
+        if version not in swept:
+            raise ValueError(f"incompatible target profile: the {target[0]} model has no feature-sweep "
+                             f"record for Zig {version}")
+        for feature in fs:
+            if feature not in swept[version]:
+                raise ValueError(f"incompatible target profile: the CPU feature {feature} is outside "
+                                 f"the {target[0]} model at Zig {version}")
     if (p["build_mode"] not in {"Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"} or
             p["float_mode"] != "per-instruction" or p["error_layout"] != "type-table" or
             p["export_stage"] != "analyzed-air"):

@@ -70,7 +70,7 @@ The schema vocabulary is fixed independently of message text:
 
 | Field | Values |
 | --- | --- |
-| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `SEQ_CST_LOWERING`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL` |
+| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `SEQ_CST_LOWERING`, `CPU_FEATURE_UNMODELLED`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL` |
 | `phase` | `cli`, `input`, `decode`, `canonicalize`, `normalize`, `check`, `program`, `profile` |
 | `category` | `malformed_input`, `unsupported_semantics`, `validation_failure`, `resource_limit`, `io_failure`, `skipped_prerequisite` |
 | `anchor.id_space` | `unavailable`, `exported`, `canonical` |
@@ -120,6 +120,17 @@ the model's SC floors exclude, is architecturally allowed
 look for the earlier store. An `.acquire` or `.monotonic` 16-byte load, and a CPU without `lse2`
 (`caspal` or an `ldaxp`/`stlxp` loop), are accepted. It replaces the generic `INSTRUCTION_FAILURE` check of that
 instruction.
+
+`CPU_FEATURE_UNMODELLED` (phase `profile`, category `validation_failure`, no anchor) marks a
+profile whose CPU feature set is outside its target's model. Either it lacks a feature the
+target's rules need (`Target.requiredFeatures`: aarch64's `fp_armv8`, x86_64's `sse` and
+`sse2`), or, on aarch64, it has a feature without evidence at its Zig version
+(`Target.sweptFeatures`). The evidence is `tests/roadmap/aarch64-abi/features/<version>.txt`: one
+row per feature, switched at the probed CPUs, with whether `Lowering.lean` checks the resulting
+lowering; a feature is admitted when all its rows are `same` or `checked`, and a feature the
+record does not name is rejected.
+The same validation used to be a `PROFILE_FAILURE`
+([architecture-audit/unprobed-cpu-feature-sets.md](architecture-audit/unprobed-cpu-feature-sets.md)).
 
 `ASM_VOLATILE_EFFECT` (phase `check`, category `unsupported_semantics`, canonical instruction
 anchor) marks inline asm that is neither on the reviewed allowlist (`Air2Lean/AsmAllowlist.lean`)

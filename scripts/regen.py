@@ -402,6 +402,9 @@ def step_provenance(check, allow_commit, written):
 
 # name, scope, outputs, function; in dependency order (provenance is handled last, separately).
 STEPS = [
+    ('cpu-features', 'pr', ['Air2Lean/Air/CpuFeatures.lean (from tests/roadmap/aarch64-abi/features)'],
+     simple([PY, '-B', 'tests/roadmap/aarch64-abi/feature_sweep.py', 'emit', '--check'],
+            [PY, '-B', 'tests/roadmap/aarch64-abi/feature_sweep.py', 'emit'])),
     ('translator', 'pr', [], step_translator),
     ('precompiled', 'pr', ['lakefile.toml (the globs of FsymDeps)'],
      simple([PY, '-B', 'scripts/lean-deps.py', '--precompiled', 'check'],
@@ -429,6 +432,8 @@ STEPS = [
      simple([PY, 'scripts/register.py', 'check'], [PY, 'scripts/register.py', 'generate'])),
     ('engine-ledger', 'pr', ['docs/engine-ledger.md', 'ROADMAP.md (the engine-ledger row count)'],
      simple([PY, '-B', 'scripts/engine-ledger.py', 'check'], [PY, '-B', 'scripts/engine-ledger.py', 'generate'])),
+    ('target-matrix', 'pr', ['docs/target-matrix.md (marked tables)'],
+     simple([PY, '-B', 'scripts/target-matrix.py', 'check', '--page-only'], [PY, '-B', 'scripts/target-matrix.py', 'render'])),
     ('support-matrix', 'pr', ['docs/support-matrix.md', 'README.md and PLAN.md (marked regions)'],
      simple([PY, 'scripts/support-matrix.py', 'check'], [PY, 'scripts/support-matrix.py', 'generate'])),
     ('claims', 'pr', ['tests/roadmap/claims/fixture-report.json'], step_claims),

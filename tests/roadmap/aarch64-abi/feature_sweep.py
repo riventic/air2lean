@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Which aarch64 CPU features change the lowering of an atomic operation beyond what is checked.
+
+  feature_sweep.py record --zig ZIG --output FILE [--jobs N] [--lean CMD]
+  feature_sweep.py emit [--check]
+
+`record` compiles `lowering.zig` (every atomic operation, width and ordering; docs/aarch64-abi.md
+§Lowering of atomics) to assembly with the stock compiler ZIG at three probed CPUs that span the
+features the lowering rules read (`BASES`), and at each such CPU with one feature of Zig's aarch64 feature list switched (`<base>+<f>` where the
+base lacks it, `<base>-<f>` where it has it). A switched CPU whose `lower` rows equal its base's is
+`same`; otherwise `Lowering.lean` checks its rows (with the switched CPU's own `lse2`), and it is
+`checked` when they pass and `unchecked` when the check refuses them (an instruction it does not
+know, a weaker ordering, ...). A CPU that does not compile is `no-compile`. One row each:
+
+    feature <f> <base> <+|-> same|checked|unchecked|no-compile
+
+The records are the evidence the translator admits a CPU feature on: a profile of the records'
+architecture at a Zig version may list a feature only when every row of that version's record for
+it is `same` or `checked` (`admitted`); an `unchecked` or `no-compile` row, a feature the record
+does not name (a feature a later Zig adds) and a version without a record reject the profile
+(`BuildProfile.collect`, `CPU_FEATURE_UNMODELLED`). `emit` writes those sets as
+`Air2Lean/Air/CpuFeatures.lean` (`Target.sweptFeatures`), which both the translator and
+`scripts/normalize-generated.py` read; `emit --check` fails when that file is not the records'.
+`test_cpu_features.py` runs it and the translator on a profile with each feature.
+Pairs of features that no probed CPU has are not swept here (a CPU with two new features is a
+row of the feature-set table, docs/architecture-audit/unprobed-cpu-feature-sets.md).
+A switched feature is resolved by Zig with its dependencies (`+v8_4a` brings `lse2`, `+d128`
+brings `lse128`). Run `record` under scripts/build-guard.py (`--jobs` as the guard's): it runs
+Zig compilers in parallel and `Lowering.lean` through `--lean` (default `lake env lean`).
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import importlib.util
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+spec = importlib.util.spec_from_file_location('aarch64_abi', ROOT / 'scripts/aarch64-abi.py')
+abi = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(abi)
+TARGET = 'aarch64-linux-gnu'
+# Probed CPUs that span the features the lowering rules read: the two baselines (`generic`: LL/SC,
+# no `lse`/`lse2`/`rcpc`; `apple_m1`: `lse`, `lse2`, `rcpc`, `fullfp16`) and the helper path
+# (`generic+outline_atomics`), as `-mcpu` values for the one aarch64 target that compiles them.
+BASES = ('generic', 'apple_m1', 'generic+outline_atomics')
+assert all(b in abi.CPUS['aarch64-linux-gnu'] + ('generic', 'apple_m1') for b in BASES)
+FEATURE_NAMES = '''const std = @import("std");
+const builtin = @import("builtin");
+fn names() []const u8 {
+    @setEvalBranchQuota(1_000_000);
+    var all: []const u8 = "";
+    var on: []const u8 = "";
+    for (std.Target.aarch64.all_features) |f| {
+        all = all ++ f.name ++ " ";
+        if (builtin.cpu.features.isEnabled(f.index)) on = on ++ f.name ++ " ";
+    }
+    return all ++ "|" ++ on;
+}
+const text = names();
+export const feature_names: [text.len:0]u8 = (text ++ "")[0..text.len :0].*;
+'''
+RECORDS = sorted((HERE / 'features').glob('*.txt'))
+MODULE = ROOT / 'Air2Lean/Air/CpuFeatures.lean'
+ROW = re.compile(r'^feature (\S+) (\S+) ([+-]) (same|checked|unchecked|no-compile)$')
+
+
+def workdir(tmp, cpu):
+    """A directory of its own for `-mcpu=<cpu>` (`+`/`-` kept apart: `a+b` and `a-b` differ)."""
+    work = tmp / cpu.replace('+', '.plus.').replace('-', '.minus.')
+    work.mkdir(exist_ok=True)
+    return work
+
+
+def features(zig, cpu, tmp):
+    """(every aarch64 feature name, the names enabled at `-mcpu=<cpu>`, dependencies resolved)."""
+    work = workdir(tmp, cpu)
+    src = work / 'names.zig'
+    src.write_text(FEATURE_NAMES, encoding='utf-8')
+    asm = work / 'names.s'
+    done = subprocess.run([zig, 'build-obj', '-OReleaseSafe', '-target', TARGET, f'-mcpu={cpu}',
+                           f'-femit-asm={asm}', '-fno-emit-bin', str(src)], capture_output=True,
+                          text=True, timeout=600, cwd=work)
+    if done.returncode:
+        raise ValueError(f'feature names at {cpu}: {done.stderr[:2000]}')
+    found = re.search(r'\.asciz\s+"([^"]*)"', asm.read_text())
+    every, on = found.group(1).split('|')
+    return every.split(), set(on.split())
+
+
+def lowering(zig, cpu, tmp):
+    try:
+        return abi.lowering_rows(zig, TARGET, 'ReleaseSafe', workdir(tmp, cpu), cpu)
+    except ValueError:
+        return None
+
+
+def check(lean, path):
+    """`Lowering.lean`'s verdict on one file: True (checked), False (a row refused); any other
+    failure (no Lean, a usage error, a killed run) aborts the sweep instead of reading as a refusal."""
+    done = subprocess.run(lean + ['--run', str(HERE / 'Lowering.lean'), TARGET, str(path)],
+                          capture_output=True, text=True, cwd=ROOT, timeout=1200)
+    verdicts = [l for l in done.stderr.splitlines() if l.startswith(f'lowering: {path}: ')]
+    if done.returncode == 0:
+        return True
+    if done.returncode == 1 and verdicts and not any(': not a ' in l for l in verdicts):
+        return False
+    raise SystemExit(f'Lowering.lean failed on {path} (exit {done.returncode}): {done.stderr[-2000:]}')
+
+
+def body(rows):
+    """The rows without their CPU field, for comparison with the base's."""
+    return sorted(' '.join(r.split()[2:]) for r in rows)
+
+
+def record(zig, output, jobs, lean):
+    zig = str(Path(zig).resolve(strict=True))
+    version = subprocess.run([zig, 'version'], capture_output=True, text=True, check=True).stdout.strip()
+    with tempfile.TemporaryDirectory(prefix='air2lean-feature-sweep-') as tmp:
+        tmp = Path(tmp)
+        every, _ = features(zig, 'generic', tmp)
+        cases = []
+        for base in BASES:
+            _, on = features(zig, base, tmp)
+            for f in every:
+                sign = '-' if f in on else '+'
+                cases.append((base, f, sign, f'{base}{sign}{f}'))
+        # One compile per distinct `-mcpu` value (a switched CPU can spell a base, as
+        # `generic` + `outline_atomics`), each in its own directory.
+        cpus = sorted(set(BASES) | {c[3] for c in cases})
+        with ThreadPoolExecutor(jobs) as pool:
+            lowered = dict(zip(cpus, pool.map(lambda cpu: lowering(zig, cpu, tmp), cpus)))
+        for base in BASES:
+            if lowered[base] is None:
+                raise SystemExit(f'the probed base {base} does not compile')
+        changed, rows = [], {}
+        for base, f, sign, cpu in cases:
+            got = lowered[cpu]
+            if got is None:
+                rows[(base, f)] = (sign, 'no-compile')
+            elif body(got) == body(lowered[base]):
+                rows[(base, f)] = (sign, 'same')
+            else:
+                changed.append((base, f, sign, cpu, got))
+        # One `Lowering.lean` file per switched CPU that changed: its own rows as the baseline, and
+        # its own `lse2` as Zig resolves it (`+v8_4a` brings `lse2` along).
+        with ThreadPoolExecutor(jobs) as pool:
+            resolved = dict(zip([c[3] for c in changed],
+                                pool.map(lambda c: features(zig, c[3], tmp)[1], changed)))
+        for base, f, sign, cpu, got in changed:
+            path = workdir(tmp, cpu) / 'check.txt'
+            lines = ['meta os linux', f'feature lse2 {int("lse2" in resolved[cpu])}']
+            lines += [re.sub(r'^lower \S+ ', 'lower baseline ', r) for r in got]
+            path.write_text('\n'.join(lines) + '\n')
+            rows[(base, f)] = (sign, 'checked' if check(lean, path) else 'unchecked')
+    text = [f'meta zig {version}', f'meta target {TARGET}', f'meta bases {" ".join(BASES)}']
+    text += [f'feature {f} {base} {sign} {kind}' for (base, f), (sign, kind) in sorted(rows.items(), key=lambda kv: (kv[0][1], kv[0][0]))]
+    Path(output).write_text('\n'.join(text) + '\n', encoding='utf-8')
+    return rows
+
+
+def record_rows(paths):
+    """The `feature` rows (`ROW` matches) of the record files."""
+    for path in paths:
+        for line in Path(path).read_text().splitlines():
+            m = ROW.match(line)
+            if m:
+                yield m
+
+
+def admitted(path):
+    """(architecture, Zig version, the features admitted at it): those whose every row in the
+    record is `same` or `checked`."""
+    lines = Path(path).read_text().splitlines()
+    version, arch = lines[0].split()[2], lines[1].split()[2].split('-')[0]
+    kinds = {}
+    for m in record_rows([path]):
+        kinds.setdefault(m.group(1), set()).add(m.group(4))
+    return arch, version, sorted(f for f, ks in kinds.items() if ks <= {'same', 'checked'})
+
+
+def wrapped(names, indent):
+    """`names` as Lean string literals, comma-separated, in lines of at most 100 characters."""
+    lines = [[]]
+    for name in names:
+        if lines[-1] and len(indent + ', '.join(lines[-1] + [f'"{name}"'])) >= 100:
+            lines.append([])
+        lines[-1].append(f'"{name}"')
+    return ',\n'.join(indent + ', '.join(line) for line in lines)
+
+
+def module_text(paths):
+    """`Air2Lean/Air/CpuFeatures.lean` for the records `paths`: per architecture, its versions
+    newest first."""
+    by_arch = {}
+    for path in paths:
+        arch, version, names = admitted(path)
+        by_arch.setdefault(arch, []).append((version, names))
+    out = ['/-', 'Generated by `python3 tests/roadmap/aarch64-abi/feature_sweep.py emit` from the feature-sweep',
+           'records `tests/roadmap/aarch64-abi/features/<version>.txt`. Do not edit: `emit --check` (run by',
+           '`test_cpu_features.py --self-test`) fails when this file is not the records\'.', '-/',
+           'import Air2Lean.Air.Dialect', '', 'namespace Air2Lean', '',
+           '/-- The CPU features with evidence, per swept architecture and Zig version: those whose every',
+           'row in the version\'s feature-sweep record is `same` or `checked` (the lowering of every atomic',
+           'operation unchanged, or checked by `Lowering.lean`). A profile of a swept architecture lists',
+           'only these (`BuildProfile.collect`; docs/architecture-audit/unprobed-cpu-feature-sets.md). -/',
+           'def Target.sweptFeatures : List (String × List (ZigVersion × List String)) := [']
+    arches = []
+    for arch, versions in sorted(by_arch.items()):
+        versions.sort(key=lambda vn: tuple(map(int, vn[0].split('.'))), reverse=True)
+        entries = [f'    (.v{version.replace(".", "_")}, [\n{wrapped(names, "      ")}])'
+                   for version, names in versions]
+        arches.append(f'  ("{arch}", [\n' + ',\n'.join(entries) + '])')
+    return '\n'.join(out + [',\n'.join(arches) + ']', '', 'end Air2Lean', ''])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
+    sub = parser.add_subparsers(dest='action', required=True)
+    rec = sub.add_parser('record')
+    rec.add_argument('--zig', required=True)
+    rec.add_argument('--output', required=True)
+    rec.add_argument('--jobs', type=int, default=4)
+    rec.add_argument('--lean', default='lake env lean', help='the Lean command (split on spaces)')
+    emit = sub.add_parser('emit')
+    emit.add_argument('--check', action='store_true', help='fail when the module is not the records\'')
+    args = parser.parse_args()
+    if args.action == 'record':
+        rows = record(args.zig, args.output, args.jobs, args.lean.split())
+        kinds = [k for _, k in rows.values()]
+        print({k: kinds.count(k) for k in sorted(set(kinds))})
+        return
+    text = module_text(RECORDS)
+    if not args.check:
+        MODULE.write_text(text, encoding='utf-8')
+    elif MODULE.read_text(encoding='utf-8') != text:
+        raise SystemExit(f'{MODULE.relative_to(ROOT)} is not the records\': run feature_sweep.py emit')
+
+
+if __name__ == '__main__':
+    main()

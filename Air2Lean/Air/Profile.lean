@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Std.Data.HashSet
-import Air2Lean.Air.Dialect
+import Air2Lean.Air.CpuFeatures
+import Air2Lean.Diagnostic
 
 /-! Target/build metadata is an input contract, not a binary correspondence theorem.
 Admitted: the targets of `Target.qualified` (`Air2Lean/Air/Dialect.lean`): the little-endian
@@ -54,6 +55,18 @@ def isBigEndian (p : BuildProfile) : Bool := Endian.ofString? p.endian == some .
 /-- The profile's Zig version, if supported. -/
 def version? (p : BuildProfile) : Option ZigVersion := ZigVersion.ofString? p.zigVersion
 
+/-- The key of the profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02): what
+selects the routine that implements `@sin` … `@log10` in the binary. The routine is the
+target's (compiler_rt without libc, libSystem on macOS, the C library otherwise), of the Zig
+version's compiler_rt, built for the CPU. Two profiles with different keys have unrelated
+transcendental functions (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md).
+A legacy (schema < 12) profile records no target: its translation is the x86_64 reference model
+(`Dialect`), so its key is that of the version's legacy reference, distinct from every recorded
+profile's. -/
+def libmKey (p : BuildProfile) : String :=
+  if p.targetTriple == unverified then s!"{p.zigVersion} legacy (x86_64 reference model)"
+  else s!"{p.zigVersion} {p.targetTriple} {p.abi} {p.cpu} {",".intercalate p.features.toList}"
+
 /-- The OS name of a Zig `arch-os-abi` triple without its version suffix (`linux`, `macos`);
 empty unless the triple has exactly three components (a legacy profile). -/
 def tripleOs (triple : String) : String :=
@@ -80,9 +93,18 @@ def canonicalBuildMode (zigVersion mode : String) : Except String String :=
     if ["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"].contains mode then pure mode
     else throw s!"unsupported profile.build_mode '{mode}'"
 
-private abbrev Collect := StateM (Array String)
+/-- One profile violation and its diagnostic code: `CPU_FEATURE_UNMODELLED` when the CPU's
+feature set is outside the target's model (`Target.requiredFeatures`,
+`Target.sweptFeatures`), `PROFILE_FAILURE` otherwise. -/
+structure Violation where
+  message : String
+  code : Diagnostics.Code := .profileFailure
+  deriving Repr
 
-private def report (message : String) : Collect Unit := modify (·.push message)
+private abbrev Collect := StateM (Array Violation)
+
+private def report (message : String) (code : Diagnostics.Code := .profileFailure) : Collect Unit :=
+  modify (·.push { message, code })
 
 /-- The value of a check, or `none` after recording its error. -/
 private def take? (result : Except String α) : Collect (Option α) :=
@@ -173,6 +195,11 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     unless profileVersion == zigVersion do
       report "profile.zig_version differs from top-level zig_version"
   let backend ← take? (strField p "backend")
+  -- Only a code generator Zig names; the lowerings key on it (`Dialect.backendKind`).
+  if let some backend := backend then
+    unless Target.zigBackends.contains backend do
+      report s!"profile.backend '{backend}' is not a Zig code generator \
+        ({", ".intercalate Target.zigBackends})"
   -- The big-endian bit-pointer host is the `(bits + 7) / 8`-byte integer of the LLVM backend
   -- (`Zig.loadBitsOf`), and its vector lanes are LLVM's; other backends are not qualified there.
   if let (some "big", some backend) := (endian, backend) then
@@ -186,12 +213,28 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   for f in features.getD #[] do
     unless !f.isEmpty && !seen.contains f do report "profile.features: empty or duplicate feature"
     seen := seen.insert f
-  -- The target's rules need these CPU features (`Target.requiredFeatures`): fail closed.
+  -- The target's rules need these CPU features (`Target.requiredFeatures`), and on a swept
+  -- architecture admit only the features the version's sweep record gives evidence for
+  -- (`Target.sweptFeatures`): any other one, unknown or new in a later Zig, fails closed.
   if let (some t, some fs) := (qualifiedTarget, features) then
     for f in t.requiredFeatures do
       unless fs.contains f do
-        report s!"profile.features: the {t.arch}-{t.os} model needs the CPU feature {f} \
-          (docs/floats.md §Targets)"
+        report (code := .cpuFeatureUnmodelled) s!"profile.features: the {t.arch}-{t.os} model \
+          needs the CPU feature {f} (docs/floats.md §Targets)"
+    if t.featureSweep then
+      let byVersion := (List.lookup t.arch Target.sweptFeatures).getD []
+      match (ZigVersion.ofString? zigVersion).bind (List.lookup · byVersion) with
+      | none =>
+        report (code := .cpuFeatureUnmodelled) s!"profile.features: the {t.arch}-{t.os} model has \
+          no feature-sweep record for Zig {zigVersion}, so it admits no CPU feature \
+          (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
+      | some admitted =>
+        for f in fs do
+          unless admitted.contains f do
+            report (code := .cpuFeatureUnmodelled) s!"profile.features: the CPU feature {f} is \
+              outside the {t.arch}-{t.os} model at Zig {zigVersion}: no feature-sweep record shows \
+              that it leaves the lowering of the admitted atomic operations unchanged or checked \
+              (docs/architecture-audit/unprobed-cpu-feature-sets.md)"
   let buildMode ← take? (do canonicalBuildMode zigVersion (← strField p "build_mode"))
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then
@@ -238,7 +281,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
 def parse (j : Json) (schema : Nat) (zigVersion : String) : Except String BuildProfile :=
   match (collect j schema zigVersion).run #[] with
   | (some p, #[]) => .ok p
-  | (_, errors) => .error (errors[0]?.getD "invalid profile metadata")
+  | (_, errors) => .error ((errors[0]?.map (·.message)).getD "invalid profile metadata")
 
 /-- Serialized in generated source and proof reports. Legacy assumptions remain explicit. -/
 def toJson (p : BuildProfile) : Json :=

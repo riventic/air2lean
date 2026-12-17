@@ -3,6 +3,7 @@ import ZigLean.Sep.Full.Word
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Conc.Share
 import ZigLean.Sep.Full.WPSteps
+import ZigLean.Sep.Full.LockSteps
 
 /-!
 # A client's struct on the stack, with sync words in the protocol's rest
@@ -20,11 +21,20 @@ the facts each client protocol needs about its rest: `Rest.split` (one word's ce
 others), `Rest.step` (after a step at one word), `Rest.congr`, `blk_of` (the extent in the rest
 pins the block), `cells_same` (a step that keeps the rest keeps the words' cells) and
 `BlkOk.lstep` (a step of the lock's code keeps the block), and `BlkOk.freeable` (`main` may free
-the struct after its joins).
+the struct after its joins). A client's family of futex words in the rest is `Words` (`.box`,
+`.apart`, `.word`, `.fp`); an aligned address is aligned for a divisor (`mod_of_dvd`). The read of
+`io` is one rule, `FLock.Fits.wp_readIo`: the protocol shows that its rest holds `io`'s part
+(`Rest.ioPart`, or the rest itself when it is `io`'s part, `IoRest`), and `IoRest.io_rest` and
+`io_cov` discharge `FLock.Fits.wp_readRest`'s obligations.
 
-`Proofs/Gate/Protocol.lean` is its first client. The protocols of `handoff`
-(`Proofs/Handoff/Protocol.lean`), `mutexCounter` and the other fixture clients still carry their
-own copies of these definitions and lemmas (engine-ledger row `struct-rest-copies`).
+A struct with no `io` prefix has the extent alone as `io`'s part (`IoRest.of_bext`); a client's
+padding is `main`'s part, not the rest's.
+
+Its clients are the protocols of `gatePair` (`Proofs/Gate/Protocol.lean`), `handoff`
+(`Proofs/Handoff/Protocol.lean`), `mutexCounter` (`Proofs/MutexCounter/Protocol.lean`),
+`semaphoreCounter` (`Proofs/SemCounter/Protocol.lean`), the mailbox
+(`Proofs/Sync/Mailbox/Protocol.lean`) and the snapshot cache (`Proofs/Sync/SnapshotCache.lean`).
+The wait group still carries its own copies (engine-ledger row `struct-rest-copies`).
 -/
 
 namespace Zig
@@ -181,13 +191,26 @@ theorem cells_same {γ : Type} {L : FLock γ} {G' : ThreadId → γ} {rX : Res} 
   simp only [Option.some.injEq, Cell.mk.injEq]
   exact ⟨hby, had, by omega, by rw [hk, hk']⟩
 
+/-- `io`'s part of the rest has the bytes of `io` (a struct whose rest is `io`'s part alone, as
+`mutexCounter`'s, uses it directly). -/
+theorem IoRest.rest_io {r : Res} (h : S.IoRest r) {x : Nat} (hx : x < S.io) :
+    r.heap (0, x) ≠ none := by
+  obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩ := h
+  exact rsum_heap_ne_l
+    ((up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [sPtr], by simp [sPtr, hbs]; omega⟩)
+
+/-- **A struct with no `io` prefix**: `io`'s part of the rest is the struct's extent alone. -/
+theorem IoRest.of_bext {r : Res} {A : Nat} (h0 : S.io = 0) (hA : A % S.align = 0)
+    (h : bext 0 S.size .stack r) : S.IoRest r :=
+  ⟨A, #[], hA, by rw [h0]; rfl, fun h => absurd (h0.symm.trans h) (by decide), rnil, r,
+    (FHeap.disjoint_empty _).symm, (rnil_rsum r).symm,
+    ⟨⟨0, rfl, Int.le_refl _, fun l => by simp [FHeap.erase, FHeap.empty]⟩, rfl, rfl⟩, h⟩
+
 /-- The rest has the bytes of `io`. -/
 theorem rest_io {rX : Res} {m : Mem} (hr : S.Rest rX m) {x : Nat} (hx : x < S.io) :
     rX.heap (0, x) ≠ none := by
-  obtain ⟨rIO, ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩, -, rfl⟩ := hr
-  have := (up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [sPtr], by simp [sPtr, hbs]; omega⟩
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _ h; exact absurd h this
+  obtain ⟨rIO, hIO, -, rfl⟩ := hr
+  exact rsum_heap_ne_r (hIO.rest_io hx)
 
 /-- The rest has the cells of the words, where the memory has them. -/
 theorem rest_W {rX : Res} {m : Mem} (hr : S.Rest rX m) (hw : ∀ l, S.W l → m.heap l ≠ none)
@@ -296,22 +319,72 @@ theorem apart_of {V V' : Word 32 4} (h : ∀ l, V'.In l → ¬ V.In l) :
         ⟨hb.symm, by dsimp only; omega, by dsimp only; omega⟩
   · exact .inl hb
 
+/-- **A client's family `F` of futex words in the rest** (its condition's state and epoch, an
+event's word): each in block 0, 4-aligned, with its bytes among the words `W`. -/
+def Words (S : StructLo) (F : Word 32 4 → Prop) : Prop :=
+  ∀ V, F V → V.b = 0 ∧ V.o % 4 = 0 ∧ ∀ l, V.In l → S.W l
+
+theorem Words.b {F : Word 32 4 → Prop} (h : S.Words F) {V : Word 32 4} (hV : F V) : V.b = 0 :=
+  (h V hV).1
+
+/-- A word of the family is in the rest's words. -/
+theorem Words.box {F : Word 32 4 → Prop} (h : S.Words F) {V : Word 32 4} (hV : F V) :
+    ∀ l, V.In l → S.W l :=
+  (h V hV).2.2
+
+/-- Two words of the family: the same, or their bytes apart. -/
+theorem Words.apart {F : Word 32 4 → Prop} (h : S.Words F) {V V' : Word 32 4} (hV : F V)
+    (hV' : F V') : V' = V ∨ ∀ l, V'.In l → ¬ V.In l := by
+  obtain ⟨hb, ho, -⟩ := h V hV
+  obtain ⟨hb', ho', -⟩ := h V' hV'
+  by_cases e : V'.o = V.o
+  · left
+    obtain ⟨b, o, _⟩ := V; obtain ⟨b', o', _⟩ := V'
+    have e1 : b' = b := hb'.trans hb.symm
+    have e2 : o' = o := e
+    subst e1 e2; rfl
+  · right; rintro l ⟨-, h2, h3⟩ ⟨-, h5, h6⟩; omega
+
+/-- Two words of the family: the same, or apart as `Word.keep_op` and `FCond.MStep.word` state
+it. -/
+theorem Words.word {F : Word 32 4 → Prop} (h : S.Words F) {V V' : Word 32 4} (hV : F V)
+    (hV' : F V') : V' = V ∨ V.b ≠ V'.b ∨ V.o + 4 ≤ V'.o ∨ V'.o + 4 ≤ V.o :=
+  (h.apart hV hV').imp_right apart_of
+
+/-- An access at a word of the family is in the struct at or past `lo`, for every `lo` below the
+family's offsets (a client's lock lies before its words: `FCond.MStep`'s footprint). -/
+theorem Words.fp {F : Word 32 4 → Prop} (h : S.Words F) {lo : Nat} (hlo : ∀ V, F V → lo ≤ V.o)
+    {e : FootprintEntry} {V : Word 32 4} (hV : F V) (he : e.block = V.b ∧ e.off = V.o ∧ e.len = 4) :
+    e.block = 0 ∧ lo ≤ e.off :=
+  ⟨he.1.trans (h.b hV), he.2.1 ▸ hlo V hV⟩
+
+/-- An address aligned for the struct is aligned for each `a` that divides the struct's
+alignment. -/
+theorem mod_of_dvd {a A : Nat} (ha : a ∣ S.align) (hA : A % S.align = 0) : A % a = 0 :=
+  Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA))
+
 /-! ## `io` and the field pointers -/
 
-/-- **`io` is in the protocol's rest** (the obligation of `FLock.Fits.wp_readRest`, the read of
-`io`), for a struct with an `io` prefix of `Io`'s size whose load alignment `a` divides the
-struct's: its bytes, which decode to `io`, at the struct's aligned address. -/
-theorem io_rest {a : Nat} (hio : S.io = Enc.size Io) (ha : a ∣ S.align) {rX : Res} {m : Mem}
-    (hr : S.Rest rX m) :
-    ∃ r A Z K' bs, up (bytesAt sPtr A Z K' bs) r ∧
-      (∀ l fc, r.heap l = some fc → rX.heap l = some fc) ∧ bs.size = Enc.size Io ∧
+/-- **`io` is in `io`'s part of the rest**, for a struct with an `io` prefix of `Io`'s size whose
+load alignment `a` divides the struct's: its bytes, which decode to `io`, at the struct's aligned
+address. -/
+theorem IoRest.io_rest {a : Nat} (hio : S.io = Enc.size Io) (ha : a ∣ S.align) {r : Res}
+    (h : S.IoRest r) :
+    ∃ r₁ A Z K' bs, up (bytesAt sPtr A Z K' bs) r₁ ∧
+      (∀ l fc, r₁.heap l = some fc → r.heap l = some fc) ∧ bs.size = Enc.size Io ∧
       Enc.decode bs = pure (⟨⟩ : Io) ∧ (A + sPtr.off.toNat) % a = 0 ∧ K' ≠ .constGlobal := by
-  obtain ⟨rIO, ⟨A, bs, hA, hbs, hdec, r₁, r₂, -, rfl, h₁, -⟩, hIOoff, hrX⟩ := hr
-  refine ⟨r₁, A, _, _, bs, h₁, fun l fc hl => ?_, by rw [hbs, hio], hdec hio, ?_, by decide⟩
-  · have hb : ¬ S.W l := fun hb => by
-      have := hIOoff l hb; simp [FHeap.union_apply, hl] at this
-    rw [hrX]; simp [FHeap.union_apply, cellsAt_none hb, hl]
-  · simpa [sPtr] using Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA))
+  obtain ⟨A, bs, hA, hbs, hdec, r₁, r₂, -, hr, h₁, -⟩ := h
+  refine ⟨r₁, A, _, _, bs, h₁, fun l fc hl => by rw [hr]; simp [FHeap.union_apply, hl],
+    by rw [hbs, hio], hdec hio, ?_, by decide⟩
+  simpa [sPtr] using mod_of_dvd ha hA
+
+/-- `io`'s part of the rest is in the rest (it has none of the words' cells). -/
+theorem Rest.ioPart {rX : Res} {m : Mem} (hr : S.Rest rX m) :
+    ∃ rIO, S.IoRest rIO ∧ ∀ l fc, rIO.heap l = some fc → rX.heap l = some fc := by
+  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hr
+  refine ⟨rIO, hIO, fun l fc hl => ?_⟩
+  have hb : ¬ S.W l := fun hb => by rw [hIOoff l hb] at hl; cases hl
+  rw [hrX]; simp [FHeap.union_apply, cellsAt_none hb, hl]
 
 /-- `io`'s accesses cover its bytes (`FLock.Fits.wp_readRest`). -/
 theorem io_cov (hio : S.io = Enc.size Io) : Conc.Covers S.IoR 0 sPtr.off.toNat (Enc.size Io) :=
@@ -327,20 +400,13 @@ theorem proj {m : Mem} (hb : S.BlkOk m) {k : Nat} (hk : k ≤ S.size) :
 
 theorem off_add (k : Nat) : (sPtr.add k).off.toNat = k := by simp [sPtr, Ptr.add]
 
-/-- The clock of no event is below every clock. -/
-theorem le_nil (c : VClock) : VClock.le #[] c = true := by
-  unfold VClock.le VClock.get
-  simp only [Array.all_eq_true]
-  intro i _
-  simp
-
 /-- A fork's clocks: no clock gets smaller. -/
 theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : ThreadId) :
     VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
       (VClock.bump (cs[t]!) t))[u]!) = true := by
   by_cases hu : u < cs.size
   · exact (Conc.fork_clocks ht).1 u hu
-  · rw [getElem!_neg cs u hu]; exact le_nil _
+  · rw [getElem!_neg cs u hu]; exact VClock.le_default _
 
 /-- The bytes `a .. c` of `bs` at `a` are the bytes `a .. b` and `b .. c`. -/
 theorem split_at {bs : Array Byte} {A Sz a b c : Nat} {r : Res}
@@ -376,7 +442,7 @@ theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {blk : Block} (hW : W.b
     fun e he hh => .inr ((hfp e he hh).on _), ⟨0, hu⟩, fun i l h => absurd h (hno i l)⟩, ?_, ?_, ?_⟩
   · rw [Word.hist_none hno]; rfl
   · rw [Word.hist_none hno]; exact hu
-  · intro c; rw [Word.hist_none hno]; exact le_nil c
+  · intro c; rw [Word.hist_none hno]; exact VClock.le_default c
 
 end StructLo
 
@@ -385,6 +451,30 @@ theorem LockWord.before_atomics {L : LockWord} {m m' : Mem} (ha : m'.atomics = m
     {c : VClock} (h : L.Before m c) : L.Before m' c := by
   obtain ⟨i, l, ⟨h1, h2⟩, h3⟩ := h
   exact ⟨i, l, ⟨by rw [ha]; exact h1, by rw [ha]; exact h2⟩, h3⟩
+
+/-- **A read of `io`** at the start of a struct `S` on the stack (`FLock.Fits.wp_readRest` with
+its obligations discharged once: `StructLo.IoRest.io_rest`, `StructLo.io_cov`), for an `io` prefix of
+`Io`'s size whose load alignment `a` divides the struct's. The protocol supplies where its `U`
+keeps `io`'s part of the rest (`StructLo.Rest.ioPart`) and `io`'s read shares, and that a read's
+record keeps `U`. -/
+theorem FLock.Fits.wp_readIo {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : Type}
+    {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+    (hF : L.Fits K P U ok) (S : StructLo) {a : Nat} (hio : S.io = Enc.size Io) (ha : a ∣ S.align)
+    (hrest : ∀ G rX m, U G rX m →
+      ∃ rIO, S.IoRest rIO ∧ ∀ l fc, rIO.heap l = some fc → rX.heap l = some fc)
+    (hsh : ∀ G rX m, U G rX m → ReadShared S.IoR m)
+    (hrec : ∀ G rX m, U G rX m → m.current < m.threads.size → joinedB m m.current = false →
+      m.clocks.size = m.threads.size → U G rX (m.recordAt 0 0 (Enc.size Io) .read))
+    {G G' : ThreadId → γ} {t : ThreadId} {m : Mem} {d : Nat}
+    {Q : Io → (ThreadId → γ) → Mem → Nat → Prop}
+    (hi : P.inv G' m) (hc : m.current = t) (hg : L.ph (G' t) ≠ .gone)
+    (h : ∀ m', m'.current = t → m'.threads = m.threads → P.inv G' m' → Q ⟨⟩ G m' d) :
+    P.WP t (ConcM.liftMem (load Io a sPtr) : ConcM Tgt Io) Q G m d :=
+  hF.wp_readRest rfl (by decide) (fun G rX m hu => by
+      obtain ⟨rIO, hIO, hsub⟩ := hrest G rX m hu
+      obtain ⟨r, A, Z, K', bs, h₁, hr₁, h₃⟩ := hIO.io_rest hio ha
+      exact ⟨r, A, Z, K', bs, h₁, fun l fc hl => hsub l fc (hr₁ l fc hl), h₃⟩)
+    hsh (StructLo.io_cov hio) hrec hi hc hg h
 
 end Full
 end Zig

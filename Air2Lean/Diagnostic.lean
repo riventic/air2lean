@@ -14,7 +14,7 @@ inductive Code where
   | duplicateFunction | calleeMissing | calleeBlocked | calleeAmbiguous | calleeExternUnbound
   | prerequisiteSkipped
   | volatileAccess | packedLayout | paddedAtomic | outlineAtomic | seqCstLowering
-  | asmVolatileEffect
+  | cpuFeatureUnmodelled | asmVolatileEffect
   | emitterPlaceholder | recursiveGroupLimit | nanSentinel
   deriving BEq, Repr
 
@@ -49,6 +49,7 @@ def Code.text : Code → String
   | .paddedAtomic => "PADDED_ATOMIC"
   | .outlineAtomic => "OUTLINE_ATOMIC"
   | .seqCstLowering => "SEQ_CST_LOWERING"
+  | .cpuFeatureUnmodelled => "CPU_FEATURE_UNMODELLED"
   | .asmVolatileEffect => "ASM_VOLATILE_EFFECT"
   | .emitterPlaceholder => "EMITTER_PLACEHOLDER"
   | .recursiveGroupLimit => "RECURSIVE_GROUP_LIMIT"
