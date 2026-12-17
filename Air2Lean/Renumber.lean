@@ -729,8 +729,9 @@ theorem topVals_clear {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ 
     · cases y with
       | none => cases hv
       | some y =>
-        have hyv : y = v := by simpa using hv
-        subst hyv; simpa using h.1.2
+        have hy : clearOf a y = true := by simpa using h.1.2
+        have hyv : v = y := by simp_all
+        rw [hyv]; exact hy
     · exact h.2 v ⟨l, hl, hv⟩
   case call cv args =>
     simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h

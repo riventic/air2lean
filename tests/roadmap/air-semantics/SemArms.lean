@@ -1098,8 +1098,9 @@ def vecChecks : List Check := [
     ret 2 (.inst 1)]) [.ptr p], .val (u8 30)⟩,
   good "vec.item.ptr.strided" (aggLocal tV3U8s tPV3U8s #[store 3 2 (.inst 0),
     ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 2)⟩, ret 5 (.inst 4)]) [vU8 [1, 2, 3]] (u8 3),
-  ⟨"vec.item.ptr.bits", withBytes fun p => exec (fn #[tPV4U7] #[⟨1, tU7, .ptrElemVal (.inst 0) (cIdx 1)⟩,
-    ret 2 (.inst 1)]) [.ptr p], .stuck⟩,
+  -- At the LLVM dialect, whose `u7` in memory has a dictionary: the byte 20 would read as `u7 20`.
+  ⟨"vec.item.ptr.bits", withBytes fun p => exec { fn #[tPV4U7] #[⟨1, tU7, .ptrElemVal (.inst 0) (cIdx 1)⟩,
+    ret 2 (.inst 1)] with dialect := llvm .v0_17_1 } [.ptr p], .stuck⟩,
   ⟨"vec.item.ptr.bool", withBytes fun p => exec (fn #[tPV4B] #[⟨1, tBool, .ptrElemVal (.inst 0) (cIdx 1)⟩,
     ret 2 (.inst 1)]) [.ptr p], .stuck⟩,
   ⟨"vec.item.ptr.bits.bounds", withBytes fun p => exec (fn #[tPV4U7] #[⟨1, tU7,
