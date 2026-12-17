@@ -100,19 +100,19 @@ instance : Zig.Enc Holder where
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   -- 0: tuple_memory.g3
-  ((letI : Zig.Enc (BitVec 8 × BitVec 32 × BitVec 8) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.tupleLast 12 4 8 (inferInstance : Zig.Enc (BitVec 8)))); Zig.Enc.encode ((#v[(0 : BitVec 8), (0 : BitVec 32), (0 : BitVec 8)]) : BitVec 8 × BitVec 32 × BitVec 8)), 4, .global),
+  ((letI : Zig.Enc (BitVec 8 × BitVec 32 × BitVec 8) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.tupleLast 12 4 8 (inferInstance : Zig.Enc (BitVec 8)))); Zig.Enc.encode ((((0 : BitVec 8), (0 : BitVec 32), (0 : BitVec 8)) : BitVec 8 × BitVec 32 × BitVec 8) : BitVec 8 × BitVec 32 × BitVec 8)), 4, .global),
   -- 1: tuple_memory.ge
-  ((letI : Zig.Enc (Option (Zig.ErrName) × BitVec 64) := Zig.Enc.tupleCons 0 (Zig.optionalErrorEnc (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.Enc.encode ((#v[none, (0 : BitVec 64)]) : Option (Zig.ErrName) × BitVec 64)), 8, .global),
+  ((letI : Zig.Enc (Option (Zig.ErrName) × BitVec 64) := Zig.Enc.tupleCons 0 (Zig.optionalErrorEnc (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.Enc.encode (((none, (0 : BitVec 64)) : Option (Zig.ErrName) × BitVec 64) : Option (Zig.ErrName) × BitVec 64)), 8, .global),
   -- 2: tuple_memory.ga
-  ((letI : Zig.Enc (Vector (BitVec 16 × BitVec 64) 3) := Zig.Enc.vectorWith 3 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))); Zig.Enc.encode ((#v[(#v[(0 : BitVec 16), (0 : BitVec 64)]), (#v[(0 : BitVec 16), (0 : BitVec 64)]), (#v[(0 : BitVec 16), (0 : BitVec 64)])] : Vector (BitVec 16 × BitVec 64) 3) : Vector (BitVec 16 × BitVec 64) 3)), 8, .global),
+  ((letI : Zig.Enc (Vector (BitVec 16 × BitVec 64) 3) := Zig.Enc.vectorWith 3 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))); Zig.Enc.encode ((#v[(((0 : BitVec 16), (0 : BitVec 64)) : BitVec 16 × BitVec 64), (((0 : BitVec 16), (0 : BitVec 64)) : BitVec 16 × BitVec 64), (((0 : BitVec 16), (0 : BitVec 64)) : BitVec 16 × BitVec 64)] : Vector (BitVec 16 × BitVec 64) 3) : Vector (BitVec 16 × BitVec 64) 3)), 8, .global),
   -- 3: tuple_memory.gh
-  (Zig.Enc.encode (({ tag := (0 : BitVec 8), pair := (#v[(0 : BitVec 16), (0 : BitVec 32)]) } : Holder) : Holder), 4, .global),
+  (Zig.Enc.encode (({ tag := (0 : BitVec 8), pair := (((0 : BitVec 16), (0 : BitVec 32)) : BitVec 16 × BitVec 32) } : Holder) : Holder), 4, .global),
   -- 4: tuple_memory.gn
-  ((letI : Zig.Enc (BitVec 8 × (BitVec 16 × BitVec 64)) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 24 8 8 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))))); Zig.Enc.encode ((#v[(0 : BitVec 8), (#v[(0 : BitVec 16), (0 : BitVec 64)])]) : BitVec 8 × (BitVec 16 × BitVec 64))), 8, .global),
+  ((letI : Zig.Enc (BitVec 8 × (BitVec 16 × BitVec 64)) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 24 8 8 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))))); Zig.Enc.encode ((((0 : BitVec 8), (((0 : BitVec 16), (0 : BitVec 64)) : BitVec 16 × BitVec 64)) : BitVec 8 × (BitVec 16 × BitVec 64)) : BitVec 8 × (BitVec 16 × BitVec 64))), 8, .global),
   -- 5: tuple_memory.go
   ((letI : Zig.Enc (Option (BitVec 16 × BitVec 64)) := Zig.Enc.optionWith (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))); Zig.Enc.encode (none : Option (BitVec 16 × BitVec 64))), 8, .global),
   -- 6: tuple_memory.gs
-  ((letI : Zig.Enc (BitVec 8 × Zig.Slice) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 24 8 8 (inferInstance : Zig.Enc (Zig.Slice))); Zig.Enc.encode ((#v[(0 : BitVec 8), (⟨(⟨some 9, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice)]) : BitVec 8 × Zig.Slice)), 8, .global),
+  ((letI : Zig.Enc (BitVec 8 × Zig.Slice) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 24 8 8 (inferInstance : Zig.Enc (Zig.Slice))); Zig.Enc.encode ((((0 : BitVec 8), (⟨(⟨some 9, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice)) : BitVec 8 × Zig.Slice) : BitVec 8 × Zig.Slice)), 8, .global),
   -- 7: tuple_memory.word
   (Zig.Enc.encode ((#v[(16 : BitVec 8), (32 : BitVec 8), (48 : BitVec 8), (64 : BitVec 8)] : Vector (BitVec 8) 4) : Vector (BitVec 8) 4), 1, .constGlobal),
   -- 8: tuple_memory.gu

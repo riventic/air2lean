@@ -1558,7 +1558,10 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       let assigns := (fields.zip elems).toList.map fun ((f, _), e) =>
         s!"{fm f} := {resolve e}"
       s!"(\{ {", ".intercalate assigns} } : {fc.emitTyOf tid})"
-    | .tuple _ => if elems.isEmpty then "()" else s!"({items elems})"
+    -- The right-nested tuple of the fields (`emitTy`), as `aggregate_init` builds it.
+    | .tuple _ =>
+      if elems.isEmpty then "()"
+      else s!"(({", ".intercalate (elems.map resolve).toList}) : {fc.emitTyOf tid})"
     -- The type's only constant (`Json.lean`'s `parseVal`).
     | .ioGroup => "Zig.IoGroup.init"
     | _ => placeholder "an aggregate constant of another type"
