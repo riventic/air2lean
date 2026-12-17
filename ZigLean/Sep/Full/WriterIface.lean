@@ -70,6 +70,10 @@ structure DataPart where
 def flat (D : List DataPart) (splat : Nat) : List UInt8 :=
   (D.dropLast.map (·.bytes)).flatten ++ (List.replicate splat (D.getLast?.map (·.bytes) |>.getD [])).flatten
 
+/-- One part offered once: its bytes (`write`'s call, `&.{bytes}, 1`). -/
+@[simp, fsym_arith] theorem flat_single (d : DataPart) : flat [d] 1 = d.bytes := by
+  simp [flat]
+
 /-- The slices of `D` at `p` (an array of `[]const u8`, 16 bytes each) and each slice's bytes. -/
 def dataAt (p : Ptr) : List DataPart → FAssn
   | [] => FAssn.emp
