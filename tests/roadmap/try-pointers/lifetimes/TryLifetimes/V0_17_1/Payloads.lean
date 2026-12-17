@@ -302,12 +302,13 @@ theorem payloadHalves64_native :
       some (.ok (.ok 0x01020304, .ok 0x01020304a1b2c3d4)) := by
   decide +kernel
 
-/-- An error: no element is accessed, the union keeps its error. -/
+/-- An error: no byte is accessed, the union keeps its error. -/
 theorem payloadBytes32_error :
     value (aliased 4 payloadBytes32 (.error "Bad" : Except ErrName (BitVec 32)) (0xaa : BitVec 8)) =
       some (.ok (.error "Bad", .error "Bad")) := by
   decide +kernel
 
+/-- An error: no half is accessed, the union keeps its error. -/
 theorem payloadHalves64_error :
     value (aliased 8 payloadHalves64 (.error "Bad" : Except ErrName (BitVec 64)) (0xa1b2c3d4 : BitVec 32)) =
       some (.ok (.error "Bad", .error "Bad")) := by

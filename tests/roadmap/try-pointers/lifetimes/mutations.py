@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """L04 mutants of the retained 0.17.1 payload-shape translation (`TryLifetimes/V0_17_1/PayloadsGen.lean`).
 
-`generate OUT` copies the Lake library TryLifetimes to `OUT/<name>/TryLifetimes` with one mutation
-applied and prints `<name> <module>`: the module whose kernel-checked native values must fail on
+`generate OUT` writes `OUT/<name>/TryLifetimes/V0_17_1/{Payloads,PayloadsGen}.lean` (the module
+and the one translation it imports) with one mutation applied to the translation and prints `<name> <module>`: the module whose kernel-checked native values must fail on
 it (`TryLifetimes.V0_17_1.Payloads`, in `payloadBytes32_native`). Each mutant is well-typed Lean
 that moves the element `payloadBytes32` writes (`*u32` as `*[4]u8`, `bytes[1] = value`):
 
@@ -25,8 +25,8 @@ sys.path.insert(0, str(HERE.parents[3] / "scripts"))
 from lean_mutant import edit  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
-LIBRARY = "TryLifetimes"
 GEN = "TryLifetimes/V0_17_1/PayloadsGen.lean"
+PAYLOADS = "TryLifetimes/V0_17_1/Payloads.lean"
 MODULE = "TryLifetimes.V0_17_1.Payloads"
 # The projection of `bytes[1]` in `payloadBytes32`; each mutant replaces the index.
 ANCHOR = "(·.elem 1 (1 : BitVec 64))"
@@ -44,7 +44,9 @@ def generate(out):
     source = (HERE / GEN).read_text(encoding="utf-8")
     for name in MUTANTS:
         target = Path(out) / name
-        shutil.copytree(HERE / LIBRARY, target / LIBRARY)
+        # MODULE imports only GEN (and ZigLean): the mutant tree holds just these two.
+        (target / GEN).parent.mkdir(parents=True)
+        shutil.copy(HERE / PAYLOADS, target / PAYLOADS)
         (target / GEN).write_text(mutate(source, name), encoding="utf-8")
         print(name, MODULE)
 
