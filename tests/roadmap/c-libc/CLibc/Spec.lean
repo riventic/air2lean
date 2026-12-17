@@ -15,7 +15,7 @@ def lit : Array Byte := Enc.encode ((#v[(104 : BitVec 8), (101 : BitVec 8), (108
   (114 : BitVec 8), (108 : BitVec 8), (100 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 12))
 
 /-- Probe: the walk of `entry` from the contracts. -/
-theorem entry_probe (a b : BitVec 32) (A : Nat)
+theorem entry_probe (a b : BitVec 32) (A : Nat) (hA : 0 < A)
     (hset : MemsetSpec compiler_rt_compiler_rt_fastMemset)
     (hlen : StrlenSpec compiler_rt_compiler_rt_strlen)
     (hcmp : StrcmpSpec zigc_c_string_strcmp)
