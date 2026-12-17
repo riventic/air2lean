@@ -338,6 +338,10 @@ structure Layout where
   (`modelLayout`) and storage encoding (`emitStorageEnc`) take it. Set by `normalize` from the
   profile, never by the exporter, as `ptrBytes`. -/
   alignCap : Option Nat := none
+  /-- An `f80`'s integer words in memory at a big-endian profile (`Dialect.f80Words`,
+  `Zig.floatEncOf`'s `ws`); `[]` (one integer) elsewhere, where the words give the same bytes.
+  Set by `normalize` from the profile, never by the exporter, as `alignCap`. -/
+  floatWords : List Nat := []
   /-- Semantic attributes of the type entry that the translator does not model, with a value
   other than the one it accepts (`Air2Lean/Air/Schema.lean` `unmodeledAttrs`): a non-generic
   pointer address space, a comptime field. `Check.checkTy` rejects a used type with any. -/

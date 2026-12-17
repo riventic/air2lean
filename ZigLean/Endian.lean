@@ -53,6 +53,18 @@ theorem arrange_arrange (o : ByteOrder) (bs : Array Byte) : o.arrange (o.arrange
 @[simp] theorem size_arrange (o : ByteOrder) (bs : Array Byte) : (o.arrange bs).size = bs.size := by
   cases o <;> simp
 
+/-- The value bytes of a value stored as consecutive integer words of the byte widths `ws`, lowest
+word first, each at this order, from its little-endian value bytes; the bytes past them form one
+last word, so `[]` is one integer (`arrange`). At `.little` every `ws` gives the bytes unchanged.
+Zig 0.17 stores an `f80` off x86 as a 64-bit mantissa word then a 16-bit sign and exponent word
+(`[8, 2]`, `floatEncOf`). -/
+def arrangeWords (o : ByteOrder) : List Nat → Array Byte → Array Byte
+  | [], bs => o.arrange bs
+  | k :: ks, bs => o.arrange (bs.extract 0 k) ++ arrangeWords o ks (bs.extract k bs.size)
+
+@[simp] theorem arrangeWords_nil (o : ByteOrder) (bs : Array Byte) :
+    o.arrangeWords [] bs = o.arrange bs := rfl
+
 end ByteOrder
 
 /-! ## Alignment caps
@@ -134,13 +146,17 @@ unspecified: `intEncOf`. The ABI integer is the one of the size under the cap `c
     if intExtend signed (8 * intSizeAt c n) v = x then pure v else throw .unspecified
 
 /-- A float at order `o` and alignment cap `c`: the bytes of its bits as an integer of the same
-width, a NaN's bits undefined (`Float.detMask`). -/
-@[instance_reducible] def floatEncOf (o : ByteOrder) (fmt : FloatFmt) (c : Option Nat := none) :
-    Enc (Float fmt) where
+width, a NaN's bits undefined (`Float.detMask`); with words `ws` (`ByteOrder.arrangeWords`), as
+those integer words: Zig 0.17's `f80` off x86 is `[8, 2]` (`Dialect.f80Words`). -/
+@[instance_reducible] def floatEncOf (o : ByteOrder) (fmt : FloatFmt) (c : Option Nat := none)
+    (ws : List Nat := []) : Enc (Float fmt) where
   size := intSizeAt c fmt.width
   align := intAlignAt c fmt.width
-  encode v := padTo (intSizeAt c fmt.width) (o.arrange (maskedBytes v.bits v.detMask))
-  decode bs := do pure ⟨← intOfBytesOf o fmt.width bs false⟩
+  encode v := padTo (intSizeAt c fmt.width) (o.arrangeWords ws (maskedBytes v.bits v.detMask))
+  decode bs := do
+    pure ⟨← match ws with
+      | [] => intOfBytesOf o fmt.width bs false
+      | ws => intOfBytes fmt.width (o.arrangeWords ws (bs.extract 0 ((fmt.width + 7) / 8))) false⟩
 
 theorem floatEncOf_little (fmt : FloatFmt) :
     floatEncOf .little fmt = (inferInstance : Enc (Float fmt)) := rfl
