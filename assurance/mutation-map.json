@@ -202,6 +202,10 @@
         {
           "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
           "anchor": "assert codes == sorted([code, \"PROFILE_FAILURE\"]), codes"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_float_align.py",
+          "anchor": "assert result.returncode == 0 and report[\"status\"] == \"checked\", (where, report[\"diagnostics\"][:3])"
         }
       ],
       "mutants": [
@@ -214,7 +218,9 @@
         {"name": "lowering-retry-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "outline-atomic-ignores-features", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "profile-selection"},
-        {"name": "outline-atomic-strong-only", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
+        {"name": "outline-atomic-strong-only", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"},
+        {"name": "float-align-cap-dropped", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "layout"},
+        {"name": "float-align8-every-version", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "layout"}
       ]
     },
     "T05": {
