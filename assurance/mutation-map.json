@@ -360,6 +360,11 @@
           "name": "memmove-length-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "copy-length-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -4837,6 +4842,11 @@
         },
         {
           "name": "memmove-length-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-length-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
         }
