@@ -177,20 +177,29 @@ comparison with an integer constant operand reads no memory in any environment
 (`DupCheck.evalMem_cmp_lifted`): `Sem`'s pointer arm reads both operands with `ptrOperand`,
 which is stuck on an integer constant (`Drop.ptrOperand_int`; this covers a packed struct
 constant too), so that arm is stuck before it reads memory. Its value then holds on every memory, and the walk passes any
-instruction that binds neither the comparison nor an operand (`DupCheck.execInst_congr`). This
+instruction that binds neither the comparison nor an operand (`Sem.execInst_congr`). This
 binds `layout.writeTable` (`i < 3` twice, a store between) in every version and
 `slices.sentinelArr` (`i <= 3` twice, a load between) at 0.16 and 0.17; a control whose
 instruction between binds the operand or the comparison again stays unbound.
 
-Not covered, and still rejected by the binding: a duplicate with a constant other than an integer
-(an enum tag, a float) or of two instructions' values past a
-call, a store or a load (a load records its access in the memory, so even a load-only gap is no
-still step), and finding 2. The former needs a walk that carries a typing invariant of the
-environment (each ID bound at its instruction's type, so an operand of an integer type is no
-pointer operand: `Sem.ptrOperand` checks the bound type), since `Sem`'s comparison dispatches on
-the runtime value of its first operand and a pointer comparison reads the memory, and
-`Walk.execFunc_walk` quantifies over every environment; finding 2 needs a value typing of `Sem`
-(the comparison takes its sign from the value).
+*A duplicate of two instructions' values that are no pointers, past any instruction*
+(`DupCheck.execFunc_dupTyped`, lane v02-dups5, now the theorem that `dupBound` binds). The walk
+carries an invariant of the environment (`Walk.execFunc_walk_inv`; `Walk.execFunc_walk` is its
+instance for the trivial invariant): here `Drop.EnvT T`, each ID bound at its type in a table
+`T`, which every binding keeps where every instruction of the function has its type in `T` (the
+theorem's obligation, checked by `dupBound` on `CanonCertificate.typeTable`). `Sem.ptrOperand`
+reads the type that the environment records, so an operand whose static type is no plain
+pointer is no pointer operand (`DupCheck.ptrOperand_noPtr`), the comparison reads no memory, and
+the walk passes any instruction that binds neither the comparison nor an operand. No `Sem` value
+typing is needed: `Sem` binds every instruction at its own type (`env.set i.id i.ty v`).
+
+Not covered, and still rejected by the binding: a duplicate whose operands are both pointers, or
+constants other than integers (an enum tag, a float), past a call, a store or a load (a load
+records its access in the memory, so even a load-only gap is no still step), a function that
+binds an ID at two types (the type table's check fails), and finding 2. A pointer duplicate past
+a call is not `≼` (`dup_not_ub`). Finding 2 needs a value typing of `Sem` (the comparison takes
+its sign from the value, and the walk's invariant is kept by a binding of any value, so it can
+carry a typing of the recorded types but not of the values).
 
 ## Reachability
 

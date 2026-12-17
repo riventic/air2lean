@@ -85,6 +85,13 @@ def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.F
         else (folds, dead.insert i.id))
     (({}, {}) : Std.HashMap InstId Drop.Fold × Std.HashSet InstId)).1
 
+/-- The first static type of each instruction ID of `f` (`Func.allInsts` order): a guess that
+the checks of a theorem that reads it (`T i.id == some i.ty` at every instruction) confirm. -/
+def typeTable (f : Func) : InstId → Option TyId :=
+  -- A table, not a search: the checks read it at every instruction.
+  let types : Std.HashMap InstId TyId := f.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
+  (types[·]?)
+
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
 obligation (`Drop.dropOk`) for the relation `r`:
@@ -103,10 +110,9 @@ def dropBound (r : Sem.Rel) (pre post : Func) : Bool :=
   -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
   let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
   let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
-  let types : Std.HashMap InstId TyId := pre.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
   let D : InstId → Bool := dead.contains
   let F : InstId → Option Drop.Fold := (folds[·]?)
-  let T : InstId → Option TyId := (types[·]?)
+  let T := typeTable pre
   Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
 
 /-- The IDs of the instructions of `pre` that come later in `post`: after an instruction that
@@ -147,13 +153,18 @@ def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
 /-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
 def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
 
-/-- Native binding evidence for `DupCheck.execFunc_dup` under TRU-02: `post` is the complete
+/-- Native binding evidence for `DupCheck.execFunc_dupTyped` under TRU-02: every instruction of
+`pre` has its type in the table `T` (the theorem's first obligation), `post` is the complete
 `pre` without the comparisons that repeat an earlier checked one with only still instructions
-between (with an integer constant operand: any instruction that binds neither), and their
-checks, among the instructions that `post` lacks (`DupCheck.dupFunc` drops nothing else), and
-each `alloc` of `pre` keeps its register classification (`Walk.keeps`, the theorem's
-obligation). The dropped set is only a guess. -/
-def dupBound (pre post : Func) : Bool := dropWalkBound DupCheck.dupHead pre post
+between (with an operand that is no pointer at its static type, `DupCheck.noPtr`: any
+instruction that binds neither), and their checks, among the instructions that `post` lacks
+(`DupCheck.dupTypedFunc` drops nothing else), and each `alloc` of `pre` keeps its register
+classification (`Walk.keeps`, the second obligation). The dropped set and `T` are only
+guesses. -/
+def dupBound (pre post : Func) : Bool :=
+  let T := typeTable pre
+  Walk.everyBody (fun i => T i.id == some i.ty) pre.body.toList &&
+    dropWalkBound (fun S => DupCheck.dupHeadW S (DupCheck.noPtr pre T)) pre post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
 `pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
@@ -167,7 +178,7 @@ def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre)
 
 * an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
   rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
-  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dup`);
+  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`);
 * the refinement `⊑`, where the function before is stuck only on values that Sema's typing
   excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of
   the constant's width).
