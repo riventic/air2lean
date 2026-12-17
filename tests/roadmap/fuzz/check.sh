@@ -241,26 +241,31 @@ case "${1:-}" in
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock host Zig}" "${AIR2LEAN_ZIG_AIR:?set the patched Zig}"
     native_version_ok
     mkdir -p "$2"
-    dir=$(cd -- "$2" && pwd)/control
-    rm -rf "$dir"
-    python3 "$here/zig_gen.py" control "$dir" >/dev/null
-    stage=$(first_failure "$dir")
-    [ -z "$stage" ] || { echo "control: the unchanged program fails at $stage (logs in $dir)"; exit 1; }
-    echo 'control: the unchanged translation agrees with native on every input'
     missed=0
-    bugs=$(python3 "$here/zig_gen.py" control) && [ -n "$bugs" ] || { echo 'control: no seeded bugs listed'; exit 1; }
-    # Each seeded model bug must still elaborate (it is a wrong model, not a broken file) and must
-    # change an outcome line, which `verify` then reports.
-    while IFS= read -r bug; do
-      python3 "$here/zig_gen.py" lean-checks "$dir/expected.json" "$dir/Gen.lean" Fuzze0 "$dir/Check-$bug.lean" \
-        --seed-bug "$bug" >"$dir/$bug.log" 2>&1 && lake env lean "$dir/Check-$bug.lean" >"$dir/$bug.out" 2>>"$dir/$bug.log" \
-        || { echo "control $bug: the seeded bug could not be applied (logs in $dir)"; missed=1; continue; }
-      if python3 "$here/zig_gen.py" verify lean "$dir/expected.json" "$dir/$bug.out" >>"$dir/$bug.log" 2>&1; then
-        echo "control $bug: NOT caught"; missed=1
-      else
-        echo "control $bug: caught [$(grep -m1 '^error: ' "$dir/$bug.log")]"
-      fi
-    done <<<"$bugs"
+    # One control program per family of seeded bugs (`zig_gen.py control --profile`).
+    for profile in ext mem; do
+      dir=$(cd -- "$2" && pwd)/control-$profile
+      rm -rf "$dir"
+      zig=$(python3 "$here/zig_gen.py" control --profile "$profile" "$dir")
+      namespace="Fuzz$(basename "$zig" .zig | sed 's/^fuzz_//')"
+      stage=$(first_failure "$dir")
+      [ -z "$stage" ] || { echo "control $profile: the unchanged program fails at $stage (logs in $dir)"; exit 1; }
+      echo "control $profile: the unchanged translation agrees with native on every input"
+      bugs=$(python3 "$here/zig_gen.py" control --profile "$profile") && [ -n "$bugs" ] \
+        || { echo "control $profile: no seeded bugs listed"; exit 1; }
+      # Each seeded model bug must still elaborate (it is a wrong model, not a broken file) and must
+      # change an outcome line, which `verify` then reports.
+      while IFS= read -r bug; do
+        python3 "$here/zig_gen.py" lean-checks "$dir/expected.json" "$dir/Gen.lean" "$namespace" "$dir/Check-$bug.lean" \
+          --seed-bug "$bug" >"$dir/$bug.log" 2>&1 && lake env lean "$dir/Check-$bug.lean" >"$dir/$bug.out" 2>>"$dir/$bug.log" \
+          || { echo "control $bug: the seeded bug could not be applied (logs in $dir)"; missed=1; continue; }
+        if python3 "$here/zig_gen.py" verify lean "$dir/expected.json" "$dir/$bug.out" >>"$dir/$bug.log" 2>&1; then
+          echo "control $bug: NOT caught"; missed=1
+        else
+          echo "control $bug: caught [$(grep -m1 '^error: ' "$dir/$bug.log")]"
+        fi
+      done <<<"$bugs"
+    done
     exit "$missed"
     ;;
   --regressions)

@@ -5246,6 +5246,8 @@ CONTROL_BUGS = {
     "elem-off-by-one": (r"\.elem (\d+) (\w+)\b", r".elem \1 (\2 + 1)", "a run-time element address is the next element's"),
     "float-add-is-sub": (r"\bZig\.Float\.add\b", "Zig.Float.sub", "float addition subtracts"),
 }
+# The control program of each bug that is not the ext one's (`CONTROL_PROGRAMS`).
+CONTROL_PROFILE = {}
 
 
 def control_program():
@@ -5278,6 +5280,39 @@ def control_program():
     return program
 
 
+def mem_control_program():
+    """A fixed mem program whose outcomes depend on every union access the mem bugs of
+    `CONTROL_BUGS` change: a tagged union's payload and tag in a struct field and in an array item,
+    reached through a `*MU` and a field pointer, and an `extern` and a `packed` union's members."""
+    lit, var = (lambda ty, v: ["lit", ty, v]), (lambda name: ["var", name])
+    body = [
+        ["let_ms", "ms1", lit("u8", 1), "a", var("p0")],
+        ["ptr_u", "uq2", ["us", "ms1"]],
+        ["fset_u", ["up", "uq2"], "a", "+%=", var("p1")],
+        ["let_mua", "ma3", [["b", lit("i7", -1)], ["a", lit("u32", 7)]]],
+        ["fptr_u", "q4", ["ua", "ma3", 1], "a"],
+        ["store", "q4", "+%=", var("p0")],
+        # Input (0, 5) writes the inactive `a` of `ma3[0]`: `inactiveUnionField`.
+        ["if", ["cmp", "==", var("p0"), lit("u32", 0)], [["fset_u", ["ua", "ma3", 0], "a", "=", var("p1")]], []],
+        ["let_xu", "xu5", var("p1")],
+        ["set_xu", "xu5", "b", 1, "=", ["conv", "trunc", "u32", "u8", var("p0")]],
+        ["let_pu", "pn6", "y", lit("i5", -2)],
+    ]
+    ret = ["ufield", ["us", "ms1"], "a"]
+    for term in (["ufield", ["ua", "ma3", 1], "a"], ["xread", "xu5", "w", 0],
+                 ["conv", "widen", "u5", "u32", ["pread", "pn6", "x"]]):
+        ret = ["bin", "^", ret, term]
+    types = {"ints": ["i7", "u9"], "floats": ["f32"], "elem": "u32", "len": 3, "fields": {"x": "i7", "y": "u9"},
+             "opt": "u9", "packed": {"a": "u5", "c": "i9"}, "vec": {"len": 2, "elem": "u32"}, "tuple": ["u32", "i7"],
+             "mat": {"rows": 1, "cols": 1}, "bunion": {"a": "u32", "b": "i7"}, "sarr": 1,
+             "mu": {"a": "u32", "b": "i7"}, "pu": 5}
+    program = {"seed": 0, "globals": [], "profile": "mem", "types": types,
+               "funcs": [{"name": "work", "params": [["p0", "u32"], ["p1", "u32"]], "err": False, "body": body, "ret": ret}]}
+    error = typecheck_error(program)
+    assert error is None, error
+    return program
+
+
 def seed_bug(gen_text, name):
     """The translated file with the seeded model bug `name`; it must change the file."""
     pattern, replacement, _ = CONTROL_BUGS[name]
@@ -5287,11 +5322,14 @@ def seed_bug(gen_text, name):
     return mutated
 
 
+CONTROL_PROGRAMS = {"ext": control_program, "mem": mem_control_program}
+
+
 def cmd_control(args):
     if args.out:
-        print(write_case(control_program(), args.out))
+        print(write_case(CONTROL_PROGRAMS[args.profile](), args.out))
     else:
-        print("\n".join(CONTROL_BUGS))
+        print("\n".join(name for name, bug in CONTROL_BUGS.items() if CONTROL_PROFILE.get(name, "ext") == args.profile))
     return 0
 
 
@@ -5403,6 +5441,8 @@ def main(argv=None):
     recorded_.add_argument("case")
     control = sub.add_parser("control", help="list the seeded model bugs, or write the control case to OUT_DIR")
     control.add_argument("out", nargs="?")
+    control.add_argument("--profile", choices=sorted(CONTROL_PROGRAMS), default="ext",
+                         help="the control program: ext (every profile's operations) or mem (unions in memory)")
     shrink_ = sub.add_parser("shrink", parents=[zig_version])
     shrink_.add_argument("program")
     shrink_.add_argument("--command", required=True, help="shell command; {dir} is the case directory")
