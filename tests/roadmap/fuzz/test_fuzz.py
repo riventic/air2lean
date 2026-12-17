@@ -1156,6 +1156,18 @@ class ZigGenerator(unittest.TestCase):
                                                                ["conv", "widen", "i7", "i32", var("e3")]]]]]]
         self.assertEqual(run(mat, var("x2")), {"ok": 21})
 
+    def test_lang_arena_filter_names_each_versions_declaration(self):
+        program = zig_gen.generate(252, "lang")
+        self.assertIn('["with_arena"', json.dumps(program["funcs"]))
+        for zig, name in ((None, "heap.ArenaAllocator"), ("0.16.0", "heap.ArenaAllocator"),
+                          ("0.15.2", "heap.arena_allocator."), ("0.14.1", "heap.arena_allocator.")):
+            with tempfile.TemporaryDirectory() as tmp:
+                zig_gen.write_case(program, tmp, zig)
+                names = json.loads((Path(tmp) / "expected.json").read_text())["translate_args"][1].split(",")
+            self.assertIn(name, names, zig)
+            self.assertNotIn({"heap.ArenaAllocator": "heap.arena_allocator.",
+                              "heap.arena_allocator.": "heap.ArenaAllocator"}[name], names, zig)
+
     def test_lang_blocks_that_never_complete(self):
         self.assertTrue(zig_gen._exits(["lblock", "lb1", [["return", LIT("u32", 0)]]]))
         self.assertFalse(zig_gen._exits(["lblock", "lb1", [["if", LIT("bool", True), [["break_blk", "lb1"]], []],
