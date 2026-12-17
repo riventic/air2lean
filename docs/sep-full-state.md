@@ -1618,7 +1618,8 @@ model argument, standards references and necessity/advancing-read controls.
       `AllocSpec` left with the legacy layer ([legacy-retirement.md](legacy-retirement.md)).
    3. Done (`Disjoint.lean`, `Triple.lean`, `Tame.lean`): `LiveDisjoint` in `FSeq`, `LDMono` in
       `Tame`, `Holds.apart` and `FTriple.apart`.
-   4. Once everything uses `FTriple`, fold the tag into `Cell` and make `Triple := FTriple`. Every
+   4. Superseded: the legacy `Triple` was deleted, not aliased
+      ([legacy-retirement.md](legacy-retirement.md)). The plan was: once everything uses `FTriple`, fold the tag into `Cell` and make `Triple := FTriple`. Every
       `bytesAt`-based lemma keeps its statement, because tags are "any" under `up`.
 4. **Cost.** The atomic rules took about 500 lines (`Atomic.lean`) on top of the existing
    `Conc/Lemmas` run lemmas (`atomicLoadAt_ok`, `locIdx_found`, …). A `cmpxchg` rule follows the
