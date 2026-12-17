@@ -1225,6 +1225,16 @@
           "name": "error_numbering_guessed",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
           "category": "layout"
+        },
+        {
+          "name": "error-fragment-read-as-zero",
+          "path": "tests/roadmap/opaque-pointers/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "error-fragment-read-as-ordinal",
+          "path": "tests/roadmap/opaque-pointers/mutations.py",
+          "category": "layout"
         }
       ]
     },

@@ -60,10 +60,16 @@ def main : IO Unit := do
   let recursiveBudget := { recursiveCase "recursiveBudget" #[.int false 16] with
     types := #[.void, .ptr "one" false 2, .struct "RecursiveBudget" "auto" #[("next", 1), ("chain", 4)], .int false 16] ++ budgetChain 4 3
     layouts := #[scalar 0 1, pointer 8, {size := some 16, align := some 8, offsets := #[0,8]}, scalar 2 2] ++ budgetChainLayouts }
-  for control in #[recursiveError, recursiveOpaque, recursiveInferred, recursiveUnknown, recursiveBudget] do
+  let unresolved := "global alias has unresolved or cyclic symbolic storage provenance"
+  -- Error storage reached through the cycle is found (the walk is reachability), so the alias
+  -- goes on to the subobject checks, where the 16-byte view of the 8-byte pointer global fails;
+  -- an error-free graph would have been admitted before them.
+  for (control, message) in #[(recursiveError, "global alias subobject exceeds its backing storage"),
+      (recursiveOpaque, unresolved), (recursiveInferred, unresolved), (recursiveUnknown, unresolved),
+      (recursiveBudget, unresolved)] do
     match checkGlobal control control.globals[0]! with
     | .ok _ => throw (IO.userError s!"accepted recursive alias negative {control.name}")
-    | .error e => unless (e.splitOn "global alias has unresolved or cyclic symbolic storage provenance").length > 1 do
+    | .error e => unless (e.splitOn message).length > 1 do
         throw (IO.userError s!"wrong recursive alias rejection {control.name}: {e}")
   reject (loadAt "rawStandalone" errorGlobal 8 0) "overlaps symbolic error bytes"
   reject (loadAt "rawField" structGlobal 8 2) "overlaps symbolic error bytes"

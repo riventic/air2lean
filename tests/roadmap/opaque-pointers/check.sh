@@ -79,6 +79,14 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     "${lean_cmd[@]}" --run "$work/Roundtrip-$version-$model.lean" \
       | diff -u <(grep -v '^native ' "$here/expected-roundtrip.txt") -
   done
+  # The foreign read decided by the kernel (KernelRoundtrip.lean), and its designated mutants.
+  if [ "$version" = 0.17.1 ]; then
+    "$translator" "$here/air-roundtrip/$version" -o "$work/KernelRoundtrip.lean" \
+      --namespace Roundtrip --prefix roundtrip. --profile abi64-le-v1
+    cat "$here/KernelRoundtrip.lean" >> "$work/KernelRoundtrip.lean"
+    "${lean_cmd[@]}" "$work/KernelRoundtrip.lean"
+    python3 -B "$here/mutations.py" "$work/KernelRoundtrip.lean" "$work/mutants"
+  fi
   # A handle constant over an error-free global, a global that holds a handle, and the erasure of
   # error storage translate, and Lean accepts the translation.
   mkdir -p "$work/admitted-$version"
