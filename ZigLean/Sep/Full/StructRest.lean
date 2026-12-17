@@ -27,10 +27,14 @@ the struct after its joins). A client's family of futex words in the rest is `Wo
 (`Rest.ioPart`, or the rest itself when it is `io`'s part, `IoRest`), and `IoRest.io_rest` and
 `io_cov` discharge `FLock.Fits.wp_readRest`'s obligations.
 
+A struct with no `io` prefix has the extent alone as `io`'s part (`IoRest.of_bext`); a client's
+padding is `main`'s part, not the rest's.
+
 Its clients are the protocols of `gatePair` (`Proofs/Gate/Protocol.lean`), `handoff`
-(`Proofs/Handoff/Protocol.lean`), `mutexCounter` (`Proofs/MutexCounter/Protocol.lean`) and
-`semaphoreCounter` (`Proofs/SemCounter/Protocol.lean`). The mailbox, the snapshot cache and the
-wait group still carry their own copies (engine-ledger row `struct-rest-copies`).
+(`Proofs/Handoff/Protocol.lean`), `mutexCounter` (`Proofs/MutexCounter/Protocol.lean`),
+`semaphoreCounter` (`Proofs/SemCounter/Protocol.lean`), the mailbox
+(`Proofs/Sync/Mailbox/Protocol.lean`) and the snapshot cache (`Proofs/Sync/SnapshotCache.lean`).
+The wait group still carries its own copies (engine-ledger row `struct-rest-copies`).
 -/
 
 namespace Zig
@@ -194,6 +198,13 @@ theorem IoRest.rest_io {r : Res} (h : S.IoRest r) {x : Nat} (hx : x < S.io) :
   obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩ := h
   exact rsum_heap_ne_l
     ((up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [sPtr], by simp [sPtr, hbs]; omega⟩)
+
+/-- **A struct with no `io` prefix**: `io`'s part of the rest is the struct's extent alone. -/
+theorem IoRest.of_bext {r : Res} {A : Nat} (h0 : S.io = 0) (hA : A % S.align = 0)
+    (h : bext 0 S.size .stack r) : S.IoRest r :=
+  ⟨A, #[], hA, by rw [h0]; rfl, fun h => absurd (h0.symm.trans h) (by decide), rnil, r,
+    (FHeap.disjoint_empty _).symm, (rnil_rsum r).symm,
+    ⟨⟨0, rfl, Int.le_refl _, fun l => by simp [FHeap.erase, FHeap.empty]⟩, rfl, rfl⟩, h⟩
 
 /-- The rest has the bytes of `io`. -/
 theorem rest_io {rX : Res} {m : Mem} (hr : S.Rest rX m) {x : Nat} (hx : x < S.io) :

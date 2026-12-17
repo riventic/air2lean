@@ -1265,7 +1265,7 @@ def Ended (f : Nat → Nat) (S : Nat → Prop) (g : Nat) : Prop := f g = 0 ∧ S
 
 /-- **A conjunction's first part fixed wrongly by a fact** (`wpGoal`): `Ended f S ?g` takes `hb`
 (the newest fact `f _ = 0`, another thread's) and leaves `S b` and `I b`; the second part first
-takes `I a`, and `Ended f S a` follows (`Threadsync.WG.finish_spec`'s `proto.fin ?g ∧ proto.inv …`
+takes `I a`, and `Ended f S a` follows (`Threadsync.WG.ThreadWaitGroupCode.finish_wp`'s `K.P.fin ?g ∧ K.P.inv …`
 once its invariant is split at entry). -/
 theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
     (m : Mem) (n : Nat) (f : Nat → Nat) (S I : Nat → Prop) (a b : Nat) (hI : I a) (hS : S a)

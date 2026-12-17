@@ -1,5 +1,10 @@
 # C04 first boundary: design and probe preparation
 
+Status: historical design record; it is not updated. The requirement status it states below is
+that of its date: the register now has C04 and C05 complete and E03 partial
+([ROADMAP.md](../ROADMAP.md)). The current timed scheduler is described in
+[deadline-runtime.md](deadline-runtime.md).
+
 Prepared from main 302996f. ROOT qualified the separate Time/TimedSched foundation
 and the bounded selected generated interpreter candidate. The latter is not std source
 atomic or OS conformance qualification. C04 stays incomplete; C05 and E03 stay open.

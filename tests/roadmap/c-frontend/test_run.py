@@ -66,6 +66,28 @@ class Gates(unittest.TestCase):
                       {"message": "f.entry: CALLEE_EXTERN_UNBOUND: extern function 'sum' is variadic, outside"}]})
         self.assertEqual(self.ids(e), ["TC-VARIADIC-DEF"])
 
+    def test_runtime_vector_ptrcast_is_gated_only_as_the_sole_reason_outside_the_c_module(self):
+        ib = "a pointer cast between a vector and another pointee type is illegal behaviour (a vector ...)"
+        rt = {"code": "INSTRUCTION_FAILURE", "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+              "message": "compiler_rt.memcpy.memcpyFast: near line 18: " + ib}
+        other = {"code": "CALLEE_EXTERN_UNBOUND", "function": "c_f.entry", "message": "c_f.entry: unbound"}
+        tc = {"status": "ok", "demoted_functions": [], "extern_calls": ["memcpy"], "warnings": []}
+
+        def gated(diags, count=None):
+            e = entry(translate_c=tc, air2lean={"status": "rejected", "diagnostics": diags,
+                                                "diagnostic_count": len(diags) if count is None else count})
+            return self.ids(e)
+        self.assertEqual(gated([rt, rt]), ["RT-VECTOR-PTRCAST"])
+        self.assertEqual(run.gates(entry(translate_c=tc, air2lean={
+            "status": "rejected", "diagnostics": [rt], "diagnostic_count": 1}))[0]["evidence"],
+            "compiler_rt:compiler_rt.memcpy.memcpyFast (line 18)")
+        self.assertEqual(gated([rt, other]), [])  # another reason stays visible
+        self.assertEqual(gated([rt], count=41), [])  # diagnostics beyond the recorded ones
+        self.assertEqual(gated([dict(rt, function="c_f.copy")]), [])  # the C program's own cast
+        self.assertEqual(gated([dict(rt, function="zig.c_translation.cast__func_9")]), [])  # std code
+        self.assertEqual(gated([dict(rt, function=None)]), [])  # no function named
+        self.assertEqual(gated([]), [])
+
     def test_a_compile_error_is_not_a_divergence(self):
         e = entry(translate_c={"status": "ok", "demoted_functions": [], "extern_calls": [], "warnings": []},
                   zig_native={"status": "compile_error"})
