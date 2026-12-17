@@ -5,7 +5,7 @@
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
 # The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
-# parent-air/<version>/, tuple-air/, copylen-air/<version>/ and move-air/<version>/) is declared in exports.json and pinned by
+# parent-air/<version>/, tuple-air/, copylen-air/<version>/, move-air/<version>/ and slicelen-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
 # its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
@@ -66,13 +66,16 @@ done
 # off (copylen.zig, and movelen.zig from 0.15.2 on, row 25), every supported version: a parent
 # with no defined layout around a lone field and unequal copy lengths are `.illegal`
 # (ParentCases.lean, CopyLenCases.lean, MoveLenCases.lean), also with one comptime-known length
-# (the export's `copy_len` fact); equal lengths copy, also the legal `s[0..2]`. The mutants that
-# drop the parent check, the copy length fact's check and every `@memmove` length check must fail
+# (the export's `copy_len` fact); equal lengths copy, also the legal `s[0..2]`. A slicing with a
+# comptime-known length (slicelen.zig, rows 5, 24, 15) past the end, with a wrong sentinel or of a
+# null C pointer is `.illegal` (SliceLenCases.lean). The mutants that drop the parent check, the
+# copy length fact's check, every `@memmove` length check and each slice fact's check must fail
 # those cases.
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   for run in parent-air:parents:Parents:ParentCases:parent-unchecked \
       copylen-air:copylen:CopyLen:CopyLenCases:copy-length-unchecked \
-      'move-air:movelen:MoveLen:MoveLenCases:copy-length-unchecked memmove-length-unchecked'; do
+      'move-air:movelen:MoveLen:MoveLenCases:copy-length-unchecked memmove-length-unchecked' \
+      'slicelen-air:slicelen:SliceLen:SliceLenCases:slice-end-fact-unchecked slice-sentinel-fact-unchecked slice-nonnull-fact-unchecked'; do
     IFS=: read -r dir prefix ns cases mutants <<< "$run"
     [ -d "$here/$dir/$version" ] || continue
     gen=$work/$ns-$version.lean
@@ -98,19 +101,22 @@ if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TuplePa
     ! grep -q 'a tuple in memory' "$work/tuple.log"; then
   echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
 fi
-# A copy in an export without the `copy_len` fact (`Check.checkUncheckedIbFacts`): the 0.17.1
-# copyToArray and copySlices with the fact removed from `unchecked_ib` are rejected, each alone
-# (the translator stops at the first rejection).
-for fn in copyToArray copySlices; do
-  mkdir -p "$work/nofact-$fn"
+# An export without one of its unchecked-IB facts (`Check.checkUncheckedIbFacts`): each 0.17.1
+# function below with that fact removed from `unchecked_ib` is rejected, each alone (the
+# translator stops at the first rejection).
+for run in copylen-air:copylen.copyToArray:copy_len copylen-air:copylen.copySlices:copy_len \
+    slicelen-air:slicelen.readPrefix:slice_end slicelen-air:slicelen.readSentinel:slice_sentinel \
+    slicelen-air:slicelen.readCPrefix:slice_nonnull; do
+  IFS=: read -r dir fn fact <<< "$run"
+  rm -rf "$work/nofact" && mkdir -p "$work/nofact"
   python3 -B -c 'import json, sys
 j = json.load(open(sys.argv[1]))
-j["unchecked_ib"] = [f for f in j["unchecked_ib"] if f != "copy_len"]
-json.dump(j, open(sys.argv[2], "w"))' "$here/copylen-air/0.17.1/copylen.$fn.json" "$work/nofact-$fn/copylen.$fn.json"
-  if lake exe air2lean "$work/nofact-$fn" -o "$work/NoFact.lean" --namespace NoFact \
-      --prefix copylen. > "$work/nofact.log" 2>&1 ||
-      ! grep -q "copylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` in an export without the \`copy_len\` fact" "$work/nofact.log"; then
-    echo "copylen.zig: $fn without the copy_len fact is not rejected" >&2; cat "$work/nofact.log" >&2; exit 1
+j["unchecked_ib"] = [f for f in j["unchecked_ib"] if f != sys.argv[3]]
+json.dump(j, open(sys.argv[2], "w"))' "$here/$dir/0.17.1/$fn.json" "$work/nofact/$fn.json" "$fact"
+  if lake exe air2lean "$work/nofact" -o "$work/NoFact.lean" --namespace NoFact \
+      --prefix "${fn%%.*}." > "$work/nofact.log" 2>&1 ||
+      ! grep -q "${fn//./\\.}: inst [0-9]*: .* in an export without the \`$fact\` fact" "$work/nofact.log"; then
+    echo "$fn without the $fact fact is not rejected" >&2; cat "$work/nofact.log" >&2; exit 1
   fi
 done
 

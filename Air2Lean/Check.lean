@@ -3932,18 +3932,30 @@ the instructions it guards, and why an export without it is rejected.
 - `copy_len` (row 25): the two lengths of a `@memcpy`/`@memmove` must agree; when exactly one is
   comptime-known Sema casts the other operand, a slice, to `*[N]T` (`upgradeToArrayPtr`) and the
   AIR holds no other length, so any copy may hide the mismatch (the cast is also the AIR of the
-  legal `s[0..N]`: the operand alone cannot tell). -/
-def uncheckedIbFacts : List (String × (Op → Bool) × String × String) :=
-  [("for_len", (· matches .loop _), "a loop", "an unequal `for` operand length"),
-   ("copy_len", (· matches .memcpy ..), "a `@memcpy`/`@memmove`",
-     "a copy length unequal to the comptime-known one (`upgradeToArrayPtr`) or to the other slice's")]
+  legal `s[0..N]`: the operand alone cannot tell).
+- `slice_end`, `slice_sentinel`, `slice_nonnull` (rows 5, 24 and 15): a slicing whose length is
+  comptime-known (`s[a..][0..N]`, `p[0..N :0]`) is a pointer cast to `*[N]T` with no `slice`
+  instruction (`Sema.analyzeSlice`), so the AIR holds neither the end bound, nor the sentinel
+  comparison, nor a C pointer's null check; any cast to an array pointer may hide them. -/
+def uncheckedIbFacts : List (String × (Func → Inst → Bool) × String × String) :=
+  let toArrayPtr (f : Func) (i : Inst) : Bool := i.op matches .bitcast .. &&
+    match f.types[i.ty]? with
+    | some (.ptr "one" _ c) => f.types[c]? matches some (.array ..)
+    | _ => false
+  let arrayCast := "a pointer cast to an array pointer"
+  [("for_len", fun _ i => i.op matches .loop _, "a loop", "an unequal `for` operand length"),
+   ("copy_len", fun _ i => i.op matches .memcpy .., "a `@memcpy`/`@memmove`",
+     "a copy length unequal to the comptime-known one (`upgradeToArrayPtr`) or to the other slice's"),
+   ("slice_end", toArrayPtr, arrayCast, "a slicing `s[a..][0..N]` past the operand's length"),
+   ("slice_sentinel", toArrayPtr, arrayCast, "a slicing `p[0..N :s]` whose item `N` is not `s`"),
+   ("slice_nonnull", toArrayPtr, arrayCast, "a slicing of a null C pointer")]
 
 /-- A function with an instruction that an unchecked-IB fact guards (`uncheckedIbFacts`) is
 rejected in an export without that fact. -/
 def checkUncheckedIbFacts (f : Func) (insts : Array Inst) : Except String Unit := do
   for (fact, guards, what, hides) in uncheckedIbFacts do
     unless f.uncheckedIb.contains fact do
-      if let some i := insts.find? (guards ·.op) then
+      if let some i := insts.find? (guards f) then
         throw s!"{f.name}: inst {i.id}: {what} in an export without the `{fact}` fact \
           (`unchecked_ib` lacks \"{fact}\"): with runtime safety off it may hide {hides}; \
           re-export with a compiler built from zig-patch"

@@ -22,7 +22,7 @@
          var ok: Air.Inst.Ref = .none;
          for (runtime_arg_lens, 0..) |arg_len, i| {
              if (arg_len == .none) continue;
-@@ -4121,11 +4122,26 @@
+@@ -4121,11 +4122,28 @@
                  eq;
          }
          if (ok != .none)
@@ -46,7 +46,9 @@
 +}
 +
 +/// The unchecked illegal behaviours this compiler lowers to `unreach` (`air2leanUncheckedIb`).
-+pub const air_json_unchecked_ib = [_][]const u8{ "for_len", "copy_len" };
++pub const air_json_unchecked_ib = [_][]const u8{
++    "for_len", "copy_len", "slice_end", "slice_sentinel", "slice_nonnull",
++};
 
  /// Given any single pointer, retrieve a pointer to the payload of any optional
  /// or error union pointed to, initializing these pointers along the way.
@@ -68,6 +70,48 @@
      } else if (dest_len != .none) {
          if (try sema.resolveDefinedValue(block, dest_src, dest_len)) |dest_len_val| {
              len_val = dest_len_val;
+@@ -25768,6 +25791,8 @@
+         break :ok try parent_block.addReduce(elementwise, .And);
+     } else try parent_block.addBinOp(.cmp_eq, expected_sentinel, actual_sentinel);
+
++    // air2lean: with runtime safety off (only `analyzeSlice`'s array pointer result) as `unreach`.
++    if (!parent_block.wantSafety()) return sema.air2leanUncheckedIb(parent_block, ok);
+     return addSafetyCheckCall(sema, parent_block, src, ok, .@"panic.sentinelMismatch", &.{
+         expected_sentinel, actual_sentinel,
+     });
+@@ -31173,11 +31198,16 @@
+         const opt_new_ptr_val = sema.resolveValue(new_ptr);
+         const new_ptr_val = opt_new_ptr_val orelse {
+             const result = try block.addBitCast(return_ty, new_ptr);
+-            if (block.wantSafety()) {
++            // air2lean: with runtime safety off these checks are `unreach` (`unchecked_ib`
++            // slice_nonnull, slice_end, slice_sentinel): the AIR holds no other trace of them.
++            if (!block.isComptime()) {
+                 // requirement: slicing C ptr is non-null
+                 if (ptr_ptr_child_ty.isCPtr(zcu)) {
+                     const is_non_null = try block.addUnOp(.is_non_null, ptr);
+-                    try sema.addSafetyCheck(block, src, is_non_null, .unwrap_null);
++                    if (block.wantSafety())
++                        try sema.addSafetyCheck(block, src, is_non_null, .unwrap_null)
++                    else
++                        try sema.air2leanUncheckedIb(block, is_non_null);
+                 }
+
+                 bounds_check: {
+@@ -31198,7 +31228,12 @@
+
+                     if (try sema.resolveDefinedValue(block, src, actual_len) == null or
+                         try sema.resolveDefinedValue(block, src, actual_end) == null)
+-                        try sema.addSafetyCheckIndexOob(block, src, actual_end, actual_len, .cmp_lte);
++                    {
++                        if (block.wantSafety())
++                            try sema.addSafetyCheckIndexOob(block, src, actual_end, actual_len, .cmp_lte)
++                        else
++                            try sema.air2leanUncheckedIb(block, try block.addBinOp(.cmp_lte, actual_end, actual_len));
++                    }
+                 }
+
+                 // requirement: result[new_len] == slice_sentinel
 --- zig-0.16.0-pristine/src/Compilation.zig
 +++ zig-0.16.0/src/Compilation.zig
 @@ -3093,6 +3093,8 @@

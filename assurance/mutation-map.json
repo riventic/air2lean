@@ -365,6 +365,21 @@
           "name": "copy-length-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "slice-end-fact-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "slice-sentinel-fact-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "slice-nonnull-fact-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -4847,6 +4862,21 @@
         },
         {
           "name": "copy-length-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "slice-end-fact-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "slice-sentinel-fact-unchecked",
+          "path": "tests/roadmap/illegal-behavior/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "slice-nonnull-fact-unchecked",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"
         }

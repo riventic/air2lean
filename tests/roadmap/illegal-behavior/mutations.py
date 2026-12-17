@@ -21,6 +21,13 @@ sys.dont_write_bytecode = True
 # branches to its block exit; the mutant lets the failing side exit too.
 UNCHECKED_IB = (r'(if i\d+ then \(do\n\s+pure (\.br\d+)\)\n\s+else \(do\n\s+)throw \.illegal\)',
                 r'\1pure \2)')
+
+
+def in_def(name):
+    """UNCHECKED_IB in the generated function NAME only (up to the next `def`)."""
+    return (rf'(def {name}\b(?:(?!\ndef )[\s\S])*?)' + UNCHECKED_IB[0], r'\1\2pure \3)')
+
+
 # name -> (pattern, replacement): every one must match at least once.
 MUTANTS = {
     'divexact-safe-truncates': (r'Zig\.Float\.divExactTrunc (\w+) (\w+) \(Zig\.Float\.div \1 \2\)',
@@ -44,9 +51,16 @@ MUTANTS = {
     # is defense in depth behind the `copy_len` check, so the mutant drops both. Only for the
     # translations of movelen.zig (ib.zig has no `@memmove`): `check.sh` names it.
     'memmove-length-unchecked': [(r'Zig\.checkCopyLen \S+ \S+ >>= fun _ => ', ''), UNCHECKED_IB],
+    # The patched Sema's checks of a slicing with a comptime-known length, each in the function of
+    # slicelen.zig that has only that one: `check.sh` names them.
+    'slice-end-fact-unchecked': in_def('readPrefix'),
+    'slice-sentinel-fact-unchecked': in_def('readSentinel'),
+    'slice-nonnull-fact-unchecked': in_def('readCPrefix'),
 }
-# The mutants of Gen.lean (ib.zig): all but those of another translation.
-GEN = [name for name in MUTANTS if name not in ('memmove-length-unchecked', 'copy-length-unchecked')]
+# The mutants of other translations than Gen.lean (ib.zig).
+OTHER = ('memmove-length-unchecked', 'copy-length-unchecked', 'slice-end-fact-unchecked',
+         'slice-sentinel-fact-unchecked', 'slice-nonnull-fact-unchecked')
+GEN = [name for name in MUTANTS if name not in OTHER]
 
 
 def main():
