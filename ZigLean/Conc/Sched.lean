@@ -235,7 +235,8 @@ while the fairness trace records both the thread and the state. -/
     (finish : Out α × Array Nat → β) : β :=
   let ready := s.ready
   if ready.isEmpty then
-    finish (if s.anyRunning then some (.error .deadlock) else none, s.trace)
+    finish
+      (if s.anyRunning then some (.error .deadlock) else none, s.trace)
   else
   let (i, s) := s.choose o ready.size
   let t := ready[i]!
