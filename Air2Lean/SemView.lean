@@ -12,8 +12,9 @@ function, that the two agree at the call boundary (`docs/air-semantics.md` §Pur
 * `execFuncV` runs a function with a *view* (`Ctx.view`): `slice_elem_val` of a viewed parameter
   takes the item from an array instead of memory, and the run does not touch memory. A certificate
   proves by normalization that this run is the generated definition.
-* `execFunc_view`: for a function that reads memory only through viewed slices (`roBody`), from a
-  memory in which every viewed slice holds the view's items (`ArgsView`), `execFunc` gives the
+* `execFunc_view`: for a function that reads memory only through viewed slices and the read-only
+  blocks of its globals (`roBody`, `GlobalsRo`), from a memory in which every viewed slice holds
+  the view's items (`ArgsView`), `execFunc` gives the
   view's values and errors, and its memory is the starting memory up to read entries of the running
   thread in the footprint (`UpToReads`): the same blocks, threads and every other field.
 * `holds_of_readSlice`: the items that `Zig.readSlice` reads are such a view. Its read covers every
@@ -99,8 +100,8 @@ theorem UpToReads.refl (m : Mem) : UpToReads m m where
   clocks := (Array.set!_getElem!_self _ _).symm
   own := VClock.le_refl _
 
-theorem UpToReads.blocks {m₀ m : Mem} (h : UpToReads m₀ m) : m.blocks = m₀.blocks := by
-  have := congrArg Mem.blocks h.rest; exact this
+theorem UpToReads.blocks {m₀ m : Mem} (h : UpToReads m₀ m) : m.blocks = m₀.blocks :=
+  (congrArg Mem.blocks h.rest :)
 
 /-! ## Simulation of a run by its view -/
 
@@ -338,7 +339,9 @@ def argAt (f : Func) (k : InstId) : Option (Nat × TyId) :=
     | _ => none
 
 /-- An instruction of a function that reads memory only through viewed slices (`V`, items of type
-`VT k`): an instruction whose id is viewed is its `arg`; every `alloc` is a register; no item
+`VT k`) and the read-only blocks of its globals (`GlobalsRo`, through pointer constants, field
+pointers and pointer arithmetic): an instruction whose id is viewed is its `arg`; every `alloc` is
+a register; no item
 pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
 `slice_elem_val` only of a viewed slice; no bulk memory (it writes through a slice); only
 safety-panic calls. -/
@@ -435,11 +438,14 @@ def GlobalBlock (f : Func) (b : Nat) : Prop := ∃ g : Nat, (f.globals[g]?).bind
 /-- A pointer into a block of a global of `f`, or one without a block. -/
 def InGlobals (f : Func) (p : Zig.Ptr) : Prop := ∀ b, p.block = some b → GlobalBlock f b
 
+/-- Block `b` of `m₀` is a `const` global block whose pointer bytes have `R`. -/
+def RoBlock (m₀ : Mem) (R : Zig.Ptr → Prop) (b : Nat) : Prop :=
+  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes
+
 /-- **The memory holds the blocks of `f`'s globals read-only**: each is a `const` global block of
 `m₀` whose pointer bytes point into blocks of `f`'s globals. -/
 def GlobalsRo (m₀ : Mem) (f : Func) : Prop :=
-  ∀ b, GlobalBlock f b → ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧
-    BytesIn (InGlobals f) blk.bytes
+  ∀ b, GlobalBlock f b → RoBlock m₀ (InGlobals f) b
 
 /-- A function without global blocks: every memory holds them. -/
 theorem GlobalsRo.of_noBlocks {f : Func} (h : NoBlocks f) (m₀ : Mem) : GlobalsRo m₀ f := by
@@ -449,8 +455,7 @@ theorem GlobalsRo.of_noBlocks {f : Func} (h : NoBlocks f) (m₀ : Mem) : Globals
 
 /-- `p` points into a `const` global block of `m₀` whose pointer bytes have `R`, or has no block. -/
 def RoPtr (m₀ : Mem) (R : Zig.Ptr → Prop) (p : Zig.Ptr) : Prop :=
-  ∀ b, p.block = some b → ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧
-    BytesIn R blk.bytes
+  ∀ b, p.block = some b → RoBlock m₀ R b
 
 theorem GlobalsRo.roPtr {m₀ : Mem} {f : Func} (hg : GlobalsRo m₀ f) {p : Zig.Ptr}
     (hp : InGlobals f p) : RoPtr m₀ (InGlobals f) p :=

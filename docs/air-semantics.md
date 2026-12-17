@@ -310,9 +310,10 @@ entry). The relation goes at the call boundary (`Air2Lean/SemView.lean`, proved 
   body reads only them and keeps the memory (`MemFree m₀`): a load of a `.constGlobal` block
   records nothing (`Zig.recordAccessIn`), a store to one is illegal behaviour before it changes
   anything (`Zig.Mem.accessW`). So a function that reads a global constant is inside the theorem.
-  The kind condition is necessary: from a writable (`var`, `.global`) block the view's load records
-  a read, so its memory is no longer `m₀` (`tests/roadmap/air-semantics/ViewGlobals.lean`); such a
-  function stays outside (fail closed). A function without global blocks holds it for every memory
+  Both conditions are necessary: from a writable (`var`, `.global`) block, of the function's globals
+  or one that a pointer in a `const` block reaches, the view's load records a read, so its memory
+  is no longer `m₀` (`tests/roadmap/air-semantics/ViewGlobals.lean`); such a function stays
+  outside (fail closed). A function without global blocks holds it for every memory
   (`GlobalsRo.of_noBlocks`, what the certificates use).
 * **The materialization** `holds_of_readSlice`: the items that `Zig.readSlice` reads are such a
   view. Its read covers every item under the running thread before the call, so a concurrent

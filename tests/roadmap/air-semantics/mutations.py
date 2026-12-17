@@ -707,15 +707,18 @@ CANON = {
 # declarations of SemView.lean whose proofs it breaks. The designated mutants of
 # assurance/mutation-map.json (V01).
 VIEWS = {
-    # GlobalsRo without the kind condition: a writable global block (`.global`) records the
-    # view's loads, so the view's memory is no longer `m₀` (ViewGlobals.lean,
-    # `view.global.var.records`); the proof that a pointer into the blocks reads them read-only
-    # breaks.
+    # A read-only block (`RoBlock`, of `GlobalsRo`) without the kind condition: a writable global
+    # block (`.global`) records the view's loads, so the view's memory is no longer `m₀`
+    # (ViewGlobals.lean, `view.global.var.records`); the proof that a load keeps the memory breaks.
     'globals-ro-kind-dropped': one(
-        '  ∀ b, GlobalBlock f b → ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧\n'
-        '    BytesIn (InGlobals f) blk.bytes\n',
-        '  ∀ b, GlobalBlock f b → ∃ blk, m₀.blocks[b]? = some blk ∧\n'
-        '    BytesIn (InGlobals f) blk.bytes\n', '', proof=['GlobalsRo.roPtr']),
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ BytesIn R blk.bytes\n', '', proof=['memFree_loadBytes']),
+    # ... without the pointer-byte condition: a pointer loaded from a `const` block may point into
+    # a writable block (ViewGlobals.lean, `view.global.ptr.records`); the proof that loaded bytes
+    # point into the blocks breaks.
+    'globals-ro-bytes-dropped': one(
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal\n', '', proof=['memFree_loadBytes']),
 }
 
 MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('view', VIEWS))
