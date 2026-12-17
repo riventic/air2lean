@@ -27,10 +27,14 @@ the struct after its joins). A client's family of futex words in the rest is `Wo
 (`Rest.ioPart`, or the rest itself when it is `io`'s part, `IoRest`), and `IoRest.io_rest` and
 `io_cov` discharge `FLock.Fits.wp_readRest`'s obligations.
 
+A struct with no `io` prefix has the extent alone as `io`'s part (`IoRest.of_bext`); a client's
+padding is `main`'s part, not the rest's.
+
 Its clients are the protocols of `gatePair` (`Proofs/Gate/Protocol.lean`), `handoff`
-(`Proofs/Handoff/Protocol.lean`), `mutexCounter` (`Proofs/MutexCounter/Protocol.lean`) and
-`semaphoreCounter` (`Proofs/SemCounter/Protocol.lean`). The mailbox, the snapshot cache and the
-wait group still carry their own copies (engine-ledger row `struct-rest-copies`).
+(`Proofs/Handoff/Protocol.lean`), `mutexCounter` (`Proofs/MutexCounter/Protocol.lean`),
+`semaphoreCounter` (`Proofs/SemCounter/Protocol.lean`), the mailbox
+(`Proofs/Sync/Mailbox/Protocol.lean`) and the snapshot cache (`Proofs/Sync/SnapshotCache.lean`).
+The wait group still carries its own copies (engine-ledger row `struct-rest-copies`).
 -/
 
 namespace Zig
