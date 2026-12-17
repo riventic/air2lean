@@ -9,10 +9,11 @@ schema in `docs/air-json.md`, for the Lean 4 translator to read.
   the version differences (comptime branches on `builtin.zig_version`).
 - `<version>/hook.patch`: the one-line call in `src/Zcu/PerThread.zig`, after the
   function body is analysed, and one `src/Sema.zig` change: with runtime safety off, `zirForLen`
-  still compares the `for` operand lengths and lowers a mismatch to `if (!ok) unreachable`
+  still compares the `for` operand lengths, and `zirMemcpy` the two lengths of a
+  `@memcpy`/`@memmove`, and each lowers a mismatch to `if (!ok) unreachable`
   (`air2leanUncheckedIb`), since that illegal behaviour otherwise leaves no trace in the AIR. The
-  exporter then writes `"unchecked_ib": ["for_len"]` (`docs/air-json.md`). This is the only
-  change to what the compiler analyses: a backend may take the `unreachable` as an assumption,
+  exporter then writes `"unchecked_ib": ["for_len", "copy_len"]` (`docs/air-json.md`). This is the
+  only change to what the compiler analyses: a backend may take the `unreachable` as an assumption,
   which the illegal behaviour already permits. The only per-version file of the exporter.
 - `<version>/TAGS.md`: that version's AIR differences from the other versions.
 

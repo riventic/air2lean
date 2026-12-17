@@ -4,10 +4,11 @@ The patched compiler writes one file per function. Safe short names use `$ZIG_AI
 
 The patched compiler is not purely an exporter. It is also a trusted, minimal Sema hook
 (`zig-patch/<version>/hook.patch`): with runtime safety off, `zirForLen` inserts the `for`
-operand length check that Sema otherwise emits only with safety on, as `if (!ok) unreachable`
-(`unchecked_ib`, [illegal-behavior.md](illegal-behavior.md) row 27). Its failure is illegal
-behaviour already, so the hook only refines the stock program, and the AIR is identical to the
-stock compiler's except for that inserted check. Evidence: the committed goldens of all four
+operand length check and `zirMemcpy` the `@memcpy`/`@memmove` length check that Sema otherwise
+emits only with safety on, as `if (!ok) unreachable` (`unchecked_ib`,
+[illegal-behavior.md](illegal-behavior.md) rows 27 and 25). Their failure is illegal behaviour
+already, so the hook only refines the stock program, and the AIR is identical to the stock
+compiler's except for those inserted checks. Evidence: the committed goldens of all four
 versions compare equal to fresh patched exports (`scripts/check.sh`), and the nine committed loop
 fixtures outside the goldens (`tests/roadmap/env-boundaries/air/0.15.2/{fs.File.readAll,fs.File.writeAll,posix.read,posix.write}`,
 `env-boundaries/air/0.16.0/posix.read`, `idle-loops/air/progress.idle`,
@@ -61,7 +62,7 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
 | `module` | the function's module (§Identity): `root` for the main module, `std` for the standard library, else the module's name. Additive (no schema change); older exports omit it. |
 | `src` | Additive source provenance (no schema change): `file` (the declaring file, relative to its module's root directory), `module` (the module name as the compiler spells it, e.g. `root` or `std`; not the §Identity key) and `decl_line` (1-based line of the function's declaration). Older exports omit it. Read only by check-only diagnostics to locate findings; translation never reads it, and `scripts/normalize-air.py` drops it from golden comparisons. |
 | `instance_key` | a generic instance only (`name` is `<generic>__anon_<n>`): its content-addressed key, 64 hex digits (§Instances). Additive; older exports omit it, and so does an instance whose comptime arguments have no stable identity. |
-| `unchecked_ib` | Additive compiler fact (no schema change): the illegal behaviours that the patched Sema (`zig-patch/<version>/hook.patch`) lowers to `if (!ok) unreachable` where safety is off, so that the AIR carries them. Only `"for_len"`: the operands of a multi-operand `for` must have equal lengths ([illegal-behavior.md](illegal-behavior.md) row 27); the exporter writes it when its Sema declares `air_json_unchecked_ib`. The translator rejects a function with a `loop` in an export without `for_len` (any loop may hide an unchecked length). Golden comparisons keep it: the committed goldens carry it, as the patched compilers export it. |
+| `unchecked_ib` | Additive compiler fact (no schema change): the illegal behaviours that the patched Sema (`zig-patch/<version>/hook.patch`) lowers to `if (!ok) unreachable` where safety is off, so that the AIR carries them. `"for_len"`: the operands of a multi-operand `for` must have equal lengths ([illegal-behavior.md](illegal-behavior.md) row 27). `"copy_len"`: the two lengths of a `@memcpy`/`@memmove` must be equal (row 25; with one comptime-known length the AIR holds no other). The exporter writes the list its Sema declares (`air_json_unchecked_ib`). The translator rejects a function with a `loop` in an export without `for_len`, and one with a `memcpy` or `memmove` in an export without `copy_len` (any of them may hide an unchecked length; `Check.checkUncheckedIbFacts`). Golden comparisons keep it: the committed goldens carry it, as the patched compilers export it. |
 | `params` | type ID of each runtime parameter, in order |
 | `noalias` | the indices into `params` of the `noalias` parameters (Sema's `noalias_bits`: only the first 32 parameters can be `noalias`), in increasing order; `[]` for none. Required in schema 12; legacy schemas have none. The translator checks every call of such a function ([illegal-behavior.md](illegal-behavior.md#noalias-parameters)). `scripts/normalize-air.py` treats `[]` like an absent field, so older goldens compare equal |
 | `ret` | type ID of the return type |

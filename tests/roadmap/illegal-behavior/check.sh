@@ -5,7 +5,7 @@
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
 # The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
-# parent-air/<version>/, tuple-air/, copylen-air/<version>/, move-air/<version>/ and arraylen-air/) is declared in exports.json and pinned by
+# parent-air/<version>/, tuple-air/, copylen-air/<version>/ and move-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
 # its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
@@ -62,30 +62,34 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   lake env lean --run "$work/Sentinel-$version.lean" "$here/native/sentinels.txt"
 done
 
-# `@fieldParentPtr` to every kind of parent (parents.zig, row 40) and copies of slices with
-# runtime safety off (copylen.zig, and movelen.zig from 0.15.2 on, row 25), every supported
-# version: a parent with no defined layout around a lone field and unequal copy lengths are
-# `.illegal` (ParentCases.lean, CopyLenCases.lean, MoveLenCases.lean). The mutant that drops the
-# parent check, and the one that drops `@memmove`'s length check, must fail those cases.
+# `@fieldParentPtr` to every kind of parent (parents.zig, row 40) and copies with runtime safety
+# off (copylen.zig, and movelen.zig from 0.15.2 on, row 25), every supported version: a parent
+# with no defined layout around a lone field and unequal copy lengths are `.illegal`
+# (ParentCases.lean, CopyLenCases.lean, MoveLenCases.lean), also with one comptime-known length
+# (the export's `copy_len` fact); equal lengths copy, also the legal `s[0..2]`. The mutants that
+# drop the parent check, the copy length fact's check and every `@memmove` length check must fail
+# those cases.
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  for run in parent-air:parents:Parents:ParentCases:parent-unchecked copylen-air:copylen:CopyLen:CopyLenCases: \
-      move-air:movelen:MoveLen:MoveLenCases:memmove-length-unchecked; do
-    IFS=: read -r dir prefix ns cases mutant <<< "$run"
+  for run in parent-air:parents:Parents:ParentCases:parent-unchecked \
+      copylen-air:copylen:CopyLen:CopyLenCases:copy-length-unchecked \
+      'move-air:movelen:MoveLen:MoveLenCases:copy-length-unchecked memmove-length-unchecked'; do
+    IFS=: read -r dir prefix ns cases mutants <<< "$run"
     [ -d "$here/$dir/$version" ] || continue
     gen=$work/$ns-$version.lean
     lake exe air2lean "$here/$dir/$version" -o "$gen" --namespace "$ns" --prefix "$prefix."
     cat "$gen" "$here/$cases.lean" > "$work/$cases-$version.lean"
     lake env lean --run "$work/$cases-$version.lean"
-    [ -n "$mutant" ] || continue
-    python3 -B "$here/mutations.py" "$gen" "$work/m-$ns-$version" "$mutant"
-    cat "$work/m-$ns-$version/$mutant/Gen.lean" "$here/$cases.lean" > "$work/m-$cases-$version.lean"
-    if lake env lean --run "$work/m-$cases-$version.lean" > "$work/m.log" 2>&1 ||
-        ! grep -q "^uncaught exception: illegal-behavior case" "$work/m.log"; then
-      echo "mutant $mutant survived ($version)" >&2; cat "$work/m.log" >&2; exit 1
-    fi
-    echo "mutant $mutant killed ($version)"
-    [ "$version" != 0.17.1 ] ||
-      python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
+    for mutant in $mutants; do
+      python3 -B "$here/mutations.py" "$gen" "$work/m-$ns-$version" "$mutant"
+      cat "$work/m-$ns-$version/$mutant/Gen.lean" "$here/$cases.lean" > "$work/m-$cases-$version.lean"
+      if lake env lean --run "$work/m-$cases-$version.lean" > "$work/m.log" 2>&1 ||
+          ! grep -q "^uncaught exception: illegal-behavior case" "$work/m.log"; then
+        echo "mutant $mutant survived ($ns, $version)" >&2; cat "$work/m.log" >&2; exit 1
+      fi
+      echo "mutant $mutant killed ($ns, $version)"
+      [ "$version" != 0.17.1 ] ||
+        python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
+    done
   done
 done
 
@@ -94,15 +98,19 @@ if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TuplePa
     ! grep -q 'a tuple in memory' "$work/tuple.log"; then
   echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
 fi
-# One comptime-known copy length with runtime safety off (arraylen.zig): each copy is rejected
-# (`Check.checkCopyLenFact`). Each function alone: the translator stops at the first rejection.
-for fn in copyToArray copyFromArray moveToArray moveFromArray; do
-  mkdir -p "$work/arraylen-$fn"
-  cp "$here/arraylen-air/arraylen.$fn.json" "$work/arraylen-$fn/"
-  if lake exe air2lean "$work/arraylen-$fn" -o "$work/ArrayLen.lean" --namespace ArrayLen \
-      --prefix arraylen. > "$work/arraylen.log" 2>&1 ||
-      ! grep -q "arraylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` operand is a slice cast" "$work/arraylen.log"; then
-    echo "arraylen.zig: $fn is not rejected for its copy length" >&2; cat "$work/arraylen.log" >&2; exit 1
+# A copy in an export without the `copy_len` fact (`Check.checkUncheckedIbFacts`): the 0.17.1
+# copyToArray and copySlices with the fact removed from `unchecked_ib` are rejected, each alone
+# (the translator stops at the first rejection).
+for fn in copyToArray copySlices; do
+  mkdir -p "$work/nofact-$fn"
+  python3 -B -c 'import json, sys
+j = json.load(open(sys.argv[1]))
+j["unchecked_ib"] = [f for f in j["unchecked_ib"] if f != "copy_len"]
+json.dump(j, open(sys.argv[2], "w"))' "$here/copylen-air/0.17.1/copylen.$fn.json" "$work/nofact-$fn/copylen.$fn.json"
+  if lake exe air2lean "$work/nofact-$fn" -o "$work/NoFact.lean" --namespace NoFact \
+      --prefix copylen. > "$work/nofact.log" 2>&1 ||
+      ! grep -q "copylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` in an export without the \`copy_len\` fact" "$work/nofact.log"; then
+    echo "copylen.zig: $fn without the copy_len fact is not rejected" >&2; cat "$work/nofact.log" >&2; exit 1
   fi
 done
 

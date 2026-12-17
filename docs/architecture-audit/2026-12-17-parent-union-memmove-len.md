@@ -15,6 +15,12 @@ before the fix is the translation with the new check removed, the fixture's muta
 | 2 | `@memmove` of two slices of unequal length (runtime safety off): no count check | 0.15.2, 0.16.0, 0.17.1 (0.14.1 has no `@memmove`) | **fixed** |
 | 3 | `@memcpy`/`@memmove` with one comptime-known length (runtime safety off): the AIR holds no other length | every version (`@memmove` from 0.15.2) | **rejected** (interim, fail closed); precise fix proposed below |
 
+**Fixed by** lane sound-copylen (2026-12-17, the precise fix of section 3): the patched Sema of
+every version emits the copy length comparison with safety off as `if (!ok) unreachable`
+(`unchecked_ib` `copy_len`), `Check.checkUncheckedIbFacts` rejects a copy in an export without
+it, and `checkCopyLenFact` is deleted; the four probes are positive cases of `copylen.zig` and
+`movelen.zig` (unequal lengths `.illegal`, equal ones and the legal `s[0..2]` copy).
+
 None of them reaches a committed translation or proof: no committed AIR has a `field_parent_ptr`
 to a union or tuple (the committed ones are `auto` structs in `examples/layout`, `extern` structs
 in `null-pointers`, packed structs in the rejected probes), and the only committed `memmove`

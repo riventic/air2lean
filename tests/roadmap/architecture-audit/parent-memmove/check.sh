@@ -2,14 +2,14 @@
 # Soundness audit 2026-12-17 (docs/architecture-audit/2026-12-17-parent-union-memmove-len.md):
 # kernel-checked witnesses on the 0.17.1 translations of the illegal-behavior fixture's
 # parents.zig, movelen.zig and copylen.zig (their AIR: tests/roadmap/illegal-behavior/
-# {parent,move,copylen}-air/0.17.1). Candidates 1 and 2 (fixed): the translation is `.illegal`
-# where the emission before the fix (the translation with the new check removed by
-# illegal-behavior/mutations.py) returned a value. Candidate 3: with runtime safety off the checker
-# rejects the copy (illegal-behavior/check.sh, arraylen.zig); with it on Sema's check panics.
+# {parent,move,copylen}-air/0.17.1). Candidates 1, 2 and 3 (fixed): the translation is
+# `.illegal` where the model before the fix (the translation with the new check removed by
+# illegal-behavior/mutations.py) returned a value.
 #
-# Optional: AIR2LEAN_ZIG=<stock Zig 0.15.2 or later> runs copyparent_native.zig in Debug and
-# ReleaseSafe on the host: every unchecked case returns (no safety check catches it), and the
-# safe `@memmove` of the same operands panics.
+# Optional: AIR2LEAN_ZIG=<stock Zig of a supported version> runs copyparent_native.zig (and
+# move_native.zig from 0.15.2) in Debug and ReleaseSafe on the host: every unchecked case returns
+# (no safety check catches it), every legal copy writes 2311, the safe copy of unequal operands
+# panics, and the rows equal native/copyparent/<version>-<mode>.txt (x86_64-linux).
 set -euo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$here/../../../.." && pwd)
@@ -35,20 +35,33 @@ witness() {
 }
 witness parent-air parents Parents ParentWitness.lean parent-unchecked
 witness move-air movelen MoveLen MoveWitness.lean memmove-length-unchecked
-witness copylen-air copylen CopyLen CopyWitness.lean
+witness copylen-air copylen CopyLen CopyWitness.lean copy-length-unchecked
 
 if [ -n "${AIR2LEAN_ZIG:-}" ]; then
+  version=$("$AIR2LEAN_ZIG" version)
+  harnesses=copyparent_native
+  [ "$version" = 0.14.1 ] || harnesses="$harnesses move_native"
   for mode in Debug ReleaseSafe; do
-    "$AIR2LEAN_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -fno-error-tracing \
-      "$ib/copyparent_native.zig" -femit-bin="$work/native-$mode" --cache-dir "$work/zig-cache"
-    status=0
-    "$work/native-$mode" 2> "$work/$mode.txt" || status=$?
-    echo "--- native $mode (exit $status)"; cat "$work/$mode.txt"
-    for row in bareParent taggedParent structParent copyToArray moveSlices moveToArray; do
-      grep -q "^$row " "$work/$mode.txt" || { echo "native $mode: no row $row" >&2; exit 1; }
+    : > "$work/$mode.txt"
+    for h in $harnesses; do
+      "$AIR2LEAN_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -fno-error-tracing \
+        "$ib/$h.zig" -femit-bin="$work/$h-$mode" --cache-dir "$work/zig-cache"
+      status=0
+      "$work/$h-$mode" 2> "$work/$h.out" || status=$?
+      # The rows; the panic (the last row's) ends the run.
+      [ "$status" != 0 ] && grep -qE 'non-equal lengths|non-matching lengths' "$work/$h.out" ||
+        { echo "native $mode $h: the safe copy did not panic (exit $status)" >&2; cat "$work/$h.out" >&2; exit 1; }
+      grep -E '^[A-Za-z]+(-unequal)? [0-9]+$' "$work/$h.out" >> "$work/$mode.txt"
     done
-    [ "$status" != 0 ] && grep -q 'non-equal lengths' "$work/$mode.txt" ||
-      { echo "native $mode: the safe @memmove did not panic" >&2; exit 1; }
+    echo "--- native $version $mode"; cat "$work/$mode.txt"
+    # The legal copies write bytes 7 9 (2311) as the model does; the unchecked ones only return.
+    if grep -vE '^(bare|tagged|struct)Parent |-unequal ' "$work/$mode.txt" | grep -v ' 2311$'; then
+      echo "native $mode: a legal copy wrote other bytes than 7 9" >&2; exit 1
+    fi
+    want=$ib/native/copyparent/$version-$mode.txt
+    if [ "$(uname -sm)" = 'Linux x86_64' ] && [ -f "$want" ]; then
+      diff "$want" "$work/$mode.txt"
+    fi
   done
 fi
-echo 'parent-memmove audit: candidates 1 and 2 fixed, candidate 3 rejected (interim)'
+echo 'parent-memmove audit: candidates 1, 2 and 3 fixed'
