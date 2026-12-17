@@ -170,17 +170,21 @@ def source : String := r#"{
 }"#
 
 -- Native acceptance/binding checks are separate from the kernel-checked non-equality.
--- Two stores keep the preceding copy-forwarding pass from deleting the local.
+-- Two stores keep the preceding copy-forwarding pass from deleting the local. The decoder
+-- records the source profile's metadata (its identities and its libm key) in every function,
+-- so the expected functions carry the same metadata.
 #eval IO.ofExcept do
   let raw ← Raw.parseFile source
   Raw.validateRefs raw
   let before ← normalizeCanonical raw
   let after ← normalizeCanonical (Raw.renumber raw)
-  unless CanonCertificate.sameFunction before (caller 10 raw.identities) do
+  let expected (base : Nat) : Func :=
+    { caller base raw.identities with libmKey := raw.profile.libmKey }
+  unless CanonCertificate.sameFunction before (expected 10) do
     throw "decoding did not produce the counterexample source"
-  unless CanonCertificate.sameFunction after (caller 0 raw.identities) do
+  unless CanonCertificate.sameFunction after (expected 0) do
     throw "renumbering did not produce the counterexample target"
-  unless CanonCertificate.sameFunction (← normalize raw) (caller 0 raw.identities) do
+  unless CanonCertificate.sameFunction (← normalize raw) (expected 0) do
     throw "another canonicalization pass changed the counterexample"
   checkProgram #[before, identity]
   checkProgram #[after, identity]

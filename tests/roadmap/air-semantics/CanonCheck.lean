@@ -37,8 +37,10 @@ theorem, and a duplicate with only still instructions between the two comparison
 `slice_len`) to `DupCheck.execFunc_dupTyped` (`CanonCertificate.dupBound`, an equality), and so a
 duplicate comparison with an integer constant, or of two instructions whose static types are no
 pointers, past each of those instructions and past a call, a load, a store, an `alloc`, a
-pointer `bitcast` or a block that is no check. It checks that every other drop stays unbound
-(`x <= x + y`, a pointer duplicate past a call, a duplicate whose operand's ID is also bound at a
+pointer `bitcast` or a block that is no check, and `x <= x + y` with `x` unsigned at the `add`'s
+type (`DupCheck.addLe`, the same theorem). It checks that every other drop stays unbound
+(`x <= x + y` with `x` signed, `add_not_ub`'s function, a pointer duplicate past a call, a
+duplicate whose operand's ID is also bound at a
 pointer type, a duplicate with an instruction between that binds its operand again, a repetition
 before the first check, a repetition at a vector type), and that the rewrite keeps a pointer duplicate past every instruction
 that is not `sinkPassable` and across bodies.
@@ -60,9 +62,13 @@ def layouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 1, align := some 1 },
   { size := some 8, align := some 8, ptrAlign := some 1 }]
 
+/-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
+def profile : BuildProfile :=
+  { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString }
+
 def fn (params : Array TyId) (ret : TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret, body, types, layouts,
-    globals := #[] }
+    globals := #[], libmKey := profile.libmKey }
 
 /-- The safety check `%i` of the condition `%c`:
 `block { cond_br(%c) { br(%i) } else { unreach } }`. -/
@@ -395,8 +401,7 @@ def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : Ra
 
 def rawFn (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
   { schema := 12, version? := some .v0_15_2,
-    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString },
-    name := "canon.f", params, ret, body, types, layouts, globals := #[] }
+    profile, name := "canon.f", params, ret, body, types, layouts, globals := #[] }
 
 def rawCheck (i c : InstId) : RawInst :=
   { inst i "block" 0 with body := #[{ inst (i + 1) "cond_br" 1 #[.inst c] with
@@ -408,9 +413,9 @@ def rawZero : RawFunc :=
   rawFn #[2] 2 #[{ inst 0 "arg" 2 with param := some 0 }, inst 4 "cmp_lte" 5 #[.int 2 0, .inst 0],
     rawCheck 5 4, inst 9 "ret" 1 #[.inst 0]]
 
-/-- `addBeforeAt 2` as raw AIR. -/
-def rawAdd : RawFunc :=
-  rawFn #[2, 2] 2 #[{ inst 0 "arg" 2 with param := some 0 }, { inst 1 "arg" 2 with param := some 1 },
+/-- `addBeforeAt t` as raw AIR. -/
+def rawAddAt (t : TyId) : RawFunc :=
+  rawFn #[t, t] 2 #[{ inst 0 "arg" t with param := some 0 }, { inst 1 "arg" t with param := some 1 },
     inst 2 "add" 2 #[.inst 0, .inst 1], inst 4 "cmp_lte" 5 #[.inst 0, .inst 2], rawCheck 5 4,
     inst 9 "ret" 1 #[.inst 2]]
 
@@ -534,10 +539,22 @@ def main : IO Unit := do
   expect "added check rejected" false (CanonCertificate.zeroLeBound post pre)
   -- `Raw.dropTrueChecks` makes drops that the theorem does not cover (`add_not_ub`, a
   -- duplicate); the binding rejects them.
-  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawAdd)
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawAddAt 2))
   expect "x <= x + y dropped by the rewrite (the counterexample's function, at u8)" true
     (same pre (addBeforeAt 2) && same post (addAfterAt 2))
-  expect "x <= x + y rejected" false (CanonCertificate.zeroLeBound pre post)
+  expect "x <= x + y not bound to 0 <= x" false (CanonCertificate.zeroLeBound pre post)
+  -- `x` unsigned at the `add`'s type: `x <= x + y` is `true` after the `add`
+  -- (`DupCheck.evalMem_addLe`), bound to `=` (`DupCheck.execFunc_dupTyped`).
+  expect "x <= x + y at u8 bound" true (CanonCertificate.dupBound pre post)
+  expect "x <= x + y in the other direction rejected" false (CanonCertificate.dupBound post pre)
+  expect "x <= x + y with a changed operand rejected" false (CanonCertificate.dupBound pre
+    { post with body := post.body.modify 3 fun i => { i with op := .ret (.inst 0) } })
+  -- `x` signed (`add_not_ub`'s function: the rewrite reads only the `add`'s type and drops it):
+  -- the comparison is signed at `x`'s static type, so the binding rejects the drop.
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawAddAt 6))
+  expect "x <= x + y with x signed dropped by the rewrite (add_not_ub's function)" true
+    (same pre (addBeforeAt 6) && same post (addAfterAt 6))
+  expect "x <= x + y with x signed rejected" false (CanonCertificate.bound pre post)
   -- A pointer duplicate stays unless both comparisons ran on one memory (`dup_not_ub`,
   -- `order_not_ub`).
   let kept (label : String) (raw : Raw.RawFunc) : IO Unit :=

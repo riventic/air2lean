@@ -57,9 +57,13 @@ def layouts : Array Layout := #[
   { size := some 4, align := some 1 }, ptrLayout,
   { size := some 16, align := some 8, ptrAlign := some 1 }, { ptrLayout with runtimeLane := true }]
 
+/-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
+def profile : BuildProfile :=
+  { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString }
+
 def fn (params : Array TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret := 0, body, types, layouts,
-    globals := #[] }
+    globals := #[], libmKey := profile.libmKey }
 
 /-- `%0 = bitcast(*u8, @as(usize, 0))`, the placeholder, then `ret void`. -/
 def placeholder : Func := fn #[] #[⟨0, 3, .bitcast false (.int 4 0)⟩, ⟨1, 1, .ret .void⟩]
@@ -409,8 +413,7 @@ def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : Ra
 
 def rawFn (params : Array TyId) (body : Array RawInst) : RawFunc :=
   { schema := 12, version? := some .v0_15_2,
-    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString },
-    name := "canon.f", params, ret := 0, body, types, layouts, globals := #[] }
+    profile, name := "canon.f", params, ret := 0, body, types, layouts, globals := #[] }
 
 /-- The placeholder, a pointer `bitcast` of it, a debug instruction that names that, a line, and
 `ret void`. -/

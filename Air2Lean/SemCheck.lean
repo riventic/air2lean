@@ -22,8 +22,8 @@ that all three share, the rewrite for a comparison that is true in every environ
   the comparison is stuck for an `x` that is no integer of the constant's width, and the rewrite
   reads only the constant's type (`tests/roadmap/air-semantics/CanonCheck.lean`).
 
-The other two cases are true only after what ran before them, not in every environment; they
-have no theorem yet (docs/architecture-audit/canon-true-checks.md).
+The other two cases are true only after what ran before them, not in every environment: their
+theorem is `DupCheck.execFunc_dupTyped` (`CanonDupCheck`; docs/architecture-audit/canon-true-checks.md).
 
 The rewrite is a list rewrite for `Walk` (`SemSink`). Unlike a move, a drop removes uses, and a
 use can be what keeps an `alloc` in the memory (`Sem.regAlloc`): the function theorem has that
