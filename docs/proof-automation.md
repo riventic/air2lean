@@ -517,7 +517,11 @@ is walked like a sequential one, by the `C.*` counterparts of the structural ste
   (`C.callIndirect_nil`);
 * a `CTriple` rule's command is unfolded to the program's head and its projections of structure
   values are reduced (`(env e).alloc f (c, n, k, ra)` to the generated `Ext.call0 f c n …`), so
-  the program's literal arguments unify as written; a raw natural literal that unification
+  the program's literal arguments unify as written; a rule about an argument tuple `a` that its
+  command reads by projections (an interface contract `FnSpec P Q g`, `g a` with
+  `g = fun a => extCall (Ext.call0 f a.1 a.2.1 a.2.2)`) unifies, when the command does not as
+  stated, with `a` as a tuple of unknowns (`etaTupleArgs`: `?a.1 =?= w` assigns nothing, a pair
+  is its projections); a raw natural literal that unification
   assigns (`BitVec.ofNat 6 ?k =?= 3`) is a numeral again in the rule's pre- and postcondition
   (`normNatLits`).
 
