@@ -1983,6 +1983,11 @@
           "name": "unlock-drops-wake",
           "path": "tests/roadmap/threadsync-versions/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "cond-take-keeps-signal",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
         }
       ]
     },
