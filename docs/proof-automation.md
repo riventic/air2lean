@@ -1133,8 +1133,8 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   unfolds `dispatch`, which `Sched.run` takes unapplied. A hand-written client definition on the
   path (a test's `vt`, `client`) is unfolded by name first.
 * **Long loops.** A loop of many iterations (a loop over 129 vector lanes) would need as many
-  passes, each over a growing term. Name `Zig.loop_eq_unroll N` (`ZigLean/Loop.lean`) first in
-  the simp call: it rewrites each loop once to `Zig.loopUnroll N`, its first `N` iterations by
+  passes, each over a growing term. Add `Zig.loop_eq_unroll N` (`ZigLean/Loop.lean`) to the simp
+  call: it rewrites each loop once to `Zig.loopUnroll N`, its first `N` iterations by
   structural recursion, which the kernel runs itself, so `iterate` needs only the nesting depth
   of the definitions and loops. A loop that runs past `N` iterations ends at `Zig.loop` again and
   the kernel check fails. Since a pass may then change nothing, each pass is a `try`:
@@ -1145,7 +1145,9 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
     decide +kernel
   ```
 
-  (`tests/roadmap/lang-long-tail/ModelBoolCasts.lean`).
+  (`tests/roadmap/lang-long-tail/ChecksBoolCasts.lean`). A witness file holds only theorems: a
+  model runner (`lean --run`) with a theorem in it stops at that theorem's failure, before the
+  mismatch report a mutant run looks for.
 * **Kernel-run witnesses only.** The rewrites unfold loops and recursive groups without end. Use
   the set only under `singlePass`. Never add its members to `zig_unfold` or another set, and never
   pass it to `fsym` or to a simp call without `singlePass`.

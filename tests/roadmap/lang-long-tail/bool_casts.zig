@@ -3,8 +3,8 @@
 //! the bit-packed memory image `Vec.packedEnc` through `Zig.reprCast` up to 0.16.0). Each function
 //! builds lanes (or an integer) from two words, casts, and returns a checksum that weighs lane or
 //! bit `i` by `(i + 1)^2`, so a lane at another bit changes it. `probe_bool_casts.zig` prints the
-//! results natively; `ModelBoolCasts.lean` checks them, kernel-checked, on the translation of every
-//! version. The self-hosted x86_64 backend does not compile these casts (0.14.1/0.15.2: encoder
+//! results natively; `ModelBoolCasts.lean` checks them on the translation of every version, and
+//! `ChecksBoolCasts.lean` kernel-checks the 65- and 129-lane ones. The self-hosted x86_64 backend does not compile these casts (0.14.1/0.15.2: encoder
 //! errors; 0.16.0/0.17.1: "TODO airAggregateInitBoolVec over 8 bytes"): LLVM only.
 const std = @import("std");
 
@@ -48,8 +48,8 @@ fn fromInt(comptime n: usize, a: u64, b: u64) u64 {
         x |= w << @intCast(k);
     }
     const v: @Vector(n, bool) = @bitCast(x);
-    // Read through pointers, as `toInt`'s lanes are written: the loop is then a memory loop
-    // (`Zig.MemM`), which a kernel run unfolds (a pure `Zig.M` loop's `partial_fixpoint` it does not).
+    // Read through pointers, as `toInt`'s lanes are written: every loop is then a memory loop
+    // (`Zig.MemM`) over a lane array in memory, the same shape at every lane count and version.
     var lanes: [n]bool = v;
     var h: u64 = 0;
     for (&lanes, 0..) |*l, i| {
