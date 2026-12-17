@@ -152,7 +152,9 @@ def helperNames (ty : Ty) (reserved : Array String := #[]) : Array (String × St
         #[s!"get_{p.1}", s!"modify_{p.1}"] ++ (if tag.isSome then #[s!"setTag_{p.1}"] else #[])) ++
       -- A retagged payload (MM-13): its constructor and the writes that define it.
       (if tag.isSome && fs.size > 1 then fs.flatMap fun (p : String × TyId) =>
-        #[s!"undef_{p.1}", s!"set_{p.1}", s!"setField_{p.1}"] else #[])
+        #[s!"undef_{p.1}", s!"set_{p.1}", s!"setField_{p.1}"] else #[]) ++
+      -- Its storage dictionary's arms (`Zig.Enc.Arms`, `emitEnc`).
+      (if tag.isSome then #["encArms"] else #[])
     | _ => #[]
   let mut used := typeCoreNames ++ runtimeNames ++ reserved ++ (memberNames ty reserved).map (·.2)
   let mut out := #[]
@@ -300,6 +302,17 @@ def hasRegisteredEnc (types : Array Ty) (layouts : Array Layout) (errBits : Nat)
     Bool :=
   (modelLayout types layouts id errBits).toOption.isSome
 
+/-- The fields of a tagged union with a payload (not `void`, not `noreturn`), in field order: the
+arguments of its arms (`encArms`, `Zig.Enc.Arms`), each a payload dictionary. -/
+def unionPayloadFields (types : Array Ty) (fields : Array (String × TyId)) :
+    Array (String × TyId) :=
+  (inhabitedFields types fields).filter fun (_, t) => types[t]? != some .void
+
+/-- The `i`-th payload dictionary's binder in a union's arms (`d₀`, `d₁`, …, `d₁₂`): subscript
+digits, which no mangled Zig name holds. -/
+def armDictName (i : Nat) : String :=
+  "d" ++ String.ofList ((toString i).toList.map fun c => Char.ofNat (0x2080 + (c.toNat - '0'.toNat)))
+
 /-- An explicit type-indexed storage dictionary. No instance for `String` is registered.
 Named aggregate dictionaries choose these recursively for their fields. At a non-default
 error width every error union also gets an explicit dictionary, since the registered
@@ -313,9 +326,9 @@ payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 `Zig.Enc.optionRepr`, whose flag byte other than 0 or 1 is `.unspecified` (`reprBitSize` admits
 an optional nowhere else in such a cast). Its error storage (an error set, `?E`, `E!T`) is the
 error integer holding the code in the compilation's numbering (`Zig.errorCodeEnc` & co. over
-`errorTable`, which the checker requires). A tuple or an `auto` struct holding either is decoded
-with these field dictionaries (`Zig.Enc.tupleCons`, `Zig.Enc.record`); a tagged union or an
-`extern` container keeps its registered instance. -/
+`errorTable`, which the checker requires). A tuple, an `auto` struct or a tagged union holding
+either is decoded with these field and payload dictionaries (`Zig.Enc.tupleCons`,
+`Zig.Enc.record`, `Zig.Enc.tagged`); an `extern` container keeps its registered instance. -/
 partial def emitStorageEnc (structNames : Array (String × String)) (types : Array Ty)
     (errBits : Nat) (id : TyId) (layouts : Array Layout := #[]) (ptrBits : Nat := 64)
     (intExt : Option String := none) (reprOpt : Bool := false) (order : String := ".little") :
@@ -385,8 +398,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   | some (.tuple fields) => do
     -- The exporter's layout, built from the last field (`Zig.Enc.tupleCons`); `Unit` (no
     -- fields) has its own instance. Its fields keep `reprOpt`: `Check.reprBitSize` admits in
-    -- them what it admits in an item, and only below an item (a tagged union's dictionary,
-    -- `emitEnc`, builds its payloads without `reprOpt`).
+    -- them what it admits in an item, and only below an item.
     let (size, align, offsets) ← fieldLayout fields.size
     let fieldsOffs := fields.zip offsets
     let some (lastTy, lastOff) := fieldsOffs.back? | none
@@ -415,6 +427,20 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       s!"{f} := {proj i}")
     some s!"Zig.Enc.record {size} {align} (fun (v : {name}) => ({toFields})) \
       (fun t => (\{ {ofFields} } : {name})) ({ps})"
+  | some ty@(.union _ _ (some tag) fields) => do
+    -- Below a representation cast's item (`reprOpt`): the union's registered instance, which is
+    -- `Zig.Enc.tagged` at its arms (`encArms`, `emitEnc`), with the cast's payload dictionaries;
+    -- `Check.reprBitSize` admits in a payload what it admits in an item.
+    unless reprOpt do none
+    let l ← layouts[id]?
+    let (size, align) ← (do pure (← l.size, ← l.align) : Option (Nat × Nat))
+    let (to, _) ← unionOffsets types layouts tag (fields.map (·.2)) errBits (tuples := true)
+    let hn := helperLookup ty (structNames.map (·.2))
+    let name := emitTy structNames types ty (ptrBits := ptrBits)
+    let tagTy := emitTy structNames types types[tag]! (ptrBits := ptrBits)
+    let dicts := (unionPayloadFields types fields).toList.map fun (_, t) => s!" {enc t}"
+    some s!"Zig.Enc.tagged {size} {align} {to} (inferInstance : Zig.Enc {tagTy}) {name}.{hn "tag"} \
+      ({name}.{hn "encArms"}{String.join dicts})"
   -- A vector of the self-hosted x86_64 or the C backend (`Layout.stridedLanes`): integer and
   -- float lanes at their ABI stride, each in its storage encoding (`Zig.Vec.stridedEnc` at
   -- `Zig.VecStride.align`); `bool` lanes bit-packed at the x86_64 backend's size
@@ -605,7 +631,8 @@ def rawUnionInit (u layout : String) (size : Nat) (v t : String) (bigBits : Opti
 the size, alignment and field offsets from the exporter. A struct's is, definitionally,
 `Zig.Enc.record` at its fields' storage dictionaries (`ZigLean/Mem/Tuple.lean`): keep the two in
 step, since a representation cast binds `Zig.Enc.record` at its own field dictionaries
-(`emitStorageEnc`). -/
+(`emitStorageEnc`). A tagged union's is `Zig.Enc.tagged` at its arms (`encArms`), which the cast
+binds at its own payload dictionaries. -/
 def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
   let ptrBits := 8 * ptrBytesOf s.srcLayouts
   let order := Dialect.orderTermOf s.bigEndian
@@ -627,25 +654,49 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
     String.intercalate "\n" (head ++
       ["  encode v := v.bytes.toArray", s!"  decode bs := pure ⟨Zig.Raw.ofArray {size} bs⟩"])
   | .union _ _ (some tag) fields =>
-    -- The tag and the active field's payload at `unionOffsets` (M20).
-    let (to, po) := (unionOffsets s.srcTypes s.srcLayouts tag (fields.map (·.2)) s.errBits).getD (0, 0)
+    -- `Zig.Enc.tagged` (`ZigLean/Mem/Tuple.lean`): the tag and the active field's payload at
+    -- `unionOffsets` (M20), the payloads by the union's arms `encArms`, a function of the
+    -- payloads' dictionaries. A representation cast binds the same arms at its own dictionaries
+    -- (`emitStorageEnc`'s `reprOpt`). A union whose payload has no registered dictionary (a
+    -- struct that holds a tuple or an `anyerror`, `hasRegisteredEnc`; in memory only as a cast's
+    -- operand) has its arms only.
+    let tys := fields.map (·.2)
+    let some (to, po) := unionOffsets s.srcTypes s.srcLayouts tag tys s.errBits (tuples := true) | ""
+    let registered := (unionOffsets s.srcTypes s.srcLayouts tag tys s.errBits).isSome
     let tagTy := emitTy structNames s.srcTypes s.srcTypes[tag]!
+    let payloads := (unionPayloadFields s.srcTypes fields).toList.zipIdx
+    let dictOf (f : String) : String :=
+      ((payloads.find? (·.1.1 == f)).map (armDictName ·.2)).getD "_"
     let isVoid (id : TyId) : Bool := s.srcTypes[id]! == .void
-    let enc := (inhabitedFields s.srcTypes fields).toList.map fun (f, id) =>
-      if isVoid id then s!"    | .{fm f} => Zig.Enc.fields {size} [({to}, Zig.Enc.encode v.{hn "tag"})]"
-      else s!"    | .{fm f} x => Zig.Enc.fields {size} [({to}, Zig.Enc.encode v.{hn "tag"}), ({po}, {withStorageEnc structNames s.srcTypes s.errBits id "Zig.Enc.encode x" s.srcLayouts})]"
+    let params := payloads.map fun ((_, id), i) =>
+      s!" ({armDictName i} : Zig.Enc ({emitTy structNames s.srcTypes s.srcTypes[id]!}))"
+    let parts := (inhabitedFields s.srcTypes fields).toList.map fun (f, id) =>
+      if isVoid id then s!"    | .{fm f} => []"
+      else s!"    | .{fm f} x => [({po}, {dictOf f}.encode x)]"
     -- A retagged payload that is not defined yet: its bytes are undefined (MM-13).
-    let encUndef := (List.range fields.size).filterMap fun i =>
+    let partsUndef := (List.range fields.size).filterMap fun i =>
       (unionFreshPayload s.srcTypes s.ty i (structNames.map (·.2))).map fun _ =>
-        s!"    | .{hn s!"undef_{fields[i]!.1}"} _ _ => Zig.Enc.fields {size} [({to}, Zig.Enc.encode v.{hn "tag"})]"
+        s!"    | .{hn s!"undef_{fields[i]!.1}"} _ _ => []"
     -- The tag of a `noreturn` variant names no value: its bytes are illegal, like an enum tag
     -- without a name.
     let dec := fields.toList.map fun (f, id) =>
       if uninhabitedTy s.srcTypes id then s!"    | .{fm f} => throw .illegal"
       else if isVoid id then s!"    | .{fm f} => pure .{fm f}"
-      else s!"    | .{fm f} => pure (.{fm f} (← {withStorageEnc structNames s.srcTypes s.errBits id s!"Zig.Enc.decodeAt bs {po}" s.srcLayouts}))"
-    String.intercalate "\n" (head ++ ["  encode v := match v with"] ++ enc ++ encUndef ++
-      ["  decode bs := do", s!"    let t : {tagTy} ← Zig.Enc.decodeAt bs {to}", "    match t with"] ++ dec)
+      else s!"    | .{fm f} => do pure (.{fm f} (← @Zig.Enc.decodeAt _ {dictOf f} bs {po}))"
+    let arms := [s!"/-- The arms of `{n}`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' \
+        dictionaries. -/",
+      s!"@[instance_reducible] def {n}.{hn "encArms"}{String.join params} : Zig.Enc.Arms {n} {tagTy} where",
+      "  parts v := match v with"] ++ parts ++ partsUndef ++ ["  decode t bs := match t with"] ++ dec
+    -- The registered payload dictionaries: a payload's storage dictionary, else its instance.
+    let regDicts := payloads.map fun ((_, id), _) =>
+      match emitStorageEnc structNames s.srcTypes s.errBits id s.srcLayouts (ptrBits := ptrBits)
+          (intExt := s.intExt) (order := order) with
+      | some e => s!" ({e})"
+      | none => s!" (inferInstance : Zig.Enc ({emitTy structNames s.srcTypes s.srcTypes[id]!}))"
+    let inst := [s!"instance : Zig.Enc {n} :=",
+      s!"  Zig.Enc.tagged {size} {s.layout.align.getD 1} {to} (inferInstance : Zig.Enc {tagTy}) \
+        {n}.{hn "tag"} ({n}.{hn "encArms"}{String.join regDicts})"]
+    String.intercalate "\n" (arms ++ if registered then [""] ++ inst else [])
   | .struct _ "packed" fields =>
     -- Its backing integer (`Zig.Packed`). With a field whose bits can be undetermined (a
     -- float's NaN, a packed union's undefined bits), those bits are undefined bytes
