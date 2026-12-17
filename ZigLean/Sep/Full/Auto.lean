@@ -1588,40 +1588,47 @@ def numAliases (e : Expr) : MetaM Expr :=
     let v ← whnfR x
     return if v.isConstOf ``Nat || v.isConstOf ``Int then .done v else .continue)
 
+/-- `c` a full application of a constructor of a type with several: that constructor. -/
+def caseCtorName? (env : Environment) (c : Expr) : Option Name := do
+  let .const n _ := c.getAppFn | none
+  let .ctorInfo ci ← env.find? n | none
+  let .inductInfo ii ← env.find? ci.induct | none
+  guard (ii.ctors.length ≥ 2 && c.getAppNumArgs == ci.numParams + ci.numFields)
+  return n
+
+/-- `ctorClash?` on one fact `pf : ty` (conjunctions looked into): its equations `t = c …` of a
+constructor, each against the first of its term in `seen`. -/
+partial def ctorClashFact (seen : IO.Ref (Std.HashMap Expr (Name × Expr))) (pf ty : Expr) :
+    MetaM (Option Expr) := do
+  let ty := ty.consumeMData
+  if ty.isAppOfArity ``And 2 then
+    if let some r ← ctorClashFact seen (mkProj ``And 0 pf) ty.appFn!.appArg! then return some r
+    return ← ctorClashFact seen (mkProj ``And 1 pf) ty.appArg!
+  let some (_, l, r) := ty.eq? | return none
+  let env ← getEnv
+  for flip in [false, true] do
+    let (t, c) := if flip then (r, l) else (l, r)
+    if let .const tn _ := t.getAppFn then
+      if env.isConstructor tn then continue
+    let some n := caseCtorName? env c | continue
+    let p ← if flip then mkEqSymm pf else pure pf
+    match (← seen.get).get? t with
+    | some (n', p') =>
+      if n' != n then
+        try return some (← mkNoConfusion (mkConst ``False) (← mkEqTrans (← mkEqSymm p') p))
+        catch _ => pure ()
+    | none => seen.modify (·.insert t (n, p))
+    return none
+  return none
+
 /-- Two facts that equate one term to different constructors of its type (`m b = some w` and,
 from a later outcome in normal form, `m b = none`): the context is contradictory, by
-`noConfusion` of the two constructors (ledger #ctor-term-two-ctors). Conjunctions are looked
-into; the term is compared syntactically. -/
-def ctorClash? (facts : Array Expr) : MetaM (Option Expr) := do
-  -- the equations `t = c …` of a constructor `c` of a type with several, with their proofs
-  let rec eqs (pf ty : Expr) (fuel : Nat) (acc : Array (Expr × Name × Expr)) :
-      MetaM (Array (Expr × Name × Expr)) := do
-    if fuel == 0 then return acc
-    let ty := ty.consumeMData
-    if ty.isAppOfArity ``And 2 then
-      let acc ← eqs (mkProj ``And 0 pf) ty.appFn!.appArg! (fuel - 1) acc
-      return ← eqs (mkProj ``And 1 pf) ty.appArg! (fuel - 1) acc
-    let some (_, l, r) := ty.eq? | return acc
-    for (t, c, flip) in [(l, r, false), (r, l, true)] do
-      let .const n _ := c.getAppFn | continue
-      if t.getAppFn.isConst && (← getEnv).isConstructor t.getAppFn.constName! then continue
-      let some (.ctorInfo ci) := (← getEnv).find? n | continue
-      let some (.inductInfo ii) := (← getEnv).find? ci.induct | continue
-      unless ii.ctors.length ≥ 2 && c.getAppNumArgs == ci.numParams + ci.numFields do continue
-      return acc.push (t, n, ← if flip then mkEqSymm pf else pure pf)
-    return acc
-  let mut all := #[]
-  for f in facts do
-    all ← eqs f (← instantiateMVars (← inferType f)) 4 all
-  for i in [0:all.size] do
-    let (t, n, p) := all[i]!
-    for j in [i + 1:all.size] do
-      let (t', n', p') := all[j]!
-      unless n != n' && t == t' do continue
-      try
-        let e ← mkEqTrans (← mkEqSymm p) p'
-        return some (← mkNoConfusion (mkConst ``False) e)
-      catch _ => pure ()
+`noConfusion` of the two constructors (ledger #ctor-term-two-ctors). The facts come with their
+types; the term is compared syntactically. -/
+def ctorClash? (facts : Array (Expr × Expr)) : MetaM (Option Expr) := do
+  let seen ← IO.mkRef ({} : Std.HashMap Expr (Name × Expr))
+  for (pf, ty) in facts do
+    if let some r ← ctorClashFact seen pf ty then return some r
   return none
 
 /-- The facts of the current context: its hypotheses in normal form, each normalized with the
@@ -1629,6 +1636,8 @@ facts before it (`none`: a hypothesis normalized to `False`, with its proof). -/
 def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   let (ctx, procs) ← arithSimpCtx
   let mut facts : Array Expr := #[]
+  -- (the facts with their types, for `ctorClash?`)
+  let mut typed : Array (Expr × Expr) := #[]
   let lctx ← getLCtx
   -- a cached proof is reused only where its free variables are in scope (`cases` and `subst`
   -- reintroduce the hypotheses it may use)
@@ -1643,11 +1652,15 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
         | none => normHyp ctx procs facts d cases
       else normHyp ctx procs facts d cases
     match r with
-    | none => facts := facts.push d.toExpr
+    | none =>
+      facts := facts.push d.toExpr
+      typed := typed.push (d.toExpr, ← instantiateMVars d.type)
     | some (t, pf) =>
       if t.isFalse then return (facts, some pf)
-      unless t.isTrue do facts := facts.push pf
-  return (facts, ← ctorClash? facts)
+      unless t.isTrue do
+        facts := facts.push pf
+        typed := typed.push (pf, t)
+  return (facts, ← ctorClash? typed)
 where normHyp (ctx : Simp.Context) (procs : Simp.SimprocsArray) (facts : Array Expr) (d : LocalDecl)
     (cases : Bool) :
     MetaM (Option (Expr × Expr)) := do

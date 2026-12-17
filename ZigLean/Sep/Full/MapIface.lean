@@ -52,12 +52,6 @@ the walks' normal form (`fsym_arith`): a `put`'s outcome that leaves a present k
   unfold FMap.put
   split <;> simp_all
 
-/-- A put keeps every key present. -/
-theorem FMap.put_ne_none {K V : Type} [DecidableEq K] {m : K → Option V} {j : K} (k : K) (v : V)
-    (h : m j ≠ none) : FMap.put m k v j ≠ none := by
-  unfold FMap.put
-  split <;> simp_all
-
 section MapIface
 
 variable {Tgt K V : Type} [DecidableEq K]
