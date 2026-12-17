@@ -335,6 +335,15 @@ inductive FloatSemantics where
   | compilerRt
   deriving DecidableEq, Repr, Inhabited
 
+/-- The `--float-semantics` spelling (`ieee`, `compiler-rt`). -/
+def FloatSemantics.name : FloatSemantics → String
+  | .ieee => "ieee"
+  | .compilerRt => "compiler-rt"
+
+/-- The mode a `--float-semantics` spelling names; `none` for any other word. -/
+def FloatSemantics.ofName? (s : String) : Option FloatSemantics :=
+  [FloatSemantics.ieee, .compilerRt].find? (·.name == s)
+
 /-- The facts of one translation, derived from its validated build profile
 (`Dialect.ofProfile`), and the translation options that select a model (`noLibc`,
 `floatSemantics`), which the translator's command line sets. A legacy (schema < 12) profile has
@@ -374,6 +383,12 @@ namespace Dialect
 
 /-- The dialect of a hand-built function: `version` with the legacy profile's facts. -/
 def ofVersion (version : ZigVersion) : Dialect := { version }
+
+/-- The dialect with the translation options that select the model: `--assume-no-libc`
+(`noLibc`) and `--float-semantics`. The translator (`Air2Lean/Main.lean`) and the AIR
+interpreter's conformance harness apply them through this one function. -/
+def withOptions (d : Dialect) (noLibc : Bool) (floatSemantics : FloatSemantics) : Dialect :=
+  { d with noLibc := d.noLibc || noLibc, floatSemantics }
 
 def bigEndian (d : Dialect) : Bool := d.endian == .big
 

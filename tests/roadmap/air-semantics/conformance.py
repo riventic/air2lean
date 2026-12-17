@@ -114,9 +114,8 @@ def dialect_options(example):
     words = args.read_text().split() if args.is_file() else []
     semantics = 'ieee'
     if '--float-semantics' in words:
+        # Conformance.lean rejects a mode it does not know (`FloatSemantics.ofName?`).
         semantics = (words[words.index('--float-semantics') + 1:] or [''])[0]
-        if semantics not in ('ieee', 'compiler-rt'):
-            sys.exit(f'conformance: {args}: unknown --float-semantics {semantics!r}')
     return {'float_semantics': semantics, 'no_libc': '--assume-no-libc' in words}
 
 

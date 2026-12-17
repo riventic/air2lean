@@ -463,10 +463,11 @@ def floatRoundFn (f : Func) (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float 
 (`divXf3`, every version). -/
 def floatQuot (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt
   | .f80, a, b =>
-    if floatRt f && f.dialect.floatRules == .aarch64 then Zig.Float.divXf3 a b else floatQuotRt a b
-  | _, a, b => floatQuotRt a b
+    if floatRt f && f.dialect.floatRules == .aarch64 then Zig.Float.divXf3 a b else anyFmt a b
+  | _, a, b => anyFmt a b
 where
-  floatQuotRt {fmt : FloatFmt} (a b : Zig.Float fmt) : Zig.Float fmt :=
+  /-- The quotient in every format (`divXf3` is `f80` only). -/
+  anyFmt {fmt : FloatFmt} (a b : Zig.Float fmt) : Zig.Float fmt :=
     if !floatRt f then Zig.Float.div a b
     else if f.dialect.version.compilerRt == .legacy then Zig.Float.divRt a b
     else Zig.Float.divRt016 a b

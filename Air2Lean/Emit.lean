@@ -1287,15 +1287,11 @@ def FCtx.isPtrTy (fc : FCtx) (tid : TyId) : Bool := match fc.tyOfId tid with | .
 `@ptrFromInt`) picks this side by it (M20). -/
 def FCtx.isPtr (fc : FCtx) (v : Val) : Bool := match fc.valTy v with | .ptr .. => true | _ => false
 
-/-- `--float-semantics` (`Dialect.floatSemantics`, default `ieee`), for the float ops whose model
-function it selects. The function's dialect carries it, so the AIR interpreter (`Sem`) selects by
-the same field. -/
-def FCtx.floatSemantics (fc : FCtx) : FloatSemantics := fc.dialect.floatSemantics
-
-/-- `"Rt"` in `compiler-rt` mode: the model ops that differ from IEEE on the reference target
+/-- `"Rt"` in `compiler-rt` mode (`Dialect.floatSemantics`, which the AIR interpreter `Sem`
+selects by as well): the model ops that differ from IEEE on the reference target
 (`Zig.Float.divRt`, `fmaRtChk`, …; `docs/floats.md` §`--float-semantics`). -/
 def FCtx.rtSuffix (fc : FCtx) : String :=
-  match fc.floatSemantics with | .ieee => "" | .compilerRt => "Rt"
+  match fc.dialect.floatSemantics with | .ieee => "" | .compilerRt => "Rt"
 
 /-- Before 0.16.0, compiler_rt rounded the `f128` square root through `f64` (`sqrt.zig`) and
 flushed a subnormal `f128` quotient to zero (`divtf3.zig`). 0.16.0 rounds the square root
@@ -3291,10 +3287,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .floatRound op a =>
     -- Only f80's legacy extension changes rounding; vector lanes carry their scalar type here.
-    let legacyRt := fc.zigBefore016 && fc.floatSemantics == .compilerRt &&
+    let legacyRt := fc.zigBefore016 && fc.dialect.floatSemantics == .compilerRt &&
       fc.tyOfId inst.ty == .float 80
     -- Zig 0.17.1's f80 `@trunc` keeps a pseudo-denormal whose f128 extension is zero.
-    let trunc017 := fc.dialect.version.compilerRt == .v017 && fc.floatSemantics == .compilerRt &&
+    let trunc017 := fc.dialect.version.compilerRt == .v017 && fc.dialect.floatSemantics == .compilerRt &&
       fc.tyOfId inst.ty == .float 80
     let f := match op with
       | .floor => if legacyRt then "Zig.Float.floorRtLegacyChk" else "Zig.Float.floorChk"

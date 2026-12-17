@@ -190,10 +190,10 @@ private partial def parseArgsGo (args : List String)
       let spawning ← match spawnPolicy with
         | none => pure .available
         | some value => (parseSpawnPolicy value).mapError (fun message => s!"{message}\n{usage}")
-      match floatSemantics with
-      | none | some "ieee" => .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics := .ieee, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
-      | some "compiler-rt" => .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics := .compilerRt, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
-      | some other => .error s!"invalid --float-semantics '{other}' (want 'ieee' or 'compiler-rt')\n{usage}"
+      let word := floatSemantics.getD FloatSemantics.ieee.name
+      let some floatSemantics := FloatSemantics.ofName? word
+        | .error s!"invalid --float-semantics '{word}' (want 'ieee' or 'compiler-rt')\n{usage}"
+      .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
     | none, _, _ => .error s!"missing <air-dir>\n{usage}"
     | _, none, _ => .error s!"missing -o <out.lean>\n{usage}"
     | _, _, none => .error s!"missing --namespace <Ns>\n{usage}"
@@ -525,8 +525,7 @@ private def run (args : List String) : IO UInt32 := do
                 canonTrace := canonTrace.push (f.name, fired)
               -- The options that select the model travel with the function (`Dialect`): the
               -- emitter and the AIR interpreter (`Sem`) read them there.
-              let f := { f with dialect := { f.dialect with
-                noLibc := f.dialect.noLibc || a.assumeNoLibc, floatSemantics := a.floatSemantics } }
+              let f := { f with dialect := f.dialect.withOptions a.assumeNoLibc a.floatSemantics }
               let (checkedOne, checkNs) ← timed fun _ => check f device
               times := { times with check := times.check + checkNs }
               match checkedOne with
@@ -580,7 +579,7 @@ private def run (args : List String) : IO UInt32 := do
             -- One complete original program supplies emission and exact reference semantics;
             -- helper extraction and certificate fragmentation cannot select another graph.
             let program : Program := ⟨emissionFuncs, models⟩
-            let semantics := match a.floatSemantics with | .ieee => "ieee" | .compilerRt => "compiler-rt"
+            let semantics := a.floatSemantics.name
             -- An admission opt-in is part of the claim scope: the header records it.
             let optIns := (if a.allowUnqualified then ["unqualified-build-mode"] else []) ++
               (if a.assumeNoLibc then ["no-libc"] else []) ++
