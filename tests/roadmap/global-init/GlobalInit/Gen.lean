@@ -11,14 +11,17 @@ structure ExternInit where
   /-- Block 1: `global_init.limit` (`const`, read-only). -/
   limit : BitVec 32
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. Blocks are added in order; an `extern` block holds its `ext` field, never a default. -/
-def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 (ext : ExternInit) : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: global_init.counter (extern: initial value `ext.counter`)
   (Zig.Enc.encode (ext.counter : BitVec 32), 4, .global),
   -- 1: global_init.limit (extern: initial value `ext.limit`)
   (Zig.Enc.encode (ext.limit : BitVec 32), 4, .constGlobal),
   -- 2: global_init.scratch
   (Array.replicate (Zig.Enc.size (BitVec 32)) .undef, 4, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. Blocks are added in order; an `extern` block holds its `ext` field, never a default. -/
+def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ (globals0 ext)
 
 structure bumpLocals where
   deriving Inhabited

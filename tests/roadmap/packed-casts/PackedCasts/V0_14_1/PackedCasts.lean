@@ -145,12 +145,15 @@ instance : Zig.Packed UTag 2 where
   ofBits b := (UTag.ofInt? (Zig.val false b)).getD default
   valid b := (UTag.ofInt? (Zig.val false b)).isSome
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: packed_casts.r
   (Array.replicate (Zig.Enc.size (R)) .undef, 8, .global),
   -- 1: packed_casts.w
   (Array.replicate (Zig.Enc.size (W)) .undef, 8, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure bytesToULocals where
   deriving Inhabited

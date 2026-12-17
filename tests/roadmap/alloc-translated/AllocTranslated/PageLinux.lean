@@ -136,8 +136,8 @@ instance : Zig.Enc mem_Alignment where
     let b : BitVec 6 ← (Zig.intEncExt .little false 6).decode bs
     pure ⟨b⟩
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: heap.PageAllocator.addr_hint
   (Zig.Enc.encode (none : Option (Zig.Ptr)), 8, .global),
   -- 1: heap.PageAllocator.vtable
@@ -149,7 +149,10 @@ def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem :
   -- 4: heap.PageAllocator.remap
   (#[.undef], 1, .constGlobal),
   -- 5: heap.PageAllocator.free
-  (#[.undef], 1, .constGlobal)] with arbitrary }
+  (#[.undef], 1, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 /-- The spawn targets of the program. -/
 inductive Tgt where

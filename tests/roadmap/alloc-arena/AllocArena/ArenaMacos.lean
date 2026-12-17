@@ -328,8 +328,8 @@ instance : Zig.Packed c_MAP__struct_1 32 where
   ofBits b := { TYPE := Zig.Packed.get b 0, FIXED := Zig.Packed.get b 4, _5 := Zig.Packed.get b 5, NORESERVE := Zig.Packed.get b 6, _7 := Zig.Packed.get b 7, HASSEMAPHORE := Zig.Packed.get b 9, NOCACHE := Zig.Packed.get b 10, JIT := Zig.Packed.get b 11, ANONYMOUS := Zig.Packed.get b 12, «_» := Zig.Packed.get b 13 }
   valid b := Zig.Packed.validAt (c_MAP__struct_1__enum_1) b 0
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: arena.small
   (Array.replicate (Zig.Enc.size (Vector (BitVec 8) 256)) .undef, 1, .global),
   -- 1: heap.PageAllocator.vtable
@@ -367,7 +367,10 @@ def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem :
   -- 17: a constant
   (Zig.Enc.encode (({ alloc := (⟨some 8, 0⟩ : Zig.Ptr), resize := (⟨some 9, 0⟩ : Zig.Ptr), remap := (⟨some 10, 0⟩ : Zig.Ptr), free := (⟨some 11, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal),
   -- 18: a constant
-  (Zig.Enc.encode (({ alloc := (⟨some 12, 0⟩ : Zig.Ptr), resize := (⟨some 13, 0⟩ : Zig.Ptr), remap := (⟨some 14, 0⟩ : Zig.Ptr), free := (⟨some 15, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)] with arbitrary }
+  (Zig.Enc.encode (({ alloc := (⟨some 12, 0⟩ : Zig.Ptr), resize := (⟨some 13, 0⟩ : Zig.Ptr), remap := (⟨some 14, 0⟩ : Zig.Ptr), free := (⟨some 15, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 /-- The spawn targets of the program. -/
 inductive Tgt where

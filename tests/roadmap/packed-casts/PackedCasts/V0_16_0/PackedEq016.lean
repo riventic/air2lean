@@ -64,10 +64,13 @@ instance : Zig.Packed F 40 where
   ofBits b := { f := Zig.Packed.get b 0, a := Zig.Packed.get b 32 }
   mask v := ((Zig.Packed.mask v.f).setWidth 40 <<< 0) ||| ((BitVec.allOnes 8).setWidth 40 <<< 32)
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: packed_eq016.word
   (Zig.Enc.encode ((0 : BitVec 16) : BitVec 16), 2, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure eqPaddingLocals where
   local3 : P

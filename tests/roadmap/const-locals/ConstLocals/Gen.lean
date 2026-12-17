@@ -184,10 +184,13 @@ instance : Zig.Enc F where
     | .a => pure (.a (← Zig.Enc.decodeAt bs 0))
     | .b => pure (.b (← Zig.Enc.decodeAt bs 0))
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: a constant
   (Zig.Enc.encode ((U.b (-(7 : BitVec 32))) : U), 4, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure bumpLocals where
   deriving Inhabited
