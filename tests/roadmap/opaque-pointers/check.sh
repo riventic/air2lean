@@ -11,6 +11,8 @@
 #   check.sh                 the gate above (needs a built translator and `lake`; no compiler)
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched
 #                            compilers of versions V (default all) equals the committed one
+#   check.sh --mutant        the designated mutant `opaque-alias-admits-all`
+#                            (mutant-opaque-alias.sh; rebuilds the translator in a check tree)
 #   check.sh --native ZIG    run opaque_ptrs.zig and literal_ptrs.zig with a stock Zig on this
 #                            host and compare their transcripts with expected.txt and
 #                            expected-literal.txt (without the `model` lines)
@@ -26,6 +28,8 @@ case "${1:-}" in
     versions=()
     for version in "$@"; do versions+=(--version "$version"); done
     exec python3 -B scripts/fixture-exports.py verify opaque-pointers ${versions[@]+"${versions[@]}"} ;;
+  --mutant)
+    exec bash "$here/mutant-opaque-alias.sh" ;;
   --native)
     zig=${2:?usage: check.sh --native ZIG}
     # shellcheck source=scripts/rosetta.sh
