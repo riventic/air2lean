@@ -247,9 +247,8 @@ theorem loop_body (rK : Res) (hpl : rK.Plain) {t : ThreadId} (ht : t = 1 ∨ t =
   -- condition wait
   fsym [WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_tick_plain,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readRest rfl (by decide)
-      (io_rest (a := 8) rfl (by decide)) (fun _ _ _ hu => hu.io) (io_cov rfl)
-      (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
+    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
+      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
     U_holdStep (Lo := ioLo), wp_cwait (Lo := ioLo) (kidOf := K.kidOf) K.C K.hC rfl rfl ⟨⟩ ht hpl,
     upd0_ne _ _ (kid_ne ht), K.wagain_rep, K.wagain_stop, loopInv, loopPost]
@@ -262,9 +261,8 @@ theorem waiter_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rK : Res} (hp : rK.
       (proto ioLo K.kidOf).inv (upd G' t (⟨.gone, rK, rnil⟩, { ph := .fin })) m') G m d := by
   rw [K.waiter_eq, waiterOf]
   fsym [WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readRest rfl (by decide)
-      (io_rest (a := 8) rfl (by decide)) (fun _ _ _ hu => hu.io) (io_cov rfl)
-      (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
+    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
+      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
     wp_lockK (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ ht hp,
     WP.loop _ _ (K.loopInv rK t) (fun _ => 0) (K.loopPost rK t) (K.loop_body rK hp ht),
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
@@ -301,9 +299,8 @@ theorem open_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rM : Res} (hp : rM.Pl
       (proto ioLo K.kidOf).inv (upd G' 0 (gO rM { ph := .jn })) m') G m d := by
   rw [K.gopen_eq, openOf]
   fsym [WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readRest rfl (by decide)
-      (io_rest (a := 8) rfl (by decide)) (fun _ _ _ hu => hu.io) (io_cov rfl)
-      (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
+    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
+      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
     wp_lockM (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ hp,
     (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rM r { ph := .opn }),
     U_openStore (Lo := ioLo),

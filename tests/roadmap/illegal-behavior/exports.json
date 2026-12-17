@@ -119,6 +119,89 @@
         "-mcpu=baseline",
         "-fno-error-tracing"
       ]
+    },
+    {
+      "out": "parent-air/{version}",
+      "source": "parents.zig",
+      "filter": "parents.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
+      "out": "tuple-air",
+      "source": "tupleparent.zig",
+      "filter": "tupleparent.",
+      "versions": [
+        "0.17.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
+      "out": "arraylen-air",
+      "source": "arraylen.zig",
+      "filter": "arraylen.",
+      "versions": [
+        "0.17.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
+      "out": "copylen-air/{version}",
+      "source": "copylen.zig",
+      "filter": "copylen.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
+      "out": "move-air/{version}",
+      "source": "movelen.zig",
+      "filter": "movelen.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
     }
   ]
 }

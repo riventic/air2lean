@@ -188,18 +188,6 @@ private theorem gcd_zero (a : BitVec 32 × BitVec 32) (h : a.2 = 0#32) :
     a.1 = gcdValue a := by
   simp [gcdValue, h]
 
-private theorem gcd_rank_step (a : BitVec 32 × BitVec 32) (r : BitVec 32)
-    (h : a.2 ≠ 0#32) (hr : r.toNat = a.1.toNat % a.2.toNat) :
-    (a.2, r).2.toNat < a.2.toNat := by
-  change r.toNat < a.2.toNat
-  rw [hr]
-  have hne : a.2.toNat ≠ 0 := by
-    intro h0
-    apply h
-    apply BitVec.eq_of_toNat_eq
-    simpa using h0
-  exact Nat.mod_lt _ (Nat.pos_of_ne_zero hne)
-
 private theorem gcd_value_step (a : BitVec 32 × BitVec 32) (r : BitVec 32)
     (hr : r.toNat = a.1.toNat % a.2.toNat) :
     gcdValue (a.2, r) = gcdValue a := by
@@ -217,7 +205,6 @@ private theorem gcd_pair_total (a : BitVec 32 × BitVec 32) :
   fsym
   all_goals first
     | apply gcd_zero; assumption
-    | apply gcd_rank_step <;> assumption
     | apply gcd_value_step; assumption
 
 theorem gcd_total (a b : BitVec 32) :
