@@ -888,9 +888,57 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "layout",
           "anchor": "tf_intToTaggedFields: 0x1234"
+        },
+        {
+          "name": "sf_intToErrStructs",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToErrStructs: 0x2212"
+        },
+        {
+          "name": "sf_intToUnionStructs",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToUnionStructs: 0x5a"
+        },
+        {
+          "name": "sf_intToOptStructs",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToOptStructs: 0x3301"
+        },
+        {
+          "name": "sf_intToNestedStructs",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToNestedStructs: 0x34"
+        },
+        {
+          "name": "sf_intToStructTuples",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToStructTuples: 0x22222204"
+        },
+        {
+          "name": "sf_intToUnionStructItems",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToUnionStructItems: 0x10004"
+        },
+        {
+          "name": "sf_intToWithUnionStructs",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToWithUnionStructs: 0x11234"
+        },
+        {
+          "name": "sf_intToOptStructItems",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "sf_intToOptStructItems: 0x300"
         }
       ],
-      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first, a tuple's padded integer field without its padding or after the next field, error items reversed, an error union's code before its payload or ignored, `?E`'s code 0 not null, tuple fields of items reversed, an optional field's flag first, an error union field's payload at its code, an optional tuple's flag ignored, an error union's code read from its payload tuple, a tagged union field's neighbour read from its padding). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
+      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first, a tuple's padded integer field without its padding or after the next field, error items reversed, an error union's code before its payload or ignored, `?E`'s code 0 not null, tuple fields of items reversed, an optional field's flag first, an error union field's payload at its code, an optional tuple's flag ignored, an error union's code read from its payload tuple, a tagged union field's neighbour read from its padding, `auto` struct items reversed, a struct field read from an error union field's padding, an optional struct field's flag first, nested struct items reversed, a struct's tuple field at its declaration-order offset, an error union's code read before its payload struct, a struct's error field read from the other item, an optional struct item's flag ignored). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
     },
     "L08": {
       "categories": [
@@ -4287,7 +4335,40 @@
         {"name": "array-to-slice-with-sentinel", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "slice-len-past-end", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-sentinel-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "agg-init-sentinel-counted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"}
+        {"name": "agg-init-sentinel-counted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-cast-align-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "opt-ptr-null-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-set-some-unflagged", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-payload-ptr-offset", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "float-div-trunc-as-floor", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-div-ceil-as-trunc", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-div-exact-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-div-exact-check-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-div-exact-check-any-cmp", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-div-trunc-as-exact", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-rem-unguarded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-mod-as-rem", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-fields-at-bit-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "packed-enum-unnamed-valid", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-bitcast-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-eq-always", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-ne-as-eq", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-const-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-arg-no-value", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-arg-fields-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bitptr-load-at-bit-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "bitptr-store-at-bit-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "bitptr-store-undef-whole-host", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "bitptr-field-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "packed-byte-field-offset-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "packed-byte-field-endian-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "bitptr-lane-unknown-accepted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "bitptr-base-offset-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "bitptr-bigendian-accepted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "packed-int-field-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bitptr-past-host-accepted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "packed-enc-padding-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "bitptr-in-memory-no-value", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"}
       ],
       "note": "Two kinds of mutants. test_lean.py changes one operator of the AIR a committed certificate embeds (Proofs/<Ex>/AirCert.lean) and requires the certificate to fail in that function's theorem. mutations.py changes one arm of the interpreter itself (Air2Lean/Sem.lean) per mutant, over every family of arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons, casts, optionals and error unions, memory, control flow, calls and panic names): the mutated module must still build, SemArms.lean must fail the named checks, and for the arms a committed certificate exercises the certificate must fail in the named theorems. Not mutated, because Sem.lean's own theorems reject the change before any check runs: the block and loop exit arms (`execBody_ok`), the argument check of `execFunc` (`argsOk_cons`, `valOk_int`) and the `Value` accessors (their `rfl` lemmas). The order in which a frame's blocks are freed is not observable in the model (`Zig.free` accepts any live block), so its mutant is equivalent and not designated. The value kinds outside the fragment have no semantics to mutate."
     },

@@ -338,6 +338,7 @@ FIXTURES = [
         ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
         ("error_items", "ErrorItems", ("0.14.1", "0.15.2")),
         ("tuple_fields", "TupleFields", ("0.14.1", "0.15.2")),
+        ("struct_fields", "StructFields", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)),

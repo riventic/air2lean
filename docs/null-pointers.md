@@ -4,8 +4,11 @@
 `Zig.Slice`. Address zero is `Zig.Ptr.null = ⟨none, 0⟩`: no block and no allocation. The pointer
 representation is separate from dereference validity: being nonnull never establishes
 provenance, lifetime, bounds or alignment. The reference scope is the existing 64-bit
-little-endian, ReleaseSafe AIR model (C/allowzero pointers are rejected on 32-bit profiles,
-T02).
+little-endian, ReleaseSafe AIR model; on a 32-bit profile (wasm32, T02) a C/allowzero pointer
+is a value of the same `Zig.Ptr`, `[]allowzero T` a `Zig.Slice32`, and a stored one uses the
+width-generic dictionaries `Zig.nullablePtrEncOf .w32` / `Zig.nullableSliceEncOf .w32` (null is
+four zero bytes; `nullablePtrEncOf .w64` is `Zig.nullablePtrEnc`,
+`tests/roadmap/pointer-width/cptrs.zig`).
 
 | Operation | Rule |
 | --- | --- |

@@ -40,12 +40,6 @@ structure Holder where
   c : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Holder where
-  size := 6
-  align := 2
-  encode v := Zig.Enc.fields 6 [(0, (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.encode v.t)), (4, Zig.Enc.encode v.c)]
-  decode bs := do pure { t := ← (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.decodeAt bs 0), c := ← Zig.Enc.decodeAt bs 4 }
-
 structure Ext where
   a : BitVec 8
   b : BitVec 8
@@ -82,7 +76,7 @@ inductive holdersToIntExit where
 
 def holdersToInt (p0 : Vector (Holder) 2) : Zig.Result (BitVec 96) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (BitVec 96) := Zig.intEncExt .little false 96; Zig.reprCast (BitVec 96) (p0 : Vector (Holder) 2))
+    let i1 ← (letI : Zig.Enc (Vector (Holder) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 6 2 (fun (v : Holder) => (v.t, v.c)) (fun t => ({ t := t.1, c := t.2 } : Holder)) (Zig.Enc.Parts.cons 0 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16)))) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8))))); (letI : Zig.Enc (BitVec 96) := Zig.intEncExt .little false 96; Zig.reprCast (BitVec 96) (p0 : Vector (Holder) 2)))
     pure (.ret i1)) : Zig.M holdersToIntLocals holdersToIntExit).run' (default : holdersToIntLocals)
   match e with
   | .ret v => pure v
@@ -97,7 +91,7 @@ inductive intToHolderExit where
 
 def intToHolder (p0 : BitVec 96) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (BitVec 96) := Zig.intEncExt .little false 96; Zig.reprCast (Vector (Holder) 2) (p0 : BitVec 96))
+    let i1 ← (letI : Zig.Enc (BitVec 96) := Zig.intEncExt .little false 96; (letI : Zig.Enc (Vector (Holder) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 6 2 (fun (v : Holder) => (v.t, v.c)) (fun t => ({ t := t.1, c := t.2 } : Holder)) (Zig.Enc.Parts.cons 0 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16)))) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8))))); Zig.reprCast (Vector (Holder) 2) (p0 : BitVec 96)))
     let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
     let i3 ← pure ((i2).t)
     let i4 ← pure ((i3).2)
