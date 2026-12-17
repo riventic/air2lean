@@ -2981,6 +2981,24 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.EndianLemmas::Zig.floatEncOf_decode_encode_nan_words": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.EndianLemmas::Zig.floatEncOf_decode_encode_words": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "ZigLean.EndianLemmas::Zig.floatEncOf_encode_nan": {
       "semantics": "abstract-spec",
       "targets": [
@@ -3000,6 +3018,15 @@
       "correspondence": "model"
     },
     "ZigLean.EndianLemmas::Zig.floatEncOf_size_encode": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.EndianLemmas::Zig.floatEncOf_size_encode_words": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",
