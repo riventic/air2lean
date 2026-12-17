@@ -528,12 +528,16 @@ and its structure eta can assign an unknown a value of another type, which only 
 rejects at the end of the walk (`fun x => x.elem 1 ?i` with `?i : BitVec 64` against
 `fun x => x.elemOf 1 (4 : BitVec 32)` sets `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }`, a `Fin (2 ^ 32)`
 in a `BitVec 64`; ledger unify-binder-ill-typed). So the rule's term with its assignments is
-type-checked (`Meta.isTypeCorrect`, at every transparency, as the kernel), and an ill-typed one
-fails the unification (its assignments undone): the next rule is tried. -/
+type-checked (`Meta.isTypeCorrect`, at every transparency, as the kernel), and so is the goal's
+term when it had unknowns of its own; an ill-typed one fails the unification (its assignments
+undone): the next rule is tried. -/
 def isDefEqChecked (a b : Expr) : MetaM Bool :=
   commitWhen do
+    let goalUnknowns := (← instantiateMVars b).hasExprMVar
     unless ← isDefEq a b do return false
-    withTransparency .all (isTypeCorrect (← instantiateMVars a))
+    withTransparency .all do
+      unless ← isTypeCorrect (← instantiateMVars a) do return false
+      if goalUnknowns then isTypeCorrect (← instantiateMVars b) else pure true
 
 /-- Unify when the heads agree. Applications of one constant are unified argument by argument
 (without unfolding the constant when the arguments differ: `load (BitVec 64) …` against
