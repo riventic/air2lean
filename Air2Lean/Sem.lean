@@ -1673,12 +1673,12 @@ def kindReason (f : Func) : Nat → TyId → Option String
       else kindReason f n c
     | some (.errorUnion _ p) => kindReason f n p
     | some (.float _) => some "float values (stage 5)"
-    -- A vector of integer or `bool` lanes, the lane kinds `evalLanes`, `reduceStep` and `vecEncOf`
-    -- model; any other lane kind by a reason of its own, so a lane kind that the scalar arms
-    -- admit later (floats) does not reach the vector arms unreviewed.
+    -- A vector of the lanes `vecLane` lists, the lane kinds `evalLanes`, `reduceStep` and
+    -- `vecEncOf` model; any other lane kind by a reason of its own, so a lane kind that the scalar
+    -- arms admit later (floats) does not reach the vector arms unreviewed.
     | some (.vector _ c) =>
+      if vecLane f c then none else
       match f.types[c]? with
-      | some (.int ..) | some .bool => none
       | some (.float _) => some "vectors of float lanes (stage 5)"
       | some (.ptr ..) => some "vectors of pointers (not staged)"
       | _ => some "vectors of lanes that are no integer, float, `bool` or pointer"

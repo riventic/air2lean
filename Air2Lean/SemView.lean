@@ -303,6 +303,12 @@ theorem laneOf?_opVals {op op' : Op} {vs : List Val} (h : laneOf? op = some (vs,
   cases op <;> simp [laneOf?] at h <;> obtain ⟨rfl, rfl⟩ := h <;> intro v hv <;>
     simpa [opVals] using hv
 
+/-- A value that a `@shuffle` mask's lane reads is an operand of the instruction. -/
+theorem laneVals_mem_opVals {a : Val} {b : Option Val} {mask : Array ShuffleLane} {v : Val}
+    (hv : v ∈ mask.toList.flatMap laneVals) : v ∈ opVals (.shuffle a b mask) := by
+  simp only [opVals]
+  exact List.mem_append_right _ hv
+
 theorem Value.lanes_items {v : Value} {n : Nat} {vs : List Value} (h : (v.lanes n).run = some (.ok vs)) :
     v.items? = some vs := by
   unfold Value.lanes at h
@@ -481,13 +487,10 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
               hP.shuffleLane_ok l hxs hys (hms l hl) r hr
           split
           · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun ys hys =>
-              hfin ys hys _ fun s hs v hv => hops v (by
-                simp only [opVals, List.mem_cons, List.mem_append, List.mem_flatMap]
-                first | exact .inr ⟨s, hs, hv⟩ | exact .inr (.inr ⟨s, hs, hv⟩))
+              hfin ys hys _ fun s hs v hv => hops v (laneVals_mem_opVals (List.mem_flatMap.2 ⟨s, hs, hv⟩))
           · exact okR_bind' (Q := fun ys : List Value => ∀ y ∈ ys, P y) (okR_pure (by simp))
-              fun ys hys => hfin ys hys _ fun s hs v hv => hops v (by
-                simp only [opVals, List.mem_cons, List.mem_append, List.mem_flatMap]
-                first | exact .inr ⟨s, hs, hv⟩ | exact .inr (.inr ⟨s, hs, hv⟩))
+              fun ys hys => hfin ys hys _ fun s hs v hv =>
+                hops v (laneVals_mem_opVals (List.mem_flatMap.2 ⟨s, hs, hv⟩))
         · exact okR_stuck
       · exact okR_stuck
     · exact okR_bind' (hops _ (by simp [opVals])) fun w hw => hP.laneCast_ok hw

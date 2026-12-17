@@ -555,8 +555,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case shuffle a b mask =>
     have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
     have hm : ∀ v ∈ mask.toList.flatMap laneVals, Agree ρ f E₁ E₂ v := fun v hv => h v (by
-      simp only [topVals, List.mem_cons, List.mem_append]
-      first | exact .inr hv | exact .inr (.inr hv))
+      simp only [topVals]
+      exact List.mem_append_right _ hv)
     simp only [Agree] at ha
     cases b with
     | none =>

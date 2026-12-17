@@ -154,11 +154,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       mapM_agree _ _ _ fun l hl => by
         cases l with
         | value v =>
-          exact operand_off h f (hv v (by
-            simp only [opVals, List.mem_cons, List.mem_append, List.mem_flatMap]
-            first
-              | exact .inr ⟨_, hl, by simp [laneVals]⟩
-              | exact .inr (.inr ⟨_, hl, by simp [laneVals]⟩)))
+          exact operand_off h f (hv v (laneVals_mem_opVals (List.mem_flatMap.2 ⟨_, hl, by simp [laneVals]⟩)))
         | _ => rfl
     cases b with
     | none => simp only [evalMem, evalLanes, evalVec, laneOf?, vecOperand, operand_off h f ha, operandTy_off h ha, hm]
