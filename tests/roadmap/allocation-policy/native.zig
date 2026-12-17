@@ -10,8 +10,9 @@
 //! policy as `Mem.mapDenied` does: attempt `i` (every `mmap` and every growing `mremap`, counted
 //! from 0, denied ones included) of `n` bytes is denied when `i` is `fail_at`, `n` is above
 //! `max_bytes`, `i` is in `failures`, `fails(i, n)` holds, or the live mapped bytes plus `n`
-//! exceed `budget`. The live mapped bytes are the page-rounded lengths of the allowed mappings
-//! minus those unmapped since the case began (`Mem.liveAllocBytes`).
+//! exceed `budget`. The live mapped bytes are the lengths of the allowed mappings minus those
+//! unmapped since the case began (`Mem.liveAllocBytes`; the page allocator passes page-aligned
+//! lengths to all three calls, so these are whole pages).
 //!
 //! What this shows: the kernel returned `ENOMEM` to the std code at exactly the calls the
 //! policy denies, several times in one run, and that code took the path the model gives it. What
@@ -48,10 +49,6 @@ var attempts: usize = 0;
 var live: usize = 0;
 var listener = std.atomic.Value(i32).init(-1);
 
-fn pageUp(n: usize) usize {
-    return std.mem.alignForward(usize, n, std.heap.pageSize());
-}
-
 fn denied(n: usize) bool {
     const p = current;
     const i = attempts;
@@ -85,14 +82,14 @@ fn supervise() void {
         if (armed.load(.acquire)) {
             const d = req.data;
             const deny = switch (d.nr) {
-                @intFromEnum(linux.SYS.mmap) => attempt(@intCast(d.arg1), pageUp(@intCast(d.arg1))),
+                @intFromEnum(linux.SYS.mmap) => attempt(@intCast(d.arg1), @intCast(d.arg1)),
                 @intFromEnum(linux.SYS.munmap) => blk: {
-                    live -|= pageUp(@intCast(d.arg1));
+                    live -|= @as(usize, @intCast(d.arg1));
                     break :blk false;
                 },
                 @intFromEnum(linux.SYS.mremap) => blk: {
-                    const old = pageUp(@intCast(d.arg1));
-                    const new = pageUp(@intCast(d.arg2));
+                    const old: usize = @intCast(d.arg1);
+                    const new: usize = @intCast(d.arg2);
                     if (new <= old) {
                         live -|= old - new;
                         break :blk false;
