@@ -142,15 +142,20 @@ def tV3U8s : TyId := 64
 def tPV3U8s : TyId := 65
 def tV4U7x : TyId := 66
 def tPV4U7x : TyId := 67
+def tF32v : TyId := 68
+def tV2F32 : TyId := 69
+def tV4L : TyId := 70
 
 /-- The vector types: `@Vector(4, u8)`, `@Vector(4, bool)`, `@Vector(4, i8)`, `@Vector(4, u32)`,
 `@Vector(2, u8)`, `@Vector(4, u7)` with the LLVM backend's bit-packed lanes, `@Vector(3, u8)`
-with the self-hosted x86_64 backend's strided lanes (16 bytes at the baseline CPU), and
-`@Vector(4, u7)` of a layout without packed or strided lanes. -/
+with the self-hosted x86_64 backend's strided lanes (16 bytes at the baseline CPU),
+`@Vector(4, u7)` of a layout without packed or strided lanes, `f32` and `@Vector(2, f32)` (float
+lanes: no vector here), and a vector of the enum `L` (no lane kind of a Zig vector: none here). -/
 def vecTypes : Array Ty := #[
   .vector 4 tU8, .ptr "one" false tV4U8, .vector 4 tBool, .ptr "one" false tV4B, .vector 4 tI8,
   .vector 4 tU32, .vector 2 tU8, .vector 4 tU7, .ptr "one" false tV4U7, .vector 3 tU8,
-  .ptr "one" false tV3U8s, .vector 4 tU7, .ptr "one" false tV4U7x]
+  .ptr "one" false tV3U8s, .vector 4 tU7, .ptr "one" false tV4U7x, .float 32, .vector 2 tF32v,
+  .vector 4 tL]
 
 def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes ++ vecTypes
 
@@ -188,7 +193,8 @@ def vecLayouts : Array Layout := #[
   { size := some 4, align := some 4 }, { size := some 16, align := some 16 },
   { size := some 2, align := some 2 }, { size := some 4, align := some 4, packedLanes := true },
   ptrLayout 1, { size := some 16, align := some 16, stridedLanes := true }, ptrLayout 16,
-  { size := some 4, align := some 4 }, ptrLayout 1]
+  { size := some 4, align := some 4 }, ptrLayout 1, { size := some 4, align := some 4 },
+  { size := some 8, align := some 8 }, { size := some 4, align := some 4 }]
 
 def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts ++ vecLayouts
 
@@ -1006,6 +1012,14 @@ def shuffle2 (mask : Array ShuffleLane) : Func :=
   fn #[tV4U8, tV4U8] #[⟨2, tV4U8, .shuffle (.inst 0) (some (.inst 1)) mask⟩, ret 3 (.inst 2)]
 
 def vecChecks : List Check := [
+  -- A lane is an integer or a `bool` (`Sem.vecLane`): a vector of any other lane kind is no value,
+  -- even where the scalar arms take that kind (an enum here; floats).
+  stuckOn "vec.lane.enum" (bin tV4L tV4B (.cmp .eq))
+    [.ofList [u8 0, u8 1, u8 2, u8 0], .ofList [u8 0, u8 0, u8 2, u8 1]],
+  stuckOn "vec.lane.float.add" (fn #[] #[⟨0, tV2F32, .splat (.float tF32v 0x3f800000)⟩,
+    ⟨1, tV2F32, .arith .add .checked (.inst 0) (.inst 0)⟩, ret 2 (.inst 1)]) [],
+  stuckOn "vec.lane.float.sqrt" (fn #[] #[⟨0, tV2F32, .splat (.float tF32v 0x40800000)⟩,
+    ⟨1, tV2F32, .sqrt (.inst 0)⟩, ret 2 (.inst 1)]) [],
   -- Lane by lane, lane 0 first: each lane is the scalar arm's.
   good "vec.add.wrap" (bin tV4U8 tV4U8 (.arith .add .wrap)) [vU8 [200, 1, 2, 3], vU8 [100, 1, 1, 1]]
     (vU8 [44, 2, 3, 4]),

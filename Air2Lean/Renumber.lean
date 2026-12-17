@@ -304,7 +304,7 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
-      exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
+      exact cellFree_of_all h.1.2 _ h.2 fun _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h; exact ih _ _ h.1
     · exact cellFree_of_valOk _ _ h
     · simp at h

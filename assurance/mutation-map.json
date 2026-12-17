@@ -4150,6 +4150,7 @@
         {"name": "vec-lane-cast-sentinel-kept", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "vec-mem-any-lanes-packed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "vec-byte-lanes-all", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "vec-lane-any-kind", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "vec-byte-lanes-before-bound", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "addr-of-offset-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "addr-of-w32-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

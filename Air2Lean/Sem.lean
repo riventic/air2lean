@@ -250,9 +250,17 @@ def structTy (f : Func) (t : TyId) : Bool :=
   | some (.tuple _) => true
   | _ => false
 
-/-- Is `t` an array or a vector: a type with items (`array_elem_val`)? -/
+/-- Is `c` a lane type of the vectors here: an integer or `bool` (a positive list, so a lane kind
+that a scalar arm admits later, floats, reaches no vector arm unreviewed)? -/
+def vecLane (f : Func) (c : TyId) : Bool :=
+  f.types[c]? matches some (.int ..) || f.types[c]? matches some .bool
+
+/-- Is `t` an array or a vector (of `vecLane` lanes): a type with items (`array_elem_val`)? -/
 def arrayTy (f : Func) (t : TyId) : Bool :=
-  f.types[t]? matches some (.array ..) || f.types[t]? matches some (.vector ..)
+  f.types[t]? matches some (.array ..) ||
+    match f.types[t]? with
+    | some (.vector _ c) => vecLane f c
+    | _ => false
 
 /-- The number of fields or items of a value of an aggregate type, whose values are
 `Value.ofList`s: the fields of a struct (not `packed`) or tuple, the items of an array (its sentinel
@@ -263,7 +271,7 @@ def aggCount? (f : Func) (t : TyId) : Option Nat :=
   | some (.struct _ layout fields) => if layout != "packed" then some fields.size else none
   | some (.tuple fields) => some fields.size
   | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)
-  | some (.vector len _) => some len
+  | some (.vector len c) => if vecLane f c then some len else none
   | _ => none
 
 /-- The number of operands of an `aggregate_init` of the type `t`: its fields or items. An array
@@ -493,10 +501,10 @@ is the scalar operation on each lane, lane 0 first (`evalLanes`, after `evalPure
 between an array and a vector is `evalPure`'s (`laneCast`), and an item of a vector is
 `array_elem_val`'s. -/
 
-/-- The length and lane type of a vector type; `none` for every other type. -/
+/-- The length and lane type of a vector type of `vecLane` lanes; `none` for every other type. -/
 def vecTy? (f : Func) (t : TyId) : Option (Nat × TyId) :=
   match tyOf f t with
-  | .vector n c => some (n, c)
+  | .vector n c => if vecLane f c then some (n, c) else none
   | _ => none
 
 /-- The `n` lanes of a vector (the parts of an aggregate of `n` parts). -/
@@ -567,7 +575,7 @@ def laneVals : ShuffleLane → List Val
 (`arraySentinel?`; one the export does not give has no value). -/
 def splatOf (f : Func) (t : TyId) (v : Value) : Result Value :=
   match tyOf f t with
-  | .vector n _ => pure (.ofList (List.replicate n v))
+  | .vector n c => if vecLane f c then pure (.ofList (List.replicate n v)) else stuck
   | .array n _ false => pure (.ofList (List.replicate n v))
   | .array n _ true => match arraySentinel? f.types f.layouts t with
     | some (some s) => do pure (.ofList (List.replicate n v ++ [← constAgg f.noBody s]))
@@ -580,17 +588,17 @@ def splatOf (f : Func) (t : TyId) (v : Value) : Result Value :=
 def laneCast (f : Func) (src dst : TyId) (v : Value) : Result Value :=
   match tyOf f src, tyOf f dst with
   | .array m c sentinel, .vector n c' =>
-    if m = n ∧ c = c' then do pure (.ofList ((← v.lanes (m + if sentinel then 1 else 0)).take n))
+    if m = n ∧ c = c' ∧ vecLane f c then do pure (.ofList ((← v.lanes (m + if sentinel then 1 else 0)).take n))
     else stuck
   | .vector n c, .array m c' false =>
-    if m = n ∧ c = c' then do pure (.ofList (← v.lanes n)) else stuck
+    if m = n ∧ c = c' ∧ vecLane f c then do pure (.ofList (← v.lanes n)) else stuck
   | _, _ => stuck
 
 /-- Does `laneCast` cast `src` to `dst` (an array and a vector of the same length and item type)? -/
 def laneCastTys (f : Func) (src dst : TyId) : Bool :=
   match tyOf f src, tyOf f dst with
-  | .array m c _, .vector n c' => m == n && c == c'
-  | .vector n c, .array m c' false => m == n && c == c'
+  | .array m c _, .vector n c' => m == n && c == c' && vecLane f c
+  | .vector n c, .array m c' false => m == n && c == c' && vecLane f c
   | _, _ => false
 
 /-- The value of one straight-line instruction (no control flow, memory or calls). -/
@@ -843,16 +851,16 @@ def countOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
   | _ => none
 
 /-- Is lane `k` of the vector that a pointer of the type `t` points to at the byte `k * @sizeOf(T)`
-of it, as an item of an array is? Its lanes are integers or floats that the self-hosted x86_64
-backend keeps at their ABI stride (`Layout.stridedLanes`), or whose bits fill their size (`u8`,
-`u32`, `f64`), which every backend lays out one after the other. A `bool` lane, and a lane the LLVM
-backend packs into bits (`u3`, `u24`, `f80`), has no byte of its own. A pointer to anything else:
-yes. -/
+of it, as an item of an array is? Its lanes are integers that the self-hosted x86_64 backend
+keeps at their ABI stride (`Layout.stridedLanes`), or whose bits fill their size (`u8`, `u32`),
+which every backend lays out one after the other. A `bool` lane, and a lane the LLVM backend
+packs into bits (`u3`, `u24`), has no byte of its own; nor, here, has a lane that is no `vecLane`
+(a float). A pointer to anything else: yes. -/
 def byteLanes (f : Func) (t : TyId) : Bool :=
   match pointee? f t with
   | some v => match f.types[v]? with
     | some (.vector _ c) => match f.types[c]? with
-      | some (.int _ w) | some (.float w) =>
+      | some (.int _ w) =>
         (f.layouts[v]?.any (·.stridedLanes)) || w == 8 * Zig.intSize w
       | _ => false
     | _ => true
@@ -947,7 +955,8 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
       w.hasCount fields.size && (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft x
     | some (.array len c sentinel), w =>
       w.hasCount (len + if sentinel then 1 else 0) && (w.items?.getD []).all fun x => valOkIn f n c x
-    | some (.vector len c), w => w.hasCount len && (w.items?.getD []).all fun x => valOkIn f n c x
+    | some (.vector len c), w =>
+      vecLane f c && w.hasCount len && (w.items?.getD []).all fun x => valOkIn f n c x
     | some ty@(.enum _ tag _ _), w => valOkIn f n tag w && valOk ty w
     | some ty, w => valOk ty w
     | none, _ => false
@@ -1664,10 +1673,15 @@ def kindReason (f : Func) : Nat → TyId → Option String
       else kindReason f n c
     | some (.errorUnion _ p) => kindReason f n p
     | some (.float _) => some "float values (stage 5)"
-    -- A vector by its lanes.
+    -- A vector of integer or `bool` lanes, the lane kinds `evalLanes`, `reduceStep` and `vecEncOf`
+    -- model; any other lane kind by a reason of its own, so a lane kind that the scalar arms
+    -- admit later (floats) does not reach the vector arms unreviewed.
     | some (.vector _ c) =>
-      if f.types[c]? matches some (.ptr ..) then some "vectors of pointers (not staged)"
-      else kindReason f n c
+      match f.types[c]? with
+      | some (.int ..) | some .bool => none
+      | some (.float _) => some "vectors of float lanes (stage 5)"
+      | some (.ptr ..) => some "vectors of pointers (not staged)"
+      | _ => some "vectors of lanes that are no integer, float, `bool` or pointer"
     | some (.array _ c _) => kindReason f n c
     | some (.struct _ layout fields) =>
       if layout == "packed" then some "packed struct values (stage 4)"

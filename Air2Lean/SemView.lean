@@ -346,7 +346,9 @@ theorem splatOf_ok {f : Func} {t : TyId} {v : Value} (hv : P v) : OkR P (splatOf
     rw [List.eq_of_mem_replicate hx]; exact hv
   unfold splatOf
   split
-  · exact okR_pure ((hP.ofList _).2 (hrep _))
+  · split
+    · exact okR_pure ((hP.ofList _).2 (hrep _))
+    · exact okR_stuck
   · exact okR_pure ((hP.ofList _).2 (hrep _))
   · split
     · refine okR_bind' (Q := P) (fun c hc => hP.constAgg_ok _ _ c hc) fun c hc =>
