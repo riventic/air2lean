@@ -7,14 +7,21 @@
 const std = @import("std");
 
 fn Bits(comptime T: type) type {
-    return std.meta.Int(.unsigned, @bitSizeOf(T));
+    return switch (T) {
+        f16 => u16,
+        f32 => u32,
+        f64 => u64,
+        f80 => u80,
+        f128 => u128,
+        else => unreachable,
+    };
 }
 
 /// The inputs, as `(a, b)` pairs of one format: the rounding case (`r + b` rounds to `b`), a
 /// negative or infinite divisor, signed zeros, exact remainders and NaN results.
 fn cases(comptime T: type) [16][2]T {
     const inf = std.math.inf(T);
-    const tiny: T = @bitCast(@as(Bits(T), 1)); // smallest positive subnormal (f80: pseudo-free)
+    const tiny: T = @bitCast(@as(Bits(T), 1)); // the smallest positive subnormal
     return .{
         .{ -tiny, 1.0 },  .{ tiny, -1.0 },  .{ -5.5, 2.0 }, .{ 5.5, -2.0 },
         .{ -1.0, inf },   .{ 1.0, -inf },   .{ -0.0, 1.0 }, .{ 0.0, -1.0 },
@@ -32,12 +39,11 @@ noinline fn modVector(comptime T: type, a: @Vector(4, T), b: @Vector(4, T)) @Vec
 }
 
 fn show(comptime T: type, kind: []const u8, a: T, b: T, r: T) void {
-    const width = @bitSizeOf(T) / 4;
     const B = Bits(T);
     if (std.math.isNan(r)) {
-        std.debug.print("{s} {s} {x:0>[4]} {x:0>[4]} nan\n",.{ @typeName(T), kind, @as(B, @bitCast(a)), @as(B, @bitCast(b)), width });
+        std.debug.print("{s} {s} {x} {x} nan\n", .{ @typeName(T), kind, @as(B, @bitCast(a)), @as(B, @bitCast(b)) });
     } else {
-        std.debug.print("{s} {s} {x:0>[6]} {x:0>[6]} {x:0>[6]}\n", .{ @typeName(T), kind, @as(B, @bitCast(a)), @as(B, @bitCast(b)), @as(B, @bitCast(r)), width });
+        std.debug.print("{s} {s} {x} {x} {x}\n", .{ @typeName(T), kind, @as(B, @bitCast(a)), @as(B, @bitCast(b)), @as(B, @bitCast(r)) });
     }
 }
 

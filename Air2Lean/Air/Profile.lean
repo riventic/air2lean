@@ -250,10 +250,23 @@ def toJson (p : BuildProfile) : Json :=
     ("float_mode", .str p.floatMode), ("error_set_bits", Lean.toJson p.errorSetBits),
     ("error_layout", .str p.errorLayout), ("error_tracing", Lean.toJson p.errorTracing), ("export_stage", .str p.exportStage)]
 
-/-- The (build mode, backend) pairs that `assurance/build-modes.json` qualifies. -/
-def qualifiedBuilds : List (String × String) := [("ReleaseSafe", Target.llvmBackend)]
+/-- The (build mode, backend) pairs whose AIR `assurance/build-modes.json` qualifies, with the Zig
+versions it qualifies them at: every version for the reference build (`none`); for the
+self-hosted x86_64 backend the versions with a native x86_64-linux run record of its own
+translations, ReleaseSafe and Debug (`assurance/build-mode-runs/<version>--x86_64-linux--*--stage2_x86_64.json`,
+docs/build-modes.md §stage2_x86_64). -/
+def qualifiedBuilds : List (String × String × Option (List String)) :=
+  [("ReleaseSafe", Target.llvmBackend, none),
+   ("ReleaseSafe", "stage2_x86_64", some ["0.17.1"])]
 
-def qualified (p : BuildProfile) : Bool := qualifiedBuilds.contains (p.buildMode, p.backend)
+def qualified (p : BuildProfile) : Bool :=
+  qualifiedBuilds.any fun (mode, backend, versions) =>
+    mode == p.buildMode && backend == p.backend && versions.all (·.contains p.zigVersion)
+
+/-- `qualifiedBuilds` as a diagnostic names it. -/
+def qualifiedText : String :=
+  ", ".intercalate <| qualifiedBuilds.map fun (mode, backend, versions) =>
+    s!"{mode}/{backend}" ++ (versions.map (fun vs => s!" (Zig {", ".intercalate vs})")).getD ""
 
 /-- Admission (deny by default): a legacy profile needs `--profile legacy-abi64-le`, and a
 current profile (either byte order) outside `qualifiedBuilds` needs
@@ -266,7 +279,7 @@ def admit (p : BuildProfile) (expected : Option String) (allowUnqualified : Bool
       assumption explicitly (docs/profiles.md)"
   if p.name != legacyName && !p.qualified && !allowUnqualified then
     throw s!"build mode {p.buildMode} with backend {p.backend} is not qualified \
-      (docs/build-modes.md); only {qualifiedBuilds} AIR is translated by default. \
+      at Zig {p.zigVersion} (docs/build-modes.md); only {qualifiedText} AIR is translated by default. \
       Pass --allow-unqualified-build-mode to translate it anyway; the generated header \
       records the opt-in"
 
