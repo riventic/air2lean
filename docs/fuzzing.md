@@ -405,11 +405,14 @@ diagnostic of its class (below); no seed gave a native/model mismatch.
 
 | Zig | Profile, seeds | Commit | ok | fail closed | Other |
 |---|---|---|---|---|---|
-| 0.17.1 | lang 0-287 | d7364f46b | 280 | tuple 65 86 256 260 271; LB 56 102 268 | F2/F3 seeds fixed, rerun ok (193 at fa97cec15) |
-| 0.17.1 | lang 288-399 | fa97cec15 | 108 | tuple 299 340; LB 293 300 | |
-| 0.16.0 | lang 0-399 | d7364f46b | 388 | tuple 65 86 256 260 271 299 340; LB 56 102 268 293 300 | |
+| 0.17.1 | lang 0-287 | d7364f46b, 12ca5271b | 285 | LB 56 102 268 | F2/F3 seeds fixed, rerun ok (193 at fa97cec15); tuple 65 86 256 260 271 rerun ok (12ca5271b, L07) |
+| 0.17.1 | lang 288-399 | fa97cec15, 12ca5271b | 110 | LB 293 300 | tuple 299 340 rerun ok (12ca5271b) |
+| 0.17.1 | lang 400-499 | bc9673785, 12ca5271b | 97 | LB 405 453 499 | tuple 411 rerun ok (12ca5271b) |
+| 0.16.0 | lang 0-399 | d7364f46b, 12ca5271b | 395 | LB 56 102 268 293 300 | tuple 65 86 256 260 271 299 340 rerun ok (12ca5271b) |
 | 0.15.2 | lang 0-49 | fa97cec15 | 26 | FBA 24 | |
+| 0.15.2 | lang 50-99 | 4822af0cd | 38 | arena 50 61 62 91 92 94 95 97 98; tuple 65 86; LB 56 | arena: filter fixed at 6ac861299, the rerun is still owed; tuple 65 86: rerun owed on 0.15.2 |
 | 0.15.2 | ext 0-24 | fa97cec15 | 11 | FBA 14 | |
+| 0.15.2 | ext 25-49 | 4822af0cd | 25 | | |
 | 0.14.1 | lang 0-99 | fa97cec15, c89dc0000 | 54 | FBA 42; tuple 65 86; LB 56 | 16 (below) |
 | 0.14.1 | ext 0-49 | fa97cec15, c89dc0000 | 24 | FBA 26 | |
 
@@ -418,7 +421,11 @@ Classes: tuple = `a tuple in memory (type N): the model encodes a tuple's storag
 relaxed atomic write to another location (load buffering) is outside the model` (premise ORD-02,
 opt-in `--assume-no-lb`); FBA = `heap.FixedBufferAllocator.allocator: inconsistent shared type
 'mem.Allocator'` (the pre-0.16 exporter writes `mem.Allocator.VTable` without a layout in some
-files; M02). The 0.14.1 rows were first run with the newest version's reference; their native-stage
+files; M02); arena = `the callee 'heap.arena_allocator.ArenaAllocator.init' has no AIR file`, a
+harness bug: before 0.16 the arena is declared in `heap/arena_allocator.zig`, and the case's
+`--filter` named only `heap.ArenaAllocator` (fixed: `write_case`, `ARENA_FILE_VERSIONS`). The
+tuple seeds of 0.17.1 and 0.16.0 translate and agree with native code since tuples in memory are
+modelled on every version (#1146). The 0.14.1 rows were first run with the newest version's reference; their native-stage
 failures, except lang seed 16 (below), were reference deltas (`LEGACY_CHECKS`) and were rerun with
 the fixed reference. Seed 16 still fails the native stage on 0.14.1: the binary disagrees with the
 reference, not with the model.
