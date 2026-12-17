@@ -1120,6 +1120,16 @@
           "name": "avx512_item_stride",
           "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
+        },
+        {
+          "name": "c_array_padded",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "c_bool_packed",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
         }
       ]
     },
