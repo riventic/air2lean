@@ -87,8 +87,9 @@ corrupt value (`==` is false, `@intFromError` returns the code, a later `switch`
 corrupt value"), so the model says `.unspecified` there, not `.illegal` (as for an optional's
 flag). The cast decodes every item, so such a code in an item the program never reads still
 makes the result `.unspecified` (a conservative over-approximation, `ModelErr.intToGrid_unreadCorrupt`). An error integer with padding bits (`--error-limit 1000`: a `u10`) is rejected, since which
-of them a load reads is the backend's (`reject_errwidth.zig`). Error storage in a field of a struct
-or tuple item stays outside: the container's own encoding stores errors symbolically. A
+of them a load reads is the backend's (`reject_errwidth.zig`). So is error storage as a tuple
+field of any of these (below). Error storage in a field of a struct or union item stays outside:
+the container's own encoding stores errors symbolically. A
 comptime-known operand crashes the 0.14.1 and 0.15.2 compilers
 ([upstream draft](upstream/bitcast-comptime-error-array.md)); the fixture's operands are runtime
 values.
@@ -98,10 +99,14 @@ item's payload, a field of a tuple or `auto` struct item. Its bits are its ABI s
 is the exporter's layout, each field at its offset (which need not be in field order) and the
 padding undefined: `Zig.Enc.tupleCons`/`tupleLast` (`ZigLean/Mem/Tuple.lean`) build the dictionary
 of the right-nested Lean product from the last field to the first, and `modelLayout` (with
-`tuples`) checks each field's layout against its type's. A tuple field takes what an `auto` struct
-item's field takes: an optional, an `auto` struct or error storage there is rejected
-(`reject_items.zig`). A field is decoded with the profile's storage encoding, as an optional's
-payload is: an integer field with padding bits (`struct { u24, u8 }`, `struct { i12, u8 }`) ignores
+`tuples`) checks each field's layout against its type's. A tuple is no container of its own
+there: the cast's own dictionaries decode its fields (`emitStorageEnc` threads `reprOpt` into
+`tupleCons`), so a tuple field takes whatever an item takes (`tuple_fields.zig`): error storage
+over the compilation's numbering (the exporter writes `error-table.air2lean` for an error in a
+tuple field of an item too), a non-pointer optional with the cast's flag rule, an `auto` struct or
+a tagged union. Below a struct or union field the container's encoding decodes the tuple, so an
+optional or error storage in it is rejected as in that field itself (`reject_items.zig`). A field
+is decoded with the profile's storage encoding, as an optional's payload is: an integer field with padding bits (`struct { u24, u8 }`, `struct { i12, u8 }`) ignores
 them on the LLVM backend and reads them as part of the value on the self-hosted x86_64 backend,
 whose model says `.unspecified` unless they are the extension (`tuple_items_x64`,
 `ModelTupleX64.lean`). The LLVM model is conservative for the bits above an `iN`/`uN` in its last

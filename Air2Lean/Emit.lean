@@ -362,7 +362,9 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
       s!"@Zig.Future.instEnc ({emitTy structNames types types[r]! (ptrBits := ptrBits)}) ({enc})"
   | some (.tuple fields) => do
     -- The exporter's layout, built from the last field (`Zig.Enc.tupleCons`); `Unit` (no
-    -- fields) has its own instance.
+    -- fields) has its own instance. Its fields keep `reprOpt`: `Check.reprBitSize` admits in
+    -- them what it admits in an item, and only below an item (a named container's dictionary,
+    -- `emitEnc`, builds its fields without `reprOpt`).
     let l ← layouts[id]?
     let (size, align) ← (do pure (← l.size, ← l.align) : Option (Nat × Nat))
     let fieldsOffs := fields.zip l.offsets

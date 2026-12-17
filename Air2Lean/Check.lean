@@ -641,15 +641,18 @@ byte, padding (`Zig.Enc.optionRepr`). `inField`: `id` is in a field of a struct 
 any depth; an optional there stays outside, since the container's own encoding decodes it, not
 the cast's flag rule (`emitStorageEnc`'s `reprOpt`). So may a tuple, at any depth below an item:
 its bits are its ABI size, its memory image the exporter's layout (`Zig.Enc.tupleCons`; `modelLayout`
-with `tuples`). An error item compiles there too and stays outside.
+with `tuples`). A tuple is no container of its own here: the cast's dictionaries decode its
+fields (`emitStorageEnc` threads `reprOpt` into `Zig.Enc.tupleCons`), so a tuple field may be
+whatever an item may be. Below a struct or union field (`inField`) its fields stay fields.
 
 So may error storage (`autoItems`): an error set (`anyerror` too), an error union or an optional
-of either, as an item, an optional item's payload or an error union item's payload. Its bytes are
+of either, as an item, an optional item's payload, an error union item's payload or a tuple field
+of one of these. Its bytes are
 the error integer holding the error's code in the compilation's numbering (`ZigLean/Mem/ErrRepr.lean`),
 so the cast needs that numbering (`errTable`: the exporter's `error-table.air2lean`) and an error
 integer without padding bits (`errBits` = 8 · its ABI size: 8, 16 or 32; which bits a load reads
-of a padded one, a `u10` or a `u24`, is the backend's). In a field of a struct, tuple or union it stays outside: the container's own
-encoding stores errors symbolically. -/
+of a padded one, a `u10` or a `u24`, is the backend's). In a field of a struct or union it stays
+outside: the container's own encoding stores errors symbolically. -/
 partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (autoItems : Bool := false) (inField : Bool := false) (errBits : Nat := 16)
     (errTable : Bool := false) : Except String Nat := do
@@ -706,7 +709,9 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     else do
       -- An item, an item's payload or a field of one (0.14.1/0.15.2): its bits are its ABI
       -- size, its memory image the exporter's layout (`Zig.Enc.tupleCons`), padding undefined.
-      for t in fields do let _ ← field t
+      -- Below an item its fields are items (see above); below a struct or union field the
+      -- container's dictionary decodes them, and they stay fields.
+      for t in fields do let _ ← if inField then field t else item t
       let _ ← modelLayout types layouts id errBits (tuples := true)
       (8 * ·) <$> sizeOf id
   | .errorSet _ | .errorUnion .. =>

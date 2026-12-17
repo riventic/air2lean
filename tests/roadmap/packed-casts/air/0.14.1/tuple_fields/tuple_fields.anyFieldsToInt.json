@@ -37,12 +37,12 @@
   "error_tracing": false,
   "export_stage": "analyzed-air"
  },
- "name": "reject_items.tupleOptFieldToInt",
+ "name": "tuple_fields.anyFieldsToInt",
  "module": "root",
  "src": {
-  "file": "reject_items.zig",
-  "module": "reject_items",
-  "decl_line": 23
+  "file": "tuple_fields.zig",
+  "module": "tuple_fields",
+  "decl_line": 41
  },
  "params": [
   0
@@ -97,13 +97,13 @@
    "len": 2,
    "child": 4,
    "sentinel": false,
-   "abi_size": 6,
-   "abi_align": 1
+   "abi_size": 8,
+   "abi_align": 2
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 48,
+   "bits": 64,
    "abi_size": 8,
    "abi_align": 8
   },
@@ -127,21 +127,21 @@
      "offset": 2
     }
    ],
-   "abi_size": 3,
-   "abi_align": 1
-  },
-  {
-   "k": "optional",
-   "child": 6,
-   "abi_size": 2,
-   "abi_align": 1
+   "abi_size": 4,
+   "abi_align": 2
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "error_set",
+   "any": true,
+   "abi_size": 2,
+   "abi_align": 2
   }
  ]
 }
