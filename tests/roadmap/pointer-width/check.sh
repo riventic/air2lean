@@ -126,9 +126,15 @@ case "${1:---check}" in
         "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-musl" -mcpu=baseline \
           $link -femit-bin="$wasm_dir/$s-$arch" "$case_dir/$s.zig"
       done
+      # A runner named by AIR2LEAN_<ARCH>_RUN (qemu-aarch64-static in CI, as nan-bits/check.sh)
+      # runs the binary on a host of another architecture; without one, Docker does.
+      runner_var="AIR2LEAN_$(tr '[:lower:]' '[:upper:]' <<<"$arch")_RUN"
       run_linux() {  # run_linux BINARY OUT: its stderr in OUT
         if [ "$(uname -s)-$(uname -m)" = "Linux-$arch" ]; then
           "$wasm_dir/$1" 2> "$2"
+        elif [ -n "${!runner_var:-}" ]; then
+          # shellcheck disable=SC2086
+          ${!runner_var} "$wasm_dir/$1" 2> "$2"
         else
           docker run --rm --platform "linux/$platform" -v "$wasm_dir:/w:ro" alpine:3 "/w/$1" 2> "$2"
         fi
