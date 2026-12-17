@@ -3,7 +3,7 @@
 Class: SOUNDNESS (the model gives a value for an input with illegal behaviour, against the rule of
 [illegal-behavior.md](../illegal-behavior.md): "The model never returns a value for an input with
 IB"). Found by lane v01-small2 (2026-12-17) while reviewing PR #1089 (`Sem` arms for the same
-operations); confirmed, fixed (1, 2) and extended by a sibling sweep (3, open) by lane
+operations); confirmed, fixed (1, 2) and extended by a sibling sweep (3, rejected until the exporter records the length) by lane
 sound-parent-memmove. Witnesses: `tests/roadmap/architecture-audit/parent-memmove/check.sh`
 (kernel-checked, `decide +kernel`, on the 0.17.1 translations of the probes below; the emission
 before the fix is the translation with the new check removed, the fixture's mutants).
@@ -13,7 +13,7 @@ before the fix is the translation with the new check removed, the fixture's muta
 | 1 | `@fieldParentPtr` to an `auto` union (bare or tagged): no parent check | 0.14.1, 0.15.2, 0.16.0, 0.17.1 | **fixed** |
 | 1b | `@fieldParentPtr` to a tuple | every version | **not a finding**: a tuple in memory is rejected by the checker |
 | 2 | `@memmove` of two slices of unequal length (runtime safety off): no count check | 0.15.2, 0.16.0, 0.17.1 (0.14.1 has no `@memmove`) | **fixed** |
-| 3 | `@memcpy`/`@memmove` with one comptime-known length (runtime safety off): the AIR holds no other length | every version (`@memmove` from 0.15.2) | **open**, fix proposed below |
+| 3 | `@memcpy`/`@memmove` with one comptime-known length (runtime safety off): the AIR holds no other length | every version (`@memmove` from 0.15.2) | **rejected** (interim, fail closed); precise fix proposed below |
 
 None of them reaches a committed translation or proof: no committed AIR has a `field_parent_ptr`
 to a union or tuple (the committed ones are `auto` structs in `examples/layout`, `extern` structs
@@ -21,7 +21,8 @@ in `null-pointers`, packed structs in the rejected probes), and the only committ
 (`examples/slices` `copyWithin`, every version from 0.15.2) is safe AIR whose
 `copyLenMismatch` check comes first. `Proofs/Slices/Sep.lean`'s `copyWithin_spec` still holds; its
 generated code now carries `Zig.checkCopyLen`, which the `fsym` rule `checkCopyLen_of` discharges
-from that check.
+from that check. No statement of an existing theorem changed. Candidate 3's shape occurs in no
+committed export without Sema's check (section 3).
 
 ## 1. `@fieldParentPtr` to an `auto` union (a tuple: rejected)
 
@@ -77,21 +78,61 @@ Fix: when the source's count is another term than the destination's, the emitter
 on unequal counts), and `Sem`'s copy arm does the same. With safety on Sema's check panics first.
 A 32-bit translation that needs the check is refused (`width64Names`, as `Zig.memcpy`).
 
-## 3. One comptime-known length: the AIR loses the other (open)
+## 3. One comptime-known length: the AIR loses the other (rejected, interim)
 
 When exactly one of the two lengths is comptime-known, Sema (`zirMemcpy`, every version) casts the
 other operand to an array pointer of that length (`upgradeToArrayPtr`:
 `ptr_cast(slice_ptr(s))` to `*[N]T`). With runtime safety off no comparison is emitted, so both AIR
 operands have the count `N`, and the operand's runtime length appears nowhere the copy can use.
 `copyToArray(d: *[2]u8, s: []const u8)` with `s.len = 1` (and `copyFromArray`, `moveToArray`,
-`moveFromArray`) is illegal behaviour; the model copies two bytes
-(`audit_copyToArray_unequal_open`, `audit_moveToArray_unequal_open`, …). Native: returns.
+`moveFromArray`; `tests/roadmap/illegal-behavior/arraylen.zig`) is illegal behaviour; before this
+PR the model copied two bytes (both AIR operands `*[2]u8`). Native (`copyparent_native.zig`,
+`copyToArray`/`moveToArray` rows): returns.
 
-Tracing the array pointer back to the slice is not a fix: `s[0..2]` of a longer `s` gives the same
-AIR (`slice_ptr`, a cast to `*[2]T`) and is legal, so the model would be `.illegal` on common legal
-code. The AIR must carry the fact. Proposed fix (the mechanism of row 27, the unchecked `for`
-length): the patched Sema emits the same comparison with safety off as `if (!ok) unreachable`
-(`air2leanUncheckedIb`) and lists `copy_len` in `unchecked_ib`; the checker rejects a function with
-a `memcpy` or `memmove` in an export without that fact. It changes `zig-patch/<version>/hook.patch`
-for all four versions, so every patched compiler and every fixture export is re-pinned: a separate
-PR, sequenced by the coordinator after batch AE.
+Interim fix, fail closed (`Check.checkCopyLenFact`, ledger `copy-len-fact`): a copy operand that is
+`slice_ptr(s)` cast to `*[N]T` needs Sema's safety check of `s.len == N` (`copyLenMismatch`,
+`memcpyLenMismatch` in 0.14.1; `Inst.safetyCheck?`) earlier in the copy's own body, else the
+function is rejected. With safety on the check is there and the model panics on unequal lengths
+(`copyToArraySafe`, every version; `audit_copyToArraySafe_unequal`); with it off the four probes
+are rejected (negative test in `illegal-behavior/check.sh`). This also rejects the legal
+`s[0..N]` with safety off, which gives the same AIR: a conservative over-approximation. A scan of
+every committed AIR export (2026-12-17) found the shape only in `pointer_width.copy4` (four
+versions, three targets), each with Sema's check: the rule rejects no committed function.
+
+Tracing the array pointer back to the slice is not a precise fix: `s[0..2]` of a longer `s` gives
+the same AIR and is legal. The AIR must carry the fact. Precise fix (the mechanism of row 27, the
+unchecked `for` length): the patched Sema emits the same comparison with safety off as
+`if (!ok) unreachable` (`air2leanUncheckedIb`) and lists `copy_len` in `unchecked_ib`; the checker
+then rejects a `memcpy` or `memmove` in an export without that fact, and the interim rule is
+deleted. It changes `zig-patch/<version>/hook.patch` for all four versions, so every patched
+compiler and every fixture export is re-pinned: a separate PR, sequenced by the coordinator.
+
+## Sibling sweep
+
+The checks of the same kind (an unchecked-IB fact the model must check itself), each for every
+member of its family:
+
+| Family | Member | Status |
+| --- | --- | --- |
+| parent check (`Zig.checkParent`) | `auto` struct | checked (before) |
+| | `auto` union, bare or tagged | was missing: fixed (1) |
+| | tuple | rejected by the checker (1b) |
+| | `extern` struct or union, packed union | defined layout: arithmetic, no check needed |
+| | packed struct | rejected by the checker |
+| copy count | `@memcpy`, two runtime lengths | checked (`Zig.memcpy`, row 25) |
+| | `@memmove`, two runtime lengths | was missing: fixed (2) |
+| | `@memcpy`/`@memmove`, one comptime-known length | was missing: rejected (3) |
+| | many-item destination or source | one length only: nothing to compare |
+| | `@memset` | one operand: nothing to compare |
+| copy overlap | `@memcpy` | checked (`Zig.memcpy`) |
+| | `@memmove` | overlap allowed |
+| item index (`checkIndex`) | slice, array pointer, vector pointer | checked |
+| | many-item and C pointers | no length in the type: none |
+| slice end | `slice_ptr` or cast base | checked |
+| sentinel | 8-bit sentinel | checked; other sentinels rejected |
+| alignment (`checkAlign`) | every pointer cast | checked (2026-11-26) |
+| null (`ptrNonnull`) | ordinary pointer from a C/allowzero one | checked |
+
+`Sem` (the interpreter) passes a `slice_ptr` source with no count (`sn = none`), so its copy arm
+checks no count where the emitter does: `Sem` is more permissive than the model there, an
+interpreter gap and not a soundness gap of the model.

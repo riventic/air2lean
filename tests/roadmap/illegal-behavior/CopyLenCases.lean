@@ -1,9 +1,8 @@
 /-! The translation of `copylen.zig` (`check.sh` appends this file to each version's fresh
 translation, namespace `CopyLen`): `@memcpy` with runtime safety off (`docs/illegal-behavior.md`
 row 25). Unequal lengths of two slices are `.illegal`; equal ones copy. A failing row raises
-`illegal-behavior case …`. The shapes where Sema makes both operands array pointers of a
-comptime-known length (`copyToArray`, `copyFromArray`) are an open finding
-(docs/architecture-audit/2026-12-17-parent-union-memmove-len.md, 3): not checked here. -/
+`illegal-behavior case …`. One comptime-known length: with safety off the checker rejects the
+copy (`arraylen.zig`); with it on (`copyToArraySafe`) Sema's check panics on unequal lengths. -/
 
 open Zig CopyLen
 
@@ -26,6 +25,9 @@ def cases : IO Unit := do
   check "copySlices 2 from 2" (errOn fun p => copySlices ⟨p.add 2, 2⟩ ⟨p, 2⟩) none
   -- A many-item destination has the source's length.
   check "copyToMany 2" (errOn fun p => copyToMany (p.add 2) ⟨p, 2⟩) none
+  -- One comptime-known length with safety on: Sema's `copyLenMismatch` check.
+  check "copyToArraySafe 2 from 1" (errOn fun p => copyToArraySafe (p.add 2) ⟨p, 1⟩) (some .panic)
+  check "copyToArraySafe 2 from 2" (errOn fun p => copyToArraySafe (p.add 2) ⟨p, 2⟩) none
 
 end CopyLenCases
 

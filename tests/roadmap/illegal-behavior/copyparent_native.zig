@@ -1,4 +1,4 @@
-//! Native rows for `parents.zig`, `copylen.zig` and `movelen.zig` (stock Zig 0.15.2 or later,
+//! Native rows for `parents.zig`, `arraylen.zig` and `movelen.zig` (stock Zig 0.15.2 or later,
 //! Debug and ReleaseSafe; `native/copyparent.txt`). Each unchecked case runs to its end: no
 //! safety check catches a field pointer that is not into its parent, or unequal copy lengths
 //! with runtime safety off, so a native build returns a value where Zig defines illegal
@@ -6,7 +6,7 @@
 //! same operands: Sema's length check panics.
 const std = @import("std");
 const parents = @import("parents.zig");
-const copylen = @import("copylen.zig");
+const arraylen = @import("arraylen.zig");
 const movelen = @import("movelen.zig");
 
 fn row(name: []const u8, v: u64) void {
@@ -28,13 +28,13 @@ pub fn main() void {
     var buf = [4]u8{ 7, 9, 0, 0 };
     var len: usize = 1;
     _ = &len;
-    copylen.copyToArray(buf[2..4], buf[0..len]);
+    arraylen.copyToArray(buf[2..4], buf[0..len]);
     row("copyToArray", std.mem.readInt(u16, buf[2..4], .little));
     buf = .{ 7, 9, 0, 0 };
     movelen.moveSlices(buf[2..4], buf[0..len]);
     row("moveSlices", std.mem.readInt(u16, buf[2..4], .little));
     buf = .{ 7, 9, 0, 0 };
-    movelen.moveToArray(buf[2..4], buf[0..len]);
+    arraylen.moveToArray(buf[2..4], buf[0..len]);
     row("moveToArray", std.mem.readInt(u16, buf[2..4], .little));
     buf = .{ 7, 9, 0, 0 };
     safeMove(buf[2..4], buf[0..len]);

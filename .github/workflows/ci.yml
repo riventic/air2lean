@@ -1122,7 +1122,7 @@ jobs:
 
       # docs/architecture-audit/2026-12-17-parent-union-memmove-len.md: kernel-checked witnesses
       # (`@fieldParentPtr` to an `auto` union and `@memmove` of unequal slices are
-      # `.illegal`, fixed; one comptime-known copy length, open).
+      # `.illegal`, fixed; one comptime-known copy length, rejected by the checker).
       - name: Soundness audit 2026-12-17 witnesses (parent pointers, copy lengths)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: bash tests/roadmap/architecture-audit/parent-memmove/check.sh

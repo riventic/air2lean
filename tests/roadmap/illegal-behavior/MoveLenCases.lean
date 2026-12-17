@@ -2,9 +2,8 @@
 each version from 0.15.2 on, namespace `MoveLen`): `@memmove` with runtime safety off
 (`docs/illegal-behavior.md` row 25). Unequal lengths of two slices are `.illegal`
 (`Zig.checkCopyLen`); equal ones copy, also overlapping ones. A failing row raises
-`illegal-behavior case …`. The shapes where Sema makes both operands array pointers of a
-comptime-known length (`moveToArray`, `moveFromArray`) are an open finding
-(docs/architecture-audit/2026-12-17-parent-union-memmove-len.md, 3): not checked here. -/
+`illegal-behavior case …`. One comptime-known length with safety off: rejected by the checker
+(`arraylen.zig`). -/
 
 open Zig MoveLen
 

@@ -4,7 +4,8 @@
 # parents.zig, movelen.zig and copylen.zig (their AIR: tests/roadmap/illegal-behavior/
 # {parent,move,copylen}-air/0.17.1). Candidates 1 and 2 (fixed): the translation is `.illegal`
 # where the emission before the fix (the translation with the new check removed by
-# illegal-behavior/mutations.py) returned a value. Candidate 3 (open): the model returns a value.
+# illegal-behavior/mutations.py) returned a value. Candidate 3: with runtime safety off the checker
+# rejects the copy (illegal-behavior/check.sh, arraylen.zig); with it on Sema's check panics.
 #
 # Optional: AIR2LEAN_ZIG=<stock Zig 0.15.2 or later> runs copyparent_native.zig in Debug and
 # ReleaseSafe on the host: every unchecked case returns (no safety check catches it), and the
@@ -50,4 +51,4 @@ if [ -n "${AIR2LEAN_ZIG:-}" ]; then
       { echo "native $mode: the safe @memmove did not panic" >&2; exit 1; }
   done
 fi
-echo 'parent-memmove audit: candidates 1 and 2 fixed, candidate 3 open'
+echo 'parent-memmove audit: candidates 1 and 2 fixed, candidate 3 rejected (interim)'

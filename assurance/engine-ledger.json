@@ -44,6 +44,16 @@
    "deletion_plan": "When a toolchain update fixes the race, the control assertion of tests/roadmap/fixtures-lake/test_needs_race.py fails. Then delete assumptions.needs_first (its callers build only the generated modules again), delete the test, and close this row."
   },
   {
+   "id": "copy-len-fact",
+   "title": "Interim checker rule: a `@memcpy`/`@memmove` with one comptime-known length and runtime safety off is rejected until the export records the length fact",
+   "status": "open",
+   "requester": "lane sound-parent-memmove (audit 2026-12-17 candidate 3; coordinator decision on PR #1113)",
+   "progress": "Check.checkCopyLenFact rejects a copy operand that is `slice_ptr(s)` cast to `*[N]T` (Sema's upgradeToArrayPtr) without Sema's `s.len == N` safety check before it in the same body. Over-rejects the legal `s[0..N]` with safety off; no committed AIR is rejected (scan of every committed export, 2026-12-17).",
+   "request": "The patched Sema of every version (zig-patch/<version>/hook.patch, zirMemcpy) emits the length comparison also with runtime safety off as `if (!ok) unreachable` (air2leanUncheckedIb) and lists `copy_len` in `unchecked_ib`, as row 27 does for `for_len`.",
+   "workaround_sites": ["Air2Lean/Check.lean", "tests/roadmap/illegal-behavior/arraylen.zig"],
+   "deletion_plan": "Once every version's hook.patch emits the copy length fact and every export is re-pinned: replace checkCopyLenFact by a fact check as checkForLenFact (reject a memcpy/memmove in an export whose unchecked_ib lacks copy_len), turn arraylen.zig into a positive fixture (unequal lengths `.illegal`), delete castSlicePtr? and close this row."
+  },
+  {
    "id": "case-family-enrollment",
    "title": "Remove transitional golden case-family enrollment markers",
    "status": "open",

@@ -14,9 +14,7 @@ def auditOn (copy : Ptr → MemM Unit) : Option (Except Error Unit) :=
 theorem audit_copySlices_unequal :
     auditOn (fun p => copySlices ⟨p.add 2, 2⟩ ⟨p, 1⟩) = some (.error .illegal) := by decide +kernel
 
-/-- Candidate 3 (open): one length comptime-known, both AIR operands are `*[2]u8`; the model
-copies two bytes. -/
-theorem audit_copyToArray_unequal_open :
-    auditOn (fun p => copyToArray (p.add 2) ⟨p, 1⟩) = some (.ok ()) := by decide +kernel
-theorem audit_copyFromArray_unequal_open :
-    auditOn (fun p => copyFromArray ⟨p.add 2, 1⟩ p) = some (.ok ()) := by decide +kernel
+/-- Candidate 3 with runtime safety on: Sema's `copyLenMismatch` check panics first. (With it
+off the checker rejects the copy: `illegal-behavior/arraylen.zig`.) -/
+theorem audit_copyToArraySafe_unequal :
+    auditOn (fun p => copyToArraySafe (p.add 2) ⟨p, 1⟩) = some (.error .panic) := by decide +kernel

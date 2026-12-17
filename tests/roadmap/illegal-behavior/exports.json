@@ -154,6 +154,21 @@
       ]
     },
     {
+      "out": "arraylen-air",
+      "source": "arraylen.zig",
+      "filter": "arraylen.",
+      "versions": [
+        "0.17.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
       "out": "copylen-air/{version}",
       "source": "copylen.zig",
       "filter": "copylen.",

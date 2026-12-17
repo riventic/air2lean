@@ -5,7 +5,7 @@
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
 # The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
-# parent-air/<version>/, tuple-air/, copylen-air/<version>/ and move-air/<version>/) is declared in exports.json and pinned by
+# parent-air/<version>/, tuple-air/, copylen-air/<version>/, move-air/<version>/ and arraylen-air/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
 # its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
@@ -94,6 +94,15 @@ if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --prefix tupleparen
     ! grep -q 'a tuple in memory' "$work/tuple.log"; then
   echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
 fi
+# One comptime-known copy length with runtime safety off (arraylen.zig): each copy is rejected
+# (`Check.checkCopyLenFact`).
+if lake exe air2lean "$here/arraylen-air" -o "$work/ArrayLen.lean" --prefix arraylen. > "$work/arraylen.log" 2>&1; then
+  echo 'arraylen.zig: a copy with one comptime-known length is not rejected' >&2; exit 1
+fi
+for fn in copyToArray copyFromArray moveToArray moveFromArray; do
+  grep -q "arraylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` operand is a slice cast" "$work/arraylen.log" ||
+    { echo "arraylen.zig: $fn is not rejected for its copy length" >&2; cat "$work/arraylen.log" >&2; exit 1; }
+done
 
 python3 -B "$here/mutations.py" "$work/Gen.lean" "$work/mutants"
 # Each mutant in its own directory, in parallel (scripts/par.py, AIR2LEAN_JOBS).
