@@ -469,7 +469,7 @@ SEM = {
     'vec-shuffle-undef-as-zero': one('  | .undef => stuck\n  | .value v => operand f env v',
                                      '  | .undef => pure (.int false 8 0)\n  | .value v => operand f env v',
                                      'vec.shuffle.undef'),
-    'vec-shuffle-mask-size-unchecked': one('        if mask.size = n then do', '        if true then do',
+    'vec-shuffle-mask-size-unchecked': one('      if mask.size = n then do', '      if true then do',
                                            'vec.shuffle.mask'),
     'vec-splat-sentinel-dropped': one('    | some (some s) => do pure (.ofList (List.replicate n v ++ [← constAgg f.noBody s]))\n    | _ => stuck',
                                       '    | some (some s) => do pure (.ofList (List.replicate n v ++ [← constAgg f.noBody s]))\n    | _ => pure (.ofList (List.replicate n v))',
