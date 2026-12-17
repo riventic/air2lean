@@ -4355,8 +4355,8 @@ def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
   let (ctx, procs) ← arithSimpCtx
   let keyed (thms : SimpTheorems) : MetaM Bool := do
     let ts := (← thms.pre.getMatch q) ++ (← thms.post.getMatch q)
-    return ts.any fun t => match t.keys[0]? with
-      | some (.const c' _) => c' == c
+    return ts.any fun (t : SimpTheorem) => match t.keys[0]? with
+      | some (DiscrTree.Key.const c' _) => c' == c
       | _ => false
   unless ← ctx.simpTheorems.anyM keyed do return none
   let ty ← whnfR (← inferType q)
