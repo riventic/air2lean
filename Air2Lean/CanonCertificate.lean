@@ -128,6 +128,13 @@ a guess. -/
 def sinkBound (pre post : Func) : Bool :=
   sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
 
+/-- `post` is `Walk.func (g S) pre` for `S` the instructions that `post` lacks (only a guess), and
+each `alloc` of `pre` keeps its register classification under it (`Walk.keeps`): the native
+check of a `Walk.execFunc_walk` instance whose head rewrite `g` drops instructions of `S`. -/
+def dropWalkBound (g : (InstId → Bool) → List Inst → List Inst) (pre post : Func) : Bool :=
+  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
+  Walk.keeps (g gone.contains) pre && sameFunction (Walk.func (g gone.contains) pre) post
+
 /-- Native binding evidence for `TrueCheck.execFunc_trueCheck` under TRU-02, for a test `T` of
 operations that are always true (`TrueCheck.AlwaysTrue`, the theorem's premise): `post` is the
 complete `pre` without the instructions whose operation is in `T`, and their checks, among the
@@ -135,9 +142,7 @@ instructions that `post` lacks (`TrueCheck.trueFunc` drops nothing else), and ea
 `pre` keeps its register classification (`Walk.keeps`, the theorem's obligation). The dropped
 set is only a guess. -/
 def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
-  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
-  let g := TrueCheck.trueHead T gone.contains
-  Walk.keeps g pre && sameFunction (Walk.func g pre) post
+  dropWalkBound (TrueCheck.trueHead T) pre post
 
 /-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
 def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
@@ -147,10 +152,7 @@ def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre
 between, and their checks, among the instructions that `post` lacks (`DupCheck.dupFunc` drops
 nothing else), and each `alloc` of `pre` keeps its register classification (`Walk.keeps`, the
 theorem's obligation). The dropped set is only a guess. -/
-def dupBound (pre post : Func) : Bool :=
-  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
-  let g := DupCheck.dupHead gone.contains
-  Walk.keeps g pre && sameFunction (Walk.func g pre) post
+def dupBound (pre post : Func) : Bool := dropWalkBound DupCheck.dupHead pre post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
 `pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).

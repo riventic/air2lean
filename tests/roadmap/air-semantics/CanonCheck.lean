@@ -549,7 +549,8 @@ def main : IO Unit := do
     let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 is))
     expect s!"duplicate integer comparison past {label} bound to =" true
       (CanonCertificate.dupBound pre post)
-  for (label, i) in notPassable.filter (·.1 != "a slice_len") do
+  -- The instructions that are not `sinkPassable` but still (`stillBetween`) are bound above.
+  for (label, i) in notPassable.filter (fun (l, _) => !stillBetween.any (·.1 == l)) do
     let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawDupWith 2 #[i]))
     expect s!"duplicate integer comparison past {label} not bound to =" false
       (CanonCertificate.dupBound pre post)
