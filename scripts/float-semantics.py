@@ -310,11 +310,13 @@ def label_theorems(nodes, theorems, modules, registry):
                       'numerical theorem lacks a float-semantics label (assurance/float-semantics.json)')
                 continue
             family, entry = default
-            used.add(family)
             if entry['semantics'] == COMBINED and not bits & RT:
                 # A family stated for every dialect: a theorem that reaches no helper port
-                # concerns only what both modes share, which is `ieee`.
+                # concerns only what both modes share, which is `ieee`. The default itself
+                # is used only where it gives its own label.
                 entry = {'semantics': 'ieee', 'targets': entry['targets'], 'correspondence': CORRESPONDENCE}
+            else:
+                used.add(family)
         semantics = entry['semantics']
         if bits & RT and semantics not in VERSIONED:
             issue(name, module, 'float-semantics-mismatch', 'depends on compiler-rt helper ports but is labeled ' + semantics)
@@ -344,7 +346,8 @@ def label_theorems(nodes, theorems, modules, registry):
             if (module in modules and key not in present
                     and (module.startswith(('ZigLean', 'Proofs')) or user.split('.')[0] in namespaces.get(module, ()))):
                 issue(key, module, 'stale-float-semantics-label', 'registry names no checked theorem')
-    # No dead defaults: a family with an audited module must label a numerical theorem there.
+    # No dead defaults: a family with an audited module must give its own label to a numerical
+    # theorem there (a combined default whose theorems all get `ieee` claims too much).
     for prefix in registry['module_defaults']:
         if prefix not in used and any(module.startswith(prefix) for module in modules):
             issue('module_defaults::' + prefix, prefix, 'stale-float-semantics-label',

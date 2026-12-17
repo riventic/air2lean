@@ -53,7 +53,8 @@ their theorems hold for every dialect, so for both modes and every version, and 
 gives it to each theorem that reaches `ZigLean.Float.CompilerRt` (which must then also reach
 `ZigLean.Float.Ops`). A theorem that does not reach the helper ports reaches only what both modes
 share (float values, formats and shared operations) and gets `ieee`, with the family's
-targets. The combined label in a `Proofs/<Ex>` module is rejected by the source check, since a
+targets. A combined default that gives no audited theorem the combined label is a
+`stale-float-semantics-label`. The combined label in a `Proofs/<Ex>` module is rejected by the source check, since a
 translation selects one mode. A default is allowed only for a family whose theorems are stated
 about the interpreter or canonical form of every program, never for a model or example proof:
 a prefix must start with `Air2Lean.`, so `ZigLean/Float/` and `Proofs/` theorems always state
