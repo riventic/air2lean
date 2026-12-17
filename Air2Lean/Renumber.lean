@@ -276,7 +276,7 @@ theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
   cases t
-  case struct | tuple | array =>
+  case struct | tuple | array | vector =>
     unfold valOk at h
     simp only [Bool.and_eq_true] at h
     rw [cellFree_eq_noCell]; exact h.2
@@ -301,6 +301,8 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_items h.1 _ (by simp) (fun (ft : TyId) x => valOkIn f n ft x) h.2
         fun _ _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h; exact ih _ _ h.1
@@ -441,6 +443,10 @@ theorem regInst_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp [renInst, renFlat, regInst, regUse, clearOf_ren hρ, List.all_map,
     Function.comp_def]
+  case shuffle x y mask =>
+    have hl : ∀ l, (laneVals (renLane ρ l)).all (clearOf (ρ a)) = (laneVals l).all (clearOf a) := by
+      intro l; cases l <;> simp [renLane, laneVals, clearOf_ren hρ]
+    cases y <;> simp [hl, clearOf_ren hρ]
   case block b => exact regBody_ren hρ a b.toList
   case loop b => exact regBody_ren hρ a b.toList
   case condBr v t e => rw [regBody_ren hρ a t.toList, regBody_ren hρ a e.toList]
@@ -567,7 +573,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
   case aggregateInit es =>
     simp only [topVals] at h
-    simp only [renFlat, evalMem, evalPure, Array.toList_map, Array.size_map, mapM_agree _ h]
+    simp only [renFlat, evalMem, evalLanes, laneOf?, evalPure, Array.toList_map, Array.size_map,
+      mapM_agree _ h]
   case bitcast s a =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -714,6 +721,17 @@ theorem InvEnv.setReg {f : Func} {env : Env} (h : InvEnv f env) {j : InstId} (hr
 theorem topVals_clear {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ p, op ≠ .load p)
     (hs : ∀ p v, op ≠ .store p v) : ∀ v ∈ topVals op, clearOf a v = true := by
   cases op
+  case shuffle x y mask =>
+    simp only [regUse, Bool.and_eq_true, List.all_eq_true, List.mem_flatMap] at h
+    simp only [topVals, List.mem_cons, List.mem_append, Option.mem_toList, List.mem_flatMap]
+    rintro v (rfl | hv | ⟨l, hl, hv⟩)
+    · exact h.1.1
+    · cases y with
+      | none => cases hv
+      | some y =>
+        have hyv : y = v := by simpa using hv
+        subst hyv; simpa using h.1.2
+    · exact h.2 v ⟨l, hl, hv⟩
   case call cv args =>
     simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h
     simp only [topVals, List.mem_cons]

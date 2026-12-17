@@ -1062,7 +1062,7 @@ def vecChecks : List Check := [
   good "vec.reduce.xor" (un tV4U8 tU8 (.reduce .xor)) [vU8 [1, 3, 7, 15]] (u8 10),
   good "vec.reduce.bool.or" (un tV4B tBool (.reduce .or)) [vB [false, false, true, false]] (.bool true),
   good "vec.reduce.bool.and" (un tV4B tBool (.reduce .and)) [vB [true, true, false, true]] (.bool false),
-  good "vec.reduce.bool.xor" (un tV4B tBool (.reduce .xor)) [vB [true, true, true, false]] (.bool true),
+  good "vec.reduce.bool.xor" (un tV4B tBool (.reduce .xor)) [vB [true, true, false, false]] (.bool false),
   stuckOn "vec.reduce.bool.min" (un tV4B tBool (.reduce .min)) [vB [true, true, true, false]],
   -- `@shuffle`: lane `k` of `a`, of `b`, or a comptime value.
   good "vec.shuffle" (shuffle2 #[.a 3, .b 0, .a 1, .value (cU8 9)]) [vU8 [1, 2, 3, 4], vU8 [5, 6, 7, 8]]
