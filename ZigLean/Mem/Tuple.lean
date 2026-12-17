@@ -4,15 +4,17 @@ import ZigLean.Mem.Enc
 # The storage dictionary of a tuple
 
 A tuple `struct { A, B, C }` is the right-nested `A × B × C` (`Air2Lean/Emit.lean`'s `emitTy`) at
-the exporter's field offsets, which need not be in field order. Its dictionary is built from the
-last field to the first: `tupleCons o₀ a (tupleCons o₁ b (tupleLast size align o₂ c))`. Each
-level spans all `size` bytes of the tuple: its fields at their offsets in the whole tuple, every
-other byte (padding, the fields of the levels around it) undefined. The field ranges are disjoint
-(`Air2Lean/Check.lean`'s `checkFieldRanges`), so a level writes its field over undefined bytes.
+the exporter's field offsets (in declaration order: the tuple rule, `Air2Lean/Check.lean`'s
+`tupleLayoutError?`). Its dictionary is built from the last field to the first:
+`tupleCons o₀ a (tupleCons o₁ b (tupleLast size align o₂ c))`. Each level spans all `size` bytes
+of the tuple: its fields at their offsets in the whole tuple, every other byte (padding, the fields
+of the levels around it) undefined. The field ranges are disjoint (the tuple rule, and
+`checkFieldRanges`), so a level writes its field over undefined bytes.
 
-The translator binds it (`emitStorageEnc`) in a Zig ≤0.16 representation `@bitCast` of an array
-of tuples, the only tuple storage in the subset (`modelLayout`'s `tuples`;
-`docs/aggregate-casts.md`).
+The translator binds it (`emitStorageEnc`) at every memory access of a tuple, at every Zig
+version: a load, a store, a field of a struct, union payload, array item or optional payload in
+memory, and a Zig ≤0.16 representation `@bitCast` of an array of tuples. The dictionary is lawful by `ZigLean/Mem/TupleLaws.lean` (`docs/aggregate-casts.md` §Tuples in
+memory).
 -/
 
 namespace Zig

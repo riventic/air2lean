@@ -60,7 +60,11 @@ pass the flag; `scripts/project.py` passes it for a legacy manifest profile.
 Schema-12 profiles are admitted only for a qualified build mode and backend
 ([build-modes.md](build-modes.md): `ReleaseSafe` with `stage2_llvm`). Other profiles need
 `--allow-unqualified-build-mode`, which the generated header records as
-`"admission": "unqualified-build-mode"`.
+`"admission": "unqualified-build-mode"`. The opt-in admits only a backend that Zig names
+(`Target.zigBackends`); every backend-specific lowering is a selector of `Dialect` that matches
+on the backend (`Dialect.backendKind`), and an operation whose selector has no lowering for the
+profile's backend is rejected, never given the LLVM meaning
+([2026-12-17-backend-optin-llvm-semantics.md](architecture-audit/2026-12-17-backend-optin-llvm-semantics.md)).
 
 One translation must use identical profiles, including schema, Zig version,
 CPU/features (including their array order), build mode and error tracing. Legacy
