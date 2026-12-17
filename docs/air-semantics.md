@@ -841,8 +841,9 @@ and the options are in the [audit note](architecture-audit/canon-true-checks.md)
 
 * `CanonCheck.zero_not_eq`: `0 <= x` is no equality (an `x` of another type than the constant's:
   stuck before, a return after).
-* `CanonCheck.add_not_ub`: `x <= x + y` is not `≼` (a signed `x` under an unsigned `add`: a failed
-  check before, a return after). `Sem` has no value typing that excludes this.
+* `CanonCheck.add_not_ub`: `x <= x + y` is not `≼` (an `x` of a signed type under an unsigned
+  `add`: a failed check before, a return after). The comparison's sign is `x`'s type's
+  (`Sem.cmpTy?`), so only an `x` of an unsigned type with the `add` at that type admits the drop.
 * `CanonCheck.dup_not_ub`, `order_not_ub`: a duplicate comparison of two pointers after a call
   (the call between the checks, or between the first comparison and its check) is not `≼` for
   every oracle (one that moves a block: a failed check before, a return after). The rewrite made
@@ -902,8 +903,8 @@ their signedness, and the comparison takes its sign and width from the static ty
 first operand (`Sem.cmpTy?`, decision 2026-12-17; before it the value's sign, audit finding 2),
 so it holds for an `x` of an unsigned type with the `add` at that type, past an `add` that
 returned. The second needs that its operands are
-not bound to pointers, which `Sem` does not carry: `Sem`'s comparison dispatches on the runtime
-value of its first operand (a pointer reads the memory), and `Walk.execFunc_walk` quantifies
+not bound to pointers, which `Sem` does not carry: `evalMem`'s pointer arm of a comparison
+dispatches on the runtime value of its first operand (a pointer reads the memory), and `Walk.execFunc_walk` quantifies
 over every environment. Its proof needs a walk that carries a typing fact about the bindings
 (each ID bound at its instruction's type) past the instructions between.
 

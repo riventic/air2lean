@@ -1075,8 +1075,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | .bool => do pure (.bool (!(← (← operand f env a).asBool)))
     | .int s w => do pure (.int s w (~~~(← (← operand f env a).asInt w)))
     | _ => stuck
-  -- An integer or enum comparison compares at its first operand's static type (`cmpTy?`):
-  -- both operands are integers of its width.
+  -- An integer or enum comparison: at its first operand's static type (`cmpTy?`), else by value.
   | .cmp op a b => match (operandTy env a).bind (cmpTy? f) with
     | some (s, w) => do
       let x ← (← operand f env a).asInt w
@@ -2672,7 +2671,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   let valued (t : TyId) : Bool := (kindReason f (f.types.size + 1) t).isNone
   let isInt (t : TyId) : Bool := (intTy? f t).isSome
   -- An integer or an enum (whose value is its tag).
-  let isTag (t : TyId) : Bool := (intTy? f t).isSome || (enumTag? f t).isSome
+  let isTag (t : TyId) : Bool := (cmpTy? f t).isSome
   let isFloat (t : TyId) : Bool := (floatTy? f t).isSome
   -- The lane type of a vector (`evalLanes`), the type itself otherwise.
   let lane (t : TyId) : TyId := ((vecTy? f t).map (·.2)).getD t

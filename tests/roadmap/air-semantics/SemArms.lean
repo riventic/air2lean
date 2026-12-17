@@ -394,6 +394,9 @@ def cmpChecks : List Check :=
   ⟨"cmp.lt.sign-of-type.unsigned", cmpIn tU8 (i8 (-1)) (i8 1), .val (.bool false)⟩,
   ⟨"cmp.lt.sign-of-type.signed", cmpIn tI8 (u8 255) (u8 1), .val (.bool true)⟩,
   ⟨"cmp.lt.sign-of-type.no-integer", cmpIn tBool (u8 0) (u8 1), .stuck⟩,
+  -- An enum compares at its tag type (`Pr` is `enum(i8)`); another width is stuck.
+  ⟨"cmp.lt.sign-of-type.enum-tag", cmpIn tPr (u8 255) (u8 5), .val (.bool true)⟩,
+  ⟨"cmp.lt.width-of-type", cmpIn tU32 (u8 1) (u8 2), .stuck⟩,
   good "cmp.bool.eq" (bin tBool tBool (.cmp .eq)) [.bool true, .bool true] (.bool true),
   good "cmp.bool.eq.differ" (bin tBool tBool (.cmp .eq)) [.bool true, .bool false] (.bool false),
   good "cmp.bool.ne" (bin tBool tBool (.cmp .ne)) [.bool true, .bool false] (.bool true),
