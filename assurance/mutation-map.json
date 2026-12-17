@@ -198,7 +198,7 @@
         },
         {
           "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
-          "anchor": "assert codes == [\"OUTLINE_ATOMIC\", \"PROFILE_FAILURE\"], codes"
+          "anchor": "assert codes == sorted([code, \"PROFILE_FAILURE\"]), codes"
         }
       ],
       "mutants": [
@@ -1668,6 +1668,14 @@
         {
           "path": "tests/roadmap/sc-order/mutations.py",
           "anchor": "\"sb-mixed-line-missing\""
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_lowering.py",
+          "anchor": "'RCpc seq_cst load': (MACOS"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
+          "anchor": "assert codes.count(\"SEQ_CST_LOWERING\") == (4 if sc_load else 0), (where, features)"
         }
       ],
       "mutants": [
@@ -1740,9 +1748,18 @@
           "name": "rmw-write-unmarked",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
-        }
+        },
+        {"name": "lowering-sc-read-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-sc-write-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-rcpc-as-rcsc", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-sc-cmpxchg-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-sc-helper-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "lowering-divergence-any-problem", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "sc-load16-ignores-features", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "profile-selection"},
+        {"name": "sc-load16-any-order", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"},
+        {"name": "sc-load16-lse2-ignored", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ],
-      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that."
+      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
     },
     "C11": {
       "categories": [
@@ -4220,7 +4237,28 @@
         {"name": "ptr-from-int-no-provenance", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "ptr-from-int-of-constant", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "align-cast-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
-        {"name": "align-cast-always", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"}
+        {"name": "align-cast-always", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "float-add-as-sub", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-mul-as-add", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-arith-as-int", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-max-unguarded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-div-as-mul", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-muladd-unfused", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-muladd-f16-via-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-neg-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-abs-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-sqrt-legacy-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-floor-as-ceil", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-conv-unguarded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-from-int-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "int-from-float-unsafe", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-cmp-lt-as-le", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-cmp-ne-ordered", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-bitcast-nan-bits", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "float-soft-f80-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-enc-capped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "float-const-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-arg-any-format", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"}
       ],
       "note": "Two kinds of mutants. test_lean.py changes one operator of the AIR a committed certificate embeds (Proofs/<Ex>/AirCert.lean) and requires the certificate to fail in that function's theorem. mutations.py changes one arm of the interpreter itself (Air2Lean/Sem.lean) per mutant, over every family of arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons, casts, optionals and error unions, memory, control flow, calls and panic names): the mutated module must still build, SemArms.lean must fail the named checks, and for the arms a committed certificate exercises the certificate must fail in the named theorems. Not mutated, because Sem.lean's own theorems reject the change before any check runs: the block and loop exit arms (`execBody_ok`), the argument check of `execFunc` (`argsOk_cons`, `valOk_int`) and the `Value` accessors (their `rfl` lemmas). The order in which a frame's blocks are freed is not observable in the model (`Zig.free` accepts any live block), so its mutant is equivalent and not designated. The value kinds outside the fragment have no semantics to mutate."
     },
@@ -4321,7 +4359,7 @@
           "anchor": "unbound \"wrong function metadata\""
         },
         {
-          "name": "version-tags-int-and-as-bool",
+          "name": "bool-ops-int-and-as-bool",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
@@ -4381,7 +4419,7 @@
           "category": "other"
         }
       ],
-      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), and CanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The nine Canon rewrites that are still trusted (`versionTags`, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have no preservation theorem; mutations.py drops, per rewrite, the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace the preservation theorems, which stay open. The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects. (ar)-(aw) add a store that keeps the place's old value (basic's loops never end: difftest's per-case CPU budget reports it as a mismatch), a `try` error path that skips its cleanup calls (lists' errdefer deinit), a tagged union's payload encoded at its tag's offset (layout copyShape), a pointer to a tagged union's field at the union's address (layout bumpTagged) and a packed field pointer that drops its bit-pointer base's offset (layout bumpInner). (aw) changes the translation only on 0.14.1 and 0.15.2, whose AIR makes that field a byte pointer: mutate.sh's `version_mutations` skips it on other versions, so its kill is recorded from a 0.15.2 run and the 0.16.0 CI shards do not re-verify it."
+      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), and CanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The ten Canon rewrites that are still trusted somewhere (`laneElemPtrs`, `boolOps` on a `bool` vector, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have no preservation theorem; mutations.py drops, per rewrite, the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace the preservation theorems, which stay open. The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects. (ar)-(aw) add a store that keeps the place's old value (basic's loops never end: difftest's per-case CPU budget reports it as a mismatch), a `try` error path that skips its cleanup calls (lists' errdefer deinit), a tagged union's payload encoded at its tag's offset (layout copyShape), a pointer to a tagged union's field at the union's address (layout bumpTagged) and a packed field pointer that drops its bit-pointer base's offset (layout bumpInner). (aw) changes the translation only on 0.14.1 and 0.15.2, whose AIR makes that field a byte pointer: mutate.sh's `version_mutations` skips it on other versions, so its kill is recorded from a 0.15.2 run and the 0.16.0 CI shards do not re-verify it."
     },
     "V03": {
       "categories": [],

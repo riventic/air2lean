@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Tests of the `lower` rows (the instructions of every atomic operation) and their check
 (Lowering.lean, docs/aarch64-abi.md#lowering-of-atomics): the driver's tokens from LLVM assembly;
-the recorded files pass; an ordering weaker than the ARMv8 mapping, an access that is not single-copy
-atomic, a store-exclusive without its retry, a wrong size, an unknown instruction, a missing,
-repeated or unknown row, and a helper that is missing or weaker than its name fail; and the
-designated mutants of the check are killed by those rows. No compiler runs here, so nothing
+the recorded files pass, with exactly the declared divergences; an ordering weaker than the ARMv8
+mapping (a `seq_cst` access that is not RCsc included), an access that is not single-copy atomic, a
+store-exclusive without its retry, a wrong size, an unknown instruction, a missing, repeated or
+unknown row, a helper that is missing or weaker than its name, and a stale declared divergence
+fail; and the designated mutants of the check are killed by those rows. No compiler runs here, so nothing
 qualifies a profile. Lowering.lean imports only Lean's core: nothing needs to be built."""
 import importlib.util
 from pathlib import Path
@@ -102,7 +103,56 @@ WEAKENED = {
                                   'not an outline-atomics helper'),
     'call of a helper without its body': (MACOS, 'baseline rmw u32 Add acq_rel',
                                           'bl>aarch64_ldadd4_acq_rel ret', 'whose body is not recorded'),
+    # `seq_cst` is RCsc (C10): each passes as `acq_rel` and fails only the SC rule.
+    'RCpc seq_cst load': (MACOS, 'baseline load u64 - seq_cst', 'ldapr:x ret', 'a seq_cst read'),
+    'RCpc unscaled seq_cst load': (LINUX, 'baseline load u32 - seq_cst', 'ldapur:w ret',
+                                   'a seq_cst read'),
+    'barrier only after a seq_cst load': (LINUX, 'baseline load u64 - seq_cst', 'ldr:x dmb:ish ret',
+                                          'a seq_cst read'),
+    'load barrier before a seq_cst load': (LINUX, 'baseline load u64 - seq_cst',
+                                           'dmb:ishld ldr:x dmb:ishld ret', 'a seq_cst read'),
+    'barrier only before a seq_cst store': (LINUX, 'baseline store u64 - seq_cst', 'dmb:ish str:x ret',
+                                            'a seq_cst write'),
+    'seq_cst rmw read fenced only after': (LINUX, 'baseline rmw u32 Add seq_cst',
+                                           'L0: ldxr:w stlxr:w cbnz>L0 dmb:ishld ret', 'a seq_cst read'),
+    'seq_cst rmw write fenced only before': (LINUX, 'baseline rmw u32 Add seq_cst',
+                                             'dmb:ish L0: ldaxr:w stxr:w cbnz>L0 ret', 'a seq_cst write'),
+    'seq_cst cmpxchg write fenced only before': (MACOS, 'baseline cmpxchg u64 - seq_cst/seq_cst',
+                                                 'dmb:ish casa:x ret', 'a seq_cst write'),
+    'weak seq_cst cmpxchg read fenced only after': (
+        LINUX, 'baseline cmpxchgweak u32 - seq_cst/monotonic',
+        'ldxr:w b.ne>L0 stlxr:w dmb:ishld ret L0: clrex dmb:ishld ret', 'a seq_cst read'),
+    'seq_cst call of a helper that is not RCsc': (
+        LINUX, 'generic+outline_atomics helper aarch64_ldadd4_acq_rel',
+        'cbz>L0 inst:b8e00020 ret L0: L1: ldxr:w stlxr:w cbnz>L1 dmb:ishld ret',
+        'rmw u32 Add seq_cst: a seq_cst call of `aarch64_ldadd4_acq_rel`, whose body is not RCsc'),
+    'RCpc3 pair load': (MACOS, 'baseline load u128 - seq_cst', 'ldiapp:x ret', 'unknown instruction'),
+    # The declared divergence (`divergentRows`): only with `lse2`, only with its own problem.
+    'declared divergence fixed': (MACOS, 'baseline load u128 - seq_cst', 'dmb:ish ldp:x dmb:ish ret',
+                                  'declared divergence now passes (stale)'),
+    'declared divergence with another problem': (MACOS, 'baseline load u128 - seq_cst', 'ldp:x ret',
+                                                 'load u128 - seq_cst: an acquire whose read'),
+    'non-RCsc 16-byte load without lse2': (MACOS, 'generic load u128 - seq_cst',
+                                           'L0: ldxp:x stlxp:x cbnz>L0 dmb:ishld ret',
+                                           'generic load u128 - seq_cst: a seq_cst read'),
 }
+
+# The declared divergence of `divergentRows`, as each recorded file prints it at a CPU with `lse2`.
+DIVERGENCE = 'load u128 - seq_cst: a seq_cst read that is neither an RCsc acquire nor after a dmb ish'
+
+
+def lse2_cpus(version, triple):
+    """The number of CPUs of a recorded file with `lse2` (a `cpu` row's feature overrides the
+    baseline's, as in Lowering.lean)."""
+    lines = [l.split() for l in expected(version, triple).splitlines()]
+    base = ['feature', 'lse2', '1'] in lines
+    cpus = {'baseline': base}
+    for l in lines:
+        if l[:1] == ['cpu'] and len(l) > 1:
+            cpus.setdefault(l[1], base)
+            if l[2:4] == ['feature', 'lse2']:
+                cpus[l[1]] = l[4] == '1'
+    return sum(cpus.values())
 
 # The designated mutants of the check (assurance/mutation-map.json, T04): each drops one rule;
 # the row of `WEAKENED` named next to it then passes, so that row's failure is the rule's.
@@ -116,6 +166,25 @@ MUTANTS = {
         'store-exclusive without retry'),
     'lowering-lse2-unchecked': (
         'if single && wide last && !lse2 then', 'if false then', 'ldp without lse2'),
+    # C10: `seq_cst` is RCsc.
+    'lowering-sc-read-unchecked': (
+        'unless (r.acq && !r.rcpc) || fullFence (evs.take readPos) do throw scReadWeak',
+        'unless true do throw scReadWeak', 'barrier only after a seq_cst load'),
+    'lowering-sc-write-unchecked': (
+        'unless w.rel || fullFence (evs.drop (writePos + 1)) do throw scWriteWeak',
+        'unless true do throw scWriteWeak', 'barrier only before a seq_cst store'),
+    'lowering-rcpc-as-rcsc': (
+        'rcpc := base.startsWith "ldap"', 'rcpc := false', 'RCpc seq_cst load'),
+    'lowering-sc-cmpxchg-unchecked': (
+        'kind := .cmpxchg false, acq := orderAcq s || orderAcq f, rel := orderRel s, sc := orderSc s',
+        'kind := .cmpxchg false, acq := orderAcq s || orderAcq f, rel := orderRel s, sc := false',
+        'seq_cst cmpxchg write fenced only before'),
+    'lowering-sc-helper-unchecked': (
+        'if need.sc && !rcsc then throw', 'if false then throw',
+        'seq_cst call of a helper that is not RCsc'),
+    'lowering-divergence-any-problem': (
+        'if e == why then pure (some e) else throw e', 'pure (some e)',
+        'declared divergence with another problem'),
 }
 
 
@@ -168,6 +237,11 @@ class Check(unittest.TestCase):
             code, output = run(CHECK, triple, paths)
             self.assertEqual(code, 0, output)
             self.assertEqual(output.count(f'({FUNCTIONS} each)'), len(VERSIONS), output)
+            # The `seq_cst` 16-byte load at each CPU with `lse2` (aarch64-macos: three), in every
+            # version.
+            lse2 = sum(lse2_cpus(v, triple) for v in VERSIONS)
+            self.assertEqual(output.count(DIVERGENCE), lse2, output)
+            self.assertEqual(lse2 > 0, triple == MACOS)
 
     def test_weakened_rows_fail(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1161,6 +1161,13 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       (ABI size {Zig.intSize bits} bytes), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
 
+/-- The pointee of an atomic op's pointer when its integer representation is 16 bytes (`u128`,
+`i128`, an `enum(u128)`, a packed struct backed by `u128`, a padded width up to 128 bits). -/
+def CheckCtx.atomicCell16? (cx : CheckCtx) (ptr : Val) : Option TyId := do
+  let c ← (cx.valTy? ptr).bind (ptrChild cx.types)
+  let bits ← packedBits cx.types c
+  if Zig.intSize bits == 16 then some c else none
+
 /-- A `cmpxchg` (strong or weak) on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a packed
 struct backed by `u128`, a padded width up to 128 bits) on an aarch64 CPU with `outline_atomics`
 and without `lse`, or without CPU features: `Dialect.cas16ViaHelper`). LLVM calls compiler_rt's
@@ -1171,22 +1178,40 @@ store-exclusive, so the result can be torn
 (`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). `lse2` does not help: its
 16-byte single-copy atomicity covers `ldp`/`stp`, not exclusive pairs. Every other atomic op is
 unaffected (the `lower` rows of `tests/roadmap/aarch64-abi`): 16-byte loads, stores and RMWs are
-inline exclusive pairs that store back, and the other helpers are at most 8 bytes. -/
+inline exclusive pairs that store back (or `ldp`/`stp` with `lse2`), and the other helpers are at
+most 8 bytes. The ordering of a 16-byte `seq_cst` load is `checkSeqCstLowering`'s. -/
 def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .cmpxchg weak ptr .. := op | return
   let some d := cx.dialect | return
   unless d.cas16ViaHelper do return
-  let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
-  let some bits := packedBits cx.types c | return
-  if Zig.intSize bits == 16 then
+  if let some c := cx.atomicCell16? ptr then
     let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
-    let cpu := if d.features.isEmpty then "an aarch64 profile without CPU features" else
-      s!"an aarch64 CPU with features {", ".intercalate d.features.toList}"
-    cx.fail line s!"{what} on type {c}, a 16-byte atomic cell, on {cpu} is outside the subset: \
-      without `lse`, `outline_atomics` calls `__aarch64_cas16_*`, whose failure path returns an \
-      exclusive pair read without a store-exclusive, which Arm does not make single-copy atomic \
-      (docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md); build with `lse` or \
-      without `outline_atomics`"
+    cx.fail line s!"{what} on type {c}, a 16-byte atomic cell, on {d.aarch64CpuText} is outside \
+      the subset: without `lse`, `outline_atomics` calls `__aarch64_cas16_*`, whose failure path \
+      returns an exclusive pair read without a store-exclusive, which Arm does not make \
+      single-copy atomic (docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md); build \
+      with `lse` or without `outline_atomics`"
+
+/-- A `seq_cst` `@atomicLoad` of a 16-byte cell (as in `checkOutlineAtomic`) on an aarch64 CPU with
+`lse2`, or without CPU features (`Dialect.scLoad16ViaLdp`). LLVM lowers it to `ldp` followed by
+`dmb ish` at every recorded Zig version: not an RCsc Load-Acquire, so a `seq_cst` store before it
+in the same thread (`stlr`) can be ordered after it, and store buffering between `seq_cst`
+operations, which the model's SC floors (`ZigLean/Mem/Thread.lean`, premise ORD-06) exclude, is
+architecturally allowed (`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Conservative:
+the load is rejected without looking for such a store. `.acquire` and `.monotonic` 16-byte loads
+are within the model (`ldp; dmb ishld`, `ldp`), and so is every other `seq_cst` op of the
+`lower` rows of `tests/roadmap/aarch64-abi` (the RCsc rule of `Lowering.lean`). -/
+def CheckCtx.checkSeqCstLowering (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let .atomicLoad ptr .seqCst := op | return
+  let some d := cx.dialect | return
+  unless d.scLoad16ViaLdp do return
+  if let some c := cx.atomicCell16? ptr then
+    cx.fail line s!"@atomicLoad(.seq_cst) on type {c}, a 16-byte atomic cell, on \
+      {d.aarch64CpuText} is outside the subset: with `lse2` it is `ldp` then `dmb ish`, not an \
+      RCsc load-acquire, so an earlier `seq_cst` store can be reordered after \
+      it (store buffering, which `seq_cst` excludes; \
+      docs/architecture-audit/2026-12-14-sc-load-128-lse2.md); use `.acquire` if that suffices, \
+      or build for a CPU without `lse2`"
 
 /-- The constructs whose native code under the self-hosted x86_64 backend (`stage2_x86_64`,
 Zig 0.16.0 and 0.17.1) differs from the model on legal inputs (`docs/build-modes.md`
@@ -1986,6 +2011,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkPackedLayout line ty op
   cx.checkPaddedAtomic line op
   cx.checkOutlineAtomic line op
+  cx.checkSeqCstLowering line op
   cx.checkStage2Backend line op
   cx.checkLongDoubleCall line op
   cx.checkMulAdd line op
@@ -5579,6 +5605,10 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     let outlineCheck := cx.checkOutlineAtomic line i.op
     log := log.record { (checkDiagnostic file f .outlineAtomic anchor) with
       category := .unsupportedSemantics } outlineCheck
+    -- And a 16-byte `seq_cst` load whose aarch64 lowering is not RCsc.
+    let scCheck := cx.checkSeqCstLowering line i.op
+    log := log.record { (checkDiagnostic file f .seqCstLowering anchor) with
+      category := .unsupportedSemantics } scCheck
     match i.op with
     | .block b | .loop b =>
       let result := collectInstChecks file f cx b line log
@@ -5594,7 +5624,7 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     | _ =>
       if typeCheck.toOption.isSome && volatileCheck.toOption.isSome &&
           packedCheck.toOption.isSome && paddedCheck.toOption.isSome &&
-          outlineCheck.toOption.isSome then
+          outlineCheck.toOption.isSome && scCheck.toOption.isSome then
         let opCheck := do
           cx.checkSentinelSlice line i; cx.checkExactDivisionCall line i; checkOp cx line i.ty i.op
         log := log.record (checkDiagnostic file f .instructionFailure anchor) opCheck

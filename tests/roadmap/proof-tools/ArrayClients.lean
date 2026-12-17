@@ -5,7 +5,7 @@ import Proofs.Slices.Gen
 Two clients of whole-array ownership: the generated public bodies of
 `examples/slices/slices.zig`, walked by `fsym` with the array rules of
 `ZigLean/Sep/Full/Arr.lean` (`FTotalTriple.arr_load`, `FTotalTriple.arr_store`) and the pointer
-formation rule (`ptrProject_elem_of`). No generated body is copied or hand-replaced. These are
+formation rule (`ptrProject_elemOf_of`). No generated body is copied or hand-replaced. These are
 sequential memory contracts; no new exporter/source correspondence qualification is claimed.
 -/
 

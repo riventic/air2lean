@@ -1,6 +1,7 @@
 import ZigLean.Sep.Full.Triple
 import ZigLean.Os.Mmap
 import ZigLean.Mem.Null
+import ZigLean.Mem.Width
 
 /-!
 # More `Tame` programs
@@ -71,7 +72,7 @@ theorem arbitraryWord : Tame Zig.arbitraryWord := of_eq fun m v m' h => by
 
 theorem returnAddress : Tame Zig.returnAddress := arbitraryWord
 
-theorem checkSliceEnd (srcLen start len : BitVec 64) (extra : Nat) :
+theorem checkSliceEnd {n : Nat} (srcLen start len : BitVec n) (extra : Nat) :
     Tame (Zig.checkSliceEnd srcLen start len extra) := by
   unfold Zig.checkSliceEnd; exact ite (pure' _) (throw _)
 
@@ -94,6 +95,10 @@ theorem ptrProject (p : Ptr) (f : Ptr → Ptr) : Tame (Zig.ptrProject p f) := of
     obtain ⟨-, rfl⟩ := h; exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
   · simp [MonadExcept.throw, throwThe, MonadExceptOf.throw, ExceptT.run, ExceptT.mk] at h
 
+/-- `@intFromPtr` as a `usize` of the target's width `w` (`ZigLean/Mem/Width.lean`). -/
+theorem ptrAddrOf (w : PtrWidth) (p : Ptr) : Tame (Zig.ptrAddrOf w p) := by
+  unfold Zig.ptrAddrOf; exact bind (ptrAddr p) fun _ => ite (pure' _) (throw _)
+
 theorem ptrEqAddr (a b : Ptr) : Tame (Zig.ptrEqAddr a b) := by
   unfold Zig.ptrEqAddr; exact bind (ptrAddr _) fun _ => bind (ptrAddr _) fun _ => pure' _
 
@@ -101,20 +106,32 @@ theorem ptrLe (a b : Ptr) : Tame (Zig.ptrLe a b) := by
   unfold Zig.ptrLe
   exact bind (ptrAddr a) fun _ => bind (ptrAddr b) fun _ => pure' _
 
-theorem memset {β : Type} [Enc β] (a : Nat) (p : Ptr) (n : BitVec 64) (v : Option β) :
-    Tame (Zig.memset a p n v) := by
-  unfold Zig.memset
+/-! The byte operations for an item count of any width (`ZigLean/Mem/Width.lean`); the 64-bit
+ones are their instances (the same definition at `BitVec 64`). -/
+
+theorem memsetOf {β : Type} [Enc β] {w : Nat} (a : Nat) (p : Ptr) (n : BitVec w) (v : Option β) :
+    Tame (Zig.memsetOf a p n v) := by
+  unfold Zig.memsetOf
   exact ite (pure' _) (bind get fun m => bind (liftM _) fun _ => storeBytes _ _ _ _)
 
-theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) :
-    Tame (Zig.memmove size da sa d s n) := by
-  unfold Zig.memmove
+theorem memmoveOf {w : Nat} (size da sa : Nat) (d s : Ptr) (n : BitVec w) :
+    Tame (Zig.memmoveOf size da sa d s n) := by
+  unfold Zig.memmoveOf
   exact ite (pure' _) (bind get fun m => bind (liftM _) fun _ =>
     bind (loadBytes _ _ _ _) fun _ => storeBytes _ _ _ _)
 
+theorem memcpyOf {w : Nat} (size da sa : Nat) (d s : Ptr) (n m : BitVec w) :
+    Tame (Zig.memcpyOf size da sa d s n m) := by
+  unfold Zig.memcpyOf; exact ite (throw _) (memmoveOf _ _ _ _ _ _)
+
+theorem memset {β : Type} [Enc β] (a : Nat) (p : Ptr) (n : BitVec 64) (v : Option β) :
+    Tame (Zig.memset a p n v) := memsetOf a p n v
+
+theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) :
+    Tame (Zig.memmove size da sa d s n) := memmoveOf size da sa d s n
+
 theorem memcpy (size da sa : Nat) (d s : Ptr) (n m : BitVec 64) :
-    Tame (Zig.memcpy size da sa d s n m) := by
-  unfold Zig.memcpy; exact ite (throw _) (memmove _ _ _ _ _ _)
+    Tame (Zig.memcpy size da sa d s n m) := memcpyOf size da sa d s n m
 
 /-! ## OS page mappings (premise OSM-01) -/
 

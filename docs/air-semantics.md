@@ -154,7 +154,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
-| Byte locals, aggregates, unions, enums, floats, vectors, globals, atomics, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Floats (interpreter only) | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*` at `--float-semantics ieee` | none yet (`Sem.Value.float` holds the generated `Zig.Float fmt`) | interpreter arms with the generated code's `Zig.Float` functions and its version and target selections ([§Floats](#floats)); not certified; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod`, libm functions and vectors stay outside |
+| Byte locals, aggregates, unions, enums, vectors, globals, atomics, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -233,6 +234,38 @@ cell starts undefined, so a register must be set by the instruction after its `a
 loop lemmas map every register into the frame, so registers must also be allocated before
 every loop.
 
+### Floats
+
+A float is `Sem.Value.float fmt x`, the bits `x : Zig.Float fmt` that the generated code holds
+(`f16`, `f32`, `f64`, `f80`, `f128`). Each float arm calls the `Zig.Float` function that
+`Emit.lean` writes for the instruction at `--float-semantics ieee`, the semantics a proof
+assumes ([floats.md](floats.md)), with the same selections by the function's dialect:
+
+* `@sqrt` of an `f128` before Zig 0.16.0 rounds through `f64` (`sqrtF128ViaF64`), and of an `f80`
+  on aarch64 before 0.16.0 too (`sqrtF80ViaF64`);
+* `@mulAdd` is the fused instruction on aarch64 (`fmaFused`) and `fmaChk` elsewhere; an `f16`
+  goes by `Dialect.f16MulAdd` (fused, through `f32`, or the `f64` operation of the extended
+  operands);
+* on aarch64 an operation that reads an `f80` operand is `Zig.Float.softF80Chk` over its `f80`
+  operands (`emitScalarGuarded`): a noncanonical encoding is `.unspecified`; `neg`, `abs` and the
+  bit reinterpretations read none;
+* the `.unspecified` guards of the model are the arms' own: `@min`/`@max` of `±0`
+  (`minChk`/`maxChk`), group C of `@floor`/…/`@round` and of `@floatCast` (`floorChk`, `convChk`).
+
+A NaN that an operation makes is the model's canonical NaN, so its bits are not native: a
+`@bitCast` of a NaN to an integer is `.unspecified` (`Float.toBits?`), and its bytes in memory are
+undefined (`Enc (Float fmt)`). A float constant and a float in memory written as an integer keep
+their bits. A float in memory has ZigLean's dictionary when the export lays its type out as the
+integer of its width (`Sem.floatEnc`); under an alignment cap (`f128` on some targets) the
+generated code uses a capped encoding that the interpreter does not model, and the access is
+stuck with a reason.
+
+Outside: the float `div_trunc`, `div_floor`, `div_ceil`, `div_exact`, `rem` and `mod` (the model of
+`div_trunc` depends on the translator's `@divExact` analysis, `exactFloatDivs`), the libm functions
+(`Zig.Float.libm` is an uninterpreted extern oracle), and float vectors. An example translated with
+`--float-semantics compiler-rt` (`floatops`) has another model; `conformance.py` keeps it outside
+with a reason of its own.
+
 ### Pure-function slices
 
 The translator passes a `[]const T` parameter of a function without memory as an `Array`: the
@@ -282,12 +315,16 @@ caller step also has to carry `UpToReads` across the reads (the composition is n
 decode (R r) = c  →  decode r = d  →  (execFunc o d args).run m  ≈  (execFunc o c args).run m
 ```
 
-where `decode` is `normalizeCanonical ∘ argRanks ∘ versionTags` (tag vocabulary and parameter
-ranking are decoding, not rewriting) and `≈` is:
+where `decode` is `normalizeCanonical ∘ argRanks` (parameter ranking is decoding, not
+rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 function through
+`versionTags`' renames, `Raw.renameTags017`) and `≈` is:
 
 | Rewrite | Relation | Proof |
 |---|---|---|
-| 0 `versionTags`, 4 `argRanks` | part of `decode` | — |
+| 0 `versionTags` | part of `decode`: the function before the renames decodes as the function after them | the identity renaming, natively checked (`CanonCertificate.renumberBound`); a fired `versionTags` leaves the `trusted-Canon` line where the two decode alike |
+| 0 `boolOps` | equality, for a `bool` result type, every oracle, argument list and full memory: `Sem`'s `bit` on `bool` computes `&&`/`\|\|` as `boolAnd`/`boolOr` do. For a `bool` vector `bit` is stuck, so only `⊑` | one generic kernel theorem (`BoolOps.execFunc_boolOps`, over `Walk.execFunc_walk` in `=`, `Air2Lean/CanonBoolOps.lean`) plus the native binding `CanonCertificate.boolOpsBound`; a `bool` vector's rename stays trusted |
+| 0 `laneElemPtrs` | none yet: it may append the `usize` type, and both sides are lane pointers, which `Sem` does not model (bit-pointers) | stays trusted |
+| 4 `argRanks` | part of `decode` (the function before has no meaning in `Sem`: `.arg` reads runtime slots) | stays trusted; `argViolations` checks the result natively |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. `x <= x + y` and a duplicate comparison: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
@@ -300,8 +337,9 @@ ranking are decoding, not rewriting) and `≈` is:
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
-that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs) and
-the `0 <= x` checks of `dropTrueChecks`; the other rewrites stay trusted. The drop theorems
+that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
+`versionTags` (decoding), `boolOps` for a `bool` result and the `0 <= x` checks of
+`dropTrueChecks`; the other rewrites stay trusted. The drop theorems
 ([below](#generic-drop-theorems-and-native-binding)) are proved and their native binding exists
 (`CanonCertificate.dropBound`), but the report does not use it: for the placeholders the
 refinement is vacuous (the function before is stuck at every placeholder it runs), and the other
@@ -313,8 +351,8 @@ compares each rewrite's whole `RawFunc` output with its input, so any change cou
 `renumber` fires whenever it moves an ID; it keeps each fired rewrite's actual input and output
 (`CanonTrace.steps`, and `input` for `renumber`). The line omits a rewrite whose decoded input and
 output pass `CanonCertificate.bound`, whichever rewrite made them: an equality
-(`renumberBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
-excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no binding holds or where its
+(`renumberBound`, `boolOpsBound`) or a refinement `⊑` whose function before is stuck only on
+values Sema's typing excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no binding holds or where its
 input or output does not decode. These are the Canon rewrites a certified function trusts;
 a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
@@ -875,15 +913,24 @@ function that passes the classifier and is stuck on an input fails the run (a re
 The functions that run are pinned in `tests/roadmap/air-semantics/conformance/<V>.txt`, so the
 coverage changes only with a reviewed `--update`.
 
-State (aarch64-macos; the corpus has 184 functions in 17 examples at both versions; `asm` runs
-only on x86_64, `threadsync` is not built with these versions):
+State before floats (aarch64-macos; the corpus had 184 functions in 17 examples at both
+versions; `asm` runs only on x86_64, `threadsync` is not built with these versions):
 
 | Zig | Functions run | Cases | Value | Returned error | Panic | Pinned `.illegal` | Disagree | Stuck |
 |---|---|---|---|---|---|---|---|---|
 | 0.17.1 | 52 of 184 | 14577 | 11784 | 446 | 2345 | 2 | 0 | 0 |
 | 0.16.0 | 53 of 184 | 14877 | 12084 | 446 | 2345 | 2 | 0 | 0 |
 
-The 52 functions: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
+Floats (§Floats) add 18 functions at each version: `floats` (7: `celsius`, `clamp`, `dot`,
+`fitness`, `hypot2`, `isNan`, `lerp`), `floatconv` (10) and `layout.bitsToFloat`, 5400 cases. The
+corpus has 191 functions now, and 70 of them run at Zig 0.17.1, 71 at Zig 0.16.0. The bounded run
+on x86_64-linux (`--examples "floats floatconv layout"`) compares 26 functions at 0.17.1 (7800
+cases: 7033 values, 758 panics, 7 pinned `.illegal`, 2 `.unspecified` outcomes excluded) and 27
+at 0.16.0 (8100 cases: 7333 values, the same others), with no disagreement and nothing stuck.
+`floatops` (7 functions) stays outside: its model is translated with `--float-semantics
+compiler-rt`, and the interpreter states `ieee`.
+
+The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
 `layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
 `@intFromPtr`), `align4` (`@alignCast`, whose safety check takes the address), `ptrFromAddr`
@@ -961,9 +1008,16 @@ causal controls on fabricated outcomes.
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
   `zeroLeBound`, and the duplicates the rewrite still drops and keeps.
+* `tests/roadmap/air-semantics/CanonTags.lean` (`lake env lean --run`): the Zig 0.17.1 tag
+  rewrites through the certificate path: a `versionTags` rename decodes alike and binds, a 0.17.1
+  tag in a 0.16.0 file (and the reverse) is rejected before any rewrite, a `boolOps` rename of a
+  `bool` binds to `BoolOps.execFunc_boolOps`, and one of a `bool` vector stays trusted; the causal
+  controls of `boolOpsBound` (an integer `bit_and` renamed, another operation, the other
+  direction).
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
-  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink` and `SemCheck` with their theorem roots.
+  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck` and `CanonBoolOps` with their
+  theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); ten one-operator mutations (arithmetic, a
