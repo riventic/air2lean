@@ -36,12 +36,12 @@ MUTANTS = {
     # L09: a `bool` vector above 64 lanes cast to `u129` with its lanes reversed (lane `i` not
     # bit `i`): the ≤0.16 representation cast.
     "bool_cast_lanes_reversed": ("BoolCasts", "bool_casts",
-                                 r"Zig\.reprCast \(BitVec 129\) \(i132 : Zig\.Vec \(Bool\) 129\)",
-                                 "Zig.reprCast (BitVec 129) (⟨i132.lanes.reverse⟩ : Zig.Vec (Bool) 129)"),
+                                 r"Zig\.reprCast \(BitVec 129\) \((\w+) : Zig\.Vec \(Bool\) 129\)",
+                                 r"Zig.reprCast (BitVec 129) (⟨\1.lanes.reverse⟩ : Zig.Vec (Bool) 129)"),
     # L09: `u129` cast to a `bool` vector with bit `i` at lane `128 - i`: 0.17.1's logical cast.
     "bool_cast_bits_reversed": ("BoolCasts", "bool_casts",
-                                r"pure ⟨Zig\.BitCast\.toBools \(i44\)⟩ : Zig\.Result \(Zig\.Vec \(Bool\) 129\)",
-                                "pure ⟨(Zig.BitCast.toBools (i44)).reverse⟩ : Zig.Result (Zig.Vec (Bool) 129)",
+                                r"pure ⟨Zig\.BitCast\.toBools \((\w+)\)⟩ : Zig\.Result \(Zig\.Vec \(Bool\) 129\)",
+                                r"pure ⟨(Zig.BitCast.toBools (\1)).reverse⟩ : Zig.Result (Zig.Vec (Bool) 129)",
                                 "0.17.1"),
     # L12: `mem0` without the external storage (the provider's blocks as defaults): the extern
     # pointers dangle.
