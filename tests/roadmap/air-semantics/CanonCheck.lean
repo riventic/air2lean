@@ -306,32 +306,39 @@ def passArgs : List Value := [.ptr ⟨some 0, 0⟩, .ptr ⟨some 1, 0⟩, .int f
 /-- The first block above the second: `%0 < %1` is false. -/
 def memHigh : Zig.Mem := memAt 16384
 
-set_option maxHeartbeats 800000 in
+/-! The four runs below unfold `Sem` over 25 instructions with `air_sem` (`execBody` and
+`execInst` are well-founded recursion, so the kernel cannot evaluate them by `decide`, and the
+program `prog` is universal). That takes more than `simp`'s default 100000 steps since the float
+family of `Sem` (batch AE, PR #1087: under 100000 before it, at most 140000 after it and after
+#1089 and #1101): each family that adds a case to an arm these instructions reach adds steps.
+The bound is 400000, about three times the measured need. -/
+
+set_option maxHeartbeats 3200000 in
 theorem pass_before_holds (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, ht, air_sem] <;>
     decide +kernel
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 3200000 in
 theorem pass_after_holds (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, ht, air_sem] <;>
     decide +kernel
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 3200000 in
 theorem pass_before_fails (prog : Prog) :
     outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
     decide +kernel
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 3200000 in
 theorem pass_after_fails (prog : Prog) :
     outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
+    simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, argsOk, memHigh, ht, air_sem] <;>
     decide +kernel
 
 /-- Where `%0 < %1` holds, both return. -/
