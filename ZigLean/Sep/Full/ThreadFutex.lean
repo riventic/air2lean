@@ -21,8 +21,15 @@ count c)` wakes at most `min(c, 2^31 − 1)` threads, and the count the kernel r
 errno, so std's `else => unreachable` is not reached. A caller then takes the step with the rule
 of its primitive at the OS wake (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.wp_osWakeEp`). A
 program instantiates the contract with its `os.linux.E` and the equations over its code
-(`Proofs/Threadsync/Futex.lean`, `Proofs/Threadsync/MutexCases.lean`). macOS's
-`DarwinImpl.wake` (a loop over `__ulock_wake`) is not this code.
+(`Proofs/Threadsync/Futex.lean`, `Proofs/Threadsync/MutexCases.lean`).
+
+`DarwinWakeCode` is the same for macOS's `DarwinImpl.wake`, a loop over `__ulock_wake`: the
+loop's body (`bodyOf`: the tick, `__ulock_wake(op, p, 0)` and std's `switch` on the negated
+code), its set-up (`implOf`: the `UL` request, `COMPARE_AND_WAIT | NO_ERRNO` with `WAKE_ALL` for
+`c > 1`) and `Thread.Futex.wake` (`LinuxWakeCode.wakeOf`, which names no OS). A translation's
+locals, exits, `c.darwin.E` and `c.darwin.UL` are fields. Its `wake_wp` walks the loop once for
+every program, with the caller's steps at an invariant of the wake's place (the tick, the oracle
+stop of `__ulock_wake`, the OS wake), repeating after a spurious `EINTR`.
 
 `ThreadFutexCode` (every OS) is the futex code each `Thread.*` primitive of a program calls: its
 `Thread.Futex.wake`, `debug.assert`, and `Thread.Futex.Deadline`'s `init` (`dl0`) and `wait`
@@ -187,6 +194,227 @@ theorem wake_wp (hcost : P.cost = none) {t : ThreadId} {G : ThreadId → γ} {m 
   assumption
 
 end LinuxWakeCode
+
+namespace DarwinWakeCode
+
+variable {Tgt σ E Er : Type}
+
+/-- The `UL` request of a macOS wake of `c ≠ 0` waiters: `COMPARE_AND_WAIT | NO_ERRNO`, with
+`WAKE_ALL` for more than one. -/
+def ulOp (all : Bool) : BitVec 32 :=
+  if all then Os.Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO ||| Os.Darwin.UL_WAKE_ALL
+  else Os.Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO
+
+/-- One run of `DarwinImpl.wake`'s loop as the contract states it: the tick,
+`__ulock_wake(op, p, 0)` with the request the locals hold (`opOf`), and std's `switch` on the
+negated code (`errOf`: the program's `c.darwin.E` of it): done (`ret`) at a code `≥ 0` or at
+`NOENT`, again (`rep`) at `EINTR`, `unreachable` at `FAULT`, `ALREADY` and any other errno. -/
+def bodyOf [BEq Er] (errOf : BitVec 32 → Result Er) (intr fault noent already : Er) (ret rep : E)
+    (opOf : σ → BitVec 32) (p : Ptr) : CM Tgt σ E := do
+  Zig.callMC Zig.tick
+  let s ← get
+  let r ← Zig.callC (Os.Darwin.__ulock_wake (opOf s) (some p) (0 : BitVec 64))
+  if Zig.ge true r (0 : BitVec 32) then pure ret
+  else do
+    let x ← Zig.sub true (0 : BitVec 32) r
+    let e ← errOf x
+    if e == intr then pure rep
+    else if e == fault then throw .unreachable
+    else if e == noent then pure ret
+    else if e == already then throw .unreachable
+    else throw .unreachable
+
+/-- `DarwinImpl.wake` as the contract states it: the request in the locals (`pre c`), the loop of
+`body`, and the generated match on its exit (`fin`). -/
+def implOf [Inhabited σ] (pre : BitVec 32 → σ → σ) (body : Ptr → CM Tgt σ E)
+    (again : E → Bool) (fin : E → ConcM Tgt Unit) (p : Ptr) (c : BitVec 32) : ConcM Tgt Unit := do
+  let e ← StateT.run' ((do
+      modify (pre c)
+      Zig.loop (body p) again) : CM Tgt σ E) default
+  fin e
+
+end DarwinWakeCode
+
+/-- `Thread.Futex.wake`'s macOS code in a program's generated code (module doc). -/
+structure DarwinWakeCode (Tgt : Type) where
+  /-- The loop's locals and exits. -/
+  σ : Type
+  [inh : Inhabited σ]
+  E : Type
+  ret : E
+  rep : E
+  again : E → Bool
+  again_rep : again rep = true := by rfl
+  again_ret : again ret = false := by rfl
+  /-- The generated match on the loop's exit. -/
+  fin : E → ConcM Tgt Unit
+  fin_ret : fin ret = pure () := by rfl
+  /-- `c.darwin.E` of a negated code, and the values std's `switch` names. -/
+  Er : Type
+  [beq : BEq Er]
+  errOf : BitVec 32 → Result Er
+  intr : Er
+  fault : Er
+  noent : Er
+  already : Er
+  err_intr : errOf 4#32 = pure intr
+  err_noent : errOf 2#32 = pure noent
+  intr_beq : (intr == intr) = true := by decide
+  noent_intr : (noent == intr) = false := by decide
+  noent_fault : (noent == fault) = false := by decide
+  noent_beq : (noent == noent) = true := by decide
+  /-- The `UL` request the locals hold, and the set-up that stores it. -/
+  opOf : σ → BitVec 32
+  pre : BitVec 32 → σ → σ
+  op_pre : ∀ c s, opOf (pre c s) = DarwinWakeCode.ulOp (Zig.gt false c (1 : BitVec 32))
+  /-- The loop's body. -/
+  body : Ptr → CM Tgt σ E
+  body_eq : ∀ p, body p = DarwinWakeCode.bodyOf errOf intr fault noent already ret rep opOf p
+  /-- `DarwinImpl.wake`. -/
+  impl : Ptr → BitVec 32 → ConcM Tgt Unit
+  impl_eq : ∀ p c, impl p c = DarwinWakeCode.implOf pre body again fin p c
+  /-- `Thread.Futex.wake`. -/
+  wake : Ptr → BitVec 32 → ConcM Tgt Unit
+  wake_eq : ∀ p c, wake p c = LinuxWakeCode.wakeOf impl p c
+
+namespace DarwinWakeCode
+
+attribute [instance] DarwinWakeCode.inh DarwinWakeCode.beq
+
+-- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
+attribute [local irreducible] Proto.WP
+
+/-- The request of a macOS wake of `c ≠ 0` waiters: one waiter, or all (`WAKE_ALL`). -/
+theorem wakeMax_ulOp (all : Bool) :
+    Os.Darwin.wakeMax (ulOp all) = if all then none else some 1 := by
+  cases all <;> decide
+
+variable {Tgt : Type} (K : DarwinWakeCode Tgt) {γ : Type} {P : Proto Tgt γ}
+
+/-- **`__ulock_wake`** of std's macOS wake, by a caller that supplies the steps of its primitive
+at an invariant `I` of the wake's place: the oracle stop before the wake (`hpick`) and the OS
+wake (`hwake`: done, `D`, after a wake of some `j` waiters; still at `I` after a spurious
+`EINTR`). Its code is `0` or `-ENOENT` (`0xfffffffe`) when done, `-EINTR` (`0xfffffffc`) at
+`I`. -/
+theorem ulock_wake_wp {t : ThreadId} {p : Ptr} {all : Bool} {op : BitVec 32}
+    {I D : (ThreadId → γ) → Mem → Prop} (hop : op = ulOp all)
+    (hword : ∀ G m, I G m → m.wordAt p = true)
+    (hpick : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Nat → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ k, d = k + 1 → ∀ a G₁ m', I G₁ m' → Q a G₁ m' k) →
+      P.WP t (Os.pick (fun _ => 2) : ConcM Tgt Nat) Q G m d)
+    (hwake : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Option Nat → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ k, d = k + 1 → ∀ r G₁ m', ((∃ j, r = some j) ∧ D G₁ m' ∨ r = none ∧ I G₁ m') →
+        Q r G₁ m' k) →
+      P.WP t (Os.futexWake p false (if all then none else some 1) true :
+        ConcM Tgt (Option Nat)) Q G m d)
+    {G : ThreadId → γ} {m : Mem} {d : Nat} {Q : BitVec 32 → (ThreadId → γ) → Mem → Nat → Prop}
+    (hI : I G m)
+    (h : ∀ k, k < d → ∀ s G₁ m',
+      ((s = 0 ∨ s = (0xfffffffe : BitVec 32)) ∧ D G₁ m' ∨
+       s = (0xfffffffc : BitVec 32) ∧ I G₁ m') → Q s G₁ m' k) :
+    P.WP t (Os.Darwin.__ulock_wake op (some p) 0 : ConcM Tgt (BitVec 32)) Q G m d := by
+  subst hop
+  refine WP.ulock_wake (by cases all <;> simp [ulOp]) (hword G m hI)
+    (hpick hI fun k hk live G₁ m₁ hI₁ => ?_)
+  rw [wakeMax_ulOp]
+  refine hwake hI₁ fun k' hk' r G₂ m₂ hr => h k' (by omega) _ G₂ m₂ ?_
+  rcases hr with ⟨⟨j, rfl⟩, hD⟩ | ⟨rfl, hI₂⟩
+  · refine .inl ⟨?_, hD⟩
+    rcases j with _ | j
+    · by_cases hl : live = 0
+      · subst hl
+        refine .inr ?_
+        show Os.negErrno32 Os.Darwin.E.NOENT = _
+        decide
+      · exact .inl (by simp [Os.Darwin.wakeCode, hl])
+    · exact .inl rfl
+  · refine .inr ⟨?_, hI₂⟩
+    show Os.negErrno32 Os.Darwin.E.INTR = _
+    decide
+
+/-- One run of the loop of `DarwinImpl.wake`: the tick (`htick`, paid by the caller at `I`), then
+`__ulock_wake` (`ulock_wake_wp`); again after `EINTR`. -/
+theorem wake_body {t : ThreadId} {p : Ptr} {all : Bool} {I D : (ThreadId → γ) → Mem → Prop}
+    (hword : ∀ G m, I G m → m.wordAt p = true)
+    (htick : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ m', I G m' → Q () G m' d) → P.WP t (ConcM.liftMem Zig.tick : ConcM Tgt Unit) Q G m d)
+    (hpick : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Nat → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ k, d = k + 1 → ∀ a G₁ m', I G₁ m' → Q a G₁ m' k) →
+      P.WP t (Os.pick (fun _ => 2) : ConcM Tgt Nat) Q G m d)
+    (hwake : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Option Nat → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ k, d = k + 1 → ∀ r G₁ m', ((∃ j, r = some j) ∧ D G₁ m' ∨ r = none ∧ I G₁ m') →
+        Q r G₁ m' k) →
+      P.WP t (Os.futexWake p false (if all then none else some 1) true :
+        ConcM Tgt (Option Nat)) Q G m d)
+    (N : Nat) (s : K.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hs : K.opOf s = ulOp all ∧ d ≤ N ∧ I G m) :
+    P.WP t ((K.body p).run s) (fun r G' m' d' =>
+      if K.again r.1 then (K.opOf r.2 = ulOp all ∧ d' ≤ N ∧ I G' m') ∧
+        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
+      else r.1 = K.ret ∧ d' < N ∧ D G' m') G m d := by
+  obtain ⟨hbits, hd, hI⟩ := hs
+  rw [K.body_eq, bodyOf, StateT.run_bind]
+  refine WP.bind ?_
+  show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
+  refine WP.bind (htick hI fun m₁ hI₁ => WP.pure' ?_)
+  -- the errno of a negative code: `0 - (-EINTR) = 4`, `0 - (-ENOENT) = 2`
+  have hsub : ∀ (x y : BitVec 32), Zig.sub true (0 : BitVec 32) x = pure y →
+      ∀ {Q' : BitVec 32 → (ThreadId → γ) → Mem → Nat → Prop} {G' : ThreadId → γ}
+        {m' : Mem} {n' : Nat}, Q' y G' m' n' →
+      P.WP t (ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) x)) :
+        ConcM Tgt (BitVec 32)) Q' G' m' n' :=
+    fun x y hx _ _ _ _ hq => WP.liftMem_pure (by rw [hx]; rfl) rfl hq
+  have herr : ∀ (x : BitVec 32) (e : K.Er), K.errOf x = pure e →
+      ∀ {Q' : K.Er → (ThreadId → γ) → Mem → Nat → Prop} {G' : ThreadId → γ}
+        {m' : Mem} {n' : Nat}, Q' e G' m' n' →
+      P.WP t (ConcM.liftMem (StateT.lift (K.errOf x)) : ConcM Tgt K.Er) Q' G' m' n' :=
+    fun x e hx _ _ _ _ hq => WP.liftMem_pure (by rw [hx]; rfl) rfl hq
+  fsym [ulock_wake_wp (P := P) (t := t) (p := p) (all := all) hbits hword hpick hwake,
+    hsub _ _ (show Zig.sub true (0 : BitVec 32) 4294967292#32 = pure 4#32 from rfl),
+    hsub _ _ (show Zig.sub true (0 : BitVec 32) 4294967294#32 = pure 2#32 from rfl),
+    herr _ _ K.err_intr, herr _ _ K.err_noent, K.intr_beq, K.noent_intr, K.noent_fault,
+    K.noent_beq, K.again_rep, K.again_ret]
+
+/-- **`Thread.Futex.wake(p, c)`** (macOS, `c ≠ 0`) at a live word `p`, by a caller that supplies
+the steps of its primitive at an invariant `I` of the wake's place: the loop's tick (`htick`,
+paid from the caller's part), the oracle stop before each wake (`hpick`) and the OS wake of one
+waiter, or of all for `c > 1` (`hwake`: done, `D`, after a wake of some `j` waiters; still at
+`I` after a spurious `EINTR`, when std wakes again). -/
+theorem wake_wp (_hcost : P.cost = none) {t : ThreadId} {p : Ptr} {c : BitVec 32} (hc : c ≠ 0)
+    {I D : (ThreadId → γ) → Mem → Prop}
+    (hword : ∀ G m, I G m → m.wordAt p = true)
+    (htick : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ m', I G m' → Q () G m' d) → P.WP t (ConcM.liftMem Zig.tick : ConcM Tgt Unit) Q G m d)
+    (hpick : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Nat → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ k, d = k + 1 → ∀ a G₁ m', I G₁ m' → Q a G₁ m' k) →
+      P.WP t (Os.pick (fun _ => 2) : ConcM Tgt Nat) Q G m d)
+    (hwake : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat}
+      {Q : Option Nat → (ThreadId → γ) → Mem → Nat → Prop}, I G m →
+      (∀ k, d = k + 1 → ∀ r G₁ m', ((∃ j, r = some j) ∧ D G₁ m' ∨ r = none ∧ I G₁ m') →
+        Q r G₁ m' k) →
+      P.WP t (Os.futexWake p false (if Zig.gt false c (1 : BitVec 32) then none else some 1) true :
+        ConcM Tgt (Option Nat)) Q G m d)
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hI : I G m) (h : ∀ G' m' d', d' < n → D G' m' → Q () G' m' d') :
+    P.WP t (K.wake p c) Q G m n := by
+  have hc' : (c == (0 : BitVec 32)) = false := beq_false_of_ne hc
+  rw [K.wake_eq, LinuxWakeCode.wakeOf, hc', if_neg Bool.false_ne_true, K.impl_eq, implOf]
+  fsym [WP.loop (P := P) (t := t) (K.body p) K.again
+      (fun (s : K.σ) G' m' d' => K.opOf s = ulOp (Zig.gt false c (1 : BitVec 32)) ∧ d' ≤ n ∧ I G' m')
+      (fun _ => 0)
+      (fun r G' m' d' => r.1 = K.ret ∧ d' < n ∧ D G' m')
+      (K.wake_body (P := P) (t := t) (p := p) (all := Zig.gt false c (1 : BitVec 32))
+        hword htick hpick hwake n),
+    K.op_pre, K.fin_ret, h]
+
+end DarwinWakeCode
 
 namespace ThreadFutexCode
 
