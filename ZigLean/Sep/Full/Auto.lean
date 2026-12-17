@@ -640,19 +640,19 @@ where
     | _ => acc
 
 /-- The remainders `z % m` of natural numbers in `e` by a divisor `m` that is neither a literal
-(which `omega` reads) nor a symbolic power of two (`powTerms`). -/
-partial def symMods (e : Expr) : Array Expr :=
-  go e #[]
-where
-  go (e : Expr) (acc : Array Expr) : Array Expr :=
-    let acc := if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat &&
-        e.appArg!.nat?.isNone && !isSymPow e.appArg! && !acc.contains e then acc.push e else acc
-    match e with
-    | .app f a => go a (go f acc)
-    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
-    | .letE _ t v b _ => go b (go v (go t acc))
-    | .mdata _ b | .proj _ _ b => go b acc
-    | _ => acc
+(which `omega` reads) nor a symbolic power of two (`powTerms`); not under a binder whose variable
+they name (`∀ i, … (h + i) % c …`: no fact about them is a term of the context). Added to `acc`,
+each once. -/
+partial def symMods (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  let acc := if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat &&
+      (e.getArg! 1).isConstOf ``Nat && e.appArg!.nat?.isNone && !isSymPow e.appArg! &&
+      !e.hasLooseBVars && !acc.contains e then acc.push e else acc
+  match e with
+  | .app f a => symMods a (symMods f acc)
+  | .lam _ t b _ | .forallE _ t b _ => symMods b (symMods t acc)
+  | .letE _ t v b _ => symMods b (symMods v (symMods t acc))
+  | .mdata _ b | .proj _ _ b => symMods b acc
+  | _ => acc
 
 /-- The hypotheses (propositions) of the context. -/
 def propHyps : MetaM (Array LocalDecl) := do
@@ -1421,16 +1421,14 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
       return none
     if let some pf := r then out := out.push pf
   -- remainders by other divisors (`x % y`, ledger #arith-rem-divisor-bound): at most `x`, and
-  -- below `y` where `omega` shows `0 < y`
-  let mut divs := #[]
-  for e in srcs do
-    for x in symMods e do unless divs.contains x do divs := divs.push x
-  for m in divs do
+  -- below `y` where `omega` shows `0 < y` (within the probe's budget for the case facts: a
+  -- divisor that no fact bounds is the common case)
+  for m in srcs.foldl (fun acc e => symMods e acc) #[] do
     let (z, M) := (m.appFn!.appArg!, m.appArg!)
     out := out.push (← mkAppM ``Nat.mod_le #[z, M])
     let base := facts ++ out
     if let some h ← probe (mkApp2 (mkConst `fsym.modpos) M (toExpr cases)) base.size
-        (omegaFacts base (← mkAppM ``LT.lt #[mkNatLit 0, M]) cases) then
+        (omegaFacts base (← mkAppM ``LT.lt #[mkNatLit 0, M]) cases (budget := true)) then
       out := out.push (← mkAppM ``Nat.mod_lt #[z, h])
   return out
 
