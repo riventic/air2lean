@@ -408,8 +408,8 @@ with other jobs, so differences below about 20% are noise):
   the large `refine` chains (`handoff_completes` 3.4 s; the other theorems it named, `sig_body`,
   `fwait_spec`, `wus_spec` and `inv_finish`, went when both proofs moved to the full-state
   logic). `WaitGroup`'s proof is now split over `Proofs/Threadsync/WaitGroup/` (#640), whose
-  modules are in the `threadsync` workload's `proof_modules`; its heaviest steps, `wp_wgWait`
-  (`Wait.lean`) and `task_spec` (`Task.lean`), raise `maxHeartbeats`. Other
+  modules are in the `threadsync` workload's `proof_modules`; its heaviest steps, `task_wp` and
+  `wp_wgWait` (the walks of the code structure, `WaitGroup/Code.lean`), raise `maxHeartbeats`. Other
   `have _ : x = pure a := h` steps exist in `Proofs/Lists` and `ZigLean/Sep`; they are not
   hotspots.
 

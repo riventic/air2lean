@@ -85,6 +85,12 @@ def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.F
         else (folds, dead.insert i.id))
     (({}, {}) : Std.HashMap InstId Drop.Fold × Std.HashSet InstId)).1
 
+/-- The first static type of each instruction ID of `f` (`Func.allInsts` order): a guess that
+the checks of a theorem that reads it (`DupCheck.typedAt` at every instruction) confirm. A
+table, not a search: the checks read it at every instruction. -/
+def typeTable (f : Func) : Std.HashMap InstId TyId :=
+  f.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
+
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
 obligation (`Drop.dropOk`) for the relation `r`:
@@ -103,9 +109,9 @@ def dropBound (r : Sem.Rel) (pre post : Func) : Bool :=
   -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
   let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
   let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
-  let types : Std.HashMap InstId TyId := pre.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
   let D : InstId → Bool := dead.contains
   let F : InstId → Option Drop.Fold := (folds[·]?)
+  let types := typeTable pre
   let T : InstId → Option TyId := (types[·]?)
   Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
 
@@ -147,12 +153,23 @@ def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
 /-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
 def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
 
-/-- Native binding evidence for `DupCheck.execFunc_dup` under TRU-02: `post` is the complete
-`pre` without the comparisons that repeat an earlier checked one with only still instructions
-between, and their checks, among the instructions that `post` lacks (`DupCheck.dupFunc` drops
-nothing else), and each `alloc` of `pre` keeps its register classification (`Walk.keeps`, the
-theorem's obligation). The dropped set is only a guess. -/
-def dupBound (pre post : Func) : Bool := dropWalkBound DupCheck.dupHead pre post
+/-- Native binding evidence for `DupCheck.execFunc_dupTyped` under TRU-02: every instruction of
+`pre` has its type in the table `T` (the theorem's first obligation), `post` is the complete
+`pre` without the comparisons that repeat an earlier checked one at its type with only still
+instructions between (with an operand that is no pointer at its static type, `DupCheck.noPtr`: any
+instruction that binds neither) and the comparisons `x <= x + y` after their `add` at an unsigned
+type that `x`'s type in `T` compares at (`DupCheck.addLe`), and their checks, among the
+instructions that `post` lacks (`DupCheck.dupTypedFunc` drops nothing else), and each `alloc` of
+`pre` keeps its register
+classification (`Walk.keeps`, the second obligation). The dropped set and `T` are only
+guesses. Where the type table's check fails (an ID bound at two types), the evidence for
+`DupCheck.execFunc_dup` (an integer constant operand, no typing obligation) still binds. -/
+def dupBound (pre post : Func) : Bool :=
+  let types := typeTable pre
+  let T : InstId → Option TyId := (types[·]?)
+  (Walk.everyBody (DupCheck.typedAt T) pre.body.toList &&
+    dropWalkBound (DupCheck.typedHead pre T) pre post) ||
+  dropWalkBound DupCheck.dupHead pre post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
 `pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
@@ -166,7 +183,7 @@ def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre)
 
 * an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
   rewrite whose input decodes as its output, as `versionTags`' renames do), `boolOpsBound`
-  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dup`);
+  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * the refinement `⊑`, where the function before is stuck only on values that Sema's typing
   excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no integer of
   the constant's width).
