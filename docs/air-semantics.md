@@ -1001,7 +1001,9 @@ Globals (row *Globals*) add three functions at each version: `layout.writeTable`
 `var` table of `[3]u32`), `slices.bump` (a load and a store of a `var u32`) and
 `slices.indexOfScalar` (a constant array literal, read through a slice of its block). With the
 merged families the pins are 95 of 191 functions at Zig 0.17.1 and 96 of 191 at Zig 0.16.0.
-BOUNDED_RUN No corpus function keeps a globals reason: the other three with a pointer to a global
+The bounded run on x86_64-linux (`--examples "layout slices"`) compares 40 functions at 0.17.1
+(11956 cases: 10666 values, 1019 panics, 271 pinned `.illegal`) and 41 at 0.16.0 (12256 cases:
+10966 values, the same others), with no disagreement and nothing stuck. No corpus function keeps a globals reason: the other three with a pointer to a global
 (`layout.applyOp` and `layout.twice`, which call through a function value, and `lists.evens`) are
 outside for another reason, and no corpus program has an `extern` or
 `threadlocal` global.
