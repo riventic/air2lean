@@ -399,8 +399,4 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
     if 0 < b && b < aligns[id]! then aligns := aligns.set! id b
   return { defs, keys, named := named.size, ids, aligns }
 
-/-- The blocks of the globals of `f` (`GlobalBlocks.ids`). -/
-def GlobalBlocks.idsOf {κ : Type} (gb : GlobalBlocks κ) (f : Func) : Array Nat :=
-  ((gb.ids.find? (·.1 == f.name)).map (·.2)).getD #[]
-
 end Air2Lean

@@ -1498,7 +1498,7 @@ mutual
 optionals and aggregates at any depth. `none`: no value here (see §Globals). -/
 def initVal (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
   | .ptrConst t g off =>
-    if f.plainPtr t then (blockOf g).map fun b => .ptr ⟨some b, Int.ofNat off⟩ else none
+    if f.plainPtr t then (blockOf g).map fun b => Value.ptr ⟨some b, Int.ofNat off⟩ else none
   | .sliceConst t p n =>
     if f.plainSlice t then
       match initVal f blockOf p, n with
@@ -1506,9 +1506,9 @@ def initVal (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
       | _, _ => none
     else none
   | .optNull t => if optTy f t then some .optNone else none
-  | .optSome t v => if optTy f t then (initVal f blockOf v).map .optSome else none
+  | .optSome t v => if optTy f t then (initVal f blockOf v).map Value.optSome else none
   | .agg t ⟨elems⟩ =>
-    if aggCount? f t == some elems.length then (initVals f blockOf elems).map .ofList else none
+    if aggCount? f t == some elems.length then (initVals f blockOf elems).map Value.ofList else none
   | .float t bits => match floatTy? f t with
     | some fmt =>
       let x := Zig.Float.ofBits (BitVec.ofNat fmt.width bits)
@@ -1553,7 +1553,7 @@ def withGlobals (p : Program) :
     Except String (Program × List (Array Zig.Byte × Nat × Zig.BlockKind)) := do
   let blockOf (ids : Array Nat) (g : Nat) : Option Nat := (ids[g]?).filter (· != noGlobalBlock)
   let gb := assignGlobalBlocks p.funcs fun f ids g => initBytes f (blockOf ids) g
-  let blocks ← gb.defs.zipIdx.toList.mapM fun ((k, j), id) => do
+  let blocks : List (Array Zig.Byte × Nat × Zig.BlockKind) ← gb.defs.zipIdx.toList.mapM fun ((k, j), id) => do
     let some f := p.funcs[k]? | throw "a global block without its function"
     let some g := f.globals[j]? | throw s!"{f.name}: a global block without its global"
     let label := g.name.getD s!"an unnamed constant of {f.name}"

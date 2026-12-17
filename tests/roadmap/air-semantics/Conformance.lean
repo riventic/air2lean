@@ -443,7 +443,8 @@ def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
     | .ok funcs =>
       -- The globals' blocks; without them (`withGlobals` fails) the memory starts empty and
       -- every pointer constant is outside the coverage (`globalReason`).
-      let (p, blocks) := match withGlobals ⟨funcs, #[]⟩ with
+      let (p, blocks) : Program × List (Array Zig.Byte × Nat × Zig.BlockKind) :=
+        match withGlobals ⟨funcs, #[]⟩ with
         | .ok r => r
         | .error _ => (⟨funcs, #[]⟩, [])
       let start := Zig.Mem.ofGlobals .fresh blocks
