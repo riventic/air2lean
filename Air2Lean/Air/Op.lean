@@ -72,7 +72,7 @@ inductive Ty where
   (`docs/architecture-audit/2026-11-26-std-model-handles.md`). Its only constant is
   `Io.Group.init`, a `Val.agg` without elements. -/
   | ioGroup
-  /-- `std.Io.Future(T)` (0.16.0): the model's `Zig.Future` (`ZigLean/Conc/Future.lean`) of the
+  /-- `std.Io.Future(T)` (0.16.0, 0.17.1): the model's `Zig.Future` (`ZigLean/Conc/Future.lean`) of the
   result type `result`. Its `any_future` field (`?*Io.AnyFuture`) is the model's runtime record,
   held in memory as a model handle. -/
   | future (result : TyId)
@@ -100,6 +100,15 @@ primitive, or one declared outside the standard library. An unknown id is not. -
 def opaqueTy (types : Array Ty) (id : TyId) : Bool :=
   match types[id]? with
   | some (.opaque _ std) => !std
+  | _ => false
+
+/-- `@fieldParentPtr` to a parent of type `ty` is unchecked illegal behaviour unless the field
+pointer is that field of a parent (langref `@fieldParentPtr`, 0.14.1 to 0.17.1): the parents
+with no defined layout, an `auto` struct, an `auto` union (bare or tagged) and a tuple.
+`docs/illegal-behavior.md` row 40; `Zig.checkParent`. -/
+def parentUnchecked : Ty → Bool
+  | .struct _ layout _ | .union _ layout _ _ => layout == "auto"
+  | .tuple _ => true
   | _ => false
 
 /-- Float widths supported by parsing and the checked model. -/
@@ -302,14 +311,25 @@ structure Layout where
   `normalize` rewrote to the bit-pointer into the vector's integer (`lanePtrLayout`).
   Set by `normalize`, never by the exporter; other backends lay out lanes differently. -/
   packedLanes : Bool := false
-  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend
-  (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it is
-  padded to its alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
-  vector is bit-packed (`x86BoolVecSize`). A lane pointer `*align(a:0:n:i) T` of such a file
-  with an integer or float lane `T` (`Layout.laneStridePtr`): the vector's address, the lane's
+  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend or the C
+  backend (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and
+  it is padded to its alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc` at
+  `Zig.VecStride.align`), a `bool` vector is bit-packed (`x86BoolVecSize`) on the x86_64 backend
+  and a byte a lane on the C backend (`arrayLanes`). A lane pointer `*align(a:0:n:i) T` of an
+  x86_64-backend file (`Dialect.laneStridePtrs`) with an integer or float lane `T`
+  (`Layout.laneStridePtr`): the vector's address, the lane's
   cell at byte `i * @sizeOf(T)` (`normalize` clears its `hostSize`, the exporter's lane count).
   Set by `normalize`, never by the exporter. -/
   stridedLanes : Bool := false
+  /-- With `stridedLanes`: the vector is the array `[n]T` of the C backend
+  (`Dialect.arrayVectorLanes`, `Zig.VecStride.array`): aligned as its lane, no padding, a `bool`
+  lane in a byte of its own. Without it the self-hosted x86_64 backend's rule
+  (`Zig.VecStride.x86`). Set by `normalize`, never by the exporter. -/
+  arrayLanes : Bool := false
+  /-- A vector type of a C-backend profile without the native evidence of `arrayLanes`
+  (`Dialect.vectorLayoutUnprobed`: another target, version or build mode): `modelLayout`
+  rejects it in memory. Set by `normalize`, never by the exporter. -/
+  unprobedLanes : Bool := false
   /-- With `stridedLanes`: the profile CPU's features that set the vector's alignment
   (`Zig.X86VecCpu`'s `avx`, `boolAvx`, `avx512f`; `Dialect.x86VecAvx`, `x86VecBoolAvx`,
   `x86VecAvx512f`). Set by `normalize`, never by the exporter. -/
@@ -327,6 +347,10 @@ structure Layout where
   (`modelLayout`) and storage encoding (`emitStorageEnc`) take it. Set by `normalize` from the
   profile, never by the exporter, as `ptrBytes`. -/
   alignCap : Option Nat := none
+  /-- An `f80`'s integer words in memory at a big-endian profile (`Dialect.f80Words`,
+  `Zig.floatEncOf`'s `ws`); `[]` (one integer) elsewhere, where the words give the same bytes.
+  Set by `normalize` from the profile, never by the exporter, as `alignCap`. -/
+  floatWords : List Nat := []
   /-- Semantic attributes of the type entry that the translator does not model, with a value
   other than the one it accepts (`Air2Lean/Air/Schema.lean` `unmodeledAttrs`): a non-generic
   pointer address space, a comptime field. `Check.checkTy` rejects a used type with any. -/
@@ -1011,6 +1035,8 @@ structure Func where
   /-- The OS component of the profile's target triple (`linux`, `macos`); empty for a legacy
   profile. Selects the trusted OS model's ABI (`Zig.Os.Target`). -/
   targetOs : String := ""
+  /-- The profile's transcendental-function key (`BuildProfile.libmKey`, `Zig.LibmImpl`). -/
+  libmKey : String := ""
   /-- The compilation's error numbering, code `i + 1` = `errorTable[i]`, from the exporter's
   `error-table.air2lean` beside the AIR files (`docs/air-json.md` §Error table, L10); `none`
   without one. Integer/error casts translate only with it. -/
@@ -1024,7 +1050,7 @@ structure Func where
   abiCalls : Array AbiCall := #[]
 
 /-- A single or many pointer type through which an access is an ordinary memory access: not a
-slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`, and
+slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and
 a field pointer of it is `Zig.ptrProjectNonnull` before 0.16) and not a bit-pointer into a packed
 field. The AIR semantics (`Air2Lean.Sem`) and its certificate fragment share this definition. -/
 def Func.plainPtr (f : Func) (t : TyId) : Bool :=

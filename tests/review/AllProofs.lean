@@ -39,8 +39,15 @@ import Proofs.Threads.Counter
 import Proofs.Threads.Disjoint
 import Proofs.Threads.Proofs
 import Proofs.Threadsync.Deadline
+import Proofs.Threadsync.DeadlineInit
+import Proofs.Threadsync.CondCode
+import Proofs.Threadsync.CondCases
+import Proofs.Threadsync.EventCode
+import Proofs.Threadsync.EventCases
 import Proofs.Threadsync.Handoff
+import Proofs.Threadsync.HandoffCases
 import Proofs.Threadsync.Mutex
 import Proofs.Threadsync.WaitGroup
+import Proofs.Threadsync.WaitGroupCases
 import Proofs.Variants.Proofs
 import Proofs.Vectors.Proofs

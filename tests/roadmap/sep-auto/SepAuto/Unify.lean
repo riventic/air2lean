@@ -1,4 +1,5 @@
 import ZigLean.Sep.Full.Auto
+import ZigLean.Mem.Width
 
 /-!
 # `fsym`: planning order and terms equal up to arithmetic (`docs/proof-automation.md` §Planner)
@@ -15,7 +16,9 @@ The cases come from the generated `std.mem.Allocator` wrappers (`tests/roadmap/a
 * **hypotheses equal up to arithmetic** (`assumptionEq`): a rule's side condition
   `I.fits x.toNat 0` by `I.fits (n + 1) 0`;
 * **hypotheses equal up to unfolding**: a side condition about a structure value's field
-  (`{ names := … }.names.contains e = true`) by a hypothesis that unfolds to it.
+  (`{ names := … }.names.contains e = true`) by a hypothesis that unfolds to it;
+* **a rule's binder** (`ptrProject p (·.elem size ?i)`) unifies only by well-typed assignments:
+  a 64-bit index is not matched to a 32-bit one (ledger unify-binder-ill-typed).
 -/
 
 namespace SepAuto.Unify
@@ -104,6 +107,54 @@ example (g : String → MemM Unit) (e e' : String)
     have : FTotalTriple emp (g e) (fun _ => emp) := by fsym [hR]
   trivial
 
+/-- A generated non-exhaustive enum (as the translator's `mem_Alignment`): its bits and a named
+literal per tag, a plain (not reducible) definition. -/
+structure Align where
+  bits : BitVec 6
+
+def Align.«1» : Align := ⟨(0 : BitVec 6)⟩
+
+/-- A value of the type through a definition that is not a literal. -/
+def Align.ofLog2 (k : BitVec 6) : Align := ⟨k⟩
+
+/-- A command of a constant head whose body does not give the rules' postcondition. -/
+def allocAt (_ : Align) : MemM Unit := pure ()
+
+/-- **A rule at a named literal for a call at the same value in constructor form** (Zig 0.14.1
+computes `Alignment.fromByteUnits(1)` at run time, `{ bits := 0#6 }`; ledger
+`enum-literal-unify`). -/
+theorem literal_rule_ctor_call (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫)) :
+    FTotalTriple emp (allocAt { bits := 0#6 }) (fun _ => ⟪R⟫) := by
+  fsym [hA]
+
+/-- And back: a rule in constructor form for a call at the literal. -/
+theorem ctor_rule_literal_call (R : Prop) (hA : FTotalTriple emp (allocAt ⟨0#6⟩) (fun _ => ⟪R⟫)) :
+    FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫) := by
+  fsym [hA]
+
+/-- A value through another definition: compared by its type, not by its name. -/
+theorem literal_rule_defined_call (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫)) :
+    FTotalTriple emp (allocAt (Align.ofLog2 0#6)) (fun _ => ⟪R⟫) := by
+  fsym [hA]
+
+set_option linter.unusedVariables false in
+/-- Rejected: another value. -/
+example (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R⟫)) : True := by
+  fail_if_success
+    have : FTotalTriple emp (allocAt ⟨1#6⟩) (fun _ => ⟪R⟫) := by fsym [hA]
+  trivial
+
+-- The value types: words, numbers, enumerations, structures of values and proofs; not a
+-- command, a function or a container.
+open Lean Meta in
+run_meta do
+  for (ty, want) in [(mkConst ``Align, true), (mkConst ``Bool, true), (mkConst ``Nat, true),
+      (mkApp (mkConst ``Fin) (mkNatLit 3), true), (mkConst ``Ordering, true),
+      (← mkAppM ``MemM #[mkConst ``Unit], false), (mkConst ``Zig.Ptr, false),
+      (mkConst ``String, false), (← mkArrow (mkConst ``Nat) (mkConst ``Nat), false)] do
+    unless (← Zig.Full.Auto.isValueType ty) == want do
+      throwError "isValueType {ty}: expected {want}"
+
 /-- A buffer: nothing when empty, else a region (a list's `buf`, `Proofs/Lists/Append.lean`). -/
 def Buf (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) : FAssn :=
   if bs.size = 0 then emp else up (regionIn p A S K 1 bs)
@@ -114,5 +165,44 @@ theorem post_if_exists (p : Ptr) (A S : Nat) (K : BlockKind) (cs : Array Byte) (
     FTotalTriple (up (regionIn p A S K 1 cs)) (pure ())
       (fun _ => FAssn.ex fun bs => ⟪bs.size = 4⟫ ⋆ Buf p A S K bs) := by
   fsym
+
+/-! ### A rule's binder unifies only by well-typed assignments (ledger unify-binder-ill-typed) -/
+
+section UnifyBinder
+open Lean Meta Zig.Full.Auto
+
+/-- `unifyKeyed` on the 64-bit item-pointer pattern of `ptrProject_elem_of`,
+`fun x => x.elem 1 ?i` (`?i : BitVec 64`), and the 32-bit item pointer of a wasm32 translation,
+`fun x => x.elemOf 1 (4 : BitVec 32)`: whether it unifies them, and `?i`'s value. -/
+def unifyBinderWidths : MetaM (Bool × Expr) := do
+  let bv (n : Nat) := mkApp (mkConst ``BitVec) (mkNatLit n)
+  let item (f : Expr → MetaM Expr) : MetaM Expr :=
+    withLocalDeclD `x (mkConst ``Zig.Ptr) fun x => do mkLambdaFVars #[x] (← f x)
+  let i ← mkFreshExprMVar (bv 64)
+  let pat ← item fun x => pure (mkApp3 (mkConst ``Zig.Ptr.elem) x (mkNatLit 1) i)
+  let four ← mkAppOptM ``OfNat.ofNat #[bv 32, mkRawNatLit 4, none]
+  let tgt ← item fun x => mkAppM ``Zig.Ptr.elemOf #[x, mkNatLit 1, four]
+  return (← unifyKeyed pat tgt, ← instantiateMVars i)
+
+/-- **Rejected where it is made**: `isDefEq` alone sets `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }` (a
+`Fin (2 ^ 32)` in a `BitVec 64`, by structure eta), which only the kernel rejected, at the end
+of the walk; `unifyKeyed` fails and leaves `?i` unassigned. -/
+def unifyBinderRejected : MetaM Unit := do
+  let (ok, v) ← unifyBinderWidths
+  if ok then throwError "unify-binder-ill-typed: unified, with ?i := {v}"
+  unless v.isMVar do throwError "unify-binder-ill-typed: rejected, but ?i := {v} was kept"
+
+run_meta unifyBinderRejected
+
+/-- The walk: a 64-bit item-pointer rule (`ptrProject_elem_of`) does not take the step on a
+32-bit item pointer; a rule that fits it does (`ptrProject_of` here: the item pointer as
+`p.add k`, by unfolding). -/
+theorem project_elemOf_32 (p : Ptr) (n : BitVec 32) (A S : Nat) (K : BlockKind) (bs : Array Byte)
+    (hn : n.toNat = bs.size) (hpos : 0 < bs.size) :
+    FTotalTriple (up (regionIn p A S K 1 bs)) (do let _ ← Zig.ptrProject p (·.elemOf 1 n); pure ())
+      (fun _ => up (regionIn p A S K 1 bs)) := by
+  fsym
+
+end UnifyBinder
 
 end SepAuto.Unify

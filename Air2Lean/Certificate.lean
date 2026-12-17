@@ -192,7 +192,8 @@ def printGlobal (g : Global) : String :=
 def printDialect (d : Dialect) : String :=
   s!"\{ version := {repr d.version}, arch := {str d.arch}, os := {str d.os}, ptrBytes := {d.ptrBytes}, " ++
   s!"endian := {repr d.endian}, errorSetBits := {d.errorSetBits}, backend := {str d.backend}, " ++
-  s!"buildMode := {str d.buildMode}, noLibc := {bool d.noLibc} }"
+  s!"buildMode := {str d.buildMode}, noLibc := {bool d.noLibc}, " ++
+  s!"features := {repr d.features}, floatSemantics := {repr d.floatSemantics} }"
 
 /-- Constructor quotation of the whole decoded `Func`, including every source field and
 operations outside the proof fragment (the round trip compares it with the decoded golden AIR).
@@ -1514,9 +1515,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
     "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).",
     "A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a",
-    "generic theorem (`CanonCertificate.bound`: `renumber` to `Renumber.execFunc_rename`, `0 <= x`",
-    "checks to `TrueCheck.execFunc_zeroLe`); that binding is per function, and the program-level",
-    "renaming stays trusted:", ""]
+    "generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md",
+    "§Canonicalization lists); that binding is per function, and the program-level renaming",
+    "stays trusted:", ""]
   let firedOf : Std.HashMap String (Array String) := .ofList canonFired.toList
   for f in funcs do
     let some fired := firedOf[f.name]? | throw s!"no Canon trace for {f.name}"

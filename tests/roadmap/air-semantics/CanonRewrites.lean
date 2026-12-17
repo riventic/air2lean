@@ -150,8 +150,8 @@ def unchanged (name : String) (rewrite : RawFunc → RawFunc) (f : RawFunc) : St
   (name, rewrite f == f)
 
 def checks : List (String × Bool) := [
-  ("versionTags.int.bit_and", (versionTags (bitAnd tU8)).toOption.bind (tagOf · 2) == some "bit_and"),
-  ("versionTags.bool.bit_and", (versionTags (bitAnd tBool)).toOption.bind (tagOf · 2) == some "bool_and"),
+  ("boolOps.int.bit_and", tagOf (boolOps (bitAnd tU8)) 2 == some "bit_and"),
+  ("boolOps.bool.bit_and", tagOf (boolOps (bitAnd tBool)) 2 == some "bool_and"),
   ("argRanks.slot", ((argRanks ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
   -- The trace parameter is the new last one (instruction 2), and the call passes it.
   ("errTraces.call", ((errTraces traced).toOption.map fun f =>

@@ -7,11 +7,11 @@
 # (mutant.sh). Every Lean file is a module of the fixture's library AllocFba
 # (tests/roadmap/lakefile.toml), built by Lake with what it imports (scripts/fixtures.py; run it
 # under scripts/build-guard.py). Needs a built translator; runs no compiler. The AIR is
-# exports.json's export, pinned by exports.lock.json (scripts/fixture-exports.py), of Zig 0.16.0
-# and 0.17.1. The retained translation is 0.17.1's; over 0.16.0's, in a check tree, the whole
-# library is built and audited again (README, "Zig 0.16.0 and 0.17.1"). With AIR2LEAN_NATIVE_ZIG
-# (a stock Zig 0.16.0 or 0.17.1), also builds and runs native.zig and compares it with
-# expected.txt.
+# exports.json's export, pinned by exports.lock.json (scripts/fixture-exports.py), of Zig 0.14.1,
+# 0.15.2, 0.16.0 and 0.17.1. The retained translation is 0.17.1's; over each other version's, in a
+# check tree, the whole library is built and audited again (README, "Every Zig version"). With
+# AIR2LEAN_NATIVE_ZIG (a stock Zig of a supported version), also builds and runs native.zig and
+# compares it with expected.txt.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -64,35 +64,70 @@ grep -q "@returnAddress must have type usize" "$work/retaddr64.err" \
 # Axioms of every theorem of the proof modules, from the built environment: only the standard ones.
 # Named: the theorems, and `FBA.ledger`, a definition (a `ResetLedger` whose fields are proofs).
 named=()
-for name in Wrappers.realloc_of Wrappers.allocSentinel_of FBA.fallocSpec FBA.fthread_alloc \
+for name in FBA.fallocSpec FBA.fthread_alloc \
     FBA.fthread_resize FBA.fthread_remap FBA.fthread_free FBA.freset_spec FBA.fown_init \
     FBA.fallocator_init FBA.fallocator_creation FBA.fallocSpec.creation FBA.ledger \
     FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room FBA.fown_init_at \
-    Client.client_spec Client.client_start; do
+    Wrappers.realloc_of Wrappers.allocSentinel_of Client.client_spec; do
   named+=(--declaration "AllocFba.$name")
 done
-check_library() {  # the library, including creation/domain controls and AllocFba/Eval.lean (`#guard`s)
-  python3 -B scripts/fixtures.py build AllocFba &&
-  python3 -B scripts/fixtures.py audit AllocFba.Client AllocFba.Full \
-    AllocFba.Wrappers AllocFba.Creation AllocFba.CreationDomain "${named[@]}"
-}
-check_library
-# The same proof text over the Zig 0.16.0 translation, in a check tree with it in place of the
-# retained one (scripts/check-tree.py: the tree clones the root build). The allocator's entries
-# (`heap_FixedBufferAllocator_*`) translate to the same code in both versions; 0.16.0's wrappers
-# push no result slot and frame the stack token (Wrappers.lean, "Stack room").
-tree=$repo_root/.lake/check-tree/alloc-fba-0.16.0
-translate 0.16.0 "$work/Gen-0.16.0.lean"
-python3 -B scripts/check-tree.py create "$tree" --replace "$here/AllocFba/Gen.lean=$work/Gen-0.16.0.lean"
-(cd "$tree" && check_library)
+modules=(AllocFba.Client AllocFba.Wrappers AllocFba.Full AllocFba.Creation AllocFba.CreationDomain)
+# The library, including creation/domain controls and AllocFba/Eval.lean (`#guard`s).
+python3 -B scripts/fixtures.py build AllocFba
+python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
+  --declaration AllocFba.Client.client_start
+# The same proof text over the Zig 0.16.0, 0.15.2 and 0.14.1 translations, each in a check tree
+# with it in place of the retained one (scripts/check-tree.py: the tree clones the root build).
+# The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code in every
+# version; the wrappers before 0.17.1 push no result slot and frame the stack token (Wrappers.lean,
+# "Stack room"). 0.14.1's AIR is of client-0.14.1/client.zig (its `alignedAlloc` API).
+#
+# Instances are named by their key, which covers their comptime arguments: 0.14.1's
+# `alignedAlloc` instance has another name, which its check tree's proof modules take
+# (scripts/fixtures.py version-names: matched only where each translation has one instance).
+# The start-memory example (AllocFba/Start.lean) names 0.16.0's and 0.17.1's six globals; 0.15.2
+# and 0.14.1 have a seventh (the empty constant their `mem.sliceAsBytes` returns), so their trees
+# build and audit every other module. 0.14.1's wrappers compute the vtable call's alignment at run
+# time (`{ bits := 0#6 }`), which `fsym` compares with the rules' `mem_Alignment.«1»` by value.
+proofs=()
+for f in "$here"/AllocFba/*.lean; do
+  if [ "$(basename "$f")" != Gen.lean ]; then proofs+=("$f"); fi
+done
+for v in 0.16.0 0.15.2 0.14.1; do
+  tree=$repo_root/.lake/check-tree/alloc-fba-$v
+  translate "$v" "$work/Gen-$v.lean"
+  python3 -B scripts/fixtures.py version-names "$here/AllocFba/Gen.lean" "$work/Gen-$v.lean" \
+    "$work/names-$v" "${proofs[@]}"
+  replace=(--replace "$here/AllocFba/Gen.lean=$work/Gen-$v.lean")
+  for f in "$work/names-$v"/*.lean; do
+    if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
+  done
+  python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
+  case $v in
+    0.16.0)
+      (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval AllocFba.Start &&
+        python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
+          --declaration AllocFba.Client.client_start) ;;
+    0.15.2|0.14.1)
+      (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval &&
+        python3 -B scripts/fixtures.py audit "${modules[@]}" "${named[@]}") ;;
+  esac
+done
 bash "$here/mutant.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
-  "$AIR2LEAN_NATIVE_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe "$here/native.zig" --cache-dir "$work/cache" \
+  # Zig 0.14.1 runs native.zig over the client it exports (client-0.14.1/client.zig).
+  native=$here/native.zig
+  case $("$AIR2LEAN_NATIVE_ZIG" version) in
+    0.14.*) mkdir "$work/native-0.14.1"
+            cp "$here/native.zig" "$here/client-0.14.1/client.zig" "$work/native-0.14.1/"
+            native=$work/native-0.14.1/native.zig ;;
+  esac
+  "$AIR2LEAN_NATIVE_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe "$native" --cache-dir "$work/cache" \
     --global-cache-dir "$work/cache" -femit-bin="$work/native"
   "$work/native" 2> "$work/native.txt"
   diff "$here/expected.txt" "$work/native.txt"
   # The same results on wasm32-wasi (32-bit usize and slices), under Node's WASI.
-  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -target wasm32-wasi "$here/native.zig" \
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -target wasm32-wasi "$native" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native.wasm"
   node --no-warnings tests/roadmap/pointer-width/run-wasi.mjs "$work/native.wasm" 2> "$work/native-wasm32.txt"
   diff "$here/expected.txt" "$work/native-wasm32.txt"

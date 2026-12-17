@@ -1,7 +1,7 @@
 import ZigLean.Conc.Spawn
 
 /-!
-# `std.Io.Future` (Zig 0.16.0)
+# `std.Io.Future` (Zig 0.16.0, 0.17.1)
 
 The qualified future API is `Io.async(function, args)`, `Future(T).await(io)`,
 `Future(T).cancel(io)` and the cancelation point `Io.checkCancel(io)`

@@ -6,6 +6,7 @@
     python3 -B scripts/fixtures.py audit --library LIB [MODULE...] [--declaration NAME]...
     python3 -B scripts/fixtures.py mutant NAME --src DIR --fails MODULE [--expect TEXT]...
     python3 -B scripts/fixtures.py instance PRIMARY --subst OLD=NEW... [--rename OLD=NEW...] [--write]
+    python3 -B scripts/fixtures.py version-names RETAINED_GEN FRESH_GEN OUTDIR SOURCE...
     python3 -B scripts/fixtures.py run OUTDIR MODULE:DECL...
     python3 -B scripts/fixtures.py files
 
@@ -47,7 +48,11 @@ Every Lean file of a converted fixture is elaborated by Lake, in one mode:
   layout). Fails unless the instance file equals that text
   byte for byte (`--write`: writes it). Every OLD must occur in both text and path. A `--rename`
   OLD (a generated name that differs between the versions' translations) need occur only in the
-  text.
+  text. A value that differs between the instances (a version's own byte layout, a value the
+  model leaves `.unspecified` at one version) is no part of the shared statement: it lives in
+  the primary's sibling module `Expected.lean`, which the primary imports by its versioned name
+  and which is written for each instance; an instance fails unless its sibling exists and is
+  not the primary's sibling renamed.
 - `run`: runs each DECL (an `IO Unit`, of the built fixture MODULE) in one `lean --run` of the
   fixture package, its standard output to OUTDIR/DECL.txt. The modules must be up to date in
   Lake's trace (`lake build --no-build`), so a run never loads a stale module.
@@ -356,6 +361,8 @@ def mutant(name: str, src: Path, fails: list[str], expect: list[str]) -> int:
 
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
+# The sibling module of an instanced primary that holds the values written for each instance.
+EXPECTED = "Expected.lean"
 
 
 def token(name: str) -> re.Pattern:
@@ -389,6 +396,18 @@ def instance(primary: Path, substs: list[str], write: bool, renames: tuple[str, 
     text = combined.sub(lambda m: mapping[m.group(0)], text)
     path = combined.sub(lambda m: mapping[m.group(0)].replace(".", "/"), path)
     target = Path(path)
+    # The values that differ between the instances: the primary's sibling EXPECTED, written for
+    # each instance (never an instance). Each instance states its own, not the primary's renamed.
+    expected = primary.with_name(EXPECTED)
+    if expected.is_file():
+        own = target.with_name(EXPECTED)
+        renamed = combined.sub(lambda m: mapping[m.group(0)], expected.read_text(encoding="utf-8"))
+        if not own.is_file():
+            raise SystemExit(f"fixtures instance: {own} is missing: write the values of this "
+                             f"instance that differ from {expected}'s")
+        if own.read_text(encoding="utf-8") == renamed:
+            raise SystemExit(f"fixtures instance: {own} is {expected} renamed: values the "
+                             f"instances share belong in {primary}")
     if write:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
@@ -398,6 +417,46 @@ def instance(primary: Path, substs: list[str], write: bool, renames: tuple[str, 
               f"(fixtures.py instance {primary} {' '.join('--subst ' + s for s in substs)} --write)",
               file=sys.stderr)
         return 1
+    return 0
+
+
+def version_names(retained: Path, fresh: Path, outdir: Path, sources: list[Path]) -> int:
+    """Each SOURCE written for the RETAINED translation, with that translation's generic
+    instances named as in FRESH (another Zig version's translation of the same program): to
+    OUTDIR/<name>, only for a source that changes. An instance is named by its key
+    (`<fn>__anon_<key>`, Air2Lean/Air/Anon.lean), which covers its comptime arguments, so one
+    instance can have another name in another version (0.14.1's `alignedAlloc(u8, 4, n)` takes a
+    `u29` where later versions take a `mem.Alignment`). A name that FRESH lacks becomes FRESH's
+    instance of the same function only when each translation has exactly one instance of it;
+    otherwise the instances cannot be matched and the command fails."""
+    def instances(gen: Path) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for name in re.findall(rf"^def ({IDENT})", gen.read_text(encoding="utf-8"), re.M):
+            fn, sep, _ = name.partition("__anon_")
+            if sep:
+                out.setdefault(fn, []).append(name)
+        return out
+    old, new = instances(retained), instances(fresh)
+    defined = {n for names in new.values() for n in names}
+    for source in sources:
+        text = source.read_text(encoding="utf-8")
+        renames = {}
+        for fn, names in old.items():
+            for name in names:
+                if name in defined or not token(name).search(text):
+                    continue
+                if len(names) != 1 or len(new.get(fn, [])) != 1:
+                    print(f"fixtures version-names: {source} uses {name}; {retained} has "
+                          f"{len(names)} and {fresh} {len(new.get(fn, []))} instance(s) of {fn}",
+                          file=sys.stderr)
+                    return 1
+                renames[name] = new[fn][0]
+        if renames:
+            combined = re.compile("|".join(token(n).pattern for n in renames))
+            outdir.mkdir(parents=True, exist_ok=True)
+            (outdir / source.name).write_text(combined.sub(lambda m: renames[m.group(0)], text), encoding="utf-8")
+            print(f"fixtures version-names: {source.name}: "
+                  + " ".join(f"{a}={b}" for a, b in sorted(renames.items())), file=sys.stderr)
     return 0
 
 
@@ -459,6 +518,11 @@ def main(argv: list[str]) -> int:
     p.add_argument("--subst", action="append", required=True)
     p.add_argument("--rename", action="append", default=[])
     p.add_argument("--write", action="store_true")
+    p = sub.add_parser("version-names")
+    p.add_argument("retained", type=Path)
+    p.add_argument("fresh", type=Path)
+    p.add_argument("outdir", type=Path)
+    p.add_argument("sources", type=Path, nargs="+")
     p = sub.add_parser("run")
     p.add_argument("outdir", type=Path)
     p.add_argument("mains", nargs="+")
@@ -494,6 +558,8 @@ def main(argv: list[str]) -> int:
         return mutant(a.name, a.src, a.fails, a.expect)
     if a.command == "instance":
         return instance(a.primary, a.subst, a.write, a.rename)
+    if a.command == "version-names":
+        return version_names(a.retained, a.fresh, a.outdir, a.sources)
     if a.command == "run":
         return run(a.outdir, a.mains)
     print("\n".join(files()))

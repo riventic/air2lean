@@ -30,7 +30,7 @@ are updates that read the labels from the memory (`EUpd.arr_join`, `EUpd.arr_unf
 `FTotalTriple.arr_load` and `FTotalTriple.arr_store` (an in-bounds item `p.elem (Enc.size T) i`
 at the type's alignment; the array stays whole, the bound `i.toNat < xs.length` is a side
 condition; item `0` through `p` itself, the form the walk gives `p.elem _ 0`, by
-`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elem_of` and the provider
+`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elemOf_of` (an index of any width) and the provider
 `Live.arr`. For example:
 
 ```lean
@@ -89,8 +89,8 @@ caller's buffer:
 `Ring_count` (`ringQueue`, no step; the representation `ring q C xs` is the header, the cells and
 `xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`), and
 `QueueAdt/Shift.lean` for the linear array of `u16` items whose `pop` moves the rest down
-(`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over the cells after the
-moves so far, `QueueAdt/Moved.lean`). Each operation is one `fsym` walk with the
+(`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over its generated
+invariant, `QueueAdt/Inv.lean`, the cells in the closed form `arrMove`). Each operation is one `fsym` walk with the
 implementation's update at its return. `QueueAdt/Clients.lean` proves the generated clients for
 every contract over the operations they call, with `S.Rep` opaque and the contract's
 specifications as the only rules: `rotate_spec`/`rotateShift_spec` (the front item moves to the

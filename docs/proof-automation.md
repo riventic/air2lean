@@ -359,7 +359,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `have`s); their unknowns become leading binders (fresh at each use), and a local that the walk
   replaced (a substitution reintroduces the hypotheses after the variable it eliminates) is the
   current local of the same name and type, else a binder of the term (`refreshUser`). Commands of one head are unified argument by argument: a
-  mismatch never unfolds `load`/`store`. A rule about a part of the precondition is framed (the
+  mismatch never unfolds `load`/`store`. Ground arguments of different heads are compared by
+  evaluation when their type is a value type (`isValueType`: a word, a number, an enumeration,
+  a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
+  `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
+  `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
   part is matched structurally, the rest is the frame). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
@@ -376,7 +380,13 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (its definition is by cases on it: `lseg X cur none zs` at a list walk's test `cur.isSome`) is
   split when each of its cases decides the condition (`ghostSplit?`, a probe: the case's atom
   unfolds and its facts go into the context; ledger #list-walk-step). A
-  `throw` must be unreachable (the facts are contradictory).
+  `throw` must be unreachable (the facts are contradictory). So may any branch where the walk
+  would stop (a return that neither the planner nor the caller's updates close, a command without
+  a rule, a loop invariant without a plan at the entry): it is closed when its context is
+  contradictory (a call's outcome `⟪xs.length < C⟫` under a hypothesis `¬ xs.length < C`:
+  `refute`, the hypotheses read reducibly, else the arithmetic solver's probe on `False`); only a
+  stop pays for the check (ledger #branch-end-hyp-contradiction; regressions `SepAuto/Walk.lean`,
+  `branch_*_refuted`).
 * **A rule's precondition that is not literally in the state** is planned: the planner closes
   `EUpd P (P₀ ⋆ ?R)` (`?R` is the frame: what is left), so a rule may ask for the full extent of a
   block (`bext`) and one region of its bytes while the state holds the authority, shares and
@@ -463,7 +473,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   that `P₀` leaves and `Q₀` names (the result `r` of the arena's `rresizePost … r`, constrained by
   a hypothesis `r = true`) is taken from the return's postcondition (`Q₀` unified with `Q v`, same
   head) before the side goals, which would otherwise take any fact of their shape; so one update
-  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. A return that
+  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. The side goals
+  are solved in order; one with an unknown that only a later one fixes (the shifting queue's
+  `len.toNat < cap.toNat` before `j = len.toNat`, `len` named by no atom) is tried again once the
+  later ones have fixed it (`solveSides`, ledger #arith-word-ne-cons-length). A return that
   neither the planner nor an update closes, of a value of a non-recursive inductive type that is
   not a constructor (the arena's `le false n len`) and that the postcondition depends on
   (`rresizePost … r` matches on it), is split by cases on the value (generalized with its
@@ -818,7 +831,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
 2. normalizes the target the same way;
 3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`), masks of
    opaque words (`a &&& b` with `b = 2 ^ x - 1` or `b = 2 ^ w - 2 ^ x`, checked by `omega`),
-   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so);
+   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so), and
+   remainders `z % y` by any other divisor that is not a literal (`z % y ≤ z`, and `z % y < y`
+   where `omega` shows `0 < y`);
 4. adds `z % 2 ^ x = z % L % 2 ^ x` for a literal power of two `L = 2 ^ c` of the problem with
    `x ≤ c` (`mod_pow_of_le`: `omega` reads `z % L`, not `z % 2 ^ x`), and runs `omega` on the facts. `omega` case-splits on every truncated subtraction, `Int.toNat`,
    `min` and `max`; a term whose case the split-free (linear) facts decide becomes an opaque
@@ -1126,6 +1141,22 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   fails, but the remaining `Zig.loop` of an unfinished loop always rewrites. `unfoldPartialApp`
   unfolds `dispatch`, which `Sched.run` takes unapplied. A hand-written client definition on the
   path (a test's `vt`, `client`) is unfolded by name first.
+* **Long loops.** A loop of many iterations (a loop over 129 vector lanes) would need as many
+  passes, each over a growing term. Add `Zig.loop_eq_unroll N` (`ZigLean/Loop.lean`) to the simp
+  call: it rewrites each loop once to `Zig.loopUnroll N`, its first `N` iterations by
+  structural recursion, which the kernel runs itself, so `iterate` needs only the nesting depth
+  of the definitions and loops. A loop that runs past `N` iterations ends at `Zig.loop` again and
+  the kernel check fails. Since a pass may then change nothing, each pass is a `try`:
+
+  ```lean
+    iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+      only [Zig.loop_eq_unroll 300, zig_run])
+    decide +kernel
+  ```
+
+  (`tests/roadmap/lang-long-tail/ChecksBoolCasts.lean`). A witness file holds only theorems: a
+  model runner (`lean --run`) with a theorem in it stops at that theorem's failure, before the
+  mismatch report a mutant run looks for.
 * **Kernel-run witnesses only.** The rewrites unfold loops and recursive groups without end. Use
   the set only under `singlePass`. Never add its members to `zig_unfold` or another set, and never
   pass it to `fsym` or to a simp call without `singlePass`.

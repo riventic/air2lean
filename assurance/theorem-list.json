@@ -399,6 +399,20 @@
       "domain": "`handoff` with the translated `Io.Mutex`, `Io.Condition` and `Io.Event` (0.16.0; 0.17.1 through its case theorem), for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
     },
     {
+      "name": "Sync.Gate.gatePair_spec",
+      "module": "Proofs.Sync.Gate",
+      "example": "sync",
+      "scope": "all-schedules",
+      "domain": "`gatePair` (two waiters on one `Io.Condition`; `main` opens the gate with `Io.Condition.broadcast`) with the translated `Io.Mutex` and `Io.Condition` (0.16.0; 0.17.1 through its case theorem), for every `io`; proved once over the code structure `IoGateCode` against the contracts `MutexImpl` and `CondImpl` only (for every implementation and translation; this is its instance `Sync.Gate.code`): every completed run returns 2; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
+    },
+    {
+      "name": "Sync.Gate.gatePair_safe",
+      "module": "Proofs.Sync.Gate",
+      "example": "sync",
+      "scope": "all-schedules",
+      "domain": "`gatePair` (two waiters on one `Io.Condition`; `main` opens the gate with `Io.Condition.broadcast`) with the translated `Io.Mutex` and `Io.Condition` (0.16.0; 0.17.1 through its case theorem), for every `io`; proved once over the code structure `IoGateCode` against the contracts `MutexImpl` and `CondImpl` only (for every implementation and translation; this is its instance `Sync.Gate.code`): for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
+    },
+    {
       "name": "Sync.SemCounter.semaphoreCounter_spec",
       "module": "Proofs.Sync.SemCounter",
       "example": "sync",

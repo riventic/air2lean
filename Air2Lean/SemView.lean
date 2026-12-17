@@ -111,6 +111,7 @@ def Value.noPtr : Value → Bool
 /-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
 theorem noPtr_partWise : PartWise (·.noPtr = true) where
   int _ _ _ := rfl
+  float _ _ := rfl
   bool _ := rfl
   void := rfl
   optNone := rfl
@@ -291,6 +292,213 @@ theorem okR_map {α β : Type} {P : β → Prop} {x : Result α} {f : α → β}
     OkR P (f <$> x) := by
   rw [← bind_pure_comp]; exact okR_bind fun a => okR_pure (h a)
 
+/-! ## Vectors
+
+A property of every part of a value (`PartWise`) holds for the vector arms' values (`evalLanes`)
+when it holds for their operands: each lane is a lane of an operand, a constant, or an integer or
+`bool` that a reduction makes. -/
+
+/-- A lane-wise operation's operands are among its operands (`opVals`). -/
+theorem laneOf?_opVals {op op' : Op} {vs : List Val} (h : laneOf? op = some (vs, op')) :
+    ∀ v ∈ vs, v ∈ opVals op := by
+  cases op <;> simp [laneOf?] at h <;> obtain ⟨rfl, rfl⟩ := h <;> intro v hv <;>
+    simpa [opVals] using hv
+
+/-- A value that a `@shuffle` mask's lane reads is an operand of the instruction. -/
+theorem laneVals_mem_opVals {a : Val} {b : Option Val} {mask : Array ShuffleLane} {v : Val}
+    (hv : v ∈ mask.toList.flatMap laneVals) : v ∈ opVals (.shuffle a b mask) := by
+  simp only [opVals]
+  exact List.mem_append_right _ hv
+
+theorem Value.lanes_items {v : Value} {n : Nat} {vs : List Value} (h : (v.lanes n).run = some (.ok vs)) :
+    v.items? = some vs := by
+  unfold Value.lanes at h
+  split at h
+  · split at h
+    · cases h; assumption
+    · cases h
+  · cases h
+
+namespace PartWise
+
+variable {P : Value → Prop} (hP : PartWise P)
+include hP
+
+theorem lanes_ok {v : Value} {n : Nat} {vs : List Value} (hv : P v)
+    (h : (v.lanes n).run = some (.ok vs)) : ∀ x ∈ vs, P x :=
+  (hP.items (Value.lanes_items h)).1 hv
+
+theorem vecOperand_ok {f : Func} {env : Env} {v : Val} (h : OkR P (operand f env v)) :
+    OkR (fun xs => ∀ x ∈ xs, P x) (vecOperand f env v) := by
+  unfold vecOperand
+  split
+  · exact okR_bind' h fun w hw xs hxs => hP.lanes_ok hw hxs
+  · exact okR_stuck
+
+theorem laneCast_ok {f : Func} {s t : TyId} {v : Value} (hv : P v) : OkR P (laneCast f s t v) := by
+  unfold laneCast
+  split
+  · split
+    · exact okR_bind' (Q := fun xs : List Value => ∀ x ∈ xs, P x) (fun xs hxs => hP.lanes_ok hv hxs)
+        fun xs hxs => okR_pure ((hP.ofList _).2 fun x hx => hxs x (List.mem_of_mem_take hx))
+    · exact okR_stuck
+  · split
+    · exact okR_bind' (Q := fun xs : List Value => ∀ x ∈ xs, P x) (fun xs hxs => hP.lanes_ok hv hxs)
+        fun xs hxs => okR_pure ((hP.ofList xs).2 hxs)
+    · exact okR_stuck
+  · exact okR_stuck
+
+theorem splatOf_ok {f : Func} {t : TyId} {v : Value} (hv : P v) : OkR P (splatOf f t v) := by
+  have hrep : ∀ n, ∀ x ∈ List.replicate n v, P x := fun n x hx => by
+    rw [List.eq_of_mem_replicate hx]; exact hv
+  unfold splatOf
+  split
+  · split
+    · exact okR_pure ((hP.ofList _).2 (hrep _))
+    · exact okR_stuck
+  · exact okR_pure ((hP.ofList _).2 (hrep _))
+  · split
+    · refine okR_bind' (Q := P) (fun c hc => hP.constAgg_ok _ _ c hc) fun c hc =>
+        okR_pure ((hP.ofList _).2 fun x hx => ?_)
+      rcases List.mem_append.1 hx with hx | hx
+      · exact hrep _ x hx
+      · rw [List.mem_singleton.1 hx]; exact hc
+    · exact okR_stuck
+  · exact okR_stuck
+
+theorem selectOf_ok {n : Nat} {p a b : Value} (ha : P a) (hb : P b) : OkR P (selectOf n p a b) := by
+  intro r hr
+  obtain ⟨_, _, hr⟩ := Result.bind_ok hr
+  obtain ⟨xs, hxs, hr⟩ := Result.bind_ok hr
+  obtain ⟨ys, hys, hr⟩ := Result.bind_ok hr
+  obtain ⟨ls, hls, hr⟩ := Result.bind_ok hr
+  cases hr
+  refine (hP.ofList ls).2 (Result.mapM_ok _ _ ls hls fun ⟨q, x, y⟩ hm r hr => ?_)
+  obtain ⟨c, _, hr⟩ := Result.bind_ok hr
+  cases hr
+  have hxy := List.of_mem_zip (List.of_mem_zip hm).2
+  split
+  · exact hP.lanes_ok ha hxs x hxy.1
+  · exact hP.lanes_ok hb hys y hxy.2
+
+theorem reduceStep_ok (op : ReduceOp) (x y : Value) : OkR P (reduceStep op x y) := by
+  unfold reduceStep
+  split
+  · split
+    · exact okR_pure (hP.int _ _ _)
+    · exact okR_stuck
+  · split <;> first | exact okR_pure (hP.bool _) | exact okR_stuck
+  · exact okR_stuck
+
+theorem foldlM_reduceStep_ok (op : ReduceOp) :
+    ∀ (xs : List Value) (x : Value), P x → OkR P (xs.foldlM (reduceStep op) x)
+  | [], x, hx => by simp only [List.foldlM_nil]; exact okR_pure hx
+  | y :: ys, x, _ => by
+    simp only [List.foldlM_cons]
+    exact okR_bind' (hP.reduceStep_ok op x y) fun z hz => foldlM_reduceStep_ok op ys z hz
+
+theorem reduceLanes_ok (op : ReduceOp) {xs : List Value} (hxs : ∀ x ∈ xs, P x) :
+    OkR P (reduceLanes op xs) := by
+  cases xs with
+  | nil => exact okR_stuck
+  | cons x xs => exact hP.foldlM_reduceStep_ok op xs x (hxs x (List.mem_cons_self ..))
+
+theorem shuffleLane_ok {f : Func} {env : Env} {xs ys : List Value} (l : ShuffleLane)
+    (hxs : ∀ x ∈ xs, P x) (hys : ∀ y ∈ ys, P y) (hl : ∀ v ∈ laneVals l, OkR P (operand f env v)) :
+    OkR P (shuffleLane f env xs ys l) := by
+  cases l with
+  | a k =>
+    show OkR P (match xs[k]? with | some v => pure v | none => stuck)
+    cases h : xs[k]? with
+    | some v => exact okR_pure (hxs _ (List.mem_of_getElem? h))
+    | none => exact okR_stuck
+  | b k =>
+    show OkR P (match ys[k]? with | some v => pure v | none => stuck)
+    cases h : ys[k]? with
+    | some v => exact okR_pure (hys _ (List.mem_of_getElem? h))
+    | none => exact okR_stuck
+  | undef => exact okR_stuck
+  | value v => exact hl v (by simp [laneVals])
+
+/-- The value of an `evalLanes` arm has `P` when its operands' have it (`hops`), `evalPure` keeps
+`P` in every environment whose values have it (`hpure`; a lane's environment, `laneEnv`), and
+`evalPure`'s value at `i` itself has `P` (`hself`). -/
+theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
+    (hself : OkR P (evalPure f E i)) (hops : ∀ v ∈ opVals i.op, OkR P (operand f E v))
+    (hpure : ∀ E' : Env, (∀ j t w, E' j = some (t, w) → P w) → ∀ i' : Inst, OkR P (evalPure f E' i')) :
+    OkR P (evalLanes f E i) := by
+  obtain ⟨id, ty, op⟩ := i
+  unfold evalLanes
+  dsimp only
+  split
+  next vs op' hl =>
+    have hvs := laneOf?_opVals hl
+    split
+    · refine okR_bind' (Q := fun ops => ∀ p ∈ ops, ∀ x ∈ p.2, P x) ?_ fun ops hops' => ?_
+      · intro ops hops'
+        refine Result.mapM_ok (P := fun p : TyId × List Value => ∀ x ∈ p.2, P x) _ vs ops hops'
+          fun v hv p hp => ?_
+        unfold laneOperand at hp
+        split at hp
+        · split at hp
+          · obtain ⟨w, hw, hp⟩ := Result.bind_ok hp
+            obtain ⟨ls, hls, hp⟩ := Result.bind_ok hp
+            cases hp
+            exact hP.lanes_ok (hops v (hvs v hv) w hw) hls
+          · cases hp
+        · cases hp
+      · refine okR_bind' (Q := fun ls : List Value => ∀ x ∈ ls, P x) ?_ fun ls hls => okR_pure ((hP.ofList ls).2 hls)
+        intro ls hls
+        refine Result.mapM_ok _ _ ls hls fun k _ r hr => hpure (laneEnv ops k) ?_ _ r hr
+        intro j t w hj
+        simp only [laneEnv] at hj
+        cases hoj : ops[j]? with
+        | none => simp [hoj] at hj
+        | some p =>
+          obtain ⟨c', xs⟩ := p
+          cases hxk : xs[k]? with
+          | none => simp [hoj, hxk] at hj
+          | some x =>
+            simp only [hoj, hxk, Option.bind_some, Option.map_some, Option.some.injEq,
+              Prod.mk.injEq] at hj
+            obtain ⟨_, rfl⟩ := hj
+            exact hops' _ (List.mem_of_getElem? hoj) x (List.mem_of_getElem? hxk)
+    · exact hself
+  · unfold evalVec
+    dsimp only
+    split
+    · exact okR_bind' (hops _ (by simp [opVals])) fun w hw => hP.splatOf_ok hw
+    · split
+      · exact okR_bind fun _ => okR_bind' (hops _ (by simp [opVals])) fun _ ha =>
+          okR_bind' (hops _ (by simp [opVals])) fun _ hb => hP.selectOf_ok ha hb
+      · exact okR_stuck
+    · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun _ hxs => hP.reduceLanes_ok _ hxs
+    · split
+      · split
+        · refine okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun xs hxs => ?_
+          -- The lanes of the mask, from the lanes of `a`, of `b` (`ys`) and the mask's values.
+          have hfin : ∀ ys : List Value, (∀ y ∈ ys, P y) → ∀ ms : List ShuffleLane,
+              (∀ s ∈ ms, ∀ v ∈ laneVals s, OkR P (operand f E v)) →
+              OkR P (do pure (Value.ofList (← ms.mapM (shuffleLane f E xs ys)))) := by
+            intro ys hys ms hms
+            refine okR_bind' (Q := fun ls : List Value => ∀ x ∈ ls, P x) ?_ fun ls hls =>
+              okR_pure ((hP.ofList ls).2 hls)
+            intro ls hls
+            exact Result.mapM_ok _ _ ls hls fun l hl r hr =>
+              hP.shuffleLane_ok l hxs hys (hms l hl) r hr
+          split
+          · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun ys hys =>
+              hfin ys hys _ fun s hs v hv => hops v (laneVals_mem_opVals (List.mem_flatMap.2 ⟨s, hs, hv⟩))
+          · exact okR_bind' (Q := fun ys : List Value => ∀ y ∈ ys, P y) (okR_pure (by simp))
+              fun ys hys => hfin ys hys _ fun s hs v hv =>
+                hops v (laneVals_mem_opVals (List.mem_flatMap.2 ⟨s, hs, hv⟩))
+        · exact okR_stuck
+      · exact okR_stuck
+    · exact okR_bind' (hops _ (by simp [opVals])) fun w hw => hP.laneCast_ok hw
+    · exact hself
+
+end PartWise
+
 /-! ## Read-only functions -/
 
 /-- The parameter index and type of the top-level `arg` instruction `k`. -/
@@ -302,7 +510,8 @@ def argAt (f : Func) (k : InstId) : Option (Nat × TyId) :=
 /-- An instruction of a function that reads memory only through viewed slices (`V`, items of type
 `VT k`): an instruction whose id is viewed is its `arg`; every `alloc` is a register; no item
 pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
-`slice_elem_val` only of a viewed slice; only safety-panic calls. -/
+`slice_elem_val` only of a viewed slice; no bulk memory (it writes through a slice); only
+safety-panic calls. -/
 def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId) (i : Inst) : Bool :=
   (match V i.id, i.op with
     | some _, .arg idx => argAt f i.id == some (idx, i.ty)
@@ -311,7 +520,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id
   | .bitcast .. => !f.plainPtr i.ty
-  | .elemPtr .. | .slicePtr _ => false
+  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. => false
   | .sliceElemVal (.inst k) _ => (V k).isSome && i.ty == VT k
   | .sliceElemVal .. => false
   | .call (.func n ..) _ => (panicOf? n).isSome
@@ -398,7 +607,8 @@ theorem EnvOk.set {f : Func} {V : InstId → Option (Array Value)} {args : List 
 
 theorem constVal_noPtr (f : Func) (v : Val) : OkR (·.noPtr = true) (constVal f v) := by
   intro w hw
-  cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;> first | (cases hw; rfl) | cases hw
+  cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;>
+    first | (cases hw; rfl) | cases hw | exact noPtr_partWise.packedConst_ok _ _ _ _ hw
 
 theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (v : Val) : OkR (·.noPtr = true) (operand f env v) := by
@@ -423,6 +633,7 @@ theorem operand_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : L
     · cases hw
   | int t n => exact constVal_noPtr f (.int t n) w hw
   | enumTag t n => exact constVal_noPtr f (.enumTag t n) w hw
+  | float t bits => exact constVal_noPtr f (.float t bits) w hw
   | bool b => exact constVal_noPtr f (.bool b) w hw
   | void => exact constVal_noPtr f .void w hw
   | agg t elems => exact noPtr_partWise.constAgg_ok _ _ w hw
@@ -454,6 +665,18 @@ theorem ptrOperand_none {f : Func} {V : InstId → Option (Array Value)} {args :
     (h : EnvOk f V args env) (v : Val) : OkR (fun _ => False) (ptrOperand f env v) := by
   intro p hp
   unfold ptrOperand at hp
+  split at hp
+  · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
+    have := operand_noPtr h v w hw
+    cases w with
+    | ptr q => simp [Value.noPtr] at this
+    | _ => revert hm; split <;> intro hm <;> first | contradiction | (cases hm; done)
+  · cases hp
+
+theorem fieldBaseOperand_none {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
+    {env : Env} (h : EnvOk f V args env) (v : Val) : OkR (fun _ => False) (fieldBaseOperand f env v) := by
+  intro p hp
+  unfold fieldBaseOperand at hp
   split at hp
   · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
     have := operand_noPtr h v w hw
@@ -501,14 +724,17 @@ theorem memFree_liftPure {α β : Type} {P : β → Prop} (r : Result α) (g : �
     rw [StateT.run_bind, StateT.run_lift]
     simp only [StateT.run_pure, bind_assoc, pure_bind, bind_pure_comp, Functor.map_map, Function.comp_def]⟩
 
-/-- `aggregate_init`: the aggregate of operands without a pointer has none. -/
+/-- `aggregate_init`: the aggregate of operands without a pointer, and of its type's sentinel, has
+none. -/
 theorem ofList_mapM_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
-    {env : Env} (h : EnvOk f V args env) (l : List Val) :
-    OkR (·.noPtr = true) (do pure (.ofList (← l.mapM (operand f env))) : Result Value) := by
+    {env : Env} (h : EnvOk f V args env) (l : List Val) (t : TyId) :
+    OkR (·.noPtr = true)
+      (do pure (.ofList ((← l.mapM (operand f env)) ++ (sentinelValue? f t).toList)) :
+        Result Value) := by
   intro r hr
   obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr
   cases hr
-  exact (noPtr_partWise.ofList vs).2 (Result.mapM_ok _ _ vs hvs fun a _ => operand_noPtr h a)
+  exact noPtr_partWise.ofList_sentinel f t vs (Result.mapM_ok _ _ vs hvs fun a _ => operand_noPtr h a)
 
 /-- A cast to an enum gives its tag, an integer. -/
 theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
@@ -519,6 +745,15 @@ theorem enumCast_noPtr (f : Func) (t : TyId) (safe : Bool) (v : Int) :
   all_goals try simp only [Zig.enumOf] at hw
   all_goals first | (cases hw; rfl) | cases hw
 
+/-- A cast to an optional pointer or slice of a value without a pointer has none: a pointer operand
+is the only one it wraps into a pointer optional. -/
+theorem optCast_noPtr (f : Func) (t s : TyId) {v : Value} (hv : v.noPtr = true) :
+    OkR (·.noPtr = true) (optCast f t s v) := by
+  intro w hw
+  unfold optCast at hw
+  repeat' split at hw
+  all_goals (cases hw <;> simp_all [Value.noPtr])
+
 theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalPure f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -527,9 +762,11 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact okR_stuck
     | exact okR_throw
     | exact enumCast_noPtr _ _ _ _
+    | exact noPtr_partWise.packedBitCast_ok (by assumption) _
+    | exact optCast_noPtr _ _ _ (by assumption)
     | ((with_reducible apply okR_pure); first | rfl | (simp only [Value.noPtr]; assumption))
     | (refine okR_bind' (operand_noPtr h _) fun _ _ => ?_)
-    | exact ofList_mapM_noPtr h _
+    | exact ofList_mapM_noPtr h _ _
     | ((with_reducible apply okR_bind); intro _)
     | (exact optGet_ok ‹_›)
     | (exact errGet_ok ‹_›)
@@ -537,7 +774,15 @@ theorem evalPure_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : 
     | exact errWrap_ok
     | (exact noPtr_partWise.field _ _ ‹_›)
     | (exact noPtr_partWise.item _ _ ‹_›)
+    | (exact noPtr_partWise.laneCast_ok ‹_›)
     | split)
+
+/-- `evalLanes`' value has no pointer either (`PartWise.evalLanes_ok`): a lane's environment holds
+only lanes of the operands. -/
+theorem evalLanes_noPtr {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (i : Inst) : OkR (·.noPtr = true) (evalLanes f env i) :=
+  noPtr_partWise.evalLanes_ok (evalPure_noPtr h i) (fun v _ => operand_noPtr h v)
+    fun E' hE' i' => evalPure_noPtr (V := fun _ => none) (args := []) ⟨hE', fun _ _ _ _ hV => by cases hV⟩ i'
 
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
 theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
@@ -555,17 +800,18 @@ theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
       (try cases hp)
     exact ⟨t, rfl, hpa⟩
 
-/-- `evalMem` of an operation other than an item pointer, slice pointer, item read or `bitcast` to a
-pointer does not touch memory when no operand is a pointer (`EnvOk`). -/
+/-- `evalMem` of an operation other than an item pointer, slice pointer, item read, bulk memory
+or `bitcast` to a pointer does not touch memory when no operand is a pointer (`EnvOk`). -/
 theorem evalMem_memFree {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
-      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False
+      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. => False
       | .bitcast .. => f.plainPtr i.ty = false
       | _ => True) :
     MemFree (·.noPtr = true) (evalMem f env i) := by
   obtain ⟨id, ty, op⟩ := i
   have hpure := evalPure_noPtr h ⟨id, ty, op⟩
+  have hlanes := evalLanes_noPtr h ⟨id, ty, op⟩
   cases op <;> simp only at hop <;> simp only [evalMem]
   case bitcast s a =>
     rw [if_neg (by simp [hop])]
@@ -576,19 +822,29 @@ theorem evalMem_memFree {f : Func} {V : InstId → Option (Array Value)} {args :
         · exact memFree_lift hpure
       · exact memFree_lift hpure
     · exact memFree_lift hpure
+  -- A load or store through a bit-pointer or a plain pointer: never a pointer here.
+  case load p =>
+    split
+    · exact memFree_none (fieldBaseOperand_none h _) _
+    · exact memFree_none (ptrOperand_none h _) _
+  case store p v =>
+    split
+    · exact memFree_none (fieldBaseOperand_none h _) _
+    · exact memFree_none (ptrOperand_none h _) _
   all_goals first
-    | exact memFree_lift hpure
+    | exact memFree_lift hlanes
     | exact memFree_none (ptrOperand_none h _) _
+    | exact memFree_none (fieldBaseOperand_none h _) _
     | (split
        · exact memFree_none (ptrOperand_none h _) _
-       · exact memFree_lift hpure)
+       · exact memFree_lift hlanes)
     | (split
        · exact memFree_liftPure _ _ fun _ => rfl
        · exact memFree_lift okR_stuck)
     | skip
-  -- `cmp`: an operand is never a pointer, so the comparison is `evalPure`'s.
+  -- `cmp`: an operand is never a pointer, so the comparison is `evalLanes`'.
   rename_i op a b
-  refine ⟨operand f env a >>= fun _ => evalPure f env ⟨id, ty, .cmp op a b⟩, okR_bind fun _ => hpure, fun m => ?_⟩
+  refine ⟨operand f env a >>= fun _ => evalLanes f env ⟨id, ty, .cmp op a b⟩, okR_bind fun _ => hlanes, fun m => ?_⟩
   simp only [StateT.run_bind, StateT.run_lift, map_bind, bind_assoc, pure_bind]
   apply bind_congr_ok _ (fun w : Value => w.noPtr = true) (operand_noPtr h a)
   intro w hw
@@ -645,7 +901,7 @@ call, in `evalMem`'s terms. -/
 theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId} {i : Inst}
     (h : roInst f V VT i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
-    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. => False
+    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. => False
     | .bitcast .. => f.plainPtr i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i

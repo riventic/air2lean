@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.AutoPrim
+import ZigLean.Sep.Full.MapIface
 
 /-!
 # `fsym` on small programs (`docs/proof-automation.md`)
@@ -240,6 +241,55 @@ theorem rule_fact_implication_state (c : Cursor → MemM Nat) (P : FAssn) (s : C
       (fun r => ⟪r = 0⟫ ⋆ P) := by
   fsym [h]
 
+/-! ## Unreachable branches (ledger #branch-end-hyp-contradiction) -/
+
+/-- A call's outcome by cases that exclude each other (the shape of `QueueImpl.Pushed`). -/
+def Pushed (Rep : List Nat → FAssn) (C : Nat) (xs : List Nat) (v : Nat) :
+    Except ErrName Unit → FAssn
+  | .ok _ => ⟪xs.length < C⟫ ⋆ Rep (xs ++ [v])
+  | .error _ => ⟪xs.length = C⟫ ⋆ Rep xs
+
+/-- **A branch whose fact contradicts a hypothesis is unreachable**: the `.ok` outcome's fact
+`xs.length < C` against `hc`, so that branch's return, which the state does not pay, is not
+left. -/
+theorem branch_hyp_refuted (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit)) (C : Nat)
+    (xs : List Nat) (v : Nat) (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v))
+    (hc : ¬ xs.length < C) :
+    FTotalTriple (Rep xs)
+      (do let r ← push; match r with | .ok _ => pure true | .error _ => pure false)
+      (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+  fsym [h]
+
+/-- … refuted by arithmetic. -/
+theorem branch_arith_refuted (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit))
+    (C : Nat) (xs : List Nat) (v : Nat) (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v))
+    (hc : C + 1 ≤ xs.length + 1) :
+    FTotalTriple (Rep xs)
+      (do let r ← push; match r with | .ok _ => pure true | .error _ => pure false)
+      (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+  fsym [h]
+
+/-- … and a branch that stops at a command without a rule (`c`, of which nothing is known). -/
+theorem branch_no_rule_refuted (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit))
+    (c : MemM Bool) (C : Nat) (xs : List Nat) (v : Nat)
+    (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v)) (hc : ¬ xs.length < C) :
+    FTotalTriple (Rep xs)
+      (do let r ← push; match r with | .ok _ => c | .error _ => pure false)
+      (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: without the hypothesis, the `.ok` branch is reachable and its return is left. -/
+example (Rep : List Nat → FAssn) (push : MemM (Except ErrName Unit)) (C : Nat) (xs : List Nat)
+    (v : Nat) (h : FTotalTriple (Rep xs) push (Pushed Rep C xs v)) : True := by
+  fail_if_success
+    have : FTotalTriple (Rep xs)
+        (do let r ← push; match r with | .ok _ => pure true | .error _ => pure false)
+        (fun b => ⟪b = false⟫ ⋆ Rep xs) := by
+      fsym [h]
+      done
+  trivial
+
 /-! ## The names of a residual goal -/
 
 /-- **A command's result has the program's name in a residual goal** (ledger #18): the loaded
@@ -254,5 +304,74 @@ theorem result_name (p : Ptr) (v n : BitVec 64)
       (fun _ => up (pts p 8 v)) := by
   fsym
   exact h e
+
+/-! ## A callee's value against a hypothesis's (ledger #ctor-eq-injection) -/
+
+/-- A map's `get` step: the value of `k` in `m`. -/
+def getOf (m : Nat → Option (BitVec 32)) (k : Nat) : MemM (Option (BitVec 32)) := pure (m k)
+
+theorem getOf_spec (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) : FTotalTriple (R m) (getOf m k) (fun r => ⟪r = m k⟫ ⋆ R m) := by
+  unfold getOf; fsym
+
+/-- **The value of a present key is the hypothesis's**: the step gives `r = m k`, the match's
+case `r = some v`, the hypothesis `m k = some w`; together `some w = some v`, which the walk
+splits into `w = v` (one constructor on both sides), so the post's `v + 1 = w + 1` closes. -/
+theorem present_value (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (w : BitVec 32) (hk : m k = some w) :
+    FTotalTriple (R m)
+      (do match ← getOf m k with
+          | some v => pure (v + 1)
+          | none => pure 0)
+      (fun r => ⟪r = w + 1⟫ ⋆ R m) := by
+  fsym [getOf_spec]
+
+/-- The same in a list (not arithmetic: `[v] = [w]` needs `v = w` itself); the absent case is
+refuted by the hypothesis. -/
+theorem present_list (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (w : BitVec 32) (hk : m k = some w) :
+    FTotalTriple (R m)
+      (do match ← getOf m k with
+          | some v => pure [v]
+          | none => throw .unreachable)
+      (fun l => ⟪l = [w]⟫ ⋆ R m) := by
+  fsym [getOf_spec]
+
+/-- A put's step: the map with `v` at `k`. -/
+def putOf (m : Nat → Option (BitVec 32)) (k : Nat) (v : BitVec 32) :
+    MemM (Nat → Option (BitVec 32)) := pure (FMap.put m k v)
+
+theorem putOf_spec (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (v : BitVec 32) :
+    FTotalTriple (R m) (putOf m k v) (fun r => ⟪r = FMap.put m k v⟫ ⋆ R m) := by
+  unfold putOf; fsym
+
+/-- **A term at two constructors refutes its branch** (ledger #ctor-term-two-ctors): after a put
+at `a`, the key `j` is read absent only if `FMap.put m a v j = none`, which in normal form is
+`j ≠ a ∧ m j = none` (`FMap.put_eq_none_iff`); with the hypothesis `m j = some w` the branch is
+unreachable. -/
+theorem present_after_put (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (a j : Nat) (v w : BitVec 32) (hj : m j = some w) :
+    FTotalTriple (R m)
+      (do let m' ← putOf m a v
+          match m' j with
+          | some x => pure x
+          | none => throw .unreachable)
+      (fun _ => R m) := by
+  fsym [putOf_spec]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the value is the hypothesis's, not another one. -/
+example (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32)) (k : Nat)
+    (w : BitVec 32) (hk : m k = some w) : True := by
+  fail_if_success
+    have : FTotalTriple (R m)
+        (do match ← getOf m k with
+            | some v => pure (v + 1)
+            | none => pure 0)
+        (fun r => ⟪r = w + 2⟫ ⋆ R m) := by
+      fsym [getOf_spec]
+      done
+  trivial
 
 end SepAuto.Walk

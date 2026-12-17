@@ -83,18 +83,8 @@ theorem R_eq {Y Y' : ThreadId → X} (hv : (Y' 1).ph.hasV = (Y 1).ph.hasV)
 no write, no queue entry, and `t`'s place and claim stay those of `out` (`FCond.Inv.frame`). -/
 theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
     (hI : (C Lo).Inv (L Lo) G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    (C Lo).Inv (L Lo) (upd G t g) m := by
-  have hcg : (C Lo).ph g = .out := h₁
-  have hct : (C Lo).ph (G t) = .out := h₀
-  refine hI.frame rfl rfl rfl rfl rfl (fun w hw _ _ => hw) (Nat.le_refl _)
-    (fun _ => VClock.le_refl _)
-    (fun h => by rw [hcg, hct] at h; rcases h with h | h <;> cases h)
-    (fun _ _ h => by rw [hcg] at h; cases h) (fun _ _ _ _ h => by rw [hcg] at h; cases h)
-    (fun h => by obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [hct] at h'; cases h')
-    (fun h => by rw [hcg] at h; cases h) (fun h => by rw [hcg] at h; cases h)
-    (fun h => absurd hcg h)
-    (hI.cnt_frame rfl rfl (fun _ => rfl) (fun _ _ _ h => h) (by rw [hcg, hct]) (by rw [hcg, hct])
-      (by simp [FCond.cl, hcg, hct, FCond.regCl, CPh.incN]))
+    (C Lo).Inv (L Lo) (upd G t g) m :=
+  hI.out_upd h₀ h₁
 
 /-- **A change of thread `t`'s program place** at the same memory, out of the condition's and
 the event's code: `U` holds with the new ghost value `g₁` given its fields that read the
@@ -397,20 +387,6 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {rp : Res}
 
 /-! ## `main`'s spawn -/
 
-theorem le_nil (c : VClock) : VClock.le #[] c = true := by
-  unfold VClock.le VClock.get
-  simp only [Array.all_eq_true]
-  intro i _
-  simp
-
-/-- A fork by `t` moves no thread's clock back. -/
-theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : ThreadId) :
-    VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
-      (VClock.bump (cs[t]!) t))[u]!) = true := by
-  by_cases hu : u < cs.size
-  · exact (Conc.fork_clocks ht).1 u hu
-  · rw [getElem!_neg cs u hu]; exact le_nil _
-
 /-- A thread out of the event's code gets another ghost value out of it (`FEvent.Inv.toOut`). -/
 theorem einv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
     (hI : (E Lo).Inv (L Lo) G m) (h₀ : (G t).2.e = .out) (h₁ : g.2.e = .out)
@@ -455,7 +431,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
       exact hR'
   obtain ⟨rfl, rfl⟩ := hfork
   rw [hs1] at hL' ⊢
-  have hclk := clk_fork (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
+  have hclk := StructLo.clk_fork (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
   -- the new ghost values
   have hX0 : (upd (upd G 1 (gO rP { ph := .lk })) 0 (gO rM { ph := .run }) 0).2 = { ph := .run } := by
     rw [upd_self]; rfl
@@ -503,7 +479,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
     rw [FCond.RegW.congr hS] at hj; rw [hS]
     have h1 : m.clocks[1]! = #[] := getElem!_neg m.clocks 1 (by rw [hcs, hs1]; decide)
     rcases hu.reg j hj with h' | ⟨h', -⟩
-    · rw [h1] at h'; exact .inl (VClock.le_trans h' (le_nil _))
+    · rw [h1] at h'; exact .inl (VClock.le_trans h' (VClock.le_default _))
     · rw [hG1] at h'; cases h'
   · intro h; rw [hX0] at h; cases h
   · intro h; rw [hX1] at h; cases h

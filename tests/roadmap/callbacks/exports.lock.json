@@ -1,9 +1,9 @@
 {
   "air_sha256": {
-    "air-async/0.14.1/async_cb.runBoth.json": "6591543bea16ad5157225c20b3a0e320005832bdefae26e70eb3f24bb9dd5023",
+    "air-async/0.14.1/async_cb.runBoth.json": "059653cf054c0ad55769d7015c0db338adfaeaaf6734646c8a369889c5206794",
     "air-async/0.14.1/async_cb.runExternal.json": "ebb383073e6a38e1ea5bb53c2bf33035394e4ac0435b8ed5df09b485f5bf7db6",
     "air-async/0.14.1/async_cb.worker.json": "e842b3fe107a12bfbf9051c0ff6143516f5c970ebd15e0557660b6265012747e",
-    "air-async/0.15.2/async_cb.runBoth.json": "e81fe032321b8a7251a92921fdb32919b844fb80c829798bd8f25e2157913bb1",
+    "air-async/0.15.2/async_cb.runBoth.json": "a367826f3d684e224d4cf531c5bccf6a57ad7f330844bfc97a70b2092cf5c482",
     "air-async/0.15.2/async_cb.runExternal.json": "e55c1f7b95db28af4d9f1c7b8d6761b98b9b6bfda22ee772f3f732ba5db8655d",
     "air-async/0.15.2/async_cb.worker.json": "dc510a3d4f7b9ca64ff485b337e7dcf436388232cdbb21853d77de5416752703",
     "air-async/0.16.0/async_cb.runBoth.json": "035d2aea5c0289e6b8a328683c57eb12c33a5eaa6049918f69dcac655591cc04",
@@ -42,10 +42,10 @@
     "air/0.17.1/callbacks.viaOps.json": "a7bf3b74f4a7482f42313d6e1f6694db0adb45f753924a4f6845a47d2fa6804f"
   },
   "compilers": {
-    "0.14.1": "97f78e50fb815563c07c7b6fae2b78a2c9ae63d3da89bf5ba1a26f9f3d7c2531",
-    "0.15.2": "cfc956d16c127d2a0be83886e2fce4fc3e120712d68f4cd480e5d5eed3ec0674",
-    "0.16.0": "6da4c22f2adb91cba03e0fe12dd01e6c8cb1f23f0b3433ff440f639839a6d21b",
-    "0.17.1": "1b2553a8096b594c48b8076c99c0dd4995e73142c4718d55a36d97f5930871e0"
+    "0.14.1": "eed0141b5c81a48722b9f76ffa9be3e5a793fd6c8fe4151a2e44be74f5258560",
+    "0.15.2": "084ed76ce8f4cf01c489b7fcd0d75179bfce5700e257a7525b13401a92d93f8f",
+    "0.16.0": "034adc948e9261e50e71affe848bd53ecaaa3c7d0b4f38556e5ea5eddbe17c31",
+    "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
   },
   "manifest_sha256": "395a78c5fcc2c73cb933eff1e17f8d6f6d30ae0d06cfa2b07503d754f5f95205",
   "schema": 1,

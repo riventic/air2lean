@@ -47,7 +47,8 @@
     "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean.",
     "StridedLanes.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_lanes.zig of each version into StridedLanes/Gen.lean.",
     "StridedRuntime.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_runtime.zig (Zig 0.15.2) into StridedRuntime/Gen.lean.",
-    "StridedAvx.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean."
+    "StridedAvx.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean.",
+    "CMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed C-backend AIR of c_mem.zig of each version into CMem/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {
@@ -113,11 +114,13 @@
     "ZigLean.Mem.ErrWidth": ["SEM-02"],
     "ZigLean.Mem.ErrWidthLemmas": ["SEM-02"],
     "ZigLean.Mem.Lemmas": ["SEM-02"],
+    "ZigLean.Mem.TupleLaws": ["SEM-02"],
     "ZigLean.Mem.ConstPtr": ["SEM-02"],
     "ZigLean.Mem.Null": ["SEM-02"],
     "ZigLean.Mem.Abi": ["SEM-02"],
     "ZigLean.Mem.AbiLemmas": ["SEM-02"],
     "ZigLean.Mem.Repr": ["SEM-01", "SEM-02"],
+    "ZigLean.Mem.ErrRepr": ["SEM-01", "SEM-02"],
     "ZigLean.Mem.Tuple": ["SEM-01", "SEM-02"],
     "ZigLean.Mem.NullLemmas": ["SEM-02"],
     "ZigLean.Mem.Parent": ["SEM-02"],
@@ -244,6 +247,7 @@
     "ZigLean.Sep.Full.Struct": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
     "ZigLean.Sep.Full.Typed": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Full.Try": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
+    "ZigLean.Sep.Full.TryPayload": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Full.AutoAttr": [],
     "ZigLean.Sep.Full.AutoReport": [],
     "ZigLean.Sep.Full.AutoArith": ["SEM-01", "SEM-02"],
@@ -276,6 +280,7 @@
     "ZigLean.Sep.Full.IoMutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.Word": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.LockRest": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
+    "ZigLean.Sep.Full.StructRest": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.WordRules": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.LockSteps": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Full.Event": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
@@ -318,7 +323,9 @@
     "ZigLean.Conc.OsRules": ["OSF-01", "OSF-02", "OST-01", "OST-02", "OSG-01"],
     "ZigLean.Sep.Full.OsFutex": ["THR-01", "THR-08", "OSF-01", "OSF-02", "OSG-01"],
     "ZigLean.Sep.Full.ThreadFutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
-    "ZigLean.Sep.Full.ThreadMutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"]
+    "ZigLean.Sep.Full.ThreadMutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
+    "ZigLean.Sep.Full.ThreadCond": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
+    "ZigLean.Sep.Full.ThreadEvent": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"]
   },
   "tactic_modules": {
     "fsym": ["ZigLean.Sep.Full.AutoAll"]

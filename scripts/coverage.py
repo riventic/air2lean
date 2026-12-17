@@ -358,7 +358,7 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/spawn-failure/air/{version}': 'tests/roadmap/spawn-failure/air/provenance.json',
     'tests/roadmap/thread-locals/air/{version}': 'tests/roadmap/thread-locals/README.md',
     'tests/roadmap/detached-threads/air/{version}': 'tests/roadmap/detached-threads/README.md',
-    'tests/roadmap/futures/air/{version}': 'tests/roadmap/futures/check.sh',
+    'tests/roadmap/detached-threads/air-handles/{version}': 'tests/roadmap/detached-threads/README.md',
     'tests/roadmap/pointer-width/air/{version}/x86_64-linux': 'tests/roadmap/pointer-width/README.md',
     'tests/roadmap/vector-layouts/air/{version}': 'tests/roadmap/vector-layouts/README.md',
     'tests/roadmap/vector-layouts/air-reads/{version}': 'tests/roadmap/vector-layouts/README.md',

@@ -73,6 +73,9 @@ lake env lean tutorials/mutable-arrays/Negative.lean   # must fail
 
 - [PRF-01](../../docs/premises.md#prf-01): the legacy 64-bit little-endian reference model
   (the committed `Proofs/Slices/Gen.lean` has no profile header).
+- [PRF-04](../../docs/premises.md#prf-04): `fsym`'s rules about lengths, indices, item pointers
+  and byte counts are stated for a `usize` of any width (`Zig.PtrWidth`); this proof uses their
+  64-bit instances, and every `.w64` definition is proved equal to the 64-bit model.
 - [SEM-01](../../docs/premises.md#sem-01), [SEM-02](../../docs/premises.md#sem-02): Zig
   value/safety semantics and the byte-level block memory model.
 - [SEM-07](../../docs/premises.md#sem-07): block addresses are the environment's placement

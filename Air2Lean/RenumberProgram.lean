@@ -419,6 +419,12 @@ theorem valueOperands_renOp (op : Op) : valueOperands (renOp ρ op) = (valueOper
 theorem ptrOperands_renOp (op : Op) : ptrOperands (renOp ρ op) = (ptrOperands op).map (renVal ρ) := by
   simp only [ptrOperands, effects_renOp, renEffects]
 
+theorem atomicPlaces_renOp (op : Op) : atomicPlaces (renOp ρ op) = (atomicPlaces op).map (renVal ρ) := by
+  simp only [atomicPlaces, effects_renOp, renEffects, Array.filterMap_map, Array.map_filterMap]
+  congr 1
+  funext ⟨p, a⟩
+  cases a <;> rfl
+
 /-- A fold over renamed operands that commutes with renaming its accumulator. -/
 theorem foldl_ren_of (g₁ : Array InstId → Val → Array InstId) (g₂ : Array InstId → Val → Array InstId)
     (xs ys : Array Val) (acc : Array InstId) (hy : ys = xs.map (renVal ρ))
@@ -449,9 +455,9 @@ theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
   simp only [usesEscapingAllocs, allInsts_renFunc, placeRoots_ren hρ, Array.foldl_map]
   apply foldl_hom_nil
   intro i hmem acc
-  simp only [renInst_op, renInst_id, renInst_ty, valueOperands_renOp]
+  simp only [renInst_op, renInst_id, renInst_ty, valueOperands_renOp, atomicPlaces_renOp]
   refine foldl_ren_of _ _ _ _ acc ?_ ?_
-  · rw [Array.map_append]
+  · rw [Array.map_append, Array.map_append]
     congr 1
     rcases i with ⟨id, ty, op⟩
     cases op

@@ -33,6 +33,16 @@ MUTANTS = {
                            r"Zig\.reprCast \(Vector \(BitVec 8\) 4\) \(p0 : Zig\.Vec \(BitVec 16\) 2\)",
                            "pure (Vector.ofFn fun i : Fin 4 => if h : i.val < 2 then "
                            "(p0.lanes[i.val]'h).truncate 8 else 0)"),
+    # L09: a `bool` vector above 64 lanes cast to `u129` with its lanes reversed (lane `i` not
+    # bit `i`): the ≤0.16 representation cast.
+    "bool_cast_lanes_reversed": ("BoolCasts", "bool_casts",
+                                 r"Zig\.reprCast \(BitVec 129\) \((\w+) : Zig\.Vec \(Bool\) 129\)",
+                                 r"Zig.reprCast (BitVec 129) (⟨\1.lanes.reverse⟩ : Zig.Vec (Bool) 129)"),
+    # L09: `u129` cast to a `bool` vector with bit `i` at lane `128 - i`: 0.17.1's logical cast.
+    "bool_cast_bits_reversed": ("BoolCasts", "bool_casts",
+                                r"pure ⟨Zig\.BitCast\.toBools \((\w+)\)⟩ : Zig\.Result \(Zig\.Vec \(Bool\) 129\)",
+                                r"pure ⟨(Zig.BitCast.toBools (\1)).reverse⟩ : Zig.Result (Zig.Vec (Bool) 129)",
+                                "0.17.1"),
     # L12: `mem0` without the external storage (the provider's blocks as defaults): the extern
     # pointers dangle.
     "extern_storage_dropped": ("ExternStorage", "extern_storage",
@@ -55,6 +65,17 @@ MUTANTS = {
     "lane_constant_offset": ("LaneShapes", "lane_shapes",
                              r"Zig\.storeLane \(α := BitVec 9\) 5 2 18 \(⟨some 0, 0⟩ : Zig\.Ptr\) i3",
                              "Zig.storeLane (α := BitVec 9) 5 2 9 (⟨some 0, 0⟩ : Zig.Ptr) i3", "0.17.1"),
+    # F04: `@bitCast` of an `f64` to `u64` reads a NaN's stored bits instead of `.unspecified`
+    # (Zig leaves them open), against the stock 0.17.1 probe.
+    "float_bits_nan_exposed": ("FloatBits", "float_bits",
+                               r"(def Bits_f64_u64_intOps [^\n]*\n[^\n]*\n\s*let i2 ← )"
+                               r"Zig\.Float\.toBits\? p1",
+                               r"\g<1>pure p1.bits", "0.17.1"),
+    # L07: the second operand of an `f128` comparison reinterprets the first one's bits.
+    "float_bits_operands_swapped": ("FloatBits", "float_bits",
+                                    r"(def Bits_f128_u128_floatLess [^\n]*\n[^\n]*\n[^\n]*\n"
+                                    r"\s*let i3 ← pure \(\(Zig\.Float\.ofBits )p1",
+                                    r"\g<1>p0"),
 }
 
 

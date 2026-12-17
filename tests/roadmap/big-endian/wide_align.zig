@@ -170,6 +170,20 @@ pub fn vectorField(a: u8, x: V4) u32 {
     return vectorFieldAt(&s);
 }
 
+/// Where integers align to 8 a `u192` fills its 24 bytes, so `[2]u192` and `@Vector(2, u192)`
+/// have their items and lanes at the same byte stride, and up to Zig 0.16 `@bitCast` between them
+/// reinterprets memory (from 0.17 it is lane by lane). Where `u192` takes 32 bytes the two differ
+/// in bit size and the cast does not compile: the function exists where `u192` fills its size
+/// (s390x; mips64 at 0.14.1).
+const u192Fills = @sizeOf(u192) * 8 == 192;
+pub fn u192Lanes(x: u192, y: u192) u192 {
+    var a = [2]u192{ x, y };
+    _ = &a;
+    const v: @Vector(2, u192) = @bitCast(a);
+    const b: [2]u192 = @bitCast(v);
+    return v[1] -% b[0];
+}
+
 const u128v: u128 = 0x0102030405060708090a0b0c0d0e0f10;
 const u136v: u136 = 0x11_0102030405060708090a0b0c0d0e0f10;
 
@@ -203,7 +217,11 @@ test "alignment caps" {
     try std.testing.expectEqual(@as(u32, 3), vectorLane(.{ 1, 2, 3, 4 }));
     try std.testing.expectEqual(@as(u64, 0x0102030405060708), wideVectorLane(.{ 1, 0x0102030405060708, 3 }));
     try std.testing.expectEqual(@as(u32, 9), vectorField(5, .{ 1, 2, 3, 4 }));
+    if (u192Fills) try std.testing.expectEqual(u192y -% u192x, u192Lanes(u192x, u192y));
 }
+
+const u192x: u192 = 0x0102030405060708_090a0b0c0d0e0f10_1112131415161718;
+const u192y: u192 = 0xa1a2a3a4a5a6a7a8_b1b2b3b4b5b6b7b8_c1c2c3c4c5c6c7c8;
 
 comptime {
     _ = &u128Bytes;
@@ -232,4 +250,5 @@ comptime {
     _ = &wideVectorLane;
     _ = &vectorFieldAt;
     _ = &vectorField;
+    if (u192Fills) _ = &u192Lanes;
 }

@@ -10,22 +10,26 @@ Eight rewrites of the raw JSON (`Raw.RawFunc`), the same for every Zig version, 
 `Normalize.lean` reads the tags. After them, the same Zig code gives the same `Func` in every
 supported version, so one translation (and the proofs over it) serves all versions.
 
-0. `versionTags`. The canonical tag vocabulary is 0.16.0's. Zig 0.17.0 renamed `intcast`,
-   `intcast_safe` and `struct_field_val` (`int_cast`, `int_cast_safe`, `agg_field_val`) and split
-   the overloaded `bitcast` by operand kind (`bit_cast`, `bit_cast_safe`, `ptr_cast`,
-   `ptr_from_int`, `int_from_ptr`, `error_cast`, `error_from_int`, `int_from_error`); 0.16.0
-   lowered every one of these through `bitcast`, and `Check.lean`/`Emit.lean` dispatch a
-   `bitcast` on its operand and result types. `bit_cast_safe` adds only
-   the invalid-tag check for an exhaustive-enum destination; it becomes the canonical-only tag
-   `bitcast_safe` (`Op.bitcast true`), so that check (`.panic`) stays apart from the unchecked
-   `bit_cast`, whose unnamed tag is `.illegal`. The pass renames them back, so the
-   rewrites below match one vocabulary. 0.17.0 also dropped `bool_and`/`bool_or`: Sema's
-   safety checks combine their conditions with `bit_and`/`bit_or` on `bool` (or `bool` vector)
-   operands, which the pass renames to `bool_and`/`bool_or` (both evaluate both operands, so
-   the meaning is the same). A `ptr_cast` of a vector pointer to one of its lane pointers
-   becomes 0.16.0's `ptr_elem_ptr` (`laneElemPtrs`). It rejects a tag that the file's
-   `zig_version` does not have (`airTagReason?`), before the rename can make a misplaced tag
-   look canonical.
+0. The Zig 0.17.1 tags, in three rewrites after one check. The canonical tag vocabulary is
+   0.16.0's. Before any rewrite, a tag that the file's `zig_version` does not have is rejected
+   (`checkTags`, `airTagReason?`), so no rename can make a misplaced tag look canonical.
+   * `laneElemPtrs`: a `ptr_cast` of a vector pointer to one of its lane pointers becomes
+     0.16.0's `ptr_elem_ptr` (see `laneElemPtrs`).
+   * `versionTags`: Zig 0.17.0 renamed `intcast`, `intcast_safe` and `struct_field_val`
+     (`int_cast`, `int_cast_safe`, `agg_field_val`) and split the overloaded `bitcast` by
+     operand kind (`bit_cast`, `bit_cast_safe`, `ptr_cast`, `ptr_from_int`, `int_from_ptr`,
+     `error_cast`, `error_from_int`, `int_from_error`); 0.16.0 lowered every one of these
+     through `bitcast`, and `Check.lean`/`Emit.lean` dispatch a `bitcast` on its operand and
+     result types. `bit_cast_safe` adds only the invalid-tag check for an exhaustive-enum
+     destination; it becomes the canonical-only tag `bitcast_safe` (`Op.bitcast true`), so that
+     check (`.panic`) stays apart from the unchecked `bit_cast`, whose unnamed tag is `.illegal`.
+     The pass renames them back (`renameTags017`), so the rewrites below match one vocabulary.
+     It is decoding: `normalizeCanonical` reads a Zig 0.17.1 function through the same renames,
+     so the function before the pass decodes as the function after it.
+   * `boolOps`: 0.17.0 also dropped `bool_and`/`bool_or`: Sema's safety checks combine their
+     conditions with `bit_and`/`bit_or` on `bool` (or `bool` vector) operands, which the pass
+     renames to `bool_and`/`bool_or`. Both evaluate both operands, so the meaning is the same
+     (`BoolOps.execFunc_boolOps`, an equality in `Sem` for a `bool` result).
 
 1. `forwardReadOnlyCopies`. Sema lowers `&v` of a constant value `v` (a parameter, a union
    payload) to a read-only stack copy: `alloc`, one `store` of `v`, and `bitcast`s to a const
@@ -203,26 +207,40 @@ def laneElemPtrs (f : RawFunc) : RawFunc := Id.run do
       | none => i
   return { f with body, types, layouts }
 
-/-- `versionTags` (module doc). -/
-def versionTags (f : RawFunc) : Except String RawFunc := do
+/-- The tag check that comes before every rewrite (module doc, 0): a tag that the file's
+`zig_version` does not have is rejected. -/
+def checkTags (f : RawFunc) : Except String Unit := do
   let tags := airTagsOf f.version?
   for i in flatten f.body do
     if let some reason := airTagReason? tags f.profile.zigVersion i.tag then
       throw s!"{f.name}: inst {i.id}: tag '{i.tag}' {reason}"
-  if tags != .v017 then return f
-  let f := laneElemPtrs f
+
+/-- `body` with Zig 0.17.1's renamed and split tags in their 0.16.0 spelling (`tagAliases017`),
+nested bodies included. Decoding: `Normalize.normalizeCanonical` reads a Zig 0.17.1 function
+through it too. -/
+def renameTags017 (body : Array RawInst) : Array RawInst :=
+  rewriteBody (body := body) fun i =>
+    some (match tagAliases017.lookup i.tag with | some tag => { i with tag } | none => i)
+
+/-- `versionTags` (module doc, 0): the renames of a Zig 0.17.1 function. -/
+def versionTags (f : RawFunc) : RawFunc :=
+  if airTagsOf f.version? == .v017 then { f with body := renameTags017 f.body } else f
+
+/-- `boolOps` (module doc, 0): a Zig 0.17.1 `bit_and`/`bit_or` of `bool` (or `bool` vector)
+type as `bool_and`/`bool_or`. -/
+def boolOps (f : RawFunc) : RawFunc :=
+  if airTagsOf f.version? != .v017 then f else
   let boolTyped (ty : Option TyId) : Bool :=
     match ty.bind (f.types[·]?) with
     | some .bool => true
     | some (.vector _ c) => f.types[c]? == some .bool
     | _ => false
   let rename (i : RawInst) : RawInst :=
-    match tagAliases017.lookup i.tag, i.tag with
-    | some tag, _ => { i with tag }
-    | none, "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i
-    | none, "bit_or" => if boolTyped i.ty then { i with tag := "bool_or" } else i
-    | none, _ => i
-  return { f with body := rewriteBody (body := f.body) fun i => some (rename i) }
+    match i.tag with
+    | "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i
+    | "bit_or" => if boolTyped i.ty then { i with tag := "bool_or" } else i
+    | _ => i
+  { f with body := rewriteBody (body := f.body) fun i => some (rename i) }
 
 /-- `i` with `f` applied to each value operand (not to nested bodies), asm operands included. -/
 def RawInst.mapVals (f : Val → Val) (i : RawInst) : RawInst :=
@@ -982,10 +1000,11 @@ structure CanonTrace extends RenumberTrace where
 
 /-- The rewrites before `renumber` (module doc), in pipeline order, with the names
 `CanonTrace.steps` reports (`tests/roadmap/air-semantics/test_cli.py` `CANON_PASSES` lists the
-same order). The references are validated after `versionTags` and again before `renumber`. -/
+same order). The tags are checked (`checkTags`) and the references validated before the first
+and again before `renumber`. -/
 def rewrites : Array (String × (RawFunc → Except String RawFunc)) := #[
-  ("versionTags", fun f => do let f ← versionTags f; validateRefs f; pure f),
-  ("argRanks", argRanks), ("errTraces", errTraces),
+  ("laneElemPtrs", pure ∘ laneElemPtrs), ("versionTags", pure ∘ versionTags),
+  ("boolOps", pure ∘ boolOps), ("argRanks", argRanks), ("errTraces", errTraces),
   ("dropDeadAllocPlaceholders", pure ∘ dropDeadAllocPlaceholders),
   ("dropDeadRuntimeLanePtrs", pure ∘ dropDeadRuntimeLanePtrs),
   ("forwardReadOnlyCopies", pure ∘ forwardReadOnlyCopies), ("itemReads", pure ∘ itemReads),
@@ -1000,6 +1019,8 @@ def canonicalizeTraced (f : RawFunc) (track : Bool) : Except String CanonTrace :
       Except String (RawFunc × Array (String × RawFunc × RawFunc)) := do
     let g ← r.2 s.1
     pure (g, if track && g != s.1 then s.2.push (r.1, s.1, g) else s.2)
+  checkTags f
+  validateRefs f
   let (f, steps) ← rewrites.foldlM step (f, #[])
   validateRefs f
   let trace := renumberTraced f
