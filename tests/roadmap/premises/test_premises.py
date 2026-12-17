@@ -1386,11 +1386,13 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"PRF", "ALC", "THR", "ORD", "TMR", "MTH", "ASM", "TRU"}, prefixes)
 
     def test_every_shipped_proof_module_is_indexed(self):
+        # Every module with a theorem the selected translation elaborates (one outside an inactive
+        # `when_defined` block, as `Proofs/Threadsync/Cond.lean`'s macOS `epWake_wp` on Linux).
         files = {f for f, _ in self.entries}
-        for path in sorted((ROOT / "Proofs").rglob("*.lean")):
-            text = path.read_text()
-            if "\ntheorem " in text or text.startswith("theorem "):
-                self.assertIn(path.relative_to(ROOT).as_posix(), files)
+        repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
+        for rel, lean in sorted(repo.files.items()):
+            if rel.startswith("Proofs/") and any(d.kind in premises.THEOREM_KINDS for d in lean.decls):
+                self.assertIn(rel, files)
 
     def test_known_premises(self):
         # A02: the asm blocks of examples/asm are defined over the instruction model, so the
@@ -1431,8 +1433,9 @@ class RepositoryTests(unittest.TestCase):
         # Field notation on `hC : L.Fits (C.prim L) P U ok` (`hC.lph`, `L.ph_set`) reaches the lock
         # contract and the translation. (`Sync.gR_lph`, where the gap was found, is now the library's
         # `IoCondCode.gR_lph`, which the index does not cover; this is its `Thread.Condition` twin,
-        # which names no translation since `ThreadCondCode`, so it reaches no TRU premise.)
-        self.assertLessEqual({"PRF-01", "SEM-03", "ORD-01"},
+        # which names no translation since `ThreadCondCode`, so it reaches neither a TRU premise nor
+        # a generated module's profile premise PRF-01.)
+        self.assertLessEqual({"SEM-03", "ORD-01"},
                              set(self.premises_of("Proofs/Threadsync/CondCode.lean",
                                                   "Zig.Full.ThreadCondCode.gRD_lph")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
