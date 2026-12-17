@@ -642,22 +642,16 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [env-boundaries.md](env-boundaries.md#operations).
 
 <a id="env-03"></a>
-### ENV-03 — Linux raw read/write/close/readv/writev are the bound models
+### ENV-03 — Linux raw read/write/close are the bound models
 
 - Kind: environment.
-- Statement: On `x86_64-linux` and `aarch64-linux` without libc, each call of
-  `std.os.linux.read`, `write`, `close`, `readv` or `writev` (one `syscall` or `svc #0`
-  instruction each; the syscall numbers lie below these functions, so the bindings and the
-  models are the same on both targets) behaves as `Zig.Env.Linux.read`/`write`/`close`/`readv`/
-  `writev` over the `Zig.Env.Host` installed in `Zig.Mem`: the raw `usize` result is the byte
-  count or `-errno` for the six modelled errors (EAGAIN, EPIPE, ENOSPC, EACCES, EIO, ECONNRESET;
-  the same numbers on both targets), `write` offers exactly the `count` bytes at `buf` and `read`
-  stores the received bytes there; `writev` offers the bytes of its `count` iovecs, concatenated
-  in order, as one `Ops.write` request, and `readv` asks one `Ops.read` for at most the sum of
-  the iovec lengths and stores the received bytes across the iovecs in order. The models are
-  stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
-  no reuse), an iovec count above 1024 (`IOV_MAX`; the kernel's `EINVAL`) is `.illegal`, and
-  `EINTR`, other errnos, signals, blocking and the positional `preadv`/`pwritev` are not modelled.
+- Statement: On `x86_64-linux` without libc, each call of `std.os.linux.read`, `write` or
+  `close` (one `syscall` instruction each) behaves as `Zig.Env.Linux.read`/`write`/`close` over
+  the `Zig.Env.Host` installed in `Zig.Mem`: the raw `usize` result is the byte count or
+  `-errno` for the six modelled errors (EAGAIN, EPIPE, ENOSPC, EACCES, EIO, ECONNRESET), `write`
+  offers exactly the `count` bytes at `buf` and `read` stores the received bytes there. The
+  models are stricter than the kernel: a descriptor that is negative or not open is `.illegal`
+  (no `EBADF`, no reuse), and `EINTR`, other errnos, signals and blocking are not modelled.
   Everything above these three functions in std is translated from AIR, not assumed.
 - Derived from: `ZigLean.Env.Linux` (with ENV-01 for the operations' contract).
 - Sources: [env-boundaries.md](env-boundaries.md#bound-primitives),
