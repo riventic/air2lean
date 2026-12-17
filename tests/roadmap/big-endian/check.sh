@@ -9,12 +9,15 @@
 #                             build the library BigEndian (tests/roadmap/lakefile.toml: the
 #                             translations, their Diff modules and BigEndian.Proofs), compare the
 #                             model's lines with the retained native observations
-#                             (observed/<version>-<arch>-linux-musl-ReleaseSafe.txt), and check
+#                             (observed/<version>-<arch>-linux-musl-ReleaseSafe.txt) and, for a
+#                             fixture with a `<source>_native.zig` (f80.zig), its Diff module's
+#                             lines with observed/<source>-<version>-<arch>-linux.txt, and check
 #                             the big-endian rejections of every version (test_cli.py)
 #   check.sh --native VERSION build native.zig with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for
 #                             s390x-linux-musl, mips64-linux-muslabi64 and x86_64-linux-musl, run
 #                             each, and compare its output with the retained observation (which
-#                             the default run compares with the model)
+#                             the default run compares with the model); likewise each fixture's
+#                             `<source>_native.zig`, after running the fixture's test
 #
 # The AIR is declared in exports.json and pinned by exports.lock.json (the default run checks the
 # lock; scripts/fixture-exports.py verify|export big-endian re-exports it).
@@ -97,6 +100,13 @@ case "${1:---check}" in
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
+        # A fixture with a `<source>_native.zig` prints lines its Diff module prints from the
+        # model: its output is retained per version and target.
+        if [ -f "$case_dir/${test}_native.zig" ]; then
+          "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-$abi" \
+            -femit-bin="$work/${test}_native-$arch" "$case_dir/${test}_native.zig"
+          bins+=("${test}_native")
+        fi
       done
       # mips64 runs through the Docker VM's qemu-mips64 binfmt handler (concurrency.sh).
       [ "$arch" != mips64 ] || for bin in "${bins[@]}"; do
@@ -107,7 +117,13 @@ case "${1:---check}" in
         diff -u "$case_dir/observed/$version-$arch-linux-musl-ReleaseSafe.txt" "$work/native-$arch.txt"
         echo "native $arch-linux-$abi ($version) matches the retained observation ($(wc -l < "$work/native-$arch.txt" | tr -d " ") lines)"
       fi
-      for test in "${tests[@]}"; do run "$arch" "$test-$arch"; done
+      for test in "${tests[@]}"; do
+        run "$arch" "$test-$arch"
+        [ -f "$case_dir/${test}_native.zig" ] || continue
+        run "$arch" "${test}_native-$arch" > "$work/${test}_native-$arch.txt"
+        diff -u "$case_dir/observed/$test-$version-$arch-linux.txt" "$work/${test}_native-$arch.txt"
+        echo "native ${test}_native $arch-linux-$abi ($version) matches the retained observation"
+      done
     done
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check|--native VERSION]' >&2; exit 2; } ;;
@@ -121,6 +137,7 @@ trap 'rm -rf "$work"' EXIT
 # A retained translation with its version as a namespace component: `BigEndian.<V>.` dropped.
 unversioned() { sed -E 's/BigEndian\.V[0-9_]+\./BigEndian./' "$1"; }
 mains=()
+observations=()
 for v in "${versions[@]}"; do
   V="V${v//./_}"
   gen="$case_dir/BigEndian/$V"
@@ -165,10 +182,24 @@ for fixture in "${fixtures[@]}"; do
     done
     [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
       "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
+    # A fixture with a `<source>_native.zig`: its Diff module (the written 0.17.1 one renamed)
+    # prints the model's lines per target (a `main` named after the architecture).
+    [ -f "$case_dir/${src}_native.zig" ] || continue
+    [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
+      "$case_dir/BigEndian/$lib/V0_17_1/Diff.lean" --subst "V0_17_1=$V"
+    for pair in "${pairs[@]}"; do
+      arch=$(cut -d: -f3 <<<"$pair")
+      mains+=("BigEndian.$lib.$V.Diff:BigEndian.$lib.$V.Diff.$arch")
+      observations+=("$src-$v-$arch-linux:BigEndian.$lib.$V.Diff.$arch")
+    done
   done
 done
 python3 -B scripts/fixtures.py build BigEndian
 python3 -B scripts/fixtures.py run "$work/out" "${mains[@]}"
+for o in "${observations[@]}"; do
+  diff -u "$case_dir/observed/${o%%:*}.txt" "$work/out/${o#*:}.txt"
+  echo "${o%%:*}: the model's $(wc -l < "$work/out/${o#*:}.txt" | tr -d ' ') lines match the native observation"
+done
 for v in "${versions[@]}"; do
   V="V${v//./_}"
   for pair in "${pairs[@]}"; do

@@ -17,7 +17,11 @@ Each mutant is well-typed Lean that changes only the byte order of a layout:
   (lane `i` at `i * w`). `BigEndian.VectorLanes.V0_17_1.Proofs` (`lanes_s390x`) fails;
 * `BigEndian/WideAlign/V0_17_1/S390x/Gen.lean` (`wide_align.zig`): a `u136`'s alignment cap
   dropped (32 bytes, not 24) in an array store or a load, or a capped `u128` stored at the
-  little-endian order. `BigEndian.WideAlign.V0_17_1.Proofs` (`caps_s390x`) fails.
+  little-endian order. `BigEndian.WideAlign.V0_17_1.Proofs` (`caps_s390x`) fails;
+* `BigEndian/F80/V0_17_1/S390x/Gen.lean` (`f80.zig`): an `f80` stored as one `u80` (Zig 0.16's
+  layout) or loaded with its two words swapped, an `f80` struct field encoded at the
+  little-endian order, or an optional `f80`'s alignment cap dropped (stride 32, not 24).
+  `BigEndian.F80.V0_17_1.Proofs` (`f80_s390x`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -36,8 +40,10 @@ GEN = "BigEndian/V0_17_1/S390x/Gen.lean"
 PACKED = "BigEndian/PackedBits/V0_17_1/S390x/Gen.lean"
 LANES = "BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean"
 WIDE = "BigEndian/WideAlign/V0_17_1/S390x/Gen.lean"
+F80 = "BigEndian/F80/V0_17_1/S390x/Gen.lean"
 PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
-          LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs"}
+          LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
+          F80: "BigEndian.F80.V0_17_1.Proofs"}
 
 # name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
@@ -70,6 +76,16 @@ MUTANTS = {
     "capped-u128-little-order": (
         WIDE, "Zig.intEncOf .big 128 (some 8); Zig.store (α := BitVec 128) 8 i1 p0)",
         "Zig.intEncOf .little 128 (some 8); Zig.store (α := BitVec 128) 8 i1 p0)"),
+    "f80-store-u80-order": (
+        F80, "[8, 2]; Zig.store (α := Zig.F80) 8 i1 p0)", "[]; Zig.store (α := Zig.F80) 8 i1 p0)"),
+    "f80-load-words-swapped": (
+        F80, "[8, 2]; Zig.load (Zig.F80) 8 i1)", "[2, 8]; Zig.load (Zig.F80) 8 i1)"),
+    "f80-struct-field-little-order": (
+        F80, "(0, (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8) [8, 2]; Zig.Enc.encode v.f))",
+        "(0, (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8) [8, 2]; Zig.Enc.encode v.f))"),
+    "f80-optional-cap-dropped": (
+        F80, "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2]))",
+        "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 none [8, 2]))"),
 }
 
 

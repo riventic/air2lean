@@ -430,6 +430,11 @@ Zig up to 0.16 stores it as a `u80` (10 value bytes at the target's order, align
 8 on s390x and on mips64 at 0.14.1, else 16), and 0.17 as the 64-bit mantissa word then the 16-bit
 sign and exponent word, each at the target's order, aligned to 8 on both (`Target.f80Align8`,
 `Dialect.f80Words`, `Zig.floatEncOf`'s words; stock-compiler probes in Debug and ReleaseSafe).
+Its byte facts are kernel-evaluated per version against that version's expected bytes
+(`BigEndian.F80.<version>.Expected`, written per version; the proofs are one statement), and the
+model's lines of `f80_native.zig` equal the native output on each target and version
+(`observed/f80-<version>-<arch>-linux.txt`). Zig 0.17 writes the 6 padding bytes as zeros; the
+model leaves them undefined, an over-approximation (a read of them is `.unspecified`).
 `concurrency.sh` does the same for atomics, futexes, threads and the
 allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary
