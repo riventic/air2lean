@@ -203,12 +203,26 @@ LLVM modes run on the hosted runner in about 16 minutes, Lean build excluded.
 **stage2_x86_64.** The self-hosted backend disagreed with the LLVM backend and the model on
 legal inputs in three places
 ([`stage2-x86_64-divergences.zig`](../tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig)).
-Each is now outside the subset on a `stage2_x86_64` profile, or no longer a divergence:
+Each is now modelled with the backend's own lowering, outside the subset on a `stage2_x86_64`
+profile, or no longer a divergence:
 
 - **float `@mod`** with a remainder of the other sign (346 cases): the backend computes
-  `r = fmod(a, b)` and adds `b` once when `r` and `b` differ in sign; the model is the LLVM
-  lowering `rem(rem(a, b) + b, b)`. They differ when `r + b` rounds to `b`. The translator
-  rejects a float `@mod` on a `stage2_x86_64` profile (`CheckCtx.checkStage2Backend`).
+  `r = fmod(a, b)` (compiler_rt's `__fmodh`, `fmodf`, `fmod`, `__fmodx`, `fmodq`/`fmodf128`) and
+  adds `b` once (`__addhf3`, `addss`/`addsd`, x87 `fadd`, `__addtf3`) when `r`'s sign bit differs
+  from `b`'s and its other bits are not all zero; the LLVM lowering is
+  `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`. They differ when `r + b` rounds to `b`, when `b`
+  is negative or infinite, and on a zero remainder of a negative `a`. The code generator
+  (`src/codegen/x86_64/CodeGen.zig`, `.mod`; `src/arch/x86_64` before 0.16.0) has this sequence,
+  for scalars and vector lanes of every float width, at 0.14.1, 0.15.2, 0.16.0 and 0.17.1. The
+  translator emits it on a `stage2_x86_64` profile (`Dialect.floatModLowering?` `.addOnce`,
+  `Zig.Float.modAddOnceChk`/`modAddOnceRtChk`) and rejects a float `@mod` on a backend whose
+  lowering it does not state (`CheckCtx.checkFloatMod`; the C backend's `zig_mod_f*` is
+  `a - @divFloor(a, b) * b`, rounded twice:
+  [2026-12-17-backend-optin-llvm-semantics.md](architecture-audit/2026-12-17-backend-optin-llvm-semantics.md)).
+  `tests/roadmap/build-modes/float_mod.zig` runs both lowerings natively on x86_64-linux, every
+  width, scalar and vector, in Debug and ReleaseSafe, at all four versions (`float_mod.expected`,
+  160 rows, the same at each), and `FloatMod.lean` checks `Zig.Float.modRt` and
+  `Zig.Float.modAddOnceRt` against every row in the kernel.
 - **a signed packed-union field** narrower than a register (173 cases): a native probe
   (Zig 0.16.0 and 0.17.1; widths 1, 2, 3, 4, 7, 12, 20, 24, 33, 48 and 63 diverge, 8, 16, 32
   and 64 do not) shows that the backend does not sign-extend a signed field of a
