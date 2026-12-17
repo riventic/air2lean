@@ -527,11 +527,11 @@ def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
 under it, and its structure eta can assign an unknown a value of another type, which only the
 kernel rejects at the end of the walk (`fun x => x.elem 1 ?i` with `?i : BitVec 64` against
 `fun x => x.elemOf 1 (4 : BitVec 32)` sets `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }`, a `Fin (2 ^ 32)`
-in a `BitVec 64`; ledger unify-binder-ill-typed). So every unknown of `a` that it assigns is
-type-checked (`Meta.check`, at every transparency, as the kernel), and an ill-typed one fails
+in a `BitVec 64`; ledger unify-binder-ill-typed). So every unknown of `a` or `b` that it assigns
+is type-checked (`Meta.check`, at every transparency, as the kernel), and an ill-typed one fails
 the unification (its assignments undone): the next rule is tried. -/
 def isDefEqBinder (a b : Expr) : MetaM Bool := do
-  let ms ← getMVars a
+  let ms := (← getMVars a) ++ (← getMVars b)
   let s ← saveState
   unless ← isDefEq a b do return false
   let wellTyped ← ms.allM fun m => do

@@ -146,8 +146,9 @@ def unifyBinderRejected : MetaM Unit := do
 
 run_meta unifyBinderRejected
 
-/-- The walk: `ptrProject_elem_of`'s 64-bit pattern is tried first on the 32-bit item pointer
-and fails, and `ptrProject_of` (the item pointer as `p.add k`, by unfolding) takes the step. -/
+/-- The walk: a 64-bit item-pointer rule (`ptrProject_elem_of`) does not take the step on a
+32-bit item pointer; a rule that fits it does (`ptrProject_of` here: the item pointer as
+`p.add k`, by unfolding). -/
 theorem project_elemOf_32 (p : Ptr) (n : BitVec 32) (A S : Nat) (K : BlockKind) (bs : Array Byte)
     (hn : n.toNat = bs.size) (hpos : 0 < bs.size) :
     FTotalTriple (up (regionIn p A S K 1 bs)) (do let _ ← Zig.ptrProject p (·.elemOf 1 n); pure ())
