@@ -427,7 +427,8 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
   -- the condition's and the event's invariants
   have hI := hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (by simp) hclk
   have hI' := FCond.Inv.out_upd
-    (FCond.Inv.out_upd hI (t := 1) (g := gO rP { ph := .lk }) (by rw [hG1]) rfl) (t := 0) (g := gO rM { ph := .run })
+    (FCond.Inv.out_upd hI (t := 1) (g := gO rP { ph := .lk }) (by show (G 1).2.c = _; rw [hG1]) rfl)
+    (t := 0) (g := gO rM { ph := .run })
     (by rw [upd1_0]; exact hG0c) rfl
   have hJ := hu.einv.frame (G' := G) (t := 0) (fun _ _ => rfl) rfl rfl hhV rfl hclk (by simp <;> omega) id id
     hu.einv.fresh rfl rfl
