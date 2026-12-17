@@ -639,6 +639,21 @@ where
     | .mdata _ b | .proj _ _ b => go b acc
     | _ => acc
 
+/-- The remainders `z % m` of natural numbers in `e` by a divisor `m` that is neither a literal
+(which `omega` reads) nor a symbolic power of two (`powTerms`). -/
+partial def symMods (e : Expr) : Array Expr :=
+  go e #[]
+where
+  go (e : Expr) (acc : Array Expr) : Array Expr :=
+    let acc := if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat &&
+        e.appArg!.nat?.isNone && !isSymPow e.appArg! && !acc.contains e then acc.push e else acc
+    match e with
+    | .app f a => go a (go f acc)
+    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
+    | .letE _ t v b _ => go b (go v (go t acc))
+    | .mdata _ b | .proj _ _ b => go b acc
+    | _ => acc
+
 /-- The hypotheses (propositions) of the context. -/
 def propHyps : MetaM (Array LocalDecl) := do
   let mut out := #[]
@@ -1298,7 +1313,9 @@ which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a 
 `a &&& b` with `b = 2 ^ x - 1` (`a % 2 ^ x`) or, for a word `a` of width `w`,
 `b = 2 ^ w - 2 ^ x` (`a - a % 2 ^ x`), by `omega`; and for a remainder `z % 2 ^ x`: it is below
 `2 ^ x` and at most `z`, `z - z % 2 ^ x` is a multiple, and it is `z` (`z < 2 ^ x`) or `0`
-(`z = 2 ^ x`) where `omega` shows so. Returns the new facts. -/
+(`z = 2 ^ x`) where `omega` shows so; for a remainder `z % y` by another divisor that is not a
+literal (`symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
+facts. -/
 def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array Expr) := do
   let mut srcs := #[tgt]
   for f in facts do srcs := srcs.push (← instantiateMVars (← inferType f))
@@ -1403,6 +1420,18 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
         return some (← mkAppM ``mod_eq_zero_of_eq #[h])
       return none
     if let some pf := r then out := out.push pf
+  -- remainders by other divisors (`x % y`, ledger #arith-rem-divisor-bound): at most `x`, and
+  -- below `y` where `omega` shows `0 < y`
+  let mut divs := #[]
+  for e in srcs do
+    for x in symMods e do unless divs.contains x do divs := divs.push x
+  for m in divs do
+    let (z, M) := (m.appFn!.appArg!, m.appArg!)
+    out := out.push (← mkAppM ``Nat.mod_le #[z, M])
+    let base := facts ++ out
+    if let some h ← probe (mkApp2 (mkConst `fsym.modpos) M (toExpr cases)) base.size
+        (omegaFacts base (← mkAppM ``LT.lt #[mkNatLit 0, M]) cases) then
+      out := out.push (← mkAppM ``Nat.mod_lt #[z, h])
   return out
 
 /-- `t % M = c` from a fact `u % M = c` with `t = u` (by `omega`): `omega` treats a remainder by
