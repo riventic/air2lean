@@ -156,6 +156,49 @@
       ]
     },
     {
+      "out": "air/bool_casts/{version}",
+      "source": "bool_casts.zig",
+      "filter": "bool_casts.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fllvm",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ],
+      "cwd": "repo",
+      "closure": [
+        "bool_casts.*"
+      ]
+    },
+    {
+      "out": "air/bool_casts_aarch64/{version}",
+      "source": "bool_casts.zig",
+      "filter": "bool_casts.",
+      "versions": [
+        "0.17.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fllvm",
+        "-fno-error-tracing",
+        "-target",
+        "aarch64-macos",
+        "-mcpu=baseline"
+      ],
+      "cwd": "repo",
+      "closure": [
+        "bool_casts.*"
+      ]
+    },
+    {
       "out": "air/lane_values/{version}",
       "source": "lane_values.zig",
       "filter": "lane_values.",

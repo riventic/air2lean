@@ -85,7 +85,6 @@ reached only by a later recovery, which is itself checked.
 | std-declared opaque types (`Io.AnyFuture`) | a model handle, not program storage; rejected in every use by `checkTy`, and neither side of a round trip in `CheckCtx.bitcast` |
 | R-d (escapes from error-bearing globals: an interface over a context in a global, `Io.Threaded.global_single_threaded.io()`) | its own PR, with the `GlobalAlias.lean` negatives as differential rows |
 | a capability walk that does not finish (unknown type, `anyerror` set, budget) | `none` fails closed |
-| recovery from an opaque pointer of a pointee that reaches a bare union with an aggregate field or fields of different sizes | a union field write would drop foreign bytes (review finding 1 below); until `claude/sound-union-write` |
 
 ## Review findings outside the cast rules (2026-12-17)
 
@@ -94,38 +93,15 @@ decoders above do not. Three model paths outside the cast rules do, or give a st
 native code has a value. All three are reachable without this change, so they are reported
 rather than fixed here:
 
-1. **SOUNDNESS, pre-existing: a field write into an extern union over foreign bytes.**
-   `modify_f` of an extern union (`Air2Lean/Emit.lean`, `setPath`) reads the field through
-   `Zig.Raw.getD` (`ZigLean/Union.lean`). Bytes that do not decode as the field become
-   `default`, and the write stores that value's bytes back.
-   - Counterexample without any cast: `U = extern union { p: *u8, w: extern struct { lo: u32,
-     hi: u32 } }`; `var u: U = .{ .p = &x }; u.w.lo = 0;`. The model gives `u.w.hi == 0`;
-     natively `hi` is the upper half of the address.
-   - Through the round trip, error bytes get the same treatment. A write `u.s.a = 1` to a `U`
-     recovered over an `anyerror!u32` that holds an error makes the error union read `.ok`.
-     This input was rejected before this change, because erasing `*anyerror!u32` failed R-a.
-     So this change rejects it (fail closed): a recovery from an opaque pointer whose pointee
-     reaches a bare (extern, packed or untagged) union with a partial field write is rejected,
-     whether the union is reached by value or through a typed pointer (`CheckCtx.bitcast`,
-     `castReach`). A union is exempt only when every field is a scalar whose value bits fill
-     one common size: an integer `uN`/`iN` with `N = 8·size`, a float other than `f80` with
-     `bits = 8·size`, a non-slice pointer, or an optional non-slice pointer whose null is
-     address 0. A field store then defines exactly the union's bytes, as natively, and
-     `default` is never written back. `os.linux.Sigaction`'s handler, two function pointers, is
-     such a union, and `Io.Threaded` embeds it. Without the exemption the rule rejected 101
-     recoveries in the twrite closure.
-
-     Rejected controls (`Checker.lean`):
-     - `extern union { a: u24, b: u32 }`: a padding byte in `a`;
-     - `extern union { a: f80, b: u128 }`: six padding bytes in `a`;
-     - `extern union { a: bool, b: u8 }`: `bool` has invalid bit patterns;
-     - a union with an aggregate field, or one reached through a typed pointer.
-
-     Erasing such a pointer stays admitted. The rule is transitional: engine-ledger row
-     `opaque-recovery-bare-union`, deleted by sound-union-write's PR #1183.
-   - The fix is the follow-up branch `claude/sound-union-write` (note
-     `2026-12-17-union-field-write-default.md`). Once it lands, the recovery rejection above is
-     dropped.
+1. **Fixed in #1183.** A field write into an extern union over foreign bytes once
+   decoded the entire field through `Zig.Raw.getD`. When the decode failed, the write
+   replaced untouched bytes with bytes of `default`. For example, after storing a pointer
+   in `extern union { p: *u8, w: extern struct { lo: u32, hi: u32 } }`, writing
+   `u.w.lo = 0` could zero the high half of the address. Through an opaque pointer,
+   a partial write over an `anyerror!u32` holding an error could turn the error into `.ok`.
+   [Union field stores](2026-12-17-union-field-write-default.md) now preserve every
+   byte outside the write. The checker admits recovery of these pointers in both
+   allocator models, including unions reached through typed pointers.
 2. **Over-approximation, pre-existing: `decodeLoad`'s exposure retry.** A load whose first
    decode is `.unspecified` is retried with every pointer fragment of the value exposed. A
    genuine pointer field of the same value then reads integer bytes as a pointer, which is

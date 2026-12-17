@@ -2,10 +2,10 @@ import Proofs.Lists.Gen
 import ZigLean.Mem.AllocLemmas
 
 /-! Lean-only M03 checks of the general policy: failure oracles, the live-heap budget, the
-list-to-oracle embedding, the uncapped model default and a large translated fixture. The
-oracle and the budget are compared with native runs by `Check.lean` and the lists differential
-(docs/allocation-policy.md, §Native differential); the embedding, the uncapped default and the
-1 MiB fixture are Lean-only (the native harness keeps its cap). -/
+list-to-oracle embedding, the uncapped model default and a large translated fixture, over the
+`std` allocator model. The oracle and the budget are compared with native runs by the lists
+differential and, over translated code, by `AllocPolicy/` (docs/allocation-policy.md, §Native
+differential); the embedding, the uncapped default and the 1 MiB fixture are Lean-only here. -/
 
 open Zig
 
@@ -23,7 +23,7 @@ private def appendEach (p : Ptr) (a : Allocator) :
     let rs ← appendEach p a vs
     pure (r :: rs)
 
-/-- As in `Check.lean`: one request per size, each success freed at once. -/
+/-- One request per size, each success freed at once. -/
 private def releaseAttempts (sizes : List Nat) : MemM (List Bool) :=
   sizes.mapM fun n => do
     let p ← rawAlloc n 1

@@ -128,7 +128,7 @@ translated replacement or a register entry (`ROADMAP.md`, `remaining-acceptance.
 | L1 fixed buffer: `OwnedPolicy.fixedBuffer`, `OwnedAlloc.used`/`starts` | deleted (step 1) | ALC-07 narrowed to the arena | none |
 | L2 arena and identities: `OwnedPolicy.arena`, `AllocRef.owned`, `BlockKind.owned`, `Mem.allocators` | deleted (step 2) | ALC-07 deleted | none |
 | L3 remap/realloc policy variants: `AllocPolicy.byteRemap` (`ByteRemapMode.fail`/`inPlace`/`move`), sentinel realloc | `ZigLean/Mem/Alloc.lean` (its proof layer `Sep/RawAlloc.lean`, `Sep/Remap.lean`, `Sep/SentinelRealloc.lean` is retired) | ALC-03, ALC-05 | `tests/roadmap/resize-remap`, `tests/roadmap/sentinel-realloc`, `tests/roadmap/architecture-audit/models` |
-| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired; the raw vtable interface and ALC-06 are deleted) | ALC-01, ALC-02, ALC-04, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy` |
+| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired; the raw vtable interface and ALC-06 are deleted) | ALC-01, ALC-02, ALC-04, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy/Oracle.lean` |
 
 Steps, one PR each, in this order:
 
@@ -181,7 +181,10 @@ Steps, one PR each, in this order:
    cases `Interfaces/RawNeg.lean`) and the sentinel reallocation in `Interfaces.SentinelSpec`.
    The failure decision (`failAt`, `failures`, `maxBytes`, the oracle
    `fails`, `budget`, `Mem.allocs`) stays only as the OS-level decision of `mmap`/`mremap`
-   (`Mem.mapDenied`, OSM-01); `tests/roadmap/allocation-policy` moves to it.
+   (`Mem.mapDenied`, OSM-01); `tests/roadmap/allocation-policy` has moved to it (its twenty
+   cases and the lists clients under 200 generated policies run over the translated page
+   allocator, natively denied by the kernel; the `rawAlloc` comparison `Check.lean` is retired),
+   except `Oracle.lean`, which goes with the `std`-mode lists translation it runs.
 
 Each step regenerates the premise index, coverage and the theorem inventory, and records the
 removed CI steps and the translated replacements in the register.

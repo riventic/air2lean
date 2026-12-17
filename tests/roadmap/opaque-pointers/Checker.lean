@@ -121,16 +121,11 @@ def main : IO Unit := do
     -- A typed↔typed cast that changes the decoder over error storage stays rejected.
     for (s, d) in [(20, 6), (6, 20)] do
       require (has (ptrCast model s d) "symbolic") s!"cast {s} → {d}: {describe (ptrCast model s d)}"
-    -- Recovering a pointer that reaches a bare union with a partial field write (an aggregate
-    -- field or fields of different sizes), directly or through a typed pointer, stays rejected
-    -- until a union field write keeps foreign bytes (claude/sound-union-write); erasing one is
-    -- admitted, and so is recovering a union whose field stores cover every byte (Fns).
-    -- Same ABI size but a padding byte (`u24`), padding bytes (`f80`) or invalid bit patterns
-    -- (`bool`): a field store does not define exactly the union's bytes, so these stay rejected.
-    for (s, d) in [(5, 45), (2, 45), (5, 47), (5, 52), (5, 56), (5, 58)] do
-      require (has (ptrCast model s d) "bare (extern, packed or untagged) union")
-        s!"cast {s} → {d}: {describe (ptrCast model s d)}"
-    for (s, d) in [(45, 5), (47, 5), (5, 49)] do
+    -- A partial union field write keeps the untouched bytes, even through a recovered
+    -- pointer. Cover direct and nested recovery, padding (u24, f80), invalid bool bits,
+    -- and the equal-size pointer fields of Fns.
+    for (s, d) in [(5, 45), (2, 45), (5, 47), (5, 52), (5, 56), (5, 58),
+        (45, 5), (47, 5), (5, 49)] do
       require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
   -- Zig rejects these at compile time; a hand-made AIR that has them is rejected all the same.
   let arg : Inst := { id := 0, ty := 2, op := .arg 0 }

@@ -157,8 +157,10 @@ def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre
 `pre` has its type in the table `T` (the theorem's first obligation), `post` is the complete
 `pre` without the comparisons that repeat an earlier checked one at its type with only still
 instructions between (with an operand that is no pointer at its static type, `DupCheck.noPtr`: any
-instruction that binds neither), and their checks, among the instructions that `post` lacks
-(`DupCheck.dupTypedFunc` drops nothing else), and each `alloc` of `pre` keeps its register
+instruction that binds neither) and the comparisons `x <= x + y` after their `add` at an unsigned
+type that `x`'s type in `T` compares at (`DupCheck.addLe`), and their checks, among the
+instructions that `post` lacks (`DupCheck.dupTypedFunc` drops nothing else), and each `alloc` of
+`pre` keeps its register
 classification (`Walk.keeps`, the second obligation). The dropped set and `T` are only
 guesses. Where the type table's check fails (an ID bound at two types), the evidence for
 `DupCheck.execFunc_dup` (an integer constant operand, no typing obligation) still binds. -/
@@ -166,7 +168,7 @@ def dupBound (pre post : Func) : Bool :=
   let types := typeTable pre
   let T : InstId → Option TyId := (types[·]?)
   (Walk.everyBody (DupCheck.typedAt T) pre.body.toList &&
-    dropWalkBound (fun S => DupCheck.dupHeadW S (DupCheck.noPtr pre T)) pre post) ||
+    dropWalkBound (DupCheck.typedHead pre T) pre post) ||
   dropWalkBound DupCheck.dupHead pre post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete

@@ -185,6 +185,11 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     unless profileVersion == zigVersion do
       report "profile.zig_version differs from top-level zig_version"
   let backend ← take? (strField p "backend")
+  -- Only a code generator Zig names; the lowerings key on it (`Dialect.backendKind`).
+  if let some backend := backend then
+    unless Target.zigBackends.contains backend do
+      report s!"profile.backend '{backend}' is not a Zig code generator \
+        ({", ".intercalate Target.zigBackends})"
   -- The big-endian bit-pointer host is the `(bits + 7) / 8`-byte integer of the LLVM backend
   -- (`Zig.loadBitsOf`), and its vector lanes are LLVM's; other backends are not qualified there.
   if let (some "big", some backend) := (endian, backend) then

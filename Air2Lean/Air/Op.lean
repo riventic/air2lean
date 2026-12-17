@@ -347,9 +347,9 @@ structure Layout where
   slice, `usize` and allocator in `modelLayout`. Set by `normalize` from the profile, never by the
   exporter, as `packedLanes`. -/
   ptrBytes : Nat := 8
-  /-- The profile's cap on this type's natural alignment (`Dialect.intAlignCap`, `f128AlignCap`,
+  /-- The profile's cap on this type's natural alignment (`Dialect.intAlignCap`, `floatAlignCap`,
   `vecAlignCap`): an integer's,
-  a packed type's backing integer's, `f128`'s or a vector's; `none` where the target has none
+  a packed type's backing integer's, a float's or a vector's; `none` where the target has none
   below the reference model's (`Zig.capAlign`, `ZigLean/Endian.lean`). The model's layout
   (`modelLayout`) and storage encoding (`emitStorageEnc`) take it. Set by `normalize` from the
   profile, never by the exporter, as `ptrBytes`. -/
@@ -560,7 +560,9 @@ def panicErrorFor? (calleeName : String) : Option String :=
   if calleeName == "debug.defaultPanic" then some ".panic" else
   match panicMember? calleeName with
   | some "integerOverflow" | some "integerOutOfBounds" | some "integerPartOutOfBounds"
-  | some "shlOverflow" | some "shrOverflow" | some "shiftRhsTooBig" => some ".overflow"
+  | some "shlOverflow" | some "shrOverflow" | some "shiftRhsTooBig"
+  -- Zig 0.14's `@intCast` checks (one `integerOutOfBounds` from 0.15).
+  | some "castTruncatedData" | some "negativeToUnsigned" => some ".overflow"
   | some "outOfBounds" => some ".outOfBounds"
   | some "divideByZero" => some ".divByZero"
   | some "reachedUnreachable" => some ".unreachable"

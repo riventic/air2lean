@@ -497,18 +497,18 @@ structure Ext where
 
 def Ext.get_word (u : Ext) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def Ext.modify_word (g : BitVec 32 → BitVec 32) (u : Ext) : Ext :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def Ext.set_word (v : BitVec 32) (u : Ext) : Ext :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Ext.get_pair (u : Ext) : Zig.Result (Pair) := Zig.Raw.get (Pair) u.bytes
 
-def Ext.modify_pair (g : Pair → Pair) (u : Ext) : Ext :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Pair) u.bytes)))⟩
+def Ext.set_pair (v : Pair) (u : Ext) : Ext :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Ext.get_bytes (u : Ext) : Zig.Result (Vector (BitVec 8) 4) := Zig.Raw.get (Vector (BitVec 8) 4) u.bytes
 
-def Ext.modify_bytes (g : Vector (BitVec 8) 4 → Vector (BitVec 8) 4) (u : Ext) : Ext :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 8) 4) u.bytes)))⟩
+def Ext.set_bytes (v : Vector (BitVec 8) 4) (u : Ext) : Ext :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc Ext where
   size := 4

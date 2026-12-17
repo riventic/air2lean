@@ -413,8 +413,7 @@ theorem writeAllClose_spec_replay {σ : Type} {ops : Ops σ} {s0 : σ} {m0 : Mem
 /-- A scripted host: descriptor 3 is open until closed; each write accepts at most two bytes,
 or fails with `brokenPipe` once `failAfter` writes were accepted. -/
 def scripted (failAfter : Nat) : Ops Hist where
-  monotonicNow hist := hist.length
-  wallNow _ := 0
+  clock hist k := (hist.length, hist ++ [.clock k])
   isOpen hist h := h == 3 && !(hist.contains (.close 3))
   read hist h max := (.ok [], hist ++ [.read h max])
   write hist h bytes :=

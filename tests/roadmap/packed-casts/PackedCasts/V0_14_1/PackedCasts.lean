@@ -46,18 +46,18 @@ structure U where
 
 def U.get_i (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def U.modify_i (g : BitVec 16 → BitVec 16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def U.set_i (v : BitVec 16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_h (u : U) : Zig.Result (Zig.F16) := Zig.PackedU.get (Zig.F16) u.bytes
 
-def U.modify_h (g : Zig.F16 → Zig.F16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Zig.F16) u.bytes)))⟩
+def U.set_h (v : Zig.F16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_p (u : U) : Zig.Result (Half) := Zig.PackedU.get (Half) u.bytes
 
-def U.modify_p (g : Half → Half) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Half) u.bytes)))⟩
+def U.set_p (v : Half) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed U 16 where
   toBits u := Zig.PackedU.bitsOf 16 u.bytes.toArray
@@ -340,7 +340,7 @@ inductive makeRExit where
 def makeR (p0 : BitVec 4) (p1 : Zig.F16) : Zig.Result (BitVec 40) := do
   let e ← ((do
     modify (fun s => { s with local2 := { s.local2 with a := p0 } })
-    modify (fun s => { s with local2 := { s.local2 with u := (U.modify_h (fun _ => p1) (s.local2).u) } })
+    modify (fun s => { s with local2 := { s.local2 with u := (U.set_h (p1) (s.local2).u) } })
     modify (fun s => { s with local2 := { s.local2 with f := p1 } })
     modify (fun s => { s with local2 := { s.local2 with on := false } })
     modify (fun s => { s with local2 := { s.local2 with mode := Mode.low } })

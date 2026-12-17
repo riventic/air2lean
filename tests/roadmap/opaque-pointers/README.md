@@ -50,7 +50,6 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 | an `extern var` of an opaque type (Zig compiles it) | `` `extern` global …: its type can hold a function pointer, a union or an unresolved type `` |
 | `@ptrFromInt` to an opaque pointer (Zig compiles it) | `recovering a symbolic error pointer from an integer value needs unsupported storage provenance`, as for `*anyopaque` |
 | a cast between two typed pointees that changes the decoder over error storage (`*anyerror!u32` → `*u32`) | `a pointer cast exposing symbolic error storage …` |
-| recovering a pointer whose pointee reaches a bare union with an aggregate field or fields of different sizes (`*U` of an `extern union`, or a struct holding a `*U`) from an opaque pointer; erasing it is admitted (Zig compiles it), and so is a union of scalars of one size | `recovering a pointer that reaches a bare (extern, packed or untagged) union with an aggregate field or fields of different sizes from an opaque pointer: …`, until a union field write keeps foreign bytes (`claude/sound-union-write`, [audit note](../../../docs/architecture-audit/2026-12-17-error-storage-cast-rules.md)) |
 | an entry of kind `opaque` named `anyopaque`, one without `module`, one with a size or with fields | a parse or schema error |
 | a cast with a slice on one side only (`[]u8` → `*anyopaque`, `*Handle` → `[]u32`; Zig casts the slice's `.ptr`, so only hand-made AIR has it) | `a cast between a slice (a pointer and a length) and a type that is not a slice is outside the subset` |
 
@@ -96,14 +95,12 @@ model. check.sh runs each row over every schedule and environment choice of the 
 | a constant other than `Io.Group.init` | rejected | rejected |
 | the API only, also in a user struct or passed on (controls) | the native result | the native result |
 
-| Use (`future_handles.zig`, 0.16.0) | Both allocator models |
+| Use (`future_handles.zig`, 0.17.1 and 0.16.0) | Both allocator models |
 |---|---|
 | `@as(*const usize, @ptrCast(&f)).*`, its null test | `.unspecified` |
 | the record at that address `+ 8` | `.unspecified` |
 | a neighbouring field's `[*]u64` | `.unspecified` |
 | the API only, also in a user struct (controls) | the native result |
-
-On 0.17.1 `Io.async` is not qualified, so every function of `future_handles.zig` is rejected.
 
 ## Zig versions
 
@@ -131,7 +128,7 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | `handle_fields.zig`, `air-fields/<version>` | Fields of `mem.Allocator` and `Thread` handles (all four versions): rejected as values, translated as addresses and under `--allocator-model translated` |
 | `io_fields.zig`, `air-io-fields/<version>` | Fields of `Io` and `Io.Future` handles (0.17.1, 0.16.0) |
 | `group_handles.zig`, `air-group/<version>` | The bytes of an `Io.Group` (0.17.1, 0.16.0) |
-| `future_handles.zig`, `air-future/<version>` | The bytes of an `Io.Future`'s `any_future` (0.16.0; 0.17.1 rejected) |
+| `future_handles.zig`, `air-future/<version>` | The bytes of an `Io.Future`'s `any_future` (0.17.1, 0.16.0) |
 | `RunnerHandles.lean`, `RunnerGroup.lean`, `RunnerGroupMain.lean`, `RunnerFuture.lean` | The model runs of those rows, appended to the fresh translations by check.sh |
 | `Runner.lean`, `RunnerRecover.lean` | The model's transcript of `main`, appended to the fresh translations |
 | `expected.txt` | The transcript: the native lines, and `model` lines for the two `@alignCast` panics that would end the native run |

@@ -203,21 +203,43 @@ LLVM modes run on the hosted runner in about 16 minutes, Lean build excluded.
 **stage2_x86_64.** The self-hosted backend disagreed with the LLVM backend and the model on
 legal inputs in three places
 ([`stage2-x86_64-divergences.zig`](../tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig)).
-Each is now outside the subset on a `stage2_x86_64` profile, or no longer a divergence:
+Each is now modelled with the backend's own lowering, outside the subset on a `stage2_x86_64`
+profile, or no longer a divergence:
 
 - **float `@mod`** with a remainder of the other sign (346 cases): the backend computes
-  `r = fmod(a, b)` and adds `b` once when `r` and `b` differ in sign; the model is the LLVM
-  lowering `rem(rem(a, b) + b, b)`. They differ when `r + b` rounds to `b`. The translator
-  rejects a float `@mod` on a `stage2_x86_64` profile (`CheckCtx.checkStage2Backend`).
+  `r = fmod(a, b)` (compiler_rt's `__fmodh`, `fmodf`, `fmod`, `__fmodx`, `fmodq`/`fmodf128`) and
+  adds `b` once (`__addhf3`, `addss`/`addsd`, x87 `fadd`, `__addtf3`) when `r`'s sign bit differs
+  from `b`'s and its other bits are not all zero; the LLVM lowering is
+  `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`. They differ when `r + b` rounds to `b`, when `b`
+  is negative or infinite, and on a zero remainder of a negative `a`. The code generator
+  (`src/codegen/x86_64/CodeGen.zig`, `.mod`; `src/arch/x86_64` before 0.16.0) has this sequence,
+  for scalars and vector lanes of every float width, at 0.14.1, 0.15.2, 0.16.0 and 0.17.1. The
+  translator emits it on a `stage2_x86_64` profile (`Dialect.floatModLowering?` `.addOnce`,
+  `Zig.Float.modAddOnceChk`/`modAddOnceRtChk`) and rejects a float `@mod` on a backend whose
+  lowering it does not state (`CheckCtx.checkFloatMod`; the C backend's `zig_mod_f*` is
+  `a - @divFloor(a, b) * b`, rounded twice:
+  [2026-12-17-backend-optin-llvm-semantics.md](architecture-audit/2026-12-17-backend-optin-llvm-semantics.md)).
+  `tests/roadmap/build-modes/float_mod.zig` runs both lowerings natively on x86_64-linux, every
+  width, scalar and vector, in Debug and ReleaseSafe, at all four versions (`float_mod.expected`,
+  160 rows, the same at each), and `FloatMod.lean` checks `Zig.Float.modRt` and
+  `Zig.Float.modAddOnceRt` against every row in the kernel.
 - **a signed packed-union field** narrower than a register (173 cases): a native probe
   (Zig 0.16.0 and 0.17.1; widths 1, 2, 3, 4, 7, 12, 20, 24, 33, 48 and 63 diverge, 8, 16, 32
   and 64 do not) shows that the backend does not sign-extend a signed field of a
   `packed union` whose width is not 8, 16, 32 or 64 bits (`i4` `-8` reads as `8`,
   also through `@as(i64, ...)` and `< 0`), while packed struct fields and `@bitCast` are
   correct. The translator rejects such a read (or a pointer to the field, or a signed enum
-  tag field) on a `stage2_x86_64` profile.
+  tag field) on a `stage2_x86_64` profile, and on every backend other than LLVM whose sign
+  extension is not recorded (`Dialect.signExtendsNarrowUnionFields`).
 - **f80 `@min`/`@max` of signed zeros** (2 cases): the model leaves the sign of the zero
   unspecified on every target since [PR143](https://github.com/riventic/air2lean/pull/143).
+- **integer multiplication above 64 bits at Zig 0.14.1** (`@mulWithOverflow`, `*%`): the 0.14.1
+  backend takes the overflow of the partial products from `imul`'s signed `OF` and never
+  truncates below 128 bits. The translator rejects every integer multiplication wider than 64
+  bits (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`, scalar or vector lane) on a
+  0.14.1 `stage2_x86_64` profile (`Dialect.intMulLowered`;
+  [2026-12-17-stage2-0141-u128-mul-overflow.md](architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md)).
+  0.15.2 rewrote the lowering and is right.
 
 `tests/roadmap/build-modes/stage2-air/<version>/` holds the patched compilers' self-hosted
 exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in

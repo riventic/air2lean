@@ -826,7 +826,9 @@ def main(argv=None):
             try:
                 # The units' audits share one toolchain-runtime digest, hashed again when they end
                 # (assumptions.runtime_run): a toolchain changed during the run fails it.
-                with assumptions.runtime_run(), open(os.devnull, 'wb') as null:
+                with assumptions.runtime_run(), open(os.devnull, 'wb') as null, \
+                        (logs / 'progress.txt').open('w') as progress:
+                    print(f'preparing shared build for {len(jobs)} units', file=progress, flush=True)
                     # They also share the proof-fixture package and the compiled extractor, built
                     # here, before the units, so no unit builds them under the units that read them.
                     if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads):
@@ -855,7 +857,7 @@ def main(argv=None):
                                 job.env[assumptions.RUNTIME_RUN] = os.environ[assumptions.RUNTIME_RUN]
                         try:
                             statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats,
-                                               order=order, mem_budget_mib=budget)
+                                               order=order, mem_budget_mib=budget, progress=progress)
                         except (OSError, ValueError) as error:  # a bad order, a job that cannot spawn
                             failed.append('the run: %s' % error)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

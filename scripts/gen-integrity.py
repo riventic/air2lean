@@ -276,6 +276,14 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog in ("page", "fba", "arena") for target in ("linux", "macos")
 ] + [
+    # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
+    # in a check tree).
+    (f"tests/roadmap/allocation-policy/AllocPolicy/{module}.lean",
+     f"tests/roadmap/allocation-policy/air/0.17.1/{prog}-linux",
+     ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
+      "--allocator-model", "translated"], "exact")
+    for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
+] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
@@ -370,6 +378,20 @@ FIXTURES = [
      ["--namespace", f"NanBits.V{v.replace('.', '_')}", "--prefix", "nan_bits."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
+    # tuple-memory/check.sh (L07, docs/aggregate-casts.md §Tuples in memory): one translation per
+    # version.
+    (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/tuple-memory/air/{v}/tuple_memory",
+     ["--namespace", f"TupleMemory.V{v.replace('.', '_')}", "--prefix", "tuple_memory."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # union-field-write/check.sh (docs/architecture-audit/2026-12-17-union-field-write-default.md):
+    # one translation per version.
+    (f"tests/roadmap/union-field-write/UnionFieldWrite/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/union-field-write/air/{v}/union_field_write",
+     ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
@@ -454,6 +476,8 @@ FIXTURES = [
         ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("bool_casts", "BoolCasts", "BoolCasts", "bool_casts.", "0.16.0",
+         ("0.16.0", "0.17.1")),
         ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
