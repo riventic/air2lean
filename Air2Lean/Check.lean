@@ -3752,7 +3752,15 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       | .intFromFloat _ a | .reduce _ a => #[a]
       | .mulAdd a b c => #[a, b, c]
       | _ => #[]
-    if !floatOperands.isEmpty && (isF80 (some i.ty) || floatOperands.any (isF80 ∘ tyOf)) then
+    -- Fail closed on the result side: an instruction whose value is an `f80` only moves one or
+    -- flips its sign bit (an op not named here, a future one too, is rejected).
+    let movesValue : Bool := match i.op with
+      | .arg _ | .bitcast .. | .neg _ | .abs _ | .load _ | .retLoad _ | .ptrElemVal .. | .arrayElemVal ..
+      | .sliceElemVal .. | .structFieldVal .. | .optPayload _ | .errPayload _ | .call .. | .block _
+      | .select .. | .«try» .. => true
+      | _ => false
+    if (!floatOperands.isEmpty && floatOperands.any (isF80 ∘ tyOf)) ||
+        (isF80 (some i.ty) && !movesValue) then
       fail "an `f80` operation other than `@bitCast`, `-x` and `@abs` (compiler_rt soft float on \
         this target; premise MTH-04 covers aarch64 only)"
     match i.op with

@@ -580,7 +580,7 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let intCap := dialect.intAlignCap
   let f128Cap := dialect.f128AlignCap
   let f80Cap := dialect.f80AlignCap
-  let f80Words := if dialect.bigEndian then dialect.f80Words else []
+  let f80Words := dialect.f80Words
   let vecCap := dialect.vecAlignCap
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }

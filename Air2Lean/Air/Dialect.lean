@@ -316,7 +316,8 @@ def Target.qualified : List Target := [
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := [.v0_14_1], f80Align8 := [.v0_14_1, .v0_17_1], f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
+    intAlign8 := [.v0_14_1], f80Align8 := [.v0_14_1, .v0_17_1],
+    f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
   -- `lanePtrProbe`: the probe runs under Node's WASI; LLVM lays out wasm32-freestanding the same
   -- (one data layout for both OSes).
   { arch := "wasm32", os := "freestanding", pointerBits := 32, endian := .little,
@@ -428,9 +429,10 @@ def f128AlignCap (d : Dialect) : Option Nat :=
 /-- The cap on `f80`'s alignment at this version (`Target.f80Align8`), if any. -/
 def f80AlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.f80Align8)
 
-/-- The words of an `f80` in memory (`ZigVersion.f80Words`; `[]` where `long double` is `f80`). -/
+/-- The words of an `f80` in memory (`ZigVersion.f80Words`); `[]` where `long double` is `f80`
+and at little endian, where every word split gives the same bytes. -/
 def f80Words (d : Dialect) : List Nat :=
-  if d.target?.any (·.longDoubleBits == 80) then [] else d.version.f80Words
+  if !d.bigEndian || d.target?.any (·.longDoubleBits == 80) then [] else d.version.f80Words
 
 /-- The cap on a vector's alignment at this version (`Target.vecAlign8`), if any. -/
 def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)
