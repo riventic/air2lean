@@ -2797,7 +2797,8 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
               (Air2Lean/AsmAllowlist.lean, A02)"
           -- The program's backend assembled the block: each instruction must be one that this
           -- backend is shown to encode as the decoded instruction (`Air2Lean/AsmBackends.lean`).
-          if let .error e := checkAsmIsaBackend cx.dialect block then
+          if let .error e :=
+              checkAsmIsaBackend cx.dialect cx.targetArch source outputs inputs block then
             throw s!"{fnName}: near line {line}: asm {source.quote} is rejected: {e} (A02)"
     pure line
   -- The operator must exist for the lane type (Sema: bitwise ops on `bool` and integer lanes,

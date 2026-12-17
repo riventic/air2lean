@@ -776,13 +776,14 @@ def asmBackendProbesJson : Lean.Json :=
     | .vreg k bits => Lean.Json.mkObj [("vreg", Lean.toJson k), ("bits", Lean.toJson bits)]
     | .mem k => Lean.Json.mkObj [("mem", Lean.toJson k)]
     | .imm v => Lean.Json.mkObj [("imm", Lean.toJson v)]
-  let inst : AsmIsaShape × Except String AsmIsaInstance → Lean.Json
-    | (s, .error e) => Lean.Json.mkObj [("shape", .str s.key), ("error", .str e)]
-    | (_, .ok i) => Lean.Json.mkObj [("shape", .str i.shape.key), ("stem", .str i.shape.stem),
+  let inst : Zig.Isa.X86.Instr × Except String AsmIsaInstance → Lean.Json
+    | (form, .error e) => Lean.Json.mkObj [("form", .str (reprStr form)), ("error", .str e)]
+    | (form, .ok i) => Lean.Json.mkObj [("form", .str (reprStr form)),
+        ("shape", .str i.shape.key), ("stem", .str i.shape.stem),
         ("features", Lean.toJson ((asmIsaStemFeatures i.shape.stem).getD [])),
-        ("pinned", Lean.toJson i.pinned),
         ("template", .str i.template), ("outputs", .arr (i.outputs.toArray.map operand)),
-        ("inputs", .arr (i.inputs.toArray.map operand)), ("mnemonic", .str i.mnemonic),
+        ("inputs", .arr (i.inputs.toArray.map operand)), ("clobbers", Lean.toJson i.clobbers),
+        ("zeroed", Lean.toJson i.zeroed), ("mnemonic", .str i.mnemonic),
         ("expect", .arr (i.expect.toArray.map arg)), ("commutative", Lean.toJson i.commutative)]
   let backends := (asmBackendTable.map (·.backend)).eraseDups
   let qualified := ZigVersion.all.flatMap fun v => backends.flatMap fun b =>

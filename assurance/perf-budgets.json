@@ -948,7 +948,7 @@
       "prefix": "asm.",
       "translate_args": [
         "--profile",
-        "legacy-abi64-le",
+        "abi64-le-v1",
         "--assume-asm-cpu-features",
         "lzcnt,popcnt"
       ],

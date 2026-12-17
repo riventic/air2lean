@@ -11,12 +11,14 @@ instruction's features, and x86_64_v4; `lacks`: the baseline CPU, for an instruc
 features), every instance is compiled into an object (`zig build-obj -target x86_64-linux`, a
 cross-compilation on any host), with `int3` before and after the template in the same asm
 statement. `llvm-objdump` disassembles the object; between the markers there must be exactly the
-decoded instruction: mnemonic with size suffix, each pinned register, an `r` operand as some
-register of its width (the same one for the same operand), a memory operand, the immediate
-modulo the width (`xchg` either way round).
+decoded instruction: mnemonic with size suffix, each pinned or named register, an `r` operand as
+some register of its width (the same one for the same operand, distinct from the other operands'
+registers unless it is an input tied to an output), a memory operand, the immediate modulo the
+width (`xchg` either way round).
 
-A shape is qualified for a (version, backend, mode) when every instance at every CPU of the mode
-compiled and matched. The script fails unless that set is exactly the one the translator's table
+Each instance at each CPU is matched, mismatched (the backend assembled another instruction) or
+refused (a compile error: no binary exists). A shape is qualified for a (version, backend, mode)
+when no instance mismatches and some instance matches at every CPU of the mode. The script fails unless that set is exactly the one the translator's table
 qualifies (`asmBackendTable`, printed by the same flag), and when an instance does not decode
 back to its form (a shape all of whose instances the footprint check rejects is reported as
 undeclarable: the translator never emits it). Not part of any proof.
@@ -27,21 +29,26 @@ PATH, or an `objdump` that is LLVM's.
 from __future__ import annotations
 
 import argparse
+import atexit
 import collections
 import concurrent.futures
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 BACKENDS = {"stage2_llvm": "-fllvm", "stage2_x86_64": "-fno-llvm"}
 TOP_CPU = "x86_64_v4"
 VIOLATION = "the declared operands do not match the instructions"
+PROBE_FIRST = 3
 GPRS = {
     64: ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"] + [f"r{k}" for k in range(8, 16)],
     32: ["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"] + [f"r{k}d" for k in range(8, 16)],
@@ -78,10 +85,12 @@ def struct_clobbers(version: str) -> bool:
 
 def render(version: str, units: list[tuple[str, dict]]) -> tuple[str, dict[int, str]]:
     """One exported function per instance; returns the source and the first line of each."""
-    clobbers = ".{ .cc = true }" if struct_clobbers(version) else '"cc"'
     lines: list[str] = []
     starts: dict[int, str] = {}
     for name, inst in units:
+        regs = ["cc"] + inst["clobbers"]
+        clobbers = (".{ " + ", ".join(f".{r} = true" for r in regs) + " }" if struct_clobbers(version)
+                    else ", ".join(f'"{r}"' for r in regs))
         params = ", ".join(f"a{op['name'][1:]}: {zig_type(op['bits'])}"
                            for op in inst["outputs"] + inst["inputs"])
         starts[len(lines) + 1] = name
@@ -106,30 +115,77 @@ def render(version: str, units: list[tuple[str, dict]]) -> tuple[str, dict[int, 
 Group = list[tuple[str, dict]]
 
 
-def compile_groups(zig: str, version: str, backend: str, cpu: str, groups: list[Group],
-                   work: Path) -> tuple[dict[str, str], dict[str, list[tuple[str, list[str]]]]]:
-    """Compile the instances of `groups` (one group per shape) into one object, leaving out each
-    instance the compiler refuses: an error at a source line names its function; a crash
-    without a line splits the groups in halves, and a single group into its instances. Returns
-    the refused instances with the error and the disassembly of the rest (function ->
-    instructions between the markers)."""
-    refused: dict[str, str] = {}
-    pending = [g for g in groups if g]
-    work.mkdir(parents=True, exist_ok=True)
-    zig_file, obj = work / "probe.zig", work / "probe.o"
-    while pending:
-        src, starts = render(version, [u for g in pending for u in g])
+class Disk:
+    """The run's temporary root: one Zig cache for every compilation of the run, a fresh
+    directory per compilation removed as soon as its result is read, and a hard stop when the
+    root grows past `cap_bytes` (checked at most every 10 s)."""
+
+    def __init__(self, root: Path, cap_bytes: int):
+        self.root, self.cap = root, cap_bytes
+        self.cache = root / "zig-cache"
+        self.lock = threading.Lock()
+        self.checked = 0.0
+
+    def size(self) -> int:
+        total = 0
+        for dirpath, _, files in os.walk(self.root):
+            for f in files:
+                try:
+                    total += os.lstat(os.path.join(dirpath, f)).st_size
+                except OSError:
+                    pass
+        return total
+
+    def guard(self) -> None:
+        with self.lock:
+            if time.monotonic() - self.checked < 10:
+                return
+            self.checked = time.monotonic()
+            used = self.size()
+        if used > self.cap:
+            raise RuntimeError(f"check-assembler: {self.root} holds {used >> 20} MiB, over the cap "
+                               f"of {self.cap >> 20} MiB (--max-mib); stopping")
+
+
+def build(disk: Disk, zig: str, version: str, backend: str, cpu: str, units: Group
+          ) -> tuple[subprocess.CompletedProcess, dict[int, str], str,
+                     dict[str, list[tuple[str, list[str]]]]]:
+    """Compile `units` in a directory of their own, disassemble a success, remove the directory."""
+    disk.guard()
+    work = Path(tempfile.mkdtemp(dir=disk.root, prefix="unit-"))
+    try:
+        src, starts = render(version, units)
+        zig_file, obj = work / "probe.zig", work / "probe.o"
         zig_file.write_text(src)
         result = subprocess.run(
             [zig, "build-obj", str(zig_file), "-target", "x86_64-linux", f"-mcpu={cpu}",
              BACKENDS[backend], "-OReleaseSafe", "-fomit-frame-pointer", f"-femit-bin={obj}",
-             "--cache-dir", str(work / "cache"), "--global-cache-dir", str(work / "gcache")],
+             "--cache-dir", str(disk.cache), "--global-cache-dir", str(disk.cache)],
             capture_output=True, text=True)
+        disasm = disassemble(obj) if result.returncode == 0 else {}
+        return result, starts, zig_file.name, disasm
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def compile_groups(disk: Disk, zig: str, version: str, backend: str, cpu: str, groups: list[Group]
+                   ) -> tuple[dict[str, str], dict[str, list[tuple[str, list[str]]]]]:
+    """Compile the instances of `groups` (one group per shape) into one object, leaving out each
+    instance the compiler refuses: an error at a source line names its function; a crash
+    without a line splits the groups in halves, and a single group into its instances (the
+    first `PROBE_FIRST` alone first: when the compiler refuses each of them, the rest count as
+    refused unprobed, so the shape has no match at this CPU and is not qualified). Returns the refused instances with the
+    error and the disassembly of the rest (function -> instructions between the markers)."""
+    refused: dict[str, str] = {}
+    pending = [g for g in groups if g]
+    while pending:
+        result, starts, zig_name, disasm = build(disk, zig, version, backend, cpu,
+                                                 [u for g in pending for u in g])
         if result.returncode == 0:
-            return refused, disassemble(obj)
+            return refused, disasm
         first_lines = sorted(starts)
         failing: dict[str, str] = {}
-        for m in re.finditer(rf"{re.escape(zig_file.name)}:(\d+):\d+: error: (.*)", result.stderr):
+        for m in re.finditer(rf"{re.escape(zig_name)}:(\d+):\d+: error: (.*)", result.stderr):
             owner = max((s for s in first_lines if s <= int(m.group(1))), default=None)
             if owner is not None:
                 failing.setdefault(starts[owner], m.group(2).strip())
@@ -142,11 +198,24 @@ def compile_groups(zig: str, version: str, backend: str, cpu: str, groups: list[
             refused[pending[0][0][0]] = next((l for l in lines if "ERROR" in l or "error" in l),
                                              lines[-1]).strip()
             return refused, {}
-        parts = ([pending[: len(pending) // 2], pending[len(pending) // 2:]] if len(pending) > 1
-                 else [[[u]] for u in pending[0]])
         disasm: dict[str, list[tuple[str, list[str]]]] = {}
-        for k, part in enumerate(parts):
-            r, d = compile_groups(zig, version, backend, cpu, part, work / str(k))
+        if len(pending) > 1:
+            parts = [pending[: len(pending) // 2], pending[len(pending) // 2:]]
+        else:
+            # One shape: its first instances alone. When the compiler refuses each of them, the
+            # rest count as refused unprobed: no match at this CPU, so the shape is not qualified.
+            first, rest = pending[0][:PROBE_FIRST], pending[0][PROBE_FIRST:]
+            for u in first:
+                r, d = compile_groups(disk, zig, version, backend, cpu, [[u]])
+                refused.update(r)
+                disasm.update(d)
+            if all(u[0] in refused for u in first):
+                for name, _ in rest:
+                    refused[name] = f"not probed: {refused[first[0][0]]}"
+                return refused, disasm
+            parts = [[[u]] for u in rest]
+        for part in parts:
+            r, d = compile_groups(disk, zig, version, backend, cpu, part)
             refused.update(r)
             disasm.update(d)
         return refused, disasm
@@ -197,27 +266,70 @@ def split_operands(text: str) -> list[str]:
 
 
 def match(inst: dict, got: list[tuple[str, list[str]]]) -> str | None:
-    """None when the disassembly is the decoded instruction, else the difference."""
-    if len(got) != 1:
+    """None when the disassembly is the decoded instructions (the zeroing of the clobbered
+    registers it reads, then the instruction), else the difference."""
+    zeroing = [("xorl", [f"%{r}", f"%{r}"]) for r in inst["zeroed"]]
+    if len(got) != len(zeroing) + 1:
         return f"{len(got)} instructions between the markers: {got}"
-    mnemonic, ops = got[0]
+    if got[:-1] != zeroing:
+        return f"{got[:-1]}, expected the zeroing {zeroing}"
+    mnemonic, ops = got[-1]
     if mnemonic != inst["mnemonic"]:
         return f"mnemonic {mnemonic}, expected {inst['mnemonic']}"
     bits = int(inst["shape"].split(".")[1])
     orders = [ops, list(reversed(ops))] if inst["commutative"] else [ops]
     reasons = []
     for order in orders:
-        reason = match_operands(inst["expect"], order, bits)
+        bound: dict[int, str] = {}
+        reason = match_operands(inst["expect"], order, bits, bound) or placement(inst, bound, order)
         if reason is None:
             return None
         reasons.append(reason)
     return reasons[0]
 
 
-def match_operands(expect: list[dict], ops: list[str], bits: int) -> str | None:
+def family(name: str) -> int | None:
+    for names in GPRS.values():
+        if name in names:
+            return names.index(name)
+    return None
+
+
+def placement(inst: dict, bound: dict[int, str], ops: list[str]) -> str | None:
+    """The registers the compiler gave the operands are admissible: an `r` operand gets no
+    other operand's register (except that an input may share the register of an output without
+    `&`), and neither an `r` operand nor a memory operand's address is in a clobbered register."""
+    clobbered = {family(r) for r in inst["clobbers"]}
+    for op in ops:
+        names = re.findall(r"%(\w+)", op) if "(" in op else []
+        if any(family(n) in clobbered for n in names):
+            return f"memory operand {op} is addressed through a clobbered register"
+    for k, name in bound.items():
+        if family(name.removeprefix("%")) in clobbered:
+            return f"operand o{k} is in the clobbered register {name}"
+    operands = inst["outputs"] + inst["inputs"]
+    outputs = len(inst["outputs"])
+    regs: dict[int, int | None] = {}
+    for k, op in enumerate(operands):
+        c = op["constraint"].lstrip("=+&")
+        regs[k] = family(c[1:-1]) if c.startswith("{") else None
+    for k, name in bound.items():
+        regs[k] = family(name.removeprefix("%"))
+    for k in bound:
+        for j, f in regs.items():
+            if j == k or f is None or f != regs[k]:
+                continue
+            out, inp = (k, j) if k < outputs else (j, k)
+            shareable = out < outputs <= inp and operands[out]["constraint"].startswith("=") \
+                and "&" not in operands[out]["constraint"]
+            if not shareable:
+                return f"operand o{k} is in the register of operand o{j} ({bound[k]})"
+    return None
+
+
+def match_operands(expect: list[dict], ops: list[str], bits: int, bound: dict[int, str]) -> str | None:
     if len(ops) != len(expect):
         return f"operands {ops}, expected {expect}"
-    bound: dict[int, str] = {}
     for want, op in zip(expect, ops):
         if "reg" in want:
             if op != "%" + want["reg"]:
@@ -239,6 +351,41 @@ def match_operands(expect: list[dict], ops: list[str], bits: int) -> str | None:
     return None
 
 
+TEMP_PREFIX = "air2lean-asm08-"
+
+
+def temp_root() -> Path:
+    """The run's temporary root, `<tmp>/air2lean-asm08-<pid>`, removed at exit, on SIGINT,
+    SIGTERM and SIGHUP too. A root left by a run of this script whose process is gone (one killed
+    with SIGKILL) is removed first; no other directory is touched."""
+    tmp = Path(tempfile.gettempdir())
+    for old in tmp.glob(TEMP_PREFIX + "*"):
+        pid = old.name.removeprefix(TEMP_PREFIX)
+        if pid.isdigit() and not pid_alive(int(pid)):
+            shutil.rmtree(old, ignore_errors=True)
+    root = tmp / f"{TEMP_PREFIX}{os.getpid()}"
+    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir()
+    atexit.register(shutil.rmtree, root, True)
+
+    def on_signal(signum, _frame):
+        shutil.rmtree(root, ignore_errors=True)
+        os._exit(128 + signum)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, on_signal)
+    return root
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def cpus(inst: dict, mode: str) -> list[str]:
     features = inst["features"]
     if mode == "has":
@@ -252,6 +399,8 @@ def main() -> int:
     ap.add_argument("--versions", help="comma-separated (default: every ZigVersion)")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--report", help="write the per-shape results (JSON)")
+    ap.add_argument("--max-mib", type=int, default=4096,
+                    help="stop when the run's temporary root passes this size (default 4096)")
     args = ap.parse_args()
 
     probes = json.loads(subprocess.run([args.translator, "--print-asm-backend-probes"],
@@ -259,20 +408,30 @@ def main() -> int:
     versions = args.versions.split(",") if args.versions else probes["versions"]
     instances = collections.defaultdict(list)
     errors = collections.defaultdict(list)
+    decoded_forms, seen = set(), set()
     for k, inst in enumerate(probes["instances"]):
         if "error" in inst:
-            errors[inst["shape"]].append(inst["error"])
-        else:
+            errors[inst["form"]].append(inst["error"])
+            continue
+        decoded_forms.add(inst["form"])
+        # Identical instances (a form without register slots) are one function: the linker
+        # folds identical code into one symbol.
+        ident = json.dumps([inst["template"], inst["outputs"], inst["inputs"], inst["clobbers"]])
+        if ident not in seen:
+            seen.add(ident)
             instances[inst["shape"]].append((f"p{k}", inst))
     failed = 0
-    # A shape decodes in every instance, or in none and only through a footprint violation (no
-    # declaration of it passes the check, so the translator never emits it).
-    for shape, errs in sorted(errors.items()):
-        if shape in instances or any(VIOLATION not in e for e in errs):
-            print(f"FAIL {shape}: an instance does not decode back to its form: {errs[0]}")
+    # An instance that does not decode back is a footprint violation (the translator rejects
+    # that declaration, so it emits no such block; a declaration the probe did not try gives a
+    # shape without probe rows, which the table does not qualify), never a decoder disagreement.
+    for form, errs in sorted(errors.items()):
+        wrong = [e for e in errs if VIOLATION not in e]
+        if wrong:
+            print(f"FAIL {form}: an instance does not decode back to its form: {wrong[0]}")
             failed += 1
         else:
-            print(f"undeclarable (the footprint check rejects every instance): {shape}")
+            print(f"undeclarable in {len(errs)} spelling(s) (the footprint check rejects them):"
+                  f" {form}{'' if form in decoded_forms else ', in every spelling'}")
 
     # The shapes each CPU compiles (a shape at every CPU of the modes it serves).
     per_cpu: dict[str, list[Group]] = collections.defaultdict(list)
@@ -280,24 +439,25 @@ def main() -> int:
         for cpu in {c for mode in ("has", "lacks") for c in cpus(insts[0][1], mode)}:
             per_cpu[cpu].append(insts)
     jobs = []
-    work_root = Path(tempfile.mkdtemp(prefix="air2lean-asm08-"))
-    try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            for version in versions:
-                zig = host_zig(version)
-                for backend in BACKENDS:
-                    for cpu, groups in per_cpu.items():
-                        work = work_root / f"{version}-{backend}-{cpu.replace('+', '_')}"
-                        jobs.append(((version, backend, cpu), pool.submit(
-                            compile_groups, zig, version, backend, cpu, groups, work)))
+    disk = Disk(temp_root(), args.max_mib << 20)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for version in versions:
+            zig = host_zig(version)
+            for backend in BACKENDS:
+                for cpu, groups in per_cpu.items():
+                    jobs.append(((version, backend, cpu), pool.submit(
+                        compile_groups, disk, zig, version, backend, cpu, groups)))
+        try:
             results = {key: fut.result() for key, fut in jobs}
-    finally:
-        shutil.rmtree(work_root, ignore_errors=True)
+        except BaseException:
+            for _, fut in jobs:
+                fut.cancel()
+            raise
+    print(f"check-assembler: temporary root {disk.size() >> 20} MiB at the end (cap {args.max_mib})")
 
     # Per (version, backend, mode, shape): every instance at every CPU of the mode is matched,
     # mismatched (compiled to another instruction) or refused (the compiler rejects it: no
-    # binary). Qualified: no mismatch, and at every CPU an instance whose register operands the
-    # compiler allocates (`r`) is matched.
+    # binary). Qualified: no mismatch, and at every CPU some instance matched.
     probed, report = set(), {}
     for version in versions:
         for backend in BACKENDS:
@@ -307,7 +467,7 @@ def main() -> int:
                     if not shape_cpus:
                         continue
                     entry = {"matched": 0, "refused": {}, "mismatched": []}
-                    free_matched = set()
+                    matched_at = set()
                     for cpu in shape_cpus:
                         refused, disasm = results[(version, backend, cpu)]
                         for name, inst in insts:
@@ -320,13 +480,13 @@ def main() -> int:
                                 entry["mismatched"].append(f"{cpu} '{inst['template']}': {reason}")
                             else:
                                 entry["matched"] += 1
-                                if not inst["pinned"]:
-                                    free_matched.add(cpu)
+                                matched_at.add(cpu)
                     key = f"{version} {backend} {mode} {shape}"
                     report[key] = entry
                     for m in entry["mismatched"]:
                         print(f"MISMATCH {key}: {m}")
-                    if not entry["mismatched"] and free_matched == set(shape_cpus):
+                    entry["qualified"] = not entry["mismatched"] and matched_at == set(shape_cpus)
+                    if entry["qualified"]:
                         probed.add(key)
     table = {q for q in probes["qualified"] if q.split()[0] in versions}
     for key in sorted(probed - table):

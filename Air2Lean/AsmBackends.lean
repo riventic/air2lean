@@ -13,19 +13,27 @@ where LLVM assembles them. So the model holds of a binary only where the backend
 encode the decoded instruction.
 
 **The family.** Every instruction form of the model (`asmIsaForms`: each `Instr` constructor and
-operation, each width, each operand kind: register, memory, immediate) is one *shape*
-(`AsmIsaShape`: mnemonic stem, width, operand kinds). `asmIsaInstances` renders each form as
-templates, the way a program writes them: register operands through `%[name]` with an `r`
-constraint, pinned to each general register but `rsp`, and as `%%reg`; with and without the AT&T
-size suffix; immediates at the ends of the encodable range. Each instance is decoded by the
-translator's own decoder (`asmIsaBlock`), which must give back the form's instruction.
+operation, each width, each operand kind: register, memory, immediate) is rendered by
+`asmIsaInstances` as templates, the way a program writes them: each register operand spelt as
+`%[name]` with an `r` constraint, as `%[name]` pinned to a register (`{reg}`, every general
+register but `rsp`, the pin's name at each width), and as `%%reg`; with and without the AT&T size
+suffix; immediates at the ends of the encodable range. Each instance is decoded by the
+translator's own decoder (`asmIsaBlock`), which must give back the form's instruction. The
+*shape* (`AsmIsaShape`) is what the rule can see of a block: mnemonic stem, width, whether the
+suffix is written, and each operand's spelling (`AsmIsaKind`: `r`, pinned, `%%`, memory,
+immediate). The spelling is part of the shape because a backend can assemble one spelling of an
+instruction right and another wrong (below).
 
 **The evidence.** `tests/roadmap/asm-semantics/check-assembler.py` compiles every instance with
 each backend and Zig version, at the CPUs of both modes below, disassembles the object
 (`llvm-objdump`) and compares each instruction with the decoded one: mnemonic and width, the
-registers (a pinned one exactly; an `r` operand at the operand's width, the same register for the
-same operand), memory operands and immediate values. A shape is qualified for a (version,
-backend, mode) when every instance of the shape compiles and matches.
+registers (a pinned or named one exactly; an `r` operand any register of the operand's width, the
+same one for the same operand, distinct from the other operands' registers unless the operand is
+an input tied to an output), memory operands and immediate values. Each instance either matches,
+mismatches (the backend produced another instruction: a miscompile), or is refused (a compile
+error; no binary exists, so it cannot contradict the model). A shape is qualified for a (version,
+backend, mode) when no instance mismatches and an instance matches at every probed CPU of the
+mode.
 
 **The table** (`asmBackendTable`) is that result, committed; the script fails when the probe and
 the table differ in either direction. The CPU mode: `has` where the program's CPU
@@ -94,36 +102,80 @@ def isaMap (f : Loc → Loc) (g : BitVec 64 → BitVec 64) : Instr → Instr
   | .xchg w a b => .xchg w (f a) (f b)
   | .div w src => .div w (f src)
 
-/-- What the assembler sees of an operand the template spells. -/
+/-- How the template spells an operand. The backends print and parse them differently: the
+self-hosted x86_64 backend prints `%[x]` of an operand pinned to `{rdi}` as `%rdi` whatever its
+type's width, where LLVM prints the register at the type's width. -/
 inductive AsmIsaKind where
+  /-- `%[x]` of an operand with an `r` constraint (the compiler allocates the register). -/
   | reg
+  /-- `%[x]` of an operand pinned to a register (`{rcx}`). -/
+  | pin
+  /-- A named register that is a declared operand's register (`%%ecx` with a `{ecx}` operand). -/
+  | lit
+  /-- A named register that is a clobber, no operand's: the compiler must keep every operand out
+  of it, a separate allocation rule from the pinned operands'. -/
+  | clob
+  /-- `%[x]` of a memory operand. -/
   | mem
+  /-- `$n`. -/
   | imm
   deriving DecidableEq, Repr
 
 def AsmIsaKind.letter : AsmIsaKind → String
   | .reg => "r"
+  | .pin => "p"
+  | .lit => "l"
+  | .clob => "c"
   | .mem => "m"
   | .imm => "i"
 
-def AsmIsaKind.ofSrc : Src → AsmIsaKind
-  | .imm _ => .imm
-  | .loc (.mem _) => .mem
-  | .loc _ => .reg
-
-/-- An instruction form, independent of the registers and values: what the table qualifies. -/
+/-- An instruction as the template spells it, independent of the registers and values: what
+the table qualifies. -/
 structure AsmIsaShape where
   stem : String
   width : Width
+  /-- The mnemonic carries the AT&T size suffix. -/
+  suffix : Bool
+  /-- The operands in AT&T order. -/
   kinds : List AsmIsaKind
   deriving DecidableEq, Repr
 
-/-- `add.32.rm`: stem, width, operand kinds in AT&T order. -/
-def AsmIsaShape.key (s : AsmIsaShape) : String :=
-  s!"{s.stem}.{s.width.bits}.{String.join (s.kinds.map (·.letter))}"
+def x86SizeSuffix : Width → String
+  | .w8 => "b" | .w16 => "w" | .w32 => "l" | .w64 => "q"
 
-def isaShape (i : Instr) : AsmIsaShape :=
-  { stem := isaStem i, width := isaInstrWidth i, kinds := (isaExplicit i).map AsmIsaKind.ofSrc }
+/-- `addl.32.pr`: the mnemonic as spelt, the width, the operand kinds in AT&T order. -/
+def AsmIsaShape.key (s : AsmIsaShape) : String :=
+  let mnemonic := s.stem ++ if s.suffix then x86SizeSuffix s.width else ""
+  s!"{mnemonic}.{s.width.bits}.{String.join (s.kinds.map (·.letter))}"
+
+/-- The shape of each instruction of a decoded block (`block`, from `asmIsaBlock` on the same
+template and operands): its stem and width from the decoded instruction, the suffix and the
+operand kinds from the template's statement and the operand locations (`asmIsaLocs`). -/
+def asmIsaShapesOf (arch source : String) (outputs inputs : Array AsmOperand) (block : Block) :
+    Except String (List AsmIsaShape) := do
+  let stmts ← (asmIsaStmts arch source []).mapError (·.message)
+  let locs ← (asmIsaLocs outputs inputs).mapError (·.message)
+  let names := (outputs ++ inputs).map (·.name)
+  let kindOf (text : String) : Except String AsmIsaKind :=
+    match text.toList with
+    | '%' :: '[' :: rest =>
+      match asmOperandIndex names (String.ofList (rest.takeWhile (· != ']'))) with
+      | .error e => throw e
+      | .ok k => match locs[k]? with
+        | some (.mem _) => pure .mem
+        | some (.reg _) => pure .pin
+        | some (.vreg _) => pure .reg
+        | none => throw s!"operand '{text}' has no location"
+    | '%' :: '%' :: rest => match x86Gpr? (String.ofList rest) with
+      | some (r, _) => pure (if locs.contains (.reg r) then .lit else .clob)
+      | none => throw s!"operand '{text}' is not a general register"
+    | '$' :: _ => pure .imm
+    | _ => throw s!"operand '{text}'"
+  unless stmts.length == block.instrs.length do
+    throw "the template's statements are not the decoded instructions"
+  (stmts.zip block.instrs).mapM fun (s, i) => do
+    pure { stem := isaStem i, width := isaInstrWidth i, suffix := s.mnemonic != s.stem,
+           kinds := ← s.operands.mapM kindOf }
 
 /-- Every form of the model: operand slot `j` of kind register is `.vreg j`, of kind memory
 `.mem j`, an immediate `.imm 0`; only the forms that exist (`Instr.encodable`). -/
@@ -138,8 +190,6 @@ def asmIsaForms : List Instr :=
     ((locs 0).flatMap fun a => (locs 1).map (Instr.xchg w a)) ++
     ((locs 0).map (Instr.div w))).filter Instr.encodable
 
-def asmIsaShapes : List AsmIsaShape := asmIsaForms.map isaShape
-
 /-! ## Instances -/
 
 /-- The name of general register `r` at width `w` (`x86Gpr?`'s inverse). -/
@@ -153,9 +203,6 @@ def x86GprName (r : Fin 16) (w : Width) : String :=
   | some name => name
   | none => s!"r{r.val}" ++ match w with | .w64 => "" | .w32 => "d" | .w16 => "w" | .w8 => "b"
 
-def x86SizeSuffix : Width → String
-  | .w8 => "b" | .w16 => "w" | .w32 => "l" | .w64 => "q"
-
 /-- The registers a register operand may get: all but `rsp`. -/
 def asmIsaProbeRegs : List (Fin 16) := (List.finRange 16).filter (·.val != 4)
 
@@ -168,24 +215,34 @@ def asmIsaProbeImms : Width → List Int
 
 /-- How one instance spells its form. -/
 structure AsmIsaVariant where
-  /-- Register slot `j` gets `asmIsaProbeRegs[(rot + 5 j) % 15]` (distinct for the two
-  slots); immediates rotate too. -/
+  /-- A pinned or named register slot `j` gets `asmIsaProbeRegs[(rot + 5 j) % 15]` (distinct
+  for the two slots), a pin is spelt at width `asmIsaWidths[rot % 4]` (`{rdi}`, `{edi}`, …);
+  immediates rotate too. -/
   rot : Nat
-  /-- Register slots pinned (`{reg}`), else an `r` constraint the compiler allocates. -/
-  pinned : Bool
-  /-- A pinned register slot spelt `%%reg` (else `%[name]`). -/
-  literal : Bool
+  /-- The spelling of register slot `j` (`.reg`, `.pin`, `.lit` or `.clob`), by slot number. -/
+  spell : Nat → AsmIsaKind
   /-- The AT&T size suffix (always present where no register slot gives the width). -/
   suffix : Bool
 
-/-- Over the instances of a form, each register slot gets every register of
-`asmIsaProbeRegs` both as `%[name]` and as `%%reg`, and an `r` constraint with and without the
-suffix; the suffix alternates. -/
-def asmIsaVariants : List AsmIsaVariant :=
-  let n := asmIsaProbeRegs.length
-  ((List.range n).flatMap fun rot =>
-    [false, true].map fun literal => { rot, pinned := true, literal, suffix := rot % 2 == 0 }) ++
-  [false, true].map fun suffix => { rot := 0, pinned := false, literal := false, suffix }
+/-- The register slots of a form (`.vreg j` operands). -/
+def asmIsaRegSlots (form : Instr) : List Nat :=
+  (isaExplicit form).filterMap fun | .loc (.vreg j) => some j | _ => none
+
+/-- The spellings of a form: each register slot `r`, pinned, named operand or named clobber,
+with and without the suffix; a spelling with a pinned or named slot at every rotation (each slot gets every register
+of `asmIsaProbeRegs`), one with an immediate at every probed value. -/
+def asmIsaVariants (form : Instr) : List AsmIsaVariant :=
+  let slots := asmIsaRegSlots form
+  let spellings : List (List AsmIsaKind) :=
+    slots.foldr (fun _ acc =>
+      [AsmIsaKind.reg, .pin, .lit, .clob].flatMap fun k => acc.map (k :: ·)) [[]]
+  let hasImm := (isaExplicit form).any fun | .imm _ => true | _ => false
+  spellings.flatMap fun spelling =>
+    let spell (j : Nat) : AsmIsaKind := (spelling[slots.idxOf j]?).getD .reg
+    let rots := if spelling.any (· != .reg) then asmIsaProbeRegs.length
+      else if hasImm then (asmIsaProbeImms (isaInstrWidth form)).length else 1
+    (if slots.isEmpty then [true] else [false, true]).flatMap fun suffix =>
+      (List.range rots).map fun rot => { rot, spell, suffix }
 
 /-- One operand of an instance. -/
 structure AsmIsaProbeOperand where
@@ -207,12 +264,14 @@ inductive AsmIsaExpectArg where
 structure AsmIsaInstance where
   form : Instr
   shape : AsmIsaShape
-  /-- The template has a register operand and it is pinned (else `r`, which the compiler
-  allocates, or no register operand). -/
-  pinned : Bool
   template : String
   outputs : List AsmIsaProbeOperand
   inputs : List AsmIsaProbeOperand
+  /-- The clobbered registers (64-bit names). -/
+  clobbers : List String
+  /-- The clobbered registers the template zeroes before the instruction (`xorl %%ecx, %%ecx`,
+  32-bit names), in order. -/
+  zeroed : List String
   mnemonic : String
   expect : List AsmIsaExpectArg
   /-- `xchg`: the assembler may print the operands in either order. -/
@@ -227,18 +286,30 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   let stem := isaStem form
   let imms := asmIsaProbeImms w
   let imm : BitVec 64 := BitVec.ofInt 64 (imms[v.rot % imms.length]!)
-  -- Stand-ins: register slot `j` is its register when pinned, else `.vreg j` (an `r` operand);
-  -- memory slot `j` is `.mem (100 + j)`.
+  -- Stand-ins: register slot `j` is its register when pinned or named, else `.vreg j` (an `r`
+  -- operand); memory slot `j` is `.mem (100 + j)`.
   let stand := isaMap (fun
-    | .vreg j => if v.pinned then .reg (regAt j) else .vreg j
+    | .vreg j => if v.spell j == .reg then .vreg j else .reg (regAt j)
     | .mem j => .mem (100 + j)
     | l => l) (fun _ => imm) form
   let explicit := isaExplicit stand
-  let hasRegSlot := explicit.any fun | .loc (.mem _) | .imm _ => false | _ => true
-  -- The operands: one per location, outputs (written) first, in order of appearance.
+  let hasRegSlot := !(asmIsaRegSlots form).isEmpty
+  let named (r : Fin 16) : Bool :=
+    (asmIsaRegSlots form).any fun j => (v.spell j == .lit || v.spell j == .clob) && regAt j == r
+  -- A clobbered slot's register is no operand; one the instruction reads is zeroed first
+  -- (`xorl %%ecx, %%ecx`), the only way a block defines a register that is not an input.
+  let clobbered := ((asmIsaRegSlots form).filterMap fun j =>
+    if v.spell j == .clob then some (regAt j) else none).eraseDups
   let foot := stand.reads ++ stand.writes
-  let locs := ((explicit.filterMap fun | .loc l => some l | _ => none) ++
-    foot.map (·.1)).eraseDups
+  let zeroed := clobbered.filter fun r => stand.reads.any (·.1 == .reg r)
+  let pre : List Instr := zeroed.map fun r => .bin .xor .w32 (.loc (.reg r)) (.reg r)
+  let pinWidth := asmIsaWidths[v.rot % 4]!
+  -- The operands: one per location but the clobbered registers, outputs (written) first, in
+  -- order of appearance.
+  let locs := (((explicit.filterMap fun | .loc l => some l | _ => none) ++
+    foot.map (·.1)).eraseDups).filter fun
+      | .reg r => !clobbered.contains r
+      | _ => true
   -- An operand's type is as wide as the widest access (`divb`'s `ax`).
   let widthOf (l : Loc) : Width :=
     (foot.filter (·.1 == l)).foldl (fun acc (_, x) => if x.bits > acc.bits then x else acc) w
@@ -253,7 +324,7 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   let indexOf (l : Loc) : Nat := ordered.idxOf l
   let body : Loc → String
     | .mem _ => "m"
-    | .reg r => "{" ++ x86GprName r .w64 ++ "}"
+    | .reg r => "{" ++ x86GprName r pinWidth ++ "}"
     | .vreg _ => "r"
   let operand (l : Loc) (pre : String) : AsmIsaProbeOperand :=
     { name := s!"o{indexOf l}", constraint := pre ++ body l, bits := (widthOf l).bits }
@@ -272,32 +343,46 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
     -- `%[name]` prints the register at the operand's type width; where that is not the
     -- slot's width (`divb %al`, whose `rax` operand is 16 bits), only `%%reg` spells it.
     | .loc (.reg r) =>
-      if v.literal || widthOf (.reg r) != w then s!"%%{x86GprName r w}"
+      if named r || widthOf (.reg r) != w then s!"%%{x86GprName r w}"
       else s!"%[o{indexOf (.reg r)}]"
     | .loc l => s!"%[o{indexOf l}]"
   let suffixed := v.suffix || !hasRegSlot
   let mnemonic := stem ++ x86SizeSuffix w
-  let template := (if suffixed then mnemonic else stem) ++ " " ++
-    ", ".intercalate (explicit.map spell)
+  let template := "\n".intercalate (zeroed.map (fun r =>
+      let e := x86GprName r .w32
+      s!"xorl %%{e}, %%{e}") ++
+    [(if suffixed then mnemonic else stem) ++ " " ++ ", ".intercalate (explicit.map spell)])
   let asOperand (o : AsmIsaProbeOperand) : AsmOperand :=
     { constraint := o.constraint, name := o.name, ref := none }
+  let clobbers := clobbered.map (x86GprName · .w64)
   let block ← (asmIsaBlock "x86_64" template (outputs.map asOperand).toArray
       (inputs.map asOperand).toArray (outputs.map (·.bits)).toArray (inputs.map (·.bits)).toArray
-      #[] []).mapError fun e => s!"'{template}': {e.message}"
-  unless block.instrs == [expected] do
-    throw s!"'{template}' decodes to {repr block.instrs}, not {repr expected}"
+      clobbers.toArray []).mapError fun e => s!"'{template}': {e.message}"
+  unless block.instrs == pre ++ [expected] do
+    throw s!"'{template}' decodes to {repr block.instrs}, not {repr (pre ++ [expected])}"
   let expectArg : Src → AsmIsaExpectArg
     | .imm x => .imm (x.setWidth w.bits).toNat
     | .loc (.reg r) => .reg (x86GprName r w)
     | .loc (.vreg k) => .vreg k w.bits
     | .loc (.mem k) => .mem k
-  pure { form, shape := isaShape form, pinned := v.pinned && hasRegSlot, template, outputs,
-         inputs, mnemonic,
+  let asOperands (os : List AsmIsaProbeOperand) := (os.map asOperand).toArray
+  let shape ← match asmIsaShapesOf "x86_64" template (asOperands outputs) (asOperands inputs)
+      block with
+    | .ok shapes => match shapes.getLast? with
+      | some s => pure s
+      | none => throw s!"'{template}': no instruction"
+    | .error e => throw s!"'{template}': {e}"
+  pure { form, shape, template, outputs, inputs, clobbers,
+         zeroed := zeroed.map (x86GprName · .w32), mnemonic,
          expect := (isaExplicit expected).map expectArg, commutative := stem == "xchg" }
 
-/-- Every instance of every form, with the form's shape. -/
-def asmIsaInstances : List (AsmIsaShape × Except String AsmIsaInstance) :=
-  asmIsaForms.flatMap fun form => asmIsaVariants.map fun v => (isaShape form, asmIsaInstance form v)
+/-- Every instance of every form: the form and the instance, or why it does not decode back. -/
+def asmIsaInstances : List (Instr × Except String AsmIsaInstance) :=
+  asmIsaForms.flatMap fun form => (asmIsaVariants form).map fun v => (form, asmIsaInstance form v)
+
+/-- The shapes of the instances: every spelling of every form that decodes. -/
+def asmIsaShapes : List AsmIsaShape :=
+  (asmIsaInstances.filterMap fun (_, i) => i.toOption.map (·.shape)).eraseDups
 
 /-! ## The table -/
 
@@ -323,31 +408,196 @@ def asmCpuMode (features : Array String) (stem : String) : AsmCpuMode :=
   | some fs => if fs.all features.contains then .has else .lacks
   | none => .lacks
 
-/-- The shapes of `stems` at `widths` with operand kinds `kinds`, qualified for `backend` at
-`versions` in CPU mode `mode`. -/
+/-- The shapes of `stems` at `widths`, with or without the suffix (`suffix`), with operand
+kinds `kinds`, qualified for `backend` at `versions` in CPU mode `mode`. -/
 structure AsmBackendRow where
   backend : String
-  versions : List ZigVersion
+  versions : List ZigVersion := ZigVersion.all
   mode : AsmCpuMode
   stems : List String
   widths : List Width := asmIsaWidths
+  suffix : List Bool := [false, true]
   kinds : List (List AsmIsaKind)
 
 /-- The probe's result (module comment; `tests/roadmap/asm-semantics/check-assembler.py` checks
-that it is exactly what the probe shows). -/
-def asmBackendTable : List AsmBackendRow := []
+that it is exactly what the probe shows). Every row holds at every supported Zig version (0.14.1
+to 0.17.1 give the same result).
+
+* `stage2_llvm` compiles every spelling it accepts as written; it refuses a read-write memory
+  operand (`+m`: "Broken module", every version), so no shape writing memory it also reads is
+  qualified, and it assembles `lzcnt`/`tzcnt`/`popcnt` for a CPU without the feature (`lacks`).
+* `stage2_x86_64` misassembles two spellings: a pinned operand prints at the width of the pin's
+  name (`add $1, %[x]` with a `u8` `{rdi}` operand is `addq`,
+  `docs/upstream/x86_64-stage2-asm-pin-width.md`), and an `r` operand can get the register of a
+  pinned or named one (`docs/upstream/x86_64-stage2-asm-shared-register.md`); those shapes are
+  missing below. It refuses a memory operand without the size suffix and the feature
+  instructions on a CPU without the feature (no `lacks` row). -/
+def asmBackendTable : List AsmBackendRow := [
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"],
+    widths := [.w8, .w16, .w32, .w64],
+    kinds := [[.imm, .lit], [.imm, .pin], [.imm, .reg]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["div"],
+    widths := [.w8, .w16, .w32, .w64], suffix := [true],
+    kinds := [[.mem]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf"],
+    widths := [.w16, .w32, .w64],
+    kinds := [[.mem, .lit], [.mem, .pin], [.mem, .reg]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"],
+    widths := [.w8],
+    kinds := [[.mem, .lit], [.mem, .pin], [.mem, .reg]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov"],
+    widths := [.w8, .w16, .w32, .w64], suffix := [true],
+    kinds := [[.imm, .mem], [.lit, .mem], [.pin, .mem], [.reg, .mem]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov"],
+    widths := [.w8, .w16, .w32, .w64], suffix := [false],
+    kinds := [[.lit, .mem], [.pin, .mem], [.reg, .mem]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "bswap", "div"],
+    widths := [.w32, .w64],
+    kinds := [[.lit], [.pin], [.reg]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "div"],
+    widths := [.w8, .w16],
+    kinds := [[.lit], [.pin], [.reg]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf",
+      "xchg"],
+    widths := [.w16, .w32, .w64],
+    kinds := [[.lit, .lit], [.lit, .pin], [.lit, .reg], [.pin, .lit], [.pin, .pin], [.pin, .reg],
+      [.reg, .lit], [.reg, .pin], [.reg, .reg]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "xchg"],
+    widths := [.w8],
+    kinds := [[.lit, .lit], [.lit, .pin], [.lit, .reg], [.pin, .lit], [.pin, .pin], [.pin, .reg],
+      [.reg, .lit], [.reg, .pin], [.reg, .reg]] },
+  { backend := "stage2_llvm", mode := .lacks,
+    stems := ["lzcnt", "tzcnt", "popcnt"],
+    widths := [.w16, .w32, .w64],
+    kinds := [[.lit, .lit], [.lit, .pin], [.lit, .reg], [.mem, .lit], [.mem, .pin], [.mem, .reg],
+      [.pin, .lit], [.pin, .pin], [.pin, .reg], [.reg, .lit], [.reg, .pin], [.reg, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"],
+    widths := [.w8, .w16, .w32, .w64], suffix := [false],
+    kinds := [[.imm, .lit], [.imm, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"],
+    widths := [.w8, .w16, .w32, .w64], suffix := [true],
+    kinds := [[.imm, .lit], [.imm, .mem], [.imm, .pin], [.imm, .reg], [.lit, .mem], [.pin, .mem],
+      [.reg, .mem]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf", "xchg"],
+    widths := [.w16, .w32, .w64], suffix := [true],
+    kinds := [[.lit, .reg], [.pin, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "xchg"],
+    widths := [.w8], suffix := [true],
+    kinds := [[.lit, .reg], [.pin, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf", "xchg"],
+    widths := [.w16, .w32, .w64], suffix := [false],
+    kinds := [[.lit, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "xchg"],
+    widths := [.w8], suffix := [false],
+    kinds := [[.lit, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "div"],
+    widths := [.w8, .w16, .w32, .w64], suffix := [true],
+    kinds := [[.mem]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf",
+      "xchg"],
+    widths := [.w16, .w32, .w64], suffix := [true],
+    kinds := [[.lit, .lit], [.lit, .pin], [.mem, .lit], [.mem, .pin], [.mem, .reg], [.pin, .lit],
+      [.pin, .pin], [.reg, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "xchg"],
+    widths := [.w8], suffix := [true],
+    kinds := [[.lit, .lit], [.lit, .pin], [.mem, .lit], [.mem, .pin], [.mem, .reg], [.pin, .lit],
+      [.pin, .pin], [.reg, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf",
+      "xchg"],
+    widths := [.w16, .w32, .w64], suffix := [false],
+    kinds := [[.lit, .lit], [.lit, .pin], [.pin, .lit], [.reg, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "xchg"],
+    widths := [.w8], suffix := [false],
+    kinds := [[.lit, .lit], [.lit, .pin], [.pin, .lit], [.reg, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf",
+      "xchg"],
+    widths := [.w16, .w32, .w64], suffix := [false],
+    kinds := [[.pin, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "xchg"],
+    widths := [.w8], suffix := [false],
+    kinds := [[.pin, .reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "bswap", "div"],
+    widths := [.w32, .w64], suffix := [false],
+    kinds := [[.lit], [.reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "div"],
+    widths := [.w8, .w16], suffix := [false],
+    kinds := [[.lit], [.reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "bswap", "div"],
+    widths := [.w32, .w64], suffix := [true],
+    kinds := [[.lit], [.pin], [.reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "div"],
+    widths := [.w8, .w16], suffix := [true],
+    kinds := [[.lit], [.pin], [.reg]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf"],
+    widths := [.w16, .w32, .w64], suffix := [false],
+    kinds := [[.reg, .lit]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"],
+    widths := [.w8], suffix := [false],
+    kinds := [[.reg, .lit]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf"],
+    widths := [.w16, .w32, .w64], suffix := [true],
+    kinds := [[.reg, .lit], [.reg, .pin]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"],
+    widths := [.w8], suffix := [true],
+    kinds := [[.reg, .lit], [.reg, .pin]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf",
+      "xchg"],
+    widths := [.w16, .w64], suffix := [false],
+    kinds := [[.reg, .pin]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "xchg"],
+    widths := [.w8], suffix := [false],
+    kinds := [[.reg, .pin]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "lzcnt", "tzcnt", "popcnt", "bsr", "bsf"],
+    widths := [.w32], suffix := [false],
+    kinds := [[.reg, .pin]] }]
 
 def asmIsaQualified (version : ZigVersion) (backend : String) (mode : AsmCpuMode)
     (s : AsmIsaShape) : Bool :=
   asmBackendTable.any fun row =>
     row.backend == backend && row.versions.contains version && row.mode == mode &&
-      row.stems.contains s.stem && row.widths.contains s.width && row.kinds.contains s.kinds
+      row.stems.contains s.stem && row.widths.contains s.width && row.suffix.contains s.suffix &&
+      row.kinds.contains s.kinds
 
-/-- The rule (module comment): every instruction of a decoded block is qualified for the
-program's backend. `dialect` is `none` for a function without a profile: nothing qualifies. -/
-def checkAsmIsaBackend (dialect : Option Dialect) (block : Block) : Except String Unit := do
-  for (i, n) in block.instrs.zipIdx do
-    let s := isaShape i
+/-- The rule (module comment): every instruction of a decoded block (`block`, from `asmIsaBlock`
+on the same template and operands) is qualified for the program's backend. `dialect` is `none`
+for a function without a profile: nothing qualifies. -/
+def checkAsmIsaBackend (dialect : Option Dialect) (arch source : String)
+    (outputs inputs : Array AsmOperand) (block : Block) : Except String Unit := do
+  for (s, n) in (← asmIsaShapesOf arch source outputs inputs block).zipIdx do
     let (version, backend, mode) := match dialect with
       | some d => (some d.version, d.backend, asmCpuMode d.features s.stem)
       | none => (none, "unknown", .lacks)
