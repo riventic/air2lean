@@ -596,7 +596,7 @@ The page-mapping rows (`posix.mmap`, `.munmap`, `.mremap`, OSM-01) stay unqualif
 
 What qualification would take, beyond this review:
 
-1. The premise: OSM-01's statement says "(Zig 0.16.0, x86_64-linux or aarch64-macos)". It would have to name 0.14.1 and 0.15.2, with 0.15.2's integer `prot` read as the same 32 bits.
+1. The premise: OSM-01's statement says "(Zig 0.16.0, x86_64-linux or aarch64-macos)". It would have to name 0.14.1 and 0.15.2, with 0.15.2's integer `prot` read as the same 32 bits. The statement does not name 0.17.1 either, although `posixZig` qualifies it ([Zig 0.17.1 audit](#zig-0171-audit)) and the page proofs and fixtures run over 0.17.1 translations; the text change that would also cover 0.17.1 is the maintainer's decision (the draft proposal is a PR body, not a premise edit).
 2. `checkOsCall` (`Air2Lean/Check.lean`) accepts `prot` only as a 32-bit std packed struct. It would also have to accept a `u32` `prot` for exactly the dialects before 0.16.0. That is a version delta, and it fails closed for every other shape.
 3. The two hashes would be added to `posixZig` (`Air2Lean/StdModels.lean`).
 4. A golden rejection test would become an acceptance test, and the page proofs would run over the 0.15.2 and 0.14.1 translations.
