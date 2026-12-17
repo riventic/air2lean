@@ -1100,7 +1100,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · have h1 := (hI.q _ hw hkV.symm).1
       rw [hEt] at h1; exact .inr ⟨rfl, h1⟩
   refine hu.congrHist (fun u => ⟨(hph u).1, (hph u).2, hsz u⟩) hS hE ?_ (fun e he hr => ?_)
-    (Rest.step (S := Lo.st) (fun _ => Lo.wv_box) hu.rest rfl hY fun l _ hw => hcells l hw)
+    (StructLo.Rest.step (S := Lo.st) (fun _ => Lo.wv_box) hu.rest rfl hY fun l _ hw => hcells l hw)
     (hblk hu.blk) (hok3 _ (.inl rfl) hu.ws) (hok3 _ (.inr (.inl rfl)) hu.we)
     (hok3 _ (.inr (.inr rfl)) hu.wv) ?_ hI (fun h1 => ?_) (fun j hj => ?_) (fun h1 => ?_)
     (fun w hw => ?_)
