@@ -361,6 +361,8 @@ def mutant(name: str, src: Path, fails: list[str], expect: list[str]) -> int:
 
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
+# The sibling module of an instanced primary that holds the values written for each instance.
+EXPECTED = "Expected.lean"
 
 
 def token(name: str) -> re.Pattern:
@@ -394,11 +396,11 @@ def instance(primary: Path, substs: list[str], write: bool, renames: tuple[str, 
     text = combined.sub(lambda m: mapping[m.group(0)], text)
     path = combined.sub(lambda m: mapping[m.group(0)].replace(".", "/"), path)
     target = Path(path)
-    # The values that differ between the instances: the primary's sibling `Expected.lean`, written
-    # for each instance (never an instance). Each instance states its own, not the primary's renamed.
-    expected = primary.with_name("Expected.lean")
+    # The values that differ between the instances: the primary's sibling EXPECTED, written for
+    # each instance (never an instance). Each instance states its own, not the primary's renamed.
+    expected = primary.with_name(EXPECTED)
     if expected.is_file():
-        own = target.with_name("Expected.lean")
+        own = target.with_name(EXPECTED)
         renamed = combined.sub(lambda m: mapping[m.group(0)], expected.read_text(encoding="utf-8"))
         if not own.is_file():
             raise SystemExit(f"fixtures instance: {own} is missing: write the values of this "
