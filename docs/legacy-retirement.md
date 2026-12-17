@@ -477,7 +477,7 @@ L9 Mutex-based clients (M each, 1 agent, 1 week). Existing `MutexImpl`/`IoMutexC
 | file | proves | eff | class |
 | --- | --- | --- | --- |
 | Proofs/Sync/Mutex.lean (970) | `mutexCounter` = 4 under every schedule, no race/deadlock (Io.Mutex, 0.16) | M | proof |
-| Proofs/Threadsync/Mutex.lean (889) | same, `Thread.Mutex` (0.15.2) | M | proof |
+| Proofs/Threadsync/Mutex.lean (149) | same, `Thread.Mutex` (0.15.2) | M | done: client of `MutexImpl` over the code structure `ThreadMutexCounterCode` (`Proofs/MutexCounter/ThreadCode.lean`), 0.14.1 cases in `MutexCases.lean` |
 | Proofs/Sync/SnapshotCache.lean (803) | reader sees consistent snapshot (`MutexContract`), `cache_spec`/`cache_safe`; imports Conc.Witness | M | proof |
 | Proofs/Sync/RwLockContract.lean (217) | restricted shared-lock contract adapter (`ProtectedFacts`); imports Conc.Witness | M | proof |
 

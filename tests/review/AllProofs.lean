@@ -48,5 +48,6 @@ import Proofs.Threadsync.Handoff
 import Proofs.Threadsync.HandoffCases
 import Proofs.Threadsync.Mutex
 import Proofs.Threadsync.WaitGroup
+import Proofs.Threadsync.WaitGroupCases
 import Proofs.Variants.Proofs
 import Proofs.Vectors.Proofs
