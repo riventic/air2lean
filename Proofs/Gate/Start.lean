@@ -221,7 +221,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
           ⟨hr.1, by simp [sPtr], by simp [sPtr, hbs]; exact hr.2.2⟩)
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      exact Res.excl_of_heap (rsum_heap_ne_r (heap_ne_r hx))
+      exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_r hx))
     · -- the window: the epoch's one write, `main` out of the condition, no waiter
       obtain ⟨T, -, hw, -⟩ := hI.cnt
       have := nreg_le (Lo := Lo) (G := upd G0 0 (gO rM { ph := .pre }))

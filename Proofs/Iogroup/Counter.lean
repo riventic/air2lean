@@ -1269,10 +1269,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {io : Io} {A A' : Nat} {rIO
         (up_bytesAt_some hIO rfl _).mpr ⟨hr.1, by simp [cPtr], by rw [enc_io]; simp [cPtr]; exact hr.2.2⟩
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      have hRest : (rsum rIO rStable).heap (e.block, e.off) ≠ none := by
-        simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-        exact fun h => False.elim (hio h)
-      exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap hRest))
+      exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap (rsum_heap_ne_l (b := rStable) hio)))
     · rw [rsum_rnil]
       exact ⟨A, _, hA, enc_io io, by cases io; exact LawfulEnc.decode_encode _,
         rIO, rStable, hdStable, rfl, hIO,

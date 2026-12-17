@@ -201,9 +201,8 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo workOf).inv G m) {
 theorem rest_io {rX : Res} (hr : IoRest Lo rX) {x : Nat} (hx : x < Lo.io) :
     rX.heap (0, x) ≠ none := by
   obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩ := hr
-  have := (up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [cPtr], by simp [cPtr, hbs]; omega⟩
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h; exact absurd h this
+  exact rsum_heap_ne_l
+    ((up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [cPtr], by simp [cPtr, hbs]; omega⟩)
 
 /-! ## `io` -/
 
@@ -501,14 +500,11 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       obtain rfl : u = 0 := by rw [h1] at hu; omega
       have hx : rIO.heap (e.block, e.off) ≠ none := by
         obtain ⟨r₁, r₂, hd₁, rfl, h₁, -⟩ := hIO
-        have := (up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
-          ⟨hr.1, by simp [cPtr], by have := hr.2.2; simp [cPtr, hs]; omega⟩
-        simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-        intro h; exact absurd h this
+        exact rsum_heap_ne_l ((up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
+          ⟨hr.1, by simp [cPtr], by have := hr.2.2; simp [cPtr, hs]; omega⟩)
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      exact Res.excl_of_heap fun h => hx (by
-        simp only [rsum, FHeap.union_apply, Option.or_eq_none_iff] at h; exact h.2)
+      exact Res.excl_of_heap (rsum_heap_ne_r hx)
 
 /-! ## The spawn, the ends -/
 
@@ -750,15 +746,12 @@ theorem main_counter {own : ThreadId → Res} {rX r : Res} {m : Mem} {w : Nat}
   rw [upd_self, e, e']
   show (rsum (rsum r₁ r₂) r₀).excl (0, x) ≠ none
   refine Res.excl_of_erase (hne (.inl ?_))
-  have hsome : ∀ {a b : Res} {l : Zig.Loc}, a.heap l ≠ none ∨ b.heap l ≠ none →
-      (rsum a b).heap l ≠ none := fun h => by
-    simpa [FHeap.erase] using hne h
   by_cases hx4 : x < Lo.mo + 4
   · have hcell : m.heap (0, x) ≠ none := by
       simp [Mem.heap, hblk, hl, hk, BlockKind.mappedLo]; omega
-    refine hsome (.inr ?_)
+    refine rsum_heap_ne.mpr (.inr ?_)
     rw [hr₂]; exact cellsAt_some ⟨rfl, h1, hx4⟩ hcell
-  · refine hsome (.inl ?_)
+  · refine rsum_heap_ne.mpr (.inl ?_)
     exact (up_bytesAt_some ⟨hbA, hkn, hgh⟩ (rfl : (cPtr.add (Lo.mo + 4)).block = some 0) (0, x)).mpr
       ⟨rfl, by rw [hoff]; omega, by rw [hoff, hbs, h4]; omega⟩
 

@@ -163,10 +163,12 @@ theorem rsum_heap_ne {a b : Res} {l : Zig.Loc} :
     (rsum a b).heap l ≠ none ↔ a.heap l ≠ none ∨ b.heap l ≠ none := by
   rw [ne_eq, rsum_heap_none]; exact Classical.not_and_iff_not_or_not
 
+/-- A sum has the cells of its left summand. -/
 theorem rsum_heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) :
     (rsum a b).heap l ≠ none :=
   rsum_heap_ne.mpr (.inl h)
 
+/-- A sum has the cells of its right summand. -/
 theorem rsum_heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) :
     (rsum a b).heap l ≠ none :=
   rsum_heap_ne.mpr (.inr h)

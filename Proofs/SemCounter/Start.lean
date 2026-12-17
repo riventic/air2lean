@@ -287,7 +287,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
           ⟨hr.1, by simp [cPtr, Ptr.add], by rw [hsz16]; simp [cPtr, Ptr.add]; exact hr.2.2⟩)
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      exact Res.excl_of_heap (rsum_heap_ne_r (heap_ne_r hx))
+      exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_r hx))
     refine ⟨⟨⟨by rw [hth]; rfl, .inl ⟨h1, hp0, fun u hu => ?_⟩⟩, hio,
         ⟨rIO, ⟨A, bs.extract 0 16, hA, by simp [hs], by rw [hIo]; exact LawfulEnc.decode_encode _,
           ?_⟩, hIOoff,
