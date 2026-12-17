@@ -5,7 +5,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 215 rows, 72 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 216 rows, 73 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -93,6 +93,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [page-alloc-large-align](#row-page-alloc-large-align) | PageAllocator.alloc for alignments above a page: the walk does not pass map's tail and prefix munmap for a symbolic 2 ^ k | m01-page-total lane (2026-11-26) | `tests/roadmap/alloc-translated/PageAlloc.lean`, `tests/roadmap/alloc-translated/PageAllocMacos.lean` | Drop `∧ k ≤ 12` / `∧ k ≤ 14` from `PageAlloc.ainv.fits` and `PageAllocMacos.ainv.fits` (then `ainv = PageSpec.inv own`), and the `.1` projections of `hfit` in both `fallocSpec`s and in `PageThread.cAllocSpec`. |
 | [typed-cell-other-elem](#row-typed-cell-other-elem) | a store or load at another element type under a typed cell (`*u32` as `*[4]u8`; L04 payload view) | fsym-engine lane for L04 (2026-12-04; report only, nothing built) | - | No workaround in the tree: L04's register entry lists `a payload accessed at another element type` under Remaining. When closed: fixtures for `*u32` as `*[4]u8` under an owned union in tests/roadmap/sep-auto and the L04 lifetimes fixture, and that line of assurance/register/L04.md goes. |
 | [sched-turn-copy](#row-sched-turn-copy) | `Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace` | C13 lane c13-fair (2026-12-08, PR #1024) | `ZigLean/Conc/Fair.lean` | Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean. |
+| [ctor-term-two-ctors](#row-ctor-term-two-ctors) | a term that the facts equate to two different constructors (`m b = some vb`, `m b = none`) does not refute the branch | lane fsym-engine6 (2026-12-17), found closing ctor-eq-injection | `tests/roadmap/map-adt/MapAdt/Clients.lean` | Add `FMap.put_eq_none_iff` (ZigLean/Sep/Full/MapIface.lean) as `@[fsym_arith]` and delete `swap_spec`'s `have hb' : FMap.put m a vb b ≠ none` (Clients.lean); the statement is unchanged. |
 
 ## Closed rows
 
@@ -2583,4 +2584,17 @@ Progress: Found 2026-12-04, reproduced 2026-12-17 (lane fsym-engine6, a probe on
 
 Request: An equation between two values of one constructor that a walk's facts produce (a callee's `some v` against a hypothesis's `some w`) is split into the fields' equations, so that the values are identified.
 
-Deletion plan: Done: `Map_get_eq` and `Map_put_present` (tests/roadmap/map-adt/MapAdt/Clients.lean) are deleted; `swap_spec`, `swap_absent_left`, `swap_absent_right`, `bump_present` and `bump_absent` are `fsym [Map_get_spec hg, Map_put_spec hp]` (the absent ones `fsym [Map_get_spec hg]`) with their statements unchanged; `swap_spec` keeps its fact `FMap.put m a vb b ≠ none` (a lemma of the finite maps, `FMap.put_ne_none`) and drops `m a ≠ none`; `bump_present` drops `m k ≠ none`.
+Deletion plan: Done: `Map_get_eq` and `Map_put_present` (tests/roadmap/map-adt/MapAdt/Clients.lean) are deleted; `swap_spec`, `swap_absent_left`, `swap_absent_right`, `bump_present` and `bump_absent` are `fsym [Map_get_spec hg, Map_put_spec hp]` (the absent ones `fsym [Map_get_spec hg]`) with their statements unchanged; `swap_spec` drops `m a ≠ none` and keeps its fact `FMap.put m a vb b ≠ none`, which is row ctor-term-two-ctors's workaround; `bump_present` drops `m k ≠ none`.
+
+<a id="row-ctor-term-two-ctors"></a>
+### #ctor-term-two-ctors a term that the facts equate to two different constructors (`m b = some vb`, `m b = none`) does not refute the branch
+
+Status: **open**. Requester: lane fsym-engine6 (2026-12-17), found closing ctor-eq-injection.
+
+Progress: Open. Found 2026-12-17 (arc job fsym-engine6-7, at 0d97eb8bd). With `FMap.put_eq_none_iff : FMap.put m k v j = none ↔ j ≠ k ∧ m j = none` in `fsym_arith` and `swap_spec`'s hand-made fact `hb' : FMap.put m a vb b ≠ none` removed, `fsym [Map_get_spec hg, Map_put_spec hp]` stops on the second `put`'s `false` outcome (`CTriple … (throw Error.unreachable) …` with the outcome's fact `FMap.put m a w b = none`) although the context has `m b = some vb`: neither `refute` (reducible contradiction, constructor equations) nor the arithmetic sees `m b = none` against `m b = some vb`, two equations of one non-local term to different constructors. The library lemma was withdrawn again (no user without the engine part).
+
+Request: The walk refutes a branch whose facts equate one term to two different constructors of a type (`t = c₁ …` and `t = c₂ …`), after normalizing the facts (e.g. by rewriting the later fact with the earlier equation of the same term), so that a library equation such as `FMap.put_eq_none_iff` in `fsym_arith` refutes a present key's absence.
+
+Workaround sites: `tests/roadmap/map-adt/MapAdt/Clients.lean`
+
+Deletion plan: Add `FMap.put_eq_none_iff` (ZigLean/Sep/Full/MapIface.lean) as `@[fsym_arith]` and delete `swap_spec`'s `have hb' : FMap.put m a vb b ≠ none` (Clients.lean); the statement is unchanged.

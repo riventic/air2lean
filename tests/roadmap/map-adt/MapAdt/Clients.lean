@@ -65,6 +65,9 @@ theorem swap_spec (hg : ∀ m, FnSpec (mapGetPre R m) (mapGetPost R m) (Table.ca
     (ha : m a = some va) (hb : m b = some vb) :
     CTriple (R mp.ptr m) (swap mp a b)
       (fun r => ⟪r = true⟫ ⋆ R mp.ptr (FMap.put (FMap.put m a vb) b va)) := by
+  -- (the second `put`'s failure needs `b` absent from `FMap.put m a vb`: refuted by this fact;
+  -- from `hb` alone the walk does not, ledger #ctor-term-two-ctors, a workaround)
+  have hb' : FMap.put m a vb b ≠ none := FMap.put_ne_none a vb (by simp [hb])
   fsym [Map_get_spec hg, Map_put_spec hp]
 
 set_option maxHeartbeats 2000000 in
