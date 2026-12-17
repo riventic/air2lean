@@ -400,18 +400,12 @@ theorem sepN_add (n : Nat) {k : Nat} {f : Nat → FAssn} :
   | zero => simp only [Nat.add_zero, sepN, emp_sep_eq]
   | succ k ih => rw [← Nat.add_assoc]; simp only [sepN]; rw [ih, sep_assoc_eq]
 
-/-- **Split a list's `sepN` at an append**: one conjunct `F j g` per element `g` at position `j`
-of `gs ++ rest` is those of `rest` at the positions after `gs`'s, and those of `gs`. -/
-theorem sepN_list_append {β : Type _} (F : Nat → β → FAssn) (gs rest : List β) :
-    sepN (gs ++ rest).length (fun j => match (gs ++ rest)[j]? with
-      | some g => F j g
-      | none => emp) =
-    (sepN rest.length (fun j => match rest[j]? with
-      | some g => F (gs.length + j) g
-      | none => emp) ⋆
-      sepN gs.length (fun j => match gs[j]? with
-        | some g => F j g
-        | none => emp)) := by
+/-- **Split a list's `sepN` at an append**: one conjunct `F j gs[j]?` per position `j` of
+`gs ++ rest` is those of `rest` at the positions after `gs`'s, and those of `gs`. -/
+theorem sepN_list_append {β : Type _} (F : Nat → Option β → FAssn) (gs rest : List β) :
+    sepN (gs ++ rest).length (fun j => F j (gs ++ rest)[j]?) =
+    (sepN rest.length (fun j => F (gs.length + j) rest[j]?) ⋆
+      sepN gs.length (fun j => F j gs[j]?)) := by
   rw [List.length_append, sepN_add]
   congr 1
   · exact sepN_congr fun j _ => by
