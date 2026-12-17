@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "theorems": {
-    "BigEndian.Proofs::BigEndianClients.f32ToBytes_logical_0_17": {
+    "BigEndian.V0_14_1.Proofs::BigEndian.V0_14_1.Proofs.f32ToBytes_orders": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -10,7 +10,25 @@
       ],
       "correspondence": "model"
     },
-    "BigEndian.Proofs::BigEndianClients.f32ToBytes_orders_0_16": {
+    "BigEndian.V0_15_2.Proofs::BigEndian.V0_15_2.Proofs.f32ToBytes_orders": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "BigEndian.V0_16_0.Proofs::BigEndian.V0_16_0.Proofs.f32ToBytes_orders": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "BigEndian.V0_17_1.Proofs::BigEndian.V0_17_1.Proofs.f32ToBytes_logical": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
