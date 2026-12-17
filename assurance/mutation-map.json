@@ -90,6 +90,14 @@
         {
           "path": "tests/roadmap/pointer-width/PointerWidth/CPtrs/V0_17_1/Wasm32/Lines.lean",
           "anchor": "#guard run bool (cWordIsNull 2) == \"error Zig.Error.panic\""
+        },
+        {
+          "path": "tests/roadmap/premises/test_premises.py",
+          "anchor": "def test_target_entry_condition_is_checked"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_memory_model.py",
+          "anchor": "def test_wasm32_qualified_only_without_atomics"
         }
       ],
       "mutants": [
@@ -117,7 +125,8 @@
         {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-c-pointer-u16-stride-1", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
-        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
+        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "premises-target-condition-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
       ],
       "note": "mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
     },

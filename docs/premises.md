@@ -583,12 +583,18 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   is `.illegal`, so a theorem is about race-free executions (DRF-SC); the standard C11 mappings
   to x86-TSO and ARMv8 are proved sound for RC11, and ORD-01 admits every RC11 outcome; RC11's
   no-load-buffering axiom is ORD-02. LLVM's optimizer is assumed to respect the C++11 model.
-  The qualified targets are the record's `targets`: x86_64-linux, aarch64-macos and
-  aarch64-linux. The premise is stated for no other target. The record's `unqualified` list
-  names the known ones and what each lacks: wasm32 (the translator accepts integer atomics but
-  rejects threads and futexes; there is no mapping argument or evidence for wasm's threads
-  memory model), and s390x-linux and mips64-linux (the translator accepts them on the big-endian
-  profile, PRF-05, but there is no hardware model, mapping argument or hardware evidence). A
+  The qualified targets are the record's `targets`: x86_64-linux, aarch64-macos,
+  aarch64-linux, and wasm32-freestanding and wasm32-wasi under a condition: the export's CPU
+  lacks the `atomics` feature. Without it the module has no shared linear memory and no
+  wasi-threads, so it runs on one agent and its accesses execute in program order, one of the
+  scheduler's single-thread schedules (the translator rejects threads and futexes on wasm32).
+  A target entry's condition is checked against the CPU features the generated module's profile
+  header records (`profile.features`): a wasm32 translation with `atomics`, or one that records
+  no features, is bound as an unqualified target (no argument for wasm's threads memory model).
+  The premise is stated for no other target. The record's `unqualified` list names the known
+  ones and what each lacks: s390x-linux and mips64-linux (the translator accepts them on the
+  big-endian profile, PRF-05, but there is no hardware model, mapping argument or hardware
+  evidence). A
   theorem over a generated module that records no target (PRF-01, PRF-03) carries the premise
   for the qualified targets only (`unrecorded`).
 - Derived from: implied by THR-01 and ORD-01, so every concurrency theorem carries it.
@@ -596,7 +602,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   premises contain THR-01 or ORD-01 omits it; `scripts/claims.py` lists it in each concurrency
   claim's `premises`. Target binding (`target_qualified`): `scripts/premises.py` fails a theorem
   that carries it over a generated module whose profile header records a target outside
-  `targets`, and `scripts/claims.py` rejects such a goal. The translator's acceptance of a
+  `targets`, or CPU features outside its entry's `condition`, and `scripts/claims.py` rejects
+  such a goal. The translator's acceptance of a
   target is not part of the binding. The source index binds the premises a theorem's own
   closure gives; a premise it lists only as a source fallback (the upper bound over a runtime
   module's imports) is bound by `compiled`.

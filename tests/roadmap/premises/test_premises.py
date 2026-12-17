@@ -595,10 +595,12 @@ class FixtureTests(unittest.TestCase):
         errors, _ = self.fixture.check(write=True)
         self.assertIn("memory_model.targets.x86_64-linux: evidence tests/gone.zig does not exist", errors)
 
-    def concurrent_translation(self, triple):
+    def concurrent_translation(self, triple, features=None):
         """A generated module of a concurrent function, its header recording `triple` (None: no
-        target), and a theorem about it."""
+        target) and the CPU `features` (None: none recorded), and a theorem about it."""
         header = PROFILE if triple is None else PROFILE.replace('"schema":12', f'"schema":12,"target_triple":"{triple}"')
+        if features is not None:
+            header = header.replace('"schema":12', f'"features":{json.dumps(features)},"schema":12')
         self.fixture.files["Proofs/Spin/Gen.lean"] = header + textwrap.dedent("""\
             import ZigLean.Sched
             namespace Spin
@@ -616,7 +618,7 @@ class FixtureTests(unittest.TestCase):
         self.concurrent_translation("x86_64-linux.5.10...7.2-musl")
         entries = self.written()
         self.assertIn("ORD-06", entries["spin_id"]["premises"])
-        self.assertEqual(entries["spin_id"]["binding"]["targets"], {"x86_64-linux"})
+        self.assertEqual(entries["spin_id"]["binding"]["targets"], {premises.RecordedTarget("x86_64-linux", None)})
         for triple, target in (("s390x-linux.5.10...7.2-musl", "s390x-linux"),
                                ("wasm32-freestanding-none", "wasm32-freestanding")):
             self.concurrent_translation(triple)
@@ -625,6 +627,31 @@ class FixtureTests(unittest.TestCase):
                              [f"Proofs/Spin/Proofs.lean: spin_id carries ORD-06 for target {target}, which has no "
                               "qualification entry in memory_model.targets"])
         self.assertIn("(unqualified: fixture)", errors[0])
+
+    def test_target_entry_condition_is_checked(self):
+        """A qualification entry with a `condition` covers only the translations whose recorded
+        CPU features meet it (wasm32: no `atomics`, so no shared memory and no threads); one with
+        an excluded feature, or recording no features, fails (fail closed)."""
+        self.fixture.config["memory_model"]["targets"]["wasm32-wasi"] = {
+            "hardware": "none", "argument": "fixture", "evidence": ["ZigLean/Sched.lean"],
+            "condition": {"absent_cpu_features": ["atomics"], "reason": "shared memory"}}
+        self.concurrent_translation("wasm32-wasi.0.1...0.3-musl", ["bulk_memory", "sign_ext"])
+        entries = self.written()
+        self.assertEqual(entries["spin_id"]["binding"]["targets"],
+                         {premises.RecordedTarget("wasm32-wasi", frozenset({"bulk_memory", "sign_ext"}))})
+        for features, problem in ((["atomics", "bulk_memory"], "the translation's CPU has atomics (shared memory)"),
+                                  (None, "the translation records no CPU features")):
+            self.concurrent_translation("wasm32-wasi.0.1...0.3-musl", features)
+            errors, _ = self.fixture.check(write=True)
+            self.assertEqual(errors, ["Proofs/Spin/Proofs.lean: spin_id carries ORD-06 for target wasm32-wasi in "
+                                      "memory_model.targets, whose qualification holds only without the CPU "
+                                      f"features atomics, and {problem}"])
+        for bad in ({"absent_cpu_features": []}, {"absent_cpu_features": ["atomics"]},
+                    {"absent_cpu_features": ["atomics"], "reason": "r", "present_cpu_features": ["simd128"]}, "atomics"):
+            self.fixture.config["memory_model"]["targets"]["wasm32-wasi"]["condition"] = bad
+            self.fixture.write()
+            with self.assertRaisesRegex(ValueError, "memory_model.targets.wasm32-wasi.condition needs"):
+                premises.load_config(self.fixture.root / "assurance/premises.json")
 
     def test_target_qualified_premise_over_an_unrecorded_target(self):
         """A module that records no target is bound only through the record's `unrecorded`."""
@@ -665,7 +692,7 @@ class FixtureTests(unittest.TestCase):
         plain = self.written()["plain_spec"]
         self.assertIn("ORD-06", plain["premises"])
         self.assertNotIn("ORD-06", plain["binding"]["premises"])
-        self.assertEqual(plain["binding"]["targets"], {"s390x-linux"})
+        self.assertEqual(plain["binding"]["targets"], {premises.RecordedTarget("s390x-linux", None)})
 
     def test_target_qualified_configuration_is_required(self):
         self.fixture.config["target_qualified"] = []

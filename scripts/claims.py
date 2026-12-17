@@ -716,13 +716,13 @@ def root_definition(root: dict) -> str:
 
 
 def root_targets(module: str | None, root: Path | None = None) -> set:
-    """The target of the root's generated module, from its profile header
-    (`PREMISES.profile_target`); None in the set when the module records none or is not a file
+    """The target and CPU features of the root's generated module, from its profile header
+    (`PREMISES.recorded_target`); None in the set when the module records none or is not a file
     of the tree. Empty when the root definition is not in the audit."""
     if not module:
         return set()
     path = PREMISES.generated_path(root or REPO, module)
-    return {PREMISES.profile_target(PREMISES.profile_header(path.read_text())) if path.is_file() else None}
+    return {PREMISES.recorded_target(PREMISES.profile_header(path.read_text())) if path.is_file() else None}
 
 
 def check(manifest_path: Path, report: dict, diffs=()) -> dict:
