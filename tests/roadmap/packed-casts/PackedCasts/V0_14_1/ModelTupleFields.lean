@@ -19,9 +19,6 @@ def code (e : ErrName) : Nat := codeIn errorTable e
 /-- `native.zig`'s `ixs` (`ixsIn`): the code at bit `16 i` in nibble `i`. -/
 def ixs {w : Nat} (x : BitVec w) : BitVec 32 := ixsIn errorTable x
 
-/-- An integer of `w` bits from code-dependent parts. -/
-abbrev bits (w : Nat) (n : Nat) : BitVec w := BitVec.ofNat w n
-
 /-- `struct { E, u8, u8 }`: the code at 0, the bytes at 2 and 3. -/
 theorem errFieldsToInt_ok :
     (errFieldsToInt #v[("A", 0x11, 0x22), ("B", 0x33, 0x44)]).run =

@@ -21,9 +21,6 @@ def code (e : ErrName) : Nat := codeIn errorTable e
 /-- `native.zig`'s `ixs` (`ixsIn`): the code of item `i` in nibble `i`. -/
 def ixs {w : Nat} (x : BitVec w) : BitVec 32 := ixsIn errorTable x
 
-/-- An integer of `w` bits from code-dependent parts. -/
-abbrev bits (w : Nat) (n : Nat) : BitVec w := BitVec.ofNat w n
-
 theorem errorsToInt_ok :
     (errorsToInt #v["A", "B"]).run = some (.ok (bits 32 (code "A" + code "B" * 2 ^ 16))) := by
   decide +kernel

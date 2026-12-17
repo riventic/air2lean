@@ -65,6 +65,9 @@ def codeIn (table : Array Zig.ErrName) (e : Zig.ErrName) : Nat :=
   | some (.ok c) => c.toNat
   | _ => 0
 
+/-- An integer of `w` bits from code-dependent parts. -/
+abbrev bits (w : Nat) (n : Nat) : BitVec w := BitVec.ofNat w n
+
 /-- `native.zig`'s `ixs` over the numbering `table`: each 16-bit code of `x` as 1 to 4 (`A` to
 `D`) or 0, the code at bit `16 i` in nibble `i`. -/
 def ixsIn (table : Array Zig.ErrName) {w : Nat} (x : BitVec w) : BitVec 32 :=

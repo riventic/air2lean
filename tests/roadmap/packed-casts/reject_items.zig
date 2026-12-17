@@ -35,7 +35,13 @@ pub fn tupleUnionErrToInt(a: [2]struct { V, u16 }) u96 {
     return @bitCast(a);
 }
 
+/// A tuple item with a comptime field, which has no runtime storage.
+pub fn comptimeFieldToInt(a: [2]struct { comptime u8 = 5, u16 }) u32 {
+    return @bitCast(a);
+}
+
 comptime {
+    _ = &comptimeFieldToInt;
     _ = &optPtrsToInt;
     _ = &intToOptPtrs;
     _ = &autoTupleErrToInt;

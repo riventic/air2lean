@@ -709,9 +709,7 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     else do
       -- An item, an item's payload or a field of one (0.14.1/0.15.2): its bits are its ABI
       -- size, its memory image the exporter's layout (`Zig.Enc.tupleCons`), padding undefined.
-      -- Its fields are decoded by the cast's own dictionaries (`emitStorageEnc` threads
-      -- `reprOpt` into `tupleCons`), so each is what an item may be, in the tuple's context: an
-      -- error or an optional below an item's tuple, not below a struct or union field's.
+      -- Its fields are items, in the tuple's context (see above).
       for t in fields do let _ ← item t
       let _ ← modelLayout types layouts id errBits (tuples := true)
       (8 * ·) <$> sizeOf id
