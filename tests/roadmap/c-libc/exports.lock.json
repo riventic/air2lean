@@ -45,6 +45,7 @@
   "manifest_sha256": "56b7fdc519c5be6c0f9044b40b4d11d45fde86ed9de4f3dbecae633f080d7711",
   "schema": 1,
   "sources_sha256": {
+    "native.zig": "efde431fc60d597cab4516867ffb9c4f112e4763954627fb24d2e5fc8b5bb049",
     "strfns.zig": "b5be1d8ca83b021d3db5d90175ad370aaa904f9e3ed0ac1d7c913764bfff2afe"
   }
 }
