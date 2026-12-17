@@ -114,7 +114,7 @@ theorem zeroAt_drops (t : TyId) :
   simp [TrueCheck.zeroLeFunc, TrueCheck.trueFunc, Walk.func, Walk.body, Walk.inst, Func.withBody,
     TrueCheck.trueHead, TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, quiet, formation, checkBody,
     panicHead,
-    freeBody, freeInst, freeOp, opVals, clearOf, tyOf, zeroBeforeAt, zeroAfterAt, check, fn, types,
+    freeBody, freeInst, freeOp, opVals, clearOf, freeVal, tyOf, zeroBeforeAt, zeroAfterAt, check, fn, types,
     dropped]
 
 theorem zeroAt_keeps (t : TyId) :

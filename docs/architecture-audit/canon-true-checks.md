@@ -164,8 +164,13 @@ frame and the memory alone (`DupCheck.stillOp`: `Sem.quiet`, `slice_len`, `slice
 pointer operands alike; the first comparison's check must come before the repetition. The walk
 carries that the first comparison is bound to its value and that the comparison has that value on
 the unchanged memory; the passed check makes it `true`. This binds the integer duplicates of
-0.15.2's `s[a..b]` (a `slice_len` lies between) and the pointer duplicates that the rewrite
-drops. Not covered, and still rejected by the binding: an integer duplicate past a call, a store
+0.15.2's `s[a..b]` (a `slice_len` lies between), those of 0.15.2's `slices.sentinelArr` and the
+pointer duplicates that the rewrite drops. For `sentinelArr` the free-variable test of
+`Air2Lean/SemFree.lean` was too coarse: an item of a constant array after the dropped check
+counted as naming every instruction (`Sem.clearOf`, the register classification's conservative
+test). `SemFree` now tests `Sem.freeVal` (only an instruction reference names one; `Sem.operand`
+evaluates every constant without the environment); `clearOf` and the register classification are
+unchanged, and every theorem over `freeBody` keeps its statement. Not covered, and still rejected by the binding: an integer duplicate past a call, a store
 or a load (a load records its access in the memory, so even a load-only gap is no still step),
 and finding 2. Both need a walk that carries a typing invariant of the environment (integer-typed
 instructions are bound to integers), since `Sem`'s comparison dispatches on the runtime value of

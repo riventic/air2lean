@@ -799,8 +799,11 @@ value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.exec
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
 The native binding `CanonCertificate.dupBound` guesses `S` as `zeroLeBound` does and compares
 `DupCheck.dupFunc S pre` with `post`, every field. It binds the integer duplicates of 0.15.2's
-`s[a..b]` (a `slice_len` and arithmetic between the two checks of `a <= b`) and the pointer
-duplicates that `Raw.dropTrueChecks` drops; `CanonCheck.lean` binds one duplicate past each kind
+`s[a..b]` (a `slice_len` and arithmetic between the two checks of `a <= b`), the two checks of
+`i <= 3` of 0.15.2's `slices.sentinelArr` (an `array_elem_val` between, and a later item of a
+constant array: the rest after the check must not name it, and only an instruction reference
+names one, `Sem.freeVal`, since `Sem.operand` evaluates every constant without the environment)
+and the pointer duplicates that `Raw.dropTrueChecks` drops; `CanonCheck.lean` binds one duplicate past each kind
 of still instruction and rejects one past a call, load, store, `alloc`, pointer `bitcast` or
 block that is no check, and a repetition before the first check.
 
