@@ -845,8 +845,6 @@ def main(argv=None):
                     if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads):
                         failed.append(error)
                     else:
-                        if grant and a.adaptive_jobs:
-                            workers = min(workers, par.build_workers())
                         print('fixture-checks: running %d units, up to %d at once, %s'
                               % (len(units), workers, 'each its own sub-admission' if grant else 'within %d MiB' % budget),
                               flush=True)
@@ -873,7 +871,8 @@ def main(argv=None):
                                 job.env[assumptions.RUNTIME_RUN] = os.environ[assumptions.RUNTIME_RUN]
                         try:
                             statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats,
-                                               order=order, mem_budget_mib=budget, progress=progress)
+                                               order=order, mem_budget_mib=budget, progress=progress,
+                                               adaptive=bool(grant and a.adaptive_jobs and sys.platform == 'darwin'))
                         except (OSError, ValueError) as error:  # a bad order, a job that cannot spawn
                             failed.append('the run: %s' % error)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

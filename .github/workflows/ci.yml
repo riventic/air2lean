@@ -1274,6 +1274,10 @@ jobs:
           lake build ZigLean.Sep.AllocSpec.Region ZigLean.Sep.AllocSpec.Ops ZigLean.Sep.AllocSpec.Norm 2>&1 | tee "$RUNNER_TEMP/alloc-spec/build.log"
 
       - name: Full-state separation logic
+        # These proofs use no selected examples. Keep their environment identical across
+        # rows so the local fixture runner shares one audit across all four versions.
+        env:
+          AIR2LEAN_EXAMPLES: ""
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: |
           set -euo pipefail

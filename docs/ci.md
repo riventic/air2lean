@@ -912,7 +912,10 @@ than the job's runner (the dev Mac for the x86_64-linux rows), the native-execut
 no-ops, and the run says how many: they execute binaries of the runner's target, so they run in
 the Rosetta container (`scripts/local-ci.sh part PART`, [rosetta.md](rosetta.md)). Units run
 in parallel inside their own elastic guard (`--jobs` defaults to available workers, base `--rss-mib` 4096, at most an
-enclosing guard's), each with one Lean process (`--lean-threads`), the longest first by the last
+enclosing guard's). On the Mac the dispatcher samples spare CPU capacity every two seconds while
+units are waiting, so it can fill cores released by another build. An explicit `--jobs` fixes
+the worker limit. The guard still checks memory for every unit. Units run with one Lean process
+each (`--lean-threads`), the longest first by the last
 runs' wall times, each a sub-admission charged 1.5x the unit's largest recent sampled peak
 (11000 MiB unmeasured; [build-budgets.md](build-budgets.md#elastic-workloads)); the measurements
 (`~/.cache/air2lean/fixture-checks/schedule.json`) decide order and admission only. **A unit

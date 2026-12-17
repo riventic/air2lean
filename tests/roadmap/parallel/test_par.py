@@ -31,6 +31,19 @@ def run_par(*args, env=None):
 
 
 class Output(unittest.TestCase):
+    def test_adaptive_dispatch_recovers_after_a_busy_start(self):
+        progress = io.StringIO()
+        samples = iter([0])
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(par, 'SAMPLE_SECONDS', 0.01), \
+                mock.patch.object(par, 'idle_cores', side_effect=lambda: next(samples, 10)), \
+                mock.patch.object(par, 'build_ceiling', return_value=18):
+            jobs = self.recording_jobs(tmp, [1, 1, 1], together=[0, 1])
+            statuses = par.run(jobs, 2, progress=progress, adaptive=True)
+        self.assertEqual(statuses, [0, 0, 0])
+        self.assertIn('0/3 done, 0 failed | start 1', progress.getvalue())
+        self.assertNotIn('0/3 done, 0 failed | start 2', progress.getvalue())
+
     def test_progress_follows_dispatch_while_output_stays_ordered(self):
         jobs = [par.Job('last', ['echo', 'last']), par.Job('missing', ['/nonexistent/tool']),
                 par.Job('first', ['bash', '-c', 'echo first; exit 7'])]
@@ -205,6 +218,10 @@ class Workers(unittest.TestCase):
                                  ('invalid', 8), ('', 8)]:
             sample.return_value = output
             self.assertEqual(par.build_workers(), expected)
+        sample.return_value = '1800'
+        self.assertEqual(par.build_workers(4), 4)
+        sample.return_value = '1500'
+        self.assertEqual(par.build_workers(4), 7)
         sample.side_effect = subprocess.TimeoutExpired('ps', 3)
         self.assertEqual(par.build_workers(), 8)
 
