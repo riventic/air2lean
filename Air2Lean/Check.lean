@@ -3735,7 +3735,8 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       unless bits ≤ 8 || bits % 8 == 0 do
         fail s!"an atomic op on a {bits}-bit integer representation (neither at most one byte nor a \
           whole number of bytes)"
-  let isF80 (t : Option TyId) : Bool := t.any fun t => match f.types[t]? with
+  let isF80 (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
+    match (f.types[t]? : Option Ty) with
     | some (.float 80) => true
     | some (.vector _ c) => f.types[c]? == some (.float 80)
     | _ => false
