@@ -145,7 +145,7 @@ def vector_casts(binary):
     # each `u3` lane in a byte, so the cast would read padding and is rejected.
     docs = one("vector_casts", "vector_casts.packedLanesToInt.json")
     docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_x86_64"
-    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at the self-hosted x86_64")
+    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at an element stride")
 
 
 ES = ["--namespace", "ExternStorage", "--prefix", "extern_storage."]
