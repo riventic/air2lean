@@ -273,7 +273,6 @@ theorem takeCancel_noErr {m : Mem} {e : Error}
   · simp [get, getThe, MonadStateOf.get, StateT.get, StateT.run, pure, ExceptT.pure, ExceptT.mk,
       ExceptT.run] at h
   · obtain ⟨rfl, rfl⟩ := Proto.MemM.get_ok hg
-    dsimp only at h
     split at h
     · rcases Proto.MemM.bind_err h with h | ⟨_, _, _, h⟩ <;>
         simp [set, StateT.set, MonadStateOf.set, StateT.run, pure, StateT.pure, ExceptT.pure,
