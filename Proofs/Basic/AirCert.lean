@@ -55,7 +55,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.absDiff"
 (@_root_.List.toArray
 @_root_.Nat
@@ -882,7 +883,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.clampAdd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1299,7 +1301,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.classify"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1878,7 +1881,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.scale"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2385,7 +2389,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.sum"
 (@_root_.List.toArray
 @_root_.Nat
@@ -3877,7 +3882,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.tardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -4504,7 +4510,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.totalWeightedTardiness"
 (@_root_.List.toArray
 @_root_.Nat
@@ -7291,7 +7298,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "basic.weightedTardiness"
 (@_root_.List.toArray
 @_root_.Nat

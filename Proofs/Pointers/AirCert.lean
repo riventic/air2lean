@@ -63,7 +63,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.addDown"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1073,7 +1074,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.addTo"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1696,7 +1698,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.bumpOpt"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2586,7 +2589,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.copyJob"
 (@_root_.List.toArray
 @_root_.Nat
@@ -3358,7 +3362,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.delay"
 (@_root_.List.toArray
 @_root_.Nat
@@ -4352,7 +4357,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.dueOf"
 (@_root_.List.toArray
 @_root_.Nat
@@ -5251,7 +5257,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.maxPtr"
 (@_root_.List.toArray
 @_root_.Nat
@@ -6439,7 +6446,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.same"
 (@_root_.List.toArray
 @_root_.Nat
@@ -6993,7 +7001,8 @@ def source_8 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.setOpt"
 (@_root_.List.toArray
 @_root_.Nat
@@ -7527,7 +7536,8 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.setOptJob"
 (@_root_.List.toArray
 @_root_.Nat
@@ -8655,7 +8665,8 @@ def source_10 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.sumTo"
 (@_root_.List.toArray
 @_root_.Nat
@@ -10019,7 +10030,8 @@ def source_11 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.swap"
 (@_root_.List.toArray
 @_root_.Nat

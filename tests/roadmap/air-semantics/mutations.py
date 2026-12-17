@@ -300,7 +300,7 @@ SEM = {
     'float-rt-ignored': one('def floatRt (f : Func) : Bool := f.dialect.floatSemantics == .compilerRt',
                             'def floatRt (f : Func) : Bool := false',
                             'float.rt.div.f128.flush float.rt.div.exact.f128.flush float.rt.trunc.f80.pseudo '
-                            'float.rt.floor.f80.pseudo.legacy float.rt.muladd.f80.pseudo'),
+                            'float.rt.floor.f80.pseudo.legacy float.rt.mul.f128 float.rt.muladd.f128'),
     'float-rt-div-legacy-flush-dropped': one('    else if f.dialect.version.compilerRt == .legacy then Zig.Float.divRt a b',
                                              '    else if false then Zig.Float.divRt a b',
                                              'float.rt.div.f128.flush float.rt.div.exact.f128.flush'),
@@ -308,7 +308,7 @@ SEM = {
                                       '  let rt (_ : ZigVersion.CompilerRt) := floatRt f && fmt == .f80',
                                       'float.rt.trunc.f80.pseudo.016'),
     'float-rt-muladd-ieee': one('    if !rt then Zig.Float.fmaChk a b c', '    if true then Zig.Float.fmaChk a b c',
-                                'float.rt.muladd.f80.pseudo'),
+                                'float.rt.muladd.f128'),
     # Optionals and error unions.
     'opt-nonnull-negated': one('pure (.bool (← (← operand f env a).optIsSome)) else stuck',
                                'pure (.bool (!(← (← operand f env a).optIsSome))) else stuck',

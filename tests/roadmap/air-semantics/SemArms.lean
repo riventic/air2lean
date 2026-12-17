@@ -1109,6 +1109,9 @@ def f128MinNormal := fv .f128 0x00010000000000000000000000000000
 def f128Two := fv .f128 0x40000000000000000000000000000000
 /-- An `f80` pseudo-denormal (exponent 0, integer bit set): the model's value `2⁻¹⁶³⁸²`. -/
 def f80Pseudo := fv .f80 0x00008000000000000000
+/-- `(2 - 2⁻¹¹²)·2³⁰` and `(2 - 2⁻¹¹²)·2³¹` as `f128`. -/
+def f128X30 := fv .f128 0x401dffffffffffffffffffffffffffff
+def f128X31 := fv .f128 0x401effffffffffffffffffffffffffff
 
 /-- `--float-semantics compiler-rt` (`Dialect.floatSemantics`): the routines of the reference
 target where they differ from IEEE, each against the same input at `ieee`. -/
@@ -1132,11 +1135,16 @@ def floatRtChecks : List Check := [
     [fv .f80 0x80008000000000000000] (fv .f80 0xBFFF8000000000000000),
   good "float.rt.floor.f80.pseudo.legacy" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
     [fv .f80 0x80008000000000000000] (fv .f80 0x80000000000000000000),
-  -- compiler_rt's `f80` `fma` reads a pseudo-denormal through its `f128` extension: unspecified.
-  good "float.muladd.f80.pseudo" (mulAdd tF80) [f80Pseudo, fv .f80 0x3FFF8000000000000000, fv .f80 0]
-    (fv .f80 0x00018000000000000000),
-  bad "float.rt.muladd.f80.pseudo" (withDialect (rtAt .v0_17_1) (mulAdd tF80))
-    [f80Pseudo, fv .f80 0x3FFF8000000000000000, fv .f80 0] .unspecified]
+  -- compiler_rt's soft `f128` multiply (`mulf3`) and `fmaq` round `x²` of
+  -- `x = (2 - 2⁻¹¹²)·2³⁰` one unit lower than IEEE (`tests/review/Floats.lean`).
+  good "float.mul.f128" (bin tF128 tF128 (.arith .mul .checked)) [f128X30, f128X30]
+    (fv .f128 0x403cfffffffffffffffffffffffffffe),
+  good "float.rt.mul.f128" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+    [f128X31, f128X31] (fv .f128 0x403efffffffffffffffffffffffffffd),
+  good "float.muladd.f128" (withDialect (.ofVersion .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
+    (fv .f128 0x403cfffffffffffffffffffffffffffe),
+  good "float.rt.muladd.f128" (withDialect (rtAt .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
+    (fv .f128 0x403cfffffffffffffffffffffffffffd)]
 
 def floatChecks : List Check := [
   -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
