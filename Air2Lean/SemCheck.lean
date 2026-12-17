@@ -263,7 +263,12 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
           simp only [List.mapM_cons, hl, stuck_bind]
           rfl
         | none =>
-          simp only [evalPure, hop, pure_bind]
+          -- The comparison is at the constant's static type: unsigned, of width `w`.
+          have hc : (operandTy env (.int t 0)).bind (cmpTy? f) = some (false, w) := by
+            simp only [operandTy, Val.constTy?, Option.bind_some, cmpTy?, hty]
+          have hx : Value.asInt w (.int false w (litBV w 0)) = pure (litBV w 0) := by
+            simp [Value.asInt]
+          simp only [evalPure, hc, hop, hx, pure_bind]
           rcases result_cases (operand_run f env b) with hb | ⟨v, hb⟩
           · rw [hb]
             exact .inl rfl
