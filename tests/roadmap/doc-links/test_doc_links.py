@@ -92,6 +92,7 @@ class DocLinks(unittest.TestCase):
             'docs/ci.md': '# CI\n\n## Full build\n',
             'scripts/x.py': '# see docs/ci.md#full-build and docs/ci.md#gone and docs/missing.md\n',
             'tests/roadmap/x/test_x.py': '# docs/invented.md is a synthetic fixture path\n',
+            'assurance/releases/abc.json': '{"files": ["docs/deleted-since.md"]}\n',
             'README.md': '# Read me\n',
             'scripts/README.md': '# Scripts\n',
             'scripts/y.sh': '# README.md#scripts (next to this file), ../README.md#read-me\n',

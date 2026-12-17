@@ -14,7 +14,8 @@ Checks, over the tracked files of the checkout (`git ls-files`):
 - Every other text file (scripts, workflows, assurance data, Lean and Zig sources): a mention of
   `docs/<page>.md` names an existing page, and `<page>.md#anchor` names a heading of that page
   (a bare page name resolves next to the mentioning file, then at the root, then in docs/).
-  Unit tests (`test_*.py`) are skipped: they build synthetic trees with invented paths.
+  Unit tests (`test_*.py`) are skipped: they build synthetic trees with invented paths. So are
+  release records (assurance/releases/): they list the files of the revision they record.
 
 The whole-tree generated files (assurance/generated.json, docs/ci.md#whole-tree-generated-files)
 are not committed: a link to one counts as resolved, its anchors are not checked.
@@ -33,6 +34,7 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 REGISTER_DIR = 'assurance/register/'
+RELEASES_DIR = 'assurance/releases/'
 MENTION_SUFFIXES = {'.py', '.sh', '.lean', '.zig', '.json', '.yml', '.yaml', '.toml', '.tsv', '.txt', '.c', '.h'}
 
 _spec = importlib.util.spec_from_file_location('air2lean_generated', Path(__file__).with_name('generated.py'))
@@ -186,7 +188,8 @@ class Tree:
             suffix = Path(name).suffix
             if suffix == '.md':
                 self.markdown(name)
-            elif suffix in MENTION_SUFFIXES and not Path(name).name.startswith('test_'):
+            elif suffix in MENTION_SUFFIXES and not Path(name).name.startswith('test_') \
+                    and not name.startswith(RELEASES_DIR):
                 self.mentions(name)
         return self.problems
 
