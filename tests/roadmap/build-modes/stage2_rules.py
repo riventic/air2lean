@@ -113,12 +113,21 @@ class Stage2Rules(unittest.TestCase):
                 else:
                     self.assertIsNone(gen)
                     self.assertIn('is not qualified', err)
-            for change in ({'build_mode': 'Debug'}, {'zig_version': '0.13.0'}):
+            for change in ({'build_mode': 'Debug'}, {'backend': 'stage2_c'}):
                 with self.subTest(version=version.name, change=change):
                     changed = json.loads(json.dumps(doc))
                     changed['profile'].update(change)
                     gen, err = translate(changed, opt_in=False)
                     self.assertIsNone(gen)
+                    self.assertIn('is not qualified', err)
+
+    def test_unknown_backend_rejected(self):
+        """A backend string that is not one of Zig's code generators is rejected by name, even
+        under the opt-in (`Target.zigBackends`)."""
+        doc = export(sorted(AIR.iterdir())[-1], 'modF16')
+        doc['profile']['backend'] = 'stage3_llvm'
+        self.assertIsNone(translate(doc)[0])
+        self.assertIn("profile.backend 'stage3_llvm' is not a Zig code generator", translate(doc)[1])
 
 
 if __name__ == '__main__':

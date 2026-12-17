@@ -217,9 +217,11 @@ profile, or no longer a divergence:
   translator emits it on a `stage2_x86_64` profile (`Dialect.floatModLowering?` `.addOnce`,
   `Zig.Float.modAddOnceChk`/`modAddOnceRtChk`) and rejects a float `@mod` on a backend whose
   lowering it does not state (`CheckCtx.checkFloatMod`; the C backend's `zig_mod_f*` is
-  `a - @divFloor(a, b) * b`, rounded twice). `tests/roadmap/build-modes/float_mod.zig` runs both
-  lowerings natively on every width, scalar and vector, in Debug and ReleaseSafe
-  (`float_mod.expected`), and `FloatMod.lean` checks `Zig.Float.modRt` and
+  `a - @divFloor(a, b) * b`, rounded twice:
+  [2026-12-17-backend-optin-llvm-semantics.md](architecture-audit/2026-12-17-backend-optin-llvm-semantics.md)).
+  `tests/roadmap/build-modes/float_mod.zig` runs both lowerings natively on x86_64-linux, every
+  width, scalar and vector, in Debug and ReleaseSafe, at all four versions (`float_mod.expected`,
+  160 rows, the same at each), and `FloatMod.lean` checks `Zig.Float.modRt` and
   `Zig.Float.modAddOnceRt` against every row in the kernel.
 - **a signed packed-union field** narrower than a register (173 cases): a native probe
   (Zig 0.16.0 and 0.17.1; widths 1, 2, 3, 4, 7, 12, 20, 24, 33, 48 and 63 diverge, 8, 16, 32

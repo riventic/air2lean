@@ -332,6 +332,36 @@ def Target.find? (arch os : String) : Option Target :=
 def Target.scope : String :=
   "/".intercalate (Target.qualified.map fun t => s!"{t.arch}-{t.os}")
 
+/-- The code generators Zig names (`std.builtin.CompilerBackend`, Zig 0.14.1–0.17.1): the only
+values of a profile's `backend` that `BuildProfile.collect` admits (any other string is rejected
+by name). -/
+def Target.zigBackends : List String :=
+  ["other", "stage1", "stage2_llvm", "stage2_c", "stage2_wasm", "stage2_arm", "stage2_x86_64",
+   "stage2_aarch64", "stage2_x86", "stage2_riscv64", "stage2_sparc64", "stage2_spirv",
+   "stage2_spirv64", "stage2_powerpc"]
+
+/-- A translation's code generator, as the backend-specific lowerings read it
+(`Dialect.backendKind`). Every lowering selector of `Dialect` and `Check` matches on it
+exhaustively: it states the lowering of each kind it has evidence for and `none` (or its fail-closed
+value) for `unrecorded`, so a backend without evidence for an operation's lowering has that
+operation rejected, never given another backend's meaning
+(`docs/architecture-audit/2026-12-17-backend-optin-llvm-semantics.md`). -/
+inductive Backend where
+  /-- `stage2_llvm`. -/
+  | llvm
+  /-- `stage2_x86_64`, the self-hosted x86_64 code generator. -/
+  | x86_64
+  /-- `stage2_c`, the C code generator. -/
+  | c
+  /-- `stage2_wasm`, the self-hosted wasm code generator. -/
+  | wasm
+  /-- Any other Zig backend: no lowering of it is recorded. -/
+  | unrecorded
+  /-- A legacy (schema 1–11) profile or a constructed function (`unverified`): the reference
+  model, the LLVM backend on x86_64-linux (`docs/profiles.md`). -/
+  | legacy
+  deriving DecidableEq, Repr, Inhabited
+
 /-- The LLVM code generator, whose layouts (bit-packed vector lanes, the big-endian bit-pointer
 host) the model follows. -/
 def Target.llvmBackend : String := "stage2_llvm"
@@ -371,6 +401,16 @@ namespace Dialect
 /-- The dialect of a hand-built function: `version` with the legacy profile's facts. -/
 def ofVersion (version : ZigVersion) : Dialect := { version }
 
+/-- The profile's code generator (`Backend`). -/
+def backendKind (d : Dialect) : Backend :=
+  match d.backend with
+  | "stage2_llvm" => .llvm
+  | "stage2_x86_64" => .x86_64
+  | "stage2_c" => .c
+  | "stage2_wasm" => .wasm
+  | "unverified" => .legacy
+  | _ => .unrecorded
+
 def bigEndian (d : Dialect) : Bool := d.endian == .big
 
 def bitCast (d : Dialect) : ZigVersion.BitCast := d.version.bitCast
@@ -394,10 +434,10 @@ inductive IntPadding where
   deriving Repr, BEq
 
 def intPadding (d : Dialect) : IntPadding :=
-  if d.backend == "stage2_x86_64" then .extended
-  else if d.backend == Target.llvmBackend then
-    if d.version.intPaddingExtended then .extended else .loose
-  else .unknown
+  match d.backendKind with
+  | .x86_64 => .extended
+  | .llvm => if d.version.intPaddingExtended then .extended else .loose
+  | .c | .wasm | .unrecorded | .legacy => .unknown
 
 /-- A byte order as a `Zig.ByteOrder` term. -/
 def orderTermOf (bigEndian : Bool) : String := if bigEndian then ".big" else ".little"
@@ -437,7 +477,7 @@ else through `f32` up to 0.16.0 and as the target's row says from 0.17.1 (a lega
 x86_64's). The self-hosted x86_64 backend calls `__fmah` at every version. -/
 def f16MulAdd (d : Dialect) : F16MulAdd :=
   if d.floatRules == .aarch64 && d.features.contains "fullfp16" then .fused
-  else if d.version.f16MulAddThroughF64 && d.backend != "stage2_x86_64" then
+  else if d.version.f16MulAddThroughF64 && d.backendKind != .x86_64 then
     (d.target?.map (·.f16MulAdd017)).getD (.viaF64 (libcall := true))
   else .viaF32
 
@@ -446,10 +486,10 @@ reference model) or the self-hosted x86_64 backend's; `none` for any other backe
 is not modelled (the C backend's `zig_mod_f*` is `a - @divFloor(a, b) * b`, rounded twice), so
 `Check` rejects the op there. -/
 def floatModLowering? (d : Dialect) : Option FloatModLowering :=
-  if d.backend == "stage2_x86_64" then some .addOnce
-  else if d.backend == Target.llvmBackend || d.backend == "unverified" then
-    some .select
-  else none
+  match d.backendKind with
+  | .llvm | .legacy => some .select
+  | .x86_64 => some .addOnce
+  | .c | .wasm | .unrecorded => none
 
 /-- An aarch64 profile whose CPU features show a lowering (`affected`), or that has no CPU features:
 such a profile cannot be classified and counts as affected (fail closed). -/
@@ -477,7 +517,10 @@ def scLoad16ViaLdp (d : Dialect) : Bool :=
 
 /-- The backend bit-packs vector lanes in memory (`ZigLean/Vec.lean`'s `Vec.packedEnc`,
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
-def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend
+def packedVectorLanes (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .llvm => true
+  | .x86_64 | .c | .wasm | .unrecorded | .legacy => false
 
 /-- The backend lays a vector out as the array `[n]T` (`Zig.VecStride.array`: the lane's
 alignment, `n * @sizeOf(T)` bytes, a `bool` lane in a byte of its own): the C backend
@@ -486,14 +529,14 @@ alignment, `n * @sizeOf(T)` bytes, a `bool` lane in a byte of its own): the C ba
 build mode it ran in (Debug and ReleaseSafe; ReleaseFast and ReleaseSmall stay out, BM-4). Any
 other C-backend profile keeps the byte-stride layout comparison, which rejects such a vector. -/
 def arrayVectorLanes (d : Dialect) : Bool :=
-  d.backend == "stage2_c" && ["Debug", "ReleaseSafe"].contains d.buildMode &&
+  d.backendKind == .c && ["Debug", "ReleaseSafe"].contains d.buildMode &&
     d.target?.any (·.arrayVecVersions.contains d.version)
 
 /-- A C-backend profile outside `arrayVectorLanes`: no probe shows its vector layout, so every
 vector in memory is rejected (`Layout.unprobedLanes`). The byte-stride comparison alone would
 admit a one-lane vector, whose `bool` lane the C backend reads as a C `bool` byte. -/
 def vectorLayoutUnprobed (d : Dialect) : Bool :=
-  d.backend == "stage2_c" && !d.arrayVectorLanes
+  d.backendKind == .c && !d.arrayVectorLanes
 
 /-- The backend keeps integer and float lanes at their ABI stride and pads a vector to its
 alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc` at `Zig.VecStride.align`): the self-hosted
@@ -503,7 +546,10 @@ alignment, the layout that `tests/roadmap/vector-layouts/probe_strided.zig` chec
 baseline CPU, `sandybridge` (AVX), `x86_64_v3` (AVX2) and `x86_64_v4` (AVX-512); and the C
 backend's array layout (`arrayVectorLanes`). -/
 def stridedVectorLanes (d : Dialect) : Bool :=
-  d.backend == "stage2_x86_64" || d.arrayVectorLanes
+  match d.backendKind with
+  | .x86_64 => true
+  | .c => d.arrayVectorLanes
+  | .llvm | .wasm | .unrecorded | .legacy => false
 
 /-- The profile's CPU has AVX: an element-stride vector of more than 16 bytes is 32-byte
 aligned (`Zig.X86VecCpu.avx`). -/
@@ -546,17 +592,16 @@ def laneStridePtrs (d : Dialect) : Bool :=
 def lanePtrTargets : List String :=
   Target.qualified.filterMap fun t => if t.lanePtrProbe then some s!"{t.arch}-{t.os}" else none
 
-/-- The backends whose `lowerPtr` measures an `eu_payload` base with the error union type
-instead of its payload: `codegen/llvm.zig` (Zig 0.14.1–0.17.1) and `codegen/wasm/CodeGen.zig`
-(observed in 0.16.0). `Check.lean`'s `checkLlvmPayloadConstant` fails closed for them. -/
-def euPayloadMisplacedBackends : List String := [Target.llvmBackend, "stage2_wasm"]
-
-/-- The dialect may use a backend of `euPayloadMisplacedBackends`: it names one, or it names none
-(a legacy schema 1–11 file, a constructed function: `unverified`), so the backend that compiled
-the program is unknown and the LLVM backend, the default of every optimized build, cannot be
-excluded. -/
+/-- The dialect may use a backend whose `lowerPtr` measures an `eu_payload` base with the error
+union type instead of its payload: `codegen/llvm.zig` (Zig 0.14.1–0.17.1) and
+`codegen/wasm/CodeGen.zig` (observed in 0.16.0); a legacy profile names no backend, so the LLVM
+backend, the default of every optimized build, cannot be excluded; and a backend whose lowering is
+not recorded may do the same (fail closed). `Check.lean`'s `checkLlvmPayloadConstant` fails closed
+for them. -/
 def misplacesEuPayload (d : Dialect) : Bool :=
-  euPayloadMisplacedBackends.contains d.backend || d.backend == "unverified"
+  match d.backendKind with
+  | .llvm | .wasm | .legacy | .unrecorded => true
+  | .x86_64 | .c => false
 
 end Dialect
 

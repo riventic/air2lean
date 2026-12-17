@@ -1386,16 +1386,22 @@ def Dialect.mulAddModel (d : Dialect) (bits : Nat) : MulAddLowering :=
 profile's features, backend and target; `none` when it is not known. An `f16` without an `f16`
 instruction: `__fmah` on the self-hosted x86_64 backend; through `f32` up to Zig 0.16.0; from
 0.17.1 the LLVM backend's lowering for the target (`Target.f16MulAdd017`), whose `f64`
-multiply-add is the CPU's instruction if it has one; no other backend's is recorded. A legacy
+multiply-add is the CPU's instruction if it has one. No other backend's lowering is recorded, at
+any width: `none`. A legacy
 profile names no backend and no target: it is the reference target with the LLVM backend
 (`docs/profiles.md`), as `Dialect.f16MulAdd` reads it. -/
 def Dialect.mulAddLowering? (d : Dialect) (bits : Nat) : Option MulAddLowering :=
-  if d.mulAddInstruction bits then some (.instruction bits)
-  else if bits != 16 then some (.routine bits)
-  else if d.backend == "stage2_x86_64" || !d.version.f16MulAddThroughF64 then some .f16ThroughF32
-  else if d.backend == BuildProfile.unverified then some (.routine 64)
-  else if d.backend != Target.llvmBackend then none
-  else d.target?.map fun t => .ofF16 (d.mulAddInstruction 64) t.f16MulAdd017
+  let recorded (f16 : Option MulAddLowering) : Option MulAddLowering :=
+    if d.mulAddInstruction bits then some (.instruction bits)
+    else if bits != 16 then some (.routine bits)
+    else f16
+  match d.backendKind with
+  | .x86_64 => recorded (some .f16ThroughF32)
+  | .llvm => recorded <|
+    if !d.version.f16MulAddThroughF64 then some .f16ThroughF32
+    else d.target?.map fun t => .ofF16 (d.mulAddInstruction 64) t.f16MulAdd017
+  | .legacy => recorded (some (if d.version.f16MulAddThroughF64 then .routine 64 else .f16ThroughF32))
+  | .c | .wasm | .unrecorded => none
 
 /-- A `@mulAdd` on `f16`, `f32` or `f64` (or a vector of them) is translated as one lowering
 (`Dialect.mulAddModel`), which must be the one of the profile's backend and CPU
@@ -3280,10 +3286,10 @@ private partial def llvmPayloadOffsetScan (f : Func) (id off fuel : Nat) : Optio
   | _ => return (remaining, false)
 
 /-- Fail closed for the misplaced `eu_payload` constants of the LLVM and wasm backends
-(`Dialect.euPayloadMisplacedBackends`): a pointer constant on such a profile cannot address (or end) an
-affected payload of its global. A legacy profile with no backend (`Dialect.misplacesEuPayload`) is
-treated alike. Other backends lower these constants with the payload offset that the model
-uses. -/
+(`Dialect.misplacesEuPayload`): a pointer constant on such a profile cannot address (or end) an
+affected payload of its global. A legacy profile with no backend, and a backend whose lowering is
+not recorded, are treated alike. The self-hosted x86_64 and C backends lower these constants with
+the payload offset that the model uses. -/
 private def checkLlvmPayloadConstant (f : Func) (g off : Nat) (global : Global) :
     Except String Unit := do
   unless f.dialect.misplacesEuPayload do return
