@@ -1260,6 +1260,10 @@ def listWalk (ctx : Ctx) (again : Expr → MetaM Bool) (fieldTy : Name → MetaM
 def relName (ns n : Name) : String :=
   (n.replacePrefix ns .anonymous).toString
 
+/-- The name of the loop's parameter `i` (`xs`: the body's parameters, as local variables). -/
+def paramName (xs : Array Expr) (i : Nat) : MetaM String :=
+  return (← xs[i]!.fvarId!.getDecl).userName.toString
+
 /-- The exit post's label fact: the result is one of the exits' labels (`exitLabels`), or, for an
 exit with a payload, any result that the test `again` does not repeat. -/
 def exitLabelFact (ns : Name) (again : String) : Option (Array Name) → String
@@ -1781,7 +1785,7 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
     unless p.st.cond == some (cnd, !o) && p.st.checked.isEmpty &&
         (p.st.locals.zip ctx.fields).all (fun (w, f) => w == .local f) do
       throwError "an exit guarded by another test, or that adds or changes a local"
-  let pname (i : Nat) : MetaM String := return (← xs[i]!.fvarId!.getDecl).userName.toString
+  let pname := paramName xs
   let ty := toString (← ppExpr op.ty)
   let s ← match sent with
     | .lit n => pure s!"({n} : {ty})"
@@ -1932,7 +1936,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         return ← scanCand ns ctx isAgain paths xs (relName ns body) (relName ns again) binders tbinders
           args run triple loc exit
       let c ← counted ctx isAgain paths
-      let pname (i : Nat) : MetaM String := return (← xs[i]!.fvarId!.getDecl).userName.toString
+      let pname := paramName xs
       let x := c.counter
       -- The cells: each one the body accesses, and each item of an array up to the last one it
       -- accesses (an item it does not access is one it only reads).

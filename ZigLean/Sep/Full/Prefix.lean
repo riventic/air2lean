@@ -40,16 +40,6 @@ def prefixLen (P : Nat → α → Prop) [∀ k x, Decidable (P k x)] : List α �
   | [] => 0
   | x :: xs => if P 0 x then prefixLen (fun k => P (k + 1)) xs + 1 else 0
 
-theorem prefixLen_le_length (P : Nat → α → Prop) [inst : ∀ k x, Decidable (P k x)] (ws : List α) :
-    prefixLen P ws ≤ ws.length := by
-  induction ws generalizing P inst with
-  | nil => simp [prefixLen]
-  | cons x xs ih =>
-    simp only [prefixLen, List.length_cons]
-    split
-    · have := ih (fun k => P (k + 1)); omega
-    · omega
-
 /-- **The meaning**: the items below `k` satisfy `P` at their index. -/
 theorem le_prefixLen_iff {P : Nat → α → Prop} [inst : ∀ k x, Decidable (P k x)] {ws : List α}
     {k : Nat} : k ≤ prefixLen P ws ↔ k ≤ ws.length ∧ ∀ j (h : j < ws.length), j < k → P j ws[j] := by
@@ -80,6 +70,10 @@ theorem le_prefixLen_iff {P : Nat → α → Prop} [inst : ∀ k x, Decidable (P
         cases k with
         | zero => rfl
         | succ k => exact absurd (by simpa using h 0 (by simp) (by omega)) hx
+
+theorem prefixLen_le_length (P : Nat → α → Prop) [∀ k x, Decidable (P k x)] (ws : List α) :
+    prefixLen P ws ≤ ws.length :=
+  (le_prefixLen_iff.mp (Nat.le_refl _)).1
 
 /-- An item below the prefix's end satisfies `P`. -/
 theorem prefixLen_spec {P : Nat → α → Prop} [∀ k x, Decidable (P k x)] {ws : List α} {j : Nat} (h : j < prefixLen P ws) :
