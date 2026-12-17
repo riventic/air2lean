@@ -264,6 +264,22 @@ def gclaims (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
     | some (bs, _, _) => bclaim j 0 bs.size
     | none => emp
 
+/-- **The claims of `gs ++ rest`**: those of `rest` at the blocks after `gs`'s, and `gs`'s
+(`globals_append`). -/
+theorem gclaims_append (gs rest : List (Array Byte × Nat × BlockKind)) :
+    gclaims (gs ++ rest) = ((sepN rest.length fun j => match rest[j]? with
+      | some (bs, _, _) => bclaim (gs.length + j) 0 bs.size
+      | none => emp) ⋆ gclaims gs) := by
+  unfold gclaims
+  rw [List.length_append, sepN_add]
+  congr 1
+  · exact sepN_congr fun j _ => by
+      try dsimp only
+      rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  · exact sepN_congr fun j hj => by
+      try dsimp only
+      rw [List.getElem?_append_left hj]
+
 /-- **Add the claims of existing blocks to the same memory and frame.** Neither the owned part
 nor its frame may already claim one of the named blocks. The original assertion stays beside
 the new claims; claims on other blocks are unrestricted. -/

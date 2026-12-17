@@ -393,6 +393,13 @@ theorem sepN_pick {n i : Nat} {f : Nat → FAssn} (hi : i < n) :
       rw [sepN_congr (g := f) (fun j hj => if_neg (by omega)), if_pos rfl, emp_sep_eq]
     · rw [ih (by omega), if_neg (Ne.symm hin)]; ac_rfl
 
+/-- **Split `sepN` at `n`**: the conjuncts from `n` on, then the first `n`. -/
+theorem sepN_add (n : Nat) {k : Nat} {f : Nat → FAssn} :
+    sepN (n + k) f = (sepN k (fun j => f (n + j)) ⋆ sepN n f) := by
+  induction k with
+  | zero => simp only [Nat.add_zero, sepN, emp_sep_eq]
+  | succ k ih => rw [← Nat.add_assoc]; simp only [sepN]; rw [ih, sep_assoc_eq]
+
 /-- **Relabel the cells of a region**: a full-state cell's size is a label and its kind counts
 up to `BlockKind.norm` (`FMatch` compares `Cell.norm`), so a region's bytes are also a region
 with any size label and any kind of the same normal form. -/

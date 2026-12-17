@@ -550,6 +550,23 @@ theorem globals_pick {gs : List (Array Byte × Nat × BlockKind)} {j : Nat} {bs 
   unfold globals
   rw [sepN_pick hl, hj]
 
+/-- **The globals of `gs ++ rest`**: those of `rest` at the blocks after `gs`'s, and `gs`'s. A
+start proof states the globals it uses (`gs`) and frames the others, whatever their number
+(the generated `globals0`). -/
+theorem globals_append (gs rest : List (Array Byte × Nat × BlockKind)) :
+    globals (gs ++ rest) = ((sepN rest.length fun j => match rest[j]? with
+      | some (bs, a, K) => gblock (gs.length + j) bs a K
+      | none => emp) ⋆ globals gs) := by
+  unfold globals
+  rw [List.length_append, sepN_add]
+  congr 1
+  · exact sepN_congr fun j _ => by
+      try dsimp only
+      rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  · exact sepN_congr fun j hj => by
+      try dsimp only
+      rw [List.getElem?_append_left hj]
+
 /-- What a global keeps besides its bytes: the knowledge of its address and its full extent. -/
 def gblock_rest (j : BlockId) (S : Nat) (K : BlockKind) : FAssn :=
   FAssn.ex fun A => known j A ⋆ gext j S K
