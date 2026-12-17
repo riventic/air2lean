@@ -162,13 +162,15 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 
 /-- An instruction that is stuck in every environment that binds no ID of `D`:
 
-* a `bitcast` of an integer constant to a type that is no integer, enum or float (Sema's
+* a `bitcast` of an integer constant to a type that is no integer, enum or float, and no
+  packed-struct cast (`packedCast?`) (Sema's
   placeholder for a comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no
   pointer operand);
 * a pointer `bitcast`, field pointer, item pointer, pointer arithmetic or pointer to a slice's
   field of an instruction in `D` (its operand has no value). -/
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
-  | .bitcast _ (.int ..) => (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone
+  | .bitcast _ (.int t _) =>
+    (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone && (packedCast? f t ty).isNone
   | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
   | .ptrAdd _ (.inst p) _ | .sliceFieldPtr _ (.inst p) => D p
   | _ => false
@@ -338,11 +340,26 @@ theorem bind_lift_stuck {α β : Type} {x : Result α}
 theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
-  cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl)
+  cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl) | skip
+  -- A packed struct constant: a plain pointer type is no packed struct.
+  all_goals
+    unfold packedConst
+    cases hs : packedStruct? f t
+    · cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl
+    · cases hp : f.plainPtr t
+      · cases ptrAlignOf f t <;> rfl
+      · exfalso
+        unfold packedStruct? at hs
+        unfold Func.plainPtr at hp
+        split at hs <;> split at hp <;> simp_all
 
 theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     ptrOperand f env (.inst p) = stuck := by
   simp only [ptrOperand, operandTy, h, Option.map_none]
+
+theorem fieldBaseOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    fieldBaseOperand f env (.inst p) = stuck := by
+  simp only [fieldBaseOperand, operandTy, h, Option.map_none]
 
 theorem operand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     operand f env (.inst p) = stuck := by
@@ -372,8 +389,10 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases a
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      obtain ⟨⟨hi, he⟩, hf⟩ := h
-      simp only [evalMem, ptrOperand_int, evalPure, hi, he, hf, usizeOf?]
+      obtain ⟨⟨⟨hi, he⟩, hf⟩, hp⟩ := h
+      have hc : packedCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
+        simpa only [operandTy, Val.constTy?, Option.getD_some] using hp
+      simp only [evalMem, ptrOperand_int, evalPure, hc, hi, he, hf, usizeOf?]
       split
       · split <;> rfl
       · split
@@ -384,6 +403,7 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
       have hty : operandTy env (.inst p) = none := by simp only [operandTy, henv p h, Option.map_none]
       simp only [evalMem, ptrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h), hty,
         Option.bind_none]
+      -- A packed or float cast of an unbound operand is stuck too (its operand first).
       repeat' split
       all_goals rfl
     all_goals simp [stuckIn] at h
@@ -391,7 +411,7 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases base
     case inst p =>
       simp only [stuckIn] at h
-      simp only [evalMem, ptrOperand_unbound f (henv p h)]
+      simp only [evalMem, fieldBaseOperand_unbound f (henv p h)]
       rfl
     all_goals simp [stuckIn] at h
   case elemPtr base idx =>
