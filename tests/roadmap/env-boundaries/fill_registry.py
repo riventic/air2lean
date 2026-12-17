@@ -2,7 +2,7 @@
 """Fill an `air2lean --model-registry-template` with the ZigLean.Env.Linux bindings (ENV-03).
 
 usage: fill_registry.py TEMPLATE.json OUTPUT.json
-Only os.linux.read/write/close are bound; any other missing symbol is an error.
+Only os.linux.read/write/close/readv/writev are bound; any other missing symbol is an error.
 """
 import json
 import sys
@@ -16,6 +16,12 @@ BINDINGS = {
                        {"reads": [1], "writes": []}),
     "os.linux.read": ("read", "readContract", "readEvidence", ["illegal"],
                       {"reads": [], "writes": [1]}),
+    # The iovecs name the bytes in memory, not an argument: no footprint (not callable from
+    # concurrent code, EXT-04).
+    "os.linux.writev": ("writev", "writevContract", "writevEvidence", ["illegal", "unspecified"],
+                        None),
+    "os.linux.readv": ("readv", "readvContract", "readvEvidence", ["illegal", "unspecified"],
+                       None),
 }
 
 

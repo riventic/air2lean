@@ -103,6 +103,8 @@ in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fil
 | `os.linux.write` | `Zig.Env.Linux.write` | `writeContract` / `writeEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-03 |
 | `os.linux.read` | `Zig.Env.Linux.read` | `readContract` / `readEvidence` | writes `[1]` | `illegal` | ENV-03 |
 | `os.linux.close` | `Zig.Env.Linux.close` | `closeContract` / `closeEvidence` | none | `illegal` | ENV-03 |
+| `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevEvidence` | none | `illegal`, `unspecified` | ENV-03 |
+| `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvEvidence` | none | `illegal`, `unspecified` | ENV-03 |
 
 Each model returns the Linux raw convention: a `usize` byte count, or `-errno` for a modelled
 error (`wouldBlock` EAGAIN 11, `brokenPipe` EPIPE 32, `noSpaceLeft` ENOSPC 28, `accessDenied`
@@ -114,11 +116,22 @@ for at most `count` bytes and stores them through the checked memory model. `clo
 log. A descriptor that is negative or not open is `.illegal`. This is stricter than the
 kernel, which returns `EBADF` or acts on a reused descriptor.
 
+`writev` and `readv` first load their `count` iovecs (`{ base, len }`, 16 bytes each) through
+the checked memory model; more than 1024 (`IOV_MAX`, the kernel's `EINVAL`) or a length that is
+negative as an `isize` is `.illegal`. `writev` reads the bytes of the iovecs in order and offers
+their concatenation to `Ops.write` as one request. `readv` asks `Ops.read` once for at most the
+sum of the lengths and stores the received bytes across the iovecs in order. As above, no bytes
+at all return 0 without a request. Their evidence is assembled from step contracts of the parts
+(`External.Contract.ofStep`: the loads only read, the stores change only bytes). They declare no
+footprint: the bytes they access are named by the iovecs in memory, not by an argument, so a
+concurrent program cannot call them (EXT-04). The positional `preadv`/`pwritev` are not bound.
+
 These are the only std names bound here, and they are OS primitives. No std function above
 them has a model. The registry matches them by their AIR name. A project registry may bind
 std code (module identity `std`, B1) only from the OS-primitive allowlist
 (`osPrimitiveBindings`, [external-models](external-models.md)), and that allowlist contains
-these three. On libc targets (macOS), `posix.system` is `std.c`, whose `write`/`read`/`close`
+these five. The syscall numbers lie below these functions, so the bindings and the models are
+the same on `x86_64-linux` and `aarch64-linux`. On libc targets (macOS), `posix.system` is `std.c`, whose `write`/`read`/`close`
 are `extern "c"` functions. The registry binds those as `extern:` symbols
 ([external-models](external-models.md#extern-functions)), but this fixture has no such
 binding, so no libc target is covered here.
