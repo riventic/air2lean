@@ -92,8 +92,8 @@ def elemByte (b : StrBlock) (acc : BitVec 64) (src : Int → Byte) (o : Int) (j 
 iterations, in order, each as (offset from the entry `rdi`, byte). -/
 def stores (b : StrBlock) (df : Bool) (acc : BitVec 64) (src : Int → Byte) : Nat → List (Int × Byte)
   | 0 => []
-  | n + 1 => b.stores df acc src n ++ (List.range b.w.bytes).map fun j =>
-      (b.offset df n + j, b.elemByte acc src (b.offset df n) j)
+  | n + 1 => b.stores df acc src n ++ (List.range b.w.bytes).map fun (j : Nat) =>
+      (b.offset df n + (j : Int), b.elemByte acc src (b.offset df n) j)
 
 /-- The final offset of `rdi` (and `rsi`) after `n` iterations. -/
 def delta (b : StrBlock) (df : Bool) (n : Nat) : Int := b.offset df n
@@ -155,7 +155,7 @@ theorem stores_length (b : StrBlock) (df : Bool) (acc : BitVec 64) (src : Int �
 /-- With DF = 0 the loop stores to the offsets `0, 1, …, n·s - 1` from the entry `rdi`, in
 order, each once: exactly the declared region (`AsmRegion`: base `rdi`, `rcx·s` bytes). -/
 theorem stores_forward_offsets (b : StrBlock) (acc : BitVec 64) (src : Int → Byte) (n : Nat) :
-    (b.stores false acc src n).map (·.1) = (List.range (n * b.w.bytes)).map (fun o => (o : Int)) := by
+    (b.stores false acc src n).map (·.1) = (List.range (n * b.w.bytes)).map (fun (o : Nat) => (o : Int)) := by
   induction n with
   | zero => simp [stores]
   | succ n ih =>
