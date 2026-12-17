@@ -19,6 +19,15 @@ pub fn vecFromBytes(x: @Vector(2, u32), b: [8]u8) u32 {
     return @reduce(.Add, v);
 }
 
+/// Byte `i` of an error union in memory: its error code is symbolic storage (`Byte.errFrag`), and
+/// exposing it as bytes needs finalized error ordinals, rejected for every profile (`agg_bytes.zig`
+/// reads the other aggregates' bytes).
+pub fn errorUnionByte(x: u32, i: usize) u8 {
+    var v: error{Bad}!u32 = x;
+    const b: *const [@sizeOf(error{Bad}!u32)]u8 = @ptrCast(&v);
+    return b[i];
+}
+
 /// A big-endian atomic op on a representation that is neither at most one byte nor a whole
 /// number of bytes (`ZigLean/Conc/Endian.lean` conjugates by a byte swap).
 pub fn atomicU12(p: *u12) u12 {
@@ -44,6 +53,7 @@ comptime {
     _ = &atomicU12;
     _ = &vecByte;
     _ = &vecFromBytes;
+    _ = &errorUnionByte;
     _ = &f80Add;
     _ = &paddedPacked;
 }

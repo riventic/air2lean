@@ -641,6 +641,29 @@ def u136Bytes (p0 : BitVec 136) : Zig.MemM (Vector (BitVec 8) 17) := do
 
 attribute [zig_run] u136Bytes
 
+structure u192LanesLocals where
+  a : Vector (BitVec 192) 2
+  deriving Inhabited
+
+inductive u192LanesExit where
+  | ret (v : BitVec 192)
+
+def u192Lanes (p0 : BitVec 192) (p1 : BitVec 192) : Zig.Result (BitVec 192) := do
+  let e ← ((do
+    let i3 ← pure (#v[p0, p1] : Vector (BitVec 192) 2)
+    modify (fun s => { s with a := i3 })
+    let i5 ← pure ((← get).a)
+    let i6 ← pure (⟨i5⟩ : Zig.Vec (BitVec 192) 2)
+    let i7 ← pure (i6 : Zig.Vec (BitVec 192) 2).lanes
+    let i8 ← Zig.call (Zig.vindex i6.lanes (1 : BitVec 64))
+    let i9 ← Zig.call (Zig.vindex i7 (0 : BitVec 64))
+    let i10 ← pure (Zig.subWrap i8 i9)
+    pure (.ret i10)) : Zig.M u192LanesLocals u192LanesExit).run' (default : u192LanesLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] u192Lanes
+
 structure vectorAtLocals where
   deriving Inhabited
 
