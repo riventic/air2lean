@@ -509,7 +509,7 @@ def topVals : Op → List Val
   | .call c args => c :: args.toList
   | .aggregateInit elems => elems.toList
   | .memset a b | .memcpy _ a b | .slice a b => [a, b]
-  | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]
+  | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a | .isNullPtr _ a | .optPayloadPtr _ a => [a]
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -610,6 +610,14 @@ theorem rok_enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) :
   all_goals try simp only [Zig.enumOf]
   all_goals first | exact rok_stuck | exact rok_throw | exact rok_pure rfl
 
+/-- A cast to an optional pointer or slice keeps its operand, perhaps wrapped: no cell name. -/
+theorem rok_optCast (f : Func) (t s : TyId) {v : Value} (hv : cellFree v = true) :
+    OkR (cellFree · = true) (optCast f t s v) := by
+  intro w hw
+  unfold optCast at hw
+  repeat' split at hw
+  all_goals (cases hw <;> simp_all [cellFree])
+
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
 theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
@@ -622,6 +630,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
     | exact rok_enumCast _ _ _ _
     | exact cellFree_partWise.packedBitCast_ok (by assumption) _
+    | exact rok_optCast _ _ _ (h _ ‹_›)
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
