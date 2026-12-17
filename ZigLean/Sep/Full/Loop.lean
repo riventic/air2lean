@@ -1,7 +1,7 @@
 import ZigLean.Sep.Full.Logic
 
 /-!
-# Loops in the full-state logic (`docs/one-logic.md`, library `Full/Loop`)
+# Loops in the full-state logic (`docs/proof-automation.md#loops`, library `Full/Loop`)
 
 A generated loop is `Zig.loop body again` over the function's locals (`MM σ ε`). One obligation
 proves it: from the invariant `inv s n`, one run of the body either repeats with the invariant at a

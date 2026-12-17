@@ -82,6 +82,9 @@ theorem checkIndex {n : Nat} (len i : BitVec n) : Tame (Zig.checkIndex len i) :=
 theorem checkSentinelIndex {n : Nat} (len i : BitVec n) : Tame (Zig.checkSentinelIndex len i) := by
   unfold Zig.checkSentinelIndex; exact ite (pure' _) (throw _)
 
+theorem checkCopyLen {n : Nat} (a b : BitVec n) : Tame (Zig.checkCopyLen a b) := by
+  unfold Zig.checkCopyLen; exact ite (pure' _) (throw _)
+
 theorem checkAlign (al : Nat) (p : Ptr) : Tame (Zig.checkAlign al p) := by
   unfold Zig.checkAlign
   exact bind (ptrAddr p) fun _ => ite (throw _) (pure' _)

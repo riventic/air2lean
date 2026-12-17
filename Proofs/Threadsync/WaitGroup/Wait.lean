@@ -1,5 +1,4 @@
 import Proofs.Threadsync.WaitGroup.Main
-import Proofs.Threadsync.Event
 
 /-!
 # `main`'s wait in `waitGroup`'s protocol
@@ -14,13 +13,15 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Threadsync.WG
 
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+
 /-! ## `main`'s place changes without a step of the words -/
 
 /-- **`main`'s new place `x₁` across a step that keeps the memory model's data** (a relabel at the
 same memory, a join): the cells, blocks, atomics and footprint stay, as many threads, the clocks
 grow. `main`'s event place, its roles and the group's value stay; the caller gives the threads'
 shape and `done` for `x₁`. -/
-theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U G rX m)
+theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U Lo G rX m)
     (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics) (hf : m'.footprint = m.footprint)
     (hh : ∀ l, m'.heap l = m.heap l) (hts : m'.threads.size = m.threads.size)
     (hw : m'.waiters = m.waiters) (hn : m.nextMsg ≤ m'.nextMsg)
@@ -34,7 +35,7 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U 
       (∀ j < (EV.hist m).size, IsSetW m j →
         VClock.le (EV.hist m)[j]!.clock (m'.clocks[0]!) = true) ∧
       ∀ u, (G u).2.sx = true → (G u).2.e.Setting ∨ (G u).2.ph = .fin) :
-    U (upd G 0 ((G 0).1, x₁)) rX m' := by
+    U Lo (upd G 0 ((G 0).1, x₁)) rX m' := by
   have hX0 : (upd G 0 ((G 0).1, x₁) 0).2 = x₁ := by rw [upd_self]
   have hX : ∀ u, u ≠ 0 → upd G 0 ((G 0).1, x₁) u = G u := fun u h => upd_ne _ _ h
   have h10 : (1 : ThreadId) ≠ 0 := by decide
@@ -43,8 +44,8 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U 
   obtain ⟨hwG, hhG⟩ := hu.wg.fields_size hb ha hf hts hclk
   obtain ⟨hwE, hhE⟩ := hu.ev.fields_size hb ha hf hts hclk
   have hkE : EV.key m' = EV.key m := Mem.wordKey_of_blocks hb _ _ _
-  have hkL : L.key m' = L.key m := Mem.wordKey_of_blocks hb _ _ _
-  have hI : E.Inv L (upd G 0 ((G 0).1, x₁)) m' :=
+  have hkL : (L Lo).key m' = (L Lo).key m := Mem.wordKey_of_blocks hb _ _ _
+  have hI : E.Inv (L Lo) (upd G 0 ((G 0).1, x₁)) m' :=
     hu.einv.frame (t := 0) (fun u hu => upd_ne _ _ hu) (by rw [upd_self]; exact he)
       (by rw [upd_self]; rfl) hhE hw hclk (Nat.le_of_eq hts.symm)
       (fun h => by rw [upd_self]; show x₁.wk = true; rw [hwk]; exact h)
@@ -146,7 +147,7 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U 
 /-- **`main` at a new place `x₁` at the same memory** (`U_main`; the lock's invariant
 relabelled: the counter does not read `main`'s place). -/
 theorem inv_main0 {G : ThreadId → Gh} {m : Mem} {rM : Res} {x₀ x₁ : X}
-    (hi : proto.inv (upd G 0 (gO rM x₀)) m)
+    (hi : (proto Lo taskOf).inv (upd G 0 (gO rM x₀)) m)
     (he : x₁.e = x₀.e) (hsx : x₁.sx = false) (hfd : x₁.ph.fd = false)
     (hwa : x₁.ph.wa = x₀.ph.wa) (hwk : x₁.wk = x₀.wk)
     (hgv : wgv x₁ (G 1).2 (G 2).2 = wgv x₀ (G 1).2 (G 2).2) (hm : x₁.ph.isMain = true)
@@ -157,7 +158,7 @@ theorem inv_main0 {G : ThreadId → Gh} {m : Mem} {rM : Res} {x₀ x₁ : X}
       (∀ j < (EV.hist m).size, IsSetW m j →
         VClock.le (EV.hist m)[j]!.clock (m.clocks[0]!) = true) ∧
       ∀ u, u ≠ 0 → (G u).2.sx = true → (G u).2.e.Setting ∨ (G u).2.ph = .fin) :
-    proto.inv (upd G 0 (gO rM x₁)) m := by
+    (proto Lo taskOf).inv (upd G 0 (gO rM x₁)) m := by
   obtain ⟨rX, hL, hu⟩ := hi
   have hg : upd G 0 (gO rM x₀) 0 = gO rM x₀ := upd_self _ _ _
   have h10 : (1 : ThreadId) ≠ 0 := by decide
@@ -190,13 +191,13 @@ theorem wgv_main {x0 x1 x2 : X} (h : x0.ph ≠ .pre) {b1 b2 : Bool} (h1 : x1.ph.
 `ev`, with the waiter's role `wk`) or 0 (both finished: `main` to `rd`, after both finishes by the
 acquire of the release sequence, `gw`). -/
 theorem wp_waRmw {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
-    (hi : proto.inv (upd G 0 (gO rM { ph := .run })) m)
+    (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .run })) m)
     {Q : BitVec 64 × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' (old : BitVec 64), m'.current = 0 →
-      (old = 0 ∧ proto.inv (upd G₁ 0 (gO rM { ph := .rd })) m') ∨
-      ((old = 2 ∨ old = 4) ∧ proto.inv (upd G₁ 0 (gO rM { ph := .ev, wk := true })) m') →
+      (old = 0 ∧ (proto Lo taskOf).inv (upd G₁ 0 (gO rM { ph := .rd })) m') ∨
+      ((old = 2 ∨ old = 4) ∧ (proto Lo taskOf).inv (upd G₁ 0 (gO rM { ph := .ev, wk := true })) m') →
       Q (old, s) G₁ m' k) :
-    proto.WP 0 ((atomicRmwC .add false .acquire 8 bPtr (1 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
+    (proto Lo taskOf).WP 0 ((atomicRmwC .add false .acquire 8 bPtr (1 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
       Q G m n := by
   refine FLock.wp_wordRmw fitsE wg_inRest apG hi (hlv := rfl) ?_
   intro k hk G₁ rY m₁ m' old hg₁ hc₁ hU _ hY hv hH hh hacq hw' _ _ _ hA _ _ hL
@@ -240,7 +241,7 @@ theorem wp_waRmw {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
 
 /-- **`main`'s event wait**: the premises `hone` and `hhb` of `EventImpl.wait_wp` (only `main` has
 the waiter's role, `wk0`). -/
-theorem ewait_ok {G : ThreadId → Gh} {m : Mem} {g : Gh} (hi : proto.inv (upd G 0 g) m) :
+theorem ewait_ok {G : ThreadId → Gh} {m : Mem} {g : Gh} (hi : (proto Lo taskOf).inv (upd G 0 g) m) :
     (∀ u, u ≠ 0 → ¬ (E.ph (G u)).Waiting) ∧
     (∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
       VClock.le (E.W.hist m)[j]!.clock (m.clocks[0]!) = true) := by
@@ -256,8 +257,8 @@ theorem ewait_ok {G : ThreadId → Gh} {m : Mem} {g : Gh} (hi : proto.inv (upd G
 ended, both finished and one read 3 (`last3`), whose end set the event (`sfin`); a task asleep at
 a futex waits at none (the mutex: `Fits.noWaits`; the event: only `main` waits there). -/
 theorem ewait_live (G₁ : ThreadId → Gh) (m₁ : Mem) (hw : E.ph (G₁ 0) = .w1)
-    (_ : L.ph (G₁ 0) = .away) (hi : proto.inv G₁ m₁) (hs : ¬ E.IsSet m₁) :
-    proto.Live 0 G₁ m₁ := by
+    (_ : (L Lo).ph (G₁ 0) = .away) (hi : (proto Lo taskOf).inv G₁ m₁) (hs : ¬ E.IsSet m₁) :
+    (proto Lo taskOf).Live 0 G₁ m₁ := by
   intro _ hall
   obtain ⟨rX, hL, hu⟩ := hi
   have hwk : (G₁ 0).2.wk = true := hu.einv.wx 0 (.inr hw)
@@ -280,7 +281,7 @@ theorem ewait_live (G₁ : ThreadId → Gh) (m₁ : Mem) (hw : E.ph (G₁ 0) = .
       obtain ⟨w, hw', he⟩ := Array.any_eq_true'.mp h
       have e : w.1 = u := by simpa using he
       rcases hu.q w hw' with hq | hq
-      · exact fitsL.noWaits hL hu hall (Array.any_eq_true'.mpr ⟨w, hw', by simp [hq]⟩)
+      · exact (fitsL (taskOf := taskOf)).noWaits hL hu hall (Array.any_eq_true'.mpr ⟨w, hw', by simp [hq]⟩)
       · have h1 := (hu.einv.q w hw' hq).1
         have := (hu.wk0 w.1 (hu.einv.wx w.1 (.inr h1))).1
         rw [e] at this; rcases hu12 with rfl | rfl <;> cases this
@@ -298,8 +299,8 @@ theorem ewait_live (G₁ : ThreadId → Gh) (m₁ : Mem) (hw : E.ph (G₁ 0) = .
 tasks finished below its `is_set` write (`isw`), the only one (`one`), which `main` synchronized
 with (`FEvent.Inv.synced_first`). -/
 theorem inv_rd {G : ThreadId → Gh} {m : Mem} {rM : Res}
-    (hi : proto.inv (upd G 0 (gO rM { ph := .ev, wk := true })) m) (hs : E.IsSet m)
-    (hy : E.Synced 0 m) : proto.inv (upd G 0 (gO rM { ph := .rd, wk := true })) m := by
+    (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .ev, wk := true })) m) (hs : E.IsSet m)
+    (hy : E.Synced 0 m) : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .rd, wk := true })) m := by
   obtain ⟨rX, -, hu⟩ := id hi
   have h10 : (1 : ThreadId) ≠ 0 := by decide
   have h20 : (2 : ThreadId) ≠ 0 := by decide
@@ -333,25 +334,14 @@ variable (ei : EventImpl Tgt)
 
 /-- **`main`'s event wait** at `ev`: to `rd`. -/
 theorem wp_ewait {p : Ptr} (hp : p = EV.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    {rM : Res} (hpl : rM.Plain) (hi : proto.inv (upd G 0 (gO rM { ph := .ev, wk := true })) m) :
-    proto.WP 0 (ei.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
-      proto.inv (upd G' 0 (gO rM { ph := .rd, wk := true })) m') G m d := by
+    {rM : Res} (hpl : rM.Plain) (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .ev, wk := true })) m) :
+    (proto Lo taskOf).WP 0 (ei.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
+      (proto Lo taskOf).inv (upd G' 0 (gO rM { ph := .rd, wk := true })) m') G m d := by
   obtain ⟨hone, hhb⟩ := ewait_ok hi
   exact WP.mono (fun _ _ _ _ ⟨hd, hc, hs, hy, hi'⟩ => ⟨hd, hc, inv_rd hi' hs hy⟩)
     (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := .ev, wk := true }) rfl rfl rfl io G m d hone hhb
       ewait_live hpl hi)
 
 end Sync
-
-set_option maxHeartbeats 800000 in
-/-- **`main`'s `wait`** on the group at `run`: to `rd`, with the waiter's role if its `add(1)`
-read a pending task. -/
-theorem wp_wgWait [Zig.Os.HasEnv] {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
-    (hpl : rM.Plain) (hi : proto.inv (upd G 0 (gO rM { ph := .run })) m) :
-    proto.WP 0 (Thread_WaitGroup_wait bPtr) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
-      ∃ w, proto.inv (upd G' 0 (gO rM { ph := .rd, wk := w })) m') G m d := by
-  unfold Thread_WaitGroup_wait
-  fsym [wp_waRmw, debug_assert, WP.liftMem_pure (projI _ _) rfl,
-    wp_ewait resetEvent rfl ⟨⟩ hpl]
 
 end Threadsync.WG

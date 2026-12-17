@@ -235,7 +235,7 @@ def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) : Except String
     if name == "Io.Group" then return .ioGroup
     -- A struct that is only behind a pointer can have no known fields (`no_fields`).
     if (← trueMarker j "no_fields") then return .other name
-    -- `Io.Future(T)`: exactly `any_future: ?*Io.AnyFuture` then `result: T` (Zig 0.16.0).
+    -- `Io.Future(T)`: exactly `any_future: ?*Io.AnyFuture` then `result: T` (Zig 0.16.0, 0.17.1).
     if name.startsWith "Io.Future(" && name.endsWith ")" then
       let fieldsJ ← (← j.getObjVal? "fields").getArr?
       let names ← fieldsJ.mapM fun fj => do (← fj.getObjVal? "name").getStr?

@@ -252,16 +252,32 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
         cases s <;> try (simp at ht; done)
         have hop : operand f env (.int t 0) = pure (.int false w (litBV w 0)) := by
           simp only [operand, constVal, hty]
-        simp only [evalMem, hop, lift_pure_bind, evalPure, pure_bind]
-        rcases result_cases (operand_run f env b) with hb | ⟨v, hb⟩
-        · rw [hb]
-          exact .inl rfl
-        · rw [hb, pure_bind]
-          rcases asInt_cases w v with hv | ⟨k, hv⟩
-          · rw [hv]
+        simp only [evalMem, hop, lift_pure_bind, evalLanes, laneOf?]
+        -- A vector comparison is stuck: the constant is no vector.
+        cases hvt : vecTy? f tx with
+        | some nc =>
+          obtain ⟨n, c⟩ := nc
+          left
+          have hl : laneOperand f env n (.int t 0) = stuck := by
+            simp only [laneOperand, operandTy, Val.constTy?, Option.bind_some, vecTy?, hty]
+          simp only [List.mapM_cons, hl, stuck_bind]
+          rfl
+        | none =>
+          -- The comparison is at the constant's static type: unsigned, of width `w`.
+          have hc : (operandTy env (.int t 0)).bind (cmpTy? f) = some (false, w) := by
+            simp only [operandTy, Val.constTy?, Option.bind_some, cmpTy?, hty]
+          have hx : Value.asInt w (.int false w (litBV w 0)) = pure (litBV w 0) := by
+            simp [Value.asInt]
+          simp only [evalPure, hc, hop, hx, pure_bind]
+          rcases result_cases (operand_run f env b) with hb | ⟨v, hb⟩
+          · rw [hb]
             exact .inl rfl
-          · rw [hv, pure_bind, zero_le]
-            exact .inr rfl
+          · rw [hb, pure_bind]
+            rcases asInt_cases w v with hv | ⟨k, hv⟩
+            · rw [hv]
+              exact .inl rfl
+            · rw [hv, pure_bind, zero_le]
+              exact .inr rfl
 
 theorem zeroLe_true {f : Func} {op : Op} (h : zeroLe f op = true) : AlwaysTrue f op :=
   ⟨by cases op <;> first | rfl | (simp [zeroLe] at h; done),

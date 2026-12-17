@@ -387,20 +387,6 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {rp : Res}
 
 /-! ## `main`'s spawn -/
 
-theorem le_nil (c : VClock) : VClock.le #[] c = true := by
-  unfold VClock.le VClock.get
-  simp only [Array.all_eq_true]
-  intro i _
-  simp
-
-/-- A fork by `t` moves no thread's clock back. -/
-theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : ThreadId) :
-    VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
-      (VClock.bump (cs[t]!) t))[u]!) = true := by
-  by_cases hu : u < cs.size
-  · exact (Conc.fork_clocks ht).1 u hu
-  · rw [getElem!_neg cs u hu]; exact le_nil _
-
 /-- A thread out of the event's code gets another ghost value out of it (`FEvent.Inv.toOut`). -/
 theorem einv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
     (hI : (E Lo).Inv (L Lo) G m) (h₀ : (G t).2.e = .out) (h₁ : g.2.e = .out)
@@ -445,7 +431,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
       exact hR'
   obtain ⟨rfl, rfl⟩ := hfork
   rw [hs1] at hL' ⊢
-  have hclk := clk_fork (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
+  have hclk := StructLo.clk_fork (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
   -- the new ghost values
   have hX0 : (upd (upd G 1 (gO rP { ph := .lk })) 0 (gO rM { ph := .run }) 0).2 = { ph := .run } := by
     rw [upd_self]; rfl
@@ -493,7 +479,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
     rw [FCond.RegW.congr hS] at hj; rw [hS]
     have h1 : m.clocks[1]! = #[] := getElem!_neg m.clocks 1 (by rw [hcs, hs1]; decide)
     rcases hu.reg j hj with h' | ⟨h', -⟩
-    · rw [h1] at h'; exact .inl (VClock.le_trans h' (le_nil _))
+    · rw [h1] at h'; exact .inl (VClock.le_trans h' (VClock.le_default _))
     · rw [hG1] at h'; cases h'
   · intro h; rw [hX0] at h; cases h
   · intro h; rw [hX1] at h; cases h
