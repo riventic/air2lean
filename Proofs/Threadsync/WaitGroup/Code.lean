@@ -256,9 +256,11 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
   obtain ⟨hp, rp, hpP, rfl⟩ := hg
   have hu12 : u = 1 ∨ u = 2 := task12 hu hi (by rw [hgu]; rfl)
   rw [K.dispatch_eq tgt _ hp]
+  have hi1 : K.P.inv (upd G u (gO rp { ph := .lk })) { m with current := u } := by
+    rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
+    exact fitsL.inv_cur u hi (by rw [hgu]; nofun)
   refine WP.map (WP.mono ?_ (K.task_wp G _ d (Res.plain_of hpP) (FAssn.Unshared.plain rp hpP)
-    hu12 (by rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
-              exact fitsL.inv_cur u hi (by rw [hgu]; nofun)) rfl))
+    hu12 hi1 rfl))
   rintro _ G' m' _ ⟨-, g', hfin, hi'⟩
   exact qkid_fin hu hfin hi'
 
@@ -292,6 +294,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     K.P.WP 0 K.main QM G0 { m₀ with current := 0 } d := by
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
+  have hzT : (Enc.encode K.zT).size = 24 := by rw [K.zT_bytes]; decide +kernel
   obtain ⟨hs, hG, hE, hM, hN⟩ := bs0_facts
   rw [K.main_eq, mainOf]
   fsym [inv_of_box (Lo := K.lo) (taskOf := K.taskOf) (hs := hs) (hG := hG) (hE := hE) (hM := hM)
