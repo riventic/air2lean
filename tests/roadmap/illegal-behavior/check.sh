@@ -95,13 +95,15 @@ if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TuplePa
   echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
 fi
 # One comptime-known copy length with runtime safety off (arraylen.zig): each copy is rejected
-# (`Check.checkCopyLenFact`).
-if lake exe air2lean "$here/arraylen-air" -o "$work/ArrayLen.lean" --namespace ArrayLen --prefix arraylen. > "$work/arraylen.log" 2>&1; then
-  echo 'arraylen.zig: a copy with one comptime-known length is not rejected' >&2; exit 1
-fi
+# (`Check.checkCopyLenFact`). Each function alone: the translator stops at the first rejection.
 for fn in copyToArray copyFromArray moveToArray moveFromArray; do
-  grep -q "arraylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` operand is a slice cast" "$work/arraylen.log" ||
-    { echo "arraylen.zig: $fn is not rejected for its copy length" >&2; cat "$work/arraylen.log" >&2; exit 1; }
+  mkdir -p "$work/arraylen-$fn"
+  cp "$here/arraylen-air/arraylen.$fn.json" "$work/arraylen-$fn/"
+  if lake exe air2lean "$work/arraylen-$fn" -o "$work/ArrayLen.lean" --namespace ArrayLen \
+      --prefix arraylen. > "$work/arraylen.log" 2>&1 ||
+      ! grep -q "arraylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` operand is a slice cast" "$work/arraylen.log"; then
+    echo "arraylen.zig: $fn is not rejected for its copy length" >&2; cat "$work/arraylen.log" >&2; exit 1
+  fi
 done
 
 python3 -B "$here/mutations.py" "$work/Gen.lean" "$work/mutants"

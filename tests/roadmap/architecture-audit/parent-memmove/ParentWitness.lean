@@ -20,6 +20,8 @@ def auditWant : Option (Except Error Unit) :=
 
 theorem audit_bareParent_lone : auditLone bareParent = auditWant := by decide +kernel
 theorem audit_taggedParent_lone : auditLone taggedParent = auditWant := by decide +kernel
-/-- The `auto` struct was checked before too. -/
-theorem audit_structParent_lone : auditLone structParent = some (.error .illegal) := by
+/-- The `auto` struct was checked before the fix too. The mutant removes every parent check,
+the struct's included, so this control is stated for the fixed translation only. -/
+theorem audit_structParent_lone :
+    auditFixed = true → auditLone structParent = some (.error .illegal) := by
   decide +kernel
