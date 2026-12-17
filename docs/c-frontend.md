@@ -392,7 +392,7 @@ blocked (alone or with other gaps). G1, G3, G5, G6 and G9 of the 0.16.0 baseline
 
 | # | gap | translate-c Zig shape | rejected by | files | size | depends on |
 |---|---|---|---|---|---|---|
-| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `CALLEE_EXTERN_UNBOUND` for `memcpy`, `memset`, `memcmp`, `strlen`: `compiler_rt` is another compilation, in ReleaseFast ([build-modes.md](build-modes.md)); (c) `lib/c/malloc.zig` reaches code outside the subset (§libc boundary); (d) `qsort`'s comparator is a function pointer, which the C-ABI conversion does not convert (its definition passes the checker); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) M: programs of two build profiles; (c) L; (d) S | libc boundary; Q07, M01–M03, L09 |
+| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); (c) `lib/c/malloc.zig` reaches code outside the subset (§libc boundary); (d) `qsort`'s comparator is a function pointer, which the C-ABI conversion does not convert (its definition passes the checker); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) upstream (a `compiler_rt` or langref fix); (c) L; (d) S | libc boundary; Q07, M01–M03, L09 |
 | G4 | **negative `[*c]` index** | `p[@bitCast(@as(isize, @intCast(-1)))]` = index 2⁶⁴−1 | accepted, but the model's `p.elem 4 (2^64-1)` is past the block, so `entry` is `.illegal` while native Zig and C are defined (conservative, not unsound) | 1 (`ptr_arith`) | M: a signed (two's-complement) item offset for `[*c]`/many-item `ptr_elem_*`/`ptr_add` in the memory model, not a plain wrap modulo 2⁶⁴ (that would make index 2⁶² of a 4-byte item the same place as item 0, which the compiler's in-bounds pointer arithmetic does not promise) | L05 |
 | G7 | **translate-c refusals** | `goto`/labels; bitfields; variadic definitions; case labels inside nested statements | gates `TC-GOTO`, `TC-BITFIELD`, `TC-VARIADIC-DEF`, `TC-COMPLEX-SWITCH` | 6 | goto: forward-only Aro patch M, general L (§goto); bitfields M–L (C ABI storage units as packed host integers); variadic definitions L; Duff M | upstream Aro translate-c or a pinned patch (joins the trusted base); L03, L08, L14 |
 | G8 | **translate-c semantic divergences** | `(a > b) - (a < b)` → `@intFromBool(a > b) - @intFromBool(a < b)` (`u1` arithmetic); `setjmp`/`longjmp` as plain calls | gates `NATIVE-DIVERGENCE`, `LIBC-SETJMP` | 3 | S: upstream promotion fix | upstream translate-c |
@@ -527,13 +527,16 @@ not harness work:
    translates: its `std.mem.findScalarPos` loads 16-byte blocks as arrays and coerces them to
    vectors, Zig 0.17.1's `array_to_vector`, which the translator models lane-wise for every lane
    type, `tests/roadmap/zig017/tovec`. `libc_string` is now rejected only for reason 2.)
-2. **`compiler_rt` is another compilation.** For an executable, `memcpy`, `memset`, `memcmp`
-   and `strlen` come from `compiler_rt`, which the compiler builds separately and always in
-   ReleaseFast (`Compilation.compilerRtOptMode`; not a qualified mode,
-   [build-modes.md](build-modes.md)) while the program is ReleaseSafe. Their AIR
-   can be exported (`zig build-lib … lib/compiler_rt.zig`), but one program then has two build
-   profiles, which the translator rejects (`PROFILE_FAILURE`: mixed `build_mode`). Needs
-   per-compilation profiles in one program (Q07) and an export table per compilation.
+2. **`compiler_rt`'s `memcpy` is illegal behaviour.** `memcpy`, `memset`, `memcmp` and
+   `strlen` are `compiler_rt`'s. For an executable the compiler builds `compiler_rt` separately,
+   in ReleaseFast (`Compilation.compilerRtOptMode`; not a qualified mode,
+   [build-modes.md](build-modes.md)). For an object, `-fcompiler-rt` makes it a module of the
+   program's own compilation at the program's mode (`compiler_rt_strat == .zcu`), which the
+   harness exports (§Architecture; the claimed image, §Trust statement). Then `memset`, `memcmp`
+   and `strlen` bind and translate, and so do `strcmp` and `strchr`. `memcpy` (`memcpyFast`)
+   `@ptrCast`s byte pointers to `@Vector(16, u8)`, which the langref calls illegal behaviour,
+   so `libc_string` is rejected by the gate `RT-VECTOR-PTRCAST`
+   ([upstream draft](upstream/compiler-rt-memcpy-vector-ptrcast.md)).
 3. **`lib/c/malloc.zig` leaves the subset.** With libc linked, `malloc` is
    `std.heap.SmpAllocator` behind a size header. The translator rejects, in order of
    distance: the `undefined` context pointer it passes to the allocator's functions
@@ -552,7 +555,8 @@ not harness work:
 | `abs`, `labs` | `libc_ctype`, `libc_stdlib` | **bound** (EXT-07) | `lib/c/stdlib.zig` | `@intCast(@abs(a))`: `abs(INT_MIN)` is a ReleaseSafe panic of the model and of the native program |
 | `strcmp` | `libc_string` | **bound** (EXT-07, C-ABI conversion) | `lib/c/string.zig` | the file is rejected for the other symbols; `strings_loops` passes with equivalent hand-written C loops |
 | `strchr` | `libc_string` | bound (EXT-07, C-ABI conversion); its definition is rejected (1) | `lib/c/string.zig` | |
-| `memcpy`, `memset`, `memcmp`, `strlen` | `libc_string` | rejected: `CALLEE_EXTERN_UNBOUND` (2) | `lib/compiler_rt.zig`, `lib/compiler_rt/memcpy.zig` | |
+| `memset`, `memcmp`, `strlen` | `libc_string` | **bound** (EXT-07, C-ABI conversion; `compiler_rt` in the program's compilation) | `lib/compiler_rt.zig` | |
+| `memcpy` | `libc_string` | bound; its definition is illegal behaviour: gate `RT-VECTOR-PTRCAST` (2) | `lib/compiler_rt/memcpy.zig` (`memcpyFast`) | |
 | `qsort` | `libc_stdlib` | rejected: `CALLEE_EXTERN_UNBOUND` (1) | `lib/c/stdlib.zig` | the comparator is a function pointer, which the C-ABI conversion does not convert; G8 in the caller |
 | `malloc`, `calloc`, `realloc`, `free` | `libc_stdlib`, `malloc_vec` | bound (EXT-07, C-ABI conversion); their definitions are rejected (3) | `lib/c/malloc.zig` | |
 | `snprintf` | `libc_stdio` | gate `EXT-VARIADIC` | musl C (`src/stdio/snprintf.c`, `vfprintf.c`) | variadic, large, locale-dependent: a trusted base contract over a byte buffer first; translating it waits for variadic definitions (G7) |
