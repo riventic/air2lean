@@ -1014,6 +1014,7 @@ def rewriteNaming (lem : Name) (e : Expr) (n : Name) : SimpM Step := do
     | _, _ => rhs
   return .visit { expr := rhs, proof? := some pf }
 
+open Lean in
 /-- The binder of a continuation `fun n => …` (anonymous otherwise). -/
 def contBinder (f : Expr) : Name :=
   match f.consumeMData with

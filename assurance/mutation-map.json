@@ -3355,12 +3355,39 @@
         {
           "path": "tests/roadmap/counterexamples/test_row.py",
           "anchor": "def test_from_case_decides_a_stated_postcondition_on_the_row"
+        },
+        {
+          "path": "tests/roadmap/residual-sites/test_residual_sites.py",
+          "anchor": "def test_without_src_no_absolute_line_is_derived"
+        },
+        {
+          "path": "tests/roadmap/residual-sites/test_residual_sites.py",
+          "anchor": "def test_other_function_or_id_is_unresolved"
+        },
+        {
+          "path": "tests/roadmap/residual-sites/Sites.lean",
+          "anchor": "-- a unit command: the translator does not name it (yet), so no instruction, also not the"
         }
       ],
       "mutants": [
         {
           "name": "counterexample-automation-limit-is-bug",
           "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "ax",
+          "path": "scripts/mutate.sh",
+          "category": "other"
+        },
+        {
+          "name": "ay",
+          "path": "scripts/mutate.sh",
+          "category": "other"
+        },
+        {
+          "name": "az",
+          "path": "scripts/mutate.sh",
           "category": "other"
         }
       ]

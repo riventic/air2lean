@@ -264,7 +264,7 @@ def record (source : MVarId) (goals : List MVarId) (reason condition : String)
           condition
           reason
           plans
-          air := ← program.mapM (airSite t) }
+          air := ← program.mapM (fun e => airSite t e) }
     origin? := some origin
     remember c g origin
 
