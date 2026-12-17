@@ -293,7 +293,7 @@ FIXTURES = [
     (f"tests/roadmap/big-endian/BigEndian/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{target}",
      ["--namespace", f"BigEndian.V{v.replace('.', '_')}.{ns}", "--prefix", "big_endian."], "exact")
-    for v in ("0.16.0", "0.17.1")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("S390x", "s390x-linux"), ("Mips64", "mips64-linux"), ("X64", "x86_64-linux"))
 ] + [
     # T05 wasm-correspondence/check.sh: kernels.zig per Zig version and target.
@@ -318,13 +318,9 @@ FIXTURES = [
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src, versions in (("Names", "names", ("0.16.0", "0.17.1")),
-                               ("PackedBits", "packed_bits", ("0.16.0", "0.17.1")),
-                               ("VectorLanes", "vector_lanes", ("0.16.0", "0.17.1")),
-                               ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-                               ("AggBytes", "agg_bytes", ("0.16.0", "0.17.1")),
-                               ("F80", "f80", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
-    for v in versions
+    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"), ("VectorLanes", "vector_lanes"),
+                     ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # L07/L08 packed-casts/check.sh: one translation per source and version.
