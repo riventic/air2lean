@@ -62,11 +62,14 @@ options.find
 options.findOr
 options.firstIndexPlusOne
 pointers.addDown
+pointers.bumpOpt
 pointers.copyJob
 pointers.delay
 pointers.dueOf
+pointers.maxPtr
 pointers.same
 pointers.setOpt
+pointers.setOptJob
 pointers.sumTo
 pointers.swap
 recursion.fact
@@ -80,6 +83,7 @@ slices.copy
 slices.copyWithin
 slices.factorial
 slices.fill
+slices.lenOr
 slices.localArr
 slices.prevItem
 slices.reverse

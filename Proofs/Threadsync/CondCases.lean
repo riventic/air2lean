@@ -32,9 +32,9 @@ theorem dinit_eq [Zig.Os.HasEnv] :
     MonadLift.monadLift]
   rfl
 
-/-- `Thread.Condition`'s code in this profile. -/
-def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
-  M := mutex
+/-- The futex code of this profile (`ThreadFutexCode`), which its `Thread.Condition` and
+`Thread.ResetEvent` call. -/
+def futexCode [Zig.Os.HasEnv] : ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
@@ -44,8 +44,13 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   dret := .ret
   dwait := Thread_Futex_Deadline_wait
   dwait_eq := ⟨_, _, fun _ _ _ => by
-    simp only [Thread_Futex_Deadline_wait, ThreadCondCode.dwaitOf, bind_assoc, pure_bind,
+    simp only [Thread_Futex_Deadline_wait, ThreadFutexCode.dwaitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
+
+/-- `Thread.Condition`'s code in this profile. -/
+def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
+  toThreadFutexCode := futexCode
+  M := mutex
   σs := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals
   Es := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Exit
   sst := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals.state
@@ -147,9 +152,9 @@ theorem dinit_eq [Zig.Os.HasEnv] :
     MonadLift.monadLift]
   rfl
 
-/-- `Thread.Condition`'s code in this profile. -/
-def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
-  M := mutex
+/-- The futex code of this profile (`ThreadFutexCode`), which its `Thread.Condition` and
+`Thread.ResetEvent` call. -/
+def futexCode [Zig.Os.HasEnv] : ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
@@ -159,8 +164,13 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   dret := .ret
   dwait := Thread_Futex_Deadline_wait
   dwait_eq := ⟨_, _, fun _ _ _ => by
-    simp only [Thread_Futex_Deadline_wait, ThreadCondCode.dwaitOf, bind_assoc, pure_bind,
+    simp only [Thread_Futex_Deadline_wait, ThreadFutexCode.dwaitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
+
+/-- `Thread.Condition`'s code in this profile. -/
+def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
+  toThreadFutexCode := futexCode
+  M := mutex
   σs := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals
   Es := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Exit
   sst := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals.state

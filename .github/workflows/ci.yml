@@ -3082,8 +3082,10 @@ jobs:
 
       # 0.14.1 (x86_64-linux and aarch64-linux; 0.14.1 has no aarch64-macos host): the futex,
       # mutex, event and wait-group proofs hold for its translations too (`Thread.Futex.wake`
-      # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`/`Handoff` name
-      # `Thread.Condition.FutexImpl.wait`'s generated loops, which 0.14.1 numbers differently.
+      # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`'s instance (and so
+      # `Handoff`, which imports it) names `Thread.Condition.FutexImpl.wait`'s generated loops,
+      # which 0.14.1 numbers differently: their 0.14.1 proofs are the case modules
+      # `Proofs.Threadsync.CondCases` and `HandoffCases`, built with `Proofs`.
       - name: Build threadsync proofs (0.14.1 translations)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
         run: |

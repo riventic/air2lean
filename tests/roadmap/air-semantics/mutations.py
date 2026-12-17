@@ -306,7 +306,7 @@ SEM = {
                                 'opt.null.some opt.null.none'),
     'opt-payload-identity': one('      (← operand f env a).optGet else stuck',
                                 '      pure (← operand f env a) else stuck', 'opt.payload'),
-    'opt-wrap-untyped': guarded('wrapOptional', 'plainOpt f i.ty', 'opt.wrap.type'),
+    'opt-wrap-untyped': guarded('wrapOptional', 'optTy f i.ty', 'opt.wrap.type'),
     'err-iserr-negated': one('pure (.bool (← (← operand f env a).errIsErr)) else stuck',
                              'pure (.bool (!(← (← operand f env a).errIsErr))) else stuck',
                              'err.iserr.ok err.iserr.err'),
@@ -424,8 +424,8 @@ SEM = {
     'agg-field-next-for-first': one('  | 0, .aggCons v _ => pure v\n', '  | 0, .aggCons _ t => t.field 0\n',
                                     'agg.field.x'),
     'agg-field-struct-guard-dropped': one(
-        '  | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do',
-        '  | .structFieldVal a idx => if true then do', 'agg.field.array'),
+        '    if structTy f t then do (← operand f env a).field idx\n',
+        '    if true then do (← operand f env a).field idx\n', 'agg.field.array'),
     'agg-init-count-unchecked': one(
         '  | .aggregateInit elems => if initCount? f i.ty == some elems.size then do',
         '  | .aggregateInit elems => if (initCount? f i.ty).isSome then do', 'agg.init.count'),
@@ -621,6 +621,18 @@ SEM = {
     'union-packed-fieldptr-bigendian': one('if layout == "extern" || (layout == "packed" && !f.dialect.bigEndian) then some 0 else none',
                                            'if layout == "extern" || layout == "packed" then some 0 else none',
                                            'union.packed.fieldptr.bigendian'),
+    # Pointer optionals and optionals in memory.
+    'opt-cast-align-unchecked': one('  | some (al, sl), some (b, tl) => b ≤ al && sl == tl\n',
+                                    '  | some (_, sl), some (_, tl) => sl == tl\n',
+                                    'opt.ptr.cast.align'),
+    'opt-ptr-null-inverted': one('    | .optNone => pure false\n    | .optSome _ => pure true\n',
+                                 '    | .optNone => pure true\n    | .optSome _ => pure false\n',
+                                 'mem.optptr.isnull mem.optptr.isnull.some mem.optslice.isnull.some'),
+    'opt-set-some-unflagged': one('    | some e => @Zig.optSetSome Value e q\n', '    | some _ => pure q\n',
+                                  'mem.opt.payload.set'),
+    'opt-payload-ptr-offset': one('      else if optTy f o then pure (.ptr q) else StateT.lift stuck\n',
+                                  '      else if optTy f o then pure (.ptr (q.add 1)) else StateT.lift stuck\n',
+                                  'mem.opt.payload.ptr'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
