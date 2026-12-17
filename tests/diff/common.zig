@@ -494,9 +494,20 @@ fn renderPayload(comptime T: type, writer: anytype, quote_wide: bool, v: T) !voi
 /// Parses a float diff-protocol input: `"0x"` + lowercase hex bits, zero-padded to
 /// `width/4` digits (docs/generated-code.md, docs/floats.md). Inputs are always hex, never
 /// `"nan"` — `tests/diff/gen_inputs.zig` encodes a NaN input as its bit pattern too.
+/// Byte by byte, with no arithmetic on a wide integer: the harness is built by the compiler under
+/// test, and Zig 0.14.1's self-hosted x86_64 backend gets `parseInt(u128, …)` wrong
+/// (docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md).
 pub fn parseFloatHex(comptime T: type, s: []const u8) T {
-    const bits = std.fmt.parseInt(compat.Bits(T), s[2..], 16) catch unreachable;
-    return @bitCast(bits);
+    const B = compat.Bits(T);
+    const n = @divExact(@bitSizeOf(B), 8);
+    const hex = s[2..];
+    if (hex.len != 2 * n) reportHarnessFailure("parseFloatHex: wrong digit count");
+    var bytes: [n]u8 = undefined;
+    for (&bytes, 0..) |*b, i| {
+        const at = hex.len - 2 * (i + 1);
+        b.* = std.fmt.parseInt(u8, hex[at .. at + 2], 16) catch unreachable;
+    }
+    return @bitCast(std.mem.readInt(B, &bytes, .little));
 }
 
 /// Parses a `@Vector(n, T)` diff-protocol input: a JSON array of `n` lanes (the same shape
