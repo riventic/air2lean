@@ -45,6 +45,7 @@ layout.parentOfX
 layout.parentOfY
 layout.ptrFromAddr
 layout.ptrRoundTrip
+layout.readHeader
 layout.setMode
 layout.useRec
 options.find

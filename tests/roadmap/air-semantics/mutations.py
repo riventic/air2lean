@@ -429,11 +429,11 @@ SEM = {
     'agg-init-count-unchecked': one(
         '  | .aggregateInit elems => if initCount? f i.ty == some elems.size then do',
         '  | .aggregateInit elems => if (initCount? f i.ty).isSome then do', 'agg.init.count'),
-    'agg-init-sentinel-as-item': one('  | some (.array _ _ true) => none\n',
-                                     '  | some (.array _ _ true) => aggCount? f t\n',
+    'agg-init-sentinel-as-item': one('  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n\n  | _ => aggCount? f t\n',
+                                     '  | some (.array _ _ true) => aggCount? f t\n  | _ => aggCount? f t\n',
                                      'agg.init.sentinel.items'),
-    'agg-init-reversed': one('      pure (.ofList (← elems.toList.mapM (operand f env))) else stuck',
-                             '      pure (.ofList (← elems.toList.reverse.mapM (operand f env))) else stuck',
+    'agg-init-reversed': one('      pure (.ofList ((← elems.toList.mapM (operand f env)) ++',
+                             '      pure (.ofList ((← elems.toList.reverse.mapM (operand f env)) ++',
                              'agg.init.struct agg.init.array'),
     'agg-item-struct-guard-dropped': one(
         '  | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do',
@@ -470,8 +470,9 @@ SEM = {
     'agg-store-type-unchecked': one(
         '      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
         '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
-    'agg-endian-guard-dropped': one('  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n',
-                                    '  if f.dialect.ptrBytes != 8 then none\n', 'mem.agg.bigendian'),
+    'agg-endian-guard-dropped': one(
+        'Option (Zig.Enc Value) :=\n  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)',
+        'Option (Zig.Enc Value) :=\n  if f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)', 'mem.agg.bigendian'),
     'opt-dec-some-as-none': one(
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
