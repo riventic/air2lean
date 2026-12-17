@@ -201,7 +201,7 @@ theorem run_movs (b : StrBlock) (h : b.op = .movs) (acc : BitVec 64) (src : Arra
       have e : (n : Int) * (b.w.bytes : Int) + (j : Int) = ((n * b.w.bytes + j : Nat) : Int) := by
         simp
       rw [e]
-      simp
+      exact Int.toNat_natCast _
     simp [elemByte, h, offset, srcAt, hn, ht]
 
 /-- `rep movs` copies its source region: the written bytes are the bytes read, whenever the
