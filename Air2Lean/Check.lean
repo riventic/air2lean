@@ -321,14 +321,6 @@ def unionLayout (ts ta ps pa : Nat) : Nat × Nat × Nat × Nat :=
   if ta ≥ pa then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)
   else (Zig.alignUp ps ta, 0, Zig.alignUp (Zig.alignUp ps ta + ts) pa, pa)
 
-/-- An integer or float lane type whose bits fill its ABI size (`u8`, `u32`, `f64`): a vector of
-it is its lanes at a byte stride on every backend. Other lanes (`u9`, `u24`, `f80`) are
-bit-packed (`Zig.Vec.packedEnc`). -/
-def byteStridedLane (types : Array Ty) (lane : TyId) : Bool :=
-  match types[lane]? with
-  | some (.int _ bits) | some (.float bits) => bits != 0 && bits == 8 * Zig.intSize bits
-  | _ => false
-
 /-- The exporter's layout of type `id` is the profile's `errBits`-bit error integer. -/
 def errCodeLayout (layouts : Array Layout) (id : TyId) (errBits : Nat) : Bool :=
   (layouts[id]?.map fun l => l.size == some (Zig.errCodeSize errBits) &&
@@ -361,6 +353,13 @@ def externLayoutError? (fields : Array (Nat × Nat)) (size align : Nat) : Option
 /-- The CPU features that set an element-stride vector's alignment (`Layout.x86Avx` …). -/
 def Layout.x86VecCpu (l : Layout) : Zig.X86VecCpu :=
   { avx := l.x86Avx, boolAvx := l.x86BoolAvx, avx512f := l.x86Avx512f }
+
+/-- The element-stride rule of a vector layout (`Layout.stridedLanes`): the C backend's array
+(`arrayLanes`) or the self-hosted x86_64 backend's at the profile CPU; `none` for another layout. -/
+def Layout.vecStride? (l : Layout) : Option Zig.VecStride :=
+  if !l.stridedLanes then none
+  else if l.arrayLanes then some .array
+  else some (.x86 l.x86VecCpu)
 
 /-- The size and alignment that the memory model (`ZigLean/Mem/Enc.lean`) gives the type `id`,
 or an error naming what the model cannot encode yet. A struct and an enum take the exporter's
@@ -448,16 +447,21 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     if pb != 8 && !(layouts[id]?.any (·.packedLanes)) then
       throw "a vector in memory on a 32-bit profile needs the LLVM backend (stage2_llvm), whose \
         lane layout the model encodes"
-    let strided := layouts[id]?.any (·.stridedLanes)
-    let cpu := ((layouts[id]?).map (·.x86VecCpu)).getD {}
+    if layouts[id]?.any (·.unprobedLanes) then
+      throw "a vector in memory with the C backend (stage2_c) is outside the subset except on \
+        x86_64-linux in a Debug or ReleaseSafe build (the target, version and modes of its \
+        layout probe, tests/roadmap/vector-layouts/stage2-c-x86_64-linux.txt)"
+    let stride? := layouts[id]?.bind (·.vecStride?)
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
-      let (s, _) ← modelLayout types layouts c errBits tuples
+      let (s, a) ← modelLayout types layouts c errBits tuples
       if bits == 0 then throw "a vector of zero-bit lanes in memory is outside the subset"
-      -- The self-hosted x86_64 backend: every lane at its ABI stride (`Zig.Vec.stridedEnc`).
-      if strided then return (Zig.x86VecSize cpu len s, Zig.x86VecAlign cpu len s)
-      -- The size check compares the rest with the exporter's.
-      if byteStridedLane types c then return (Zig.vecLayout len s, Zig.capAlign cap (Zig.vecLayout len s))
+      -- The self-hosted x86_64 or the C backend: every lane at its ABI stride
+      -- (`Zig.Vec.stridedEnc` at `Zig.VecStride.align`).
+      if let some r := stride? then return (r.size len s a, r.align len s a)
+      -- Lanes that fill their capped ABI size `s` (`fillsAbiSize`, `byteStridedLane`) at a byte
+      -- stride; the size check compares the rest with the exporter's.
+      if bits == 8 * s then return (Zig.vecLayout len s, Zig.capAlign cap (Zig.vecLayout len s))
       -- Non-byte (`u9`) or ABI-padded (`u24`, `u40`, `f80`) lanes: bit-packed (`Zig.Vec.packedEnc`),
       -- as observed for the LLVM backend only.
       unless (layouts[id]?.map (·.packedLanes)).getD false do
@@ -466,8 +470,11 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
           encodes"
       pure (Zig.packedVecLayout len bits, Zig.capAlign cap (Zig.packedVecLayout len bits))
     | some .bool =>
-      if strided then pure (Zig.x86BoolVecSize cpu len, Zig.x86BoolVecAlign cpu len)
-      else pure (Zig.boolVecLayout len, Zig.capAlign cap (Zig.boolVecLayout len))
+      match stride? with
+      | some (.x86 cpu) => pure (Zig.x86BoolVecSize cpu len, Zig.x86BoolVecAlign cpu len)
+      -- A byte a lane (`Enc Bool`).
+      | some .array => pure (Zig.VecStride.array.size len 1 1, Zig.VecStride.array.align len 1 1)
+      | none => pure (Zig.boolVecLayout len, Zig.capAlign cap (Zig.boolVecLayout len))
     | _ => throw "a vector of a type other than an integer, a float or `bool`"
   | some (.enum _ tag _ _) =>
     let _ ← modelLayout types layouts tag errBits tuples
@@ -557,6 +564,30 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some t => throw s!"{repr t}"
   | none => throw s!"unknown type id {id}"
 
+/-- The ABI size that the memory model gives the type `id` (`modelLayout`: an integer's, a
+float's and a packed struct's is `Zig.intSizeAt` under the profile's alignment cap,
+`Layout.alignCap`), `none` where the model has no layout for it. -/
+def modelSize? (types : Array Ty) (layouts : Array Layout) (id : TyId) : Option Nat :=
+  (modelLayout types layouts id).toOption.map (·.1)
+
+/-- The integer representation of the type `id` (an integer, a float, an enum's tag, a packed
+type's backing integer: `packedBits`) fills its ABI size (`modelSize?`), so it has no padding
+bits: `u8`, `u32`, `f64`, and where the target aligns integers to 8 (s390x) `u192` too. `false`
+where the model has no layout for the type (padded: fail closed). `modelLayout`'s vector rule is
+the same test on the lane's size. -/
+def fillsAbiSize (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
+  match packedBits types id, modelSize? types layouts id with
+  | some bits, some size => bits == 8 * size
+  | _, _ => false
+
+/-- An integer or float lane type whose bits fill its ABI size (`fillsAbiSize`): a vector of it is
+its lanes at a byte stride on every backend. Other lanes (`u9`, `u24`, `f80`, `u192` where
+integers align to 16) are bit-packed (`Zig.Vec.packedEnc`). -/
+def byteStridedLane (types : Array Ty) (layouts : Array Layout) (lane : TyId) : Bool :=
+  match types[lane]? with
+  | some (.int _ bits) | some (.float bits) => bits != 0 && fillsAbiSize types layouts lane
+  | _ => false
+
 /-- The tag and payload offsets of a tagged union with the tag type `tag` and the field types
 `fields` in memory (`unionLayout`); a `noreturn` field adds no payload bytes. -/
 def unionOffsets (types : Array Ty) (layouts : Array Layout) (tag : TyId) (fields : Array TyId)
@@ -580,17 +611,21 @@ def packedScalarCast (types : Array Ty) (src dst : TyId) : Bool :=
   src != dst && (packedAgg src || packedAgg dst) && scalar src && scalar dst &&
     (packedBits types src).isSome && packedBits types src == packedBits types dst
 
-/-- The storage type `id` holds an integer with padding bits (`bits ≠ 8 * intSize bits`) that its
+/-- The storage type `id` holds an integer with padding bits (`fillsAbiSize` fails) that its
 `Zig.Enc` encoding stores as an integer: itself, an enum's tag, or such an item, payload or
-field (not behind a pointer; packed types and vector lanes are bit-packed, not stored per item).
+field (not behind a pointer; packed types are bit-packed, not stored per item), or a vector
+lane (an element-stride vector stores each lane as the integer).
 `fuel` bounds the walk (`validateTypeGraph` rejects cycles that are not behind a pointer). -/
-partial def storesPaddedInt (types : Array Ty) (id : TyId) (fuel : Nat := types.size) : Bool :=
+partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : TyId)
+    (fuel : Nat := types.size) : Bool :=
   if fuel == 0 then false else
-  let go (c : TyId) := storesPaddedInt types c (fuel - 1)
+  let go (c : TyId) := storesPaddedInt types layouts c (fuel - 1)
   match types[id]? with
-  | some (.int _ bits) => bits != 8 * Zig.intSize bits
+  | some (.int ..) => !fillsAbiSize types layouts id
   | some (.enum _ tag _ _) => go tag
-  | some (.array _ c _) | some (.optional c) | some (.future c) => go c
+  -- A vector's lanes: bit-packed (LLVM) they have no padding, but at an element stride (the C
+  -- backend) each lane is stored as the integer is.
+  | some (.array _ c _) | some (.vector _ c) | some (.optional c) | some (.future c) => go c
   | some (.errorUnion _ p) => go p
   | some (.struct _ layout fields) => layout != "packed" && fields.any (go ·.2)
   | some (.union _ layout _ fields) => layout != "packed" && fields.any (go ·.2)
@@ -698,11 +733,12 @@ partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
     | some (.int _ bits) | some (.float bits) =>
       -- At an element stride (`Layout.stridedLanes`) the image is the lanes' bits only if each
       -- lane fills its ABI size; a `u9` or `f80` lane is followed by padding there.
-      if (layouts[id]?.any (·.stridedLanes)) && bits != 8 * Zig.intSize bits then
-        throw s!"a vector of lanes with padding at the self-hosted x86_64 backend's element \
-          stride (type {id}; its image is not its lanes' bits)"
+      if (layouts[id]?.any (·.stridedLanes)) && !fillsAbiSize types layouts child then
+        throw s!"a vector of lanes with padding at an element stride (the self-hosted x86_64 or \
+          the C backend; type {id}; its image is not its lanes' bits)"
       pure (len * bits)
-    | some .bool => pure len
+    -- The C backend's `bool` lane is a whole byte (`Zig.VecStride.array`); elsewhere a bit.
+    | some .bool => pure (if layouts[id]?.any (·.arrayLanes) then 8 * len else len)
     | _ => throw s!"a vector of a lane type other than an integer, a float or `bool` (type {id})"
   | .tuple fields =>
     if !autoItems then
@@ -1147,7 +1183,7 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
   -- byte, 0 or 1, in both the model and the native code.
   if cx.types[c]? == some .bool then return
   let some bits := packedBits cx.types c | return
-  if bits != 8 * Zig.intSize bits then
+  unless fillsAbiSize cx.types cx.layouts c do
     -- A signed `.Max`/`.Min` is wrong even with zero padding (natively on 0.14.1-0.17.1,
     -- x86_64 and aarch64; `docs/upstream/padded-rmw-minmax.md`): LLVM gets the sign-extended
     -- operand but the cell's raw bytes, so a negative cell orders as a large unsigned value.
@@ -1160,16 +1196,21 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       else
         "the native op compares the whole ABI cell, padding included, which the model leaves \
         undefined"
+    let size := match modelSize? cx.types cx.layouts c with
+      | some s => s!"ABI size {s} bytes"
+      | none => "no modelled ABI size"
     cx.fail line s!"{what} on type {c}, a {bits}-bit integer representation with padding bits \
-      (ABI size {Zig.intSize bits} bytes), is outside the subset: {why}; use an integer whose \
+      ({size}), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
 
 /-- The pointee of an atomic op's pointer when its integer representation is 16 bytes (`u128`,
 `i128`, an `enum(u128)`, a packed struct backed by `u128`, a padded width up to 128 bits). -/
 def CheckCtx.atomicCell16? (cx : CheckCtx) (ptr : Val) : Option TyId := do
   let c ← (cx.valTy? ptr).bind (ptrChild cx.types)
-  let bits ← packedBits cx.types c
-  if Zig.intSize bits == 16 then some c else none
+  let _ ← packedBits cx.types c
+  -- The cell is the ABI size the model gives `c` (`modelSize?`); a 16-byte cell, or one without a
+  -- modelled size (fail closed), counts.
+  if (modelSize? cx.types cx.layouts c).all (· == 16) then some c else none
 
 /-- A `cmpxchg` (strong or weak) on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a packed
 struct backed by `u128`, a padded width up to 128 bits) on an aarch64 CPU with `outline_atomics`
@@ -1385,7 +1426,7 @@ def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String
         cx.fail line "a pointer to a lane of a `bool` vector is outside the subset (the lane is a \
           bit, and the AIR file has no lane index)"
       -- A bit-packed lane (`u9`, `u24`, `f80`) is not an item at a byte stride.
-      unless byteStridedLane cx.types e do
+      unless byteStridedLane cx.types cx.layouts e do
         cx.fail line "a pointer to a lane of a vector whose lanes are not byte-strided (non-byte \
           width or ABI padding) is outside the subset (the lane is a bit field, and the AIR file \
           has no lane index)"
@@ -2302,7 +2343,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
           | some (.array _ c _), some (.vector ..) | some (.vector _ c), some (.array ..) => some c
           | _, _ => none
         if let some c := sourceItem then
-          unless byteStridedLane cx.types c do
+          unless byteStridedLane cx.types cx.layouts c do
             cx.fail line "a Zig ≤0.16 `@bitCast` between an array and a vector of another item \
               type whose source items do not fill whole bytes is outside the subset"
         -- A sentinel array and a vector: up to 0.15.2 the LLVM `bitCast` copies `arrayLen`
@@ -2316,7 +2357,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         -- The bytes are decoded with the profile's storage encodings (`Dialect.intPadding`;
         -- the self-hosted x86_64 backend reads a `u24`'s padding byte as part of its value).
         if cx.dialect.any (·.intPadding == .unknown) &&
-            (storesPaddedInt cx.types aty || storesPaddedInt cx.types ty) then
+            (storesPaddedInt cx.types cx.layouts aty || storesPaddedInt cx.types cx.layouts ty) then
           cx.fail line s!"a Zig ≤0.16 representation `@bitCast` of an integer with padding bits \
             (a `uN`/`iN` whose width is not 8 * its ABI size, or a type holding one) is outside \
             the subset for backend '{(cx.dialect.map (·.backend)).getD ""}': how a load reads \
@@ -3879,10 +3920,10 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
   unless f.dialect.intPadding == .unknown do return
   for (t, id) in f.types.zipIdx do
     if let .ptr _ _ c := t then
-      if (f.layouts[id]?.getD {}).hostSize == 0 && storesPaddedInt f.types c then
+      if (f.layouts[id]?.getD {}).hostSize == 0 && storesPaddedInt f.types f.layouts c then
         throw s!"{f.name}: an integer with padding bits in memory (type {c}: a `uN`/`iN` whose \
-          width is not 8 * its ABI size, or an enum, array, optional, error union, struct or \
-          union holding one) is outside the subset for backend '{f.dialect.backend}': how a store \
+          width is not 8 * its ABI size, or an enum, array, vector, optional, error union, struct \
+          or union holding one) is outside the subset for backend '{f.dialect.backend}': how a store \
           writes and a load reads its padding bits depends on the backend (LLVM, the self-hosted \
           x86_64 backend), and this profile does not name one of those; export with a schema-12 \
           profile of the LLVM or self-hosted x86_64 backend, or use a power-of-two-byte integer"

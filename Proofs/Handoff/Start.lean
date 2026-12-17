@@ -47,14 +47,6 @@ theorem mod4 {A : Nat} (hA : A % Lo.align = 0) : A % 4 = 0 := by
 
 theorem off_add (k : Nat) : (bPtr.add k).off.toNat = k := by simp [bPtr, Ptr.add]
 
-theorem heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h'; exact absurd h' h
-
-theorem heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _; exact h
-
 /-- **Before the spawn**: `main` owns the `Box` after its stores: its part `rM`, `v = 0` (`rV`),
 `ready = false` (`rRd`), the mutex `0` (`rW`), the three shared words `0` (`rB`) and `io` with
 the `Box`'s extent (`rIO`). It gives `rB` and `rIO` to the protocol's rest and `rV`, `rRd`, `rW`
@@ -151,7 +143,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
         rw [this, he]; exact intOfBytes_rmw 0)
       (fun e he' hh => hown0 e he' (Word.touches_of hh fun x a b => by
         rw [hb, upd_self]
-        exact Res.excl_of_heap (heap_ne_r (heap_ne_l ((hBin _).mpr ⟨rfl, by omega, by omega⟩)))))
+        exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_l ((hBin _).mpr ⟨rfl, by omega, by omega⟩)))))
   obtain ⟨hwsOk, hwsz, hwsv, -⟩ := hwi Lo.WS rfl (Nat.le_refl _) (by simp [Layout.WS])
     hok.2.2.2.2.2.2.2.1 (by simp [Layout.WS]; exact hw0)
   obtain ⟨hweOk, hwez, hwev, -⟩ := hwi Lo.WE rfl (by simp [Layout.WE]) (by simp [Layout.WE])
@@ -245,11 +237,11 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
       obtain rfl : u = 0 := by rw [h1] at hu; omega
       have hx : rIO.heap (e.block, e.off) ≠ none := by
         obtain ⟨r₁, r₂, hd₁, rfl, h₁, -⟩ := hio
-        exact heap_ne_l (b := r₂) ((up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
+        exact rsum_heap_ne_l (b := r₂) ((up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
           ⟨hr.1, by simp [bPtr], by simp [bPtr, hbs]; exact hr.2.2⟩)
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      exact Res.excl_of_heap (heap_ne_r (heap_ne_r hx))
+      exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_r hx))
     · rw [hc] at h; exact absurd h (by decide)
     · rw [hp1] at h; rcases h with h | h <;> cases h
     · -- the state has one write: no registration

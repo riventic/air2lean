@@ -17,7 +17,10 @@ Each mutant is well-typed Lean that changes only the byte order of a layout:
   (lane `i` at `i * w`). `BigEndian.VectorLanes.V0_17_1.Proofs` (`lanes_s390x`) fails;
 * `BigEndian/WideAlign/V0_17_1/S390x/Gen.lean` (`wide_align.zig`): a `u136`'s alignment cap
   dropped (32 bytes, not 24) in an array store or a load, or a capped `u128` stored at the
-  little-endian order. `BigEndian.WideAlign.V0_17_1.Proofs` (`caps_s390x`) fails.
+  little-endian order. `BigEndian.WideAlign.V0_17_1.Proofs` (`caps_s390x`) fails;
+* `BigEndian/AggBytes/V0_17_1/S390x/Gen.lean` (`agg_bytes.zig`): an optional stored, or an auto
+  struct's field or a tagged union's payload encoded, at the little-endian order.
+  `BigEndian.AggBytes.V0_17_1.Proofs` (`bytes_s390x`, `flags_s390x`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -36,8 +39,10 @@ GEN = "BigEndian/V0_17_1/S390x/Gen.lean"
 PACKED = "BigEndian/PackedBits/V0_17_1/S390x/Gen.lean"
 LANES = "BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean"
 WIDE = "BigEndian/WideAlign/V0_17_1/S390x/Gen.lean"
+AGG = "BigEndian/AggBytes/V0_17_1/S390x/Gen.lean"
 PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
-          LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs"}
+          LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
+          AGG: "BigEndian.AggBytes.V0_17_1.Proofs"}
 
 # name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
@@ -61,6 +66,19 @@ MUTANTS = {
         "Zig.storeLaneOf .little (α := BitVec 9) 5 2 18 i4 p1"),
     "vector-lane-bit-little-offset": (
         LANES, "Zig.loadLaneOf .big (BitVec 12) 5 2 24 i3", "Zig.loadLaneOf .big (BitVec 12) 5 2 0 i3"),
+    "agg-optional-little-order": (
+        AGG, "Zig.store (α := Option (BitVec 32)) 4 i3 v4",
+        "(letI : Zig.Enc (Option (BitVec 32)) := Zig.Enc.optionWith (Zig.intEncOf .little 32); "
+        "Zig.store (α := Option (BitVec 32)) 4 i3 v4)"),
+    "agg-struct-field-little-order": (
+        AGG, "    Zig.store (α := BitVec 32) 4 i8 p1\n    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))\n"
+        "    Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match",
+        "    (letI : Zig.Enc (BitVec 32) := Zig.intEncOf .little 32; Zig.store (α := BitVec 32) 4 i8 p1)\n"
+        "    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))\n"
+        "    Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match"),
+    "agg-union-payload-little-order": (
+        AGG, "| .a => pure (.a (← Zig.Enc.decodeAt bs 0))",
+        "| .a => pure (.a (← (letI : Zig.Enc (BitVec 32) := Zig.intEncOf .little 32; Zig.Enc.decodeAt bs 0)))"),
     "u136-array-cap-dropped": (
         WIDE, "Zig.Enc.vectorWith 3 (Zig.intEncExt .big false 136 (some 8))",
         "Zig.Enc.vectorWith 3 (Zig.intEncExt .big false 136)"),

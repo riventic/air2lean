@@ -302,14 +302,25 @@ structure Layout where
   `normalize` rewrote to the bit-pointer into the vector's integer (`lanePtrLayout`).
   Set by `normalize`, never by the exporter; other backends lay out lanes differently. -/
   packedLanes : Bool := false
-  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend
-  (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it is
-  padded to its alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
-  vector is bit-packed (`x86BoolVecSize`). A lane pointer `*align(a:0:n:i) T` of such a file
-  with an integer or float lane `T` (`Layout.laneStridePtr`): the vector's address, the lane's
+  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend or the C
+  backend (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and
+  it is padded to its alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc` at
+  `Zig.VecStride.align`), a `bool` vector is bit-packed (`x86BoolVecSize`) on the x86_64 backend
+  and a byte a lane on the C backend (`arrayLanes`). A lane pointer `*align(a:0:n:i) T` of an
+  x86_64-backend file (`Dialect.laneStridePtrs`) with an integer or float lane `T`
+  (`Layout.laneStridePtr`): the vector's address, the lane's
   cell at byte `i * @sizeOf(T)` (`normalize` clears its `hostSize`, the exporter's lane count).
   Set by `normalize`, never by the exporter. -/
   stridedLanes : Bool := false
+  /-- With `stridedLanes`: the vector is the array `[n]T` of the C backend
+  (`Dialect.arrayVectorLanes`, `Zig.VecStride.array`): aligned as its lane, no padding, a `bool`
+  lane in a byte of its own. Without it the self-hosted x86_64 backend's rule
+  (`Zig.VecStride.x86`). Set by `normalize`, never by the exporter. -/
+  arrayLanes : Bool := false
+  /-- A vector type of a C-backend profile without the native evidence of `arrayLanes`
+  (`Dialect.vectorLayoutUnprobed`: another target, version or build mode): `modelLayout`
+  rejects it in memory. Set by `normalize`, never by the exporter. -/
+  unprobedLanes : Bool := false
   /-- With `stridedLanes`: the profile CPU's features that set the vector's alignment
   (`Zig.X86VecCpu`'s `avx`, `boolAvx`, `avx512f`; `Dialect.x86VecAvx`, `x86VecBoolAvx`,
   `x86VecAvx512f`). Set by `normalize`, never by the exporter. -/

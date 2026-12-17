@@ -167,9 +167,12 @@
         {"name": "vector-lane-bit-little-offset", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "u136-array-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "u136-load-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "capped-u128-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
+        {"name": "capped-u128-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-optional-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "agg-union-payload-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig and wide_align.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig and agg_bytes.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
@@ -1153,6 +1156,16 @@
         },
         {
           "name": "avx512_item_stride",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "c_array_padded",
+          "path": "tests/roadmap/vector-layouts/strided_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "c_bool_packed",
           "path": "tests/roadmap/vector-layouts/strided_mutants.py",
           "category": "layout"
         }
@@ -4311,7 +4324,18 @@
         {"name": "float-soft-f80-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "float-enc-capped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "float-const-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "float-arg-any-format", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"}
+        {"name": "float-arg-any-format", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "memcpy-as-memmove", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "memmove-as-memcpy", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "memcpy-src-count-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "memset-value-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "parent-auto-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "parent-offset-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "slice-field-len-at-ptr", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "array-to-slice-with-sentinel", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "slice-len-past-end", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-sentinel-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "agg-init-sentinel-counted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"}
       ],
       "note": "Two kinds of mutants. test_lean.py changes one operator of the AIR a committed certificate embeds (Proofs/<Ex>/AirCert.lean) and requires the certificate to fail in that function's theorem. mutations.py changes one arm of the interpreter itself (Air2Lean/Sem.lean) per mutant, over every family of arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons, casts, optionals and error unions, memory, control flow, calls and panic names): the mutated module must still build, SemArms.lean must fail the named checks, and for the arms a committed certificate exercises the certificate must fail in the named theorems. Not mutated, because Sem.lean's own theorems reject the change before any check runs: the block and loop exit arms (`execBody_ok`), the argument check of `execFunc` (`argsOk_cons`, `valOk_int`) and the `Value` accessors (their `rfl` lemmas). The order in which a frame's blocks are freed is not observable in the model (`Zig.free` accepts any live block), so its mutant is equivalent and not designated. The value kinds outside the fragment have no semantics to mutate."
     },

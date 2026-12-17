@@ -123,6 +123,42 @@ def ptrOf (j : Json) : Except String Zig.Ptr := do
   if buf < 0 then throw "a negative buffer index"
   pure ⟨some buf.toNat, ← intOf (← field j "off")⟩
 
+/-- The bit size of a field type of a packed struct: an integer, `bool`, an enum (its tag) or a
+packed struct of these; `none` for any other type. -/
+def packedBits (f : Func) : Nat → TyId → Option Nat
+  | 0, _ => none
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.int _ w) => some w
+    | some .bool => some 1
+    | some (.enum _ tag _ _) => packedBits f n tag
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then (fields.toList.mapM fun ft => packedBits f n ft.2).map List.sum
+      else none
+    | _ => none
+
+/-- The value of the packable type `t` whose bits are `b` (`b < 2 ^ bits`): a packed struct field
+by field, field 0 in the lowest bits, as the harnesses build an argument from its backing integer
+(`harness.zig`'s and `Diff.lean`'s `flagsOf`; on purpose not through `Sem`'s `Zig.Packed.ofBits`,
+whose result the conformance run checks). -/
+def packedArg (f : Func) : Nat → TyId → Nat → Except String Value
+  | 0, _, _ => throw "a packed struct argument nested too deep"
+  | n + 1, t, b =>
+    match f.types[t]? with
+    | some (.int s w) => pure (.int s w (BitVec.ofNat w b))
+    | some .bool => pure (.bool (b % 2 == 1))
+    | some (.enum _ tag _ _) => packedArg f n tag b
+    | some (.struct _ layout fields) => do
+      unless layout == "packed" do throw "a packed field of a struct that is not packed"
+      let mut off := 0
+      let mut vs := #[]
+      for (_, ft) in fields do
+        let some w := packedBits f n ft | throw "a packed struct field without a bit size"
+        vs := vs.push (← packedArg f n ft (b / 2 ^ off % 2 ^ w))
+        off := off + w
+      pure (.ofList vs.toList)
+    | _ => throw "a packed struct field of a type outside the coverage"
+
 /-- The argument `j` of the AIR type `t`. -/
 def argOf (f : Func) : Nat → TyId → Json → Except String Value
   | 0, _, _ => throw "an argument type nested too deep"
@@ -147,9 +183,16 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
     | some (.optional c) => if j.isNull then pure .optNone else do pure (.optSome (← argOf f n c j))
     -- An enum is its tag value (`common.zig`'s `parseArg`), a value of its tag type.
     | some (.enum _ tag _ _) => argOf f n tag j
-    -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
-    | some (.struct _ _ fields) => do
-      pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
+    -- A packed struct given as an integer is its backing integer (the harnesses' `flagsOf`).
+    | some (.struct _ layout fields) =>
+      match layout == "packed", intOf j with
+      | true, .ok b => do
+        let some w := packedBits f n t | throw "a packed struct argument without a bit size"
+        unless decide (0 ≤ b ∧ b < (2 : Int) ^ w) do throw "a packed struct argument outside its backing integer"
+        packedArg f n t b.toNat
+      -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
+      | _, _ => do
+        pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the

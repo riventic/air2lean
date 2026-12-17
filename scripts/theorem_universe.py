@@ -61,6 +61,7 @@ GATES = {
     "tests/roadmap/vector-layouts/StridedAvxSandybridge0141Checks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedAvxV3Checks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedAvxV4Checks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/CChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
 }
 PLACEHOLDER = re.compile(r"\b(sorry|admit|native_decide)\b")
 # Never acceptable: the elaborator would write declarations the kernel did not check.

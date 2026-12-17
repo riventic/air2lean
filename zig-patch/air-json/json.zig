@@ -431,14 +431,60 @@ const Compat = struct {
         }
     }
 
-    /// 0.16.0: resolve the layout of a struct, union or enum type before it is written, as
-    /// Sema does for a type whose layout is wanted. Otherwise a container that this function
-    /// has only behind a pointer (`heap.ArenaAllocator.Node` in `ArenaAllocator.init`) is
-    /// written without fields, while another function's export of the same type has them.
-    /// Before 0.16.0 the fields are always known; the layout stays as Sema left it.
+    /// Resolve the layout of `ty` before its entry and any pointer to it (`ptr_align`) are
+    /// written, as Sema does for a type whose layout is wanted, so that a type's entry has the
+    /// same layout data whether this function has it by value or only behind a pointer.
+    /// Otherwise a container that this function has only behind a pointer is written without
+    /// fields (0.16.0: `heap.ArenaAllocator.Node` in `ArenaAllocator.init`) or without offsets,
+    /// size and alignment (0.15.2 and 0.14.1: `mem.Allocator.VTable` behind the `vtable` field
+    /// of `mem.Allocator`), while another function's export of the same type has them, and the
+    /// translator rejects the pair as inconsistent.
+    ///
+    /// 0.16.0 resolves a struct, union or enum type (`ensureTypeLayoutUpToDate`). Before 0.16.0
+    /// an enum always has its layout and a struct's or union's fields are known; its layout is
+    /// resolved by `Type.resolveLayout`, and that of a tuple, array, vector, optional or error
+    /// union through the types it holds by value (a tuple's entry decides its field offsets
+    /// before its field types are written). A struct or union whose resolution is under way (a
+    /// `*_wip` status: this function is analysed inside that resolution), or a packed struct
+    /// whose field types are not known yet (it has no such status), is left as it is, since
+    /// Sema would report it as a dependency loop; its entry then has no layout, and the
+    /// translator rejects an export elsewhere that differs from it.
     fn ensureLayout(pt: Zcu.PerThread, ty: Type) void {
-        if (!v16) return;
         const zcu = pt.zcu;
+        if (!v16) {
+            const ip = &zcu.intern_pool;
+            switch (ip.indexToKey(ty.toIntern())) {
+                .struct_type => {
+                    const s = ip.loadStructType(ty.toIntern());
+                    if (s.haveLayout(ip)) return;
+                    if (s.layout == .@"packed") {
+                        // No `*_wip` flags: once its field types are known, its layout is the
+                        // backing integer, computed from their bit sizes alone.
+                        if (!s.haveFieldTypes(ip)) return;
+                    } else {
+                        const flags = s.flagsUnordered(ip);
+                        if (flags.field_types_wip or flags.alignment_wip or flags.layout_wip) return;
+                    }
+                },
+                .union_type => switch (ip.loadUnionType(ty.toIntern()).flagsUnordered(ip).status) {
+                    .none, .have_field_types => {},
+                    else => return, // resolved, or under way
+                },
+                // By index: resolving a field type can grow the intern pool.
+                .tuple_type => |t| {
+                    for (0..t.types.len) |i| ensureLayout(pt, Type.fromInterned(t.types.get(ip)[i]));
+                    return;
+                },
+                .array_type => |a| return ensureLayout(pt, Type.fromInterned(a.child)),
+                .vector_type => |v| return ensureLayout(pt, Type.fromInterned(v.child)),
+                .opt_type => |c| return ensureLayout(pt, Type.fromInterned(c)),
+                .error_union_type => |eu| return ensureLayout(pt, Type.fromInterned(eu.payload_type)),
+                else => return,
+            }
+            if (zcu.analysis_in_progress.contains(.wrap(.{ .type = ty.toIntern() }))) return;
+            ty.resolveLayout(pt) catch {};
+            return;
+        }
         switch (zcu.intern_pool.indexToKey(ty.toIntern())) {
             .struct_type, .union_type, .enum_type => {},
             else => return,
