@@ -350,7 +350,7 @@ theorem readEvidence :
           refine ⟨⟨h, hopen, .inr ⟨hn, rfl, ?_⟩⟩, fun _ _ => rfl, ⟨#[], by simp, by simp⟩,
             fun h => nomatch h⟩
           (try simp only [hr])
-          exact ⟨rfl, rfl⟩
+          exact ⟨by trivial, by trivial⟩
         | ok bytes =>
           by_cases he : bytes.isEmpty = true
           · simp only [he, if_true]
@@ -358,7 +358,7 @@ theorem readEvidence :
               fun h => nomatch h⟩
             obtain rfl := List.isEmpty_iff.mp he
             (try simp only [hr])
-            exact ⟨rfl, .inl ⟨rfl, rfl⟩⟩
+            exact ⟨by trivial, .inl ⟨by trivial, by trivial⟩⟩
           · simp only [he, if_false]
             rcases storeBytes_cases p 1 (received bytes)
                 { before with host := (before.host.afterRead h n.toNat).2 }
@@ -367,7 +367,7 @@ theorem readEvidence :
               exact ⟨by simp, rfl, .inr ⟨h, bytes, hopen, hn, hr, fun e => he (by simp [e]), hs⟩⟩
             · simp only [hs]
               obtain ⟨hb, -⟩ := access_eq hacc
-              refine ⟨⟨h, hopen, .inr ⟨hn, rfl, by (try simp only [hr]); exact ⟨rfl, .inr hs⟩⟩⟩, ?_,
+              refine ⟨⟨h, hopen, .inr ⟨hn, rfl, by (try simp only [hr]); exact ⟨by trivial, .inr hs⟩⟩⟩, ?_,
                 ⟨#[_], rfl, fun entry mem => ?_⟩, fun h => nomatch h⟩
               · intro b' hne
                 have : b ≠ b' := fun e => hne (e ▸ hb.symm)

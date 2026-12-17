@@ -639,6 +639,10 @@ theorem Mem.Aux.env {m m' : Mem} (h : m.Aux m') : m'.env = m.env := h.2.2.2
     {kind : AccessKind} : (m.readAt blk block off len kind).dev = m.dev :=
   Mem.readAt_cases (P := fun x => x.dev = m.dev) rfl rfl
 
+@[simp] theorem Mem.readAt_os {m : Mem} {blk : Block} {block : BlockId} {off len : Nat}
+    {kind : AccessKind} : (m.readAt blk block off len kind).os = m.os :=
+  Mem.readAt_cases (P := fun x => x.os = m.os) rfl rfl
+
 /-- `recordAccessIn` of a block that is not a `const` global is `recordAccess`. -/
 theorem recordAccessIn_of_ne {b : BlockId} {blk : Block} {o n : Nat} {kind : AccessKind}
     (hK : blk.kind ≠ .constGlobal) : recordAccessIn b blk o n kind = recordAccess b o n kind := by
