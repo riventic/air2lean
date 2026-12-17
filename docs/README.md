@@ -76,8 +76,7 @@ Tutorials with checked proofs: [tutorials/](../tutorials/) (`first-proof`, `memo
 | [allocator-model.md](allocator-model.md) | What does `--allocator-model std\|translated` select, and where is the OS boundary? |
 | [alloc-spec.md](alloc-spec.md) | What is the generic allocator contract (`FAllocSpec`)? |
 | [alloc-page.md](alloc-page.md) | How is the translated `PageAllocator` proved, and what obstructs it? |
-| [alloc-arena.md](alloc-arena.md) | How is the translated `ArenaAllocator` proved, and what obstructs it? |
-| [allocator-identity.md](allocator-identity.md) | How are allocator identity and cross-allocator frees handled now? |
+| [alloc-arena.md](alloc-arena.md) | How is the translated `ArenaAllocator` proved, what obstructs it, and how are allocator identity and cross-allocator frees handled? |
 | [allocation-policy.md](allocation-policy.md) | How are allocation failure and request sizes chosen (`Mem.allocPolicy`)? |
 | [os-mmap.md](os-mmap.md) | What is the trusted page-mapping model (premise OSM-01)? |
 | [kernel-eval-bytes.md](kernel-eval-bytes.md) | Why are writes into page-sized byte blocks cheap to evaluate in the kernel? (measurements) |
@@ -103,7 +102,6 @@ Tutorials with checked proofs: [tutorials/](../tutorials/) (`first-proof`, `memo
 | [deadline-atomic-compare.md](deadline-atomic-compare.md) | What does the v5 timed-kernel candidate change? |
 | [deadline-translator-scope.md](deadline-translator-scope.md) | Which timed emission candidate was selected, and what remains unsupported? *(record)* |
 | [deadline-futex-design.md](deadline-futex-design.md) | How was the first timed futex boundary designed? *(record)* |
-| [deadline-handoff.md](deadline-handoff.md) | A 2026-10-06 hand-off note on the timed interpreter work. *(record)* |
 | [thread-io-translation.md](thread-io-translation.md) | How was translating `std.Thread`/`std.Io` from OS primitives designed (2026-10-09 spike)? *(record)* |
 
 ## 6. Targets, profiles and Zig versions
