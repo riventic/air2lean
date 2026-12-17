@@ -261,6 +261,18 @@
           "anchor": "def test_float_mod_rejected_without_a_lowering"
         },
         {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_unknown_backend_rejected"
+        },
+        {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_wide_mul_rejected_at_0141"
+        },
+        {
+          "path": "tests/roadmap/build-modes/WideMul0141.lean",
+          "anchor": "Row 1: `@mulWithOverflow"
+        },
+        {
           "path": "tests/roadmap/build-modes/FloatMod.lean",
           "anchor": "def agrees"
         },
@@ -320,6 +332,16 @@
         },
         {
           "name": "float-mod-any-backend",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "narrow-union-field-any-backend",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "wide-mul-0141-admitted",
           "path": "tests/roadmap/build-modes/mutations.py",
           "category": "profile-selection"
         },

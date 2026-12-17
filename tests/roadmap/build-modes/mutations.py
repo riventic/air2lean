@@ -9,7 +9,8 @@ Each mutant is one well-typed change of a source file, applied in a check tree
 - `model`: `ZigLean/Float/Ops.lean`'s self-hosted x86_64 `@mod` step. The tree builds
   `ZigLean.Float.CompilerRt`; then FloatMod.lean (the native rows of float_mod.expected, checked by
   `decide +kernel`) must fail, with every error in FloatMod.lean (scripts/lean_mutant.py `reject`).
-- `translator`: the backend selection of the `@mod` lowering in `Air2Lean`. The tree builds the
+- `translator`: the backend selection of a lowering in `Air2Lean` (`@mod`, narrow packed-union
+  sign extension). The tree builds the
   translator; then stage2_rules.py, run with that binary, must fail the tests the mutant names.
 
 The unmutated sources pass both checks first (the control). A mutant that passes, or fails for
@@ -43,11 +44,19 @@ MUTANTS = {
         '  if Float.lt r (Float.zero false) then Float.add r b else r', ()),
     'stage2-mod-emitted-as-llvm': (
         'translator', 'Air2Lean/Emit.lean',
-        '          let lowering := if fc.dialect.floatModLowering? == some .addOnce then "AddOnce" else ""',
-        '          let lowering := ""', ('Stage2Rules.test_float_mod_lowering_per_backend',)),
+        '          let lowering := (fc.dialect.floatModLowering?.getD .select).fnName',
+        '          let lowering := FloatModLowering.select.fnName', ('Stage2Rules.test_float_mod_lowering_per_backend',)),
     'float-mod-any-backend': (
         'translator', 'Air2Lean/Check.lean', '  if d.floatModLowering?.isSome then return',
         '  if true then return', ('Stage2Rules.test_float_mod_rejected_without_a_lowering',)),
+    'narrow-union-field-any-backend': (
+        'translator', 'Air2Lean/Air/Dialect.lean',
+        'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered',
+        'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered || d.backendKind != .x86_64',
+        ('Stage2Rules.test_rejected_on_stage2_accepted_on_llvm',)),
+    'wide-mul-0141-admitted': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64',
+        '  | .x86_64 => true', ('Stage2Rules.test_wide_mul_rejected_at_0141',)),
 }
 
 

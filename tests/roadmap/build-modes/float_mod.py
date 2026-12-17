@@ -39,7 +39,11 @@ def native(zig, backend, mode):
         subprocess.run([zig, 'build-exe', f'-O{mode}', BACKENDS[backend], '-target', 'x86_64-linux',
                         '-mcpu=baseline', f'-femit-bin={exe}', str(SOURCE)], check=True, cwd=tmp)
         done = subprocess.run([str(exe)], check=True, capture_output=True, text=True)
-    return [line.split() for line in done.stderr.splitlines() if line.strip()]
+    rows = [line.split() for line in done.stderr.splitlines() if line.strip()]
+    for row in rows:
+        if len(row) != 5 or row[0] not in WIDTH:
+            raise SystemExit(f'error: {backend} {mode}: not a float_mod row: {" ".join(row)}')
+    return rows
 
 
 def read_expected():
@@ -61,8 +65,11 @@ def check_native(zig, write):
         EXPECTED.write_text(''.join(' '.join(r) + '\n' for r in rows), encoding='utf-8')
         print(f'wrote {EXPECTED.name} ({len(rows)} cases)')
         return 0
-    bad = [(want, got) for want, got in zip(read_expected(), rows) if want != got]
-    if len(rows) != len(read_expected()) or bad:
+    expected = read_expected()
+    bad = [(want, got) for want, got in zip(expected, rows) if want != got]
+    if len(rows) != len(expected):
+        print(f'error: {len(rows)} native cases, {len(expected)} in {EXPECTED.name}', file=sys.stderr)
+    if len(rows) != len(expected) or bad:
         for want, got in bad[:20]:
             print(f'MISMATCH expected {" ".join(want)} native {" ".join(got)}', file=sys.stderr)
         return 1

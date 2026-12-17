@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[3]
 AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
 BINARY = ROOT / '.lake/build/bin/air2lean'
 NIB = "a read of the signed 4-bit field 'signed' of packed union"
+NIB_UNRECORDED = 'is outside the stage2_c profile: the model states the sign extension'
 MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
 # The versions whose stage2_x86_64 ReleaseSafe AIR is qualified (`BuildProfile.qualifiedBuilds`):
 # those with native (not emulated) ReleaseSafe and Debug run records of the backend.
@@ -36,6 +37,9 @@ QUALIFIED_VERSIONS = {
     if not json.loads(path.read_text())['emulated']
     and not json.loads(path.with_name(path.name.replace('ReleaseSafe', 'Debug')).read_text())['emulated']}
 MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
+# stage2-0141-wide-mul.zig exported with its std closure (`exports.json`), at 0.14.1 and 0.15.2.
+WIDE_MUL = ROOT / 'tests/roadmap/build-modes/stage2-air-wide-mul'
+WIDE_MUL_REJECTED = 'integer multiplication is outside the subset with backend stage2_x86_64 at Zig 0.14.1'
 
 
 def export(version, name):
@@ -45,9 +49,14 @@ def export(version, name):
 def diagnose(doc):
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / 'f.json').write_text(json.dumps(doc), encoding='utf-8')
-        done = subprocess.run([str(BINARY), '--diagnostics-json', tmp, '--allow-unqualified-build-mode'],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
-        return json.loads(done.stdout)
+        return diagnose_dir(tmp)
+
+
+def diagnose_dir(air):
+    """The `--diagnostics-json` report of the AIR directory `air` (under the opt-in)."""
+    done = subprocess.run([str(BINARY), '--diagnostics-json', str(air), '--allow-unqualified-build-mode'],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=300)
+    return json.loads(done.stdout)
 
 
 def translate(doc, opt_in=True):
@@ -66,12 +75,11 @@ class Stage2Rules(unittest.TestCase):
     def test_versions_present(self):
         self.assertEqual(sorted(p.name for p in AIR.iterdir()), ['0.16.0', '0.17.1'])
         for version in AIR.iterdir():
-            self.assertTrue((version / 'stage2-x86_64-divergences.modF16.json').is_file(), version)
+            for name in ('modF16', 'setNib'):
+                self.assertTrue((version / f'stage2-x86_64-divergences.{name}.json').is_file(), (version, name))
 
     def test_rejected_on_stage2_accepted_on_llvm(self):
-        versions = [v for v in sorted(AIR.iterdir()) if (v / 'stage2-x86_64-divergences.setNib.json').is_file()]
-        self.assertTrue(versions)
-        for version in versions:
+        for version in sorted(AIR.iterdir()):
             with self.subTest(version=version.name):
                 doc = export(version, 'setNib')
                 self.assertEqual(doc['profile']['backend'], 'stage2_x86_64')
@@ -81,6 +89,11 @@ class Stage2Rules(unittest.TestCase):
                 doc['profile']['backend'] = 'stage2_llvm'
                 report = diagnose(doc)
                 self.assertEqual(report['status'], 'checked', report)
+                # A backend whose sign extension is not recorded is rejected too (fail closed).
+                doc['profile']['backend'] = 'stage2_c'
+                report = diagnose(doc)
+                self.assertEqual(report['status'], 'rejected', report)
+                self.assertTrue(any(NIB_UNRECORDED in d['message'] for d in report['diagnostics']), report)
 
     def test_float_mod_lowering_per_backend(self):
         for version in sorted(AIR.iterdir()):
@@ -89,8 +102,8 @@ class Stage2Rules(unittest.TestCase):
             for backend, call in MOD_CALLS.items():
                 with self.subTest(version=version.name, backend=backend):
                     doc['profile']['backend'] = backend
-                    gen, _ = translate(doc)
-                    self.assertIsNotNone(gen, diagnose(doc))
+                    gen, err = translate(doc)
+                    self.assertIsNotNone(gen, err)
                     self.assertIn(call, gen)
                     other, = set(MOD_CALLS.values()) - {call}
                     self.assertNotIn(other, gen)
@@ -128,13 +141,29 @@ class Stage2Rules(unittest.TestCase):
                     # The qualified versions are exactly those with native records.
                     self.assertIn(f"stage2_x86_64 (Zig {', '.join(sorted(QUALIFIED_VERSIONS))})", err)
 
+    def test_wide_mul_rejected_at_0141(self):
+        """Zig 0.14.1's self-hosted x86_64 backend multiplies integers wider than 64 bits wrongly
+        (`Dialect.intMulLowered`): `@mulWithOverflow` on u128, `*%` on u100 and the std
+        `parseInt(u128, …)` that multiplies by the radix are rejected there and accepted at
+        0.15.2."""
+        self.assertEqual(sorted(p.name for p in WIDE_MUL.iterdir()), ['0.14.1', '0.15.2'])
+        report = diagnose_dir(WIDE_MUL / '0.14.1')
+        self.assertEqual(report['status'], 'rejected', report)
+        rejected = {d.get('function') for d in report['diagnostics'] if WIDE_MUL_REJECTED in d['message']}
+        for name in ('stage2-0141-wide-mul.mulOvU128', 'stage2-0141-wide-mul.mulWrapU100', 'math.mul'):
+            with self.subTest(function=name):
+                self.assertTrue(any(f and f.startswith(name) for f in rejected), (name, sorted(map(str, rejected))))
+        report = diagnose_dir(WIDE_MUL / '0.15.2')
+        self.assertEqual(report['status'], 'checked', report)
+
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even
         under the opt-in (`Target.zigBackends`)."""
         doc = export(sorted(AIR.iterdir())[-1], 'modF16')
         doc['profile']['backend'] = 'stage3_llvm'
-        self.assertIsNone(translate(doc)[0])
-        self.assertIn("profile.backend 'stage3_llvm' is not a Zig code generator", translate(doc)[1])
+        gen, err = translate(doc)
+        self.assertIsNone(gen)
+        self.assertIn("profile.backend 'stage3_llvm' is not a Zig code generator", err)
 
 
 if __name__ == '__main__':
