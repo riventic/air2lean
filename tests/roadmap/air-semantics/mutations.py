@@ -472,7 +472,8 @@ SEM = {
                                      '  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n + 1\n',
                                      'agg.init.sentinel.value agg.init.sentinel.value.items'),
     # Pointer optionals and optionals in memory.
-    'opt-cast-align-unchecked': one('    if b ≤ al && sl == tl then\n', '    if sl == tl then\n',
+    'opt-cast-align-unchecked': one('  | some (al, sl), some (b, tl) => b ≤ al && sl == tl\n',
+                                    '  | some (_, sl), some (_, tl) => sl == tl\n',
                                     'opt.ptr.cast.align'),
     'opt-ptr-null-inverted': one('    | .optNone => pure false\n    | .optSome _ => pure true\n',
                                  '    | .optNone => pure true\n    | .optSome _ => pure false\n',
