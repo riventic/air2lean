@@ -2781,7 +2781,9 @@ def lang_bodies(s):
         return [s[3], s[4]]
     if tag == "sw_u":  # the `a` and `b` arms (capture, body), then the `n` arm's body
         return [s[2][0][1], s[2][1][1], s[2][2]]
-    return [s[5]]  # with_arena
+    if tag == "with_arena":
+        return [s[5]]
+    raise ValueError(f"lang_bodies: {tag} is not a compound statement")
 
 
 def lang_features(program):
@@ -4611,7 +4613,7 @@ class MemChecker(LangChecker):
                 self._op(op, ty)
                 self.expr(e, ty)  # before the capture exists: the operand cannot name it
                 self.scopes.append({})
-                self._declare(cap, ("payload", ty))
+                self._declare(cap, ("payload", ty))  # only checks that the capture's name is fresh
                 self.scopes.pop()
         elif tag == "set_msk":
             _, name, op, e = s
@@ -4701,6 +4703,9 @@ class MemMachine(LangMachine):
         ty = XU_MEMBERS[member][0]
         return _BitsView(self.cell(env, name), bits(ty) * k, ty)
 
+    def pu_view(self, env, name, field):  # both fields cover every bit
+        return _BitsView(self.cell(env, name), 0, pu_type(self.shape, field))
+
     def stmt(self, s, env, defers):
         tag = s[0]
         if tag not in MEM_STMT_TAGS:
@@ -4751,8 +4756,8 @@ class MemMachine(LangMachine):
             env[-1][s[1]] = [self.xu_view(env, *s[2:])]
         elif tag == "let_pu":
             env[-1][s[1]] = [self.expr(s[3], env) & ((1 << self.shape["pu"]) - 1)]
-        else:  # set_pu: both fields cover every bit
-            _BitsView(self.cell(env, s[1]), 0, pu_type(self.shape, s[2]))[0] = self.expr(s[3], env)
+        else:  # set_pu
+            self.pu_view(env, s[1], s[2])[0] = self.expr(s[3], env)
 
     def lang_expr(self, e, env):
         tag = e[0]
@@ -4765,7 +4770,7 @@ class MemMachine(LangMachine):
         if tag == "xread":
             return self.xu_view(env, *e[1:])[0]
         if tag == "pread":
-            return _BitsView(self.cell(env, e[1]), 0, pu_type(self.shape, e[2]))[0]
+            return self.pu_view(env, e[1], e[2])[0]
         return super().lang_expr(e, env)
 
 
@@ -4780,7 +4785,7 @@ class MemRenderer(LangRenderer):
 
     @staticmethod
     def place(p):
-        return {"uv": p[1], "us": f"{p[1]}.u", "up": f"{p[1]}.*"}.get(p[0]) or f"{p[1]}[{p[-1]}]"
+        return {"uv": p[1], "us": f"{p[1]}.u", "up": f"{p[1]}.*", "ua": f"{p[1]}[{p[-1]}]"}[p[0]]
 
     def mu_init(self, tag, e):
         return ".n" if tag == "n" else f".{{ .{tag} = {self.expr(e)} }}"
@@ -5235,31 +5240,31 @@ def cmd_lean_checks(args):
 # --- negative control of the ext comparison ----------------------------------------------
 
 # Seeded model bugs: each rewrites, in a translated file, every use of one operation of the model
-# (ZigLean) into a wrong one of the same type. name -> (pattern, replacement, what goes wrong).
+# (ZigLean) into a wrong one of the same type.
+# name -> (pattern, replacement, what goes wrong, the profile of its control program in `CONTROL_PROGRAMS`).
 CONTROL_BUGS = {
-    "add-is-sub": (r"\bZig\.add\b", "Zig.sub", "checked addition subtracts"),
-    "divtrunc-is-divfloor": (r"\bZig\.divTrunc\b", "Zig.divFloor", "@divTrunc rounds down"),
-    "lt-is-le": (r"\bZig\.lt\b", "Zig.le", "< also holds for equal operands"),
+    "add-is-sub": (r"\bZig\.add\b", "Zig.sub", "checked addition subtracts", "ext"),
+    "divtrunc-is-divfloor": (r"\bZig\.divTrunc\b", "Zig.divFloor", "@divTrunc rounds down", "ext"),
+    "lt-is-le": (r"\bZig\.lt\b", "Zig.le", "< also holds for equal operands", "ext"),
     "intcast-unchecked": (r"(\bZig\.intCast (?:true|false) (?:true|false) \d+ \w+\b)(?! \(safe)", r"\1 (safe := false)",
-                          "@intCast has no safety check"),
+                          "@intCast has no safety check", "ext"),
     # Not `Zig.checkIndex`: Sema's own bounds check precedes it in the AIR, so dropping it changes nothing.
-    "elem-off-by-one": (r"\.elem (\d+) (\w+)\b", r".elem \1 (\2 + 1)", "a run-time element address is the next element's"),
-    "float-add-is-sub": (r"\bZig\.Float\.add\b", "Zig.Float.sub", "float addition subtracts"),
-    # mem (`mem_control_program`). Sema checks a union's tag with `MU.tag x == MUTag.f` before a field access.
+    "elem-off-by-one": (r"\.elem (\d+) (\w+)\b", r".elem \1 (\2 + 1)", "a run-time element address is the next element's",
+                        "ext"),
+    "float-add-is-sub": (r"\bZig\.Float\.add\b", "Zig.Float.sub", "float addition subtracts", "ext"),
+    # Sema checks a union's tag with `MU.tag x == MUTag.f` before a field access.
     "union-tag-unchecked": (r"\bpure \((\w+) == (\w+)Tag\.\w+\)", "pure true",
-                            "a tagged union's field access does not check the active tag"),
+                            "a tagged union's field access does not check the active tag", "mem"),
     "union-tag-at-payload": (r"(Zig\.store \(α := \w+Tag\) \d+ \(\w+\.add) \d+\)", r"\1 0)",
-                             "a union's tag is stored over its payload"),
+                             "a union's tag is stored over its payload", "mem"),
     "extern-byte-off-by-one": (r"\(·\.elem 1 \((\d+) : BitVec 64\)\)", lambda m: f"(·.elem 1 ({int(m[1]) + 1} : BitVec 64))",
-                               "a constant byte index of an extern union member is the next byte"),
+                               "a constant byte index of an extern union member is the next byte", "mem"),
 }
-# The control program of each bug that is not the ext one's (`CONTROL_PROGRAMS`).
-CONTROL_PROFILE = dict.fromkeys(("union-tag-unchecked", "union-tag-at-payload", "extern-byte-off-by-one"), "mem")
 
 
 def control_bugs(profile):
     """The seeded bugs of one control program, in `CONTROL_BUGS` order."""
-    return [name for name in CONTROL_BUGS if CONTROL_PROFILE.get(name, "ext") == profile]
+    return [name for name, bug in CONTROL_BUGS.items() if bug[3] == profile]
 
 
 def control_program():
@@ -5327,7 +5332,7 @@ def mem_control_program():
 
 def seed_bug(gen_text, name):
     """The translated file with the seeded model bug `name`; it must change the file."""
-    pattern, replacement, _ = CONTROL_BUGS[name]
+    pattern, replacement = CONTROL_BUGS[name][:2]
     mutated, count = re.subn(pattern, replacement, gen_text)
     if not count:
         raise ValueError(f"seeded bug {name}: the translated file does not use the operation")

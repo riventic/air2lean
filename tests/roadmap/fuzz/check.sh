@@ -35,7 +35,7 @@ native_version_ok() {
 # Run the stages of one emitted case directory; print the first failing stage, if any.
 first_failure() {
   local dir=$1 zig module namespace extra=()
-  zig=$(find "$dir" -maxdepth 1 -name 'fuzz_[swelm]*.zig' -print -quit)
+  zig=$(find "$dir" -maxdepth 1 -name 'fuzz_[a-z]*.zig' -print -quit)
   module=$(basename "$zig" .zig)
   namespace="Fuzz${module#fuzz_}"
   if [ -f "$dir/driver.zig" ]; then
@@ -114,7 +114,7 @@ signature() {
                    || grep -E -B1 -m1 '^error: ' "$dir/translate.log" | head -1 ;;
       *) grep -E -m1 'error' "$dir/lean.log" ;;
     esac || true; } \
-    | sed -E 's#^.*\.(json|zig|lean)(:[0-9]+)*: ##; s#fuzz_[swelm][0-9]+\.[A-Za-z0-9_]+: ##; s#fuzz_[swelm][0-9]+#S#g; s#[0-9]+#N#g; s#timeout at `[^`]*`#timeout at `PASS`#'
+    | sed -E 's#^.*\.(json|zig|lean)(:[0-9]+)*: ##; s#fuzz_[a-z][0-9]+\.[A-Za-z0-9_]+: ##; s#fuzz_[a-z][0-9]+#S#g; s#[0-9]+#N#g; s#timeout at `[^`]*`#timeout at `PASS`#'
 }
 
 case "${1:-}" in
@@ -140,7 +140,7 @@ case "${1:-}" in
       case_dir="$out/$profile-seed-$seed"
       rm -rf "$case_dir"
       python3 "$here/zig_gen.py" emit "$seed" "$case_dir" --profile "$profile" >/dev/null
-      zig=$(find "$case_dir" -maxdepth 1 -name 'fuzz_[swelm]*.zig' -print -quit)
+      zig=$(find "$case_dir" -maxdepth 1 -name 'fuzz_[a-z]*.zig' -print -quit)
       if if [ -f "$case_dir/driver.zig" ]; then native_ext "$case_dir"; else "$AIR2LEAN_ZIG_NATIVE" test "$zig" -OReleaseSafe; fi \
           >"$case_dir/native.log" 2>&1; then
         echo "$profile seed $seed: native ok"
@@ -247,7 +247,8 @@ case "${1:-}" in
       dir=$(cd -- "$2" && pwd)/control-$profile
       rm -rf "$dir"
       zig=$(python3 "$here/zig_gen.py" control --profile "$profile" "$dir")
-      namespace="Fuzz$(basename "$zig" .zig | sed 's/^fuzz_//')"
+      module=$(basename "$zig" .zig)
+      namespace="Fuzz${module#fuzz_}"
       stage=$(first_failure "$dir")
       [ -z "$stage" ] || { echo "control $profile: the unchanged program fails at $stage (logs in $dir)"; exit 1; }
       echo "control $profile: the unchanged translation agrees with native on every input"
