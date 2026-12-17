@@ -25,9 +25,6 @@ open Threadsync (DPart bsD bsD_size dload dstore deadlinePre)
 
 namespace Zig.Full.ThreadEventCode
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (X : ThreadEventCode Tgt)
 
 /-! `hwake`: the setter's `wake(maxInt(u32))` at `sw` by the code's `Thread.Futex.wake`: it is

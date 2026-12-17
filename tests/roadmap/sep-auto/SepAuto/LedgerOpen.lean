@@ -81,8 +81,6 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : 
 section WP
 open Zig.Conc Zig.Conc.Proto
 
-attribute [local irreducible] Proto.WP
-
 /-- Row fsym-or-witness-order: the witness is fixed by the first disjunct (`x := a`), the later
 conjunct `R x` is then not provable; the second disjunct is not tried. -/
 example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem) (n : Nat)
@@ -97,8 +95,6 @@ end WP
 
 section Os
 open Zig.Conc Zig.Conc.Proto Zig.Full.FLock Zig.Os
-
-attribute [local irreducible] Proto.WP
 
 variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}

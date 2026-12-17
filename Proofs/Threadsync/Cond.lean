@@ -20,9 +20,6 @@ open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
 `ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where

@@ -19,8 +19,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace SepAuto.WP
 
-attribute [local irreducible] Proto.WP
-
 /-- **Two segments**: a store, then a load of the word the thread owns; the load reads the
 store's value (the first segment's inferred post is the second's precondition). -/
 theorem two_segments {Tgt γ : Type} (P : Proto Tgt γ) (hpart : P.Partial) (t : ThreadId)
@@ -688,8 +686,6 @@ end SepAuto.WP
 
 namespace SepAuto.WP
 
-attribute [local irreducible] Proto.WP
-
 variable {Tgt γ α : Type} {P : Proto Tgt γ} {t : ThreadId}
   {G : ThreadId → γ} {m : Mem} {n : Nat}
 
@@ -1229,8 +1225,6 @@ end SepAuto.WP
 
 namespace SepAuto.WP
 
-attribute [local irreducible] Proto.WP
-
 /-- **Two rules on one command, told apart by a closed premise** (`wpWalk`, ledger
 wp-rule-first-match): the first unifies, but its premise `A` is not provable; the second applies
 completely and is taken. The first is not applied with `A` left. -/
@@ -1282,8 +1276,6 @@ theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : 
 end SepAuto.WP
 
 namespace SepAuto.WP
-
-attribute [local irreducible] Proto.WP
 
 /-- A value that a user definition computes (a decode of bytes, `U32At` of
 `Proofs/Atomics/StackInv.lean`). -/

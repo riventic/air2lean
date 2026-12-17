@@ -311,9 +311,6 @@ namespace LinuxWakeCode
 
 open Proto
 
--- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : LinuxWakeCode Tgt) {γ : Type} {L : FLock γ} {C : FCond γ}
   {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 

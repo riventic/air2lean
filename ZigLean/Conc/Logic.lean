@@ -294,8 +294,10 @@ theorem Safe.bind {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
 
 variable (P) in
 /-- `x` run by thread `t` from the memory `m` with depth `n` and the ghost values `G` keeps the
-protocol, and each result satisfies `Q`. -/
-def WP {α : Type} (t : ThreadId) (x : ConcM Tgt α) (Q : α → (ThreadId → γ) → Mem → Nat → Prop)
+protocol, and each result satisfies `Q`. Irreducible: a walk reasons about it only through its
+rules (`WP.bind`, `WP.liftMem`, `WP.sync`, ...), and unification never unfolds it into the run of a
+generated function; a proof that needs the run says `unfold WP`. -/
+@[irreducible] def WP {α : Type} (t : ThreadId) (x : ConcM Tgt α) (Q : α → (ThreadId → γ) → Mem → Nat → Prop)
     (G : ThreadId → γ) (m : Mem) (n : Nat) : Prop :=
   P.Safe t Q m.threads.size G (x n m)
 
@@ -304,17 +306,18 @@ namespace WP
 variable {α β : Type} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
 
 theorem mono {x : ConcM Tgt α} {Q Q' : α → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ a G m d, Q a G m d → Q' a G m d) (hx : P.WP t x Q G m n) : P.WP t x Q' G m n :=
-  Safe.mono h _ hx
+    (h : ∀ a G m d, Q a G m d → Q' a G m d) (hx : P.WP t x Q G m n) : P.WP t x Q' G m n := by
+  unfold WP at *; exact Safe.mono h _ hx
 
 theorem pure' {a : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (h : Q a G m n) :
     P.WP t (pure a : ConcM Tgt α) Q G m n := by
+  unfold WP
   show P.Safe t Q m.threads.size G (.leaf (some (.ok (a, m))))
   simp only [Safe, true_and]; exact h
 
 theorem bind {x : ConcM Tgt α} {f : α → ConcM Tgt β} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : P.WP t x (fun a G m d => P.WP t (f a) Q G m d) G m n) : P.WP t (x >>= f) Q G m n :=
-  Safe.bind (f := fun a k m => f a k m) (x n m) h
+    (h : P.WP t x (fun a G m d => P.WP t (f a) Q G m d) G m n) : P.WP t (x >>= f) Q G m n := by
+  unfold WP at *; exact Safe.bind (f := fun a k m => f a k m) (x n m) h
 
 /-- A step in `MemM`: no stop. It keeps the number of threads. It throws only `.stackOverflow`
 (premise STK-01) or, in partial correctness, an error at which the native program stops
@@ -333,6 +336,7 @@ theorem liftMem' {x : MemM α} {Q : α → (ThreadId → γ) → Mem → Nat →
         | exact .inl (by assumption)
         | exact .inr (by assumption)) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
+  unfold WP
   show P.Safe t Q m.threads.size G (.leaf (x.run m))
   match hx : (x.run m).run with
   | none =>

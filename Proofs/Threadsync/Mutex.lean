@@ -26,9 +26,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.MutexCounter Thread
 
 namespace Threadsync.MutexCounter
 
-/- The rules (`WP.bind`, `lock_wp`, …) need `WP` only as a name: unfolding it runs the program. -/
-attribute [local irreducible] Proto.WP
-
 /-- The `Counter`'s layout (module doc). -/
 def lo : Layout where
   size := 8

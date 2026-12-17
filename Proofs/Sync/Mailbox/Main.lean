@@ -28,9 +28,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Sync.Mailbox
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Handoff/IoCode.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok 34 ∧ joinedAll 0 m

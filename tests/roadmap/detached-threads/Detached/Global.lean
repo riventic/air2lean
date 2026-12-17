@@ -31,9 +31,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Conc.Detach Zig.Full Zig.Full.FAssn
 
 namespace Detached.Global
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## `slot` -/
 
 /-- `slot` (block 1) at the address `A`, holding `v`: its bytes, the knowledge of its address and

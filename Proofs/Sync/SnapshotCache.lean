@@ -43,9 +43,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Sync
 
 namespace Sync.SnapshotCache
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/Mutex.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## The code -/
 
 section Code

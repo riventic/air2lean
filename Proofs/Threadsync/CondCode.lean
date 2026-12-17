@@ -25,9 +25,6 @@ open Threadsync (DPart bsD bsD_size dload dstore deadlinePre)
 
 namespace Zig.Full.ThreadCondCode
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## The state word's halves on bits
 
 `waiters` the low and `signals` the high 16 bits (`FCond`). -/
