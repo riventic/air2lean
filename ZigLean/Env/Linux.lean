@@ -570,4 +570,96 @@ theorem close_ok {m : Mem} {fd : BitVec 32} {h : Handle} (ho : OpenAt fd m h) :
   have hoh : (openHandle fd m).run = some (.ok h) := by simp [openHandle, ho.1, ho.2]
   simp only [close, hoh]
 
+/-- **`write` of loaded, defined bytes**, read off its contract (`writeEvidence`): on an open
+handle, `n ≠ 0` bytes at `p` that load to the defined bytes `buf` give the request's result and
+the loaded memory with the host after the request. -/
+theorem write_ok {m m1 : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
+    {bytes : Array Byte} {buf : List UInt8} (ho : OpenAt fd m h) (hn : n ≠ 0) (hn64 : n < 2 ^ 64)
+    (hl : ((loadBytes p n 1).run m).run = some (.ok (bytes, m1)))
+    (hb : byteValues? bytes.toList = some buf) :
+    write (fd, p, BitVec.ofNat 64 n) m =
+      pure ((m1.host.afterWrite h buf).1, m1.putEnv .host (m1.host.afterWrite h buf).2) := by
+  have hN : (BitVec.ofNat 64 n).toNat = n := by simp [Nat.mod_eq_of_lt hn64]
+  have hev := writeEvidence.1 (fd, p, BitVec.ofNat 64 n) m trivial
+  revert hev
+  rcases hw : write (fd, p, BitVec.ofNat 64 n) m with _ | e | ⟨v, after⟩
+  · rintro ⟨ht, -⟩; cases ht
+  · rintro ⟨-, ⟨-, hno | ⟨-, -, hle⟩⟩ | ⟨-, -, -, bytes', m1', hl', hv'⟩⟩
+    · have hc := hno h ho.1
+      rw [ho.2] at hc
+      cases hc
+    · simp only [hN] at hle
+      rw [hl] at hle
+      cases hle
+    · simp only [hN] at hl'
+      rw [hl] at hl'
+      cases hl'
+      rw [hb] at hv'
+      cases hv'
+  · rintro ⟨⟨h', ho', -, hz | ⟨bytes', m1', buf', hl', hv', rfl, rfl⟩⟩, -⟩
+    · exact absurd (by simpa only [hN] using hz.1) hn
+    · obtain rfl : h' = h := Option.some.inj (ho'.1.symm.trans ho.1)
+      simp only [hN] at hl'
+      rw [hl] at hl'
+      cases hl'
+      rw [hb] at hv'
+      cases hv'
+      rfl
+
+/-- **`read` that received bytes**, read off its contract (`readEvidence`): on an open handle,
+`n ≠ 0`, received non-empty `bytes` whose store at `p` gives `m2`. -/
+theorem read_ok {m m2 : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
+    {bytes : List UInt8} (ho : OpenAt fd m h) (hn : n ≠ 0) (hn64 : n < 2 ^ 64)
+    (hr : (m.host.afterRead h n).1 = .ok bytes) (hne : bytes ≠ [])
+    (hs : ((storeBytes p 1 (received bytes)).run
+      (m.putEnv .host (m.host.afterRead h n).2)).run = some (.ok ((), m2))) :
+    read (fd, p, BitVec.ofNat 64 n) m = pure (BitVec.ofNat 64 bytes.length, m2) := by
+  have hN : (BitVec.ofNat 64 n).toNat = n := by simp [Nat.mod_eq_of_lt hn64]
+  have hev := readEvidence.1 (fd, p, BitVec.ofNat 64 n) m trivial
+  revert hev
+  rcases hw : read (fd, p, BitVec.ofNat 64 n) m with _ | e | ⟨v, after⟩
+  · rintro ⟨ht, -⟩; cases ht
+  · rintro ⟨-, -, hno | ⟨h', bytes', ho', -, hr', -, hse⟩⟩
+    · have hc := hno h ho.1
+      rw [ho.2] at hc
+      cases hc
+    · obtain rfl : h' = h := Option.some.inj (ho'.1.symm.trans ho.1)
+      simp only [hN] at hr' hse
+      rw [hr] at hr'
+      cases hr'
+      rw [hs] at hse
+      cases hse
+  · rintro ⟨⟨h', ho', hz | ⟨-, -, hpost⟩⟩, -⟩
+    · exact absurd (by simpa only [hN] using hz.1) hn
+    · obtain rfl : h' = h := Option.some.inj (ho'.1.symm.trans ho.1)
+      simp only [hN, hr] at hpost
+      obtain ⟨rfl, ⟨rfl, -⟩ | hse⟩ := hpost
+      · exact absurd rfl hne
+      · rw [hs] at hse
+        cases hse
+        rfl
+
+/-- The bytes a `read` result received (none on an error). -/
+def readGot : Except IoError (List UInt8) → List UInt8
+  | .ok bytes => bytes
+  | .error _ => []
+
+/-- **`read` that received nothing** (an error or no bytes): the raw return and the host after
+the request; no byte is stored. -/
+theorem read_ok_none {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
+    (ho : OpenAt fd m h) (hn : n ≠ 0) (hn64 : n < 2 ^ 64)
+    (hr : readGot (m.host.afterRead h n).1 = []) :
+    read (fd, p, BitVec.ofNat 64 n) m =
+      pure (readRet (m.host.afterRead h n).1, m.putEnv .host (m.host.afterRead h n).2) := by
+  have hN : (BitVec.ofNat 64 n).toNat = n := by simp [Nat.mod_eq_of_lt hn64]
+  have hoh : (openHandle fd m).run = some (.ok h) := by simp [openHandle, ho.1, ho.2]
+  simp only [read, hoh, hN, hn, ↓reduceIte]
+  revert hr
+  cases (m.host.afterRead h n).1 with
+  | error e => intro; rfl
+  | ok bytes =>
+    intro hr
+    obtain rfl : bytes = [] := hr
+    rfl
+
 end Zig.Env.Linux

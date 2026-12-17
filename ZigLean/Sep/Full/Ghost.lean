@@ -1306,5 +1306,13 @@ theorem envOwn_sep_intro {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : R r
   ⟨⟨FHeap.empty, Know.none, Ghost.envAt k v⟩, r, (FHeap.disjoint_empty _).symm,
     by simp [FHeap.empty_union, Know.none_union], envOwn_intro k v, h⟩
 
+/-- A resource of `envOwn k v ⋆ R` is one of `R` with the fragment `⟨k, v⟩` added
+(`envOwn_sep_intro` backwards). -/
+theorem envOwn_sep_elim {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : (envOwn k v ⋆ R) r) :
+    ∃ r₂, R r₂ ∧ r = ⟨r₂.heap, r₂.know, (Ghost.envAt k v).add r₂.gh⟩ := by
+  obtain ⟨r₁, r₂, -, rfl, ⟨h1, k1, g1⟩, hR⟩ := h
+  refine ⟨r₂, hR, ?_⟩
+  rw [h1, k1, g1, FHeap.empty_union, Know.none_union]
+
 end Full
 end Zig
