@@ -688,12 +688,10 @@ theorem two_ap {W : Word 32 4} (h : Two Lo W) : W.ApartL (L Lo).toLockWord := by
   · exact apS Lo
   · exact apE Lo
 
-/-- An access at one of the two words is in the `Gate` past the mutex. -/
+/-- An access at one of the two words is in the `Gate` past the mutex (`StructLo.Words.fp`). -/
 theorem two_fp {e : FootprintEntry} {W : Word 32 4} (hW : Two Lo W)
-    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off := by
-  rcases hW with rfl | rfl
-  · exact ⟨h.1, by rw [h.2.1]; exact Nat.le_refl _⟩
-  · exact ⟨h.1, by rw [h.2.1]; show Lo.so ≤ Lo.so + 4; omega⟩
+    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off :=
+  twoW.fp (fun _ hV => by rcases hV with rfl | rfl <;> simp [Layout.WS, Layout.WE]) hW h
 
 /-- **A step of the condition's code keeps `U`** (`FLock.Fits.kstep` of `FCond.prim`). -/
 theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : CPh) (q : LPh)

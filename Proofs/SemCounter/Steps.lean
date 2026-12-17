@@ -487,7 +487,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
         fun l _ hw => hs.cells hw,
       hu.um.blk.of_block fun _ _ hb => hs.block hb, hwS, hwE, fun w hw => ?_⟩
     · exact hu.um.shape.congr hth (funext fun u => (hph u).1)
-    · rcases (hs.fp he).imp_right fun h => h.elim (two_fp hW2) (two_fp (.inr rfl)) with
+    · rcases (hs.fp he).imp_right fun h => h.elim (twoW.fp (fun _ => two_o) hW2) (twoW.fp (fun _ => two_o) (.inr rfl)) with
         h' | ⟨-, ho⟩
       · rcases hu.um.io e h' hr with ⟨hk, h''⟩ | h''
         · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩

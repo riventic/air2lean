@@ -563,10 +563,10 @@ theorem three_ap {W : Word 32 4} (h : Three Lo W) : W.ApartL (L Lo).toLockWord :
   · exact apE
   · exact apV
 
-/-- An access at one of the three words is in the `Box` past the mutex. -/
+/-- An access at one of the three words is in the `Box` past the mutex (`StructLo.Words.fp`). -/
 theorem three_fp {e : FootprintEntry} {W : Word 32 4} (hW : Three Lo W)
     (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off :=
-  ⟨h.1.trans (threeW.b hW), h.2.1 ▸ three_o hW⟩
+  (threeW (Lo := Lo)).fp (fun _ => three_o) hW h
 
 /-! ## The threads' places -/
 

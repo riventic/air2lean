@@ -24,8 +24,9 @@ walks `main` and `work` of its generated code with the steps here.
   or `work` (`Ph`), with its number of increments.
 - **The lock** (`L`, `FLock.prod`): the mutex owns the counter, whose value is the number of
   increments of both threads (`R`).
-- **The protocol's rest** (`IoRest`): the bytes of `io` (0.16.0 and 0.17.1: read-shared, `IoR`)
-  and the `Counter`'s full extent, which pins the block for every thread's step (`blk_of`).
+- **The protocol's rest** (`Lo.st.IoRest`, the library's `StructLo` with no words in the rest):
+  the bytes of `io` (0.16.0 and 0.17.1: read-shared, `Lo.st.IoR`) and the `Counter`'s full
+  extent, which pins the block for every thread's step (`StructLo.blk_ofG`).
 - **The rest of the invariant** (`U`): the threads (`Shape`) and the read shares of `io`.
   Actual caller parts, including each thread's plain fragments, remain owned by `FLock.Inv`.
 -/
@@ -378,7 +379,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
     ∃ rp, rp.Plain ∧ (proto Lo workOf).inv (upd G0 0 (gPre rp)) m := by
   have hok := Lo.ok
-  have hA4 : A % 4 = 0 := Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hok.2.2.2.2 (Nat.dvd_of_mod_eq_zero hA))
+  have hA4 : A % 4 = 0 := StructLo.mod_of_dvd (S := Lo.st) hok.2.2.2.2 hA
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   have hs4 : (Enc.encode (0 : BitVec 32)).size = 4 := LawfulEnc.size_encode _

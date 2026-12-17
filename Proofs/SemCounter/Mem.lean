@@ -144,11 +144,6 @@ theorem two_ap {W : Word 32 4} (h : Two W) : W.ApartL L.toLockWord := by
   · exact apS
   · exact apE
 
-/-- An access at one of the two words is in the `SemCounter` past the mutex. -/
-theorem two_fp {e : FootprintEntry} {W : Word 32 4} (hW : Two W)
-    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ 28 ≤ e.off :=
-  ⟨h.1.trans (twoW.b hW), h.2.1 ▸ two_o hW⟩
-
 /-- **A step of `t` at one of the condition's words on its own part** (an `FStepIn` with the
 mutex's word and the rest without `W`'s cells in its frame): `UM` with `W`'s new cells, the other
 word kept. -/

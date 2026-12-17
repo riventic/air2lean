@@ -479,7 +479,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
     rw [FCond.RegW.congr hS] at hj; rw [hS]
     have h1 : m.clocks[1]! = #[] := getElem!_neg m.clocks 1 (by rw [hcs, hs1]; decide)
     rcases hu.reg j hj with h' | ⟨h', -⟩
-    · rw [h1] at h'; exact .inl (VClock.le_trans h' (StructLo.le_nil _))
+    · rw [h1] at h'; exact .inl (VClock.le_trans h' (VClock.le_default _))
     · rw [hG1] at h'; cases h'
   · intro h; rw [hX0] at h; cases h
   · intro h; rw [hX1] at h; cases h
