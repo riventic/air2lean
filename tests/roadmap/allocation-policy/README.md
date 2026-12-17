@@ -28,7 +28,9 @@ policies written as Zig functions. A supervisor thread receives the main thread'
 `munmap` and `mremap` calls through seccomp user notification (`SECCOMP_RET_USER_NOTIF`, no
 privileges needed) and either answers `ENOMEM` or lets the kernel perform the call, deciding as
 `Mem.mapDenied` does. The lines are recorded in `expected-linux.txt` (x86_64-linux, Linux 7.0,
-Zig 0.17.1, `ReleaseSafe`).
+Zig 0.17.1, `ReleaseSafe`); stock Zig 0.16.0 on x86_64-linux and Zig 0.17.1 on aarch64-linux (a
+Docker `linux/arm64` container, Linux 7.0) print the same lines (2026-12-17). The model side is
+the x86_64-linux translation only.
 
 What the native run shows: the kernel returned `ENOMEM` to the unchanged std code at exactly the
 calls the policy denies, several times in one run, that code took the `OutOfMemory` path the
