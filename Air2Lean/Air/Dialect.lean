@@ -74,6 +74,15 @@ def intPaddingExtended : ZigVersion → Bool
   | v0_14_1 | v0_15_2 | v0_16_0 => false
   | v0_17_1 => true
 
+/-- How Zig lays out an `f80` where `long double` is not `f80` (every qualified target but
+x86_64): the byte widths of the integer words it stores its 80 bits in, lowest word first
+(`Zig.floatEncOf`'s `words`). Up to 0.16 one `u80` (`[]`); from 0.17 the 64-bit mantissa, then the
+16-bit sign and exponent, each at the target's byte order (`[8, 2]`; native:
+`tests/roadmap/big-endian/f80.zig`). At little endian both are the same bytes. -/
+def f80Words : ZigVersion → List Nat
+  | v0_14_1 | v0_15_2 | v0_16_0 => []
+  | v0_17_1 => [8, 2]
+
 /-- The compiler_rt float routines whose results differ by version (`docs/floats.md`
 §Per-version differences; `--float-semantics compiler-rt`). -/
 inductive CompilerRt where
@@ -245,6 +254,12 @@ structure Target where
   /-- C's `long double` alignment, which Zig gives `f128` when `long double` is `f128`
   (`longDoubleBits = 128`): 8 on s390x. -/
   longDoubleAlign : Nat := 16
+  /-- The Zig versions at which an `f80` aligns to 8, not 16. Where `long double` is not `f80`,
+  Zig lays it out as a `u80` up to 0.16 (the integer alignment, `intAlign8`) and as a 64-bit and a
+  16-bit word from 0.17 (`ZigVersion.f80Words`, aligned as a `u64`): s390x at every version,
+  mips64 at 0.14.1 and 0.17.1 (`tests/roadmap/big-endian/f80.zig`). Unprobed targets keep 16; the
+  alignment comparison rejects an `f80` in memory there if the compiler disagrees. -/
+  f80Align8 : List ZigVersion := []
   /-- The Zig versions at which a vector aligns to at most 8 bytes, not its size: s390x from 0.17
   (whatever the CPU: `-mcpu=arch8` too). -/
   vecAlign8 : List ZigVersion := []
@@ -301,12 +316,14 @@ def Target.qualified : List Target := [
     requiredFeatures := ["fp_armv8"], atomicBits := 128,
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := ZigVersion.all, longDoubleAlign := 8, vecAlign8 := [.v0_17_1],
+    intAlign8 := ZigVersion.all, longDoubleAlign := 8, f80Align8 := ZigVersion.all,
+    vecAlign8 := [.v0_17_1],
     f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64, lanePtrProbe := true },
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := [.v0_14_1], f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
+    intAlign8 := [.v0_14_1], f80Align8 := [.v0_14_1, .v0_17_1],
+    f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
   -- `lanePtrProbe`: the probe runs under Node's WASI; LLVM lays out wasm32-freestanding the same
   -- (one data layout for both OSes).
   { arch := "wasm32", os := "freestanding", pointerBits := 32, endian := .little,
@@ -449,6 +466,14 @@ def intAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.intAlign8)
 def f128AlignCap (d : Dialect) : Option Nat :=
   d.target?.bind fun t =>
     if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
+
+/-- The cap on `f80`'s alignment at this version (`Target.f80Align8`), if any. -/
+def f80AlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.f80Align8)
+
+/-- The words of an `f80` in memory (`ZigVersion.f80Words`); `[]` where `long double` is `f80`
+and at little endian, where every word split gives the same bytes. -/
+def f80Words (d : Dialect) : List Nat :=
+  if !d.bigEndian || d.target?.any (·.longDoubleBits == 80) then [] else d.version.f80Words
 
 /-- The cap on a vector's alignment at this version (`Target.vecAlign8`), if any. -/
 def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)

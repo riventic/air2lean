@@ -347,9 +347,14 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   | some (.int signed bits) => intStorageEnc intExt order layouts id signed bits
   -- A float, a vector under the profile's alignment cap (`Layout.alignCap`): the encoding at the
   -- profile's byte order with that cap (`Zig.capAlign`, `ZigLean/Endian.lean`).
+  -- An `f80` stored as integer words (`Layout.floatWords`) names them after the cap.
   | some (.float bits) =>
-    (alignCapBelow layouts id (Zig.intAlign bits)).map fun c =>
-      s!"Zig.floatEncOf {order} .f{bits} (some {c})"
+    let cap := alignCapBelow layouts id (Zig.intAlign bits)
+    match ((layouts[id]?).map (·.floatWords)).getD [] with
+    | [] => cap.map fun c => s!"Zig.floatEncOf {order} .f{bits} (some {c})"
+    | ws =>
+      let capTerm := match cap with | some c => s!"(some {c})" | none => "none"
+      some s!"Zig.floatEncOf {order} .f{bits} {capTerm} {ws}"
   | some (.ptr size ..) =>
     if !nullablePtrTy types layouts id then none
     else if ptrBits != 64 then

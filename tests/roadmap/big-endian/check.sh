@@ -9,12 +9,17 @@
 #                             build the library BigEndian (tests/roadmap/lakefile.toml: the
 #                             translations, their Diff modules and BigEndian.Proofs), compare the
 #                             model's lines with the retained native observations
-#                             (observed/<version>-<arch>-linux-musl-ReleaseSafe.txt), and check
+#                             (observed/<version>-<arch>-linux-musl-ReleaseSafe.txt) and, for a
+#                             fixture with a `<source>_native.zig` (f80.zig), its Diff module's
+#                             lines with observed/<source>-<version>-<arch>-linux.txt, and check
 #                             the big-endian rejections of every version (test_cli.py)
-#   check.sh --native VERSION build native.zig with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for
-#                             s390x-linux-musl, mips64-linux-muslabi64 and x86_64-linux-musl, run
-#                             each, and compare its output with the retained observation (which
-#                             the default run compares with the model)
+#   check.sh --native VERSION build native.zig and the endian-aware test of each fixture that
+#                             declares VERSION for native runs (`native_versions_of`) with a stock
+#                             Zig VERSION (AIR2LEAN_ZIG_NATIVE) for s390x-linux-musl,
+#                             mips64-linux-muslabi64 and x86_64-linux-musl, run each, and compare
+#                             native.zig's output with the retained observation where VERSION has
+#                             one (which the default run compares with the model); likewise each
+#                             such fixture's `<source>_native.zig`, after running the fixture's test
 #
 # The AIR is declared in exports.json and pinned by exports.lock.json (the default run checks the
 # lock; scripts/fixture-exports.py verify|export big-endian re-exports it).
@@ -45,17 +50,27 @@ read -ra versions <<<"$(versions_of big_endian | tr '\n' ' ')"
 pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_64)
 # The fixtures with their own translations, proofs and endian-aware native test: library:source.
 fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes WideAlign:wide_align
-  AggBytes:agg_bytes)
+  AggBytes:agg_bytes F80:f80)
+# The Zig versions whose stock compiler runs a fixture's endian-aware native test (`--native`)
+# beyond those exports.json exports it for: source:versions. Every claim that a test passes
+# natively at a version is backed by `check.sh --native` at that version.
+native_extra=(vector_lanes:0.15.2,0.14.1 agg_bytes:0.15.2,0.14.1)
+native_versions_of() {
+  versions_of "$1"
+  for e in "${native_extra[@]}"; do [ "${e%%:*}" != "$1" ] || tr , '\n' <<<"${e#*:}"; done
+}
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
     version=$2
-    # The endian-aware tests of the fixtures exported by this version.
+    # The endian-aware tests of the fixtures that declare this version for native runs.
     tests=()
     for fixture in "${fixtures[@]}"; do
-      if versions_of "${fixture#*:}" | grep -qxF "$version"; then tests+=("${fixture#*:}"); fi
+      # `grep` reads the whole list (no `-q`): an early exit would SIGPIPE the writer and, under
+      # pipefail, silently drop the fixture.
+      if native_versions_of "${fixture#*:}" | grep -xF "$version" >/dev/null; then tests+=("${fixture#*:}"); fi
     done
-    [ "${#tests[@]}" -gt 0 ] || { echo "no fixture is exported by Zig $version" >&2; exit 2; }
+    [ "${#tests[@]}" -gt 0 ] || { echo "no fixture runs natively with Zig $version" >&2; exit 2; }
     # big_endian.zig's native output is compared where an observation is retained.
     observed=true
     [ -f "$case_dir/observed/$version-x86_64-linux-musl-ReleaseSafe.txt" ] || observed=false
@@ -93,11 +108,19 @@ case "${1:---check}" in
       fi
       # The endian-aware tests of names.zig (`@tagName`, `@errorName`, a stored name's length
       # bytes), packed_bits.zig (packed unions, packed structs with a float field),
-      # vector_lanes.zig (vectors in memory, lane pointers), wide_align.zig (alignment caps) and
-      # agg_bytes.zig (the bytes of an optional, a tagged union and an auto struct).
+      # vector_lanes.zig (vectors in memory, lane pointers), wide_align.zig (alignment caps),
+      # agg_bytes.zig (the bytes of an optional, a tagged union and an auto struct) and f80.zig
+      # (`f80` in memory).
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
+        # A fixture with a `<source>_native.zig` prints lines its Diff module prints from the
+        # model: its output is retained per version and target.
+        if [ -f "$case_dir/${test}_native.zig" ]; then
+          "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target "$arch-linux-$abi" \
+            -femit-bin="$work/${test}_native-$arch" "$case_dir/${test}_native.zig"
+          bins+=("${test}_native")
+        fi
       done
       # mips64 runs through the Docker VM's qemu-mips64 binfmt handler (concurrency.sh).
       [ "$arch" != mips64 ] || for bin in "${bins[@]}"; do
@@ -108,7 +131,13 @@ case "${1:---check}" in
         diff -u "$case_dir/observed/$version-$arch-linux-musl-ReleaseSafe.txt" "$work/native-$arch.txt"
         echo "native $arch-linux-$abi ($version) matches the retained observation ($(wc -l < "$work/native-$arch.txt" | tr -d " ") lines)"
       fi
-      for test in "${tests[@]}"; do run "$arch" "$test-$arch"; done
+      for test in "${tests[@]}"; do
+        run "$arch" "$test-$arch"
+        [ -f "$case_dir/${test}_native.zig" ] || continue
+        run "$arch" "${test}_native-$arch" > "$work/${test}_native-$arch.txt"
+        diff -u "$case_dir/observed/$test-$version-$arch-linux.txt" "$work/${test}_native-$arch.txt"
+        echo "native ${test}_native $arch-linux-$abi ($version) matches the retained observation"
+      done
     done
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check|--native VERSION]' >&2; exit 2; } ;;
@@ -122,6 +151,7 @@ trap 'rm -rf "$work"' EXIT
 # A retained translation with its version as a namespace component: `BigEndian.<V>.` dropped.
 unversioned() { sed -E 's/BigEndian\.V[0-9_]+\./BigEndian./' "$1"; }
 mains=()
+observations=()
 for v in "${versions[@]}"; do
   V="V${v//./_}"
   gen="$case_dir/BigEndian/$V"
@@ -148,10 +178,10 @@ for v in "${versions[@]}"; do
   cmp "$work/gen-$v.diff" "$case_dir/expected-gen.diff"
 done
 # names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
-# float field), vector_lanes.zig (vectors in memory), wide_align.zig (alignment caps) and
-# agg_bytes.zig (aggregates' bytes), each at the versions exports.json exports it for: the
-# retained translations are the fresh ones, and the version's proofs (BigEndian.<Lib>.<V>.Proofs,
-# built with the library) are the written 0.17.1 ones renamed.
+# float field), vector_lanes.zig (vectors in memory), wide_align.zig (alignment caps),
+# agg_bytes.zig (aggregates' bytes) and f80.zig (`f80` in memory), each at the versions
+# exports.json exports it for: the retained translations are the fresh ones, and the version's
+# proofs (BigEndian.<Lib>.<V>.Proofs, built with the library) are the written 0.17.1 ones renamed.
 for fixture in "${fixtures[@]}"; do
   lib=${fixture%%:*} src=${fixture#*:}
   for v in $(versions_of "$src"); do
@@ -165,10 +195,24 @@ for fixture in "${fixtures[@]}"; do
     done
     [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
       "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
+    # A fixture with a `<source>_native.zig`: its Diff module (the written 0.17.1 one renamed)
+    # prints the model's lines per target (a `main` named after the architecture).
+    [ -f "$case_dir/${src}_native.zig" ] || continue
+    [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
+      "$case_dir/BigEndian/$lib/V0_17_1/Diff.lean" --subst "V0_17_1=$V"
+    for pair in "${pairs[@]}"; do
+      arch=$(cut -d: -f3 <<<"$pair")
+      mains+=("BigEndian.$lib.$V.Diff:BigEndian.$lib.$V.Diff.$arch")
+      observations+=("$src-$v-$arch-linux:BigEndian.$lib.$V.Diff.$arch")
+    done
   done
 done
 python3 -B scripts/fixtures.py build BigEndian
 python3 -B scripts/fixtures.py run "$work/out" "${mains[@]}"
+for o in "${observations[@]}"; do
+  diff -u "$case_dir/observed/${o%%:*}.txt" "$work/out/${o#*:}.txt"
+  echo "${o%%:*}: the model's $(wc -l < "$work/out/${o#*:}.txt" | tr -d ' ') lines match the native observation"
+done
 for v in "${versions[@]}"; do
   V="V${v//./_}"
   for pair in "${pairs[@]}"; do
