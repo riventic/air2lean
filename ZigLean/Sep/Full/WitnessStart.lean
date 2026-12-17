@@ -274,7 +274,7 @@ def gclaimsAt (n : Nat) (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
 (`globals_append`). -/
 theorem gclaims_append (gs rest : List (Array Byte × Nat × BlockKind)) :
     gclaims (gs ++ rest) = (gclaimsAt gs.length rest ⋆ gclaims gs) :=
-  sepN_list_append (fun j g => bclaim j 0 g.1.size) gs rest
+  sepN_list_append (fun j (g : Array Byte × Nat × BlockKind) => bclaim j 0 g.1.size) gs rest
 
 /-- **Add the claims of existing blocks to the same memory and frame.** Neither the owned part
 nor its frame may already claim one of the named blocks. The original assertion stays beside
