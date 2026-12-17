@@ -465,17 +465,25 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
     · split
       · split
         · refine okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun xs hxs => ?_
-          refine okR_bind' (Q := fun ys : List Value => ∀ y ∈ ys, P y) ?_ fun ys hys => ?_
-          · split
-            · exact hP.vecOperand_ok (hops _ (by simp [opVals]))
-            · exact okR_pure (by simp)
-          · refine okR_bind' (Q := fun ls : List Value => ∀ x ∈ ls, P x) ?_ fun ls hls =>
+          -- The lanes of the mask, from the lanes of `a`, of `b` (`ys`) and the mask's values.
+          have hfin : ∀ ys : List Value, (∀ y ∈ ys, P y) → ∀ ms : List ShuffleLane,
+              (∀ s ∈ ms, ∀ v ∈ laneVals s, OkR P (operand f E v)) →
+              OkR P (do pure (Value.ofList (← ms.mapM (shuffleLane f E xs ys)))) := by
+            intro ys hys ms hms
+            refine okR_bind' (Q := fun ls : List Value => ∀ x ∈ ls, P x) ?_ fun ls hls =>
               okR_pure ((hP.ofList ls).2 hls)
             intro ls hls
             exact Result.mapM_ok _ _ ls hls fun l hl r hr =>
-              hP.shuffleLane_ok l hxs hys (fun v hv => hops v (by
+              hP.shuffleLane_ok l hxs hys (hms l hl) r hr
+          split
+          · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun ys hys =>
+              hfin ys hys _ fun s hs v hv => hops v (by
                 simp only [opVals, List.mem_cons, List.mem_append, List.mem_flatMap]
-                first | exact .inr ⟨l, hl, hv⟩ | exact .inr (.inr ⟨l, hl, hv⟩))) r hr
+                first | exact .inr ⟨s, hs, hv⟩ | exact .inr (.inr ⟨s, hs, hv⟩))
+          · exact okR_bind' (Q := fun ys : List Value => ∀ y ∈ ys, P y) (okR_pure (by simp))
+              fun ys hys => hfin ys hys _ fun s hs v hv => hops v (by
+                simp only [opVals, List.mem_cons, List.mem_append, List.mem_flatMap]
+                first | exact .inr ⟨s, hs, hv⟩ | exact .inr (.inr ⟨s, hs, hv⟩))
         · exact okR_stuck
       · exact okR_stuck
     · exact okR_bind' (hops _ (by simp [opVals])) fun w hw => hP.laneCast_ok hw
