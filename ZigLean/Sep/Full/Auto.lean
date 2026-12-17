@@ -3530,7 +3530,7 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
     -- hypothesis's `some w` after the callee's `m k` was substituted): the fields' equations
     -- (`injection`), each split again, so that `v = w` is substituted (ledger
     -- #ctor-eq-injection)
-    if (← isCaseCtorApp l) && (← isCaseCtorApp r) && l.getAppFn == r.getAppFn then
+    if l.getAppFn == r.getAppFn && (← isCaseCtorApp l) then
       let s ← saveState
       try
         if let .subgoal g' hs _ ← injection g h then return ← destructAll g' hs
