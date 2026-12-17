@@ -27,7 +27,7 @@ if (cd "$tree" && python3 -B scripts/fixtures.py build AllocPolicy.Os) > "$work/
   exit 1
 fi
 if ! grep -q 'AllocPolicy/Os.lean' "$work/build.log" || ! grep -q 'did not evaluate to' "$work/build.log" ||
-    ! grep -q 'budget-held' "$work/build.log"; then
+    ! grep -qF 'lineOf "budget-held"' "$work/build.log"; then
   cat "$work/build.log" >&2
   echo "allocation-policy mutant: the build failed, but not at AllocPolicy.Os's #guard" >&2
   exit 1

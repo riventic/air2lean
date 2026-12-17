@@ -42,7 +42,10 @@ translated from their Zig code ([allocator-identity.md](allocator-identity.md)).
 primitives: `mmap` and a growing `mremap` fail exactly when `rawAlloc` would
 (`mapDenied_iff`), so the oracle embedding holds for them too (`mapDenied_asOracle`,
 `ZigLean/Os/MmapRun.lean`). The budget counts the live mappings (`Block.heldBytes`: a mapping's
-bytes from its first live offset), so it bounds the live mapped total; before M03's OS-level
+bytes from its first live offset, as the calls requested them; the page allocator requests whole
+pages), so it bounds the live mapped total. Not counted: the part of a mapping lent to a running
+thread as its stack (`Zig.Os.Linux.giveStack` moves the first live offset past it until the thread
+ends), as stack frames are not counted either; before M03's OS-level
 cases it counted heap blocks only, and under translated allocators, where every allocation is a
 mapping, it bounded each request alone (three held two-page mappings under a five-page budget
 were all allowed). A growing `mremap` is decided at its new length on top of the live bytes,

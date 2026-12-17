@@ -52,12 +52,13 @@ instance : Enc Allocator where
     if (← handleOfBytes 16 bs) = .allocator then pure ⟨⟩ else throw .unspecified
 
 /-- The bytes a block holds as an allocation: a heap block's bytes, an OS mapping's live bytes
-(from `lo` on, `BlockKind.mapped`); none for the other kinds. -/
+(from `lo` on, `BlockKind.mapped`). Stack frames and globals are no allocation of an allocator,
+so a budget does not count them. -/
 def Block.heldBytes (blk : Block) : Nat :=
   match blk.kind with
   | .heap => blk.bytes.size
   | .mapped lo => blk.bytes.size - lo
-  | _ => 0
+  | .stack | .global | .constGlobal => 0
 
 /-- The bytes of the live allocations: heap blocks and OS mappings (`Block.heldBytes`). Under
 `--allocator-model translated` every allocation is a mapping (`Zig.Os.mmap`), so a budget bounds

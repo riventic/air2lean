@@ -38,6 +38,9 @@ model gives it (the outcome bits), every call the policy allows was made (the at
 every block was unmapped at the end (live 0). What it does not show: that a kernel under real
 memory pressure denies these calls. The decision is our supervisor's, as in the model it is the
 policy's; OSM-01 only assumes the kernel may deny any mapping, with `ENOMEM` and no other effect.
+The supervisor is test machinery, not part of any claim: no theorem rests on it, and its
+bookkeeping (live bytes from the call lengths, which the page allocator passes page-aligned)
+only has to agree with the model on these runs, which the comparison checks.
 
 **Checks** (`check.sh`): `AllocPolicy.Os` elaborates (its `#guard`s), its lines equal
 `expected-linux.txt`, and with `AIR2LEAN_NATIVE_ZIG` on Linux the native run does too. The

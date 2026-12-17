@@ -48,7 +48,16 @@ python3 -B scripts/check-tree.py create "$tree" \
   --replace "$here/AllocPolicy/PolicyLinux.lean=$work/PolicyLinux-0.16.0.lean"
 (cd "$tree" && lines "$work/lines-0.16.0")
 bash "$here/mutant.sh"
-if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ] && [ "$(uname -s)" = Linux ]; then
+if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
+  # The supervisor needs a Linux kernel with 4 KiB pages (the cases are written in them); under
+  # Rosetta the translator's own mapping calls on the main thread would be counted and denied.
+  [ "$(uname -s)" = Linux ] || { echo 'allocation-policy: the native run needs Linux' >&2; exit 1; }
+  [ "$(getconf PAGESIZE)" = 4096 ] || { echo 'allocation-policy: the native cases need 4 KiB pages' >&2; exit 1; }
+  source scripts/rosetta.sh
+  if air2lean_under_rosetta; then
+    echo 'allocation-policy: the native run needs a Linux kernel, not Rosetta' >&2
+    exit 1
+  fi
   "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe -mcpu=baseline "$here/native.zig" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native"
   "$work/native" 2> "$work/native.txt"

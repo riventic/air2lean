@@ -45,25 +45,36 @@ fn never(_: usize, _: usize) bool {
 /// supervisor reads and writes it only while the main thread is blocked in a notified call.
 var current: Policy = .{};
 var armed = std.atomic.Value(bool).init(false);
-var attempts: usize = 0;
-var live: usize = 0;
+var attempts = std.atomic.Value(usize).init(0);
+var live = std.atomic.Value(usize).init(0);
 var listener = std.atomic.Value(i32).init(-1);
 
 fn denied(n: usize) bool {
     const p = current;
-    const i = attempts;
+    const i = attempts.load(.acquire);
     if (p.fail_at == i or p.max_bytes < n or std.mem.indexOfScalar(usize, p.failures, i) != null) return true;
     if (p.fails(i, n)) return true;
-    if (p.budget) |b| return b < live +| n;
+    if (p.budget) |b| return b < live.load(.acquire) +| n;
     return false;
 }
 
 /// One allocation attempt of `n` bytes growing the live mappings by `grow` bytes if allowed.
 fn attempt(n: usize, grow: usize) bool {
     const deny = denied(n);
-    attempts += 1;
-    if (!deny) live += grow;
+    _ = attempts.fetchAdd(1, .acq_rel);
+    if (!deny) _ = live.fetchAdd(grow, .acq_rel);
     return deny;
+}
+
+fn unmapped(n: usize) void {
+    live.store(live.load(.acquire) -| n, .release);
+}
+
+/// The live accounting counts call lengths, as the model counts a mapping's bytes: it agrees
+/// with the kernel's pages only for page-aligned lengths, which the page allocator passes.
+fn pageAligned(n: u64) usize {
+    if (n % std.heap.pageSize() != 0) fatal("a mapping call with a length that is no page multiple");
+    return @intCast(n);
 }
 
 fn supervise() void {
@@ -82,19 +93,19 @@ fn supervise() void {
         if (armed.load(.acquire)) {
             const d = req.data;
             const deny = switch (d.nr) {
-                @intFromEnum(linux.SYS.mmap) => attempt(@intCast(d.arg1), @intCast(d.arg1)),
+                @intFromEnum(linux.SYS.mmap) => attempt(pageAligned(d.arg1), pageAligned(d.arg1)),
                 @intFromEnum(linux.SYS.munmap) => blk: {
-                    live -|= @as(usize, @intCast(d.arg1));
+                    unmapped(pageAligned(d.arg1));
                     break :blk false;
                 },
                 @intFromEnum(linux.SYS.mremap) => blk: {
-                    const old: usize = @intCast(d.arg1);
-                    const new: usize = @intCast(d.arg2);
+                    const old = pageAligned(d.arg1);
+                    const new = pageAligned(d.arg2);
                     if (new <= old) {
-                        live -|= old - new;
+                        unmapped(old - new);
                         break :blk false;
                     }
-                    break :blk attempt(@intCast(d.arg2), new - old);
+                    break :blk attempt(new, new - old);
                 },
                 else => false,
             };
@@ -120,11 +131,15 @@ fn stmt(code: u16, k: u32) SockFilter {
 /// Send this thread's `mmap`, `munmap` and `mremap` to the supervisor (not its other threads':
 /// no `TSYNC`, so the supervisor's own calls run unfiltered).
 fn install() void {
-    const ld_nr = 0x20; // BPF_LD | BPF_W | BPF_ABS, offset 0: `seccomp_data.nr`
+    const ld = 0x20; // BPF_LD | BPF_W | BPF_ABS: `seccomp_data.nr` at 0, `.arch` at 4
     const jeq = 0x15; // BPF_JMP | BPF_JEQ | BPF_K
     const ret = 0x06; // BPF_RET | BPF_K
+    // A call of another syscall ABI (x86_64's i386 or x32 calls) has other numbers: allowed.
     const filter = [_]SockFilter{
-        stmt(ld_nr, 0),
+        stmt(ld, 4),
+        .{ .code = jeq, .jt = 1, .jf = 0, .k = @intFromEnum(linux.AUDIT.ARCH.current) },
+        stmt(ret, seccomp.RET.ALLOW),
+        stmt(ld, 0),
         .{ .code = jeq, .jt = 3, .jf = 0, .k = @intFromEnum(linux.SYS.mmap) },
         .{ .code = jeq, .jt = 2, .jf = 0, .k = @intFromEnum(linux.SYS.munmap) },
         .{ .code = jeq, .jt = 1, .jf = 0, .k = @intFromEnum(linux.SYS.mremap) },
@@ -146,14 +161,14 @@ fn case(name: []const u8, p: Policy, hold: bool, sizes: []const usize) void {
     var s = [6]usize{ 0, 0, 0, 0, 0, 0 };
     @memcpy(s[0..sizes.len], sizes);
     current = p;
-    attempts = 0;
-    live = 0;
+    attempts.store(0, .release);
+    live.store(0, .release);
     armed.store(true, .release);
     const bits = policy.policy_run(hold, sizes.len, s[0], s[1], s[2], s[3], s[4], s[5]);
     armed.store(false, .release);
     std.debug.print("policy {s} ", .{name});
     for (0..sizes.len) |i| std.debug.print("{d}", .{(bits >> @intCast(i)) & 1});
-    std.debug.print(" attempts {d} live {d}\n", .{ attempts, live });
+    std.debug.print(" attempts {d} live {d}\n", .{ attempts.load(.acquire), live.load(.acquire) });
 }
 
 fn evenAttempt(i: usize, _: usize) bool {
