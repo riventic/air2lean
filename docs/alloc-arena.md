@@ -37,15 +37,14 @@ rejects the same AIR):
 * **Pointer casts over a cyclic error-free type graph.** `Node.allocatedSliceUnsafe`,
   `beginResize`, `loadBuf`, `reset`, `alloc`, `free` and `resize` cast between `*Node` and its
   bytes, and `Node` points to itself (`next: ?*Node`). The capability scan of a cast's pointee
-  (`castErrorCapability`, `Air2Lean/Check.lean`; every allocator model) counts reachable error
-  storage, so a type met again on the path adds nothing. Where that scan does not finish (the
-  `*anyopaque` fields below), it falls back to the bounded closed-graph proof that global aliases
-  already use (`closedErrorFreeAliasGraph`): no type reachable from the pointee is an error set or
-  error union. A cyclic cast that reaches an error union stays rejected (`test_cli.py`).
+  (`castErrorCapability`, `Air2Lean/Check.lean`; every allocator model, also for global
+  aliases) is reachability of error storage, so a type met again adds nothing. A cyclic cast
+  that reaches an error union stays rejected (`test_cli.py`).
 * **`*anyopaque` fields.** The arena state contains `child_allocator.ptr: *anyopaque`, so the
-  recovery of `*ArenaAllocator` from `ctx` met an opaque type. In that fallback a `*anyopaque`
-  edge is not followed: an opaque pointee is no typed storage, and every recovery of a typed
-  pointer from it is itself a checked cast (`fromOpaque`).
+  recovery of `*ArenaAllocator` from `ctx` meets an opaque type. The walk does not follow a
+  `*anyopaque` edge: an opaque pointee is no typed storage, and every recovery of a typed
+  pointer from it is itself a checked cast (`fromOpaque`,
+  [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)).
 * **`unordered` loads of packed structs.** `endResize` asserts on
   `@atomicLoad(Size, &node.size, .unordered)`. `Zig.atomicLoadUnorderedAsC`
   (`ZigLean/Conc/AtomicWord.lean`) is the integer `unordered` load, decoded with the packed

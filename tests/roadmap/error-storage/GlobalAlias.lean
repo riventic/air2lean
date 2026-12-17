@@ -23,6 +23,13 @@ private def global (ty : TyId) (value : Val) : Global :=
 private def errorGlobal := global 0 (.err 0 "Beta")
 private def structGlobal := global 5 (.agg 5 #[.int 1 37, .err 0 "Gamma"])
 private def unionGlobal := global 6 (.errUnionOk 6 (.int 1 53))
+/-- 1100 distinct struct types from id `start` on, each holding the next and the last `last`:
+more types than the capability walk visits (1024), so it cannot finish. -/
+private def budgetChain (start last : Nat) : Array Ty :=
+  (Array.range 1100).map fun k =>
+    .struct s!"BudgetLink{k}" "auto" #[("next", if k + 1 == 1100 then last else start + k + 1)]
+private def budgetChainLayouts : Array Layout :=
+  Array.replicate 1100 {size := some 2, align := some 2, offsets := #[0]}
 private def base (name : String) (g : Global) : Func :=
   {dialect := { Dialect.ofVersion .v0_16_0 with backend := "stage2_x86_64" }, name := "folded_alias." ++ name, params := #[], ret := 1, types, layouts, globals := #[g], body := #[]}
 private def loadAt (name : String) (g : Global) (pty off : Nat) : Func :=
@@ -50,7 +57,9 @@ def main : IO Unit := do
   let recursiveOpaque := recursiveCase "recursiveOpaque" #[.other "unresolved"]
   let recursiveInferred := recursiveCase "recursiveInferredError" #[.errorSet none]
   let recursiveUnknown := { recursiveCase "recursiveUnknown" #[.int false 16] with types := #[.void, .ptr "one" false 2, .struct "RecursiveAlias" "auto" #[("next", 1), ("missing", 99)], .int false 16] }
-  let recursiveBudget := { recursiveCase "recursiveBudget" #[.int false 16] with types := #[.void, .ptr "one" false 2, .struct "RecursiveBudget" "auto" (#[("next", 1)] ++ ((Array.range 1024).map fun k => (s!"v{k}", 3))), .int false 16] }
+  let recursiveBudget := { recursiveCase "recursiveBudget" #[.int false 16] with
+    types := #[.void, .ptr "one" false 2, .struct "RecursiveBudget" "auto" #[("next", 1), ("chain", 4)], .int false 16] ++ budgetChain 4 3
+    layouts := #[scalar 0 1, pointer 8, {size := some 16, align := some 8, offsets := #[0,8]}, scalar 2 2] ++ budgetChainLayouts }
   for control in #[recursiveError, recursiveOpaque, recursiveInferred, recursiveUnknown, recursiveBudget] do
     match checkGlobal control control.globals[0]! with
     | .ok _ => throw (IO.userError s!"accepted recursive alias negative {control.name}")
@@ -153,8 +162,8 @@ def main : IO Unit := do
   let errCycleTypes := types ++ #[.struct "ErrorCycle" "auto" #[("next", cyclePtr), ("code", 0)], .ptr "one" false cycleTy]
   let errCycleLayouts := layouts ++ #[{size := some 16, align := some 8, offsets := #[0, 8]}, pointer 8]
   reject {base "cyclicErrorCapabilityCast" constUnion with globals := #[], types := errCycleTypes, layouts := errCycleLayouts, params := #[8], ret := cyclePtr, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := cyclePtr, op := .bitcast false (.inst 0)}, {id := 2, ty := 4, op := .ret (.inst 1)}]} "a pointer cast exposing symbolic error storage"
-  let capBudgetTypes := types ++ #[.struct "CapabilityBudget" "auto" ((Array.range 1024).map fun k => (s!"n{k}", 1)), .ptr "one" false cycleTy]
-  let capBudgetLayouts := layouts ++ #[{size := some 2048, align := some 2, offsets := (Array.range 1024).map (· * 2)}, pointer 2]
+  let capBudgetTypes := types ++ #[.struct "CapabilityBudget" "auto" #[("chain", cycleTy + 2)], .ptr "one" false cycleTy] ++ budgetChain (cycleTy + 2) 1
+  let capBudgetLayouts := layouts ++ #[{size := some 2, align := some 2, offsets := #[0]}, pointer 2] ++ budgetChainLayouts
   reject {base "exhaustedCapabilityCast" constUnion with globals := #[], types := capBudgetTypes, layouts := capBudgetLayouts, params := #[8], ret := cyclePtr, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := cyclePtr, op := .bitcast false (.inst 0)}, {id := 2, ty := 4, op := .ret (.inst 1)}]} "unresolved or cyclic symbolic storage provenance"
   reject {base "calleeNumericAddressRecovery" constUnion with globals := #[], params := #[8], ret := 0, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 17, op := .bitcast false (.inst 0)}, {id := 2, ty := 7, op := .bitcast false (.inst 1)}, {id := 3, ty := 0, op := .load (.inst 2)}, {id := 4, ty := 4, op := .ret (.inst 3)}]} "recovering a symbolic error pointer"
   reject {base "calleeNumericPointerRecovery" constUnion with globals := #[], params := #[8], ret := 0, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 7, op := .bitcast false (.inst 0)}, {id := 2, ty := 0, op := .load (.inst 1)}, {id := 3, ty := 4, op := .ret (.inst 2)}]} "a pointer cast exposing symbolic error storage"

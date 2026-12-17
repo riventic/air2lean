@@ -3300,6 +3300,10 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
     -- Any other address in a code block (an offset, another pointee type) has no storage: a
     -- function type counts as error-free (`castCapability`), so it must not reach the scan.
     throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
+  -- An address erased to an opaque pointee (`const h: *Handle = @ptrCast(&g)`) views no bytes:
+  -- a typed view exists only after a checked recovery, as for any erased pointer (`fromOpaque`
+  -- in `CheckCtx.bitcast`). An error-bearing backing stays with the subobject checks below.
+  if opaqueTy f.types child && !hasErrorStorage f.types global.ty then return
   -- The pointee's capability, as for a pointer cast (`castErrorCapability`: sharing, cycles
   -- and opaque or function pointer fields add nothing).
   let some capability := castErrorCapability f.types child

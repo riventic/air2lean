@@ -49,7 +49,7 @@ def main : IO Unit := do
   let some qualInst := insts.find? (fun i => i.ty == 21 && i.op matches .bitcast ..)
     | throw (IO.userError "retained canonical qualifier instruction missing")
   discard (get <| checkOp wrapCx 5 qualInst.ty qualInst.op)
-  -- The capability walk follows cycles (`Check.lean`'s `errorCapabilityScan`, `cycles`): a cycle
+  -- The capability walk is reachability (`Check.lean`'s `castErrorCapability`): a cycle
   -- neither hides nor adds error storage. Every pointer-metadata mutation of the two retained
   -- casts gets the verdict it gets when `Node.next` is an acyclic error-free pointer (`*u32`):
   -- one rule for recursive and acyclic pointees, no recursion-only exception or rejection.

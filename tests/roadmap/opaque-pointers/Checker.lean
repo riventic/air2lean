@@ -101,16 +101,14 @@ def main : IO Unit := do
     for (s, d) in [(6, 2), (6, 5), (2, 5), (5, 2), (2, 8), (8, 2), (2, 9), (9, 2), (2, 3), (26, 3),
         (3, 27), (27, 3)] do
       require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
-    -- Erasing error storage: the bytes behind the handle would lose their symbolic errors.
-    for d in [2, 5] do
-      require (has (ptrCast model 20 d) "symbolic") s!"cast 20 → {d}: {describe (ptrCast model 20 d)}"
-  -- Recovering a typed pointer: only the translated allocator model, and only error-free.
-  for s in [2, 5] do
-    require (has (ptrCast .std s 6) "unresolved or cyclic symbolic storage provenance")
-      s!"std: cast {s} → 6: {describe (ptrCast .std s 6)}"
-    require (ptrCast .translated s 6).isOk s!"translated: cast {s} → 6: {describe (ptrCast .translated s 6)}"
-    for model in [AllocatorModel.std, .translated] do
-      require (has (ptrCast model s 20) "symbolic") s!"cast {s} → 20: {describe (ptrCast model s 20)}"
+    -- The opaque round trip, for every pointee in every allocator model: erasing error storage
+    -- and recovering a typed pointer, error-free or not. The pointer keeps its provenance; a
+    -- read of another type's bytes is `.unspecified` (`ZigLean/Mem/ForeignBytes.lean`).
+    for (s, d) in [(20, 2), (20, 5), (2, 6), (5, 6), (2, 20), (5, 20), (40, 5), (5, 40)] do
+      require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
+    -- A typed↔typed cast that changes the decoder over error storage stays rejected.
+    for (s, d) in [(20, 6), (6, 20)] do
+      require (has (ptrCast model s d) "symbolic") s!"cast {s} → {d}: {describe (ptrCast model s d)}"
   -- Zig rejects these at compile time; a hand-made AIR that has them is rejected all the same.
   let arg : Inst := { id := 0, ty := 2, op := .arg 0 }
   -- One instruction on the `*Handle` parameter, of result type `ty`.
