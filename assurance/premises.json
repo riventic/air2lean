@@ -47,7 +47,8 @@
     "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean.",
     "StridedLanes.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_lanes.zig of each version into StridedLanes/Gen.lean.",
     "StridedRuntime.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_runtime.zig (Zig 0.15.2) into StridedRuntime/Gen.lean.",
-    "StridedAvx.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean."
+    "StridedAvx.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean.",
+    "CMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed C-backend AIR of c_mem.zig of each version into CMem/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {

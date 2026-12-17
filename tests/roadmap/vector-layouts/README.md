@@ -84,6 +84,17 @@ versions, `x86_64_v3` for 0.17.1 and 0.14.1) stores arrays of two vectors whose 
 vector's bytes; `strided_avx_main.zig` printed `strided-avx-x86_64-linux-<cpu>.txt` (four
 versions, Debug and ReleaseSafe, identical per CPU except 0.14.1 at `sandybridge`), checked as
 `StridedAvx<Cpu>Checks.lean` (`strided_mem_checks.py avx-<cpu>`).
+The C backend (`-ofmt=c`, the C file compiled with the same compiler's `zig cc` on
+x86_64-linux-musl) lays every vector out as the array `[n]T`, a `bool` lane in a byte:
+`probe_strided.zig` printed `stage2-c-x86_64-linux.txt` (four versions, Debug and ReleaseSafe,
+identical), which `ModelStrided.lean … c` gives (`Zig.VecStride.array`). `c_mem.zig`
+(`air-c/<version>`) stores and loads vectors of `u8`, `u16`, `u32`, `f64`, `f80` and `bool` lanes
+in arrays and a struct; `c_mem_main.zig` printed `c-mem-x86_64-linux.txt` (four versions, Debug
+and ReleaseSafe, identical), checked as `CChecks.lean` (`strided_mem_checks.py c`). The
+translator rejects a C-backend vector of padded integer lanes in memory (`c_padded.zig`,
+`air-c-padded/0.17.1`), the C backend's lane pointers, and every vector in memory of a
+C-backend profile outside x86_64-linux Debug/ReleaseSafe (the `c_mem.zig` export relabelled
+ReleaseFast).
 `strided.sh` runs every comparison and the designated mutants (`strided_mutants.py`); `--native`
 also rebuilds and reruns the programs with the stock compilers that are set.
 
