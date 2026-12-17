@@ -600,7 +600,7 @@ theorem write_ok {m m1 : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
       cases hl'
       rw [hb] at hv'
       cases hv'
-  · rintro ⟨⟨h', ho', -, hz | ⟨bytes', m1', buf', hl', hv', rfl, rfl⟩⟩, -⟩
+  · rintro ⟨⟨h', ho', -, hz | ⟨-, bytes', m1', buf', hl', hv', rfl, rfl⟩⟩, -⟩
     · exact absurd (by simpa only [hN] using hz.1) hn
     · obtain rfl : h' = h := Option.some.inj (ho'.1.symm.trans ho.1)
       simp only [hN] at hl'
@@ -637,7 +637,7 @@ theorem read_ok {m m2 : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
     · exact absurd (by simpa only [hN] using hz.1) hn
     · obtain rfl : h' = h := Option.some.inj (ho'.1.symm.trans ho.1)
       simp only [hN, hr] at hpost
-      obtain ⟨rfl, ⟨rfl, -⟩ | hse⟩ := hpost
+      obtain ⟨rfl, ⟨rfl, -⟩ | ⟨-, hse⟩⟩ := hpost
       · exact absurd rfl hne
       · rw [hs] at hse
         cases hse
