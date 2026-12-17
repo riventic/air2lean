@@ -42,7 +42,8 @@ the hand-off whose producer, `producerAll`, calls the condition's broadcast
   signalled.
 - `Threadsync.HO.handoffAll_spec` (every completed run returns 7) and `handoffAll_safe` (no data
   race, no deadlock, no panic, under every schedule) in `Proofs/Threadsync/Handoff.lean`: the
-  walk of the generated code with `Threadsync.threadMutex`, `threadCond` and `resetEvent`.
+  results of the code structure `ThreadHandoffCode` (`Proofs/Handoff/ThreadCode.lean`) at the
+  instance `allCode`, with `Threadsync.threadMutex`, `threadCond` and `resetEvent`.
 - `IoHandoffCode.run_spec` and `run_safe` (`Proofs/Handoff/IoCode.lean`): the `Io` hand-off as a
   code structure, proved once for every translation and every `MutexImpl`, `CondImpl` and
   `EventImpl` (the walks use the contracts' rules and never unfold an implementation; the

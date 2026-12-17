@@ -33,8 +33,6 @@
     "lifetimes/air-payloads/0.14.1/try_payloads.cleanup64.json": "76ec473949d11c9a6eacb570ee757b432fcd8cdf3076e783a1b685859087978e",
     "lifetimes/air-payloads/0.14.1/try_payloads.cleanupAny.json": "52e4dd64e8a3996320cbe73d35d702649fa801754fd375b3669a7a4b3f0ceca0",
     "lifetimes/air-payloads/0.14.1/try_payloads.cleanupPair.json": "eaadf2318d81780b8d509cd13962a0528d06203240f55d3c29944b4f892cf083",
-    "lifetimes/air-payloads/0.14.1/try_payloads.payloadBytes32.json": "9871ef56fe811b51af7faf71113cc91fe8c0391ba597a52805fa9998eb063441",
-    "lifetimes/air-payloads/0.14.1/try_payloads.payloadHalves64.json": "3017b2036ad623bc59c91b750dc9eb8eee924a604d35d7c0402eb481b2b8d610",
     "lifetimes/air-payloads/0.14.1/try_payloads.resetOnError16.json": "265f044e34652e7a68741f32b9e0de3d92ed2eb8300b2fba2c68963e9f9c81c0",
     "lifetimes/air-payloads/0.14.1/try_payloads.resetOnError32.json": "a37dc3cf5f29966150066efb2d43ba1457338617e2a0718032e23f3dc3c0fc7d",
     "lifetimes/air-payloads/0.14.1/try_payloads.resetOnError64.json": "44f8854720f5bb51cab98a239eedcb666128239b46c380e28977325377947ad9",
@@ -50,8 +48,6 @@
     "lifetimes/air-payloads/0.15.2/try_payloads.cleanup64.json": "7f47438e1c1f8818d65b5b27884d1c573761cfa0b26556b786287acf23cf9ca1",
     "lifetimes/air-payloads/0.15.2/try_payloads.cleanupAny.json": "8a23c2c0be917faf8dec62c08d6486e093ae2c87484fcf60cf12a1d527e9510d",
     "lifetimes/air-payloads/0.15.2/try_payloads.cleanupPair.json": "b81db295c1fa5b09d5172e0abfddd8cad90f8f3c05b1009f61d2b32e333be469",
-    "lifetimes/air-payloads/0.15.2/try_payloads.payloadBytes32.json": "c615e361ae88c99e2d26aeb6557fb75c33c66d430ab189adbc96a760a882b32f",
-    "lifetimes/air-payloads/0.15.2/try_payloads.payloadHalves64.json": "b6fee00aeadb73d159e7c2672491cfcf423fcd516b805fa0ed8f99aa3a5e8597",
     "lifetimes/air-payloads/0.15.2/try_payloads.resetOnError16.json": "a63c5c134d9f7e1e5d6afcbd6ef3a4ebf4a281eb94e134168d9b2bcbb5bc47f8",
     "lifetimes/air-payloads/0.15.2/try_payloads.resetOnError32.json": "95ae631bc771a32da12fdac63258ca79cf604727842d287cd63ce07f04e3c3ed",
     "lifetimes/air-payloads/0.15.2/try_payloads.resetOnError64.json": "82611b3561ad1abe0318e31da4ef7d8e9bec110fa98cafdd2f26c660549f0a32",
@@ -67,8 +63,6 @@
     "lifetimes/air-payloads/0.16.0/try_payloads.cleanup64.json": "744c8b1a58c3d91c807992bff11980db2dacb49bfc297ae47ee85a5e1f7cbe78",
     "lifetimes/air-payloads/0.16.0/try_payloads.cleanupAny.json": "91dff628bfd96dd76970553669c37303b6326c02d486eaacadb7b359257681f4",
     "lifetimes/air-payloads/0.16.0/try_payloads.cleanupPair.json": "8591e2c0579ab21fc87caa47ee6f6046b01faea9f42f9bba9e4be507666e7015",
-    "lifetimes/air-payloads/0.16.0/try_payloads.payloadBytes32.json": "4330b99c9f8ca8db429d09889f5798b81073b0bb6c0ebe1c81665fecd4147018",
-    "lifetimes/air-payloads/0.16.0/try_payloads.payloadHalves64.json": "3115cfa71c07f685c3c2f0a27f6ef16b372be1abfcc767f4d70534d15edea585",
     "lifetimes/air-payloads/0.16.0/try_payloads.resetOnError16.json": "64c2660246afc9f41d556bc25c7f7393b030d575aef2bb9fe4de08a7873f6b3a",
     "lifetimes/air-payloads/0.16.0/try_payloads.resetOnError32.json": "d218531d2c098feddfa2f80eda6690103060d128ebf02bb5665cbc126c081162",
     "lifetimes/air-payloads/0.16.0/try_payloads.resetOnError64.json": "0100052746ae8bf5f3f0b43fa6cf70174ea39b3e1b0b9fa486139e981043dd53",
@@ -84,8 +78,6 @@
     "lifetimes/air-payloads/0.17.1/try_payloads.cleanup64.json": "1b9be8db3c10a1af5f02cee8f3c8ab1961d670c8406a190817063464cd120bbc",
     "lifetimes/air-payloads/0.17.1/try_payloads.cleanupAny.json": "c268065e10fa11de9df4fd92b00ec0c5a907e046ed7015585764e91cda5b3f96",
     "lifetimes/air-payloads/0.17.1/try_payloads.cleanupPair.json": "32839a34ca083d5a3e7d2f4d11fee42f9c77d283401dcda0b7d761d35517c9a2",
-    "lifetimes/air-payloads/0.17.1/try_payloads.payloadBytes32.json": "8a551a1f6b097356358a782b9790a3652496ffc7c7d43810de4b5f72a9d01319",
-    "lifetimes/air-payloads/0.17.1/try_payloads.payloadHalves64.json": "8d1ac2f8e5a83283188eb8b917f09d5678a4eb781ce3feb48a7132fe9ae54c27",
     "lifetimes/air-payloads/0.17.1/try_payloads.resetOnError16.json": "9d398e1e4dd9b48436e06ae79574097523e986673615166f0e436937daa35065",
     "lifetimes/air-payloads/0.17.1/try_payloads.resetOnError32.json": "6f51394413af0ee025e853d714e6a5748dcc4276dd8ae41f644f4e01a9de3b61",
     "lifetimes/air-payloads/0.17.1/try_payloads.resetOnError64.json": "ee1d3f1f053a8e17f713fd2dd1c780a62ced921d396d4510813fc646ec1eebca",
@@ -138,16 +130,16 @@
     "lifetimes/air/0.17.1/try_lifetimes.writer.json": "0b19c4f9fd9403cdcd033ae685b42988819f85abcfc9a8f3b6f3dd3837b61de7"
   },
   "compilers": {
-    "0.14.1": "f6c4e9e664070ea8a40f298e1cfff2bc82070cca2cc4ae19c64aa6831ae01ef5",
-    "0.15.2": "1664562549e7bedfbbec055b9b03e77197ed450a02d54ab1221ccf5763096753",
-    "0.16.0": "8d0824ef6e568d35fd9b65d8cb15663f2b42e483347a17765672502605d6b0ce",
-    "0.17.1": "417ec41f2fbce28e26e073fbd9e22b5636257d2addd9c530925ce0799b3cbf1e"
+    "0.14.1": "eed0141b5c81a48722b9f76ffa9be3e5a793fd6c8fe4151a2e44be74f5258560",
+    "0.15.2": "084ed76ce8f4cf01c489b7fcd0d75179bfce5700e257a7525b13401a92d93f8f",
+    "0.16.0": "034adc948e9261e50e71affe848bd53ecaaa3c7d0b4f38556e5ea5eddbe17c31",
+    "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
   },
   "manifest_sha256": "d621498c93dc05a143c49f039567acf31b7dc13c4c58189fa18a249ae70a661b",
   "schema": 1,
   "sources_sha256": {
     "lifetimes/try_lifetimes.zig": "8bdf7f59d8181951a48088e7f3bf57f2e3e69d389a122a1bbd5322cf3c44f18c",
-    "lifetimes/try_payloads.zig": "6c49931043a8bbf7803074ea49a715004266cb1d75c25e8f416baf006e30ae99",
+    "lifetimes/try_payloads.zig": "94c3c21d3c95bd2e9261f62180003edf7a8666895ab0d2e7348072e8704c5d5f",
     "try_aliases.zig": "4f0675dc9859a006f40d8a69919116153f4ceb62294f1af1a4b24161204c2710",
     "try_pointers.zig": "aad39573829fc836459f05ea466e4d296751bd190610a7b0baa77e08e2207347"
   }

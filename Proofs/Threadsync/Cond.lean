@@ -26,18 +26,8 @@ attribute [local irreducible] Proto.WP
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
 `ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
+  toThreadFutexCode := futexCode
   M := threadMutex
-  wake := Thread_Futex_wake
-  dassert := debug_assert
-  dinit := Thread_Futex_Deadline_init
-  dinit_eq := dinit_eq
-  σd := Thread_Futex_Deadline_waitLocals
-  Ed := Thread_Futex_Deadline_waitExit
-  dret := .ret
-  dwait := Thread_Futex_Deadline_wait
-  dwait_eq := ⟨_, _, fun _ _ _ => by
-    simp only [Thread_Futex_Deadline_wait, ThreadCondCode.dwaitOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
   σs := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals
   Es := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Exit
   sst := Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals.state

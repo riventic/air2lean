@@ -296,9 +296,12 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
     · simp only [cellFree]; exact ih _ _ h
     · rfl
     · rfl
-    · simp only [Bool.and_eq_true] at h
-      exact cellFree_of_items h.1.2 _ (by simp) (fun (ft : String × TyId) x => valOkIn f n ft.2 x) h.2
-        fun _ _ hx => ih _ _ hx
+    · split at h
+      · simp only [Bool.and_eq_true] at h
+        rw [cellFree_eq_noCell]; exact h.2
+      · simp only [Bool.and_eq_true] at h
+        exact cellFree_of_items h.1 _ (by simp) (fun (ft : String × TyId) x => valOkIn f n ft.2 x) h.2
+          fun _ _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_items h.1 _ (by simp) (fun (ft : TyId) x => valOkIn f n ft x) h.2
         fun _ _ hx => ih _ _ hx
@@ -506,7 +509,7 @@ def topVals : Op → List Val
   | .call c args => c :: args.toList
   | .aggregateInit elems => elems.toList
   | .memset a b | .memcpy _ a b | .slice a b => [a, b]
-  | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]
+  | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a | .isNullPtr _ a | .optPayloadPtr _ a => [a]
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -516,6 +519,11 @@ def Agree (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (v : Val) : Prop
 theorem storeAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p : Zig.Ptr} {a : Nat} {v : Val}
     (h : Agree ρ f E₁ E₂ v) : storeAs f E₁ p a (renVal ρ v) = storeAs f E₂ p a v := by
   cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeAs, h.1, h.2]
+
+theorem storeBitsAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {d : PackedDict}
+    {host a o : Nat} {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
+    storeBitsAs f E₁ d host a o q (renVal ρ v) = storeBitsAs f E₂ d host a o q v := by
+  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeBitsAs, h.1]
 
 theorem memsetAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {t : TyId} {p : Zig.Ptr}
     {n : BitVec 64} {a : Nat} {v : Val} (h : Agree ρ f E₁ E₂ v) :
@@ -538,7 +546,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case store p v =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
-    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
+    simp only [renFlat, evalMem, ptrOperand, fieldBaseOperand, h.1.1, h.1.2, storeAs_congr h.2,
+      storeBitsAs_congr h.2]
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalPure, Array.toList_map, Array.size_map, mapM_agree _ h]
@@ -558,8 +567,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, sliceOperand,
-      indexOperand, itemBase, itemsOperand, h]
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, fieldBaseOperand,
+      sliceOperand, indexOperand, itemBase, itemsOperand, h]
 
 /-! ## Values without cell names -/
 
@@ -592,13 +601,22 @@ theorem rok_errWrap (w : Value) : OkR (cellFree · = true) w.errWrap := by
   cases w <;> first | exact rok_stuck | exact rok_pure rfl
 
 theorem rok_constVal (f : Func) (v : Val) : OkR (cellFree · = true) (constVal f v) := by
-  cases v <;> simp only [constVal] <;> (try split) <;> first | exact rok_stuck | exact rok_pure rfl
+  cases v <;> simp only [constVal] <;> (try split) <;>
+    first | exact rok_stuck | exact rok_pure rfl | exact cellFree_partWise.packedConst_ok _ _ _
 
 theorem rok_enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) :
     OkR (cellFree · = true) (enumCast f t safe v) := by
   unfold enumCast; repeat' split
   all_goals try simp only [Zig.enumOf]
   all_goals first | exact rok_stuck | exact rok_throw | exact rok_pure rfl
+
+/-- A cast to an optional pointer or slice keeps its operand, perhaps wrapped: no cell name. -/
+theorem rok_optCast (f : Func) (t s : TyId) {v : Value} (hv : cellFree v = true) :
+    OkR (cellFree · = true) (optCast f t s v) := by
+  intro w hw
+  unfold optCast at hw
+  repeat' split at hw
+  all_goals (cases hw <;> simp_all [cellFree])
 
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
@@ -611,6 +629,8 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
     | exact rok_enumCast _ _ _ _
+    | exact cellFree_partWise.packedBitCast_ok (by assumption) _
+    | exact rok_optCast _ _ _ (h _ ‹_›)
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
@@ -653,6 +673,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true
   repeat' (first
     | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact cellFree_partWise.loadEnc_ok (fun _ => rfl) (fun _ => rfl) _ _ _ _
+    | exact cellFree_partWise.loadBits_ok (cellFree_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
     | (apply mok_bind; intro _)
     | split)
 
