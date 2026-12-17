@@ -661,7 +661,8 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
     -- struct that holds a tuple or an `anyerror`, `hasRegisteredEnc`; in memory only as a cast's
     -- operand) has its arms only.
     let tys := fields.map (·.2)
-    let some (to, po) := unionOffsets s.srcTypes s.srcLayouts tag tys s.errBits (tuples := true) | ""
+    let offsets? := unionOffsets s.srcTypes s.srcLayouts tag tys s.errBits (tuples := true)
+    let (to, po) := offsets?.getD (0, 0)
     let registered := (unionOffsets s.srcTypes s.srcLayouts tag tys s.errBits).isSome
     let tagTy := emitTy structNames s.srcTypes s.srcTypes[tag]!
     let payloads := (unionPayloadFields s.srcTypes fields).toList.zipIdx
@@ -696,6 +697,7 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
     let inst := [s!"instance : Zig.Enc {n} :=",
       s!"  Zig.Enc.tagged {size} {s.layout.align.getD 1} {to} (inferInstance : Zig.Enc {tagTy}) \
         {n}.{hn "tag"} ({n}.{hn "encArms"}{String.join regDicts})"]
+    if offsets?.isNone then "" else
     String.intercalate "\n" (arms ++ if registered then [""] ++ inst else [])
   | .struct _ "packed" fields =>
     -- Its backing integer (`Zig.Packed`). With a field whose bits can be undetermined (a
