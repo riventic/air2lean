@@ -2372,6 +2372,18 @@
    "request": "`unifyKeyed` rejects an ill-typed assignment where it makes it: after its fallback `isDefEq` under a binder, every unknown of the two sides that it assigned is type-checked, and a mismatch is a failed unification (so the next rule is tried).",
    "workaround_sites": [],
    "deletion_plan": "Nothing to delete: no workaround was in the tree; the reproducer moved from LedgerOpen.lean to Unify.lean as a regression."
+  },
+  {
+   "id": "libm-legacy-key",
+   "title": "A legacy (schema 11) profile records no target, so its transcendental functions get the version's legacy key `\"<ver> legacy (x86_64 reference model)\"` (legacy-to-retire)",
+   "status": "open",
+   "requester": "T05 lane t05-onestmt (2026-12-17, PR #1152; coordinator conditions 2026-12-17)",
+   "progress": "Open. `BuildProfile.libmKey` (Air2Lean/Air/Profile.lean) keys `Zig.Float.libm` by Zig version, target triple, ABI, CPU and features (MTH-02). A legacy profile (PRF-01) leaves the target unverified, so every legacy translation of one Zig version shares one transcendental function, taken as the x86_64 reference model as `Dialect` already does. Legacy exports with transcendentals in the tree: the floatops `air` overlays (tests/golden/floatops/air, tests/golden/{0.16.0,0.17.1}/floatops/air), i.e. Proofs/Floatops/Gen.lean and tests/golden/{0.14.1,0.15.2,0.17.1}/floatops/Gen.lean, all x86_64-linux exports.",
+   "request": "Re-export the legacy floatops overlays with a current (schema 12) profile per version (x86_64-linux), regenerate their Gen files, and delete the legacy branch of `BuildProfile.libmKey`; then a legacy profile with a transcendental fails closed in the translator.",
+   "workaround_sites": [
+    "Air2Lean/Air/Profile.lean"
+   ],
+   "deletion_plan": "Delete the `targetTriple == unverified` branch of `BuildProfile.libmKey` and make the checker reject `.libm` under a legacy profile, once no legacy export with a transcendental remains; MTH-02 then drops its legacy clause."
   }
  ],
  "mechanisms": [
