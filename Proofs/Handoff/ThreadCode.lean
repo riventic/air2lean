@@ -50,6 +50,16 @@ def box0 : Array Byte :=
     (8, Enc.encode (0 : BitVec 32)), (20, Enc.encode false), (12, Enc.encode (0 : BitVec 32)),
     (16, Enc.encode (0 : BitVec 32))]
 
+/-- The `Box`'s block after `main`'s store. -/
+abbrev bs0 : Array Byte := writeBytes (Array.replicate 24 Byte.undef) 0 box0
+
+/-- `bs0` field by field, as `inv_of_box` reads it (the kernel computes `Enc.fields`). -/
+theorem bs0_facts : bs0.size = 24 ∧ bs0.extract 0 4 = Enc.encode (0 : BitVec 32) ∧
+    bs0.extract 4 8 = Enc.encode (0 : BitVec 32) ∧ bs0.extract 8 12 = Enc.encode (0 : BitVec 32) ∧
+    bs0.extract 12 16 = Enc.encode (0 : BitVec 32) ∧
+    bs0.extract 16 20 = Enc.encode (0 : BitVec 32) ∧ bs0.extract 20 21 = Enc.encode false := by
+  decide +kernel
+
 variable {Tgt σ E μB : Type}
 
 /-- The producer in normal form: under the mutex (`lock`, `unlock` at `p`) `v = 7` and
@@ -279,8 +289,12 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
   have hzB : (Enc.encode K.zB).size = 24 := by rw [K.zB_bytes]; decide +kernel
+  obtain ⟨hs, hW, hS, hE, hV', hV, hR⟩ := bs0_facts
   rw [K.main_eq, mainOf]
-  fsym [inv_of_box (Lo := K.lo) (prodOf := K.prodOf), inv_spawn (Lo := K.lo) (prodOf := K.prodOf),
+  fsym [inv_of_box (Lo := K.lo) (prodOf := K.prodOf) (hs := hs) (hc := ⟨rfl, rfl, rfl, rfl⟩)
+      (hW := hW) (hS := hS) (hE := hE) (hV' := hV') (hV := hV) (hR := hR)
+      (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
+    inv_spawn (Lo := K.lo) (prodOf := K.prodOf),
     WP.liftMem_pure (projI (Lo := K.lo) (prodOf := K.prodOf) _ _) rfl,
     wp_lockM (Lo := K.lo) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ _,
     WP.loop _ _ (K.loopInv _) (fun _ => 0) (K.loopPost _) (K.loop_body _ _),
