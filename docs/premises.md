@@ -704,10 +704,12 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   ([PRF-01](#prf-01): the target triple is unverified) has its Zig version's legacy key
   `"<version> legacy (x86_64 reference model)"`: every legacy translation of one version shares
   one function, taken as the x86_64 reference build's (engine-ledger row `libm-legacy-key`
-  retires it). Functions of different
-  keys are unrelated: no theorem relates the transcendental results of two profiles
-  ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
-  No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
+  retires it). Functions of different keys are unrelated: no theorem relates the transcendental
+  results of two profiles ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
+  The key does not yet separate a build that links libc from one that does not, nor the build
+  mode: builds of one target that differ only there share one function, so this premise asserts
+  that glibc's and compiler_rt's routine agree, and that a folding and a non-folding build agree
+  (engine-ledger row `libm-key-libc-mode` adds both to the key). No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
   (the differential test's compiler_rt archive, for every key), and theorems can state results
   only in terms of the opaque.
 - Derived from: `ZigLean.Float.Libm`; tokens `libm`.

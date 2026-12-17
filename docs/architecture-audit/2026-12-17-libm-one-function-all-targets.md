@@ -1,9 +1,11 @@
 # Soundness finding: one opaque libm for every target proves a false cross-target equality
 
-Class: SOUNDNESS. Status: fixed by option 1 (`Zig.LibmImpl`, `BuildProfile.libmKey`), pending
-the maintainer's decision on the MTH-02 text (below); `libm-targets/check.sh --require-fixed`
-holds. Found by the T05 lane (native/WASM correspondence) while stating the float
-kernels' contract once for every target.
+Class: SOUNDNESS. Status: fixed across targets and versions by option 1 (`Zig.LibmImpl`,
+`BuildProfile.libmKey`; MTH-02 restated, maintainer decision 2026-12-17);
+`libm-targets/check.sh --require-fixed` holds. Open: the key does not yet separate a build that
+links libc from one that does not, nor the build mode ([Remaining](#remaining-libc-and-build-mode),
+engine-ledger row `libm-key-libc-mode`). Found by the T05 lane (native/WASM correspondence) while
+stating the float kernels' contract once for every target.
 
 ## Finding
 
@@ -142,6 +144,26 @@ option 1.
   results of two profiles. No accuracy theorem exists. `implemented_by`/extern linkage supplies
   executable behaviour only (the differential test's compiler_rt archive for every key), and
   theorems state results only in terms of the opaque."
+
+## Remaining: libc and build mode
+
+Found by the review of the fix (PR #1152). The key covers the Zig version, target triple, ABI, CPU
+and features. It does not cover two facts that also select the routine:
+
+- **libc linkage.** The export profile records no `link_libc` fact (`Air2Lean/Check.lean`,
+  `checkLongDoubleCall`, says the same for `f128`). Counterexample: one source with
+  `export fn f(x: f64) f64 { return @sin(x); }`, exported for x86_64-linux-gnu once with `-lc`
+  and once without. The first binary calls glibc's `sin`, the second compiler_rt's. The two
+  profiles are equal, so both translations name one `libmImpl`, and MTH-02 asserts that both
+  binaries compute one function. macOS always links libSystem, so it is not affected.
+- **Build mode.** A ReleaseSafe build folds a call on a constant with the compile host's libm and
+  a Debug build does not ([2026-12-08-libm-fold.md](2026-12-08-libm-fold.md)); the two builds of
+  one target share a key.
+
+Plan (maintainer decision 2026-12-17, option B): the export hook records `link_libc` in the
+profile (the build mode is recorded already, `BuildProfile.buildMode`), the reader rejects an
+export without it, and `libmKey` includes both (lane sound-copylen for the profile, PR #1158;
+lane t05-onestmt for the key). Engine-ledger row `libm-key-libc-mode`.
 
 ## Check
 

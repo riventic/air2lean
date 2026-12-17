@@ -1131,8 +1131,6 @@ structure FCtx where
   allocatorModel : AllocatorModel := .std
   /-- `Func.targetOs`: the trusted OS model's target (`Zig.Os.Target`). -/
   targetOs : String := ""
-  /-- `Func.libmKey`: the profile's transcendental-function key (`Zig.LibmImpl`). -/
-  libmKey : String := ""
   /-- This function uses memory (`Air2Lean/Memory.lean`): it returns `Zig.MemM`, and its body
   runs in `Zig.MM`. -/
   mem : Bool
@@ -4742,8 +4740,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
        retTy := f.ret, sourceName := f.name, fnName := leanName,
        localsName := mangleField s!"{plain}Locals",
       exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
-      allocatorModel := f.allocatorModel, targetOs := f.targetOs, libmKey := f.libmKey,
-      places := #[],
+      allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
       abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, rawFuncs,
@@ -5616,16 +5613,19 @@ same profile (`Air2Lean/Air/Profile.lean`). -/
 def programPtrBits (funcs : Array Func) : Nat :=
   8 * ((funcs[0]?.map (ptrBytesOf ·.layouts)).getD 8)
 
+/-- The program calls a transcendental function (`Op.libm`): it declares and reserves `libmImpl`. -/
+def usesLibm (funcs : Array Func) : Bool := funcs.any (·.allInsts.any (·.op matches .libm ..))
+
 /-- The profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02), declared once per
 program that calls one: every `@sin` … `@log10` of the module is `Zig.Float.libm libmImpl`. The key
 is the profile's (`BuildProfile.libmKey`; every function of one export has the same profile), so
 two targets' transcendental functions are unrelated
 (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
-def libmDecl (funcs : Array Func) (used : Bool) : List String :=
-  if !used then [] else
+def libmDecl (funcs : Array Func) : List String :=
+  if !usesLibm funcs then [] else
   let key := (funcs[0]?.map (·.libmKey)).getD ""
   [s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
-    def libmImpl : Zig.LibmImpl := ⟨{repr key}⟩"]
+    def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"]
 
 /-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr`, `?*T` and `std.mem.Allocator`
 (`ZigLean/Mem/Width.lean`); a 64-bit program keeps the global ones. -/
@@ -5753,7 +5753,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if openTys.isEmpty then #[] else #["Ext"]) ++
     (if extendedCapture then #["spawnInit", "captures"] else #[]) ++
     (if hasErrorName then #["errorNameOf"] else #[]) ++
-    (if errorTable.isSome then #["errorTable"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
+    (if errorTable.isSome then #["errorTable"] else #[]) ++
+    (if usesLibm funcs then #["libmImpl"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
     (if device.isSome then #[deviceDefName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
     (targets ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
@@ -5921,7 +5922,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
     opens := wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
     preamble := loweringErrors ++ structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
       (errorTable.map emitErrorTable).toList ++ globalsStr ++ tgtStr ++
-      libmDecl funcs (groups.any fun (_, _, text) => (text.splitOn "Zig.Float.libm libmImpl").length > 1)
+      libmDecl funcs
     groups
     declGroups
     dispatch := dispatchStr ++ runAttribute (if dispatchStr.isEmpty then #[] else #["dispatch"])
