@@ -2386,6 +2386,36 @@
     "tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean"
    ],
    "deletion_plan": "Restate `writeAllClose_spec` and `readClose_spec` as `FTotalTriple`s over `hostOwn` (same content: the result, the log `H.log ++ evs ++ [.closed h]`, the handle closed and the others unchanged, the buffer bytes; `m'.blocks = m0.blocks` becomes the triple's frame), walked by `fsym`; delete the run lemmas `write_loop_body`, `posix_write_run`, `fs_File_write_run`, `writeAll_body_*`, `writeAll_step`, `writeAll_run`, `fs_File_close_run`, `read_loop_body`, `posix_read_run`, `closeFd_run` and the run-level primitive lemmas of ZigLean/Env/Linux.lean that only they use (`write_run`, `read_run`, `close_ok`, `BytesAt.*`). The mutants of mutations.py keep their expected failures against the new statements."
+  },
+  {
+   "id": "ptrle-bytes-region",
+   "title": "No `ptrLe` rule for the `@memcpy` aliasing check between owned bytes of any block kind (`bytesAt`, a `[]const u8` argument that may be a constant global) and a region",
+   "status": "open",
+   "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
+   "progress": "Open. Reached by `std.Io.Writer.write`'s copy into the buffer (`tests/roadmap/env-boundaries/Writer/EnvWriter17.lean`, `write_spec`, Zig 0.17.1 translation): the walk passes the checked `end + len` and the fits test, then stops.",
+   "request": "fsym stops with `no rule for the command ConcM.liftMem (ptrLe s.ptr buf.ptr)` in a `CTriple` walk whose precondition holds `up (bytesAt s.ptr A' S' K' bs)` (any `K'`) and `up (regionIn buf.ptr A S K 1 pend) ⋆ up (regionIn (buf.ptr.add pend.length) A S K 1 rest)`. Needed: the `AddrOf` provider for a `bytesAt` atom (as for `regionIn`), and `MemFacts` that a `bytesAt` and a separately owned region lie at disjoint address ranges (the `regions_apart` fact for one side `bytesAt`), so `ptrLe(src + n, dst) or ptrLe(dst + n, src)` is decided true; then `@memcpy` from `bytesAt` (any kind) into the start of a region (a `memcpyRegions` form with a `bytesAt` source).",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "callc-ext-vtable-pointer",
+   "title": "A caller's `FnSpec` rule about an environment call through a vtable entry does not apply after the walk renames the loaded entry pointer",
+   "status": "open",
+   "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
+   "progress": "Open. Reached by `std.Io.Writer.write`'s drain path (`Writer/EnvWriter17.lean`, `write_spec`, rule `FnSpec.writerDrain h` with `h` about `Table.callOr [] drainEnv dF` rewritten to `fun a => extCall (drainEnv dF a)`). `flush_spec`, the same shape through `Ext.call1`, closes.",
+   "request": "After `i61 ← load Ptr 8 w` and `i63 ← load Ptr 8 i61` against `up (pts w 8 vt) ⋆ cpts vt 8 dF ⋆ …`, the state reads `up (pts w 8 x✝¹) ⋆ cpts x✝¹ 8 x✝ ⋆ …` (the user's `vt`, `dF` substituted away by the loads' equations) and fsym stops with `no rule for the command extCall (Ext.call0 x✝ w { ptr := s64, len := 1#64 } 1#64)`: the rule's command `extCall (Ext.call0 dF …)` names the eliminated `dF`. Needed: the substitution keeps the caller's variables (`refreshUser` maps `dF` to `x✝`), or eliminates the loaded value in favour of the precondition's term. Behind it (not reached yet): the stack-local one-slice array `&.{bytes}` is `up (bytesAt s64 A 16 .stack (writeBytes (replicate 16 .undef) 0 (Enc.encode s)))` while `writerDrainPre`'s `dataAt s64 [d]` wants `up (pts s64 8 s) ⋆ up (bytesAt s.ptr …)`: the `pts_fold_write` view must fire for a rule's precondition planned against a stack block, and the block must come back as bytes for `free`.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "owned-ranges-total-size",
+   "title": "No memory fact that two separately owned byte ranges have total size below 2^64 (the checked `end + len` of a write loop)",
+   "status": "open",
+   "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
+   "progress": "Open. `write_spec` takes `buf.len + bs.length < 2 ^ 64` as a hypothesis, which suffices for one call; `writeAll`'s loop cannot carry it: after `drain` the header may name another buffer `buf'` (the contract allows it), and nothing bounds `buf'.len + (bs.length - index)`.",
+   "request": "A `@[fsym_facts]` `MemFacts` lemma: two separately owned nonempty ranges (`regionIn`/`bytesAt`, any kinds) in live blocks satisfy `size₁ + size₂ < 2 ^ 64` (disjoint address ranges inside the address space, address 0 never live; from `Holds.apart` as `regions_apart`), so the checked `Zig.add false end len` of `Io.Writer.write` is proved at every iteration from the state.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

@@ -44,24 +44,18 @@ theorem flush_spec (buf : Slice) (pend out : List UInt8)
     funext (Table.callOr_of_fresh (Table.fresh_nil _) flushEnv)] at h
   fsym [FnSpec.writerFlush h]
 
-set_option maxHeartbeats 4000000 in
-/-- **`w.write(bytes)`, for every writer**: the bytes go into the buffer when they fit, else to
-`drain` as its one data part; the logical stream grows by the first `n` of them on `.ok n`. -/
-theorem write_spec (buf s : Slice) (pend out bs : List UInt8) (A S : Nat) (K : BlockKind)
-    (hs : s.len.toNat = bs.length) (hfit : buf.len.toNat + bs.length < 2 ^ 64)
-    (h : ∀ vt buf pend out D, FnSpec (writerDrainPre Sk vt buf pend out D)
-      (writerDrainPost Sk vt buf pend out D) (Table.callOr [] drainEnv dF)) :
-    CTriple (writerAt w vt buf pend ⋆ Sk w out ⋆ vtR vt [dF, sF, fF, rF] ⋆
-        up (bytesAt s.ptr A S K (bs.map wbyte).toArray) ⋆ plain)
-      (Io_Writer_write w s)
-      (fun r => (FAssn.ex fun buf' : Slice => FAssn.ex fun pend' : List UInt8 =>
-        FAssn.ex fun out' : List UInt8 => writerAt w vt buf' pend' ⋆ Sk w out' ⋆
-          ⟪out <+: out' ∧ match r with
-            | .ok n => n.toNat ≤ bs.length ∧ out' ++ pend' = out ++ pend ++ bs.take n.toNat
-            | .error e => e = "WriteFailed" ∧ out' ++ pend' <+: out ++ pend ++ bs⟫) ⋆
-        vtR vt [dF, sF, fF, rF] ⋆ up (bytesAt s.ptr A S K (bs.map wbyte).toArray) ⋆ plain) := by
-  rw [show Table.callOr [] drainEnv dF = fun a => extCall (drainEnv dF a) from
-    funext (Table.callOr_of_fresh (Table.fresh_nil _) drainEnv)] at h
-  fsym [FnSpec.writerDrain h]
+/-! ## `w.write(bytes)` and `writeAll`: where `fsym` stops
+
+`write_spec` (`Io_Writer_write w s`, same hypotheses as `flush_spec` with the drain contract
+`h : ∀ vt buf pend out D, FnSpec (writerDrainPre …) (writerDrainPost …) (Table.callOr [] drainEnv dF)`,
+`hs : s.len.toNat = bs.length`, `hfit : buf.len.toNat + bs.length < 2 ^ 64`; pre
+`writerAt w vt buf pend ⋆ Sk w out ⋆ vtR vt [dF, sF, fF, rF] ⋆ up (bytesAt s.ptr A S K bs') ⋆ plain`;
+post: `∃ buf' pend' out'`, the writer and the sink, `out <+: out'`, on `.ok n` `n ≤ bs.length`
+and `out' ++ pend' = out ++ pend ++ bs.take n`, on an error `WriteFailed` and a prefix of
+`out ++ pend ++ bs`) is not stated as a theorem yet: the walk passes the checked `end + len` and
+the fits test and stops at two engine gaps, engine-ledger rows `ptrle-bytes-region` (the
+`@memcpy` aliasing check) and `callc-ext-vtable-pointer` (the drain call through the loaded
+vtable entry; the stack-local `&.{bytes}` behind it). `writeAll`'s loop also needs
+`owned-ranges-total-size` and a generated loop invariant (PR #1151). -/
 
 end EnvWriter17.Proofs
