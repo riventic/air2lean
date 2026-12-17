@@ -436,6 +436,12 @@ FIXTURES = [
       "--model-registry", str(ROOT / "tests/roadmap/env-boundaries/registry-writer.json")], "exact")
     for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
 ] + [
+    # Its implementation `Io.Writer.Discarding.drain` (translate.sh).
+    (f"tests/roadmap/env-boundaries/expected/EnvDiscard{v}.lean",
+     f"tests/roadmap/env-boundaries/air-discard/{zv}",
+     ["--namespace", f"EnvDiscard{v}", "--prefix", "Io.Writer.Discarding."], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
+] + [
     (f"tests/roadmap/error-width/expected/ErrorWidth{bits}.lean", f"tests/roadmap/error-width/air/bits{bits}",
      ["--namespace", f"ErrorWidth{bits}", "--prefix", "error_width."], "exact")
     for bits in (8, 10, 16, 17)

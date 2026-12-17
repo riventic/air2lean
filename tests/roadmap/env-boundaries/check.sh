@@ -17,7 +17,7 @@ python3 -B "$here/test_env_boundaries.py"
 python3 -B scripts/fixture-exports.py check env-boundaries
 "${lean_cmd[@]}" "$here/WriteAll.lean"
 "$here/translate.sh" "$work"
-for ns in EnvStd15 EnvStd16 EnvStd17 EnvWriter16 EnvWriter17; do
+for ns in EnvStd15 EnvStd16 EnvStd17 EnvWriter16 EnvWriter17 EnvDiscard16 EnvDiscard17; do
   "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
 done
 # The lemmas shared by the proofs of every version.

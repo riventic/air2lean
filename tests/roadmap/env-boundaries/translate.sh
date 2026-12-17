@@ -47,4 +47,18 @@ for v in 16 17; do
   if [ "$update" = --update ]; then cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"; fi
   cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
 done
-echo "env-boundaries: std15/std16/std17 translated with the ENV-03 registry, the Io.Writer client with its vtable open; output matches expected/"
+# `std_writer_discard.zig`'s implementation `Io.Writer.Discarding.drain`: a writer of the program
+# that proves the drain contract (`FnSpec.writerDrain`), the client's non-vacuity instance.
+for v in 16 17; do
+  ns=EnvDiscard$v
+  case $v in
+    16) zv=0.16.0 ;;
+    17) zv=0.17.1 ;;
+  esac
+  mkdir -p "$out/$ns"
+  "$translator" "$here/air-discard/$zv" -o "$out/$ns/Gen.lean" --namespace "$ns" \
+    --prefix Io.Writer.Discarding.
+  if [ "$update" = --update ]; then cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"; fi
+  cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
+done
+echo "env-boundaries: std15/std16/std17 translated with the ENV-03 registry, the Io.Writer client with its vtable open and Io.Writer.Discarding.drain; output matches expected/"
