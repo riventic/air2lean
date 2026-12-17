@@ -278,9 +278,6 @@ namespace DarwinWakeCode
 
 attribute [instance] DarwinWakeCode.inh DarwinWakeCode.beq
 
--- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- The request of a macOS wake of `c ≠ 0` waiters: one waiter, or all (`WAKE_ALL`). -/
 theorem wakeMax_ulOp (all : Bool) :
     Os.Darwin.wakeMax (ulOp all) = if all then none else some 1 := by

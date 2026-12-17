@@ -9108,6 +9108,15 @@ def isChainConcl (concl : Expr) : MetaM Bool := do
   return !(c.isAppOf ``Eq || c.isAppOf ``Iff || c.isAppOf ``HEq || c.isAppOf ``Ne ||
     c.isAppOf ``Not || c.isConstOf ``True || c.isConstOf ``False || c.getAppFn.isMVar)
 
+/-- A caller's closed Boolean fact `b = true` or `b = false` (no binders, no unknowns), such as a
+lock's word `hP.wordAt hi : m.wordAt p = true`: a hypothesis of the walk (`evalFsym`), where a
+rule's guard (an autoParam's `assumption`) finds it, besides a simp term. -/
+def isBoolFact (ty : Expr) : MetaM Bool := do
+  let ty ← instantiateMVars ty
+  if ty.hasExprMVar then return false
+  let some (α, _, r) := ty.consumeMData.eq? | return false
+  return α.isConstOf ``Bool && (r.isConstOf ``Bool.true || r.isConstOf ``Bool.false)
+
 /-- Filter a current local function by its final conclusion's stable head before allocating
 its argument unknowns. A bound predicate is not a wildcard; a current free predicate stays
 eligible. The caller still unifies the entire conclusion, including every argument. -/
@@ -10090,6 +10099,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
   let mut forward := #[]
   let mut runFwd := #[]
   let mut forwardEx := #[]
+  let mut facts := #[]
   for a in args do
     -- an update lemma by name keeps its implicit arguments (fresh at each return)
     let c? ← if a.isIdent && ((← getLCtx).findFromUserName? a.getId).isNone then
@@ -10127,7 +10137,15 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
       else if (sequential && concl.consumeMData.isAppOfArity ``Eq 3) || (← isChainConcl concl) then
         chain := chain.push e
       if ← isForwardRule ty then forward := forward.push e
-  let g ← getMainGoal
+      if ← isBoolFact ty then facts := facts.push e
+  -- a closed Boolean fact of the caller (`hP.wordAt hi : m.wordAt p = true`) is a hypothesis of
+  -- the walk, where a guard's `assumption` finds it (an OS rule's autoParam `hword`)
+  let mut g ← getMainGoal
+  for pf in facts do
+    let ty ← instantiateMVars (← inferType pf)
+    unless ← g.withContext ((← getLCtx).anyM fun d => return !d.isImplementationDetail && d.type == ty) do
+      g := (← (← g.assert `hf ty pf).intro1P).2
+  replaceMainGoal [g]
   let gs ← if fsym.report.get (← getOptions) then do
       let (gs, report) ← runReport g user extra (some userCtx) chain forward runFwd forwardEx
       logInfo (Report.line report)
