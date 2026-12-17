@@ -1048,11 +1048,11 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | _, _ => stuck
   -- Aggregates as values: structs (a `packed` one with a dictionary, `packedStruct?`), tuples
   -- and arrays.
-  | .structFieldVal a idx =>
-    let t := (operandTy env a).getD 0
-    if structTy f t then do (← operand f env a).field idx
+  | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
+      (← operand f env a).field idx
     -- A tagged union: the active field's payload (`unionField`).
-    else if unionTy f t then do unionField f t idx (← operand f env a)
+    else if unionTy f ((operandTy env a).getD 0) then do
+      unionField f ((operandTy env a).getD 0) idx (← operand f env a)
     else stuck
   | .aggregateInit elems => if initCount? f i.ty == some elems.size then do
       pure (.ofList ((← elems.toList.mapM (operand f env)) ++ (sentinelValue? f i.ty).toList))

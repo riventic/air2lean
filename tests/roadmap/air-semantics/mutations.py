@@ -424,8 +424,8 @@ SEM = {
     'agg-field-next-for-first': one('  | 0, .aggCons v _ => pure v\n', '  | 0, .aggCons _ t => t.field 0\n',
                                     'agg.field.x'),
     'agg-field-struct-guard-dropped': one(
-        '    if structTy f t then do (← operand f env a).field idx\n',
-        '    if true then do (← operand f env a).field idx\n', 'agg.field.array'),
+        '  | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do',
+        '  | .structFieldVal a idx => if true then do', 'agg.field.array'),
     'agg-init-count-unchecked': one(
         '  | .aggregateInit elems => if initCount? f i.ty == some elems.size then do',
         '  | .aggregateInit elems => if (initCount? f i.ty).isSome then do', 'agg.init.count'),
