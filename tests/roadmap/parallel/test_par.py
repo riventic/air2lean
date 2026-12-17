@@ -31,6 +31,18 @@ def run_par(*args, env=None):
 
 
 class Output(unittest.TestCase):
+    def test_progress_follows_dispatch_while_output_stays_ordered(self):
+        jobs = [par.Job('last', ['echo', 'last']), par.Job('missing', ['/nonexistent/tool']),
+                par.Job('first', ['bash', '-c', 'echo first; exit 7'])]
+        progress, out = io.StringIO(), io.BytesIO()
+        statuses = par.run(jobs, 1, out, io.BytesIO(), order=[2, 1, 0], progress=progress)
+        self.assertEqual(statuses, [0, 127, 7])
+        self.assertEqual(out.getvalue(), b'last\nfirst\n')
+        self.assertEqual(progress.getvalue().splitlines(), [
+            '0/3 done, 0 failed | start first', '1/3 done, 1 failed | FAILED exit=7 first',
+            '1/3 done, 1 failed | start missing', '2/3 done, 2 failed | FAILED exit=127 missing',
+            '2/3 done, 2 failed | start last', '3/3 done, 2 failed | ok last'])
+
     def test_same_streams_for_any_worker_count(self):
         items = [str(n) for n in range(1, 7)]
         runs = [run_par('--jobs', str(jobs), '--', 'bash', '-c', JOB, ':::', *items) for jobs in (1, 3, 6)]

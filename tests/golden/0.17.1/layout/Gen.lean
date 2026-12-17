@@ -10,18 +10,18 @@ structure Word where
 
 def Word.get_int (u : Word) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def Word.modify_int (g : BitVec 32 → BitVec 32) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def Word.set_int (v : BitVec 32) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Word.get_half (u : Word) : Zig.Result (BitVec 16) := Zig.Raw.get (BitVec 16) u.bytes
 
-def Word.modify_half (g : BitVec 16 → BitVec 16) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 16) u.bytes)))⟩
+def Word.set_half (v : BitVec 16) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Word.get_bytes (u : Word) : Zig.Result (Vector (BitVec 8) 4) := Zig.Raw.get (Vector (BitVec 8) 4) u.bytes
 
-def Word.modify_bytes (g : Vector (BitVec 8) 4 → Vector (BitVec 8) 4) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 8) 4) u.bytes)))⟩
+def Word.set_bytes (v : Vector (BitVec 8) 4) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc Word where
   size := 4
@@ -268,18 +268,18 @@ structure Reg where
 
 def Reg.get_raw (u : Reg) : Zig.Result (BitVec 8) := Zig.PackedU.get (BitVec 8) u.bytes
 
-def Reg.modify_raw (g : BitVec 8 → BitVec 8) (u : Reg) : Reg :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 8) u.bytes)))⟩
+def Reg.set_raw (v : BitVec 8) (u : Reg) : Reg :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def Reg.get_signed (u : Reg) : Zig.Result (BitVec 8) := Zig.PackedU.get (BitVec 8) u.bytes
 
-def Reg.modify_signed (g : BitVec 8 → BitVec 8) (u : Reg) : Reg :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 8) u.bytes)))⟩
+def Reg.set_signed (v : BitVec 8) (u : Reg) : Reg :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def Reg.get_flags (u : Reg) : Zig.Result (Flags) := Zig.PackedU.get (Flags) u.bytes
 
-def Reg.modify_flags (g : Flags → Flags) (u : Reg) : Reg :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Flags) u.bytes)))⟩
+def Reg.set_flags (v : Flags) (u : Reg) : Reg :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed Reg 8 where
   toBits u := Zig.PackedU.bitsOf 8 u.bytes.toArray
@@ -455,13 +455,13 @@ structure Nib where
 
 def Nib.get_lo (u : Nib) : Zig.Result (BitVec 4) := (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little false 4; Zig.PackedU.get (BitVec 4) u.bytes)
 
-def Nib.modify_lo (g : BitVec 4 → BitVec 4) (u : Nib) : Nib :=
-  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little false 4; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 4) u.bytes)))⟩)
+def Nib.set_lo (v : BitVec 4) (u : Nib) : Nib :=
+  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little false 4; ⟨Zig.PackedU.set u.bytes v⟩)
 
 def Nib.get_signed (u : Nib) : Zig.Result (BitVec 4) := (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little true 4; Zig.PackedU.get (BitVec 4) u.bytes)
 
-def Nib.modify_signed (g : BitVec 4 → BitVec 4) (u : Nib) : Nib :=
-  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little true 4; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 4) u.bytes)))⟩)
+def Nib.set_signed (v : BitVec 4) (u : Nib) : Nib :=
+  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little true 4; ⟨Zig.PackedU.set u.bytes v⟩)
 
 instance : Zig.Packed Nib 4 where
   toBits u := Zig.PackedU.bitsOf 4 u.bytes.toArray
@@ -1564,7 +1564,7 @@ inductive regSignedExit where
 
 def regSigned (p0 : BitVec 8) : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Reg.modify_raw (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (Reg.set_raw (p0) s.local1) })
     let i6 ← pure ((← Zig.call (Reg.get_signed (← get).local1)))
     pure (.ret i6)) : Zig.M regSignedLocals regSignedExit).run' (default : regSignedLocals)
   match e with
@@ -1731,7 +1731,7 @@ inductive wordOfExit where
 
 def wordOf (p0 : BitVec 32) : Zig.Result (Word) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.modify_int (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     pure (.ret (← get).local1)) : Zig.M wordOfLocals wordOfExit).run' (default : wordOfLocals)
   match e with
   | .ret v => pure v

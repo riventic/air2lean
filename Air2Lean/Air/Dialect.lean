@@ -210,7 +210,8 @@ def Endian.ofString? : String → Option Endian
 §Targets). An `f16` `@mulAdd` also depends on the Zig version and on the CPU (`F16MulAdd`). -/
 inductive FloatRules where
   /-- The reference (x86_64-linux): `f80` on the x87 and `@mulAdd` through compiler_rt (no FMA
-  instruction). The targets without rules of their own (s390x, mips64, wasm32) keep it. -/
+  instruction). The targets without rules of their own (s390x, mips64, wasm32) keep it, but for
+  `f80` arithmetic, which they compute in soft float (`F80Lowering.unmodelled`: rejected). -/
   | reference
   /-- aarch64 (premise MTH-04): soft-float `f80` (`Zig.Float.softF80Chk`; `__divxf3`; before
   0.16.0, `@sqrt` through `f64`) and the fused `fmadd` for `@mulAdd` on `f32`/`f64`. They need
@@ -250,11 +251,26 @@ def FloatModLowering.fnName : FloatModLowering → String
   | .select => "mod"
   | .addOnce => "modAddOnce"
 
+/-- How a target computes `f80` arithmetic: every `f80` op other than `@bitCast`, `-x`, `@abs`
+and the exact widening of a narrower float (`Dialect.f80Arith`, `checkF80Arith`;
+docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
+inductive F80Lowering where
+  /-- compiler_rt soft float that no float rule states (s390x, mips64, wasm32, the default of a
+  new row): it reads an unnormal as a number where the x87 reads a NaN, and `__divxf3` is not
+  correctly rounded. `f80` arithmetic is rejected. -/
+  | unmodelled
+  /-- The x87 (`FloatRules.reference`). It needs the CPU feature `x87` and no `soft_float`:
+  otherwise LLVM calls compiler_rt (`__ltxf2`, `__divxf3`) as on an `unmodelled` target. -/
+  | x87
+  /-- aarch64's compiler_rt soft float (`FloatRules.aarch64`, premise MTH-04). -/
+  | softFloat
+  deriving DecidableEq, Repr, Inhabited
+
 /-- A target that the memory model admits: the architecture and OS components of the Zig
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
 sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
-are 16/16) under the target's alignment caps (`intAlign8`, `longDoubleAlign`, `vecAlign8`;
-`Dialect.intAlignCap`, `f128AlignCap`, `vecAlignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
+are 16/16) under the target's alignment caps (`intAlign8`, `longDoubleAlign`, `floatAlign8`,
+`vecAlign8`; `Dialect.intAlignCap`, `floatAlignCap`, `vecAlignCap`); the exporter writes `c_longdouble` as the float of `longDoubleBits` bits. -/
 structure Target where
   arch : String
   os : String
@@ -269,16 +285,21 @@ structure Target where
   /-- C's `long double` alignment, which Zig gives `f128` when `long double` is `f128`
   (`longDoubleBits = 128`): 8 on s390x. -/
   longDoubleAlign : Nat := 16
-  /-- The Zig versions at which an `f80` aligns to 8, not 16. Where `long double` is not `f80`,
-  Zig lays it out as a `u80` up to 0.16 (the integer alignment, `intAlign8`) and as a 64-bit and a
+  /-- The Zig versions at which a float of each width aligns to 8 bytes, not 16. aarch64 from
+  Zig 0.17 (LLVM 22's data layout): `f80`, and `f128` where it is not `c_longdouble`
+  (aarch64-macos); the native rows: `float f80`/`float f128` of
+  `tests/roadmap/aarch64-abi/expected/<version>/`. `f80` where `long double` is not `f80`: Zig
+  lays it out as a `u80` up to 0.16 (the integer alignment, `intAlign8`) and as a 64-bit and a
   16-bit word from 0.17 (`ZigVersion.f80Words`, aligned as a `u64`): s390x at every version,
   mips64 at 0.14.1 and 0.17.1 (`tests/roadmap/big-endian/f80.zig`). Unprobed targets keep 16; the
-  alignment comparison rejects an `f80` in memory there if the compiler disagrees. -/
-  f80Align8 : List ZigVersion := []
+  alignment comparison rejects a float in memory there if the compiler disagrees. -/
+  floatAlign8 : List (Nat × List ZigVersion) := []
   /-- The Zig versions at which a vector aligns to at most 8 bytes, not its size: s390x from 0.17
   (whatever the CPU: `-mcpu=arch8` too). -/
   vecAlign8 : List ZigVersion := []
   floatRules : FloatRules := .reference
+  /-- How the target computes `f80` arithmetic; a row states it, or it is rejected. -/
+  f80 : F80Lowering := .unmodelled
   /-- An `f16` `@mulAdd` from Zig 0.17.1 (`ZigVersion.f16MulAddThroughF64`) on a CPU without an
   `f16` multiply-add: LLVM's `f64` `fma`, a routine on x86_64 and an instruction on aarch64
   (`fmadd`) and s390x (`wfmadb`); wasm32 multiplies and adds in `f64`, and mips64 calls `__fmah`. -/
@@ -320,24 +341,24 @@ admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics
 The two aarch64 targets are qualified separately (`docs/aarch64-abi.md`). -/
 def Target.qualified : List Target := [
   { arch := "x86_64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 80,
-    atomicBits := 64, lanePtrProbe := true,
+    f80 := .x87, atomicBits := 64, lanePtrProbe := true,
     arrayVecVersions := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] },
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
-    floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
+    floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
     requiredFeatures := ["fp_armv8"], atomicBits := 128, versions := Target.aarch64Probed,
-    lanePtrProbe := true },
+    floatAlign8 := [(80, [.v0_17_1]), (128, [.v0_17_1])], lanePtrProbe := true },
   { arch := "aarch64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 128,
-    floatRules := .aarch64, f16MulAdd017 := .viaF64 (libcall := false),
-    requiredFeatures := ["fp_armv8"], atomicBits := 128,
+    floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
+    requiredFeatures := ["fp_armv8"], atomicBits := 128, floatAlign8 := [(80, [.v0_17_1])],
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := ZigVersion.all, longDoubleAlign := 8, f80Align8 := ZigVersion.all,
+    intAlign8 := ZigVersion.all, longDoubleAlign := 8, floatAlign8 := [(80, ZigVersion.all)],
     vecAlign8 := [.v0_17_1],
     f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64, lanePtrProbe := true },
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := [.v0_14_1], f80Align8 := [.v0_14_1, .v0_17_1],
+    intAlign8 := [.v0_14_1], floatAlign8 := [(80, [.v0_14_1, .v0_17_1])],
     f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
   -- `lanePtrProbe`: the probe runs under Node's WASI; LLVM lays out wasm32-freestanding the same
   -- (one data layout for both OSes).
@@ -345,6 +366,11 @@ def Target.qualified : List Target := [
     longDoubleBits := 128, f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true },
   { arch := "wasm32", os := "wasi", pointerBits := 32, endian := .little, longDoubleBits := 128,
     f16MulAdd017 := .viaF64MulAdd, atomicBits := 32, lanePtrProbe := true }]
+
+-- A row's `f80` lowering is the one its float rules state: soft float exactly under the aarch64
+-- rules, the x87 only under the reference rules.
+#guard Target.qualified.all fun t =>
+  (t.f80 == .softFloat) == (t.floatRules == .aarch64) && (t.f80 != .x87 || t.floatRules == .reference)
 
 /-- The qualified target of an architecture and OS name, if any. -/
 def Target.find? (arch os : String) : Option Target :=
@@ -519,13 +545,13 @@ def alignCap8 (d : Dialect) (vs : Target → List ZigVersion) : Option Nat :=
 /-- The cap on an integer's alignment at this version (`Target.intAlign8`), if any. -/
 def intAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.intAlign8)
 
-/-- The cap on `f128`'s alignment (`Target.longDoubleAlign`), if below the reference 16. -/
-def f128AlignCap (d : Dialect) : Option Nat :=
+/-- The cap on the alignment of a float of `bits` bits, if below the reference 16: `f128` as C's
+`long double` (`Target.longDoubleAlign`), and the widths of `Target.floatAlign8` at this version. -/
+def floatAlignCap (d : Dialect) (bits : Nat) : Option Nat :=
   d.target?.bind fun t =>
-    if t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign else none
-
-/-- The cap on `f80`'s alignment at this version (`Target.f80Align8`), if any. -/
-def f80AlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.f80Align8)
+    if bits == 128 && t.longDoubleBits == 128 && t.longDoubleAlign < 16 then some t.longDoubleAlign
+    else if t.floatAlign8.any fun (b, vs) => b == bits && vs.contains d.version then some 8
+    else none
 
 /-- The words of an `f80` in memory (`ZigVersion.f80Words`); `[]` where `long double` is `f80`
 and at little endian, where every word split gives the same bytes. -/
@@ -537,6 +563,18 @@ def vecAlignCap (d : Dialect) : Option Nat := d.alignCap8 (·.vecAlign8)
 
 /-- The target's float rules; the reference for a legacy profile. -/
 def floatRules (d : Dialect) : FloatRules := (d.target?.map (·.floatRules)).getD .reference
+
+/-- `f80` arithmetic has a modelled lowering (`Target.f80`, `F80Lowering`): the x87 on a CPU with
+`x87` and without `soft_float` (conservatively also for the self-hosted backend, which uses the
+x87 even with `soft_float`), or aarch64's soft float. A legacy profile (no architecture) is the
+x86_64 reference; a profile of any other architecture without a row is rejected anyway, and
+this keeps its diagnostics closed. -/
+def f80Arith (d : Dialect) : Bool :=
+  match d.target?.map Target.f80 with
+  | none => d.arch.isEmpty
+  | some .unmodelled => false
+  | some .x87 => d.features.contains "x87" && !d.features.contains "soft_float"
+  | some .softFloat => true
 
 /-- How an `f16` `@mulAdd` is computed: by the `f16` instruction on an aarch64 CPU with
 `fullfp16` (aarch64-macos's baseline `apple_m1` has it, aarch64-linux's `generic` does not),
@@ -571,6 +609,20 @@ profile) does; the self-hosted x86_64 backend does not (`docs/build-modes.md` §
 any other backend's lowering is not recorded. `Check` rejects such a read where this is false. -/
 def signExtendsNarrowUnionFields (d : Dialect) : Bool :=
   d.llvmLowered
+
+/-- Whether the backend multiplies `bits`-wide integers (`mul`, `mul_safe`, `mul_wrap`, `mul_sat`,
+`mul_with_overflow`, `reduce` with `.Mul`; a vector lane counts) as the model does. Zig 0.14.1's self-hosted x86_64
+backend (`src/arch/x86_64/CodeGen.zig`, `airMulWithOverflow`, 65–128 bits) takes the overflow
+bit of two 64-bit partial products from a signed `imul` (a product in `[2^63, 2^64)` counts as an
+overflow) and tests overflow only at 128 bits (`u65`–`u127` wrap without truncating, and signed
+65–127-bit products overflow unseen; `__muloti4`); `docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md`.
+Every width above 64 bits is rejected there (`i128` happens to be right; wider ones are not
+analysed). 0.15.2 rewrote the lowering and is right. Integer multiplication is the language's,
+not a backend choice, so only a recorded miscompile makes this false. -/
+def intMulLowered (d : Dialect) (bits : Nat) : Bool :=
+  match d.backendKind with
+  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64
+  | .llvm | .legacy | .c | .wasm | .unrecorded => true
 
 /-- An aarch64 profile whose CPU features show an LLVM lowering (`affected`), that has no CPU
 features, or whose backend is not LLVM: such a profile cannot be classified and counts as affected

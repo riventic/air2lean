@@ -19502,37 +19502,37 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 @_root_.Air2Lean.ModelBinding))⟩
 
 theorem policies : program.tickPolicies =
-    #[("vectors.addTo", { loop := true, entry := false }),
-      ("vectors.andLanes", { loop := false, entry := false }),
-      ("vectors.checkedAdd", { loop := false, entry := false }),
-      ("vectors.fDot", { loop := false, entry := false }),
-      ("vectors.fMax", { loop := false, entry := false }),
-      ("vectors.fMin", { loop := false, entry := false }),
-      ("vectors.interleave", { loop := false, entry := false }),
-      ("vectors.maxLane", { loop := false, entry := false }),
-      ("vectors.minLane", { loop := false, entry := false }),
-      ("vectors.orLanes", { loop := false, entry := false }),
-      ("vectors.pick", { loop := false, entry := false }),
-      ("vectors.reverse", { loop := false, entry := false }),
-      ("vectors.sMod", { loop := false, entry := false }),
-      ("vectors.sRem", { loop := false, entry := false }),
-      ("vectors.satAdd", { loop := false, entry := false }),
-      ("vectors.splatAdd", { loop := false, entry := false }),
-      ("vectors.twiceInMem", { loop := true, entry := false }),
-      ("vectors.uDotWrap", { loop := false, entry := false }),
-      ("vectors.uMinLane", { loop := false, entry := false }),
-      ("vectors.vAbs", { loop := false, entry := false }),
-      ("vectors.vBits", { loop := false, entry := false }),
-      ("vectors.vDiv", { loop := false, entry := false }),
-      ("vectors.vLess", { loop := false, entry := false }),
-      ("vectors.vMinMax", { loop := false, entry := false }),
-      ("vectors.vMod", { loop := false, entry := false }),
-      ("vectors.vNarrow", { loop := false, entry := false }),
-      ("vectors.vNeg", { loop := false, entry := false }),
-      ("vectors.vOverflow", { loop := false, entry := false }),
-      ("vectors.vShift", { loop := false, entry := false }),
-      ("vectors.vToFloat", { loop := false, entry := false }),
-      ("vectors.xorLanes", { loop := false, entry := false })] := by
+    #[("vectors.addTo", { loop := true, entry := false, frame := false }),
+      ("vectors.andLanes", { loop := false, entry := false, frame := false }),
+      ("vectors.checkedAdd", { loop := false, entry := false, frame := false }),
+      ("vectors.fDot", { loop := false, entry := false, frame := false }),
+      ("vectors.fMax", { loop := false, entry := false, frame := false }),
+      ("vectors.fMin", { loop := false, entry := false, frame := false }),
+      ("vectors.interleave", { loop := false, entry := false, frame := false }),
+      ("vectors.maxLane", { loop := false, entry := false, frame := false }),
+      ("vectors.minLane", { loop := false, entry := false, frame := false }),
+      ("vectors.orLanes", { loop := false, entry := false, frame := false }),
+      ("vectors.pick", { loop := false, entry := false, frame := false }),
+      ("vectors.reverse", { loop := false, entry := false, frame := false }),
+      ("vectors.sMod", { loop := false, entry := false, frame := false }),
+      ("vectors.sRem", { loop := false, entry := false, frame := false }),
+      ("vectors.satAdd", { loop := false, entry := false, frame := false }),
+      ("vectors.splatAdd", { loop := false, entry := false, frame := false }),
+      ("vectors.twiceInMem", { loop := true, entry := false, frame := false }),
+      ("vectors.uDotWrap", { loop := false, entry := false, frame := false }),
+      ("vectors.uMinLane", { loop := false, entry := false, frame := false }),
+      ("vectors.vAbs", { loop := false, entry := false, frame := false }),
+      ("vectors.vBits", { loop := false, entry := false, frame := false }),
+      ("vectors.vDiv", { loop := false, entry := false, frame := false }),
+      ("vectors.vLess", { loop := false, entry := false, frame := false }),
+      ("vectors.vMinMax", { loop := false, entry := false, frame := false }),
+      ("vectors.vMod", { loop := false, entry := false, frame := false }),
+      ("vectors.vNarrow", { loop := false, entry := false, frame := false }),
+      ("vectors.vNeg", { loop := false, entry := false, frame := false }),
+      ("vectors.vOverflow", { loop := false, entry := false, frame := false }),
+      ("vectors.vShift", { loop := false, entry := false, frame := false }),
+      ("vectors.vToFloat", { loop := false, entry := false, frame := false }),
+      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] := by
   decide +kernel
 
 /-- The decoded canonical AIR of `vectors.sMod` in the original program. -/
@@ -19543,6 +19543,8 @@ theorem policy_sMod : program.ticked "vectors.sMod" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 12 (by decide))
 theorem entry_sMod : program.entryTicked "vectors.sMod" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 12 (by decide))
+theorem frame_sMod : program.framed "vectors.sMod" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 12 (by decide))
 
 /-- The decoded canonical AIR of `vectors.sRem` in the original program. -/
 def air_sRem : _root_.Air2Lean.Func := source_13
@@ -19552,6 +19554,8 @@ theorem policy_sRem : program.ticked "vectors.sRem" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
 theorem entry_sRem : program.entryTicked "vectors.sRem" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
+theorem frame_sRem : program.framed "vectors.sRem" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 
@@ -19573,7 +19577,7 @@ theorem sMod_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem
     (execFunc program call air_sMod [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sMod p0 p1 := by
   conv => rhs; rw [Vectors.sMod]
-  simp only [air_sMod, air_sem, policy_sMod, entry_sMod, source_12, callee_0]
+  simp only [air_sMod, air_sem, policy_sMod, entry_sMod, frame_sMod, source_12, callee_0]
 
 theorem sMod_fix (args : List Value)
     (h : argsOk air_sMod air_sMod.params.toList args = true) :
@@ -19596,7 +19600,7 @@ theorem sRem_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem
     (execFunc program call air_sRem [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sRem p0 p1 := by
   conv => rhs; rw [Vectors.sRem]
-  simp only [air_sRem, air_sem, policy_sRem, entry_sRem, source_13, callee_0]
+  simp only [air_sRem, air_sem, policy_sRem, entry_sRem, frame_sRem, source_13, callee_0]
 
 theorem sRem_fix (args : List Value)
     (h : argsOk air_sRem air_sRem.params.toList args = true) :

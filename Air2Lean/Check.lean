@@ -1338,6 +1338,22 @@ def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
         outside the {d.backend} profile: {why}; use the LLVM backend or a field of 8, 16, 32 or \
         64 bits"
 
+/-- An integer multiplication (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`; scalar or
+vector lanes) whose width the backend does not multiply as the model does
+(`Dialect.intMulLowered`) is outside the subset. -/
+def CheckCtx.checkIntMul (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let some d := cx.dialect | return
+  let a ← match op with
+    | .arith .mul _ a _ | .withOverflow .mul a _ | .reduce .mul a => pure a
+    | _ => return
+  let some (.int _ bits) := cx.laneTy? a | return
+  unless d.intMulLowered bits do
+    cx.fail line s!"a {bits}-bit integer multiplication is outside the subset with backend \
+      {d.backend} at Zig {d.version}: the self-hosted x86_64 backend of Zig 0.14.1 gets the \
+      overflow bit and the wrapped product of integers wider than 64 bits wrong \
+      (docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md); use the LLVM \
+      backend, Zig 0.15.2 or later, or at most 64 bits"
+
 /-- A float `@mod` (scalar or vector) on a backend whose lowering the model does not state
 (`Dialect.floatModLowering?`: only the LLVM and the self-hosted x86_64 backends) is outside the
 subset. -/
@@ -1945,12 +1961,17 @@ def vectorLen? (types : Array Ty) (t : TyId) : Option Nat :=
   | some (.vector n _) => some n
   | _ => none
 
-/-- `t` is a float or a vector of floats. -/
-def floatLanes (types : Array Ty) (t : TyId) : Bool :=
+/-- The bits of `t`'s float, or of its float lanes. -/
+def floatLaneBits (types : Array Ty) (t : TyId) : Option Nat :=
   match types[t]? with
-  | some (.float _) => true
-  | some (.vector _ c) => (types[c]? matches some (.float _))
-  | _ => false
+  | some (.float b) => some b
+  | some (.vector _ c) => match types[c]? with
+    | some (.float b) => some b
+    | _ => none
+  | _ => none
+
+/-- `t` is a float or a vector of float lanes. -/
+def floatLanes (types : Array Ty) (t : TyId) : Bool := (floatLaneBits types t).isSome
 
 /-- `t` is `bool` for no lane count, a vector of `len` `bool`s otherwise. -/
 def boolLanes (types : Array Ty) (t : TyId) (len : Option Nat) : Bool :=
@@ -2112,6 +2133,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkSeqCstLowering line op
   cx.checkStage2Backend line op
   cx.checkFloatMod line op
+  cx.checkIntMul line op
   cx.checkLongDoubleCall line op
   cx.checkMulAdd line op
   cx.checkNoreturnVariant line ty op
@@ -3848,7 +3870,7 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
 
 /-- A big-endian profile (T03, `ZigLean/Endian.lean`) parameterizes the byte order of
 integers, floats (an `f80` in memory as a `u80` up to Zig 0.16, as two words from 0.17:
-`Dialect.f80Words`; its soft-float arithmetic stays rejected), slices, enums, packed structs and unions (their backing integer and bit-pointer
+`Dialect.f80Words`; its soft-float arithmetic is rejected by `checkF80Arith`), slices, enums, packed structs and unions (their backing integer and bit-pointer
 hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
 aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
 memory except the futex word, so they are the same at both orders. The rest is unqualified on a
@@ -3913,17 +3935,39 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       unless bits ≤ 8 || bits % 8 == 0 do
         fail s!"an atomic op on a {bits}-bit integer representation (neither at most one byte nor a \
           whole number of bytes)"
-  let isF80 (t? : Option TyId) : Bool := t?.any fun (t : TyId) =>
-    match (f.types[t]? : Option Ty) with
-    | some (.float 80) => true
-    | some (.vector _ c) => f.types[c]? == some (.float 80)
-    | _ => false
   for i in insts do
-    -- An `f80` value is admitted in memory (its layout: `Dialect.f80AlignCap`, `Zig.floatEncOf`),
-    -- through `@bitCast`, `-x` and `@abs` (sign-bit ops). Every other `f80` op is a compiler_rt
-    -- soft-float routine on these targets (`__addxf3`, `__ltxf2`, `__extendxftf2`, …), which reads
-    -- a noncanonical encoding where the reference rules model the x87 (`docs/floats.md` §Targets);
-    -- premise MTH-04 states that lowering for aarch64 only.
+    match i.op with
+    | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
+    | .asm .. => fail "inline assembly"
+    -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
+    | .fieldPtr b _ =>
+      if (tyOf b).any packedPtr && hostOf i.ty == 0 then fail "a byte pointer to a packed struct field"
+    -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
+    | _ => pure ()
+
+/-- `f80` arithmetic where the target's lowering of it is not modelled (`Dialect.f80Arith`: every
+target but x86_64 with the x87 and aarch64). An `f80` value is admitted there in memory (its layout:
+`Dialect.floatAlignCap`, `Dialect.f80Words`, `Zig.floatEncOf`), as an argument, a result and a
+field, through `@bitCast`, `-x` and `@abs` (sign-bit ops), and as the exact widening of a
+narrower float (`@floatCast` from `f16`/`f32`/`f64`). Every other `f80` op is a
+compiler_rt soft-float routine there (`__addxf3`, `__ltxf2`, `__divxf3`, `__extendxftf2`, …),
+which reads a noncanonical encoding as a number where the reference rules model the x87, and
+divides without correct rounding (`docs/floats.md` §Targets;
+docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
+def checkF80Arith (f : Func) (insts : Array Inst) : Except String Unit := do
+  -- No `f80` type, no `f80` operation.
+  unless f.types.any (· matches .float 80) do return
+  let index := ModelRegistry.valueTypeIndex f.types insts
+  let tyOf (v : Val) : Option TyId := match v with
+    | .inst id => index.instructions[id]?
+    | v => v.constTy?
+  let floatBits := floatLaneBits f.types
+  let isF80 (t? : Option TyId) : Bool := (t?.bind floatBits) == some 80
+  -- A float (or vector of floats) narrower than `f80`: its widening to `f80` is exact on every
+  -- lowering (`__extenddfxf2`, …; the x87 load). Its finite and infinite results are the model's
+  -- canonical encoding; a NaN's bits are unspecified in the model (`Float.toBits?`).
+  let narrower (t? : Option TyId) : Bool := (t?.bind floatBits).any (· < 80)
+  for i in insts do
     let floatOperands : Array Val := match i.op with
       | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .cmp _ a b => #[a, b]
       | .floatRound _ a | .sqrt a | .libm _ a | .floatConv a | .floatFromInt a
@@ -3936,19 +3980,15 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
       | .arg _ | .bitcast .. | .neg _ | .abs _ | .load _ | .retLoad _ | .ptrElemVal .. | .arrayElemVal ..
       | .sliceElemVal .. | .structFieldVal .. | .optPayload _ | .errPayload _ | .call .. | .block _
       | .select .. | .«try» .. => true
+      | .floatConv a => narrower (tyOf a)
       | _ => false
     if (!floatOperands.isEmpty && floatOperands.any (isF80 ∘ tyOf)) ||
         (isF80 (some i.ty) && !movesValue) then
-      fail "an `f80` operation other than `@bitCast`, `-x` and `@abs` (compiler_rt soft float on \
-        this target; premise MTH-04 covers aarch64 only)"
-    match i.op with
-    | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
-    | .asm .. => fail "inline assembly"
-    -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
-    | .fieldPtr b _ =>
-      if (tyOf b).any packedPtr && hostOf i.ty == 0 then fail "a byte pointer to a packed struct field"
-    -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
-    | _ => pure ()
+      throw s!"{f.name}: an `f80` operation other than `@bitCast`, `-x` and `@abs` (or a widening \
+        `@floatCast`) is outside the \
+        model on {f.dialect.arch}-{f.dialect.os} (compiler_rt soft float, which no float rule \
+        states there: `F80Lowering`, the x87 needs the CPU feature `x87` without `soft_float`; \
+        `docs/floats.md` §Targets)"
 
 /-- Is `op` a terminator: the one instruction that ends its containing body (`docs/air-json.md`
 / `PLAN.md`)? A noreturn call counts (the `unreach` Sema emits right after it is dead code). -/
@@ -4043,6 +4083,7 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
 def check (f : Func) (device : Option DeviceContract := none) : Except String Unit := do
   validateTypeGraph f.name f.types
   if f.dialect.bigEndian then checkBigEndian f f.allInsts
+  unless f.dialect.f80Arith do checkF80Arith f f.allInsts
   for p in f.params do
     checkTy f.name f.types f.layouts 0 p
     checkBitPtrParam f p

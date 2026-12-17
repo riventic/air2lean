@@ -96,11 +96,10 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   done
 done
 
-# `@fieldParentPtr` to a tuple (tupleparent.zig): a tuple in memory is rejected.
-if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent. > "$work/tuple.log" 2>&1 ||
-    ! grep -q 'a tuple in memory' "$work/tuple.log"; then
-  echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
-fi
+# A tuple parent pointer follows the same checks as an auto struct (TupleCases.lean).
+lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent.
+cat "$work/Tuple.lean" "$here/TupleCases.lean" > "$work/TupleCases.lean"
+lake env lean --run "$work/TupleCases.lean"
 # An export without one of its unchecked-IB facts (`Check.checkUncheckedIbFacts`): each 0.17.1
 # function below with that fact removed from `unchecked_ib` is rejected, each alone (the
 # translator stops at the first rejection).

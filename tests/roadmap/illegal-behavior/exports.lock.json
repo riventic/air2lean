@@ -329,6 +329,6 @@
     "sentinels.zig": "0830b5e4c519d8966a30b150b04439fff358d22a60db68ec2d76432abe89624e",
     "sentinels_native.zig": "21932bda67f93e596ac25c9bb02005b24c60118bd74ec560995eb10a3124ce38",
     "shiftguard.zig": "88314f8b10bcf6b60ad65da257b1d494bd0146d6ad8a32971762c547f956f975",
-    "tupleparent.zig": "07dffb858190e9f6d727dd8610632934cc3a03baa46dfd340d424c5081b263af"
+    "tupleparent.zig": "fe0eb084c52e6b4e696db7a401aef59a3cb2e9b2e156f2dbf5b7355c6897aa99"
   }
 }
