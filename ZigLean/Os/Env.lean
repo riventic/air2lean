@@ -1,4 +1,5 @@
 import ZigLean.Conc.Spawn
+import ZigLean.Os.ClockKind
 
 /-!
 # The OS environment of the thread primitives (premises OST-01, OST-03, OSK-01, OSM-02)
@@ -29,20 +30,7 @@ them.
 namespace Zig
 namespace Os
 
-/-- The clocks that `std.Io.Clock` maps to (`Io.Threaded.clockToPosix`, Zig 0.16.0):
-`real` is `CLOCK_REALTIME`; `awake` is Linux `CLOCK_MONOTONIC` and macOS `CLOCK_UPTIME_RAW` (it
-stops while the system sleeps); `boot` is Linux `CLOCK_BOOTTIME` and macOS
-`CLOCK_MONOTONIC_RAW`/`CLOCK_MONOTONIC` (it counts the time asleep). -/
-inductive Clock where
-  | real
-  | awake
-  | boot
-  deriving DecidableEq, Repr, Inhabited
-
-/-- The clock never goes back. `real` can be set, so it can. -/
-def Clock.monotone : Clock → Bool
-  | .real => false
-  | .awake | .boot => true
+-- `Clock` and `Clock.monotone`: `ZigLean/Os/ClockKind.lean`.
 
 /-- The bits of a Linux `cpu_set_t` (`[1024 / 64]usize`). -/
 def cpuSetBits : Nat := 1024
