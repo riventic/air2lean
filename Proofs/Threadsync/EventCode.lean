@@ -46,8 +46,6 @@ section
 variable {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
-open FEvent (GoneUnjoined)
-
 /-! ## `set` -/
 
 section set
@@ -58,7 +56,7 @@ peek (if it reads `is_set`, it is done: `Fits.doneSet`), a release `xchg(is_set)
 it read `waiting` (`hwake`); it is done (`sd`). -/
 theorem fset_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hgx : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone)
-    (hsx : E.sx g) (hjoin : GoneUnjoined L E P t g) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hsx : E.sx g) (hjoin : FEvent.GoneUnjoined L E P t g) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m) :
     P.WP t (X.fset E.W.ptr) (fun _ G' m' d' => d' < d ∧
       m'.current = t ∧ E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m') G m d := by
@@ -108,7 +106,7 @@ macOS `Thread.Futex.wake` repeats on `EINTR`; the Linux wake ticks nowhere), and
 the caller's exact part. A gone setter pays there only while it is not joined (THR-12). -/
 theorem set_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
-    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g) (hjoin : GoneUnjoined L E P t g)
+    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g) (hjoin : FEvent.GoneUnjoined L E P t g)
     (_io : Io) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (hu : payUnmetered t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (X.set p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -189,7 +187,7 @@ def wusInv (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (E : FEven
 def wusPost (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ)
     (t : ThreadId) (g : γ) (q : Ptr) (D : Nat) (x : X.E × X.σ) (G : ThreadId → γ) (m : Mem)
     (d : Nat) : Prop :=
-  x.1 = X.stop ∧ X.st x.2 = 2 ∧ d ≤ D ∧ m.current = t ∧ E.IsSet m ∧ E.Synced t m ∧
+  x.1 = X.stop ∧ (X.st x.2 == 2) = true ∧ d ≤ D ∧ m.current = t ∧ E.IsSet m ∧ E.Synced t m ∧
     ∃ r, DPart DR q bsD r ∧ P.inv (upd G t (gD L E g .out r)) m
 
 /-- One repeat of `waitUntilSet`'s loop: `Deadline.wait`, then an acquire load. -/
@@ -233,7 +231,7 @@ theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
   obtain ⟨kl, fin, hw, hkl, hfin⟩ := X.wus_eq
   rw [hw, wusOf]
   rw [← gD_self hE] at hi
-  fsym [WP.callRC_ok X.dassert_true,
+  fsym [X.wp_dassert,
     FEvent.wp_liftPartCur hE (g := gD L E g p₀ (L.part g)) (t := t)
       (hgo := by simpa only [gD_lph hE] using hgo) (htt := halloc)
       (hp := by simp only [gD_part]) (hret := .inl (.inr hcost)),

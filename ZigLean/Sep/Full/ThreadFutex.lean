@@ -235,5 +235,18 @@ structure ThreadFutexCode (Tgt : Type) where
 
 attribute [instance] ThreadFutexCode.inhd
 
+namespace ThreadFutexCode
+
+/-- The code's `debug.assert(b)` with `b` true, as a thread's step: no stop, the same memory. -/
+theorem wp_dassert {Tgt : Type} (X : ThreadFutexCode Tgt) {γ : Type} {P : Proto Tgt γ}
+    {t : ThreadId} {b : Bool} (hb : b = true) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} (h : Q () G m n) :
+    P.WP t (ConcM.liftMem (StateT.lift (X.dassert b)) : ConcM Tgt Unit) Q G m n := by
+  subst hb
+  have hx : X.dassert true = pure () := X.dassert_true
+  exact WP.liftMem_pure (x := StateT.lift (X.dassert true)) (by rw [hx]; rfl) rfl h
+
+end ThreadFutexCode
+
 end Full
 end Zig
