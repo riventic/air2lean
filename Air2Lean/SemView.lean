@@ -1012,8 +1012,10 @@ def execFuncV (prog : Prog) (call : Oracle) (view : InstId → Option (Array Val
     MemM Value :=
   if argsOk f f.params.toList args then do
     if prog.entryTicked f.name then Zig.tick
+    if prog.framed f.name then Zig.enterFrame
     let (e, frame) ← (execBody ⟨prog, f, args, call, view⟩ f.body.toList (fun _ => none)).run {}
     frame.blocks.forM Zig.free
+    if prog.framed f.name then Zig.leaveFrame
     match e with
     | .ret v => pure v
     | _ => StateT.lift stuck
@@ -1029,7 +1031,8 @@ theorem execFunc_view (prog : Prog) (m₀ : Mem) (f : Func) (args : List Value) 
     RelR (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFunc prog call f args).run m₀) ((execFuncV prog call V f args).run m₀) := by
   unfold execFunc execFuncV
-  simp only [Program.entryTicked, hpure, Bool.and_false, Bool.false_eq_true, ite_false, pure_bind]
+  simp only [Program.entryTicked, hpure, Program.framed_of_ticked hpure, Bool.and_false,
+    Bool.false_eq_true, ite_false, pure_bind]
   split
   · simp only [StateT.run_bind]
     have hsim := execBody_view prog m₀ f args call V VT hargs hpure f.body.toList (fun _ => none) hro
