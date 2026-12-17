@@ -589,9 +589,9 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
     | some (.float 128) => { l with alignCap := f128Cap }
     | some (.vector ..) =>
       { l with packedLanes, stridedLanes, arrayLanes, unprobedLanes, alignCap := vecCap,
-               x86Avx := stridedLanes && !arrayLanes && dialect.x86VecAvx,
-               x86BoolAvx := stridedLanes && !arrayLanes && dialect.x86VecBoolAvx,
-               x86Avx512f := stridedLanes && !arrayLanes && dialect.x86VecAvx512f }
+               x86Avx := stridedLanes && dialect.x86VecAvx,
+               x86BoolAvx := stridedLanes && dialect.x86VecBoolAvx,
+               x86Avx512f := stridedLanes && dialect.x86VecAvx512f }
     | some (.ptr "one" _ c) =>
       if laneBitPtrs then lanePtrLayout dialect.endian raw.types c l
       else if laneStridePtrs then laneStrideLayout dialect.endian raw.types c l

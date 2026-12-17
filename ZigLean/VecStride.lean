@@ -61,10 +61,6 @@ theorem x86BoolVec_eq (cpu : X86VecCpu) {n : Nat} (h0 : 0 < n) (h : n ≤ 64) :
   simp only [x86BoolVecSize, hcpu]
   exact key n (by omega) h0
 
-/-- The self-hosted x86_64 backend's size of an integer or float vector. -/
-theorem VecStride.x86_size (cpu : X86VecCpu) (n s a : Nat) :
-    (VecStride.x86 cpu).size n s a = x86VecSize cpu n s := rfl
-
 /-- The C backend's vector is the array `[n]T`: `n * @sizeOf(T)` bytes, whenever the lane's
 alignment divides its size (every Zig type's does), so no padding follows the lanes. -/
 theorem VecStride.array_size (n s a : Nat) (h : a ∣ s) : VecStride.array.size n s a = n * s := by

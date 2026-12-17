@@ -377,8 +377,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
         | _ => none
       capped.bind fun (natural, enc) =>
         (alignCapBelow layouts id natural).map fun k => s!"{enc} (some {k})"
-    else
-      let r := l.vecStride?.getD (.x86 l.x86VecCpu)
+    else l.vecStride?.bind fun r =>
       match types[c]?, r with
       | some .bool, .x86 cpu => some s!"Zig.Vec.x86BoolEnc {n} {Zig.x86BoolVecAlign cpu n}"
       -- The C backend: a `bool` lane in a byte (`Enc Bool`).
