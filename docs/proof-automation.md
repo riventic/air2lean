@@ -359,7 +359,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `have`s); their unknowns become leading binders (fresh at each use), and a local that the walk
   replaced (a substitution reintroduces the hypotheses after the variable it eliminates) is the
   current local of the same name and type, else a binder of the term (`refreshUser`). Commands of one head are unified argument by argument: a
-  mismatch never unfolds `load`/`store`. A rule about a part of the precondition is framed (the
+  mismatch never unfolds `load`/`store`. Ground arguments of different heads are compared by
+  evaluation when their type is a value type (`isValueType`: a word, a number, an enumeration,
+  a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
+  `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
+  `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
   part is matched structurally, the rest is the frame). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments

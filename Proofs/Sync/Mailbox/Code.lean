@@ -1,5 +1,6 @@
 import ZigLean
 import ZigLean.Sep.Full.Sem
+import ZigLean.Sep.Full.StructRest
 
 /-!
 # The mailbox: its code and its sync objects
@@ -124,10 +125,9 @@ abbrev Gh := FLG × X
 
 /-! ## The layout -/
 
-/-- The mailbox (block 0). -/
-def cPtr : Ptr := ⟨some 0, 0⟩
-def aPtr : Ptr := cPtr.add 24
-def bPtr : Ptr := cPtr.add 28
+/-- The message's fields (the mailbox is block 0, the library's struct pointer `sPtr`). -/
+def aPtr : Ptr := sPtr.add 24
+def bPtr : Ptr := sPtr.add 28
 
 /-- The condition's state and epoch. -/
 def WS : Word 32 4 := { b := 0, o := 12 }
@@ -162,7 +162,7 @@ def Pool (Y : ThreadId → Ph) : FAssn := if avail Y then Msg 2 else emp
 
 /-- The mutex's resource: the count and the free permit's resource. -/
 def R (Y : ThreadId → X) : FAssn :=
-  up (pts cPtr 8 (pv fun u => (Y u).ph)) ⋆ Pool fun u => (Y u).ph
+  up (pts sPtr 8 (pv fun u => (Y u).ph)) ⋆ Pool fun u => (Y u).ph
 
 /-- The semaphore's mutex: its contended value (module doc). -/
 structure Cfg where
@@ -200,9 +200,9 @@ def S : FSem Gh Ph (L K) C where
   ph_set _ _ := rfl
   set_set _ _ _ := rfl
   set_self _ := rfl
-  p := cPtr
-  ptr_l := by simp [cPtr, LockWord.ptr, FLock.prod, Ptr.add]
-  ptr_c := by simp [cPtr, Word.ptr, C, WS, Ptr.add]
+  p := sPtr
+  ptr_l := by simp [sPtr, LockWord.ptr, FLock.prod, Ptr.add]
+  ptr_c := by simp [sPtr, Word.ptr, C, WS, Ptr.add]
   off := by simp [FLock.prod]
   x g := g.2.ph
   pv := pv

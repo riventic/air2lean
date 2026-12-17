@@ -147,6 +147,15 @@ same type). Each seeded bug must elaborate and must change an outcome line:
 | `elem-off-by-one` | `p.elem n i` → `p.elem n (i + 1)` | a value read from memory |
 | `float-add-is-sub` | `Zig.Float.add` → `Zig.Float.sub` | a value |
 
+A second control program (`zig_gen.py control --profile mem`, `mem_control_program`) covers unions
+in memory; `--control` runs both:
+
+| Seeded bug | Rewrite | Caught by |
+|---|---|---|
+| `union-tag-unchecked` | Sema's tag test `pure (t == MUTag.f)` → `pure true` | `inactiveUnionField` becomes a value |
+| `union-tag-at-payload` | the tag store `Zig.store (α := MUTag) 1 (p.add k)` → `(p.add 0)` | a value read from memory |
+| `extern-byte-off-by-one` | a constant member byte `(·.elem 1 (i : BitVec 64))` → `i + 1` | a value read from memory |
+
 A bug that is not caught fails the control. That happened once while the control was written:
 replacing the index of `Zig.checkIndex` by 0 changes nothing, because Sema's own bounds check
 (a comparison and `throw .outOfBounds`) precedes it in the AIR; that rewrite is an equivalent
@@ -212,6 +221,23 @@ scheduler (`Zig.Sched.run`) with two schedule oracles; the program has one threa
 the same outcome (`FUZZ`/`FUZZALT` lines), and that outcome is compared as for any other entry.
 `for` over the matrix is rendered over an explicit copy, so that the loop's view of a matrix the
 body writes does not depend on how a version lowers `for` over an array value.
+
+`--profile mem` is `lang` plus unions in memory, in a seed space of its own so that `lang` programs
+(and the `lang` campaign records) stay unchanged. Its program also draws the two payload types of
+`const MU = union(enum) { a: A, b: B, n }` and the width N (2-32) of `const PU = packed union { x:
+uN, y: iN }`; `const XU = extern union { w: u32, h: [2]u16, b: [4]u8 }` and `const MS = struct { k:
+u8, u: MU }` are fixed.
+
+| Feature | Constructs |
+|---|---|
+| `union_mem` | `MU` locals, `MS.u` struct fields and `[2]MU` items: whole writes (the payload computed first, through a temporary), field writes `u.a op= e` and reads `u.a` (tag checked first, `inactiveUnionField`), `u == .a`, switches with value captures |
+| `union_ptr` | `*MU` to any of these places, used as the place; payload pointer captures `.a => \|*p\| p.* op= e`; field pointers `&u.a` (tag checked) used as any `*A` |
+| `extern_union` | `XU` written and read through `w`, `h[i]` and `b[i]` and through pointers to them (little-endian on both targets) |
+| `packed_union` | `PU` written and read through `x` and `y` |
+
+A union with a live field pointer is not written whole (the checker pins it for the pointer's
+block): afterwards the pointer would reach another member's bytes, which the reference does not
+model.
 
 The reference outcomes of `ext` and `lang` follow the safety checks of the Zig version under test
 (`zig_gen.py emit --zig-version`, default `AIR2LEAN_ZIG_VERSION`, which `--campaign` sets). Zig

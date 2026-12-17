@@ -87,6 +87,13 @@ pub fn sliceArray(p: *const [4]u32, a: usize, b: usize) []const u32 {
     return p[a..b];
 }
 
+/// A slice of an array pointer cast to items of another size: the count is the whole items that
+/// fit in the array's bytes (16 bytes of `*[4]u32` as `[*]u8`).
+pub fn sliceCastArray(p: *const [4]u32, n: usize) []const u8 {
+    @setRuntimeSafety(false);
+    return @as([*]const u8, @ptrCast(p))[0..n];
+}
+
 /// Sentinel slicing of bytes: the 0.16.0 export records the sentinel value.
 pub fn sentinelBytes(s: []const u8, n: usize) [:0]const u8 {
     @setRuntimeSafety(false);
@@ -211,6 +218,7 @@ comptime {
     _ = &manyItemPtr;
     _ = &sliceEnd;
     _ = &sliceArray;
+    _ = &sliceCastArray;
     _ = &sentinelBytes;
     _ = &forLen;
     _ = &forLenMem;
