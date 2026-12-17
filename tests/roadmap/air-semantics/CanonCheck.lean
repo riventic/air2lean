@@ -618,6 +618,22 @@ def main : IO Unit := do
       rebind ++ #[⟨9, 1, .ret (.inst 0)⟩])
   expect "duplicate comparison with a constant past a call bound where an ID has two types" true
     (CanonCertificate.dupBound (constRebind true) (constRebind false))
+  -- A repetition at another type is no repetition: at a vector type a comparison is lane-wise
+  -- (`evalLanes`), so `cmp_lt a b : @Vector(2,bool)` (type 8) is stuck in `Sem` where the same
+  -- comparison at `bool` has a value. Dropping it past a call would turn stuck into a value, on
+  -- the typed path (two instructions, `execFunc_dupTyped`) and on the constant one (`execFunc_dup`).
+  let vecTy (f : Func) : Func :=
+    { f with types := types.push (.vector 2 5), layouts := layouts.push { size := some 1, align := some 1 } }
+  let atVec (b : Val) (dup : Bool) : Func := vecTy <|
+    fn #[2, 2] 2 (#[⟨0, 2, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) b⟩, check 5 4, callAt2] ++
+      (if dup then #[⟨10, 8, .cmp .lt (.inst 0) b⟩, check 11 10] else #[]) ++
+      #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "integer comparison repeated at a vector type past a call not bound" false
+    (CanonCertificate.dupBound (atVec (.inst 1) true) (atVec (.inst 1) false))
+  expect "comparison with a constant repeated at a vector type past a call not bound" false
+    (CanonCertificate.dupBound (atVec (.int 2 3) true) (atVec (.int 2 3) false))
+  expect "integer comparison repeated at its own type past a call still bound (control)" true
+    (CanonCertificate.dupBound (vecTy (twoDup 2 #[callAt2] true)) (vecTy (twoDup 2 #[callAt2] false)))
   -- A comparison with an integer constant reads no memory (`DupCheck.evalMem_cmp_lifted`): its
   -- duplicate is bound to `=` past every instruction that binds neither it nor an operand
   -- (`layout.writeTable`'s `i < 3` past a store, `slices.sentinelArr`'s `i <= 3` past a load).
