@@ -201,8 +201,9 @@ theorem Fits.cur (hP : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem} (t : Thr
 
 /-- The protocol's invariant at a stop of `t`, a thread that is not `gone`. -/
 theorem Fits.inv_cur (hP : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem} (t : ThreadId)
-    (hi : P.inv G m) (hph : L.ph (G t) ≠ .gone) : P.inv G { m with current := t } :=
-  (hP.cur t hi hph).2.2.2
+    (hi : P.inv G m) (hph : L.ph (G t) ≠ .gone) : P.inv G { m with current := t } := by
+  obtain ⟨-, -, -, h⟩ := hP.cur t hi hph
+  exact h
 
 /-- `U` at a stop of `t`, a thread that exists. -/
 theorem Fits.curU (hP : L.Fits K P U ok) {G : ThreadId → γ} {rX : Res} {m : Mem} (t : ThreadId)
