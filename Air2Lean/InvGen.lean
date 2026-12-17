@@ -1775,7 +1775,7 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
   unless bitVecWidth? op.ty == some (8 * op.size) do throwError "an item whose size is not its word's"
   -- (the item rule `FTotalTriple.arr_load` loads at the type's natural alignment)
   unless [1, 2, 4, 8, 16].contains op.size && op.align == op.size do
-    throwError "an item loaded at an alignment other than its size's ({op.align}, size {op.size})"
+    throwError "an item loaded at an alignment other than its size's ({toString op.align}, size {toString op.size})"
   for p in paths do
     unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty &&
         p.st.guards.isEmpty && !p.st.innerSteps && p.st.hdrs.isEmpty do
