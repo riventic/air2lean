@@ -1,4 +1,5 @@
 import ZigLean.Sep.Full.Dispatch
+import ZigLean.Sep.Full.AutoAttr
 
 /-!
 # A finite map behind an interface: one contract for every implementation (P04)
@@ -42,6 +43,14 @@ def FMap.put {K V : Type} [DecidableEq K] (m : K → Option V) (k : K) (v : V) :
 @[simp] theorem FMap.put_other {K V : Type} [DecidableEq K] (m : K → Option V) {k j : K} (v : V)
     (h : j ≠ k) : FMap.put m k v j = m j := by
   simp [FMap.put, h]
+
+/-- A key has no value after a put exactly when it is another key without a value before. In
+the walks' normal form (`fsym_arith`): a `put`'s outcome that leaves a present key absent becomes
+`m j = none`, which the key's value `m j = some w` refutes. -/
+@[fsym_arith] theorem FMap.put_eq_none_iff {K V : Type} [DecidableEq K] {m : K → Option V}
+    {k j : K} {v : V} : FMap.put m k v j = none ↔ j ≠ k ∧ m j = none := by
+  unfold FMap.put
+  split <;> simp_all
 
 /-- A put keeps every key present. -/
 theorem FMap.put_ne_none {K V : Type} [DecidableEq K] {m : K → Option V} {j : K} (k : K) (v : V)

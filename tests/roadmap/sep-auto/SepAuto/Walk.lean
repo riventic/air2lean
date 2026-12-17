@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.AutoPrim
+import ZigLean.Sep.Full.MapIface
 
 /-!
 # `fsym` on small programs (`docs/proof-automation.md`)
@@ -335,6 +336,29 @@ theorem present_list (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → O
           | none => throw .unreachable)
       (fun l => ⟪l = [w]⟫ ⋆ R m) := by
   fsym [getOf_spec]
+
+/-- A put's step: the map with `v` at `k`. -/
+def putOf (m : Nat → Option (BitVec 32)) (k : Nat) (v : BitVec 32) :
+    MemM (Nat → Option (BitVec 32)) := pure (FMap.put m k v)
+
+theorem putOf_spec (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (v : BitVec 32) :
+    FTotalTriple (R m) (putOf m k v) (fun r => ⟪r = FMap.put m k v⟫ ⋆ R m) := by
+  unfold putOf; fsym
+
+/-- **A term at two constructors refutes its branch** (ledger #ctor-term-two-ctors): after a put
+at `a`, the key `j` is read absent only if `FMap.put m a v j = none`, which in normal form is
+`j ≠ a ∧ m j = none` (`FMap.put_eq_none_iff`); with the hypothesis `m j = some w` the branch is
+unreachable. -/
+theorem present_after_put (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (a j : Nat) (v w : BitVec 32) (hj : m j = some w) :
+    FTotalTriple (R m)
+      (do let m' ← putOf m a v
+          match m' j with
+          | some x => pure x
+          | none => throw .unreachable)
+      (fun _ => R m) := by
+  fsym [putOf_spec]
 
 set_option linter.unusedVariables false in
 /-- Rejected: the value is the hypothesis's, not another one. -/
