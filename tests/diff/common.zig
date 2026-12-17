@@ -175,7 +175,7 @@ pub const TestAllocator = struct {
         return std.math.cast(usize, value.integer) orelse error.InvalidAllocatorPolicy;
     }
 
-    /// The bytes of the live allocations (`Mem.liveHeapBytes`).
+    /// The bytes of the live allocations (`Mem.liveAllocBytes`).
     pub fn liveBytes(self: *const TestAllocator) usize {
         var total: usize = 0;
         for (self.live.items) |m| total += m.len;
