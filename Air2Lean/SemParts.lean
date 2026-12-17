@@ -315,6 +315,23 @@ theorem constAggs_ok (f : Func) :
 
 end
 
+/-- The sentinel of an array type (`sentinelValue?`), a constant aggregate, has `P`. -/
+theorem sentinel (f : Func) (t : TyId) : ∀ v ∈ (sentinelValue? f t).toList, P v := by
+  intro v hv
+  unfold sentinelValue? at hv
+  split at hv
+  · split at hv
+    · rename_i hs; simp only [Option.toList_some, List.mem_singleton] at hv; subst hv
+      exact h.constAgg_ok _ _ _ hs
+    · simp at hv
+  · simp at hv
+
+/-- An `aggregate_init`'s value, its operands' values and then its type's sentinel, has `P` when
+they have. -/
+theorem ofList_sentinel (f : Func) (t : TyId) (vs : List Value) (hvs : ∀ v ∈ vs, P v) :
+    P (.ofList (vs ++ (sentinelValue? f t).toList)) :=
+  (h.ofList _).2 fun v hv => (List.mem_append.1 hv).elim (hvs v) (h.sentinel f t v)
+
 theorem decodes_structEnc (size align : Nat) (parts : List (Nat × Zig.Enc Value))
     (hparts : ∀ part ∈ parts, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
     ∀ bs v, ((structEnc size align parts).decode bs).run = some (.ok v) → P v := by

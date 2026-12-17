@@ -14,6 +14,9 @@ layout.align4
 layout.asConst
 layout.dropConst
 layout.floatBits
+layout.headerLen
+layout.parentOfX
+layout.parentOfY
 layout.ptrFromAddr
 layout.ptrRoundTrip
 layout.useRec
@@ -34,13 +37,17 @@ recursion.isEven
 recursion.isOdd
 slices.at
 slices.bumpAt
+slices.copy
+slices.copyWithin
 slices.factorial
+slices.fill
 slices.localArr
 slices.prevItem
 slices.reverse
 slices.second
 slices.sentinelArr
 slices.sumZ
+slices.total
 variants.advance
 variants.codeOf
 variants.isUrgent

@@ -146,12 +146,16 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     simp only [opVals] at hf
     simp only [evalMem, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
       operand_off h f (List.all_eq_true.mp hf v hv)]
+  case memset d v =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetAs, operand_off h f hf.1,
+      operandTy_off h hf.1, cellVal_off h f hf.2]
   all_goals
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
       | simp only [evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase,
-          operand_off h f, operandTy_off h, hf]
+          itemsOperand, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
 
 end Off

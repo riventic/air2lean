@@ -97,6 +97,9 @@ def tPPr : TyId := 51
 def tC7 : TyId := 52
 def tPC7 : TyId := 53
 def tArrL : TyId := 54
+def tPU64 : TyId := 55
+def tPMany : TyId := 56
+def tArrZv : TyId := 57
 
 /-- The aggregate types: `P { x: u8, y: u32 }` laid out with `y` first (offsets 4 and 0, three
 padding bytes at the end), `N { p: P, on: bool }`, `[2]P`, the tuple `{ u8, bool }`, a `packed`
@@ -129,7 +132,11 @@ def enumTypes : Array Ty := #[
   .ptr "one" false tOptL, .ptr "one" false tPr, .enum "C7" tI7 false #[("m", -1)],
   .ptr "one" false tC7, .array 2 tL false]
 
-def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes
+/-- The pointers into a slice's fields (`*u64`, `*[*]u8`) and `[2:5]u8`, an array whose sentinel
+has its exported value (`sentinel_value`). -/
+def bulkTypes : Array Ty := #[.ptr "one" false tU64, .ptr "one" false tMany, .array 2 tU8 true]
+
+def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes ++ bulkTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -160,7 +167,10 @@ def enumLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }, ptrLayout 1,
   ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1, { size := some 2, align := some 1 }]
 
-def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts
+def bulkLayouts : Array Layout := #[ptrLayout 8, ptrLayout 8,
+  { size := some 3, align := some 1, sentinel := true, sentinelValue := some (.int 5) }]
+
+def layouts : Array Layout := baseLayouts ++ aggLayouts ++ enumLayouts ++ bulkLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -546,12 +556,17 @@ def aggChecks : List Check := [
     [u8 7, u32 9] (pair 7 9),
   good "agg.init.array" (fn #[tU8, tU8] #[⟨2, tArr2, .aggregateInit #[.inst 0, .inst 1]⟩,
     ret 3 (.inst 2)]) [u8 3, u8 4] (two (u8 3) (u8 4)),
-  -- `[2:0]u8`: the instruction has the two items without the sentinel, whose value is not in the
-  -- exported type, so it has no meaning here; nor has one with the sentinel as an operand.
+  -- `[2:5]u8`: the instruction has the two items, the sentinel's exported value comes last.
+  good "agg.init.sentinel.value" (fn #[tU8, tU8] #[⟨2, tArrZv, .aggregateInit #[.inst 0, .inst 1]⟩,
+    ret 3 (.inst 2)]) [u8 3, u8 4] (.ofList [u8 3, u8 4, u8 5]),
+  -- `[2:0]u8` without the sentinel's value in the export has no meaning here; nor has an
+  -- instruction with the sentinel as an operand.
   stuckOn "agg.init.sentinel" (fn #[tU8, tU8] #[⟨2, tArrZ, .aggregateInit #[.inst 0, .inst 1]⟩,
     ret 3 (.inst 2)]) [u8 3, u8 4],
   stuckOn "agg.init.sentinel.items" (fn #[tU8, tU8] #[⟨2, tArrZ,
     .aggregateInit #[.inst 0, .inst 1, cU8 0]⟩, ret 3 (.inst 2)]) [u8 3, u8 4],
+  stuckOn "agg.init.sentinel.value.items" (fn #[tU8, tU8] #[⟨2, tArrZv,
+    .aggregateInit #[.inst 0, .inst 1, cU8 5]⟩, ret 3 (.inst 2)]) [u8 3, u8 4],
   stuckOn "agg.init.count" (fn #[tU8] #[⟨1, tP, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
   stuckOn "agg.init.packed" (fn #[tU8] #[⟨1, tK, .aggregateInit #[.inst 0]⟩, ret 2 (.inst 1)]) [u8 7],
   good "agg.item.first" (un tArr2 tU8 (.arrayElemVal · (cIdx 0))) [two (u8 3) (u8 4)] (u8 3),
@@ -964,10 +979,93 @@ def addrChecks : List Check := [
     { un tMany tPU8 (.bitcast false) with layouts := layouts.set! tPU8 { size := some 8, align := some 8 } }
     [.ptr p], .stuck⟩]
 
+/-! ## Bulk memory, slicing and parent pointers -/
+
+/-- A function of the parameter types `pts`, run on the four bytes with the arguments `args p`. -/
+def onBytesN (name : String) (pts : Array TyId) (args : Zig.Ptr → List Value) (body : Array Inst)
+    (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec (fn pts body) (args p), want⟩
+
+/-- `@memcpy` (`move`: `@memmove`) from the slice `src p` to the slice `dst p`, then item 3 of the
+bytes. -/
+def copy (name : String) (move : Bool) (dst src : Zig.Ptr → Value) (want : Outcome)
+    (st : TyId := tSlice) : Check :=
+  onBytesN name #[tSlice, st, tMany] (fun p => [dst p, src p, .ptr p])
+    #[⟨3, tVoid, .memcpy move (.inst 0) (.inst 1)⟩, ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 3)⟩,
+      ret 5 (.inst 4)] want
+
+def at2 (p : Zig.Ptr) : Value := .slice ⟨p.elem 1 2, 2⟩
+def front (n : Nat) (p : Zig.Ptr) : Value := .slice ⟨p, BitVec.ofNat 64 n⟩
+
+/-- The body that stores the slice parameter in a block, then takes the field `len` (its length) or
+not (its item pointer) through a pointer to it. -/
+def sliceField (len : Bool) (rest : Array Inst) : Array Inst :=
+  #[⟨1, tPSlice, .alloc⟩, ⟨2, tPSlice, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+    ⟨4, if len then tPU64 else tPMany, .sliceFieldPtr len (.inst 2)⟩] ++ rest
+
+def bulkChecks : List Check := [
+  onBytes "bulk.memset.slice" tSlice whole #[⟨1, tVoid, .memset (.inst 0) (cU8 7)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 0) (cIdx 3)⟩, ret 3 (.inst 2)] (.val (u8 7)),
+  -- `@memset` writes the slice's items and no byte after them.
+  onBytesN "bulk.memset.len" #[tSlice, tMany] (fun p => [front 2 p, .ptr p])
+    #[⟨2, tVoid, .memset (.inst 0) (cU8 7)⟩, ⟨3, tU8, .ptrElemVal (.inst 1) (cIdx 1)⟩, ret 4 (.inst 3)]
+    (.val (u8 7)),
+  onBytesN "bulk.memset.len.after" #[tSlice, tMany] (fun p => [front 2 p, .ptr p])
+    #[⟨2, tVoid, .memset (.inst 0) (cU8 7)⟩, ⟨3, tU8, .ptrElemVal (.inst 1) (cIdx 2)⟩, ret 4 (.inst 3)]
+    (.val (u8 30)),
+  onBytes "bulk.memset.array" tPArr2 .ptr #[⟨1, tVoid, .memset (.inst 0) (cU8 7)⟩,
+    ⟨2, tU8, .ptrElemVal (.inst 0) (cIdx 1)⟩, ret 3 (.inst 2)] (.val (u8 7)),
+  onBytes "bulk.memset.undef" tSlice whole #[⟨1, tVoid, .memset (.inst 0) (.undef tU8)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 0) (cIdx 0)⟩, ret 3 (.inst 2)] (.err .unspecified),
+  -- A many-item pointer has no count; a value of another type has no bytes of the item type.
+  onBytes "bulk.memset.many" tMany .ptr #[⟨1, tVoid, .memset (.inst 0) (cU8 7)⟩, ret 2 (cU8 0)] .stuck,
+  onBytes "bulk.memset.type" tSlice whole #[⟨1, tVoid, .memset (.inst 0) (.bool true)⟩,
+    ret 2 (cU8 0)] .stuck,
+  copy "bulk.memcpy" false at2 (front 2) (.val (u8 20)),
+  copy "bulk.memcpy.overlap" false (fun p => .slice ⟨p.elem 1 1, 2⟩) (front 2) (.err .illegal),
+  copy "bulk.memcpy.len" false at2 (front 1) (.err .illegal),
+  -- `@memmove` reads every byte before it writes one: `10 10 20 40`.
+  copy "bulk.memmove.overlap" true (fun p => .slice ⟨p.elem 1 1, 2⟩) (front 2) (.val (u8 40)),
+  onBytesN "bulk.memmove.overlap.item" #[tSlice, tSlice, tMany]
+    (fun p => [.slice ⟨p.elem 1 1, 2⟩, front 2 p, .ptr p])
+    #[⟨3, tVoid, .memcpy true (.inst 0) (.inst 1)⟩, ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 2)⟩,
+      ret 5 (.inst 4)] (.val (u8 20)),
+  -- From a many-item pointer: the destination's count.
+  copy "bulk.memcpy.many" false at2 .ptr (.val (u8 20)) tMany,
+  onBytesN "bulk.memcpy.many.both" #[tMany, tMany] (fun p => [.ptr p, .ptr p])
+    #[⟨2, tVoid, .memcpy false (.inst 0) (.inst 1)⟩, ret 3 (cU8 0)] .stuck,
+  -- `@fieldParentPtr`: the field pointer back to its struct, `extern` and with no defined layout.
+  good "parent.extern" (fn #[] #[⟨0, tPS, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 1⟩,
+    ⟨2, tPU32, .fieldPtr (.inst 0) 2⟩, store 3 1 (cU8 9), ⟨4, tPS, .fieldParentPtr (.inst 2) 2⟩,
+    ⟨5, tPU8, .fieldPtr (.inst 4) 1⟩, load 6 tU8 5, ret 7 (.inst 6)]) [] (u8 9),
+  good "parent.auto" (byFields true #[⟨7, tPP, .fieldParentPtr (.inst 3) 0⟩,
+    ⟨8, tPU32, .fieldPtr (.inst 7) 1⟩, load 9 tU32 8, ret 10 (.inst 9)]) [u8 0] (u32 9),
+  -- Four bytes hold no `P` (eight): illegal for a struct with no defined layout, unchecked for an
+  -- `extern` one.
+  onBytes "parent.auto.outside" tPU32 .ptr #[⟨1, tPP, .fieldParentPtr (.inst 0) 1⟩, ret 2 (cU8 0)]
+    (.err .illegal),
+  onBytes "parent.extern.unchecked" tPU8 .ptr #[⟨1, tPS, .fieldParentPtr (.inst 0) 0⟩, ret 2 (cU8 0)]
+    (.val (u8 0)),
+  -- A slice in memory: the item pointer, then the length.
+  onBytes "slice.field.len" tSlice whole (sliceField true #[load 5 tU64 4, ret 6 (.inst 5)])
+    (.val (u64 4)),
+  onBytes "slice.field.ptr" tSlice whole (sliceField false #[load 5 tMany 4,
+    ⟨6, tU8, .ptrElemVal (.inst 5) (cIdx 2)⟩, ret 7 (.inst 6)]) (.val (u8 30)),
+  onBytes "slice.make" tMany .ptr #[⟨1, tSlice, .slice (.inst 0) (cIdx 2)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx 1)⟩, ret 3 (.inst 2)] (.val (u8 20)),
+  onBytes "slice.make.bounds" tMany .ptr #[⟨1, tSlice, .slice (.inst 0) (cIdx 2)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx 2)⟩, ret 3 (.inst 2)] (.err .illegal),
+  onBytes "slice.array" tPArr2 .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩,
+    ret 3 (.inst 2)] (.val (u64 2)),
+  -- The slice of `*[2:0]u8` has the two items, not the sentinel.
+  onBytes "slice.array.sentinel" tPArrZ .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩,
+    ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)] (.val (u64 2)),
+  onBytes "slice.array.many" tMany .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩, ret 2 (cU8 0)] .stuck]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks
+  addrChecks ++ bulkChecks
 
 end SemArms
 
