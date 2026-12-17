@@ -60,6 +60,13 @@ TC_TARGET = "x86_64-linux-musl"
 # translated from the same compilation as the program (`zigc_module`).
 AIR_TARGET = ["-target", TC_TARGET, "-mcpu=baseline", "-lc"]
 ZIGC_MODULE = ["-fno-stack-check", "-fno-stack-protector", "-fno-builtin"]
+# `memcpy`, `memset`, `memcmp`, `strlen` are `lib/compiler_rt.zig`'s. For an object,
+# `-fcompiler-rt` makes `compiler_rt` a module of the program's own compilation, at the program's
+# build mode (`src/Compilation.zig`, `compiler_rt_strat == .zcu`, the same settings as `zigc`), so
+# its definitions are in the same AIR and export table. The claimed image is that object linked
+# with no second compiler_rt; `build-exe`'s default links a separate ReleaseFast `compiler_rt`
+# library instead (docs/c-frontend.md §Trust statement).
+COMPILER_RT = ["-fcompiler-rt"]
 # std code that translate-c output calls is translated from its AIR like user code. The first
 # export asks for these prefixes; `stage_air_export` adds the other std callees by name, and the
 # libc functions by the symbols the program calls (the compilation's export table).
@@ -333,12 +340,12 @@ def stage_air_export(zig_air, zig_file, module, work):
     docs/project-workflow.md §Dependency closure); afterwards every exported function that
     the C module does not reach (another instance sharing a prefix) is removed. An extern
     symbol references the function of the compilation that defines it, so the libc functions
-    that are Zig (`AIR_TARGET`) join the closure like std callees. Panic handlers are the
+    that are Zig (`AIR_TARGET`, `COMPILER_RT`) join the closure like std callees. Panic handlers are the
     translator's own boundary and are never exported."""
     air = work / "air"
     prefixes, log = [module + "."] + STD_FILTER, ""
     command = [zig_air, "build-obj", "-fno-emit-bin", "-OReleaseSafe", "-fno-error-tracing", *AIR_TARGET,
-               "--dep", "zigc", f"-Mroot={zig_file}", *ZIGC_MODULE, f"-Mzigc={zigc_module(zig_air)}"]
+               *COMPILER_RT, "--dep", "zigc", f"-Mroot={zig_file}", *ZIGC_MODULE, f"-Mzigc={zigc_module(zig_air)}"]
     for _ in range(EXPORT_ROUNDS):
         shutil.rmtree(air, ignore_errors=True)
         air.mkdir()
@@ -600,7 +607,7 @@ def cmd_heavy(args):
     files = {k: files[k] for k in sorted(files) if k in names}
     version = lambda z: run([z, "version"], 60)[1].strip() if z else None  # noqa: E731
     record = {"schema": SCHEMA, "kind": "air2lean-c-frontend-coverage",
-              "inputs": INPUTS, "translate_c_target": TC_TARGET, "air_target": " ".join(AIR_TARGET),
+              "inputs": INPUTS, "translate_c_target": TC_TARGET, "air_target": " ".join(AIR_TARGET + COMPILER_RT),
               "std_filter": STD_FILTER, "allocator_model": ALLOCATOR_MODEL[1],
               "link_premises": LINK_PREMISES,
               "tools": {"zig_native": version(tools["native"]), "zig_air": version(tools["air"]),
