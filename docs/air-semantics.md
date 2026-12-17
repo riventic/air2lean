@@ -260,11 +260,28 @@ integer of its width (`Sem.floatEnc`); under an alignment cap (`f128` on some ta
 generated code uses a capped encoding that the interpreter does not model, and the access is
 stuck with a reason.
 
-Outside: the float `div_trunc`, `div_floor`, `div_ceil`, `div_exact`, `rem` and `mod` (the model of
-`div_trunc` depends on the translator's `@divExact` analysis, `exactFloatDivs`), the libm functions
-(`Zig.Float.libm` is an uninterpreted extern oracle), and float vectors. An example translated with
-`--float-semantics compiler-rt` (`floatops`) has another model; `conformance.py` keeps it outside
-with a reason of its own.
+The division family (`Sem.floatDivFn`) is the model's too: `div_trunc`, `div_floor` and
+`div_ceil` divide once, rounded, then round to an integer (`Float.divTrunc`, …); `rem` and `mod`
+are exact, with group C's guard (`remChk`, `modChk`); no float division has a check of its divisor
+at any supported Zig version (a zero divisor gives an infinity or a NaN). `@divExact` is illegal
+behaviour unless the quotient is exact: without safety Sema emits `div_exact` (`divExactChk`:
+every inexact quotient is `.illegal`, an infinite or NaN one too); with safety it emits
+`r = div_trunc(a, b)` and an `exactDivisionRemainder` check of `r == @floor(r)`, which native code
+fails only for a NaN quotient. Each arm states its instruction alone, so the interpreter runs that
+`div_trunc` as native code does (the truncated quotient; Sema's panic for a NaN one). The generated
+code instead makes every other inexact quotient `.illegal` (`divExactTrunc`, through the
+translator's `exactFloatDivs`): a conservative over-approximation that the instruction alone cannot
+state (its meaning would depend on another instruction, and `Sem.evalMem_withBody`, on which the
+Canon proofs rest, says that an arm reads nothing of the body). A function with such a check is
+therefore outside the conformance run with a reason of its own (`Sem.exactDivChecked`, read from
+the AIR, not from the translator).
+
+Outside: the transcendental functions (`sin` … `log10`): the model's `Zig.Float.libm` is opaque
+(premise MTH-02), a function with no definition, so the generated code states no meaning that the
+interpreter could restate; they stay stuck until a libm contract (F02) defines one. `@sqrt`,
+`@floor`, `@ceil`, `@trunc`, `@round` and `@abs` are AIR instructions of their own and run. Float
+vectors are the vector family's. An example translated with `--float-semantics compiler-rt`
+(`floatops`) has another model; `conformance.py` keeps it outside with a reason of its own.
 
 ### Pure-function slices
 
