@@ -87,6 +87,10 @@ TC_GATES = {
     "TC-VARIADIC-DEF": "unable to translate variadic function",
     "TC-COMPLEX-SWITCH": "TODO complex switch",
 }
+# Zig's own runtime code that the language reference calls illegal behaviour: `compiler_rt`'s
+# `memcpy`/`memmove` `@ptrCast` bytes to `@Vector(n, u8)` (docs/upstream/compiler-rt-memcpy-vector-ptrcast.md).
+# The gate holds only when every such diagnostic is in a function outside the C module.
+RT_VECTOR_PTRCAST = "a pointer cast between a vector and another pointee type is illegal behaviour"
 SETJMP_SYMBOLS = {"setjmp", "_setjmp", "sigsetjmp", "__sigsetjmp", "longjmp", "_longjmp", "siglongjmp"}
 VARIADIC_EXTERN = re.compile(r"extern function '(\w+)' is variadic")
 EXPORT_ROUNDS = 8 # export/closure rounds, as `project.py export`'s default `max_iterations`
@@ -481,6 +485,18 @@ def gates(entry):
                 for m in VARIADIC_EXTERN.finditer(d["message"])} - set(tc.get("demoted_functions", []))
     if variadic:
         found.append({"id": "EXT-VARIADIC", "evidence": ", ".join(sorted(variadic))})
+    # Only when it is the translator's sole reason: every diagnostic (all recorded) is this one.
+    diags = s.get("air2lean", {}).get("diagnostics", [])
+    runtime = {d["function"] for d in diags if RT_VECTOR_PTRCAST in d["message"]}
+    if (runtime and all(RT_VECTOR_PTRCAST in d["message"] for d in diags)
+            and s["air2lean"].get("diagnostic_count") == len(diags)
+            and not any(str(f).startswith("c_") for f in runtime)):
+        lines = collections.defaultdict(set)  # the function and its failing instructions
+        for d in diags:
+            lines[str(d["function"])].update(re.findall(r"near line (\d+)", d["message"]))
+        found.append({"id": "RT-VECTOR-PTRCAST", "evidence": "; ".join(
+            f + (" (line " + ", ".join(sorted(ls, key=int)) + ")" if ls else "")
+            for f, ls in sorted(lines.items()))})
     native = s.get("zig_native", {}).get("status")
     if native in ("mismatch", "runtime_error"):
         found.append({"id": "NATIVE-DIVERGENCE", "evidence": native})
