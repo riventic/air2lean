@@ -115,8 +115,10 @@ instance (priority := high) {n : Nat} : Enc (Vec Bool n) :=
 The self-hosted x86_64 backend (`stage2_x86_64`) does not bit-pack integer and float lanes: a
 lane sits at its ABI stride, as in the array `[n]T`, and the vector is padded to its alignment,
 which the CPU's vector features set (`X86VecCpu`). A `bool` vector is bit-packed there too, at
-another size and alignment above 64 lanes. `Emit.lean` passes these encodings explicitly for
-such a profile (`Layout.stridedLanes`); the proofs are in `ZigLean/VecStride.lean`. -/
+another size and alignment above 64 lanes. The C backend (`stage2_c`) lays every vector out as
+the array `[n]T`, a `bool` lane in a byte (`VecStride.array`). `Emit.lean` passes these encodings
+explicitly for such a profile (`Layout.stridedLanes`); the proofs are in
+`ZigLean/VecStride.lean`. -/
 
 /-- The features of an x86_64 CPU that set the self-hosted backend's vector alignment (Zig's
 `Type.abiAlignment`): `avx` (a vector of more than 16 bytes is 32-byte aligned), `avx512f` (more
@@ -152,6 +154,31 @@ def x86BoolVecAlign (cpu : X86VecCpu) (n : Nat) : Nat :=
 bit a lane, rounded up to the alignment. -/
 def x86BoolVecSize (cpu : X86VecCpu) (n : Nat) : Nat :=
   alignUp ((n + 7) / 8) (x86BoolVecAlign cpu n)
+
+/-- The ABI alignment of `@Vector(n, T)` with the C backend (`stage2_c`): the array `[n]T`'s, the
+lane's alignment `a` (a `bool` lane: 1), 1 for no lanes. -/
+def arrayVecAlign (n a : Nat) : Nat := if n = 0 then 1 else a
+
+/-- How a backend that keeps a vector's lanes at their ABI stride (`Vec.stridedEnc`) aligns the
+vector, and how it stores a `bool` lane:
+
+* `x86 cpu`: the self-hosted x86_64 backend at the CPU's features (`x86VecAlign`); a `bool`
+  vector is bit-packed (`Vec.x86BoolEnc` at `x86BoolVecAlign`);
+* `array`: the C backend, the array `[n]T` (`arrayVecAlign`); a `bool` lane is a byte of its own
+  (`Enc Bool`, 0 or 1), like any other lane. -/
+inductive VecStride where
+  | x86 (cpu : X86VecCpu)
+  | array
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The ABI alignment of a vector of `n` lanes of ABI size `s` and alignment `a`. -/
+def VecStride.align : VecStride → (n s a : Nat) → Nat
+  | .x86 cpu, n, s, _ => x86VecAlign cpu n s
+  | .array, n, _, a => arrayVecAlign n a
+
+/-- The ABI size: the lanes at their stride `s`, rounded up to `VecStride.align` (the size of
+`Vec.stridedEnc` at that alignment). -/
+def VecStride.size (r : VecStride) (n s a : Nat) : Nat := alignUp (n * s) (r.align n s a)
 
 /-- A vector whose lanes sit at their ABI stride: the image of the array `[n]T` of its lanes
 (`Enc (Vector α n)`), then undefined padding bytes up to the alignment `align`: the size is

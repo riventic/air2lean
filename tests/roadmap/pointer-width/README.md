@@ -20,6 +20,15 @@ has 12 (wasm32) or 24 (x86_64) bytes, with `restLen` and `setFirst` reading the 
 and the pointer at their target offsets. `ZigLean/Mem/WidthLemmas.lean` proves the encodings
 of both widths round-trip and that every `.w64` definition is the 64-bit model.
 
+`PointerWidth/Rules.lean` proves `copy4` (the length check, the `@memcpy` aliasing check through
+`&d[4]`, `&s[4]` and `ptrLe`, then `@memcpy`) for the x86_64-linux translation with `fsym`: the
+library's rules about lengths, indices, item pointers and byte counts are stated for a `usize`
+of any width (`ZigLean/Mem/Width.lean`'s `elemOf`, `memcpyOf`, …), their 64-bit forms are
+instances. `check.sh` elaborates the same statement and proof text over the wasm32-freestanding
+and wasm32-wasi translations, and shows that with a 3-byte source the 32-bit proof fails. The
+32-bit runs are gate-time checks, not committed theorems: a full-state theorem carries ORD-06,
+which has no qualification for wasm32 (`assurance/premises.json` `memory_model`).
+
 Zig 0.17.1, 0.15.2 and 0.14.1 exports of `pointer_width.zig` (`air/<version>/pointer_width/<target>/`)
 and the 0.17.1 export of `reject.zig` (`air/0.17.1/reject/wasm32-freestanding/`) are declared in
 `exports.json`. `PointerWidth/<V>/<Wasm32|Wasi|X64>/Gen.lean` are their translations, and
@@ -113,7 +122,18 @@ into no object, is `.illegal` in the model at both widths (a conservative over-a
 the offsets are tested on locals. `test_cli.py` rejects a 32-bit `@ptrFromInt` to `?*T` whose
 operand has the 64-bit profile's `usize`. Three mutants of `mutations.py` change the lines of their
 cases: a 1-byte stride for `[*c]u16`, a null `?*T` whose address is 1, and a C null pointer
-converted to a non-null optional. C/allowzero pointers *in memory* stay 64-bit only.
+converted to a non-null optional.
+
+C/allowzero pointers *in memory* (the same `cptrs.zig`): a C pointer next to a `u32` in an extern
+struct (8 bytes on wasm32, 16 on x86_64), an array of C pointers whose second item is stored from
+the first and dereferenced, a C pointer whose bytes are zeroed through a byte view (it reads back
+as `null`), an `*allowzero` pointer after a byte in an extern struct, and a stored, resliced
+nullable slice (`[]allowzero u8`). A stored C/allowzero pointer has the profile's width: the
+translation stores it with `Zig.nullablePtrEncOf .w32` / `Zig.nullableSliceEncOf .w32` on wasm32
+(`null` is four zero bytes) and with the 64-bit `Zig.nullablePtrEnc` / `Zig.nullableSliceEnc`
+on x86_64, which `ZigLean/Mem/WidthLemmas.lean` proves are the `.w64` instances of the same
+definitions (`nullablePtrEncOf_w64`); both round-trip at either width (`nullablePtrEncOf_lawful`,
+`nullableSliceEncOf_lawful`).
 
 `vectors.zig` (vectors in memory at both widths) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and
 0.14.1 for the same three targets (`exports.json`). Each function stores a vector in a one-item

@@ -67,7 +67,7 @@ theorem dispatch_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (tgt : Tgt) (g : Gh)
   rw [hd]
   refine WP.mono ?_ (producer_spec I hLc G _ d (Res.plain_of hp) hrc hdj
     (by rw [show gO (rsum rp rc) { ph := .pr 0 } = G 1 from hgu.symm, upd_same]
-        exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl)
+        exact fitsL.inv_cur 1 hi (by rw [hgu]; nofun)) rfl)
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid hi'
 

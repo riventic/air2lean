@@ -19,8 +19,12 @@ inductive FloatFmt where
 
 namespace FloatFmt
 
-/-- Total bit width. -/
-@[inline] def width : FloatFmt → Nat
+/-- Total bit width. It indexes the type of a float's bits (`BitVec fmt.width`: `Float.bits`,
+`Float.toBits?`, the `Packed (Float fmt)` instance), which meets literal widths (`BitVec 64`) in
+generated code: `p0 ^^^ i2` with `i2 : BitVec FloatFmt.f64.width` needs `HXor (BitVec 64)
+(BitVec FloatFmt.f64.width)`, and instance resolution unfolds only reducible definitions. So
+`width` is reducible: a concrete format's width is its literal there too. -/
+abbrev width : FloatFmt → Nat
   | f16 => 16
   | f32 => 32
   | f64 => 64

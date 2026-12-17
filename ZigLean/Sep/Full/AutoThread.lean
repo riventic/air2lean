@@ -230,13 +230,19 @@ theorem ptrProject_bind {β : Type} {p : Ptr} {f : Ptr → Ptr} {k : Ptr → Mem
   bind_keep (ptrProject p f) (fun _ _ _ e => (ptrProject_ok e).2) hk
 
 /-- **`@memset`** of `n` items over owned bytes, with the size of the bytes it writes (`hsz`, a
-fact of `fsym_arith`). -/
-theorem memset_of {δ : Type} [Enc δ] {al : Nat} {p : Ptr} {n : BitVec 64} {v : Option δ}
+fact of `fsym_arith`); the count a `usize` of any width (`memsetOf`). -/
+theorem memsetOf_of {δ : Type} [Enc δ] {al w : Nat} {p : Ptr} {n : BitVec w} {v : Option δ}
     (hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size δ)
-    (hown : OwnsPtr P p (n.toNat * Enc.size δ)) : ThreadLocal P (Zig.memset al p n v) := by
-  unfold Zig.memset
+    (hown : OwnsPtr P p (n.toNat * Enc.size δ)) : ThreadLocal P (Zig.memsetOf al p n v) := by
+  unfold Zig.memsetOf
   refine ite (fun _ => pure _) fun _ => readBind (fun _ _ => rfl) fun _ => ?_
   cases v <;> simp only [memsetBytes] at hsz <;> exact storeBytes (by rw [hsz]; exact hown)
+
+/-- `memsetOf_of` at 64 bits (`Zig.memset`). -/
+theorem memset_of {δ : Type} [Enc δ] {al : Nat} {p : Ptr} {n : BitVec 64} {v : Option δ}
+    (hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size δ)
+    (hown : OwnsPtr P p (n.toNat * Enc.size δ)) : ThreadLocal P (Zig.memset al p n v) :=
+  memsetOf_of hsz hown
 
 /-- **An owned typed store** of a lawful encoding: its bytes are the type's. -/
 theorem store_lawful {T : Type} [Enc T] [LawfulEnc T] {a : Nat} {p : Ptr} {w : T}
@@ -283,7 +289,8 @@ theorem pts_in {T : Type} [Enc T] {v : T} (hq : q.block = p.block) (h0 : p.off �
 end OwnsPtr
 
 attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.store_lawful
-  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.storeBytes ThreadLocal.memset_of ThreadLocal.memmove
+  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.storeBytes ThreadLocal.memsetOf_of
+  ThreadLocal.memmoveOf ThreadLocal.memcpyOf ThreadLocal.memset_of ThreadLocal.memmove
   ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress
   ThreadLocal.free_of ThreadLocal.pure ThreadLocal.throw ThreadLocal.liftR ThreadLocal.checkAddr
   ThreadLocal.ptrFromAddr ThreadLocal.optPtrFromAddr OwnsPtr.pts_in OwnsPtr.bytesAt_in
@@ -291,8 +298,9 @@ attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.sto
 
 /-! ## Native thread rules -/
 
-attribute [fsym] FTTotalTriple.ptrAddr_of FTTotalTriple.checkAlign_of FTTotalTriple.ptrEqAddr_of
-  Auto.FTTotalTriple.ptrEqAddr_live FTTotalTriple.ptrProject_of FTTotalTriple.ptrProject_elem_of
+attribute [fsym] FTTotalTriple.ptrAddr_of FTTotalTriple.ptrAddrOf_of FTTotalTriple.checkAlign_of
+  FTTotalTriple.ptrEqAddr_of Auto.FTTotalTriple.ptrEqAddr_live FTTotalTriple.ptrProject_of
+  FTTotalTriple.ptrProject_elemOf_of
 
 /-- The size of the bytes of `@memset`: `n` items of the type's size. -/
 @[fsym_arith] theorem memsetBytes_size_none {δ : Type} [Enc δ] (n : Nat) :

@@ -36,18 +36,31 @@ variable {P : FAssn}
   have hp : 2 ^ n ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) h
   exact read_val (by rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (by omega))
 
-/-- **An item of an array value** (`Zig.index`) at an index below its size (the item read with
-that bound, as `vindex_step`). -/
-@[fsym] theorem index_step {α : Type} (a : Array α) (i : usize) (h : i.toNat < a.size) :
-    FTotalTriple P (StateT.lift (Zig.index a i) : MemM α) (fun v => ⟪v = a[i.toNat]⟫ ⋆ P) :=
-  result_step (fun h' => ⟨a[i.toNat], Zig.index_lt a i h', rfl⟩) h
-
-/-- **An item of a vector value** (`Zig.vindex`) at an index below its length. -/
-@[fsym] theorem vindex_step {α : Type} {n : Nat} (a : Vector α n) (i : BitVec 64) (h : i.toNat < n) :
-    FTotalTriple P (StateT.lift (Zig.vindex a i) : MemM α) (fun r => ⟪r = a[i.toNat]⟫ ⋆ P) := by
-  unfold Zig.vindex; rw [dif_pos h]
+/-- **An item of an array value** at an index that is a `usize` of any width (`Zig.indexOf`). -/
+@[fsym] theorem indexOf_step {α : Type} {w : Nat} (a : Array α) (i : BitVec w) (h : i.toNat < a.size) :
+    FTotalTriple P (StateT.lift (Zig.indexOf a i) : MemM α) (fun v => ⟪v = a[i.toNat]⟫ ⋆ P) := by
+  unfold Zig.indexOf; rw [dif_pos h]
   exact (FTotalTriple.ret (Q := fun r => ⟪r = a[i.toNat]⟫ ⋆ P) a[i.toNat]).pre
     fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+
+/-- **An item of an array value** (`Zig.index`) at an index below its size (the item read with
+that bound, as `vindex_step`; `indexOf_step` at 64 bits). -/
+@[fsym] theorem index_step {α : Type} (a : Array α) (i : usize) (h : i.toNat < a.size) :
+    FTotalTriple P (StateT.lift (Zig.index a i) : MemM α) (fun v => ⟪v = a[i.toNat]⟫ ⋆ P) :=
+  indexOf_step a i h
+
+/-- **An item of a vector value** at an index that is a `usize` of any width (`Zig.vindexOf`). -/
+@[fsym] theorem vindexOf_step {α : Type} {n w : Nat} (a : Vector α n) (i : BitVec w) (h : i.toNat < n) :
+    FTotalTriple P (StateT.lift (Zig.vindexOf a i) : MemM α) (fun r => ⟪r = a[i.toNat]⟫ ⋆ P) := by
+  unfold Zig.vindexOf; rw [dif_pos h]
+  exact (FTotalTriple.ret (Q := fun r => ⟪r = a[i.toNat]⟫ ⋆ P) a[i.toNat]).pre
+    fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+
+/-- **An item of a vector value** (`Zig.vindex`) at an index below its length (`vindexOf_step`
+at 64 bits). -/
+@[fsym] theorem vindex_step {α : Type} {n : Nat} (a : Vector α n) (i : BitVec 64) (h : i.toNat < n) :
+    FTotalTriple P (StateT.lift (Zig.vindex a i) : MemM α) (fun r => ⟪r = a[i.toNat]⟫ ⋆ P) :=
+  vindexOf_step a i h
 
 /-- **Pointer `==`** of two pointers without a block: their offsets are their addresses. -/
 @[fsym] theorem ptrEqAddr_raw {p q : Ptr} (hp : p.block = none) (hq : q.block = none) :

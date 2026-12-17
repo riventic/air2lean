@@ -20,6 +20,12 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
   waiter (a lost wake-up): `ThreadMutex.mutexCode` (`ThreadMutexCode.futexUnlock_eq`) has no proof
   (Lean gives up on the equation with a deterministic heartbeat timeout), so `lock_wp`,
   `lock_wp_resource` and `unlock_wp`, stated through it, are undefined.
+- `cond-take-keeps-signal`: `Thread.Condition.FutexImpl.wait`'s take of a signal (its inner loop,
+  `loop108`) subtracts the waiter but not the signal (`state - 1 - 0`, not `- 65536`): a later
+  waiter takes the signal again. This mutant is of the code structure's instance, not of the public
+  translation: it mutates the x86_64-linux 0.14.1 case module
+  `Proofs/Threadsync/Gen/V0_14_1/H_6c696e7578/Gen.lean` in place, and
+  `CaseContracts.V0_14_1.H_6c696e7578.condCode` (`ThreadCondCode.inner_eq`) has no proof.
 """
 from pathlib import Path
 import re
@@ -35,11 +41,13 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 GEN = "tests/golden/0.14.1/threadsync/Gen.lean"
 PUBLIC = "Proofs/Threadsync/Gen.lean"
+CASE = "Proofs/Threadsync/Gen/V0_14_1/H_6c696e7578/Gen.lean"
 CHECK = "tests/roadmap/threadsync-versions/check.sh"
 
-# name -> (translated function, the one line of it that the mutant edits (a regex), its
-# replacement, the proof module that must fail, the modules that must still build, the
-# declarations that must hold the errors).
+# name -> (translated function (`f.loopN`: one generated loop of `f`), the one line of it that the
+# mutant edits (a regex), its replacement, the proof module that must fail, the modules that must
+# still build, the declarations that must hold the errors). A mutant of `GEN` replaces `PUBLIC`
+# in its check tree; a mutant named in `IN_PLACE` edits that module of the tree itself.
 MUTANTS = {
     "wake-wrong-op": ("Thread_Futex_LinuxImpl_wake",
                       r"^ *let i\d+ ← Zig\.callC \(Zig\.Os\.Linux\.futex_3arg i\d+ \(129 : BitVec 32\) v\d+\)\n",
@@ -55,7 +63,15 @@ MUTANTS = {
                           "Proofs.Threadsync.ThreadMutex", ["Proofs.Threadsync.Futex"],
                           # the instance, and the theorems stated through it (then undefined)
                           ["mutexCode", "lock_wp", "lock_wp_resource", "unlock_wp"]),
+    "cond-take-keeps-signal": ("Thread_Condition_FutexImpl_wait.loop108",
+                               r"^ *let i\d+ ← Zig\.sub false i\d+ \(65536 : BitVec 32\)\n",
+                               lambda line: line.replace("(65536 : BitVec 32)", "(0 : BitVec 32)"),
+                               "Proofs.Threadsync.CondCases",
+                               ["Proofs.Threadsync.MutexCases", "Proofs.Threadsync.CondCode"],
+                               ["condCode"]),
 }
+# mutant -> the module it edits in place (and reads its function from).
+IN_PLACE = {"cond-take-keeps-signal": CASE}
 # Lake prints a Lean error as `error: FILE:LINE:COL: message`; lean_mutant reads `FILE:LINE:COL: error`.
 LAKE_ERROR = re.compile(r"^error: (\S+?):(\d+):(\d+): ", re.M)
 
@@ -66,37 +82,47 @@ def lake(tree, targets):
     return done.returncode, done.stdout
 
 
-def block(source, fn):
+def block(source, fn, path):
     """A translated function's declarations: from its `<fn>Locals` structure to the
-    `attribute [zig_run]` line that ends with its name."""
-    found = re.search(rf"^structure {fn}Locals where\n(?:.*\n)*?attribute \[zig_run\] {fn}\n",
-                      source, re.M)
+    `attribute [zig_run]` line that ends with its name; for `f.loopN`, that loop's `def`."""
+    if "." in fn:
+        found = re.search(rf"^def {re.escape(fn)} (?:.*\n)*?(?=^(?:def|attribute) )", source, re.M)
+    else:
+        found = re.search(rf"^structure {fn}Locals where\n(?:.*\n)*?attribute \[zig_run\] {fn}\n",
+                          source, re.M)
     if found is None:
-        raise SystemExit(f"no declarations of {fn} in {GEN}")
+        raise SystemExit(f"no declarations of {fn} in {path}")
     return found[0]
 
 
-def mutants():
-    """(name, mutated translation, module, imports, declarations that must fail) of every mutant."""
-    source = (ROOT / GEN).read_text(encoding="utf-8")
+def mutants(only=None):
+    """(name, source, mutated translation, the module it replaces, proof module, imports,
+    declarations that must fail) of every mutant (of those named in `only`, when given)."""
     for name, (fn, pattern, change, module, imports, broken) in MUTANTS.items():
-        decls = block(source, fn)
+        if only and name not in only:
+            continue
+        path = IN_PLACE.get(name, GEN)
+        source = (ROOT / path).read_text(encoding="utf-8")
+        decls = block(source, fn, path)
         lines = re.findall(pattern, decls, re.M)
         if len(lines) != 1:
-            raise SystemExit(f"{GEN}: {len(lines)} anchors of {name} in {fn}, expected one")
+            raise SystemExit(f"{path}: {len(lines)} anchors of {name} in {fn}, expected one")
         changed = decls.replace(lines[0], change(lines[0]))
-        yield name, edit(source, [(decls, changed)], name), module, imports, broken
+        yield (name, source, edit(source, [(decls, changed)], name), IN_PLACE.get(name, PUBLIC),
+               module, imports, broken)
 
 
-def run(work):
+def run(work, only=None):
     work = Path(work)
-    for name, text, module, imports, broken in mutants():
+    if only and only - MUTANTS.keys():
+        raise SystemExit(f"unknown mutants: {sorted(only - MUTANTS.keys())}")
+    for name, _, text, target, module, imports, broken in mutants(only):
         module_source = ROOT / (module.replace(".", "/") + ".lean")
         mutated = work / f"{name}.Gen.lean"
         mutated.write_text(text, encoding="utf-8")
         tree = ROOT / ".lake/check-tree" / f"threadsync-versions-{name}"
         subprocess.run([sys.executable, "-B", str(ROOT / "scripts/check-tree.py"), "create", str(tree),
-                        "--replace", f"{PUBLIC}={mutated}"], cwd=ROOT, check=True)
+                        "--replace", f"{target}={mutated}"], cwd=ROOT, check=True)
         # One build: an imported proof that fails is among Lake's failed targets (an invalid mutant).
         rc, out = lake(tree, [*imports, module])
         failed = re.search(r"^Some required targets logged failures:\n((?:- .*\n?)*)", out, re.M)
@@ -120,17 +146,16 @@ def run(work):
 
 def main(argv):
     if argv[1:] == ["--self-test"]:
-        source = (ROOT / GEN).read_text(encoding="utf-8")
         count = 0
-        for name, text, *_ in mutants():
+        for name, source, text, *_ in mutants():
             assert text != source, name
             count += 1
         assert count == len(MUTANTS), count
         print(f"threadsync-versions mutant self-test: {count}")
-    elif len(argv) == 3 and argv[1] == "run":
-        run(argv[2])
+    elif len(argv) >= 3 and argv[1] == "run":
+        run(argv[2], set(argv[3:]))
     else:
-        raise SystemExit("usage: mutations.py --self-test | run WORK")
+        raise SystemExit("usage: mutations.py --self-test | run WORK [MUTANT ...]")
 
 
 if __name__ == "__main__":

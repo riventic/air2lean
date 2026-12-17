@@ -637,4 +637,285 @@ example (b : BlockId) (A : Nat) (X R : FAssn) : True := by
       throwError "ordinary multi-atom request changed"
   trivial
 
+/-! ## An exhaustive enum's `LawfulEnc` from its tag (`LawfulEnc.ofTag`)
+
+The shapes the translator emits for an exhaustive enum (`Air2Lean/Emit.lean`), with no
+`LawfulEnc` instance: `fsym` derives it (`enumLawfulEnc?`) for a tag of every width, signed or
+not, with padding bits zero (`Pent`, the `u3` tag Zig gives five items) or the extension
+(`Ext6`, `Zig.intEncExt`), at either byte order (`Wide`) and under an alignment cap (`Cap`).
+Fail closed: `Skew` decodes the tag of
+`.b` as `.a`; `Mixed` writes its padding sign-extended and reads it zero-extended (the tag `4` of
+`.e` does not read back, kernel-checked below); `Loose`, a non-exhaustive enum (a structure of its
+bits), is no enum of named values. None gets the law, and the stores of the first two fail. -/
+
+inductive Tri where
+  | a
+  | b
+  | c
+  deriving Repr, Inhabited, DecidableEq
+
+def Tri.toBits : Tri → BitVec 8
+  | .a => (0 : BitVec 8)
+  | .b => (1 : BitVec 8)
+  | .c => (2 : BitVec 8)
+
+def Tri.ofInt? (v : Int) : Option Tri :=
+  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else Option.none
+
+instance : Zig.Enc Tri where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    match Tri.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+theorem store_enum (q : Ptr) (v w : Tri) :
+    FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+  fsym
+
+/-- `enum(i8) { m = -1, z, p }`. -/
+inductive Sign where
+  | m
+  | z
+  | p
+  deriving Repr, Inhabited, DecidableEq
+
+def Sign.toBits : Sign → BitVec 8
+  | .m => (-(1 : BitVec 8))
+  | .z => (0 : BitVec 8)
+  | .p => (1 : BitVec 8)
+
+def Sign.ofInt? (v : Int) : Option Sign :=
+  if v = -1 then Option.some .m else if v = 0 then Option.some .z else if v = 1 then Option.some .p else Option.none
+
+instance : Zig.Enc Sign where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    match Sign.ofInt? (Zig.val true b) with
+    | some v => pure v
+    | none => throw .illegal
+
+theorem store_enum_signed (q : Ptr) (v w : Sign) :
+    FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+  fsym
+
+/-- `enum { a, b, c, d, e }`: Zig's tag `u3`, five padding bits zero. -/
+inductive Pent where
+  | a
+  | b
+  | c
+  | d
+  | e
+  deriving Repr, Inhabited, DecidableEq
+
+def Pent.toBits : Pent → BitVec 3
+  | .a => (0 : BitVec 3)
+  | .b => (1 : BitVec 3)
+  | .c => (2 : BitVec 3)
+  | .d => (3 : BitVec 3)
+  | .e => (4 : BitVec 3)
+
+def Pent.ofInt? (v : Int) : Option Pent :=
+  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else if v = 3 then Option.some .d else if v = 4 then Option.some .e else Option.none
+
+instance : Zig.Enc Pent where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 3 ← Zig.Enc.decode bs
+    match Pent.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+theorem store_enum_padded (q : Ptr) (v w : Pent) :
+    FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+  fsym
+
+/-- `enum(i6) { m = -1, z, p }` of a dialect that stores the padding bits extended. -/
+inductive Ext6 where
+  | m
+  | z
+  | p
+  deriving Repr, Inhabited, DecidableEq
+
+def Ext6.toBits : Ext6 → BitVec 6
+  | .m => (-(1 : BitVec 6))
+  | .z => (0 : BitVec 6)
+  | .p => (1 : BitVec 6)
+
+def Ext6.ofInt? (v : Int) : Option Ext6 :=
+  if v = -1 then Option.some .m else if v = 0 then Option.some .z else if v = 1 then Option.some .p else Option.none
+
+instance : Zig.Enc Ext6 where
+  size := 1
+  align := 1
+  encode v := (Zig.intEncExt .little true 6).encode v.toBits
+  decode bs := do
+    let b : BitVec 6 ← (Zig.intEncExt .little true 6).decode bs
+    match Ext6.ofInt? (Zig.val true b) with
+    | some v => pure v
+    | none => throw .illegal
+
+theorem store_enum_extended (q : Ptr) (v w : Ext6) :
+    FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+  fsym
+
+section
+open scoped Zig.BigEndian
+
+/-- `enum(u16) { a = 1, b = 0x100 }` of a big-endian translation. -/
+inductive Wide where
+  | a
+  | b
+  deriving Repr, Inhabited, DecidableEq
+
+def Wide.toBits : Wide → BitVec 16
+  | .a => (1 : BitVec 16)
+  | .b => (256 : BitVec 16)
+
+def Wide.ofInt? (v : Int) : Option Wide :=
+  if v = 1 then Option.some .a else if v = 256 then Option.some .b else Option.none
+
+instance : Zig.Enc Wide where
+  size := 2
+  align := 2
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 16 ← Zig.Enc.decode bs
+    match Wide.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+theorem store_enum_big (q : Ptr) (v w : Wide) :
+    FTotalTriple (up (pts q 2 v)) (Zig.store 2 q w) (fun _ => up (pts q 2 w)) := by
+  fsym
+
+end
+
+inductive Skew where
+  | a
+  | b
+  deriving Repr, Inhabited, DecidableEq
+
+def Skew.toBits : Skew → BitVec 8
+  | .a => (0 : BitVec 8)
+  | .b => (1 : BitVec 8)
+
+def Skew.ofInt? (v : Int) : Option Skew :=
+  if v = 0 then Option.some .a else if v = 1 then Option.some .a else Option.none
+
+instance : Zig.Enc Skew where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    match Skew.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+example (q : Ptr) (v w : Skew) : True := by
+  fail_if_success
+    have bad : FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+      fsym
+  trivial
+
+inductive Mixed where
+  | a
+  | b
+  | c
+  | d
+  | e
+  deriving Repr, Inhabited, DecidableEq
+
+def Mixed.toBits : Mixed → BitVec 3
+  | .a => (0 : BitVec 3)
+  | .b => (1 : BitVec 3)
+  | .c => (2 : BitVec 3)
+  | .d => (3 : BitVec 3)
+  | .e => (4 : BitVec 3)
+
+def Mixed.ofInt? (v : Int) : Option Mixed :=
+  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else if v = 3 then Option.some .d else if v = 4 then Option.some .e else Option.none
+
+instance : Zig.Enc Mixed where
+  size := 1
+  align := 1
+  encode v := (Zig.intEncExt .little true 3).encode v.toBits
+  decode bs := do
+    let b : BitVec 3 ← (Zig.intEncExt .little false 3).decode bs
+    match Mixed.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+/-- `Mixed` is not lawful: `.e` is written `0xfc` and reads back as no value. -/
+example : ((Zig.Enc.decode (Zig.Enc.encode Mixed.e) : Zig.Result Mixed)).run =
+    some (.error .unspecified) := by
+  decide +kernel
+
+example (q : Ptr) (v w : Mixed) : True := by
+  fail_if_success
+    have bad : FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
+      fsym
+  trivial
+
+/-- A non-exhaustive `enum(u8) { a, _ }`. -/
+structure Loose where
+  bits : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Loose where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.bits
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    pure ⟨b⟩
+
+/-- `enum(u16) { a = 1, b = 0x100 }` under an alignment cap of 1 (`Zig.intEncOf … (some 1)`). -/
+inductive Cap where
+  | a
+  | b
+  deriving Repr, Inhabited, DecidableEq
+
+def Cap.toBits : Cap → BitVec 16
+  | .a => (1 : BitVec 16)
+  | .b => (256 : BitVec 16)
+
+def Cap.ofInt? (v : Int) : Option Cap :=
+  if v = 1 then Option.some .a else if v = 256 then Option.some .b else Option.none
+
+instance : Zig.Enc Cap where
+  size := 2
+  align := 1
+  encode v := (Zig.intEncOf .little 16 (some 1)).encode v.toBits
+  decode bs := do
+    let b : BitVec 16 ← (Zig.intEncOf .little 16 (some 1)).decode bs
+    match Cap.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+open Lean Meta Zig.Full.Auto in
+/-- The enum case gives exactly the emitted exhaustive enums of a lawful tag their law, a proof
+without `sorry` of the law at the enum's own encoding. -/
+example : True := by
+  run_tac do
+    for (n, lawful) in [(``Tri, true), (``Sign, true), (``Pent, true), (``Ext6, true),
+        (``Wide, true), (``Cap, true), (``Skew, false), (``Mixed, false), (``Loose, false)] do
+      let U := mkConst n
+      let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
+      let r ← enumLawfulEnc? U inst
+      unless r.isSome == lawful do throwError "enumLawfulEnc? {n}: expected {lawful}"
+      if let some pf := r then
+        unless !pf.hasSorry && (← isDefEq (← inferType pf) (mkApp2 (mkConst ``LawfulEnc) U inst)) do
+          throwError "enumLawfulEnc? {n}: not a proof of its law"
+  trivial
+
 end SepAuto.Structs

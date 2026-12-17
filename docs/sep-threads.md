@@ -247,7 +247,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   Done: `Full/Block` (`alloc`, `allocStack`, `free` have no thread copy: a term-level bridge takes
   the step as `(by fsym : FTTriple P _ _)`, whose post is the rule's, `Auto.stepPost`), `Full/Ops`
   (`ptrAddr_of`, `checkAlign_of`, `ptrEqAddr_of`,
-  `ptrProject_of`, `ptrProject_elem_of`; `load_bytesAt` and `storeBytes_bytesAt` stay for the
+  `ptrProject_of`, `ptrProject_elemOf_of`; `load_bytesAt` and `storeBytes_bytesAt` stay for the
   rules framed with `bext` in `Full/Local`: `FTTriple.storeAt`, `loadAt`, `ptrProjectAt`).
   `Full/Region` (`ptrLe_of`, `ptrLt_of`, `checkIndex_of`, `checkSentinelIndex_of`): the pointer
   order and bounds checks read no byte, so their thread rules are the proofs and the sequential
