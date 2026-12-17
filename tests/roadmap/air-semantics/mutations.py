@@ -306,7 +306,7 @@ SEM = {
                                 'opt.null.some opt.null.none'),
     'opt-payload-identity': one('      (← operand f env a).optGet else stuck',
                                 '      pure (← operand f env a) else stuck', 'opt.payload'),
-    'opt-wrap-untyped': guarded('wrapOptional', 'plainOpt f i.ty', 'opt.wrap.type'),
+    'opt-wrap-untyped': guarded('wrapOptional', 'optTy f i.ty', 'opt.wrap.type'),
     'err-iserr-negated': one('pure (.bool (← (← operand f env a).errIsErr)) else stuck',
                              'pure (.bool (!(← (← operand f env a).errIsErr))) else stuck',
                              'err.iserr.ok err.iserr.err'),
