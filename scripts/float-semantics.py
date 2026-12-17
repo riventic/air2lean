@@ -42,6 +42,8 @@ NOT_CLAIMED = 'not_claimed'
 FLOAT_MODULE = 'ZigLean.Float'
 OPS_MODULE = 'ZigLean.Float.Ops'
 RT_MODULE = 'ZigLean.Float.CompilerRt'
+# Module-family defaults (`module_defaults`) may only name modules under this root.
+DEFAULT_ROOT = 'Air2Lean.'
 FLOAT, OPS, RT = 1, 2, 4
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
 # Lean-generated companions of a declaration: equation, injectivity, sizeOf, sparse-case
@@ -127,19 +129,40 @@ def label_entry(key, entry, versions):
     return entry
 
 
+def module_default(module, defaults):
+    """The module-family default (prefix, label) whose prefix starts `module`, if any."""
+    for prefix, entry in defaults.items():
+        if module.startswith(prefix):
+            return prefix, entry
+    return None
+
+
 def load_registry(path=None, root=ROOT):
     root = Path(root)
     path = root / REGISTRY if path is None else Path(path)
     raw = path.read_bytes()
     registry = json.loads(raw, object_pairs_hook=pairs)
-    demand(isinstance(registry, dict) and set(registry) == {'schema_version', 'theorems', 'non_numerical', 'checks'}
+    demand(isinstance(registry, dict)
+           and set(registry) == {'schema_version', 'theorems', 'module_defaults', 'non_numerical', 'checks'}
            and registry['schema_version'] == 1, 'unsupported float-semantics registry schema')
     versions = supported_versions(root)
-    for field in ('theorems', 'non_numerical', 'checks'):
+    for field in ('theorems', 'module_defaults', 'non_numerical', 'checks'):
         demand(isinstance(registry[field], dict), 'registry ' + field + ' must be an object')
     for key, entry in registry['theorems'].items():
         split_key(key)
         label_entry(key, entry, versions)
+    defaults = registry['module_defaults']
+    for prefix, entry in defaults.items():
+        # A family default labels theorems about the interpreter and canonical form of every
+        # program (`Air2Lean.*`); a `ZigLean`/`Proofs` theorem states its own label.
+        demand(isinstance(prefix, str) and prefix.startswith(DEFAULT_ROOT) and len(prefix) > len(DEFAULT_ROOT)
+               and bool(lean_deps().MODULE_NAME.fullmatch(prefix)),
+               'module default prefix must name Air2Lean modules (Air2Lean.<prefix>): ' + repr(prefix))
+        demand(not any(other != prefix and other.startswith(prefix) for other in defaults),
+               'overlapping module default prefixes: ' + prefix)
+        demand(isinstance(entry, dict) and isinstance(entry.get('reason'), str) and entry['reason'].strip(),
+               'module default needs a reason: ' + prefix)
+        label_entry(prefix, {k: v for k, v in entry.items() if k != 'reason'}, versions)
     for key, reason in registry['non_numerical'].items():
         split_key(key)
         demand(key not in registry['theorems'], 'theorem is both labeled and exempt: ' + key)
@@ -243,7 +266,7 @@ def label_theorems(nodes, theorems, modules, registry):
     """Return per-theorem float records, policy issues and the report summary."""
     flags = closure_flags(nodes)
     issues, records, labels, generated = {}, {}, {}, 0
-    present = {}
+    present, used = {}, set()
     for theorem in theorems:
         node = nodes[theorem['name']]
         present[theorem['module'] + '::' + user_name(node)] = theorem['name']
@@ -271,11 +294,15 @@ def label_theorems(nodes, theorems, modules, registry):
             records[name] = {'scope': 'compiler-generated', 'correspondence': CORRESPONDENCE,
                              'binary_correspondence': NOT_CLAIMED}
             continue
-        entry = registry['theorems'].get(key)
+        entry, family = registry['theorems'].get(key), None
         if entry is None:
-            issue(name, module, 'unlabeled-numerical-theorem',
-                  'numerical theorem lacks a float-semantics label (assurance/float-semantics.json)')
-            continue
+            family = module_default(module, registry['module_defaults'])
+            if family is None:
+                issue(name, module, 'unlabeled-numerical-theorem',
+                      'numerical theorem lacks a float-semantics label (assurance/float-semantics.json)')
+                continue
+            family, entry = family
+            used.add(family)
         semantics = entry['semantics']
         if bits & RT and semantics != 'compiler-rt':
             issue(name, module, 'float-semantics-mismatch', 'depends on compiler-rt helper ports but is labeled ' + semantics)
@@ -288,6 +315,8 @@ def label_theorems(nodes, theorems, modules, registry):
         record = {'scope': 'stated', 'label': text, 'semantics': semantics, 'targets': entry['targets']}
         if semantics == 'compiler-rt':
             record['zig_versions'] = entry['zig_versions']
+        if family is not None:
+            record['module_default'] = family
         records[name] = dict(record, correspondence=CORRESPONDENCE, binary_correspondence=NOT_CLAIMED)
     # Test modules may share a short name (`Model`); a key is stale only if the audited module
     # with that name declares something in the key's top-level namespace.
@@ -301,6 +330,11 @@ def label_theorems(nodes, theorems, modules, registry):
             if (module in modules and key not in present
                     and (module.startswith(('ZigLean', 'Proofs')) or user.split('.')[0] in namespaces.get(module, ()))):
                 issue(key, module, 'stale-float-semantics-label', 'registry names no checked theorem')
+    # No dead defaults: a family with an audited module must label a numerical theorem there.
+    for prefix in registry['module_defaults']:
+        if prefix not in used and any(module.startswith(prefix) for module in modules):
+            issue('module_defaults::' + prefix, prefix, 'stale-float-semantics-label',
+                  'module default labels no checked numerical theorem of its audited modules')
     summary = {'schema_version': 1, 'registry_sha256': registry['sha256'],
                'numerical_theorems': sum(labels.values()), 'compiler_generated': generated,
                'labels': dict(sorted(labels.items())), 'correspondence': CORRESPONDENCE,
@@ -433,6 +467,11 @@ def check_sources(root=ROOT, registry=None):
         if not key.startswith(('ZigLean.', 'Proofs.')):
             continue
         problems.append(f'{key}: registry names no declared theorem')
+    modules = ['.'.join(path.relative_to(root).with_suffix('').parts)
+               for path in sorted((root / DEFAULT_ROOT.rstrip('.')).rglob('*.lean'))]
+    for prefix in sorted(registry['module_defaults']):
+        if not any(module.startswith(prefix) for module in modules):
+            problems.append(f'module_defaults::{prefix}: module default names no module')
     for check in sorted(registry['checks']):
         if check not in checks_seen:
             problems.append(f'{check}: listed check has no float example or theorem')
