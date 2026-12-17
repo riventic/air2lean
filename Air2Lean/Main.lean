@@ -751,6 +751,8 @@ def asmIsaTableJson : Lean.Json :=
     ("format", Lean.toJson (1 : Nat)),
     ("model", .str "ZigLean/Isa/X86.lean"),
     ("instructions", Lean.toJson asmIsaStems),
+    ("string_model", .str "ZigLean/Isa/X86String.lean"),
+    ("string_instructions", Lean.toJson asmIsaStrMnemonics),
     ("allowlist", .arr (asmAllowlist.toArray.map fun e => Lean.Json.mkObj ([
       ("template", .str e.template), ("target", .str e.target),
       ("constraints", Lean.toJson e.constraints), ("clobbers", Lean.toJson e.clobbers),

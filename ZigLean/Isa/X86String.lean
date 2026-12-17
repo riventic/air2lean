@@ -95,17 +95,14 @@ def stores (b : StrBlock) (df : Bool) (acc : BitVec 64) (src : Int → Byte) : N
   | n + 1 => b.stores df acc src n ++ (List.range b.w.bytes).map fun (j : Nat) =>
       (b.offset df n + (j : Int), b.elemByte acc src (b.offset df n) j)
 
-/-- The final offset of `rdi` (and `rsi`) after `n` iterations. -/
-def delta (b : StrBlock) (df : Bool) (n : Nat) : Int := b.offset df n
-
 /-- A region's bytes as the source memory around its base (`undef` outside it). -/
 def srcAt (src : Array Byte) (o : Int) : Byte := if o < 0 then .undef else src.getD o.toNat .undef
 
 /-- The direction flag on entry to an asm block: clear. The System V and Windows x64 ABIs keep
 DF clear at every call and return, the compiler emits no `std`, and the translator rejects an
 asm block that leaves DF set (`asmLeavesDirectionFlagSet`, `Air2Lean/AsmFeatures.lean`). This
-entry fact is part of premise ASM-07 (`docs/premises.md`); every generated string block is the
-instance of `stores` at it. -/
+entry fact is premise ASM-06 (`docs/premises.md`, "the direction flag is clear"); every
+generated string block is the instance of `stores` at it. -/
 def entryDF : Bool := false
 
 /-- The bytes that the loop stores with DF = 0, in order. `stores_forward_offsets`: they go to
@@ -121,10 +118,11 @@ def written (b : StrBlock) (vals : List (BitVec 64)) (src : Array Byte) : Array 
   (b.run (b.arg vals 0) src (b.count vals)).toArray
 
 /-- Output `k` after the block: `rcx` is 0; a pointer register (`rdi`, `rsi`) is its offset,
-`delta` (the wrapper moves the old pointer by it, `Zig.Asm.movePtr`). -/
+its final offset after `rcx` iterations, `offset` (the wrapper moves the old pointer by it,
+`Zig.Asm.movePtr`). -/
 def out (b : StrBlock) (vals : List (BitVec 64)) (k : Nat) : BitVec 64 :=
   match b.outputs[k]? with
-  | some r => if r = rdi || r = rsi then BitVec.ofInt 64 (b.delta entryDF (b.count vals)) else 0
+  | some r => if r = rdi || r = rsi then BitVec.ofInt 64 (b.offset entryDF (b.count vals)) else 0
   | none => 0
 
 /-- The declared operands match the instruction: `rcx` is a read-write operand (the count,

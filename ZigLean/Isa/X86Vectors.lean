@@ -161,7 +161,7 @@ example : (stos .w8).written [0xab, 0] #[] = #[] ∧ (stos .w8).out [0xab, 0] 0 
 -- std; rep stosb n=3 al=ab; cld: 1111ababab11…, rdi += -3: offsets 0, -1, -2.
 example : (stos .w8).stores true 0xab (fun _ => .undef) 3 =
     [(0, .int 0xab), (-1, .int 0xab), (-2, .int 0xab)] := by decide
-example : (stos .w8).delta true 3 = -3 := by decide
+example : (stos .w8).offset true 3 = -3 := by decide
 -- rep movsb n=5: 1111111101020304051111…, rdi += 5, rsi += 5.
 example : (movs .w8).written [5] (ints [1, 2, 3, 4, 5]).toArray = (ints [1, 2, 3, 4, 5]).toArray := by
   decide

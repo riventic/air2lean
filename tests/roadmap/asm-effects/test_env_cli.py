@@ -194,6 +194,8 @@ def check_isa_coverage(binary, retained):
     table = json.loads(subprocess.run([str(binary), "--print-asm-isa-table"], text=True, capture_output=True,
                                       check=True, timeout=60).stdout)
     assert table["model"] == "ZigLean/Isa/X86.lean" and table["allowlist"], table
+    assert table["string_model"] == "ZigLean/Isa/X86String.lean", table
+    assert {f"rep {op}{s}" for op in ("stos", "movs") for s in "bwlq"} == set(table["string_instructions"]), table
     for entry in table["allowlist"]:
         assert entry["covered"] == (entry["semantics"] == "isa"), entry
         assert ("reason" in entry) != entry["covered"], entry
