@@ -278,10 +278,11 @@ weaker than the model needs at every CPU with the feature, with that problem; pr
 counted as a match like `divergentHelpers`. At a CPU without the feature the row must pass.
 
 `load u128 - seq_cst` with `lse2` (every Zig version, aarch64-macos's baseline `apple_m1` and any
-aarch64-linux CPU with `lse2`; `docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`, open):
+aarch64-linux CPU with `lse2`; `docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`):
 `ldp` then `dmb ish`. The barrier orders the read before later accesses, not after an earlier
 `seq_cst` store: a 1- to 8-byte one is a bare `stlr`, which Arm orders only before a later
-Load-Acquire. Store buffering between them is allowed, which the SC floors (C10) exclude. -/
+Load-Acquire. Store buffering between them is allowed, which the SC floors (C10) exclude. The
+translator rejects every such load that reaches it (`SEQ_CST_LOWERING`, `Dialect.scLoad16ViaLdp`). -/
 def divergentRows : List (String × String × String) :=
   [("load u128 - seq_cst", "lse2", scReadWeak)]
 

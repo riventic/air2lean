@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The outline-atomics `cmpxchg` rejection (`OUTLINE_ATOMIC`) over real AIR exports.
+"""The aarch64 16-byte atomic rejections (`OUTLINE_ATOMIC`, `SEQ_CST_LOWERING`) over real AIR exports.
 
 With `outline_atomics` and without `lse`, LLVM lowers a 16-byte `cmpxchg` (strong or weak) to a
 call of compiler_rt's `__aarch64_cas16_*`, whose fallback returns an exclusive pair read without a
@@ -8,13 +8,19 @@ model's `cmpxchg` (premise ORD-01) does not hold
 (docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md, docs/aarch64-abi.md §Lowering of
 atomics). The translator rejects exactly that family (`CheckCtx.checkOutlineAtomic`).
 
+With `lse2`, LLVM lowers a `seq_cst` 16-byte load to `ldp; dmb ish`, which is not an RCsc
+Load-Acquire: an earlier `seq_cst` store (`stlr`) can be reordered after it, and the model's SC
+floors exclude that (docs/architecture-audit/2026-12-14-sc-load-128-lse2.md). The translator
+rejects exactly that load (`CheckCtx.checkSeqCstLowering`); `.acquire` and `.monotonic` stay.
+
 `outline_cas16.zig` holds every `cmpxchg` (both kinds, every ordering pair) on each cell with a
 16-byte atomic representation (`u128`, `i128`, `enum(u128)`, a packed struct backed by `u128`),
-the 16-byte loads, stores and RMWs, and the same ops on 8-byte cells. For each patched compiler
-given (`--zig-air`, Zig 0.17.1, 0.16.0, 0.15.2, 0.14.1) and each CPU of `CPUS`, this exports its
-AIR and checks the translator's report: the wide `cmpxchg`s, and nothing else, are rejected with
-`OUTLINE_ATOMIC` on a CPU whose features have `outline_atomics` and not `lse` (`lse2` does not
-lift it); everything is accepted otherwise, and a rejected translation leaves the output
+the 16-byte loads (`.monotonic`, `.acquire`, `.seq_cst`), stores and RMWs, and the same ops on
+8-byte cells. For each patched compiler given (`--zig-air`, Zig 0.17.1, 0.16.0, 0.15.2, 0.14.1)
+and each CPU of `CPUS`, this exports its AIR and checks the translator's report: the wide
+`cmpxchg`s are rejected with `OUTLINE_ATOMIC` on a CPU whose features have `outline_atomics` and
+not `lse` (`lse2` does not lift it), the wide `seq_cst` loads with `SEQ_CST_LOWERING` on a CPU
+whose features have `lse2`, nothing else is, and a rejected translation leaves the output
 untouched. `--self-test` checks the classifier without a compiler or translator.
 """
 import argparse
@@ -29,25 +35,31 @@ import unittest
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "outline_cas16.zig"
-# (target, -mcpu, the wide `cmpxchg`s are rejected): the baseline and LSE CPUs of the T04 probe,
-# the outline-atomics CPU, both with `lse` (inline `casp`) and with `lse2` only, and
-# aarch64-macos's baseline (`apple_m1`: `lse`), also with `outline_atomics`.
+# (target, -mcpu, the wide `cmpxchg`s are rejected, the wide `seq_cst` loads are rejected): the
+# baseline and LSE CPUs of the T04 probe, the outline-atomics CPU, both with `lse` (inline `casp`)
+# and with `lse2` only, a Linux CPU with `lse` and `lse2` (`neoverse_v1`), and aarch64-macos's
+# baseline (`apple_m1`: `lse`, `lse2`), also with `outline_atomics`.
 CPUS = [
-    ("aarch64-linux-gnu", "baseline", False),
-    ("aarch64-linux-gnu", "generic+outline_atomics", True),
-    ("aarch64-linux-gnu", "generic+outline_atomics+lse", False),
-    ("aarch64-linux-gnu", "generic+outline_atomics+lse2", True),
-    ("aarch64-linux-gnu", "generic+lse+rcpc", False),
-    ("aarch64-macos-none", "baseline", False),
-    ("aarch64-macos-none", "apple_m1+outline_atomics", False),
+    ("aarch64-linux-gnu", "baseline", False, False),
+    ("aarch64-linux-gnu", "generic+outline_atomics", True, False),
+    ("aarch64-linux-gnu", "generic+outline_atomics+lse", False, False),
+    ("aarch64-linux-gnu", "generic+outline_atomics+lse2", True, True),
+    ("aarch64-linux-gnu", "generic+lse+rcpc", False, False),
+    ("aarch64-linux-gnu", "neoverse_v1", False, True),
+    ("aarch64-macos-none", "baseline", False, True),
+    ("aarch64-macos-none", "apple_m1+outline_atomics", False, True),
 ]
 WIDE = ("u128", "i128", "outline_cas16.E128", "outline_cas16.P128")
-# `outline_cas16.<Kind>(<type>[,<weak>…])`: a `Cmpxchg`'s second argument is its `weak` flag.
+# `outline_cas16.<Kind>(<type>[,<arg>…])`: a `Cmpxchg`'s second argument is its `weak` flag, a
+# `Load`'s its ordering.
 NAME = re.compile(r"^outline_cas16\.(Cmpxchg|Rmw|Load|Store)\(([^,)]+)(?:,([^,)]+))?")
-# Ops per kind: `cmpxchg` on 6 cells x 2 kinds x 9 ordering pairs, load and store on 6 cells,
-# RMW: 9 ops on u128, i128, u64 and `.Xchg` on the enum and the packed struct.
-COUNTS = {"Cmpxchg": 108, "Load": 6, "Store": 6, "Rmw": 29}
+# Ops per kind: `cmpxchg` on 6 cells x 2 kinds x 9 ordering pairs, load on 6 cells x 3 orderings,
+# store on 6 cells, RMW: 9 ops on u128, i128, u64 and `.Xchg` on the enum and the packed struct.
+COUNTS = {"Cmpxchg": 108, "Load": 18, "Store": 6, "Rmw": 29}
 STRONG = "outline_cas16.Cmpxchg(u128,false,.seq_cst,.seq_cst).f"
+SC_LOAD = "outline_cas16.Load(u128,.seq_cst).f"
+# What each rejection's diagnostic and translation error name.
+AUDIT = {"OUTLINE_ATOMIC": "outline-cas16-torn-read", "SEQ_CST_LOWERING": "sc-load-128-lse2"}
 
 
 def affected(features):
@@ -55,14 +67,23 @@ def affected(features):
     return not features or ("outline_atomics" in features and "lse" not in features)
 
 
+def ldp_sc_load(features):
+    """The CPU lowers a 16-byte `seq_cst` load to `ldp; dmb ish` (or cannot be classified)."""
+    return not features or "lse2" in features
+
+
 def expected(function, features):
-    """`None` if the function is accepted, else the `@` builtin its rejection names."""
+    """`None` if the function is accepted, else its rejection's (code, `@` builtin)."""
     m = NAME.match(function)
     assert m, function
-    kind, ty, weak = m.groups()
-    if kind != "Cmpxchg" or ty not in WIDE or not affected(features):
+    kind, ty, arg = m.groups()
+    if ty not in WIDE:
         return None
-    return "@cmpxchgWeak" if weak == "true" else "@cmpxchgStrong"
+    if kind == "Cmpxchg" and affected(features):
+        return ("OUTLINE_ATOMIC", "@cmpxchgWeak" if arg == "true" else "@cmpxchgStrong")
+    if kind == "Load" and arg == ".seq_cst" and ldp_sc_load(features):
+        return ("SEQ_CST_LOWERING", "@atomicLoad(.seq_cst)")
+    return None
 
 
 def run(*argv, **kw):
@@ -82,8 +103,8 @@ def export(zig, target, cpu, air):
 
 def check(binary, zig, tmp):
     checks = 0
-    strong = None
-    for target, cpu, rejects in CPUS:
+    unclassified = []
+    for target, cpu, cas16, sc_load in CPUS:
         air = tmp / f"air-{target}-{cpu}"
         air.mkdir()
         docs = export(zig, target, cpu, air)
@@ -95,9 +116,11 @@ def check(binary, zig, tmp):
         kinds = [NAME.match(n).group(1) for n in names]
         assert {k: kinds.count(k) for k in COUNTS} == COUNTS, (where, len(names))
         want = {n: expected(n, features) for n in names}
-        rejected = {n: b for n, b in want.items() if b is not None}
+        rejected = {n: r for n, r in want.items() if r is not None}
+        codes = [code for code, _ in rejected.values()]
         # The CPU's features classify it as `CPUS` says (`lse2` alone keeps the helper call).
-        assert len(rejected) == (72 if rejects else 0), (where, features)
+        assert codes.count("OUTLINE_ATOMIC") == (72 if cas16 else 0), (where, features)
+        assert codes.count("SEQ_CST_LOWERING") == (4 if sc_load else 0), (where, features)
         result = run(binary, "--diagnostics-json", air, timeout=600)
         assert result.stderr == "", (where, result.stderr)
         report = json.loads(result.stdout)
@@ -106,53 +129,69 @@ def check(binary, zig, tmp):
             assert result.returncode == 0 and report["status"] == "checked", (where, diags[:3])
         else:
             assert result.returncode == 1 and report["status"] == "rejected", where
-            # Exactly one OUTLINE_ATOMIC per wide `cmpxchg`, and no other diagnostic.
-            assert all(d["code"] == "OUTLINE_ATOMIC" for d in diags), (where, diags[:3])
-            assert sorted(d["function"] for d in diags) == sorted(rejected), where
+            # Exactly one diagnostic per rejected function, with its code, and no other.
+            assert sorted((d["function"], d["code"]) for d in diags) == \
+                sorted((n, code) for n, (code, _) in rejected.items()), (where, diags[:3])
             for d in diags:
                 assert (d["phase"], d["category"]) == ("check", "unsupported_semantics"), d
                 assert d["anchor"]["id_space"] == "canonical", d
                 msg = d["message"]
-                assert rejected[d["function"]] in msg and "16-byte" in msg, d
-                assert "outline_atomics" in msg and "outline-cas16-torn-read" in msg, d
+                assert rejected[d["function"]][1] in msg and "16-byte" in msg, d
+                assert AUDIT[d["code"]] in msg, d
+                if d["code"] == "OUTLINE_ATOMIC":
+                    assert "outline_atomics" in msg, d
+                else:
+                    assert "lse2" in msg, d
         # Translation: a rejected program fails closed and leaves the output untouched.
         out = tmp / "Gen.lean"
         out.write_text("KEEP\n")
         result = run(binary, air, "-o", out, "--namespace", "OutlineCas16", timeout=600)
         if rejected:
-            assert result.returncode == 1 and "outline-cas16-torn-read" in result.stderr, \
+            assert result.returncode == 1 and any(AUDIT[c] in result.stderr for c in set(codes)), \
                 (where, result.stderr[-500:])
             assert out.read_text() == "KEEP\n", where
         else:
             assert result.returncode == 0 and out.read_text() != "KEEP\n", (where, result.stderr[-500:])
         print(f"{version} {target} -mcpu={cpu}: {len(names)} functions, {len(rejected)} rejected")
         checks += 1
-        if strong is None:
-            strong = next(d for d in docs if d["name"] == STRONG)
+        if not unclassified:
+            unclassified = [next(d for d in docs if d["name"] == n) for n in (STRONG, SC_LOAD)]
     # A profile without CPU features cannot be classified: a profile error, and the wide
-    # `cmpxchg` fails closed as well (`Dialect.cas16ViaHelper`).
-    doc = dict(strong, profile={k: v for k, v in strong["profile"].items() if k != "features"})
-    bare = tmp / "air-no-features"
-    bare.mkdir()
-    (bare / "f.json").write_text(json.dumps(doc))
-    report = json.loads(run(binary, "--diagnostics-json", bare, timeout=600).stdout)
-    codes = sorted(d["code"] for d in report["diagnostics"])
-    assert codes == ["OUTLINE_ATOMIC", "PROFILE_FAILURE"], codes
+    # `cmpxchg` and `seq_cst` load fail closed as well (`Dialect.cas16ViaHelper`,
+    # `Dialect.scLoad16ViaLdp`).
+    for doc, code in zip(unclassified, ("OUTLINE_ATOMIC", "SEQ_CST_LOWERING")):
+        doc = dict(doc, profile={k: v for k, v in doc["profile"].items() if k != "features"})
+        bare = tmp / f"air-no-features-{code}"
+        bare.mkdir()
+        (bare / "f.json").write_text(json.dumps(doc))
+        report = json.loads(run(binary, "--diagnostics-json", bare, timeout=600).stdout)
+        codes = sorted(d["code"] for d in report["diagnostics"])
+        assert codes == sorted([code, "PROFILE_FAILURE"]), codes
     return checks + 1
 
 
 class SelfTest(unittest.TestCase):
     LINUX_OUTLINE = ["fp_armv8", "neon", "outline_atomics"]
+    LSE2 = ["fp_armv8", "lse", "lse2", "neon"]
 
     def test_family(self):
-        strong = STRONG
-        weak ="outline_cas16.Cmpxchg(outline_cas16.P128,true,.monotonic,.monotonic).f"
-        self.assertEqual(expected(strong, self.LINUX_OUTLINE), "@cmpxchgStrong")
-        self.assertEqual(expected(weak, self.LINUX_OUTLINE), "@cmpxchgWeak")
+        weak = "outline_cas16.Cmpxchg(outline_cas16.P128,true,.monotonic,.monotonic).f"
+        self.assertEqual(expected(STRONG, self.LINUX_OUTLINE), ("OUTLINE_ATOMIC", "@cmpxchgStrong"))
+        self.assertEqual(expected(weak, self.LINUX_OUTLINE), ("OUTLINE_ATOMIC", "@cmpxchgWeak"))
         for name in ("outline_cas16.Cmpxchg(u64,false,.seq_cst,.seq_cst).f",
-                     "outline_cas16.Rmw(u128,.Add,.seq_cst).f", "outline_cas16.Load(i128).f",
+                     "outline_cas16.Rmw(u128,.Add,.seq_cst).f", "outline_cas16.Load(i128,.seq_cst).f",
                      "outline_cas16.Store(outline_cas16.E128).f"):
             self.assertIsNone(expected(name, self.LINUX_OUTLINE), name)
+
+    def test_sc_load(self):
+        self.assertEqual(expected(SC_LOAD, self.LSE2), ("SEQ_CST_LOWERING", "@atomicLoad(.seq_cst)"))
+        self.assertEqual(expected("outline_cas16.Load(outline_cas16.P128,.seq_cst).f", []),
+                         ("SEQ_CST_LOWERING", "@atomicLoad(.seq_cst)"))
+        for name in ("outline_cas16.Load(u128,.acquire).f", "outline_cas16.Load(u128,.monotonic).f",
+                     "outline_cas16.Load(u64,.seq_cst).f", "outline_cas16.Store(u128).f",
+                     "outline_cas16.Rmw(u128,.Xchg,.seq_cst).f", STRONG):
+            self.assertIsNone(expected(name, self.LSE2), name)
+        self.assertIsNone(expected(SC_LOAD, self.LINUX_OUTLINE))
 
     def test_features(self):
         self.assertTrue(affected(self.LINUX_OUTLINE))
@@ -160,7 +199,10 @@ class SelfTest(unittest.TestCase):
         self.assertTrue(affected([]))
         self.assertFalse(affected(self.LINUX_OUTLINE + ["lse"]))
         self.assertFalse(affected(["fp_armv8", "neon"]))
-        self.assertFalse(affected(["fp_armv8", "lse", "lse2", "neon"]))
+        self.assertFalse(affected(self.LSE2))
+        self.assertTrue(ldp_sc_load(self.LSE2))
+        self.assertTrue(ldp_sc_load([]))
+        self.assertFalse(ldp_sc_load(self.LINUX_OUTLINE + ["lse"]))
 
 
 def main():

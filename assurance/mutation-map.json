@@ -198,7 +198,7 @@
         },
         {
           "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
-          "anchor": "assert codes == [\"OUTLINE_ATOMIC\", \"PROFILE_FAILURE\"], codes"
+          "anchor": "assert codes == sorted([code, \"PROFILE_FAILURE\"]), codes"
         }
       ],
       "mutants": [
@@ -1597,6 +1597,10 @@
         {
           "path": "tests/roadmap/aarch64-abi/test_lowering.py",
           "anchor": "'RCpc seq_cst load': (MACOS"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
+          "anchor": "assert codes.count(\"SEQ_CST_LOWERING\") == (4 if sc_load else 0), (where, features)"
         }
       ],
       "mutants": [
@@ -1675,9 +1679,12 @@
         {"name": "lowering-rcpc-as-rcsc", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-sc-cmpxchg-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-sc-helper-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
-        {"name": "lowering-divergence-any-problem", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"}
+        {"name": "lowering-divergence-any-problem", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
+        {"name": "sc-load16-ignores-features", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "profile-selection"},
+        {"name": "sc-load16-any-order", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"},
+        {"name": "sc-load16-lse2-ignored", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ],
-      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py."
+      "note": "Phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of ZigLean/Mem/Thread.lean. The model mutants (MODEL_MUTANTS: the read floor dropped, the write floor dropped, the read floor of an RMW dropped, a release store that sets the SC flag, an SC RMW that does not set it) are killed by Sc.lean's comparison with the RC11 oracle; the other mutants cover the oracles and the observation check. `cmpxchg` is not floored yet (ORD-03; its counts take no failure order); a mutant of its floor is due with that. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
     },
     "C11": {
       "categories": [

@@ -433,6 +433,14 @@ def cas16ViaHelper (d : Dialect) : Bool :=
   d.arch == "aarch64" &&
     (d.features.isEmpty || (d.features.contains "outline_atomics" && !d.features.contains "lse"))
 
+/-- A `seq_cst` 16-byte load is `ldp` followed by `dmb ish` (an aarch64 CPU with `lse2`), which is
+not an RCsc Load-Acquire: a `stlr` before it in the same thread is not ordered before it, so store
+buffering between `seq_cst` operations is possible
+(`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Without `lse2` it is `caspal` (`lse`) or an
+`ldaxp`/`stlxp` loop, both RCsc. An aarch64 profile without CPU features cannot be classified and counts as one. -/
+def scLoad16ViaLdp (d : Dialect) : Bool :=
+  d.arch == "aarch64" && (d.features.isEmpty || d.features.contains "lse2")
+
 /-- The backend bit-packs vector lanes in memory (`ZigLean/Vec.lean`'s `Vec.packedEnc`,
 `tests/roadmap/vector-layouts`); other backends lay lanes out differently. -/
 def packedVectorLanes (d : Dialect) : Bool := d.backend == Target.llvmBackend

@@ -5,6 +5,12 @@ lowering of a 128-bit `load atomic … seq_cst` with `+lse2`), reached through z
 (`@atomicLoad(u128, p, .seq_cst)`). Soundness note:
 [architecture-audit/2026-12-14-sc-load-128-lse2.md](../architecture-audit/2026-12-14-sc-load-128-lse2.md).
 
+Already known upstream in LLVM: [llvm/llvm-project#62652](https://github.com/llvm/llvm-project/issues/62652)
+(the same `ldp; dmb ish` reordered before an earlier `seq_cst` RMW's `stlxp`) and
+[#81978](https://github.com/llvm/llvm-project/issues/81978) (mixed armv8.0/armv8.4 code). Their
+current state was not checked; every recorded Zig version (0.14.1-0.17.1) still emits the
+sequence. A Zig issue, if any, would only point at those; a new LLVM report would duplicate them.
+
 ## Summary
 
 With FEAT_LSE2, a `seq_cst` 128-bit atomic load is lowered to `ldp` followed by `dmb ish`, with no

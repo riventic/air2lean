@@ -486,13 +486,19 @@ Recorded on both profiles for 0.17.1, 0.16.0, 0.15.2 and 0.14.1 at every CPU of 
 row is at least the mapping except two declared divergences, printed as such and never counted as
 a match; the check fails when one passes or fails with another problem.
 
-The first (`divergentRows`, open): with `lse2` (aarch64-macos-none's `baseline` `apple_m1`,
+The first (`divergentRows`): with `lse2` (aarch64-macos-none's `baseline` `apple_m1`,
 `apple_m1-fullfp16` and `apple_m1+outline_atomics`; no aarch64-linux-gnu CPU of `CPUS` has it) a
 `seq_cst` 16-byte load is `ldp` then `dmb ish`. The barrier orders the read before later accesses,
 but nothing orders it after an earlier `seq_cst` store, which is a bare `stlr` for 1 to 8 bytes:
 `@atomicStore(u64, &x, 1, .seq_cst)` then `@atomicLoad(u128, &y, .seq_cst)` can show store buffering,
-which the SC floors exclude. The translator still accepts the operation
-([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md)).
+which the SC floors exclude
+([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md),
+[upstream draft](upstream/sc-load-128-lse2.md)). The translator rejects that operation
+(`SEQ_CST_LOWERING`, `Dialect.scLoad16ViaLdp`): an `@atomicLoad` with `.seq_cst` on a 16-byte cell
+for an aarch64 CPU with `lse2`, or for an aarch64 profile without CPU features, whether or not a
+`seq_cst` store precedes it (conservative). `.acquire` and `.monotonic` 16-byte loads are accepted
+(`ldp` then `dmb ishld`, or `ldp`). The divergence stays declared: the lowering is unchanged, only
+no translation contains it.
 
 The second (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
 `generic+outline_atomics`), a 16-byte `cmpxchg` calls `__aarch64_cas16_*`, whose fallback returns
@@ -505,8 +511,8 @@ cell for an aarch64 CPU with `outline_atomics` and without `lse` (`lse2` does no
 aarch64 profile without CPU features. The divergence stays declared: the lowering is unchanged,
 only no translation contains it. `tests/roadmap/aarch64-abi/test_outline_atomics.py` exports
 `outline_cas16.zig` (every `cmpxchg`, load, store and RMW on the 16-byte cells and 8-byte
-controls) with each recorded version at seven CPUs and checks that exactly those `cmpxchg`s are
-rejected; its designated mutants are in `outline_mutants.py`.
+controls) with each recorded version at eight CPUs and checks that exactly those `cmpxchg`s and the
+`seq_cst` loads of the first are rejected; its designated mutants are in `outline_mutants.py`.
 
 `tests/roadmap/aarch64-abi/test_lowering.py` checks the tokens the driver reads from LLVM
 assembly, that the recorded files pass with exactly the declared divergences, that each weakened
