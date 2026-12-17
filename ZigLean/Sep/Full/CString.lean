@@ -62,14 +62,25 @@ def Byte.val : Byte → Nat
 /-- The values of the first `n` bytes of `bs`. -/
 def byteVals (bs : Array Byte) (n : Nat) : List Nat := (bs.toList.take n).map Byte.val
 
+/-- An integer byte. -/
+def Byte.isInt : Byte → Bool
+  | .int _ => true
+  | _ => false
+
 /-- The first `n` bytes of `bs` are integer bytes. -/
-def IntBytes (bs : Array Byte) (n : Nat) : Prop := n ≤ bs.size ∧ ∀ i < n, ∃ v, bs[i]! = .int v
+def IntBytes (bs : Array Byte) (n : Nat) : Prop := n ≤ bs.size ∧ ∀ i < n, (bs[i]!).isInt = true
+
+instance (bs : Array Byte) (n : Nat) : Decidable (IntBytes bs n) := by
+  unfold IntBytes; infer_instance
 
 /-- The index of the first zero byte of `bs` (its size if there is none). -/
 def cstrLen (bs : Array Byte) : Nat := (bs.findIdx? (· == .int 0)).getD bs.size
 
 /-- `bs` holds a C string: a zero byte, and only integer bytes before it. -/
 def CStrIn (bs : Array Byte) : Prop := cstrLen bs < bs.size ∧ IntBytes bs (cstrLen bs)
+
+instance (bs : Array Byte) : Decidable (CStrIn bs) := by
+  unfold CStrIn; infer_instance
 
 /-- Lexicographic comparison of byte values: a proper prefix is smaller. -/
 def cmpVals : List Nat → List Nat → Ordering
