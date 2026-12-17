@@ -1204,6 +1204,47 @@ theorem wp_await_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId �
   dsimp only
   exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hq₁)
 
+/-! ## The future's storage
+
+The client obligations `hload`/`hstore` of `wp_await`/`wp_cancel` for a future stored in owned
+bytes of its own (a stack, heap or global block). -/
+
+/-- A future's bytes have the future's size: pending, or consumed with a result of `α`'s size. -/
+theorem pending_size (slot : Ptr) :
+    (Enc.encode ({ task := some slot, result := none } : Future α)).size = Future.size α :=
+  (Future.task_bytes (α := α) (some slot)).1
+
+/-- **The read of a stored future** `f` that reads back as itself (`Future.decode_pending`,
+`Future.decode_consumed`), at an address aligned for the future. -/
+theorem loadFuture_tt {p : Ptr} {A S : Nat} {K : BlockKind} {f : Future α}
+    (ha : (A + p.off.toNat) % Future.align α = 0) (hsz : (Enc.encode f).size = Future.size α)
+    (hd : Enc.decode (Enc.encode f) = (pure f : Result (Future α))) :
+    FTTriple (up (bytesAt p A S K (Enc.encode f))) (load (Future α) (Future.align α) p)
+      (fun g => ⟪g = f⟫ ⋆ up (bytesAt p A S K (Enc.encode f))) := by
+  have hs : Enc.size (Future α) = Future.size α := rfl
+  have hld := FTotalTriple.load_bytesAt (q := p) (k := 0) (al := Future.align α) (A := A) (S := S)
+    (K := K) (bs := Enc.encode f) (v := f) (by rw [hs]; exact size_pos) (by rw [hs, hsz]; omega)
+    (by simpa using ha)
+    (by rw [Nat.zero_add, hs, ← hsz, Array.extract_size]; exact hd)
+  rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero] at hld
+  exact FTTriple.ofSeq hld.1 (ThreadLocal.load fun b hb r hp x h1 h2 =>
+    OwnsPtr.bytesAt b hb r hp x h1 (by rw [hsz, ← hs]; omega))
+
+/-- **The store of a future** `f'` over a stored future `f`, at an address aligned for the
+future, not into a `const` global. -/
+theorem storeFuture_tt {p : Ptr} {A S : Nat} {K : BlockKind} {f f' : Future α}
+    (ha : (A + p.off.toNat) % Future.align α = 0) (hsz : (Enc.encode f).size = Future.size α)
+    (hsz' : (Enc.encode f').size = Future.size α) (hK : K ≠ .constGlobal) :
+    FTTriple (up (bytesAt p A S K (Enc.encode f))) (store (Future.align α) p f')
+      (fun _ => up (bytesAt p A S K (Enc.encode f'))) := by
+  have hst := FTotalTriple.store_bytesAt (q := p) (k := 0) (al := Future.align α) (A := A)
+    (S := S) (K := K) (bs := Enc.encode f) f' (by rw [hsz']; exact size_pos)
+    (by rw [hsz, hsz']; omega) (by simpa using ha) hK
+  rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero,
+    writeBytes_all (by rw [hsz, hsz'])] at hst
+  exact FTTriple.ofSeq hst.1 (ThreadLocal.store fun b hb r hp x h1 h2 =>
+    OwnsPtr.bytesAt b hb r hp x h1 (by rw [hsz, ← hsz']; omega))
+
 /-- **`cancel` of a consumed future**: as `await` (`wp_await_consumed`). -/
 theorem wp_cancel_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId → Gh Tgt}
     {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)} {M F : FAssn}
