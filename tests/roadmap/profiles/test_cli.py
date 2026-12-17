@@ -44,7 +44,7 @@ def run(binary, documents, extra=(), error=None, mode="ieee"):
 def check_libm(binary):
     """Translate the same sin at each linkage/mode and compare the emitted opaque functions."""
     doc = copy.deepcopy(CURRENT)
-    doc.update(params=[0], noalias=[False])
+    doc["params"] = [0]
     doc["types"][0] = dict(k="float", bits=64, abi_size=8, abi_align=8)
     doc["body"] = [
         dict(id=0, tag="arg", ty=0, param=0),
