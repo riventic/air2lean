@@ -1,4 +1,4 @@
-import Proofs.Threadsync.Deadline
+import Proofs.Threadsync.DeadlineInit
 import ZigLean.Sep.Full.Event
 import ZigLean.Conc.RunResult
 
@@ -21,7 +21,8 @@ whose bytes 8..12 are the event's word):
 
 Both met the earlier `EventImpl.set_wp` statement (kernel-checked against the event library of
 96e635910): its `FEvent.wp_xchg` took any order, and admitted a setter back at `out` after its
-write, so the proof of `ResetEvent.futexSet_wp` went through for `futexSetR` verbatim and two
+write, so the proof of `ResetEvent.futexSet_wp` (now `Zig.Full.ThreadEventCode.fset_wp`,
+`Proofs/Threadsync/EventCode.lean`) went through for `futexSetR` verbatim and two
 `setX` steps composed. The contract now excludes both (`FEvent.Next`):
 * each `is_set` write of the event's code is a release RMW of the newest write by a setter from
   `out` (`next_isSet`), so `futexSetR`'s relaxed write is no step of the event's code;

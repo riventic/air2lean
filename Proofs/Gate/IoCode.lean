@@ -287,7 +287,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.kidOf).init tgt g) 
   rw [K.dispatch_eq tgt _ hp]
   refine WP.map (WP.mono ?_ (K.waiter_wp G _ d (Res.plain_of hpP) hu12
     (by rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
-        exact inv_cur u hi (by rw [hgu]; nofun)) rfl))
+        exact fitsL.inv_cur u hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid hu12 (FAssn.Unshared.plain rp hpP) hi'
 

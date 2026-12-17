@@ -1386,11 +1386,13 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"PRF", "ALC", "THR", "ORD", "TMR", "MTH", "ASM", "TRU"}, prefixes)
 
     def test_every_shipped_proof_module_is_indexed(self):
+        # Every module with a theorem the selected translation elaborates (one outside an inactive
+        # `when_defined` block, as `Proofs/Threadsync/Cond.lean`'s macOS `epWake_wp` on Linux).
         files = {f for f, _ in self.entries}
-        for path in sorted((ROOT / "Proofs").rglob("*.lean")):
-            text = path.read_text()
-            if "\ntheorem " in text or text.startswith("theorem "):
-                self.assertIn(path.relative_to(ROOT).as_posix(), files)
+        repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
+        for rel, lean in sorted(repo.files.items()):
+            if rel.startswith("Proofs/") and any(d.kind in premises.THEOREM_KINDS for d in lean.decls):
+                self.assertIn(rel, files)
 
     def test_known_premises(self):
         # A02: the asm blocks of examples/asm are defined over the instruction model, so the
@@ -1408,7 +1410,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"THR-01", "THR-02", "THR-08", "ORD-01", "ORD-02", "ORD-06", "TRU-02", "PRF-01"},
                              set(counter))
         # `Deadline.init` is translated with `std.time.Timer` over `clock_gettime` (OSK-01).
-        self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/Deadline.lean", "Threadsync.dinit_eq"))
+        self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/DeadlineInit.lean", "Threadsync.dinit_eq"))
         # Linux selects FutexImpl. The Darwin attribution comes only from the conservative
         # runtime-source fallback, rather than elaborating the inactive DarwinImpl block.
         lock = self.entries[("Proofs/Threadsync/ThreadMutex.lean", "Threadsync.ThreadMutex.lock_wp")]
@@ -1430,9 +1432,20 @@ class RepositoryTests(unittest.TestCase):
         """Premises that the compiled graph showed and the source index once missed."""
         # Field notation on `hC : L.Fits (C.prim L) P U ok` (`hC.lph`, `L.ph_set`) reaches the lock
         # contract and the translation. (`Sync.gR_lph`, where the gap was found, is now the library's
-        # `IoCondCode.gR_lph`, which the index does not cover; this is its `Threadsync` twin.)
-        self.assertLessEqual({"PRF-01", "SEM-03", "ORD-01", "TRU-02"},
-                             set(self.premises_of("Proofs/Threadsync/Cond.lean", "Threadsync.gRD_lph")))
+        # `IoCondCode.gR_lph`, which the index does not cover; this is its `Thread.Condition` twin,
+        # which names no translation since `ThreadCondCode`, so it reaches neither a TRU premise nor
+        # a generated module's profile premise PRF-01.)
+        self.assertLessEqual({"SEM-03", "ORD-01"},
+                             set(self.premises_of("Proofs/Threadsync/CondCode.lean",
+                                                  "Zig.Full.ThreadCondCode.gRD_lph")))
+        # A theorem at an instance of a code structure reaches its translation (TRU-02) and that
+        # translation's profile: the public module's PRF-01, a golden case's PRF-02.
+        self.assertLessEqual({"PRF-01", "TRU-02"},
+                             set(self.premises_of("Proofs/Threadsync/Handoff.lean",
+                                                  "Threadsync.HO.handoff_spec")))
+        self.assertLessEqual({"PRF-02", "TRU-02"},
+                             set(self.premises_of("Proofs/Threadsync/HandoffCases.lean",
+                                                  "Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
         self.assertIn("ORD-01", self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.

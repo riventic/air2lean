@@ -264,7 +264,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.prodOf).init tgt g)
   rw [K.dispatch_eq tgt _ hp]
   refine WP.map (WP.mono ?_ (K.producer_wp G _ d (Res.plain_of hpP)
     (by rw [show gO rp { ph := .lk } = G 1 from hgu.symm, upd_same]
-        exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
+        exact fitsL.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid hi'
 

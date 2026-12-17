@@ -17,6 +17,8 @@ const ai = if (vector_fields) @import("auto_items.zig") else struct {};
 const oi = if (vector_fields) @import("opt_items.zig") else struct {};
 const ti = if (vector_fields) @import("tuple_items.zig") else struct {};
 const ei = if (vector_fields) @import("error_items.zig") else struct {};
+const tf = if (vector_fields) @import("tuple_fields.zig") else struct {};
+const sf = if (vector_fields) @import("struct_fields.zig") else struct {};
 /// Sentinel arrays cast as memory up to 0.16; 0.17 is rejected (`reject_sentinel.zig`).
 const memory = builtin.zig_version.minor <= 16;
 const sa = if (memory) @import("sentinel_arrays.zig") else struct {};
@@ -93,6 +95,12 @@ fn ixs(x: anytype) u32 {
         n |= k << (i * 4);
     }
     return n;
+}
+
+/// `struct_fields.zig`: `v` at field `f` of item `i` of an array of the `auto` struct `T`, whose
+/// field order is the compiler's.
+fn at(comptime T: type, comptime f: []const u8, i: u32, v: u128) u128 {
+    return v << @intCast((i * @sizeOf(T) + @offsetOf(T, f)) * 8);
 }
 
 fn vec(comptime n: usize, T: type, v: @Vector(n, T)) [n]T {
@@ -235,6 +243,115 @@ pub fn main() void {
         hex("err_gridToInt", ixs(ei.gridToInt(.{ .{ error.A, error.B }, .{ error.B, error.A } })));
         // Every item valid: one corrupt item makes the model's whole cast `unspecified`.
         hex("err_intToGrid", ei.intToGrid(@intCast(cA | cA << 16 | cB << 32 | cA << 48)));
+        // `tuple_fields.zig`: error storage, optionals, `auto` structs and tagged unions as tuple
+        // fields of items. Codes as for `error_items.zig`; the other bytes of an integer holding
+        // codes are printed apart (`ixs` reads every 16 bits as a code).
+        const ef = tf.errFieldsToInt(.{ .{ error.A, 0x11, 0x22 }, .{ error.B, 0x33, 0x44 } });
+        hex("tf_errFieldsToInt", ixs(ef & 0x0000_ffff_0000_ffff));
+        hex("tf_errFieldsToIntBytes", ef & 0xffff_0000_ffff_0000);
+        hex("tf_intToErrFields", tf.intToErrFields(@intCast(0x4433 << 48 | cB << 32 | 0x2211 << 16 | cA)));
+        hex("tf_intToErrFieldsZero", tf.intToErrFields(@intCast(0x4433 << 48 | 0x2211 << 16 | cA)));
+        hex("tf_intToErrFieldsOther", tf.intToErrFields(@intCast(cC << 32 | cA)));
+        const af = tf.anyFieldsToInt(.{ .{ 0x1111, error.C }, .{ 0x2222, error.D } });
+        hex("tf_anyFieldsToInt", ixs(af & 0xffff_0000_ffff_0000));
+        hex("tf_anyFieldsToIntData", af & 0x0000_ffff_0000_ffff);
+        hex("tf_intToAnyFields", tf.intToAnyFields(@intCast(cD << 48 | 0x2222 << 32 | cC << 16 | 0x1111)));
+        hex("tf_intToAnyFieldsZero", tf.intToAnyFields(@intCast(cC << 16)));
+        hex("tf_intToOptErrFields", tf.intToOptErrFields(@intCast(0x5555 << 48 | cB << 32)));
+        hex("tf_intToOptErrFieldsNull", tf.intToOptErrFields(0x5555 << 48));
+        hex("tf_intToUnionFields", tf.intToUnionFields(0x5A << 80 | 0x77 << 48));
+        hex("tf_intToUnionFieldsErr", tf.intToUnionFields(@intCast(cA << 64)));
+        hex("tf_intToOptUnionFields", tf.intToOptUnionFields(1 << 96 | 0x5A << 80));
+        hex("tf_intToOptUnionFieldsErr", tf.intToOptUnionFields(@intCast(1 << 96 | cB << 64)));
+        hex("tf_intToOptUnionFieldsNull", tf.intToOptUnionFields(0x5A << 80));
+        hex("tf_intToOptUnionFieldsBadFlag", tf.intToOptUnionFields(2 << 96));
+        hex("tf_optFieldsToInt", tf.optFieldsToInt(.{ .{ 0x11, 0x22 }, .{ 0x44, 0x33 } }));
+        // A null payload's byte is undefined: `unspecified`.
+        hex("tf_optFieldsToIntNull", tf.optFieldsToInt(.{ .{ 0x11, 0x22 }, .{ null, 0x33 } }));
+        hex("tf_intToOptFields", tf.intToOptFields(0x33_01_44 << 24));
+        hex("tf_intToOptFieldsNull", tf.intToOptFields(0x33_00_44 << 24));
+        hex("tf_intToOptFieldsBadFlag", tf.intToOptFields(0x33_02_44 << 24));
+        hex("tf_intToAutoFields", tf.intToAutoFields(0x05_1234 << 32));
+        hex("tf_intToTaggedFields", tf.intToTaggedFields(0x07 << 80 | 0x01 << 64 | 0x1234 << 48));
+        hex("tf_intToTaggedFieldsA", tf.intToTaggedFields(0x07 << 80 | 0x12 << 48));
+        hex("tf_nestedToInt", ixs(tf.nestedToInt(.{ .{.{ error.B, 0x1111 }}, .{.{ error.A, 0x2222 }} }) & 0x0000_ffff_0000_ffff));
+        hex("tf_intToNested", tf.intToNested(@intCast(cA << 32 | cB)));
+        hex("tf_intToOptTuples", tf.intToOptTuples(@intCast(1 << 80 | 0xBEEF << 64 | cB << 48)));
+        hex("tf_intToOptTuplesNull", tf.intToOptTuples(0xBEEF << 64));
+        hex("tf_intToUnionTuples", tf.intToUnionTuples(@intCast(0x1234 << 64 | cD << 48 | cC)));
+        hex("tf_intToUnionTuplesErr", tf.intToUnionTuples(@intCast(cB << 80 | cC)));
+        hex("tf_intToUnionTuplesOther", tf.intToUnionTuples(@intCast(0x1234 << 64 | cA << 48 | cC)));
+        // `struct_fields.zig`: error storage, optionals, tuples, structs and tagged unions as
+        // fields of `auto` struct items, at the compiler's field offsets (`at`). Codes as for
+        // `error_items.zig`; the other bytes of an integer holding codes are printed apart. An
+        // `E!u8` is the code, then the payload at 2; an `E!Inner` the payload, then the code at 4;
+        // a tagged union the payload, then the tag.
+        const SE = sf.SE;
+        const seCodes: u64 = @intCast(at(SE, "e", 0, 0xffff) | at(SE, "e", 1, 0xffff));
+        const se = sf.errStructsToInt(.{ .{ .a = 0x11, .e = error.A, .b = 0x22 }, .{ .a = 0x33, .e = error.B, .b = 0x44 } });
+        hex("sf_errStructsToInt", ixs(se & seCodes));
+        hex("sf_errStructsToIntBytes", se & ~seCodes);
+        const seIn = at(SE, "a", 0, 0x11) | at(SE, "b", 0, 0x22) | at(SE, "a", 1, 0x33) | at(SE, "b", 1, 0x44);
+        hex("sf_intToErrStructs", sf.intToErrStructs(@intCast(seIn | at(SE, "e", 0, cA) | at(SE, "e", 1, cB))));
+        hex("sf_intToErrStructsZero", sf.intToErrStructs(@intCast(seIn | at(SE, "e", 0, cA))));
+        hex("sf_intToErrStructsOther", sf.intToErrStructs(@intCast(seIn | at(SE, "e", 0, cA) | at(SE, "e", 1, cC))));
+        const SAny = sf.SAny;
+        hex("sf_intToAnyStructs", sf.intToAnyStructs(@intCast(at(SAny, "x", 0, 0x1111) | at(SAny, "e", 0, cC) |
+            at(SAny, "x", 1, 0x2222) | at(SAny, "e", 1, cD))));
+        hex("sf_intToAnyStructsZero", sf.intToAnyStructs(@intCast(at(SAny, "e", 0, cC))));
+        const SOptE = sf.SOptE;
+        hex("sf_intToOptErrStructs", sf.intToOptErrStructs(@intCast(at(SOptE, "x", 1, 0x5555) | at(SOptE, "o", 1, cB))));
+        hex("sf_intToOptErrStructsNull", sf.intToOptErrStructs(@intCast(at(SOptE, "x", 1, 0x5555))));
+        const SUnion = sf.SUnion;
+        hex("sf_intToUnionStructs", sf.intToUnionStructs(@intCast(at(SUnion, "a", 1, 0x77) | at(SUnion, "u", 1, 0x5A << 16))));
+        hex("sf_intToUnionStructsErr", sf.intToUnionStructs(@intCast(at(SUnion, "a", 1, 0x77) | at(SUnion, "u", 1, cA))));
+        const SOptUnion = sf.SOptUnion;
+        hex("sf_intToOptUnionStructs", sf.intToOptUnionStructs(at(SOptUnion, "o", 1, 1 << 32 | 0x5A << 16)));
+        hex("sf_intToOptUnionStructsErr", sf.intToOptUnionStructs(at(SOptUnion, "o", 1, 1 << 32 | cB)));
+        hex("sf_intToOptUnionStructsNull", sf.intToOptUnionStructs(at(SOptUnion, "o", 1, 0x5A << 16)));
+        hex("sf_intToOptUnionStructsBadFlag", sf.intToOptUnionStructs(at(SOptUnion, "o", 1, 2 << 32)));
+        const SOpt = sf.SOpt;
+        hex("sf_optStructsToInt", sf.optStructsToInt(.{ .{ .o = 0x11, .b = 0x22 }, .{ .o = 0x44, .b = 0x33 } }));
+        // A null payload's byte is undefined: `unspecified`.
+        hex("sf_optStructsToIntNull", sf.optStructsToInt(.{ .{ .o = 0x11, .b = 0x22 }, .{ .o = null, .b = 0x33 } }));
+        hex("sf_intToOptStructs", sf.intToOptStructs(@intCast(at(SOpt, "o", 1, 0x44 | 1 << 8) | at(SOpt, "b", 1, 0x33))));
+        hex("sf_intToOptStructsNull", sf.intToOptStructs(@intCast(at(SOpt, "o", 1, 0x44) | at(SOpt, "b", 1, 0x33))));
+        hex("sf_intToOptStructsBadFlag", sf.intToOptStructs(@intCast(at(SOpt, "o", 1, 0x44 | 2 << 8) | at(SOpt, "b", 1, 0x33))));
+        const STuple = sf.STuple;
+        hex("sf_intToTupleStructs", sf.intToTupleStructs(@intCast(at(STuple, "t", 0, cA) | at(STuple, "t", 1, cB | 0x44 << 24))));
+        const STupleOpt = sf.STupleOpt;
+        hex("sf_intToTupleOptStructs", sf.intToTupleOptStructs(@intCast(at(STupleOpt, "t", 1, 0x44 | 1 << 8 | 0x33 << 16))));
+        hex("sf_intToTupleOptStructsBadFlag", sf.intToTupleOptStructs(@intCast(at(STupleOpt, "t", 1, 0x44 | 3 << 8 | 0x33 << 16))));
+        const SNested = sf.SNested;
+        const ie = @offsetOf(sf.Inner, "e") * 8;
+        const iy = @offsetOf(sf.Inner, "y") * 8;
+        const snCodes: u96 = @intCast(at(SNested, "s", 0, 0xffff << ie) | at(SNested, "s", 1, 0xffff << ie));
+        const sn = sf.nestedStructsToInt(.{ .{ .x = 0x1111, .s = .{ .e = error.C, .y = 0x2222 } }, .{ .x = 0x3333, .s = .{ .e = error.D, .y = 0x4444 } } });
+        hex("sf_nestedStructsToInt", ixs(sn & snCodes));
+        hex("sf_nestedStructsToIntData", sn & ~snCodes);
+        hex("sf_intToNestedStructs", sf.intToNestedStructs(@intCast(at(SNested, "s", 0, cC << ie) |
+            at(SNested, "s", 1, cD << ie | 0x4444 << iy) | at(SNested, "x", 1, 0x3355))));
+        hex("sf_intToNestedStructsOther", sf.intToNestedStructs(@intCast(at(SNested, "s", 0, cC << ie) | at(SNested, "s", 1, cA << ie))));
+        const SWithUnion = sf.SWithUnion;
+        hex("sf_intToWithUnionStructs", sf.intToWithUnionStructs(@intCast(at(SWithUnion, "e", 0, cA) |
+            at(SWithUnion, "u", 1, 0x1234 | 1 << 16) | at(SWithUnion, "e", 1, cB))));
+        hex("sf_intToWithUnionStructsA", sf.intToWithUnionStructs(@intCast(at(SWithUnion, "e", 0, cB) |
+            at(SWithUnion, "u", 1, 0x12) | at(SWithUnion, "e", 1, cA))));
+        const unionBits = @sizeOf(sf.UStruct) * 8;
+        hex("sf_intToStructUnions", sf.intToStructUnions((0x1234 | 0x05 << 16) << unionBits));
+        hex("sf_intToStructUnionsX", sf.intToStructUnions((0x77 | 1 << 32) << unionBits));
+        const InnerPair = sf.InnerPair;
+        hex("sf_intToStructTuples", sf.intToStructTuples(@intCast(at(InnerPair, "0", 0, cC << ie) |
+            at(InnerPair, "0", 1, cD << ie | 0x2222 << iy) | at(InnerPair, "1", 1, 0x3344))));
+        const optInnerBits = @sizeOf(?sf.Inner) * 8;
+        hex("sf_intToOptStructItems", sf.intToOptStructItems(@intCast((cC << ie | 0x2222 << iy | 1 << 32) << optInnerBits)));
+        hex("sf_intToOptStructItemsNull", sf.intToOptStructItems(@intCast((cC << ie | 0x2222 << iy) << optInnerBits)));
+        const errInnerBits = @sizeOf(sf.E!sf.Inner) * 8;
+        // Item 0: the payload `{ .e = C, .y = 0 }` (code 0 at 4).
+        const ei0 = cC << ie;
+        hex("sf_intToUnionStructItems", sf.intToUnionStructItems(@intCast(ei0 | (cD << ie | 0x2222 << iy) << errInnerBits)));
+        hex("sf_intToUnionStructItemsErr", sf.intToUnionStructItems(@intCast(ei0 | (cB << 32) << errInnerBits)));
+        hex("sf_intToUnionStructItemsOther", sf.intToUnionStructItems(@intCast(ei0 | (cA << ie | 0x2222 << iy) << errInnerBits)));
     }
     if (logical) {
         hex("nestedToInt", l17.nestedToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));

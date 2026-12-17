@@ -634,6 +634,42 @@ def u136Bytes (p0 : BitVec 136) : Zig.MemM (Vector (BitVec 8) 17) := do
 
 attribute [zig_run] u136Bytes
 
+structure u192LanesLocals where
+  a : Vector (BitVec 192) 2
+  local7 : Zig.Ptr
+  local11 : Zig.Ptr
+  deriving Inhabited
+
+inductive u192LanesExit where
+  | ret (v : BitVec 192)
+
+def u192Lanes (p0 : BitVec 192) (p1 : BitVec 192) : Zig.MemM (BitVec 192) := do
+  let s7 ← Zig.allocStack 64 64
+  let s11 ← Zig.allocStack 48 8
+  let e ← ((do
+    let i3 ← pure (#v[p0, p1] : Vector (BitVec 192) 2)
+    modify (fun s => { s with a := i3 })
+    let i5 ← pure ((← get).a)
+    let i6 ← pure (⟨i5⟩ : Zig.Vec (BitVec 192) 2)
+    let i7 ← pure (← get).local7
+    Zig.store (α := Zig.Vec (BitVec 192) 2) 64 i7 i6
+    let i9 ← pure (i7)
+    let i10 ← pure (i6 : Zig.Vec (BitVec 192) 2).lanes
+    let i11 ← pure (← get).local11
+    (letI : Zig.Enc (Vector (BitVec 192) 2) := Zig.Enc.vectorWith 2 (Zig.intEncOf .big 192 (some 8)); Zig.store (α := Vector (BitVec 192) 2) 8 i11 i10)
+    let i13 ← pure (i11)
+    let i14 ← pure i9
+    let i15 ← Zig.loadLaneOf .big (BitVec 192) 48 8 0 i14
+    let i16 ← Zig.callM ((letI : Zig.Enc (BitVec 192) := Zig.intEncOf .big 192 (some 8); Zig.load (BitVec 192) 8 (i13.elem 24 (0 : BitVec 64))))
+    let i17 ← pure (Zig.subWrap i15 i16)
+    pure (.ret i17)) : Zig.MM u192LanesLocals u192LanesExit).run' { (default : u192LanesLocals) with local7 := s7, local11 := s11 }
+  Zig.free s11
+  Zig.free s7
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] u192Lanes
+
 structure vectorAtLocals where
   deriving Inhabited
 

@@ -32,6 +32,27 @@ lake build air2lean ZigLean.Conc.Detach ZigLean.Sep.Full.ThreadOwned ZigLean.Sep
 bash tests/roadmap/detached-threads/check.sh
 ```
 
+## Handle moves
+
+`handles.zig` moves a `std.Thread` value in each of the three ways Zig allows, and each export
+is valid Zig (each handle is joined once, by a thread that holds it):
+
+- `joinByArg(v)`: a joiner receives the worker's handle as a by-value spawn argument and joins it;
+- `joinByShared(v)`: `main` stores the handle in the global `shared`, a joiner joins it from there;
+- `joinReturned(v)`: a helper returns the handle to its caller, which joins it on the same thread.
+
+The model gives a handle one owner, which alone may join or detach it (`ThreadRec.spawner`,
+premises THR-02 and THR-10), and the translator emits no `Thread.transferHandle`. So on the
+translated code (`Handles/Gen.lean`, Zig 0.17.1) `joinByArg` and `joinByShared` are `.illegal`
+on every schedule and `joinReturned` returns `v` (`Handles/Witness.lean`): conservative, since
+natively all three return `v`. Zig 0.16.0, 0.15.2 and 0.14.1 admit `handles.zig` too
+(`check.sh` translates each). Native: `native_handles.zig` prints `5` for each export (stock Zig
+0.17.1 and 0.16.0 on aarch64-macos; 0.17.1, 0.16.0, 0.15.2 and 0.14.1 on x86_64-linux-musl).
+
+`Runtime.lean` also pins that a hand-written transfer to a thread that has already ended is not
+detected (`transfer_to_ended_undetected`, a known limit). Why neither is fixed by a translator
+rule: [std-models.md](../../../docs/std-models.md) ("Detached threads and handle ownership").
+
 ## Export
 
 The AIR in `air/<version>` was exported with the patched compilers (`scripts/zig-air.sh`):
@@ -45,6 +66,14 @@ for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
 done
 .lake/build/bin/air2lean tests/roadmap/detached-threads/air/0.16.0 \
   -o tests/roadmap/detached-threads/Detached/Gen.lean --namespace Detached --prefix detached.
+```
+
+`handles.zig` the same way, into `air-handles/<version>` with `ZIG_AIR_JSON_FILTER=handles.`;
+its retained translation is that of 0.17.1:
+
+```sh
+.lake/build/bin/air2lean tests/roadmap/detached-threads/air-handles/0.17.1 \
+  -o tests/roadmap/detached-threads/Handles/Gen.lean --namespace Handles --prefix handles.
 ```
 
 The spawn arguments are runtime values: a comptime-known spawn argument is rejected as a comptime

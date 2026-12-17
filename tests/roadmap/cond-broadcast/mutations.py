@@ -13,9 +13,9 @@ a rejected mutant reports its kill. `--self-test` checks every anchor.
 
 The `handoffAll` clients have one waiter (the main thread), so `broadcast-is-signal` is a program
 that is still correct: its kill is that the client's proof has no `signal` there, not a wrong
-result. `threadsync`'s walk `producerAll_spec` has no rule for one (it is proved from
-`CondImpl.broadcast_wp` alone); `sync`'s `handoffAll` has no walk of its own but the code
-structure `allCode`, whose producer equation states the contract's `broadcast` as the wake-up.
+result. Neither `handoffAll` has a walk of its own: each is the code structure `allCode`
+(`ThreadHandoffCode`, `IoHandoffCode`), whose producer equation states the contract's `broadcast`
+as the wake-up.
 `broadcast-dropped` is a wrong program (a lost wake-up: the main thread can wait for good), which
 the proof and the kernel-computed run `handoffAll_completes` both reject. `gatePair` has two
 waiters, so its `gate-broadcast-is-signal` is a wrong program: the kernel-computed run
@@ -46,7 +46,7 @@ CLIENTS = [
     {"gen": "Proofs/Threadsync/Gen.lean", "fn": "producerAll", "client": "Proofs.Threadsync.Handoff",
      "imports": ["Proofs.Threadsync.Cond", "Proofs.Threadsync.Event"],
      "broadcast": "Thread_Condition_broadcast", "signal": "Thread_Condition_signal",
-     "proof": ["producerAll_spec"],
+     "proof": ["allCode", "handoffAll_spec", "handoffAll_safe"],
      "names": {"is-signal": ("broadcast-is-signal", []),
                "dropped": ("broadcast-dropped", ["handoffAll_completes"])}},
     {"gen": "Proofs/Sync/Gen.lean", "fn": "producerAll", "client": "Proofs.Sync.Handoff",

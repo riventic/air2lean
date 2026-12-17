@@ -775,7 +775,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     rw [dispatch_task]
     refine WP.map (WP.mono ?_ (task_spec G _ d (Res.plain_of hpP) (FAssn.Unshared.plain rp hpP) hu12
       (by rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
-          exact inv_cur u hi (by rw [hgu]; nofun)) rfl))
+          exact fitsL.inv_cur u hi (by rw [hgu]; nofun)) rfl))
     rintro _ G' m' _ ⟨-, g', hfin, hi'⟩
     exact qkid_fin hu hfin hi'
   | producer p => exact hg.elim
