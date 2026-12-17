@@ -361,6 +361,8 @@ def intAfter : Func :=
   fn #[2, 2] 2 #[⟨0, 2, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 5 4,
     ⟨2, 0, .call (.func "g" false) #[]⟩, ⟨9, 1, .ret (.inst 0)⟩]
 
+-- Sixteen runs in one tactic: four claims, each under both tick and both frame policies.
+set_option maxHeartbeats 400000 in
 /-- `1 < 2` and `2 < 1`. -/
 theorem int_agree (prog : Prog) :
     outcome (execFunc prog swap intBefore [.int false 8 1, .int false 8 2]) mem = some none ∧
