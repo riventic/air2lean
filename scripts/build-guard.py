@@ -519,6 +519,11 @@ def parse_args(argv):
         a.priority = os.environ.get("AIR2LEAN_GUARD_PRIORITY") or "normal"
         if a.priority not in PRIORITIES:
             p.error(f"AIR2LEAN_GUARD_PRIORITY must be one of {', '.join(PRIORITIES)}")
+        # A merge ticket admits the enclosing graph. Giving every ready Lake
+        # module its own drain ticket can starve unrelated incremental work for
+        # the entire build. Parts already have the elastic lifeline for progress.
+        if a.sub_admission and a.priority == "merge":
+            a.priority = "normal"
     if a.idle_minutes is None:
         try:
             a.idle_minutes = non_negative(os.environ.get("AIR2LEAN_GUARD_IDLE_MINUTES") or 0)
@@ -651,6 +656,21 @@ def free_mib(lock=None, budget_mib=None):
         except FileNotFoundError:
             free += 1  # no guard has used this lock yet
     return max(0, free) * SLOT_MIB
+
+
+def capacity_snapshot(lock=None, budget_mib=None):
+    """Approximate spare capacity, including queue reservations. Never grants admission."""
+    lock = (lock or default_lock()).expanduser().resolve()
+    budget = budget_mib or default_budget_mib()
+    directory = Path(str(lock) + ".d")
+    tickets = [name for name in held_entries(directory / "merge") if not is_lifeline(name)]
+    exclusive = sum(name.endswith("-exclusive") for name in tickets)
+    return {"budget_mib": budget, "unreserved_mib": free_mib(lock, budget),
+            "waiting": len(held_entries(directory / "waiting")),
+            "normal_queue": len(held_entries(directory / "queued")),
+            "merge_tickets": len(tickets) - exclusive, "exclusive_tickets": exclusive,
+            "lifelines": len(held_entries(directory / "lifeline-tickets")),
+            "heads": len(held_entries(directory / "heads"))}
 
 
 def elastic_plan(base_mib, lock=None, budget_mib=None):
@@ -1268,6 +1288,15 @@ class Admission:
         bases = self.elastic_bases()
         return 0 if bases is None else self.capacity - self.slots(PROCESS_MIB) - bases
 
+    def needs_elastic_release(self):
+        """A ticket cannot drain slots held by a base that still needs a lifeline."""
+        if self.a.elastic:
+            return self.weight > self.elastic_room()
+        if self.priority == "merge":
+            bases = self.elastic_bases()
+            return bases is None or self.weight + bases > self.capacity
+        return False
+
     def register_elastic(self):
         """Under `<lock>.d/register`: whether this elastic guard's base fits beside the others
         (`elastic_room`); if so, register it while it runs. A sub-admission then always finds
@@ -1557,9 +1586,9 @@ class Admission:
         if workspace and (refused := take(workspace, fcntl.LOCK_SH if self.a.shared_workspace else fcntl.LOCK_EX)):
             return refused
         while True:
-            # An elastic guard without room beside the admitted elastic bases waits before it
-            # queues, with no ticket and unannounced: it holds up no other guard.
-            while self.a.elastic and self.weight > self.elastic_room():
+            # A request that needs an elastic workload to finish must leave its
+            # parts free to take the queue, even at merge priority.
+            while self.needs_elastic_release():
                 self.leave_queue()
                 self.clear_waiting()
                 self.leave_line()
@@ -1587,7 +1616,9 @@ class Admission:
             # An exclusive head keeps the queue and its ticket until the running workloads end
             # (the drain): no other guard is admitted meanwhile.
             free, held = list(slots), self.held
-            while self.my_turn():
+            # A competing base may have started while this guard waited. A
+            # failed discounted admission can also raise the requested weight.
+            while self.my_turn() and not self.needs_elastic_release():
                 if self.a.exclusive:
                     admitted = try_flock(main, fcntl.LOCK_EX)
                 else:
@@ -2200,6 +2231,9 @@ def guarded(a):
 
 
 def main():
+    if sys.argv[1:] == ["--capacity"]:
+        print(json.dumps(capacity_snapshot()))
+        return 0
     if sys.argv[1:2] == ["--lean-process"]:  # the Lean of --lean-processes (`lean_processes_env`)
         return lean_process(sys.argv[2], sys.argv[3:])
     if sys.argv[1:2] == ["--elastic-plan"] and len(sys.argv) == 3:  # scripts/full-build.sh, fixture-checks.sh
