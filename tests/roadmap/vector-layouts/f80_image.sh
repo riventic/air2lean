@@ -24,6 +24,7 @@ version=$("$zig" version)
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-f80-image.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 # shellcheck source=../../../scripts/rosetta.sh
+if [ "$platform" = linux/amd64 ]; then AIR2LEAN_ROSETTA=1; fi
 . "$here/../../../scripts/rosetta.sh"
 # shellcheck disable=SC2086 # the Rosetta link flags are whitespace-separated
 "$zig" build-exe -fllvm -O"$mode" -target "$target" -mcpu=baseline ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} \
@@ -36,10 +37,12 @@ else
 fi
 expected="$here/f80/$version/$target-$mode.txt"
 if [ "$record" = 1 ]; then
+  python3 -B "$here/f80_image.py" "$version" "$target" "$mode" "$work/observed.txt"
   mkdir -p "$(dirname "$expected")"
   cp "$work/observed.txt" "$expected"
   echo "f80_image: recorded $expected"
 else
-  diff -u "$expected" "$work/observed.txt"
-  echo "f80_image: $version $target $mode matches $expected"
+  # Undefined padding can vary even across runs of the very same binary.
+  python3 -B "$here/f80_image.py" "$version" "$target" "$mode" "$expected" "$work/observed.txt"
+  echo "f80_image: $version $target $mode layout and value bytes match $expected"
 fi

@@ -1,5 +1,20 @@
 # Vector memory layouts (L09)
 
+`f80_image.zig` records scalar, array and vector images for one through five
+lanes, including stores to the first and last lanes. The 24 records cover Debug
+and ReleaseSafe on aarch64-macos, aarch64-linux and x86_64-linux for Zig
+0.14.1 through 0.17.1. Run `python3 -B tests/roadmap/vector-layouts/test_f80_image.py`
+from the repo root to check all records offline. Run
+`./f80_image.sh /path/to/zig aarch64-macos Debug` here for a fresh host comparison.
+
+On both AArch64 targets at 0.17.1 the scalar alignment is 8 and vectors have
+the array stride of 16 bytes. The other measured profiles pack vector lanes
+at 10-byte intervals with tail padding to the next power of two. The checker
+compares all ten bytes of every value, including untouched neighbors. It checks
+the full image length but ignores the contents of undefined padding, which can
+vary across runs. These are native observations only. The translator still
+rejects layouts that disagree with its model.
+
 `probe.zig` prints the size, alignment and memory bytes of bit-packed vectors (`u9`, `i9`,
 `u12`, `u4`, `u1`, `u24`, `u40`, `f80`, `bool`) and byte-lane controls, before and after a
 store through a lane pointer. `Model.lean` prints the same lines from the Lean encoding
