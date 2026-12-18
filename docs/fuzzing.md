@@ -248,8 +248,13 @@ is not a power of two, where later versions saturate; and `@intFromFloat` conver
 checks, so an integer part out of range is a poison value that the optimizer may pass on unchecked
 (natively another check fires later, or the harness crashes). Such an input is unchecked illegal
 behaviour: any native outcome is accepted, the model must say `.illegal` (docs/floats.md,
-`int_from_float`). A harness that crashes is accepted only at such an input (`FUZZEXIT`), and the
-inputs after it have no native outcome.
+`int_from_float`). A harness that crashes is accepted only at such an input (`FUZZEXIT`).
+`zig_gen.py harness` then starts it again after that input (the harness takes its first input as
+an argument), so every other input still gets its own native outcome. Each run prints `FUZZSTART
+<input>` before it runs an input: a run that ends before its marker (killed at start-up) ran no
+input and is a mismatch, even where its first input is illegal. Every input needs exactly one
+outcome or a recorded crash, in order. Only native runs may restart. A missing model outcome
+always fails verification.
 
 The profiles share these parts:
 
@@ -394,6 +399,13 @@ Three programs are not translated, and two harness bugs were fixed before the ru
 Larger ranges are a manual command; CI runs `ext` seeds 0-2, the control and the committed
 reproducers.
 
+## Zig 0.17.1 campaign follow-up
+
+The earlier `core` run on p0 covered seeds 0–96. The remaining seeds 97–99 passed on
+the Mac at `19a400579`. All 100 `wide` seeds 0–99 passed on the Mac with the campaign
+started at `9680b8377`. The linked-list export change during that run affects only
+the `lang` arena cases. Neither run on the Mac had a missing result.
+
 ## Heavy differential run, `lang` profile
 
 `check.sh --campaign` on the x86_64-linux build hosts (arc, p0), each version's stock and patched
@@ -402,11 +414,14 @@ diagnostic of its class (below); no seed gave a native/model mismatch.
 
 | Zig | Profile, seeds | Commit | ok | fail closed | Other |
 |---|---|---|---|---|---|
-| 0.17.1 | lang 0-287 | d7364f46b | 280 | tuple 65 86 256 260 271; LB 56 102 268 | F2/F3 seeds fixed, rerun ok (193 at fa97cec15) |
-| 0.17.1 | lang 288-399 | fa97cec15 | 108 | tuple 299 340; LB 293 300 | |
-| 0.16.0 | lang 0-399 | d7364f46b | 388 | tuple 65 86 256 260 271 299 340; LB 56 102 268 293 300 | |
+| 0.17.1 | lang 0-287 | d7364f46b, 12ca5271b | 285 | LB 56 102 268 | F2/F3 seeds fixed, rerun ok (193 at fa97cec15); tuple 65 86 256 260 271 rerun ok (12ca5271b, L07) |
+| 0.17.1 | lang 288-399 | fa97cec15, 12ca5271b | 110 | LB 293 300 | tuple 299 340 rerun ok (12ca5271b) |
+| 0.17.1 | lang 400-499 | bc9673785, 12ca5271b | 97 | LB 405 453 499 | tuple 411 rerun ok (12ca5271b) |
+| 0.16.0 | lang 0-399 | d7364f46b, 12ca5271b | 395 | LB 56 102 268 293 300 | tuple 65 86 256 260 271 299 340 rerun ok (12ca5271b) |
 | 0.15.2 | lang 0-49 | fa97cec15 | 26 | FBA 24 | |
+| 0.15.2 | lang 50-99 | 4822af0cd | 38 | arena 50 61 62 91 92 94 95 97 98; tuple 65 86; LB 56 | follow-up below |
 | 0.15.2 | ext 0-24 | fa97cec15 | 11 | FBA 14 | |
+| 0.15.2 | ext 25-49 | 4822af0cd | 25 | | |
 | 0.14.1 | lang 0-99 | fa97cec15, c89dc0000 | 54 | FBA 42; tuple 65 86; LB 56 | 16 (below) |
 | 0.14.1 | ext 0-49 | fa97cec15, c89dc0000 | 24 | FBA 26 | |
 
@@ -415,10 +430,28 @@ Classes: tuple = `a tuple in memory (type N): the model encodes a tuple's storag
 relaxed atomic write to another location (load buffering) is outside the model` (premise ORD-02,
 opt-in `--assume-no-lb`); FBA = `heap.FixedBufferAllocator.allocator: inconsistent shared type
 'mem.Allocator'` (the pre-0.16 exporter writes `mem.Allocator.VTable` without a layout in some
-files; M02). The 0.14.1 rows were first run with the newest version's reference; their native-stage
+files; M02); arena = `the callee 'heap.arena_allocator.ArenaAllocator.init' has no AIR file`, a
+harness bug. Before 0.16 the arena lives in `heap/arena_allocator.zig` and delegates to a
+linked list. The filter in `write_case` now includes both the arena and the list declaration
+for each older version (`ARENA_FILTERS`). The
+tuple seeds of 0.17.1 and 0.16.0 translate and agree with native code since tuples in memory are
+modelled on every version (#1146). The 0.14.1 rows were first run with the newest version's reference; their native-stage
 failures, except lang seed 16 (below), were reference deltas (`LEGACY_CHECKS`) and were rerun with
 the fixed reference. Seed 16 still fails the native stage on 0.14.1: the binary disagrees with the
 reference, not with the model.
+
+The follow-up selected seeds 50, 61, 62, 65, 86, 91, 92, 94, 95, 97 and 98.
+On 0.15.2, all 88 native and Lean outcomes agreed on the Mac. The generator at
+`7aeca27ef` includes the linked-list helpers in the arena export. The Zig sources and
+native drivers matched the first run byte for byte. The translator from #1171
+(`ca4f68a36`) accepts the recursive node type while still checking error storage.
+
+On 0.14.1 in a Linux ARM container on the Mac, all 88 native and Lean outcomes agreed.
+The nine arena cases used the generator at `7aeca27ef` and translator at `ca4f68a36`
+(#1171). The two tuple cases additionally used the normalization change from `95b866872`
+(#1204). The older compiler leaves unread field addresses based on a byte-valued
+placeholder for an allocation it resolved at compile time. The normalizer retains the
+byte and checks that no live instruction needs the removed addresses.
 
 0.14.1 lang seed 16, shrunk: `const sa: [1:0]u8 = .{x}` with a comptime-known `x`, then
 `sa[0..n :0]` with a run-time `n = 1`. The 0.14.1 binary panics `sentinelMismatch` (it reads a
