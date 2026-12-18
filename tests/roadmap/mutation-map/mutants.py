@@ -127,8 +127,8 @@ MUTANTS = {
         'tests/roadmap/distribution/test_compat.py', 'compat', ('Compat.test_hosts_default_and_linux_only_rule',)),
     # V04: a trust violation reached only through a dependency must transfer to the theorem.
     'audit-dependency-violation-not-transferred': (
-        'scripts/assumptions.py', '                pending.extend(nodes[name]["dependencies"])\n',
-        '                pass\n', 'tests/roadmap/assurance/test_policy.py', 'audit',
+        'scripts/assumptions.py', 'facts = set(closures[theorem["name"]])',
+        'facts = set(own(theorem["name"]))', 'tests/roadmap/assurance/test_policy.py', 'audit',
         ('PolicyTests.test_violation_transfers_through_dependencies',)),
     # D01: the ROADMAP header counts must be checked against the register.
     'support-matrix-header-unchecked': (
