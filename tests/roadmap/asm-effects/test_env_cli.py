@@ -277,12 +277,12 @@ def check_cpu_features(binary, docs):
                               (("lzcnt,",), "needs a comma-separated list"),
                               (("lzcnt,avx1024",), "'avx1024' is not a CPU feature of the asm feature table"),
                               (("lzcnt", assume, "popcnt"), "duplicate --assume-asm-cpu-features")):
-            result = translate(*legacy, assume, *value)
+            result = translate(*profile, assume, *value)
             assert result.returncode == 1 and marker in result.stderr, (value, result.stderr)
             checks += 1
         # Check-only mode agrees with translation.
         (air / "asm.lzcnt64.json").write_bytes((golden / "asm.lzcnt64.json").read_bytes())
-        check = [str(binary), "--diagnostics-json", str(air), *legacy]
+        check = [str(binary), "--diagnostics-json", str(air), *profile]
         report = json.loads(subprocess.run(check, text=True, capture_output=True, check=False, timeout=60).stdout)
         found = [x for x in report["diagnostics"] if "needs the CPU feature(s) [lzcnt]" in x["message"]]
         assert report["status"] == "rejected" and len(found) == 1 and found[0]["code"] == "MODEL_FAILURE", report
