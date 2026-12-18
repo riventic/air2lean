@@ -456,6 +456,18 @@ FIXTURES = [
       "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/std{v}.json")], "exact")
     for v, zv, src in (("15", "0.15.2", "std_io15"), ("16", "0.16.0", "std_io16"), ("17", "0.17.1", "std_io16"))
 ] + [
+    # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
+    (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",
+     ["--namespace", f"EnvWriter{v}", "--prefix", "std_writer.",
+      "--model-registry", str(ROOT / "tests/roadmap/env-boundaries/registry-writer.json")], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
+] + [
+    # Its implementation `Io.Writer.Discarding.drain` (translate.sh).
+    (f"tests/roadmap/env-boundaries/expected/EnvDiscard{v}.lean",
+     f"tests/roadmap/env-boundaries/air-discard/{zv}",
+     ["--namespace", f"EnvDiscard{v}", "--prefix", "Io.Writer.Discarding."], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
+] + [
     (f"tests/roadmap/error-width/expected/ErrorWidth{bits}.lean", f"tests/roadmap/error-width/air/bits{bits}",
      ["--namespace", f"ErrorWidth{bits}", "--prefix", "error_width."], "exact")
     for bits in (8, 10, 16, 17)
@@ -1017,6 +1029,26 @@ class Translator:
         # (`--canon-trace-json`), for `canon_coverage_errors`.
         self.canon = {}
 
+    def prefetch(self, indexed):
+        """One worker per case index. The caller still compares, reports and publishes in order."""
+        jobs = max(1, int(os.environ.get("AIR2LEAN_JOBS") or 1))
+        if jobs == 1:
+            return
+        pending = {i: case for i, case in indexed if i not in self.done}
+        if len(pending) < 2:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+
+        def translate(index):
+            try:
+                self.output(index, pending[index])
+            except ValueError as error:
+                # Surface the failure at its ordinary position, including malformed trace data.
+                self.done[index] = error
+
+        with ThreadPoolExecutor(min(jobs, len(pending))) as pool:
+            list(pool.map(translate, pending))
+
     def output(self, index, case):
         """The fresh output bytes, or raise ValueError with the translator's message."""
         if index not in self.done:
@@ -1067,10 +1099,10 @@ class Translator:
                 message = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
                 self.done[index] = ValueError(f"AIR does not translate: {message.splitlines()[0][:300]}")
             else:
-                self.done[index] = out.read_bytes()
                 record = json.loads(trace.read_bytes())
                 self.canon[index] = (tuple(record["rewrites"]),
                                      {name for function in record["functions"] for name in function["fired"]})
+                self.done[index] = out.read_bytes()
         if isinstance(self.done[index], ValueError):
             raise self.done[index]
         return self.done[index]
@@ -1118,6 +1150,7 @@ def coverage_errors(cases):
 
 def run_check(translator, cases, only, case_only=False):
     errors = case_coverage_errors(cases) if case_only else coverage_errors(cases)
+    selected = []
     for index, case in enumerate(cases):
         if case_only and not case.namespaced:
             continue
@@ -1125,6 +1158,9 @@ def run_check(translator, cases, only, case_only=False):
             continue
         if not (ROOT / case.path).is_file() or any(not d.exists() for d in case.dirs):
             continue  # Reported by coverage_errors.
+        selected.append((index, case))
+    translator.prefetch(selected)
+    for index, case in selected:
         try:
             difference = translator.matches(index, case, case.path)
         except ValueError as error:
@@ -1162,6 +1198,7 @@ def run_write(translator, cases, only):
         if (not only or only in case.path or only in case.label) and ((ROOT / case.path).is_file() or case.namespaced) \
                 and all(d.exists() for d in case.dirs):
             by_path.setdefault(case.path, []).append((index, case))
+    translator.prefetch(item for members in by_path.values() for item in members)
     for path, members in sorted(by_path.items()):
         try:
             if (ROOT / path).is_file() and all(translator.matches(index, case, path) is None for index, case in members):

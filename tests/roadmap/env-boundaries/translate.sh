@@ -33,4 +33,32 @@ for v in 15 16 17; do
   cmp "$out/$ns/registry.json" "$here/registry/std$v.json"
   cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
 done
-echo "env-boundaries: std15/std16/std17 translated with the ENV-03 registry; output matches expected/"
+# `std_writer.zig`'s `Io.Writer` client with `Io.Writer.VTable` opened (EXT-05): every
+# implementation's drain and flush are the environment's.
+for v in 16 17; do
+  ns=EnvWriter$v
+  case $v in
+    16) zv=0.16.0 ;;
+    17) zv=0.17.1 ;;
+  esac
+  mkdir -p "$out/$ns"
+  "$translator" "$here/air-writer/$zv" -o "$out/$ns/Gen.lean" --namespace "$ns" --prefix std_writer. \
+    --model-registry "$here/registry-writer.json"
+  if [ "$update" = --update ]; then cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"; fi
+  cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
+done
+# Translate the candidate drain implementation. Its checked arithmetic limits the
+# admissible calls (docs/architecture-audit/2026-12-18-writer-discarding.md).
+for v in 16 17; do
+  ns=EnvDiscard$v
+  case $v in
+    16) zv=0.16.0 ;;
+    17) zv=0.17.1 ;;
+  esac
+  mkdir -p "$out/$ns"
+  "$translator" "$here/air-discard/$zv" -o "$out/$ns/Gen.lean" --namespace "$ns" \
+    --prefix Io.Writer.Discarding.
+  if [ "$update" = --update ]; then cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"; fi
+  cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
+done
+echo "env-boundaries: std15/std16/std17 translated with the ENV-03 registry, the Io.Writer client with its vtable open and Io.Writer.Discarding.drain; output matches expected/"

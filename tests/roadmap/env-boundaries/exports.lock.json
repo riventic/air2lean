@@ -1,5 +1,15 @@
 {
   "air_sha256": {
+    "air-discard/0.16.0/Io.Writer.Discarding.drain.json": "722e1e0bc496cd9eaef93685c3acb9599a5bd84a83809321a3ef0939460abb84",
+    "air-discard/0.17.1/Io.Writer.Discarding.drain.json": "6f7b7c0d7b7377d4ebda7886e94fd641a670b2170378d422da3f5bbca21323ea",
+    "air-writer/0.16.0/Io.Writer.flush.json": "7ba2c1c49ce53f2f381974c4c91003b633f6bfda99dfec4d24876681dac723a9",
+    "air-writer/0.16.0/Io.Writer.write.json": "f1cb3cfcb72ecde2ab065bfce2990c619b34eb0d1492cda304066ef7bea95b2c",
+    "air-writer/0.16.0/Io.Writer.writeAll.json": "aff261447690a916577aea86e4bfd0fb87099874f7f73e7d6c1616b379e1a062",
+    "air-writer/0.16.0/std_writer.writeFlush.json": "d331cb86a1928d0b1075437c1a5bb9ece2e1c5179c46d76dee33290b7581b491",
+    "air-writer/0.17.1/Io.Writer.flush.json": "a7103d487879692745bd2f05d65533ec1d3f9a220c95b67fa047846b13a2697e",
+    "air-writer/0.17.1/Io.Writer.write.json": "2d453fe5c96b4443a72a84251240d7ddb8c665b86117616f039fef5585189ba0",
+    "air-writer/0.17.1/Io.Writer.writeAll.json": "08434bf9c2261fec51af02a9d5099461cf4a1992bd0711c09194b093df75756d",
+    "air-writer/0.17.1/std_writer.writeFlush.json": "e518e08bd33c8926d8c0e7e2c417ff16686919bf9091e426a1ce08af0dcaf17a",
     "air/0.15.2/fs.File.close.json": "f4fe7bf9cea7c88406ecc067bc38ded9e1572c850b3e83b4fec88b8f22c0d878",
     "air/0.15.2/fs.File.read.json": "92a85265cfce80896fec85baa9702f1ede5becb7ab4e05652cb7297443218081",
     "air/0.15.2/fs.File.readAll.json": "2e75c5e505d89a25d9ebcc331fa8197ca56a61d2ee831a9b27a2bdd34c368919",
@@ -30,10 +40,12 @@
     "0.16.0": "034adc948e9261e50e71affe848bd53ecaaa3c7d0b4f38556e5ea5eddbe17c31",
     "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
   },
-  "manifest_sha256": "880239c6d68445df7a6ab8da538ac750ded45f0810b9427c60b0506be9a30203",
+  "manifest_sha256": "7e8ddc05f38c1574505f2b3562d2938ce11ba0dc7420b964cf3a51315c3adda8",
   "schema": 1,
   "sources_sha256": {
     "std_io15.zig": "bc40cceaea83ae18a811b57129f44a919eef375de90dc1d662cafecea953fb77",
-    "std_io16.zig": "aff2e4e0261c705d3ef68814eed5973c44e04a1161db97019da8f4dd38ba5f29"
+    "std_io16.zig": "aff2e4e0261c705d3ef68814eed5973c44e04a1161db97019da8f4dd38ba5f29",
+    "std_writer.zig": "9389493083ff2fa5ffcb323520bd5d634abadf40d3e4f0d57d1884fffd56c58e",
+    "std_writer_discard.zig": "57fdd72c1f81d092a33b17d31bca5ef6c4a18e9e392e2e33af02074001a6c92e"
   }
 }

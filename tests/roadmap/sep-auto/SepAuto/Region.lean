@@ -18,6 +18,17 @@ open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
 
 variable (p q : Ptr) (A S A' S' : Nat) (K K' : BlockKind)
 
+/-- Empty ownership does not establish an address. The alias check in a
+zero-length copy can still compare the pointer before moving any bytes. -/
+theorem empty_bytes_missing_block (m : Mem) (b : BlockId) (hb : m.blocks[b]? = none) :
+    bytesAt ⟨some b, 0⟩ A S K #[] (fun _ => none) ∧
+      ((Zig.ptrLe ⟨some b, 0⟩ q).run m).run = some (.error .illegal) := by
+  constructor
+  · refine ⟨b, rfl, Int.le_refl _, ?_⟩
+    intro l
+    simp
+  · simp [Zig.ptrLe, Zig.ptrAddr, hb, zig_unfold, ExceptT.run]
+
 /-- Store a sentinel at item `n` and read it back. -/
 def sentinel (n : BitVec 64) : MemM (BitVec 8) := do
   Zig.store 1 (p.elem 1 n) (7 : BitVec 8)
