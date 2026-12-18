@@ -218,9 +218,6 @@ namespace IoGateCode
 
 attribute [instance] IoGateCode.encM IoGateCode.encC IoGateCode.inhw IoGateCode.inho
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : IoGateCode Tgt)
 
 /-! ## A waiter -/

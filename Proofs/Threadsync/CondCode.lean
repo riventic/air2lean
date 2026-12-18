@@ -25,9 +25,6 @@ open Threadsync (DPart bsD bsD_size dload dstore deadlinePre)
 
 namespace Zig.Full.ThreadCondCode
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (X : ThreadCondCode Tgt)
 
 /-! `hwake`: the signaller's wake of up to `w` waiters at the epoch (`signal`: `wake(1)`;

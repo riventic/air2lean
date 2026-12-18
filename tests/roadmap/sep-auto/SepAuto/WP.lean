@@ -19,8 +19,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace SepAuto.WP
 
-attribute [local irreducible] Proto.WP
-
 /-- **Two segments**: a store, then a load of the word the thread owns; the load reads the
 store's value (the first segment's inferred post is the second's precondition). -/
 theorem two_segments {Tgt γ : Type} (P : Proto Tgt γ) (hpart : P.Partial) (t : ThreadId)
@@ -259,6 +257,19 @@ first part again once the second one took the hypothesis's value. -/
 theorem and_retry {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem)
     (n : Nat) (R : Nat → Prop) (hR : R 2) :
     P.WP t (pure ()) (fun _ _ _ _ => ∃ v, Even2 v ∧ R v) G m n := by
+  fsym
+
+/-- Solving the equality first picks the numeral, but the only fact about `R` uses the
+symbolic witness. The same post must work in either order. -/
+theorem and_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem)
+    (n : Nat) (R : Nat → Prop) (hR : R n) (lo : 2 ≤ n) (hi : n ≤ 2) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ v, v = 2 ∧ R v) G m n := by
+  fsym
+
+/-- The first disjunct chooses `a`, but only `b` satisfies the available fact about `R`. -/
+theorem or_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (R : Nat → Prop) (a b : Nat) (hR : R b) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ x, (x = a ∨ x = b) ∧ R x) G m n := by
   fsym
 
 /-! ### A protocol's start at `main`'s spawn
@@ -687,8 +698,6 @@ theorem division_unsafe_rejected (G : ThreadId → Nat × Bool) (m : Mem) (n : N
 end SepAuto.WP
 
 namespace SepAuto.WP
-
-attribute [local irreducible] Proto.WP
 
 variable {Tgt γ α : Type} {P : Proto Tgt γ} {t : ThreadId}
   {G : ThreadId → γ} {m : Mem} {n : Nat}
@@ -1229,8 +1238,6 @@ end SepAuto.WP
 
 namespace SepAuto.WP
 
-attribute [local irreducible] Proto.WP
-
 /-- **Two rules on one command, told apart by a closed premise** (`wpWalk`, ledger
 wp-rule-first-match): the first unifies, but its premise `A` is not provable; the second applies
 completely and is taken. The first is not applied with `A` left. -/
@@ -1282,8 +1289,6 @@ theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : 
 end SepAuto.WP
 
 namespace SepAuto.WP
-
-attribute [local irreducible] Proto.WP
 
 /-- A value that a user definition computes (a decode of bytes, `U32At` of
 `Proofs/Atomics/StackInv.lean`). -/

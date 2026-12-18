@@ -21,8 +21,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Threadsync.WG
 
-attribute [local irreducible] Proto.WP
-
 variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
 /-- The setter after its finish (it read 3), before its `set`. -/

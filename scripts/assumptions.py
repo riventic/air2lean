@@ -369,6 +369,26 @@ def float_semantics():
     return module
 
 
+REPORT_FIELDS = ("opaque_dependencies", "declaration_premises", "runtime_modules",
+                 "compiler_redirections", "extern_dependencies", "violations")
+
+
+def declaration_facts(name, node, issues):
+    """Only the facts the theorem report emits, independent of how a node was reached."""
+    facts = {("declaration_premises", p) for p in node.get("premises", ())}
+    if node["kind"] == "opaque":
+        facts.add(("opaque_dependencies", name))
+    if node["module"].split(".", 1)[0] == "ZigLean":
+        facts.add(("runtime_modules", node["module"]))
+    if node.get("implemented_by"):
+        facts.add(("compiler_redirections", name))
+    if node.get("extern"):
+        facts.add(("extern_dependencies", name))
+    if name in issues:
+        facts.add(("violations", name))
+    return frozenset(facts)
+
+
 def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_theorems: bool = True,
                  sources: dict[str, str] | None = None) -> dict:
     """`sources`: module -> repository-relative source of non-Lake modules (`module_source`)."""
@@ -454,18 +474,19 @@ def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_th
     for name, issue in float_issues.items():
         issues.setdefault(name, issue)
 
+    # Compute once per component. A theorem often shares thousands of dependencies
+    # with its siblings, but only a handful of distinct report facts survive.
+    def own(name):
+        return declaration_facts(name, nodes[name], issues)
+
+    closures = labeler.closure_union(nodes, own, frozenset())
     theorems = []
     for original in raw["theorems"]:
         theorem = dict(original)
         theorem.pop("float_semantics", None)
         if theorem["name"] in float_records:
             theorem["float_semantics"] = float_records[theorem["name"]]
-        visited, pending = set(), [theorem["name"]]
-        while pending:
-            name = pending.pop()
-            if name not in visited:
-                visited.add(name)
-                pending.extend(nodes[name]["dependencies"])
+        facts = set(closures[theorem["name"]])
         # collectAxioms includes Lean's precomputed dependencies from imported modules.
         # Check its output even if future olean formats hide a proof body from the graph.
         for axiom in theorem["axioms"]:
@@ -474,7 +495,11 @@ def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_th
                                           "reason": "axiom inventory absent from dependency graph"})
             elif nodes[axiom]["kind"] != "axiom":
                 raise ValueError(f"invalid axiom inventory entry: {axiom}")
-            visited.add(axiom)
+            # Inventory-only axioms contribute their own facts, never their dependencies.
+            if axiom in nodes:
+                facts.update(own(axiom))
+            else:
+                facts.add(("violations", axiom))
         theorem["dependencies"] = nodes[theorem["name"]]["dependencies"]
         # Statement-only edges (kernel type; conclusion without binders/hypotheses) bind goals
         # in `project.py coverage`. They are a subset of the declaration's own edges.
@@ -485,15 +510,8 @@ def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_th
             if not (lists and all(isinstance(n, str) for n in statement + conclusion)
                     and set(conclusion) <= set(statement) <= set(theorem["dependencies"])):
                 raise ValueError(f"invalid statement dependencies: {theorem['name']}")
-        theorem["opaque_dependencies"] = sorted(n for n in visited if n in nodes and nodes[n]["kind"] == "opaque")
-        # The premises the generated axioms and opaques it reaches stand for (`generated_premises`).
-        theorem["declaration_premises"] = sorted({p for n in visited if n in nodes for p in nodes[n].get("premises", ())})
-        # The ZigLean runtime modules the closure reaches: claims map them to premises (ORD-06).
-        theorem["runtime_modules"] = sorted({nodes[n]["module"] for n in visited if n in nodes and
-                                             nodes[n]["module"].split(".")[0] == "ZigLean"})
-        theorem["compiler_redirections"] = sorted(n for n in visited if n in nodes and nodes[n].get("implemented_by"))
-        theorem["extern_dependencies"] = sorted(n for n in visited if n in nodes and nodes[n].get("extern"))
-        theorem["violations"] = sorted(visited.intersection(issues))
+        for field in REPORT_FIELDS:
+            theorem[field] = sorted(value for key, value in facts if key == field)
         theorem["allowed"] = not theorem["violations"]
         theorems.append(theorem)
     if not theorems and require_theorems:

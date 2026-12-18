@@ -11,6 +11,32 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import subprocess
+
+
+def snapshot(revision):
+    """Read committed project totals independently of uncommitted edits and session contents."""
+    import register
+
+    if not revision.strip():
+        raise ValueError('empty comparison revision')
+    commit = subprocess.check_output(
+        ['git', 'rev-parse', '--verify', '--end-of-options', f'{revision}^{{commit}}'],
+        cwd=register.ROOT, encoding='utf-8').strip()
+
+    def show(path):
+        return subprocess.check_output(
+            ['git', 'show', '--end-of-options', f'{commit}:{path}'],
+            cwd=register.ROOT, encoding='utf-8')
+
+    requirements = register.ROW.findall(show(register.ROADMAP))
+    if not requirements:
+        raise ValueError(f'no requirement register at {revision}')
+    rows = json.loads(show('assurance/engine-ledger.json'))['rows']
+    return dict(requirements=len(requirements),
+                complete=sum(status == 'complete' for _, _, status, _ in requirements),
+                open_engine_rows=sum(row['status'] == 'open' for row in rows),
+                workaround_sites=sum(len(row['workaround_sites']) for row in rows))
 
 
 ANGLE = re.compile(r'\b(reuse|simplification|efficiency|altitude)\b', re.I)
@@ -93,5 +119,13 @@ def summarize(session):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('session', type=Path)
+    parser.add_argument('--compare', nargs=2, metavar=('BASE', 'TIP'),
+                        help='include project totals at two commits, across all authors')
     args = parser.parse_args()
-    print(json.dumps(summarize(args.session), indent=2))
+    result = summarize(args.session)
+    if args.compare:
+        try:
+            result['project'] = dict(zip(('base', 'tip'), map(snapshot, args.compare)))
+        except (ValueError, KeyError, subprocess.CalledProcessError) as error:
+            parser.error(str(error))
+    print(json.dumps(result, indent=2))

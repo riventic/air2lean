@@ -14,7 +14,8 @@ and the `Box`'s mutex (here the `FutexImpl` record itself, there `mutexOf 0`), s
 the public statements over this case's translation, in the case's `HO` namespace (as
 `scripts/theorem-inventory.py`'s `derived_case` names them). The kernel-computed runs
 (`handoff_completes`) are the public module's only. As there, the code equations are stated
-before the instances.
+before the instances. Edit the marked declarations in Handoff.lean and regenerate with
+`python3 scripts/gen-integrity.py write-instances`.
 -/
 
 open Zig Zig.Conc Zig.Full Zig.Handoff
@@ -33,6 +34,7 @@ abbrev box0 : Box :=
     done := { impl := { state := { raw := 0 } } },
     v := 0 }
 
+-- BEGIN case instances
 omit [Zig.Os.HasEnv] in
 theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p)
@@ -68,13 +70,13 @@ def finA : handoffAllExit → ConcM Tgt (Except ErrName (BitVec 32))
   | .ret v => pure v
   | _ => throw .panic
 
-theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0 mutex.lock
-    handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
+theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0
+    mutex.lock handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
     (fun p => { (default : handoffAllLocals) with b := p }) (fun s => s.b) := by
   simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
   rfl
 
-/-- `handoff`'s generated code in this profile: its producer wakes `main` with `signal`. -/
+/-- The `handoff` producer wakes `main` with the condition's `signal`. -/
 def handoffCode : ThreadHandoffCode Tgt where
   M := mutex
   C := cond
@@ -116,7 +118,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   main := handoff
   main_eq := handoff_eq
 
-/-- `handoffAll`'s generated code in this profile: its producer wakes `main` with `broadcast`. -/
+/-- The `handoffAll` producer wakes `main` with the condition's `broadcast`. -/
 def handoffAllCode : ThreadHandoffCode Tgt where
   M := mutex
   C := cond
@@ -158,6 +160,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   fin := finA
   main := handoffAll
   main_eq := handoffAll_eq
+-- END case instances
 
 /-- **`threadsync.handoff` gives 7 under every schedule** in this profile. -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
@@ -202,6 +205,7 @@ abbrev box0 : Box :=
     done := { impl := { state := { raw := 0 } } },
     v := 0 }
 
+-- BEGIN case instances
 omit [Zig.Os.HasEnv] in
 theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p)
@@ -237,13 +241,13 @@ def finA : handoffAllExit → ConcM Tgt (Except ErrName (BitVec 32))
   | .ret v => pure v
   | _ => throw .panic
 
-theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0 mutex.lock
-    handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
+theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0
+    mutex.lock handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
     (fun p => { (default : handoffAllLocals) with b := p }) (fun s => s.b) := by
   simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
   rfl
 
-/-- `handoff`'s generated code in this profile: its producer wakes `main` with `signal`. -/
+/-- The `handoff` producer wakes `main` with the condition's `signal`. -/
 def handoffCode : ThreadHandoffCode Tgt where
   M := mutex
   C := cond
@@ -285,7 +289,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   main := handoff
   main_eq := handoff_eq
 
-/-- `handoffAll`'s generated code in this profile: its producer wakes `main` with `broadcast`. -/
+/-- The `handoffAll` producer wakes `main` with the condition's `broadcast`. -/
 def handoffAllCode : ThreadHandoffCode Tgt where
   M := mutex
   C := cond
@@ -327,6 +331,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   fin := finA
   main := handoffAll
   main_eq := handoffAll_eq
+-- END case instances
 
 /-- **`threadsync.handoff` gives 7 under every schedule** in this profile. -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
