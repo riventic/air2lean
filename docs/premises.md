@@ -455,7 +455,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [std-models.md](std-models.md#thread-model), `Proofs/Detach/`.
 
 <a id="thr-11"></a>
-### THR-11 — `Io.Future` tasks and cancelation (0.16.0)
+### THR-11 — `Io.Future` tasks and cancelation (0.16.0, 0.17.1)
 
 - Kind: environment.
 - Statement: `Io.async` allocates a runtime record and spawns the task as a model thread, or
@@ -632,13 +632,20 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [env-boundaries.md](env-boundaries.md), `tests/roadmap/env-boundaries/WriteAll.lean`.
 
 <a id="env-02"></a>
-### ENV-02 — Distinct monotonic and wall clock observations
+### ENV-02 — A clock read is an environment operation; monotone clocks never go back
 
 - Kind: environment.
-- Statement: `Zig.Env.Ops.monotonicNow` and `wallNow` are separate state observations. No
-  `Zig.Env` operation decreases the monotonic one. The wall clock has no ordering and may
-  decrease. Neither is related to an OS clock or to `Zig.Time.AwakeEnvironment` (TMR-02).
-- Derived from: tokens `monotonicNow`, `wallNow`.
+- Statement: `Zig.Env.Ops.clock s k` reads the clock `k` (`Zig.Os.Clock`, OSK-01's `real`,
+  `awake`, `boot`; nanoseconds) and returns the next state, like every other operation, so two
+  adjacent reads may differ. For a monotone clock (`awake`, `boot`), no request
+  (`Zig.Env.Req`, a clock read included) makes a later read return less
+  (`Contract.clockMonotone`). `real` has no ordering and may decrease. OSK-01's model of
+  `clock_gettime` is an instance (the state is the run's read count; OSK-01's `clock_mono`
+  gives the field), so the bound primitive stays OSK-01's row and there is one clock model.
+  Readings are natural numbers, as OSK-01's (no `real` reading before the epoch). Not related
+  to `Zig.Time.AwakeEnvironment` (TMR-02).
+- Derived from: tokens `<…>ops.clock`/`Ops.clock`, `Req.clock`, `ClockLe`, `clockMonotone`,
+  `withOsClock`.
 - Sources: [env-boundaries.md](env-boundaries.md#operations).
 
 <a id="env-03"></a>
@@ -698,9 +705,20 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-02 — Opaque libm transcendentals
 
 - Kind: trusted.
-- Statement: `Zig.Float.libm` is an opaque, uninterpreted function. No accuracy theorem
-  exists. `implemented_by`/extern linkage supplies executable behavior only, and theorems
-  can state results only in terms of the opaque.
+- Statement: `Zig.Float.libm impl` is, for each profile key `impl` (`Zig.LibmImpl`: Zig
+  version, target triple, ABI, CPU and features; written by the translator from the profile
+  header, `BuildProfile.libmKey`), an opaque, uninterpreted function. A legacy profile
+  ([PRF-01](#prf-01): the target triple is unverified) has its Zig version's legacy key
+  `"<version> legacy (x86_64 reference model)"`: every legacy translation of one version shares
+  one function, taken as the x86_64 reference build's (engine-ledger row `libm-legacy-key`
+  retires it). Functions of different keys are unrelated: no theorem relates the transcendental
+  results of two profiles ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
+  The key does not yet separate a build that links libc from one that does not, nor the build
+  mode: builds of one target that differ only there share one function, so this premise asserts
+  that glibc's and compiler_rt's routine agree, and that a folding and a non-folding build agree
+  (engine-ledger row `libm-key-libc-mode` adds both to the key). No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
+  (the differential test's compiler_rt archive, for every key), and theorems can state results
+  only in terms of the opaque.
 - Derived from: `ZigLean.Float.Libm`; tokens `libm`.
 - Sources: [floats.md](floats.md#transcendental-functions), [assumptions-audit.md](assumptions-audit.md), `assurance/policy.json`.
 
@@ -1326,7 +1344,7 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 
 - Kind: trusted.
 - Statement: `Io.async`, `Io.Future(T).await`, `Io.Future(T).cancel` and `Io.checkCancel`
-  (0.16.0) are the future ops of THR-11 (`asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`,
+  (0.16.0, 0.17.1) are the future ops of THR-11 (`asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`,
   `checkCancelC`) and `Io.Future(T)` is a runtime record of the model, instead of
   `lib/std/Io.zig` and `Io.Threaded`.
 - Derived from: implied by THR-11.

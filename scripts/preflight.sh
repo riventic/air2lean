@@ -41,6 +41,8 @@
 #   unit tests                            unit-tests.py: every Python unit test that needs no Lean
 #                                         build and no compiler (the gates' own tests among them);
 #                                         review-checks.sh (the shell scripts' regressions)
+#   documentation links                   doc-links.py (every Markdown link and anchor, and every
+#                                         docs/ page or anchor that a script or data file names)
 #
 # Exit 0: every check passed; 1: a check failed (all are run; failures are listed at the end).
 set -uo pipefail
@@ -91,6 +93,7 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   check 'case family enrollment history' python3 -B scripts/gen-integrity.py enrollment
 fi
 check 'generated loop invariant records' python3 -B scripts/gen-integrity.py invgen
+check 'generated case instances' python3 -B scripts/gen-integrity.py instances
 check 'release compatibility metadata' python3 scripts/compat.py check
 check 'build-mode qualification records' python3 -B scripts/build-modes.py check
 # Q07: the committed upgrade record of the default Zig version (docs/coverage.md#upgrade-qualification);
@@ -128,6 +131,7 @@ check 'runtime root reaches no proof-only module (mutate.sh builds it uncut)' py
 # file is gated here without an edit (scripts/unit-tests.py; `--list` names the ones outside).
 check 'unit tests without a Lean build or a compiler' python3 -B scripts/unit-tests.py
 check 'shell check regressions' scripts/review-checks.sh
+check 'documentation links and anchors' python3 -B scripts/doc-links.py
 
 if [ "$translator" = 1 ]; then
   # The full build (docs/ci.md#full-build): the translator and every Lean module, so that nothing

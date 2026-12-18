@@ -97,7 +97,8 @@ from the record's revision in Git, so it runs from any later checkout that conta
 
 ## Limits
 
-The record covers the CI workflow's `test` and `macos` jobs only; any other job fails the
-plan. It does not re-check the evidence files' content during `verify`; their SHA-256 values
+The record covers the CI workflows' `test` rows and the native-runner jobs of
+`scripts/release-record.py` `NATIVE_JOBS`; the gate-free support jobs (`SUPPORT_JOBS`) carry no
+evidence; any other job fails the plan. It does not re-check the evidence files' content during `verify`; their SHA-256 values
 are stored for comparison.
 Local CI evidence relies on the step headers that `scripts/local-ci-steps.py` prints.

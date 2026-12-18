@@ -21,6 +21,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
+-- BEGIN case instances source condition
 /-- `Deadline.init(null)` in this profile returns `dl0`. -/
 theorem dinit_eq [Zig.Os.HasEnv] :
     Thread_Futex_Deadline_init none = (pure Threadsync.dl0 : ConcM Tgt _) := by
@@ -134,6 +135,7 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
 (`LinuxWakeCode.epWake_wp` at this profile's `linuxWake`). -/
 def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
   condCode.impl fun hC hcost => linuxWake.epWake_wp hC hcost
+-- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
@@ -141,6 +143,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
+-- BEGIN case instances from condition
 /-- `Deadline.init(null)` in this profile returns `dl0`. -/
 theorem dinit_eq [Zig.Os.HasEnv] :
     Thread_Futex_Deadline_init none = (pure Threadsync.dl0 : ConcM Tgt _) := by
@@ -249,8 +252,11 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
     simp only [Thread_Condition_wait, ThreadCondCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl⟩
 
-/-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile (as the x86_64 one). -/
+/-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile, with its `Thread.Mutex`
+(`mutex`): the generic proof (`ThreadCondCode.impl`) with Linux's wake at the epoch
+(`LinuxWakeCode.epWake_wp` at this profile's `linuxWake`). -/
 def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
   condCode.impl fun hC hcost => linuxWake.epWake_wp hC hcost
+-- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634

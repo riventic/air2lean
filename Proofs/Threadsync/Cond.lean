@@ -20,9 +20,6 @@ open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
 `ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
@@ -118,52 +115,11 @@ end_when
 
 when_defined Thread_Futex_DarwinImpl_wake
 
-section
-variable {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
-  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
-
-/-- macOS: std's wake repeats after a spurious `EINTR`; the signaller's positive unmetered
-fragment pays each tick of that loop (`hu`), at the same place (`wk`). -/
-theorem epWake_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {t : ThreadId}
-    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} {q nw : Nat} {sh : Array Word.Entry}
-    {w : BitVec 32} (hw : 0 < w.toNat) (hnw : nw ≤ w.toNat) (_hnb : nw < 2 ^ 31)
-    (hg : C.ph g = .wk nw q sh) (hgo : L.ph g ≠ .gone)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hcur : m.current = t)
-    (hi : P.inv (upd G t g) m)
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ d', d' < n → ∀ G₁ m', m'.current = t → C.S.Prefix sh m' →
-      P.inv (upd G₁ t (C.set g .out)) m' → Q () G₁ m' d') :
-    P.WP t (Thread_Futex_wake C.Ep.ptr w) Q G m n :=
-  Futex.wake_wp hcost (by rintro rfl; exact absurd hw (by decide))
-    (I := fun G m => m.current = t ∧ P.inv (upd G t g) m)
-    (D := fun G m => m.current = t ∧ C.S.Prefix sh m ∧ P.inv (upd G t (C.set g .out)) m)
-    (fun _ _ hI => hC.wordWordAt (hC.wRest (.inr rfl)) hI.2)
-    (fun hI hq => hC.wp_tick_unmetered_exact hI.2 hI.1 hgo hu fun hc hi' => hq _ ⟨hc, hi'⟩)
-    (fun hI hq => FLock.wp_pick hC hI.2
-      (fun k hk a G₁ m' hc hi' => hq k hk a G₁ m' ⟨hc, hi'⟩) hcost)
-    (fun hI hq => FCond.wp_osWakeEp hC (spurious := true)
-      (fun k hk => by
-        -- one waiter (`w = 1`), or all of them (`WAKE_ALL`, `w > 1`)
-        rw [Zig.gt_unsigned] at hk
-        split at hk
-        · cases hk
-        · rename_i hle
-          cases hk
-          have h1 : (1 : BitVec 32).toNat = 1 := rfl
-          simp only [decide_eq_true_eq] at hle
-          omega)
-      hg hI.2 fun k hk r G₁ m' hc hr => hq k hk r G₁ m' (by
-        rcases hr with ⟨⟨j, rfl, -⟩, hp, hi'⟩ | ⟨-, rfl, hi'⟩
-        · exact .inl ⟨⟨j, rfl⟩, hc, hp, hi'⟩
-        · exact .inr ⟨rfl, hc, hi'⟩))
-    ⟨hcur, hi⟩ fun G' m' d' hd hD => h d' hd G' m' hD.1 hD.2.1 hD.2.2
-
-end
-
 /-- **`Thread.Condition` is a condition** (`CondImpl`) in this program, with its `Thread.Mutex`
-(`threadMutex`); macOS: the wake at the epoch is the `DarwinImpl.wake` loop (`epWake_wp`). -/
+(`threadMutex`); macOS: the wake at the epoch is the library's (`DarwinWakeCode.epWake_wp` at the
+program's `Futex.darwinWake`). -/
 def threadCond [Zig.Os.HasEnv] : CondImpl Tgt :=
-  condCode.impl fun hC hcost => epWake_wp hC hcost
+  condCode.impl fun hC hcost => Futex.darwinWake.epWake_wp hC hcost
 
 end_when
 

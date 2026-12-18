@@ -161,8 +161,6 @@ theorem of2 {r : K.ε} (h : (Packed.ofBits? (α := K.ε) 2).run = some (.ok r)) 
 variable {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
-attribute [local irreducible] Proto.WP
-
 /-! ## The event's rules at this code's values
 
 The rules of the futex event (`FEvent.wp_xchgAs`, `wp_loadAs`, `wp_casAs`) return the bits read

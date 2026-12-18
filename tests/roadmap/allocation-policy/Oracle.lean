@@ -2,10 +2,10 @@ import Proofs.Lists.Gen
 import ZigLean.Mem.AllocLemmas
 
 /-! Lean-only M03 checks of the general policy: failure oracles, the live-heap budget, the
-list-to-oracle embedding, the uncapped model default and a large translated fixture. The
-oracle and the budget are compared with native runs by `Check.lean` and the lists differential
-(docs/allocation-policy.md, §Native differential); the embedding, the uncapped default and the
-1 MiB fixture are Lean-only (the native harness keeps its cap). -/
+list-to-oracle embedding, the uncapped model default and a large translated fixture, over the
+`std` allocator model. The oracle and the budget are compared with native runs by the lists
+differential and, over translated code, by `AllocPolicy/` (docs/allocation-policy.md, §Native
+differential); the embedding, the uncapped default and the 1 MiB fixture are Lean-only here. -/
 
 open Zig
 
@@ -23,7 +23,7 @@ private def appendEach (p : Ptr) (a : Allocator) :
     let rs ← appendEach p a vs
     pure (r :: rs)
 
-/-- As in `Check.lean`: one request per size, each success freed at once. -/
+/-- One request per size, each success freed at once. -/
 private def releaseAttempts (sizes : List Nat) : MemM (List Bool) :=
   sizes.mapM fun n => do
     let p ← rawAlloc n 1
@@ -39,7 +39,7 @@ private def checkAttempts (name : String) (P : AllocPolicy) (sizes : List Nat)
     (expected : List Bool) : IO Unit := do
   match outcomes P sizes with
   | some (oks, final) =>
-    require (oks == expected && final.allocs == sizes.length && final.liveHeapBytes == 0)
+    require (oks == expected && final.allocs == sizes.length && final.liveAllocBytes == 0)
       s!"{name}: outcome, attempt count or cleanup mismatch: {oks}"
   | none => throw (IO.userError s!"{name}: modeled error")
   IO.println s!"ok {name}"
@@ -77,7 +77,7 @@ def main : IO Unit := do
   -- The budget bounds live heap bytes, so a free makes room again.
   match ((budgetRun.run { allocPolicy := { budget := some 20 } }).run) with
   | some (.ok (oks, final)) =>
-    require (oks == [true, true, false, true] && final.liveHeapBytes == 16) s!"budget mismatch: {oks}"
+    require (oks == [true, true, false, true] && final.liveAllocBytes == 16) s!"budget mismatch: {oks}"
   | _ => throw (IO.userError "budget: modeled error")
   IO.println "ok budget"
   -- The model default has no fixed cap; the harness cap is an explicit choice.
@@ -89,7 +89,7 @@ def main : IO Unit := do
     match ((do
         let src ← alloc .global n 1
         let r ← Lists.dupe {} ⟨src, BitVec.ofNat 64 n⟩
-        pure (r, (← get).liveHeapBytes)).run { Lists.mem0 .fresh with allocPolicy := P }).run with
+        pure (r, (← get).liveAllocBytes)).run { Lists.mem0 .fresh with allocPolicy := P }).run with
     | some (.ok r) => some r.1
     | _ => none
   match large {} with

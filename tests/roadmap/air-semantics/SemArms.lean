@@ -157,7 +157,34 @@ def bulkTypes : Array Ty := #[.ptr "one" false tU64, .ptr "one" false tMany, .ar
 def optTypes : Array Ty := #[.optional tPU8, .ptr "one" false tOptP, .optional tSlice,
   .ptr "one" false tOptSl, .optional tPU32]
 
-def types : Array Ty := baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes
+def tV4U8 : TyId := 70
+def tPV4U8 : TyId := 71
+def tV4B : TyId := 72
+def tPV4B : TyId := 73
+def tV4I8 : TyId := 74
+def tV4U32 : TyId := 75
+def tV2U8 : TyId := 76
+def tV4U7 : TyId := 77
+def tPV4U7 : TyId := 78
+def tV3U8s : TyId := 79
+def tPV3U8s : TyId := 80
+def tV4U7x : TyId := 81
+def tPV4U7x : TyId := 82
+def tV2F32 : TyId := 83
+def tV4L : TyId := 84
+
+/-- The vector types: `@Vector(4, u8)`, `@Vector(4, bool)`, `@Vector(4, i8)`, `@Vector(4, u32)`,
+`@Vector(2, u8)`, `@Vector(4, u7)` with the LLVM backend's bit-packed lanes, `@Vector(3, u8)`
+with the self-hosted x86_64 backend's strided lanes (16 bytes at the baseline CPU),
+`@Vector(4, u7)` of a layout without packed or strided lanes, `@Vector(2, f32)` (float lanes: no
+vector here), and a vector of the enum `L` (no lane kind of a Zig vector: none here). -/
+def vecTypes : Array Ty := #[
+  .vector 4 tU8, .ptr "one" false tV4U8, .vector 4 tBool, .ptr "one" false tV4B, .vector 4 tI8,
+  .vector 4 tU32, .vector 2 tU8, .vector 4 tU7, .ptr "one" false tV4U7, .vector 3 tU8,
+  .ptr "one" false tV3U8s, .vector 4 tU7, .ptr "one" false tV4U7x, .vector 2 tF32, .vector 4 tL]
+
+def types : Array Ty :=
+  baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -199,8 +226,16 @@ def bulkLayouts : Array Layout := #[ptrLayout 8, ptrLayout 8,
 def optLayouts : Array Layout := #[{ size := some 8, align := some 8 }, ptrLayout 8,
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 8, align := some 8 }]
 
+def vecLayouts : Array Layout := #[
+  { size := some 4, align := some 4 }, ptrLayout 1, { size := some 1, align := some 1 }, ptrLayout 1,
+  { size := some 4, align := some 4 }, { size := some 16, align := some 16 },
+  { size := some 2, align := some 2 }, { size := some 4, align := some 4, packedLanes := true },
+  ptrLayout 1, { size := some 16, align := some 16, stridedLanes := true }, ptrLayout 16,
+  { size := some 4, align := some 4 }, ptrLayout 1, { size := some 8, align := some 8 },
+  { size := some 4, align := some 4 }]
+
 def layouts : Array Layout :=
-  baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts
+  baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -342,12 +377,26 @@ def ptrCmp (label : String) (op : CmpOp) (a b : Nat) (want : Bool) : Check :=
     exec (bin tMany tBool (.cmp op)) [.ptr (p.elem 1 (BitVec.ofNat 64 a)), .ptr (p.elem 1 (BitVec.ofNat 64 b))],
     .val (.bool want)⟩
 
+/-- `%0 < %1` in an environment that binds `%0` and `%1` at the type `t` to `a` and `b`. -/
+def cmpIn (t : TyId) (a b : Value) : Zig.MemM Value :=
+  StateT.lift (evalPure (bin t tBool (.cmp .lt))
+    (Env.set (Env.set (fun _ => none) 0 t a) 1 t b) ⟨2, tBool, .cmp .lt (.inst 0) (.inst 1)⟩)
+
 def cmpChecks : List Check :=
   cmpRow "lt" .lt true false false ++ cmpRow "le" .le true true false ++
   cmpRow "gt" .gt false false true ++ cmpRow "ge" .ge false true true ++
   cmpRow "eq" .eq false true false ++ cmpRow "ne" .ne true false true ++ [
   good "cmp.lt.signed" (bin tI8 tBool (.cmp .lt)) [i8 (-1), i8 1] (.bool true),
   good "cmp.ge.signed" (bin tI8 tBool (.cmp .ge)) [i8 (-1), i8 1] (.bool false),
+  -- The static type chooses the sign and width (`cmpTy?`), not the value: in an environment
+  -- that binds a value of the other sign at the type, `0xff < 1` is unsigned at `u8`, signed at
+  -- `i8`; at a type that is no integer, an integer value is stuck.
+  ⟨"cmp.lt.sign-of-type.unsigned", cmpIn tU8 (i8 (-1)) (i8 1), .val (.bool false)⟩,
+  ⟨"cmp.lt.sign-of-type.signed", cmpIn tI8 (u8 255) (u8 1), .val (.bool true)⟩,
+  ⟨"cmp.lt.sign-of-type.no-integer", cmpIn tBool (u8 0) (u8 1), .stuck⟩,
+  -- An enum compares at its tag type (`Pr` is `enum(i8)`); another width is stuck.
+  ⟨"cmp.lt.sign-of-type.enum-tag", cmpIn tPr (u8 255) (u8 5), .val (.bool true)⟩,
+  ⟨"cmp.lt.width-of-type", cmpIn tU32 (u8 1) (u8 2), .stuck⟩,
   good "cmp.bool.eq" (bin tBool tBool (.cmp .eq)) [.bool true, .bool true] (.bool true),
   good "cmp.bool.eq.differ" (bin tBool tBool (.cmp .eq)) [.bool true, .bool false] (.bool false),
   good "cmp.bool.ne" (bin tBool tBool (.cmp .ne)) [.bool true, .bool false] (.bool true),
@@ -889,6 +938,16 @@ def recursive : Func :=
     #[⟨3, tU8, .call (.func "arms.f" false none) #[.inst 0, .inst 1]⟩, ret 4 (.inst 3)]
     #[ret 5 (cU8 7)]⟩]
 
+/-- `f` run in the program of `f` alone, the running thread's stack budget set to `S` first. -/
+def budgeted (S : Nat) (f : Func) (args : List Value) : Zig.MemM Value := do
+  modify fun m => { m with stacks := #[{ budget := some S }] }
+  exec f args { funcs := #[f] }
+
+/-- The stack depth that a run of `recursive` (base case) leaves behind under the budget `S`. -/
+def frameLeft (S : Nat) : Zig.MemM Value := do
+  let _ ← budgeted S recursive [.bool false, .ptr Zig.Ptr.null]
+  pure (u64 ((← get).stackDepth (← get).current))
+
 def tryFn : Func :=
   fn #[tEU] #[⟨1, tU8, .«try» (.inst 0) #[ret 2 (cU8 99)]⟩, ret 3 (.inst 1)]
 
@@ -927,6 +986,14 @@ def flowChecks : List Check := [
   -- A recursive function that uses memory pays one step at its entry.
   ⟨"flow.entry.tick", withBytes fun p => ticks recursive [.bool false, .ptr p], .val (u64 1)⟩,
   ⟨"flow.entry.tick.pure", ticks count [u8 0], .val (u64 0)⟩,
+  -- It also charges its frame (`Zig.frameBase`, 16 bytes) to the stack budget at its entry,
+  -- before its body, and releases it at its return (`Program.framed`, STK-01).
+  ⟨"flow.entry.frame.overflow", budgeted 8 recursive [.bool false, .ptr Zig.Ptr.null],
+    .err .stackOverflow⟩,
+  ⟨"flow.entry.frame.fits", budgeted 16 recursive [.bool false, .ptr Zig.Ptr.null], .val (u8 7)⟩,
+  ⟨"flow.entry.frame.released", frameLeft 16, .val (u64 0)⟩,
+  -- A function without recursion charges no frame.
+  ⟨"flow.entry.frame.nonrecursive", budgeted 0 countMem [u8 2, .ptr Zig.Ptr.null], .val (u8 2)⟩,
   bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
@@ -1303,6 +1370,53 @@ def floatDivChecks : List Check := [
   bad "float.div.trunc.f80.unnormal.aarch64" (withDialect aarch64 (fdiv .divTrunc tF80))
     [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified]
 
+/-- The dialect of Zig `v` translated with `--float-semantics compiler-rt`. -/
+def rtAt (v : ZigVersion) : Dialect := { Dialect.ofVersion v with floatSemantics := .compilerRt }
+
+def f128MinNormal := fv .f128 0x00010000000000000000000000000000
+def f128Two := fv .f128 0x40000000000000000000000000000000
+/-- An `f80` pseudo-denormal (exponent 0, integer bit set): the model's value `2⁻¹⁶³⁸²`. -/
+def f80Pseudo := fv .f80 0x00008000000000000000
+/-- `(2 - 2⁻¹¹²)·2³⁰` and `(2 - 2⁻¹¹²)·2³¹` as `f128`. -/
+def f128X30 := fv .f128 0x401dffffffffffffffffffffffffffff
+def f128X31 := fv .f128 0x401effffffffffffffffffffffffffff
+
+/-- `--float-semantics compiler-rt` (`Dialect.floatSemantics`): the routines of the reference
+target where they differ from IEEE, each against the same input at `ieee`. -/
+def floatRtChecks : List Check := [
+  -- Before Zig 0.16.0 compiler_rt's `f128` division flushes a subnormal quotient to zero.
+  good "float.div.f128.subnormal" (withDialect (.ofVersion .v0_15_2) (bin tF128 tF128 .divFloat))
+    [f128MinNormal, f128Two] (fv .f128 0x00008000000000000000000000000000),
+  good "float.rt.div.f128.flush" (withDialect (rtAt .v0_15_2) (bin tF128 tF128 .divFloat))
+    [f128MinNormal, f128Two] (fv .f128 0),
+  -- `@divFloor` floors the flushed quotient: `-0`, where the IEEE quotient floors to `-1`.
+  good "float.div.floor.f128.subnormal" (withDialect (.ofVersion .v0_15_2) (fdiv .divFloor tF128))
+    [fv .f128 0x80010000000000000000000000000000, f128Two] (fv .f128 0xbfff0000000000000000000000000000),
+  good "float.rt.div.floor.f128.flush" (withDialect (rtAt .v0_15_2) (fdiv .divFloor tF128))
+    [fv .f128 0x80010000000000000000000000000000, f128Two] (fv .f128 0x80000000000000000000000000000000),
+  -- 0.17.1's `f80` `@trunc` leaves a pseudo-denormal whose `f128` extension is zero unspecified.
+  good "float.trunc.f80.pseudo" (withDialect (.ofVersion .v0_17_1) (un tF80 tF80 (.floatRound .trunc)))
+    [f80Pseudo] (fv .f80 0),
+  bad "float.rt.trunc.f80.pseudo" (withDialect (rtAt .v0_17_1) (un tF80 tF80 (.floatRound .trunc)))
+    [f80Pseudo] .unspecified,
+  good "float.rt.trunc.f80.pseudo.016" (withDialect (rtAt .v0_16_0) (un tF80 tF80 (.floatRound .trunc)))
+    [f80Pseudo] (fv .f80 0),
+  -- Before 0.16.0 `@floor` extends an `f80` to `f128`, which drops a pseudo-denormal's integer bit.
+  good "float.floor.f80.pseudo" (withDialect (.ofVersion .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+    [fv .f80 0x80008000000000000000] (fv .f80 0xBFFF8000000000000000),
+  good "float.rt.floor.f80.pseudo.legacy" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+    [fv .f80 0x80008000000000000000] (fv .f80 0x80000000000000000000),
+  -- compiler_rt's soft `f128` multiply (`mulf3`) and `fmaq` round `x²` of
+  -- `x = (2 - 2⁻¹¹²)·2³⁰` one unit lower than IEEE (`tests/review/Floats.lean`).
+  good "float.mul.f128" (bin tF128 tF128 (.arith .mul .checked)) [f128X30, f128X30]
+    (fv .f128 0x403cfffffffffffffffffffffffffffe),
+  good "float.rt.mul.f128" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+    [f128X31, f128X31] (fv .f128 0x403efffffffffffffffffffffffffffd),
+  good "float.muladd.f128" (withDialect (.ofVersion .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
+    (fv .f128 0x403cfffffffffffffffffffffffffffe),
+  good "float.rt.muladd.f128" (withDialect (rtAt .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
+    (fv .f128 0x403cfffffffffffffffffffffffffffd)]
+
 def floatChecks : List Check := [
   -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
   good "float.add" (bin tF64 tF64 (.arith .add .checked)) [d1, d2] d3,
@@ -1387,7 +1501,7 @@ def floatChecks : List Check := [
   good "float.f80.unnormal.aarch64.neg" (withDialect aarch64 (un tF80 tF80 .neg))
     [fv .f80 0x3FFF0000000000000000] (fv .f80 0xBFFF0000000000000000),
   stuckOn "float.libm" (un tF64 tF64 (.libm .sin)) [d1]] ++
-  floatDivChecks ++
+  floatDivChecks ++ floatRtChecks ++
   fcmpRow "lt" .lt true false false ++ fcmpRow "le" .le true true false ++
   fcmpRow "gt" .gt false false true ++ fcmpRow "ge" .ge false true true ++
   fcmpRow "eq" .eq false true false ++ fcmpRow "ne" .ne true false true
@@ -1439,6 +1553,8 @@ def bulkChecks : List Check := [
   copy "bulk.memcpy.len" false at2 (front 1) (.err .illegal),
   -- `@memmove` reads every byte before it writes one: `10 10 20 40`.
   copy "bulk.memmove.overlap" true (fun p => .slice ⟨p.elem 1 1, 2⟩) (front 2) (.val (u8 40)),
+  -- Unequal counts are illegal for `@memmove` too.
+  copy "bulk.memmove.len" true at2 (front 1) (.err .illegal),
   onBytesN "bulk.memmove.overlap.item" #[tSlice, tSlice, tMany]
     (fun p => [.slice ⟨p.elem 1 1, 2⟩, front 2 p, .ptr p])
     #[⟨3, tVoid, .memcpy true (.inst 0) (.inst 1)⟩, ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 2)⟩,
@@ -1517,19 +1633,159 @@ def optPtrChecks : List Check := [
     ⟨4, tPU8, .optPayloadPtr true (.inst 3)⟩, store 5 4 (cU8 9), load 6 tOpt 3, ret 7 (.inst 6)]) []
     (.optSome (u8 9))]
 
+/-! ## Vectors: lane by lane, the vector arms, and vectors in memory -/
+
+def vU8 (xs : List Nat) : Value := .ofList (xs.map u8)
+def vI8 (xs : List Int) : Value := .ofList (xs.map i8)
+def vU32 (xs : List Nat) : Value := .ofList (xs.map u32)
+def vB (xs : List Bool) : Value := .ofList (xs.map .bool)
+
+/-- `f(a, b) = shuffle(a, b, mask)` of two `@Vector(4, u8)`. -/
+def shuffle2 (mask : Array ShuffleLane) : Func :=
+  fn #[tV4U8, tV4U8] #[⟨2, tV4U8, .shuffle (.inst 0) (some (.inst 1)) mask⟩, ret 3 (.inst 2)]
+
+def vecChecks : List Check := [
+  -- A lane is an integer or a `bool` (`Sem.vecLane`): a vector of any other lane kind is no value,
+  -- even where the scalar arms take that kind (an enum here; floats).
+  stuckOn "vec.lane.enum" (bin tV4L tV4B (.cmp .eq))
+    [.ofList [u8 0, u8 1, u8 2, u8 0], .ofList [u8 0, u8 0, u8 2, u8 1]],
+  stuckOn "vec.lane.float.add" (bin tV2F32 tV2F32 (.arith .add .checked))
+    [.ofList [s32 0x3f800000, s32 0x40000000], .ofList [s32 0x3f800000, s32 0x3f800000]],
+  stuckOn "vec.lane.float.sqrt" (un tV2F32 tV2F32 .sqrt) [.ofList [s32 0x40800000, s32 0x3f800000]],
+  stuckOn "vec.lane.float.splat" (fn #[] #[⟨0, tV2F32, .splat (.float tF32 0x3f800000)⟩,
+    ret 1 (.inst 0)]) [],
+  -- Lane by lane, lane 0 first: each lane is the scalar arm's.
+  good "vec.add.wrap" (bin tV4U8 tV4U8 (.arith .add .wrap)) [vU8 [200, 1, 2, 3], vU8 [100, 1, 1, 1]]
+    (vU8 [44, 2, 3, 4]),
+  good "vec.add.checked" (bin tV4U8 tV4U8 (.arith .add .checked)) [vU8 [1, 2, 3, 4], vU8 [1, 1, 1, 1]]
+    (vU8 [2, 3, 4, 5]),
+  bad "vec.add.checked.overflow" (bin tV4U8 tV4U8 (.arith .add .checked))
+    [vU8 [1, 2, 200, 3], vU8 [1, 1, 100, 1]] .overflow,
+  good "vec.sub.sat" (bin tV4U8 tV4U8 (.arith .sub .sat)) [vU8 [3, 5, 0, 9], vU8 [5, 3, 1, 9]]
+    (vU8 [0, 2, 0, 0]),
+  good "vec.add.signed.sat" (bin tV4I8 tV4I8 (.arith .add .sat)) [vI8 [100, -100, 1, 0],
+    vI8 [100, -100, 1, 0]] (vI8 [127, -128, 2, 0]),
+  good "vec.div.trunc" (bin tV4I8 tV4I8 (.div .divTrunc)) [vI8 [7, -7, 6, 1], vI8 [2, 2, 3, 1]]
+    (vI8 [3, -3, 2, 1]),
+  bad "vec.div.zero" (bin tV4I8 tV4I8 (.div .divTrunc)) [vI8 [7, 7, 7, 7], vI8 [1, 0, 1, 1]] .illegal,
+  good "vec.max.signed" (bin tV4I8 tV4I8 (.minMax true)) [vI8 [-1, 5, 0, 3], vI8 [1, -5, 0, 4]]
+    (vI8 [1, 5, 0, 4]),
+  good "vec.bit.xor" (bin tV4U8 tV4U8 (.bit .xor)) [vU8 [1, 2, 3, 255], vU8 [3, 2, 1, 15]]
+    (vU8 [2, 0, 2, 240]),
+  good "vec.not" (un tV4U8 tV4U8 .not) [vU8 [0, 255, 15, 1]] (vU8 [255, 0, 240, 254]),
+  good "vec.not.bool" (un tV4B tV4B .not) [vB [true, false, true, false]] (vB [false, true, false, true]),
+  good "vec.cmp.lt" (bin tV4U8 tV4B (.cmp .lt)) [vU8 [1, 5, 3, 200], vU8 [2, 5, 1, 100]]
+    (vB [true, false, false, false]),
+  good "vec.cmp.lt.signed" (bin tV4I8 tV4B (.cmp .lt)) [vI8 [-1, 5, 0, 0], vI8 [1, -5, 0, 1]]
+    (vB [true, false, false, true]),
+  good "vec.cmp.eq.bool" (bin tV4B tV4B (.cmp .eq)) [vB [true, false, true, false],
+    vB [true, true, false, false]] (vB [true, false, false, true]),
+  good "vec.bool.or" (bin tV4B tV4B .boolOr) [vB [true, false, true, false],
+    vB [true, true, false, false]] (vB [true, true, true, false]),
+  good "vec.bool.and" (bin tV4B tV4B .boolAnd) [vB [true, false, true, false],
+    vB [true, true, false, false]] (vB [true, false, false, false]),
+  good "vec.intCast" (un tV4U8 tV4U32 (.intCast true)) [vU8 [1, 2, 3, 255]] (vU32 [1, 2, 3, 255]),
+  bad "vec.intCast.overflow" (un tV4U32 tV4U8 (.intCast true)) [vU32 [1, 300, 3, 4]] .overflow,
+  good "vec.trunc" (un tV4U32 tV4U8 .trunc) [vU32 [1, 256, 257, 511]] (vU8 [1, 0, 1, 255]),
+  -- Every operand is a vector of the result's length.
+  stuckOn "vec.lanes.length" (fn #[tV4U8, tV4U8] #[⟨2, tV2U8, .arith .add .wrap (.inst 0) (.inst 1)⟩,
+    ret 3 (.inst 2)]) [vU8 [1, 2, 3, 4], vU8 [1, 2, 3, 4]],
+  stuckOn "vec.lanes.scalar" (bin tU8 tV4U8 (.arith .add .wrap)) [u8 1, u8 2],
+  -- `@splat`: a vector, or an array and its sentinel (one the export does not give has none).
+  good "vec.splat" (un tU8 tV4U8 .splat) [u8 7] (vU8 [7, 7, 7, 7]),
+  good "vec.splat.array" (un tU8 tArr .splat) [u8 7] (vU8 [7, 7, 7, 7]),
+  stuckOn "vec.splat.sentinel" (un tU8 tArrZ .splat) [u8 7],
+  good "vec.select" (fn #[tV4B, tV4U8, tV4U8] #[⟨3, tV4U8, .select (.inst 0) (.inst 1) (.inst 2)⟩,
+    ret 4 (.inst 3)]) [vB [true, false, true, false], vU8 [1, 2, 3, 4], vU8 [5, 6, 7, 8]]
+    (vU8 [1, 6, 3, 8]),
+  -- `@reduce`: `.Add` and `.Mul` wrap, `.Min` and `.Max` by the lanes' signedness.
+  good "vec.reduce.add" (un tV4U8 tU8 (.reduce .add)) [vU8 [200, 100, 1, 2]] (u8 47),
+  good "vec.reduce.mul" (un tV4U8 tU8 (.reduce .mul)) [vU8 [2, 3, 4, 11]] (u8 8),
+  good "vec.reduce.max.unsigned" (un tV4U8 tU8 (.reduce .max)) [vU8 [200, 5, 255, 9]] (u8 255),
+  good "vec.reduce.min.unsigned" (un tV4U8 tU8 (.reduce .min)) [vU8 [200, 5, 255, 9]] (u8 5),
+  good "vec.reduce.max.signed" (un tV4I8 tI8 (.reduce .max)) [vI8 [-1, 5, -128, 3]] (i8 5),
+  good "vec.reduce.min.signed" (un tV4I8 tI8 (.reduce .min)) [vI8 [-1, 5, -128, 3]] (i8 (-128)),
+  good "vec.reduce.and" (un tV4U8 tU8 (.reduce .and)) [vU8 [255, 15, 7, 3]] (u8 3),
+  good "vec.reduce.or" (un tV4U8 tU8 (.reduce .or)) [vU8 [1, 2, 4, 8]] (u8 15),
+  good "vec.reduce.xor" (un tV4U8 tU8 (.reduce .xor)) [vU8 [1, 3, 7, 15]] (u8 10),
+  good "vec.reduce.bool.or" (un tV4B tBool (.reduce .or)) [vB [false, false, true, false]] (.bool true),
+  good "vec.reduce.bool.and" (un tV4B tBool (.reduce .and)) [vB [true, true, false, true]] (.bool false),
+  good "vec.reduce.bool.xor" (un tV4B tBool (.reduce .xor)) [vB [true, true, false, false]] (.bool false),
+  stuckOn "vec.reduce.bool.min" (un tV4B tBool (.reduce .min)) [vB [true, true, true, false]],
+  -- `@shuffle`: lane `k` of `a`, of `b`, or a comptime value.
+  good "vec.shuffle" (shuffle2 #[.a 3, .b 0, .a 1, .value (cU8 9)]) [vU8 [1, 2, 3, 4], vU8 [5, 6, 7, 8]]
+    (vU8 [4, 5, 2, 9]),
+  good "vec.shuffle.one" (un tV4U8 tV4U8 fun a => .shuffle a none #[.a 3, .a 2, .a 1, .a 0])
+    [vU8 [1, 2, 3, 4]] (vU8 [4, 3, 2, 1]),
+  good "vec.shuffle.narrow" (un tV4U8 tV2U8 fun a => .shuffle a none #[.a 3, .a 0]) [vU8 [1, 2, 3, 4]]
+    (vU8 [4, 1]),
+  stuckOn "vec.shuffle.undef" (shuffle2 #[.a 0, .undef, .a 1, .a 2]) [vU8 [1, 2, 3, 4], vU8 [5, 6, 7, 8]],
+  stuckOn "vec.shuffle.mask" (shuffle2 #[.a 0, .a 1, .a 2]) [vU8 [1, 2, 3, 4], vU8 [5, 6, 7, 8]],
+  -- An array as the vector of its items (without the sentinel), and back.
+  good "vec.fromArray" (un tArr tV4U8 .arrayToVector) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
+  good "vec.fromArray.sentinel" (un tArrZ tV2U8 .arrayToVector) [vU8 [3, 4, 0]] (vU8 [3, 4]),
+  good "vec.bitcast.fromArray" (un tArr tV4U8 (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
+  good "vec.bitcast.toArray" (un tV4U8 tArr (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
+  stuckOn "vec.bitcast.length" (un tArr tV2U8 (.bitcast false)) [vU8 [1, 2, 3, 4]],
+  stuckOn "vec.bitcast.int" (un tV4U8 tU32 (.bitcast false)) [vU8 [1, 2, 3, 4]],
+  good "vec.item" (un tV4U8 tU8 (.arrayElemVal · (cIdx 2))) [vU8 [1, 2, 3, 4]] (u8 3),
+  bad "vec.item.bounds" (un tV4U8 tU8 (.arrayElemVal · (cIdx 4))) [vU8 [1, 2, 3, 4]] .illegal,
+  -- In memory: the lanes one after the other (`u8`), bit-packed (`u7` with the LLVM backend,
+  -- `bool`), or at their stride and padded to the alignment (the self-hosted x86_64 backend).
+  good "vec.mem" (roundTrip tV4U8 tPV4U8) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
+  good "vec.mem.bytes" (aggLocal tV4U8 tPV4U8 #[store 3 2 (.inst 0), ⟨4, tPU32, .bitcast false (.inst 2)⟩,
+    load 5 tU32 4, ret 6 (.inst 5)]) [vU8 [1, 2, 3, 4]] (u32 67305985),
+  good "vec.mem.bool" (roundTrip tV4B tPV4B) [vB [true, false, true, true]] (vB [true, false, true, true]),
+  good "vec.mem.packed" (roundTrip tV4U7 tPV4U7) [.ofList [u7 1, u7 2, u7 3, u7 127]]
+    (.ofList [u7 1, u7 2, u7 3, u7 127]),
+  good "vec.mem.strided" (roundTrip tV3U8s tPV3U8s) [vU8 [1, 2, 3]] (vU8 [1, 2, 3]),
+  stuckOn "vec.mem.nolayout" (roundTrip tV4U7x tPV4U7x) [.ofList [u7 1, u7 2, u7 3, u7 4]],
+  -- An item through the vector's pointer: lanes with a byte of their own only, after the
+  -- bounds check.
+  ⟨"vec.item.ptr", withBytes fun p => exec (fn #[tPV4U8] #[⟨1, tU8, .ptrElemVal (.inst 0) (cIdx 2)⟩,
+    ret 2 (.inst 1)]) [.ptr p], .val (u8 30)⟩,
+  good "vec.item.ptr.strided" (aggLocal tV3U8s tPV3U8s #[store 3 2 (.inst 0),
+    ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 2)⟩, ret 5 (.inst 4)]) [vU8 [1, 2, 3]] (u8 3),
+  -- At the LLVM dialect, whose `u7` in memory has a dictionary: the byte 20 would read as `u7 20`.
+  ⟨"vec.item.ptr.bits", withBytes fun p => exec { fn #[tPV4U7] #[⟨1, tU7, .ptrElemVal (.inst 0) (cIdx 1)⟩,
+    ret 2 (.inst 1)] with dialect := llvm .v0_17_1 } [.ptr p], .stuck⟩,
+  ⟨"vec.item.ptr.bool", withBytes fun p => exec (fn #[tPV4B] #[⟨1, tBool, .ptrElemVal (.inst 0) (cIdx 1)⟩,
+    ret 2 (.inst 1)]) [.ptr p], .stuck⟩,
+  ⟨"vec.item.ptr.bits.bounds", withBytes fun p => exec (fn #[tPV4U7] #[⟨1, tU7,
+    .ptrElemVal (.inst 0) (cIdx 4)⟩, ret 2 (.inst 1)]) [.ptr p], .err .illegal⟩]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ vecChecks
+
+/-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
+the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
+never calls a handler the certificate cannot state. Checked by `main` (`panicErrorFor?` splits
+strings, which the kernel does not reduce). -/
+def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "integerPartOutOfBounds", "shlOverflow",
+    "shrOverflow", "shiftRhsTooBig", "castTruncatedData", "negativeToUnsigned", "outOfBounds",
+    "startGreaterThanEnd", "divideByZero", "reachedUnreachable", "exactDivisionRemainder",
+    "unwrapNull", "unwrapError", "forLenMismatch", "invalidEnumValue", "corruptSwitch", "call",
+    "sentinelMismatch", "copyLenMismatch", "memcpyLenMismatch", "memcpyAlias", "castToNull",
+    "incorrectAlignment", "sliceCastLenRemainder", "unexpectedErrorCode", "loadUninstantiableType",
+    "invalidErrorCode"].all (fun m =>
+      let name := "debug.FullPanic((function 'defaultPanic'))." ++ m
+      (panicOf? name).map (fun e => match e with
+        | .overflow => ".overflow" | .outOfBounds => ".outOfBounds" | .divByZero => ".divByZero"
+        | .unreachable => ".unreachable" | .panic => ".panic" | _ => "") == panicErrorFor? name)
 
 end SemArms
 
 def main : IO Unit := do
+  let results := SemArms.checks.map fun check =>
+    (check.name, decide (SemArms.outcome check.run = check.want))
+  let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
-  for check in SemArms.checks do
-    if SemArms.outcome check.run = check.want then IO.println s!"check ok {check.name}"
+  for (name, passed) in results do
+    if passed then IO.println s!"check ok {name}"
     else
       failed := failed + 1
-      IO.println s!"check FAILED {check.name}"
-  IO.println s!"checks: {SemArms.checks.length}, failed: {failed}"
+      IO.println s!"check FAILED {name}"
+  IO.println s!"checks: {results.length}, failed: {failed}"
   if failed != 0 then throw (IO.userError s!"{failed} interpreter-arm checks failed")

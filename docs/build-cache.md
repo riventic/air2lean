@@ -76,6 +76,20 @@ package that requires the root package by path, so the same Lake artifact cache 
 
 ## Proof fixtures
 
+For quick feedback after an engine edit, give Lake the affected modules together.
+Run this from the repository root. The command starts its own build guard.
+
+```sh
+scripts/fixture-checks.sh --build-only SepAuto.Arith SepAuto.Updates SepAuto.Walk SepAuto.WP
+```
+
+Lake rebuilds changed dependencies once and schedules independent modules in parallel.
+The guard charges each Lean process separately when the memory budget allows.
+This skips fixture discovery, Zig preparation, mutants outside the selected modules and
+kernel replay. It records no fixture pass. Run each affected fixture's full check before merging.
+For a direct guarded audit, set both `--jobs` and `--lean-threads` on the guard. The former
+defaults to one and limits concurrent kernel replays even with several Lake threads.
+
 The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are one Lake package,
 `tests/roadmap/lakefile.toml` (name `fixtures`), with one library per fixture directory: its
 `srcDir` is the directory, so a module's name is its path below it (`AllocArena.Core`,
@@ -401,7 +415,7 @@ Which work runs where:
 
 ## `scripts/regen.sh`
 
-Run it after every merge of `main`; do not write private regeneration scripts.
+When to run it is a rule of [CLAUDE.md, "Workflow"](../CLAUDE.md#workflow).
 
     scripts/regen.sh                  # everything; provenance last (commits PR-scoped outputs first)
     scripts/regen.sh --pr             # only PR-scoped files
@@ -409,25 +423,21 @@ Run it after every merge of `main`; do not write private regeneration scripts.
     scripts/regen.sh --list           # steps, scope, outputs
     scripts/regen.sh --only coverage,premises
 
-Steps, in order (`scripts/regen.sh --list`): translator build; generated `Gen.lean` modules
-(`gen-integrity.py write`, from committed AIR); CI matrix; trust report; op table; coverage
-inventories (pristine sources); try-pointers input pins; premise index; support matrix; claims
-fixture report (`tests/roadmap/claims/check.sh --write`); the architecture-audit exposure report
-(`tests/roadmap/architecture-audit/claims/build.sh`, which also builds the libraries the fixtures
-import: one guarded run, so one build-lock admission); theorem inventory (every recorded run
-whose recorded hashes no longer match is re-run with its recorded command and re-recorded); and
-last provenance: when `provenance-evidence.py check --strict` or `replay --strict` fails, the
-earlier (committed) outputs are committed, then `scripts/generated.py regen --group provenance-gap
---group provenance` regenerates both fixtures in place (the receipts need a clean tracked tree).
+`scripts/regen.sh --list` prints the steps in order, with each one's scope and outputs; the list
+is not repeated here. Two steps need more than their line: the theorem inventory re-runs, with its
+recorded command, every recorded run whose recorded hashes no longer match, and re-records it; and
+provenance comes last: when `provenance-evidence.py check --strict` or `replay --strict` fails,
+the earlier (committed) outputs are committed, then `scripts/generated.py regen --group
+provenance-gap --group provenance` regenerates both fixtures in place (the receipts need a clean
+tracked tree).
 
 A step whose own check passes is skipped, so a second run changes nothing. Heavy steps run under
 `scripts/build-guard.py` and are retried while the lock is busy (exit 75).
 
 Scope: the `tree` steps generate the whole-tree files of `assurance/generated.json` (coverage
-inventories, premise index, provenance fixtures). They are never committed: CI regenerates them
-on every tested tree and publishes the merge queue's files on the `generated` branch
-([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every other step's output (op
-table, try-pointers pins, support matrix, claims fixture, theorem inventory, translations, CI
-matrix, trust report) is committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
+inventories, premise index, theorem inventory, provenance fixtures). They are never committed: CI
+regenerates them on every tested tree and publishes `main`'s on the `generated` branch
+([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every `pr` step that writes a file has
+it committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
 records, performance budgets, mutation kills, exporter-hash fixture records) are checked by
 `--check` and keep their own commands.

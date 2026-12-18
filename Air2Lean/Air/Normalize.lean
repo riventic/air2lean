@@ -583,18 +583,17 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let laneBitPtrs := dialect.lanePtrBitPtrs
   let laneStridePtrs := dialect.laneStridePtrs
   -- The target's alignment caps (`Layout.alignCap`): an integer's (a packed struct's backing
-  -- integer's), `f128`'s, `f80`'s, a vector's.
+  -- integer's), a float's, a vector's; and an `f80`'s words in memory (`Layout.floatWords`).
   let intCap := dialect.intAlignCap
-  let f128Cap := dialect.f128AlignCap
-  let f80Cap := dialect.f80AlignCap
   let f80Words := dialect.f80Words
   let vecCap := dialect.vecAlignCap
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
     | some (.int ..) | some (.struct _ "packed" _) => { l with alignCap := intCap }
-    | some (.float 128) => { l with alignCap := f128Cap }
-    | some (.float 80) => { l with alignCap := f80Cap, floatWords := f80Words }
+    | some (.float bits) =>
+      let l := { l with alignCap := dialect.floatAlignCap bits }
+      if bits == 80 then { l with floatWords := f80Words } else l
     | some (.vector ..) =>
       { l with packedLanes, stridedLanes, arrayLanes, unprobedLanes, alignCap := vecCap,
                x86Avx := stridedLanes && dialect.x86VecAvx,
@@ -610,7 +609,8 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            globals := raw.globals.map (externCodeGlobal raw.types),
            identities := raw.identities, externs := raw.externs, exportDecl := raw.exportDecl,
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
-           allocatorModel := raw.allocatorModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple }
+           allocatorModel := raw.allocatorModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
+           libmKey := raw.profile.libmKey }
 
 /-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.steps`), in
 pipeline order, each with its actual input and output decoded (`none` if either does not decode:

@@ -34,6 +34,26 @@ theorem add_no_overflow (a b : BitVec 64) (h : a.toNat + b.toNat < 2 ^ 64) :
     (Zig.addWithOverflow false a b).snd = 0#1 ∧ (Zig.addWithOverflow false a b).fst.toNat = a.toNat + b.toNat := by
   constructor <;> fsym_arith
 
+/-- A remainder by a nonzero divisor that is not a literal is below it and at most the dividend
+(the rank step of the `gcd` recursion, `Proofs/Recursion/Proofs.lean`; ledger
+#arith-rem-divisor-bound). -/
+theorem rem_lt_divisor (x y r : BitVec 32) (hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat) :
+    r.toNat < y.toNat ∧ r.toNat ≤ x.toNat := by
+  constructor <;> fsym_arith
+
+/-- … also next to a fact with a remainder under a binder that names its variable (no bound is
+stated for that one). -/
+theorem rem_lt_divisor_binder (x y r : BitVec 32) (hy : ¬y = 0#32)
+    (_hall : ∀ i : Nat, (x.toNat + i) % y.toNat ≤ x.toNat + i)
+    (hr : r.toNat = x.toNat % y.toNat) : r.toNat < y.toNat := by
+  fsym_arith
+
+/-- … but a remainder by a divisor that may be zero is not below it. -/
+example (x y r : BitVec 32) (_hr : r.toNat = x.toNat % y.toNat) : True := by
+  fail_if_success
+    have : r.toNat < y.toNat := by fsym_arith
+  trivial
+
 /-! ## Range conversions (the scenarios of the retired `zig_range`) -/
 
 /-- A sum that fits does not wrap. -/
@@ -509,5 +529,32 @@ example (a b : Nat) (h : a + 1 = b) : True := by
   trivial
 
 end BoolResults
+
+section Closing
+open Zig.Full Zig.Full.FAssn
+
+/-- The conclusion fixes `n` and `r`. Only the last premise determines `p`, and the
+preceding one needs the arithmetic interpretation of a word literal. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hb : n.toNat ≤ 12) (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) :
+    FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+  fsym [step]
+
+/-- The same step cannot close the goal without the bound. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) : True := by
+  fail_if_success
+    have : FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+      fsym [step]
+      done
+  trivial
+
+end Closing
 
 end SepAuto.Arith

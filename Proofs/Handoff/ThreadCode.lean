@@ -194,9 +194,6 @@ namespace ThreadHandoffCode
 
 attribute [instance] ThreadHandoffCode.encB ThreadHandoffCode.inhp
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : ThreadHandoffCode Tgt)
 
 /-- The `Box`'s layout of the instance: its mutex's contended value. -/
@@ -207,7 +204,7 @@ abbrev lo : Layout := threadLo K.M.c K.c_ok
 /-- **The producer**: from its start at `lk` to its end. -/
 theorem producer_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
     (hi : (proto K.lo K.prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (hc : m.current = 1) :
-    (proto K.lo K.prodOf).WP 1 (K.producer bPtr) (fun _ G' m' _ => m'.current = 1 ∧
+    (proto K.lo K.prodOf).WP 1 (K.producer sPtr) (fun _ G' m' _ => m'.current = 1 ∧
       (proto K.lo K.prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   rw [K.producer_eq, producerOf]
   -- the wake-up is the contract's `signal` or its `broadcast`
@@ -264,7 +261,7 @@ def loopPost (rM : Res) (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : N
 
 theorem loop_body (rM : Res) (hpl : rM.Plain) (s : K.σ) (G : ThreadId → Gh) (m : Mem)
     (d : Nat) (h : K.loopInv rM s G m d) :
-    (proto K.lo K.prodOf).WP 0 ((K.body bPtr).run s) (fun r G' m' d' =>
+    (proto K.lo K.prodOf).WP 0 ((K.body sPtr).run s) (fun r G' m' d' =>
       if K.again r.1 then K.loopInv rM r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
       else K.loopPost rM r G' m' d') G m d := by
@@ -302,7 +299,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     U_holdStep (Lo := K.lo), vOf_ready,
     wp_unlockM (Lo := K.lo) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩,
     wp_ewait (Lo := K.lo) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ _,
-    wp_join (Lo := K.lo) (prodOf := K.prodOf), Mem.Freeable.of_clocksLe,
+    wp_join (Lo := K.lo) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
     joinedAll_of_threads, K.hsw, K.b_init, K.zB_bytes, K.k_stop, tailOf, K.fin_ret, loopInv,
     loopPost, hb]
 

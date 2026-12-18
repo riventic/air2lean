@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.AutoPrim
+import ZigLean.Sep.Full.MapIface
 
 /-!
 # `fsym` on small programs (`docs/proof-automation.md`)
@@ -14,6 +15,36 @@ translator generates.
 namespace SepAuto.Walk
 
 open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+
+/-! ## A rule or a goal in a generic logic `L.T` -/
+
+/-- The goal is in a generic logic. -/
+example (L : FLogic) (c : MemM Nat) (P : FAssn) (h : L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    L.T P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h]
+
+/-- The rule is for every logic, the goal is total (the fields of `FAllocSpec L`). -/
+example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h]
+
+/-- … and partial. -/
+example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    FTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h]
+
+/-- … and with the logic given: the rule's conclusion is `FLogic.total.T …`, not unfolded. -/
+example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h FLogic.total]
+
+/-- A fixed partial contract does not prove termination. -/
+example (c : MemM Nat) (P : FAssn) (h : FLogic.partial.T P c (fun r => ⟪r = 0⟫ ⋆ P)) : True := by
+  fail_if_success
+    have : FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+      fsym [h]
+      done
+  trivial
 
 /-- Add `n` to the word at `ctx`, checked; return the new value. -/
 def bump (ctx : Ptr) (n : BitVec 64) : MemM (BitVec 64) := do
@@ -303,5 +334,74 @@ theorem result_name (p : Ptr) (v n : BitVec 64)
       (fun _ => up (pts p 8 v)) := by
   fsym
   exact h e
+
+/-! ## A callee's value against a hypothesis's (ledger #ctor-eq-injection) -/
+
+/-- A map's `get` step: the value of `k` in `m`. -/
+def getOf (m : Nat → Option (BitVec 32)) (k : Nat) : MemM (Option (BitVec 32)) := pure (m k)
+
+theorem getOf_spec (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) : FTotalTriple (R m) (getOf m k) (fun r => ⟪r = m k⟫ ⋆ R m) := by
+  unfold getOf; fsym
+
+/-- **The value of a present key is the hypothesis's**: the step gives `r = m k`, the match's
+case `r = some v`, the hypothesis `m k = some w`; together `some w = some v`, which the walk
+splits into `w = v` (one constructor on both sides), so the post's `v + 1 = w + 1` closes. -/
+theorem present_value (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (w : BitVec 32) (hk : m k = some w) :
+    FTotalTriple (R m)
+      (do match ← getOf m k with
+          | some v => pure (v + 1)
+          | none => pure 0)
+      (fun r => ⟪r = w + 1⟫ ⋆ R m) := by
+  fsym [getOf_spec]
+
+/-- The same in a list (not arithmetic: `[v] = [w]` needs `v = w` itself); the absent case is
+refuted by the hypothesis. -/
+theorem present_list (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (w : BitVec 32) (hk : m k = some w) :
+    FTotalTriple (R m)
+      (do match ← getOf m k with
+          | some v => pure [v]
+          | none => throw .unreachable)
+      (fun l => ⟪l = [w]⟫ ⋆ R m) := by
+  fsym [getOf_spec]
+
+/-- A put's step: the map with `v` at `k`. -/
+def putOf (m : Nat → Option (BitVec 32)) (k : Nat) (v : BitVec 32) :
+    MemM (Nat → Option (BitVec 32)) := pure (FMap.put m k v)
+
+theorem putOf_spec (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (k : Nat) (v : BitVec 32) :
+    FTotalTriple (R m) (putOf m k v) (fun r => ⟪r = FMap.put m k v⟫ ⋆ R m) := by
+  unfold putOf; fsym
+
+/-- **A term at two constructors refutes its branch** (ledger #ctor-term-two-ctors): after a put
+at `a`, the key `j` is read absent only if `FMap.put m a v j = none`, which in normal form is
+`j ≠ a ∧ m j = none` (`FMap.put_eq_none_iff`); with the hypothesis `m j = some w` the branch is
+unreachable. -/
+theorem present_after_put (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32))
+    (a j : Nat) (v w : BitVec 32) (hj : m j = some w) :
+    FTotalTriple (R m)
+      (do let m' ← putOf m a v
+          match m' j with
+          | some x => pure x
+          | none => throw .unreachable)
+      (fun _ => R m) := by
+  fsym [putOf_spec]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the value is the hypothesis's, not another one. -/
+example (R : (Nat → Option (BitVec 32)) → FAssn) (m : Nat → Option (BitVec 32)) (k : Nat)
+    (w : BitVec 32) (hk : m k = some w) : True := by
+  fail_if_success
+    have : FTotalTriple (R m)
+        (do match ← getOf m k with
+            | some v => pure (v + 1)
+            | none => pure 0)
+        (fun r => ⟪r = w + 2⟫ ⋆ R m) := by
+      fsym [getOf_spec]
+      done
+  trivial
 
 end SepAuto.Walk

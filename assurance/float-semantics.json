@@ -5599,34 +5599,52 @@
   },
   "module_defaults": {
     "Air2Lean.Canon": {
-      "semantics": "ieee",
+      "semantics": "ieee+compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
         "x86_64-linux"
       ],
       "correspondence": "model",
-      "reason": "Air2Lean.Canon* modules: generic canonicalization theorems (CanonSem, CanonDupCheck, CanonBoolOps, CanonCertificate) about the independent interpreter Air2Lean.Sem for every program and dialect; its float operations are the --float-semantics ieee model (Sem.lean §Floats; no ZigLean.Float.CompilerRt import)"
+      "reason": "Air2Lean.Canon* modules: generic canonicalization theorems (CanonSem, CanonDupCheck, CanonBoolOps, CanonCertificate) about the independent interpreter Air2Lean.Sem for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches both the IEEE operations and the helper ports (combined label); one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
     },
     "Air2Lean.Renumber": {
-      "semantics": "ieee",
+      "semantics": "ieee+compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
         "x86_64-linux"
       ],
       "correspondence": "model",
-      "reason": "Air2Lean.Renumber* modules: generic instruction-ID renaming theorems about the independent interpreter Air2Lean.Sem for every program and dialect; its float operations are the --float-semantics ieee model (Sem.lean §Floats; no ZigLean.Float.CompilerRt import)"
+      "reason": "Air2Lean.Renumber* modules: generic instruction-ID renaming theorems about the independent interpreter Air2Lean.Sem for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches both the IEEE operations and the helper ports (combined label); one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
     },
     "Air2Lean.Sem": {
-      "semantics": "ieee",
+      "semantics": "ieee+compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
         "x86_64-linux"
       ],
       "correspondence": "model",
-      "reason": "Air2Lean.Sem* modules: the independent interpreter of canonical AIR and its generic rewrite, refinement and simulation theorems for every program and dialect; its float operations are the --float-semantics ieee model (Sem.lean §Floats; no ZigLean.Float.CompilerRt import)"
+      "reason": "Air2Lean.Sem* modules: the independent interpreter of canonical AIR and its generic rewrite, refinement and simulation theorems for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches both the IEEE operations and the helper ports (combined label); one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
     }
   },
   "non_numerical": {},
@@ -5635,6 +5653,12 @@
       "labels": [
         "compiler-rt@0.14.1,0.15.2,0.16.0",
         "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/build-modes/FloatMod.lean": {
+      "labels": [
+        "compiler-rt@0.14.1,0.15.2,0.16.0,0.17.1"
       ],
       "correspondence": "model"
     },

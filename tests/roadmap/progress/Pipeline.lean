@@ -60,10 +60,10 @@ def main (args : List String) : IO Unit := do
   require (!(Op.asm "pause" true #["cc"] #[] #[]).isSpinHint) "clobbered asm is not a hint"
   let fs := #[fixture "spin" (.asm "pause" true #[] #[] #[]),
     fixture "yielding" (.call (.func "os.linux.sched_yield" false none) #[]) 7]
-  IO.FS.writeFile output (emit fs "ProgressPipeline" "" .ieee)
+  IO.FS.writeFile output (emit fs "ProgressPipeline" "")
   if let some directory := (args.drop 1).head? then
     for version in ZigVersion.all do
       let versioned := fs.map fun f => { f with dialect := .ofVersion version }
       IO.FS.writeFile (System.FilePath.mk directory / s!"ProgressPipeline-{version}.lean")
-        (emit versioned "ProgressPipeline" "" .ieee)
+        (emit versioned "ProgressPipeline" "")
   IO.println "Progress pipeline regressions passed"

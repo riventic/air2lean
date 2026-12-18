@@ -190,10 +190,10 @@ private partial def parseArgsGo (args : List String)
       let spawning ← match spawnPolicy with
         | none => pure .available
         | some value => (parseSpawnPolicy value).mapError (fun message => s!"{message}\n{usage}")
-      match floatSemantics with
-      | none | some "ieee" => .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics := .ieee, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
-      | some "compiler-rt" => .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics := .compilerRt, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
-      | some other => .error s!"invalid --float-semantics '{other}' (want 'ieee' or 'compiler-rt')\n{usage}"
+      let word := floatSemantics.getD FloatSemantics.ieee.name
+      let some floatSemantics := FloatSemantics.ofName? word
+        | .error s!"invalid --float-semantics '{word}' (want 'ieee' or 'compiler-rt')\n{usage}"
+      .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
     | none, _, _ => .error s!"missing <air-dir>\n{usage}"
     | _, none, _ => .error s!"missing -o <out.lean>\n{usage}"
     | _, _, none => .error s!"missing --namespace <Ns>\n{usage}"
@@ -523,7 +523,9 @@ private def run (args : List String) : IO UInt32 := do
               else
                 canonFired := canonFired.push (f.name, trusted)
                 canonTrace := canonTrace.push (f.name, fired)
-              let f := if a.assumeNoLibc then { f with dialect := { f.dialect with noLibc := true } } else f
+              -- The options that select the model travel with the function (`Dialect`): the
+              -- emitter and the AIR interpreter (`Sem`) read them there.
+              let f := { f with dialect := f.dialect.withOptions a.assumeNoLibc a.floatSemantics }
               let (checkedOne, checkNs) ← timed fun _ => check f device
               times := { times with check := times.check + checkNs }
               match checkedOne with
@@ -577,7 +579,7 @@ private def run (args : List String) : IO UInt32 := do
             -- One complete original program supplies emission and exact reference semantics;
             -- helper extraction and certificate fragmentation cannot select another graph.
             let program : Program := ⟨emissionFuncs, models⟩
-            let semantics := match a.floatSemantics with | .ieee => "ieee" | .compilerRt => "compiler-rt"
+            let semantics := a.floatSemantics.name
             -- An admission opt-in is part of the claim scope: the header records it.
             let optIns := (if a.allowUnqualified then ["unqualified-build-mode"] else []) ++
               (if a.assumeNoLibc then ["no-libc"] else []) ++
@@ -608,7 +610,7 @@ private def run (args : List String) : IO UInt32 := do
               { split with groupWeight := weight, groupConcWeight := weight }
             let split := a.splitGroupMembers.elim split fun groupMembers => { split with groupMembers }
             let ((src, parts), emitNs) ← timed fun _ =>
-              let parts := emitProgramParts program a.prefix_ a.floatSemantics a.spawnSemantics
+              let parts := emitProgramParts program a.prefix_ a.spawnSemantics
                 a.proofApi device split
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames
@@ -705,9 +707,14 @@ private def run (args : List String) : IO UInt32 := do
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let definition := declOf.getD f.name f.name
                 let api := if a.proofApi then some (proofLemmaIndex f) else none
-                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api)
+                let sites ← match Raw.parseFile text a.allocatorModel >>= Diagnostics.siteTable with
+                  | .ok sites => pure sites
+                  | .error e => throw (IO.userError s!"{airPath}: {e}")
+                let locals := localsStructName definition
+                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api
+                  locals sites)
               let spawn := match a.spawnSemantics with | .available => "available" | .fallible => "fallible"
-              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v3"),
+              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v4"),
                 ("namespace", .str a.ns), ("metadata", metadata),
                 ("translator", Lean.toJson translator), ("runtime", Lean.toJson runtime),
                 ("options", Lean.Json.mkObj ([("spawn_policy", .str spawn),

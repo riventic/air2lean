@@ -138,6 +138,24 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(report["theorems"][0]["violations"], ["hidden"])
         self.assertFalse(report["theorems"][0]["allowed"])
 
+    def test_shared_cycle_and_inventory_only_axioms(self):
+        raw = self.raw(["left"], [
+            self.node("other", "theorem", ["right"]),
+            self.node("left", "definition", ["right", "hidden"], module="ZigLean.A"),
+            self.node("right", "definition", ["left", "hidden"], module="ZigLean.B"),
+            self.node("hidden", "opaque", module="Other.Hidden"),
+            self.node("inventory", "axiom", ["unrelated"], module="ZigLean.C"),
+            self.node("unrelated", "definition", module="ZigLean.Unrelated"),
+        ], ["inventory", "missing"])
+        raw["theorems"].append({"name": "other", "module": "Proofs.Fixture", "axioms": []})
+        first, second = apply_policy(raw, self.policy)["theorems"]
+        self.assertEqual(first["runtime_modules"], ["ZigLean.A", "ZigLean.B", "ZigLean.C"])
+        self.assertEqual(second["runtime_modules"], ["ZigLean.A", "ZigLean.B"])
+        for theorem in (first, second):
+            self.assertEqual(theorem["opaque_dependencies"], ["hidden"])
+        self.assertEqual(first["violations"], ["hidden", "inventory", "missing"])
+        self.assertEqual(second["violations"], ["hidden"])
+
     def test_new_axiom_and_unused_axiom_fail(self):
         raw = self.raw([], [self.node("newAxiom", "axiom")])
         self.assertEqual(apply_policy(raw, self.policy)["status"], "fail")

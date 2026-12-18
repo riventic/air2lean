@@ -27,8 +27,9 @@ theorem swap_self_sep (p : Ptr) (x : BitVec 32) :
 
 This is a contract for the current generated `MemM` program, in explicit unmetered mode.
 Each invocation, including `n = 0`, pays its modeled frame and restores that charge on return.
-It is not an AIR/native certificate or a cost bound: recursive memory remains outside
-`Pointers.AirCert`'s fragment, and native frame adequacy retains STK-01.
+`Pointers.AirCert` relates this program to the AIR semantics, which charges the same frame
+(`Program.framed`; `addDown_step`, `addDown_sound`): every terminating AIR run is this program's.
+It is not a cost bound, and native frame adequacy retains STK-01.
 -/
 
 namespace Pointers
@@ -44,27 +45,6 @@ private theorem sumDown_ge (n : Nat) : n ≤ sumDown n := by
   cases n with
   | zero => simp [sumDown]
   | succ n => simp only [sumDown]; exact Nat.le_add_right _ _
-
-private theorem sumDown_step (n k : BitVec 32) (h : k.toNat + 1 = n.toNat) :
-    sumDown n.toNat = n.toNat + sumDown k.toNat := by
-  rw [← h]
-  rfl
-
-private theorem addDown_sum_step {n k : BitVec 32} {x y z : BitVec 64}
-    (hz : z.toNat = n.toNat) (hy : y.toNat = x.toNat + z.toNat)
-    (hk : k.toNat + (1#32).toNat = n.toNat) :
-    y.toNat + sumDown k.toNat = x.toNat + sumDown n.toNat := by
-  have hs := sumDown_step n k (by simpa using hk)
-  rw [hy, hz, hs]
-  exact Nat.add_assoc _ _ _
-
-private theorem addDown_bound_step {n k : BitVec 32} {x y z : BitVec 64}
-    (hb : x.toNat + sumDown n.toNat < 2 ^ 64)
-    (hz : z.toNat = n.toNat) (hy : y.toNat = x.toNat + z.toNat)
-    (hk : k.toNat + (1#32).toNat = n.toNat) :
-    y.toNat + sumDown k.toNat < 2 ^ 64 := by
-  rw [addDown_sum_step hz hy hk]
-  exact hb
 
 private structure AddDownInvocation where
   n : BitVec 32
@@ -85,31 +65,16 @@ private theorem addDown_group (p : Ptr) (t S : Nat) (a : AddDownInvocation) :
   refine FTotalTriple.rec_group (fun a : AddDownInvocation => addDown p a.n)
     (addDownPre p t S) (addDownPost p t S) (fun a => a.n.toNat) ?_ a
   intro a smaller
+  -- The one per-item fact: the added `n` is at most the sum it is part of (the nonoverflow
+  -- of the store follows from the precondition's bound on the sum).
   have hsum := sumDown_ge a.n.toNat
-  have hzero : a.n = 0#32 →
-      BitVec.ofNat 64 (a.value.toNat + sumDown a.n.toNat) = a.value := by
-    intro hn
-    simp [hn, sumDown]
   simp only [addDownPre] at *
   fsym
-  all_goals first
-    | apply addDown_bound_step <;> assumption
-    | -- The entry tick is paid by `unmetered`; its receipt is dropped (`EUpd.spent_drop`).
-      refine EUpd.trans (EUpd.of_imp fun r hr => ?_) (EUpd.spent_drop (n := 1))
-      dsimp [addDownPost]
-      rw [show ∀ v : BitVec 64,
-          (cur t ⋆ (sp t S a.depth ⋆ (up (pts p 8 v) ⋆ (unmetered ⋆ spent 1)))) =
-            (spent 1 ⋆ (up (pts p 8 v) ⋆ (cur t ⋆ (sp t S a.depth ⋆ unmetered))))
-          from fun _ => by ac_rfl] at hr
-      apply of_eq ?_ hr
-      apply congrArg (fun v : BitVec 64 => spent 1 ⋆ (up (pts p 8 v) ⋆
-        (cur t ⋆ (sp t S a.depth ⋆ unmetered))))
-      apply congrArg (BitVec.ofNat 64)
-      apply addDown_sum_step <;> assumption
 
 /-- `addDown` preserves the current thread and its original stack depth, updates exactly the
 owned accumulator, and preserves its unmetered execution mode. The room includes the base
-invocation's frame; no native stack or AIR correspondence claim follows from this model proof. -/
+invocation's frame. The AIR correspondence is `Pointers.AirCert` (soundness); no native stack
+claim follows from this model proof (STK-01). -/
 theorem addDown_total (p : Ptr) (n : BitVec 32) (x : BitVec 64) (t S D : Nat) :
     FTotalTriple
       (⟪x.toNat + sumDown n.toNat < 2 ^ 64 ∧ D + frameBase * (n.toNat + 1) ≤ S⟫ ⋆

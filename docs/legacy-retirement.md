@@ -328,7 +328,7 @@ The loop runs unfold the generated code and `Zig.loop` with the `zig_run` simp s
 | Sep/Owned.lean (281) | cross-allocator free/reset (M01) | Alloc | M | library (delete) |
 | Sep/ArenaClient.lean (386) | request-scoped arena client `session_spec` | Owned | M | library (delete; replaced by AllocArena Core + reset) |
 | Sep/Alloc.lean (258 -> 141) | run lemmas of the hand-written heap, `Triple.freeSentinel` (L5c: rest retired) | Block | M | library (delete after L8, L5a, L4 users) |
-| tests/roadmap/allocation-policy/Check.lean | executable regression of `AllocPolicy` | none (L5c: test-local `releaseAttempts`) | S | test (done) |
+| tests/roadmap/allocation-policy/Check.lean | executable regression of `AllocPolicy` | none (L5c: test-local `releaseAttempts`) | S | test (deleted 2026-12-17: the cases run over the translated page allocator, allocator-model.md step 5) |
 | tests/roadmap/allocator-identity/{Check,Kernel}.lean | executable + kernel check of M01 client | ArenaClient | S, M | test |
 | tests/roadmap/byte-sentinel/Check.lean, sentinel-realloc/Check.lean | executable regressions | Sentinel, RawAlloc | S each | test |
 | tests/roadmap/resize-remap/{Check,Kernel}.lean | executable + kernel check of remap | Block, Remap | S each | test |
@@ -477,7 +477,7 @@ L9 Mutex-based clients (M each, 1 agent, 1 week). Existing `MutexImpl`/`IoMutexC
 | file | proves | eff | class |
 | --- | --- | --- | --- |
 | Proofs/Sync/Mutex.lean (970) | `mutexCounter` = 4 under every schedule, no race/deadlock (Io.Mutex, 0.16) | M | proof |
-| Proofs/Threadsync/Mutex.lean (889) | same, `Thread.Mutex` (0.15.2) | M | proof |
+| Proofs/Threadsync/Mutex.lean (149) | same, `Thread.Mutex` (0.15.2) | M | done: client of `MutexImpl` over the code structure `ThreadMutexCounterCode` (`Proofs/MutexCounter/ThreadCode.lean`), 0.14.1 cases in `MutexCases.lean` |
 | Proofs/Sync/SnapshotCache.lean (803) | reader sees consistent snapshot (`MutexContract`), `cache_spec`/`cache_safe`; imports Conc.Witness | M | proof |
 | Proofs/Sync/RwLockContract.lean (217) | restricted shared-lock contract adapter (`ProtectedFacts`); imports Conc.Witness | M | proof |
 

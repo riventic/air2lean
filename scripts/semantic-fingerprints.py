@@ -22,10 +22,11 @@ import re
 from pathlib import Path
 import sys
 
-SIDECAR = "air2lean-source-map-v3"
+SIDECAR = "air2lean-source-map-v4"
 INDEX = "air2lean-semantic-fingerprint-v3"
 COMPARISON = "air2lean-proof-interface-comparison-v3"
-FIELDS = {"source", "air_name", "air_file", "definition", "proof_api", "callees", "canonical", "lines"}
+FIELDS = {"source", "air_name", "air_file", "definition", "proof_api", "callees", "canonical", "lines",
+          "locals", "sites"}
 
 sys.dont_write_bytecode = True  # importing the sibling script must not leave __pycache__
 _spec = importlib.util.spec_from_file_location(
