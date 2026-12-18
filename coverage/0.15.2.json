@@ -39779,7 +39779,7 @@
   ],
   "project_source_sha256": {
     "inventory-tool": {
-      "scripts/coverage.py": "03e0412b84ea15b56ae1ab30f4a1d5748dfe6f3023b89b1be8ab99b935407c5b",
+      "scripts/coverage.py": "a6edecafd21cac4f8f6186c2168b8872cd0d04dddde338227d001fe1e4156a24",
       "zig-patch/versions.toml": "aa9ef5de949910ece9140aa430575da48d4c018b54e283022ce154a152883d56"
     },
     "translation": {
