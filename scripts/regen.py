@@ -34,6 +34,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+import par  # noqa: E402
 PY = sys.executable
 LOCK_BUSY = 75
 WORK = ROOT / '.lake/regen'
@@ -95,7 +97,7 @@ def retry_while_busy(name, attempt, busy):
         time.sleep(120)
 
 
-def guarded(name, argv, env=None, timeout=18000, tools=(), rss_mib=6144):
+def guarded(name, argv, env=None, timeout=18000, tools=(), rss_mib=6144, jobs=1, lean_threads=1):
     """argv under scripts/build-guard.py (lock AIR2LEAN_BUILD_LOCK), retried while the lock is busy;
     its RSS limit is AIR2LEAN_REGEN_RSS_MIB, else `rss_mib` (the guard reserves that much of the
     machine's build memory budget while the step runs). The default 6144 MiB is the largest
@@ -107,7 +109,7 @@ def guarded(name, argv, env=None, timeout=18000, tools=(), rss_mib=6144):
     code = retry_while_busy(name, lambda n: run(
         [PY, 'scripts/build-guard.py', '--cwd', ROOT, '--lock-wait', wait, '--timeout', timeout,
          '--rss-mib', os.environ.get('AIR2LEAN_REGEN_RSS_MIB', rss_mib), '--log-bytes', 16 << 20,
-         '--report', report, '--log', logfile,
+         '--report', report, '--log', logfile, '--jobs', jobs, '--lean-threads', lean_threads,
          *[arg for tool in tools for arg in ('--tool', str(tool))], '--', *argv],
         env=env, check=False).returncode, lambda code: code == LOCK_BUSY)
     if code != 0:
@@ -132,9 +134,17 @@ def versions():
 
 # ------------------------------------------------------------------ steps
 
+def generation_workers():
+    """Use the requested concurrency, or sample spare cores for this phase."""
+    return min(256, par.workers() if os.environ.get('AIR2LEAN_JOBS') else par.build_workers())
+
+
 def step_translator(check):
     """`lake build air2lean`: the translator that later steps run."""
-    guarded('translator', ['lake', 'build', 'air2lean'], env=lake_env(), timeout=3600)
+    # Bound simultaneous compiler processes by the same RSS allowance as the guard.
+    slots = max(1, int(os.environ.get('AIR2LEAN_REGEN_RSS_MIB', '6144')) // 2048)
+    guarded('translator', ['lake', 'build', 'air2lean'], env=lake_env(), timeout=3600,
+            lean_threads=min(slots, generation_workers()))
 
 
 def step_gen(check):
@@ -151,7 +161,7 @@ def step_invgen(check):
     generator run, which also sees what the records do not hash (docs/invariant-synthesis.md); a
     check runs with the network disabled (`--offline`)."""
     guarded('invgen', [PY, '-B', 'scripts/invgen.py', *(['check', '--offline'] if check else ['write'])],
-            env=lake_env(), timeout=3600)
+            env=lake_env(), timeout=3600, jobs=generation_workers())
 
 
 def simple(check_argv, write_argv):
