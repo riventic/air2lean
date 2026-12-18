@@ -103,7 +103,9 @@ for v in 0.16.0 0.15.2 0.14.1; do
     if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
   done
   python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
-  (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval AllocFba.Start &&
+  # These roots import all the audited modules. Literal targets let the shared
+  # build select AllocFba without building unrelated fixture libraries.
+  (cd "$tree" && python3 -B scripts/fixtures.py build AllocFba.CreationDomain AllocFba.Eval AllocFba.Start &&
     python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
       --declaration AllocFba.Client.client_start)
 done
