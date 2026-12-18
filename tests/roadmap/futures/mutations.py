@@ -5,7 +5,8 @@
 reach the Lake libraries), builds one mutated Gen.lean per mutant below it and runs the fixture's
 own checks against it: a `runtime` mutant is run by `Futures/Runtime.lean` (every schedule of each
 program) and killed only by the `require` failure named in the table, a `proof` mutant by the
-elaboration of `Futures/Proofs.lean`, killed only by errors in the named theorems. A mutant that
+elaboration of `Futures/Proofs.lean`, a `strict` mutant by `Futures/Strict.lean`, killed only by
+errors in the named theorems. A mutant that
 fails to build, or fails for another reason, aborts the run; a survivor is a finding. Only a
 rejected mutant reports its kill (`kill`). `--self-test` checks every anchor.
 """
@@ -21,10 +22,11 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 GEN = "Futures/Gen.lean"
 RUNTIME = HERE / "Futures/Runtime.lean"
 PROOFS = HERE / "Futures/Proofs.lean"
+STRICT = HERE / "Futures/Strict.lean"
 AWAIT_VALUE_END = ("let i6 ← Zig.awaitC (α := BitVec 32) p0 i2\n    pure (.ret i6)) : Zig.CM Tgt awaitValueLocals "
                    "awaitValueExit).run' { (default : awaitValueLocals) with f := s2 }\n  Zig.free s2\n")
 
-# name -> (edits, ("runtime", message of the failing `require`) | ("proof", theorems that must fail)).
+# name -> (edits, ("runtime", failing message) | ("proof" or "strict", theorems that must fail)).
 # Each `old` occurs exactly once in the retained translation.
 MUTANTS = {
     # The task computes another function: the awaited value is not the task's result.
@@ -35,6 +37,10 @@ MUTANTS = {
     "second-await-result-dropped": ([
         ("let i8 ← pure (Zig.addWrap i6 i7)", "let i8 ← pure i6"),
     ], ("runtime", "a second await did not return the stored result for 1")),
+    # Awaiting the first handle again would lose the second task and return the wrong result.
+    "pair-reuses-first-handle": ([
+        ("let i12 ← Zig.awaitC (α := BitVec 32) p0 i7", "let i12 ← Zig.awaitC (α := BitVec 32) p0 i3"),
+    ], ("runtime", "two future results did not preserve their handles for 0")),
     # The task stores another value through its captured pointer.
     "task-write-through-capture-lost": ([
         ("Zig.store (α := BitVec 32) 4 p0 p1\n", "Zig.store (α := BitVec 32) 4 p0 (0 : BitVec 32)\n"),
@@ -57,6 +63,10 @@ MUTANTS = {
     "future-storage-leaked": ([
         (AWAIT_VALUE_END, AWAIT_VALUE_END.removesuffix("  Zig.free s2\n")),
     ], ("proof", ["awaitValue_wp"])),
+    # Freeing the future twice is illegal even if the task and the returned value are correct.
+    "owned-future-double-free": ([
+        ("  Zig.free s4\n  Zig.free s2", "  Zig.free s4\n  Zig.free s4\n  Zig.free s2"),
+    ], ("strict", ["awaitOwned_main"])),
 }
 
 
@@ -77,8 +87,17 @@ def run(work):
                 raise SystemExit(f"{name}: SURVIVED or failed for another reason (expected {how[1]!r}, exit {rc})")
             print(f"{name}: rejected by the runtime schedules: {how[1]}")
         else:
-            rc, out = run_lean(["-R", HERE, PROOFS], target, work)
-            reject(name, rc, out, PROOFS, how[1])
+            proof = PROOFS
+            if how[0] == "strict":
+                # Strict imports the generated task equations from Proofs. Rebuild them
+                # against this mutant so a stale clean olean can never furnish a proof.
+                rc, out = run_lean(["-R", HERE, "-o", target / "Futures/Proofs.olean", PROOFS], target, work)
+                if rc:
+                    sys.stderr.write(out[-3000:])
+                    raise SystemExit(f"{name}: prerequisite proofs failed before the strict check")
+                proof = STRICT
+            rc, out = run_lean(["-R", HERE, proof], target, work)
+            reject(name, rc, out, proof, how[1])
         log_kill("tests/roadmap/futures/mutations.py", name, "tests/roadmap/futures/check.sh")
 
 

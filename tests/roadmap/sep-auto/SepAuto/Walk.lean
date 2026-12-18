@@ -16,6 +16,36 @@ namespace SepAuto.Walk
 
 open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
 
+/-! ## A rule or a goal in a generic logic `L.T` -/
+
+/-- The goal is in a generic logic. -/
+example (L : FLogic) (c : MemM Nat) (P : FAssn) (h : L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    L.T P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h]
+
+/-- The rule is for every logic, the goal is total (the fields of `FAllocSpec L`). -/
+example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h]
+
+/-- … and partial. -/
+example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    FTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h]
+
+/-- … and with the logic given: the rule's conclusion is `FLogic.total.T …`, not unfolded. -/
+example (c : MemM Nat) (P : FAssn) (h : ∀ L : FLogic, L.T P c (fun r => ⟪r = 0⟫ ⋆ P)) :
+    FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+  fsym [h FLogic.total]
+
+/-- A fixed partial contract does not prove termination. -/
+example (c : MemM Nat) (P : FAssn) (h : FLogic.partial.T P c (fun r => ⟪r = 0⟫ ⋆ P)) : True := by
+  fail_if_success
+    have : FTotalTriple P (do let r ← c; pure (r + 1)) (fun r => ⟪r = 1⟫ ⋆ P) := by
+      fsym [h]
+      done
+  trivial
+
 /-- Add `n` to the word at `ctx`, checked; return the new value. -/
 def bump (ctx : Ptr) (n : BitVec 64) : MemM (BitVec 64) := do
   let e ← Zig.load (BitVec 64) 8 ctx

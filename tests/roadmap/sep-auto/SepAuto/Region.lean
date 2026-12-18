@@ -172,7 +172,63 @@ theorem aliasCheck_pre (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.s
   unfold aliasCheck
   fsym
 
+/-- **The aliasing check and the copy from owned bytes of any kind** (a `[]const u8` argument,
+which may be a constant global's bytes; `std.Io.Writer.write`'s copy into its buffer): the
+address of owned bytes (`AddrOf.bytesAt`), their distance from a separately owned region
+(`MemFacts.bytes_region_apart`) and the copy (`memcpyBytes`). -/
+theorem aliasCheck_bytes (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : n.toNat = bs.size) (hpos : 0 < n.toNat) :
+    FTotalTriple (up (regionIn p A S K 1 bd) ⋆ up (bytesAt q A' S' K' bs))
+      (do aliasCheck p q n; Zig.memcpy 1 1 1 p q n n)
+      (fun _ => up (regionIn p A S K 1 bs) ⋆ up (bytesAt q A' S' K' bs)) := by
+  unfold aliasCheck
+  fsym
+
+/-- The same between two owned byte ranges (`MemFacts.bytes_apart`). -/
+theorem aliasCheck_bytes_bytes (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : n.toNat = bs.size) (hpos : 0 < n.toNat) :
+    FTotalTriple (up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) (aliasCheck p q n)
+      (fun _ => up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) := by
+  unfold aliasCheck
+  fsym
+
+section Total
+
+attribute [local fsym_facts] MemFacts.bytes_region_total
+
+/-- **The checked sum of two separately owned sizes** (`Io.Writer.write`'s `end + bytes.len`, a
+region's size and owned bytes' of any kind) does not overflow: they hold at most `2 ^ 63` bytes
+together (`MemFacts.bytes_region_total`, opt-in). -/
+theorem total_add (n k : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : k.toNat = bs.size) :
+    FTotalTriple (up (regionIn p A S K 1 bd) ⋆ up (bytesAt q A' S' K' bs))
+      (StateT.lift (Zig.add false n k) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = bd.size + bs.size⟫ ⋆ up (regionIn p A S K 1 bd) ⋆
+        up (bytesAt q A' S' K' bs)) := by
+  fsym
+
+end Total
+
 set_option linter.unusedVariables false
+
+/-- Rejected: the sum of a region's size and another number may overflow. -/
+example (n k : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) : True := by
+  fail_if_success
+    have : FTotalTriple (up (regionIn p A S K 1 bd) ⋆ up (bytesAt q A' S' K' #[]))
+        (StateT.lift (Zig.add false n k) : MemM (BitVec 64))
+        (fun r => ⟪r.toNat = bd.size + k.toNat⟫ ⋆ up (regionIn p A S K 1 bd) ⋆
+          up (bytesAt q A' S' K' #[])) := by
+      fsym
+  trivial
+
+/-- Rejected: owned bytes checked against themselves overlap, so the panic is reachable. -/
+example (n : BitVec 64) (bs : Array Byte) (h1 : n.toNat = bs.size) (hpos : 0 < n.toNat) : True := by
+  fail_if_success
+    have : FTotalTriple (up (bytesAt q A' S' K' bs)) (aliasCheck q q n)
+        (fun _ => up (bytesAt q A' S' K' bs)) := by
+      unfold aliasCheck
+      fsym
+  trivial
 
 /-- Rejected: a region checked against itself overlaps, so the panic is reachable (the facts of
 a pair are about two separately owned atoms). -/

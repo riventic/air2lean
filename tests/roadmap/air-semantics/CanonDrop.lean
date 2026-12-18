@@ -6,7 +6,9 @@ import Air2Lean.Air.Normalize
 The boundaries of the drop theorems of `Air2Lean/SemDrop.lean` (V02) and the causal controls of
 their native binding (`CanonCertificate.dropBound`).
 
-Kernel-checked, for every program, call oracle and memory:
+Kernel-checked, for every program in which `canon.f` charges no stack frame (`Program.framed`: a
+recursive memory function's frame, which the rewrites leave alone and which can overflow before
+the body runs), call oracle and memory:
 
 * `placeholder_not_equal`: dropping Sema's dead address-0 placeholder
   (`Raw.dropDeadAllocPlaceholders`) is no equality of `Sem.execFunc`. `Sem` gives the placeholder
@@ -79,27 +81,29 @@ theorem placeholder_ok : Drop.dropOk .le dropZero noFold noTy placeholder = true
   simp only [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.fused, Drop.stuckIn, Drop.isDebug,
     placeholder, fn, dropZero, noFold] <;> rfl
 
-theorem placeholder_before (prog : Prog) (o : Oracle) (m : Zig.Mem) :
-    ((execFunc prog o placeholder []).run m).run = none := by
+theorem placeholder_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) : ((execFunc prog o placeholder []).run m).run = none := by
   have hst : evalMem placeholder (fun _ => none) ⟨0, 3, .bitcast false (.int 4 0)⟩ =
       StateT.lift stuck :=
     Drop.evalMem_stuck (D := dropZero) (fun _ _ => rfl) 0 rfl
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, placeholder, fn, argsOk, ht, execBody, execInst] <;>
+    simp only [execFunc, placeholder, fn, argsOk, ht, hf, execBody, execInst] <;>
     simp only [placeholder, fn] at hst <;> simp only [hst] <;> rfl
 
-theorem placeholder_after (prog : Prog) (o : Oracle) (m : Zig.Mem) :
+theorem placeholder_after (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) :
     ((execFunc prog o (Drop.dropFunc dropZero noFold placeholder) []).run m).run ≠ none := by
   cases ht : prog.entryTicked "canon.f" <;>
     simp only [execFunc, Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused,
-      placeholder, fn, dropZero, noFold, argsOk, ht, air_sem] <;> simp <;> rfl
+      placeholder, fn, dropZero, noFold, argsOk, ht, hf, air_sem] <;> simp <;> rfl
 
 /-- Dropping the placeholder is no equality: before the drop the function is stuck. -/
-theorem placeholder_not_equal (prog : Prog) (o : Oracle) (m : Zig.Mem) :
+theorem placeholder_not_equal (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) :
     (execFunc prog o placeholder []).run m ≠
       (execFunc prog o (Drop.dropFunc dropZero noFold placeholder) []).run m := by
   intro h
-  exact placeholder_after prog o m (h ▸ placeholder_before prog o m)
+  exact placeholder_after prog hf o m (h ▸ placeholder_before prog hf o m)
 
 /-- `%2 = ptr_elem_ptr(%0, %1)` of a `*@Vector(4, bool)` and a runtime index, of the type `t` and
 never read, then `ret void`. -/
@@ -139,25 +143,28 @@ def lanePtr : Func := lanePtrAt 8
 /-- A vector pointer and the index 9, past the count 4. -/
 def lanePtrArgs (p : Zig.Ptr) : List Value := [.ptr p, .int false 64 9]
 
-theorem lanePtr_before (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem lanePtr_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) (m : Zig.Mem)
+    (p : Zig.Ptr) :
     ((execFunc prog o lanePtr (lanePtrArgs p)).run m).run = some (.error .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, lanePtr, lanePtrAt,lanePtrArgs, fn, argsOk, ht, air_sem] <;> simp <;> rfl
+    simp only [execFunc, lanePtr, lanePtrAt,lanePtrArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> rfl
 
-theorem lanePtr_after (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem lanePtr_after (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) (m : Zig.Mem)
+    (p : Zig.Ptr) :
     ∃ m', ((execFunc prog o lanePtrAfter (lanePtrArgs p)).run m).run = some (.ok (.void, m')) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, lanePtrAfter, lanePtrArgs, fn, argsOk, ht, air_sem] <;> simp <;>
+    simp only [execFunc, lanePtrAfter, lanePtrArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;>
     exact ⟨_, rfl⟩
 
 open Lean.Order in
 /-- Dropping the dead lane pointer is no refinement: before the drop an index past the count is
 illegal behaviour in `Sem`, after it the function returns. -/
-theorem lanePtr_not_refined (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem lanePtr_not_refined (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) (p : Zig.Ptr) :
     ¬ (execFunc prog o lanePtr (lanePtrArgs p) ⊑ execFunc prog o lanePtrAfter (lanePtrArgs p)) := by
   intro h
-  obtain ⟨m', hm'⟩ := lanePtr_after prog o m p
-  have hb := lanePtr_before prog o m p
+  obtain ⟨m', hm'⟩ := lanePtr_after prog hf o m p
+  have hb := lanePtr_before prog hf o m p
   have hle : (execFunc prog o lanePtr (lanePtrArgs p)).run m ⊑
       (execFunc prog o lanePtrAfter (lanePtrArgs p)).run m := h m
   have heq := Result.eq_of_le hle fun hs => by rw [hs] at hb; cases hb
@@ -181,10 +188,11 @@ pointer formation that goes alone. -/
 def laneArgs (p : Zig.Ptr) : List Value := [.ptr p, .int false 64 0]
 
 /-- With the exported type, the function before the drop is stuck at the lane pointer. -/
-theorem lanePtr_in_range (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem lanePtr_in_range (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) (p : Zig.Ptr) :
     ((execFunc prog o lanePtr (laneArgs p)).run m).run = none := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, lanePtr, lanePtrAt,laneArgs, fn, argsOk, ht, air_sem] <;> simp <;> rfl
+    simp only [execFunc, lanePtr, lanePtrAt,laneArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> rfl
 
 /-- `lanePtr` with the lane pointer typed without a `host_size` (type 12). -/
 def lanePtrPlain : Func := lanePtrAt 12
@@ -199,10 +207,11 @@ theorem lanePtrPlain_ty : lanePtrPlain.plainPtr 12 = true ∧
 theorem lanePtrPlain_noBytes : byteLanes lanePtrPlain 7 = false := rfl
 
 /-- So `Sem` gives that lane pointer no value either: the function is stuck at it. -/
-theorem lanePtrPlain_in_range (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem lanePtrPlain_in_range (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) (p : Zig.Ptr) :
     ((execFunc prog o lanePtrPlain (laneArgs p)).run m).run = none := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, lanePtrPlain, lanePtrAt, laneArgs, fn, argsOk, ht, air_sem] <;> simp <;> rfl
+    simp only [execFunc, lanePtrPlain, lanePtrAt, laneArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> rfl
 
 /-- `≼` holds for the plain-typed lane pointer too (`lanePtrAt_ub`). -/
 theorem lanePtrPlain_ub (prog : Prog) (o : Oracle) (args : List Value) :
@@ -234,24 +243,27 @@ def itemAfter : Func :=
 
 def itemArgs (p : Zig.Ptr) : List Value := [.ptr p, .int false 64 9, .bool false]
 
-theorem itemReads_before (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem itemReads_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) (p : Zig.Ptr) :
     ((execFunc prog o itemBefore (itemArgs p)).run m).run = some (.error .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, itemBefore, itemArgs, fn, argsOk, ht, air_sem] <;> simp <;> rfl
+    simp only [execFunc, itemBefore, itemArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> rfl
 
-theorem itemReads_after (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem itemReads_after (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) (p : Zig.Ptr) :
     ∃ m', ((execFunc prog o itemAfter (itemArgs p)).run m).run =
       some (.ok (.int false 8 0, m')) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, itemAfter, itemArgs, fn, argsOk, ht, air_sem] <;> simp <;> exact ⟨_, rfl⟩
+    simp only [execFunc, itemAfter, itemArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> exact ⟨_, rfl⟩
 
 /-- Folding a `load` that is not directly after its item pointer does not preserve
 `Sem.execFunc`. -/
-theorem itemReads_not_preserved (prog : Prog) (o : Oracle) (m : Zig.Mem) (p : Zig.Ptr) :
+theorem itemReads_not_preserved (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
+    (m : Zig.Mem) (p : Zig.Ptr) :
     (execFunc prog o itemBefore (itemArgs p)).run m ≠ (execFunc prog o itemAfter (itemArgs p)).run m := by
   intro h
-  obtain ⟨m', hm'⟩ := itemReads_after prog o m p
-  rw [← h, itemReads_before prog o m p] at hm'
+  obtain ⟨m', hm'⟩ := itemReads_after prog hf o m p
+  rw [← h, itemReads_before prog hf o m p] at hm'
   cases hm'
 
 /-! ## `itemReads` on an adjacent pair is still no equality (open finding)
@@ -283,10 +295,10 @@ def adjMem : Zig.Mem :=
   { blocks := #[{ bytes := #[.int 7, .int 7, .int 7, .int 7], align := 1, kind := .heap, live := true,
                   addr := 4096 }] }
 
-theorem adj_before (prog : Prog) (o : Oracle) :
+theorem adj_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) :
     ((execFunc prog o adjBefore adjArgs).run adjMem).run = some (.error .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, adjBefore, adjArgs, fn, argsOk, ht, air_sem] <;> simp <;> rfl
+    simp only [execFunc, adjBefore, adjArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> rfl
 
 /-- `x` returns a value on the memory `m`. -/
 def returns {α : Type} (x : Zig.MemM α) (m : Zig.Mem) : Bool :=
@@ -294,17 +306,19 @@ def returns {α : Type} (x : Zig.MemM α) (m : Zig.Mem) : Bool :=
   | some (.ok _) => true
   | _ => false
 
-theorem adj_after (prog : Prog) (o : Oracle) :
+theorem adj_after (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) :
     returns (execFunc prog o adjAfter adjArgs) adjMem = true := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [returns, execFunc, adjAfter, adjArgs, fn, argsOk, ht, air_sem, types] <;> decide +kernel
+    simp only [returns, execFunc, adjAfter, adjArgs, fn, argsOk, ht, hf, air_sem, types] <;>
+    decide +kernel
 
 /-- `itemReads` does not preserve `Sem.execFunc` on an adjacent pair either. -/
-theorem itemReads_adjacent_not_preserved (prog : Prog) (o : Oracle) :
+theorem itemReads_adjacent_not_preserved (prog : Prog) (hf : prog.framed "canon.f" = false)
+    (o : Oracle) :
     (execFunc prog o adjBefore adjArgs).run adjMem ≠ (execFunc prog o adjAfter adjArgs).run adjMem := by
   intro h
-  have ha := adj_after prog o
-  simp only [returns, ← h, adj_before prog o] at ha
+  have ha := adj_after prog hf o
+  simp only [returns, ← h, adj_before prog hf o] at ha
   cases ha
 
 /-! ## What holds for the adjacent pair: the refinement that admits illegal behaviour before

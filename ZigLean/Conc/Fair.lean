@@ -45,34 +45,6 @@ variable {Tgt α : Type}
 
 /-! ## The turns of a run -/
 
-/-- One turn of `go` with `fuel` turns left after it: the picked thread and the state after its
-turn (`.inl`), or the result of the run (`.inr`). -/
-def next (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (fuel : Nat)
-    (s : State Tgt α) : (ThreadId × State Tgt α) ⊕ (Out α × Array Nat) :=
-  let ready := s.ready
-  if ready.isEmpty then
-    .inr (if s.anyRunning then some (.error .deadlock) else none, s.trace)
-  else
-  let (i, s) := s.choose o ready.size
-  let t := ready[i]!
-  if t = 0 then
-    match s.main with
-    | .done => .inr (none, s.trace)
-    | .paused p =>
-      let result := turnTrace env dispatch fuel o 0 s p
-      match result.1 with
-      | .error e => .inr (outOf e, result.2)
-      | .ok (_, some v, s) => .inr (some (.ok (v, s.mem)), s.trace)
-      | .ok (ts, none, s) => .inl (0, { s with main := ts })
-  else
-    match s.kids[t - 1]? with
-    | some (.paused p) =>
-      let result := turnTrace env dispatch fuel o t s p
-      match result.1 with
-      | .error e => .inr (outOf e, result.2)
-      | .ok (ts, _, s) => .inl (t, { s with kids := s.kids.set! (t - 1) ts })
-    | _ => .inr (none, s.trace)
-
 /-- `go` is `next` repeated. -/
 theorem go_succ (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (fuel : Nat)
     (s : State Tgt α) :
@@ -80,30 +52,16 @@ theorem go_succ (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat
       match next env dispatch o fuel s with
       | .inl (_, s') => go env dispatch o fuel s'
       | .inr r => r := by
-  simp only [go, next]
-  repeat' (first | rfl | (split <;> (try (rename_i heq; simp only [heq]))))
-
-/-- The state of a run before its first turn (`runTrace`); `none` when `main` ends or fails
-before its first sync op. -/
-def start (main : ConcM Tgt α) (m0 : Mem) (fuel : Nat) : Option (State Tgt α) :=
-  let s0 : State Tgt α := { main := .done, kids := #[], mem := { m0 with current := 0 },
-                            step := 0, trace := #[] }
-  match settle 0 s0 (main fuel s0.mem) with
-  | .ok (ts, none, s) => some { s with main := ts }
-  | _ => none
+  simp only [go, next, nextWith]
+  repeat' (first | rfl | split)
 
 theorem runTrace_of_start {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {fuel : Nat}
     {o : Nat → Nat} {main : ConcM Tgt α} {m0 : Mem} {s : State Tgt α}
     (h : start main m0 fuel = some s) :
     runTrace env dispatch fuel o main m0 = go env dispatch o fuel s := by
-  simp only [start] at h
-  simp only [runTrace]
-  split at h
-  · rename_i heq
-    rw [heq]
-    cases h
-    rfl
-  · cases h
+  simp only [start, startWith] at h
+  simp only [runTrace, startWith]
+  split at h <;> cases h <;> rfl
 
 /-- The fuel left and the state before turn `j` of `go` from `s` with fuel `fuel`; `none` once
 the run has ended. -/
@@ -220,9 +178,9 @@ theorem next_spin (o : Nat → Nat) (g a b : Nat) (M : Mem) (st : Nat) (tr : Arr
   obtain ⟨b, rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
   rcases Nat.mod_two_eq_zero_or_one (o st) with h | h
   · exact ⟨a, b + 1, { M with current := 0 }, by omega, by omega, by
-      simp [next, spinState, State.ready, State.choose, canGo, turnTrace, settle, spin, h]⟩
+      simp [next, nextWith, spinState, State.ready, State.choose, canGo, turnTrace, settle, spin, h]⟩
   · exact ⟨a + 1, b, { M with current := 1 }, by omega, by omega, by
-      simp [next, spinState, State.ready, State.choose, canGo, turnTrace, settle, spin, h]⟩
+      simp [next, nextWith, spinState, State.ready, State.choose, canGo, turnTrace, settle, spin, h]⟩
 
 theorem stateAt_spin (o : Nat → Nat) :
     ∀ j g a b M st tr, j < g → g ≤ a + 1 → g ≤ b + 1 →
@@ -277,7 +235,7 @@ theorem stateAt_one (o : Nat → Nat) (n : Nat) :
       threads := ({} : Mem).threads.push { spawner := 0, joined := false, gated := false } },
     #[1], ?_⟩
   have hr : (spinStart (n + 1)).ready = #[0] := rfl
-  simp only [stateAt, next, hr]
+  simp only [stateAt, next, nextWith, hr]
   simp [spinStart, State.choose, turnTrace, State.spawnOutcome, State.onMem, Thread.fork, Thread.forkWith,
     settle, spin, spinState, Nat.mod_one]
   all_goals rfl

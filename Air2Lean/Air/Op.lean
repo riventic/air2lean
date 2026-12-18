@@ -553,7 +553,9 @@ def panicErrorFor? (calleeName : String) : Option String :=
   if calleeName == "debug.defaultPanic" then some ".panic" else
   match panicMember? calleeName with
   | some "integerOverflow" | some "integerOutOfBounds" | some "integerPartOutOfBounds"
-  | some "shlOverflow" | some "shrOverflow" | some "shiftRhsTooBig" => some ".overflow"
+  | some "shlOverflow" | some "shrOverflow" | some "shiftRhsTooBig"
+  -- Zig 0.14's `@intCast` checks (one `integerOutOfBounds` from 0.15).
+  | some "castTruncatedData" | some "negativeToUnsigned" => some ".overflow"
   | some "outOfBounds" => some ".outOfBounds"
   | some "divideByZero" => some ".divByZero"
   | some "reachedUnreachable" => some ".unreachable"

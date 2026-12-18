@@ -16,8 +16,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full
 
 namespace SepAuto.WPCond
 
-attribute [local irreducible] Proto.WP
-
 /-- Both allowed signal phases keep the complete caller part and holder resource. -/
 theorem signal_preserves {Tgt γ : Type} (ci : CondImpl Tgt)
     {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}

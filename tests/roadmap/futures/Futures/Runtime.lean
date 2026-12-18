@@ -23,7 +23,8 @@ partial def allOutcomes {Tgt α : Type} (dispatch : Tgt → ConcM Tgt Unit) (fue
     for i in [pre.size:opts.size] do
       for c in [1:opts[i]!] do
         todo := (pre ++ Array.replicate (i - pre.size) 0 |>.push c) :: todo
-  return out
+  -- A truncated search must fail the universal outcome checks.
+  return if todo.isEmpty then out else out.push none
 
 private def bv (n : Nat) : BitVec 32 := BitVec.ofNat 32 n
 
@@ -89,6 +90,9 @@ def main : IO Unit := do
         | _ => false) s!"cancel gave an outcome other than the result or Canceled for {x}"
     require (canceled.any (· matches some (.ok (.error _)))) s!"no schedule observed Canceled for {x}"
     require (canceled.any (· matches some (.ok (.ok _)))) s!"no schedule completed before cancel for {x}"
+  for x in [0, 1, 7, 65536, 4294967295] do
+    require (onlyOk (outcomes (Futures.awaitPair ⟨⟩ (bv x) (bv 3))) (bv x * bv x - bv 9))
+      s!"two future results did not preserve their handles for {x}"
   require (onlyOk (outcomes (Futures.awaitError ⟨⟩ 0)) (.error "Zero")) "error not propagated"
   require (onlyOk (outcomes (Futures.awaitError ⟨⟩ 5)) (.ok 4)) "error-union payload not returned"
   let leaked := allOutcomes hDispatch 200 5000 leak {}

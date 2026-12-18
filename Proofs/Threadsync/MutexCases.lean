@@ -30,6 +30,7 @@ namespace Threadsync.CaseContracts.V0_15_2.H_6c696e7578
 
 open Threadsync.Gen.V0_15_2.H_6c696e7578
 
+-- BEGIN case instances source orLock
 /-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
 `SUCCESS`. -/
 theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
@@ -132,6 +133,7 @@ def mutexCode : ThreadMutexCode Tgt where
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
+-- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_6c696e7578
 
@@ -139,6 +141,7 @@ namespace Threadsync.CaseContracts.V0_15_2.H_6c696e75782d61617263683634
 
 open Threadsync.Gen.V0_15_2.H_6c696e75782d61617263683634
 
+-- BEGIN case instances source casLock
 /-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
 `SUCCESS`. -/
 theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
@@ -241,6 +244,7 @@ def mutexCode : ThreadMutexCode Tgt where
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
+-- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_6c696e75782d61617263683634
 
@@ -248,6 +252,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
+-- BEGIN case instances from orLock
 /-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
 `SUCCESS`. -/
 theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
@@ -255,7 +260,7 @@ theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false)
   unfold os_linux_errnoFromSyscall
   cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
 
-/-- `Thread.Futex.wake`'s Linux code in this profile (the clamp is a `math.cast`). -/
+/-- `Thread.Futex.wake`'s Linux code in this profile. -/
 def linuxWake : LinuxWakeCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
@@ -350,6 +355,7 @@ def mutexCode : ThreadMutexCode Tgt where
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
+-- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
@@ -357,6 +363,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
+-- BEGIN case instances from casLock
 /-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
 `SUCCESS`. -/
 theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
@@ -364,7 +371,7 @@ theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false)
   unfold os_linux_errnoFromSyscall
   cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
 
-/-- `Thread.Futex.wake`'s Linux code in this profile (the clamp is a `math.cast`). -/
+/-- `Thread.Futex.wake`'s Linux code in this profile. -/
 def linuxWake : LinuxWakeCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
@@ -459,6 +466,7 @@ def mutexCode : ThreadMutexCode Tgt where
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
+-- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 
@@ -466,6 +474,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578.MutexCounter
 
 open Threadsync.Gen.V0_14_1.H_6c696e7578 Zig.MutexCounter
 
+-- BEGIN case instances source counter
 theorem dispatch_work (p : Ptr) : dispatch (Tgt.work p) = (fun _ => ()) <$> work p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (work p)
 
@@ -546,6 +555,7 @@ def code : ThreadMutexCounterCode Tgt where
   fin := finM
   main := mutexCounter
   main_eq := mutexCounter_eq
+-- END case instances
 
 /-- **`threadsync.mutexCounter` gives 4 under every schedule** in this profile. -/
 theorem mutexCounter_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
@@ -564,6 +574,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634.MutexCou
 
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634 Zig.MutexCounter
 
+-- BEGIN case instances from counter
 theorem dispatch_work (p : Ptr) : dispatch (Tgt.work p) = (fun _ => ()) <$> work p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (work p)
 
@@ -644,6 +655,7 @@ def code : ThreadMutexCounterCode Tgt where
   fin := finM
   main := mutexCounter
   main_eq := mutexCounter_eq
+-- END case instances
 
 /-- **`threadsync.mutexCounter` gives 4 under every schedule** in this profile. -/
 theorem mutexCounter_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}

@@ -20,7 +20,8 @@ if cmp -s "$model" "$work/Alloc.lean"; then
   echo "allocation-policy mutant: $model has no line that counts a mapping's bytes" >&2
   exit 1
 fi
-tree=$repo_root/.lake/check-tree/allocation-policy-budget
+# check.sh passes its stock Zig's version: runs that share a checkout need a tree each.
+tree=$repo_root/.lake/check-tree/allocation-policy-budget${1:+-zig-$1}
 python3 -B scripts/check-tree.py create "$tree" --replace "$model=$work/Alloc.lean"
 if (cd "$tree" && python3 -B scripts/fixtures.py build AllocPolicy.Os) > "$work/build.log" 2>&1; then
   echo "allocation-policy mutant: a budget that ignores mappings survives AllocPolicy.Os" >&2

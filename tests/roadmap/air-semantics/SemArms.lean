@@ -938,6 +938,16 @@ def recursive : Func :=
     #[⟨3, tU8, .call (.func "arms.f" false none) #[.inst 0, .inst 1]⟩, ret 4 (.inst 3)]
     #[ret 5 (cU8 7)]⟩]
 
+/-- `f` run in the program of `f` alone, the running thread's stack budget set to `S` first. -/
+def budgeted (S : Nat) (f : Func) (args : List Value) : Zig.MemM Value := do
+  modify fun m => { m with stacks := #[{ budget := some S }] }
+  exec f args { funcs := #[f] }
+
+/-- The stack depth that a run of `recursive` (base case) leaves behind under the budget `S`. -/
+def frameLeft (S : Nat) : Zig.MemM Value := do
+  let _ ← budgeted S recursive [.bool false, .ptr Zig.Ptr.null]
+  pure (u64 ((← get).stackDepth (← get).current))
+
 def tryFn : Func :=
   fn #[tEU] #[⟨1, tU8, .«try» (.inst 0) #[ret 2 (cU8 99)]⟩, ret 3 (.inst 1)]
 
@@ -976,6 +986,14 @@ def flowChecks : List Check := [
   -- A recursive function that uses memory pays one step at its entry.
   ⟨"flow.entry.tick", withBytes fun p => ticks recursive [.bool false, .ptr p], .val (u64 1)⟩,
   ⟨"flow.entry.tick.pure", ticks count [u8 0], .val (u64 0)⟩,
+  -- It also charges its frame (`Zig.frameBase`, 16 bytes) to the stack budget at its entry,
+  -- before its body, and releases it at its return (`Program.framed`, STK-01).
+  ⟨"flow.entry.frame.overflow", budgeted 8 recursive [.bool false, .ptr Zig.Ptr.null],
+    .err .stackOverflow⟩,
+  ⟨"flow.entry.frame.fits", budgeted 16 recursive [.bool false, .ptr Zig.Ptr.null], .val (u8 7)⟩,
+  ⟨"flow.entry.frame.released", frameLeft 16, .val (u64 0)⟩,
+  -- A function without recursion charges no frame.
+  ⟨"flow.entry.frame.nonrecursive", budgeted 0 countMem [u8 2, .ptr Zig.Ptr.null], .val (u8 2)⟩,
   bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
@@ -1741,14 +1759,33 @@ def checks : List Check :=
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ vecChecks
 
+/-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
+the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
+never calls a handler the certificate cannot state. Checked by `main` (`panicErrorFor?` splits
+strings, which the kernel does not reduce). -/
+def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "integerPartOutOfBounds", "shlOverflow",
+    "shrOverflow", "shiftRhsTooBig", "castTruncatedData", "negativeToUnsigned", "outOfBounds",
+    "startGreaterThanEnd", "divideByZero", "reachedUnreachable", "exactDivisionRemainder",
+    "unwrapNull", "unwrapError", "forLenMismatch", "invalidEnumValue", "corruptSwitch", "call",
+    "sentinelMismatch", "copyLenMismatch", "memcpyLenMismatch", "memcpyAlias", "castToNull",
+    "incorrectAlignment", "sliceCastLenRemainder", "unexpectedErrorCode", "loadUninstantiableType",
+    "invalidErrorCode"].all (fun m =>
+      let name := "debug.FullPanic((function 'defaultPanic'))." ++ m
+      (panicOf? name).map (fun e => match e with
+        | .overflow => ".overflow" | .outOfBounds => ".outOfBounds" | .divByZero => ".divByZero"
+        | .unreachable => ".unreachable" | .panic => ".panic" | _ => "") == panicErrorFor? name)
+
 end SemArms
 
 def main : IO Unit := do
+  let results := SemArms.checks.map fun check =>
+    (check.name, decide (SemArms.outcome check.run = check.want))
+  let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
-  for check in SemArms.checks do
-    if SemArms.outcome check.run = check.want then IO.println s!"check ok {check.name}"
+  for (name, passed) in results do
+    if passed then IO.println s!"check ok {name}"
     else
       failed := failed + 1
-      IO.println s!"check FAILED {check.name}"
-  IO.println s!"checks: {SemArms.checks.length}, failed: {failed}"
+      IO.println s!"check FAILED {name}"
+  IO.println s!"checks: {results.length}, failed: {failed}"
   if failed != 0 then throw (IO.userError s!"{failed} interpreter-arm checks failed")
