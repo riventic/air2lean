@@ -55,6 +55,20 @@ def offline_prepared_tool(prepare=lambda: None):
 
 
 class FocusedLibraries(unittest.TestCase):
+    def test_standalone_checks_do_not_require_fixture_libraries(self):
+        env = {"checks": ["tests/roadmap/env-boundaries/check.sh"],
+               "run": "lake build ZigLean ZigLean.Env ZigLean.Env.Linux air2lean"}
+        device = {"checks": ["tests/roadmap/volatile-effects/check-device.sh"]}
+        for units in ([env], [device], [env, device]):
+            self.assertIsNone(fc.focused_libraries(units))
+        self.assertEqual(fc.focused_libraries([]), ())
+        for command in ("fixtures.py audit Extra", 'fixtures.py build "$target"',
+                        "fixtures.py instance A && fixtures.py mutant X",
+                        "lake -d tests/roadmap build", "ls tests/roadmap/.lake"):
+            self.assertEqual(fc.focused_libraries([dict(env, run=command)]), (), command)
+            allocator = {"checks": ["tests/roadmap/alloc-fba/check.sh"]}
+            self.assertEqual(fc.focused_libraries([allocator, dict(env, run=command)]), (), command)
+
     def test_allocator_version_checks_stay_in_the_allocator_library(self):
         unit = {"checks": ["tests/roadmap/alloc-fba/check.sh"]}
         self.assertEqual(fc.focused_libraries([unit]), ("AllocFba",))
@@ -80,6 +94,13 @@ class FocusedLibraries(unittest.TestCase):
                 script.write_text(content)
                 return {"checks": [f"tests/roadmap/{path}/check.sh"]}
             parent, nested = unit("a"), unit("a/nested")
+            (package / "alias").symlink_to(package / "a", target_is_directory=True)
+            self.assertEqual(fc.focused_libraries([{"checks": ["tests/roadmap/alias/check.sh"]}], package), ())
+            source = unit("source", "python3 scripts/fixtures.py instance source.lean")
+            self.assertIsNone(fc.focused_libraries([source], package))
+            self.assertEqual(fc.focused_libraries([source, parent], package), ("Alpha", "Beta", "Gamma"))
+            chained = unit("chained", "scripts/fixtures.py instance X && scripts/fixtures.py audit Y")
+            self.assertEqual(fc.focused_libraries([chained], package), ())
             for selection in ([parent], [nested], [parent, nested, unit("standalone")]):
                 self.assertEqual(fc.focused_libraries(selection, package), ("Alpha", "Beta", "Gamma"))
             for unknown in (unit("other", "python3 scripts/fixtures.py build Extra"),
@@ -413,6 +434,21 @@ class Passes(unittest.TestCase):
         self.assertEqual(status, 1, out + err)
         self.assertIn("FAILED the assurance extractor: command failed", err)
         self.assertFalse(marker.exists(), "a unit ran without a prepared extractor")
+
+    def test_standalone_selection_still_prepares_extractor_and_runs_the_unit(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["checks"] = ["tests/roadmap/volatile-effects/check-device.sh"]
+        with mock.patch.object(fc, "build_package", side_effect=AssertionError), \
+                mock.patch.object(fc.assumptions, "prepared_tool", wraps=offline_prepared_tool) as tool:
+            status, out, err = self.run_checks("--only", "volatile-effects")
+        self.assertEqual(status, 0, out + err)
+        tool.assert_called_once()
+        self.assertEqual(self.runs_of_unit(), 1)
+        self.assertIn("shared libraries: none (standalone)", (self.temp / "logs/progress.txt").read_text())
+        with mock.patch.object(fc, "build_package", return_value=0) as build:
+            status, out, err = self.run_checks("--rerun")
+        self.assertEqual(status, 0, out + err)
+        self.assertEqual(build.call_args.args[1], ())
 
     def test_the_fixture_package_is_built_before_the_units(self):
         # The race of 2026-11-04 (L8j): a unit rebuilt AuditClaims in the shared fixture package
