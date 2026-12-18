@@ -7,7 +7,7 @@ import BigEndian.VectorLanes.V0_15_2.X64.Gen
 
 `vector_lanes.zig` translated from its s390x-linux, mips64-linux (big endian) and x86_64-linux
 (little endian) exports by one Zig version (`check.sh`). The file of the 0.17.1 translations is
-written; the file of the 0.16.0 ones is it with that version's names (`scripts/fixtures.py
+written; the older versions use the same proofs with their own namespaces (`scripts/fixtures.py
 instance`). A vector in memory is its packed lanes' integer at the profile's order, lane 0 the most
 significant at big endian (`Zig.Vec.packedEncOf`), and a lane pointer reads and writes the lane's
 bits of that integer (`Zig.loadLaneOf`, `Zig.storeLaneOf`). Each value below is the one
