@@ -138,7 +138,8 @@ base's block (`getelementptr inbounds`, MM-3). After it, `Sem` loads from the it
 and forms no pointer from the base. With `%0` one byte before a live block and `%1 = 1`, the
 function before the fold is `.illegal` and the function after it returns byte 0 of the block
 (`CanonDrop.itemReads_adjacent_not_preserved`). So `itemReads` has no equality theorem over
-today's `Sem`, and it stays on the `trusted-Canon` lines.
+today's `Sem`. A claim of no illegal behaviour still trusts the rewrite even where the
+certificate reports it on `ub-refined-Canon`.
 
 Two more differences are expected by reading the two arms of `Sem.evalMem`, and are not
 kernel-checked: the load before the fold uses the alignment of the item pointer's type, the

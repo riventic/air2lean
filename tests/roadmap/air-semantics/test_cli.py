@@ -276,8 +276,7 @@ def check_bound_rewrites(binary, work):
                                'slices.sentinelArr': ([], [dtc]),
                                'slices.copyWithin': ([fro], [fro, dtc])},
         # `boolOps` (a `bool` `bit_and`/`bit_or`, `BoolOps.execFunc_boolOps`) goes too.
-        # A duplicate with an integer constant past a store (`writeTable`) or a load (`sentinelArr`,
-        # whose `itemReads` stays trusted), in each version that has it.
+        # A duplicate with an integer constant past a store (`writeTable`) or a load (`sentinelArr`).
         ('0.14.1', 'layout'): {'layout.writeTable': ([], [dtc])},
         ('0.16.0', 'layout'): {'layout.writeTable': ([], [dtc])},
         ('0.16.0', 'slices'): {'slices.sentinelArr': ([], ['itemReads', dtc])},
@@ -307,18 +306,38 @@ def check_bound_rewrites(binary, work):
                 assert got == (want_trusted, want_fired), (version, ex, name, got)
         # A rewrite bound only up to `≼` (`itemReads`) is off `trusted-Canon` but on
         # `ub-refined-Canon`: a claim of no illegal behaviour still trusts it, a claim about a run
-        # free of illegal behaviour does not.
-        want_ub = UB_REFINED.get((version, ex), {})
-        assert report_line(text, 'ub-refined-Canon') == want_ub, (version, ex)
+        # that is neither stuck nor illegal does not.
+        want_ub = {f'{ex}.{name}': ['itemReads'] for name in UB_ITEM_READS[version, ex]}
+        got_ub = report_line(text, 'ub-refined-Canon')
+        assert got_ub == want_ub, (version, ex, got_ub, want_ub)
+        unbound = {f'{ex}.{name}' for name in TRUSTED_ITEM_READS.get((version, ex), ())}
+        assert {n for n, ps in trusted.items() if 'itemReads' in ps} == unbound, (version, ex, trusted)
+        assert {n for n, ps in fired.items() if 'itemReads' in ps} == unbound | set(want_ub), (version, ex, fired)
+        strong, defined = claim_trusted(text, needs_le=True), claim_trusted(text, needs_le=False)
         for name, ub in want_ub.items():
-            assert set(ub) <= set(claim_trusted(text, needs_le=True)[name]), (version, ex, name)
-            assert not set(ub) & set(claim_trusted(text, needs_le=False)[name]), (version, ex, name)
+            assert set(ub) <= set(strong[name]), (version, ex, name)
+            assert not set(ub) & set(defined[name]), (version, ex, name)
 
 
-# The functions of check_bound_rewrites whose report has a `ub-refined-Canon` line, and its rewrites.
-UB_REFINED = {
-    ('0.16.0', 'slices'): {'slices.sentinelArr': ['itemReads']},
-    ('0.17.1', 'slices'): {'slices.sentinelArr': ['itemReads']},
+# Adjacent item pointer and load pairs meeting Drop.pairOk and Drop.foldOk.
+SLICE_ITEMS = ('at', 'bumpAt', 'indexOfScalar', 'localArr', 'prevItem', 'second', 'sentinelArr', 'sumZ')
+UB_ITEM_READS = {
+    ('0.14.1', 'layout'): ('bumpTagged', 'laneSet'),
+    ('0.15.2', 'layout'): ('bumpTagged', 'laneSet'),
+    ('0.15.2', 'lists'): ('allocatorWord',),
+    ('0.15.2', 'slices'): ('bumpAt', 'indexOfScalar'),
+    ('0.16.0', 'layout'): ('bumpTagged', 'laneSet', 'wordByte'),
+    ('0.16.0', 'slices'): SLICE_ITEMS,
+    ('0.17.1', 'layout'): ('bumpTagged', 'wordByte'),
+    ('0.17.1', 'slices'): SLICE_ITEMS,
+}
+
+# localArr folds whole-array loads with array_elem_val, outside Drop.pairOk.
+# lowByte's item pointer has alignment 4 where Drop.foldOk requires min(4, 1).
+TRUSTED_ITEM_READS = {
+    ('0.15.2', 'slices'): ('localArr',),
+    ('0.16.0', 'layout'): ('lowByte',),
+    ('0.17.1', 'layout'): ('lowByte',),
 }
 
 

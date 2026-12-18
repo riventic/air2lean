@@ -521,11 +521,10 @@ nor that a function is inside the semantic fragment. The historical 2,421-functi
 cohort is not such a coverage count; the narrower emission-certificate fragment is not a
 classifier for all of Sem, and no unsupported count is inferred.
 
-This debug-ID mapping and the renaming below are the kernel-checked parts of Canon that a
-certificate report uses (the drop theorems further below are proved but not yet bound in a
-report). All other canonicalization passes, normalization and actual Raw/snapshot binding retain
-TRU-02;
-the interpreter retains SEM-06 and the existing memory-model premises. V01/V02 remain open.
+The debug-ID mapping, renaming and other rewrite theorems below are kernel-checked. The
+certificate report relies on TRU-02 for normalization and binding the actual Raw snapshots to
+these theorems. Rewrites without a binding remain trusted. The interpreter retains SEM-06 and
+the existing memory-model premises. V01/V02 remain open.
 
 #### Generic renaming theorem and native binding
 
@@ -668,9 +667,12 @@ another size and a later reader of the pointer; for a formation that goes alone 
 reader in a nested body, and an unread `load`, which is no formation). Two shapes that `Raw.itemReads` produces do not
 bind and stay rejected: a pair with debug instructions between the pointer and its `load` (the
 rewrite skips them, `dropFunc` folds only neighbours), and the third pattern (`load` then
-`array_elem_val`). The certificate path does not call it yet: that needs the snapshots
-around each rewrite in `Raw.canonicalizeTraced`, and the decision whether a refinement takes a
-rewrite off the `trusted-Canon` line.
+`array_elem_val`). The certificate path checks the snapshots around each rewrite in
+`Raw.canonicalizeTraced` with `CanonCertificate.boundRel`. For example, on the 0.15.2 goldens
+`lists.allocatorWord` has an adjacent pointer and load and its `itemReads` appears on
+`ub-refined-Canon`. The whole-array loads in `slices.localArr` leave `itemReads` on
+`trusted-Canon`. The CLI test also checks the alignment boundary in `layout.lowByte` on
+0.16.0 and 0.17.1, where the item pointer has alignment 4 and `Drop.foldOk` requires 1.
 
 `dropDeadRuntimeLanePtrs` is covered by `Drop.execFunc_drop_ub` and by nothing stronger. The
 dropped `ptr_elem_ptr` reads a live vector
