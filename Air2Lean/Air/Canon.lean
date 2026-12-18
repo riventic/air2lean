@@ -83,8 +83,8 @@ supported version, so one translation (and the proofs over it) serves all versio
    a constant global, points every live use at it, and rewrites the local's now-dead `alloc` and
    stores to `bitcast` of the integer 0 to the `alloc`'s pointer type (0.15.2, 0.16.0;
    0.14.1 uses an ordinary `u8` identity cast of 0, which we keep). Liveness marks these and
-   their field/element pointers
-   unused, so no code is generated for them. The pass drops them when nothing but other such
+   their field/element pointers unused, so no code is generated for them. The pass drops
+   them when nothing but other such
    pointers and debug instructions reads them; a read one is rejected by `Check.lean`.
 6. `dropDeadRuntimeLanePtrs`. For `v[i] = x` with a runtime index into a vector whose lanes are
    bit-packed, 0.14.1 and 0.15.2 make a lane pointer with `vector_index: "runtime"` that nothing
@@ -689,21 +689,28 @@ def dropDeadAllocPlaceholders (f : RawFunc) : RawFunc := Id.run do
         if let (some t, some (.int s 0)) := (i.ty, (i.args[0]? : Option Val)) then
           if t == s && f.types[t]? == some (.int false 8) then zeros := zeros.insert i.id
   if zeros.isEmpty && !all.any placeholder then return f
-  -- The placeholders and, to a fixpoint, the projections of one.
+  -- Pointer placeholders are stuck, so projections through a bitcast are
+  -- stuck too. A byte identity is a value. Its projections must stay within
+  -- the silent address formations covered by Drop.aloneOk.
   let mut dead : Std.HashSet InstId := {}
   for i in all do
     if placeholder i then dead := dead.insert i.id
-    if !zeros.isEmpty && allocAddressTags.contains i.tag then
-      if let some (.inst p) := (i.args[0]? : Option Val) then
-        if zeros.contains p then dead := dead.insert i.id
-  if dead.isEmpty then return f
+  let mut addresses : Std.HashSet InstId := zeros
   let mut changed := true
   while changed do
     changed := false
     for i in all do
       if !dead.contains i.id && allocProjectionTags.contains i.tag then
         if let some (.inst p) := (i.args[0]? : Option Val) then
-          if dead.contains p then dead := dead.insert i.id; changed := true
+          if addresses.contains p then
+            if allocAddressTags.contains i.tag then
+              addresses := addresses.insert i.id
+              dead := dead.insert i.id
+              changed := true
+          else if dead.contains p then
+            dead := dead.insert i.id
+            changed := true
+  if dead.isEmpty then return f
   -- Every non-debug reader must itself go.
   let read := all.any fun i => !isDbgTag i.tag && !dead.contains i.id && i.uses.any dead.contains
   if read then return f

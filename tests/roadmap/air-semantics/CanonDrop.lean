@@ -495,6 +495,10 @@ def main : IO Unit := do
     #[inst 3 "load" 2 #[.inst 1], inst 4 "ret" 1 #[.inst 3]] }
   expect "read field pointer retained" true
     ((Raw.dropDeadAllocPlaceholders live).body.size == live.body.size)
+  let cast := { raw with body := raw.body.pop ++
+    #[inst 3 "bitcast" 3 #[.inst 1], inst 4 "ret" 1 #[.inst 0]] }
+  expect "byte-rooted projection cannot erase an unchecked cast" true
+    ((Raw.dropDeadAllocPlaceholders cast).body == cast.body)
   let newer := { raw with version? := some .v0_15_2, profile }
   expect "ordinary u8 on later versions retained" true
     ((Raw.dropDeadAllocPlaceholders newer).body.size == newer.body.size)
