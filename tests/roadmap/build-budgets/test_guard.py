@@ -114,9 +114,9 @@ def fixture_pause():
                 "--", sys.executable, "-c", source]
         return args, report, log
 
-    def run_guard(self, source, *options):
+    def run_guard(self, source, *options, deadline=12):
         args, report, log = self.command(source, *options)
-        result = subprocess.run(args, capture_output=True, text=True, timeout=12)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=deadline)
         self.assertTrue(report.is_file(), result.stderr)
         return result, json.loads(report.read_text()), log
 
@@ -1411,10 +1411,10 @@ os._exit(0)
                 "--sub-admission", "--timeout", "5", "--interval", "0.02", "--grace", "0.1", *options]
         return args + (["--report", str(report)] if report else []) + ["--", sys.executable, "-c", source]
 
-    def in_elastic(self, inner, *outer):
+    def in_elastic(self, inner, *outer, deadline=12):
         """Run `inner` (a guard's argv) in an elastic guard's workload: (outer result, report, log)."""
         source = "import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner
-        return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer)
+        return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer, deadline=deadline)
 
     def test_a_sub_admission_that_ends_between_the_process_table_and_the_leaf_roots_is_not_charged_to_the_enclosing_guard(self):
         # The enclosing guard reads the process table, then the leaf roots (`run`, `outside_leaves`).
@@ -1581,7 +1581,9 @@ os._exit(0)
                   f"if p.exists() else 1; p.write_text('x' * n); print('run', n); "
                   "block = bytearray(320 << 20); time.sleep(30 if n == 1 else 0)")
         inner = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800", report=report)
-        result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB)
+        # The enclosing workload includes two five-second attempts plus the
+        # first attempt's teardown. Keep the inner limits and retry assertions.
+        result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "15", deadline=22)
         self.assertEqual(result.returncode, 0, log.read_text() + json.dumps(outer))
         evidence = json.loads(report.read_text())
         self.assertEqual((evidence["outcome"], evidence.get("error")), ("success", None))
