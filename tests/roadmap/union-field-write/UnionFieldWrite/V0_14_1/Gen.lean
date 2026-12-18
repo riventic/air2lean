@@ -98,8 +98,10 @@ def PS2__enum_1.toBits : PS2__enum_1 → BitVec 5
   | .a => (0 : BitVec 5)
   | .b => (1 : BitVec 5)
 
-def PS2__enum_1.ofInt? (v : Int) : Option PS2__enum_1 :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def PS2__enum_1.tags : Zig.TagTree PS2__enum_1 :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def PS2__enum_1.ofInt? (v : Int) : Option PS2__enum_1 := Zig.TagTree.find? PS2__enum_1.tags v
 
 def PS2__enum_1.isNamed (_ : PS2__enum_1) : Bool := true
 
@@ -171,8 +173,10 @@ def E.toBits : E → BitVec 8
   | .a => (0 : BitVec 8)
   | .b => (1 : BitVec 8)
 
-def E.ofInt? (v : Int) : Option E :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def E.tags : Zig.TagTree E :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def E.ofInt? (v : Int) : Option E := Zig.TagTree.find? E.tags v
 
 def E.isNamed (_ : E) : Bool := true
 
@@ -346,8 +350,10 @@ def UTag.toBits : UTag → BitVec 1
   | .q => (0 : BitVec 1)
   | .w => (1 : BitVec 1)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .q else if v = 1 then Option.some .w else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .q .nil) 1 .w .nil)
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -365,8 +371,10 @@ def QTag.toBits : QTag → BitVec 1
   | .q => (0 : BitVec 1)
   | .w => (1 : BitVec 1)
 
-def QTag.ofInt? (v : Int) : Option QTag :=
-  if v = 0 then Option.some .q else if v = 1 then Option.some .w else Option.none
+def QTag.tags : Zig.TagTree QTag :=
+  (.node (.node .nil 0 .q .nil) 1 .w .nil)
+
+def QTag.ofInt? (v : Int) : Option QTag := Zig.TagTree.find? QTag.tags v
 
 def QTag.isNamed (_ : QTag) : Bool := true
 
@@ -384,8 +392,10 @@ def PU2Tag.toBits : PU2Tag → BitVec 1
   | .b => (0 : BitVec 1)
   | .s => (1 : BitVec 1)
 
-def PU2Tag.ofInt? (v : Int) : Option PU2Tag :=
-  if v = 0 then Option.some .b else if v = 1 then Option.some .s else Option.none
+def PU2Tag.tags : Zig.TagTree PU2Tag :=
+  (.node (.node .nil 0 .b .nil) 1 .s .nil)
+
+def PU2Tag.ofInt? (v : Int) : Option PU2Tag := Zig.TagTree.find? PU2Tag.tags v
 
 def PU2Tag.isNamed (_ : PU2Tag) : Bool := true
 
@@ -403,8 +413,10 @@ def PUTag.toBits : PUTag → BitVec 1
   | .b => (0 : BitVec 1)
   | .s => (1 : BitVec 1)
 
-def PUTag.ofInt? (v : Int) : Option PUTag :=
-  if v = 0 then Option.some .b else if v = 1 then Option.some .s else Option.none
+def PUTag.tags : Zig.TagTree PUTag :=
+  (.node (.node .nil 0 .b .nil) 1 .s .nil)
+
+def PUTag.ofInt? (v : Int) : Option PUTag := Zig.TagTree.find? PUTag.tags v
 
 def PUTag.isNamed (_ : PUTag) : Bool := true
 
@@ -422,8 +434,10 @@ def PTag.toBits : PTag → BitVec 1
   | .p => (0 : BitVec 1)
   | .w => (1 : BitVec 1)
 
-def PTag.ofInt? (v : Int) : Option PTag :=
-  if v = 0 then Option.some .p else if v = 1 then Option.some .w else Option.none
+def PTag.tags : Zig.TagTree PTag :=
+  (.node (.node .nil 0 .p .nil) 1 .w .nil)
+
+def PTag.ofInt? (v : Int) : Option PTag := Zig.TagTree.find? PTag.tags v
 
 def PTag.isNamed (_ : PTag) : Bool := true
 
@@ -441,8 +455,10 @@ def NTag.toBits : NTag → BitVec 1
   | .q => (0 : BitVec 1)
   | .w => (1 : BitVec 1)
 
-def NTag.ofInt? (v : Int) : Option NTag :=
-  if v = 0 then Option.some .q else if v = 1 then Option.some .w else Option.none
+def NTag.tags : Zig.TagTree NTag :=
+  (.node (.node .nil 0 .q .nil) 1 .w .nil)
+
+def NTag.ofInt? (v : Int) : Option NTag := Zig.TagTree.find? NTag.tags v
 
 def NTag.isNamed (_ : NTag) : Bool := true
 
@@ -451,8 +467,11 @@ instance : Zig.Packed NTag 1 where
   ofBits b := (NTag.ofInt? (Zig.val false b)).getD default
   valid b := (NTag.ofInt? (Zig.val false b)).isSome
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure copyBackLocals where
   c : Zig.Ptr

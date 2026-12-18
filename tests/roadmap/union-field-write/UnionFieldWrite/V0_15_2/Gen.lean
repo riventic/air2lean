@@ -98,8 +98,10 @@ def PS2__enum_1.toBits : PS2__enum_1 → BitVec 5
   | .a => (0 : BitVec 5)
   | .b => (1 : BitVec 5)
 
-def PS2__enum_1.ofInt? (v : Int) : Option PS2__enum_1 :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def PS2__enum_1.tags : Zig.TagTree PS2__enum_1 :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def PS2__enum_1.ofInt? (v : Int) : Option PS2__enum_1 := Zig.TagTree.find? PS2__enum_1.tags v
 
 def PS2__enum_1.isNamed (_ : PS2__enum_1) : Bool := true
 
@@ -171,8 +173,10 @@ def E.toBits : E → BitVec 8
   | .a => (0 : BitVec 8)
   | .b => (1 : BitVec 8)
 
-def E.ofInt? (v : Int) : Option E :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def E.tags : Zig.TagTree E :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def E.ofInt? (v : Int) : Option E := Zig.TagTree.find? E.tags v
 
 def E.isNamed (_ : E) : Bool := true
 
@@ -337,8 +341,11 @@ instance : Zig.Enc ErrorView where
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 8 bs⟩
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure copyBackLocals where
   c : Zig.Ptr

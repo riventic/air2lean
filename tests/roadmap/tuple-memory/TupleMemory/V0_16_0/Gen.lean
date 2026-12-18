@@ -13,8 +13,10 @@ def UTag.toBits : UTag → BitVec 1
   | .none => (0 : BitVec 1)
   | .pair => (1 : BitVec 1)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .none else if v = 1 then Option.some .pair else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .none .nil) 1 .pair .nil)
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -97,8 +99,8 @@ instance : Zig.Enc Holder where
   encode v := Zig.Enc.fields 12 [(8, Zig.Enc.encode v.tag), (0, (letI : Zig.Enc (BitVec 16 × BitVec 32) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 32))); Zig.Enc.encode v.pair))]
   decode bs := do pure { tag := ← Zig.Enc.decodeAt bs 8, pair := ← (letI : Zig.Enc (BitVec 16 × BitVec 32) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 32))); Zig.Enc.decodeAt bs 0) }
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: tuple_memory.g3
   ((letI : Zig.Enc (BitVec 8 × BitVec 32 × BitVec 8) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.tupleLast 12 4 8 (inferInstance : Zig.Enc (BitVec 8)))); Zig.Enc.encode ((((0 : BitVec 8), (0 : BitVec 32), (0 : BitVec 8)) : BitVec 8 × BitVec 32 × BitVec 8) : BitVec 8 × BitVec 32 × BitVec 8)), 4, .global),
   -- 1: tuple_memory.ge
@@ -119,6 +121,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (Zig.Enc.encode (U.none : U), 8, .global),
   -- 9: a constant
   (Zig.Enc.encode ((#v[(0 : BitVec 8)] : Vector (BitVec 8) 1) : Vector (BitVec 8) 1), 1, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure sumPtrLocals where
   deriving Inhabited

@@ -15,8 +15,10 @@ def WideTag.toBits : WideTag → BitVec 32
   | .half => (1 : BitVec 32)
   | .cells => (2 : BitVec 32)
 
-def WideTag.ofInt? (v : Int) : Option WideTag :=
-  if v = 0 then Option.some .none else if v = 1 then Option.some .half else if v = 2 then Option.some .cells else Option.none
+def WideTag.tags : Zig.TagTree WideTag :=
+  (.node (.node .nil 0 .none .nil) 1 .half (.node .nil 2 .cells .nil))
+
+def WideTag.ofInt? (v : Int) : Option WideTag := Zig.TagTree.find? WideTag.tags v
 
 def WideTag.isNamed (_ : WideTag) : Bool := true
 
@@ -132,8 +134,10 @@ def OuterTag.toBits : OuterTag → BitVec 64
   | .inner => (0 : BitVec 64)
   | .none => (1 : BitVec 64)
 
-def OuterTag.ofInt? (v : Int) : Option OuterTag :=
-  if v = 0 then Option.some .inner else if v = 1 then Option.some .none else Option.none
+def OuterTag.tags : Zig.TagTree OuterTag :=
+  (.node (.node .nil 0 .inner .nil) 1 .none .nil)
+
+def OuterTag.ofInt? (v : Int) : Option OuterTag := Zig.TagTree.find? OuterTag.tags v
 
 def OuterTag.isNamed (_ : OuterTag) : Bool := true
 
@@ -161,8 +165,10 @@ def BareTag.toBits : BareTag → BitVec 1
   | .byte => (0 : BitVec 1)
   | .pair => (1 : BitVec 1)
 
-def BareTag.ofInt? (v : Int) : Option BareTag :=
-  if v = 0 then Option.some .byte else if v = 1 then Option.some .pair else Option.none
+def BareTag.tags : Zig.TagTree BareTag :=
+  (.node (.node .nil 0 .byte .nil) 1 .pair .nil)
+
+def BareTag.ofInt? (v : Int) : Option BareTag := Zig.TagTree.find? BareTag.tags v
 
 def BareTag.isNamed (_ : BareTag) : Bool := true
 
@@ -320,8 +326,10 @@ def MixedTag.toBits : MixedTag → BitVec 32
   | .res => (0 : BitVec 32)
   | .raw => (1 : BitVec 32)
 
-def MixedTag.ofInt? (v : Int) : Option MixedTag :=
-  if v = 0 then Option.some .res else if v = 1 then Option.some .raw else Option.none
+def MixedTag.tags : Zig.TagTree MixedTag :=
+  (.node (.node .nil 0 .res .nil) 1 .raw .nil)
+
+def MixedTag.ofInt? (v : Int) : Option MixedTag := Zig.TagTree.find? MixedTag.tags v
 
 def MixedTag.isNamed (_ : MixedTag) : Bool := true
 
@@ -410,8 +418,10 @@ def LowTag.toBits : LowTag → BitVec 1
   | .wide => (0 : BitVec 1)
   | .pair => (1 : BitVec 1)
 
-def LowTag.ofInt? (v : Int) : Option LowTag :=
-  if v = 0 then Option.some .wide else if v = 1 then Option.some .pair else Option.none
+def LowTag.tags : Zig.TagTree LowTag :=
+  (.node (.node .nil 0 .wide .nil) 1 .pair .nil)
+
+def LowTag.ofInt? (v : Int) : Option LowTag := Zig.TagTree.find? LowTag.tags v
 
 def LowTag.isNamed (_ : LowTag) : Bool := true
 
@@ -533,12 +543,15 @@ instance : Zig.Enc Holder where
   encode v := Zig.Enc.fields 80 [(32, Zig.Enc.encode v.head), (36, Zig.Enc.encode v.ext), (40, Zig.Enc.encode v.wide), (0, Zig.Enc.encode v.low), (76, Zig.Enc.encode v.bare), (16, Zig.Enc.encode v.outer), (52, Zig.Enc.encode v.maybe), (68, (letI : Zig.Enc (Except Zig.ErrName (Ext)) := Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Ext))); Zig.Enc.encode v.res))]
   decode bs := do pure { head := ← Zig.Enc.decodeAt bs 32, ext := ← Zig.Enc.decodeAt bs 36, wide := ← Zig.Enc.decodeAt bs 40, low := ← Zig.Enc.decodeAt bs 0, bare := ← Zig.Enc.decodeAt bs 76, outer := ← Zig.Enc.decodeAt bs 16, maybe := ← Zig.Enc.decodeAt bs 52, res := ← (letI : Zig.Enc (Except Zig.ErrName (Ext)) := Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Ext))); Zig.Enc.decodeAt bs 68) }
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: union_bases.table
   (Zig.Enc.encode (({ head := (1 : BitVec 32), ext := (⟨Zig.Raw.init 4 ((#v[(17 : BitVec 8), (34 : BitVec 8), (51 : BitVec 8), (68 : BitVec 8)] : Vector (BitVec 8) 4) : Vector (BitVec 8) 4)⟩ : Ext), wide := (Wide.cells (#v[(100 : BitVec 16), (101 : BitVec 16), (102 : BitVec 16)] : Vector (BitVec 16) 3)), low := (Low.pair (#v[(30 : BitVec 8), (31 : BitVec 8)] : Vector (BitVec 8) 2)), bare := (Bare.pair (#v[(40 : BitVec 8), (41 : BitVec 8)] : Vector (BitVec 8) 2)), outer := (Outer.inner ({ a := (50 : BitVec 8), bare := (Bare.pair (#v[(51 : BitVec 8), (52 : BitVec 8)] : Vector (BitVec 8) 2)) } : Inner)), maybe := (some (Wide.cells (#v[(200 : BitVec 16), (201 : BitVec 16), (202 : BitVec 16)] : Vector (BitVec 16) 3))), res := (.ok (⟨Zig.Raw.init 4 ((16909060 : BitVec 32) : BitVec 32)⟩ : Ext) : Except Zig.ErrName (Ext)) } : Holder) : Holder), 4, .constGlobal),
   -- 1: union_bases.mixed
   (Zig.Enc.encode ((Mixed.raw (#v[(60 : BitVec 8), (61 : BitVec 8), (62 : BitVec 8), (63 : BitVec 8)] : Vector (BitVec 8) 4)) : Mixed), 1, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure barePairPtrLocals where
   deriving Inhabited

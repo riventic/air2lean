@@ -116,6 +116,7 @@ globs = [
   "ZigLean.Sep.Heap",
   "ZigLean.Simp",
   "ZigLean.SimpAttr",
+  "ZigLean.TagTree",
   "ZigLean.Union",
   "ZigLean.Vec",
   "ZigLean.VecMem",

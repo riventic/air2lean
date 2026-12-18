@@ -15,8 +15,11 @@ instance : Zig.Enc Event where
   encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.time), (8, Zig.Enc.encode v.seq)]
   decode bs := do pure { time := ← Zig.Enc.decodeAt bs 0, seq := ← Zig.Enc.decodeAt bs 8 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The routine of this profile's transcendental functions (premise MTH-02). -/
 def libmImpl : Zig.LibmImpl := ⟨"0.16.0 aarch64-macos.13.0...15.6-none none apple_m1 aes,aggressive_fma,alternate_sextload_cvt_f32_pattern,altnzcv,am,arith_bcc_fusion,arith_cbz_fusion,ccdp,ccidx,ccpp,complxnum,contextidr_el2,crc,disable_latency_sched_heuristic,dit,dotprod,el2vmsa,el3,flagm,fp16fml,fp_armv8,fptoint,fullfp16,fuse_address,fuse_aes,fuse_arith_logic,fuse_crypto_eor,fuse_csel,fuse_literals,jsconv,lor,lse,lse2,mpam,neon,nv,pan,pan_rwv,pauth,perfmon,predres,ras,rcpc,rcpc_immo,rdm,sb,sel2,sha2,sha3,specrestrict,ssbs,store_pair_suppress,tlb_rmi,tracev8_4,uaops,v8_1a,v8_2a,v8_3a,v8_4a,v8a,vh,zcm_fpr64,zcm_gpr64,zcz,zcz_gp"⟩

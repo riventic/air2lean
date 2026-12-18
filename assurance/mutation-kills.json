@@ -216,7 +216,7 @@
         "kind": "diff",
         "target": "variants"
       },
-      "block_sha256": "b81c728a88a2d306896286771ac027aa946e838f1ebbb1b0650a3391b61c1983"
+      "block_sha256": "1d5da38994455b65ff1d47dc1fcb4dc82cdc4b2ad9dc070526123a8c35806e05"
     },
     "f": {
       "killed_by": {
@@ -3661,6 +3661,20 @@
         "target": "tests/roadmap/dispatch/check.sh"
       },
       "block_sha256": "f3b9f32f9dab236645ce525c6a852ec32c4c4fb0c85c258d1ae6de3efbebd7b1"
+    },
+    "tests/roadmap/emit-large/enum_mutants.sh#tag-tree-item-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/emit-large/check.sh"
+      },
+      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b"
+    },
+    "tests/roadmap/emit-large/enum_mutants.sh#tag-tree-node-misplaced": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/emit-large/check.sh"
+      },
+      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b"
     },
     "tests/roadmap/emit-large/mutants.sh#prefix-resume-order": {
       "killed_by": {
