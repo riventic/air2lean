@@ -114,9 +114,9 @@ def fixture_pause():
                 "--", sys.executable, "-c", source]
         return args, report, log
 
-    def run_guard(self, source, *options):
+    def run_guard(self, source, *options, deadline=12):
         args, report, log = self.command(source, *options)
-        result = subprocess.run(args, capture_output=True, text=True, timeout=12)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=deadline)
         self.assertTrue(report.is_file(), result.stderr)
         return result, json.loads(report.read_text()), log
 
@@ -244,6 +244,23 @@ fixture_pause()
         self.assertEqual((result.returncode, report["outcome"]), (123, "hung"), result.stderr)
         self.assertEqual(report["budget"]["idle_minutes"], 0.02)
         self.assertLess(time.monotonic() - started, FIXTURE_LIFETIME)
+
+    def test_exit_during_idle_sample_keeps_child_status(self):
+        # A slow first sample can return after the idle deadline with only a
+        # zombie leader. Wait without reaping, exactly as the guard does.
+        sample = guard.Sampler.sample
+
+        def after_exit(sampler):
+            pid = tree.call_args.args[0]
+            os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+            return sample(sampler)
+
+        for code, outcome in ((0, "success"), (7, "child_failed")):
+            with self.subTest(code=code), mock.patch.object(guard, "Tree", wraps=guard.Tree) as tree, \
+                    mock.patch.object(guard.Sampler, "sample", after_exit):
+                args, _, _ = self.command(f"raise SystemExit({code})", "--idle-minutes", "0.000001")
+                report = guard.guarded(guard.parse_args(args[2:]))
+                self.assertEqual((report["exit_code"], report["outcome"]), (code, outcome))
 
     def test_idle_limit_spares_a_workload_that_computes(self):
         # A 3 s limit has a 1 s step (Linux ps counts whole seconds): a real spinner needs a third
@@ -1394,10 +1411,10 @@ os._exit(0)
                 "--sub-admission", "--timeout", "5", "--interval", "0.02", "--grace", "0.1", *options]
         return args + (["--report", str(report)] if report else []) + ["--", sys.executable, "-c", source]
 
-    def in_elastic(self, inner, *outer):
+    def in_elastic(self, inner, *outer, deadline=12):
         """Run `inner` (a guard's argv) in an elastic guard's workload: (outer result, report, log)."""
         source = "import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner
-        return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer)
+        return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer, deadline=deadline)
 
     def test_a_sub_admission_that_ends_between_the_process_table_and_the_leaf_roots_is_not_charged_to_the_enclosing_guard(self):
         # The enclosing guard reads the process table, then the leaf roots (`run`, `outside_leaves`).
@@ -1564,7 +1581,9 @@ os._exit(0)
                   f"if p.exists() else 1; p.write_text('x' * n); print('run', n); "
                   "block = bytearray(320 << 20); time.sleep(30 if n == 1 else 0)")
         inner = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800", report=report)
-        result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB)
+        # The enclosing workload includes two five-second attempts plus the
+        # first attempt's teardown. Keep the inner limits and retry assertions.
+        result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "15", deadline=22)
         self.assertEqual(result.returncode, 0, log.read_text() + json.dumps(outer))
         evidence = json.loads(report.read_text())
         self.assertEqual((evidence["outcome"], evidence.get("error")), ("success", None))
