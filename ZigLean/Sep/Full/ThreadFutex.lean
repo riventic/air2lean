@@ -96,9 +96,6 @@ namespace LinuxWakeCode
 
 attribute [instance] LinuxWakeCode.beq
 
--- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- A count of woken threads within the kernel's `int` is not negative as an `isize`. -/
 theorem lt_count {j : Nat} (hj : j ≤ 2 ^ 31 - 1) :
     Zig.lt true (BitVec.ofNat 64 j) (0 : BitVec 64) = false := by
@@ -280,9 +277,6 @@ structure DarwinWakeCode (Tgt : Type) where
 namespace DarwinWakeCode
 
 attribute [instance] DarwinWakeCode.inh DarwinWakeCode.beq
-
--- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
-attribute [local irreducible] Proto.WP
 
 /-- The request of a macOS wake of `c ≠ 0` waiters: one waiter, or all (`WAKE_ALL`). -/
 theorem wakeMax_ulOp (all : Bool) :

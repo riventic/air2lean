@@ -460,6 +460,9 @@ fixture_pause()
         self.assertEqual(guard.free_mib(lock, 4096), 4096)  # a lock no guard has used yet
         holder, _ = self.start_holder("--mem-budget-mib", "4096", "--rss-mib", "2048")
         self.assertEqual(guard.free_mib(lock, 4096), 2048)
+        snapshot = guard.capacity_snapshot(lock, 4096)
+        self.assertEqual(snapshot["unreserved_mib"], 2048)
+        self.assertEqual(snapshot["budget_mib"], 4096)
         holder.send_signal(signal.SIGTERM)
         holder.communicate(timeout=12)
         self.assertEqual(guard.free_mib(lock, 4096), 4096)
@@ -809,6 +812,12 @@ fixture_pause()
         with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": "merge"}):
             self.assertEqual(priority(), "merge")
             self.assertEqual(priority("--priority", "normal"), "normal")
+            part = ("--sub-admission", "--charge-mib", "1024")
+            self.assertEqual(priority(*part), "normal")
+            self.assertEqual(priority(*part, "--priority", "merge"), "merge")
+        with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": "background"}):
+            self.assertEqual(priority(*part), "background")
+        with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": "merge"}):
             result, report, _ = self.run_guard("pass")  # the guard process inherits the variable
             self.assertEqual((result.returncode, report["admission"]["priority"]), (0, "merge"))
         with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": ""}):
@@ -1589,6 +1598,19 @@ os._exit(0)
         self.assertEqual(code, 0)
         code, evidence = self.attempt("--elastic", *ELASTIC_BUDGET, "--rss-mib", "3072", cwd=self.worktree("big"))
         self.assertEqual((code, evidence["outcome"]), (75, "elastic_too_large"))
+
+    def test_merge_that_needs_an_elastic_base_to_finish_cannot_block_its_lifeline(self):
+        holder, _ = self.start_holder("--elastic", *ELASTIC_BUDGET, "--rss-mib", "2048")
+        # 12 requested slots cannot fit beside a two-slot base in a budget of 13.
+        merge, _ = self.start_waiter("big-merge", self.root / "order", *ELASTIC_BUDGET,
+                                     "--rss-mib", "12288", "--priority", "merge")
+        leaf = self.part()
+        self.assertTrue(self.take(leaf))
+        self.assertTrue(leaf.my_turn())
+        leaf.release()
+        holder.send_signal(signal.SIGTERM)
+        holder.communicate(timeout=12)
+        self.finish(merge)
 
     def lock_admission(self, *options, rss="1024"):
         """An Admission (not acquired) on the test's lock, in the elastic budget (13 slots)."""

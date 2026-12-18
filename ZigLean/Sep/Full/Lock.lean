@@ -1467,6 +1467,7 @@ theorem Inv.eupdPart {Tgt : Type} (P : Proto Tgt γ) {G : ThreadId → γ} {g : 
       have hm : m' = m :=
         (Prod.mk.inj (Except.ok.inj (Option.some.inj hr))).2.symm
       exact ⟨r, hq, hm ▸ hi'⟩) (.inr htt.2)
+  unfold WP at hw
   change m.threads.size = m.threads.size ∧
     (∃ r, Qa r ∧ L.Inv (upd G t (L.setPart g r)) rX m) at hw
   exact hw.2

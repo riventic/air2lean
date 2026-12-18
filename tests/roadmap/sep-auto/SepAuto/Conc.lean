@@ -113,6 +113,44 @@ theorem callOpen_env (e : EnvFn Tgt (BitVec 64) (BitVec 64)) (f : Ptr) (x : BitV
   unfold callOpen
   fsym [he]
 
+/-- An environment's function of three arguments as the generated `Ext.call<i>` is one: its
+`EnvFn` reads the call's argument tuple by projections (as `drainEnv` of `std.Io.Writer`). -/
+def tupleEnv (k : Ptr → Ptr → BitVec 64 → BitVec 64 → ConcM Tgt (BitVec 64)) :
+    EnvFn Tgt (Ptr × BitVec 64 × BitVec 64) (BitVec 64) :=
+  fun f a => k f a.1 a.2.1 a.2.2
+
+/-- A call of the environment with the arguments `w`, `n`, `1` written out, as generated. -/
+def callTuple (k : Ptr → Ptr → BitVec 64 → BitVec 64 → ConcM Tgt (BitVec 64)) (f w : Ptr)
+    (n : BitVec 64) : ConcM Tgt (BitVec 64) :=
+  (do
+    let r ← callC (extCall (k f w n 1))
+    pure r : CM Tgt Unit (BitVec 64)).run' ()
+
+/-- **A contract about the argument tuple** (an interface's `FnSpec`, `∀ a, CTriple (P a) (g a)
+(Q a)`): its tuple `a` is the call's arguments, component by component (`etaTupleArgs`). -/
+theorem callTuple_spec (k : Ptr → Ptr → BitVec 64 → BitVec 64 → ConcM Tgt (BitVec 64))
+    (f w : Ptr) (n v : BitVec 64)
+    (h : ∀ (v : BitVec 64) (a : Ptr × BitVec 64 × BitVec 64), CTriple (Tgt := Tgt)
+      (up (pts a.1 8 v)) (extCall (tupleEnv k f a)) (fun r => ⟪r = v + a.2.1⟫ ⋆ up (pts a.1 8 v))) :
+    CTriple (Tgt := Tgt) (up (pts w 8 v)) (callTuple k f w n)
+      (fun r => ⟪r = v + n⟫ ⋆ up (pts w 8 v)) := by
+  unfold callTuple
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the contract's result is `v + n`, not `v + n + 1`. -/
+example (k : Ptr → Ptr → BitVec 64 → BitVec 64 → ConcM Tgt (BitVec 64)) (f w : Ptr)
+    (n v : BitVec 64)
+    (h : ∀ (v : BitVec 64) (a : Ptr × BitVec 64 × BitVec 64), CTriple (Tgt := Tgt)
+      (up (pts a.1 8 v)) (extCall (tupleEnv k f a)) (fun r => ⟪r = v + a.2.1⟫ ⋆ up (pts a.1 8 v))) :
+    True := by
+  fail_if_success
+    have : CTriple (Tgt := Tgt) (up (pts w 8 v)) (callTuple k f w n)
+        (fun r => ⟪r = v + n + 1⟫ ⋆ up (pts w 8 v)) := by
+      unfold callTuple
+      fsym [h]
+  trivial
+
 /-- Count a word down to zero: `while (n != 0) n -= 1`, as a generated loop over its locals. -/
 def body (_ : Unit) : CM Tgt (BitVec 64) Bool := do
   let n ← get

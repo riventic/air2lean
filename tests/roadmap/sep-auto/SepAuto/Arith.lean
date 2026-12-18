@@ -530,4 +530,31 @@ example (a b : Nat) (h : a + 1 = b) : True := by
 
 end BoolResults
 
+section Closing
+open Zig.Full Zig.Full.FAssn
+
+/-- The conclusion fixes `n` and `r`. Only the last premise determines `p`, and the
+preceding one needs the arithmetic interpretation of a word literal. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hb : n.toNat ≤ 12) (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) :
+    FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+  fsym [step]
+
+/-- The same step cannot close the goal without the bound. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) : True := by
+  fail_if_success
+    have : FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+      fsym [step]
+      done
+  trivial
+
+end Closing
+
 end SepAuto.Arith

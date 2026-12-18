@@ -1274,6 +1274,10 @@ jobs:
           lake build ZigLean.Sep.AllocSpec.Region ZigLean.Sep.AllocSpec.Ops ZigLean.Sep.AllocSpec.Norm 2>&1 | tee "$RUNNER_TEMP/alloc-spec/build.log"
 
       - name: Full-state separation logic
+        # These proofs use no selected examples. Keep their environment identical across
+        # rows so the local fixture runner shares one audit across all four versions.
+        env:
+          AIR2LEAN_EXAMPLES: ""
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: |
           set -euo pipefail
@@ -1495,6 +1499,8 @@ jobs:
           bash tests/roadmap/loop-tactics/nested/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Nested.log"
           # Retained AIR of one loop per counted shape, with generated invariants (P09).
           bash tests/roadmap/loop-tactics/counted/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Counted.log"
+          # Searches over a region's items (std.mem.findSentinel), the prefix family (P09).
+          bash tests/roadmap/loop-tactics/search/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Search.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
