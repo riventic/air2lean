@@ -47,7 +47,7 @@ def linuxWake : LinuxWakeCode Tgt where
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.linuxWake` (`Proofs/Threadsync/Futex.lean`)
+  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
   impl_eq _ c := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
@@ -158,7 +158,7 @@ def linuxWake : LinuxWakeCode Tgt where
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.linuxWake` (`Proofs/Threadsync/Futex.lean`)
+  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
   impl_eq _ c := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
@@ -269,7 +269,7 @@ def linuxWake : LinuxWakeCode Tgt where
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.linuxWake` (`Proofs/Threadsync/Futex.lean`)
+  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
   impl_eq _ c := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
@@ -380,7 +380,7 @@ def linuxWake : LinuxWakeCode Tgt where
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.linuxWake` (`Proofs/Threadsync/Futex.lean`)
+  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
   impl_eq _ c := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
