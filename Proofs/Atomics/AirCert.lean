@@ -39,9 +39,15 @@ stays trusted:
 * `atomics.push` trusted-Canon: forwardReadOnlyCopies
 * `atomics.sb` trusted-Canon: forwardReadOnlyCopies
 * `atomics.sbRelaxed` trusted-Canon: forwardReadOnlyCopies
-* `atomics.stackPush` trusted-Canon: forwardReadOnlyCopies, itemReads
+* `atomics.stackPush` trusted-Canon: forwardReadOnlyCopies
 * `atomics.twoPlusTwoW` trusted-Canon: forwardReadOnlyCopies
 * `atomics.ww` trusted-Canon: forwardReadOnlyCopies
+
+The rewrites below are bound only up to `≼` (`CanonCertificate.boundRel`). A run that
+is neither stuck nor illegal before the rewrite has the same outcome after it. A claim
+of no illegal behaviour must still treat these rewrites as trusted.
+
+* `atomics.stackPush` ub-refined-Canon: itemReads
 -/
 
 end Atomics.AirCert
