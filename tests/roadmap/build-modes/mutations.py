@@ -54,9 +54,32 @@ MUTANTS = {
         'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered',
         'def signExtendsNarrowUnionFields (d : Dialect) : Bool :=\n  d.llvmLowered || d.backendKind != .x86_64',
         ('Stage2Rules.test_rejected_on_stage2_accepted_on_llvm',)),
+    'enum-from-int-expansion-unchecked': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version == .v0_14_1',
+        '  | .x86_64 => false', ('Stage2Rules.test_enum_from_int_expansion_checked',)),
+    'enum-from-int-expansion-any-backend': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  | .llvm | .legacy | .c | .wasm | .unrecorded => false',
+        '  | .llvm | .legacy | .c | .wasm | .unrecorded => true',
+        ('Stage2Rules.test_enum_from_int_expansion_checked',)),
+    'enum-cast-check-of-any-cast': (
+        'translator', 'Air2Lean/Air/Op.lean', '  guard (c == cast)', '  guard true',
+        ('Stage2Rules.test_enum_from_int_expansion_shape_only',)),
+    'enum-cast-any-handler-or-condition': (
+        'translator', 'Air2Lean/Air/Op.lean',
+        '  guard (s.member == "invalidEnumValue" && s.ok == .inst named)', '  guard true',
+        ('Stage2Rules.test_enum_from_int_expansion_shape_only',)),
+    'enum-cast-check-anywhere-later': (
+        'translator', 'Air2Lean/Air/Op.lean',
+        '  let s ← (← body[← nextNonDebug body (n + 1)]?).safetyCheck?',
+        '  let s ← ((body.extract (n + 1) body.size).filterMap (·.safetyCheck?)).back?',
+        ('Stage2Rules.test_enum_from_int_expansion_shape_only',)),
     'wide-mul-0141-admitted': (
         'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64',
         '  | .x86_64 => true', ('Stage2Rules.test_wide_mul_rejected_at_0141',)),
+    'stage2-admitted-any-target': (
+        'translator', 'Air2Lean/Air/Profile.lean',
+        '      q.target p', '      true',
+        ('Stage2Rules.test_stage2_admitted_where_qualified',)),
 }
 
 
