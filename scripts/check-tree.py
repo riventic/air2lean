@@ -34,6 +34,7 @@ else the checkout's `Proofs/<Ex>/Gen.lean`). A model of another Zig version is n
 with this Zig's native code (docs/architecture-audit/soft-float-darwin.md).
 """
 import argparse
+import fcntl
 import functools
 import hashlib
 import importlib.util
@@ -83,6 +84,24 @@ def clone_tree(source, destination):
     if subprocess.run(['cp', '-R', flag, str(source), str(destination)], capture_output=True).returncode:
         shutil.rmtree(destination, ignore_errors=True)
         shutil.copytree(source, destination, symlinks=True)
+
+
+def clone_replay(package, target):
+    """Snapshot only completed Lake outputs. A busy or cold workspace starts cold."""
+    replay = Path('.lake/replay')
+    build = replay / '.lake/build'
+    if not (package / build).is_dir():
+        return
+    try:
+        lock = (package / replay / 'build.lock').open('rb')
+    except FileNotFoundError:
+        return
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        clone_tree(package / build, target / build)
 
 
 def module_of(ex):
@@ -202,6 +221,7 @@ def create(dest, replacements, root=ROOT):
     for cache in CACHES:
         if (root / cache).is_dir():
             clone_tree(root / cache, dest / cache)
+    clone_replay(root / 'tests/roadmap', dest / 'tests/roadmap')
     return dest
 
 

@@ -4,6 +4,7 @@ A stage2_x86_64 build-mode run (scripts/build-mode-native.sh) builds the backend
 of an example in a check tree that otherwise holds this host's committed translations; if the
 host golden won, the run would test the LLVM translation against the stage2 binary.
 """
+import fcntl
 import functools
 import importlib.util
 from pathlib import Path
@@ -40,6 +41,22 @@ class ReplacePrecedence(unittest.TestCase):
                 mock.patch.object(check_tree, 'create', functools.partial(check_tree.create, root=self.repo)):
             self.assertEqual(check_tree.main(['create', str(dest), *argv]), 0)
         return goldens, (dest / MODULE).read_text()
+
+    def test_replay_snapshot_skips_busy_workspace_and_is_private(self):
+        replay = Path('tests/roadmap/.lake/replay')
+        trace = replay / '.lake/build/receipt.trace'
+        (self.repo / trace).parent.mkdir(parents=True)
+        (self.repo / trace).write_text('pass')
+        dest = self.tmp / 'tree'
+        with (self.repo / replay / 'build.lock').open('w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.run_main()
+            self.assertFalse((dest / trace).exists())
+        self.run_main()
+        self.assertEqual((dest / trace).read_text(), 'pass')
+        self.assertFalse((dest / replay / 'build.lock').exists())
+        (dest / trace).write_text('changed')
+        self.assertEqual((self.repo / trace).read_text(), 'pass')
 
     def test_replace_wins_over_host_golden(self):
         goldens, text = self.run_main('--host-goldens', '0.17.1', '--replace', f'{MODULE}={self.tmp / "own"}')
