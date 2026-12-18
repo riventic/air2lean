@@ -986,6 +986,10 @@ and Git state. When that directory is missing, `fixture-checks.py --pending` req
 guarded run immediately. A possible hit still requires the complete input digest. When all
 selected units match, the runner takes no build admission.
 
+Local checks drop the per-call Codex ID and replace fnm's temporary shell link on
+`PATH` with its resolved Node installation before hashing or running jobs. A different
+installation still changes the key. An unresolved link stays in the environment.
+
 Outside the key stay the host system below Python and the toolchains (the OS, the SDK, system
 tools), the shared artifact cache (content-addressed) and a file a unit reads outside the
 checkout by a path of its own. The phase once remembered a pass under a key of only the files a
