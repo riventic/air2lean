@@ -212,6 +212,27 @@ class CasTests(unittest.TestCase):
         self.native(zig, self.tmp / 'n8', store=False)
         self.assertEqual(runs(), 9)
 
+    def test_gc_counts_files_once_and_protects_worktree_links(self):
+        store = cas.Store(self.tmp.resolve() / 'store')
+        files = ['air/stray', 'zig/unpublished/blob', 'lake/artifacts-old/x',
+                 'lake/mappings/key', 'lake/artifacts/pkg/pinned', 'lake/artifacts/pkg/free']
+        sizes = dict(zip(files, range(1, len(files) + 1)))
+        for name, size in sizes.items():
+            path = store.path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'x' * size)
+        os.link(store.path / files[-2], self.tmp / 'worktree')
+        total, pinned, free = sum(sizes.values()), sizes[files[-2]], sizes[files[-1]]
+        with Env(AIR2LEAN_CAS_DIR=str(store.path)):
+            with mock.patch.object(os, 'lstat', wraps=os.lstat) as stat:
+                self.assertEqual(cas.gc(total - pinned, 0), (total, 0))
+                inspected = [Path(c.args[0]) for c in stat.call_args_list]
+                for name in files:
+                    self.assertEqual(inspected.count(store.path / name), 1, name)
+            self.assertEqual(cas.gc(0, 0), (total, free))
+        self.assertFalse((store.path / files[-1]).exists())
+        self.assertTrue(all((store.path / name).exists() for name in files[:-1]))
+
     def test_gc_evicts_least_recently_used_first(self):
         store = cas.Store(self.tmp / 'store')
         for name, age in (('old', 9000), ('new', 7200)):
@@ -223,7 +244,7 @@ class CasTests(unittest.TestCase):
             for f in (cas.MARKER, cas.USED):
                 os.utime(entry / f, (stamp, stamp))
         with Env(AIR2LEAN_CAS_DIR=str(self.tmp / 'store')):
-            total = cas.total_size(store)
+            total = cas.size_of(store.path / 'air')
             cas.gc(total - 1, 3600)
             self.assertIsNone(store.lookup('air', 'old'))
             self.assertIsNotNone(store.lookup('air', 'new'))  # lookup refreshes its stamp

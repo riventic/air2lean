@@ -293,10 +293,47 @@ def exactJson (p : BuildProfile) : Json :=
   Json.mkObj (p.fields ++ p.linkLibc.toList.map (fun v => ("link_libc", .bool v)) ++
     p.linkMode.toList.map (fun v => ("link_mode", .str v)))
 
-/-- The (build mode, backend) pairs that `assurance/build-modes.json` qualifies. -/
-def qualifiedBuilds : List (String × String) := [("ReleaseSafe", Target.llvmBackend)]
+/-- The CPU features of `-mcpu=baseline` on x86_64 (Zig's `x86_64` model), sorted, as the
+exporters of 0.15.2, 0.16.0 and 0.17.1 list them (`scripts/normalize-generated.py`
+`BASELINE_FEATURES` is the same list). -/
+def x86BaselineFeatures : Array String :=
+  #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea",
+    "slow_incdec", "sse", "sse2", "vzeroupper", "x87"]
 
-def qualified (p : BuildProfile) : Bool := qualifiedBuilds.contains (p.buildMode, p.backend)
+/-- A build whose AIR `assurance/build-modes.json` qualifies: its build mode and backend, the Zig
+versions (`none`: every version) and the targets (`target`, named by `targetText`) its evidence
+covers. -/
+structure QualifiedBuild where
+  mode : String
+  backend : String
+  versions : Option (List String) := none
+  target : BuildProfile → Bool := fun _ => true
+  targetText : String := ""
+
+/-- The qualified builds: the reference build on every version and target; the self-hosted x86_64
+backend at the versions with a native x86_64-linux run record of its own translations,
+ReleaseSafe and Debug (`assurance/build-mode-runs/<version>--x86_64-linux--*--stage2_x86_64.json`,
+docs/build-modes.md §stage2_x86_64), on the target those runs cover: x86_64-linux with the GNU
+ABI at `-mcpu=baseline` (the `x86_64` CPU model with exactly its features). Another OS, ABI, CPU
+or feature set (an AVX lowering, `Dialect.x86VecAvx`) was not run, so its AIR needs the opt-in. -/
+def qualifiedBuilds : List QualifiedBuild :=
+  [{ mode := "ReleaseSafe", backend := Target.llvmBackend },
+   { mode := "ReleaseSafe", backend := "stage2_x86_64",
+     versions := some (Target.x86Stage2Recorded.map ZigVersion.toString),
+     target := fun p => p.targetTriple.startsWith "x86_64-" && tripleOs p.targetTriple == "linux" &&
+       p.abi == "gnu" && p.cpu == "x86_64" && p.features.qsort (· < ·) == x86BaselineFeatures,
+     targetText := " on x86_64-linux-gnu at -mcpu=baseline" }]
+
+def qualified (p : BuildProfile) : Bool :=
+  qualifiedBuilds.any fun q =>
+    q.mode == p.buildMode && q.backend == p.backend && q.versions.all (·.contains p.zigVersion) &&
+      q.target p
+
+/-- `qualifiedBuilds` as a diagnostic names it. -/
+def qualifiedText : String :=
+  ", ".intercalate <| qualifiedBuilds.map fun q =>
+    s!"{q.mode}/{q.backend}" ++ (q.versions.map (fun vs => s!" (Zig {", ".intercalate vs})")).getD "" ++
+      q.targetText
 
 /-- Admission (deny by default): a legacy profile needs `--profile legacy-abi64-le`, and a
 current profile (either byte order) outside `qualifiedBuilds` needs
@@ -309,7 +346,7 @@ def admit (p : BuildProfile) (expected : Option String) (allowUnqualified : Bool
       assumption explicitly (docs/profiles.md)"
   if p.name != legacyName && !p.qualified && !allowUnqualified then
     throw s!"build mode {p.buildMode} with backend {p.backend} is not qualified \
-      (docs/build-modes.md); only {qualifiedBuilds} AIR is translated by default. \
+      at Zig {p.zigVersion} (docs/build-modes.md); only {qualifiedText} AIR is translated by default. \
       Pass --allow-unqualified-build-mode to translate it anyway; the generated header \
       records the opt-in"
 

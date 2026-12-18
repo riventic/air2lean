@@ -150,6 +150,23 @@ def main():
         g["init"] = dict(ty=g["ty"], some=dict(ty=0, undef=True))
     checks += reject(binary, mutate(scratch, optional), "a partly `undefined` initial value")
 
+    # Unnamed constants that point into each other cannot be given blocks in an order where each
+    # one's bytes see the other's final block (`Func.constOrder`): rejected, never guessed.
+    def cycle(g, d):
+        d["types"] += [dict(k="struct", name="global_init.Node", layout="auto",
+                            fields=[dict(name="next", ty=len(d["types"]) + 1, offset=0)],
+                            abi_size=8, abi_align=8),
+                       dict(k="ptr", size="one", const=True, child=len(d["types"]), ptr_align=8,
+                            volatile=False, allowzero=False, sentinel=False, host_size=0,
+                            abi_size=8, abi_align=8)]
+        node, ptr = len(d["types"]) - 2, len(d["types"]) - 1
+        first = len(d["globals"])
+        d["globals"] += [dict(ty=node, const=True, threadlocal=False, extern=False,
+                              init=dict(ty=node, elems=[dict(ty=ptr, ptr=dict(**{"global": first + 1 - k}, off=0))]))
+                         for k in range(2)]
+    checks += reject(binary, mutate(scratch, cycle),
+                     "is on a cycle of pointers between unnamed constants", "STRUCTURE_FAILURE")
+
     # A shared name must agree on `extern` across files: no file may supply a value for it.
     documents = fixtures()
     documents["global_init.readCounter.json"] = copy.deepcopy(documents["global_init.readLimit.json"])

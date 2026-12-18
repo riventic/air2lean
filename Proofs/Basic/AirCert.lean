@@ -9183,7 +9183,7 @@ theorem sum_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf
   refine execFunc_view program m air_sum _ call (view_sum a0) viewTy_sum
     (by simp only [roBody, roNested, roCases, roInst, argAt, air_sum, air_sem, source_4, view_sum, viewTy_sum,
       List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
-    ⟨by simp [Value.noPtr], ?_⟩ policy_sum
+    ⟨by simp [Value.noPtr], ?_⟩ policy_sum (GlobalsRo.of_noBlocks (by decide) m)
   intro k items idx t hk ha
   simp only [view_sum] at hk
   split at hk

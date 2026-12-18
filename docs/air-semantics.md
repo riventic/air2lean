@@ -33,14 +33,17 @@ decoded AIR:
 
 | Piece | Definition |
 |---|---|
-| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*) |
+| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
 | Aggregates | Constants (`constAgg`), `struct_field_val` (`Value.field`), `array_elem_val` (`Value.item`: an index past the items is illegal behaviour, as `Zig.vindex`), `aggregate_init`; an argument is checked against the field and item types (`valOkIn`) |
 | Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`. So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. A big-endian or 32-bit-pointer target has no dictionary (stuck) |
 | Result through the return pointer | `ret_load` returns the value at its pointer operand (`retLoadVal`): a `load` of the pointee of the operand's type (`retLoadTy?`; no instruction type names it), from a register local's cell or from memory, before the frame ends. A pointee without bits, or without a size in the export, is stuck: a backend returns such a result without a load (`fn f() struct {} { return .{}; }` exports `ret_ptr`, `ret_load` and no store), so an undefined local or an unreadable pointer is no error there |
 | Enums | An enum value is its tag: a `Value.int` of the enum's tag type (`enumTag?`), as its bytes in memory and `@intFromEnum` are; the environment's type tells the two apart. An argument of an exhaustive enum must be a named tag (`valOk`). `==`, `!=` and `switch_br` compare tags; `is_named_enum_value` tests the name (`Value.named`). `@enumFromInt` (`intcast` to an enum) takes the source's value, a `bitcast` to an enum its bits read with the tag's signedness, and both check the result (`enumCast`, `Zig.enumOf`): a named tag of an exhaustive enum, a value that fits the tag type of a non-exhaustive one; otherwise Sema's `invalidEnumValue` panic for a checked cast (`intcast_safe`, `bit_cast_safe`) and illegal behaviour for an unchecked one. The generated code of Zig ≤0.16 translates a `bitcast` between an enum and an integer of the other signedness as a value cast (`FCtx.enumIntCast`), which is `.illegal` where the bits read differently: a conservative over-approximation of the model, not of `Sem` (no corpus function has such a cast). In memory an enum has its tag's dictionary (`enumEnc`, through `intEnc`); the bytes of a tag without a name are illegal behaviour for an exhaustive enum, as the generated `Zig.Enc` instance decodes them. `@tagName` stays outside (its result points to a global name) |
 | Packed structs | A `packed struct` value is its fields in order, as the generated structure is. Its bits are ZigLean's `Zig.Packed` class at a dictionary over `Value`s (`packedOf`, built as `Emit.lean` builds the struct's instance): an integer is its bits, `bool` one bit, an enum with an integer tag its tag (the bits of an unnamed tag of an exhaustive enum are not `valid`), a nested packed struct its fields' bits, field 0 lowest (`Zig.Packed.get`, `Zig.Packed.validAt`). Every operation goes through ZigLean's functions of that class: a constant is `Zig.Packed.ofBits` of its backing integer (`packedConst`); `@bitCast` to and from an integer, `bool` or packed struct of the same bit size is `Zig.Packed.toBits?` then `Zig.Packed.ofBits?` (bits that are no value, an unnamed enum tag, are illegal behaviour: `packedBitCast`); `==`/`!=` is `Zig.Packed.eq?`; in memory the struct is its backing integer's bytes (`packedEnc`, `Zig.Enc` of `BitVec`, decoded with `ofBits?`; under a profile alignment cap it has no dictionary, a conservative stuck; a backing integer with padding bits has none where the dialect's padding rule is unknown, as such an integer has none, and elsewhere its padding bits are undefined, conservative where the backend stores it extended). An argument is checked against the dictionary (`PackedDict.ok`) at any nesting. A *bit-pointer* `*align(a:o:h) T` (`bitPtr?`: a single pointer, not `volatile` or `allowzero`, an export that says it is no vector lane pointer, a little-endian target; `bitAccess?`: a pointee whose bits end inside the host, which Sema does not check for a written type such as `*align(1:6:1) u3`) is its host's address: a `load` is `Zig.loadBits`, a `store` `Zig.storeBits` and `undefined` `Zig.storeUndefBits` through the pointee's dictionary; `struct_field_ptr` into a packed struct (`packedFieldOffset?`, the compiler's `packedStructFieldPtrInfo`) gives the host's address for a bit-pointer result whose type has the field's bit offset and a host that holds it, and the field's byte for a plain result when the field starts at a byte boundary and fills its ABI size; any other result type is stuck. A struct with a field that is no integer, `bool`, enum or packed struct (a float, a union, a vector) has no dictionary here (stuck). A bit-pointer at a big-endian target stays stuck (the memory dictionaries of `Sem` are little-endian) |
+| Tagged unions | A `union(enum)`, and a bare `union` of a build with safety (its hidden safety tag, `safety_tag`), is the pair of its tag and its active field's payload, `Value.ofList [tag, payload]`: the tag is a `Value.int` of the tag enum's integer type, the tag enum's value of the field's name (`unionTagOf?`; a non-exhaustive tag enum has no value here), a `void` payload `.void`. `get_union_tag` is the tag, `union_init` and a union constant the pair, `struct_field_val` the active field's payload, another field illegal behaviour (`unionField`, the generated accessor's `.illegal`; with safety Sema checks the tag first). An argument is a named tag and a payload of the field it selects (`valOkIn`, `unionPayloadTy`). In memory the union is its tag and its payload at the compiler's offsets (`unionOffsets?`, `Type.unionLayout`: the more aligned of the tag and the largest field first, the tag when equal), each through its own dictionary, the rest undefined (`unionEnc`, the generated `Zig.Enc`): a decode reads the tag (an unnamed tag is illegal behaviour, the tag's dictionary), then that field's payload. A layout that is not this rule's (0.16.0 stores no tag for a union with one inhabited field) or a field without a layout (`noreturn`) has no dictionary (stuck). `set_union_tag` stores the tag at its offset and keeps the payload's bytes, as the generated code does for a union in memory (a register local never holds a union whose tag is set: `set_union_tag` takes its address, `regUse`); a `struct_field_ptr` points to the payload. Where the generated code keeps a local union as a Lean value, a retag makes the payload undefined (MM-13) where these bytes stay: the two differ only on a read of the new field before a write, which no corpus function does. A pointer to an `extern` or `packed` union is a pointer, every field pointer of an `extern` union, and of a `packed` one at a little-endian target, is its address (`unionFieldOffset?`), and old AIR's vestigial `set_union_tag` of one does nothing (`untaggedUnion`) |
+| Extern and packed unions | An `extern` or `packed` union is its bytes, `Value.bytes bs`, as the generated `structure U where bytes : Vector Zig.Byte n` is; an argument is as many bytes as its size (`valOkIn`). Every operation is ZigLean's function of the generated code (§Extern and packed unions of `Sem.lean`). `extern`: `union_init` and a union constant are `Zig.Raw.init` at the field's memory dictionary (`itemEnc?`; the bytes after the field undefined), `struct_field_val` is `Zig.Raw.get`, a decode of the first bytes: an undefined byte or a pointer's byte read as an integer is `.unspecified`, never a value made up. A field type with a slice has no dictionary (`sliceFree`; Zig admits no slice in an `extern` union), nor has a field at a big-endian or 32-bit-pointer target (stuck, as a load of it). `packed`: every field is the low bits of the backing integer at the target's byte order, `Zig.PackedU.initOf` and `Zig.PackedU.getOf` through the field's `Zig.Packed` dictionary (`packable?`) at the union's bit width (`packedUnionBits?`, the widest field); the union is also a packed value (`packedUnion?`: bits `Zig.PackedU.bitsAt`, undefined ones `Zig.PackedU.maskAt`), so `@bitCast`, `==` and a constant of its backing integer go through its bits as a packed struct's do. In memory the union is its bytes as they are at every target (`rawEnc`): a store writes them, a field write through a field pointer changes only the field's bytes and keeps the others (a pointer's too), and a load reads them back without exposing a pointer's address (`SemArms` `union.extern.ptr.write.keeps`, `union.extern.ptr.write.hi`) |
 | Pointers and addresses | `@intFromPtr`, `@ptrFromInt`, `@ptrCast` and `@alignCast` between plain pointers are `bitcast`s, each the composition of ZigLean primitives that the generated code makes for it (the `bitcast` arm of `Emit.lean`), not a second definition: a pointer's address is `Zig.ptrAddr`, the address assignment of the memory (a block's `addr` plus the offset; `.illegal` for a block that does not exist), as a `u64` on a 64-bit target (`addrOf`; `Zig.ptrAddrOf` on a 32-bit one, `.unspecified` past its address space); `@ptrFromInt` of a `usize` is `Zig.checkAddr` (address zero and a misaligned address are illegal behaviour that only Sema's checks catch) and then `Zig.ptrFromAddr`, the pointer into the block that covers the address, or one without provenance (ALC-08; every access through it is `.illegal`) (`ptrOfAddr`); a cast to a stricter alignment checks the address (`Zig.checkAlign`, `alignTo`). A `bitcast` of an integer constant to a pointer stays stuck: it is Sema's placeholder of a comptime-known local (`Raw.dropDeadAllocPlaceholders`), never `@ptrFromInt`, whose comptime result is a pointer constant. A pointer loaded from the bytes of an integer is `.illegal`, also at a valid address (decision R1, the default `Enc Ptr` that `loadAs` uses, as the generated code does; a conservative over-approximation: `SemArms` `addr.int.bytes.as.ptr`). A cast of an instruction to a pointer optional (`*T → ?*U`, `?*T → ?*U`, `[]T → ?[]U`) is the operand, wrapped when it is no optional (`optCast`; the model's cast is the operand and Lean's `Option` coercion); one to a stricter alignment stays outside. `is_null_ptr`/`is_non_null_ptr` load a pointer optional whole or read the flag byte after another payload (`Zig.optIsSome`), `optional_payload_ptr` is the optional's pointer and `optional_payload_ptr_set` also sets the flag (`Zig.optSetSome`), none for a pointer optional (§Optionals in memory of `Sem.lean`). C and `allowzero` pointers, their optionals and optional error sets stay outside with their own reasons |
 | Vectors | A `@Vector(n, T)` of integer or `bool` lanes is the aggregate of its `n` lanes, lane 0 first; its AIR type tells it from an array. A lane-wise operation (`laneOf?`: arithmetic in each mode, division, `@min`/`@max`, bit and boolean operations, comparisons, `not`, integer casts, `trunc`) is the scalar arm on each lane at the lane type, lane 0 first, so the first lane that fails gives the error, as the generated `Vec.mapM`/`Vec.map2M` (`evalLanes`); each operand must be a vector of the result's length. `splat` (to a vector, or to an array and its exported sentinel), `select`, `@reduce` (integer `.Add`/`.Mul` wrap, `.Min`/`.Max` by signedness; `bool` lanes `.And`/`.Or`/`.Xor` only), `@shuffle` (`shuffle`, `shuffle_one`, `shuffle_two`) and `array_to_vector` with the Zig ≤0.16 array↔vector `bitcast` (`laneCast`) have arms of their own; `array_elem_val` reads a lane. In memory (`vecEncOf`) the lanes are bit-packed (`Zig.Vec.packedEnc`: LLVM's `packedLanes`, or lanes whose bits fill their size), at their ABI stride on the self-hosted x86_64 backend (`Zig.Vec.stridedEnc`, `Zig.x86VecAlign`), and `bool` lanes bit-packed (`Zig.Vec.x86BoolEnc` there, ZigLean's `Zig.Enc (Zig.Vec Bool n)` elsewhere, as `Emit.lean` and `Check.lean`'s `modelLayout`); a dictionary whose size or alignment is not the export's is none (stuck). An item pointer or item read into a vector exists only for lanes with a byte of their own (`byteLanes`): stuck after the bounds check otherwise. A lane is an integer or a `bool` (`vecLane`, a positive list checked by every vector arm, the value check and `kindReason`), so a lane kind that the scalar arms take later (floats) reaches no vector arm unreviewed. Outside, with reasons: float lanes, vectors of pointers and of any other lane kind, shifts, lane pointers, `vector_store_elem`, an `undefined` shuffle lane, a `@splat` to an array whose sentinel the export does not give |
+| Globals | The memory at program start (`withGlobals`, whose blocks go to `Zig.Mem.ofGlobals σ`) has one block per global, and a pointer constant of a plain pointer type is the pointer to byte `off` of its global's block (`operand`, through `Global.block`, which only `withGlobals` sets). Which globals have a block (every named one, shared by name and first; an unnamed constant that a value, place or access operand reaches), their order and their alignment are the program's block table `assignGlobalBlocks` (`Air2Lean/Program.lean`), the one the emitter's `mem0` is built on: AIR bookkeeping, shared. The rest is the interpreter's own, so the three-way comparison checks every byte: a block's bytes are its initial value (`initVal`: integers, enums, floats, `bool`, optionals, aggregates, pointers into and slices of other globals' blocks) through `encOf`, undefined bytes for `undefined`; two unnamed constants share a block when these bytes and their types' alignments are equal (the emitter compares its terms, which name the type, so the interpreter's partition can only be coarser, which a comparison of the two literals' addresses would show as a disagreement); a `var` is `.global`, every other global `.constGlobal` (a store is illegal behaviour). An unnamed constant is placed after the unnamed constants it points into (`Func.constOrder`), so its key sees their final blocks; a cycle of such pointers is rejected (`Check`, and `withGlobals`). A program with an `extern` or `threadlocal` global, a global without an initial value, an initial value with an `undefined` part, a NaN, an error, a union or a type without a dictionary has no initial memory here (fail closed: every pointer constant is stuck, `globalReason`). The emitter's blocks after the globals (`@tagName` and `@errorName` names) are not modelled, as no arm reads them. A view (§Pure-function slices) runs a function whose global blocks are `const` (`GlobalsRo`) |
 | SSA environment | `Env : InstId → Option (TyId × Value)`: each value with its AIR type, so a memory access takes its alignment and pointee from the pointer operand's type, as AIR does |
 | Straight-line ops | `evalPure : Func → Env → Inst → Result Value` (arithmetic, comparisons, casts) and `evalMem : … → MemM Value` (loads, stores, field pointers, pointer casts and comparisons). Arithmetic takes signedness and width from the instruction's type (`intBin`), an integer or enum comparison from its first operand's static type (`cmpTy?`: the integer type, or the enum's tag type), never from a value |
 | Control flow | `execBody`/`execInst`/`execSwitch`/`execLoop : … → Zig.MM Frame Exit`, well-founded recursion over the nested bodies; `Exit` is `br target value`, `repeat target` or `ret value`; `loop` is `execLoop`, `Zig.loop` of the body |
@@ -323,6 +326,21 @@ entry). The relation goes at the call boundary (`Air2Lean/SemView.lean`, proved 
   items (`Holds`), `execFunc` has the view's values and errors, and its memory is the starting
   memory up to read entries of the running thread (`UpToReads`: the same blocks, threads and every
   other field; only more read entries in the footprint and a larger own clock).
+* **The global blocks** (`GlobalsRo m₀ f`, a hypothesis of the simulation): the blocks of `f`'s
+  globals are `const` global blocks of `m₀` (`.constGlobal`), and the pointers in their bytes
+  point into such blocks again. For a raw union, `BytesIn` checks the pointer behind each
+  fragment, even when a field write has overwritten the rest of that pointer. Initializing a
+  union from a global pointer preserves this property, so reading its pointer field can recover
+  only a pointer into the same set of blocks. A pointer constant and every pointer the body forms or loads from
+  them then points into these blocks (`InGlobals`, `Value.PtrsIn`), and every memory step of the
+  body reads only them and keeps the memory (`MemFree m₀`): a load of a `.constGlobal` block
+  records nothing (`Zig.recordAccessIn`), a store to one is illegal behaviour before it changes
+  anything (`Zig.Mem.accessW`). So a function that reads a global constant is inside the theorem.
+  Both conditions are necessary: from a writable (`var`, `.global`) block, of the function's globals
+  or one that a pointer in a `const` block reaches, the view's load records a read, so its memory
+  is no longer `m₀` (`tests/roadmap/air-semantics/ViewGlobals.lean`); such a function stays
+  outside (fail closed). A function without global blocks holds it for every memory
+  (`GlobalsRo.of_noBlocks`, what the certificates use).
 * **The materialization** `holds_of_readSlice`: the items that `Zig.readSlice` reads are such a
   view. Its read covers every item under the running thread before the call, so a concurrent
   writer is still caught as a race. It needs `Mem.ClockWf`: no recorded access has observed an
@@ -354,48 +372,55 @@ caller step also has to carry `UpToReads` across the reads (the composition is n
 decode (R r) = c  →  decode r = d  →  (execFunc o d args).run m  ≈  (execFunc o c args).run m
 ```
 
-where `decode` is `normalizeCanonical ∘ argRanks` (parameter ranking is decoding, not
-rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 function through
-`versionTags`' renames, `Raw.renameTags017`) and `≈` is:
+where `decode` is `normalizeCanonical`, which reads every function through `Raw.decodeRaw`:
+parameter ranking (`argRanks`) and the tag vocabulary (`versionTags`' renames of a Zig 0.17.1
+function, `Raw.renameTags017`) are decoding, not rewriting. Every canonical function decodes as
+itself (`Raw.decodesAsItself`; `Raw.canonicalizeTraced` rejects one that does not), so decoding
+the final function changes nothing. `≈` is:
 
 | Rewrite | Relation | Proof |
 |---|---|---|
 | 0 `versionTags` | part of `decode`: the function before the renames decodes as the function after them | the identity renaming, natively checked (`CanonCertificate.renumberBound`); a fired `versionTags` leaves the `trusted-Canon` line where the two decode alike |
 | 0 `boolOps` | equality, for a `bool` result type, every oracle, argument list and full memory: `Sem`'s `bit` on `bool` computes `&&`/`\|\|` as `boolAnd`/`boolOr` do. For a `bool` vector `bit` is stuck, so only `⊑` | one generic kernel theorem (`BoolOps.execFunc_boolOps`, over `Walk.execFunc_walk` in `=`, `Air2Lean/CanonBoolOps.lean`) plus the native binding `CanonCertificate.boolOpsBound`; a `bool` vector's rename stays trusted |
 | 0 `laneElemPtrs` | none yet: it may append the `usize` type, and both sides are lane pointers, which `Sem` does not model (bit-pointers) | stays trusted |
-| 4 `argRanks` | part of `decode` (the function before has no meaning in `Sem`: `.arg` reads runtime slots) | stays trusted; `argViolations` checks the result natively |
+| 4 `argRanks` | part of `decode`: the function before the ranks decodes as the function after them (an `arg`'s source index counts `comptime` parameters, `Sem`'s `.arg` reads runtime slots, and decoding ranks) | the identity renaming, natively checked (`CanonCertificate.renumberBound`); a fired `argRanks` leaves the `trusted-Canon` line where the two decode alike. A ranked function ranks to itself (its sorted distinct indices are the slots), which `Raw.decodesAsItself` checks natively of every canonical function; `argViolations` rejects an `arg` that ranks to no slot or to a slot of another type ([CanonTags](../tests/roadmap/air-semantics/CanonTags.lean)) |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
-| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
+| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([below](#the-refinement-that-admits-illegal-behaviour-before)) |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
-| `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). What holds is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`: a pointer formation that nothing reads goes, over the silent step `Sem.evalMem_silent`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)); the rewrite stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
-| 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; the rewrite stays trusted ([audit](architecture-audit/canon-sink-rewrite.md)) |
+| `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). What holds is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`: a pointer formation that nothing reads goes, over the silent step `Sem.evalMem_silent`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)); a lane pointer of a plain pointer type leaves `trusted-Canon` for `ub-refined-Canon`, and one as Zig exports it (a bit-pointer, whose formation `Sem` leaves stuck inside the count, so `≼` is vacuous there) stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
+| 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
 | 1 `forwardReadOnlyCopies` | memory extension up to placement | the raw function's copy is an extra block. A memory extension is not preserved by later allocations under ZigLean's placement ([§Locals](#locals)); this needs a "for every `σ` there is a `σ'`" statement with a prophecy placement, and stays future work |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
 that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
-`versionTags` (decoding), `boolOps` for a `bool` result, and the `0 <= x` checks, the
+`versionTags` and `argRanks` (decoding), `boolOps` for a `bool` result, and the `0 <= x` checks, the
 duplicates with only still instructions between and the duplicates with an integer constant of
-`dropTrueChecks`; the other rewrites stay
+`dropTrueChecks`, and up to `≼` the item reads (`itemReads`), the unread pointer formations of a
+plain pointer type (`dropDeadRuntimeLanePtrs`) and the formations moved past checks
+(`sinkPastChecks`), which a report names on a line of their own; the other rewrites stay
 trusted. The drop theorems
 ([below](#generic-drop-theorems-and-native-binding)) are proved and their native binding exists
-(`CanonCertificate.dropBound`), but the report does not use it: for the placeholders the
-refinement is vacuous (the function before is stuck at every placeholder it runs), and the other
-drops hold only up to `≼`, which takes no rewrite off the line unless the maintainer decides so.
+(`CanonCertificate.dropBound`). For the placeholders the refinement is vacuous (the function
+before is stuck at every placeholder it runs), so the report does not use `dropBound .le`, nor a
+`≼` drop that rests on such a stuck step (`CanonCertificate.ubDropBound`).
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`
 compares each rewrite's whole `RawFunc` output with its input, so any change counts, and
 `renumber` fires whenever it moves an ID; it keeps each fired rewrite's actual input and output
-(`CanonTrace.steps`, and `input` for `renumber`). The line omits a rewrite whose decoded input and
-output pass `CanonCertificate.bound`, whichever rewrite made them: an equality
-(`renumberBound`, `boolOpsBound`, `dupBound`) or a refinement `⊑` whose function before is stuck
-only on values Sema's typing excludes (`zeroLeBound`). It keeps the rewrite (trusted) where no
-binding holds or where its
-input or output does not decode. These are the Canon rewrites a certified function trusts;
+(`CanonTrace.steps`, and `input` for `renumber`). Where the decoded input and output are bound,
+the relation of the binding (`CanonCertificate.boundRel`), whichever rewrite made them, decides
+the line (`CanonCertificate.reportLines`): an equality (`renumberBound`, `boolOpsBound`,
+`dupBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
+excludes (`zeroLeBound`) takes the rewrite off; a binding only up to `≼` (`ubDropBound`,
+`sinkBound`) moves it to a second line ``* `<fn>` ub-refined-Canon: <passes>`` (a report has
+these lines only where some function has such a rewrite;
+[below](#the-refinement-that-admits-illegal-behaviour-before)). The rewrite stays on
+`trusted-Canon` where no binding holds or where its input or output does not decode. These are the Canon rewrites a certified function trusts;
 a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
 trusted base for every function ([§Trusted base](#trusted-base-of-a-certificate)).
@@ -500,11 +525,10 @@ nor that a function is inside the semantic fragment. The historical 2,421-functi
 cohort is not such a coverage count; the narrower emission-certificate fragment is not a
 classifier for all of Sem, and no unsupported count is inferred.
 
-This debug-ID mapping and the renaming below are the kernel-checked parts of Canon that a
-certificate report uses (the drop theorems further below are proved but not yet bound in a
-report). All other canonicalization passes, normalization and actual Raw/snapshot binding retain
-TRU-02;
-the interpreter retains SEM-06 and the existing memory-model premises. V01/V02 remain open.
+The debug-ID mapping, renaming and other rewrite theorems below are kernel-checked. The
+certificate report relies on TRU-02 for normalization and binding the actual Raw snapshots to
+these theorems. Rewrites without a binding remain trusted. The interpreter retains SEM-06 and
+the existing memory-model premises. V01/V02 remain open.
 
 #### Generic renaming theorem and native binding
 
@@ -647,9 +671,12 @@ another size and a later reader of the pointer; for a formation that goes alone 
 reader in a nested body, and an unread `load`, which is no formation). Two shapes that `Raw.itemReads` produces do not
 bind and stay rejected: a pair with debug instructions between the pointer and its `load` (the
 rewrite skips them, `dropFunc` folds only neighbours), and the third pattern (`load` then
-`array_elem_val`). The certificate path does not call it yet: that needs the snapshots
-around each rewrite in `Raw.canonicalizeTraced`, and the decision whether a refinement takes a
-rewrite off the `trusted-Canon` line.
+`array_elem_val`). The certificate path checks the snapshots around each rewrite in
+`Raw.canonicalizeTraced` with `CanonCertificate.boundRel`. For example, on the 0.15.2 goldens
+`lists.allocatorWord` has an adjacent pointer and load and its `itemReads` appears on
+`ub-refined-Canon`. The whole-array loads in `slices.localArr` leave `itemReads` on
+`trusted-Canon`. The CLI test also checks the alignment boundary in `layout.lowByte` on
+0.16.0 and 0.17.1, where the item pointer has alignment 4 and `Drop.foldOk` requires 1.
 
 `dropDeadRuntimeLanePtrs` is covered by `Drop.execFunc_drop_ub` and by nothing stronger. The
 dropped `ptr_elem_ptr` reads a live vector
@@ -696,9 +723,21 @@ loop rule is proved by fixpoint induction with the relation's admissibility in i
 `.illegal` is not the bottom of the order.
 
 `≼` is weaker than `⊑` in one respect that matters for a claim: a theorem about the function
-after the rewrite says nothing about illegal behaviour of the function before it. Whether `≼`
-is enough to take a rewrite off a `trusted-Canon` line is a maintainer decision and is not taken
-here; every rewrite proved only up to `≼` stays trusted.
+after the rewrite says nothing about illegal behaviour of the function before it. So a rewrite
+bound only up to `≼` leaves the `trusted-Canon` line for a line of its own, `ub-refined-Canon`
+(decision of 2026-12-17, option C, taken under the maintainer's standing instruction to proceed
+on a recorded recommendation and reported for veto; PR record in `assurance/register/V02.md`).
+The line is derived from the relation of each binding (`CanonCertificate.boundRel`), one
+mechanism for every `≼` rewrite, not from a list of rewrites. A claim that needs `⊑` (no illegal
+behaviour, carried from the canonical function to the native one) treats both lines as trusted;
+a claim that only needs the outcome of a run free of illegal behaviour (correct if returned)
+treats only `trusted-Canon` as trusted. The options not taken: keeping every `≼` rewrite on
+`trusted-Canon` (A: the proofs then remove nothing from the trusted base of any claim), and
+taking it off silently (B: a claim of no illegal behaviour about the function after the rewrite
+would then appear to cover the function before it, which may be `.illegal` where the one after
+is not). A `≼` binding whose function before is stuck at the step (a placeholder, a lane pointer
+of a bit-packed vector) says nothing about that run and stays trusted
+(`CanonCertificate.ubDropBound`).
 
 `Air2Lean/SemItem.lean` has the step of `itemReads` in this relation, for every function,
 environment and memory:
@@ -1011,7 +1050,9 @@ tests that on the differential corpus (`tests/diff/<ex>/inputs/<fn>.jsonl`,
 [differential test](generated-code.md#differential-test)). For every corpus function, the compiled
 `Conformance.lean` runs `Sem.run` on the function's freshly exported AIR (the patched compiler's
 export for the Zig version, never a golden of another version) with every corpus input, from the
-empty memory plus the input's buffers. Each outcome is compared three ways:
+interpreter's memory at program start under the harness's placement (`withGlobals`, as the model
+runs from `mem0 .fresh`; empty for a program without one) plus the input's buffers after the
+global blocks. Each outcome is compared three ways:
 
 * with the generated model's outcome (`scripts/diff.sh`'s Lean side): the two must be the same
   value, buffer bytes (undefined bytes included) and returned error, or the same `Zig.Error`;
@@ -1070,6 +1111,17 @@ at 0.16.0 (8100 cases: 7333 values, the same others), with no disagreement and n
 `floatops` (7 functions) stays outside: its model is translated with `--float-semantics
 compiler-rt`, and the interpreter states `ieee`.
 
+Globals (row *Globals*) add three functions at each version: `layout.writeTable` (a store into a
+`var` table of `[3]u32`), `slices.bump` (a load and a store of a `var u32`) and
+`slices.indexOfScalar` (a constant array literal, read through a slice of its block). With the
+merged families the pins are 95 of 191 functions at Zig 0.17.1 and 96 of 191 at Zig 0.16.0.
+The bounded run on x86_64-linux (`--examples "layout slices"`) compares 40 functions at 0.17.1
+(11956 cases: 10666 values, 1019 panics, 271 pinned `.illegal`) and 41 at 0.16.0 (12256 cases:
+10966 values, the same others), with no disagreement and nothing stuck. No corpus function keeps a globals reason: the other three with a pointer to a global
+(`layout.applyOp` and `layout.twice`, which call through a function value, and `lists.evens`) are
+outside for another reason, and no corpus program has an `extern` or
+`threadlocal` global.
+
 The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
 `layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
@@ -1106,7 +1158,7 @@ its reasons):
 
 | Stage | Functions | Largest reasons (functions) |
 |---|---|---|
-| 4 (unions, packed structs, casts, globals) | 75 | casts other than integer to integer, between pointers and between a pointer and its address 26, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 |
+| 4 (unions, packed structs, casts, globals) | 75 | casts other than integer to integer, between pointers and between a pointer and its address 26, fields of packed structs and unions 24, union values 13, packed struct values 13, slicing 7, bulk memory 6, pointers to globals 5 (none since §Globals) |
 | 5 (floats, vectors) | 55 | vector values 30, float values 28, vector instructions 19, float rounding, square root and `@abs` 6 each |
 | 6 (atomics, threads, externals) | 31 | a call out of the program 28, std handles 25, atomics 14, indirect calls 2 |
 | not staged | 21 | volatile, allowzero, bit-packed or sentinel-terminated pointers 18, integer shifts 4 |
