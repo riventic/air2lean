@@ -151,6 +151,37 @@ class SyntheticTests(unittest.TestCase):
         self.fx.git("add", "-A")
         return [case for case in gi.all_cases() if case.namespaced]
 
+    def test_open_fixture_cases_cover_supported_versions_using_the_public_options(self):
+        goldens = self.enroll()
+        public = "Proofs/Demo/Open.lean"
+        self.fx.write(public, "")
+        args = ["--namespace", "Demo.Open", "--prefix", "demo.", "--allocator-model", "translated"]
+        gi.FIXTURES.append((public, "tests/roadmap/interfaces/air/0.16.0/demo", args, "exact"))
+        for version in ("0.15.2", "0.16.0"):
+            directory = f"tests/roadmap/interfaces/air/{version}/demo"
+            doc = dict(schema=12, zig_version=version, name="demo.f", profile=profile(version))
+            self.fx.write(f"{directory}/f.json", json.dumps(doc))
+        status, _, err = self.fx.run("write")
+        self.assertEqual(status, 0, err)
+        cases = [c for c in gi.all_cases() if c.namespaced and c.stream == "Open"]
+        self.assertEqual({c.version for c in cases}, {"0.15.2", "0.16.0"})
+        aggregate = (self.fx.root / "Proofs/Demo/Cases.lean").read_text()
+        for case in cases + goldens:
+            self.assertIn("import " + case.path[:-5].replace("/", "."), aggregate)
+        for case in cases:
+            self.assertEqual(case.args[2:], args[2:])
+            self.assertTrue(case.args[1].startswith("Demo.Open.V"))
+        self.fx.git("add", "-A")
+        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "open")
+        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
+        self.assertEqual(self.fx.run("case-check")[0], 0)
+        (cases[0].dirs[0] / "f.json").write_text(air("demo.f"))
+        self.assertFails("legacy downgrade refused", "case-check")
+        shutil.rmtree(cases[0].dirs[0])
+        self.assertFails("AIR input missing", "case-coverage")
+        (self.fx.root / public).unlink()
+        self.assertFails("interface case family withdrawn", "enrollment", "--base", base)
+
     def test_complete_family_outputs_have_disjoint_namespaces_and_duplicate_short_names(self):
         cases = self.enroll()
         self.assertEqual({(c.version, c.host) for c in cases}, {
