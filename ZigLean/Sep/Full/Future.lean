@@ -1442,6 +1442,88 @@ theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     fun _ m' r' _ _ ho' _ _ ht _ _ _ _ _ => WP.pure' ?_)
   exact hQ m' (Inv.mainStep hi ho' ht).joinedAll_main
 
+/-- A by-value task whose body is a pure Zig result preserves its record until completion. -/
+theorem task_wp_value {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : Nat}
+    {u : ThreadId} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
+    (hi : Inv slotOf (fun _ _ => emp) (fun w => w = v) (upd G u (.task r tgt A false)) m)
+    (hp : ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ emp) r)
+    (hslot : slotOf tgt = some slot)
+    (hbody : body.run = some (.ok v)) (hs : (Enc.encode v).size = Enc.size α)
+    (hal : Future.align α % Enc.align α = 0) :
+    (proto slotOf Cap (fun _ _ => emp) (fun w => w = v)).WP u
+      (ConcM.liftMem (StateT.lift body) >>= fun w => ConcM.liftMem (Future.complete slot w))
+      ((proto slotOf Cap (fun _ _ => emp) (fun w => w = v)).QKid u) G { m with current := u } n := by
+  refine task_wp (tgt := tgt) (A := A) (fun w hw => by rw [hw]; exact hs) hal ?_
+  refine WP.liftMem' (fun _ he => by
+    have := MemM.lift_err he; rw [hbody] at this; cases this) fun w m' hw => ?_
+  obtain ⟨hrun, rfl⟩ := MemM.lift_ok hw
+  rw [hbody] at hrun
+  cases hrun
+  exact ⟨rfl, rfl, rfl, r, hi.current u, sep_lift.mpr ⟨hslot, hp⟩⟩
+
+/-- A by-value async call stored in owned bytes and awaited there. The scheduling
+choice is internal. Both branches return the specified value and the consumed future's
+bytes to an arbitrary continuation. The caller retains its unshared frame. -/
+theorem wp_async_await_value {β : Type} {s : σ} {policy : SpawnPolicy} {io : Io}
+    {mk : Ptr → Tgt} {body : Result α} {v : α} {G : ThreadId → Gh Tgt}
+    {m : Mem} {n : Nat} {r : Res} {M : FAssn} {p : Ptr} {A S : Nat} {K : BlockKind}
+    {bs : Array Byte} {cont : α × σ → ConcM Tgt β}
+    {Q : β → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf (fun _ _ => emp) (fun w => w = v) (upd G 0 (.main r [])) m)
+    (hr : (M ⋆ up (bytesAt p A S K bs)) r) (hM : M.Unshared)
+    (hslot : ∀ slot, slotOf (mk slot) = some slot)
+    (hbody : body.run = some (.ok v))
+    (ha : (A + p.off.toNat) % Future.align α = 0)
+    (hs : bs.size = Future.size α) (hK : K ≠ .constGlobal)
+    (hal8 : Future.align α % 8 = 0) (hal : Future.align α % Enc.align α = 0)
+    (hsize : ∀ w : α, (Enc.encode w).size = Enc.size α)
+    (hdecode : Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hund : ∀ w : α, Enc.decode (Array.replicate (Enc.size α) Byte.undef) ≠ (pure w : Result α))
+    (hnz : Enc.size α ≠ 0)
+    (hcont : ∀ G' m' n' r',
+      Inv slotOf (fun _ _ => emp) (fun w => w = v) (upd G' 0 (.main r' [])) m' →
+      m'.current = 0 →
+      (M ⋆ up (bytesAt p A S K (Enc.encode ({ task := none, result := some v } : Future α)))) r' →
+      (proto slotOf (fun _ => emp) (fun _ _ => emp) (fun w => w = v)).WP 0
+        (cont (v, s)) Q G' m' n') :
+    (proto slotOf (fun _ => emp) (fun _ _ => emp) (fun w => w = v)).WP 0
+      (((asyncWithPolicyC policy mk (ConcM.liftMem (StateT.lift body)) : CM Tgt σ (Future α)).run s)
+        >>= fun f => ((liftM (store (Future.align α) p f.1) : CM Tgt σ Unit).run f.2)
+        >>= fun z => ((awaitC io p : CM Tgt σ α).run z.2) >>= cont) Q G m n := by
+  refine WP.bind (wp_async_from hi (sep_emp.mpr hr) hal8 hslot (fun _ _ h => h) ?_ ?_)
+  · intro slot B c G₁ m₁ k r₁ hi₁ hc hpart
+    obtain ⟨_, ho'⟩ := hi₁.own
+    have hst := storeFutureBytes_tt (S := S) ha hs (pending_size slot) hK
+    refine WP.bind (WP.liftM_fowned ((hst.frameL (R := M)).frame
+      (R := headCells α slot B c)) ho' hc (Array.getElem?_eq_some_iff.mp hi₁.t0).1
+      (by rw [ownOf_main]; exact hpart) fun _ m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
+    refine WP.bind (wp_await_task_from (tgt := mk slot) (Inv.mainStep hi₁ ho₂ ht₂) hc₂ hq₂
+      ((hM.sep (Unshared.up _)).sep ((Unshared.lift _).sep (Unshared.up _)))
+      (by simp) (hslot slot) hal8 hal (fun w hw => ⟨hsize w, by rw [hw]; exact hdecode⟩)
+      (loadPending_tt ha (fun h => absurd h hnz))
+      (fun w => storeFuture_tt ha (pending_size slot) (FutureProto.consumed_size (hsize w)) hK)
+      fun w G₃ m₃ k₃ r₃ hw hi₃ hc₃ h₃ => ?_)
+    subst w
+    simp at hi₃
+    exact hcont G₃ m₃ k₃ r₃ hi₃ hc₃ (sep_mono_left (fun _ h => sep_emp.mp h) h₃)
+  · intro G₁ m₁ k hi₁ hc
+    refine WP.liftMem' (fun _ he => by
+      have := MemM.lift_err he; rw [hbody] at this; cases this) fun w m' hw => ?_
+    obtain ⟨hrun, rfl⟩ := MemM.lift_ok hw
+    rw [hbody] at hrun
+    cases hrun
+    refine ⟨rfl, ?_⟩
+    obtain ⟨_, ho'⟩ := hi₁.own
+    have hsz := FutureProto.consumed_size (hsize v)
+    have hst := storeFutureBytes_tt (S := S) ha hs hsz hK
+    refine WP.bind (WP.liftM_fowned (hst.frameL (R := M)) ho' hc
+      (Array.getElem?_eq_some_iff.mp hi₁.t0).1 (by rw [ownOf_main]; exact hr)
+      fun _ m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
+    exact WP.bind (wp_await_consumed_from (v := v)
+      (by rw [upd_upd]; exact Inv.mainStep hi₁ ho₂ ht₂) hc₂ hq₂
+      (loadFuture_tt ha hsz (FutureProto.decode_consumed_def (hsize v) hdecode hund))
+      fun m₃ r₃ hi₃ hc₃ h₃ => hcont _ m₃ k r₃ hi₃ hc₃ h₃)
+
 end FutureS
 end Full
 end Zig

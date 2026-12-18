@@ -50,7 +50,7 @@ for version in "${versions[@]}"; do
   export LEAN_PATH="$out:$lake_path"
   "${lean_cmd[@]}" -R "$out" -o "$out/Futures/Gen.olean" "$out/Futures/Gen.lean"
   "${lean_cmd[@]}" -R "$out" -o "$out/FuturesFallible/Gen.olean" "$out/FuturesFallible/Gen.lean"
-  "${lean_cmd[@]}" -R $case_dir $case_dir/Futures/Proofs.lean
+  "${lean_cmd[@]}" -R $case_dir -o "$out/Futures/Proofs.olean" $case_dir/Futures/Proofs.lean
   "${lean_cmd[@]}" -R $case_dir $case_dir/Futures/Strict.lean
   "${lean_cmd[@]}" -R $case_dir --run $case_dir/Futures/Runtime.lean
   "${lean_cmd[@]}" --run $case_dir/FallibleRuntime.lean
