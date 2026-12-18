@@ -38173,17 +38173,17 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 @_root_.Air2Lean.ModelBinding))⟩
 
 theorem policies : program.tickPolicies =
-    #[("atomic.Value(threads.Phase).init", { loop := false, entry := false }),
-      ("atomic.Value(u32).init", { loop := false, entry := false }),
-      ("threads.bump", { loop := true, entry := false }),
-      ("threads.claim", { loop := true, entry := false }),
-      ("threads.claimOnce", { loop := true, entry := false }),
-      ("threads.disjoint", { loop := true, entry := false }),
-      ("threads.parallelCounter", { loop := true, entry := false }),
-      ("threads.race", { loop := true, entry := false }),
-      ("threads.swapFlag", { loop := true, entry := false }),
-      ("threads.writeFlag", { loop := true, entry := false }),
-      ("threads.xchgRace", { loop := true, entry := false })] := by
+    #[("atomic.Value(threads.Phase).init", { loop := false, entry := false, frame := false }),
+      ("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
+      ("threads.bump", { loop := true, entry := false, frame := false }),
+      ("threads.claim", { loop := true, entry := false, frame := false }),
+      ("threads.claimOnce", { loop := true, entry := false, frame := false }),
+      ("threads.disjoint", { loop := true, entry := false, frame := false }),
+      ("threads.parallelCounter", { loop := true, entry := false, frame := false }),
+      ("threads.race", { loop := true, entry := false, frame := false }),
+      ("threads.swapFlag", { loop := true, entry := false, frame := false }),
+      ("threads.writeFlag", { loop := true, entry := false, frame := false }),
+      ("threads.xchgRace", { loop := true, entry := false, frame := false })] := by
   decide +kernel
 
 /-- The decoded canonical AIR of `threads.writeFlag` in the original program. -/
@@ -38194,6 +38194,8 @@ theorem policy_writeFlag : program.ticked "threads.writeFlag" = true :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
 theorem entry_writeFlag : program.entryTicked "threads.writeFlag" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem frame_writeFlag : program.framed "threads.writeFlag" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
 
 
 /-- The certified functions, by fully qualified name. -/
@@ -38211,7 +38213,7 @@ theorem writeFlag_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_writeFlag [(Value.ptr p0)]).run m =
       (fun r => (Value.void, r.2)) <$> (Threads.writeFlag p0).run m := by
   conv => rhs; rw [Threads.writeFlag]
-  simp only [air_writeFlag, air_sem, policy_writeFlag, entry_writeFlag, source_9]
+  simp only [air_writeFlag, air_sem, policy_writeFlag, entry_writeFlag, frame_writeFlag, source_9]
 
 theorem writeFlag_fix (args : List Value)
     (h : argsOk air_writeFlag air_writeFlag.params.toList args = true) :

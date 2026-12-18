@@ -99,6 +99,10 @@ def mangleField (raw : String) : String :=
 def plainName (name : String) : String :=
   ((name.dropPrefix "«").dropSuffix "»").toString
 
+/-- The locals structure of the function declared as `leanName` (`«at»` gives `atLocals`). -/
+def localsStructName (leanName : String) : String :=
+  mangleField s!"{plainName leanName}Locals"
+
 /-- Preserve the preferred spelling unless it is already occupied. -/
 def freshName (raw : String) (used : Array String) : String := Id.run do
   let base := mangleField raw
@@ -156,8 +160,10 @@ def helperNames (ty : Ty) (reserved : Array String := #[]) : Array (String × St
     | .enum _ _ exhaustive _ =>
       (if exhaustive then #[] else #["bits", "mk"]) ++ #["toBits", "ofInt?", "isNamed", "tagName"]
     | .union _ _ tag fs =>
+      -- An `extern` or `packed` union writes a field whole (`set_f`), never reading it.
       (if tag.isSome then #["tag"] else #[]) ++ (fs.flatMap fun (p : String × TyId) =>
-        #[s!"get_{p.1}", s!"modify_{p.1}"] ++ (if tag.isSome then #[s!"setTag_{p.1}"] else #[])) ++
+        if tag.isSome then #[s!"get_{p.1}", s!"modify_{p.1}", s!"setTag_{p.1}"]
+        else #[s!"get_{p.1}", s!"set_{p.1}"]) ++
       -- A retagged payload (MM-13): its constructor and the writes that define it.
       (if tag.isSome && fs.size > 1 then fs.flatMap fun (p : String × TyId) =>
         #[s!"undef_{p.1}", s!"set_{p.1}", s!"setField_{p.1}"] else #[])
@@ -751,11 +757,14 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
     let (get, set) := match layout, width with
       | "packed", some w => (packedUOp s.bigEndian w "get", packedUOp s.bigEndian w "set")
       | _, _ => let ns := rawUnionNs layout; (s!"{ns}.get", s!"{ns}.set")
+    -- A field write is whole (`set_f`): it does not read the field, so bytes that are no value
+    -- of the field's type never become a value. A place inside a field is memory
+    -- (`Air2Lean/Memory.lean`'s `rawFieldPtrs`).
     let perField := fields.toList.flatMap fun (f, id) =>
       let t := tyStr id
       ["", s!"def {n}.{hn s!"get_{f}"} (u : {n}) : Zig.Result ({t}) := {withStorageEnc structNames s.srcTypes s.errBits id s!"{get} ({t}) u.bytes" s.srcLayouts}", "",
-       s!"def {n}.{hn s!"modify_{f}"} (g : {t} → {t}) (u : {n}) : {n} :=",
-       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{set} u.bytes (g (Zig.Raw.getD ({get} ({t}) u.bytes)))⟩" s.srcLayouts}"]
+       s!"def {n}.{hn s!"set_{f}"} (v : {t}) (u : {n}) : {n} :=",
+       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{set} u.bytes v⟩" s.srcLayouts}"]
     -- A packed union is also a packable value (`Zig.Packed`, `ZigLean/PackedRepr.lean`): a
     -- field of a packed struct, a bit-pointer target, a logical `@bitCast` operand.
     let packedInst := match layout, width with
@@ -935,9 +944,11 @@ inductive PathStep where
   /-- `union`: the union's Lean name; `getName`/`modifyName`: the field's accessors
   (`FCtx.unionField?`). `fresh`: for a field whose payload a retag leaves undefined (MM-13), the
   helpers that write the whole payload (`set_f`) and one whole field of a struct payload
-  (`setField_f`, `none` if the payload is not a struct). -/
+  (`setField_f`, `none` if the payload is not a struct). `raw`: an `extern` or `packed` union,
+  whose `modifyName` is its `set_f`, a whole-field write; the path ends at such a field
+  (`Air2Lean/Memory.lean`'s `rawFieldPtrs`). -/
   | ufield (union : String) (getName modifyName : String)
-      (fresh : Option (String × Option String) := none)
+      (fresh : Option (String × Option String) := none) (raw : Bool := false)
   deriving Inhabited
 
 /-- The identity of an executable declaration after loop extraction and body splitting.
@@ -1474,11 +1485,6 @@ by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
 def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
   if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
 
-/-- The "block" of an unnamed constant that only debug information names (`collectGlobals`): it
-has none. A pointer constant to it is a placeholder (`FCtx.resolveVal`), so a use that
-`Op.effects` missed fails to compile instead of naming another block. -/
-def noGlobalBlock : Nat := 2 ^ 64
-
 /-- The term of the operand `v`. An `undefined` operand is outside the subset
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
@@ -1686,7 +1692,7 @@ def FCtx.logicalBitCastExpr? (fc : FCtx) (safe : Bool) (a : Val) (dst : TyId) (a
   pure s!"({body} : Zig.Result ({dstTy}))"
 
 /-- The Lean name of a union type, and its field `idx`: the Zig name (in accessor names
-`get_f`, `modify_f`, `setTag_f`; `mangleField` for the constructor) and whether it has no
+`get_f`, `modify_f` or `set_f`, `setTag_f`; `mangleField` for the constructor) and whether it has no
 payload. -/
 def FCtx.unionField? (fc : FCtx) (uty : Ty) (idx : Nat) : Option (String × String × Bool) :=
   match uty with
@@ -1742,9 +1748,12 @@ def FCtx.computePlaces (fc : FCtx) : Array (InstId × InstId × Array PathStep) 
         let step := match base with
           | .struct _ _ fields =>
             PathStep.field ((fields[idx]?).map (fc.memberName base ·.1) |>.getD s!"fld{idx}")
-          | .union .. =>
+          | .union _ _ tag _ =>
             match fc.unionField? base idx with
             | some (u, f, _) =>
+              if tag.isNone then
+                .ufield u (fc.helperName base s!"get_{f}") (fc.helperName base s!"set_{f}") (raw := true)
+              else
               let fresh := (unionFreshPayload fc.types base idx (fc.structNames.map (·.2))).map fun structFields =>
                 (fc.helperName base s!"set_{f}",
                  structFields.map fun _ => fc.helperName base s!"setField_{f}")
@@ -1849,7 +1858,7 @@ def FCtx.loadPlace (fc : FCtx) (v : Val) : String × Nat :=
     path.foldl (init := (s!"(← get).{field}", 1)) fun (e, binds) step =>
       match step with
       | .field f => (s!"({e}).{f}", binds)
-      | .ufield u g _ _ => (s!"(← {fc.callRName} ({u}.{g} {e}))", binds + 1)
+      | .ufield u g _ _ _ => (s!"(← {fc.callRName} ({u}.{g} {e}))", binds + 1)
   | none => (placeholder "load through a pointer that is not a place", 0)
 
 /-- `base` with the value `old` at `path` replaced by `new old`. -/
@@ -1857,7 +1866,13 @@ def setPath (path : List PathStep) (new : String → String) (base : String) : S
   match path with
   | [] => new base
   | .field f :: rest => s!"\{ {base} with {f} := {setPath rest new s!"({base}).{f}"} }"
-  | .ufield u _ m fresh :: rest =>
+  -- An `extern` or `packed` union field: written whole, its old bytes never read. A place
+  -- inside the field, or a write that reads the old value, is outside this form
+  -- (`Air2Lean/Memory.lean`'s `rawFieldPtrs` makes such a local memory).
+  | .ufield u _ set _ true :: rest =>
+    if rest.isEmpty && new "a" == new "b" then s!"({u}.{set} ({new "_"}) {base})"
+    else placeholder "a write of part of an extern or packed union field to a local"
+  | .ufield u _ m fresh _ :: rest =>
     let inner := setPath rest new "x"
     let whole := inner == setPath rest new "y"
     let modify := s!"({u}.{m} (fun {if whole then "_" else "x"} => {inner}) {base})"
@@ -4633,7 +4648,7 @@ def lowerFunctionBody (fc : FCtx) (localsName exitName : String)
   -- A recursive function that uses memory charges its frame against the stack budget
   -- (`Zig.enterFrame`, MM-5): the fixed per-call part (`Zig.frameBase`); its escaping locals are
   -- charged by their own stack blocks (MM-18).
-  let (enterLines, leaveLines) := if fc.recursive && fc.mem && !fc.conc then
+  let (enterLines, leaveLines) := if fc.ticks.frame then
       (["  Zig.enterFrame"], ["  Zig.leaveFrame"])
     else ([], [])
   -- Original call-group members pay once per entry, independently of their extracted loop
@@ -4748,7 +4763,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
       allocFields := allocs.map fun (i, n, _) => (i, n), blockTys := blockLoopTys allInsts,
       allInsts, brT := brTargets allInsts, repT := repTargets allInsts,
        retTy := f.ret, sourceName := f.name, fnName := leanName,
-       localsName := mangleField s!"{plain}Locals",
+       localsName := localsStructName leanName,
       exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
       allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
@@ -5014,101 +5029,31 @@ def FCtx.globalBytes (fc : FCtx) (g : Global) (externField : Option String := no
     let enc := encodeTerm (fc.resolveVal #[] init) ty
     fc.storageExpr g.ty ((fc.nanConstBytes? init enc).getD enc)
 
-/-- Every pointer constant in `v`, at any depth, whose pointer type's alignment `a` (`ptr_align`)
-is known and divides its offset: its global and `a`. Zig guarantees `(addr + off) % a = 0`, so
-then `addr % a = 0`: `a` is a true lower bound on the global's address alignment. -/
-partial def Val.ptrConstAligns (layouts : Array Layout) (v : Val) : Array (Nat × Nat) :=
-  match v with
-  | .ptrConst ty g off => match layouts[ty]?.bind (·.ptrAlign) with
-    | some a => if 0 < a && off % a == 0 then #[(g, a)] else #[]
-    | none => #[]
-  | .agg _ vs => vs.flatMap (Val.ptrConstAligns layouts)
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => Val.ptrConstAligns layouts v
-  | .sliceConst _ p n => Val.ptrConstAligns layouts p ++ Val.ptrConstAligns layouts n
-  | _ => #[]
-
-/-- The indices of `f.globals` that the program uses: the globals that a value, place or access
-operand (`Op.effects`, not `Effects.debug`) or a named global's initial value points into, and
-the globals that their initial values point into, up to a fixpoint. An unnamed constant that
-only a `dbg_var_ptr` names (a comptime constant's address, e.g. a `const` packed struct passed
-by value) is not used. -/
-partial def Func.usedGlobals (f : Func) : Array Nat :=
-  let operands := f.allInsts.flatMap fun i =>
-    let e := i.op.effects
-    e.values ++ e.places ++ e.access.map (·.1) ++ e.derives.toArray
-  let named := (f.globals.zipIdx.filter (·.1.name.isSome)).map (·.2)
-  let rec go (used : Array Nat) (todo : List Nat) : Array Nat :=
-    match todo with
-    | [] => used
-    | g :: rest =>
-      if used.contains g then go used rest else
-        let next := ((f.globals[g]?.bind (·.init)).map Val.ptrGlobals).getD #[]
-        go (used.push g) (next.toList ++ rest)
-  go #[] (named.toList ++ (operands.flatMap Val.ptrGlobals).toList)
-
 /-- The globals of the program, and the block of each global of each function (by function
-name). A named global is one block, shared by name. An unnamed constant (a string literal) with
-the same type and value as another one shares its block; one that the program does not use
-(`Func.usedGlobals`) has no block (`noGlobalBlock`). Named globals come first. An `extern`
+name): the program's block table (`assignGlobalBlocks`), with the bytes of each block. An
+unnamed constant with the same initial bytes term as another one shares its block. An `extern`
 global gets an `ExternInit` field named after it (`prefix_` stripped), in block order. -/
 def collectGlobals (funcs : Array Func) (mkFc : Func → Array Nat → FCtx) (prefix_ : String := "") :
     Array ProgGlobal × Array (String × Array Nat) := Id.run do
-  let mut named : Array String := #[]
-  for f in funcs do
-    for g in f.globals do
-      if let some n := g.name then
-        if !named.contains n then named := named.push n
-  let mut ids : Array (String × Array Nat) := funcs.map fun f =>
-    (f.name, f.globals.map fun g => (g.name.bind named.idxOf?).getD 0)
-  -- A constant can point to a constant after it in `Func.globals` (the exporter adds them in the
-  -- order it finds them), so the last one comes first.
-  let mut unnamed : Array (String × Nat) := #[]
-  for (f, k) in funcs.zipIdx do
-    let used := f.usedGlobals
-    for j in (List.range f.globals.size).reverse do
-      let g := f.globals[j]!
-      if g.name.isNone && !used.contains j then
-        ids := ids.set! k (f.name, ids[k]!.2.set! j noGlobalBlock)
-      else if g.name.isNone then
-        let bytes := (mkFc f ids[k]!.2).globalBytes g
-        let id := match unnamed.findIdx? (·.1 == bytes) with
-          | some u => named.size + u
-          | none => named.size + unnamed.size
-        if id == named.size + unnamed.size then
-          unnamed := unnamed.push (bytes, (f.layouts[g.ty]?.bind (·.align)).getD 1)
-        ids := ids.set! k (f.name, ids[k]!.2.set! j id)
+  let gb := assignGlobalBlocks funcs fun f ids g => (mkFc f ids).globalBytes g
   let mut out : Array ProgGlobal := #[]
   let mut fields : Array String := typeCoreNames.push "mk"
-  for n in named do
-    let some (f, k) := funcs.zipIdx.find? fun (f, _) => f.globals.any (·.name == some n)
-      | continue
-    let some g := f.globals.find? (·.name == some n) | continue
-    let fc := mkFc f ids[k]!.2
-    let externField := if g.isExtern then
-      some (freshName (plainName (mangleName prefix_ n)) fields) else none
-    if let some field := externField then fields := fields.push field
-    out := out.push { label := n, bytes := fc.globalBytes g externField,
-                      align := (f.layouts[g.ty]?.bind (·.align)).getD 1, isVar := !g.isConst,
-                      externField := externField.map (·, emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId g.ty)),
-                      externPtr := g.isExtern && tyHoldsPtr f.types g.ty,
-                      tls := g.threadlocal }
-  for (bytes, align) in unnamed do
-    out := out.push { label := "a constant", bytes, align }
-  -- The block's alignment is what Zig guarantees for the global's address (MM-1): its declared
-  -- alignment, which the export does not record. Each pointer constant into it at an offset its
-  -- alignment divides is a true lower bound (`Val.ptrConstAligns`); the largest one caps the
-  -- type's ABI alignment (`&g` of an `align(1)` global is `*align(1) T`). The smallest one is not
-  -- a bound: `&g.a : *u8` or a coercion to `*align(1) T` of an aligned global claims less.
-  let mut bound : Array Nat := out.map fun _ => 0
-  for (f, k) in funcs.zipIdx do
-    let vals := f.allInsts.flatMap (placeOperands ·.op) ++ f.globals.filterMap (·.init)
-    for (g, a) in vals.flatMap (Val.ptrConstAligns f.layouts) do
-      if let some id := ids[k]!.2[g]? then
-        if id < bound.size then bound := bound.set! id (Nat.max bound[id]! a)
-  for (b, id) in bound.zipIdx do
-    if let some pg := out[id]? then
-      if 0 < b && b < pg.align then out := out.set! id { pg with align := b }
-  return (out, ids)
+  for ((k, j), id) in gb.defs.zipIdx do
+    let some f := funcs[k]? | continue
+    let some g := f.globals[j]? | continue
+    let align := gb.aligns[id]!
+    match g.name with
+    | some n =>
+      let fc := mkFc f gb.ids[k]!.2
+      let externField := if g.isExtern then
+        some (freshName (plainName (mangleName prefix_ n)) fields) else none
+      if let some field := externField then fields := fields.push field
+      out := out.push { label := n, bytes := fc.globalBytes g externField, align, isVar := !g.isConst,
+                        externField := externField.map (·, emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId g.ty)),
+                        externPtr := g.isExtern && tyHoldsPtr f.types g.ty,
+                        tls := g.threadlocal }
+    | none => out := out.push { label := "a constant", bytes := gb.keys[id - gb.named]!, align }
+  return (out, gb.ids)
 
 /-- The enums whose tag names a function reads (`@tagName`), as `(Zig name, Lean name, fields,
 exhaustive, tag bits)`. -/

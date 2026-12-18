@@ -44,7 +44,6 @@ layout.headerLen
 layout.incCount
 layout.isOk
 layout.maskCount
-layout.nibArg
 layout.parentOfX
 layout.parentOfY
 layout.ptrFromAddr
@@ -59,9 +58,7 @@ layout.setNum
 layout.setRegFlags
 layout.shapeArea
 layout.useRec
-layout.wordArg
-layout.wordByte
-layout.wordHalf
+layout.writeTable
 options.find
 options.findOr
 options.firstIndexPlusOne
@@ -81,12 +78,14 @@ recursion.gcd
 recursion.isEven
 recursion.isOdd
 slices.at
+slices.bump
 slices.bumpAt
 slices.clear
 slices.copy
 slices.copyWithin
 slices.factorial
 slices.fill
+slices.indexOfScalar
 slices.lenOr
 slices.localArr
 slices.prevItem
@@ -105,7 +104,6 @@ variants.next
 variants.prioValue
 variants.scale
 variants.severity
-variants.totalArea
 vectors.andLanes
 vectors.checkedAdd
 vectors.interleave
@@ -114,6 +112,7 @@ vectors.minLane
 vectors.orLanes
 vectors.pick
 vectors.reverse
+variants.totalArea
 vectors.sMod
 vectors.sRem
 vectors.satAdd

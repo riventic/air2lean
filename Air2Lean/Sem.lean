@@ -34,7 +34,9 @@ The fragment:
   (§Pointers and addresses); `==`/`!=` and
   the order of two pointers compare their addresses (`Zig.ptrEqAddr`, `Zig.ptrLt`, `Zig.ptrLe`);
   `@memset`, `@memcpy` and `@memmove` of slices and array pointers, slicing, `@fieldParentPtr`
-  and pointers into a slice's fields (§Bulk memory, slicing and parent pointers);
+  and pointers into a slice's fields (§Bulk memory, slicing and parent pointers); globals: the
+  memory at program start has a block per global, read-only but for a `var`, and a pointer
+  constant points into it (§Globals);
 * optionals (`?T`, and `?*T`, `?[]T` of plain pointers and slices: `ptrOpt`) and error unions as
   values: `is_null`, `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`,
   the two unwraps, the two wraps, `try`; a cast to an optional pointer (`optCast`); optionals in
@@ -979,13 +981,16 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       if untaggedUnion f t then (layoutOf f t).map fun (size, align) => rawEnc size align else none
     | _ => none
 
+/-- The non-raw dictionaries model little-endian memory with 64-bit pointers. -/
+def hasDicts (f : Func) : Bool := !f.dialect.bigEndian && f.dialect.ptrBytes == 8
+
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum, a
 float or a union: the kinds that `loadAs` and `storeAs` read and write through `encOf`. The
 dictionaries are the little-endian ones with 64-bit pointers; another target has none, except for
 an `extern` or `packed` union, whose bytes are the same at every target (`rawEnc`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if untaggedUnion f t then encOf f.noBody (f.types.size + 1) t
-  else if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
+  else if !hasDicts f then none
   else if (aggCount? f t).isSome || optTy f t || f.plainSlice t || (enumTag? f t).isSome ||
       (floatTy? f t).isSome || unionTy f t then
     encOf f.noBody (f.types.size + 1) t
@@ -995,7 +1000,7 @@ def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
 an `extern` union: `encOf`'s, the one through which `loadAs` and `storeAs` read and write one value
 of it (little-endian with 64-bit pointers; another target has none). -/
 def itemEnc? (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
-  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none
+  if !hasDicts f then none
   else encOf f.noBody (f.types.size + 1) t
 
 /-! ## Extern and packed unions
@@ -1142,6 +1147,11 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constVal f v)) else stuck
   | v@(.agg ..) => constAgg f.noBody v
+  -- A pointer constant into a global (§Globals): byte `off` of the global's block. A global
+  -- without a block (`Global.block`) has none.
+  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with
+    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)
+    | _, _ => stuck
   | v@(.unionVal ..) => constAgg f.noBody v
   | _ => stuck
 
@@ -1434,6 +1444,9 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).integerPartOutOfBounds" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).shlOverflow" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).shrOverflow" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).shiftRhsTooBig" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).castTruncatedData" => some .overflow
+  | "debug.FullPanic((function 'defaultPanic')).negativeToUnsigned" => some .overflow
   | "debug.FullPanic((function 'defaultPanic')).outOfBounds" => some .outOfBounds
   | "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" => some .outOfBounds
   | "debug.FullPanic((function 'defaultPanic')).divideByZero" => some .divByZero
@@ -1453,6 +1466,8 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).castToNull" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).incorrectAlignment" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).sliceCastLenRemainder" => some .panic
+  | "debug.FullPanic((function 'defaultPanic')).unexpectedErrorCode" => some .panic
+  | "debug.FullPanic((function 'defaultPanic')).loadUninstantiableType" => some .panic
   | _ => none
 
 /-- `struct_field_val`: field `idx` of a struct or tuple value. -/
@@ -2110,6 +2125,7 @@ def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
 def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
   (← operand f env v).asInt 64
 
+
 /-- Load an integer `uN`/`iN` through its dictionary (`intEnc`). -/
 def loadInt (f : Func) (s : Bool) (w : Nat) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match intEnc f s w with
@@ -2128,6 +2144,114 @@ def storeInt (f : Func) (s : Bool) {w : Nat} (x : BitVec w) (p : Zig.Ptr) (align
   | some e => @Zig.store (BitVec w) e align p x
   | none => StateT.lift stuck
 
+/-! ## Globals
+
+The memory at program start has one block per global of the program (`withGlobals`), and a
+pointer constant into a global is a pointer into its block (`operand`). Which globals have a
+block, their order and their alignment are the program's block table (`assignGlobalBlocks`,
+`Air2Lean/Program.lean`), which the emitter's `mem0` is built on too: AIR bookkeeping that the
+two sides share. Everything else is the interpreter's own: the bytes of a block are its initial
+value through the memory dictionary of its type (`encOf`, the one loads and stores use), and two
+unnamed constants share a block when these bytes and their types' alignments are equal, where
+the emitter compares the terms it writes (with their types: the interpreter's partition can only
+be coarser, which moves later blocks, so a disagreement on an address shows it). A `var` is a
+writable block (`.global`), every other global read-only (`.constGlobal`: a store to it is
+illegal behaviour, `Zig.store`).
+
+A program whose initial memory the interpreter cannot build has none (fail closed): an `extern`
+global (its initial value is the environment's), a `threadlocal` one (an instance per thread), a
+global without an initial value in the export, an initial value without a memory dictionary,
+with a part that is `undefined`, a NaN (the emitter writes its exact bits, which `encOf` leaves
+undefined), an error or a union, at a target without the dictionaries (`encFor`), and unnamed
+constants that point into each other in a cycle (`Func.constOrder`; `Check` rejects them too).
+Then no global has a block, and a pointer constant has no value (`globalReason`). The emitter's
+blocks after the globals (the names of `@tagName` and `@errorName`) are not here: the interpreter
+has no arm that reads them, and they come after every block the interpreter has. -/
+
+mutual
+
+/-- The value of the initial constant `v` of a global of `f`, whose globals have the blocks
+`blockOf`: a pointer into a global's block, a slice of one, and the constants of `constVal`, in
+optionals and aggregates at any depth. `none`: no value here (see §Globals). -/
+def initVal (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
+  | .ptrConst t g off =>
+    if f.plainPtr t then (blockOf g).map fun b => Value.ptr ⟨some b, Int.ofNat off⟩ else none
+  | .sliceConst t p n =>
+    if f.plainSlice t then
+      match initVal f blockOf p, n with
+      | some (.ptr q), .int _ k => some (.slice ⟨q, BitVec.ofInt 64 k⟩)
+      | _, _ => none
+    else none
+  | .optNull t => if optTy f t then some .optNone else none
+  | .optSome t v => if optTy f t then (initVal f blockOf v).map Value.optSome else none
+  | .agg t ⟨elems⟩ =>
+    if aggCount? f t == some elems.length then (initVals f blockOf elems).map Value.ofList else none
+  | .float t bits => match floatTy? f t with
+    | some fmt =>
+      let x := Zig.Float.ofBits (BitVec.ofNat fmt.width bits)
+      if x.isNaN then none else some (.float fmt x)
+    | none => none
+  -- A union initial value stays outside (§Globals), though `constVal` has union constants.
+  | .unionVal .. => none
+  | v => match (constVal f v).run with
+    | some (.ok w) => some w
+    | _ => none
+termination_by structural v => v
+
+/-- The parts of an aggregate initial constant, in order. -/
+def initVals (f : Func) (blockOf : Nat → Option Nat) : List Val → Option (List Value)
+  | [] => some []
+  | e :: es => do pure ((← initVal f blockOf e) :: (← initVals f blockOf es))
+termination_by structural l => l
+
+end
+
+/-- The bytes of the global `g` of `f` at program start, the globals of `f` having the blocks
+`blockOf`: its initial value (`initVal`, of the global's type: `valOkIn`) through its type's
+memory dictionary (`encOf`); undefined bytes for `undefined`; one undefined byte for a function,
+so that a pointer to it has a block (the emitter's convention). `none`: no bytes here, also for
+a global without an initial value in the export (§Globals). -/
+def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (Array Zig.Byte) :=
+  if !hasDicts f then none
+  else match g.init with
+    | some (.func ..) => some #[.undef]
+    | none => none
+    | some init => do
+      let e ← encOf f.noBody (f.types.size + 1) g.ty
+      match init with
+      | .undef _ => pure (Array.replicate e.size .undef)
+      | v =>
+        let w ← initVal f.noBody blockOf v
+        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none
+
+/-- The program `p` with the block of each of its globals (`Global.block`), and the blocks of its
+memory at program start in order: bytes, alignment and kind, the list that `Zig.Mem.ofGlobals`
+takes (block `k` is at the address that the placement gives it, as in the emitter's `mem0`).
+The blocks are the program's block table (`assignGlobalBlocks`); an unnamed constant shares the
+block of an earlier one with the same bytes and alignment. An error says why there is no such
+memory (§Globals). -/
+def withGlobals (p : Program) :
+    Except String (Program × List (Array Zig.Byte × Nat × Zig.BlockKind)) := do
+  let blockOf (ids : Array Nat) (g : Nat) : Option Nat := (ids[g]?).filter (· != noGlobalBlock)
+  -- A constant's key sees the final blocks of the constants it points into (`Func.constOrder`).
+  let gb := assignGlobalBlocks p.funcs fun f ids g =>
+    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)
+  if let some (k, j) := gb.cyclic[0]? then
+    throw s!"unnamed constant {j} of function {k} is on a cycle of pointers between constants (not staged)"
+  let blocks : List (Array Zig.Byte × Nat × Zig.BlockKind) ← gb.defs.zipIdx.toList.mapM fun ((k, j), id) => do
+    let some f := p.funcs[k]? | throw "a global block without its function"
+    let some g := f.globals[j]? | throw s!"{f.name}: a global block without its global"
+    let label := g.name.getD s!"an unnamed constant of {f.name}"
+    if g.isExtern then
+      throw s!"`{label}` is an `extern` global: its initial value is the environment's (not staged)"
+    if g.threadlocal then throw s!"`{label}` is a `threadlocal` global: one instance per thread (not staged)"
+    let bytes := if g.name.isNone then gb.keys[id - gb.named]!.2 else initBytes f (blockOf gb.ids[k]!.2) g
+    let some bytes := bytes
+      | throw s!"the initial value of `{label}` has no memory encoding in the interpreter (stage 4)"
+    pure (bytes, gb.aligns[id]!, if g.name.isSome && !g.isConst then .global else .constGlobal)
+  let funcs := p.funcs.zipIdx.map fun (f, k) =>
+    { f with globals := f.globals.mapIdx fun j g => { g with block := blockOf gb.ids[k]!.2 j } }
+  pure ({ p with funcs }, blocks)
 /-- Load an aggregate, optional or slice of the type `t` through its dictionary. -/
 def loadEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match encFor f t with
@@ -2921,7 +3045,8 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
   -- A union constant's payload is `constAgg`'s (the union's own type is `kindReason`'s).
   | .unionVal _ _ v => constReason false true v
   | .agg _ ⟨elems⟩ => constReasons elems
-  | .ptrConst .. => some "pointers to globals (stage 4)"
+  -- A pointer constant outside an aggregate is `operand`'s (`globalReason`).
+  | .ptrConst .. => if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
   | .ptrNull _ => some "null pointer constants (stage 4)"
   | .ptrOther .. => some "comptime pointers (not staged)"
   | .ptrInt .. => some "pointers from integers (not staged)"
@@ -2933,6 +3058,18 @@ def constReasons : List Val → Option String
   | e :: es => (constReason false true e).orElse fun _ => constReasons es
 
 end
+
+/-- Why `operand` has no value for the pointer constant `v` of `f`, or `none`: it takes a plain
+pointer into a global that has a block (`Global.block`, set by `withGlobals` for every global of
+a program whose initial memory it can build). -/
+def globalReason (f : Func) : Val → Option String
+  | .ptrConst t g _ =>
+    if ((f.globals[g]?).bind Global.block).isNone then
+      some ("pointers to a global without a block in the interpreter's initial memory: the program " ++
+        "has an `extern` or `threadlocal` global or an initial value without a memory encoding (`withGlobals`, not staged)")
+    else if !f.plainPtr t then some "pointer constants of a type that is no plain pointer (not staged)"
+    else none
+  | _ => none
 
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
 without an arm has its `outside?` reason instead). -/
@@ -2954,6 +3091,7 @@ def opVals : Op → List Val
   | .shift _ a b => [a, b]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
+
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
@@ -2992,6 +3130,7 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
+
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
@@ -3179,7 +3318,7 @@ def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option
     -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
     let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
     let ofVal (v : Val) : List String :=
-      match constReason (storeVal == some v) false v with
+      match (constReason (storeVal == some v) false v).orElse fun _ => globalReason f v with
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
@@ -3201,11 +3340,14 @@ def argsOk (f : Func) : List TyId → List Value → Bool
 binds its parameter) and no local cells. A call whose arguments do not match the parameter
 types, and a function that ends other than by `ret`, are stuck. The original program fixes
 instrumentation even when a generic preservation theorem changes debug IDs in `f`;
-`run` and `runOn` bind `f` to that program's actual lookup. The existing recursive-MM
-stack-budget certificate exclusion is unchanged. -/
+`run` and `runOn` bind `f` to that program's actual lookup. A recursive memory function
+(`Program.framed`) charges its frame to the thread's stack budget after its entry tick
+(`Zig.enterFrame`, a `.stackOverflow` past the budget) and releases it after its stack blocks
+(`Zig.leaveFrame`), as the emitted definition does (MM-5, STK-01); a panic leaves it charged. -/
 def execFunc (prog : Prog) (call : Oracle) (f : Func) (args : List Value) : MemM Value :=
   if argsOk f f.params.toList args then do
     if prog.entryTicked f.name then Zig.tick
+    if prog.framed f.name then Zig.enterFrame
     let (e, frame) ← (execBody ⟨prog, f, args, call, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
     -- The stack frame ends at the return (a panic leaves the memory behind), its blocks in
     -- reverse order of their allocation (`Frame.blocks` is newest first), so each free is of
@@ -3214,6 +3356,7 @@ def execFunc (prog : Prog) (call : Oracle) (f : Func) (args : List Value) : MemM
     -- stack entry pops lazily (`StackState.held`), and nothing runs between these frees, so the
     -- memory after the last one is the same for any order.
     frame.blocks.forM Zig.free
+    if prog.framed f.name then Zig.leaveFrame
     match e with
     | .ret v => pure v
     | _ => StateT.lift stuck
@@ -3364,12 +3507,13 @@ theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Or
       (monotone_stateTRun _ (execBody_mono prog f args _ _ _) _)
   unfold execFunc
   apply monotone_ite _ _ _ _ (monotone_const _)
-  apply monotone_ite
-  · apply monotone_bind
-    · exact monotone_const _
-    · apply monotone_of_monotone_apply; intro
-      exact monotone_bind _ _ _ hrun (monotone_const _)
-  · exact monotone_bind _ _ _ hrun (monotone_const _)
+  -- The entry tick and the frame's charge are unit steps that do not read the oracle.
+  repeat' (first
+    | exact monotone_bind _ _ _ hrun (monotone_const _)
+    | apply monotone_ite
+    | (apply monotone_bind
+       exact monotone_const _
+       apply monotone_of_monotone_apply; intro))
 
 end Monotone
 

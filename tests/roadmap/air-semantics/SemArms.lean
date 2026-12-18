@@ -11,7 +11,8 @@ written out, never computed through `ZigLean`, so a check does not follow a chan
 families: integer arithmetic in each overflow mode, division and remainder, bit and boolean
 operations, comparisons of integers, booleans and pointers, casts, optionals and error unions,
 constants, memory (blocks, register locals, fields, items of pointers and slices), control flow
-and calls (the oracle, the panic handlers, the argument check, the frame's end).
+and calls (the oracle, the panic handlers, the argument check, the frame's end), and globals (the
+memory at program start of a one-function program, `withGlobals`).
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -938,6 +939,16 @@ def recursive : Func :=
     #[⟨3, tU8, .call (.func "arms.f" false none) #[.inst 0, .inst 1]⟩, ret 4 (.inst 3)]
     #[ret 5 (cU8 7)]⟩]
 
+/-- `f` run in the program of `f` alone, the running thread's stack budget set to `S` first. -/
+def budgeted (S : Nat) (f : Func) (args : List Value) : Zig.MemM Value := do
+  modify fun m => { m with stacks := #[{ budget := some S }] }
+  exec f args { funcs := #[f] }
+
+/-- The stack depth that a run of `recursive` (base case) leaves behind under the budget `S`. -/
+def frameLeft (S : Nat) : Zig.MemM Value := do
+  let _ ← budgeted S recursive [.bool false, .ptr Zig.Ptr.null]
+  pure (u64 ((← get).stackDepth (← get).current))
+
 def tryFn : Func :=
   fn #[tEU] #[⟨1, tU8, .«try» (.inst 0) #[ret 2 (cU8 99)]⟩, ret 3 (.inst 1)]
 
@@ -976,6 +987,14 @@ def flowChecks : List Check := [
   -- A recursive function that uses memory pays one step at its entry.
   ⟨"flow.entry.tick", withBytes fun p => ticks recursive [.bool false, .ptr p], .val (u64 1)⟩,
   ⟨"flow.entry.tick.pure", ticks count [u8 0], .val (u64 0)⟩,
+  -- It also charges its frame (`Zig.frameBase`, 16 bytes) to the stack budget at its entry,
+  -- before its body, and releases it at its return (`Program.framed`, STK-01).
+  ⟨"flow.entry.frame.overflow", budgeted 8 recursive [.bool false, .ptr Zig.Ptr.null],
+    .err .stackOverflow⟩,
+  ⟨"flow.entry.frame.fits", budgeted 16 recursive [.bool false, .ptr Zig.Ptr.null], .val (u8 7)⟩,
+  ⟨"flow.entry.frame.released", frameLeft 16, .val (u64 0)⟩,
+  -- A function without recursion charges no frame.
+  ⟨"flow.entry.frame.nonrecursive", budgeted 0 countMem [u8 2, .ptr Zig.Ptr.null], .val (u8 2)⟩,
   bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
@@ -1973,20 +1992,143 @@ def vecChecks : List Check := [
   ⟨"vec.item.ptr.bits.bounds", withBytes fun p => exec (fn #[tPV4U7] #[⟨1, tU7,
     .ptrElemVal (.inst 0) (cIdx 4)⟩, ret 2 (.inst 1)]) [.ptr p], .err .illegal⟩]
 
+/-! ## Globals -/
+
+/-- A named global `n` (a `var` unless `isConst`). -/
+def gNamed (n : String) (isConst : Bool) (ty : TyId) (init : Option Val) : Global :=
+  { name := some n, ty, isConst, threadlocal := false, isExtern := false, init }
+
+/-- An unnamed constant (a literal). -/
+def gLit (ty : TyId) (init : Val) : Global :=
+  { name := none, ty, isConst := true, threadlocal := false, isExtern := false, init := some init }
+
+/-- `fn` without parameters, with the globals `gs`. -/
+def fnG (gs : Array Global) (body : Array Inst) : Func :=
+  { fn #[] body with globals := gs }
+
+/-- `f` in a program of its own, run from that program's memory at program start
+(`withGlobals`); a program without one runs as it is from the empty memory. -/
+def execG (f : Func) : Zig.MemM Value :=
+  match withGlobals { funcs := #[f] } with
+  | .ok (p, blocks) => do
+    set (Zig.Mem.ofGlobals .fresh blocks)
+    execFunc p oracle (p.funcs.getD 0 f) []
+  | .error _ => exec f []
+
+def gptr (t g : Nat) (off : Nat := 0) : Val := .ptrConst t g off
+
+def gArr (a b c d : Int) : Val := .agg tArr #[cU8 a, cU8 b, cU8 c, cU8 d]
+
+/-- `f()` of the globals `gs` and the body `body`. -/
+def globalCheck (name : String) (gs : Array Global) (body : Array Inst) (want : Outcome) : Check :=
+  ⟨name, execG (fnG gs body), want⟩
+
+def globalChecks : List Check := [
+  -- An extern union copies all fragments of a read-only global pointer.
+  ⟨"global.const.union-roundtrip", execG { ufn #[]
+    #[⟨0, unPUn, .unionInit 0 (gptr tPU8 0)⟩, ⟨1, tPU8, .structFieldVal (.inst 0) 0⟩,
+      load 2 tU8 1, ret 3 (.inst 2)] with globals := #[gNamed "g" true tU8 (some (cU8 7))] },
+    .val (u8 7)⟩,
+  -- A `var` holds its initial value, takes a store, and keeps it.
+  globalCheck "global.var.load" #[gNamed "g" false tU32 (some (.int tU32 7))]
+    #[⟨0, tU32, .load (gptr tPU32 0)⟩, ret 1 (.inst 0)] (.val (u32 7)),
+  globalCheck "global.var.store" #[gNamed "g" false tU32 (some (.int tU32 7))]
+    #[⟨0, tVoid, .store (gptr tPU32 0) (.int tU32 9)⟩, ⟨1, tU32, .load (gptr tPU32 0)⟩, ret 2 (.inst 1)]
+    (.val (u32 9)),
+  -- A `const` is read-only: a store through `@constCast` is illegal behaviour.
+  globalCheck "global.const.store" #[gNamed "g" true tU32 (some (.int tU32 7))]
+    #[⟨0, tVoid, .store (gptr tPU32 0) (.int tU32 9)⟩, ret 1 (cU8 0)] (.err .illegal),
+  -- An item of a `const` array through `*[4]u8`, and a pointer constant at an offset.
+  globalCheck "global.const.item" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[⟨0, tPU8, .elemPtr (gptr tPArr 0) (cIdx 2)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 3)),
+  globalCheck "global.offset" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[⟨0, tU8, .load (gptr tPU8 0 3)⟩, ret 1 (.inst 0)] (.val (u8 4)),
+  -- A struct constant: its fields at the layout's offsets.
+  globalCheck "global.struct" #[gNamed "s" true tS (some (.agg tS #[cU8 1, cU8 2, .int tU32 0x01020304]))]
+    #[⟨0, tPU32, .fieldPtr (gptr tPS 0) 2⟩, ⟨1, tU32, .load (.inst 0)⟩, ret 2 (.inst 1)]
+    (.val (u32 0x01020304)),
+  -- `undefined` is undefined bytes.
+  globalCheck "global.undefined" #[gNamed "g" false tU8 (some (.undef tU8))]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] (.err .unspecified),
+  -- A pointer and a slice in an initial value point into other globals' blocks.
+  globalCheck "global.ptr.init" #[gNamed "g" false tU8 (some (cU8 5)), gNamed "p" true tPU8 (some (gptr tPU8 0))]
+    #[⟨0, tPU8, .load (gptr tPPU8 1)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
+  globalCheck "global.slice.init"
+    #[gNamed "s" true tSlice (some (.sliceConst tSlice (gptr tMany 1) (cIdx 4))), gLit tArr (gArr 1 2 3 4)]
+    #[⟨0, tSlice, .load (gptr tPSlice 0)⟩, ⟨1, tU8, .sliceElemVal (.inst 0) (cIdx 3)⟩, ret 2 (.inst 1)]
+    (.val (u8 4)),
+  -- The named globals come first; two literals share a block exactly when their bytes are equal.
+  globalCheck "global.order" #[gLit tU8 (cU8 1), gNamed "g" false tU8 (some (cU8 2))]
+    #[ret 0 (gptr tPU8 0)] (.val (.ptr ⟨some 1, 0⟩)),
+  globalCheck "global.lit.shared" #[gLit tArr (gArr 1 2 3 4), gLit tArr (gArr 1 2 3 4)]
+    #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool true)),
+  globalCheck "global.lit.distinct" #[gLit tArr (gArr 1 2 3 4), gLit tArr (gArr 1 2 3 5)]
+    #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
+  -- Equal bytes of types with other alignments (`[4]u8` and `u32`) are two blocks.
+  globalCheck "global.lit.align" #[gLit tArr (gArr 1 2 3 4), gLit tU32 (.int tU32 0x04030201)]
+    #[⟨0, tBool, .cmp .eq (gptr tPArr 0) (gptr tPArr 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
+  -- A literal that points to one before it: that one is placed first, so the pointer is final.
+  globalCheck "global.lit.order" #[gLit tU8 (cU8 5), gLit tPU8 (gptr tPU8 0)]
+    #[⟨0, tPU8, .load (gptr tPPU8 1)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
+  -- Two pointer literals of equal form, to a constant before them and one after them: two blocks.
+  globalCheck "global.lit.back"
+    #[gLit tU8 (cU8 1), gLit tPU8 (gptr tPU8 0), gLit tPU8 (gptr tPU8 3), gLit tU8 (cU8 2)]
+    #[⟨0, tPU8, .load (gptr tPPU8 2)⟩, load 1 tU8 0, ⟨2, tPU8, .load (gptr tPPU8 1)⟩, load 3 tU8 2,
+      ret 4 (.inst 3)] (.val (u8 1)),
+  -- Fail closed: a pointer constant of a type that is no plain pointer, literals that point into
+  -- each other, a global without an initial value, an initial value of another type, a NaN, an
+  -- `extern` and a `threadlocal` global (then the program has no global blocks).
+  globalCheck "global.ptr.type" #[gNamed "g" false tU8 (some (cU8 2))] #[ret 0 (gptr tSlice 0)] .stuck,
+  -- A global that never went through `withGlobals` has no block: its pointer constant has no
+  -- value (never block 0).
+  ⟨"global.unassigned", exec (fnG #[gNamed "g" false tU8 (some (cU8 2))]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)]) [], .stuck⟩,
+  globalCheck "global.lit.cycle" #[gLit tPU8 (gptr tPU8 1), gLit tPU8 (gptr tPU8 0)]
+    #[⟨0, tPU8, .load (gptr tPPU8 0)⟩, load 1 tU8 0, ret 2 (.inst 1)] .stuck,
+  globalCheck "global.noinit" #[gNamed "g" false tU8 none]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.init.type" #[gNamed "g" false tU32 (some (.bool true))]
+    #[⟨0, tU32, .load (gptr tPU32 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.nan" #[gNamed "n" true tF64 (some (.float tF64 0x7ff8000000000000))]
+    #[⟨0, tF64, .load (gptr tPF64 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.extern" #[{ gNamed "g" false tU8 (some (cU8 2)) with isExtern := true }]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.threadlocal" #[{ gNamed "g" false tU8 (some (cU8 2)) with threadlocal := true }]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ unionChecks ++
-  rawUnionChecks ++ vecChecks
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ vecChecks ++ globalChecks ++
+  unionChecks ++ rawUnionChecks
+
+/-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
+the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
+never calls a handler the certificate cannot state. Checked by `main` (`panicErrorFor?` splits
+strings, which the kernel does not reduce). -/
+def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "integerPartOutOfBounds", "shlOverflow",
+    "shrOverflow", "shiftRhsTooBig", "castTruncatedData", "negativeToUnsigned", "outOfBounds",
+    "startGreaterThanEnd", "divideByZero", "reachedUnreachable", "exactDivisionRemainder",
+    "unwrapNull", "unwrapError", "forLenMismatch", "invalidEnumValue", "corruptSwitch", "call",
+    "sentinelMismatch", "copyLenMismatch", "memcpyLenMismatch", "memcpyAlias", "castToNull",
+    "incorrectAlignment", "sliceCastLenRemainder", "unexpectedErrorCode", "loadUninstantiableType",
+    "invalidErrorCode"].all (fun m =>
+      let name := "debug.FullPanic((function 'defaultPanic'))." ++ m
+      (panicOf? name).map (fun e => match e with
+        | .overflow => ".overflow" | .outOfBounds => ".outOfBounds" | .divByZero => ".divByZero"
+        | .unreachable => ".unreachable" | .panic => ".panic" | _ => "") == panicErrorFor? name)
 
 end SemArms
 
 def main : IO Unit := do
+  let results := SemArms.checks.map fun check =>
+    (check.name, decide (SemArms.outcome check.run = check.want))
+  let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
-  for check in SemArms.checks do
-    if SemArms.outcome check.run = check.want then IO.println s!"check ok {check.name}"
+  for (name, passed) in results do
+    if passed then IO.println s!"check ok {name}"
     else
       failed := failed + 1
-      IO.println s!"check FAILED {check.name}"
-  IO.println s!"checks: {SemArms.checks.length}, failed: {failed}"
+      IO.println s!"check FAILED {name}"
+  IO.println s!"checks: {results.length}, failed: {failed}"
   if failed != 0 then throw (IO.userError s!"{failed} interpreter-arm checks failed")

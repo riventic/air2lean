@@ -1158,7 +1158,7 @@ jobs:
           # The drop, sink, true-check and tag theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1166,7 +1166,9 @@ jobs:
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
       # by SemArms.lean or CanonRewrites.lean and, for an arm a committed certificate exercises, by
-      # that certificate's theorems. The sources are the same for every Zig version: one row.
+      # that certificate's theorems; a weakened hypothesis of the view theorem (Air2Lean/SemView.lean)
+      # is killed by SemView.lean's own proof, ViewGlobals.lean its counterexample. The sources are
+      # the same for every Zig version: one row.
       - name: AIR semantics mutants
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |
@@ -1281,6 +1283,8 @@ jobs:
           lake build ZigLean.Sep.Full.Res ZigLean.Sep.Full.Disjoint ZigLean.Sep.Full.Triple ZigLean.Sep.Full.Atomic ZigLean.Sep.Full.Block ZigLean.Sep.Full.Logic ZigLean.Sep.Full.AllocSpec ZigLean.Sep.Full.Tame ZigLean.Sep.Full.AtomicPtr ZigLean.Sep.Full.Seq ZigLean.Sep.Full.Conc ZigLean.Sep.Full.AtomicRules ZigLean.Sep.Full.Ghost ZigLean.Sep.Full.Extent ZigLean.Sep.Full.Ops ZigLean.Sep.Full.Mmap ZigLean.Sep.Full.Claims ZigLean.Sep.Full.Const ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.AutoAttr ZigLean.Sep.Full.AutoRules ZigLean.Sep.Full.Auto ZigLean.Sep.Full.AutoClaims ZigLean.Sep.Full.Thread ZigLean.Sep.Full.ThreadStep ZigLean.Sep.Full.ThreadOwned ZigLean.Sep.Full.ThreadCall ZigLean.Sep.Full.Local ZigLean.Sep.Full.ThreadFacts ZigLean.Sep.Full.ThreadSpawn ZigLean.Sep.Full.ThreadRest ZigLean.Sep.Full.LockWord ZigLean.Sep.Full.Lock ZigLean.Sep.Full.LockRules ZigLean.Sep.Full.Mutex ZigLean.Sep.Full.IoMutex ZigLean.Sep.Full.Word ZigLean.Sep.Full.WordRules ZigLean.Sep.Full.Event ZigLean.Sep.Full.Cond ZigLean.Sep.Full.Loop ZigLean.Sep.Full.Init ZigLean.Sep.Full.Region ZigLean.Sep.Full.Wrappers ZigLean.Sep.Full.Typed ZigLean.Sep.Full.AutoWP Proofs.Iogroup.Gen ZigLean.Conc.Returns ZigLean.Conc.RunInv ZigLean.External 2>&1 | tee "$RUNNER_TEMP/sep-full/build.log"
           # The general symbolic executor fsym on library-only examples (its large user: alloc-fba).
           bash tests/roadmap/sep-auto/check.sh 2>&1 | tee "$RUNNER_TEMP/sep-full/sep-auto.log"
+          # P08: a residual goal's AIR instruction and Zig line (docs/counterexamples.md §Residual goals).
+          bash tests/roadmap/residual-sites/check.sh 2>&1 | tee "$RUNNER_TEMP/sep-full/residual-sites.log"
           # One proof logic (docs/proof-framework.md): strength harness, start memory, loops, blocks.
           bash tests/roadmap/one-logic/check.sh 2>&1 | tee "$RUNNER_TEMP/sep-full/one-logic.log"
           # Atomic tags are constraints: the exact-tag counterexample and the plain-bytes rule.
@@ -1730,6 +1734,18 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_outline_atomics.py \
             "$PWD/.lake/build/bin/air2lean" --zig-air "$AIR2LEAN_ZIG_AIR"
 
+      # T04: f80/f128 alignment caps per aarch64 target and version (Target.floatAlign8), over
+      # fresh exports of float_align.zig at each matrix version; a flipped alignment is rejected.
+      - name: aarch64 float alignment caps
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && !matrix.mutate }}
+        env:
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_align.py --self-test
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_align.py \
+            "$PWD/.lake/build/bin/air2lean" --zig-air "$AIR2LEAN_ZIG_AIR"
+
       # T04: the term emitted for a `@mulAdd` on every qualified target, recorded Zig version,
       # `fullfp16` setting and float mode (the native `fma` and `cpu` rows: docs/aarch64-abi.md),
       # and the rejection of an aarch64 profile without the float instructions.
@@ -1751,7 +1767,8 @@ jobs:
       # T06: the stage2_x86_64 rules (`CheckCtx.checkStage2Backend`) on the patched compilers'
       # self-hosted exports of the divergence reproducers: rejected there, accepted on LLVM; a
       # float `@mod` gets each backend's lowering. FloatMod.lean checks both lowerings against
-      # the native rows of float_mod.expected in the kernel.
+      # the native rows of float_mod.expected in the kernel; WideMul0141.lean the model's values
+      # of the 0.14.1 wide-multiplication rows (docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md).
       - name: stage2_x86_64 backend rules and float `@mod` lowerings
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
@@ -1759,6 +1776,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/build-modes/stage2_rules.py "$PWD/.lake/build/bin/air2lean"
           python3 -B tests/roadmap/build-modes/float_mod.py lean
           lake env lean tests/roadmap/build-modes/FloatMod.lean
+          lake env lean tests/roadmap/build-modes/WideMul0141.lean
 
       # Zig's shift-count safety check (`shiftRhsTooBig`) maps to `.overflow`: committed
       # patched-compiler AIR for 0.14.1, 0.15.2 and 0.16.0, no compiler needed.
@@ -1865,6 +1883,7 @@ jobs:
           bash tests/roadmap/packed-casts/check.sh
           bash tests/roadmap/nan-bits/check.sh
           bash tests/roadmap/tuple-memory/check.sh
+          bash tests/roadmap/union-field-write/check.sh
           bash tests/roadmap/enc-exactness/check.sh
           bash tests/roadmap/try-pointers/lifetimes/check.sh
           bash tests/roadmap/big-endian/concurrency.sh
@@ -1940,6 +1959,7 @@ jobs:
           bash tests/roadmap/packed-casts/check.sh --compile-errors '${{ matrix.zig }}'
           bash tests/roadmap/nan-bits/check.sh --native '${{ matrix.zig }}'
           bash tests/roadmap/tuple-memory/check.sh --native '${{ matrix.zig }}'
+          bash tests/roadmap/union-field-write/check.sh --native '${{ matrix.zig }}'
           bash tests/roadmap/enc-exactness/check.sh --native '${{ matrix.zig }}'
           bash tests/roadmap/packed-fields/compiler.sh --native-linux
           bash tests/roadmap/try-pointers/lifetimes/check.sh --native '${{ matrix.zig }}'
@@ -2434,9 +2454,13 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.16.0/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.16.0/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt"
+          done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.16.0/$triple-ReleaseSafe-image.txt"
           done
 
       - name: aarch64 ABI profile proofs (T04, 0.15.2)
@@ -2449,9 +2473,13 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.15.2/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.15.2/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.15.2/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.15.2/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt"
+          done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.15.2/$triple-ReleaseSafe-image.txt"
           done
 
       - name: aarch64 ABI profile proofs (T04, 0.14.1)
@@ -2464,13 +2492,18 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.14.1/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.14.1/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.14.1/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.14.1/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt"
           done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.14.1/$triple-ReleaseSafe-image.txt"
+          done
 
-      # Zig 0.17.0 aligns f80 (and f128 on macOS) and the f80x2 vector to 8: declared layout
-      # divergences (Model.lean); the f80x2 image is not compared.
+      # Zig 0.17.1 aligns f80 (and f128 on macOS) to 8, as the model's per-version caps do
+      # (Target.floatAlign8); the f80x2 vector's alignment 8 is a declared divergence
+      # (Model.lean) and its image is not compared.
       - name: aarch64 ABI profile proofs (T04, 0.17.1)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         env:
@@ -2481,9 +2514,13 @@ jobs:
             tests/roadmap/aarch64-abi/expected/0.17.1/aarch64-linux-gnu-ReleaseSafe.txt
           lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-macos-none \
             tests/roadmap/aarch64-abi/expected/0.17.1/aarch64-macos-none-ReleaseSafe.txt
-          for expected in tests/roadmap/aarch64-abi/expected/0.17.1/*.txt; do
+          for expected in tests/roadmap/aarch64-abi/expected/0.17.1/*-ReleaseSafe.txt; do
             grep -E '^(vector|lane|load|pad) ' "$expected" > "$RUNNER_TEMP/vectors.txt"
             lake env lean --run tests/roadmap/vector-layouts/Model.lean "$RUNNER_TEMP/vectors.txt" --skip f80x2
+          done
+          for triple in aarch64-linux-gnu aarch64-macos-none; do
+            lake env lean --run tests/roadmap/aarch64-abi/Model.lean --image "$triple" \
+              "tests/roadmap/aarch64-abi/expected/0.17.1/$triple-ReleaseSafe-image.txt"
           done
 
       # Source/native correspondence is bounded to explicit stage2_x86_64 Linux16.
@@ -3314,6 +3351,8 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.16.0/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.16.0-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.16.0/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.16.0-ReleaseSafe-image.txt"
 
       - name: aarch64-linux ABI qualification (T04, 0.15.2)
         if: ${{ !env.AIR2LEAN_REUSED }}
@@ -3323,6 +3362,8 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.15.2/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.15.2-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.15.2/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.15.2-ReleaseSafe-image.txt"
 
       - name: aarch64-linux ABI qualification (T04, 0.14.1)
         if: ${{ !env.AIR2LEAN_REUSED }}
@@ -3332,6 +3373,8 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.14.1/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.14.1-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.14.1/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.14.1-ReleaseSafe-image.txt"
 
       - name: aarch64-linux ABI qualification (T04, 0.17.1)
         if: ${{ !env.AIR2LEAN_REUSED }}
@@ -3341,13 +3384,15 @@ jobs:
           set -euo pipefail
           python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.17.1/zig" \
             --target aarch64-linux-gnu --output "$RUNNER_TEMP/aarch64-linux-gnu-0.17.1-ReleaseSafe.txt"
+          python3 scripts/aarch64-abi.py check --zig "$RUNNER_TEMP/host-zig-0.17.1/zig" \
+            --target aarch64-linux-gnu --probe image --output "$RUNNER_TEMP/aarch64-linux-gnu-0.17.1-ReleaseSafe-image.txt"
 
       - name: Upload aarch64-linux observation
         if: ${{ !env.AIR2LEAN_REUSED && failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: abi-aarch64-linux
-          path: ${{ runner.temp }}/aarch64-linux-gnu-*-ReleaseSafe.txt
+          path: ${{ runner.temp }}/aarch64-linux-gnu-*-ReleaseSafe*.txt
           if-no-files-found: ignore
 
       # T04: translation on this host. The patched compilers, Lean and the examples' goldens:

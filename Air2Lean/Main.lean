@@ -485,9 +485,9 @@ private def run (args : List String) : IO UInt32 := do
       let mut profiles : Array BuildProfile := #[]
       let mut funcs : Array Func := #[]
       let mut canonSnapshots : Array (Nat × Func × Func) := #[]
-      -- Each function's fired Canon rewrites, for the AIR certificate's report (without the
-      -- natively bound ones, `CanonCertificate.bound`) and for `--canon-trace-json` (all of them).
-      let mut canonFired : Array (String × Array String) := #[]
+      -- Each function's fired Canon rewrites, for the AIR certificate's report (on its two lines,
+      -- `CanonCertificate.reportLines`) and for `--canon-trace-json` (all of them).
+      let mut canonFired : Array (String × Array String × Array String) := #[]
       let mut canonTrace : Array (String × Array String) := #[]
       let mut err : Option String := none
       for (path, contents) in jsonPaths.zip rewrittenTexts do
@@ -506,22 +506,23 @@ private def run (args : List String) : IO UInt32 := do
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable
                 let after ← withErrorTable after errorTable
-                pure (after, some (offset, before, after), #[], #[])
+                pure (after, some (offset, before, after), #[], #[], #[])
               else
                 let (f, steps) ← normalizeTraced raw
                   (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
-                let trusted := if a.airCertificate.isSome then
-                  CanonCertificate.trusted (withErrorTable · errorTable) steps else #[]
-                pure (f, none, steps.map (·.1), trusted)
-              : Except String (Func × Option (Nat × Func × Func) × Array String × Array String))
+                let (trusted, ubRefined) := if a.airCertificate.isSome then
+                  CanonCertificate.reportLines (withErrorTable · errorTable) steps else (#[], #[])
+                pure (f, none, steps.map (·.1), trusted, ubRefined)
+              : Except String
+                  (Func × Option (Nat × Func × Func) × Array String × Array String × Array String))
             times := { times with normalize := times.normalize + normalizeNs }
             match normalized with
             | .error e => err := some s!"{path}: {e}"
-            | .ok (f, snapshot, fired, trusted) =>
+            | .ok (f, snapshot, fired, trusted, ubRefined) =>
               if let some pair := snapshot then canonSnapshots := canonSnapshots.push pair
               else
-                canonFired := canonFired.push (f.name, trusted)
+                canonFired := canonFired.push (f.name, trusted, ubRefined)
                 canonTrace := canonTrace.push (f.name, fired)
               -- The options that select the model travel with the function (`Dialect`): the
               -- emitter and the AIR interpreter (`Sem`) read them there.
@@ -707,9 +708,14 @@ private def run (args : List String) : IO UInt32 := do
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let definition := declOf.getD f.name f.name
                 let api := if a.proofApi then some (proofLemmaIndex f) else none
-                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api)
+                let sites ← match Raw.parseFile text a.allocatorModel >>= Diagnostics.siteTable with
+                  | .ok sites => pure sites
+                  | .error e => throw (IO.userError s!"{airPath}: {e}")
+                let locals := localsStructName definition
+                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api
+                  locals sites)
               let spawn := match a.spawnSemantics with | .available => "available" | .fallible => "fallible"
-              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v3"),
+              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v4"),
                 ("namespace", .str a.ns), ("metadata", metadata),
                 ("translator", Lean.toJson translator), ("runtime", Lean.toJson runtime),
                 ("options", Lean.Json.mkObj ([("spawn_policy", .str spawn),

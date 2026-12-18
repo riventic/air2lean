@@ -6,6 +6,8 @@ acceptance sections) are generated from these files between marker comments; eve
 the markers stays hand-written. Two PRs that change different requirements touch different files
 and never conflict.
 
+  remaining [--root R]  list unfinished requirements in register order
+  show ID [--root R]    print one requirement's acceptance section
   generate [--root R]   render the marked regions of both documents
   check    [--root R]   exit 1 when a document differs from what `generate` would write
   import   [--root R] [--from REF [--base REF]]
@@ -29,9 +31,10 @@ remaining-acceptance.md of the working tree. With `--from REF --base REF` it rea
 from git and writes only the requirements the branch changed relative to the base:
 
     git merge origin/main                       # conflicts in the two markdown files
-    scripts/register.py import --from HEAD --base "$(git merge-base HEAD origin/main)"
+    python3 scripts/register.py import --from HEAD --base "$(git merge-base HEAD origin/main)"
     git checkout origin/main -- ROADMAP.md remaining-acceptance.md
-    scripts/register.py generate && git add -A && git commit
+    python3 scripts/register.py generate
+    git diff    # review the resolution before staging it
 """
 import argparse
 import collections
@@ -235,14 +238,30 @@ def import_markdown(root, source=None, base=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('command', choices=('generate', 'check', 'import'))
+    ap.add_argument('command', choices=('remaining', 'show', 'generate', 'check', 'import'))
+    ap.add_argument('id', nargs='?', help='requirement ID for show, e.g. P09')
     ap.add_argument('--root', type=Path, default=ROOT)
     ap.add_argument('--from', dest='source', help='git ref holding the markdown to import (default: working tree)')
     ap.add_argument('--base', help='git ref of the common ancestor: import only what differs from it')
     args = ap.parse_args(argv)
+    if (args.command == 'show') != (args.id is not None):
+        ap.error('only show takes a requirement ID, and it requires one')
+    if args.command != 'import' and (args.source or args.base):
+        ap.error('--from and --base apply only to import')
     if args.base and not args.source:
         ap.error('--base needs --from')
     try:
+        if args.command == 'remaining':
+            for rec in load(args.root):
+                if rec['status'] != 'complete':
+                    print(f'{rec["id"]}  {rec["status"]:8}  {rec["title"]}')
+            return 0
+        if args.command == 'show':
+            matches = [r for r in load(args.root) if r['id'] == args.id]
+            if not matches:
+                raise ValueError(f'unknown requirement {args.id}')
+            print(render_acceptance(matches))
+            return 0
         if args.command == 'import':
             import_markdown(args.root, args.source, args.base)
             return 0

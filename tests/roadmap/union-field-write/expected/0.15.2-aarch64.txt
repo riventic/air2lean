@@ -1,0 +1,9 @@
+externByte: 0x807060200000011
+externPtrField: 0x807060200000011
+externNested: 0x1104030202
+externPadding: 0x807060504030211
+externPointer: 0x0
+inStruct: 0x807060200000011
+viaCopy: 0x807060200000011
+packedByte: 0x511
+packedBits: 0x1128

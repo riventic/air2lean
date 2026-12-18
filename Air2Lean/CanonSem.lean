@@ -239,9 +239,11 @@ theorem execFunc_erase (prog : Prog) (call : Oracle) (f : Func) (args : List Val
     have hb := execBody_erase ⟨prog, f, args, call, fun _ => none⟩ f.body.toList (fun _ => none)
     change (do
       if prog.entryTicked f.name then Zig.tick
+      if prog.framed f.name then Zig.enterFrame
       let (e, frame) ← (execBody (eraseCtx ⟨prog, f, args, call, fun _ => none⟩)
         (eraseBody f.body.toList) (fun _ => none)).run {}
       frame.blocks.forM Zig.free
+      if prog.framed f.name then Zig.leaveFrame
       match e with | .ret v => pure v | _ => StateT.lift stuck) = _
     rw [hb]
     congr 1

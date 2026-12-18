@@ -14,7 +14,9 @@ One tag table serves every supported version: no subset tag differs between 0.14
 the 0.16.0 spelling by `Canon.lean`'s `versionTags` (which `normalizeCanonical` also
 applies, so either spelling decodes alike; no alias target is an alias key, so a second
 application changes nothing: `CanonTags.lean` checks it) after `Raw.checkTags` has
-rejected a tag that the file's version does not have; the table below reads the result, plus
+rejected a tag that the file's version does not have. Likewise `normalizeCanonical` ranks the
+`arg` indices (`Raw.argRanks`; both through `Raw.decodeRaw`, and a canonical function decodes as
+itself, `Raw.decodesAsItself`). The table below reads the result, plus
 `div_ceil` and `array_to_vector`,
 which only 0.17.1 has (`union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
 Zig version: add it to `ZigVersion` (`Air2Lean/Air/Dialect.lean`); if a subset tag differs, add a
@@ -571,9 +573,11 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let some version := raw.version?
     | throw s!"{raw.name}: {ZigVersion.unsupported raw.profile.zigVersion}"
   let dialect := Dialect.ofProfile version raw.profile
-  -- A Zig 0.17.1 tag reads as its 0.16.0 spelling (`Raw.versionTags` is decoding), so a
-  -- snapshot of `Raw.canonicalizeTraced` from before that rename decodes as after it.
-  let body ← (Raw.versionTags raw).body.mapM (normalizeInst raw.name)
+  -- A Zig 0.17.1 tag reads as its 0.16.0 spelling, and an `arg` reads the runtime slot of its
+  -- source index's rank (`Raw.decodeRaw`), so a snapshot of `Raw.canonicalizeTraced` from
+  -- before `versionTags` or `argRanks` decodes as after it. A canonical function decodes as
+  -- itself (`Raw.decodesAsItself`, checked there).
+  let body ← (← Raw.decodeRaw raw).body.mapM (normalizeInst raw.name)
   -- A lane pointer into a bit-packed vector (`tests/roadmap/vector-layouts/lanes.zig`) becomes
   -- a bit-pointer into the vector's integer, as LLVM lays it out (`Dialect.lanePtrBitPtrs`).
   let packedLanes := dialect.packedVectorLanes
@@ -583,18 +587,17 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let laneBitPtrs := dialect.lanePtrBitPtrs
   let laneStridePtrs := dialect.laneStridePtrs
   -- The target's alignment caps (`Layout.alignCap`): an integer's (a packed struct's backing
-  -- integer's), `f128`'s, `f80`'s, a vector's.
+  -- integer's), a float's, a vector's; and an `f80`'s words in memory (`Layout.floatWords`).
   let intCap := dialect.intAlignCap
-  let f128Cap := dialect.f128AlignCap
-  let f80Cap := dialect.f80AlignCap
   let f80Words := dialect.f80Words
   let vecCap := dialect.vecAlignCap
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
     | some (.int ..) | some (.struct _ "packed" _) => { l with alignCap := intCap }
-    | some (.float 128) => { l with alignCap := f128Cap }
-    | some (.float 80) => { l with alignCap := f80Cap, floatWords := f80Words }
+    | some (.float bits) =>
+      let l := { l with alignCap := dialect.floatAlignCap bits }
+      if bits == 80 then { l with floatWords := f80Words } else l
     | some (.vector ..) =>
       { l with packedLanes, stridedLanes, arrayLanes, unprobedLanes, alignCap := vecCap,
                x86Avx := stridedLanes && dialect.x86VecAvx,

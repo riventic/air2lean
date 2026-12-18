@@ -14,7 +14,7 @@ python3 scripts/semantic-fingerprints.py compare old.source-map.json new.source-
   --old-generated old/Gen.lean --new-generated new/Gen.lean --fail-on-change
 ```
 
-## Sidecar (`air2lean-source-map-v3`)
+## Sidecar (`air2lean-source-map-v4`)
 
 The top level records the namespace, the same profile/float metadata as the
 generated `-- air2lean-profile:` header, the semantic options (spawn policy and
@@ -30,6 +30,12 @@ emission order, has:
 | `callees` | Every function the body references: calls, function values, spawn targets |
 | `canonical` | Params, return, type table, globals and body, debug instructions removed, instruction IDs renumbered `0, 1, …` in pre-order |
 | `lines` | `[canonical instruction, dbg_stmt line]` pairs: a source map, not hashed |
+| `locals` | The emitted locals structure (in `namespace`), which an `fsym` report names a residual's function by |
+| `sites` | Every live instruction of the translator's canonical function, the IDs the generated Lean binds as `i<id>`: `id`, `tag`, `source_span`/`source_span_status` (I05, [diagnostics.md](diagnostics.md)), `nearest_dbg_line` (relative to the declaration of its inline scope) and `inline_depth`; not hashed ([counterexamples.md](counterexamples.md#residual-goals)) |
+
+v4 added `locals` and `sites`. `lines` numbers the export's instructions without its debug
+instructions, before the translator's rewrites; `sites` numbers them after the rewrites, as the
+generated Lean does.
 
 ## Translator revision
 
