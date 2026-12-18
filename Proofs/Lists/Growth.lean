@@ -26,6 +26,19 @@ def fromBase (base : Nat → Nat) (hle : ∀ n, base n ≤ n) : Growth where
 def fromCapacity := fromBase (fun n => n - 1) (by intro n; omega)
 def fromLength := fromBase id (fun _ => Nat.le_refl _)
 
+/-- Select a candidate formula by the generated function type. Each case must
+still prove `Code.run` for the actual translated call. -/
+class Signature (α : Type) where
+  policy : Growth
+
+scoped instance : Signature (BitVec 64 → Zig.Result (BitVec 64)) where
+  policy := fromLength
+
+scoped instance : Signature (BitVec 64 → BitVec 64 → Zig.Result (BitVec 64)) where
+  policy := fromCapacity
+
+abbrev ofCall {α : Type} [s : Signature α] (_ : α) : Growth := s.policy
+
 /-- The source of the request is always the generated code. The capacity argument is
 unused for implementations that compute the result from the new length alone. -/
 structure Code extends Growth where
