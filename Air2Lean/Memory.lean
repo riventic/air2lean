@@ -64,6 +64,30 @@ def placeRoots (insts : Array Inst) : Array (InstId × InstId) :=
       | none => acc
     | _ => acc
 
+/-- The pointee type of the pointer-typed instruction `id` of `insts`. -/
+def instPtrChild? (types : Array Ty) (insts : Array Inst) (id : InstId) : Option TyId :=
+  ((insts.find? (·.id == id)).map (·.ty)).bind fun (t : TyId) => match types[t]? with
+    | some (.ptr _ _ c) => some c
+    | _ => none
+
+/-- The instruction `b` of `insts` is a pointer to an `extern` or `packed` union (a union
+without a tag). -/
+def ptrToRawUnion (types : Array Ty) (insts : Array Inst) (b : InstId) : Bool :=
+  (instPtrChild? types insts b).any (types[·]? matches some (.union _ _ none _))
+
+/-- The pointers of `insts` into a field of an `extern` or `packed` union: a field pointer of a
+pointer to such a union, and every field pointer, `bitcast` and `field_parent_ptr` of one. A
+`Locals` field holds such a union as its bytes (`ZigLean/Union.lean`), so only a whole field
+is a place; a place inside a field makes its `alloc` escape (`usesEscapingAllocs`). -/
+def rawFieldPtrs (types : Array Ty) (insts : Array Inst) : Array InstId :=
+  insts.foldl (init := #[]) fun acc i =>
+    match i.op with
+    | .fieldPtr (.inst b) _ =>
+      if acc.contains b || ptrToRawUnion types insts b then acc.push i.id else acc
+    | .fieldParentPtr (.inst b) _ | .bitcast _ (.inst b) =>
+      if acc.contains b then acc.push i.id else acc
+    | _ => acc
+
 /-- Typed provenance for a local projection. Slice fields cannot be undone by
 `field_parent_ptr`; a struct step remembers its actual container and pointer type. -/
 inductive LocalPathStep where
@@ -238,16 +262,21 @@ place makes its `alloc` escape: memory holds the undefined parts as undefined by
 (`undefByteRanges`). So does a store of `undefined` through a bit-pointer: memory holds the
 field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. So does the place of
 an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x` reached the
-emitter's `unbound inst` placeholder). -/
+emitter's `unbound inst` placeholder). So does a place inside a field of an `extern` or `packed`
+union (`rawFieldPtrs`): a write there changes only the bytes (or bits) it covers, which memory
+holds and a `Locals` union field, decoded and written whole, does not
+(docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
+  let raw := rawFieldPtrs f.types insts
   let bitPtr (p : Val) : Bool := match p with
     | .inst id => ((insts.find? (·.id == id)).bind (f.layouts[·.ty]?) |>.map (·.hostSize)).getD 0 != 0
     | _ => false
   insts.foldl (init := #[]) fun acc i =>
     let operands := valueOperands i.op ++ atomicPlaces i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
+      | .fieldPtr p@(.inst b) _ => if raw.contains b then #[p] else #[]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with
         | some source => if samePointee f.types source.ty i.ty then #[] else #[v]
@@ -442,12 +471,6 @@ def structFieldOffset? (types : Array Ty) (layouts : Array Layout) (tid : TyId) 
   let offsets := (layouts[tid]?.map (·.offsets)).getD #[]
   if offsets.size != fields.size then none
   offsets[idx]?
-
-/-- The pointee type of the pointer-typed instruction `id` of `insts`. -/
-def instPtrChild? (types : Array Ty) (insts : Array Inst) (id : InstId) : Option TyId :=
-  ((insts.find? (·.id == id)).map (·.ty)).bind fun (t : TyId) => match types[t]? with
-    | some (.ptr _ _ c) => some c
-    | _ => none
 
 /-- The instruction `i` of `insts` uses the places `ps` only as a byte local's (`byteLocalOk`):
 as the pointer of a `load` or `store`, of a field pointer of a non-`packed` struct, or in

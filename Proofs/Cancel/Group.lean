@@ -47,9 +47,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Cancel.Group
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## Words -/
 
 theorem enc_u32 (v : BitVec 32) : (Enc.encode v).size = 4 := LawfulEnc.size_encode v

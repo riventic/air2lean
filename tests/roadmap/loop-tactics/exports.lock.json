@@ -89,7 +89,25 @@
     "nested/air/nested.pairs.json": "d72a27edfe36e9aefc899508439836a37c9c2cfb4b55e0d32fd7e98f308746b3",
     "nested/variants/0.14.1/air/nested.pairs.json": "f79674acb12f31697d138fffd8b14839b623a1483e968ee3dc9d327801ec49f6",
     "nested/variants/0.15.2/air/nested.pairs.json": "b401707e1516413009866025292547cbef3e29304f9c1202364eb8d8b02ab297",
-    "nested/variants/0.17.1/air/nested.pairs.json": "b7352ed9b013a54b80a01f1ae7a9ac9066ee132362b2655958f63c0ea998d13e"
+    "nested/variants/0.17.1/air/nested.pairs.json": "b7352ed9b013a54b80a01f1ae7a9ac9066ee132362b2655958f63c0ea998d13e",
+    "search/air/mem.findSentinel__func_1.json": "fbe8a034d66019dfd3725b5d377ad28523ff4cefc3c72cc44d907ae8ceff9c6f",
+    "search/air/mem.findSentinel__func_404.json": "59df9dd7f58436840fb3b29190762de602f39248234ad66fac538c59e9e38c8a",
+    "search/air/mem.findSentinel__func_667.json": "47a179573dde6f2a021bd46a2a1d599cc71b8ad4636f5ac8dac88df40c0e9b8e",
+    "search/air/mem.len__func_0.json": "8cd59c3a5947543b19fbbaba38a4e8258682f730a8e3904f08b62519e4b4d414",
+    "search/air/mem.len__func_557.json": "c50f4955f767df74d4e24d36b6d4a8d546a561f3f2c2d3878fe77dfc09c724e1",
+    "search/air/mem.len__func_666.json": "c391d9cf08bc590bcea8eeee3e298f948dc13640609e2e02ee5d3747f518eaf5",
+    "search/air/search.len16.json": "865cb04111a5ddb0a6abe78c9b3bf18c7196ba06d09b8eaa846c462b456c9508",
+    "search/air/search.len32.json": "7e95d6688c73580f87814109b19770befc2db9d9fa0dd33eabeaa1ffa25a286a",
+    "search/air/search.len8.json": "240a2520a5ba2409940bae930bfa6a3aef24a4b79cf93d2d5365c1736d82e91e",
+    "search/variants/0.16.0/air/mem.findSentinel__anon_17435.json": "eb32459eb5c39294f7a59bb518caf407c76e33720e266fc4a8674f3a7034a760",
+    "search/variants/0.16.0/air/mem.findSentinel__anon_26259.json": "dc39b3e04b93ce40ae6ef1869648bb685fae8ac0c44989ccfafc3bf85b11ac0c",
+    "search/variants/0.16.0/air/mem.findSentinel__anon_513.json": "8a969aac4d46bff219256103b0c7993ad7d88a61fef2549a0e64d87db10be5bb",
+    "search/variants/0.16.0/air/mem.len__anon_187.json": "c4dc8461cbbed5b5889ed00c69c2029b023418f7bca43d7f7cbd219d9a03df82",
+    "search/variants/0.16.0/air/mem.len__anon_22928.json": "85ac7f5993a4aefba64f00545469f1deff786d742f4ceb08e54c6ea6ff1ec093",
+    "search/variants/0.16.0/air/mem.len__anon_26251.json": "f3690ec76dc4363e6c0f0ef0c8fef4dbe49630023bfa440eee560e094aff968c",
+    "search/variants/0.16.0/air/search.len16.json": "360976e45f56b2d2e7667768e434f89fb224290d9214821a76d4e1051bec20b4",
+    "search/variants/0.16.0/air/search.len32.json": "ca93f775fa7ab01367d7174a47c2d77ab464f369a328e0ca13496a7bbf56efe3",
+    "search/variants/0.16.0/air/search.len8.json": "f1a306a2d9f708e7d908d59d294576d6dee11223269844b2430b6503e85f0935"
   },
   "compilers": {
     "0.14.1": "eed0141b5c81a48722b9f76ffa9be3e5a793fd6c8fe4151a2e44be74f5258560",
@@ -97,12 +115,13 @@
     "0.16.0": "034adc948e9261e50e71affe848bd53ecaaa3c7d0b4f38556e5ea5eddbe17c31",
     "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
   },
-  "manifest_sha256": "be28a420151b40f87f88b8214486e11e2aaf6b86d18688e779213ee2090da86c",
+  "manifest_sha256": "c501900cf2a7db06c4bed8500c411563171d3a7c6154636e0c0bde90027b387e",
   "schema": 1,
   "sources_sha256": {
     "counted/counted.zig": "b33a243b325c68d9552b0b47aecd058e88aa9be486a9faab7e8510ecceef20a9",
     "lists/layout/lists.zig": "3f9f540aee128a3f475d40dfcedc63c9c02a098c4e9f8dea806f6727e678dc5b",
     "lists/permuted/lists.zig": "447c72d305c7ace1fc5a8166a4383c2d68e787da1a32e176d73aa1c57456fe31",
-    "nested/nested.zig": "fb72e5d37ab5042dec5fd283aa6ec3305dd5418aa53deddc7aa93db789faaf41"
+    "nested/nested.zig": "fb72e5d37ab5042dec5fd283aa6ec3305dd5418aa53deddc7aa93db789faaf41",
+    "search/search.zig": "2268713c4c345c4a3b695fa79bd1357cf1a4ee9d69f7e0fc432e75ea4af1eb22"
   }
 }

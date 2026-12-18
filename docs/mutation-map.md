@@ -157,6 +157,7 @@ CHECK MUTANT_FILE NAME...` after a check that must reject the mutants, for examp
 
 ```sh
 AIR2LEAN_MUTATION_KILL_LOG=kills.log scripts/mutate.sh        # also per shard (heavy)
+AIR2LEAN_MUTATION_KILL_LOG=focused.log scripts/mutate.sh --only au  # one label and its controls, without shard settings
 python3 scripts/mutation-map.py kills record --log kills.log  # merge killed mutations into the ledger
 python3 scripts/mutation-map.py kills verify --log kills.log  # fail unless each was killed by the recorded regression
 ```

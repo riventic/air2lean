@@ -298,8 +298,10 @@ theorem Safe.bind {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
 
 variable (P) in
 /-- `x` run by thread `t` from the memory `m` with depth `n` and the ghost values `G` keeps the
-protocol, and each result satisfies `Q`. -/
-def WP {α : Type} (t : ThreadId) (x : ConcM Tgt α) (Q : α → (ThreadId → γ) → Mem → Nat → Prop)
+protocol, and each result satisfies `Q`. Irreducible: a walk reasons about it only through its
+rules (`WP.bind`, `WP.liftMem`, `WP.sync`, ...), and unification never unfolds it into the run of a
+generated function; a proof that needs the run says `unfold WP`. -/
+@[irreducible] def WP {α : Type} (t : ThreadId) (x : ConcM Tgt α) (Q : α → (ThreadId → γ) → Mem → Nat → Prop)
     (G : ThreadId → γ) (m : Mem) (n : Nat) : Prop :=
   P.Safe t Q m.threads.size G (x n m)
 
@@ -308,17 +310,18 @@ namespace WP
 variable {α β : Type} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
 
 theorem mono {x : ConcM Tgt α} {Q Q' : α → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ a G m d, Q a G m d → Q' a G m d) (hx : P.WP t x Q G m n) : P.WP t x Q' G m n :=
-  Safe.mono h _ hx
+    (h : ∀ a G m d, Q a G m d → Q' a G m d) (hx : P.WP t x Q G m n) : P.WP t x Q' G m n := by
+  unfold WP at *; exact Safe.mono h _ hx
 
 theorem pure' {a : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (h : Q a G m n) :
     P.WP t (pure a : ConcM Tgt α) Q G m n := by
+  unfold WP
   show P.Safe t Q m.threads.size G (.leaf (some (.ok (a, m))))
   simp only [Safe, true_and]; exact h
 
 theorem bind {x : ConcM Tgt α} {f : α → ConcM Tgt β} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : P.WP t x (fun a G m d => P.WP t (f a) Q G m d) G m n) : P.WP t (x >>= f) Q G m n :=
-  Safe.bind (f := fun a k m => f a k m) (x n m) h
+    (h : P.WP t x (fun a G m d => P.WP t (f a) Q G m d) G m n) : P.WP t (x >>= f) Q G m n := by
+  unfold WP at *; exact Safe.bind (f := fun a k m => f a k m) (x n m) h
 
 /-- A step in `MemM`: no stop. It keeps the number of threads. It throws only `.stackOverflow`
 (premise STK-01) or, in partial correctness, an error at which the native program stops
@@ -337,6 +340,7 @@ theorem liftMem' {x : MemM α} {Q : α → (ThreadId → γ) → Mem → Nat →
         | exact .inl (by assumption)
         | exact .inr (by assumption)) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
+  unfold WP
   show P.Safe t Q m.threads.size G (.leaf (x.run m))
   match hx : (x.run m).run with
   | none =>
@@ -951,7 +955,8 @@ theorem turn_ok {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.s
       · have : s.kids.size + 1 = child := by rw [hc]; simp only at hsz ⊢; omega
         rw [this, upd_self]
         intro G₁ m₁' hg hi _
-        exact hdisp tgt g₀ hg₀ child G₁ m₁' _ (by rw [← this]; exact Nat.succ_pos _) hg hi
+        have hw := hdisp tgt g₀ hg₀ child G₁ m₁' fuel (by rw [← this]; exact Nat.succ_pos _) hg hi
+        unfold WP at hw; exact hw
       · have : s.kids.size + 1 = child := by rw [hc]; simp only at hsz ⊢; omega
         rw [this, upd_self]; exact hg₀
       · rcases hr with ⟨hov, p', g, hts, hi, hpk, hch, hd⟩ | hr
@@ -979,7 +984,8 @@ theorem turn_ok {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.s
         rw [this, upd_self]
         intro G₁ m₁' hg hi _
         refine ⟨fun hstr => ⟨by rw [← this]; exact Nat.succ_pos _, hg ▸ hj₀ hstr⟩, ?_⟩
-        exact hdisp tgt g₀ hg₀ child G₁ m₁' _ (by rw [← this]; exact Nat.succ_pos _) hg hi
+        have hw := hdisp tgt g₀ hg₀ child G₁ m₁' fuel (by rw [← this]; exact Nat.succ_pos _) hg hi
+        unfold WP at hw; exact hw
       · have : s.kids.size + 1 = child := by rw [hc]; simp only at hsz ⊢; omega
         rw [this, upd_self]; exact hg₀
       · rcases hr with ⟨hov, p', g, hts, hi, hpk, hch, hd⟩ | hr
@@ -1399,7 +1405,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
   | zero => intro s G _ r h; simp [Sched.go] at h
   | succ fuel ih =>
     intro s G hs r h
-    simp only [Sched.go, Sched.State.choose] at h
+    simp only [Sched.go, Sched.nextWith, Sched.State.choose] at h
     split at h
     · rename_i hemp
       have hrun : s.anyRunning = true := by
@@ -1536,7 +1542,7 @@ theorem run_specE {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     {fuel : Nat} {o : Nat → Nat} {r : Except Error (α × Mem)}
     (h : (Sched.run env dispatch fuel o main m0).run = some r) :
     P.Good QM r ∧ ∀ e, r = .error e → P.ErrOk e := by
-  simp only [Sched.run, Sched.runTrace, ExceptT.run, ExceptT.mk] at h
+  simp only [Sched.run, Sched.runTrace, Sched.startWith, ExceptT.run, ExceptT.mk] at h
   have hsafe : P.Safe 0 QM 1 G0 (main fuel { m0 with current := 0 }) := by
     have := hmain fuel; unfold WP at this; rwa [show ({ m0 with current := 0 } : Mem).threads.size = 1
       from hsize] at this

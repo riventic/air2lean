@@ -10,13 +10,13 @@ structure Word where
 
 def Word.get_int (u : Word) : Zig.Result (BitVec 64) := Zig.Raw.get (BitVec 64) u.bytes
 
-def Word.modify_int (g : BitVec 64 → BitVec 64) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 64) u.bytes)))⟩
+def Word.set_int (v : BitVec 64) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Word.get_ptr (u : Word) : Zig.Result (Zig.Ptr) := Zig.Raw.get (Zig.Ptr) u.bytes
 
-def Word.modify_ptr (g : Zig.Ptr → Zig.Ptr) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Zig.Ptr) u.bytes)))⟩
+def Word.set_ptr (v : Zig.Ptr) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc Word where
   size := 8
@@ -30,13 +30,13 @@ structure PairWord where
 
 def PairWord.get_int (u : PairWord) : Zig.Result (BitVec 64) := Zig.Raw.get (BitVec 64) u.bytes
 
-def PairWord.modify_int (g : BitVec 64 → BitVec 64) (u : PairWord) : PairWord :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 64) u.bytes)))⟩
+def PairWord.set_int (v : BitVec 64) (u : PairWord) : PairWord :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def PairWord.get_ptr (u : PairWord) : Zig.Result (Zig.Ptr) := Zig.Raw.get (Zig.Ptr) u.bytes
 
-def PairWord.modify_ptr (g : Zig.Ptr → Zig.Ptr) (u : PairWord) : PairWord :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Zig.Ptr) u.bytes)))⟩
+def PairWord.set_ptr (v : Zig.Ptr) (u : PairWord) : PairWord :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc PairWord where
   size := 8
@@ -61,13 +61,13 @@ structure OptWord where
 
 def OptWord.get_int (u : OptWord) : Zig.Result (BitVec 64) := Zig.Raw.get (BitVec 64) u.bytes
 
-def OptWord.modify_int (g : BitVec 64 → BitVec 64) (u : OptWord) : OptWord :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 64) u.bytes)))⟩
+def OptWord.set_int (v : BitVec 64) (u : OptWord) : OptWord :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def OptWord.get_ptr (u : OptWord) : Zig.Result (Option (Zig.Ptr)) := Zig.Raw.get (Option (Zig.Ptr)) u.bytes
 
-def OptWord.modify_ptr (g : Option (Zig.Ptr) → Option (Zig.Ptr)) (u : OptWord) : OptWord :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Option (Zig.Ptr)) u.bytes)))⟩
+def OptWord.set_ptr (v : Option (Zig.Ptr)) (u : OptWord) : OptWord :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc OptWord where
   size := 8
@@ -87,7 +87,7 @@ inductive addrOfOptUnionExit where
 
 def addrOfOptUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (OptWord.modify_int (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (OptWord.set_int (p0) s.local1) })
     let i5 ← pure ((← get).local1)
     let i6 ← Zig.callR (OptWord.get_ptr i5)
     let i7 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.optPtrAddr i6)))
@@ -106,7 +106,7 @@ inductive addrOfUnionExit where
 
 def addrOfUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.modify_int (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     let i5 ← pure ((← get).local1)
     let i6 ← Zig.callR (Word.get_ptr i5)
     let i7 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i6)))
@@ -125,7 +125,7 @@ inductive addrOfVarUnionExit where
 
 def addrOfVarUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with w := (Word.modify_int (fun _ => p0) s.w) })
+    modify (fun s => { s with w := (Word.set_int (p0) s.w) })
     let i4 ← pure ((← get).w)
     let i5 ← Zig.callR (Word.get_ptr i4)
     let i6 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i5)))
@@ -217,7 +217,7 @@ inductive fieldAddrOfUnionExit where
 
 def fieldAddrOfUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (PairWord.modify_int (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (PairWord.set_int (p0) s.local1) })
     let i6 ← pure ((← Zig.callR (PairWord.get_ptr (← get).local1)))
     let i7 ← Zig.callM (Zig.ptrProject i6 (·.add 4))
     let i8 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i7)))
@@ -263,7 +263,7 @@ inductive loadThroughUnionExit where
 
 def loadThroughUnion (p0 : BitVec 64) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.modify_int (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     let i5 ← pure ((← get).local1)
     let i6 ← Zig.callR (Word.get_ptr i5)
     let i7 ← Zig.load (BitVec 32) 4 i6
@@ -306,7 +306,7 @@ inductive storeThroughUnionExit where
 
 def storeThroughUnion (p0 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.modify_int (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     let i5 ← pure ((← get).local1)
     let i6 ← Zig.callR (Word.get_ptr i5)
     Zig.store (α := BitVec 32) 4 i6 (5 : BitVec 32)
@@ -325,10 +325,10 @@ inductive unionIntOnlyExit where
 
 def unionIntOnly (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with w := (Word.modify_int (fun _ => p0) s.w) })
+    modify (fun s => { s with w := (Word.set_int (p0) s.w) })
     let i5 ← pure ((← Zig.call (Word.get_int (← get).w)))
     let i6 ← pure (Zig.addWrap i5 (1 : BitVec 64))
-    modify (fun s => { s with w := (Word.modify_int (fun _ => i6) s.w) })
+    modify (fun s => { s with w := (Word.set_int (i6) s.w) })
     let i8 ← pure ((← get).w)
     let i9 ← Zig.call (Word.get_int i8)
     pure (.ret i9)) : Zig.M unionIntOnlyLocals unionIntOnlyExit).run' (default : unionIntOnlyLocals)
@@ -347,8 +347,8 @@ inductive unionPtrEqExit where
 
 def unionPtrEq (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local2 := (Word.modify_int (fun _ => p0) s.local2) })
-    modify (fun s => { s with local6 := (Word.modify_int (fun _ => p1) s.local6) })
+    modify (fun s => { s with local2 := (Word.set_int (p0) s.local2) })
+    modify (fun s => { s with local6 := (Word.set_int (p1) s.local6) })
     let i10 ← pure ((← get).local2)
     let i11 ← Zig.callR (Word.get_ptr i10)
     let i12 ← pure ((← get).local6)
@@ -373,7 +373,7 @@ def unionRoundTrip (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (← get).a
     Zig.store (α := BitVec 32) 4 i1 p0
-    modify (fun s => { s with local3 := (Word.modify_ptr (fun _ => i1) s.local3) })
+    modify (fun s => { s with local3 := (Word.set_ptr (i1) s.local3) })
     let i7 ← pure ((← get).local3)
     let i8 ← Zig.callR (Word.get_ptr i7)
     let i9 ← Zig.load (BitVec 32) 4 i8
