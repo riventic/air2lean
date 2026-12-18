@@ -750,7 +750,7 @@ class LakeKernelReplayTests(unittest.TestCase):
     def test_bad_receipt_fields_are_rejected(self):
         good = dict(module='A', status='pass', exit_code=0, output='replaying A\n')
         for change in [dict(exit_code=1), dict(exit_code=False), dict(status='fail'), dict(output=[]),
-                       dict(status='fail', exit_code=137), dict(extra=True)]:
+                       dict(status='fail', exit_code=137), dict(extra=True), dict(output='replaying A')]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 assumptions.replay_receipt(json.dumps(good | change), 'A', ['A'])
         with self.assertRaises(ValueError):

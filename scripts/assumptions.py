@@ -1182,7 +1182,8 @@ def replay_receipt(raw: str, module: str, coverage: list[str]) -> dict:
             or record["status"] != ("pass" if record["exit_code"] == 0 else "fail")):
         raise ValueError(f"invalid kernel-replay receipt for {module}")
     if record["status"] == "pass":
-        if sorted(record["output"].split("\n")) != ["", *(f"replaying {m}" for m in coverage)]:
+        expected = [f"replaying {m}\n" for m in coverage]
+        if sorted(record["output"].splitlines(keepends=True)) != expected:
             raise ValueError(f"kernel-replay coverage mismatch for {module}")
         record["output"] = ""
     return record

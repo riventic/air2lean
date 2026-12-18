@@ -336,8 +336,8 @@ missing report fails the audit. A compiler-owned Unit audit uses that driver onl
 resolves exactly its bound lookup path there; otherwise the extractor runs directly on that path.
 
 With `--extract-in PACKAGE` the kernel replay is Lake-built as well. Each shortest requested
-module prefix `M` has
-a receipt module in `PACKAGE/.lake/replay` that imports only `tools.KernelReplay` and runs
+module prefix `M` has a receipt module in `PACKAGE/.lake/replay` that imports only
+`tools.KernelReplay` and runs
 `#eval Air2Lean.KernelReplay.run "M"`. The helper runs the toolchain's `leanchecker M -v` as
 its own process, under Lake's lookup path, and logs one `AIR2LEAN_KERNEL_REPLAY` line. The helper
 imports only `Init`, so a receipt's process holds little besides its checker. The receipt
