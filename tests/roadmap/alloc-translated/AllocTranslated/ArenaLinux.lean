@@ -209,8 +209,8 @@ instance : Zig.Enc heap_ArenaAllocator where
   encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.child_allocator), (16, Zig.Enc.encode v.state)]
   decode bs := do pure { child_allocator := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 16 }
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: arena.buffer
   (Array.replicate (Zig.Enc.size (Vector (BitVec 128) 256)) .undef, 16, .global),
   -- 1: heap.ArenaAllocator.alloc
@@ -234,7 +234,10 @@ def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem :
   -- 10: a constant
   (Zig.Enc.encode (({ alloc := (⟨some 1, 0⟩ : Zig.Ptr), resize := (⟨some 2, 0⟩ : Zig.Ptr), remap := (⟨some 3, 0⟩ : Zig.Ptr), free := (⟨some 4, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal),
   -- 11: a constant
-  (Zig.Enc.encode (({ alloc := (⟨some 5, 0⟩ : Zig.Ptr), resize := (⟨some 6, 0⟩ : Zig.Ptr), remap := (⟨some 7, 0⟩ : Zig.Ptr), free := (⟨some 8, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)] with arbitrary }
+  (Zig.Enc.encode (({ alloc := (⟨some 5, 0⟩ : Zig.Ptr), resize := (⟨some 6, 0⟩ : Zig.Ptr), remap := (⟨some 7, 0⟩ : Zig.Ptr), free := (⟨some 8, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 /-- The spawn targets of the program. -/
 inductive Tgt where

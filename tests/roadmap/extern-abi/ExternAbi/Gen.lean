@@ -81,14 +81,17 @@ instance : Zig.Packed math_Order 2 where
   ofBits b := (math_Order.ofInt? (Zig.val false b)).getD default
   valid b := (math_Order.ofInt? (Zig.val false b)).isSome
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: a constant
   (Zig.Enc.encode ((#v[(98 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 2) : Vector (BitVec 8) 2), 1, .constGlobal),
   -- 1: a constant
   (Zig.Enc.encode ((#v[(97 : BitVec 8), (98 : BitVec 8), (100 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4) : Vector (BitVec 8) 4), 1, .constGlobal),
   -- 2: a constant
-  (Zig.Enc.encode ((#v[(97 : BitVec 8), (98 : BitVec 8), (99 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4) : Vector (BitVec 8) 4), 1, .constGlobal)] with arbitrary }
+  (Zig.Enc.encode ((#v[(97 : BitVec 8), (98 : BitVec 8), (99 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4) : Vector (BitVec 8) 4), 1, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 structure math_order__anon_bc8ac1e4f1baLocals where
   deriving Inhabited

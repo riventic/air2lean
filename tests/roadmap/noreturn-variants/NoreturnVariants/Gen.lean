@@ -313,8 +313,11 @@ instance : Zig.Enc Holder where
   encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.mode), (0, Zig.Enc.encode v.n)]
   decode bs := do pure { mode := ← Zig.Enc.decodeAt bs 4, n := ← Zig.Enc.decodeAt bs 0 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure get_air2lean1Locals where
   deriving Inhabited

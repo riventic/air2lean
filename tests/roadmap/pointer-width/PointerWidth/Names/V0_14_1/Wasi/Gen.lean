@@ -54,8 +54,8 @@ instance : Zig.Packed Color 2 where
 /-- The compilation's error numbering (the exporter's `error-table.air2lean`): code `i + 1` is `errorTable[i]`. -/
 def errorTable : Array Zig.ErrName := #["Empty", "TooLong", "DiskQuota", "FileTooBig", "InputOutput", "NoSpaceLeft", "DeviceBusy", "InvalidArgument", "AccessDenied", "BrokenPipe", "SystemResources", "OperationAborted", "NotOpenForWriting", "LockViolation", "WouldBlock", "ConnectionResetByPeer", "ProcessNotFound", "NoDevice", "Unexpected", "Overflow", "InvalidUtf8", "Utf8ExpectedContinuation", "Utf8OverlongEncoding", "Utf8EncodesSurrogateHalf", "Utf8CodepointTooLarge", "Utf8InvalidStartByte", "TruncatedInput", "Utf8CannotEncodeSurrogateHalf", "CodepointTooLarge"]
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: the name of Color.red
   (Zig.Enc.encode (#v[114, 101, 100, 0] : Vector (BitVec 8) 4), 1, .constGlobal),
   -- 1: the name of Color.green
@@ -124,6 +124,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (Zig.Enc.encode (#v[85, 116, 102, 56, 67, 97, 110, 110, 111, 116, 69, 110, 99, 111, 100, 101, 83, 117, 114, 114, 111, 103, 97, 116, 101, 72, 97, 108, 102, 0] : Vector (BitVec 8) 30), 1, .constGlobal),
   -- 33: the name of error.CodepointTooLarge
   (Zig.Enc.encode (#v[67, 111, 100, 101, 112, 111, 105, 110, 116, 84, 111, 111, 76, 97, 114, 103, 101, 0] : Vector (BitVec 8) 18), 1, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 def Color.tagName (e : Color) : Zig.Result Zig.Slice32 :=
   match e with

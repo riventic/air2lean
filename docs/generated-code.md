@@ -253,16 +253,24 @@ A target that aligns a type below its natural alignment ([profiles.md](profiles.
 A function file lists the globals that its pointer constants point into (`docs/air-json.md` §Global). The translator makes one program-wide table: a named global is one block, shared by name; an unnamed constant (a string literal) with the same type and value as another one shares its block. Then one block per name of each enum that a function reads with `@tagName`, and one per name of each error of the program's error sets if a function reads `@errorName`. `mem0 σ` is the memory at program start: block `k` is global `k`, with its initial bytes, at the address that the placement `σ` gives it ([address-placement.md](address-placement.md)); a theorem about the program start quantifies over `σ`. A pointer constant is `⟨some k, off⟩`. An array with a sentinel (`[12:0]u8`) is stored with its sentinel.
 
 ```lean
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: slices.counter
-  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4),
+  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
   ...]
+
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
   match e with
   | .red => pure ⟨⟨some 2, 0⟩, 3⟩
   ...
 ```
+
+The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
+`mem0` places, so a proof from `mem0` states the globals it uses as a prefix
+(`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
+`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Full/WitnessStart.lean), however many
+there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).
 
@@ -285,10 +293,12 @@ structure ExternInit where
   /-- Block 0: `global_init.counter` (`var`, writable). -/
   counter : BitVec 32
 
-def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ [
+@[simp] abbrev globals0 (ext : ExternInit) : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: global_init.counter (extern: initial value `ext.counter`)
   (Zig.Enc.encode (ext.counter : BitVec 32), 4, .global),
   ...]
+
+def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ (globals0 ext)
 ```
 
 The blocks of `mem0` are added in order (`Mem.ofGlobals`), which fixes the initialization
@@ -328,9 +338,11 @@ instance**, and its index is the global's **key**. The exporter writes each use 
 `Zig.tlsPtr key`, the current thread's instance at offset 0 (`ZigLean/Mem/Tls.lean`):
 
 ```lean
-def mem0 : Zig.Mem := (Zig.Mem.ofGlobals [
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: thread_locals.counter (threadlocal: the main thread's instance)
-  (Zig.Enc.encode ((7 : BitVec 32) : BitVec 32), 4, .global)]).mainTls #[0]
+  (Zig.Enc.encode ((7 : BitVec 32) : BitVec 32), 4, .global)]
+
+def mem0 (σ : Zig.Placement) : Zig.Mem := (Zig.Mem.ofGlobals σ globals0).mainTls #[0]
 
 def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [
   -- thread_locals.counter

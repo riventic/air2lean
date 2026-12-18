@@ -223,8 +223,11 @@ def air2lean_model_2_footprint : Zig.External.Footprint ((BitVec 32) × (Zig.Ptr
 
 theorem air2lean_model_2_evidence : air2lean_model_2_contract.Holds .total [Zig.Error.illegal, Zig.Error.unspecified] .tracked _root_.Zig.Env.Linux.write ∧ air2lean_model_2_contract.Respects air2lean_model_2_footprint := _root_.Zig.Env.Linux.writeEvidence
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure posix_errno__anon_c57b4435c781Locals where
   deriving Inhabited
