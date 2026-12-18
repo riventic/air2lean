@@ -8,8 +8,8 @@ that never reach an I/O primitive are unaffected. Those data types are in
 `ZigLean/Env/Host.lean`, which the runtime imports and which carries no environment premise;
 the contract (`ZigLean/Env.lean`, ENV-01) and the bound primitives stay opt-in imports, so a
 theorem depends on ENV-01 only when it uses them. The translator emits no built-in call to it.
-Translated std I/O reaches it only through three bound Linux primitives
-([Bound primitives](#bound-primitives)); everything above them is translated from AIR.
+Translated std I/O reaches it through five [bound Linux primitives](#bound-primitives).
+Everything above them is translated from AIR.
 
 Environment-dependent behavior is parameterized. `Zig.Env.Ops σ` gives every result as a
 function of an arbitrary state `σ`. The state may contain an oracle stream, so the model
@@ -91,8 +91,9 @@ with cleanup, and a fault on a closed handle.
 ## Bound primitives
 
 The trusted base of translated std I/O is the raw Linux syscall wrappers that Zig's std calls on
-`x86_64-linux` without libc (`std.posix.system` is `std.os.linux`). Each is one `syscall`
-instruction, which the translator rejects (asm `memory` clobber, M21). A project binds them
+`x86_64-linux` and `aarch64-linux` without libc (`std.posix.system` is `std.os.linux`).
+The translator rejects the `syscall` or `svc #0` instruction (asm `memory` clobber, M21).
+A project binds these wrappers
 through the external model registry ([external-models.md](external-models.md), E01) to the models
 in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fills a
 `--model-registry-template` with these entries and nothing else; every binding is
@@ -142,15 +143,16 @@ binding, so no libc target is covered here.
 
 ## Translated std I/O
 
-`tests/roadmap/env-boundaries/` holds two sources and their committed AIR closures
-(`air/0.15.2`, `air/0.16.0`, `air/0.17.1`), declared in `exports.json` and pinned by `exports.lock.json`
+`tests/roadmap/env-boundaries/` holds the std sources and their committed AIR closures,
+declared in `exports.json` and pinned by `exports.lock.json`
 ([coverage.md](coverage.md#fixture-exports)). Each export keeps the call closure of its roots,
-cut (`stop`) at the three bound primitives, so the `syscallN` wrappers below them are not
+cut (`stop`) at the bound primitives, so the `syscallN` wrappers below them are not
 kept, and at the panic handlers, which the translator normalizes.
 `scripts/fixture-exports.py verify env-boundaries` re-exports the AIR with the patched
 compilers and compares it with the committed AIR (`export` rewrites it). `translate.sh` translates the closures with the filled registry and
 compares the output with `expected/` and `registry/`. `check.sh` then elaborates the output
-and checks `StdIo.lean` and `ReadClose/`.
+and checks `StdIo.lean`, `ReadClose/` and `Writer/`. The `Iovec.lean` execution checks cover
+short transfers, zero requests, oversized counts and lengths, and an oversized host response.
 
 - **Zig 0.15.2** (`std_io15.zig`): `writeAllClose` (`defer file.close(); try
   file.writeAll(bytes)`) and `readAllClose`. The translated std code is `fs.File.writeAll`,
@@ -161,7 +163,7 @@ and checks `StdIo.lean` and `ReadClose/`.
   `Io.Threaded.closeFd` and `recoverableOsBugDetected` (`EnvStd16`, `EnvStd17`). Both versions'
   `posix.read` and `closeFd` sources are the same; 0.17.1's `errno` is an anonymous instance
   with an extra cast of the code.
-- **`writev`/`readv`, every version** (`std_iov.zig`, `air-iov/`): `writevRaw` and `readvRaw`
+- **`writev`/`readv`, Zig 0.15.2, 0.16.0 and 0.17.1** (`std_iov.zig`, `air-iov/`): `writevRaw` and `readvRaw`
   pass a slice of iovecs to `os.linux.writev`/`readv` (`EnvIov15`, `EnvIov16`, `EnvIov17`).
 - **aarch64-linux**: the same three sources exported for `aarch64-linux` (`air-a64/`,
   `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
@@ -246,8 +248,8 @@ stated contract:
   shipped yet.
 - **Browser host imports.** No WASM host import, JavaScript glue, browser clock, or
   WASI/browser I/O behavior is modelled. No WASM correspondence is claimed (T05).
-- **The operating system.** Beyond ENV-03's three Linux primitives, no correspondence is
-  claimed. That excludes `writev`/`readv`, `openat`, libc (macOS `std.c`), Windows, errno values
+- **The operating system.** Beyond ENV-03's five Linux primitives, no correspondence is
+  claimed. That excludes `pwritev`/`preadv`, `openat`, libc (macOS `std.c`), Windows, errno values
   outside the six modelled ones, signals/`EINTR`, blocking or non-blocking modes, descriptor
   reuse after close, durability, and OS clocks (`CLOCK_MONOTONIC`, `CLOCK_REALTIME`, suspend
   behavior). ENV-03 itself is assumed, not verified against a kernel.
