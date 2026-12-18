@@ -19,7 +19,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 namespace ThreadLocals.Leak
 
 /-- `p`, `main`'s stack slot: the first block after `mem0`'s one global. -/
-def pBlk : Ptr := ⟨some 1, 0⟩
+abbrev pBlk : Ptr := ⟨some 1, 0⟩
 
 /-- Whole output-slot ownership, including its allocation extent and alignment. -/
 def slot (bs : Array Byte) : FAssn :=
@@ -30,7 +30,7 @@ def slot (bs : Array Byte) : FAssn :=
 encoded pointer in that slot and knowledge of the instance's death. -/
 def KidA : Option BlockId → FAssn
   | none => slot (Array.replicate 8 .undef)
-  | some c => slot (Enc.encode (⟨some c, 0⟩ : Ptr)) ⋆ dead c
+  | some c => slot (writeBytes (Array.replicate 8 .undef) 0 (Enc.encode (⟨some c, 0⟩ : Ptr))) ⋆ dead c
 
 inductive Gh where
   | none
@@ -222,13 +222,12 @@ theorem inv_kid_done {G : ThreadId → Gh} {m mA m' : Mem} {r r' rO : Res} {c : 
     rw [upd_self] at h; cases h; exact hq
 
 /-- A native join returns the child's complete resource and retains the entire parent part. -/
-theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP : Res}
-    (hi : Inv G m) (hg : G 0 = .main true rP) (hfin : proto.fin (G 1))
+theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP rK : Res} {c : BlockId}
+    (hi : Inv G m) (hg : G 0 = .main true rP) (hK : G 1 = .kid (some c) rK)
     (hj : ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m'))) :
     ∃ c rO r, FOwned (upd (upd (ownOf G m) 1 rnil) 0 r) rO m' ∧
-      (KidA (some c) ⋆ (· = rP)) r ∧ m'.current = 0 ∧ 0 < m'.threads.size := by
+      m'.current = 0 ∧ 0 < m'.threads.size ∧ (KidA (some c) ⋆ (· = rP)) r := by
   obtain ⟨hsz, hjb, _, _⟩ := hi.post rP hg
-  obtain ⟨c, rK, hK⟩ := hfin
   have hka := hi.kids (some c) rK hK
   obtain ⟨rO, ho⟩ := hi.own
   have e0 : ownOf G m 0 = rP := by simp [ownOf, joinedB, hg, Gh.res]
@@ -242,7 +241,7 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP : Res}
     fun l => .inr (by rw [e1]; exact hu rK hka l)
   rw [e0, e1] at ho'
   obtain ⟨rec, hr, _, hm⟩ := Proto.join_eq hj
-  refine ⟨c, rO, rsum rP rK, ho', sep_comm ⟨rP, rK, hd, rfl, rfl, hka⟩, ?_, ?_⟩
+  refine ⟨c, rO, rsum rP rK, ho', ?_, ?_, sep_comm ⟨rP, rK, hd, rfl, rfl, hka⟩⟩
   · rw [hm]
   · rw [hm]; simp [hsz]
 
@@ -251,17 +250,19 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP : Res}
 def startGlobals : List (Array Byte × Nat × BlockKind) :=
   [(Enc.encode (7 : BitVec 32), 4, .global)]
 
+theorem start_fit : Mem.GlobalsFit startGlobals := by
+  simp [Mem.GlobalsFit, startGlobals, LawfulEnc.size_encode_u32]
+
 theorem start_owned :
     FOwned plainOwn (initRes .fresh startGlobals) { mem0 .fresh with current := 0 } := by
-  have hs := Mem.init_fseq .fresh startGlobals
-    (by simp [Mem.GlobalsFit, startGlobals, LawfulEnc.size_encode_u32])
+  have hs := Mem.init_fseq .fresh startGlobals start_fit
   have hh := (initRes_holds .fresh startGlobals (by simp [startGlobals])).1.swap
   have hh' : Holds (Mem.ofGlobals .fresh startGlobals)
       ⟨FHeap.empty, Know.none, Ghost.plain⟩ (initRes .fresh startGlobals) := by
     simpa only [Ghost.unit_add] using
       hh.addPlain (Mem.noStack_of_stacks rfl) (fun L => by simp [initRes_ac, ACell.unit])
   have ho := FOwned.one hh' rfl rfl rfl hs.2.1 hs.2.2 (Mem.MsgCov.of_atomics rfl)
-    (by intro v; rfl) (by intro v; simp [Res.NoCur, initRes_ac, ACell.unit])
+    (by intro v; rfl) (by intro v; simp [initRes_ac, ACell.unit])
   simpa [mem0, startGlobals, Mem.mainTls, plainOwn] using
     (ho.setTls 0 #[(0, 0)]).current 0
 
@@ -273,6 +274,80 @@ theorem start_facts :
   exact ⟨start_owned, by rw [plainOwn_zero]; exact plain_intro, rfl, rfl, by decide⟩
 
 /-! ## Program walks -/
+
+theorem slot_undef : writeBytes (Array.replicate 8 .undef) 0 (Array.replicate (Enc.size Ptr) .undef) =
+    Array.replicate 8 .undef := writeBytes_all (by simp; rfl)
+
+theorem inv_alloc {m : Mem} {r rO : Res} {A : Nat} {R : FAssn}
+    (ho : FOwned (upd plainOwn 0 r) rO m)
+    (hp : ((up (bytesAt pBlk A 8 .stack
+        (writeBytes (Array.replicate 8 .undef) 0 (Array.replicate (Enc.size Ptr) .undef))) ⋆
+        bext 1 8 .stack) ⋆ R) r)
+    (ha : A % 8 = 0) (hth : m.threads = (mem0 .fresh).threads) :
+    ∃ rP rK, FHeap.Disjoint rP.heap rK.heap ∧ R rP ∧ KidA none rK ∧
+      Inv (upd (fun _ => .none) 0 (.main false (rsum rP rK))) m := by
+  have he : upd plainOwn 0 r = upd (fun _ => rnil) 0 r := by
+    unfold plainOwn
+    rw [upd_upd]
+  rw [he] at ho
+  rw [slot_undef] at hp
+  apply inv_start ho _ (by rw [hth]; rfl) (by rw [hth]; decide)
+  obtain ⟨rK, rP, hd, he, hk, hp⟩ := hp
+  exact sep_comm ⟨rK, rP, hd, he, ⟨A, sep_lift.mpr ⟨ha, hk⟩⟩, hp⟩
+
+theorem inv_spawn_slot {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
+    {rP rK : Res} {A : Nat} (hi : Inv G m) (hg : G 0 = .main false (rsum rP rK))
+    (hd : FHeap.Disjoint rP.heap rK.heap)
+    (hk : (up (bytesAt pBlk A 8 .stack (Array.replicate 8 .undef)) ⋆ bext 1 8 .stack) rK)
+    (ha : A % 8 = 0)
+    (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (child, m'))) :
+    child = 1 ∧ m'.current = 0 ∧
+      Inv (upd (upd G 1 (.kid none rK)) 0 (.main true rP)) m' :=
+  inv_spawn hi hg hd ⟨A, sep_lift.mpr ⟨ha, hk⟩⟩ hf
+
+theorem registered {m m₁ : Mem} {t : ThreadId} {ids : Array (BlockId × BlockId)}
+    {key b : BlockId} {xs : List (BlockId × BlockId)}
+    (hth : m₁.threads = m.threads) (hc : m₁.current = t) (ht : t < m.threads.size)
+    (hids : ids.toList = (key, b) :: xs) :
+    t < (m₁.setTls t ids).threads.size ∧
+      (m₁.setTls t ids).tlsInstance (m₁.setTls t ids).current key = some b ∧
+      ((m₁.setTls t ids).tlsOf t).toList = (key, b) :: xs := by
+  have hs := Mem.tlsOf_setTls m₁ t t ids (by rwa [hth])
+  simp only [↓reduceIte] at hs
+  refine ⟨by rwa [Mem.setTls_threads_size, hth], ?_⟩
+  change (m₁.setTls t ids).tlsInstance m₁.current key = some b ∧ _
+  simp [hc, Mem.tlsInstance_toList, hs, hids]
+
+theorem tls_preserved {m m' : Mem} {t : ThreadId} {key b : BlockId}
+    (hth : m'.threads = m.threads) (ht : t < m.threads.size)
+    (hids : (m.tlsOf t).toList = [(key, b)]) :
+    t < m'.threads.size ∧ (m'.tlsOf t).toList.map (·.2) = [b] := by
+  rw [Mem.tlsOf_of_threads hth, hids, hth]
+  exact ⟨ht, rfl⟩
+
+theorem dying {r : Res} {b : BlockId} {A : Nat} {R : FAssn} {bs : Array Byte} {ids : List BlockId}
+    (hids : ids = [b]) (hp : (R ⋆ gblk b A bs) r) (hbs : 0 < bs.size) :
+    (tlsDying ids ⋆ R) r := by
+  subst ids
+  obtain ⟨r₁, r₂, hd, e, h1, h2⟩ := hp
+  exact sep_comm ⟨r₁, r₂, hd, e, h1, sep_emp.mpr ⟨A, bs, sep_lift.mpr ⟨hbs, h2⟩⟩⟩
+
+theorem kid_post {G : ThreadId → Gh} {m mA mS m' : Mem} {r r' rO : Res}
+    {c : BlockId} {A d : Nat} {ids : Array (BlockId × BlockId)}
+    (hi : Inv G m) (hg : G 1 = .kid none r)
+    (ho : FOwned (upd (ownOf G m) 1 r') rO m')
+    (hq : (tlsDead ((mS.tlsOf 1).toList.map (·.2)) ⋆
+      up (bytesAt pBlk A 8 .stack (writeBytes (Array.replicate 8 .undef) 0
+        (Enc.encode (⟨some c, 0⟩ : Ptr)))) ⋆ bext 1 8 .stack) r')
+    (ha : A % 8 = 0) (hids : (mS.tlsOf 1).toList.map (·.2) = [c])
+    (hth : m'.threads = (mA.setTls 1 ids).threads) (hA : mA.threads = m.threads) :
+    proto.QKid 1 () G m' d := by
+  rw [hids] at hq
+  simp only [tlsDead, List.foldr_cons, List.foldr_nil, Auto.sep_emp_eq'] at hq
+  obtain ⟨rD, rS, hd, he, hD, hS⟩ := hq
+  have hk : KidA (some c) r' :=
+    sep_comm ⟨rD, rS, hd, he, hD, ⟨A, sep_lift.mpr ⟨ha, hS⟩⟩⟩
+  exact ⟨.kid (some c) r', inv_kid_done hi hg ho hk hA hth, ⟨c, r', rfl⟩, by simp [proto]⟩
 
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : Inv G m) :
@@ -287,24 +362,36 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
       have hp : KidA none (ownOf G m 1) := by
         have hK := hi.kids none r hgu
         simpa [ownOf, hj, hgu, Gh.res] using hK
-      have hja := joinedAll_of_main hi.spawners (by decide : 0 < (1 : Nat))
       have hinit : ∀ x ∈ tlsInit, 0 < x.2.2 ∧ 0 < x.2.1.size := by
         simp [tlsInit, LawfulEnc.size_encode_u32]
+      have hbs : 0 < (Enc.encode (7 : BitVec 32)).size := by simp [LawfulEnc.size_encode_u32]
       fsym [Functor.discard, @map_const, Function.comp_apply, leak_eq, tlsInit,
-        WP.liftMem_tlsEnter_fowned hinit,
-        WP.liftMem_tlsExit_dead_fowned, tlsOwn_one_eq,
-        Mem.tlsOf_setTls, Mem.tlsInstance_toList, joinedB_setTls,
-        slot, KidA, tlsInst, tlsDying, tlsDead,
-        inv_kid_done, proto, Proto.QKid, joinedAll_of_threads]
+        WP.liftMem_tlsEnter_fowned (P := proto) hinit,
+        registered (m := m) (t := 1), tlsOwn_one_eq, joinedB_setTls,
+        tls_preserved (t := 1), dying, slot, KidA, tlsInst]
+      apply kid_post hi hgu <;> assumption
 
 theorem mem0_threads : (mem0 .fresh).threads.size = 1 := by decide
 
+theorem start_size :
+    (Mem.ofGlobals .fresh [(Enc.encode (7 : BitVec 32), 4, .global)]).blocks.size = 1 := rfl
+
+theorem frame_dead {X Y R : FAssn} {r : Res} {b : BlockId}
+    (h : (X ⋆ Y ⋆ dead b ⋆ R) r) : (dead b ⋆ X ⋆ Y ⋆ R) r := by
+  rw [sep_left_comm_eq Y, sep_left_comm_eq X] at h
+  exact h
+
+theorem still_live {m m' : Mem} {t : ThreadId} (h : m'.threads = m.threads)
+    (ht : t < m.threads.size) : t < m'.threads.size := by rwa [h]
+
 set_option maxHeartbeats 1000000 in
 theorem main_spec (d : Nat) : proto.WP 0 leaked QM (fun _ => .none) { (mem0 .fresh) with current := 0 } d := by
+  letI : Inhabited Res := ⟨rnil⟩
   have := start_facts
   unfold leaked
-  fsym [inv_start, inv_spawn, inv_join, slot, KidA, pBlk, proto, QM,
-    FTotalTriple.storeBytesBlock, FTotalTriple.loadBlock, decode_ptr, Thread.joinValid, Mem.isGated,
+  fsym [inv_alloc, inv_spawn_slot, inv_join, slot, KidA, pBlk, proto, QM, start_size,
+    frame_dead, still_live (t := 0),
+    FTotalTriple.storeBytesBlock, FTotalTriple.loadBlock_stored, Thread.joinValid, Mem.isGated,
     @join_run, joinedAll_of_threads]
 
 /-- **A pointer to a thread-local used after its thread ended never gives a result**, under
