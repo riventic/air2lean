@@ -52,6 +52,8 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
+       gen-integrity.py instances (check marked Threadsync case declarations)
+       gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
 normalized functions and every per-function proof root, and freshly replays the batch
@@ -220,6 +222,8 @@ FIXTURES = [
      ["--namespace", "Nested", "--prefix", "nested."], "exact"),
     ("tests/roadmap/loop-tactics/counted/Counted/Gen.lean", "tests/roadmap/loop-tactics/counted/air",
      ["--namespace", "Counted", "--prefix", "counted."], "exact"),
+    ("tests/roadmap/loop-tactics/search/Search/Gen.lean", "tests/roadmap/loop-tactics/search/air",
+     ["--namespace", "Search", "--prefix", "search."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -227,7 +231,8 @@ FIXTURES = [
     *[(f"{directory}/{version}/{namespace}/Gen.lean", f"{directory}/{version}/air",
        ["--namespace", namespace, "--prefix", prefix], "exact")
       for root, namespace, prefix in [("tests/roadmap/loop-tactics/counted", "Counted", "counted."),
-                                      ("tests/roadmap/loop-tactics/nested", "Nested", "nested.")]
+                                      ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
+                                      ("tests/roadmap/loop-tactics/search", "Search", "search.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)
@@ -1175,10 +1180,72 @@ def run_attest(translator, cases, paths):
     return errors
 
 
+# A nonempty map renames the public module's declarations. Otherwise a named case
+# supplies the block verbatim. Lean checks each copy against its own Gen module.
+INSTANCE_NAMES = {
+    "Mutex": {}, "Cond": {}, "Event": {},
+    "Handoff": dict(threadMutex="mutex", threadCond="cond", resetEvent="event",
+                    code="handoffCode", allCode="handoffAllCode"),
+    "WaitGroup": dict(threadMutex="mutex", resetEvent="event",
+                      ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
+}
+
+
+def instance_block(text, path):
+    start, end = "-- BEGIN case instances", "-- END case instances"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ValueError(f"{path}: expected one delimited case instance block")
+    header = re.search(r"^-- BEGIN case instances(?: (source|from) (\w+))?\n", text, re.M)
+    footer = re.search(r"^-- END case instances\n", text, re.M)
+    if not header or not footer or header.end() >= footer.start():
+        raise ValueError(f"{path}: invalid case instance block")
+    return header.end(), footer.start(), *header.groups()
+
+
+def case_instances(write=False):
+    """Derive each namespaced instance from a checked public or case declaration."""
+    changes = {}
+    root = ROOT / "Proofs/Threadsync"
+    for module, names in INSTANCE_NAMES.items():
+        src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
+        current = dst.read_text()
+        sources = {}
+        if names:
+            public = src.read_text()
+            lo, hi, role, key = instance_block(public, src)
+            if role:
+                raise ValueError(f"{src}: public instance must be unnamed")
+            # Match complete identifiers, including primes and Lean predicate suffixes.
+            sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), public[lo:hi])
+        parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
+        if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
+            raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        for i, case in enumerate(parts[1:], 1):
+            lo, hi, role, key = instance_block(case, dst)
+            if role == "source":
+                if names or key in sources:
+                    raise ValueError(f"{dst}: unexpected or repeated source {key}")
+                sources[key] = case[lo:hi]
+            elif key not in sources:
+                raise ValueError(f"{dst}: missing source for case instance {key}")
+            else:
+                parts[i] = case[:lo] + sources[key] + case[hi:]
+        expected = "".join(parts)
+        if current != expected:
+            changes[dst] = expected
+    if not write:
+        return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
+    # Validate every namespace and source before changing any file.
+    for dst, expected in changes.items():
+        dst.write_text(expected)
+    return []
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "write", "attest", "certify", "list", "invgen",
-                                            "case-coverage", "case-check", "case-targets", "enrollment"))
+                                            "case-coverage", "case-check", "case-targets", "enrollment",
+                                            "instances", "write-instances"))
     parser.add_argument("paths", nargs="*", help="attest: generated files (default: every tracked one)")
     parser.add_argument("--translator", default=os.environ.get("AIR2LEAN_TRANSLATOR",
                                                              str(ROOT / ".lake/build/bin/air2lean")))
@@ -1195,10 +1262,13 @@ def main(argv=None):
         parser.error("--base is only accepted by enrollment")
     if args.only and args.command == "invgen":
         parser.error("invgen checks every target of scripts/invgen.py")
-    if args.only and (args.command.startswith("case-") or args.command == "enrollment"):
+    if args.only and (args.command.startswith("case-") or
+                      args.command in ("enrollment", "instances", "write-instances")):
         parser.error("case-family coverage cannot select individual cases")
     try:
-        if args.command == "invgen":
+        if args.command in ("instances", "write-instances"):
+            errors = case_instances(write=args.command == "write-instances")
+        elif args.command == "invgen":
             errors = invgen_errors()
         elif args.command == "enrollment":
             errors = enrollment_errors(args.base if args.base is not None else os.environ.get("AIR2LEAN_CASE_BASE"))

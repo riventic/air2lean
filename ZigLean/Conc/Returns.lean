@@ -308,7 +308,7 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
     omega
   | succ fuel ih =>
     rintro s G hs ⟨bm, bk, hbm, hbk, hle⟩
-    simp only [Sched.go, Sched.State.choose]
+    simp only [Sched.go, Sched.nextWith, Sched.State.choose]
     split
     · have hrun : s.anyRunning = true := by
         obtain ⟨p, hp, -⟩ := hs.main; simp [Sched.State.anyRunning, hp]
@@ -543,7 +543,7 @@ theorem returnsWithin {α : Type} (env : Env) (henv : env.spawn = .fallible → 
     · rw [hstr] at h; cases h
     · rw [hcost] at h; cases h
   have hsome : (Sched.run env dispatch fuel o main m0).run ≠ none := by
-    simp only [Sched.run, Sched.runTrace, ExceptT.run, ExceptT.mk]
+    simp only [Sched.run, Sched.runTrace, Sched.startWith, ExceptT.run, ExceptT.mk]
     have hsafe : P.Safe 0 QM 1 G0 (main fuel { m0 with current := 0 }) := by
       have := hmain fuel; unfold WP at this
       rwa [show ({ m0 with current := 0 } : Mem).threads.size = 1 from hsize] at this
@@ -670,7 +670,7 @@ theorem noStack_overflows (m0 : Mem) (hns : ∀ t, (m0.stackOf t).budget = none)
     have h' : (alloc .stack (m0.place.addrLimit + 1) 1).run { m0 with current := 0 } =
         ExceptT.mk (some (.error .stackOverflow)) := h
     show (Sched.runTrace env dispatch fuel o (cxOverflow m0) m0).1 = _
-    simp only [Sched.runTrace, cxOverflow, ConcM.liftMem, h', ExceptT.mk, Sched.settle,
+    simp only [Sched.runTrace, Sched.startWith, cxOverflow, ConcM.liftMem, h', ExceptT.mk, Sched.settle,
       Sched.outOf]
 
 /-- **`m0.NoStack` does not exclude a stack overflow** (kernel-checked): `returnsWithin` with a

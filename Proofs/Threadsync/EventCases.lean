@@ -19,6 +19,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
+-- BEGIN case instances source event
 /-- `Thread.ResetEvent`'s code in this profile. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
@@ -80,6 +81,7 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
 profile's `linuxWake`). -/
 def event [Zig.Os.HasEnv] : EventImpl Tgt :=
   eventCode.impl fun hE hcost => linuxWake.swWake_wp hE hcost
+-- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
@@ -87,6 +89,7 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
+-- BEGIN case instances from event
 /-- `Thread.ResetEvent`'s code in this profile. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
@@ -148,5 +151,6 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
 profile's `linuxWake`). -/
 def event [Zig.Os.HasEnv] : EventImpl Tgt :=
   eventCode.impl fun hE hcost => linuxWake.swWake_wp hE hcost
+-- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634

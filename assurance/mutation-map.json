@@ -1840,13 +1840,15 @@
       "mutants": [
         {"name": "task-result-wrong", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "second-await-result-dropped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
+        {"name": "pair-reuses-first-handle", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-write-through-capture-lost", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-error-not-propagated", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "cancel-is-await", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "cancel-point-skipped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
-        {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
+        {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"},
+        {"name": "owned-future-double-free", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
       ],
-      "note": "mutations.py mutates the retained translation; check.sh runs Futures/Runtime.lean (every schedule) or Futures/Proofs.lean on each and requires the named failure."
+      "note": "mutations.py mutates the retained translation. The runtime schedules, partial proofs or strict proofs must reject each mutant for its named reason."
     },
     "C09": {
       "categories": [
@@ -3594,6 +3596,12 @@
         {"name": "array-items-swapped", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
         {"name": "sum-wrong-term", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
         {"name": "credits-plain-kept", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
+        {"name": "search-prefix-dropped", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-wrong-sentinel", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-measure-constant", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-exit-past-sentinel", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-index-strict", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-credit-count", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},

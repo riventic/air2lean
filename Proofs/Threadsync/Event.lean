@@ -24,9 +24,6 @@ open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
--- Unification must not unfold `WP` into the generated program.
-attribute [local irreducible] Proto.WP
-
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
 `ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
