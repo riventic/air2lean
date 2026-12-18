@@ -806,16 +806,16 @@ def unit_key(unit, run_digest):
                        unit['env'], unit['skipped'], unit['error']])
 
 
-def recorded(key):
+def recorded(directory, key):
     try:
-        return json.loads((PASSES / (key + '.json')).read_text()).get('key') == key
+        return json.loads((directory / (key + '.json')).read_text()).get('key') == key
     except (OSError, ValueError, AttributeError):
         return False
 
 
-def record(key, unit, elapsed, head):
-    PASSES.mkdir(parents=True, exist_ok=True)
-    assumptions.write_report(PASSES / (key + '.json'), {'key': key, 'unit': unit['name'], 'elapsed_s': elapsed,
+def record(directory, key, unit, elapsed, head):
+    directory.mkdir(parents=True, exist_ok=True)
+    assumptions.write_report(directory / (key + '.json'), {'key': key, 'unit': unit['name'], 'elapsed_s': elapsed,
                                                 'head': head, 'recorded': time.strftime('%Y-%m-%dT%H:%M:%S%z')})
 
 
@@ -870,15 +870,21 @@ def main(argv=None):
     selected = units  # the run's inputs are those of every selected unit, also a reused one
     if units and not IN_CI:
         try:
+            # A missing directory can only send us to the guarded run. Every hit
+            # still needs the full worktree, toolchains and environment below.
+            directory = PASSES / CAS.digest([SCHEMA, str(ROOT), git_state(ROOT)])
+            if a.pending and (a.rerun or not directory.is_dir()):
+                print('fixture-checks: %d units to run, 0 with a recorded pass' % len(units))
+                return 1
             if len({u['name'] for u in units}) != len(units):
                 raise Unkeyable('two units have one name')
             snapshot = run_inputs(selected)
             inputs = CAS.digest(snapshot)
             keys = {u['name']: unit_key(u, inputs) for u in units}
-        except Unkeyable as error:  # every unit runs, and no pass is recorded
+        except (OSError, Unkeyable) as error:  # every unit runs, and no pass is recorded
             print('fixture-checks: no pass is reused or recorded: %s' % error, file=sys.stderr)
             inputs = None
-    reused = {u['name'] for u in units if inputs and not a.rerun and recorded(keys[u['name']])}
+    reused = {u['name'] for u in units if inputs and not a.rerun and recorded(directory, keys[u['name']])}
     for name in sorted(reused):
         print('fixture-checks: %s: a pass of the same inputs is recorded (%s)' % (name, keys[name][:16]))
     units = [u for u in units if u['name'] not in reused]
@@ -972,7 +978,7 @@ def main(argv=None):
                     head = assumptions.git_revision(ROOT)['head']
                     for u, status, s in zip(units, statuses, stats):  # stats: one per job, in order
                         if status == 0:
-                            record(keys[u['name']], u, (s or {}).get('elapsed_s'), head)
+                            record(directory, keys[u['name']], u, (s or {}).get('elapsed_s'), head)
                 else:
                     print('fixture-checks: the inputs changed during the run: no pass is recorded: %s'
                           % ', '.join(changed_inputs(snapshot, after_snapshot)))
