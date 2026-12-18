@@ -16,9 +16,9 @@ bytes through a pointer there (one source line, selected by `zig_version`). `rej
 s390x operations outside the qualified big-endian model (`air/<version>/s390x-reject/`), and
 the two byte views of a vector in memory (`vecByte`, `vecFromBytes`): a `@ptrCast`
 between a vector and an array is illegal behaviour (langref §Vectors,
-`docs/illegal-behavior.md`), rejected for every profile. `wideVec` holds a 16-byte vector in
-memory: 8-byte aligned on s390x from Zig 0.17.1 (the vector facility of its `arch11` baseline),
-16 in the model, so rejected there, and translated on 0.16.0.
+`docs/illegal-behavior.md`), rejected for every profile. `wide_align.zig` exercises the
+16-byte vector `V4` in memory. On s390x its alignment is 8 bytes from Zig 0.17 and 16 bytes
+on the older versions. The CLI test checks the alignment cap on all four versions.
 
 | File | Role |
 |---|---|
