@@ -314,6 +314,11 @@ Headers under `include/lean`, static `.a` archives, `.lean` sources and `.ilean`
 are outside this runtime digest. Lake still checks the extractor's own dependency/build trace;
 this runtime key does not claim to authenticate every input to native compilation.
 
+Standalone claims checks use `scripts/fixtures.py with-runtime` inside the build guard.
+The four audits and the manifest tests share a toolchain digest for the lifetime of the
+command. File metadata is checked on reuse and the owning process rehashes the bytes at exit.
+A changed digest fails the run even when the child command succeeded.
+
 Heavy workloads (Lake builds, Lean checks, patched-compiler builds) run under
 `scripts/build-guard.py`, which admits them within one memory budget for the whole machine
 (`AIR2LEAN_BUILD_MEM_MIB`, default 75% of RAM, in slots of 1 GiB): a workload reserves its

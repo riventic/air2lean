@@ -456,6 +456,18 @@ FIXTURES = [
       "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/std{v}.json")], "exact")
     for v, zv, src in (("15", "0.15.2", "std_io15"), ("16", "0.16.0", "std_io16"), ("17", "0.17.1", "std_io16"))
 ] + [
+    # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
+    (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",
+     ["--namespace", f"EnvWriter{v}", "--prefix", "std_writer.",
+      "--model-registry", str(ROOT / "tests/roadmap/env-boundaries/registry-writer.json")], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
+] + [
+    # Its implementation `Io.Writer.Discarding.drain` (translate.sh).
+    (f"tests/roadmap/env-boundaries/expected/EnvDiscard{v}.lean",
+     f"tests/roadmap/env-boundaries/air-discard/{zv}",
+     ["--namespace", f"EnvDiscard{v}", "--prefix", "Io.Writer.Discarding."], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
+] + [
     (f"tests/roadmap/error-width/expected/ErrorWidth{bits}.lean", f"tests/roadmap/error-width/air/bits{bits}",
      ["--namespace", f"ErrorWidth{bits}", "--prefix", "error_width."], "exact")
     for bits in (8, 10, 16, 17)
