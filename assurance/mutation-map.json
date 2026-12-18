@@ -192,7 +192,7 @@
         {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
@@ -1914,13 +1914,15 @@
       "mutants": [
         {"name": "task-result-wrong", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "second-await-result-dropped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
+        {"name": "pair-reuses-first-handle", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-write-through-capture-lost", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-error-not-propagated", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "cancel-is-await", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "cancel-point-skipped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
-        {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
+        {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"},
+        {"name": "owned-future-double-free", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
       ],
-      "note": "mutations.py mutates the retained translation; check.sh runs Futures/Runtime.lean (every schedule) or Futures/Proofs.lean on each and requires the named failure."
+      "note": "mutations.py mutates the retained translation. The runtime schedules, partial proofs or strict proofs must reject each mutant for its named reason."
     },
     "C09": {
       "categories": [
@@ -3682,6 +3684,12 @@
         {"name": "array-items-swapped", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
         {"name": "sum-wrong-term", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
         {"name": "credits-plain-kept", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
+        {"name": "search-prefix-dropped", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-wrong-sentinel", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-measure-constant", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-exit-past-sentinel", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-index-strict", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-credit-count", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},

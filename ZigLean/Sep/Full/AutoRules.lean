@@ -234,9 +234,15 @@ theorem AddrOf.region {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Arra
     (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (regionIn p A S K a bs)) :=
   AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr.2.2⟩
 
+/-- Nonempty owned bytes of any kind (a stack local, a `[]const u8` argument that may be a
+constant global): their block's address. -/
+theorem AddrOf.bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (bytesAt p A S K bs)) :=
+  AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr⟩
+
 end Providers
 
-attribute [fsym_provider] AddrOf.known AddrOf.region Reaches.share Reaches.bauth
+attribute [fsym_provider] AddrOf.known AddrOf.region AddrOf.bytesAt Reaches.share Reaches.bauth
 
 /-! ## Providers over the whole precondition
 
@@ -549,6 +555,16 @@ theorem decode_write_full {U : Type} [Enc U] {bs cs : Array Byte} {N : Nat} {v :
 attribute [fsym] FTotalTriple.load FTotalTriple.store FTotalTriple.ptrAddr_of
   FTotalTriple.ptrAddrOf_of FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of
   FTotalTriple.ptrProject_of FTotalTriple.ptrProject_elemOf_of
+
+-- Zero-size loads and stores (`Ops.lean`, `docs/sep-full-state.md` §Zero-size accesses): from the
+-- block's extent authority and its address; their size hypothesis keeps them off every other access.
+attribute [fsym] FTotalTriple.load_zeroSize FTotalTriple.store_zeroSize
+
+-- A block kind's first live offset (`BlockKind.mappedLo`) for the arithmetic solver: a rule's
+-- side goal `K.mappedLo ≤ o` (the zero-size rules, the word rules) at a known kind is closed by
+-- its value (`.mapped lo` gives `lo`, every other kind 0).
+attribute [fsym_arith] BlockKind.mappedLo_mapped BlockKind.mappedLo_stack BlockKind.mappedLo_heap
+  BlockKind.mappedLo_global BlockKind.mappedLo_constGlobal
 
 /-- The size of written bytes, for the arithmetic solver (a region written after its
 allocation, or twice). -/

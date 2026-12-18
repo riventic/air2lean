@@ -54,6 +54,37 @@ def offline_prepared_tool(prepare=lambda: None):
     yield {}
 
 
+class FocusedLibraries(unittest.TestCase):
+    def test_check_can_build_an_importer_in_a_different_directory(self):
+        unit = {"checks": ["tests/roadmap/outcome-taxonomy/check.sh"]}
+        self.assertEqual(fc.focused_libraries([unit]), ("Outcomes", "StrengthLog"))
+        self.assertEqual(fc.focused_libraries([dict(unit, run='scripts/fixtures.py build "$target"')]), ())
+        chained = 'scripts/fixtures.py build Outcomes && scripts/fixtures.py build "$target"'
+        self.assertEqual(fc.focused_libraries([dict(unit, run=chained)]), ())
+
+    def test_nested_and_shared_directories_build_once_without_siblings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp)
+            (package / "lakefile.toml").write_text(
+                '[[lean_lib]]\nname="Alpha"\nsrcDir="a"\n'
+                '[[lean_lib]]\nname="Beta"\nsrcDir="a/nested"\n'
+                '[[lean_lib]]\nname="Gamma"\nsrcDir="a"\n'
+                '[[lean_lib]]\nname="Extra"\nsrcDir="ab"\n')
+            def unit(path, content=""):
+                script = package / path / "check.sh"
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_text(content)
+                return {"checks": [f"tests/roadmap/{path}/check.sh"]}
+            parent, nested = unit("a"), unit("a/nested")
+            for selection in ([parent], [nested], [parent, nested, unit("standalone")]):
+                self.assertEqual(fc.focused_libraries(selection, package), ("Alpha", "Beta", "Gamma"))
+            for unknown in (unit("other", "python3 scripts/fixtures.py build Extra"),
+                            {"checks": ["tests/roadmap/missing/check.sh"]},
+                            {"checks": ["tests/external/check.sh"]},
+                            {"checks": []}, dict(parent, error="unknown")):
+                self.assertEqual(fc.focused_libraries([parent, unknown], package), ())
+
+
 class Passes(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="air2lean fixture-checks ")
@@ -76,7 +107,11 @@ class Passes(unittest.TestCase):
             out = self.hidden / "out"
             return {"worktree": ["/w", [["src/input", (self.hidden / "input").read_text()],
                                         [".lake/out", out.read_text() if out.exists() else None]], "g"]}
-        for patch in (mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
+        # A concurrent local build must not change this synthetic checkout. The race
+        # tests below install their own real compiled files under the temporary root.
+        for patch in (mock.patch.object(fc, "Tree", return_value=object()),
+                      mock.patch.object(fc, "SHARED", (self.temp / "build",)),
+                      mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
                       mock.patch.object(fc, "resolve", no_toolchain),
                       mock.patch.object(fc, "run_inputs", inputs),
                       mock.patch.object(fc, "PASSES", self.temp / "passes"),
@@ -368,6 +403,21 @@ class Passes(unittest.TestCase):
         self.assertIn("FAILED the proof-fixture package:", err)
         self.assertIn("lake failed", (self.temp / "logs" / "shared-build.log").read_text())
         self.assertFalse(marker.exists(), "a unit ran without the fixture package")
+
+    def test_build_only_samples_after_admission_and_preserves_explicit_count(self):
+        with mock.patch.object(fc, "build_package", return_value=0) as build, \
+                mock.patch.object(fc.par, "build_workers", return_value=13) as sample:
+            for value, expected in [("auto", 13), ("5", 5)]:
+                self.assertEqual(fc.main(["--build-lean-threads", value, "--build-only", "SepAuto.WP"]), 0)
+                build.assert_called_with(expected, ["SepAuto.WP"])
+            sample.assert_called_once_with()
+
+    def test_build_only_uses_one_graph_and_propagates_failure_without_running_units(self):
+        with mock.patch.object(fc, "build_package", return_value=7) as build, \
+                mock.patch.object(fc, "discover", side_effect=AssertionError):
+            self.assertEqual(fc.main(["--build-lean-threads", "12", "--build-only",
+                                      "SepAuto.Walk", "SepAuto.WP"]), 7)
+            build.assert_called_once_with(12, ["SepAuto.Walk", "SepAuto.WP"])
 
     def test_the_fixture_package_is_built_by_several_lean_processes_only_when_each_is_admitted(self):
         # With the units' LEAN_NUM_THREADS (1 in the full build) Lake built the package one module

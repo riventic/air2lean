@@ -815,6 +815,22 @@ The comparison sees a change to a Canon rewrite (`Raw.rewrites`, `renumber`) onl
 
 A tracked generated module that no rule covers fails. `EXCEPTIONS` lists each reviewed exception with its reason: the historical `tests/roadmap/try-pointers/origin/TryPointers/Gen.lean`, which no Lean module may import, and the hand-written stand-in `tests/roadmap/architecture-audit/claims/AuditClaims/Gen.lean`, which only its untrusted counterexample fixtures import. `scripts/gen-integrity.py attest [PATH ...]` requires each file to be a fresh translation of one of its own cases (verification never swaps another version's translation into a committed file); proof receipts (`tests/roadmap/proof-receipts/check.sh`) and `scripts/theorem-inventory.py record` refuse to run unless it passes.
 
+### Threadsync case instances
+
+Edit a shared instance once and run `python3 scripts/gen-integrity.py write-instances`.
+Preflight runs `python3 scripts/gen-integrity.py instances` to check freshness. The
+`instances` step of `scripts/regen.sh` updates the same blocks.
+
+- `HandoffCases` and `WaitGroupCases` take their marked declarations from `Handoff.lean`
+  and `WaitGroup.lean`. The identifier mappings live in `INSTANCE_NAMES`.
+- In `MutexCases`, `CondCases` and `EventCases`, edit the block marked
+  `-- BEGIN case instances source NAME`. Later blocks marked
+  `-- BEGIN case instances from NAME` take its text verbatim. Keep distinct sources
+  for genuinely different equations, such as the two implementations of `tryLock`.
+
+Leave client claims outside these blocks. Build the affected modules to check each
+instance against its own translation.
+
 ### Check trees
 
 Verification never writes a tracked file, so a receipt or release record binds exactly the committed tree, and CI fails if any step leaves `git status --porcelain` non-empty. The committed `Proofs/<Ex>/Gen.lean` and `tests/golden/<v>/<ex>/Gen*.lean` files are canonical *bodies*: the comparisons skip the first-line `-- air2lean-profile:` record, which is host-specific (the target triple names the kernel and libc versions) and is kept, with its receipt, in `.lake/check-reports/<v>/<ex>.Gen.lean` and `<ex>.json`.
