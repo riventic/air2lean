@@ -346,6 +346,28 @@ class LakeKernelReplay(unittest.TestCase):
         self.assertIsNotNone(found)  # the package's own lookup path: receipts are used
         return found["AuditControl"]
 
+    def test_one_prefix_receipt_replays_unimported_child_and_tracks_its_changes(self):
+        parent = self.package / 'AuditControl.lean'
+        parent.write_text('theorem parent_ok : True := trivial\n')
+        child = self.package / 'AuditControl' / 'Child.lean'
+        child.parent.mkdir()
+        names = ['AuditControl', 'AuditControl.Child']
+        for value in (1, 2):
+            child.write_text(f'def childValue : Nat := {value}\n')
+            with without_cache():
+                done = fx.lake(self.package, ['build', *names], capture=True)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                path = fx.lake(self.package, ['env', 'printenv', 'LEAN_PATH'], capture=True).stdout.strip()
+                found = self.assumptions.lake_kernel_replay(names, self.package, self.checker, self.runtime, path)
+            self.assertEqual({m: r['status'] for m, r in found.items()}, dict.fromkeys(names, 'pass'))
+            receipts = list((self.workspace / '.lake/build/lib/lean/KernelReplay').glob('*.olean'))
+            self.assertEqual(len(receipts), 1)
+            stamp = receipts[0].stat().st_mtime_ns
+            if value == 1:
+                first = stamp
+            else:
+                self.assertNotEqual(first, stamp)
+
     def test_receipts_are_lakes_trace(self):
         workspace = self.workspace
         receipts = workspace / ".lake/build/lib/lean/KernelReplay"
@@ -417,7 +439,7 @@ class LakeKernelReplay(unittest.TestCase):
                 errors.append(error)
 
         def find_and_kill():
-            command = f"{self.sysroot / 'bin/leanchecker'} AuditControl"
+            command = f"{self.sysroot / 'bin/leanchecker'} AuditControl -v"
             while not stop.is_set() and not killed:
                 rows = {}
                 for row in subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True,
