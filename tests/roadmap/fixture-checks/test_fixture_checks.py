@@ -54,6 +54,29 @@ def offline_prepared_tool(prepare=lambda: None):
     yield {}
 
 
+class ShellInputs(unittest.TestCase):
+    def test_only_the_shell_identity_disappears(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('one', 'two'):
+                (root / name / 'bin').mkdir(parents=True)
+
+            def shell(session, version):
+                alias = root / session
+                alias.symlink_to(version)
+                env = {'FNM_MULTISHELL_PATH': str(alias), 'CODEX_TOOL_CALL_ID': session,
+                       'PATH': os.pathsep.join(['first', str(alias / 'bin'), '', 'last'])}
+                fc.normalize_shell(env)
+                return env
+
+            a = shell('a', 'one')
+            self.assertEqual(a, shell('b', 'one'))
+            self.assertNotEqual(a, shell('c', 'two'))
+            self.assertEqual(a, {'PATH': os.pathsep.join(
+                ['first', str(root.resolve() / 'one/bin'), '', 'last'])})
+            self.assertIn('FNM_MULTISHELL_PATH', shell('d', 'missing'))
+
+
 class FocusedLibraries(unittest.TestCase):
     def test_standalone_checks_do_not_require_fixture_libraries(self):
         env = {"checks": ["tests/roadmap/env-boundaries/check.sh"],
