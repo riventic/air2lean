@@ -426,6 +426,10 @@ def instance_type(decl: Decl) -> frozenset:
 
 
 def parse_file(path: Path, root: Path) -> LeanFile:
+    return _parse_file(path, root, references=True)
+
+
+def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
     raw = path.read_text()
     text = strip_comments(raw)
     rel = path.relative_to(root)
@@ -455,7 +459,7 @@ def parse_file(path: Path, root: Path) -> LeanFile:
     file_vars: list[tuple[str, str]] = []
     ambient_vars: list[tuple[int, set[str], set[str]]] = []
     for keyword, number, lines in items:
-        body = "\n".join(lines)
+        body = "\n".join(lines) if references else ""
         head = lines[0]
         rest = COMMAND_RE.sub("", head, count=1)
         namespaces = tuple(p for s in scopes if s[0] == "namespace" for p in s[1])
@@ -465,9 +469,10 @@ def parse_file(path: Path, root: Path) -> LeanFile:
             scopes.append([keyword, [], [], []])
         elif keyword == "when_defined":
             scopes.append([keyword, [], [], [], rest.split()[0]])
-        elif keyword == "variable":
-            (scopes[-1][3] if scopes else file_vars).extend(binders(body))
-            names = {n for n, _ in binders(body)}
+        elif keyword == "variable" and references:
+            bindings = binders(body)
+            (scopes[-1][3] if scopes else file_vars).extend(bindings)
+            names = {n for n, _ in bindings}
             ambient_vars.append((len(scopes), names, name_tokens(body) - names - {"variable"}))
         elif keyword in {"end", "end_when"}:
             if scopes:
@@ -497,6 +502,11 @@ def parse_file(path: Path, root: Path) -> LeanFile:
                 full = ".".join([*namespaces, name]) if name else ""
             conditions = tuple(s[4] for s in scopes if s[0] == "when_defined")
             decl = Decl(full, keyword, lean, number, body, namespaces, opens, conditions)
+            if keyword == "def" and number in markers:
+                decl.markers = markers.pop(number)
+            lean.decls.append(decl)
+            if not references:
+                continue
             decl.tokens = name_tokens(body)
             # A used section variable carries its whole declared type, including concrete
             # generated target parameters absent from this theorem's explicit telescope.
@@ -512,9 +522,6 @@ def parse_file(path: Path, root: Path) -> LeanFile:
                 decl.binders.setdefault(name, set()).add(head)
             if keyword in {"theorem", "lemma", "example"}:
                 decl.statement = statement_of(body)
-            if keyword == "def" and number in markers:
-                decl.markers = markers.pop(number)
-            lean.decls.append(decl)
     # A marker that does not sit directly above a `def` would silently drop its premise.
     lean.errors += [f"{lean.rel}:{number - 1}: air2lean-premises marker does not precede a def"
                     for number in markers]
@@ -589,7 +596,19 @@ def resolve_import(module: str, lean: LeanFile, root: Path, extra: list[str] = (
     return None
 
 
-def load_repository(root: Path, config: dict) -> Repository:
+@dataclass
+class SourceInventory:
+    """Names and imports for compilation planning. Only Repository supports premise resolution."""
+    config: dict
+    files: dict[str, LeanFile]
+    errors: list[str]
+
+
+def source_inventory(root: Path, config: dict) -> SourceInventory:
+    return _load_sources(root, config, references=False)
+
+
+def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInventory:
     errors: list[str] = []
     files: dict[str, LeanFile] = {}
     pending = []
@@ -605,7 +624,7 @@ def load_repository(root: Path, config: dict) -> Repository:
         rel = path.relative_to(root).as_posix()
         if rel in files:
             continue
-        lean = files[rel] = parse_file(path, root)
+        lean = files[rel] = _parse_file(path, root, references=references)
         errors += lean.errors
         errors += [f"{rel}: air2lean-premises marker names {p}, not a generated_markers premise"
                    for d in lean.decls for p in d.markers if p not in config["generated_markers"]]
@@ -629,6 +648,12 @@ def load_repository(root: Path, config: dict) -> Repository:
         lean.decls = [d for d in lean.decls
                       if all(any((f"{b}.{c}" if b else c) in names for b in scope_bases(d))
                              for c in d.conditions)]
+    return SourceInventory(config, files, errors)
+
+
+def load_repository(root: Path, config: dict) -> Repository:
+    sources = _load_sources(root, config, references=True)
+    files, errors = sources.files, sources.errors
     table: dict[str, list[Decl]] = {}
     ctors: dict[str, list[Decl]] = {}
     for lean in files.values():
@@ -926,7 +951,7 @@ def is_excluded(config: dict, rel: str) -> bool:
 THEOREM_KINDS = {"theorem", "lemma", "example"}
 
 
-def theorem_files(repo: Repository) -> list[LeanFile]:
+def theorem_files(repo: Repository | SourceInventory) -> list[LeanFile]:
     """The indexed theorem files. scripts/theorem_universe.py compiles and audits exactly these."""
     roots = tuple(f"{r}/" for r in repo.config["theorem_roots"])
     return [repo.files[rel] for rel in sorted(repo.files)

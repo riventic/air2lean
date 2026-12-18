@@ -76,7 +76,9 @@ toolchain is always hashed afresh.
 
 `scripts/theorem_universe.py` defines the theorem universe once: the shipped `ZigLean/` and
 `Proofs/` modules plus every module `docs/premise-index.md` indexes (`premises.theorem_files`:
-tutorials, case studies, `tests/roadmap` theorem directories). Lean exits 0 on
+tutorials, case studies, `tests/roadmap` theorem directories). Compilation planning uses the
+same parser for imports, declaration names, conditional scopes and premise marker validation.
+Only premise indexing needs references inside declaration bodies. Lean exits 0 on
 `declaration uses 'sorry'`, so `audit` compiles each indexed module outside the Lake targets
 to an olean under `--output-dir`, fails on any `sorry` warning (examples never reach an olean),
 and runs this audit (axiom policy, `sorryAx`, kernel replay) over all of them, packing modules
@@ -335,17 +337,23 @@ driver's build fail, so no log is stored. The workspace does not use Lake's arti
 missing report fails the audit. A compiler-owned Unit audit uses that driver only while Lake
 resolves exactly its bound lookup path there; otherwise the extractor runs directly on that path.
 
-With `--extract-in PACKAGE` the kernel replay is Lake-built as well: each audited module `M` has
-a receipt module in `PACKAGE/.lake/replay` that imports only `tools.KernelReplay` and runs
-`#eval Air2Lean.KernelReplay.run "M"`. The helper runs the toolchain's `leanchecker` on `M` as
+With `--extract-in PACKAGE` the kernel replay is Lake-built as well. Each shortest requested
+module prefix `M` has a receipt module in `PACKAGE/.lake/replay` that imports only
+`tools.KernelReplay` and runs
+`#eval Air2Lean.KernelReplay.run "M"`. The helper runs the toolchain's `leanchecker M -v` as
 its own process, under Lake's lookup path, and logs one `AIR2LEAN_KERNEL_REPLAY` line. The helper
 imports only `Init`, so a receipt's process holds little besides its checker. The receipt
 never imports `M`, because importing would run `M`'s `initialize` code in the receipt's process
 ([soundness-2026-10-20](architecture-audit/soundness-2026-10-20.md) E1). Instead, the receipt's
 generated library `needs` `@pkg/+X:olean` and `@pkg/+X:depTrace` for every module `X` its checker
 reads: `M` and every `M.*` module with an olean on the lookup path (`checked_modules`;
-`leanchecker` takes its argument as a prefix). Lake therefore brings each of them up to date
-first: an olean left behind by an older build, which no import of `M` reaches, would otherwise
+`leanchecker` takes its argument as a prefix). The receipt source binds the complete sorted
+module list by digest. A successful exit must report exactly one replay line for every member,
+in any order. Only then can that check cover requested descendants. For example, `A` covers
+`A.Sub` but never `AB`. A rejection stays a rejection and triggers separate checks of requested
+children so their individual verdicts remain available. Direct fresh replay is unchanged.
+Lake brings each covered module up to date first. An olean left behind by an older build,
+which no import of `M` reaches, would otherwise
 reach the checker and fail as a kernel error. Lake checks `M` again exactly
 when the receipt's trace changes: `M`'s olean, `M`'s dependency trace (everything below it), the
 toolchain, and the receipt's text, which names the checker's and the installed runtime's digests. Otherwise

@@ -52,11 +52,13 @@ def run (module : String) : IO Unit := do
   -- own with its own imported environment, so its peak grows with its worker count (a cold
   -- `leanchecker ZigLean` with 16 workers took 25 GB). The receipts' parallelism is Lake's
   -- (scripts/assumptions.py `replay_jobs`), not the checker's.
-  let out ← IO.Process.output { cmd := (← checker).toString, args := #[module],
+  -- The auditor compares the complete verbose transcript to the receipt's Lake dependencies.
+  -- A line precedes the task's result, so only a successful exit can certify coverage.
+  let out ← IO.Process.output { cmd := (← checker).toString, args := #[module, "-v"],
                                 env := #[("LEAN_NUM_THREADS", some "1")] }
   let text := out.stdout ++ out.stderr
   let pass := out.exitCode == 0
-  let tail := if pass then "" else (text.takeEnd 2000).toString
+  let tail := if pass then text else (text.takeEnd 2000).toString
   if out.exitCode ≥ 128 || (!pass && text.contains "INTERNAL PANIC:") then
     throw <| IO.userError s!"leanchecker {module} did not finish (exit code {out.exitCode}):\n{tail}"
   -- Key order does not matter to the reader (scripts/assumptions.py parses the JSON).

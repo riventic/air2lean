@@ -1020,7 +1020,11 @@ script's `OUTSIDE` table with what it needs and stays where it runs: its CI step
 with an offline `--self-test` mode run in that mode. An `OUTSIDE` test that nothing runs is an error:
 a workflow or a script must name its path, a shell script in its directory its file name, or a
 `unittest discover -s` its directory. `scripts/unit-tests.py --list` prints where
-each test stands. A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
+each test stands. The runner reports the three slowest files. A full run saves elapsed times
+for successful files in `~/.cache/air2lean/unit-tests/schedule.json` across local worktrees.
+Unmeasured tests start first, then the longest measured tests. Filtering with `--only`
+leaves the history intact. Timings affect only start order. Every selected test runs.
+A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
 and has failed (`scripts/par.py`, `Job.timeout_s`), so a hung test fails the gate. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
 scripts, which likewise start no Lean and no compiler.
 
